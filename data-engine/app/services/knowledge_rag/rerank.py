@@ -38,6 +38,7 @@ class RerankPostprocessor(BaseNodePostprocessor):
     model_config = ConfigDict(arbitrary_types_allowed=True)
     reranker: Any
     top_n: int = 10
+    query_variants: tuple[str, ...] = ()
 
     @classmethod
     def class_name(cls) -> str:
@@ -48,7 +49,31 @@ class RerankPostprocessor(BaseNodePostprocessor):
     ) -> list[NodeWithScore]:
         if not nodes or query_bundle is None:
             return nodes
-        scores = self.reranker.score(query_bundle.query_str, [n.node.get_content() for n in nodes])
+        queries: list[str] = []
+        seen_q: set[str] = set()
+        for raw_q in (
+            query_bundle.query_str,
+            *(query_bundle.custom_embedding_strs or ()),
+            *self.query_variants,
+        ):
+            q = " ".join((raw_q or "").split())
+            if q and q.casefold() not in seen_q:
+                seen_q.add(q.casefold())
+                queries.append(q)
+        if not queries:
+            return nodes
+        passages = [n.node.get_content() for n in nodes]
+        all_scores: list[list[float]] = []
+        for q in queries:
+            q_scores = [float(s) for s in self.reranker.score(q, passages)]
+            if len(q_scores) != len(nodes):
+                raise ValueError(
+                    f"reranker returned {len(q_scores)} scores for {len(nodes)} nodes"
+                )
+            all_scores.append(q_scores)
+        scores = [
+            max(q_scores[idx] for q_scores in all_scores) for idx in range(len(nodes))
+        ]
         out: list[NodeWithScore] = []
         for node, score in zip(nodes, scores, strict=True):
             node.node.metadata["rrf_score"] = node.score

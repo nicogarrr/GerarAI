@@ -76,8 +76,91 @@ def _mark(document_id: int, db: Session, thesis: ThesisVersion, ticker: str) -> 
         "auto": AUTO_FLAG,
         "ticker": ticker,
         "thesis_version_id": thesis.id,
+        "thesis_version": thesis.version,
     }
     db.commit()
+
+
+def _export_thesis_to_rag_v2(
+    db: Session,
+    company: Company,
+    thesis: ThesisVersion,
+    markdown: str,
+    *,
+    settings=None,
+    dispatch=None,
+) -> dict:
+    """Encola la tesis publicada en ``knowledge_rag_v2`` (fail-safe si apagado)."""
+    try:
+        if settings is None:
+            from app.core.config import get_settings
+
+            settings = get_settings()
+        if not settings.knowledge_rag_enabled:
+            return {"status": "disabled"}
+
+        from app.core.local_date import local_today
+        from app.services.knowledge_rag.domain import DocType, SourceMetadata
+        from app.services.knowledge_rag.ingest import register_source, resolve_inbox_path
+
+        relative = f"theses/thesis-{company.ticker.lower()}-v{thesis.version}.md"
+        inbox = settings.knowledge_rag_inbox_dir
+        (inbox / "theses").mkdir(parents=True, exist_ok=True)
+        (inbox / relative).write_text(markdown, encoding="utf-8")
+        path = resolve_inbox_path(inbox, relative, settings.knowledge_rag_max_file_mb)
+        published_date = thesis.updated_at.date() if thesis.updated_at else local_today()
+        meta = SourceMetadata(
+            title=f"Tesis {company.ticker} v{thesis.version} (publicada)",
+            source_uri=f"app://theses/{company.ticker.upper()}/v{thesis.version}",
+            language="es",
+            doc_type=DocType.MEMO,
+            rights="private_use",
+            author="GerarAI",
+            published_date=published_date,
+            ticker=company.ticker,
+            entity_kind="thesis",
+            is_latest=True,
+        )
+        reg = register_source(
+            db,
+            path=path,
+            relative_path=relative,
+            meta=meta,
+            tenant_id=thesis.tenant_id,
+        )
+        if not reg.created:
+            return {"status": "deduplicated", "source_id": reg.source.id}
+
+        source_id = reg.source.id
+        if dispatch is None:
+
+            def _default_dispatch(sid: int, *, tenant_id: int | None) -> None:
+                from app.workers.knowledge_rag_actors import ingest_knowledge_source
+
+                ingest_knowledge_source.send(sid, tenant_id=tenant_id, user_id=None)
+
+            dispatch_fn = _default_dispatch
+        else:
+            dispatch_fn = dispatch
+
+        try:
+            dispatch_fn(source_id, tenant_id=thesis.tenant_id)
+        except Exception:  # noqa: BLE001 - la cola caida no rompe el sync de tesis
+            logger.warning("thesis knowledge_rag_v2 dispatch failed", exc_info=True)
+            return {"status": "queued", "source_id": source_id, "dispatched": False}
+        return {"status": "queued", "source_id": source_id, "dispatched": True}
+    except Exception as exc:  # noqa: BLE001 - el sync legacy nunca se rompe por v2
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        logger.warning(
+            "thesis knowledge_rag_v2 export failed for %s v%s: %s",
+            company.ticker,
+            thesis.version,
+            type(exc).__name__,
+        )
+        return {"status": "failed", "error": type(exc).__name__}
 
 
 def record_thesis_knowledge_sync_failure(
@@ -207,6 +290,7 @@ def _sync(db: Session, company: Company, thesis: ThesisVersion, *, published: bo
     document_id = result.get("knowledge_document_id")
     if isinstance(document_id, int):
         _mark(document_id, db, thesis, company.ticker)
+    _export_thesis_to_rag_v2(db, company, thesis, markdown)
     logger.info(
         "tesis %s v%s indexada como conocimiento (doc %s, estado %s)",
         company.ticker, thesis.version, document_id, result.get("status"),

@@ -77,11 +77,13 @@ from app.valuation.currency import normalize_currency
 
 SECTIONS: tuple[str, ...] = (
     "cartera", "watchlist", "tesis", "avisos", "diario", "plan",
-    "screener", "noticias", "insider", "propicks", "paper", "fiscal",
+    "screener", "noticias", "insider", "propicks", "paper",
+    "principios", "lecciones", "fiscal",
 )
 DEFAULT_SECTIONS: tuple[str, ...] = (
     "cartera", "watchlist", "tesis", "avisos", "diario", "plan",
     "screener", "noticias", "insider", "propicks", "paper",
+    "principios", "lecciones",
 )
 SECTION_PAGES: dict[str, str] = {
     "cartera": "/portfolio",
@@ -95,6 +97,8 @@ SECTION_PAGES: dict[str, str] = {
     "insider": "/insider",
     "propicks": "/propicks",
     "paper": "/paper-trading",
+    "principios": "/knowledge",
+    "lecciones": "/research/TICKER/decision-lessons",
     "fiscal": "/taxes",
 }
 SECTION_TITLES: dict[str, str] = {
@@ -109,6 +113,8 @@ SECTION_TITLES: dict[str, str] = {
     "insider": "Insiders",
     "propicks": "ProPicks",
     "paper": "Paper-trading",
+    "principios": "Principios de inversión",
+    "lecciones": "Lecciones aprobadas",
     "fiscal": "Resumen fiscal",
 }
 # Límites por bloque: el contexto entero cabe en ~2.000 tokens.
@@ -1288,6 +1294,46 @@ def _fiscal_detail(report: dict, base: str, *, english: bool = False) -> list[st
     return out
 
 
+def _principles_block(db: Session, tenant: int) -> ContextBlock:
+    from app.services.principles_context import format_principles_and_lessons
+
+    block = ContextBlock("principios")
+    summary = format_principles_and_lessons(db, tenant_id=tenant, max_chars=600)
+    lines = summary["principles_lines"]
+    if not lines:
+        block.lines.append("- Sin principios de inversión aprobados.")
+        block.lines_en.append("- No approved investment principles.")
+        return block
+    block.lines.extend(lines)
+    block.rows.extend(summary["principles"])
+    for item in summary["principles"]:
+        block.sources.append(
+            _source("investment_principle", item["id"], f"Principio {item['category']}", "/knowledge")
+        )
+    return block
+
+
+def _lessons_block(db: Session, tenant: int) -> ContextBlock:
+    from app.services.principles_context import format_principles_and_lessons
+
+    block = ContextBlock("lecciones")
+    summary = format_principles_and_lessons(db, tenant_id=tenant, max_chars=600)
+    lines = summary["lessons_lines"]
+    if not lines:
+        block.lines.append("- Sin lecciones de decisión aprobadas.")
+        block.lines_en.append("- No approved decision lessons.")
+        return block
+    block.lines.extend(lines)
+    block.rows.extend(summary["lessons"])
+    for item in summary["lessons"]:
+        ticker = item.get("ticker")
+        url = f"/research/{ticker}/decision-lessons" if ticker else "/research"
+        block.sources.append(
+            _source("decision_lesson", item["id"], f"Lección {ticker or 'General'}", url)
+        )
+    return block
+
+
 def _fiscal_block(db: Session, year: int, *, english: bool = False) -> ContextBlock:
     block = ContextBlock("fiscal")
     try:
@@ -1409,6 +1455,8 @@ def build_user_context(
         "insider": lambda: _insider_block(db, tenant, today),
         "propicks": lambda: _propicks_block(db, tenant, levels, today),
         "paper": lambda: _paper_block(db, tenant, now),
+        "principios": lambda: _principles_block(db, tenant),
+        "lecciones": lambda: _lessons_block(db, tenant),
         "fiscal": lambda: (
             _fiscal_block(db, fiscal_year or (today.year - 1), english=True) if english
             else _fiscal_block(db, fiscal_year or (today.year - 1))

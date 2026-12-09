@@ -86,13 +86,19 @@ consulta: denso + sparse -> RRF -> [reranker] -> dedupe de solapes -> padre -> v
 - **Padre/hijo**: se indexa solo el hijo; el padre vive en Postgres (`knowledge_rag_parents`) y se
   devuelve como `context`. Una cita es literalmente `padre.text[char_start:char_end]`.
 - **Dos corpus**: `evergreen` (letter/book/memo/article/transcript) y `dated` (filing/dataset, exige
-  `as_of`). La consulta filtra `evergreen` por defecto; `corpus=dated|any` es explicito.
-  Filtros: autor, idioma, tipo, fuente, `published_from/to`, `as_of_from/to`. Todo filtrado por `tenant_id`.
+  `as_of`). `SearchFilters` conserva `evergreen` por defecto para llamantes directos, y acepta
+  `corpus="any"|"dated"|"evergreen"`. La frontera unificada (`unified_retrieval`) enruta
+  `corpus="any"` (o infiere `dated`/`evergreen` segun la consulta) con `include_public=True`,
+  autor, `ticker` y traduccion ES->EN (`query_translation.english_variant`).
+  Filtros disponibles: autor, idioma, tipo, fuente, `ticker`, `entity_kind`, `is_latest`,
+  `published_from/to`, `as_of_from/to`. Todo filtrado por `tenant_id` (y `public_shared=True`
+  solo bajo `include_public`/`public_only`).
 - **BM25**: la coleccion usa `modifier=IDF`; documentos con `embed()`, consultas con `query_embed()`.
-- **Reranker**: hook `RerankPostprocessor` (LlamaIndex). Vacio por defecto
-  (`KNOWLEDGE_RAG_RERANKER_MODEL`). `Xenova/ms-marco-MiniLM-L-6-v2` (~80 MB, Apache-2.0) es solo ingles;
-  para espanol hace falta multilingue (`BAAI/bge-reranker-v2-m3-int8`, ~570 MB, Apache-2.0). No activar
-  sin medir en el piloto. `jina-reranker-v2-base-multilingual` es CC-BY-NC: no usar.
+- **Reranker**: hook `RerankPostprocessor` (LlamaIndex) con soporte bilingue `max(score(q_orig), score(q_en))`
+  cuando hay `query_variants`. Vacio por defecto (`KNOWLEDGE_RAG_RERANKER_MODEL`).
+- **Puerta de abstencion**: `search_knowledge` aplica un suelo minimo de relevancia (`min_dense_score`,
+  por defecto `0.12`, mas `min_rerank_score` opcional) antes de devolver citas verificadas, devolviendo
+  citas vacias + nota de abstencion cuando ningun candidato supera el umbral.
 - **Ventana de candidatos** (`KNOWLEDGE_RAG_CANDIDATES`, por defecto 100): cuantos hijos fusionados por
   RRF llegan al reranker. Medido sobre el dataset piloto (38 casos con cita, hit@6, 2026-10-14):
   40 -> 21/38; 100 -> 26/38; subir `top_n` o bajar el peso de sparse no movio el resultado.
@@ -215,17 +221,16 @@ doctrina en produccion (2 cartas ES, 2 cartas EN, 1-2 libros EPUB, 1 memo,
   biblioteca hace falta un tipo de cita con `source_kind: "knowledge_rag"` +
   `source_id` en frontend (`lib/actions/knowledge-chat.actions.ts`) y
   `ask_library` (`app/services/knowledge_chat.py`).
-- La frontera unificada no aplica la traduccion ES->EN de la consulta (es
-  asincrona, depende del LLM): el cruce ES/EN lo cubren el e5 multilingue y
-  el BM25. El endpoint directo `/api/knowledge-rag/query` si la aplica.
-- Discrepancia de solape sin resolver: `config.py` trae
-  `knowledge_rag_child_overlap_tokens=50` por defecto, pero `ChunkConfig`
-  (y este documento, antes) dicen 30. El piloto v1 corrio con el valor real
-  de settings (50). Decidir cual es el canonico antes del piloto de doctrina.
-- Extraccion verificada con Docling real en MD, EPUB sintetico y un PDF sintetico de 2 paginas (paginas y
-  bbox correctos). No probado con libros reales largos, PDFs escaneados ni el A1 ARM del VM.
-- Tablas: se parten por filas sin repetir la cabecera en cada hijo.
-- El chunker corta frases con una regex (abreviaturas como "Mr." pueden partir una frase; la cita sigue siendo literal).
+- La frontera unificada aplica `corpus="any"` (o inferido `dated`/`evergreen`),
+  `include_public=True`, extraccion de autor/ticker y traduccion ES->EN
+  (`query_translation.english_variant`, fail-closed) ademas de la deduplicacion
+  y recuperacion de `knowledge_rag_v2`.
+- `ChunkConfig.child_overlap_tokens` queda alineado en `50` con `config.py`.
+- Tablas markdown: al partirse por filas, `embed_text` repite la cabecera de
+  2 lineas al inicio de cada chunk hijo partido manteniendo `text` literal y
+  verificable por offset contra el padre.
+- El chunker evita partir frases tras abreviaturas comunes (`Mr.`, `Mrs.`,
+  `Inc.`, `Ltd.`, `S.A.`, `U.S.`, `vs.`).
 - Qdrant local (`:memory:`) en los tests ignora los indices de payload; contra el servidor real (1.19.2) pendiente del piloto.
 - La verificacion contra el original exige conservar el fichero; no se guarda copia.
 - Embeddings multilingues: MiniLM es principalmente ingles; el recall en ES esta por medir (BM25 compensa en parte).

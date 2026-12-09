@@ -333,6 +333,35 @@ def build_tools(db: Session, *, today: date | None = None) -> dict[str, ToolSpec
                   "assumes": "sin otras ganancias o pérdidas del año; pérdida: compensa si no recompras en 2 meses"},
         )
 
+    def investment_principles_and_lessons(ctx: RunContext) -> ToolOutput | None:
+        if type(ctx.tenant_id) is not int or ctx.tenant_id <= 0:
+            return None
+        from app.services.principles_context import format_principles_and_lessons
+
+        company = _company(db, ctx)
+        payload = format_principles_and_lessons(
+            db,
+            tenant_id=ctx.tenant_id,
+            company_id=company.id if company is not None else None,
+        )
+        if not payload["principles"] and not payload["lessons"]:
+            return None
+        return ToolOutput(
+            source={
+                "table": "investment_principles,decision_lessons",
+                "provenance": payload["provenance"],
+                "url": "/knowledge",
+                "date": _day(today or local_today()),
+            },
+            data={
+                "ticker": company.ticker if company is not None else None,
+                "provenance": payload["provenance"],
+                "summary": payload["summary"],
+                "principles": payload["principles"],
+                "lessons": payload["lessons"],
+            },
+        )
+
     specs = [
         ("financial_facts", financial_facts, "Hechos financieros reportados (SEC/ESEF), 2 últimos ejercicios"),
         ("valuation_engine", valuation_engine, "Motor de valoración y última versión de tesis"),
@@ -344,5 +373,7 @@ def build_tools(db: Session, *, today: date | None = None) -> dict[str, ToolSpec
         ("user_position", user_position, "Posición del usuario en la empresa"),
         ("irpf_savings_bands", irpf_savings_bands, "Tramos de la base del ahorro del IRPF del año"),
         ("sale_tax_estimate", sale_tax_estimate, "IRPF estimado si vendes hoy toda la posición"),
+        ("investment_principles_and_lessons", investment_principles_and_lessons,
+         "Principios de inversión aprobados y lecciones de decisiones del usuario (OFICIAL)"),
     ]
     return {name: ToolSpec(name=name, fn=fn, description=desc) for name, fn, desc in specs}

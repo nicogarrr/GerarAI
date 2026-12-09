@@ -59,6 +59,9 @@ class SourceMetadata:
     author: str | None = None
     published_date: date | None = None
     as_of: date | None = None
+    ticker: str | None = None
+    entity_kind: str | None = None
+    is_latest: bool | None = None
 
     @property
     def corpus(self) -> Corpus:
@@ -202,4 +205,7 @@ def payload_for_child(
         "page_end": child.page_end,
         "bboxes": [asdict(b) for b in child.bboxes],
         "extractor": extractor,
+        "ticker": (meta.ticker or "").strip().upper() or None,
+        "entity_kind": (meta.entity_kind or "").strip() or None,
+        "is_latest": meta.is_latest,
     }
