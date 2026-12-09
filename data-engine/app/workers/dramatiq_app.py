@@ -6225,6 +6225,7 @@ import app.workers.knowledge_rag_actors  # noqa: E402,F401
 
 # «Nuestro acierto»: registra el actor diario que puntúa los valores razonables.
 import app.workers.thesis_track_record_actors  # noqa: E402,F401
+import app.workers.strategy_lab_actors  # noqa: E402,F401
 
 
 @dramatiq.actor(max_retries=2, min_backoff=30_000, time_limit=600_000)
