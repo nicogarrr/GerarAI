@@ -19,7 +19,6 @@ import {
   Home,
   Library,
   Lightbulb,
-  FlaskConical,
   LineChart,
   Newspaper,
   Receipt,
@@ -126,7 +125,6 @@ export const ROUTE_CATALOG: NavSection[] = [
       { href: '/corporate-actions', labelKey: 'nav.items.accionesCorp', icon: Building2, hub: '/portfolio' },
       { href: '/calendar', labelKey: 'nav.items.calendario', icon: CalendarDays, hub: '/portfolio' },
       { href: '/portfolio/stress', labelKey: 'nav.items.estresHistorico', icon: LineChart, hub: '/portfolio' },
-      { href: '/paper-trading', labelKey: 'nav.items.cuentaDemo', icon: FlaskConical, hub: '/portfolio' },
     ],
   },
   {

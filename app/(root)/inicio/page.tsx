@@ -4,6 +4,7 @@ import { Suspense } from 'react';
 import PersonalizedOverview from '@/components/PersonalizedOverview';
 import HomeMarketStrip from '@/components/market/HomeMarketStrip';
 import EarningsDayStrip from '@/components/calendar/EarningsDayStrip';
+import DiscoverWeekBlock from '@/components/discover/DiscoverWeekBlock';
 import { NewsLoadingSkeleton } from '@/components/LoadingState';
 import { PortfolioNews } from './PortfolioNews';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
@@ -60,6 +61,7 @@ export default async function Home() {
                 afterAlerts={(
                     <Suspense fallback={null}>
                         <EarningsDayStrip />
+                        <DiscoverWeekBlock />
                     </Suspense>
                 )}
             />
