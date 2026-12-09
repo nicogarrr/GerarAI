@@ -1,0 +1,53 @@
+"""Endpoints GET /verdicts y POST /runs del Strategy Lab (llamados como funciones, sin servidor)."""
+from __future__ import annotations
+
+import asyncio
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.pool import StaticPool
+from sqlalchemy.orm import Session
+
+from app.api.routes import strategy_lab as route
+from app.models.entities import Base
+from app.services.strategy_lab_verdicts import record_lab_verdict
+
+
+@pytest.fixture
+def db():
+    engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        session.info["tenant_id"] = 1
+        yield session
+
+
+def _res(dsr=0.9):
+    return {"n_trials": 3, "n_obs": 400, "sr_periodo": 0.05, "dsr": dsr, "veredicto": "dudoso", "estado": "ok",
+            "avisos": ["aviso"], "lote": {"metodo": "lote_v1", "coste_equilibrio_bp_lado": 25.0}}
+
+
+def test_verdicts_vacio(db):
+    assert asyncio.run(route.verdicts(20, db)) == {"count": 0, "verdicts": []}
+
+
+def test_verdicts_orden_limite_y_campos(db):
+    record_lab_verdict(db, 1, run_key="r1", strategy_key="a", result=_res(0.1))
+    record_lab_verdict(db, 1, run_key="r2", strategy_key="b", result=_res(0.2))
+    db.commit()
+    db.info["tenant_id"] = 2
+    record_lab_verdict(db, 2, run_key="r3", strategy_key="c", result=_res(0.3))
+    db.commit()
+    db.info["tenant_id"] = 1
+    out = asyncio.run(route.verdicts(20, db))
+    assert out["count"] == 2 and [v["estrategia"] for v in out["verdicts"]] == ["b", "a"]
+    v = out["verdicts"][0]
+    assert v["dsr"] == 0.2 and v["veredicto"] == "dudoso" and v["lote"]["coste_equilibrio_bp_lado"] == 25.0
+    assert v["avisos"] == ["aviso"] and v["as_of"] is None and v["run_key"] == "r2"
+    assert asyncio.run(route.verdicts(1, db))["count"] == 1
+
+
+def test_post_runs_sin_datos_no_escribe(db):
+    out = asyncio.run(route.run_lote_endpoint(0, db))
+    assert out["estado"] == "datos_pendientes" and out["veredictos"] == []
+    assert asyncio.run(route.verdicts(20, db))["count"] == 0

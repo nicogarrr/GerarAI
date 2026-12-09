@@ -1,10 +1,14 @@
 """Laboratorio de estrategias: calidad de datos (solo lectura)."""
-from fastapi import APIRouter, Depends, HTTPException, Path
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from app.core.database import get_db
+from app.core.tenancy import tenant_filters
 from app.core.ui_errors import ui_error
+from app.models.strategy_lab_verdict import StrategyLabVerdict
+from app.services.strategy_lab_runner import ejecutar_lote
 from app.services.strategy_lab_data_quality import ticker_report, universe_report
 
 router = APIRouter()
@@ -21,3 +25,31 @@ async def data_quality_ticker(ticker: str = Path(min_length=1, max_length=20), d
     if report is None:
         raise HTTPException(status_code=404, detail=ui_error(404, "company_not_registered").detail)
     return report
+
+
+@router.get("/verdicts")
+async def verdicts(limit: int = Query(20, ge=1, le=100), db: Session = Depends(get_db)) -> dict:
+    """Veredictos guardados, el mas reciente primero. Solo lectura; nada se recalcula."""
+
+    def _leer() -> dict:
+        rows = db.scalars(
+            select(StrategyLabVerdict).where(*tenant_filters(db, StrategyLabVerdict))
+            .order_by(StrategyLabVerdict.created_at.desc(), StrategyLabVerdict.id.desc()).limit(limit)
+        ).all()
+        return {"count": len(rows), "verdicts": [
+            {"run_key": r.run_key, "estrategia": r.strategy_key, "veredicto": r.veredicto, "estado": r.estado,
+             "dsr": r.dsr, "n_trials": r.n_trials, "n_obs": r.n_obs,
+             "as_of": r.as_of.isoformat() if r.as_of else None,
+             "lote": (r.raw or {}).get("lote"), "avisos": r.avisos}
+            for r in rows]}
+
+    return await run_in_threadpool(_leer)
+
+
+@router.post("/runs", status_code=201)
+async def run_lote_endpoint(seed: int = Query(0, ge=0, le=1_000_000), db: Session = Depends(get_db)) -> dict:
+    """Corre el lote sobre los datos guardados y guarda un veredicto por candidata (idempotente).
+
+    Sin los 8 ETFs y el T-bill devuelve ``datos_pendientes`` y no escribe nada.
+    """
+    return await run_in_threadpool(ejecutar_lote, db, db.info.get("tenant_id"), seed=seed)

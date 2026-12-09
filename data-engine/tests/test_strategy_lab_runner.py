@@ -1,0 +1,162 @@
+"""Runner del lote: panel comun, datos pendientes sin escribir, idempotencia y un veredicto por candidata."""
+from __future__ import annotations
+
+import math
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import create_engine, func, select
+from sqlalchemy.orm import Session
+
+from app.models.benchmark_price import BenchmarkPrice
+from app.models.entities import Base
+from app.models.strategy_lab_verdict import StrategyLabVerdict
+from app.services import strategy_lab_runner as rn
+from app.services.strategy_lab_candidatas import ETFS_8
+
+D0 = date(2018, 1, 2)
+
+
+@pytest.fixture(autouse=True)
+def _sin_rag(monkeypatch):
+    import app.services.strategy_lab_rag_export as rag
+    monkeypatch.setattr(rag, "export_hook", lambda db, row: None)
+
+
+@pytest.fixture
+def db():
+    engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        session.info["tenant_id"] = 1
+        yield session
+
+
+def _dias(n):
+    out, d = [], D0
+    while len(out) < n:
+        if d.weekday() < 5:
+            out.append(d)
+        d += timedelta(days=1)
+    return out
+
+
+def _sembrar(db, n=1500, *, omitir=(), tbill=True, adj_none=()):
+    dias = _dias(n)
+    for k, sym in enumerate(ETFS_8):
+        if sym in omitir:
+            continue
+        for i, d in enumerate(dias):
+            px = 100 * (1 + 0.0003 * i * (1 + 0.1 * k) + 0.03 * math.sin(i / (5 + k)))
+            db.add(BenchmarkPrice(symbol=sym, date=d, close=Decimal(f"{px:.4f}"),
+                                  adj_close=None if sym in adj_none else Decimal(f"{px:.4f}"), source="t"))
+    if tbill:
+        for i, d in enumerate(dias):
+            if i % 10 != 9:  # huecos de un dia: se arrastran
+                db.add(BenchmarkPrice(symbol="DTB3", date=d, close=Decimal("2.0"), adj_close=Decimal("2.0"),
+                                      source="fred"))
+    db.commit()
+    return dias
+
+
+class TestCargarPanel:
+    def test_sin_datos_declara_todo_pendiente(self, db):
+        out = rn.cargar_panel(db)
+        assert out["estado"] == "datos_pendientes"
+        assert out["faltan"] == [*ETFS_8, "DTB3"]
+
+    def test_falta_un_etf_o_el_tbill(self, db):
+        _sembrar(db, 300, omitir=("GLD",), tbill=False)
+        out = rn.cargar_panel(db)
+        assert out["estado"] == "datos_pendientes" and out["faltan"] == ["GLD", "DTB3"]
+
+    def test_cierre_sin_ajustar_no_cuenta_como_dato(self, db):
+        _sembrar(db, 300, adj_none=("TLT",))
+        assert rn.cargar_panel(db)["faltan"] == ["TLT"]
+
+    def test_panel_comun_y_tbill_en_decimal(self, db):
+        dias = _sembrar(db, 300)
+        out = rn.cargar_panel(db)
+        assert out["estado"] == "ok" and out["fechas"] == dias
+        assert set(out["precios"]) == set(ETFS_8) and len(out["precios"]["SPY"]) == 300
+        assert out["tipos"]["TBILL"] == [0.02] * 300
+        assert out["descartadas_tbill"] == 0 and len(out["huella"]) == 64
+
+    def test_fecha_sin_los_8_etfs_se_descarta(self, db):
+        dias = _sembrar(db, 100)
+        db.delete(db.scalars(select(BenchmarkPrice).where(
+            BenchmarkPrice.symbol == "EEM", BenchmarkPrice.date == dias[50])).one())
+        db.commit()
+        out = rn.cargar_panel(db)
+        assert len(out["fechas"]) == 99 and dias[50] not in out["fechas"]
+
+    def test_hueco_largo_de_tbill_descarta_la_fecha(self, db):
+        dias = _sembrar(db, 60)
+        for fila in db.scalars(select(BenchmarkPrice).where(
+                BenchmarkPrice.symbol == "DTB3", BenchmarkPrice.date >= dias[20],
+                BenchmarkPrice.date <= dias[40])).all():
+            db.delete(fila)
+        db.commit()
+        out = rn.cargar_panel(db)
+        assert out["descartadas_tbill"] > 0
+        assert all((d - dias[19]).days <= 7 or d > dias[40] for d in out["fechas"] if dias[20] <= d <= dias[40])
+
+    def test_tbill_posterior_a_todas_las_fechas_no_vale(self, db):
+        dias = _sembrar(db, 20, tbill=False)
+        db.add(BenchmarkPrice(symbol="DTB3", date=dias[-1] + timedelta(days=30), close=Decimal("2"),
+                              adj_close=Decimal("2"), source="fred"))
+        db.commit()
+        out = rn.cargar_panel(db)
+        assert out["estado"] == "datos_pendientes" and out["faltan"] == ["fechas_comunes"]
+
+    def test_huella_cambia_con_los_datos(self, db):
+        _sembrar(db, 120)
+        h1 = rn.cargar_panel(db)["huella"]
+        fila = db.scalars(select(BenchmarkPrice).where(BenchmarkPrice.symbol == "SPY")).first()
+        fila.adj_close = fila.adj_close + Decimal("1")
+        db.commit()
+        assert rn.cargar_panel(db)["huella"] != h1
+
+
+class TestEjecutarLote:
+    def test_sin_datos_no_escribe(self, db):
+        out = rn.ejecutar_lote(db, 1)
+        assert out["estado"] == "datos_pendientes" and out["veredictos"] == []
+        assert db.scalar(select(func.count()).select_from(StrategyLabVerdict)) == 0
+
+    def test_un_veredicto_por_candidata_e_idempotente(self, db):
+        _sembrar(db, 1500)
+        out = rn.ejecutar_lote(db, 1, seed=3)
+        assert out["estado"] == "ok" and out["n_sesiones"] == 1500
+        assert [v["estrategia"] for v in out["veredictos"]] == [
+            "hmp04_erc_filtro12m", "hmp09_erc_filtro12m_vol10", "benchmark_spy_vol10"]
+        assert all(v["creada"] for v in out["veredictos"])
+        filas = db.scalars(select(StrategyLabVerdict).order_by(StrategyLabVerdict.id)).all()
+        assert len(filas) == 3 and len({f.dedupe_key for f in filas}) == 3
+        assert all(f.as_of is not None and f.as_of.date() == _dias(1500)[-1] for f in filas)
+        lote = filas[0].raw["lote"]
+        assert lote["metodo"] == "lote_v1" and lote["contador_total"] == out["contador_total"]
+        assert lote["coste_lado_bp"] == pytest.approx(10.0)
+        assert any("Datos de uso personal" in a for a in out["avisos"])
+        again = rn.ejecutar_lote(db, 1, seed=3)
+        assert not any(v["creada"] for v in again["veredictos"])
+        assert db.scalar(select(func.count()).select_from(StrategyLabVerdict)) == 3
+        otra_semilla = rn.ejecutar_lote(db, 1, seed=4)
+        assert all(v["creada"] for v in otra_semilla["veredictos"])
+
+    def test_holdout_no_se_usa_en_la_exploracion(self, db):
+        _sembrar(db, 1500)
+        out = rn.ejecutar_lote(db, 1, holdout=504)
+        assert out["estado"] == "ok"
+        fila = db.scalars(select(StrategyLabVerdict)).first()
+        assert fila.raw["lote"]["fin_exploracion"] == 1500 - 504
+
+    def test_candidata_sin_muestra_se_guarda_no_calculable(self, db):
+        _sembrar(db, 700)
+        out = rn.ejecutar_lote(db, 1, holdout=504)
+        assert all(v["veredicto"] in (None, "no_calculable") for v in out["veredictos"])
+        fila = db.scalars(select(StrategyLabVerdict).where(
+            StrategyLabVerdict.strategy_key == "hmp04_erc_filtro12m")).one()
+        assert fila.raw["lote"]["estado_candidata"] == "muestra_insuficiente"
+        assert fila.dsr is None

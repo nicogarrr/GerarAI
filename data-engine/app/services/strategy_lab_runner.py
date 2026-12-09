@@ -1,0 +1,123 @@
+"""Corrida del lote del Strategy Lab sobre datos guardados (PR 6a). 0 EUR, sin red.
+
+Lee ``benchmark_prices`` (SPY, 7 ETFs y DTB3), arma el panel comun, corre ``run_lote`` con las
+candidatas hmp04, hmp09 y el benchmark SPY a 10 % de vol, y guarda un veredicto por candidata.
+
+Reglas:
+- Sin los 8 ETFs con cierre ajustado y la serie DTB3 no se corre nada ni se escribe nada: estado
+  ``datos_pendientes`` con la lista de lo que falta. Nunca se rellena una serie ausente.
+- Solo fechas en las que existen los 8 ETFs. DTB3 se arrastra hasta 7 dias naturales (los festivos
+  no tienen dato); un hueco mayor descarta la fecha y se cuenta.
+- El holdout no se toca aqui: esta corrida solo explora ``[0, fin)``. La evaluacion final es
+  aparte y pasa por ``HoldoutLedger``.
+- Idempotente: ``run_key`` incluye la huella de los datos, la semilla y el holdout.
+"""
+from __future__ import annotations
+
+import hashlib
+from datetime import date, datetime
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models.benchmark_price import BenchmarkPrice
+from app.services.benchmark_etf_ingest import TBILL_SYMBOL
+from app.services.strategy_lab_candidatas import (
+    ETFS_8,
+    benchmark_spy_vol10,
+    hmp04_erc_filtro12m,
+    hmp09_erc_filtro12m_vol10,
+)
+from app.services.strategy_lab_lote import run_lote
+from app.services.strategy_lab_validation import HOLDOUT_SESSIONS
+from app.services.strategy_lab_verdicts import persist_lab_verdict
+
+MAX_HUECO_TBILL_DIAS = 7
+VERSION = "lote_runner_v1"
+AVISOS = [
+    "Datos de uso personal (Tiingo Starter gratis y FRED); cierres ajustados por dividendos y splits.",
+    "T-bill DTB3 arrastrado hasta 7 dias naturales; fechas con hueco mayor descartadas.",
+]
+
+
+def cargar_panel(db: Session) -> dict[str, Any]:
+    """Panel comun de los 8 ETFs mas el T-bill. ``estado`` ok o datos_pendientes."""
+    simbolos = (*ETFS_8, TBILL_SYMBOL)
+    rows = db.execute(
+        select(BenchmarkPrice.symbol, BenchmarkPrice.date, BenchmarkPrice.adj_close)
+        .where(BenchmarkPrice.symbol.in_(simbolos), BenchmarkPrice.adj_close.isnot(None))
+        .order_by(BenchmarkPrice.symbol, BenchmarkPrice.date)
+    ).all()
+    series: dict[str, dict[date, float]] = {s: {} for s in simbolos}
+    for sym, dia, valor in rows:
+        series[sym][dia] = float(valor)
+    faltan = [s for s in simbolos if not series[s]]
+    if faltan:
+        return {"estado": "datos_pendientes", "faltan": faltan, "avisos": list(AVISOS)}
+    comunes = sorted(set.intersection(*(set(series[s]) for s in ETFS_8)))
+    tb_dias = sorted(series[TBILL_SYMBOL])
+    fechas: list[date] = []
+    tbill: list[float] = []
+    descartadas = 0
+    j = -1
+    for dia in comunes:
+        while j + 1 < len(tb_dias) and tb_dias[j + 1] <= dia:
+            j += 1
+        if j < 0 or (dia - tb_dias[j]).days > MAX_HUECO_TBILL_DIAS:
+            descartadas += 1
+            continue
+        fechas.append(dia)
+        tbill.append(series[TBILL_SYMBOL][tb_dias[j]] / 100.0)
+    if not fechas:
+        return {"estado": "datos_pendientes", "faltan": ["fechas_comunes"], "avisos": list(AVISOS)}
+    precios = {s: [series[s][d] for d in fechas] for s in ETFS_8}
+    huella = hashlib.sha256(
+        "|".join([VERSION, *(f"{s}:{','.join(repr(v) for v in precios[s])}" for s in ETFS_8),
+                  ",".join(repr(v) for v in tbill), ",".join(d.isoformat() for d in fechas)]).encode()
+    ).hexdigest()
+    return {"estado": "ok", "fechas": fechas, "precios": precios, "tipos": {"TBILL": tbill},
+            "huella": huella, "descartadas_tbill": descartadas, "avisos": list(AVISOS)}
+
+
+def _resultado_veredicto(fila: dict[str, Any], lote: dict[str, Any]) -> dict[str, Any]:
+    dsr = fila.get("dsr")
+    base: dict[str, Any] = dict(dsr) if isinstance(dsr, dict) else {
+        "estado": fila.get("estado") or "no_declarado", "veredicto": "no_calculable", "avisos": []}
+    base["avisos"] = [*base.get("avisos", []), *fila.get("avisos", [])]
+    base["lote"] = {
+        "metodo": lote.get("metodo"), "contador_total": lote.get("contador_total"),
+        "n_sesiones": lote.get("n_sesiones"), "fin_exploracion": lote.get("fin_exploracion"),
+        "estado_candidata": fila.get("estado"), "metricas": fila.get("metricas"),
+        "delta_sharpe_vs_benchmark": fila.get("delta_sharpe_vs_benchmark"),
+        "bate_benchmark": fila.get("bate_benchmark"), "rotacion_anual": fila.get("rotacion_anual"),
+        "coste_lado_bp": None if fila.get("coste_lado") is None else fila["coste_lado"] * 10000,
+        "coste_equilibrio_bp_lado": fila.get("coste_equilibrio_bp_lado"),
+        "pbo": lote.get("pbo"),
+    }
+    return base
+
+
+def ejecutar_lote(db: Session, tenant_id: int | None, *, seed: int = 0, holdout: int = HOLDOUT_SESSIONS,
+                  as_of: datetime | None = None) -> dict[str, Any]:
+    """Corre el lote y guarda un veredicto por candidata. Sin datos suficientes no escribe."""
+    panel = cargar_panel(db)
+    if panel["estado"] != "ok":
+        return {"estado": panel["estado"], "faltan": panel["faltan"], "veredictos": [],
+                "avisos": panel["avisos"]}
+    candidatas = [hmp04_erc_filtro12m(), hmp09_erc_filtro12m_vol10(), benchmark_spy_vol10()]
+    lote = run_lote(candidatas, panel["fechas"], panel["precios"], panel["tipos"], holdout=holdout, seed=seed)
+    base_key = f"{VERSION}|{panel['huella'][:24]}|seed={seed}|h={holdout}"
+    costes = {c.nombre: c.coste_lado for c in candidatas}
+    veredictos = []
+    for fila in lote["candidatas"]:
+        fila = {**fila, "coste_lado": costes.get(fila["nombre"])}
+        row, creada = persist_lab_verdict(
+            db, tenant_id, run_key=f"{base_key}|{fila['nombre']}", strategy_key=fila["nombre"],
+            result=_resultado_veredicto(fila, lote), as_of=as_of or datetime.combine(
+                panel["fechas"][-1], datetime.min.time()))
+        veredictos.append({"estrategia": fila["nombre"], "veredicto": row.veredicto, "estado": row.estado,
+                           "dsr": row.dsr, "creada": creada})
+    return {"estado": lote["estado"], "run_key": base_key, "n_sesiones": lote["n_sesiones"],
+            "contador_total": lote["contador_total"], "veredictos": veredictos,
+            "avisos": [*panel["avisos"], *lote["avisos"]]}
