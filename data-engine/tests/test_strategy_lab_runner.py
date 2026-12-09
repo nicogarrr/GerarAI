@@ -83,6 +83,13 @@ class TestCargarPanel:
         assert out["tipos"]["TBILL"] == [0.02] * 300
         assert out["descartadas_tbill"] == 0 and len(out["huella"]) == 64
 
+    def test_otros_simbolos_de_la_tabla_se_ignoran(self, db):
+        dias = _sembrar(db, 40)
+        db.add(BenchmarkPrice(symbol="QQQ", date=dias[0], close=Decimal("1"), adj_close=Decimal("1"), source="t"))
+        db.commit()
+        out = rn.cargar_panel(db)
+        assert out["estado"] == "ok" and set(out["precios"]) == set(ETFS_8) and len(out["fechas"]) == 40
+
     def test_fecha_sin_los_8_etfs_se_descarta(self, db):
         dias = _sembrar(db, 100)
         db.delete(db.scalars(select(BenchmarkPrice).where(

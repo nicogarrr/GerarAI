@@ -47,7 +47,6 @@ def cargar_panel(db: Session) -> dict[str, Any]:
     rows = db.execute(
         select(BenchmarkPrice.symbol, BenchmarkPrice.date, BenchmarkPrice.adj_close)
         .where(BenchmarkPrice.symbol.in_(simbolos), BenchmarkPrice.adj_close.isnot(None))
-        .order_by(BenchmarkPrice.symbol, BenchmarkPrice.date)
     ).all()
     series: dict[str, dict[date, float]] = {s: {} for s in simbolos}
     for sym, dia, valor in rows:
