@@ -215,3 +215,21 @@ def test_fingerprint_incluye_tenant_scope():
         [mod], rows, tenant_scope="tenant-b"
     )
     assert _fingerprint([mod], rows) == _fingerprint([mod], rows, tenant_scope="")
+
+
+def test_simulate_pasa_tenant_scope_al_fingerprint(db, monkeypatch):
+    # W3: si el call site deja de pasar tenant_scope, la cache vuelve a ser
+    # cross-tenant aunque _fingerprint lo soporte. Espia el kwargs real.
+    _seed(db)
+    seen: dict[str, str] = {}
+    real = _fingerprint
+
+    def spy(modifications, rows, *, tenant_scope=""):
+        seen["tenant_scope"] = tenant_scope
+        return real(modifications, rows, tenant_scope=tenant_scope)
+
+    monkeypatch.setattr("app.services.portfolio_whatif_service._fingerprint", spy)
+    PortfolioWhatIfService().simulate(
+        db, WhatIfModification(ticker="AAPL", action="sell", quantity=Decimal("1"))
+    )
+    assert seen["tenant_scope"] == "tenant-test"
