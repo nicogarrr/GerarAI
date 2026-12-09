@@ -388,3 +388,17 @@ def test_variante_con_retraso_difiere_de_la_base_en_un_panel_real(fabrica):
     base = c.funcion(fechas, precios, tipos, c.warmup, n)
     con = c.funcion_retraso(fechas, precios, tipos, c.warmup, n)
     assert len(base) == len(con) == n - c.warmup and base != con
+
+
+def test_tendencia_usa_el_cierre_de_t_menos_1_no_el_de_t():
+    base = [100.0] * 300
+    # spy[t-1] justo por debajo de la media y spy[t] muy por encima: la etiqueta debe ser bajista
+    abajo = list(base)
+    abajo[249] = 90.0
+    abajo[250] = 1000.0
+    assert au.etiqueta_regimen(abajo, 250)[0] == "bajista"
+    # spy[t-1] muy por encima y spy[t] por debajo: alcista
+    arriba = list(base)
+    arriba[249] = 1000.0
+    arriba[250] = 1.0
+    assert au.etiqueta_regimen(arriba, 250)[0] == "alcista"
