@@ -64,9 +64,14 @@ describe('Pro Picks en inglés: pestañas, filtros, selección y error de carga'
     it('las pestañas y el backtest salen en inglés', () => {
         render(<LocaleProvider locale="en"><ProPicksTabs strategies={[]} initialPicks={[]} /></LocaleProvider>);
         expect(screen.getByRole('tablist', { name: 'Pro Picks sections' })).toBeTruthy();
-        for (const name of ['AI selection', 'Gems', 'Deep value', 'Strategy & rebalancing', 'Backtest', 'AI simulated results', 'Global radar', 'DCA opportunities']) {
-            expect(screen.getByRole('tab', { name })).toBeTruthy();
+        // 3 pestañas reales; el resto son subvistas (botones aria-pressed).
+        expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['AI selection', 'Strategy & rebalancing', 'Backtest']);
+        for (const name of ['AI selection', 'Gems', 'Deep value', 'Global radar', 'DCA opportunities']) {
+            expect(screen.getByRole('button', { name, pressed: name === 'AI selection' })).toBeTruthy();
         }
         fireEvent.mouseDown(screen.getByRole('tab', { name: 'Backtest' }));
+        for (const name of ['Backtest', 'AI simulated results']) {
+            expect(screen.getByRole('button', { name, pressed: name === 'Backtest' })).toBeTruthy();
+        }
     });
 });
