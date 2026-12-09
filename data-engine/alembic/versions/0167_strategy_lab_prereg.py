@@ -8,7 +8,7 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision = "0167_strategy_lab_preregistrations"
+revision = "0167_strategy_lab_prereg"
 down_revision = "0166_strategy_lab_holdout_entries"
 branch_labels = None
 depends_on = None
@@ -38,7 +38,7 @@ def upgrade() -> None:
         found = {c["name"] for c in inspector.get_columns(_TABLE)}
         if found != _COLS:
             raise RuntimeError(
-                f"0167_strategy_lab_preregistrations: la tabla preexistente no coincide (columnas {sorted(found)});"
+                f"0167_strategy_lab_prereg: la tabla preexistente no coincide (columnas {sorted(found)});"
                 " no se adopta ni se modifica nada."
             )
         return

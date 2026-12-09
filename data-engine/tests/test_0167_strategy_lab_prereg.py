@@ -8,7 +8,7 @@ import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 
-RUTA = Path(__file__).resolve().parents[1] / "alembic" / "versions" / "0167_strategy_lab_preregistrations.py"
+RUTA = Path(__file__).resolve().parents[1] / "alembic" / "versions" / "0167_strategy_lab_prereg.py"
 T = "strategy_lab_preregistrations"
 
 
@@ -37,7 +37,7 @@ def engine():
 def test_encadenada_tras_0166():
     mod = _cargar()
     assert (mod.revision, mod.down_revision) == (
-        "0167_strategy_lab_preregistrations",
+        "0167_strategy_lab_prereg",
         "0166_strategy_lab_holdout_entries",
     )
 
