@@ -35,6 +35,10 @@ TARGETS: dict[str, tuple[str, list[str]]] = {
         "app/services/strategy_lab_battery.py",
         ["tests/test_strategy_lab_battery.py"],
     ),
+    "strategy_lab_holdout_ledger": (
+        "app/services/strategy_lab_holdout_ledger.py",
+        ["tests/test_strategy_lab_holdout_ledger.py"],
+    ),
     "strategy_lab_pbo": (
         "app/services/strategy_lab_pbo.py",
         ["tests/test_strategy_lab_pbo.py"],
