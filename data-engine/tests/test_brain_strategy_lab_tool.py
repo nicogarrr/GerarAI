@@ -462,3 +462,23 @@ def test_varias_sin_nombre_respuesta_completa(db):
     _verdict(db, strategy_key="b")
     r = answer_strategy_lab_question(db, "¿cómo salió el backtest?")
     assert (r.confidence, r.insufficient_data, r.llm_trace, r.sources) == (0.2, True, _TRACE, [])
+
+
+def test_linea_de_veredicto_exacta_es_en_con_y_sin_pruebas(db, monkeypatch):
+    dia = datetime(2026, 12, 5, 13, 0, tzinfo=UTC)
+    _verdict(db, veredicto="dudoso", dsr=0.2, n_trials=None, as_of=dia)
+    assert "Veredicto guardado (05/12/2026): dudoso, DSR 0.2." in _lineas(db)
+    monkeypatch.setattr(tool, "_english", lambda: True)
+    assert "Saved verdict (2026-12-05): doubtful, DSR 0.2." in _lineas(db)
+    db.query(StrategyLabVerdict).delete()
+    _verdict(db, veredicto="dudoso", dsr=0.2, n_trials=12, as_of=dia)
+    assert "Saved verdict (2026-12-05): doubtful, DSR 0.2, 12 trials." in _lineas(db)
+    monkeypatch.setattr(tool, "_english", lambda: False)
+    assert "Veredicto guardado (05/12/2026): dudoso, DSR 0.2, 12 pruebas." in _lineas(db)
+
+
+def test_estado_desconocido_en_ingles_y_espanol(db, monkeypatch):
+    _verdict(db, veredicto="inventado", estado="raro")
+    assert "Veredicto guardado: el motor devolvió un estado no reconocido (raro); no lo traduzco." in _lineas(db)
+    monkeypatch.setattr(tool, "_english", lambda: True)
+    assert "Saved verdict: the engine returned an unrecognized state (raro); I don't translate it." in _lineas(db)
