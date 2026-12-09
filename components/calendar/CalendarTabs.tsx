@@ -8,14 +8,9 @@ import { useT } from "@/lib/i18n/client";
 import type { TranslationKey as Key } from "@/lib/i18n/t";
 
 const TABS: ReadonlyArray<readonly [string, Key]> = [
-  ["/portfolio", 'calendar.tabs.portfolio'],
-  ["/calendar/resultados", 'calendar.tabs.resultados'],
-  ["/calendar/suscripcion", 'calendar.tabs.suscripcion'],
   ["/calendar", 'calendar.tabs.catalizadores'],
-  ["/calendar/dividendos", 'calendar.tabs.dividendos'],
-  ["/calendar/ipos", 'calendar.tabs.ipos'],
   ["/macro-calendar", 'calendar.tabs.macro'],
-  ["/corporate-actions", 'calendar.tabs.corporate'],
+  ["/calendar/suscripcion", 'calendar.tabs.suscripcion'],
 ] as const;
 
 export function CalendarTabs() {
