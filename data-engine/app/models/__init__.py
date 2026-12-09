@@ -369,3 +369,4 @@ __all__.append("MarketGap")
 from app.models.strategy_lab_holdout_entry import StrategyLabHoldoutEntry as StrategyLabHoldoutEntry  # noqa: E402
 
 __all__.append("StrategyLabHoldoutEntry")
+from app.models.strategy_lab_preregistration import StrategyLabPreregistration as StrategyLabPreregistration  # noqa: E402

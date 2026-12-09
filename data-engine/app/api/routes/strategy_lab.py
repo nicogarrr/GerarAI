@@ -1,5 +1,6 @@
 """Laboratorio de estrategias: calidad de datos (solo lectura)."""
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
@@ -7,9 +8,11 @@ from starlette.concurrency import run_in_threadpool
 from app.core.database import get_db
 from app.core.tenancy import tenant_filters
 from app.core.ui_errors import ui_error
+from app.models.strategy_lab_preregistration import StrategyLabPreregistration
 from app.models.strategy_lab_verdict import StrategyLabVerdict
 from app.services.strategy_lab_data_quality import ticker_report, universe_report
-from app.services.strategy_lab_runner import ejecutar_lote
+from app.services.strategy_lab_prereg import registrar
+from app.services.strategy_lab_runner import VERSION, cargar_panel, ejecutar_lote
 
 router = APIRouter()
 
@@ -53,3 +56,46 @@ async def run_lote_endpoint(seed: int = Query(0, ge=0, le=1_000_000), db: Sessio
     Sin los 8 ETFs y el T-bill devuelve ``datos_pendientes`` y no escribe nada.
     """
     return await run_in_threadpool(ejecutar_lote, db, db.info.get("tenant_id"), seed=seed)
+
+
+class PreregIn(BaseModel):
+    nombre: str = Field(min_length=1, max_length=160)
+    hipotesis: str = Field(min_length=1, max_length=4000)
+    reglas: dict
+    grid: list = Field(default_factory=list, max_length=500)
+
+
+def _prereg_json(r: StrategyLabPreregistration) -> dict:
+    return {"sha": r.sha, "nombre": r.nombre, "hipotesis": r.hipotesis, "reglas": r.reglas, "grid": r.grid,
+            "version": r.version, "panel_huella": r.panel_huella, "datos_hasta": r.datos_hasta.isoformat(),
+            "registrada_en": r.created_at.isoformat() if r.created_at else None}
+
+
+@router.post("/preregistrations")
+async def crear_prereg(body: PreregIn, db: Session = Depends(get_db)) -> dict:
+    """Congela hipotesis, reglas, rejilla y huella de datos antes del backtest. Idempotente; inmutable."""
+
+    def _crear() -> dict:
+        panel = cargar_panel(db)
+        if panel["estado"] != "ok":
+            return {"estado": panel["estado"], "faltan": panel["faltan"], "creada": False}
+        try:
+            fila, creada = registrar(db, db.info.get("tenant_id"), panel, nombre=body.nombre,
+                                     hipotesis=body.hipotesis, reglas=body.reglas, grid=body.grid, version=VERSION)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {"estado": "ok", "creada": creada, **_prereg_json(fila)}
+
+    return await run_in_threadpool(_crear)
+
+
+@router.get("/preregistrations")
+async def listar_prereg(limit: int = Query(20, ge=1, le=100), db: Session = Depends(get_db)) -> dict:
+    def _leer() -> dict:
+        rows = db.scalars(
+            select(StrategyLabPreregistration).where(*tenant_filters(db, StrategyLabPreregistration))
+            .order_by(StrategyLabPreregistration.created_at.desc(), StrategyLabPreregistration.id.desc())
+            .limit(limit)).all()
+        return {"count": len(rows), "preregistros": [_prereg_json(r) for r in rows]}
+
+    return await run_in_threadpool(_leer)

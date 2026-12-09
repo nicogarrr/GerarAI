@@ -15,7 +15,7 @@ Reglas:
 from __future__ import annotations
 
 import hashlib
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -30,6 +30,7 @@ from app.services.strategy_lab_candidatas import (
     hmp09_erc_filtro12m_vol10,
 )
 from app.services.strategy_lab_lote import run_lote
+from app.services.strategy_lab_prereg import estado_prereg
 from app.services.strategy_lab_validation import HOLDOUT_SESSIONS
 from app.services.strategy_lab_verdicts import persist_lab_verdict
 
@@ -79,7 +80,8 @@ def cargar_panel(db: Session) -> dict[str, Any]:
             "huella": huella, "descartadas_tbill": descartadas, "avisos": list(AVISOS)}
 
 
-def _resultado_veredicto(fila: dict[str, Any], lote: dict[str, Any]) -> dict[str, Any]:
+def _resultado_veredicto(fila: dict[str, Any], lote: dict[str, Any],
+                         prereg: dict[str, Any] | None = None) -> dict[str, Any]:
     dsr = fila.get("dsr")
     base: dict[str, Any] = dict(dsr) if isinstance(dsr, dict) else {
         "estado": fila.get("estado") or "no_declarado", "veredicto": "no_calculable", "avisos": []}
@@ -93,6 +95,7 @@ def _resultado_veredicto(fila: dict[str, Any], lote: dict[str, Any]) -> dict[str
         "coste_lado_bp": None if fila.get("coste_lado") is None else fila["coste_lado"] * 10000,
         "coste_equilibrio_bp_lado": fila.get("coste_equilibrio_bp_lado"),
         "pbo": lote.get("pbo"),
+        "prereg": prereg,
     }
     return base
 
@@ -108,12 +111,14 @@ def ejecutar_lote(db: Session, tenant_id: int | None, *, seed: int = 0, holdout:
     lote = run_lote(candidatas, panel["fechas"], panel["precios"], panel["tipos"], holdout=holdout, seed=seed)
     base_key = f"{VERSION}|{panel['huella'][:24]}|seed={seed}|h={holdout}"
     costes = {c.nombre: c.coste_lado for c in candidatas}
+    run_at = datetime.now(UTC)
     veredictos = []
     for fila in lote["candidatas"]:
         fila = {**fila, "coste_lado": costes.get(fila["nombre"])}
+        prereg = estado_prereg(db, tenant_id, fila["nombre"], panel, run_at)
         row, creada = persist_lab_verdict(
             db, tenant_id, run_key=f"{base_key}|{fila['nombre']}", strategy_key=fila["nombre"],
-            result=_resultado_veredicto(fila, lote), as_of=as_of or datetime.combine(
+            result=_resultado_veredicto(fila, lote, prereg), as_of=as_of or datetime.combine(
                 panel["fechas"][-1], datetime.min.time()))
         veredictos.append({"estrategia": fila["nombre"], "veredicto": row.veredicto, "estado": row.estado,
                            "dsr": row.dsr, "creada": creada})
