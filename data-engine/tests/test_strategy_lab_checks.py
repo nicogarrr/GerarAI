@@ -170,3 +170,27 @@ def test_se_guarda_en_el_veredicto():
 
     out = rn._resultado_veredicto(_fila(avisos=[]), {"avisos": [], **LOTE}, PRE)
     assert out["lote"]["comprobaciones"]["n_comprobaciones"] == 9
+
+
+def test_umbrales_declarados_valen_lo_que_dice_el_docstring():
+    assert (ck.PBO_MAX, ck.RETRASO_MIN_RATIO, ck.DSR_OK) == (0.5, 0.5, 0.95)
+    pbo = lambda v: _por_id(ck.comprobaciones(_fila(), {"pbo": {"pbo": v}}, PRE))["pbo"]["estado"]  # noqa: E731
+    assert (pbo(0.5), pbo(0.55)) == ("pasa", "falla")
+
+
+def test_recuento_de_nd():
+    out = ck.comprobaciones(_fila(dsr=None, bate_benchmark=None), {}, None)
+    assert out["n_nd"] == 4 and out["n_pasa"] + out["n_falla"] + out["n_nd"] == 9
+    assert sorted(i["id"] for i in out["items"] if i["estado"] == "nd") == ["bench", "dsr", "pbo", "prereg"]
+
+
+def test_regimen_sin_muestra_no_cuenta_aunque_traiga_sharpe():
+    f = _fila()
+    f["auditoria"]["regimenes"] = {
+        "tendencia": {
+            "alcista": {"estado": "muestra_insuficiente", "sharpe": -1.0},
+            "bajista": {"estado": "ok", "sharpe": 0.3},
+        },
+        "volatilidad": {},
+    }
+    assert _por_id(ck.comprobaciones(f, LOTE, PRE))["regimenes"]["estado"] == "pasa"
