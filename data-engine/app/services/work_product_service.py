@@ -2,20 +2,28 @@
 
 from __future__ import annotations
 
+import logging
+import re
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from math import isfinite
 from typing import Any
 
-from sqlalchemy import desc, select
+from sqlalchemy import desc, or_, select
 from sqlalchemy.orm import Session
 
+from app.core.tenancy import tenant_filters
+from app.llm import LLMRequest, Message
+from app.llm.adapters import DisabledProvider
+from app.llm.base import LLMProvider
 from app.models import (
     CalculatedMetric,
     Claim,
     Company,
+    DecisionLesson,
     Document,
     FinancialFact,
+    InvestmentPrinciple,
     MarketPrice,
     ResearchAlert,
     ThesisVersion,
@@ -26,6 +34,8 @@ from app.services.peer_comparison_service import (
 )
 from app.services.portfolio_intelligence_service import PortfolioIntelligenceService
 from app.services.risk_service import RiskService
+
+logger = logging.getLogger(__name__)
 
 WORK_PRODUCT_TYPES = {
     "one_page_memo",
@@ -67,8 +77,18 @@ _SECTION_LABELS = {
     "peer_comparison": "Comparación con comparables",
     "portfolio_intelligence": "Panorama de cartera",
     "portfolio_risk": "Riesgo de cartera",
+    "principles_and_lessons": "Principios y lecciones del usuario",
 }
 _KEY_LABELS = {
+    "principles": "Principios de inversión",
+    "lessons": "Lecciones de decisiones",
+    "principle": "Principio",
+    "category": "Categoría",
+    "author": "Autor",
+    "taxonomy": "Taxonomía",
+    "lesson": "Lección",
+    "future_application": "Aplicación futura",
+    "provenance": "Procedencia",
     "ticker": "Ticker",
     "name": "Nombre",
     "sector": "Sector",
@@ -462,8 +482,39 @@ class WorkProductService:
                 .limit(30)
             ).all()
         )
+        all_principles = list(
+            db.scalars(
+                select(InvestmentPrinciple)
+                .where(
+                    *tenant_filters(db, InvestmentPrinciple),
+                    InvestmentPrinciple.status == "approved",
+                )
+                .order_by(desc(InvestmentPrinciple.confidence), desc(InvestmentPrinciple.id))
+                .limit(40)
+            ).all()
+        )
+        principles = [
+            row
+            for row in all_principles
+            if not row.applies_to_company_ids or company.id in (row.applies_to_company_ids or [])
+        ][:10]
+        lessons = list(
+            db.scalars(
+                select(DecisionLesson)
+                .where(
+                    *tenant_filters(db, DecisionLesson),
+                    or_(
+                        DecisionLesson.company_id == company.id,
+                        (DecisionLesson.company_id.is_(None))
+                        & (DecisionLesson.status == "approved"),
+                    ),
+                )
+                .order_by(desc(DecisionLesson.created_at), desc(DecisionLesson.id))
+                .limit(10)
+            ).all()
+        )
         sources = self._manifest_sources(
-            company, facts, metrics, documents, thesis, price
+            company, facts, metrics, documents, thesis, price, principles, lessons
         )
         dates = [
             self._as_date(source["data_date"])
@@ -477,6 +528,8 @@ class WorkProductService:
             "price": price,
             "claims": claims,
             "alerts": alerts,
+            "principles": principles,
+            "lessons": lessons,
             "sources": sources,
             "data_as_of": max(dates) if dates else None,
         }
@@ -539,15 +592,22 @@ class WorkProductService:
                     refresh=False,
                 ),
             }
+        principles_section = self._principles_and_lessons(
+            context.get("principles") or [],
+            context.get("lessons") or [],
+        )
         if product_type == "full_thesis":
             thesis_payload["markdown"] = thesis.thesis_markdown if thesis else None
-            return {
+            out_sections: dict[str, Any] = {
                 "company": overview,
                 "thesis": thesis_payload,
                 "financial_facts": facts,
                 "calculated_metrics": metrics,
                 "risks_and_open_questions": risks,
             }
+            if principles_section is not None:
+                out_sections["principles_and_lessons"] = principles_section
+            return out_sections
         selected = {
             "earnings_review": set(all_metrics),
             "valuation_memo": {
@@ -564,7 +624,7 @@ class WorkProductService:
                 "interest_coverage", "current_ratio", "shares_diluted",
             },
         }.get(product_type, set(list(all_metrics)[:12]))
-        return {
+        out_sections = {
             "company": overview,
             "investment_summary": thesis_payload,
             "market_price": price_payload,
@@ -572,6 +632,41 @@ class WorkProductService:
                 key: value for key, value in all_metrics.items() if key in selected
             },
             "risks": risks[:20],
+        }
+        if principles_section is not None:
+            out_sections["principles_and_lessons"] = principles_section
+        return out_sections
+
+    @staticmethod
+    def _principles_and_lessons(
+        principles: list[InvestmentPrinciple],
+        lessons: list[DecisionLesson],
+    ) -> dict[str, Any] | None:
+        if not principles and not lessons:
+            return None
+        return {
+            "principles": [
+                {
+                    "principle": row.principle,
+                    "category": row.category,
+                    "author": row.author,
+                    "status": row.status,
+                    "provenance": "INFERIDO",
+                    "citation": f"investment_principle:{row.id}",
+                }
+                for row in principles
+            ],
+            "lessons": [
+                {
+                    "taxonomy": row.taxonomy,
+                    "lesson": row.lesson,
+                    "future_application": row.future_application,
+                    "status": row.status,
+                    "provenance": "INFERIDO",
+                    "citation": f"decision_lesson:{row.id}",
+                }
+                for row in lessons
+            ],
         }
 
     @staticmethod
@@ -621,6 +716,8 @@ class WorkProductService:
         documents: list[Document],
         thesis: ThesisVersion | None,
         price: MarketPrice | None,
+        principles: list[InvestmentPrinciple] | None = None,
+        lessons: list[DecisionLesson] | None = None,
     ) -> list[dict[str, Any]]:
         sources = [
             {
@@ -676,6 +773,26 @@ class WorkProductService:
                     "title": f"{company.ticker} close",
                     "source_type": price.source,
                     "data_date": price.date,
+                }
+            )
+        for row in principles or []:
+            sources.append(
+                {
+                    "citation": f"investment_principle:{row.id}",
+                    "type": "investment_principle",
+                    "id": row.id,
+                    "title": f"Principio ({row.category})",
+                    "data_date": row.approved_at or row.updated_at,
+                }
+            )
+        for row in lessons or []:
+            sources.append(
+                {
+                    "citation": f"decision_lesson:{row.id}",
+                    "type": "decision_lesson",
+                    "id": row.id,
+                    "title": f"Lección ({row.taxonomy})",
+                    "data_date": row.updated_at,
                 }
             )
         return list({source["citation"]: source for source in sources}.values())
@@ -736,3 +853,160 @@ class WorkProductService:
         else:
             lines.append("_Sin fuentes canónicas._")
         return "\n".join(lines)
+
+    @staticmethod
+    def build_summary_markers(work_product: dict[str, Any]) -> dict[str, str]:
+        """Construye marcadores deterministas ``{{clave}}`` para síntesis sin cifras inventadas."""
+        sections = work_product.get("sections") or {}
+        metrics_for_ccy = sections.get("metrics") or sections.get("financial_facts") or {}
+        inferred_ccy = next(
+            (
+                str(obs.get("unit")).upper()
+                for obs in (metrics_for_ccy.values() if isinstance(metrics_for_ccy, dict) else ())
+                if isinstance(obs, dict) and obs.get("unit") in {"USD", "EUR", "GBP", "CHF", "JPY"}
+            ),
+            None,
+        )
+        currency = (
+            ((sections.get("company") or {}).get("currency") or work_product.get("currency") or inferred_ccy or "")
+            .upper()
+            or None
+        )
+        markers: dict[str, str] = {}
+
+        market = sections.get("market_price") or {}
+        if isinstance(market, dict) and market.get("close") is not None:
+            markers["precio_mercado"] = _format_money(market["close"], currency)
+
+        summary = sections.get("investment_summary") or sections.get("thesis") or {}
+        if isinstance(summary, dict) and summary.get("status") != "missing":
+            for field, key in (
+                ("current_price", "precio_tesis"),
+                ("bear_value", "valor_bajista"),
+                ("base_value", "valor_base"),
+                ("bull_value", "valor_optimista"),
+                ("expected_value", "valor_esperado"),
+            ):
+                if summary.get(field) is not None:
+                    markers[key] = _format_money(summary[field], currency)
+            if summary.get("margin_of_safety") is not None:
+                markers["margen_seguridad"] = _format_pct(summary["margin_of_safety"])
+
+        metrics = sections.get("metrics") or {
+            **(sections.get("financial_facts") or {}),
+            **(sections.get("calculated_metrics") or {}),
+        }
+        if isinstance(metrics, dict):
+            for metric_name, obs in list(metrics.items())[:12]:
+                if not isinstance(obs, dict) or obs.get("value") is None:
+                    continue
+                unit = str(obs.get("unit") or "").upper()
+                markers[f"metrica.{metric_name}"] = (
+                    _format_usd(obs["value"])
+                    if unit == "USD"
+                    else f"{_format(obs['value'])} {obs.get('unit') or ''}".strip()
+                )
+
+        risks = sections.get("risks") or sections.get("risks_and_open_questions") or []
+        markers["riesgos_count"] = str(len(risks)) if isinstance(risks, list) else "0"
+        pl = sections.get("principles_and_lessons") or {}
+        markers["principios_count"] = str(len(pl.get("principles") or []))
+        markers["lecciones_count"] = str(len(pl.get("lessons") or []))
+        return markers
+
+    @classmethod
+    def deterministic_grounded_summary(cls, work_product: dict[str, Any]) -> str:
+        """Resumen ejecutivo determinista basado solo en los marcadores reales."""
+        ticker = work_product.get("ticker") or "cartera"
+        markers = cls.build_summary_markers(work_product)
+        parts = [f"Resumen ejecutivo de {ticker} basado en registros guardados."]
+        if "precio_mercado" in markers:
+            parts.append(f"Precio de mercado: {markers['precio_mercado']}.")
+        if "valor_base" in markers:
+            mos = f" (margen de seguridad: {markers['margen_seguridad']})" if "margen_seguridad" in markers else ""
+            parts.append(f"Valor base de la tesis: {markers['valor_base']}{mos}.")
+        if "metrica.revenue" in markers:
+            parts.append(f"Ingresos registrados: {markers['metrica.revenue']}.")
+        parts.append(
+            f"Riesgos/alertas abiertos: {markers['riesgos_count']}; "
+            f"principios aplicados: {markers['principios_count']}; "
+            f"lecciones: {markers['lecciones_count']}."
+        )
+        return " ".join(parts)
+
+    @classmethod
+    async def grounded_executive_summary(
+        cls,
+        work_product: dict[str, Any],
+        *,
+        provider: LLMProvider | None = None,
+    ) -> dict[str, Any]:
+        """Genera resumen ejecutivo usando marcadores ``{{marker}}`` con fallback determinista."""
+        markers = cls.build_summary_markers(work_product)
+        fallback = cls.deterministic_grounded_summary(work_product)
+        if provider is None or isinstance(provider, DisabledProvider):
+            return {
+                "summary": fallback,
+                "markers": markers,
+                "used_llm": False,
+                "marker_verified": True,
+            }
+        allowed_keys = set(markers)
+        marker_hint = ", ".join(f"{{{{{k}}}}}" for k in sorted(allowed_keys))
+        try:
+            response = await provider.complete(
+                LLMRequest(
+                    task="chat",
+                    temperature=0.0,
+                    max_tokens=320,
+                    messages=[
+                        Message(
+                            "system",
+                            "Escribe un resumen ejecutivo breve en español (máximo 90 palabras). "
+                            "REGLA ABSOLUTA: nunca escribas cifras ni dígitos propios; para cualquier "
+                            f"número usa EXCLUSIVAMENTE uno de estos marcadores exactos: {marker_hint}.",
+                        ),
+                        Message(
+                            "user",
+                            f"Producto: {work_product.get('title')}. "
+                            f"Marcadores disponibles: {markers}.",
+                        ),
+                    ],
+                )
+            )
+            template = (response.text or "").strip()
+            used_tokens = re.findall(r"\{\{([^{}]+)\}\}", template)
+            if not template or any(tok not in allowed_keys for tok in used_tokens):
+                return {
+                    "summary": fallback,
+                    "markers": markers,
+                    "used_llm": False,
+                    "marker_verified": False,
+                }
+            stripped = re.sub(r"\{\{[^{}]+\}\}", "", template)
+            if re.search(r"\d", stripped):
+                return {
+                    "summary": fallback,
+                    "markers": markers,
+                    "used_llm": False,
+                    "marker_verified": False,
+                }
+            rendered = re.sub(
+                r"\{\{([^{}]+)\}\}",
+                lambda m: markers[m.group(1)],
+                template,
+            )
+            return {
+                "summary": rendered,
+                "markers": markers,
+                "used_llm": True,
+                "marker_verified": True,
+            }
+        except Exception as exc:  # noqa: BLE001 - fail closed al resumen determinista
+            logger.debug("work_product grounded summary fallback: %s", type(exc).__name__)
+            return {
+                "summary": fallback,
+                "markers": markers,
+                "used_llm": False,
+                "marker_verified": True,
+            }
