@@ -90,3 +90,10 @@ def test_fallo_al_evaluar_no_devuelve_el_intento(db, monkeypatch):
     assert db.scalars(select(Entry)).one().estado == "en_curso"
     with pytest.raises(HoldoutYaUsado):
         st.evaluar_holdout_persistido(db, 1, "hmp04_erc_filtro12m")
+
+
+def test_filas_ordenadas_por_orden_no_por_insercion(db):
+    for orden in (3, 1, 2):
+        db.add(Entry(tenant_id=1, huella=f"h{orden}", nombre=f"n{orden}", orden=orden, estado="ok", resultado={}))
+    db.commit()
+    assert [f.orden for f in st._filas(db, 1)] == [1, 2, 3]
