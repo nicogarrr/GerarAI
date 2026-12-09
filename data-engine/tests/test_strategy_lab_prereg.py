@@ -265,3 +265,18 @@ def test_choque_de_unicidad_sin_fila_visible_propaga_el_error(db, monkeypatch):
 
     with pytest.raises(IntegrityError):
         _reg(db)
+
+
+def test_run_en_el_mismo_instante_del_registro_cuenta_como_previo(db):
+    f, _ = _reg(db)
+    assert pr.estado_prereg(db, 1, f.nombre, _panel(), run_at=f.created_at)["estado"] == "preregistrada"
+
+
+def test_filtro_de_tenant_explicito_sin_filtro_de_sesion(db):
+    db.info["tenant_id"] = 2
+    _reg(db, tenant=2)
+    db.info["tenant_id"] = None
+    assert pr.estado_prereg(db, 1, "hmp04_erc_filtro12m", _panel())["estado"] == "exploratoria"
+    assert pr.estado_prereg(db, 2, "hmp04_erc_filtro12m", _panel())["estado"] == "preregistrada"
+    _, creada = _reg(db, tenant=1)
+    assert creada
