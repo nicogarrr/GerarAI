@@ -931,3 +931,225 @@ def test_acronimos_oleada_9_no_caen_a_ticker_desconocido():
 
     for sigla in ("FOMO", "DRIP", "PIAS", "SICAV", "MACD"):
         assert not unknown_ticker_mentions(f"que es el {sigla}", set()), sigla
+
+
+
+def test_alias_oleada_10_formas_plurales_y_variantes():
+    # Pin oleada 10: cada alias apunta a su concepto (variantes, plurales, siglas).
+    esperado = {
+        "que es vencimiento de una opcion": "vencimiento",
+        "que es vencimiento de la opcion": "vencimiento",
+        "que es derechos de suscripcion": "derecho de suscripción preferente",
+        "que es derechos de ampliacion": "derecho de suscripción preferente",
+        "que es velocidad de circulacion del dinero": "velocidad del dinero",
+        "que es ley de okun": "ley de Okun",
+        "que es serie a": "serie A",
+        "que es ronda serie a": "serie A",
+        "que es series a": "serie A",
+        "que es semilla": "capital semilla",
+        "que es seed capital": "capital semilla",
+        "que es fase semilla": "capital semilla",
+        "que es ronda semilla": "capital semilla",
+        "que es inversion de impacto": "inversión de impacto",
+        "que es impact investing": "inversión de impacto",
+        "que es inversion con impacto": "inversión de impacto",
+        "que es crowdlending inmobiliario": "crowdfunding inmobiliario",
+        "que es crowdlending": "crowdfunding inmobiliario",
+        "que es planes de ahorro": "plan de ahorro",
+        "que es ahorro sistematico": "plan de ahorro",
+        "que es ahorro periodico": "plan de ahorro",
+        "que es cuentas de ahorro": "cuenta de ahorro",
+        "que es cuenta ahorro": "cuenta de ahorro",
+        "que es tendencia bajista": "tendencia alcista",
+        "que es tendencias": "tendencia alcista",
+        "que es tendencia del mercado": "tendencia alcista",
+        "que es cubrir con futuros": "cobertura con futuros",
+        "que es cobertura con derivados": "cobertura con futuros",
+        "que es fondos garantizados": "fondo garantizado",
+        "que es garantia de un fondo": "fondo garantizado",
+        "que es operar con margen": "trading con margen",
+        "que es operar con apalancamiento": "trading con margen",
+        "que es cuenta de margen": "trading con margen",
+        "que es horario de la bolsa": "horario de mercado",
+        "que es horario bursatil": "horario de mercado",
+        "que es precio de fixing": "fixing",
+        "que es fixing del oro": "fixing",
+        "que es indice ponderado por capitalizacion": "índice ponderado por capitalización",
+        "que es ponderado por capitalizacion": "índice ponderado por capitalización",
+        "que es indice ponderado": "índice ponderado por capitalización",
+        "que es capitalizacion ponderada": "índice ponderado por capitalización",
+        "que es rentas vitalicias": "renta vitalicia",
+        "que es vitalicio": "renta vitalicia",
+        "que es rentas temporales": "renta temporal",
+        "que es regla del 4 por ciento": "regla del 4%",
+        "que es regla del cuatro por ciento": "regla del 4%",
+        "que es 4 por ciento": "regla del 4%",
+        "que es regla del 4": "regla del 4%",
+        "que es impuesto sobre sociedades": "impuesto de sociedades",
+        "que es tipo del impuesto de sociedades": "impuesto de sociedades",
+        "que es ampliacion de capital liberada": "ampliación de capital liberada",
+        "que es ampliacion liberada": "ampliación de capital liberada",
+        "que es acciones gratis": "ampliación de capital liberada",
+        "que es scrip issue": "ampliación de capital liberada",
+        "que es reduccion de capital": "reducción de capital",
+        "que es reduccion de capital social": "reducción de capital",
+        "que es amortizacion de acciones": "reducción de capital",
+        "que es mid caps": "mid cap",
+        "que es mediana capitalizacion": "mid cap",
+        "que es medianas capitalizaciones": "mid cap",
+        "que es valores refugio": "valor refugio",
+        "que es oro como refugio": "valor refugio",
+        "que es el oro como refugio": "valor refugio",
+        "que es refugio": "valor refugio",
+        "que es cruz de la muerte": "cruce dorado",
+        "que es golden cross": "cruce dorado",
+        "que es death cross": "cruce dorado",
+        "que es media movil de 200 sesiones": "cruce dorado",
+        "que es media de 200 sesiones": "cruce dorado",
+        "que es media movil de 200": "cruce dorado",
+        "que es ratio put call": "ratio put/call",
+        "que es put call ratio": "ratio put/call",
+        "que es put/call": "ratio put/call",
+        "que es estrategia collar": "collar",
+        "que es collar de opciones": "collar",
+        "que es call cubierta": "covered call",
+        "que es venta de call cubierta": "covered call",
+        "que es put protectora": "protective put",
+        "que es put de proteccion": "protective put",
+        "que es curva de laffer": "curva de Laffer",
+        "que es laffer": "curva de Laffer",
+        "que es trampa de la liquidez": "trampa de liquidez",
+        "que es multiplicador bancario": "multiplicador monetario",
+        "que es multiplicador del dinero": "multiplicador monetario",
+        "que es tasa de desempleo": "tasa de paro",
+        "que es paro": "tasa de paro",
+        "que es desempleo": "tasa de paro",
+        "que es tasa de desempleo epa": "tasa de paro",
+        "que es actividad laboral": "tasa de actividad",
+        "que es poblacion activa": "tasa de actividad",
+        "que es clu": "costes laborales unitarios",
+        "que es ulc": "costes laborales unitarios",
+        "que es coste laboral unitario": "costes laborales unitarios",
+        "que es productividad por hora": "productividad",
+        "que es brecha de produccion": "output gap",
+        "que es brecha del producto": "output gap",
+        "que es superavit primario": "superávit primario",
+        "que es saldo primario": "superávit primario",
+        "que es deficit primario": "superávit primario",
+        "que es superavit por contabilidad": "superávit primario",
+        "que es regla de oro": "regla de oro presupuestaria",
+        "que es regla de oro del presupuesto": "regla de oro presupuestaria",
+        "que es limite de deuda": "techo de deuda",
+        "que es debt ceiling": "techo de deuda",
+        "que es techo de la deuda": "techo de deuda",
+        "que es reestructuracion de deuda": "reestructuración de deuda",
+        "que es reestructuracion": "reestructuración de deuda",
+        "que es reestructurar deuda": "reestructuración de deuda",
+        "que es renegociacion de deuda": "reestructuración de deuda",
+        "que es quita": "quita de deuda",
+        "que es quitas": "quita de deuda",
+        "que es quitaje": "quita de deuda",
+        "que es quitaje de deuda": "quita de deuda",
+        "que es condonacion de deuda": "quita de deuda",
+        "que es fondos buitre": "fondo buitre",
+        "que es vulture fund": "fondo buitre",
+        "que es vulture funds": "fondo buitre",
+        "que es flujos de fondos": "flujo de fondos",
+        "que es fund flows": "flujo de fondos",
+        "que es entradas y salidas de fondos": "flujo de fondos",
+        "que es capital golondrina": "hot money",
+        "que es dinero caliente": "hot money",
+        "que es capitales golondrina": "hot money",
+        "que es fuga de capital": "fuga de capitales",
+        "que es salida de capitales": "fuga de capitales",
+        "que es capital flight": "fuga de capitales",
+        "que es control de capitales": "controles de capital",
+        "que es corralito": "controles de capital",
+        "que es dolarizacion": "dolarización",
+        "que es dolarizar": "dolarización",
+        "que es economia dolarizada": "dolarización",
+        "que es caja de conversion": "currency board",
+        "que es caja de conversion monetaria": "currency board",
+        "que es tipo de cambio fijo": "paridad fija",
+        "que es cambio fijo": "paridad fija",
+        "que es peg cambiario": "paridad fija",
+        "que es la serpiente monetaria": "serpiente monetaria",
+        "que es monedas fuertes": "moneda fuerte",
+        "que es moneda debil": "moneda fuerte",
+        "que es divisa fuerte": "moneda fuerte",
+        "que es divisa debil": "moneda fuerte",
+        "que es patrimonio neto de un fondo": "valor liquidativo",
+        "que es patrimonio del fondo": "valor liquidativo",
+        "que es spread de un cfd": "spread",
+        "que es spread del cfd": "spread",
+        "que es fiscalidad de los dividendos": "retención de dividendos",
+        "que es impuesto de los dividendos": "retención de dividendos",
+        "que es plusvalia latente": "plusvalía",
+        "que es plusvalia latente no realizada": "plusvalía",
+        "que es ganancia latente": "plusvalía",
+        "que es interes compuesto a largo plazo": "interés compuesto",
+        "que es efecto bola de nieve": "interés compuesto",
+        "que es bola de nieve": "interés compuesto",
+        "que es cubrir con opciones": "cobertura",
+        "que es cobertura con opciones": "cobertura",
+        "que es big mac index": "paridad de poder adquisitivo",
+        "que es indice big mac": "paridad de poder adquisitivo",
+        "que es default tecnico": "default",
+        "que es impago tecnico": "default",
+        "que es drawdown maximo": "drawdown",
+        "que es deposito a plazo fijo": "depósito a plazo",
+        "que es plazo fijo": "depósito a plazo",
+        "que es capitalizacion de mercado": "capitalización bursátil",
+        "que es horario de negociacion": "horario de mercado",
+    }
+    for question, concept in esperado.items():
+        assert local_definition(question) == DEFINITIONS[concept], question
+
+
+def test_oleada_10_contenido_clave_de_las_definiciones():
+    assert "por debajo de su ritmo potencial" in DEFINITIONS["ley de Okun"]
+    assert "tras la fase semilla" in DEFINITIONS["serie A"]
+    assert "apalancamiento" in DEFINITIONS["trading con margen"]
+    assert "vencimiento" in DEFINITIONS["fondo garantizado"]
+    assert "50 sesiones cruza al alza a la de 200" in DEFINITIONS["cruce dorado"]
+    assert "prima" in DEFINITIONS["protective put"]
+    assert "M1" in DEFINITIONS["oferta monetaria"]
+    assert "EPA" in DEFINITIONS["tasa de paro"]
+    assert "no un indicador de solvencia" in DEFINITIONS["techo de deuda"]
+
+
+def test_acronimos_oleada_10_en_lista_de_siglas():
+    # Pin directo: estas siglas están en _ACRONYMS para que, incluso con un
+    # contexto de empresa («precio de ULC»), no caigan a «ticker desconocido».
+    from app.services.chat_unknown_ticker import _ACRONYMS
+
+    for sigla in ("ULC", "CLU", "M1", "M2", "M3", "TAE"):
+        assert sigla in _ACRONYMS, sigla
+
+
+def test_oleada_9_copy_de_las_definiciones_pineado():
+    # Endurecimiento sugerido por el auditor: el suite pineaba alias->concepto
+    # pero no el copy; un mutante de texto sobrevivía. Pin startswith de muestra.
+    muestra = {
+        "análisis técnico": "El análisis técnico estudia los gráficos de precio y volumen",
+        "RSI": "El RSI (índice de fuerza relativa) es un oscilador del análisis técnico",
+        "CFD": "Un CFD (contrato por diferencias) es un derivado que replica",
+        "trailing stop": "Un trailing stop es una orden stop que sigue al precio",
+        "sesgo de anclaje": "El sesgo de anclaje es la tendencia a apoyarse demasiado en el primer dato",
+        "modelo de Gordon": "El modelo de Gordon valora una acción como el dividendo del próximo año",
+        "earnings yield": "El earnings yield es el beneficio por acción dividido entre el precio",
+        "test ácido": "El test ácido (acid test) divide el activo corriente sin existencias",
+        "FOMO": "El FOMO (fear of missing out) es el miedo a perderse una subida",
+        "BCE": "El BCE (Banco Central Europeo) es el banco central de la zona euro",
+        "curva de tipos invertida": "Una curva de tipos invertida es aquella en la que los bonos a corto plazo",
+        "SICAV": "Una SICAV es una sociedad de inversión de capital variable",
+    }
+    for concepto, inicio in muestra.items():
+        assert DEFINITIONS[concepto].startswith(inicio), concepto
+
+
+
+def test_oleada_10_m3_apunta_a_oferta_monetaria():
+    assert local_definition("que es el M3") == DEFINITIONS["oferta monetaria"]
+    assert local_definition("que es el agregado M1") == DEFINITIONS["oferta monetaria"]
+    assert local_definition("que es el agregado M2") == DEFINITIONS["oferta monetaria"]
