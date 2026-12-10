@@ -39,10 +39,19 @@ _LEGAL_ADJ = {
 }
 
 # Alias de UNA palabra verificados a mano: marcas sin otro significado corriente.
-# Solo cuentan si ese ticker existe en companies.
+# Solo cuentan si ese ticker existe en companies. Criterio de inclusion: la
+# palabra no puede ser un sustantivo comun ni un toponimo (fuera «santander»,
+# «meta», «amazon»...: una noticia sobre la ciudad o una meta de inflacion no
+# debe vincularse a la empresa).
 VERIFIED_ALIASES = {
     "telefonica": "TEF", "nvidia": "NVDA", "microsoft": "MSFT", "broadcom": "AVGO",
     "qualcomm": "QCOM", "palantir": "PLTR", "iberdrola": "IBE", "inditex": "ITX",
+    # BME y otras marcas europeas sin otro significado corriente.
+    "repsol": "REP", "bbva": "BBVA", "caixabank": "CABK", "aena": "AENA",
+    "amadeus": "AMS", "cellnex": "CLNX", "ferrovial": "FER", "acciona": "ANA",
+    "indra": "IDR", "grifols": "GRF", "naturgy": "NTGY", "endesa": "ELE",
+    "mapfre": "MAP", "sabadell": "SAB", "redeia": "RED", "spacex": "SPCX",
+    "tesla": "TSLA", "netflix": "NFLX",
 }
 
 

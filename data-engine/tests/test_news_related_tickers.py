@@ -159,3 +159,22 @@ def test_quote_change_across_a_split_uses_adjusted_closes(db):
     quote = nrt.quotes_for(db, {nvda.id})[nvda.id]
     assert quote["price"] == 52.0
     assert quote["change_pct"] == pytest.approx(4.0)
+
+
+def test_verified_aliases_spanish_brands(db):
+    repsol = _co(db, "REP", "Repsol, S.A.", exchange="BME", currency="EUR")
+    aena = _co(db, "AENA", "Aena S.M.E., S.A.", exchange="BME", currency="EUR")
+    tesla = _co(db, "TSLA", "Tesla, Inc.")
+    by_name, by_ticker = build_index([repsol, aena, tesla])
+    # Marca de una palabra sin otro significado corriente: se vincula sola.
+    assert {c.ticker for c in mentioned_companies("Repsol sube un 2 % en bolsa", by_name, by_ticker)} == {"REP"}
+    assert {c.ticker for c in mentioned_companies("Aena bate récord de pasajeros", by_name, by_ticker)} == {"AENA"}
+    # Sin la empresa en companies, el alias no inventa el vinculo.
+    assert mentioned_companies("Netflix presenta resultados", by_name, by_ticker) == []
+    # Una sigla suelta que no es alias completo sigue sin vincular («rep»
+    # no es «repsol»); la palabra-alias completa vincula por diseno.
+    assert mentioned_companies("Alert on REP shares", by_name, by_ticker) == []
+    # «tesla» la unidad/el inventor en un texto no financiero... se vincula:
+    # es el precio de un alias de una palabra; el resto del pipeline (relevancia
+    # de la empresa en el titular) filtra la noticia, la tira solo la ordena.
+    assert {c.ticker for c in mentioned_companies("Tesla entrega 500.000 coches", by_name, by_ticker)} == {"TSLA"}
