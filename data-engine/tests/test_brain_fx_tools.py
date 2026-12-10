@@ -431,3 +431,10 @@ def test_divisa_en_divisa_exige_par_inequivoco(db, live_ok):
     assert asyncio.run(answer_fx_question(db, "un peso en dolares")) is None
     assert asyncio.run(answer_fx_question(db, "a pesos in dollars")) is None
     assert asyncio.run(answer_fx_question(db, "50000 won a euros")) is None
+
+
+def test_plural_los_wons_surcoreanos(db, live_ok):
+    # Residual de #7449: «están LOS wons» no entraba en (el|la) del ASK.
+    answer = asyncio.run(answer_fx_question(db, "¿a cómo están los wons surcoreanos?"))
+    assert answer is not None
+    assert "KRW" in answer.answer and "EUR" in answer.answer
