@@ -44,7 +44,8 @@
     "export": "Export",
     "moderacion": "Moderation",
     "trackRecord": "How we did",
-    "cripto": "Crypto"
+    "cripto": "Crypto",
+    "whatIf": "What-If simulator"
   },
   "descriptions": {
     "screener": "Explore companies by sector and see gainers, losers and most active.",
