@@ -13,6 +13,7 @@ from sqlalchemy.pool import StaticPool
 from app.models.entities import Base, Company, NewsEvent, Tenant
 from app.services.news_relevance import (
     PROMOTIONAL_NOISE_MAX_MATERIALITY,
+    company_is_central,
     is_promotional_noise,
 )
 from app.services.news_service import NewsService
@@ -179,3 +180,21 @@ def test_clickbait_es_en_ampliado(headline, reason):
 ])
 def test_titulares_informativos_no_se_marcan(headline):
     assert is_promotional_noise(headline=headline, text="...") is None
+
+
+def test_company_is_central_bordes():
+    # Sin ticker ni nombre no hay terminos: nunca central.
+    assert company_is_central(None, None, headline="Mercados al alza", text="...") is False
+    assert company_is_central("", "", headline="Mercados al alza", text="...") is False
+    # En el titular basta una mencion.
+    assert company_is_central("AAPL", "Apple Inc.", headline="Apple sube un 3 %", text="...") is True
+    # El prefijo «AAPL:» que anade el feed no cuenta como evidencia.
+    assert company_is_central("AAPL", "Apple Inc.", headline="AAPL: el sector tecnológico repunta", text="...") is False
+    # En el cuerpo hace falta el minimo de menciones.
+    assert company_is_central("AAPL", "Apple Inc.", headline="Resultados del trimestre", text="Apple presentó hoy sus cifras.") is False
+    assert company_is_central("AAPL", "Apple Inc.", headline="Resultados del trimestre", text="Apple presentó sus cifras, Apple batió estimaciones y Apple guió al alza.") is True
+
+
+def test_is_promotional_noise_sin_contenido_devuelve_none():
+    assert is_promotional_noise(headline=None, text="", source=None) is None
+    assert is_promotional_noise(headline="  ", text="") is None
