@@ -19,6 +19,7 @@ from sqlalchemy.pool import StaticPool
 from app.models import (
     Company,
     NewsEvent,
+    PeerRelationship,
     Schedule13DGFiling,
     Tenant,
 )
@@ -72,6 +73,21 @@ def _event(db, company_id, date):
     db.add(event)
     db.commit()
     return event
+
+
+def _peer(db, company_id, peer_company_id):
+    row = PeerRelationship(
+        company_id=company_id,
+        peer_company_id=peer_company_id,
+        score=0.8,
+        source="automatic",
+        rationale=[],
+        selected=True,
+        selection_trace={},
+    )
+    db.add(row)
+    db.commit()
+    return row
 
 
 def _filing(
@@ -288,3 +304,45 @@ def test_direccion_del_camino_preservada_en_ambos_sentidos(db):
     assert nodes[step2["holder_node_id"]] == holder.id
     assert nodes[step2["issuer_node_id"]] == issuer.id
     assert step2["classification"] == "observed_filing"
+
+
+def test_filing_sin_fecha_publica_no_respalda(db):
+    issuer, holder = _pair(db)
+    _filing(db, "A8", issuer_cik="1750", filer_cik="1067983", filing_date=None)
+    KnowledgeGraphService().sync(db)
+    event = _event(db, issuer.id, datetime(2026, 2, 1, tzinfo=UTC))
+    result = second_order_graph_candidates(db, news_event_id=event.id)
+    assert result["status"] == "no_evidence"
+
+
+def test_sin_corte_de_evento_no_hay_soporte_sec(db):
+    issuer, holder = _pair(db)
+    _filing(db, "A9", issuer_cik="1750", filer_cik="1067983")
+    KnowledgeGraphService().sync(db)
+    from app.models import KnowledgeGraphEdge
+    from app.services.graph_retrieval_service import _owns_stake_stakes
+
+    edge = db.scalar(select(KnowledgeGraphEdge).where(KnowledgeGraphEdge.edge_type == "owns_stake"))
+    assert edge is not None
+    assert _owns_stake_stakes(edge, None) == []
+    assert _owns_stake_stakes(edge, "") == []
+
+
+def test_camino_mixto_peer_y_sec_con_su_clasificacion(db):
+    issuer, holder = _pair(db)
+    peer = _company(db, "PER", "Peer Co", "3333")
+    _filing(db, "A10", issuer_cik="1750", filer_cik="1067983", filing_date="2026-01-10")
+    _peer(db, holder.id, peer.id)
+    KnowledgeGraphService().sync(db)
+    event = _event(db, issuer.id, datetime(2027, 1, 1, tzinfo=UTC))
+    result = second_order_graph_candidates(db, news_event_id=event.id, depth=2)
+    assert result["status"] == "ok"
+    by_company = {c["company_id"]: c for c in result["candidates"]}
+    assert holder.id in by_company and peer.id in by_company
+    step_holder = by_company[holder.id]["path"][0]
+    assert step_holder["edge_type"] == "owns_stake"
+    assert step_holder["classification"] == "observed_filing"
+    peer_path = by_company[peer.id]["path"]
+    assert [s["classification"] for s in peer_path] == ["observed_filing", "discovery"]
+    assert peer_path[-1]["edge_type"] == "peer_of"
+    assert peer_path[-1]["provenance"] == "automatic"

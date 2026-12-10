@@ -17,10 +17,10 @@ Contract:
   curated/manual one, is not an observed economic relation;
 - ``owns_stake`` paths are observed SEC 13D/G filing evidence of REPORTED
   beneficial exposure: canonical holder/issuer endpoints travel in every
-  step (path ``from``/``to`` only encode traversal order), gated by filing
-  date as-of, selected per securities class, excluding terminated classes
-  and unresolved joint filings; they never assert current ownership or
-  causal benefit from the event;
+  step (path ``from``/``to`` only encode traversal order); a path exists
+  only with BOTH a known event cutoff and a valid public filing date, per
+  securities class, excluding terminated classes and unresolved joint
+  filings; they never assert current ownership or causal benefit;
 - "no_evidence" (graph consulted, nothing found) is always distinct from
   "degraded" (graph not synced for the company, or stale data).
 """
@@ -70,17 +70,23 @@ def _evidence_field(edge: KnowledgeGraphEdge, key: str) -> Any:
 def _owns_stake_stakes(edge: KnowledgeGraphEdge, as_of: str | None) -> list[dict]:
     """Latest non-joint filing per securities class at ``as_of``, open stakes only.
 
-    A disclosure after the event date never backs an as-of claim; an
-    unresolved joint filing never backs an individual stake; a class whose
-    latest filing reports an exit (``reported_exit``) backs nothing. Returns
-    one summary per open class, or [] when the edge has no as-of support.
+    Suppressed unless BOTH a known event cutoff and a valid public filing
+    date exist: no cutoff or no filing date, no support. A disclosure after
+    the event date never backs an as-of claim; an unresolved joint filing
+    never backs an individual stake; a class whose latest filing reports an
+    exit (``reported_exit``) backs nothing. Returns one summary per open
+    class, or [] when the edge has no as-of support.
     """
+    if not as_of:
+        return []
     latest: dict[str, tuple[tuple[str, str], dict]] = {}
     for entry in edge.evidence or []:
         if not isinstance(entry, dict) or entry.get("joint_filers"):
             continue
         filing_date = str(entry.get("filing_date") or "")
-        if as_of and filing_date and filing_date > as_of:
+        if not filing_date:
+            continue  # no valid public filing date: suppressed
+        if filing_date > as_of:
             continue  # future disclosure
         key = str(entry.get("securities_class_title") or "N/D")
         order = (filing_date, str(entry.get("accession_number") or ""))
