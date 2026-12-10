@@ -110,7 +110,7 @@ def test_hoy_responde_con_fecha_importe_y_cita(live_ok):
     response = asyncio.run(answer_dividend_calendar_question("¿qué dividendos hay hoy?", today=HOY))
     assert response is not None
     assert "jueves 10 dic 2026" in response.answer
-    assert "AUBN" in response.answer and "0.27 USD" in response.answer
+    assert "AUBN" in response.answer and "0,27 USD" in response.answer
     assert "pago lunes 28 dic 2026" in response.answer
     assert response.sources[0]["url"] == "https://www.nasdaq.com/market-activity/dividends"
     assert response.llm_trace["path"] == "dividend_calendar_live"
@@ -249,6 +249,7 @@ def test_ingles(monkeypatch, live_ok):
         i18n.reset_language_scope(token)
     assert response is not None
     assert "Thursday Dec 10, 2026" in response.answer
+    assert "0.27 USD" in response.answer
     assert "pays Monday Dec 28, 2026" in response.answer
     assert response.sources[0]["title"] == "NASDAQ, dividend calendar"
 
@@ -340,7 +341,7 @@ def test_empresa_encontrada_con_fechas_importe_y_cita(monkeypatch):
     response = asyncio.run(answer_dividend_company_question(None, "¿cuándo paga dividendo Apple?", today=HOY))
     assert response is not None
     assert "AAPL" in response.answer and "viernes 11 dic 2026" in response.answer
-    assert "0.26 USD" in response.answer and "pago lunes 28 dic 2026" in response.answer
+    assert "0,26 USD" in response.answer and "pago lunes 28 dic 2026" in response.answer
     assert response.sources[0]["url"] == "https://www.nasdaq.com/market-activity/dividends"
     assert response.llm_trace["path"] == "dividend_company_live"
 
@@ -414,6 +415,7 @@ def test_empresa_ingles(monkeypatch):
         i18n.reset_language_scope(token)
     assert response is not None
     assert "goes ex-dividend on Friday Dec 11, 2026" in response.answer
+    assert "0.26 USD" in response.answer
 
 
 def test_empresa_sin_cuando_ni_temporal_no_enruta(monkeypatch):

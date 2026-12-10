@@ -63,9 +63,13 @@ _EXCLUDE_RE = re.compile(
 )
 
 
-def _fmt_amount(value: float) -> str:
-    """Importe por acción tal como lo publica NASDAQ (USD), sin ceros de más."""
-    return f"{value:g}"
+def _fmt_amount(value: float, english: bool = True) -> str:
+    """Importe por acción tal como lo publica NASDAQ (USD), sin ceros de más.
+
+    En español el decimal va con coma («0,26»); en inglés con punto.
+    """
+    text = f"{value:g}"
+    return text if english else text.replace(".", ",")
 
 
 def _event_label(event: dict, english: bool) -> str:
@@ -74,7 +78,7 @@ def _event_label(event: dict, english: bool) -> str:
     label = f"**{symbol}** ({company})" if company else f"**{symbol}**"
     amount = event.get("amount")
     if amount is not None:
-        label += f", {_fmt_amount(float(amount))} USD"
+        label += f", {_fmt_amount(float(amount), english)} USD"
     payment = event.get("payment_date")
     if payment:
         try:
@@ -285,7 +289,7 @@ async def answer_dividend_company_question(
         first = hits[0]
         day = date.fromisoformat(str(first["date"]))
         amount = first.get("amount")
-        amount_part = f", {_fmt_amount(float(amount))} USD" if amount is not None else ""
+        amount_part = f", {_fmt_amount(float(amount), english)} USD" if amount is not None else ""
         payment = first.get("payment_date")
         pay_part = ""
         if payment:

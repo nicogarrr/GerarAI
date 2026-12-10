@@ -196,9 +196,13 @@ async def _fetch_fed() -> tuple[str, float, float, float] | None:
         return None
 
 
-def _fmt(value: float) -> str:
-    """Tipo con dos decimales, sin ceros de relleno a la derecha."""
-    return f"{value:.2f}".rstrip("0").rstrip(".")
+def _fmt(value: float, english: bool) -> str:
+    """Tipo con dos decimales, sin ceros de relleno a la derecha.
+
+    En español el decimal va con coma («2,15%»); en inglés con punto.
+    """
+    text = f"{value:.2f}".rstrip("0").rstrip(".")
+    return text if english else text.replace(".", ",")
 
 
 async def _fetch_boe() -> tuple[str, float] | None:
@@ -276,13 +280,13 @@ def answer_lines(
         dfr_period, dfr = by_label["DFR"]
         if english:
             lines.append(
-                f"**ECB**: main refinancing rate {_fmt(mrr)}% in force since {mrr_period}; "
-                f"deposit facility {_fmt(dfr)}% since {dfr_period}."
+                f"**ECB**: main refinancing rate {_fmt(mrr, english)}% in force since {mrr_period}; "
+                f"deposit facility {_fmt(dfr, english)}% since {dfr_period}."
             )
         else:
             lines.append(
-                f"**BCE**: tipo principal de financiación {_fmt(mrr)}% vigente desde {mrr_period}; "
-                f"facilidad de depósito {_fmt(dfr)}% desde {dfr_period}."
+                f"**BCE**: tipo principal de financiación {_fmt(mrr, english)}% vigente desde {mrr_period}; "
+                f"facilidad de depósito {_fmt(dfr, english)}% desde {dfr_period}."
             )
         citations.append(
             {
@@ -299,9 +303,11 @@ def answer_lines(
             return lines, citations, missing
         boe_date, boe_rate = boe
         if english:
-            lines.append(f"**Bank of England**: Bank Rate {_fmt(boe_rate)}% as of {boe_date}.")
+            lines.append(f"**Bank of England**: Bank Rate {_fmt(boe_rate, english)}% as of {boe_date}.")
         else:
-            lines.append(f"**Banco de Inglaterra**: Bank Rate oficial {_fmt(boe_rate)}% al {boe_date}.")
+            lines.append(
+                f"**Banco de Inglaterra**: Bank Rate oficial {_fmt(boe_rate, english)}% al {boe_date}."
+            )
         citations.append(
             {
                 "type": "policy_rate",
@@ -318,11 +324,11 @@ def answer_lines(
         boj_date, boj_rate = boj
         if english:
             lines.append(
-                f"**Bank of Japan**: official Basic Discount Rate {_fmt(boj_rate)}% in force since {boj_date}."
+                f"**Bank of Japan**: official Basic Discount Rate {_fmt(boj_rate, english)}% in force since {boj_date}."
             )
         else:
             lines.append(
-                f"**Banco de Japón**: tipo básico de descuento oficial {_fmt(boj_rate)}% en vigor desde {boj_date}."
+                f"**Banco de Japón**: tipo básico de descuento oficial {_fmt(boj_rate, english)}% en vigor desde {boj_date}."
             )
         citations.append(
             {
@@ -339,13 +345,13 @@ def answer_lines(
     date_str, low, high, eff = fed
     if english:
         lines.append(
-            f"**Fed**: federal funds target range {_fmt(low)}-{_fmt(high)}%; "
-            f"effective rate (EFFR) {_fmt(eff)}% on {date_str}."
+            f"**Fed**: federal funds target range {_fmt(low, english)}-{_fmt(high, english)}%; "
+            f"effective rate (EFFR) {_fmt(eff, english)}% on {date_str}."
         )
     else:
         lines.append(
-            f"**Fed**: rango objetivo de los fondos federales {_fmt(low)}-{_fmt(high)}%; "
-            f"tipo efectivo (EFFR) {_fmt(eff)}% el {date_str}."
+            f"**Fed**: rango objetivo de los fondos federales {_fmt(low, english)}-{_fmt(high, english)}%; "
+            f"tipo efectivo (EFFR) {_fmt(eff, english)}% el {date_str}."
         )
     citations.append(
         {

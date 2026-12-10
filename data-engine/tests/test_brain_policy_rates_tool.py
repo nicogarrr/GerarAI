@@ -92,15 +92,15 @@ def test_generica_responde_los_dos_bancos(live_ok):
     assert answer.prompt_version == "brain-policy-rates-v1"
     assert answer.llm_trace == {"path": "policy_rates_live", "provider_calls": 0, "generated": False}
     # BCE: MRR y DFR con su fecha de vigencia; Fed: rango y EFFR con fecha.
-    assert "2.15%" in answer.answer and "2026-10-30" in answer.answer
+    assert "2,15%" in answer.answer and "2026-10-30" in answer.answer
     assert (
         "facilidad de depósito 2% desde 2026-10-30" in answer.answer
     )  # 2.00 se muestra «2%», sin ceros de relleno
-    assert "3.75-4%" in answer.answer and "3.89%" in answer.answer and "2026-12-08" in answer.answer
+    assert "3,75-4%" in answer.answer and "3,89%" in answer.answer and "2026-12-08" in answer.answer
     # BoE: Bank Rate con su fecha.
     assert "Bank Rate oficial 4% al 08 Dec 2026" in answer.answer
     # BoJ: tipo básico de descuento con su fecha de vigencia.
-    assert "tipo básico de descuento oficial 1.5% en vigor desde 2026-09-24" in answer.answer
+    assert "tipo básico de descuento oficial 1,5% en vigor desde 2026-09-24" in answer.answer
     # Fuentes citadas con URL pública.
     urls = {s["url"] for s in answer.sources}
     assert any("ecb.europa.eu" in u for u in urls)
@@ -123,7 +123,7 @@ def test_fed_nombrada_en_ingles(monkeypatch, live_ok):
     assert answer is not None
     assert "Fed" in answer.answer
     assert "ECB" not in answer.answer
-    assert "3.75-4%" in answer.answer and "2026-12-08" in answer.answer
+    assert "3,75-4%" in answer.answer and "2026-12-08" in answer.answer
     assert "newyorkfed.org" in answer.sources[0]["url"]
 
 
@@ -152,7 +152,7 @@ def test_boe_nombrado_responde_solo_boe(live_ok):
 def test_boj_nombrado_responde_solo_boj(live_ok):
     answer = asyncio.run(answer_policy_rates_question("¿a cuánto está el tipo del Banco de Japón?"))
     assert answer is not None
-    assert "tipo básico de descuento oficial 1.5% en vigor desde 2026-09-24" in answer.answer
+    assert "tipo básico de descuento oficial 1,5% en vigor desde 2026-09-24" in answer.answer
     assert "BCE" not in answer.answer and "Fed" not in answer.answer
     assert "Banco de Inglaterra" not in answer.answer
     assert "aún no tiene fuente" not in answer.answer
