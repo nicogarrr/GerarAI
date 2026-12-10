@@ -50,6 +50,21 @@ test('catalogo: las materias son USD salvo excepciones declaradas en la nota (TT
     assert.equal(/US cents/.test(en.live.notes.materia), hayCentavos, 'nota en de materias y presencia de materias en centavos desincronizadas');
 });
 
+test('catalogo: pestañas de grupo del i18n sincronizadas con los grupos del catalogo (es y en)', () => {
+    // Una pestaña sin grupo pintaria un tab vacio; un grupo sin pestaña,
+    // filas sin donde mostrarse. Las claves tienen que ser exactamente las
+    // del catalogo en ambos idiomas.
+    const catalogKeys = LIVE_QUOTE_GROUPS.map((g) => g.key).sort();
+    for (const lang of ['es', 'en']) {
+        const messages = JSON.parse(readFileSync(new URL(`../lib/i18n/messages/${lang}/markets.json`, import.meta.url), 'utf8'));
+        const tabKeys = Object.keys(messages.live.tabs).sort();
+        assert.deepEqual(tabKeys, catalogKeys, `tabs ${lang} desincronizadas con el catalogo: ${tabKeys} vs ${catalogKeys}`);
+        for (const key of catalogKeys) {
+            assert.ok(messages.live.tabs[key].trim().length > 0, `tab ${lang} vacia para ${key}`);
+        }
+    }
+});
+
 test('catalogo: no entran simbolos con verificacion fallida o feed roto (10-dic-2026)', () => {
     // Medido con la chart API en vivo: FESX=F, ^PSI20 y ^V2TX responden error
     // (sin precio utilizable); ^HSI llevaba ~16 h congelado con Hong Kong
