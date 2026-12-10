@@ -237,3 +237,20 @@ def test_bueno_es_ack_no_saludo():
     # «bueno» es muletilla de reconocimiento; «buenas» sigue siendo saludo.
     assert small_talk_answer("bueno") == "De acuerdo."
     assert small_talk_answer("buenas").startswith("¡Hola!")
+
+
+def test_cortesias_naturales_tercera_oleada():
+    # Tercera oleada: intensificador de disculpa, cierre de tema "nada" y
+    # acks alargados (oka, okaa, valee) son small talk sin LLM.
+    disculpas = ("lo siento mucho", "lo siento muchísimo")
+    cierres = ("pues nada", "nada", "nada nada", "vale pues nada", "bueno pues nada")
+    acks = ("oka", "okaa", "valee")
+    for question in disculpas + cierres + acks + ("pues nada gracias",):
+        assert SMALL_TALK_RE.match(question), question
+    for question in disculpas:
+        assert small_talk_answer(question) == "No pasa nada.", question
+    for question in cierres + acks:
+        assert small_talk_answer(question) == "De acuerdo.", question
+    assert small_talk_answer("pues nada gracias") == "De nada."
+    # «de nada» sigue siendo agradecimiento, no el cierre «nada».
+    assert small_talk_answer("de nada") == "De nada."

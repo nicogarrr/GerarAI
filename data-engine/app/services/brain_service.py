@@ -30,7 +30,7 @@ _GREETING_TOKEN = (
     r"hey|hi|hello|"
     r"qu[eé]\s+tal|c[oó]mo\s+est[aá]s|est[aá]s|"
     r"gracias(?:\s+de\s+antemano)?|muchas\s+gracias(?:\s+de\s+antemano)?|much[ií]simas\s+gracias|"
-    r"mil\s+gracias|te\s+lo\s+agradezco|ok|vale|"
+    r"mil\s+gracias|te\s+lo\s+agradezco|oka*|vale+|"
     r"adi[oó]s|hasta\s+luego"
 )
 # Cortesías que no son el saludo canónico: sin pregunta, no hay nada que buscar.
@@ -41,7 +41,7 @@ _COURTESY_TOKEN = (
     r"hasta\s+(?:ma[ñn]ana|pronto)|nos\s+vemos(?:\s+luego)?|"
     r"buen\s+provecho|que\s+pases\s+buen\s+d[ií]a|igualmente|"
     r"bueno|ah|venga|pues|exacto|correcto|claro(?:\s+que\s+s[ií])?|eso\s+es|"
-    r"ya\s+est[aá]|listo|lo\s+siento|perd[oó]na?|disculpa|"
+    r"ya\s+est[aá]|listo|lo\s+siento(?:\s+much(?:o|[ií]simo))?|perd[oó]na?|disculpa|nada|"
     r"(?:ja|je|ji){2,}|x+d+|gerar(?:ai)?|cerebro|"
     r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+"
 )
@@ -83,16 +83,18 @@ _BYE_RE = re.compile(
     r"\b(?:adios|hasta (?:luego|manana|pronto)|nos\s+vemos|un\s+saludo|bye|chao|ciao)\b"
 )
 _ACK_RE = re.compile(
-    r"\b(?:ok|vale|perfecto|genial|estupendo|fenomenal|guay|entendido|recibido|"
+    r"\b(?:oka*|vale+|perfecto|genial|estupendo|fenomenal|guay|entendido|recibido|"
     r"de acuerdo|bueno|ah|venga|pues|exacto|correcto|claro(?:\s+que\s+si)?|"
-    r"eso\s+es|ya\s+esta|listo)\b"
+    r"eso\s+es|ya\s+esta|listo|nada)\b"
 )
 # Buenos deseos («buen provecho», «que pases buen día», «igualmente»): la
 # cortesía breve los devuelve; no hay nada que buscar ni que presentar.
 _WISH_RE = re.compile(r"\b(?:buen\s+provecho|que\s+pases\s+buen\s+dia|igualmente)\b")
 # Disculpa sola («lo siento», «perdona», «disculpa»): cortesía breve que
 # quita hierro; como prefijo de una pregunta no casa la regex completa.
-_APOLOGY_RE = re.compile(r"\b(?:lo\s+siento|perdona?|disculpa)\b")
+_APOLOGY_RE = re.compile(
+    r"\b(?:lo\s+siento(?:\s+much(?:o|isimo))?|perdona?|disculpa)\b"
+)
 # Risa sola («jajaja», «jeje») y mensaje solo de emojis: la presentación
 # completa del Cerebro queda fuera de lugar a mitad de conversación; se
 # responde con una cortesía breve, tan mínima como «De nada.».

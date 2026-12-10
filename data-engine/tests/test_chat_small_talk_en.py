@@ -200,3 +200,15 @@ def test_locale_en_disculpas_y_muletillas(monkeypatch):
         assert small_talk_answer("pues gracias") == "You're welcome."
     finally:
         i18n.reset_language_scope(token)
+
+
+def test_locale_en_tercera_oleada(monkeypatch):
+    _on(monkeypatch)
+    token = i18n.set_language_scope("en")
+    try:
+        assert small_talk_answer("lo siento mucho") == "No worries."
+        assert small_talk_answer("pues nada") == "Got it."
+        assert small_talk_answer("oka") == "Got it."
+        assert small_talk_answer("pues nada gracias") == "You're welcome."
+    finally:
+        i18n.reset_language_scope(token)
