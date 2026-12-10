@@ -8,7 +8,7 @@ import type { LiveMarketsResult, LiveQuote } from '@/lib/market/live-quotes';
 
 const quote = (symbol: string, changePercent: number | null): LiveQuote => ({
     symbol,
-    name: symbol,
+    nameKey: 'gspc',
     kind: 'indice',
     unit: 'index',
     decimals: 2,
