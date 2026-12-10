@@ -58,9 +58,11 @@ test('catalogo: no entran simbolos con verificacion fallida o feed roto (10-dic-
     // EURCNH=X devuelven una sola barra (el cambio saldria N/D siempre).
     // Readmitir uno exige re-verificarlo y tocar este guard.
     const all = new Set(LIVE_QUOTE_GROUPS.flatMap((g) => g.specs.map((s) => s.symbol)));
-    for (const rejected of ['FESX=F', '^PSI20', '^HSI', '^V2TX', '^MERV', '^CASE30', 'USDCNH=X', 'EURCNH=X', 'NI=F', 'SR3=F', 'FGBL=F', '^GD.AT', 'LTOS.MC', '^MCX', 'USDCLP=X', 'USDBRL=X']) {
+    for (const rejected of ['FESX=F', '^PSI20', '^HSI', '^V2TX', '^MERV', '^CASE30', 'USDCNH=X', 'EURCNH=X', 'NI=F', 'SR3=F', 'FGBL=F', '^GD.AT', 'LTOS.MC', '^MCX', 'USDCLP=X', 'USDBRL=X', 'MGC=F', 'ETH=F']) {
         assert.ok(!all.has(rejected), `${rejected} entro sin re-verificacion`);
     }
+    // MGC=F y ETH=F: decision de producto, no de verificacion (duplica al
+    // oro en microcontrato / colisiona con el simbolo de Ethereum).
     // Re-medido ~02:21 CET con Asia abierta: USDCNH=X, EURCNH=X y SR3=F dan
     // barras intradia (18-241) pero el cierre diario de referencia sigue sin
     // existir (1 barra diaria => cambio N/D permanente); USDINR=X marca ~3 min
