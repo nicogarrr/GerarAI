@@ -28,3 +28,7 @@ class RetrievalDiagnosticsTests(unittest.TestCase):
     def test_disabled_diagnostics_do_not_read_candidates(self):
         with patch.object(diagnostics, "_enabled", return_value=False):
             diagnostics.log_unified_stages(None, None, 0)
+
+    def test_diagnostics_flag_is_off_by_default(self):
+        from app.core.config import Settings
+        assert Settings.model_fields["retrieval_diagnostics_enabled"].default is False
