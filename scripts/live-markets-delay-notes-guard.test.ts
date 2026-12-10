@@ -112,3 +112,20 @@ test('ninguna superficie del panel afirma frescura genérica sin medir', () => {
         assert.doesNotMatch(en.live[surface] ?? en[surface] ?? '', UNMEASURED_EN, `en ${surface}`);
     }
 });
+
+
+test('los títulos de pestaña (live.tabs) son exactamente los grupos del catalogo, es y en', () => {
+    // Una pestaña sin grupo pinta vacia; un grupo sin título sale sin
+    // nombre. Las claves tienen que casar en los dos idiomas (10-dic-2026:
+    // la pestaña de acciones paso a "Acciones Europa" sin tocar claves).
+    for (const lang of [es, en]) {
+        assert.ok(lang.live.tabs && typeof lang.live.tabs === 'object', 'live.tabs ausente');
+        const tabKeys = Object.keys(lang.live.tabs).sort();
+        const catalogKeys = LIVE_QUOTE_GROUPS.map((g) => g.key).sort();
+        assert.deepEqual(tabKeys, catalogKeys, `tabs desincronizadas: tabs=${tabKeys} catalogo=${catalogKeys}`);
+        for (const key of catalogKeys) {
+            const title = lang.live.tabs[key] as string;
+            assert.ok(typeof title === 'string' && title.trim().length > 0, `título vacío para ${key}`);
+        }
+    }
+});
