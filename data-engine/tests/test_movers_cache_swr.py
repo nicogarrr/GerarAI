@@ -185,3 +185,12 @@ def test_refresh_spawned_before_invalidate_is_discarded(clock):
     gate.set()
     _wait_idle()
     assert mcache._entry_by_key.get("k") is None
+
+
+def test_local_invalidation_forces_blocking_compute_in_stale_window(clock):
+    """Redis caido: la escritura local sube solo la generacion (la version queda
+    igual). En la ventana stale NO se sirve el valor viejo: calculo bloqueante."""
+    assert _call(lambda: "viejo", lambda: "refrescado") == "viejo"
+    clock["t"] += 20  # TTL(10) < edad < stale_max(100): ventana stale
+    mcache._generation += 1  # invalidacion local sin cambio de version
+    assert _call(lambda: "fresco", lambda: "refrescado") == "fresco"
