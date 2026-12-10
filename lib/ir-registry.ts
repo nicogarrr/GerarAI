@@ -392,6 +392,9 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 // (verificado el 2026-12-10: resuelve 200).
                 assets: [
                     { kind: 'webcast', url: 'https://edge.media-server.com/mmc/p/8ejctso4', source: 'https://investors.rocketlabcorp.com/events/event-details/third-quarter-2026-financial-results-update-and-conference-call' },
+                    // La pagina oficial del evento declara "SUPPORTING MATERIALS: Presentation PDF".
+                    // Portada verificada (render): "Q3 2026 INVESTOR UPDATE, November 9, 2026".
+                    { kind: 'presentacion', url: 'https://investors.rocketlabcorp.com/static-files/211ee3e7-2c43-4f30-bca9-f7b8969a8ff3', source: 'https://investors.rocketlabcorp.com/events/event-details/third-quarter-2026-financial-results-update-and-conference-call' },
                 ],
                 call: { date: '2026-11-09', time: '17:00', tz: 'America/New_York', quote: 'Third Quarter 2026 Financial Results Update and Conference Call November 9, 2026 5:00 PM EST', source: 'https://investors.rocketlabcorp.com/events/event-details/third-quarter-2026-financial-results-update-and-conference-call' } },
         ],
