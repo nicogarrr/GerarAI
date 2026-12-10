@@ -281,6 +281,19 @@ describe('irLinksFor', () => {
         expect(irLinksFor('SKYH', '2026-11-11')?.eventPage).toBeNull();
     });
 
+    it('NFLX enlaza la pagina oficial del evento del T3 2026 solo ese dia', () => {
+        // Regresion 2026-12-10: NFLX tenia seccion pero ningun evento fechado.
+        const exact = irLinksFor('NFLX', '2026-10-20');
+        expect(exact?.eventPage?.period).toBe('T3 2026');
+        expect(exact?.eventPage?.url).toContain('Netflix-Third-Quarter-2026-Earnings-Interview');
+        expect(irLinksFor('NFLX', '2026-10-21')?.eventPage).toBeNull();
+    });
+
+    it('UBER enlaza la pagina oficial del evento (webcast, nota, prepared remarks, transcripcion)', () => {
+        const exact = irLinksFor('UBER', '2026-11-04');
+        expect(exact?.eventPage?.url).toBe('https://investor.uber.com/news-events/events-and-presentations/event-details/2026/Uber-Q3-2026-Earnings-Conference-Call/default.aspx');
+    });
+
     it('BABA lleva el directo oficial anunciado para el 2026-11-19', () => {
         // Regresion 2026-11-18: el evento existia sin assets, asi que ni el chip
         // "Ver directo oficial" ni el aviso del dia llevaban el enlace.
