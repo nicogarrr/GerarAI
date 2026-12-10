@@ -44,3 +44,19 @@ class SurfaceReviewTests(unittest.TestCase):
             item.update(outcome="fragments", citations=1, verified=1)
         self.assertEqual(score(p, r)["library"]["rates"]["negative_abstention"], 0.75)
         self.assertFalse(score(p, r)["library"]["passes"])
+
+    def test_partial_verification_never_passes(self):
+        p, r = fixture()
+        target = [x for x in r["reviews"] if x["outcome"] == "answered" and x["citations"] > 0][0]
+        target["verified"] = target["citations"] - 1 if target["citations"] > 1 else 0
+        target["citations"] = 2
+        target["relevant"] = 2
+        target["verified"] = 1
+        self.assertFalse(score(p, r)[target["surface"]]["passes"])
+
+    def test_abstained_with_citations_is_invalid(self):
+        p, r = fixture()
+        target = [x for x in r["reviews"] if x["outcome"] == "abstained"][0]
+        target["citations"] = 1
+        with self.assertRaisesRegex(ValueError, "invalid"):
+            score(p, r)
