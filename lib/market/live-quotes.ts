@@ -466,6 +466,9 @@ export const LIVE_INDICES: LiveQuoteSpec[] = [
     { symbol: '^JN0U.JO', name: 'JSE Top 40 (Sudáfrica)', kind: 'indice', unit: 'index', decimals: 2 },
     // Probe 10-dic ~02:54 CET con Malasia abierta: ~15 min, en la clase Asia.
     { symbol: '^KLSE', name: 'KLCI (Malasia)', kind: 'indice', unit: 'index', decimals: 2 },
+    // Probe 10-dic ~03:12 CET con Hong Kong abierta: ~15 min, clase Asia.
+    // (^HSI sigue muerto y pineado; el feed de ^HSCE funciona.)
+    { symbol: '^HSCE', name: 'Hang Seng China Enterprises', kind: 'indice', unit: 'index', decimals: 2 },
 ];
 
 export const LIVE_FUTURES: LiveQuoteSpec[] = [
