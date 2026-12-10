@@ -36,16 +36,18 @@ def _graph_payload(status="ok", candidates=None):
     }
 
 
-def _edge(source="manual", status="observed"):
+def _edge(provenance="manual"):
+    # Contrato actual del core: classification=discovery + provenance
+    # (manual/curated/automatic). Sin evidence_status observed/inferred.
     return {
         "edge_id": 7,
         "edge_type": "peer_of",
         "from": 100,
         "to": 200,
-        "source": source,
+        "classification": "discovery",
+        "provenance": provenance,
         "date": "2026-09-01",
         "confidence": 0.7,
-        "evidence_status": status,
     }
 
 
@@ -136,7 +138,16 @@ def test_no_evidence_stays_distinct_from_degraded(monkeypatch):
 
 
 def test_ok_preserves_directed_path_with_per_edge_evidence(monkeypatch):
-    path = [_edge(source="manual", status="observed"), _edge(source="sync", status="inferred")]
+    path = [_edge(provenance="curated"), _edge(provenance="automatic")]
+    db, _event_row = _db_with_event()
+    peer = Company(
+        ticker="GRID", name="Grid Co", exchange="NYSE", currency="USD",
+        sector="Tech", industry="Software", company_type="holding",
+        valuation_model="unassigned", special_sources=[], special_risks=[],
+        factor_tags=[], id=20,
+    )
+    db.add(peer)
+    db.commit()
 
     class _Core:
         GraphRetrievalError = _FakeCoreError
@@ -146,14 +157,18 @@ def test_ok_preserves_directed_path_with_per_edge_evidence(monkeypatch):
             return _graph_payload(status="ok", candidates=[_candidate(path)])
 
     monkeypatch.setattr(integration, "_load_core", lambda: _Core)
-    result = integration.graph_candidates_for_event(None, 1)
+    result = integration.graph_candidates_for_event(db, 1)
     assert result["status"] == "ok"
     (candidate,) = result["candidates"]
+    assert candidate["ticker"] == "GRID"  # anotado por la costura (1 consulta)
     assert candidate["hypothesis"] == "candidate_by_graph_relationship"
-    assert [step["evidence_status"] for step in candidate["path"]] == ["observed", "inferred"]
-    assert all(set(step) >= {"source", "date", "confidence", "edge_type"} for step in candidate["path"])
+    assert [step["provenance"] for step in candidate["path"]] == ["curated", "automatic"]
+    assert all(step["classification"] == "discovery" for step in candidate["path"])
+    assert all(set(step) >= {"provenance", "date", "confidence", "edge_type"} for step in candidate["path"])
+    assert all("evidence_status" not in step for step in candidate["path"])
     assert any("no son beneficiarios confirmados" in lim for lim in result["limitations"])
-    assert any("inferidas no son vinculos economicos confirmados" in lim for lim in result["limitations"])
+    assert any("no una relacion economica observada" in lim for lim in result["limitations"])
+    assert any("relacion inferida" in lim for lim in result["limitations"])
 
 
 def test_analyze_second_order_keeps_graph_separate_from_candidates(monkeypatch):

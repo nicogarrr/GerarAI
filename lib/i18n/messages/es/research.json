@@ -520,7 +520,12 @@
       "hypotheses": "Hipótesis no verificadas",
       "modeModel": "modelo",
       "modeRules": "reglas",
-      "more": "y {count} más"
+      "more": "y {count} más",
+      "graphTitle": "Posibles relacionadas por el grafo",
+      "graphCaveat": "Descubrimiento por grafo: posibilidades, no beneficiarios confirmados. Relación no causal: no acredita impacto económico.",
+      "graphPeerManual": "Comparable seleccionado manualmente",
+      "graphPeerInferred": "Relación inferida automáticamente",
+      "graphPeerOther": "Relación de grafo"
     }
   },
   "ficha": {

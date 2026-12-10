@@ -11,10 +11,31 @@ type Candidate = {
   exposure: { field: string; value: string };
   causal_chain: { cause: string; effect: string }[];
 };
+type GraphStep = {
+  edge_type: string;
+  classification: 'discovery';
+  provenance: 'manual' | 'curated' | 'automatic' | string;
+  date: string | null;
+  confidence: number;
+};
+type GraphCandidate = {
+  company_id: number;
+  label: string;
+  ticker?: string;
+  hypothesis: 'candidate_by_graph_relationship';
+  path: GraphStep[];
+};
+type GraphBlock = {
+  status: 'ok' | 'no_evidence' | 'degraded';
+  discovery_only: boolean;
+  candidates: GraphCandidate[];
+  limitations?: string[];
+};
 type SecondOrder = {
   status: 'hipótesis_no_verificadas' | 'sin_datos';
   mode: 'determinista' | 'llm';
   candidates: Candidate[];
+  graph?: GraphBlock;
 };
 type Load = { state: 'idle' } | { state: 'loading' } | { state: 'error' } | { state: 'ready'; data: SecondOrder };
 
@@ -81,6 +102,35 @@ export function NewsSecondOrder({ eventId, summary, subjectTicker, children }: {
               </div>
             );
           })}
+        </div>
+      ) : null}
+      {load.state === 'ready' && load.data.graph?.status === 'ok' && load.data.graph.candidates.length > 0 ? (
+        <div className="mt-1 space-y-2 rounded-md border border-dashed border-gray-800 p-2">
+          <p className="font-medium text-gray-300">{t('research.flow.second.graphTitle')}</p>
+          <p className="text-gray-500">{t('research.flow.second.graphCaveat')}</p>
+          <ul className="space-y-1">
+            {load.data.graph.candidates.slice(0, PER_GROUP).map((item) => {
+              const provenance = item.path[0]?.provenance;
+              const via =
+                provenance === 'manual' || provenance === 'curated'
+                  ? t('research.flow.second.graphPeerManual')
+                  : provenance === 'automatic'
+                    ? t('research.flow.second.graphPeerInferred')
+                    : t('research.flow.second.graphPeerOther');
+              const date = item.path[0]?.date;
+              return (
+                <li className="break-words" key={`graph-${item.company_id}`}>
+                  {item.ticker ? (
+                    <Link className="inline-flex min-h-11 min-w-11 items-center font-semibold text-teal-300 hover:text-teal-200" href={`/research/${item.ticker}`}>{item.ticker}</Link>
+                  ) : (
+                    <span className="font-semibold text-gray-200">{item.label}</span>
+                  )}
+                  {item.ticker && item.label ? ` · ${item.label}` : ''}
+                  <span className="text-gray-500"> · {via}{date ? ` · ${date}` : ''}</span>
+                </li>
+              );
+            })}
+          </ul>
         </div>
       ) : null}
     </details>

@@ -520,7 +520,12 @@
       "hypotheses": "Unverified hypotheses",
       "modeModel": "model",
       "modeRules": "rules",
-      "more": "and {count} more"
+      "more": "and {count} more",
+      "graphTitle": "Possible graph-related companies",
+      "graphCaveat": "Graph discovery: possibilities, not confirmed beneficiaries. Non-causal relationship: no proven economic impact.",
+      "graphPeerManual": "Manually selected comparable",
+      "graphPeerInferred": "Automatically inferred relationship",
+      "graphPeerOther": "Graph relationship"
     }
   },
   "ficha": {

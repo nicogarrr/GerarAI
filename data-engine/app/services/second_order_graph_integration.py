@@ -24,13 +24,17 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
+
+from app.models import Company
 
 logger = logging.getLogger(__name__)
 
 _LIMITATIONS = [
-    "Relaciones de grafo (peer/tema): solo posibilidades; no son beneficiarios confirmados ni evidencia direccional.",
-    "Las aristas inferidas no son vinculos economicos confirmados.",
+    "Relaciones de grafo (peer/tema): solo descubrimiento; no son beneficiarios confirmados ni evidencia direccional.",
+    "Procedencia manual/curada = comparable seleccionado a mano, no una relacion economica observada.",
+    "Procedencia automatica = relacion inferida; nunca un vinculo economico confirmado.",
     "Las aristas posteriores a la fecha de la noticia nunca respaldan claims sobre ella (corte as-of del core).",
 ]
 
@@ -86,4 +90,25 @@ def graph_candidates_for_event(db: Session, news_event_id: int | None) -> dict[s
         )
     result["discovery_only"] = True
     result["limitations"] = _LIMITATIONS
+    _annotate_tickers(db, result)
     return result
+
+
+def _annotate_tickers(db: Session, result: dict[str, Any]) -> None:
+    """Anade ``ticker`` a cada candidato (una sola consulta, universo Company).
+
+    El contrato del core devuelve company_id/label; el ticker se resuelve
+    aqui para que el consumidor pueda enlazar. Un company_id sin fila queda
+    sin ticker (el label sigue disponible); nunca se inventa.
+    """
+    candidates = result.get("candidates") or []
+    ids = [c.get("company_id") for c in candidates if isinstance(c.get("company_id"), int)]
+    if not ids:
+        return
+    tickers = dict(
+        db.execute(select(Company.id, Company.ticker).where(Company.id.in_(ids))).all()
+    )
+    for candidate in candidates:
+        ticker = tickers.get(candidate.get("company_id"))
+        if isinstance(ticker, str) and ticker.strip():
+            candidate["ticker"] = ticker.strip()
