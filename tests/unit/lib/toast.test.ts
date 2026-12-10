@@ -19,6 +19,11 @@ function lastErrorAction(): Action | undefined {
 }
 
 async function flush() {
+    // Los toasts pasan por lazyToast: espera al import() diferido de sonner
+    // y a la cadena de promesas posterior (reintento, exito, etc.).
+    await vi.dynamicImportSettled();
+    for (let i = 0; i < 5; i += 1) await Promise.resolve();
+    await vi.dynamicImportSettled();
     for (let i = 0; i < 5; i += 1) await Promise.resolve();
 }
 
@@ -32,18 +37,20 @@ describe('showErrorToast', () => {
         vi.unstubAllGlobals();
     });
 
-    it('duplicado: toast informativo (no error) con el mensaje propio', () => {
+    it('duplicado: toast informativo (no error) con el mensaje propio', async () => {
         const cause = showErrorToast(new DuplicateError(), { duplicateMessage: 'AAPL ya está en tu watchlist' });
         expect(cause).toBe('duplicate');
+        await flush();
         expect(toast.info).toHaveBeenCalledWith('AAPL ya está en tu watchlist');
         expect(toast.error).not.toHaveBeenCalled();
     });
 
-    it('cliente desfasado tras un despliegue: acción «Recargar»', () => {
+    it('cliente desfasado tras un despliegue: acción «Recargar»', async () => {
         const reload = vi.fn();
         vi.stubGlobal('location', { ...window.location, reload });
         const cause = showErrorToast(new Error('Failed to find Server Action "abc"'));
         expect(cause).toBe('stale');
+        await flush();
         const action = lastErrorAction();
         expect(action?.label).toBe('Recargar');
         action?.onClick();
@@ -57,6 +64,7 @@ describe('showErrorToast', () => {
             successMessage: 'Añadido',
         });
         expect(cause).toBe('offline');
+        await flush();
         const action = lastErrorAction();
         expect(action?.label).toBe('Reintentar');
         action?.onClick();
@@ -65,20 +73,23 @@ describe('showErrorToast', () => {
         expect(toast.success).toHaveBeenCalledWith('Añadido');
     });
 
-    it('motor caído SIN onRetry: toast de error sin acción', () => {
+    it('motor caído SIN onRetry: toast de error sin acción', async () => {
         showErrorToast(new Error('fetch failed'));
+        await flush();
         expect(toast.error).toHaveBeenCalledTimes(1);
         expect(vi.mocked(toast.error).mock.calls[0][1]).toBeUndefined();
     });
 
-    it('validación: nunca ofrece reintentar aunque haya onRetry', () => {
+    it('validación: nunca ofrece reintentar aunque haya onRetry', async () => {
         const cause = showErrorToast(new ValidationError('Cantidad inválida'), { onRetry: vi.fn() });
         expect(cause).toBe('validation');
+        await flush();
         expect(lastErrorAction()).toBeUndefined();
     });
 
-    it('el mensaje del toast nunca es el genérico de Next en inglés', () => {
+    it('el mensaje del toast nunca es el genérico de Next en inglés', async () => {
         showErrorToast(new Error('An error occurred in the Server Components render. digest: 123'));
+        await flush();
         const message = String(vi.mocked(toast.error).mock.calls[0][0]);
         expect(message).not.toMatch(/Server Components/);
     });
@@ -92,6 +103,7 @@ describe('showErrorToast', () => {
                 onRetry,
                 successMessage: 'Guardado',
             });
+            await flush();
             lastErrorAction()?.onClick();
             await flush();
             await new Promise((resolve) => setTimeout(resolve, 0));
@@ -110,6 +122,7 @@ describe('showErrorToast', () => {
             throw new Error('fetch failed');
         });
         showErrorToast(new Error('fetch failed'), { onRetry });
+        await flush();
         expect(() => lastErrorAction()?.onClick()).not.toThrow();
         await flush();
         expect(toast.error).toHaveBeenCalledTimes(2);

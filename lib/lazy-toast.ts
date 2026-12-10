@@ -30,14 +30,21 @@ function defer(call: (toast: SonnerModule['toast']) => void): void {
   void loadSonner().then((mod) => call(mod.toast)).catch(() => {});
 }
 
+function call(method: 'success' | 'error' | 'info' | 'warning'): ToastMethod {
+  // Sin segundo argumento cuando no hay opciones: misma firma que sonner
+  // (toast.info(msg) y toast.info(msg, undefined) no son llamadas iguales).
+  return (message, options) => defer((toast) =>
+    options === undefined ? toast[method](message) : toast[method](message, options));
+}
+
 export const lazyToast: {
   success: ToastMethod;
   error: ToastMethod;
   info: ToastMethod;
   warning: ToastMethod;
 } = {
-  success: (message, options) => defer((toast) => toast.success(message, options)),
-  error: (message, options) => defer((toast) => toast.error(message, options)),
-  info: (message, options) => defer((toast) => toast.info(message, options)),
-  warning: (message, options) => defer((toast) => toast.warning(message, options)),
+  success: call('success'),
+  error: call('error'),
+  info: call('info'),
+  warning: call('warning'),
 };

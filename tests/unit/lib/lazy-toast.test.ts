@@ -40,9 +40,9 @@ describe('lazyToast', () => {
     lazyToast.info('info');
     lazyToast.warning('aviso');
     await vi.waitFor(() => {
-      expect(toast.success).toHaveBeenCalledWith('ok', undefined);
-      expect(toast.info).toHaveBeenCalledWith('info', undefined);
-      expect(toast.warning).toHaveBeenCalledWith('aviso', undefined);
+      expect(toast.success).toHaveBeenCalledWith('ok');
+      expect(toast.info).toHaveBeenCalledWith('info');
+      expect(toast.warning).toHaveBeenCalledWith('aviso');
     });
   });
 });
