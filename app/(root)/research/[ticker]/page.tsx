@@ -195,7 +195,7 @@ import { InsidersSection } from '@/components/research/InsidersSection';
 import { PoliticiansSection } from '@/components/research/PoliticiansSection';
 import { OwnershipSignalsPanel } from '@/components/research/OwnershipSignalsPanel';
 import { insiderCodeLabel, insiderName, insiderRole } from '@/lib/insider/format';
-import { glossaryFor, moatGlossaryKey } from '@/lib/glossary';
+import { glossaryEntry, moatGlossaryKey } from '@/lib/glossary';
 import {
   RESEARCH_RENDER_BUDGET_MS,
   pick,
@@ -352,9 +352,9 @@ function label(value: string | null | undefined, locale: Locale = 'es'): string 
 }
 
 /** Definición metodológica del foso (glosario compartido) para pintarla en la card */
-function moatDefinition(type: string, locale: Locale): string | null {
+function moatDefinition(type: string, t: TranslateFn): string | null {
   const key = moatGlossaryKey[type];
-  return key ? glossaryFor(locale)[key].short : null;
+  return key ? glossaryEntry(key, t).short : null;
 }
 
 function metricValue(value: number | string | null | undefined, unit: string, t: TranslateFn, locale: Locale) {
@@ -1837,7 +1837,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         <MoatMethodPanel moat={moat} ti={t} locale={locale} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {moat?.moats.length ? moat.moats.map((item) => {
-            const definition = moatDefinition(item.type, locale);
+            const definition = moatDefinition(item.type, t);
             return (
               <div className="rounded-xl border border-gray-800 bg-surface-1 p-4" key={item.type}>
                 <div className="flex justify-between gap-3"><MoatTerm type={item.type} /><Badge>{item.strength}/100</Badge></div>
