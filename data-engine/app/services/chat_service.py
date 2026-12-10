@@ -2431,6 +2431,20 @@ class ChatService:
         if policy_rates_answer is not None:
             policy_rates_answer.context = context_echo
             return policy_rates_answer
+        # ¿Qué resultados se publican hoy/mañana/esta semana? Calendario
+        # público de NASDAQ pedido EN VIVO sin clave; determinista, día a
+        # día con fecha y fuente; días sin respuesta o copias guardadas se
+        # declaran, fail-closed si NASDAQ no responde ningún día.
+        from app.services.brain_earnings_tool import answer_earnings_calendar_question
+
+        try:
+            earnings_answer = await answer_earnings_calendar_question(question or "")
+        except Exception:  # noqa: BLE001 - una herramienta rota no rompe el chat
+            logger.warning("brain earnings calendar tool failed", exc_info=True)
+            earnings_answer = None
+        if earnings_answer is not None:
+            earnings_answer.context = context_echo
+            return earnings_answer
         # Régimen de mercado guardado (snapshot FRED + HMM + concentración
         # top-10, el mismo de la página Mercados): determinista, con fecha y
         # cobertura declaradas; fail-closed (sin snapshot lo declara, no lo
