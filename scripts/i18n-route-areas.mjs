@@ -175,15 +175,29 @@ export function computeRouteAreas() {
 }
 
 export function renderGenerated({ routes, notFound }) {
-  const body = Object.keys(routes).sort().map((r) => `  ${JSON.stringify(r)}: ${JSON.stringify(routes[r])},`).join('\n');
+  // Las rutas comparten casi todas las mismas áreas: se factoriza la
+  // intersección en BASE_AREAS para no repetirla ~40 veces (~3 KB min en el
+  // chunk común del navegador). El valor exportado por ruta no cambia.
+  const lists = Object.values(routes);
+  const base = lists.length ? lists[0].filter((a) => lists.every((l) => l.includes(a))) : [];
+  const fmt = (list) => {
+    const extra = list.filter((a) => !base.includes(a));
+    return extra.length
+      ? `[...BASE_AREAS, ${extra.map((a) => JSON.stringify(a)).join(', ')}]`
+      : '[...BASE_AREAS]';
+  };
+  const body = Object.keys(routes).sort().map((r) => `  ${JSON.stringify(r)}: ${fmt(routes[r])},`).join('\n');
   return `// GENERADO por scripts/i18n-route-areas.mjs (corre en \`npm run prebuild\`). No editar a mano.
 // Áreas del castellano que el navegador carga para cada ruta, además de CORE_AREAS.
 
 /** Áreas que lleva siempre el chunk común del navegador. */
 export const CORE_AREAS = ${JSON.stringify(CORE_AREAS)} as const;
 
+/** Áreas que piden TODAS las rutas (factorizadas: iban repetidas en cada una). */
+const BASE_AREAS = ${JSON.stringify(base)} as const;
+
 /** Áreas extra de la página de «no encontrado» (rutas que no casan con ninguna). */
-export const NOT_FOUND_AREAS: readonly string[] = ${JSON.stringify(notFound)};
+export const NOT_FOUND_AREAS: readonly string[] = ${fmt(notFound)};
 
 /** Patrón de ruta (como en app/, sin grupos) -> áreas extra que pide. */
 export const ROUTE_AREAS: Readonly<Record<string, readonly string[]>> = {
