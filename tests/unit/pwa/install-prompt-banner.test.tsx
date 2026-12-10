@@ -127,6 +127,15 @@ describe('InstallPromptBanner', () => {
         expect(queryByRole('region')).not.toBeNull();
     });
 
+    it('un valor «Infinity» tampoco silencia el banner (mata el mutante sin Number.isFinite)', () => {
+        // Sin el isFinite, Number('Infinity') pasa el filtro y
+        // now - Infinity < DISMISS_MS da siempre true: banner callado para siempre.
+        window.localStorage.setItem('pwa-install-dismissed-at', 'Infinity');
+        const { queryByRole } = render(<InstallPromptBanner />);
+        dispatchInstallPrompt();
+        expect(queryByRole('region')).not.toBeNull();
+    });
+
     it('si no se puede guardar el descarte, el banner se oculta igual en esta sesión', () => {
         const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
             throw new Error('lleno');
