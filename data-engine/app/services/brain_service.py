@@ -29,7 +29,7 @@ _GREETING_TOKEN = (
     r"hola|holi|(?:muy\s+)?buenas|buenos d[ií]as|buenas tardes|buenas noches|"
     r"hey|hi|hello|"
     r"qu[eé]\s+tal|c[oó]mo\s+est[aá]s|est[aá]s|"
-    r"gracias(?:\s+de\s+antemano)?|muchas\s+gracias|much[ií]simas\s+gracias|"
+    r"gracias(?:\s+de\s+antemano)?|muchas\s+gracias(?:\s+de\s+antemano)?|much[ií]simas\s+gracias|"
     r"mil\s+gracias|te\s+lo\s+agradezco|ok|vale|"
     r"adi[oó]s|hasta\s+luego"
 )
@@ -40,7 +40,9 @@ _COURTESY_TOKEN = (
     r"good\s+(?:morning|afternoon|evening|night)|bye|chao|ciao|"
     r"hasta\s+(?:ma[ñn]ana|pronto)|nos\s+vemos(?:\s+luego)?|"
     r"buen\s+provecho|que\s+pases\s+buen\s+d[ií]a|igualmente|"
-    r"(?:ja|je|ji){2,}|gerar(?:ai)?|cerebro|"
+    r"bueno|ah|venga|pues|exacto|correcto|claro(?:\s+que\s+s[ií])?|eso\s+es|"
+    r"ya\s+est[aá]|listo|lo\s+siento|perd[oó]na?|disculpa|"
+    r"(?:ja|je|ji){2,}|x+d+|gerar(?:ai)?|cerebro|"
     r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+"
 )
 # Los tokens son excluyentes entre sí (ningún texto casa con dos): si no, el grupo repetido
@@ -81,15 +83,20 @@ _BYE_RE = re.compile(
     r"\b(?:adios|hasta (?:luego|manana|pronto)|nos\s+vemos|un\s+saludo|bye|chao|ciao)\b"
 )
 _ACK_RE = re.compile(
-    r"\b(?:ok|vale|perfecto|genial|estupendo|fenomenal|guay|entendido|recibido|de acuerdo)\b"
+    r"\b(?:ok|vale|perfecto|genial|estupendo|fenomenal|guay|entendido|recibido|"
+    r"de acuerdo|bueno|ah|venga|pues|exacto|correcto|claro(?:\s+que\s+si)?|"
+    r"eso\s+es|ya\s+esta|listo)\b"
 )
 # Buenos deseos («buen provecho», «que pases buen día», «igualmente»): la
 # cortesía breve los devuelve; no hay nada que buscar ni que presentar.
 _WISH_RE = re.compile(r"\b(?:buen\s+provecho|que\s+pases\s+buen\s+dia|igualmente)\b")
+# Disculpa sola («lo siento», «perdona», «disculpa»): cortesía breve que
+# quita hierro; como prefijo de una pregunta no casa la regex completa.
+_APOLOGY_RE = re.compile(r"\b(?:lo\s+siento|perdona?|disculpa)\b")
 # Risa sola («jajaja», «jeje») y mensaje solo de emojis: la presentación
 # completa del Cerebro queda fuera de lugar a mitad de conversación; se
 # responde con una cortesía breve, tan mínima como «De nada.».
-_LAUGH_ONLY_RE = re.compile(r"^(?:ja|je|ji){2,}$")
+_LAUGH_ONLY_RE = re.compile(r"^(?:(?:ja|je|ji){2,}|x+d+)$")
 _EMOJI_CHAR_RE = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]")
 # Emojis de valencia negativa: un «👍» ante un «😡» o un «😭» es un tono
 # equivocado; la cortesía breve es empática, tan mínima como el resto.
@@ -127,7 +134,11 @@ def small_talk_answer(question: str) -> str:
         return "See you later." if en else "Hasta luego."
     if _WISH_RE.search(normalized):
         return "Thanks, you too!" if en else "¡Gracias, igualmente!"
-    if _ACK_RE.search(normalized) and not re.search(r"\bhola+\b|\bbuen", normalized):
+    if _APOLOGY_RE.search(normalized):
+        return "No worries." if en else "No pasa nada."
+    if _ACK_RE.search(normalized) and not re.search(
+        r"\bhola+\b|\bbuenas\b|\bbuenos\b|\bbuen\b", normalized
+    ):
         return "Got it." if en else "De acuerdo."
     return _SMALL_TALK_ANSWER_EN if en else _SMALL_TALK_ANSWER
 

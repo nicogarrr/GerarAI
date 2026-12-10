@@ -212,3 +212,28 @@ def test_cortesias_naturales_son_small_talk():
     for question in deseos:
         assert small_talk_answer(question) == "¡Gracias, igualmente!", question
     assert small_talk_answer("recibido") == "De acuerdo."
+
+
+def test_cortesias_naturales_segunda_oleada():
+    # Segunda oleada (benchmark: 20 llamadas indebidas mas): muletillas de
+    # reconocimiento, disculpas solas y risa "xd" son small talk sin LLM.
+    acks = ("bueno", "bueno vale", "ah vale", "ah ok", "venga", "exacto",
+            "correcto", "claro", "claro que si", "eso es", "ya esta", "listo")
+    gracias = ("muchas gracias de antemano", "pues gracias", "venga gracias")
+    disculpas = ("lo siento", "perdona", "perdón", "disculpa")
+    for question in acks + gracias + disculpas + ("xd", "XD"):
+        assert SMALL_TALK_RE.match(question), question
+    for question in acks:
+        assert small_talk_answer(question) == "De acuerdo.", question
+    for question in gracias:
+        assert small_talk_answer(question) == "De nada.", question
+    for question in disculpas:
+        assert small_talk_answer(question) == "No pasa nada.", question
+    assert small_talk_answer("xd") == "😄"
+    assert small_talk_answer("XD") == "😄"
+
+
+def test_bueno_es_ack_no_saludo():
+    # «bueno» es muletilla de reconocimiento; «buenas» sigue siendo saludo.
+    assert small_talk_answer("bueno") == "De acuerdo."
+    assert small_talk_answer("buenas").startswith("¡Hola!")
