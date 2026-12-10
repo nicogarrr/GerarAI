@@ -45,9 +45,10 @@ describe('ProPicks: la selección persiste al volver a la pestaña «Selección 
     // present es siempre true y la parrilla de picks quedaba VISIBLE en las
     // 5 pestañas (Tester 6, 2026-10-19). El `hidden` ligado a activeTab manda
     // porque contentProps se expande después del cálculo interno.
+    // 2ef3152: el estado de la pestana se llama topTab (misma semantica).
     assert.match(
       tabs,
-      /<TabsContent\s+value="picks"\s+forceMount\s+hidden=\{activeTab !== 'picks'\}/,
+      /<TabsContent\s+value="picks"\s+forceMount\s+hidden=\{topTab !== 'picks'\}/,
       'forceMount sin hidden explícito deja la parrilla visible en todas las pestañas',
     );
   });
