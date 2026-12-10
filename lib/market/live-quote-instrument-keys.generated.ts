@@ -197,6 +197,7 @@ export type LiveQuoteInstrumentKey =
     | 'usdzarx'
     | 'vismc'
     | 'vix'
+    | 'xu100is'
     | 'ymf'
     | 'zarjpyx'
     | 'zbf'
@@ -398,6 +399,7 @@ export const LIVE_QUOTE_INSTRUMENT_KEYS: Record<LiveQuoteInstrumentKey, Translat
     'usdzarx': 'markets.live.instruments.usdzarx',
     'vismc': 'markets.live.instruments.vismc',
     'vix': 'markets.live.instruments.vix',
+    'xu100is': 'markets.live.instruments.xu100is',
     'ymf': 'markets.live.instruments.ymf',
     'zarjpyx': 'markets.live.instruments.zarjpyx',
     'zbf': 'markets.live.instruments.zbf',
