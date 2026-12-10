@@ -45,6 +45,10 @@ async def _fake_boc():
     return ("2026-12-08", 2.5)
 
 
+async def _fake_rba():
+    return ("2026-11-04", 4.85)
+
+
 @pytest.fixture
 def live_ok(monkeypatch):
     monkeypatch.setattr(brain_policy_rates_tool, "_live_calls_allowed", lambda: True)
@@ -53,6 +57,7 @@ def live_ok(monkeypatch):
     monkeypatch.setattr(brain_policy_rates_tool, "_fetch_boe", _fake_boe)
     monkeypatch.setattr(brain_policy_rates_tool, "_fetch_boj", _fake_boj)
     monkeypatch.setattr(brain_policy_rates_tool, "_fetch_boc", _fake_boc)
+    monkeypatch.setattr(brain_policy_rates_tool, "_fetch_rba", _fake_rba)
 
 
 # --- Enrutado ---------------------------------------------------------------
@@ -108,6 +113,8 @@ def test_generica_responde_los_dos_bancos(live_ok):
     assert "tipo básico de descuento oficial 1,5% en vigor desde 2026-09-24" in answer.answer
     # BoC: tipo objetivo a un día con su fecha.
     assert "tipo objetivo a un día 2,5% al 2026-12-08" in answer.answer
+    # RBA: cash rate objetivo con su fecha de anuncio.
+    assert "cash rate objetivo 4,85% anunciado el 2026-11-04" in answer.answer
     # Fuentes citadas con URL pública.
     urls = {s["url"] for s in answer.sources}
     assert any("ecb.europa.eu" in u for u in urls)
@@ -115,6 +122,7 @@ def test_generica_responde_los_dos_bancos(live_ok):
     assert any("bankofengland.co.uk" in u for u in urls)
     assert any("boj.or.jp" in u for u in urls)
     assert any("bankofcanada.ca" in u for u in urls)
+    assert any("rba.gov.au" in u for u in urls)
 
 
 def test_bce_nombrado_responde_solo_bce(live_ok):
@@ -177,6 +185,9 @@ def test_boj_nombrado_responde_solo_boj(live_ok):
     assert not brain_policy_rates_tool._UNCOVERED_BANK_RE.search("BOJ")
     assert not brain_policy_rates_tool._UNCOVERED_BANK_RE.search("Banco de Canadá")
     assert not brain_policy_rates_tool._UNCOVERED_BANK_RE.search("Bank of Canada")
+    assert not brain_policy_rates_tool._UNCOVERED_BANK_RE.search("Banco de Australia")
+    assert not brain_policy_rates_tool._UNCOVERED_BANK_RE.search("Reserve Bank of Australia")
+    assert not brain_policy_rates_tool._UNCOVERED_BANK_RE.search("RBA")
     assert brain_policy_rates_tool._UNCOVERED_BANK_RE.search("Banxico")
 
 
@@ -253,6 +264,44 @@ def test_boc_caido_se_declara(monkeypatch, live_ok):
     assert "el Banco de Canadá no responde" in answer.answer
 
 
+def test_rba_nombrado_responde_solo_rba(live_ok):
+    answer = asyncio.run(answer_policy_rates_question("¿a cuánto está el tipo del Banco de Australia?"))
+    assert answer is not None
+    assert "cash rate objetivo 4,85% anunciado el 2026-11-04" in answer.answer
+    assert "BCE" not in answer.answer and "Fed" not in answer.answer
+    assert "Banco de Canadá" not in answer.answer
+    assert "aún no tiene fuente" not in answer.answer
+    assert "rba.gov.au" in answer.sources[0]["url"]
+
+
+def test_australia_a_secas_enruta_a_rba(live_ok):
+    answer = asyncio.run(answer_policy_rates_question("¿cuál es el tipo de Australia?"))
+    assert answer is not None
+    assert "Reserva de Australia" in answer.answer
+    assert "BCE" not in answer.answer and "Fed" not in answer.answer
+
+
+def test_rba_en_ingles(monkeypatch, live_ok):
+    monkeypatch.setattr(i18n, "language_enabled", lambda: True)
+    token = i18n.set_language_scope("en")
+    try:
+        answer = asyncio.run(answer_policy_rates_question("what is the Reserve Bank of Australia rate?"))
+    finally:
+        i18n.reset_language_scope(token)
+    assert answer is not None
+    assert "cash rate target 4.85% announced 2026-11-04" in answer.answer
+    assert "rba.gov.au" in answer.sources[0]["url"]
+
+
+def test_rba_caido_se_declara(monkeypatch, live_ok):
+    monkeypatch.setattr(brain_policy_rates_tool, "_fetch_rba", _down)
+    answer = asyncio.run(answer_policy_rates_question("¿a cuánto están los tipos de interés?"))
+    assert answer is not None
+    assert "BCE" in answer.answer and "Fed" in answer.answer
+    assert "Reserva de Australia**:" not in answer.answer
+    assert "el Banco de la Reserva de Australia no responde" in answer.answer
+
+
 def test_boe_caido_se_declara(monkeypatch, live_ok):
     monkeypatch.setattr(brain_policy_rates_tool, "_fetch_boe", _down)
     answer = asyncio.run(answer_policy_rates_question("¿a cuánto están los tipos de interés?"))
@@ -268,6 +317,7 @@ def test_todas_caidas_fail_closed(monkeypatch, live_ok):
     monkeypatch.setattr(brain_policy_rates_tool, "_fetch_boe", _down)
     monkeypatch.setattr(brain_policy_rates_tool, "_fetch_boj", _down)
     monkeypatch.setattr(brain_policy_rates_tool, "_fetch_boc", _down)
+    monkeypatch.setattr(brain_policy_rates_tool, "_fetch_rba", _down)
     sink: list[str] = []
     token = LIVE_FAILURES.set(sink)
     try:
@@ -424,8 +474,8 @@ def test_banco_no_cubierto_declara_la_cobertura(live_ok):
     assert answer is not None
     assert "BCE" in answer.answer and "Fed" in answer.answer
     assert (
-        "cubro el BCE, la Fed, el Banco de Inglaterra, el Banco de Japón y el Banco de Canadá"
-        in answer.answer
+        "cubro el BCE, la Fed, el Banco de Inglaterra, el Banco de Japón, el Banco de Canadá "
+        "y el Banco de la Reserva de Australia" in answer.answer
     )
     assert "Banxico" in answer.answer
 
@@ -439,8 +489,8 @@ def test_banco_no_cubierto_declara_la_cobertura_en_ingles(monkeypatch, live_ok):
         i18n.reset_language_scope(token)
     assert answer is not None
     assert (
-        "I cover the ECB, the Fed, the Bank of England, the Bank of Japan and the Bank of Canada"
-        in answer.answer
+        "I cover the ECB, the Fed, the Bank of England, the Bank of Japan, the Bank of Canada "
+        "and the Reserve Bank of Australia" in answer.answer
     )
     assert "Banxico" in answer.answer
 
@@ -544,3 +594,121 @@ def test_abreviatura_boe_sola_enruta_a_boe(live_ok):
     assert answer is not None
     assert "Banco de Inglaterra" in answer.answer
     assert "BCE" not in answer.answer and "Fed" not in answer.answer
+
+
+def _xlsx_bytes(rows):
+    import io
+
+    from openpyxl import Workbook
+
+    book = Workbook()
+    sheet = book.active
+    sheet.title = "Data"
+    sheet.append(["A2 RESERVE BANK OF AUSTRALIA", None, None])
+    sheet.append(["Title", "Change in Cash Rate Target", "New Cash Rate Target"])
+    for row in rows:
+        sheet.append(list(row))
+    buffer = io.BytesIO()
+    book.save(buffer)
+    return buffer.getvalue()
+
+
+class _FakeHTTPBytes:
+    def __init__(self, content):
+        self._content = content
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        return False
+
+    async def get(self, url, params=None):
+        content = self._content
+
+        class _Resp:
+            def raise_for_status(self):
+                return None
+
+            @property
+            def content(self):
+                return content
+
+        return _Resp()
+
+
+def test_fetch_rba_ok(monkeypatch):
+    import datetime as dt
+
+    payload = _xlsx_bytes(
+        [
+            (dt.datetime(2026, 9, 30), 0.25, 4.6),
+            (dt.datetime(2026, 11, 4), 0.25, 4.85),
+        ]
+    )
+    monkeypatch.setattr(brain_policy_rates_tool.httpx, "AsyncClient", lambda **kw: _FakeHTTPBytes(payload))
+    assert asyncio.run(brain_policy_rates_tool._fetch_rba()) == ("2026-11-04", 4.85)
+
+
+def test_fetch_rba_vacio_o_malo(monkeypatch):
+    import datetime as dt
+
+    # Sin filas con fecha: la guarda de vacío devuelve None.
+    monkeypatch.setattr(
+        brain_policy_rates_tool.httpx,
+        "AsyncClient",
+        lambda **kw: _FakeHTTPBytes(_xlsx_bytes([("texto sin fecha", None, None)])),
+    )
+    assert asyncio.run(brain_policy_rates_tool._fetch_rba()) is None
+    # Fila con fecha pero sin columna de objetivo: no se inventa cifra.
+    monkeypatch.setattr(
+        brain_policy_rates_tool.httpx,
+        "AsyncClient",
+        lambda **kw: _FakeHTTPBytes(_xlsx_bytes([(dt.datetime(2026, 11, 4), 0.25, None)])),
+    )
+    assert asyncio.run(brain_policy_rates_tool._fetch_rba()) is None
+    # Bytes corruptos: parseo fail-closed.
+    monkeypatch.setattr(
+        brain_policy_rates_tool.httpx,
+        "AsyncClient",
+        lambda **kw: _FakeHTTPBytes(b"esto no es un xlsx"),
+    )
+    assert asyncio.run(brain_policy_rates_tool._fetch_rba()) is None
+    # Objetivo no numérico: None.
+    monkeypatch.setattr(
+        brain_policy_rates_tool.httpx,
+        "AsyncClient",
+        lambda **kw: _FakeHTTPBytes(_xlsx_bytes([(dt.datetime(2026, 11, 4), 0.25, "no-es-numero")])),
+    )
+    assert asyncio.run(brain_policy_rates_tool._fetch_rba()) is None
+
+
+def test_fetch_rba_salta_fila_sin_objetivo(monkeypatch):
+    import datetime as dt
+
+    # Última fila con fecha pero SIN objetivo: se toma la anterior válida,
+    # no se devuelve None habiendo dato (pineado: la guarda row[2] es de
+    # comportamiento, no redundante).
+    payload = _xlsx_bytes(
+        [
+            (dt.datetime(2026, 9, 30), 0.25, 4.6),
+            (dt.datetime(2026, 11, 4), 0.25, None),
+        ]
+    )
+    monkeypatch.setattr(brain_policy_rates_tool.httpx, "AsyncClient", lambda **kw: _FakeHTTPBytes(payload))
+    assert asyncio.run(brain_policy_rates_tool._fetch_rba()) == ("2026-09-30", 4.6)
+
+
+def test_fetch_rba_fuente_caida(monkeypatch):
+    class _Down:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            raise RuntimeError("red caída en el test")
+
+        async def __aexit__(self, *args):
+            return False
+
+    monkeypatch.setattr(brain_policy_rates_tool.httpx, "AsyncClient", _Down)
+    assert asyncio.run(brain_policy_rates_tool._fetch_rba()) is None
