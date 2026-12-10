@@ -119,11 +119,17 @@ def test_bce_nombrado_responde_solo_bce(live_ok):
 
 def test_fed_nombrada_en_ingles(monkeypatch, live_ok):
     monkeypatch.setattr(i18n, "language_enabled", lambda: True)
-    answer = asyncio.run(answer_policy_rates_question("what is the Fed interest rate?"))
+    token = i18n.set_language_scope("en")
+    try:
+        answer = asyncio.run(answer_policy_rates_question("what is the Fed interest rate?"))
+    finally:
+        i18n.reset_language_scope(token)
     assert answer is not None
     assert "Fed" in answer.answer
     assert "ECB" not in answer.answer
-    assert "3,75-4%" in answer.answer and "2026-12-08" in answer.answer
+    # Texto realmente en inglés: sin set_language_scope la respuesta era ES
+    # y este assert pasaba igual con texto idéntico (hallazgo del auditor).
+    assert "federal funds target range 3.75-4%" in answer.answer and "2026-12-08" in answer.answer
     assert "newyorkfed.org" in answer.sources[0]["url"]
 
 
