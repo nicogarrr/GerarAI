@@ -166,7 +166,13 @@ def calculate_health(facts: list[HealthFact], *, sector: str | None, company_typ
         # EBIT is not operating income: include non-operating pre-tax earnings.
         x3 = ratio(v("income_before_tax") + v("interest_expense"), assets)
         x4 = ratio(v("total_equity"), v("total_liabilities"))
+        # Razones que desbordan a infinito no son un Z-score computable:
+        # queda "not_evaluable" con motivo, nunca inf.
+        if not all(isfinite(x) for x in (x1, x2, x3, x4)):
+            raise MissingInput("razones fuera de rango computable")
         z = 6.56 * x1 + 3.26 * x2 + 6.72 * x3 + 1.05 * x4
+        if not isfinite(z):
+            raise MissingInput("razones fuera de rango computable")
         out["altman"].update({"status": "ok", "score": round(z, 4),
             "formula": "6,56 × Fondo de maniobra/Activos + 3,26 × Reservas/Activos + 6,72 × EBIT/Activos + 1,05 × Patrimonio neto contable/Pasivos",
             "evidence": [f.evidence() for f in dict.fromkeys(used)]})
