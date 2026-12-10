@@ -26,6 +26,11 @@ CATEGORIES = {
 }
 
 
+# OpenPyXL may open the ZIP successfully and only decode worksheet cells
+# when iterated. Normalize expected workbook errors on both paths.
+_WORKBOOK_ERRORS = (BadZipFile, InvalidFileException, OSError, ValueError, KeyError, IndexError, SyntaxError)
+
+
 class CpiEffectsError(Exception):
     """The official effects table is missing or cannot be verified."""
 
@@ -43,13 +48,18 @@ def parse_effects(data: bytes, period: date, table: int) -> dict[str, Decimal | 
             if len(entries) > 64 or sum(p.file_size for p in entries) > MAX_EXPANDED_BYTES:
                 raise CpiEffectsError("tamaño expandido inesperado")
         book = load_workbook(BytesIO(data), read_only=True, data_only=True, keep_links=False)
-    except (BadZipFile, InvalidFileException, OSError, ValueError, KeyError, SyntaxError) as exc:
+    except _WORKBOOK_ERRORS as exc:
         raise CpiEffectsError("XLSX del BLS ilegible") from exc
     try:
         if len(book.worksheets) != 1:
             raise CpiEffectsError("estructura XLSX del BLS inesperada")
         sheet = book.worksheets[0]
-        rows = list(sheet.iter_rows(max_row=450, max_col=5, values_only=True))
+        try:
+            rows = list(sheet.iter_rows(max_row=450, max_col=5, values_only=True))
+        except _WORKBOOK_ERRORS as exc:
+            raise CpiEffectsError("hoja XLSX del BLS ilegible") from exc
+        if len(rows) < 8:
+            raise CpiEffectsError("hoja XLSX del BLS sin encabezados o filas de datos")
         horizon = "1-month" if table == 6 else "12-month"
         month = f"{MONTHS[period.month - 1]} {period.year}"
         title = f"Table {table}. Consumer Price Index for All Urban Consumers (CPI-U): U.S. city average, by expenditure category, {month}, {horizon} analysis table"

@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from datetime import date
 from decimal import Decimal
 from io import BytesIO
 from pathlib import Path
+from zipfile import ZipFile
 
 import pytest
 from openpyxl import load_workbook
@@ -135,3 +137,45 @@ def test_route(monkeypatch):
     app.include_router(router,prefix='/api/macro-calendar')
     response=TestClient(app).get('/api/macro-calendar/cpi-effects')
     assert response.status_code == 200 and response.json() == {'status':'unavailable'}
+
+
+@pytest.mark.parametrize('bad_table', [6, 7])
+def test_invalid_deferred_cell_only_blocks_its_own_table(monkeypatch, bad_table):
+    bad_zip = BytesIO()
+    filename = 'xl/worksheets/sheet1.xml'
+    with ZipFile(BytesIO(XLSX[bad_table])) as original, ZipFile(bad_zip, 'w') as rewritten:
+        for member in original.namelist():
+            content = original.read(member)
+            if member == filename:
+                content, count = re.subn(rb'(<c\b[^>]*\br="E9"[^>]*><v>)[^<]+',
+                                         rb'\g<1>not-a-number', content, count=1)
+                assert count == 1
+            rewritten.writestr(member, content)
+    invalid = bad_zip.getvalue()
+    # Read-only OpenPyXL accepts the workbook before decoding the cell on iteration.
+    with BytesIO(invalid) as stream:
+        book = load_workbook(stream, read_only=True, data_only=True)
+        try:
+            with pytest.raises(ValueError, match='not-a-number'):
+                list(book.active.values)
+        finally:
+            book.close()
+
+    class BLS:
+        async def series(self, *_):
+            return {'CUUR0000SA0': [BlsPoint('2026-11', 336.04, False)]}
+
+    async def fetch(url, **_):
+        table, = (n for n in (6, 7) if url == conn.file_url(NOV, n))
+        return (invalid if table == bad_table else XLSX[table]), conn.MIME, url
+
+    monkeypatch.setattr(conn, 'fetch_public_url_async', fetch)
+    result = asyncio.run(svc.get_cpi_effects(bls=BLS(), today=TODAY))
+    by_table = {record['tabla']: record for record in result['tables']}
+    assert result['status'] == 'partial' and 'Cobertura parcial' in result['aviso']
+    assert result['periodo'] == '2026-11'
+    assert by_table[bad_table]['status'] == 'unavailable'
+    assert by_table[bad_table]['efectos_pp'] == {} and by_table[bad_table]['aviso']
+    good = by_table[7 if bad_table == 6 else 6]
+    assert good['status'] == 'ok' and len(good['efectos_pp']) == 4
+    assert good['efectos_pp']['energy'] == ('0.91' if bad_table == 6 else '-0.347')

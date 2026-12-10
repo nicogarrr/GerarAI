@@ -67,9 +67,16 @@ async def get_cpi_effects(
     status = "ok" if states == ["ok", "ok"] else "unavailable" if states == ["unavailable", "unavailable"] else "partial"
     iso = published.strftime("%Y-%m")
     old = (today.year - published.year) * 12 + today.month - published.month > 2
+    notes = []
+    if status == "partial":
+        notes.append("Cobertura parcial: solo se muestran los efectos verificados en las tablas del BLS.")
+    elif status == "unavailable":
+        notes.append("Ninguna tabla de efectos del BLS está disponible con cifras verificables.")
+    if old:
+        notes.append("El último periodo verificable está desfasado.")
     result = {**envelope, "status": "desfasado" if status == "ok" and old else status, "periodo": iso,
               "periodo_texto": period_text(iso), "tables": tables,
-              "aviso": "El último periodo verificable está desfasado." if old else None}
+              "aviso": " ".join(notes) or None}
     if status == "ok":
         _cache = (today, monotonic(), result)
     return result
