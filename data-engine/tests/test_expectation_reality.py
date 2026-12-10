@@ -239,3 +239,79 @@ def test_review_refresh_is_batched(db):
     # Returned reviews are populated (no lazy reload needed by callers).
     assert all(r.status in ("beat", "met") for r in reviews)
 
+
+
+def test_non_finite_actual_does_not_crash_review(db):
+    """Un actual Infinity persistido (fuente corrupta; Numeric lo admite) no es
+    un resultado comparable: el review queda pending_actual, nunca un 500 por
+    InvalidOperation en la varianza. El grupo finito hermano pinea el camino
+    verde: sigue clasificando."""
+    company = _company(db)
+    model = _model(db, company, created_at=NOW - timedelta(days=400))
+    _forecast(db, model, company, fiscal_year=2024, metric="revenue", value="100")
+    _fact(db, company, metric="revenue", fiscal_year=2024, value="Infinity",
+          created_at=NOW - timedelta(days=30))
+    _forecast(db, model, company, fiscal_year=2023, metric="revenue", value="100")
+    _fact(db, company, metric="revenue", fiscal_year=2023, value="100",
+          created_at=NOW - timedelta(days=30))
+
+    reviews = ExpectationRealityService().review(db, company)
+
+    assert len(reviews) == 2
+    by_year = {review.fiscal_year: review for review in reviews}
+    assert by_year[2024].status == "pending_actual"
+    assert by_year[2024].actual_value is None
+    assert by_year[2024].variance_percent is None
+    assert by_year[2023].status == "met"
+    assert by_year[2023].variance_percent == 0
+
+
+def test_nan_actual_value_is_not_comparable(db, monkeypatch):
+    """NaN no cabe en una columna Numeric de sqlite (NOT NULL en flush): el pin
+    entra con un fact solo en memoria. Actual NaN -> pending_actual, nunca
+    varianza NaN ni InvalidOperation."""
+    company = _company(db)
+    model = _model(db, company, created_at=NOW - timedelta(days=400))
+    _forecast(db, model, company, fiscal_year=2024, metric="revenue", value="100")
+    _fact(db, company, metric="revenue", fiscal_year=2024, value="200",
+          created_at=NOW - timedelta(days=30))
+    nan_fact = FinancialFact(
+        company_id=company.id, metric="revenue", value=Decimal("NaN"), unit="USD",
+        period="2024:FY", fiscal_year=2024, source_type="SEC",
+        is_reported=True, confidence=Decimal("0.95"),
+        created_at=NOW - timedelta(days=30),
+    )
+
+    from app.services import fundamental_review_service as svc
+    monkeypatch.setattr(
+        svc.ExpectationRealityService, "_preferred_actual", lambda *args: nan_fact
+    )
+
+    reviews = svc.ExpectationRealityService().review(db, company)
+
+    assert len(reviews) == 1
+    assert reviews[0].status == "pending_actual"
+    assert reviews[0].variance_percent is None
+
+
+def test_non_finite_forecast_produces_no_review(db):
+    """Un forecast Infinity/NaN persistido no es revisable: el grupo no produce
+    review (sin el filtro del lado forecast, classify(expected=inf) rompe con
+    InvalidOperation). NaN no cabe en una columna Numeric de sqlite (NOT NULL
+    en flush), asi que el lado NaN del filtro queda pineado por el test de
+    actual NaN (misma guarda is_finite). El grupo finito hermano pinea el
+    camino verde."""
+    company = _company(db)
+    model = _model(db, company, created_at=NOW - timedelta(days=400))
+    _forecast(db, model, company, fiscal_year=2024, metric="revenue", value="Infinity")
+    _fact(db, company, metric="revenue", fiscal_year=2024, value="100",
+          created_at=NOW - timedelta(days=30))
+    _forecast(db, model, company, fiscal_year=2023, metric="revenue", value="100")
+    _fact(db, company, metric="revenue", fiscal_year=2023, value="100",
+          created_at=NOW - timedelta(days=30))
+
+    reviews = ExpectationRealityService().review(db, company)
+
+    assert len(reviews) == 1
+    assert reviews[0].fiscal_year == 2023
+    assert reviews[0].status == "met"

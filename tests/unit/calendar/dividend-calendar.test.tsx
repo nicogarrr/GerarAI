@@ -45,12 +45,10 @@ beforeEach(() => {
 });
 
 describe('CalendarTabs: Dividendos', () => {
-  it('incluye la pestana y la activa solo en /calendar/dividendos', () => {
+  it('sin pestaña propia (#7302): /calendar/dividendos enciende Catalizadores', () => {
     render(<CalendarTabs />);
-    const tab = screen.getByRole('link', { name: 'Dividendos' });
-    expect(tab).toHaveAttribute('href', '/calendar/dividendos');
-    expect(tab).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('link', { name: 'Catalizadores' })).not.toHaveAttribute('aria-current');
+    expect(screen.queryByRole('link', { name: 'Dividendos' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Catalizadores' })).toHaveAttribute('aria-current', 'page');
   });
 });
 

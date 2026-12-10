@@ -4,6 +4,10 @@ import { missingLayerAction, missingLayerLabel } from '@/lib/research/missing-la
 import { formatPeerValue, peerMedianText } from '@/lib/research/peer-format';
 import { sourceDisplay } from '@/lib/research/source-display';
 import { resolveUnknownListingIdentity } from '@/lib/research/unknown-listing';
+import { createTranslator } from '@/lib/i18n/translate';
+
+const t = createTranslator('es');
+const tEn = createTranslator('en');
 
 describe('analystRatingEs', () => {
     it('traduce sin importar mayúsculas ni espacios; desconocido tal cual; vacío null', () => {
@@ -48,9 +52,9 @@ describe('formatPeerValue / peerMedianText', () => {
 
 describe('sourceDisplay', () => {
     it('etiqueta conocida; Yahoo fundamentals marcado como no oficial; desconocida humanizada', () => {
-        expect(sourceDisplay('sec')).toBe('SEC EDGAR');
-        expect(sourceDisplay('YAHOO_FUNDAMENTALS')).toBe('Yahoo Finance (fuente no oficial)');
-        expect(sourceDisplay('fuente_rara')).toBe('fuente rara');
+        expect(sourceDisplay('sec', t)).toBe('SEC EDGAR');
+        expect(sourceDisplay('YAHOO_FUNDAMENTALS', t)).toBe('Yahoo Finance (fuente no oficial)');
+        expect(sourceDisplay('fuente_rara', t)).toBe('fuente rara');
     });
 });
 

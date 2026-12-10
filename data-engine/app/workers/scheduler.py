@@ -166,6 +166,37 @@ def _register(scheduler: BlockingScheduler, func, trigger: str, *, job_id: str, 
     )
 
 
+def cripto_escaner_job() -> dict:
+    """Tick horario del escaner cripto, apagable por flag sin tocar codigo.
+
+    Mientras el mercado cripto siga cerrado (terminos de las fuentes), el
+    ciclo corre SOLO para el tenant personal del piloto (decision de Nico)."""
+
+    from app.core.config import get_settings
+    from app.core.database import SessionLocal
+    from app.services.connectors.cripto_derivados import CriptoDerivadosClient
+    from app.services.consensus_snapshots import PERSONAL_USE_TENANT_ID
+    from app.services.cripto_activacion_service import ciclo_escaner
+
+    settings = get_settings()
+    if not settings.cripto_escaner_activo:
+        return {"skipped": "flag_off"}
+    # Piloto privado: siempre el tenant personal. Abrir el ciclo a mas
+    # tenants es otra decision (requerira fan-out por tenant), no un flag.
+    tenant_id = PERSONAL_USE_TENANT_ID
+    with SessionLocal() as db:
+        db.info["tenant_id"] = tenant_id
+        from app.services.async_bridge import run_from_any_context
+
+        return run_from_any_context(ciclo_escaner(db, tenant_id, CriptoDerivadosClient(), _now_utc()))
+
+
+def _now_utc():
+    from datetime import UTC, datetime
+
+    return datetime.now(UTC)
+
+
 def _refresh_instrument_references() -> dict:
     """Wrapper con import perezoso: scripts/ no es paquete de la app."""
     from scripts.sync_instruments import refresh_weekly
@@ -267,6 +298,12 @@ def build_scheduler(*, background: bool = False) -> BlockingScheduler | Backgrou
     # Direct, short outbox check: must not wait behind ingestion on default.
     _register(scheduler, reconcile_thesis_dispatches, "interval",
               job_id="thesis_dispatch_recovery", minutes=1)
+
+    # Ciclo del escaner cripto (PR 11): cada hora (velas de 1 h), SOLO si el
+    # flag cripto_escaner_activo esta encendido; el propio job ademas lo
+    # limita al tenant personal mientras el mercado siga cerrado.
+    _register(scheduler, cripto_escaner_job, "interval",
+              job_id="cripto_escaner", minutes=60)
 
     # Precios a dos velocidades, mismo criterio que news (decision
     # 2026-09-25): cartera+watchlist cada hora; universo completo cada 6 h en

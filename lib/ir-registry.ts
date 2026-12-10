@@ -603,7 +603,19 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         name: 'S&P Global',
         section: { url: 'https://investor.spglobal.com/', labelKey: 'investorRelations' },
         events: [
-            { date: '2026-10-27', period: 'T3 2026', url: 'https://investor.spglobal.com/news-releases/news-details/2026/SP-Global-Reports-Third-Quarter-Results-Announces-Strategic-Review-for-Capital-IQ-and-Associated-Data-Businesses/default.aspx' },
+            {
+                date: '2026-10-27',
+                period: 'T3 2026',
+                url: 'https://investor.spglobal.com/news-releases/news-details/2026/SP-Global-Reports-Third-Quarter-Results-Announces-Strategic-Review-for-Capital-IQ-and-Associated-Data-Businesses/default.aspx',
+                call: { date: '2026-10-27', time: '08:30', tz: 'America/New_York', quote: 'on a conference call scheduled for today, October 27, at 8:30 a.m. EDT', source: 'https://investor.spglobal.com/news-releases/news-details/2026/SP-Global-Reports-Third-Quarter-Results-Announces-Strategic-Review-for-Capital-IQ-and-Associated-Data-Businesses/default.aspx' },
+                assets: [
+                    // La nota oficial: "The Webcast will be available live and in replay at
+                    // http://investor.spglobal.com/Quarterly-Earnings" (ubicacion declarada;
+                    // los ficheros concretos son q4cdn, no legibles desde fuera).
+                    { kind: 'webcast', url: 'https://investor.spglobal.com/Quarterly-Earnings', source: 'https://investor.spglobal.com/news-releases/news-details/2026/SP-Global-Reports-Third-Quarter-Results-Announces-Strategic-Review-for-Capital-IQ-and-Associated-Data-Businesses/default.aspx' },
+                    { kind: 'grabacion', url: 'https://investor.spglobal.com/Quarterly-Earnings', source: 'https://investor.spglobal.com/news-releases/news-details/2026/SP-Global-Reports-Third-Quarter-Results-Announces-Strategic-Review-for-Capital-IQ-and-Associated-Data-Businesses/default.aspx' },
+                ],
+            },
         ],
         verifiedOn: '2026-12-10',
     },

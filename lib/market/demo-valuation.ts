@@ -177,8 +177,16 @@ const MAX_BUSINESS_DAY_SPAN = 3_700; // ~10 años: tope defensivo del bucle.
  * prima envejecida puede llegar algo más tarde tras un festivo: se documenta
  * y no se inventa). null si alguna fecha no es civil válida.
  */
+/** Fecha civil REAL yyyy-mm-dd: Date.parse hace rollover de día imposible (2026-02-30 -> 2 mar), así que la forma no basta. */
+function isRealCivilDate(value: string): boolean {
+    if (!CIVIL_DATE_RE.test(value)) return false;
+    const [year, month, day] = value.split('-').map(Number);
+    const probe = new Date(Date.UTC(year, month - 1, day));
+    return probe.getUTCFullYear() === year && probe.getUTCMonth() === month - 1 && probe.getUTCDate() === day;
+}
+
 export function businessDaysSinceTrade(tradeDate: string, referenceDate: string): number | null {
-    if (!CIVIL_DATE_RE.test(tradeDate) || !CIVIL_DATE_RE.test(referenceDate)) return null;
+    if (!isRealCivilDate(tradeDate) || !isRealCivilDate(referenceDate)) return null;
     const from = Date.parse(`${tradeDate}T00:00:00Z`);
     const to = Date.parse(`${referenceDate}T00:00:00Z`);
     if (!Number.isFinite(from) || !Number.isFinite(to) || to < from) return null;
@@ -256,7 +264,9 @@ export function optionQuoteLabel(lastTradeTime: string, locale: Locale = DEFAULT
     // Invalid Date y formatearla lanza RangeError (auditor 18-nov-2026); el
     // saneado ya la descarta, pero la etiqueta nunca debe romper la valoración.
     const probe = /^\d{4}-\d{2}-\d{2}$/.test(datePart ?? '') ? new Date(`${datePart}T12:00:00Z`) : null;
-    const date = probe && Number.isFinite(probe.getTime()) ? shortDate(probe, locale) : (datePart ?? '');
+    // Round-trip: Date.parse hace rollover de día imposible (2026-02-30 -> 2 mar);
+    // la etiqueta muestra la fecha publicada TAL CUAL o nada, nunca la reinterpreta.
+    const date = probe && Number.isFinite(probe.getTime()) && probe.toISOString().slice(0, 10) === datePart ? shortDate(probe, locale) : (datePart ?? '');
     const time = (timePartRaw ?? '').slice(0, 5);
     return t('paperTrading.valuation.quoteLabels.optionLastTrade', { date, time });
 }

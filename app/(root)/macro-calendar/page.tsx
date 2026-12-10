@@ -190,6 +190,7 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                 data={census}
                 ti={ti}
                 formatNumber={(value) => f.formatNumber(value, { maximumFractionDigits: 0 })}
+                formatMoneyUsd={(value) => f.formatMoney(value, 'USD', { maximumFractionDigits: 0 })}
                 formatDate={(iso) => f.formatMarketDate(iso)}
             />
 

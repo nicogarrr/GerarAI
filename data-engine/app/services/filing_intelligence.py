@@ -166,7 +166,10 @@ def _fact_value(db: Session, company_id: int, name: str, fact: FinancialFact) ->
         factor = split_factor_for_fact(
             db, company_id, period=fact.period, filed=fact.filed, cutoff=datetime.now(UTC).date()
         )
-        value = value / factor if name in PER_SHARE_METRICS else value * factor
+        # Un split persistido con ratio 0 (dato corrupto) daria factor 0:
+        # dividir rompe con DivisionByZero. Se devuelve el valor sin ajustar.
+        if factor > 0:
+            value = value / factor if name in PER_SHARE_METRICS else value * factor
     return value
 
 

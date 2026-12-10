@@ -52,6 +52,22 @@ VERIFIED_ALIASES = {
     "indra": "IDR", "grifols": "GRF", "naturgy": "NTGY", "endesa": "ELE",
     "mapfre": "MAP", "redeia": "RED", "spacex": "SPCX",
     "tesla": "TSLA", "netflix": "NFLX",
+    # Mas BME verificadas contra el mapa CNMV de la propia app (10-dic-2026).
+    # Fuera «prosegur» (matriz PSG y filial CASH comparten la palabra: «Prosegur
+    # Cash» enlazaria a ambas) y «ence» (casa como palabra suelta), ademas de
+    # «logista» (profesion), «amper» (amperio), «melia»/«solaria»
+    # (uso corriente minoritario): mismo criterio anti-sustantivo.
+    "sacyr": "SCYR", "acerinox": "ACX", "vidrala": "VID", "atresmedia": "A3M",
+    "ohla": "OHL",
+    # Tanda 3 (10-dic-2026): marcas acunadas, cada una con su ticker en
+    # cnmv_mapping. Fuera las de ticker compartido con EE.UU. (HOME, SOL, UNI,
+    # APPS, VOC, MVC...) y las de palabra comun (ebro, colonial, merlin, puig).
+    "enagas": "ENG", "viscofan": "VIS", "bankinter": "BKT", "fluidra": "FDR",
+    "almirall": "ALM", "talgo": "TLGO", "deoleo": "OLE", "gestamp": "GEST",
+    "elecnor": "ENO", "tubacex": "TUB", "alantra": "ALNT", "azkoyen": "AZK",
+    "ercros": "ECR", "iberpapel": "IBG",
+    # Tanda 4 (10-dic-2026): marcas sin significado comun, ticker propio en cnmv_mapping.
+    "grenergy": "GRE", "pescanova": "PVA", "ecoener": "ENER",
 }
 
 

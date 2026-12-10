@@ -44,9 +44,12 @@ export function CensusIndicatorRow({ item, ti = esT, valueLabel, updatedLabel }:
     );
 }
 
-export function CensusSection({ data, ti = esT, formatNumber, formatDate }: {
+export function CensusSection({ data, ti = esT, formatNumber, formatMoneyUsd, formatDate }: {
     data: CensusIndicatorsResult | null; ti?: TiFn;
-    formatNumber: (value: number) => string; formatDate: (iso: string) => string;
+    formatNumber: (value: number) => string;
+    /** Importes en USD con formato y símbolo del locale (nunca «$» a mano). */
+    formatMoneyUsd: (value: number) => string;
+    formatDate: (iso: string) => string;
 }) {
     return (
         <section aria-labelledby="census-title">
@@ -62,7 +65,7 @@ export function CensusSection({ data, ti = esT, formatNumber, formatDate }: {
                             item={item}
                             ti={ti}
                             valueLabel={item.valor === null ? null
-                                : MONEY.has(item.id) ? `$${formatNumber(item.valor)}` : formatNumber(item.valor)}
+                                : MONEY.has(item.id) ? formatMoneyUsd(item.valor) : formatNumber(item.valor)}
                             updatedLabel={item.actualizado ? formatDate(item.actualizado) : null}
                         />
                     ))}

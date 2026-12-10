@@ -51,6 +51,19 @@ describe('InstallApp', () => {
         expect(queryByRole('button')).toBeNull();
     });
 
+    it('en standalone un beforeinstallprompt (no debería emitirse) se ignora del todo', async () => {
+        // Candado en standalone: Chromium no emite el evento con la app
+        // instalada, pero si llegara, la oferta no puede reaparecer.
+        standalone.mockReturnValue(true);
+        const { getByText, queryByRole } = render(<InstallApp />);
+        await flushMicrotasks();
+        const { prompt } = dispatchInstallPrompt('accepted');
+        await flushMicrotasks();
+        expect(getByText('ui.pwa.installed')).toBeTruthy();
+        expect(queryByRole('button')).toBeNull();
+        expect(prompt).not.toHaveBeenCalled();
+    });
+
     it('en iOS sin instalar explica el paso manual de Safari', async () => {
         ios.mockReturnValue(true);
         const { getByTestId, queryByRole } = render(<InstallApp />);
@@ -171,5 +184,23 @@ describe('InstallApp', () => {
             dispatchInstallPrompt('accepted');
             window.dispatchEvent(new Event('appinstalled'));
         }).not.toThrow();
+    });
+
+    it('sin fugas: al desmontar se quita EXACTAMENTE cada listener enganchado (misma referencia)', async () => {
+        // En React 19 un setState tras desmontar ya no avisa: "no rompe" no
+        // prueba nada. La prueba real de fugas es parear add/remove con la
+        // misma función: si falta un remove o la referencia no coincide, hay fuga.
+        const addSpy = vi.spyOn(window, 'addEventListener');
+        const removeSpy = vi.spyOn(window, 'removeEventListener');
+        const { unmount } = render(<InstallApp />);
+        await flushMicrotasks();
+        const added = addSpy.mock.calls.map(([type, handler]) => [type, handler]);
+        unmount();
+        const removed = removeSpy.mock.calls.map(([type, handler]) => [type, handler]);
+        addSpy.mockRestore();
+        removeSpy.mockRestore();
+        expect(added.length).toBeGreaterThan(0);
+        expect(removed).toHaveLength(added.length);
+        for (const pair of added) expect(removed).toContainEqual(pair);
     });
 });

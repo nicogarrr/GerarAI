@@ -5,20 +5,23 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
+const insidersSection = readFileSync('components/research/InsidersSection.tsx', 'utf8');
 
 test('holders view incluye panel insiders Form 4 via endpoint persistido', () => {
-    assert.match(page, /getInsiderFilings\(ticker/);
-    assert.match(page, /research\.fichaInsidersPanel/);
-    assert.equal(JSON.parse(readFileSync('lib/i18n/messages/es/research.json', 'utf8')).fichaInsidersPanel, 'Insiders (Form 4 · SEC EDGAR)');
-    assert.match(page, /\/api\/insider\/filings|insider\.actions/);
+    // #7304: la ficha usa getInsiderSummary -> InsidersSection (insidersV2).
+    assert.match(page, /getInsiderSummary\(ticker\)/);
+    assert.match(page, /<InsidersSection/);
+    assert.equal(JSON.parse(readFileSync('lib/i18n/messages/es/research.json', 'utf8')).insidersV2.title, 'Insiders (Form 4 y 5)');
+    assert.match(page, /insider\.actions/);
 });
 
 test('enlaces insider solo con URL SEC verificada (safeHttpUrl)', () => {
-    assert.match(page, /safeHttpUrl\(filing\.source_url\)/);
-    assert.doesNotMatch(page, /href=\{`https:\/\/www\.sec\.gov/);
+    assert.match(insidersSection, /safeHttpUrl\(row\.source_url\)/);
+    assert.doesNotMatch(insidersSection, /href=\{row\.source_url\}/);
 });
 
 test('sin operaciones persistidas -> EmptyState honesto, nunca lista vacia inventada', () => {
-    assert.match(page, /research\.fichaNoInsiderTrades/);
-    assert.equal(JSON.parse(readFileSync('lib/i18n/messages/es/research.json', 'utf8')).fichaNoInsiderTrades, 'Sin operaciones insider persistidas para este ticker.');
+    assert.match(insidersSection, /research\.insidersV2\.empty/);
+    const empty = JSON.parse(readFileSync('lib/i18n/messages/es/research.json', 'utf8')).insidersV2.empty;
+    assert.match(empty, /^Sin operaciones de insiders guardadas/);
 });

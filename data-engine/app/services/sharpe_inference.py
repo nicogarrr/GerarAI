@@ -69,13 +69,19 @@ def sharpe_inference(
     mu = float(np.mean(x))
     centered = x-mu
     sigma = float(np.sqrt(np.mean(centered**2)))
+    # Retornos finitos pero enormes desbordan la media o la varianza: el
+    # Sharpe no es computable y sale como None, nunca como NaN.
+    if not math.isfinite(mu) or not math.isfinite(sigma):
+        out["status"] = "degenerate_uncertainty"
+        return out
     if sigma <= 1e-12:
         out["status"] = "zero_variance"
         return out
     sr = mu/sigma
     out["sharpe_per_period"] = sr
     if np.std(x[:-1]) > 1e-12 and np.std(x[1:]) > 1e-12:
-        out["lag1_autocorrelation"] = float(np.corrcoef(x[:-1], x[1:])[0, 1])
+        autocorr = float(np.corrcoef(x[:-1], x[1:])[0, 1])
+        out["lag1_autocorrelation"] = autocorr if math.isfinite(autocorr) else None
     if n < MIN_OBSERVATIONS:
         out["warnings"].append("Short sample: t statistic and confidence interval withheld by policy.")
         return out

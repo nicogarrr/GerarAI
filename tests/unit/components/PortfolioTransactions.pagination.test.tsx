@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('next/navigation', () => ({ useRouter: () => ({refresh:vi.fn()}) }));
 vi.mock('@/lib/actions/portfolio.actions', () => ({ deleteTransaction: vi.fn() }));
-vi.mock('@/components/portfolio/EditTransactionDialog', () => ({ default: () => null }));
+vi.mock('@/components/portfolio/EditTransactionButton', () => ({ default: () => null }));
 vi.mock('@/components/portfolio/ImportIBKRButton', () => ({ default: () => null }));
 vi.mock('@/components/calendar/CompanyLogo', () => ({CompanyLogo:()=>null}));
 import PortfolioTransactions from '@/components/portfolio/PortfolioTransactions';

@@ -135,6 +135,16 @@ const ALLOWED: Array<{ file: string; snippet: string; why: string }> = [
         why: "Mismo bloque Form 4 que InsiderSignalsView/InsiderFeed: las operaciones insider se declaran y liquidan en USD ante la SEC; el precio medio lleva 2 decimales.",
     },
     {
+        file: 'app/(root)/macro-calendar/page.tsx',
+        snippet: "formatMoney(value, 'USD', { maximumFractionDigits: 0 })",
+        why: "Census ACS: el ingreso mediano por hogar y el valor mediano de vivienda los publica el US Census Bureau en USD (fuente única, no hay divisa de mercado que interpretar).",
+    },
+    {
+        file: 'app/(root)/cripto/page.tsx',
+        snippet: "f.formatPrice(usd, 'USD')",
+        why: "Página /cripto: el mercado cripto COTIZA denominado en USD (los pares de Kraken y el contraste de Coinbase son USD); no es un default silencioso, es la denominación real del mercado. Decisión de producto 2026-12-10.",
+    },
+    {
         file: 'components/portfolio/EditTransactionDialog.tsx',
         snippet: "transaction.currency || 'USD'",
         why: "Semilla del SELECTOR de moneda del formulario de edición (editable por el usuario entre 9 divisas), no un importe pintado.",

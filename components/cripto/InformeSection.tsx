@@ -1,0 +1,44 @@
+import type { CriptoInformeResult } from '@/lib/actions/cripto.actions';
+import { t, type TranslationKey, type TranslationVars } from '@/lib/i18n/t';
+
+type TiFn = (key: TranslationKey, vars?: TranslationVars) => string;
+const esT: TiFn = t;
+
+export function InformeSection({ data, ti = esT }: { data: CriptoInformeResult | null; ti?: TiFn }) {
+    const nd = ti('markets.cripto.paperNoData');
+    const conCerrados = data !== null && (data.cerrados ?? 0) > 0;
+    return (
+        <section aria-labelledby="cripto-informe-title">
+            <h2 id="cripto-informe-title" className="text-xl font-semibold text-gray-100">
+                {ti('markets.cripto.paperTitle')}
+            </h2>
+            <p className="mt-1 text-xs text-gray-400">{ti('markets.cripto.paperNote')}</p>
+            {data === null || data.status === 'restricted' ? (
+                <p role="status" className="mt-4 text-sm text-gray-400">
+                    {data !== null && data.status === 'restricted'
+                        ? ti('markets.cripto.paperRestricted')
+                        : ti('markets.cripto.paperEmpty')}
+                </p>
+            ) : (
+                <dl className="mt-4 grid grid-cols-2 gap-2 text-sm text-gray-200 sm:grid-cols-4">
+                    <div>
+                        <dt className="text-xs text-gray-400">{ti('markets.cripto.paperOpen')}</dt>
+                        <dd>{data.abiertos ?? 0}</dd>
+                    </div>
+                    <div>
+                        <dt className="text-xs text-gray-400">{ti('markets.cripto.paperClosed')}</dt>
+                        <dd>{data.cerrados ?? 0}</dd>
+                    </div>
+                    <div>
+                        <dt className="text-xs text-gray-400">{ti('markets.cripto.paperAvgPnl')}</dt>
+                        <dd>{conCerrados && data.pnl_medio_pct != null ? `${data.pnl_medio_pct} %` : nd}</dd>
+                    </div>
+                    <div>
+                        <dt className="text-xs text-gray-400">{ti('markets.cripto.paperWinRate')}</dt>
+                        <dd>{conCerrados && data.win_rate_pct != null ? `${data.win_rate_pct} %` : nd}</dd>
+                    </div>
+                </dl>
+            )}
+        </section>
+    );
+}

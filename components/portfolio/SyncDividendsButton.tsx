@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Loader2, RefreshCw } from 'lucide-react';
-import { toast } from 'sonner';
+import { lazyToast as toast } from '@/lib/lazy-toast';
 import { syncPortfolioDividends } from '@/lib/actions/portfolio.actions';
 import { showErrorToast } from '@/lib/toast';
 import { useT } from '@/lib/i18n/client';

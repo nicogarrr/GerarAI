@@ -21,7 +21,7 @@ import { parseLocalizedNumber } from '@/lib/i18n/parse-number';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import { overallocatedDimension } from '@/lib/plan/target-totals';
 import { showErrorToast } from '@/lib/toast';
-import { toast } from 'sonner';
+import { lazyToast as toast } from '@/lib/lazy-toast';
 
 type AllocationRow = { kind: PlanTargetInput['kind']; label: string; target_pct: string; band_pct: string };
 
@@ -47,7 +47,10 @@ export default function PlanSetupDialog({
     triggerLabel,
     initial,
     onSaved,
+    initiallyOpen = false,
 }: {
+    /** Abre el diálogo al montarse: lo usa PlanSetupButton al cargar el chunk tras el clic. */
+    initiallyOpen?: boolean;
     triggerLabel?: string;
     /** Plan existente para precargar el formulario (edición). */
     initial?: PlanInitial | null;
@@ -66,7 +69,7 @@ export default function PlanSetupDialog({
         if (typeof value === 'number') return f.formatNumberForInput(value);
         return typeof value === 'string' ? value : '';
     }
-    const [open, setOpen] = useState(false);
+    const [open, setOpen] = useState(initiallyOpen);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
     // Campo escalar con error (las filas de reparto se anuncian solo con el aviso).

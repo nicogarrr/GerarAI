@@ -1,14 +1,21 @@
 'use client';
 
 import { createLatestRequestGate } from '@/lib/latest-request';
-import { computeListFit, computeSpaceBelow, inputAboveViewport, listMaxHeightStyle } from './list-fit';
+import { computeListFit, computeSpaceBelow, inputAboveViewport } from './list-fit';
 import { withFetchDeadline } from '@/lib/upstream/fetch-deadline';
-import { formatCompanyName } from '@/lib/format';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Loader2, TrendingUp } from 'lucide-react';
+import dynamic from 'next/dynamic';
+import { Loader2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
-import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import { searchStocksWithStatus } from '@/lib/actions/finnhub.actions';
+
+// El desplegable (Popover: floating-ui, colisiones, portal) viaja en chunk
+// diferido y se monta en la primera apertura; el input queda eager y el
+// chunk ancla el desplegable al div ya montado (sin remontarlo ni perder el
+// foco). Precarga en focus: la búsqueda lleva debounce de 300 ms + red, así
+// que el chunk llega antes que las sugerencias.
+const loadResultsPopover = () => import('./TickerSearchResultsPopover');
+const TickerSearchResultsPopover = dynamic(loadResultsPopover, { loading: () => null });
 
 interface TickerSearchInputProps {
     /** Texto del input (controlado por el consumidor, que aplica su propio
@@ -60,11 +67,10 @@ interface TickerSearchInputProps {
  *  (F215), debounce de 300 ms y deadline de 6 s (patrón de la watchlist).
  *  El dropdown usa el Popover existente con portal y colisiones: se superpone
  *  al contenido sin quedar recortado por el scroll de un diálogo. */
-import { useLocale, useT } from '@/lib/i18n/client';
+import { useT } from '@/lib/i18n/client';
 
 export function TickerSearchInput({ value: controlledValue, defaultValue = '', name, required, options, disabled = false, disabledSymbols = [], onValueChange, onSelect, onEnterWithoutResults, onBlur, placeholder, id, className = 'h-11 w-full bg-gray-900 text-base text-gray-100', maxLength, ariaLabel, dropdownSide, initialSelectedValue, invalid, describedBy }: TickerSearchInputProps) {
     const ti = useT();
-    const locale = useLocale();
     const resolvedPlaceholder = placeholder ?? ti('search.tickerPlaceholder');
     const [localValue, setLocalValue] = useState(defaultValue);
     const value = controlledValue ?? localValue;
@@ -76,6 +82,9 @@ export function TickerSearchInput({ value: controlledValue, defaultValue = '', n
     const [active, setActive] = useState(-1);
     const [results, setResults] = useState<StockWithWatchlistStatus[]>([]);
     const [open, setOpen] = useState(false);
+    // Una vez mostrado, el desplegable queda montado (cerrado) para que las
+    // aperturas siguientes sean instantáneas.
+    const [popoverMounted, setPopoverMounted] = useState(false);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(false);
     const searchGateRef = useRef(createLatestRequestGate());
@@ -205,8 +214,10 @@ export function TickerSearchInput({ value: controlledValue, defaultValue = '', n
     };
 
     const trimmed = value.trim();
+    const showPopover = open && results.length > 0;
+    if (showPopover && !popoverMounted) setPopoverMounted(true);
     return (
-        <Popover open={open && results.length > 0} onOpenChange={setOpen}><PopoverAnchor asChild><div ref={root} className="relative min-w-0 flex-1" onBlur={(event) => {
+        <><div ref={root} className="relative min-w-0 flex-1" onBlur={(event) => {
             if (event.relatedTarget instanceof Node && root.current?.contains(event.relatedTarget)) return;
             onBlur?.();
             focused.current = false;
@@ -233,6 +244,7 @@ export function TickerSearchInput({ value: controlledValue, defaultValue = '', n
                 aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
                 onFocus={() => {
                 focused.current = true;
+                void loadResultsPopover();
                 if (dropdownSide) {
                     // Medición inicial; el ajuste de scroll lo decide la
                     // geometría (una única vez por apertura).
@@ -280,34 +292,22 @@ export function TickerSearchInput({ value: controlledValue, defaultValue = '', n
             {open && !loading && !error && results.length === 0 && trimmed ? (
                 <p role="status" aria-live="polite" className="mt-1 text-sm text-gray-500">{ti('search.noResultsFor', { query: trimmed })}</p>
             ) : null}
-            </div></PopoverAnchor>
-                <PopoverContent align="start" side={dropdownSide} avoidCollisions={dropdownSide === undefined} onOpenAutoFocus={(event) => event.preventDefault()} onCloseAutoFocus={(event) => event.preventDefault()} onInteractOutside={(event) => { if (event.target instanceof Node && root.current?.contains(event.target)) event.preventDefault(); }} className="z-[80] w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-2rem)] border-gray-700 bg-gray-800 p-0 shadow-lg">
-                {/* Con dirección forzada no hay var de espacio disponible de
-                    Radix (sin colisiones): tope de clase 15rem/40dvh y, si se
-                    pudo medir, la altura real bajo el input (visual viewport
-                    con teclado). La lista lleva su propio scroll. */}
-                <div id={listId} role="listbox" aria-label={ti('search.companies')} style={dropdownSide ? listMaxHeightStyle(listMaxHeight) : undefined} className={`${dropdownSide ? 'max-h-[min(15rem,40dvh)]' : 'max-h-[min(15rem,var(--radix-popover-content-available-height))]'} w-full overscroll-contain overflow-auto rounded-md`}>
-                    {results.map((stock, index) => (
-                        <button
-                            key={`${stock.symbol}-${index}`}
-                            type="button"
-                            id={`${listId}-${index}`}
-                            role="option"
-                            disabled={disabled || disabledSymbols.includes(stock.symbol.toUpperCase())}
-                            aria-selected={active === index}
-                            onPointerDown={(event) => event.preventDefault()}
-                            onClick={() => choose(stock)}
-                            className={`flex ${active === index ? 'bg-gray-700' : ''} min-h-11 w-full items-center gap-3 border-b border-gray-700 px-4 py-3 text-left last:border-0 hover:bg-gray-700`}
-                        >
-                            <TrendingUp aria-hidden="true" className="h-4 w-4 shrink-0 text-teal-400" />
-                            <span className="min-w-0">
-                                <span className="block font-medium text-white">{stock.symbol}{disabledSymbols.includes(stock.symbol.toUpperCase()) ? ` · ${ti('search.following')}` : ''}</span>
-                                <span className="block break-words text-sm text-gray-400 line-clamp-2">{formatCompanyName(stock.name, locale)}</span>
-                            </span>
-                        </button>
-                    ))}
-                </div></PopoverContent>
-
-        </Popover>
+            </div>
+            {popoverMounted ? (
+                <TickerSearchResultsPopover
+                    anchorRef={root}
+                    open={showPopover}
+                    onOpenChange={setOpen}
+                    dropdownSide={dropdownSide}
+                    listMaxHeight={listMaxHeight}
+                    listId={listId}
+                    results={results}
+                    active={active}
+                    disabled={disabled}
+                    disabledSymbols={disabledSymbols}
+                    onChoose={choose}
+                />
+            ) : null}
+        </>
     );
 }

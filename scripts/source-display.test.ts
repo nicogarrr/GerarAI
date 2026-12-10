@@ -4,12 +4,15 @@ import test from 'node:test';
 // @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
 import { sourceDisplay } from '../lib/research/source-display.ts';
 // @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
+import { createTranslator } from '../lib/i18n/translate.ts';
+// @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
 import { auditFixLabel } from '../lib/audit-status-copy.ts';
 
 test('fuentes conocidas se traducen sin convertir una fuente futura en otra', () => {
-  assert.equal(sourceDisplay('primary_official'), 'Fuente oficial primaria');
-  assert.equal(sourceDisplay('yahoo_finance_intraday'), 'Yahoo Finance · intradía');
-  assert.equal(sourceDisplay('future_provider'), 'future provider');
+  const t = createTranslator('es');
+  assert.equal(sourceDisplay('primary_official', t), 'Fuente oficial primaria');
+  assert.equal(sourceDisplay('yahoo_finance_intraday', t), 'Yahoo Finance · intradía');
+  assert.equal(sourceDisplay('future_provider', t), 'future provider');
 });
 
 test('bloqueos conocidos y métricas se presentan en español sin cambiar cifras', () => {

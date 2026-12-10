@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   getRiskDashboard: vi.fn(),
 }));
 
+vi.mock('next/navigation', () => ({ usePathname: () => '/risk' })); // PortfolioRiskTabs (#7306) lee usePathname: sin mock, null.startsWith
 vi.mock('next/headers', () => ({
   cookies: async () => ({ get: () => ({ value: mocks.locale }) }),
 }));

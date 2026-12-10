@@ -22,7 +22,7 @@ export function FactSource({ fact, locale }: { fact: ResearchFact; locale: Local
     // en crudo: etiqueta conocida o humanizado, vía sourceDisplay. #5748 retiró
     // la etiqueta visible de proveedor, así que el nombre legible queda como
     // tooltip diagnóstico sin romper esa decisión de presentación.
-    const provider = fact.source_type?.trim() ? sourceDisplay(fact.source_type.trim(), locale) : null;
+    const provider = fact.source_type?.trim() ? sourceDisplay(fact.source_type.trim(), t) : null;
     const title = fact.source_title?.trim();
     const href = factSourceUrl(fact.source_url);
     // created_at is ingestion time. Never substitute it for publication time.

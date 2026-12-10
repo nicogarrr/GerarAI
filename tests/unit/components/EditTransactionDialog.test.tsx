@@ -16,7 +16,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { toast } from 'sonner';
 import { createTranslator } from '@/lib/i18n/translate';
-import EditTransactionDialog from '@/components/portfolio/EditTransactionDialog';
+import EditTransactionButton from '@/components/portfolio/EditTransactionButton';
 
 const base = {
     _id: '7',
@@ -29,9 +29,9 @@ const base = {
 };
 
 async function open(transaction: typeof base & { fees?: number }) {
-    render(<EditTransactionDialog transaction={transaction} userId="user-1" />);
+    render(<EditTransactionButton transaction={transaction} userId="user-1" />);
     fireEvent.click(screen.getByRole('button', { name: /Editar transacción/ }));
-    return screen.getByRole('dialog');
+    return screen.findByRole('dialog');
 }
 
 describe('EditTransactionDialog foco al abrir', () => {

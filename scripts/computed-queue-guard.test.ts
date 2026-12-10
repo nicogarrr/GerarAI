@@ -26,9 +26,11 @@ test('el carril computed (6 actores) va en cola dedicada consumida por el worker
         // mucho 1 de los 2 hilos del worker-alerts y el otro sigue libre.
         'propicks_radar_scan',
     ]) {
+        // El decorador @_coalesce_on_success puede ir entre el actor y el def
+        // (5f710ff): la cola dedicada es lo pineado, no el orden de decoradores.
         assert.match(
             workers,
-            new RegExp(`@dramatiq\\.actor\\([^)]*queue_name=COMPUTED_QUEUE_NAME\\)\\ndef ${actor}\\(`),
+            new RegExp(`@dramatiq\\.actor\\([^)]*queue_name=COMPUTED_QUEUE_NAME\\)\\n(@[^\\n]+\\n)*def ${actor}\\(`),
             `${actor} sin queue_name computed`,
         );
     }
@@ -37,7 +39,7 @@ test('el carril computed (6 actores) va en cola dedicada consumida por el worker
     const declaraciones = workers.match(/queue_name=COMPUTED_QUEUE_NAME/g) ?? [];
     assert.equal(declaraciones.length, 6, 'solo los 6 actores del carril declaran la cola computed');
     // El radar se mantiene ACOTADO: sin time_limit acotado saldria de la cola.
-    assert.match(workers, /time_limit=1_800_000,\s*queue_name=COMPUTED_QUEUE_NAME\)\ndef propicks_radar_scan/);
+    assert.match(workers, /time_limit=1_800_000,\s*queue_name=COMPUTED_QUEUE_NAME\)\n(@[^\n]+\n)*def propicks_radar_scan/);
     // Trabajos largos o de ingesta NO entran: recrearian el starvation dentro.
     assert.doesNotMatch(workers, /queue_name=COMPUTED_QUEUE_NAME\)\ndef refresh_valuation_metrics/);
     assert.doesNotMatch(workers, /queue_name=COMPUTED_QUEUE_NAME\)\ndef propose_paper_trades/);

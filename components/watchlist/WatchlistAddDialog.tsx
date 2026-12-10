@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useT } from '@/lib/i18n/client';
 import { useRouter } from 'next/navigation';
-import { toast } from 'sonner';
+import { lazyToast as toast } from '@/lib/lazy-toast';
 import {
     DialogContent,
     DialogDescription,

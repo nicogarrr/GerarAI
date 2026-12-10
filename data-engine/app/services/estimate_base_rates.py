@@ -16,6 +16,7 @@ import json
 from dataclasses import dataclass, replace
 from datetime import date
 from functools import lru_cache
+from math import isfinite
 from pathlib import Path
 from typing import Any
 
@@ -139,7 +140,11 @@ def share_reaching(rate: BaseRate | None, growth: float | None) -> Reach | None:
 
     Fuera de la rejilla no se extrapola: por encima de p95 es «menos del 5 %», por debajo de p5
     «más del 95 %». Sin rejilla (tabla antigua) o sin tasa: ``None`` (N/D)."""
-    if rate is None or growth is None or rate.quantiles is None or rate.grid is None or rate.metric not in {"growth", "margin"}:
+    if rate is None or growth is None or not isfinite(growth) or rate.quantiles is None or rate.grid is None \
+            or rate.metric not in {"growth", "margin"}:
+        # Un crecimiento no finito (ingresos extremos que desbordan el TCAC)
+        # no es comparable con la rejilla: N/D, nunca un «menos del 5 %» con
+        # growth=inf.
         return None
     q, grid = rate.quantiles, rate.grid
     if growth > q[-1]:
@@ -170,6 +175,8 @@ def for_annual_revenue(revenue_by_year: dict[int, float], *, sector: str | None 
     last = years[-1]
     past = revenue_by_year.get(last - 3)
     prior = (revenue_by_year[last] / past) ** (1 / 3) - 1 if past and past > 0 else None
+    if prior is not None and not isfinite(prior):
+        prior = None  # cociente desbordado: crecimiento previo desconocido
     size = revenue_by_year[last] * usd_rate if usd_rate is not None else None
     found = lookup(metric=metric, horizon=horizon, revenue=size, prior_growth=prior,
                    sector=sector, data=data)

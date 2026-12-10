@@ -32,12 +32,16 @@ vi.mock('@/lib/actions/telegram.actions', () => ({
     getTelegramSubscriptions: api.getTelegramSubscriptions,
     setTelegramSubscription: api.setTelegramSubscription,
 }));
+const flags = vi.hoisted(() => ({ throwFetch: false }));
 vi.mock('@/lib/alerts/delivery-channels-fetch', () => ({
-    fetchDeliveryChannels: async () => ({
+    fetchDeliveryChannels: async () => {
+        if (flags.throwFetch) throw new Error('red caída');
+        return {
         telegramSubs: await api.getTelegramSubscriptions().catch(() => null),
         emailStatus: await api.getEmailAlertStatus().catch(() => null),
         pushStatus: await api.getPushStatus().catch(() => null),
-    }),
+        };
+    },
 }));
 vi.mock('@/lib/pwa/platform', () => ({
     isIos: () => false,
@@ -49,6 +53,7 @@ import DeliveryChannelsPanel from '@/components/alerts/DeliveryChannelsPanel';
 
 beforeEach(() => {
     vi.clearAllMocks();
+    flags.throwFetch = false;
     api.getPushStatus.mockResolvedValue({
         enabled: false,
         public_key: null,
@@ -138,6 +143,97 @@ describe('DeliveryChannelsPanel', () => {
         await waitFor(() => expect(toastApi.success).toHaveBeenCalled());
     });
 
+    it('se pliega y despliega con el botón de chevrón (aria-expanded lo refleja)', async () => {
+        render(<DeliveryChannelsPanel />);
+        await within(screen.getByTestId('telegram-notifications')).findAllByRole('checkbox');
+
+        const toggle = screen.getAllByRole('button', { expanded: true })[0];
+        fireEvent.click(toggle);
+        expect(screen.queryByTestId('telegram-notifications')).not.toBeInTheDocument();
+
+        const toggleClosed = screen.getAllByRole('button', { expanded: false })[0];
+        fireEvent.click(toggleClosed);
+        expect(await screen.findByTestId('telegram-notifications')).toBeInTheDocument();
+    });
+
+    it('si la carga de canales falla muestra un alert y Telegram queda como no vinculado', async () => {
+        api.getTelegramSubscriptions.mockRejectedValue(new Error('red caída'));
+        render(<DeliveryChannelsPanel />);
+
+        const telegramSection = screen.getByTestId('telegram-notifications');
+        expect(await within(telegramSection).findByRole('alert')).toHaveTextContent(/Telegram/);
+        // No se inventan toggles: se ofrece el enlace de conexión.
+        expect(await screen.findByRole('link', { name: 'Conectar Telegram en Ajustes' })).toBeInTheDocument();
+    });
+
+    it('si guardar un toggle de Telegram falla muestra un alert y desbloquea el fieldset', async () => {
+        api.setTelegramSubscription.mockRejectedValue(new Error('500'));
+        render(<DeliveryChannelsPanel />);
+
+        const telegramSection = screen.getByTestId('telegram-notifications');
+        const boxes = await within(telegramSection).findAllByRole('checkbox');
+        fireEvent.click(boxes[0]);
+
+        expect(await within(telegramSection).findByRole('alert')).toBeInTheDocument();
+        await waitFor(() => expect(within(telegramSection).getByRole('group')).not.toBeDisabled());
+    });
+
+    it('esenciales: con push activado y dispositivos también habilita los 3 tipos push', async () => {
+        api.getPushStatus.mockResolvedValue({
+            enabled: true,
+            public_key: 'BP-test',
+            devices: 2,
+            preferences: [],
+        });
+        api.setPushPreference.mockResolvedValue(undefined);
+        render(<DeliveryChannelsPanel />);
+        await within(screen.getByTestId('telegram-notifications')).findAllByRole('checkbox');
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Activar esenciales: Precio, Tesis rota y Resumen diario' }),
+        );
+
+        await waitFor(() => expect(api.setPushPreference).toHaveBeenCalledTimes(3));
+        expect(api.setPushPreference).toHaveBeenCalledWith('price_alert', true);
+        expect(api.setPushPreference).toHaveBeenCalledWith('thesis_broken', true);
+        expect(api.setPushPreference).toHaveBeenCalledWith('daily_digest', true);
+        await waitFor(() => expect(toastApi.success).toHaveBeenCalled());
+    });
+
+    it('esenciales: sin ningún canal listo informa con toast y no escribe nada', async () => {
+        api.getPushStatus.mockResolvedValue({ enabled: false, public_key: null, devices: 0, preferences: [] });
+        api.getEmailAlertStatus.mockResolvedValue({ email: null, smtp: false, preferences: [] });
+        api.getTelegramSubscriptions.mockResolvedValue([]);
+        render(<DeliveryChannelsPanel />);
+        await screen.findByTestId('telegram-notifications');
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Activar esenciales: Precio, Tesis rota y Resumen diario' }),
+        );
+
+        await waitFor(() => expect(toastApi.info).toHaveBeenCalled());
+        expect(api.setPushPreference).not.toHaveBeenCalled();
+        expect(api.setEmailAlertPreference).not.toHaveBeenCalled();
+        expect(api.setTelegramSubscription).not.toHaveBeenCalled();
+        expect(toastApi.success).not.toHaveBeenCalled();
+    });
+
+    it('esenciales: si alguna escritura falla avisa con toast de error (no de éxito)', async () => {
+        api.setEmailAlertPreference
+            .mockResolvedValueOnce(undefined)
+            .mockRejectedValueOnce(new Error('smtp caído'))
+            .mockResolvedValueOnce(undefined);
+        render(<DeliveryChannelsPanel />);
+        await within(screen.getByTestId('telegram-notifications')).findAllByRole('checkbox');
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Activar esenciales: Precio, Tesis rota y Resumen diario' }),
+        );
+
+        await waitFor(() => expect(toastApi.error).toHaveBeenCalled());
+        expect(toastApi.success).not.toHaveBeenCalled();
+    });
+
     it('esenciales: el chat de Telegram se lee con getTelegramSubscriptions al pulsar (no solo del montaje)', async () => {
         // Montaje sin chat conocido; al pulsar la acción devuelve el chat. Sin el
         // import de getTelegramSubscriptions el `typeof` cae a null y Telegram no se activa.
@@ -153,5 +249,15 @@ describe('DeliveryChannelsPanel', () => {
         );
         await waitFor(() => expect(api.setTelegramSubscription).toHaveBeenCalledTimes(3));
         expect(api.setTelegramSubscription).toHaveBeenCalledWith('price_alert', true, '987654');
+    });
+});
+
+describe('DeliveryChannelsPanel (GET compartida rota)', () => {
+    it('si la GET compartida rechaza entera muestra el alert de Telegram y termina de cargar', async () => {
+        flags.throwFetch = true;
+        render(<DeliveryChannelsPanel />);
+        // El catch de loadTelegram (no el else de "sin datos"): error y carga terminada.
+        const telegramSection = screen.getByTestId('telegram-notifications');
+        expect(await within(telegramSection).findByRole('alert')).toHaveTextContent(/Telegram/);
     });
 });

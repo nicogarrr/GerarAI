@@ -241,3 +241,63 @@ def test_real_html_parser_and_long_chunker_preserve_sec_sections():
     assert "Our single supplier" in str(risk)
     assert "buildings" not in str(risk)
     assert "Properties" not in str(risk)
+
+
+def test_zero_ratio_split_factor_does_not_crash_fact_value(db):
+    """Un split persistido con ratio 0 (dato corrupto) no puede dividir: el
+    valor se devuelve sin ajustar, nunca DivisionByZero."""
+    from datetime import date
+
+    from app.models.entities import CorporateAction, FinancialFact
+    from app.services.filing_intelligence import _fact_value
+
+    db.add(CorporateAction(
+        tenant_id=db.info["tenant_id"], company_id=db.info["company_id"],
+        action_type="split", ratio=Decimal("0"), effective_date=date(2026, 6, 1),
+    ))
+    fact = FinancialFact(
+        tenant_id=db.info["tenant_id"], company_id=db.info["company_id"],
+        metric="eps_diluted", value=Decimal("2"), unit="USD",
+        period="2024-12-31:FY", fiscal_year=2024, source_type="SEC", is_reported=True,
+    )
+    db.add(fact)
+    db.commit()
+
+    assert _fact_value(db, db.info["company_id"], "eps_diluted", fact) == Decimal("2")
+
+
+def test_real_split_adjusts_per_share_and_share_count(db):
+    """Pin de la aritmetica normal: con un split 2:1 posterior al periodo, las
+    metricas por accion se dividen entre 2 y las de numero de acciones se
+    multiplican por 2 (hueco preexistente: ningun test ejercitaba factor != 1)."""
+    from datetime import date
+
+    from app.models.entities import CorporateAction, FinancialFact
+    from app.services.filing_intelligence import _fact_value
+
+    db.add(CorporateAction(
+        tenant_id=db.info["tenant_id"], company_id=db.info["company_id"],
+        action_type="split", ratio=Decimal("2"), effective_date=date(2025, 3, 1),
+    ))
+
+    def fact(metric, value):
+        f = FinancialFact(
+            tenant_id=db.info["tenant_id"], company_id=db.info["company_id"],
+            metric=metric, value=Decimal(value), unit="USD",
+            period="2024-12-31:FY", fiscal_year=2024, source_type="SEC",
+            is_reported=True,
+        )
+        db.add(f)
+        return f
+
+    eps = fact("eps_diluted", "4")
+    shares = fact("shares_outstanding", "100")
+    revenue = fact("revenue", "1000")
+    db.commit()
+
+    # per-share: 4 / 2 = 2 (expresado en acciones post-split)
+    assert _fact_value(db, db.info["company_id"], "eps_diluted", eps) == Decimal("2")
+    # numero de acciones: 100 * 2 = 200
+    assert _fact_value(db, db.info["company_id"], "shares_outstanding", shares) == Decimal("200")
+    # metrica no por accion ni de acciones: sin ajuste
+    assert _fact_value(db, db.info["company_id"], "revenue", revenue) == Decimal("1000")
