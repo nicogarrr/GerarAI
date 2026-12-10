@@ -86,7 +86,7 @@
   "lib/market/theme-bottleneck-map.ts": 8,
   "lib/market/themes.ts": 2,
   "lib/news-language.ts": 3,
-  "lib/news-related-tickers.ts": 4,
+  "lib/news-related-tickers.ts": 0,
   "lib/newsRelevance.ts": 2,
   "lib/ownership/overlap-text.ts": 14,
   "lib/paginate-all.ts": 1,
