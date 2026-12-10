@@ -52,6 +52,11 @@ VERIFIED_ALIASES = {
     "indra": "IDR", "grifols": "GRF", "naturgy": "NTGY", "endesa": "ELE",
     "mapfre": "MAP", "redeia": "RED", "spacex": "SPCX",
     "tesla": "TSLA", "netflix": "NFLX",
+    # Mas BME verificadas contra el mapa CNMV de la propia app (10-dic-2026).
+    # Fuera «logista» (profesion), «amper» (amperio), «melia»/«solaria»
+    # (uso corriente minoritario): mismo criterio anti-sustantivo.
+    "sacyr": "SCYR", "acerinox": "ACX", "vidrala": "VID", "atresmedia": "A3M",
+    "ence": "ENC", "ohla": "OHL", "prosegur": "PSG",
 }
 
 

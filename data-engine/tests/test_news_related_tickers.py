@@ -192,5 +192,20 @@ def test_verified_aliases_tabla_completa_fijada():
         "indra": "IDR", "grifols": "GRF", "naturgy": "NTGY", "endesa": "ELE",
         "mapfre": "MAP", "redeia": "RED", "spacex": "SPCX",
         "tesla": "TSLA", "netflix": "NFLX",
+        "sacyr": "SCYR", "acerinox": "ACX", "vidrala": "VID", "atresmedia": "A3M",
+        "ence": "ENC", "ohla": "OHL", "prosegur": "PSG",
     }
     assert "sabadell" not in nrt.VERIFIED_ALIASES
+
+
+def test_verified_aliases_bme_ampliadas(db):
+    # Nuevas marcas BME verificadas contra el mapa CNMV de la app.
+    sacyr = _co(db, "SCYR", "Sacyr, S.A.", exchange="BME", currency="EUR")
+    acerinox = _co(db, "ACX", "Acerinox, S.A.", exchange="BME", currency="EUR")
+    prosegur = _co(db, "PSG", "Prosegur, Compañía de Seguridad, S.A.", exchange="BME", currency="EUR")
+    by_name, by_ticker = build_index([sacyr, acerinox, prosegur])
+    assert {c.ticker for c in mentioned_companies("Sacyr gana un contrato en Chile", by_name, by_ticker)} == {"SCYR"}
+    assert {c.ticker for c in mentioned_companies("Acerinox eleva el dividendo", by_name, by_ticker)} == {"ACX"}
+    assert {c.ticker for c in mentioned_companies("Prosegur crece en efectivo", by_name, by_ticker)} == {"PSG"}
+    # Y las excluidas por sustantivo comun no vinculan aunque exista el alias inverso.
+    assert mentioned_companies("El logista repartio el pedido a tiempo", by_name, by_ticker) == []
