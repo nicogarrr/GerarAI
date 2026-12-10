@@ -35,7 +35,10 @@ describe('UserDropdown (lote 45): arme del menu diferido', () => {
         expect(screen.getByRole('button').getAttribute('data-state')).toBe('closed');
     });
 
-    it('hover/focus precargan el chunk SIN armar el menu ni abrir el trigger', () => {
+    // La precarga del chunk en hover/focus NO es pineable en vitest (el import()
+    // no es observable sin instrumentar): se declara. Lo que si se pinea es lo
+    // observable: hover/focus NO arman el menu ni abren el trigger.
+    it('hover/focus NO arman el menu ni abren el trigger', () => {
         render(<UserDropdown user={user} />);
         const btn = screen.getByRole('button');
         fireEvent.pointerEnter(btn);
