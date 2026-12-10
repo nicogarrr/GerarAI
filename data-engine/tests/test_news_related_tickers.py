@@ -194,6 +194,10 @@ def test_verified_aliases_tabla_completa_fijada():
         "tesla": "TSLA", "netflix": "NFLX",
         "sacyr": "SCYR", "acerinox": "ACX", "vidrala": "VID", "atresmedia": "A3M",
         "ohla": "OHL",
+        "enagas": "ENG", "viscofan": "VIS", "bankinter": "BKT", "fluidra": "FDR",
+        "almirall": "ALM", "talgo": "TLGO", "deoleo": "OLE", "gestamp": "GEST",
+        "elecnor": "ENO", "tubacex": "TUB", "alantra": "ALNT", "azkoyen": "AZK",
+        "ercros": "ECR", "iberpapel": "IBG",
     }
     assert "sabadell" not in nrt.VERIFIED_ALIASES
 
@@ -223,3 +227,17 @@ def test_prosegur_cash_enlaza_solo_a_cash(db):
     enc = _co(db, "ENC", "Ence Energía y Celulosa, S.A.", exchange="BME", currency="EUR")
     by_name, by_ticker = build_index([enc])
     assert mentioned_companies("la ence de la noticia", by_name, by_ticker) == []
+
+
+def test_verified_aliases_tanda3_vinculan_y_las_excluidas_no(db):
+    cos = [
+        _co(db, "ENG", "Enagas, S.A.", exchange="BME", currency="EUR"),
+        _co(db, "BKT", "Bankinter, S.A.", exchange="BME", currency="EUR"),
+        _co(db, "TLGO", "Talgo, S.A.", exchange="BME", currency="EUR"),
+        _co(db, "EBRO", "Ebro Foods, S.A.", exchange="BME", currency="EUR"),
+    ]
+    by_name, by_ticker = build_index(cos)
+    for head, tkr in (("Enagás cierra un acuerdo", "ENG"), ("Bankinter eleva su beneficio", "BKT"), ("Talgo recibe una oferta", "TLGO")):
+        assert {c.ticker for c in mentioned_companies(head, by_name, by_ticker)} == {tkr}
+    # Palabra comun/toponimo: «Ebro» (rio) suelto no vincula a EBRO.
+    assert mentioned_companies("El Ebro baja con fuerza tras las lluvias", by_name, by_ticker) == []
