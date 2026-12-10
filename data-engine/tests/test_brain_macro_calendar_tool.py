@@ -205,6 +205,21 @@ def fake_snb_calendar(monkeypatch):
     monkeypatch.setattr(brain_macro_calendar_tool, "_fetch_snb_calendar", fetch)
 
 
+@pytest.fixture
+def fake_nb_calendar(monkeypatch):
+    """Doble del calendario del Norges Bank: una pasada y tres futuras."""
+
+    async def fetch():
+        return [
+            (date(2026, 11, 5), "10:00", False),
+            (date(2026, 12, 17), "10:00", True),
+            (date(2027, 1, 21), "10:00", False),
+            (date(2027, 3, 18), "10:00", True),
+        ]
+
+    monkeypatch.setattr(brain_macro_calendar_tool, "_fetch_nb_calendar", fetch)
+
+
 def test_cpi_question_lists_next_cpi_exact_answer_and_contract(fake_calendar):
     response = asyncio.run(answer_macro_calendar_question("¿Cuándo sale el próximo CPI?"))
     assert response is not None
@@ -1815,3 +1830,159 @@ def test_fetch_snb_calendar_formato_roto_o_caido(monkeypatch):
 
     monkeypatch.setattr(brain_macro_calendar_tool.httpx, "AsyncClient", _Down)
     assert asyncio.run(brain_macro_calendar_tool._fetch_snb_calendar()) is None
+
+
+# --- Rama Norges Bank: decisiones de tipos ------------------------------------
+
+
+def test_nb_nombrado_responde_su_calendario(fake_nb_calendar):
+    response = asyncio.run(answer_macro_calendar_question("¿cuándo se reúne el Norges Bank?"))
+    assert response is not None
+    # Solo futuras (la del 5 nov 2026 no puede aparecer), tope de dos.
+    assert response.answer == (
+        "Próximas decisiones de tipos del Norges Bank (calendario oficial):\n"
+        "- 17 dic 2026: decisión de tipos con el informe de política monetaria "
+        "(anuncio a las 10:00, hora de Noruega).\n"
+        "- 21 ene 2027: decisión de tipos (anuncio a las 10:00, hora de Noruega).\n"
+        "Calendario oficial consultado ahora mismo."
+    )
+    assert response.sources[0]["url"] == (
+        "https://www.norges-bank.no/en/news-events/calendar/?tags=Policy+rate+decisions"
+    )
+    assert "BLS" not in response.answer and "FOMC" not in response.answer
+
+
+def test_nb_en_ingles(monkeypatch, fake_nb_calendar):
+    from app.core import i18n
+
+    monkeypatch.setattr(i18n, "language_enabled", lambda: True)
+    token = i18n.set_language_scope("en")
+    try:
+        response = asyncio.run(
+            answer_macro_calendar_question("when does Norges Bank announce its next rate decision?")
+        )
+    finally:
+        i18n.reset_language_scope(token)
+    assert response is not None
+    assert "Next Norges Bank policy rate decisions (official calendar):" in response.answer
+    assert (
+        "Dec 17, 2026: policy rate decision with the Monetary Policy Report (announced at 10:00, Norway time)."
+        in response.answer
+    )
+    assert "norges-bank.no" in response.sources[0]["url"]
+
+
+def test_nb_mixta_es_none(fake_nb_calendar, fake_ecb_calendar, fake_calendar):
+    assert asyncio.run(answer_macro_calendar_question("¿cuándo se reúnen el Norges Bank y la Fed?")) is None
+    assert asyncio.run(answer_macro_calendar_question("¿cuándo se reúnen el BCE y el Norges Bank?")) is None
+
+
+def test_nb_caido_fail_closed(monkeypatch, fake_nb_calendar):
+    async def _down():
+        return None
+
+    monkeypatch.setattr(brain_macro_calendar_tool, "_fetch_nb_calendar", _down)
+    sink: list[str] = []
+    token = LIVE_FAILURES.set(sink)
+    try:
+        assert asyncio.run(answer_macro_calendar_question("¿cuándo se reúne el Norges Bank?")) is None
+    finally:
+        LIVE_FAILURES.reset(token)
+    assert sink == ["el calendario oficial de decisiones de tipos del Norges Bank"]
+
+
+def test_fetch_nb_calendar_ok(monkeypatch):
+    html = (
+        '<div class="news-hit news-hit--calendar-event"><h3 class="news-hit__title">'
+        '<a class="news-hit__link" href="/en/news-events/calendar/policy-rate-decisions/26-12-17/">'
+        "Policy rate decision and Monetary Policy Report</a></h3>"
+        '<p class="news-hit__tag"><span>Policy rate decisions</span></p>'
+        '<time class="news-hit__date news-hit__date--event" dateTime="2026-12-17T10:00:00+01:00">17 Dec 2026</time>'
+        '<p class="news-hit__time">Thursday 10:00</p></div>'
+        '<div class="news-hit news-hit--calendar-event"><h3 class="news-hit__title">'
+        '<a class="news-hit__link" href="/en/news-events/calendar/speeches/27-01-15/">'
+        "Speech by Governor</a></h3>"
+        '<time class="news-hit__date news-hit__date--event" dateTime="2027-01-15T18:00:00+01:00">15 Jan 2027</time></div>'
+        '<div class="news-hit news-hit--calendar-event"><h3 class="news-hit__title">'
+        '<a class="news-hit__link" href="/en/news-events/calendar/policy-rate-decisions/27-01-21/">'
+        "Policy rate decision</a></h3>"
+        '<time class="news-hit__date news-hit__date--event" dateTime="2027-01-21T10:00:00+01:00">21 Jan 2027</time></div>'
+    )
+
+    class _Resp:
+        text = html
+
+        def raise_for_status(self):
+            return None
+
+    class _HTTP:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url, params=None):
+            return _Resp()
+
+    monkeypatch.setattr(brain_macro_calendar_tool.httpx, "AsyncClient", _HTTP)
+    # El discurso comparte el bloque visual pero no es decisión de tipos.
+    assert asyncio.run(brain_macro_calendar_tool._fetch_nb_calendar()) == [
+        (date(2026, 12, 17), "10:00", True),
+        (date(2027, 1, 21), "10:00", False),
+    ]
+
+
+def test_parse_nb_calendar_fecha_y_titulo_del_mismo_bloque():
+    # Fecha y título se leen dentro del mismo bloque: el dateTime de un
+    # evento nunca se empareja con el título del siguiente.
+    html = (
+        '<div class="news-hit news-hit--calendar-event"><h3 class="news-hit__title">'
+        '<a class="news-hit__link" href="/en/news-events/calendar/speeches/27-01-15/">Speech</a></h3>'
+        '<time dateTime="2027-01-15T18:00:00+01:00">15 Jan 2027</time></div>'
+        '<div class="news-hit news-hit--calendar-event"><h3 class="news-hit__title">'
+        '<a class="news-hit__link" href="/en/news-events/calendar/policy-rate-decisions/27-01-21/">'
+        "Policy rate decision</a></h3>"
+        '<time dateTime="2027-01-21T10:00:00+01:00">21 Jan 2027</time></div>'
+    )
+    assert brain_macro_calendar_tool._parse_nb_calendar(html) == [(date(2027, 1, 21), "10:00", False)]
+
+
+def test_fetch_nb_calendar_formato_roto_o_caido(monkeypatch):
+    class _RespVacia:
+        text = "<html><body>sin calendario</body></html>"
+
+        def raise_for_status(self):
+            return None
+
+    class _HTTP:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url, params=None):
+            return _RespVacia()
+
+    monkeypatch.setattr(brain_macro_calendar_tool.httpx, "AsyncClient", _HTTP)
+    assert asyncio.run(brain_macro_calendar_tool._fetch_nb_calendar()) is None
+
+    class _Down:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            raise RuntimeError("red caída en el test")
+
+        async def __aexit__(self, *args):
+            return False
+
+    monkeypatch.setattr(brain_macro_calendar_tool.httpx, "AsyncClient", _Down)
+    assert asyncio.run(brain_macro_calendar_tool._fetch_nb_calendar()) is None
