@@ -3184,6 +3184,32 @@ def ingest_spy_daily(
 
 
 @dramatiq.actor(max_retries=2, min_backoff=30_000, queue_name=COMPUTED_QUEUE_NAME)
+def ingest_news_strip_etfs_daily(
+    tenant_id: int | None = None,
+    user_id: str | None = None,
+) -> dict[str, Any]:
+    """Cierres diarios Yahoo de los ETFs de la tira de noticias (UFO, NASA, JEDI).
+
+    Dato global en benchmark_prices: el scheduler lo encola una sola vez
+    (enqueue_once), no por tenant.
+    """
+    from app.services.news_strip_etf_prices import ingest_strip_etf_prices
+
+    try:
+        db = _session(tenant_id, user_id)
+    except Exception as exc:  # noqa: BLE001
+        return _handle_actor_error("ingest_news_strip_etfs_daily", exc, tenant_id=tenant_id)
+    try:
+        result = ingest_strip_etf_prices(db)
+        return {"actor": "ingest_news_strip_etfs_daily", "etfs": result}
+    except Exception as exc:
+        _rollback(db)
+        return _handle_actor_error("ingest_news_strip_etfs_daily", exc, tenant_id=tenant_id)
+    finally:
+        db.close()
+
+
+@dramatiq.actor(max_retries=2, min_backoff=30_000, queue_name=COMPUTED_QUEUE_NAME)
 def ingest_benchmark_etfs(
     tenant_id: int | None = None,
     user_id: str | None = None,
