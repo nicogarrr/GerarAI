@@ -5,6 +5,7 @@ import { RefreshCcw } from 'lucide-react';
 
 import { getLiveMarkets } from '@/lib/actions/live-quotes.actions';
 import { changeToneClass } from '@/lib/format';
+import { LIVE_QUOTE_INSTRUMENT_KEYS } from '@/lib/market/live-quote-instrument-keys.generated';
 import {
     formatQuoteAge,
     hasLiveQuotes,
@@ -81,7 +82,7 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
         return (
             <tr className="border-b border-gray-800/60 transition-colors hover:bg-surface-2/30">
                 <td className="py-2.5 pr-2">
-                    <div className="text-gray-100">{spec.name}</div>
+                    <div className="text-gray-100">{t(LIVE_QUOTE_INSTRUMENT_KEYS[spec.nameKey])}</div>
                     <div className="text-xs text-gray-500">{spec.symbol}</div>
                 </td>
                 <td className="py-2.5 px-2 text-right tabular-nums text-gray-500 whitespace-nowrap" colSpan={2}>{na}</td>
@@ -98,7 +99,7 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
     return (
         <tr className="border-b border-gray-800/60 transition-colors hover:bg-surface-2/30">
             <td className="py-2.5 pr-2">
-                <div className="text-gray-100">{quote.name}</div>
+                <div className="text-gray-100">{t(LIVE_QUOTE_INSTRUMENT_KEYS[quote.nameKey])}</div>
                 <div className="text-xs text-gray-500">{identityLine(quote, locale)}</div>
                 <div className="text-xs tabular-nums text-gray-500">
                     {quote.timestamp ? timeFormatter(locale).format(new Date(quote.timestamp * 1000)) : t('markets.live.noTime')}

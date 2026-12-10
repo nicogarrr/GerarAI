@@ -10,7 +10,7 @@ import {
 } from '@/lib/market/live-markets-verify';
 import type { LiveQuoteSpec } from '@/lib/market/live-quotes';
 
-const SPEC: LiveQuoteSpec = { symbol: 'ES=F', name: 'Futuro S&P 500 (E-mini)', kind: 'futuro', unit: 'index', decimals: 2 };
+const SPEC: LiveQuoteSpec = { symbol: 'ES=F', nameKey: 'esf', kind: 'futuro', unit: 'index', decimals: 2 };
 const NY = 'America/New_York';
 // Barras jueves/viernes y cotización del viernes 21:00 UTC (mismo día de mercado).
 const D1 = Date.UTC(2026, 10, 12, 21, 0) / 1000;
