@@ -83,7 +83,7 @@ test('catalogo: el conteo por grupo esta pineado (una baja silenciosa rompe el g
     const CONTEO_ESPERADO: Record<string, number> = {
         indice: 40,
         futuro: 8,
-        accion: 85,
+        accion: 80,
         materia: 26,
         divisa: 58,
     };
@@ -121,7 +121,7 @@ test('catalogo: no entran simbolos con verificacion fallida o feed roto (10-dic-
     // (rompen la nota de divisas, como MXNJPY=X).
     // Readmitir uno exige re-verificarlo y tocar este guard.
     const all = new Set(LIVE_QUOTE_GROUPS.flatMap((g) => g.specs.map((s) => s.symbol)));
-    for (const rejected of ['FESX=F', '^PSI20', '^HSI', '^V2TX', '^MERV', '^CASE30', 'USDCNH=X', 'EURCNH=X', 'NI=F', 'SR3=F', 'FGBL=F', '^GD.AT', 'LTOS.MC', '^MCX', 'USDCLP=X', 'USDBRL=X', 'MGC=F', 'ETH=F', '^OBX', '^WIG20', '^BUX', '^BET', '^BEL20', '^NZ50G', '^VN30.HM', 'ZO=F', 'ZR=F', 'GF=F', 'DC=F', 'RS=F', 'MXNJPY=X', 'EURRON=X', 'USDIDR=X', 'EURBRL=X', 'TIO=F', '000300.SS', '^TASI.SR', 'EURTHB=X', 'TRYJPY=X', '^QE30.QA', '^BSESN', 'USDINR=X', '^TADAWUL.SR', 'DFMGI.AE', 'EURINR=X', '^SPIPSA', '^SPCLXIPSA', '^COLCAP', '^SPBLPGPT', '^IGBVL', 'KRWJPY=X', 'SGDHKD=X', 'NESN.SW', 'NOVN.SW', 'UBSG.SW', 'ABBN.SW', 'ROG.SW', 'EQNR.OL']) {
+    for (const rejected of ['FESX=F', '^PSI20', '^HSI', '^V2TX', '^MERV', '^CASE30', 'USDCNH=X', 'EURCNH=X', 'NI=F', 'SR3=F', 'FGBL=F', '^GD.AT', 'LTOS.MC', '^MCX', 'USDCLP=X', 'USDBRL=X', 'MGC=F', 'ETH=F', '^OBX', '^WIG20', '^BUX', '^BET', '^BEL20', '^NZ50G', '^VN30.HM', 'ZO=F', 'ZR=F', 'GF=F', 'DC=F', 'RS=F', 'MXNJPY=X', 'EURRON=X', 'USDIDR=X', 'EURBRL=X', 'TIO=F', '000300.SS', '^TASI.SR', 'EURTHB=X', 'TRYJPY=X', '^QE30.QA', '^BSESN', 'USDINR=X', '^TADAWUL.SR', 'DFMGI.AE', 'EURINR=X', '^SPIPSA', '^SPCLXIPSA', '^COLCAP', '^SPBLPGPT', '^IGBVL', 'KRWJPY=X', 'SGDHKD=X', 'NESN.SW', 'NOVN.SW', 'UBSG.SW', 'ABBN.SW', 'ROG.SW', 'EQNR.OL', 'EDP.LS', 'GALP.LS', 'JMT.LS', 'BCP.LS', 'SON.LS']) {
         assert.ok(!all.has(rejected), `${rejected} entro sin re-verificacion`);
     }
     // MGC=F y ETH=F: decision de producto, no de verificacion (duplica al
@@ -163,10 +163,10 @@ test('catalogo: el formato del simbolo corresponde a su grupo (Yahoo)', () => {
                     assert.match(spec.symbol, /^[A-Z]{6}=X$/, `${spec.symbol}: las divisas son XXXYYY=X`);
                     break;
                 case 'accion':
-                    // .MC (continuo espanol), .PA/.AS/.LS (Euronext), .DE
+                    // .MC (continuo espanol), .PA/.AS (Euronext), .DE
                     // (Xetra), .L (LSE, en peniques) y .MI (Borsa Italiana):
                     // las plazas que la nota nombra.
-                    assert.match(spec.symbol, /^[A-Z0-9-]+\.(MC|PA|DE|AS|L|MI|LS|HE|ST|CO)$/, `${spec.symbol}: accion fuera de las plazas declaradas en la nota`);
+                    assert.match(spec.symbol, /^[A-Z0-9-]+\.(MC|PA|DE|AS|L|MI|HE|ST|CO)$/, `${spec.symbol}: accion fuera de las plazas declaradas en la nota`);
                     break;
                 case 'materia':
                 case 'futuro':
