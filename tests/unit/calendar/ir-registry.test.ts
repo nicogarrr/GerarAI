@@ -398,10 +398,9 @@ describe('call: hora de la llamada declarada por la fuente oficial', () => {
     );
     const mk = (over: Partial<IrCall>): IrCall => ({ date: '2026-08-10', time: '17:00', tz: 'America/New_York', quote: 'q', source: 'https://x.test', ...over });
 
-    it('hay 15 llamadas con hora declarada y ninguna de JOE (hora de publicacion, no de llamada)', () => {
-        expect(calls).toHaveLength(18);
-        expect(calls.map((c) => c.ticker).sort()).toEqual(['AMRZ', 'ASTS', 'ASTS', 'BN', 'BN', 'BR', 'BWMX', 'CB', 'FFH.TO', 'FRPH', 'KKR', 'KRKNF', 'ONDS', 'POOL', 'REXR', 'RKLB', 'SPGI', 'UBER']);
-        expect(IR_REGISTRY.JOE.events.some((e) => e.call)).toBe(false);
+    it('hay 20 llamadas con hora declarada (la hora de publicacion no vale como hora de llamada)', () => {
+        expect(calls).toHaveLength(20);
+        expect(calls.map((c) => c.ticker).sort()).toEqual(['AMRZ', 'ASTS', 'ASTS', 'BN', 'BN', 'BR', 'BWMX', 'CB', 'CPT', 'FFH.TO', 'FRPH', 'JOE', 'KKR', 'KRKNF', 'ONDS', 'POOL', 'REXR', 'RKLB', 'SPGI', 'UBER']);
     });
     it('cada call es valida: instante resoluble, fuente https y cita que contiene la hora y el dia', () => {
         for (const { ticker, event, call } of calls) {
@@ -426,8 +425,9 @@ describe('call: hora de la llamada declarada por la fuente oficial', () => {
             expect(quoted, `${id}: hora en la cita`).toEqual({ h: hh, m: mm });
             const day = Number(call.date.slice(8));
             expect(new RegExp(`\\b0?${day}\\b`).test(quote), `${id}: dia ${day} en la cita`).toBe(true);
-            expect(/\b(ET|EST|EDT|Eastern|Central)\b/.test(quote), `${id}: zona en la cita`).toBe(true);
-            expect(quote.includes('Central') ? call.tz === 'America/Chicago' : call.tz === 'America/New_York', id).toBe(true);
+            expect(/\b(ET|EST|EDT|Eastern|Central|CT|CST|CDT)\b/.test(quote), `${id}: zona en la cita`).toBe(true);
+            // La cita dice Central (o CT/CST/CDT): la zona es America/Chicago; si no, America/New_York.
+            expect(/\b(Central|CT|CST|CDT)\b/.test(quote) ? call.tz === 'America/Chicago' : call.tz === 'America/New_York', id).toBe(true);
         }
     });
     it('cita con dos zonas (PT/ET): se lee la pata ET, que es la de call.tz', () => {
