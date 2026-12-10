@@ -11,10 +11,12 @@ Verificar que ambos brazos disponen de la misma copia aislada de datos, Redis de
 `run` puede llamar a modelos; requiere volver a validar cuota y que el entorno está limitado al canal autorizado sin cargo (una comprobación posterior de gasto no es un límite previo). Documentar esa prueba antes de ejecutar. No ejecutar `judge` automático. En procesos frescos, desde `data-engine/`:
 
 ```text
-EXPERT_TEAM_ENABLED=false python scripts/eval_cerebro_bench.py run --cases evals/cerebro/expert_pair_v1/cases.jsonl --out /tmp/expert-off
-EXPERT_TEAM_ENABLED=true python scripts/eval_cerebro_bench.py run --cases evals/cerebro/expert_pair_v1/cases.jsonl --out /tmp/expert-on
+EXPERT_TEAM_ENABLED=false python scripts/eval_cerebro_bench.py run --cases evals/cerebro/expert_pair_v1/cases.jsonl --require-fixture-facts --out /tmp/expert-off
+EXPERT_TEAM_ENABLED=true python scripts/eval_cerebro_bench.py run --cases evals/cerebro/expert_pair_v1/cases.jsonl --require-fixture-facts --out /tmp/expert-on
 python scripts/compare_expert_pair.py /tmp/expert-off /tmp/expert-on
 ```
+
+`--require-fixture-facts` bloquea el POST de chat si falta algun hecho numerico finito requerido, pero no convierte en offline las lecturas preparatorias: el runner puede seguir leyendo la base y el catalogo para el snapshot. El comparador valida cada brazo por separado (off y on) antes de puntuar y antes de llamar al evaluador; despues exige snapshots identicos.
 
 Abandonar si el runner se detiene o divergen el conjunto, la petición o los snapshots. Registrar día, dump, SHA, modelo y aislamiento. El informe automático separa calidad textual/factual de latencia y muestra si llegó una respuesta de equipo. Cero respuestas del equipo en los casos multi-evidencia significa que no hubo comparación útil de orquestación. Repetir invirtiendo el orden si se requiere estimar efectos de caché o variabilidad.
 
