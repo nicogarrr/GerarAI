@@ -163,3 +163,9 @@ def test_hora_o_estado_actual_no_se_responden_con_el_dia():
     )
     assert answer_market_hours_question("is the stock market open now?", today=MIDWEEK) is None
     assert answer_market_hours_question("is Wall Street open at nine o'clock?", today=MIDWEEK) is None
+
+
+def test_29_de_febrero_sin_bisiesto_siguiente_fail_closed():
+    # Hoy en año bisiesto después del 29-F: el año siguiente no lo es y la
+    # fecha no existe; sin ella no se adivina (None), nunca un crash.
+    assert answer_market_hours_question("¿abre la bolsa el 29 de febrero?", today=date(2028, 12, 9)) is None
