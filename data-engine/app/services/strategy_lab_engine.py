@@ -200,19 +200,23 @@ def _metrics(calendar: Sequence[date], equity: Sequence[float], start: int) -> d
                  "sharpe_anual": None, "max_drawdown": None}
     if len(returns) < 2:
         return out
-    years = (calendar[start + len(returns)] - calendar[start]).days / 365.25
-    ratio = curve[-1] / curve[0]
-    total = ratio - 1
-    out["retorno_total"] = total if math.isfinite(total) else None
-    if years > 0 and math.isfinite(ratio):
-        # Un tramo corto con un ratio enorme desborda float al anualizar:
-        # el CAGR existe pero no es representable; None, nunca un 0 inventado
-        # ni una excepcion.
-        try:
-            cagr = ratio ** (1 / years) - 1
-        except OverflowError:
-            cagr = None
-        out["cagr"] = cagr if cagr is None or math.isfinite(cagr) else None
+    # Con cualquier valor no finito en la curva, retorno y CAGR tampoco son
+    # medibles (un nan intermedio dejaria extremos finitos y un 0.0 inventado):
+    # None, como el resto de metricas.
+    if all(math.isfinite(v) for v in curve):
+        years = (calendar[start + len(returns)] - calendar[start]).days / 365.25
+        ratio = curve[-1] / curve[0]
+        total = ratio - 1
+        out["retorno_total"] = total if math.isfinite(total) else None
+        if years > 0 and math.isfinite(ratio):
+            # Un tramo corto con un ratio enorme desborda float al anualizar:
+            # el CAGR existe pero no es representable; None, nunca un 0 inventado
+            # ni una excepcion.
+            try:
+                cagr = ratio ** (1 / years) - 1
+            except OverflowError:
+                cagr = None
+            out["cagr"] = cagr if cagr is None or math.isfinite(cagr) else None
     # Retornos no finitos (equity desbordada a inf) o varianza no representable
     # en float: vol y Sharpe son None, nunca inf ni una excepcion interna de
     # statistics (pstdev no acepta inf/nan).

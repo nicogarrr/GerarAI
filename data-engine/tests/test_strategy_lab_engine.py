@@ -712,3 +712,14 @@ def test_metricas_retornos_enormes_no_representables_son_nd_no_inf():
     assert m["volatilidad_anual"] is None  # sd ~1e308 -> al anualizar desborda: None, no inf
     assert m["sharpe_anual"] is None
     assert m["max_drawdown"] is not None and math.isfinite(m["max_drawdown"])
+
+
+def test_metricas_curva_con_nan_es_nd_completa():
+    # [1, nan, 1]: extremos finitos -> antes retorno_total y cagr salian 0.0
+    # inventados. Con cualquier no finito en la curva, TODAS las metricas son N/D.
+    cal = [date(2024, 1, 1) + timedelta(days=i) for i in range(3)]
+    m = eng._metrics(cal, [1.0, math.nan, 1.0], 0)
+    assert m["sesiones"] == 2
+    assert m["retorno_total"] is None and m["cagr"] is None
+    assert m["volatilidad_anual"] is None and m["sharpe_anual"] is None
+    assert m["max_drawdown"] is None
