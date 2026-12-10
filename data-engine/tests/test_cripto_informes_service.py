@@ -69,6 +69,19 @@ class TestConCerrados:
         assert tipos["rsi_sobrecompra"].pnl_medio_pct == Decimal("-1.804000")
         assert tipos["rsi_sobrecompra"].aciertos == 0
 
+    def test_abiertos_no_inflan_el_denominador(self, db):
+        """M2: 1 abierto + 2 cerrados (1 acierto) -> win 50 %, no 33,333 %."""
+        abrir_desde_senal(db, TENANT, _senal(db, "rsi_sobreventa", 0), Decimal("100000"), TS)
+        abrir_desde_senal(db, TENANT, _senal(db, "rsi_sobrecompra", 1), Decimal("100000"), TS)
+        # Tercera senal queda ABIERTA (fuera del cierre por horizonte)
+        abrir_desde_senal(db, TENANT, _senal(db, "rsi_sobreventa", 2), Decimal("100000"), TS + timedelta(hours=25))
+        n = cerrar_por_horizonte(db, TENANT, {"BTC": Decimal("101000")}, TS + timedelta(hours=24))
+        assert n == 2
+        r = informe_paper(db, TENANT)
+        assert r.abiertos == 1 and r.cerrados == 2
+        assert r.win_rate_pct == Decimal("50.000000")
+        assert r.pnl_medio_pct == Decimal("-0.804000")
+
     def test_aislamiento_tenant(self, db):
         abrir_desde_senal(db, 999, _senal(db, "rsi_sobreventa", 0), Decimal("100000"), TS)
         cerrar_por_horizonte(db, 999, {"BTC": Decimal("101000")}, TS + timedelta(hours=24))
