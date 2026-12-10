@@ -1,0 +1,116 @@
+import { render, fireEvent, screen, waitFor, cleanup } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+vi.mock('@/lib/actions/portfolio.actions', () => ({ simulatePortfolioWhatIf: vi.fn() }));
+
+import { simulatePortfolioWhatIf } from '@/lib/actions/portfolio.actions';
+import WhatIfSimulator from '@/components/portfolio/WhatIfSimulator';
+
+const simulate = vi.mocked(simulatePortfolioWhatIf);
+
+const HOLDINGS = [
+    { symbol: 'AAPL', quantity: 10, currentPrice: 190, nativeCurrency: 'USD' },
+    { symbol: 'SAN', quantity: 200, currentPrice: 4, nativeCurrency: 'EUR' },
+];
+
+function resultFixture(overrides: Record<string, unknown> = {}) {
+    const block = {
+        total_value_base: 1000,
+        concentration: { top_1: 0.5, top_5: 0.9, herfindahl: 0.3 },
+        dividend: { annual_gross_base: 20, sin_datos: [] as string[] },
+        valuation_sin_datos: [] as string[],
+    };
+    return {
+        base_currency: 'EUR',
+        current: block,
+        hypothetical: {
+            ...block,
+            total_value_base: 800,
+            valuation_sin_datos: [] as string[],
+            concentration: { ...block.concentration },
+            dividend: { ...block.dividend },
+            ...(overrides.hypothetical as object | undefined),
+        },
+        ...overrides,
+    } as never;
+}
+
+beforeEach(() => {
+    vi.clearAllMocks();
+    window.matchMedia = ((query: string) => ({ matches: true, media: query, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false, onchange: null })) as typeof window.matchMedia;
+});
+afterEach(cleanup);
+
+function renderSimulator() {
+    render(<WhatIfSimulator holdings={HOLDINGS} />);
+    const qty = screen.getAllByRole('textbox')[0];
+    const price = screen.getAllByRole('textbox')[1];
+    const button = screen.getByRole('button');
+    return { qty, price, button };
+}
+
+describe('WhatIfSimulator (lote 38)', () => {
+    it('sin cartera ofrece volver a la cartera y no simula', () => {
+        render(<WhatIfSimulator holdings={[]} />);
+        expect(screen.getByRole('link')).toHaveAttribute('href', '/portfolio');
+        expect(screen.queryByRole('button')).toBeNull();
+    });
+
+    it('cantidad no numerica o no positiva -> error inline sin llamar al simulador', () => {
+        const { qty, button } = renderSimulator();
+        fireEvent.change(qty, { target: { value: 'abc' } });
+        fireEvent.click(button);
+        expect(screen.getByRole('alert')).toBeTruthy();
+        expect(simulate).not.toHaveBeenCalled();
+    });
+
+    it('precio negativo -> error inline sin llamar al simulador', () => {
+        const { qty, price, button } = renderSimulator();
+        fireEvent.change(qty, { target: { value: '5' } });
+        fireEvent.change(price, { target: { value: '-3' } });
+        fireEvent.click(button);
+        expect(screen.getByRole('alert')).toBeTruthy();
+        expect(simulate).not.toHaveBeenCalled();
+    });
+
+    it('acepta decimales con coma y precio vacio = null; pinta la tabla de resultados', async () => {
+        simulate.mockResolvedValue(resultFixture());
+        const { qty, price, button } = renderSimulator();
+        fireEvent.change(qty, { target: { value: '2,5' } });
+        fireEvent.change(price, { target: { value: '   ' } });
+        fireEvent.click(button);
+        await waitFor(() => expect(screen.getByRole('table')).toBeTruthy());
+        expect(simulate).toHaveBeenCalledWith({ ticker: 'AAPL', action: 'sell', quantity: 2.5, price: null });
+        expect(button).not.toBeDisabled();
+    });
+
+    it('cambiar a aportar y de ticker cambia los argumentos de la simulacion', async () => {
+        simulate.mockResolvedValue(resultFixture());
+        const { qty, button } = renderSimulator();
+        const [tickerSelect, actionSelect] = screen.getAllByRole('combobox');
+        fireEvent.change(tickerSelect, { target: { value: 'SAN' } });
+        fireEvent.change(actionSelect, { target: { value: 'contribute' } });
+        fireEvent.change(qty, { target: { value: '100' } });
+        fireEvent.click(button);
+        await waitFor(() => expect(simulate).toHaveBeenCalledWith({ ticker: 'SAN', action: 'contribute', quantity: 100, price: null }));
+    });
+
+    it('avisa de las posiciones sin datos de valoracion y de dividendo', async () => {
+        simulate.mockResolvedValue(resultFixture({ hypothetical: { valuation_sin_datos: ['SAN'], dividend: { annual_gross_base: 20, sin_datos: ['AAPL'] }, concentration: { top_1: 0.5, top_5: 0.9, herfindahl: 0.3 } } }));
+        const { qty, button } = renderSimulator();
+        fireEvent.change(qty, { target: { value: '1' } });
+        fireEvent.click(button);
+        await waitFor(() => expect(screen.getByRole('table')).toBeTruthy());
+        expect(screen.getByText(/\(SAN\)/)).toBeTruthy();
+        expect(screen.getByText(/\(AAPL\)/)).toBeTruthy();
+    });
+
+    it('un fallo del simulador se ve en linea y deja el boton reutilizable', async () => {
+        simulate.mockRejectedValue(new Error('motor caido'));
+        const { qty, button } = renderSimulator();
+        fireEvent.change(qty, { target: { value: '1' } });
+        fireEvent.click(button);
+        await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
+        expect(button).not.toBeDisabled();
+    });
+});
