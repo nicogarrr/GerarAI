@@ -2126,7 +2126,14 @@
   "relatedTickers": {
     "aria": "Tickers relacionados",
     "close": "cierre {date}",
-    "external": "se abre en una pestana nueva"
+    "external": "se abre en una pestana nueva",
+    "weightOfEtf": "{w} % del ETF",
+    "closeDay": " · cierre {date}",
+    "staleDay": " · ultimo cierre conocido {date}, sin precio mostrable",
+    "etfTitle": "ETF {name} · peso del ticker segun holdings oficiales",
+    "etfTitleAsOf": " al {date}",
+    "stockDay": "cierre {date}",
+    "stockNoDay": "sin cierre disponible"
   },
   "valuationText": {
     "reverseOk": "El precio del modelo exige un crecimiento de ingresos del {growth} anual{basis}; no es una previsión, es lo que el precio ya descuenta.",

@@ -2126,7 +2126,14 @@
   "relatedTickers": {
     "aria": "Related tickers",
     "close": "close {date}",
-    "external": "opens in a new tab"
+    "external": "opens in a new tab",
+    "weightOfEtf": "{w}% of the ETF",
+    "closeDay": " · close {date}",
+    "staleDay": " · last known close {date}, no displayable price",
+    "etfTitle": "ETF {name} · ticker weight per official holdings",
+    "etfTitleAsOf": " as of {date}",
+    "stockDay": "close {date}",
+    "stockNoDay": "no close available"
   },
   "valuationText": {
     "reverseOk": "The model price requires annual revenue growth of {growth}{basis}; it is not a forecast, it is what the price already discounts.",
