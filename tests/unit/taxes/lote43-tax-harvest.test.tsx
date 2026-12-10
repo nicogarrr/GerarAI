@@ -39,13 +39,17 @@ describe('TaxHarvestView (lote 43)', () => {
         render(<TaxHarvestView harvest={baseHarvest({
             candidates: [null, 'basura', { no_ticker: true }, { ticker: 'ACS', quantity: 10, currency: 'EUR', price_native: 40, price_date: '2026-12-09', price_source: 'cotizacion', price_stale: false, proceeds_eur: 400, cost_eur: 500, latent_loss_eur: -100, blocked_loss_eur: 0, computable_loss_eur: -100 }],
             sin_perdida_latente: [null, { ticker: 'SAN' }],
-            sin_datos: ['x', { ticker: 'IBE', reason: 'Sin cotización' }],
+            sin_datos: ['x', { ticker: 'IBE', reason: 'Sin cotización' }, { ticker: 'FER' }, { ticker: 'GRF', reason: 42 }],
             method: 'FIFO según art. 94 LIRPF',
         })} year={2026} force={false} />);
         expect(screen.getAllByText(/ACS/).length).toBeGreaterThan(0);
         expect(screen.getByText('IBE')).toBeTruthy();
         expect(screen.getByText(/Sin cotización/)).toBeTruthy();
         expect(screen.getByText(/SAN/)).toBeTruthy();
+        // Pin de ausencia (mata el mutante que quita el filtro reason: string):
+        // las entradas de sin_datos sin reason valido NO aparecen.
+        expect(screen.queryByText('FER')).toBeNull();
+        expect(screen.queryByText('GRF')).toBeNull();
         expect(screen.getByText('FIFO según art. 94 LIRPF')).toBeTruthy();
     });
 

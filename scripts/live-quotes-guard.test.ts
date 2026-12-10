@@ -83,7 +83,7 @@ test('catalogo: el conteo por grupo esta pineado (una baja silenciosa rompe el g
     const CONTEO_ESPERADO: Record<string, number> = {
         indice: 39,
         futuro: 8,
-        accion: 54,
+        accion: 62,
         materia: 26,
         divisa: 58,
     };
@@ -162,9 +162,10 @@ test('catalogo: el formato del simbolo corresponde a su grupo (Yahoo)', () => {
                     assert.match(spec.symbol, /^[A-Z]{6}=X$/, `${spec.symbol}: las divisas son XXXYYY=X`);
                     break;
                 case 'accion':
-                    // .MC (continuo espanol), .PA/.AS (Euronext), .DE (Xetra)
-                    // y .L (LSE, en peniques): las plazas que la nota nombra.
-                    assert.match(spec.symbol, /^[A-Z0-9]+\.(MC|PA|DE|AS|L)$/, `${spec.symbol}: accion fuera de las plazas declaradas en la nota`);
+                    // .MC (continuo espanol), .PA/.AS (Euronext), .DE (Xetra),
+                    // .L (LSE, en peniques) y .MI (Borsa Italiana): las plazas
+                    // que la nota nombra.
+                    assert.match(spec.symbol, /^[A-Z0-9]+\.(MC|PA|DE|AS|L|MI)$/, `${spec.symbol}: accion fuera de las plazas declaradas en la nota`);
                     break;
                 case 'materia':
                 case 'futuro':

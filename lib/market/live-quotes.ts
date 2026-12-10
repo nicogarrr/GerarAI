@@ -577,6 +577,18 @@ export const LIVE_STOCKS_ES: LiveQuoteSpec[] = [
     { symbol: 'BP.L', nameKey: 'bpl', kind: 'accion', unit: 'GBp', decimals: 2 },
     { symbol: 'DGE.L', nameKey: 'dgel', kind: 'accion', unit: 'GBp', decimals: 2 },
     { symbol: 'RIO.L', nameKey: 'riol', kind: 'accion', unit: 'GBp', decimals: 2 },
+    // Ampliacion 10-dic-2026: blue chips de Borsa Italiana (MIL), en EUR
+    // como las continentales; misma clase de retraso (~15 min). Verificadas
+    // por chart API ~07:18 CET (barras de 5m y diarias OK); retraso en
+    // sesion re-medido en la ventana de apertura europea.
+    { symbol: 'ENI.MI', nameKey: 'enimi', kind: 'accion', unit: 'EUR', decimals: 3 },
+    { symbol: 'ISP.MI', nameKey: 'ispmi', kind: 'accion', unit: 'EUR', decimals: 3 },
+    { symbol: 'UCG.MI', nameKey: 'ucgmi', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'ENEL.MI', nameKey: 'enelmi', kind: 'accion', unit: 'EUR', decimals: 3 },
+    { symbol: 'RACE.MI', nameKey: 'racemi', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'STLAM.MI', nameKey: 'stlammi', kind: 'accion', unit: 'EUR', decimals: 3 },
+    { symbol: 'G.MI', nameKey: 'gmi', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'TIT.MI', nameKey: 'titmi', kind: 'accion', unit: 'EUR', decimals: 3 },
 ];
 
 export const LIVE_COMMODITIES: LiveQuoteSpec[] = [
