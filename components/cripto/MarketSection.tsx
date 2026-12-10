@@ -19,7 +19,9 @@ function MarketRow({ item, ti, fmt }: { item: CriptoMarketItem; ti: TiFn; fmt: F
                     {item.rank !== null ? `${item.rank}. ` : ''}{item.nombre} ({item.simbolo})
                 </span>
                 {hasData ? (
-                    <span className="text-lg font-semibold text-gray-100">{fmt.price(item.precio_usd as number)}</span>
+                    <span className="text-lg font-semibold text-gray-100" title={ti('markets.cripto.marketPrice')}>
+                        {fmt.price(item.precio_usd as number)}
+                    </span>
                 ) : (
                     <span className="text-sm text-gray-400">{ti('markets.cripto.marketNoFigure')}</span>
                 )}
