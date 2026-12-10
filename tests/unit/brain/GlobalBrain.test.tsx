@@ -35,7 +35,7 @@ vi.mock('@/components/brain/BrainGuideAnswer', () => ({
 
 import { StrictMode } from 'react';
 import { GlobalBrainPanel } from '@/components/brain/GlobalBrainPanel';
-import BottomNav from '@/components/layout/BottomNav';
+import HeaderBrainButton from '@/components/brain/HeaderBrainButton';
 import { LibraryChat } from '@/app/(root)/inversores/_components/LibraryChat';
 import { renderToString } from 'react-dom/server';
 import { EARLY_OPEN_CAPTURE_JS } from '@/lib/early-open';
@@ -72,8 +72,9 @@ afterEach(() => {
 });
 
 describe('GlobalBrain: botón y apertura', () => {
-    it('queues a BottomNav click before the brain listener mounts and consumes it once', async () => {
-        const nav = render(<BottomNav />);
+    it('queues a HeaderBrainButton click before the brain listener mounts and consumes it once', async () => {
+        // #7298: el acceso al Cerebro salio de BottomNav a la cabecera movil.
+        const nav = render(<HeaderBrainButton />);
         expect(document.documentElement).not.toHaveAttribute('data-brain-ready');
         fireEvent.click(screen.getByRole('button', { name: 'Abrir el cerebro' }));
         expect(window.sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY)).toBe('null');
@@ -521,7 +522,9 @@ describe('Cerebro único: biblioteca y cartas', () => {
     fireEvent.change(screen.getByLabelText('Autor'), { target: { value: 'Buffett' } });
     fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(screen.getByRole('button', { name: 'Enviar pregunta' }));
-    await waitFor(() => expect(askKnowledge).toHaveBeenCalledWith('¿Recompras?', 'letters', 'Buffett', 'analisis', expect.objectContaining({ path: '/portfolio' }), undefined));
+    // La firma actual de askKnowledge tiene 7 parametros (documentId y ticker sin
+    // valor -> undefined): hay que esperar los 7 o la aridad no casa y waitFor agota.
+    await waitFor(() => expect(askKnowledge).toHaveBeenCalledWith('¿Recompras?', 'letters', 'Buffett', 'analisis', expect.objectContaining({ path: '/portfolio' }), undefined, undefined));
     expect(chatWithPortfolio).not.toHaveBeenCalled();
     expect(askResearchAssistantAction).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Volver al chat general' }));
