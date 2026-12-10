@@ -171,5 +171,70 @@
   "fairValueModelWarnings": "Fair-value model warnings",
   "cashBurn": {
     "badge": "cash burn"
+  },
+  "sourceLabels": {
+    "source": {
+      "financialFacts": "recorded financial facts",
+      "primaryOfficial": "Primary official source",
+      "yahooFinanceIntraday": "Yahoo Finance · intraday",
+      "yahooFinance": "Yahoo Finance",
+      "yfinance": "Yahoo Finance",
+      "yahooFundamentals": "Yahoo Finance (unofficial source)",
+      "YAHOO_FUNDAMENTALS": "Yahoo Finance (unofficial source)",
+      "manualUpload": "Manual upload",
+      "upload": "File upload",
+      "manual": "Manual",
+      "seed": "Initial seed",
+      "companyIr": "Investor relations",
+      "manualTranscript": "Manual transcript",
+      "filing": "Regulatory filing",
+      "transcript": "Transcript",
+      "sec": "SEC EDGAR",
+      "esef": "ESEF",
+      "cnmv": "CNMV",
+      "url": "URL",
+      "fmp": "FMP",
+      "fmpProfile": "FMP profile",
+      "gdelt": "GDELT",
+      "calculatedMetric": "Calculated metric"
+    },
+    "tier": {
+      "tier1Regulatory": "Regulator (T1)",
+      "tier2Company": "Company (T2)",
+      "tier3Transcript": "Transcript (T3)",
+      "tier4ReputableMedia": "Reputable media (T4)",
+      "tier5DataProvider": "Data provider (T5)",
+      "tier6Bootstrap": "Initial seed (T6)",
+      "tier7UserInput": "User input (T7)",
+      "tierUnknown": "Unknown source",
+      "primary": "Primary",
+      "secondary": "Secondary"
+    },
+    "entityType": {
+      "documentChunk": "Document excerpt",
+      "knowledgeChunk": "Knowledge excerpt",
+      "thesisSection": "Thesis section",
+      "investmentCase": "Investment case",
+      "investmentPrinciple": "Investment principle",
+      "decision": "Decision",
+      "decisionLesson": "Decision lesson",
+      "claim": "Claim",
+      "companyFact": "Financial fact",
+      "document": "Document",
+      "news": "News"
+    },
+    "evidenceStatus": {
+      "active": "Active",
+      "approved": "Approved",
+      "verified": "Verified",
+      "draft": "Draft",
+      "proposed": "Proposed",
+      "rejected": "Rejected",
+      "superseded": "Superseded",
+      "archived": "Archived",
+      "deprecated": "Deprecated",
+      "published": "Published",
+      "pendingReview": "Pending review"
+    }
   }
 }
