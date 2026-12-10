@@ -111,9 +111,12 @@ test('catalogo: no entran simbolos con verificacion fallida o feed roto (10-dic-
     // 000300.SS y ^TASI.SR traen una sola barra diaria: el cambio saldria
     // N/D siempre (probe 03:15 CET). EURTHB=X y TRYJPY=X a ~4 min medido
     // a las 03:17 CET (rompen la nota de divisas, como MXNJPY=X).
+    // ^QE30.QA y ^TADAWUL.SR: HTTP 404 sin datos (04:12 CET). DFMGI.AE
+    // trae una sola barra diaria (cambio N/D permanente, 04:12 CET).
+    // EURINR=X a ~4 min medido a las 04:12 CET (rompe la nota de divisas).
     // Readmitir uno exige re-verificarlo y tocar este guard.
     const all = new Set(LIVE_QUOTE_GROUPS.flatMap((g) => g.specs.map((s) => s.symbol)));
-    for (const rejected of ['FESX=F', '^PSI20', '^HSI', '^V2TX', '^MERV', '^CASE30', 'USDCNH=X', 'EURCNH=X', 'NI=F', 'SR3=F', 'FGBL=F', '^GD.AT', 'LTOS.MC', '^MCX', 'USDCLP=X', 'USDBRL=X', 'MGC=F', 'ETH=F', '^OBX', '^WIG20', '^BUX', '^BET', '^BEL20', '^NZ50G', '^VN30.HM', 'ZO=F', 'ZR=F', 'GF=F', 'DC=F', 'RS=F', 'MXNJPY=X', 'EURRON=X', 'USDIDR=X', 'EURBRL=X', 'TIO=F', '000300.SS', '^TASI.SR', 'EURTHB=X', 'TRYJPY=X']) {
+    for (const rejected of ['FESX=F', '^PSI20', '^HSI', '^V2TX', '^MERV', '^CASE30', 'USDCNH=X', 'EURCNH=X', 'NI=F', 'SR3=F', 'FGBL=F', '^GD.AT', 'LTOS.MC', '^MCX', 'USDCLP=X', 'USDBRL=X', 'MGC=F', 'ETH=F', '^OBX', '^WIG20', '^BUX', '^BET', '^BEL20', '^NZ50G', '^VN30.HM', 'ZO=F', 'ZR=F', 'GF=F', 'DC=F', 'RS=F', 'MXNJPY=X', 'EURRON=X', 'USDIDR=X', 'EURBRL=X', 'TIO=F', '000300.SS', '^TASI.SR', 'EURTHB=X', 'TRYJPY=X', '^QE30.QA', '^TADAWUL.SR', 'DFMGI.AE', 'EURINR=X']) {
         assert.ok(!all.has(rejected), `${rejected} entro sin re-verificacion`);
     }
     // MGC=F y ETH=F: decision de producto, no de verificacion (duplica al
