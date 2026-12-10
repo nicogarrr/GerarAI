@@ -110,3 +110,47 @@ describe('cursor history', () => {
         expect(screen.getByText('T0')).toBeInTheDocument(); expect(screen.queryByRole('button', { name: /next/i })).not.toBeInTheDocument();
     });
 });
+
+describe('valuation summary: plurales, español y bordes', () => {
+    it('en inglés con 2 posiciones, sin totales y sin hora: plural y noTotals', async () => {
+        const pos2: DemoPositionView = { instrumentKey: 'A:SAN', name: 'Santander', kind: 'accion', currency: 'EUR', quantity: 5, avgCost: 4, realizedPnl: 0, optionExpiry: null, optionBadge: null };
+        const acc2: DemoStateView = { ...account, positions: [position, pos2] };
+        const noQuote = (p: DemoPositionView) => ({ ...p, status: 'sin-cotizacion' as const, price: null, marketValue: null, unrealizedPnl: null, unrealizedPct: null, currencyBasis: null, quoteLabel: null, note: null });
+        const v2: DemoValuation = { rows: [noQuote(position), noQuote(pos2)], totals: [], coverage: { valued: 0, total: 2 } };
+        const ui = setup({ account: acc2, valuation: v2, valuationAsOf: null });
+        await ui.tab('Positions');
+        expect(screen.getByText(/Valued 0 of 2 positions/)).toBeTruthy();
+        expect(screen.getByText(/No totals: no position has a quote/)).toBeTruthy();
+        expect(screen.queryByText(/checked at/)).toBeNull();
+    });
+    it('en español con 1 posición y totales: singular y línea de total', async () => {
+        const props: ManualDemoPanelProps = { account, ledger: [], submitFill: vi.fn(), submitFx: vi.fn(), valuation, valuationAsOf: Date.UTC(2026, 0, 1) };
+        render(<LocaleProvider locale="es"><ManualDemoPanel {...props} /></LocaleProvider>);
+        await act(async () => { fireEvent.mouseDown(screen.getByRole('tab', { name: 'Posiciones' }), { button: 0, ctrlKey: false }); });
+        expect(screen.getByText(/Valoradas 1 de 1 posición/)).toBeTruthy();
+        expect(screen.getByText(/USD: valor/)).toBeTruthy();
+        expect(screen.getByText(/consultado a las/)).toBeTruthy();
+    });
+    it('sin refreshValuation no hay botón de actualizar cotizaciones', async () => {
+        const ui = setup({ valuation });
+        await ui.tab('Positions');
+        expect(screen.queryByRole('button', { name: 'Update quotes' })).toBeNull();
+    });
+});
+
+describe('valuation summary: error de refresco manual', () => {
+    it('un fallo del servidor muestra el aviso con el motivo', async () => {
+        const refresh = vi.fn().mockResolvedValue({ ok: false, error: 'boom' });
+        const ui = setup({ valuation, refreshValuation: refresh });
+        await ui.tab('Positions');
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Update quotes' })); });
+        expect(screen.getByRole('alert').textContent).toContain('Could not update quotes: boom');
+    });
+    it('un fallo de red muestra el aviso genérico de red', async () => {
+        const refresh = vi.fn().mockRejectedValue(new Error('network down'));
+        const ui = setup({ valuation, refreshValuation: refresh });
+        await ui.tab('Positions');
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Update quotes' })); });
+        expect(screen.getByRole('alert').textContent).toContain('Could not update quotes: network or server failure');
+    });
+});
