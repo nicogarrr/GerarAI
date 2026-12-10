@@ -45,20 +45,27 @@ class EtfSource:
     link_re: str
     direct_url: str | None = None  # descarga fija (VanEck): sin descubrimiento en la pagina
     binary: bool = False  # el parser recibe bytes (xlsx) en vez de texto
+    # Cotizacion del propio ETF (tira de noticias, estilo Benzinga/Fidelity):
+    # simbolo Yahoo del listado principal y divisa de ese listado.
+    yahoo_symbol: str | None = None
+    currency: str | None = None
 
 
 SOURCES = {
     "UFO": EtfSource("UFO", "Procure Space ETF", "https://procureetfs.com/ufo/",
-                     r"https://procureetfs\.com/[^\"' ]*UFO[^\"' ]*Holdings[^\"' ]*\.csv"),
+                     r"https://procureetfs\.com/[^\"' ]*UFO[^\"' ]*Holdings[^\"' ]*\.csv",
+                     yahoo_symbol="UFO", currency="USD"),  # NYSE Arca
     "NASA": EtfSource("NASA", "Tema Space Innovators ETF", "https://temaetfs.com/nasa",
-                      r"https://temaetfs\.com/[^\"' ]*NASA-holdings-\d+\.csv"),
+                      r"https://temaetfs\.com/[^\"' ]*NASA-holdings-\d+\.csv",
+                      yahoo_symbol="NASA", currency="USD"),  # NYSE Arca
     # UCITS de VanEck: el Excel «All Holdings» es publico; la web exige las
     # cookies de pais que fija su primera redireccion (?cken=true), por eso el
     # cliente httpx comparte cookies entre peticiones.
     "JEDI": EtfSource("JEDI", "VanEck Space Innovators UCITS ETF",
                       "https://www.vaneck.com/uk/en/investments/space-etf/holdings/", "",
                       direct_url="https://www.vaneck.com/uk/en/investments/space-etf/downloads/holdings/",
-                      binary=True),
+                      binary=True,
+                      yahoo_symbol="JEDI.DE", currency="EUR"),  # Xetra
 }
 
 
@@ -332,7 +339,12 @@ def refresh_etf_holdings(db: Session | None = None, client: httpx.Client | None 
 
 
 def etfs_for_tickers(db: Session, tickers: set[str], today: date | None = None) -> dict[str, list[dict]]:
-    """ticker -> ETFs que lo tienen con peso >= 2 % y holdings de <= 45 dias."""
+    """ticker -> ETFs que lo tienen con peso >= 2 % y holdings de <= 45 dias.
+
+    Cada chip lleva ademas el ultimo cierre datado del propio ETF y su
+    variacion diaria (benchmark_prices via news_strip_etf_prices); si esa
+    lectura falla, los chips salen solo con el peso, como hasta ahora.
+    """
     if not tickers:
         return {}
     today = today or date.today()
@@ -347,9 +359,16 @@ def etfs_for_tickers(db: Session, tickers: set[str], today: date | None = None) 
         )
         .order_by(EtfHolding.weight_pct.desc())
     ).all()
+    try:  # complemento: sin cotizacion el chip sigue mostrando el peso
+        from app.services.news_strip_etf_prices import strip_etf_quotes
+
+        quotes = strip_etf_quotes(db, today=today)
+    except Exception:  # noqa: BLE001
+        quotes = {}
     out: dict[str, list[dict]] = {}
     for row in rows:
         src = SOURCES.get(row.etf)
+        quote = quotes.get(row.etf) or {}
         out.setdefault(row.ticker, []).append(
             {
                 "ticker": row.etf,
@@ -358,6 +377,10 @@ def etfs_for_tickers(db: Session, tickers: set[str], today: date | None = None) 
                 "weight_pct": round(float(row.weight_pct), 2),
                 "holdings_as_of": row.as_of.isoformat(),
                 "source_url": row.source_url,
+                "currency": quote.get("currency") or (src.currency if src else None),
+                "price": quote.get("price"),
+                "date": quote.get("date"),
+                "change_pct": quote.get("change_pct"),
             }
         )
     return out

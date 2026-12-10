@@ -63,3 +63,15 @@ void test('ETF: peso del ETF segun holdings, sin precio ni variacion inventados'
   assert.equal(v.href, '');
   assert.ok(v.title.includes('2026-10-16'));
 });
+
+void test('chip ETF con cierre datado: peso + cierre + variacion, nunca en vivo', () => {
+  const view = relatedTickerView({ ticker: 'UFO', name: 'Procure Space ETF', kind: 'etf', weight_pct: 3.5, holdings_as_of: '2026-12-01', currency: 'USD', price: 30.25, date: '2026-12-09', change_pct: 1.53 });
+  assert.match(view.priceText, /3,5 % del ETF/);
+  assert.match(view.priceText, /30,25/);
+  assert.match(view.changeText, /1,53/);
+  assert.equal(view.tone, 'up');
+  assert.match(view.title, /cierre 2026-12-09/);
+  const sinCierre = relatedTickerView({ ticker: 'UFO', name: 'Procure Space ETF', kind: 'etf', weight_pct: 3.5, price: null, date: null, change_pct: null });
+  assert.equal(sinCierre.priceText, '3,5 % del ETF');
+  assert.equal(sinCierre.changeText, '');
+});

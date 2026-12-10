@@ -56,17 +56,37 @@ export function relatedTickerView(item: RelatedTicker, locale: 'es' | 'en' = 'es
         const w = typeof item.weight_pct === 'number' && Number.isFinite(item.weight_pct)
             ? new Intl.NumberFormat(intl, { minimumFractionDigits: 1, maximumFractionDigits: 2 }).format(item.weight_pct)
             : null;
+        const weightText = w ? (en ? `${w}% of the ETF` : `${w} % del ETF`) : NA;
+        // Cierre datado del propio ETF (UFO/NASA/JEDI via Yahoo), estilo la
+        // tabla de la captura de referencia: solo si es un cierre real; la
+        // variacion solo entre las dos ultimas sesiones distintas.
+        const hasPrice = typeof item.price === 'number' && Number.isFinite(item.price);
+        let closeText = '';
+        if (hasPrice) {
+            const value = item.price as number;
+            closeText = validCurrency(item.currency)
+                ? new Intl.NumberFormat(intl, { style: 'currency', currency: item.currency, useGrouping: 'always', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)
+                : new Intl.NumberFormat(intl, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
+        }
+        const hasChange = typeof item.change_pct === 'number' && Number.isFinite(item.change_pct);
+        const changeText = hasChange
+            ? new Intl.NumberFormat(intl, { style: 'percent', minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'exceptZero' }).format((item.change_pct as number) / 100)
+            : '';
+        const tone = !hasChange ? 'none' : item.change_pct! > 0 ? 'up' : item.change_pct! < 0 ? 'down' : 'flat';
+        const m = item.date ? /^\d{4}-(\d{2})-(\d{2})/.exec(item.date) : null;
+        const dateText = hasPrice && !hasChange && m ? (en ? `${m[1]}/${m[2]}` : `${m[2]}/${m[1]}`) : '';
+        const closeDay = hasPrice && item.date ? (en ? ` · close ${item.date}` : ` · cierre ${item.date}`) : '';
         return {
             ticker: item.ticker,
             href: '',
-            priceText: w ? (en ? `${w}% of the ETF` : `${w} % del ETF`) : NA,
-            changeText: '',
-            dateText: '',
-            tone: 'none',
+            priceText: hasPrice ? `${weightText} · ${closeText}` : weightText,
+            changeText,
+            dateText,
+            tone,
             isEtf: true,
-            title: en
+            title: (en
                 ? `ETF ${item.name ?? item.ticker} · ticker weight per official holdings${item.holdings_as_of ? ` as of ${item.holdings_as_of}` : ''}`
-                : `ETF ${item.name ?? item.ticker} · peso del ticker segun holdings oficiales${item.holdings_as_of ? ` al ${item.holdings_as_of}` : ''}`,
+                : `ETF ${item.name ?? item.ticker} · peso del ticker segun holdings oficiales${item.holdings_as_of ? ` al ${item.holdings_as_of}` : ''}`) + closeDay,
         };
     }
     const hasPrice = typeof item.price === 'number' && Number.isFinite(item.price);
