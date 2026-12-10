@@ -21,11 +21,12 @@ Reglas:
   aparentar que sí). Conceptos («qué es el FOMC»), predicciones («cuándo
   bajará la Fed los tipos») y resultados de empresas -> ``None``: no es
   la pregunta de esta herramienta.
-- Reuniones del BCE: «¿cuándo se reúne el BCE?» se responde con el
-  calendario oficial del Consejo de Gobierno (página pública del BCE,
-  sin clave), nunca con el calendario de EE. UU. Preguntas MIXTAS
-  («el BCE y la Fed») -> ``None``: responder solo una parte sin decirlo
-  sería mentir. El euríbor tiene su propia herramienta.
+- Reuniones del BCE y del Banco de Inglaterra: «¿cuándo se reúne el
+  BCE?» / «when does the Bank of England meet?» se responden con el
+  calendario oficial de cada banco (página pública HTML, sin clave),
+  nunca con el calendario de EE. UU. Preguntas MIXTAS («el BCE y la
+  Fed», «el BCE y el BoE») -> ``None``: responder solo una parte sin
+  decirlo sería mentir. El euríbor tiene su propia herramienta.
 - El calendario oficial llega hasta ``covered_until``: si la ventana
   consultada lo supera, la respuesta lo declara (no se puede afirmar que
   no haya más publicaciones). Si la fuente DEL TIPO PEDIDO está caída,
@@ -115,6 +116,36 @@ _ECB_CAL_NAME = "BCE, calendario oficial del Consejo de Gobierno"
 _ECB_CAL_NAME_EN = "ECB, official Governing Council calendar"
 _ECB_ITEM_RE = re.compile(r"<dt>\s*(\d{2}/\d{2}/\d{4})\s*</dt>\s*<dd>\s*(.*?)</dd>", re.S)
 _MAX_ECB_MEETINGS = 2
+
+#: Banco de Inglaterra: página pública de fechas del MPC (sin clave),
+#: secciones «<año> confirmed dates» con filas «<día de semana> 17
+#: December»; el año viene de la cabecera de la sección.
+_BOE_BANK_RE = re.compile(r"(?i)\b(?:banco\s+de\s+inglaterra|bank\s+of\s+england|\bboe\b|\bmpc\b)\b")
+_BOE_CAL_URL = "https://www.bankofengland.co.uk/monetary-policy/upcoming-mpc-dates"
+_BOE_CAL_NAME = "Banco de Inglaterra, fechas oficiales del MPC"
+_BOE_CAL_NAME_EN = "Bank of England, official MPC dates"
+_BOE_SECTION_RE = re.compile(r"(20\d\d) confirmed dates")
+_BOE_ROW_RE = re.compile(r"<td>\s*(?:\w+\s+)?(\d{1,2})\s+([A-Z][a-z]+)\s*</td>\s*<td>(.*?)</td>", re.S)
+_BOE_MONTHS_EN = {
+    name: i + 1
+    for i, name in enumerate(
+        (
+            "January",
+            "February",
+            "March",
+            "April",
+            "May",
+            "June",
+            "July",
+            "August",
+            "September",
+            "October",
+            "November",
+            "December",
+        )
+    )
+}
+_MAX_BOE_MEETINGS = 2
 
 # Orden: los solapados primero (JOLTS lleva «ofertas de empleo» y ECI
 # «employment cost» dentro; si employment fuera antes se los quedaría).
@@ -372,6 +403,96 @@ async def _answer_ecb_calendar(en: bool) -> ChatResponse | None:
     )
 
 
+async def _fetch_boe_calendar() -> list[tuple[date, bool]] | None:
+    """Fechas del MPC del BoE; True si publican también el informe trimestral."""
+    try:
+        async with httpx.AsyncClient(
+            timeout=_CALENDAR_TIMEOUT_SECONDS,
+            headers={"User-Agent": "GerarAI-brain/1.0", "Accept": "text/html"},
+        ) as client:
+            response = await asyncio.wait_for(client.get(_BOE_CAL_URL), timeout=_CALENDAR_TIMEOUT_SECONDS)
+            response.raise_for_status()
+            return _parse_boe_calendar(response.text)
+    except Exception:  # noqa: BLE001 - una fuente caída no rompe el chat
+        logger.warning("macro calendar: BoE no responde", exc_info=True)
+        return None
+
+
+def _parse_boe_calendar(html: str) -> list[tuple[date, bool]] | None:
+    """Filas de las secciones «<año> confirmed dates»; None si formato roto."""
+    items: list[tuple[date, bool]] = []
+    sections = _BOE_SECTION_RE.split(html.replace("&nbsp;", " "))
+    # [preámbulo, año1, sección1, año2, sección2, ...]
+    for year_str, section in zip(sections[1::2], sections[2::2], strict=True):
+        for day_str, month_name, desc_html in _BOE_ROW_RE.findall(section):
+            month = _BOE_MONTHS_EN.get(month_name)
+            if month is None:
+                continue
+            desc = re.sub(r"<[^>]+>", "", desc_html)
+            try:
+                items.append((date(int(year_str), month, int(day_str)), "Monetary Policy Report" in desc))
+            except ValueError:
+                continue
+    if not items:
+        # La página oficial siempre lista fechas: cero filas es cambio de
+        # formato, no ausencia de reuniones. Fail-closed.
+        return None
+    return items
+
+
+async def _answer_boe_calendar(en: bool) -> ChatResponse | None:
+    """Próximas reuniones del MPC del BoE, o None fail-closed."""
+    items = await _fetch_boe_calendar()
+    upcoming = [(day, report) for day, report in (items or []) if day >= datetime.now(UTC).date()]
+    upcoming = upcoming[:_MAX_BOE_MEETINGS]
+    if not upcoming:
+        sink = LIVE_FAILURES.get()
+        if sink is not None:
+            sink.append(
+                "the official Bank of England MPC calendar"
+                if en
+                else "el calendario oficial del MPC del Banco de Inglaterra"
+            )
+        return None
+    if en:
+        parts = ["Next Bank of England monetary policy (MPC) dates (official calendar):"]
+    else:
+        parts = ["Próximas reuniones de política monetaria del Banco de Inglaterra (calendario oficial):"]
+    for day, report in upcoming:
+        when = readable_date(day, "en") if en else readable_date(day)
+        if en:
+            parts.append(
+                f"- {when}: MPC announcement of Bank Rate (with the quarterly Monetary Policy Report)."
+                if report
+                else f"- {when}: MPC announcement of Bank Rate."
+            )
+        else:
+            parts.append(
+                f"- {when}: anuncio del MPC de la Bank Rate (con el informe trimestral "
+                "de política monetaria)."
+                if report
+                else f"- {when}: anuncio del MPC de la Bank Rate."
+            )
+    parts.append(
+        "Official calendar queried right now." if en else "Calendario oficial consultado ahora mismo."
+    )
+    return ChatResponse(
+        answer="\n".join(parts),
+        sources=[
+            {
+                "type": "macro_calendar",
+                "id": "macro_calendar:boe-mpc",
+                "title": _BOE_CAL_NAME_EN if en else _BOE_CAL_NAME,
+                "url": _BOE_CAL_URL,
+            }
+        ],
+        model="deterministic",
+        prompt_version="brain-macro-calendar-v1",
+        confidence=0.9,
+        llm_trace={"path": "macro_calendar_live", "provider_calls": 0, "generated": False},
+    )
+
+
 async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
     """Próximas fechas oficiales del calendario macro de EE. UU., o ``None``.
 
@@ -387,7 +508,8 @@ async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
     if not _RELEASE_INTENT_RE.search(text):
         return None
     ecb_asked = _ECB_BANK_RE.search(text) is not None
-    if not ecb_asked and not _US_MACRO_RE.search(text):
+    boe_asked = _BOE_BANK_RE.search(text) is not None
+    if not ecb_asked and not boe_asked and not _US_MACRO_RE.search(text):
         return None
     if (
         _CONCEPT_RE.search(text)
@@ -400,12 +522,14 @@ async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
         or (not ecb_asked and _EUROPE_RE.search(text))
     ):
         return None
-    if ecb_asked:
-        # Mixta con EE. UU. o de euríbor: no se responde una parte sin
-        # decirlo; la ruta normal contesta después.
-        if _US_MACRO_RE.search(text) or _EURIBOR_RE.search(text):
+    if ecb_asked or boe_asked:
+        # Mixta con otro banco o de euríbor: no se responde una parte
+        # sin decirlo; la ruta normal contesta después.
+        if _US_MACRO_RE.search(text) or _EURIBOR_RE.search(text) or (ecb_asked and boe_asked):
             return None
-        return await _answer_ecb_calendar(_english())
+        if ecb_asked:
+            return await _answer_ecb_calendar(_english())
+        return await _answer_boe_calendar(_english())
 
     en = _english()
     kinds = _kinds_for(text)

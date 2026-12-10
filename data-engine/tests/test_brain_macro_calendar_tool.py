@@ -135,6 +135,21 @@ def fake_ecb_calendar(monkeypatch):
     monkeypatch.setattr(brain_macro_calendar_tool, "_fetch_ecb_calendar", fetch)
 
 
+@pytest.fixture
+def fake_boe_calendar(monkeypatch):
+    """Doble del calendario del BoE: una pasada y tres futuras (tope 2)."""
+
+    async def fetch():
+        return [
+            (date(2026, 11, 5), True),
+            (date(2026, 12, 17), False),
+            (date(2027, 2, 4), True),
+            (date(2027, 3, 18), False),
+        ]
+
+    monkeypatch.setattr(brain_macro_calendar_tool, "_fetch_boe_calendar", fetch)
+
+
 def test_cpi_question_lists_next_cpi_exact_answer_and_contract(fake_calendar):
     response = asyncio.run(answer_macro_calendar_question("¿Cuándo sale el próximo CPI?"))
     assert response is not None
@@ -994,3 +1009,138 @@ def test_fetch_ecb_calendar_formato_roto_o_caido(monkeypatch):
 
     monkeypatch.setattr(brain_macro_calendar_tool.httpx, "AsyncClient", _Down)
     assert asyncio.run(brain_macro_calendar_tool._fetch_ecb_calendar()) is None
+
+
+# --- Rama BoE: fechas oficiales del MPC ---------------------------------------
+
+
+def test_boe_nombrado_responde_su_calendario(fake_boe_calendar):
+    response = asyncio.run(answer_macro_calendar_question("¿cuándo se reúne el Banco de Inglaterra?"))
+    assert response is not None
+    # Solo futuras (la del 5 nov 2026 no puede aparecer), tope de dos.
+    assert response.answer == (
+        "Próximas reuniones de política monetaria del Banco de Inglaterra (calendario oficial):\n"
+        "- 17 dic 2026: anuncio del MPC de la Bank Rate.\n"
+        "- 4 feb 2027: anuncio del MPC de la Bank Rate (con el informe trimestral "
+        "de política monetaria).\n"
+        "Calendario oficial consultado ahora mismo."
+    )
+    assert response.sources[0]["url"] == (
+        "https://www.bankofengland.co.uk/monetary-policy/upcoming-mpc-dates"
+    )
+    assert "BLS" not in response.answer and "FOMC" not in response.answer
+
+
+def test_boe_en_ingles(monkeypatch, fake_boe_calendar):
+    from app.core import i18n
+
+    monkeypatch.setattr(i18n, "language_enabled", lambda: True)
+    token = i18n.set_language_scope("en")
+    try:
+        response = asyncio.run(answer_macro_calendar_question("when does the Bank of England next meet?"))
+    finally:
+        i18n.reset_language_scope(token)
+    assert response is not None
+    assert "Next Bank of England monetary policy (MPC) dates (official calendar):" in response.answer
+    assert "Dec 17, 2026: MPC announcement of Bank Rate." in response.answer
+    assert "bankofengland.co.uk" in response.sources[0]["url"]
+
+
+def test_boe_mixta_es_none(fake_boe_calendar, fake_ecb_calendar, fake_calendar):
+    assert asyncio.run(answer_macro_calendar_question("¿cuándo se reúnen el BoE y la Fed?")) is None
+    assert (
+        asyncio.run(answer_macro_calendar_question("¿cuándo se reúnen el BCE y el Banco de Inglaterra?"))
+        is None
+    )
+
+
+def test_boe_caido_fail_closed(monkeypatch, fake_boe_calendar):
+    async def _down():
+        return None
+
+    monkeypatch.setattr(brain_macro_calendar_tool, "_fetch_boe_calendar", _down)
+    sink: list[str] = []
+    token = LIVE_FAILURES.set(sink)
+    try:
+        assert asyncio.run(answer_macro_calendar_question("¿cuándo se reúne el Banco de Inglaterra?")) is None
+    finally:
+        LIVE_FAILURES.reset(token)
+    assert sink == ["el calendario oficial del MPC del Banco de Inglaterra"]
+
+
+def test_fetch_boe_calendar_ok(monkeypatch):
+    html = (
+        "<h2>2026 confirmed dates</h2>"
+        "<table><tbody>"
+        "<tr><td>Thursday&nbsp;17 December</td><td><a href='/x'>December MPC Summary and minutes</a></td></tr>"
+        "</tbody></table>"
+        "<h2>2027 confirmed dates</h2>"
+        "<table><tbody>"
+        "<tr><td>Thursday 4 February</td><td><a href='/y'>February MPC Summary and minutes</a> and "
+        "<a href='/z'>February Monetary Policy Report</a></td></tr>"
+        "<tr><td>Wednesday 18 March</td><td><a href='/w'>March MPC Summary and minutes</a></td></tr>"
+        "</tbody></table>"
+    )
+
+    class _Resp:
+        text = html
+
+        def raise_for_status(self):
+            return None
+
+    class _HTTP:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url, params=None):
+            return _Resp()
+
+    monkeypatch.setattr(brain_macro_calendar_tool.httpx, "AsyncClient", _HTTP)
+    assert asyncio.run(brain_macro_calendar_tool._fetch_boe_calendar()) == [
+        (date(2026, 12, 17), False),
+        (date(2027, 2, 4), True),
+        (date(2027, 3, 18), False),
+    ]
+
+
+def test_fetch_boe_calendar_formato_roto_o_caido(monkeypatch):
+    class _RespVacia:
+        text = "<html><body>sin calendario</body></html>"
+
+        def raise_for_status(self):
+            return None
+
+    class _HTTP:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url, params=None):
+            return _RespVacia()
+
+    monkeypatch.setattr(brain_macro_calendar_tool.httpx, "AsyncClient", _HTTP)
+    assert asyncio.run(brain_macro_calendar_tool._fetch_boe_calendar()) is None
+
+    class _Down:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            raise RuntimeError("red caída en el test")
+
+        async def __aexit__(self, *args):
+            return False
+
+    monkeypatch.setattr(brain_macro_calendar_tool.httpx, "AsyncClient", _Down)
+    assert asyncio.run(brain_macro_calendar_tool._fetch_boe_calendar()) is None
