@@ -119,6 +119,9 @@ const CATALOG_EXCEPTIONS: Record<string, string> = {
     '/calendar/ipos': 'pestaña de CalendarTabs (subnav propio de Calendarios)',
     '/calendar/suscripcion': 'pestaña de CalendarTabs (subnav propio de Calendarios)',
     '/research/assistant': 'redirect de compatibilidad al Cerebro (asistente unificado)',
+    // app/(root)/portfolio/riesgo/page.tsx:12 — redirect('/risk'); la ruta
+    // queda como URL estable del hub de riesgo y un redirect no se cataloga.
+    '/portfolio/riesgo': 'redirect de compatibilidad al hub de riesgo /risk (mismo patrón que /research/assistant)',
 };
 
 const HUBS = new Set(['/inicio', '/portfolio', '/research', '/discover', '/watchlist', '/knowledge']);
