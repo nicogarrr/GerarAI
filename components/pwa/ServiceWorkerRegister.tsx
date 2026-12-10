@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import { toast } from 'sonner';
+import { lazyToast as toast } from '@/lib/lazy-toast';
 
 import { useT } from '@/lib/i18n/client';
 
@@ -66,7 +66,7 @@ export default function ServiceWorkerRegister() {
         };
 
         const promptUpdate = (registration: ServiceWorkerRegistration) => {
-            toast(t('ui.pwa.updateAvailable'), {
+            toast.message(t('ui.pwa.updateAvailable'), {
                 id: UPDATE_TOAST_ID,
                 duration: Infinity,
                 action: {

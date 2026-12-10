@@ -8,6 +8,14 @@ vi.mock('@/lib/i18n/client', () => ({ useT: () => (key: string) => key }));
 const toast = vi.fn();
 vi.mock('sonner', () => ({ toast: (...args: unknown[]) => toast(...args) }));
 
+// Con lazyToast el primer toast pasa por un import() dinámico: un solo tick
+// no basta. flush espera también a que se asiente el import dinámico.
+const flush = async () => {
+    await new Promise((r) => setTimeout(r, 0));
+    await vi.dynamicImportSettled();
+    await new Promise((r) => setTimeout(r, 0));
+};
+
 const originalSw = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker');
 
 type SwMock = {
@@ -90,7 +98,7 @@ describe('ServiceWorkerRegister', () => {
         const sw = swWithController();
         sw.register.mockResolvedValue(registration);
         render(<ServiceWorkerRegister />);
-        await new Promise((r) => setTimeout(r, 0));
+        await flush();
         expect(toast).toHaveBeenCalledOnce();
         const [message, options] = toast.mock.calls[0] as [string, Record<string, unknown>];
         expect(message).toBe('ui.pwa.updateAvailable');
@@ -107,7 +115,7 @@ describe('ServiceWorkerRegister', () => {
         const register = vi.fn().mockResolvedValue(registration);
         setServiceWorker({ register, controller: undefined, addEventListener: vi.fn(), removeEventListener: vi.fn() });
         render(<ServiceWorkerRegister />);
-        await new Promise((r) => setTimeout(r, 0));
+        await flush();
         expect(toast).not.toHaveBeenCalled();
     });
 
@@ -129,10 +137,11 @@ describe('ServiceWorkerRegister', () => {
         };
         sw.register.mockResolvedValue(registration);
         render(<ServiceWorkerRegister />);
-        await new Promise((r) => setTimeout(r, 0));
+        await flush();
         expect(toast).not.toHaveBeenCalled(); // aún instalando
         worker.state = 'installed';
         listeners.statechange();
+        await flush();
         expect(toast).toHaveBeenCalledOnce();
     });
 
@@ -146,7 +155,7 @@ describe('ServiceWorkerRegister', () => {
         const sw = swWithController();
         sw.register.mockResolvedValue({ waiting, addEventListener: vi.fn() });
         render(<ServiceWorkerRegister />);
-        await new Promise((r) => setTimeout(r, 0));
+        await flush();
         // Sin aceptar: un controllerchange externo no recarga esta pestaña.
         sw.handlers.controllerchange();
         expect(reload).not.toHaveBeenCalled();
@@ -169,7 +178,7 @@ describe('ServiceWorkerRegister', () => {
         };
         sw.register.mockResolvedValue(registration);
         render(<ServiceWorkerRegister />);
-        await new Promise((r) => setTimeout(r, 0));
+        await flush();
         registration.waiting = null;
         const options = toast.mock.calls[0][1] as { action: { onClick: () => void } };
         expect(() => options.action.onClick()).not.toThrow();
@@ -191,11 +200,11 @@ describe('ServiceWorkerRegister', () => {
         };
         sw.register.mockResolvedValue(registration);
         const { rerender } = render(<ServiceWorkerRegister />);
-        await new Promise((r) => setTimeout(r, 0));
+        await flush();
         expect(registration.addEventListener.mock.calls.filter((c) => c[0] === 'updatefound')).toHaveLength(1);
         // t cambia de identidad en cada render (mock): fuerza la reejecución.
         rerender(<ServiceWorkerRegister />);
-        await new Promise((r) => setTimeout(r, 0));
+        await flush();
         const added = registration.addEventListener.mock.calls.filter((c) => c[0] === 'updatefound');
         const removed = registration.removeEventListener.mock.calls.filter((c) => c[0] === 'updatefound');
         // Dos pasadas, pero cada una quitó lo suyo: nunca hay dos activos.
@@ -213,9 +222,9 @@ describe('ServiceWorkerRegister', () => {
         };
         sw.register.mockResolvedValue(registration);
         const { rerender } = render(<ServiceWorkerRegister />);
-        await new Promise((r) => setTimeout(r, 0));
+        await flush();
         rerender(<ServiceWorkerRegister />);
-        await new Promise((r) => setTimeout(r, 0));
+        await flush();
         expect(toast).toHaveBeenCalledTimes(2);
         const ids = toast.mock.calls.map((c) => (c[1] as { id: string }).id);
         expect(ids).toEqual(['sw-update-available', 'sw-update-available']);
@@ -246,14 +255,15 @@ describe('ServiceWorkerRegister', () => {
         };
         sw.register.mockResolvedValue(registration);
         const { rerender } = render(<ServiceWorkerRegister />);
-        await new Promise((r) => setTimeout(r, 0));
+        await flush();
         // Cambio de locale: limpieza + reejecución con el worker aún instalando.
         rerender(<ServiceWorkerRegister />);
-        await new Promise((r) => setTimeout(r, 0));
+        await flush();
         worker.state = 'installed';
         // Sin el fix no queda ningún listener vivo tras la reejecución.
         expect(stateHandlers.length).toBeGreaterThan(0);
         for (const handler of [...stateHandlers]) handler();
+        await flush();
         expect(toast).toHaveBeenCalledOnce();
     });
 
@@ -268,7 +278,7 @@ describe('ServiceWorkerRegister', () => {
         };
         sw.register.mockResolvedValue(registration);
         render(<ServiceWorkerRegister />);
-        await new Promise((r) => setTimeout(r, 0));
+        await flush();
         act(() => {
             document.dispatchEvent(new Event('visibilitychange'));
         });
@@ -291,7 +301,7 @@ describe('ServiceWorkerRegister', () => {
             };
             sw.register.mockResolvedValue(registration);
             render(<ServiceWorkerRegister />);
-            await new Promise((r) => setTimeout(r, 0));
+            await flush();
             act(() => {
                 document.dispatchEvent(new Event('visibilitychange'));
             });
@@ -313,7 +323,7 @@ describe('ServiceWorkerRegister', () => {
         };
         sw.register.mockResolvedValue(registration);
         render(<ServiceWorkerRegister />);
-        await new Promise((r) => setTimeout(r, 0));
+        await flush();
         act(() => {
             document.dispatchEvent(new Event('visibilitychange'));
             document.dispatchEvent(new Event('visibilitychange'));
@@ -343,7 +353,7 @@ describe('ServiceWorkerRegister', () => {
         sw.register.mockResolvedValue(registration);
         const removeSpy = vi.spyOn(document, 'removeEventListener');
         const { unmount } = render(<ServiceWorkerRegister />);
-        await new Promise((r) => setTimeout(r, 0));
+        await flush();
         unmount();
         expect(removeSpy).toHaveBeenCalledWith('visibilitychange', expect.any(Function));
         removeSpy.mockRestore();
@@ -366,7 +376,7 @@ describe('ServiceWorkerRegister', () => {
         };
         sw.register.mockResolvedValue(registration);
         const { unmount } = render(<ServiceWorkerRegister />);
-        await new Promise((r) => setTimeout(r, 0));
+        await flush();
         unmount();
         expect(worker.removeEventListener).toHaveBeenCalledWith('statechange', expect.any(Function));
         expect(registration.removeEventListener).toHaveBeenCalledWith('updatefound', expect.any(Function));
@@ -393,7 +403,7 @@ describe('ServiceWorkerRegister (guardas residuales)', () => {
         };
         sw.register.mockResolvedValue(registration);
         render(<ServiceWorkerRegister />);
-        await new Promise((r) => setTimeout(r, 0));
+        await flush();
         worker.state = 'installed';
         listeners.statechange();
         expect(toast).not.toHaveBeenCalled();
@@ -431,7 +441,7 @@ describe('ServiceWorkerRegister (callbacks de no-op)', () => {
         };
         sw.register.mockResolvedValue(registration);
         render(<ServiceWorkerRegister />);
-        await new Promise((r) => setTimeout(r, 0));
+        await flush();
         expect(toast).toHaveBeenCalledOnce();
         const cancel = (toast.mock.calls[0][1] as { cancel: { onClick: () => void } }).cancel;
         expect(() => cancel.onClick()).not.toThrow();
@@ -451,7 +461,7 @@ describe('ServiceWorkerRegister (callbacks de no-op)', () => {
         };
         sw.register.mockResolvedValue(registration);
         render(<ServiceWorkerRegister />);
-        await new Promise((r) => setTimeout(r, 0));
+        await flush();
         act(() => {
             document.dispatchEvent(new Event('visibilitychange'));
         });

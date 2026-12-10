@@ -39,11 +39,15 @@ function call(method: 'success' | 'error' | 'info' | 'warning'): ToastMethod {
 }
 
 export const lazyToast: {
+  message: ToastMethod;
   success: ToastMethod;
   error: ToastMethod;
   info: ToastMethod;
   warning: ToastMethod;
 } = {
+  // `toast(msg)` de sonner (aviso neutro, p. ej. el de actualización del SW).
+  message: (message, options) => defer((toast) =>
+    options === undefined ? toast(message) : toast(message, options)),
   success: call('success'),
   error: call('error'),
   info: call('info'),
