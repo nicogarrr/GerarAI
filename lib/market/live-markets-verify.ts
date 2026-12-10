@@ -134,6 +134,8 @@ export interface VerifySummary {
     sinReferencia: number;
     /** Mayor antigüedad medida entre las filas OK con hora (segundos); null si ninguna. */
     maxAgeSeconds: number | null;
+    /** Símbolo que marca la antigüedad máxima (el primero si hay empate). */
+    maxAgeSymbol: string | null;
     /** Desglose por grupo del catalogo: clave = kind (indice, futuro, ...). */
     byGroup: Partial<Record<LiveQuoteKind, VerifyGroupSummary>>;
 }
@@ -143,6 +145,7 @@ export interface VerifyGroupSummary {
     ok: number;
     sinReferencia: number;
     maxAgeSeconds: number | null;
+    maxAgeSymbol: string | null;
 }
 
 export function summarizeVerifyRows(rows: VerifyRow[]): VerifySummary {
@@ -154,21 +157,24 @@ export function summarizeVerifyRows(rows: VerifyRow[]): VerifySummary {
         payloadRoto: 0,
         sinReferencia: 0,
         maxAgeSeconds: null,
+        maxAgeSymbol: null,
         byGroup: {},
     };
     for (const row of rows) {
-        const group = (summary.byGroup[row.kind] ??= { total: 0, ok: 0, sinReferencia: 0, maxAgeSeconds: null });
+        const group = (summary.byGroup[row.kind] ??= { total: 0, ok: 0, sinReferencia: 0, maxAgeSeconds: null, maxAgeSymbol: null });
         group.total += 1;
         if (row.status === 'ok') {
             group.ok += 1;
             if (!row.changeComputable) group.sinReferencia += 1;
             if (row.ageSeconds !== null && (group.maxAgeSeconds === null || row.ageSeconds > group.maxAgeSeconds)) {
                 group.maxAgeSeconds = row.ageSeconds;
+                group.maxAgeSymbol = row.symbol;
             }
             summary.ok += 1;
             if (!row.changeComputable) summary.sinReferencia += 1;
             if (row.ageSeconds !== null && (summary.maxAgeSeconds === null || row.ageSeconds > summary.maxAgeSeconds)) {
                 summary.maxAgeSeconds = row.ageSeconds;
+                summary.maxAgeSymbol = row.symbol;
             }
         } else if (row.status === 'sin_precio') {
             summary.sinPrecio += 1;
