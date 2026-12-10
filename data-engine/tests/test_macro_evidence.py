@@ -511,3 +511,30 @@ def test_fuentes_inyectadas_jamas_se_cachean(monkeypatch):
     pack2 = asyncio.run(build_macro_evidence_pack((ECB, EUROSTAT)))
     assert pack2["status"] == "unavailable"
     assert calls["n"] == 4  # cada llamada consulta: nunca cache de inyectadas
+
+
+def test_default_pack_uses_only_evidence_scope_not_the_whole_cerebro_catalog(monkeypatch):
+    # ZONA DE NICo (tesis v2): con 10 fuentes en el catálogo del cerebro, el
+    # pack por defecto (tesis/régimen) sigue consultando SOLO BCE + Eurostat.
+    # Mutante: default a MACRO_SOURCES -> la tesis se llenaría de fuentes no
+    # aprobadas para ese flujo -> rojo.
+    from app.services.macro_source_registry import MACRO_SOURCES
+
+    assert len(MACRO_SOURCES) == 10  # el test solo tiene sentido con el catálogo ampliado
+    seen: list[str] = []
+
+    def resolve(spec):
+        seen.append(spec.id)
+
+        async def fetch():
+            return {"status": "ok", "indicators": []}
+
+        return fetch
+
+    from app.services import brain_live_tools
+
+    monkeypatch.setattr(macro_evidence, "resolve_fetcher", resolve)
+    monkeypatch.setattr(brain_live_tools, "_live_calls_allowed", lambda: True)
+    pack = asyncio.run(build_macro_evidence_pack())
+    assert seen == ["ecb", "eurostat"]
+    assert [block["source_id"] for block in pack["sources"]] == ["ecb", "eurostat"]

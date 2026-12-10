@@ -63,8 +63,20 @@ def test_toda_ficha_declara_licencia_y_nombre():
 
 
 def test_el_catalogo_no_toca_el_enrutado_macro_del_cerebro():
-    # Fase 1 intacta: mismas fuentes macro, mismo enrutado.
-    assert [spec.id for spec in MACRO_SOURCES] == ["ecb", "eurostat"]
+    # El catálogo declarativo (sin clave) NO se mezcla con el registro macro
+    # del cerebro: las fichas keyless no enrutan preguntas.
+    assert [spec.id for spec in MACRO_SOURCES] == [
+        "ecb",
+        "eurostat",
+        "treasury",
+        "nyfed",
+        "bls",
+        "bea",
+        "census",
+        "cot_cftc",
+        "oecd",
+        "worldbank",
+    ]
     assert [s.id for s in sources_for_question("paro de la zona euro")] == ["eurostat"]
     assert sources_for_question("informe de cortos de la AMF") == []
 

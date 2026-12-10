@@ -23,7 +23,7 @@ import time
 from typing import Any
 
 from app.services.macro_source_registry import (
-    MACRO_SOURCES,
+    EVIDENCE_SOURCES,
     MacroSourceSpec,
     indicator_line,
     resolve_fetcher,
@@ -74,7 +74,10 @@ async def build_macro_evidence_pack(
     global _negative_cache
     from app.services.brain_live_tools import _live_calls_allowed
 
-    specs = sources if sources is not None else MACRO_SOURCES
+    # El pack por defecto es EVIDENCE_SOURCES (BCE + Eurostat), no todo el
+    # catálogo del cerebro: las fuentes nuevas del chat NO entran en la
+    # tesis v2 (zona de Nico) sin su decisión. Pineado por test.
+    specs = sources if sources is not None else EVIDENCE_SOURCES
     if sources is None and not _live_calls_allowed():
         return {"status": "unavailable", "sources": [], "aviso": NO_LIVE_NOTE_ES, "disclaimer": DISCLAIMER}
     fetchers = tuple(resolve_fetcher(s) for s in specs)

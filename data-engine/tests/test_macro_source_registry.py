@@ -1,6 +1,7 @@
 """Registro único de fuentes macro: enrutado por pregunta y línea citada."""
 
 from app.services.macro_source_registry import (
+    EVIDENCE_SOURCES,
     MACRO_SOURCES,
     MacroSourceSpec,
     indicator_line,
@@ -10,11 +11,37 @@ from app.services.macro_source_registry import (
 )
 
 
-def test_registry_has_eurostat_and_ecb_with_resolvable_fetchers():
+def test_registry_has_all_ten_sources_with_resolvable_fetchers():
     ids = {spec.id for spec in MACRO_SOURCES}
-    assert ids == {"eurostat", "ecb"}
+    assert ids == {
+        "ecb",
+        "eurostat",
+        "treasury",
+        "nyfed",
+        "bls",
+        "bea",
+        "census",
+        "cot_cftc",
+        "oecd",
+        "worldbank",
+    }
     for spec in MACRO_SOURCES:
         assert callable(resolve_fetcher(spec))
+
+
+def test_evidence_scope_is_exactly_the_original_two_sources():
+    # ZONA DE NICo (tesis v2): el pack macro de la tesis/régimen NO cambia
+    # con las fuentes nuevas del cerebro. Si alguien amplía este conjunto,
+    # es una decisión de producto suya, no un efecto colateral.
+    assert [spec.id for spec in EVIDENCE_SOURCES] == ["ecb", "eurostat"]
+
+
+def test_new_sources_are_cerebro_only():
+    for spec in MACRO_SOURCES:
+        if spec.id in {"ecb", "eurostat"}:
+            assert "evidencia" in spec.ambitos, spec.id
+        else:
+            assert spec.ambitos == ("cerebro",), spec.id
 
 
 def test_routing_bce_question_goes_to_ecb_only():
@@ -27,21 +54,64 @@ def test_routing_euro_area_question_goes_to_eurostat_only():
     assert [s.id for s in sources_for_question("¿Y el PIB de la eurozona?")] == ["eurostat"]
 
 
-def test_routing_general_macro_invokes_every_registered_source():
+def test_routing_eu_panorama_stays_european():
+    # «Contexto macro europeo» explícito: solo coyuntura del área euro.
     ids = [s.id for s in sources_for_question("Dame el contexto macro europeo")]
-    assert ids == [s.id for s in MACRO_SOURCES]
+    assert ids == ["ecb", "eurostat"]
 
 
-def test_routing_excludes_fed_and_us_treasury():
-    # La Fed y el Tesoro USA no son las fuentes macro europeas registradas.
+def test_routing_general_macro_invokes_panorama_sources_only():
+    # Panorama sin geografía: todas las de coyuntura (panorama=True), no las
+    # estructurales/posicionamiento (Census, World Bank, COT).
+    ids = [s.id for s in sources_for_question("Dame el contexto macro")]
+    assert ids == [s.id for s in MACRO_SOURCES if s.panorama and "cerebro" in s.ambitos]
+    assert "worldbank" not in ids and "census" not in ids and "cot_cftc" not in ids
+    assert "treasury" in ids and "bls" in ids and "ecb" in ids
+
+
+def test_routing_us_questions_reach_the_new_live_sources():
+    assert [s.id for s in sources_for_question("¿A cómo está el bono del Tesoro de EE. UU. a 10 años?")] == [
+        "treasury"
+    ]
+    assert [s.id for s in sources_for_question("¿Cómo está el paro en Estados Unidos?")] == ["bls"]
+    assert [s.id for s in sources_for_question("¿Y el CPI de EE. UU.?")] == ["bls"]
+    assert [s.id for s in sources_for_question("¿A cuánto está el SOFR?")] == ["nyfed"]
+    assert [s.id for s in sources_for_question("¿Cuál es el PIB de Estados Unidos?")] == ["bea"]
+    assert [s.id for s in sources_for_question("¿Qué dice el último informe COT de la CFTC?")] == ["cot_cftc"]
+    assert [s.id for s in sources_for_question("¿Qué dice el Banco Mundial sobre el PIB de México?")] == [
+        "worldbank"
+    ]
+    assert [s.id for s in sources_for_question("¿Cómo está el paro en España según la OCDE?")] == ["oecd"]
+    assert [s.id for s in sources_for_question("¿Cuánta población tiene Estados Unidos según el censo?")] == [
+        "census"
+    ]
+
+
+def test_routing_fed_policy_rate_has_no_source_and_stays_unrouted():
+    # El tipo oficial de la Fed no tiene fuente registrada (SOFR no es el
+    # fed funds): la pregunta sigue su ruta normal, como antes.
     assert sources_for_question("¿Qué hará la Fed con los tipos?") == []
-    assert sources_for_question("¿Y el bono del Tesoro de Estados Unidos?") == []
 
 
-def test_routing_excludes_us_even_with_central_bank_keywords():
-    # Mutante: quitar la exclusion Fed/USA -> esta pregunta casa la keyword
-    # "tipos de interés del banco central" del BCE y enrutaria mal -> rojo.
+def test_routing_us_context_never_routes_to_european_sources():
+    # Mutante: quitar la guarda de contexto USA -> esta pregunta casa la
+    # keyword "tipos de interés del banco central" del BCE y enrutaría al
+    # BCE una pregunta de la Fed -> rojo.
     assert sources_for_question("¿tipos de interés del banco central de Estados Unidos?") == []
+    # Y con fuente USA registrada: la pregunta la responde ESA, nunca el BCE.
+    ids = [s.id for s in sources_for_question("paro de Estados Unidos")]
+    assert "ecb" not in ids and "eurostat" not in ids
+
+
+def test_routing_cot_keyword_does_not_eat_cotizacion():
+    # Mutante: «cot» sin frontera de palabra casaría «cotización» -> el tool
+    # COT robaría preguntas de precio -> rojo.
+    assert sources_for_question("¿cuál es la cotización de ASTS?") == []
+
+
+def test_routing_bea_keyword_does_not_eat_bearish():
+    # Mutante: «bea» sin frontera casaría «bearish» -> rojo.
+    assert sources_for_question("¿ves ASTS bearish?") == []
 
 
 def test_routing_no_macro_question_returns_empty():
