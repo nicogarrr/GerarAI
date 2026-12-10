@@ -4,6 +4,7 @@ import { ArrowRight, BellRing, Briefcase, Compass, FileSearch, Library, Target }
 
 import LandingMockup from '@/components/landing/LandingMockup';
 import { GlassBadge, GlassButton, GlassCard } from '@/components/liquid-glass';
+import { isPricingPageEnabled } from '@/lib/config/pricing';
 import { isPublicSignUpOpen } from '@/lib/config/product';
 import { getLocale, getT } from '@/lib/i18n/server';
 
@@ -43,6 +44,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function PublicLanding() {
     const t = await getT();
     const signUpOpen = isPublicSignUpOpen();
+    const showPricing = isPricingPageEnabled();
     const features = [
         { icon: FileSearch, title: t('landing.product.features.research.title'), body: t('landing.product.features.research.body') },
         { icon: Briefcase, title: t('landing.product.features.portfolio.title'), body: t('landing.product.features.portfolio.body') },
@@ -81,10 +83,12 @@ export default async function PublicLanding() {
 
                 <nav aria-labelledby="landing-tour-title" className="mx-auto mb-6 mt-10 max-w-3xl rounded-2xl border border-gray-800 bg-surface-1 px-4 py-4 sm:px-6">
                     <h2 id="landing-tour-title" className="text-sm font-semibold text-gray-200">{t('landing.tour.title')}</h2>
-                    <ul className="mt-1 grid gap-x-4 sm:grid-cols-3">
+                    <ul className={`mt-1 grid gap-x-4 ${showPricing ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
                         <li><a className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#landing-product">{t('landing.tour.product')}</a></li>
                         <li><a className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#landing-transparency">{t('landing.tour.transparency')}</a></li>
-                        <li><Link className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href="/precios" prefetch={false}>{t('landing.tour.pricing')}</Link></li>
+                        {showPricing && (
+                            <li><Link className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href="/precios" prefetch={false}>{t('landing.tour.pricing')}</Link></li>
+                        )}
                     </ul>
                 </nav>
 
