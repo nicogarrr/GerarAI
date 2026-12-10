@@ -1277,6 +1277,39 @@ def test_fetch_boj_calendar_solo_filas_mpm(monkeypatch):
     ]
 
 
+def test_boj_reunion_en_curso_sigue_siendo_la_proxima(monkeypatch):
+    # Una reunión empezada ayer y terminando mañana cuenta como «la
+    # próxima»: el filtro es por fecha FIN, no por inicio.
+    async def fetch():
+        return [
+            (date(2026, 10, 29), date(2026, 10, 30), True),
+            (date(2026, 12, 7), date(2026, 12, 9), False),
+            (date(2027, 1, 21), date(2027, 1, 22), True),
+        ]
+
+    monkeypatch.setattr(brain_macro_calendar_tool, "_fetch_boj_calendar", fetch)
+    response = asyncio.run(answer_macro_calendar_question("¿cuándo se reúne el Banco de Japón?"))
+    assert response is not None
+    assert response.answer.startswith(
+        "Próximas reuniones de política monetaria del Banco de Japón (calendario oficial):\n"
+        "- 7 dic 2026 y 9 dic 2026: reunión de política monetaria.\n"
+        "- 21 ene 2027 y 22 ene 2027: reunión de política monetaria (con el informe trimestral "
+        "de perspectivas, el Outlook Report).\n"
+    )
+
+
+def test_parse_boj_calendar_reunion_que_cruza_de_ano():
+    # Una reunión dic→ene TERMINA al año siguiente: pinea el end_year+1.
+    html = (
+        '<h2 id="p2026">2026</h2><table><tbody>'
+        "<tr><td>Dec. 29 (Tues.), Jan. 9 (Fri.)</td><td>-</td><td>x</td><td>y</td></tr>"
+        "</tbody></table>"
+    )
+    assert brain_macro_calendar_tool._parse_boj_calendar(html) == [
+        (date(2026, 12, 29), date(2027, 1, 9), False)
+    ]
+
+
 def test_fetch_boj_calendar_formato_roto_o_caido(monkeypatch):
     class _RespVacia:
         text = "<html><body>sin calendario</body></html>"
