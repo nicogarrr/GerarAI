@@ -104,6 +104,8 @@ describe('NewsSecondOrder: sección de grafo (observado vs descubrimiento)', () 
     d.open = true;
     fireEvent(d, new Event('toggle'));
     await waitFor(() => screen.getByText(/Sin relaciones de grafo conocidas/));
+    // La acción LLM explícita también está disponible sin hipótesis por reglas.
+    expect(screen.getByRole('button', { name: /Análisis con IA/ })).toBeInTheDocument();
   });
 
   it('sin sección de grafo cuando el payload no la trae', async () => {

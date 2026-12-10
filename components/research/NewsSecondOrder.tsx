@@ -83,6 +83,13 @@ export function NewsSecondOrder({ eventId, summary, subjectTicker, children }: {
     }
   }
 
+  const llmButton = load.state === 'ready' && load.data.mode !== 'llm' ? (
+    <button type="button" className="ml-2 min-h-11 text-teal-300 underline hover:text-teal-200" disabled={llmState === 'loading'} onClick={() => void fetchLlm()}>
+      {llmState === 'loading' ? t('research.flow.second.loading') : t('research.flow.second.llmAction')}
+    </button>
+  ) : null;
+  const llmError = llmState === 'error' ? <span className="ml-2 text-gray-500">{t('research.flow.second.error')}</span> : null;
+
   return (
     <details className="mt-2 text-xs text-gray-400" onToggle={(event) => { if ((event.currentTarget as HTMLDetailsElement).open) void fetchOnce(); }}>
       <summary className="min-h-11 cursor-pointer py-2 text-teal-300">{summary}</summary>
@@ -94,18 +101,16 @@ export function NewsSecondOrder({ eventId, summary, subjectTicker, children }: {
           {subjectTicker
             ? t('research.flow.second.noneWithSubject', { ticker: subjectTicker })
             : t('research.flow.second.none')}
+          {llmButton}
+          {llmError}
         </p>
       ) : null}
       {load.state === 'ready' && load.data.status !== 'sin_datos' ? (
         <div className="mt-1 space-y-3 rounded-md border border-gray-800 p-2">
           <p className="font-medium text-gray-300">
             {t('research.flow.second.hypotheses')} · {load.data.mode === 'llm' ? t('research.flow.second.modeModel') : t('research.flow.second.modeRules')}
-            {load.data.mode !== 'llm' ? (
-              <button type="button" className="ml-2 min-h-11 text-teal-300 underline hover:text-teal-200" disabled={llmState === 'loading'} onClick={() => void fetchLlm()}>
-                {llmState === 'loading' ? t('research.flow.second.loading') : t('research.flow.second.llmAction')}
-              </button>
-            ) : null}
-            {llmState === 'error' ? <span className="ml-2 text-gray-500">{t('research.flow.second.error')}</span> : null}
+            {llmButton}
+            {llmError}
           </p>
           {GROUPS.map((group) => {
             const items = load.data.candidates.filter((item) => item.direction === group.key);
