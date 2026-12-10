@@ -755,8 +755,11 @@ def test_acceptance_logs_one_line_with_model_and_attempt_and_no_content(context,
         assert _call(context, Provider(payload=_model_output(facts), executed_model="deepseek-v4.1-flash")) is not None
     msgs = [r.getMessage() for r in caplog.records if "narrativa extensa: aceptada" in r.getMessage()]
     assert len(msgs) == 1
-    assert "deepseek-v4.1-flash" in msgs[0] and "intento=1" in msgs[0]
-    assert "733.12" not in msgs[0] and "Meta Platforms" not in msgs[0]
+    assert re.fullmatch(r"narrativa extensa: aceptada modelo=deepseek-v4\.1-flash intento=1", msgs[0]), msgs[0]
+    # Una salida limpia emite exactamente esa linea en el logger del servicio: ningun log extra con contenido.
+    every = [r.getMessage() for r in caplog.records if r.name == "app.services.thesis_deep_narrative"]
+    # (el fixture sin transaccion real emite su propio aviso de plazo, ajeno a esta linea)
+    assert [m for m in every if "plazo de la transacción" not in m] == msgs
 
 
 def test_rejected_narrative_does_not_log_acceptance(context, caplog):
