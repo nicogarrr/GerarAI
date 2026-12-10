@@ -12,9 +12,12 @@ from app.services import etf_holdings as eh
 NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 
 
-def _xlsx(sheet_xml: str, shared: str = f'<sst xmlns="{NS}"></sst>', extra: dict | None = None) -> bytes:
+def _xlsx(
+    sheet_xml: str, shared: str = f'<sst xmlns="{NS}"></sst>', extra: dict | None = None,
+    compression: int = zipfile.ZIP_DEFLATED,
+) -> bytes:
     buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+    with zipfile.ZipFile(buf, "w", compression) as zf:
         zf.writestr("xl/sharedStrings.xml", shared)
         zf.writestr("xl/worksheets/sheet1.xml", sheet_xml)
         for name, body in (extra or {}).items():
@@ -173,3 +176,59 @@ def test_xlsx_rows_cadena_compartida_y_celda_vacia():
     shared = f'<sst xmlns="{NS}"><si><t>NVDA</t></si></sst>'
     sheet = _sheet('<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1"/></row>')
     assert eh._xlsx_rows(_xlsx(sheet, shared), 2) == [["NVDA", ""]]
+
+
+def _sizes(data: bytes):
+    with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        return zf.infolist()
+
+
+_FILA = '<row r="1"><c r="A1" t="inlineStr"><is><t>hola</t></is></c></row>'
+
+
+def test_frontera_exacta_bytes_del_libro(monkeypatch):
+    data = _xlsx(_sheet(_FILA))
+    monkeypatch.setattr(eh, "MAX_DOWNLOAD_BYTES", len(data))
+    assert eh._xlsx_rows(data, 2) == [["hola", ""]]  # MAX pasa
+    monkeypatch.setattr(eh, "MAX_DOWNLOAD_BYTES", len(data) - 1)
+    with pytest.raises(ValueError, match="workbook bytes"):  # MAX+1 rechaza
+        eh._xlsx_rows(data, 2)
+
+
+def test_frontera_exacta_total_descomprimido(monkeypatch):
+    data = _xlsx(_sheet(_FILA))
+    total = sum(e.file_size for e in _sizes(data))
+    monkeypatch.setattr(eh, "MAX_XLSX_TOTAL_BYTES", total)
+    assert eh._xlsx_rows(data, 2) == [["hola", ""]]
+    monkeypatch.setattr(eh, "MAX_XLSX_TOTAL_BYTES", total - 1)
+    with pytest.raises(ValueError, match="ZIP total bytes"):
+        eh._xlsx_rows(data, 2)
+
+
+def test_frontera_exacta_miembro(monkeypatch):
+    data = _xlsx(_sheet(_FILA))
+    biggest = max(e.file_size for e in _sizes(data))
+    monkeypatch.setattr(eh, "MAX_XLSX_MEMBER_BYTES", biggest)
+    assert eh._xlsx_rows(data, 2) == [["hola", ""]]  # tambien cubre len(content) == MAX
+    monkeypatch.setattr(eh, "MAX_XLSX_MEMBER_BYTES", biggest - 1)
+    with pytest.raises(ValueError, match="ZIP member bytes"):
+        eh._xlsx_rows(data, 2)
+
+
+def test_frontera_exacta_ratio_de_compresion(monkeypatch):
+    # ZIP_STORED: file_size == compress_size, ratio exacto 1.
+    data = _xlsx(_sheet(_FILA), compression=zipfile.ZIP_STORED)
+    monkeypatch.setattr(eh, "MAX_XLSX_COMPRESSION_RATIO", 1)
+    assert eh._xlsx_rows(data, 2) == [["hola", ""]]
+    monkeypatch.setattr(eh, "MAX_XLSX_COMPRESSION_RATIO", 0)
+    with pytest.raises(ValueError, match="compression ratio"):
+        eh._xlsx_rows(data, 2)
+
+
+def test_indice_compartido_igual_a_len_es_valueerror_no_indexerror():
+    shared = f'<sst xmlns="{NS}"><si><t>NVDA</t></si></sst>'
+    sheet = _sheet('<row r="1"><c r="A1" t="s"><v>1</v></c></row>')
+    with pytest.raises(ValueError, match="invalid shared string index"):
+        eh._xlsx_rows(_xlsx(sheet, shared), 2)
+    ok = _sheet('<row r="1"><c r="A1" t="s"><v>0</v></c></row>')
+    assert eh._xlsx_rows(_xlsx(ok, shared), 2) == [["NVDA", ""]]

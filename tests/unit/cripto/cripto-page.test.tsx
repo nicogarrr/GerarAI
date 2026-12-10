@@ -29,7 +29,7 @@ const marketOk = () => ({
     status: 'ok',
     fuente: 'Kraken', fuente_url: 'https://www.kraken.com/prices',
     contraste: 'Coinbase Exchange', contraste_url: 'https://exchange.coinbase.com/markets',
-    leido: '2026-12-10T00:00:00+00:00', aviso: null as string | null,
+    leido: '2026-12-10T00:00:00+00:00', fuente_caida: false, aviso: null as string | null,
     items: [
         { simbolo: 'BTC', nombre: 'Bitcoin', rank: 1 as number | null, precio_usd: 50266.2 as number | null, precio_procedencia: 'OFICIAL',
           volumen_usd_24h: 427787296.53 as number | null, volumen_procedencia: 'INFERIDO',
@@ -116,6 +116,15 @@ describe('/cripto con Fear & Greed', () => {
         expect(screen.getByText(t('markets.cripto.marketNoFigure'))).toBeInTheDocument();
         expect(screen.getByText(t('markets.cripto.marketNoContrastNote'))).toBeInTheDocument();
         expect(screen.getByText('Ethereum (ETH)')).toBeInTheDocument();
+    });
+    it('Kraken caido con cache: avisa de que se muestra la ultima lectura', async () => {
+        const m = marketOk();
+        m.status = 'partial';
+        m.fuente_caida = true;
+        m.aviso = 'Kraken no responde: se muestra la última lectura de las 00:00:00 UTC.';
+        getCriptoMarket.mockResolvedValue(m);
+        const { container } = render(await CriptoPage());
+        expect(container.textContent).toContain('Kraken no responde: se muestra la última lectura del');
     });
     it('divergencia Kraken/Coinbase mayor del 1 %: se avisa en la fila', async () => {
         const m = marketOk();

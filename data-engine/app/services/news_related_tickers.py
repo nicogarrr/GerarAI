@@ -66,6 +66,8 @@ VERIFIED_ALIASES = {
     "almirall": "ALM", "talgo": "TLGO", "deoleo": "OLE", "gestamp": "GEST",
     "elecnor": "ENO", "tubacex": "TUB", "alantra": "ALNT", "azkoyen": "AZK",
     "ercros": "ECR", "iberpapel": "IBG",
+    # Tanda 4 (10-dic-2026): marcas sin significado comun, ticker propio en cnmv_mapping.
+    "grenergy": "GRE", "pescanova": "PVA", "ecoener": "ENER",
 }
 
 

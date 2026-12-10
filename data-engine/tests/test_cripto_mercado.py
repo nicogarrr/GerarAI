@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 
 from app.services import cripto_market_service as svc
 from app.services.connectors import cripto_spot as conn
+from app.services.connectors.base import DEFAULT_MAX_RETRIES
 from app.services.connectors.cripto_spot import (
     CriptoSpotClient,
     CriptoSpotError,
@@ -171,13 +172,85 @@ def test_cache_60s_y_dato_desfasado_a_los_2_intervalos():
     asyncio.run(svc.get_market(_client(handler), now=lambda: T0 + timedelta(seconds=59)))
     assert calls["n"] == primeras  # dentro del TTL: sin peticiones nuevas
     assert (svc.CACHE_TTL_SECONDS, svc.MAX_AGE_SECONDS) == (60, 120)
-    # Kraken cae: a 120 s todavia se sirve lo leido; a 121 s esta desfasado y sin cifra.
+    # Kraken cae: a 120 s se sirve lo leido PERO con aviso visible de fuente
+    # caida (antes se servia en silencio como "ok"); a 121 s desfasado, sin cifra.
     caido = _client(lambda r: httpx.Response(500, text="down"))
     out = asyncio.run(svc.get_market(caido, now=lambda: T0 + timedelta(seconds=120)))
-    assert out["status"] == "ok" and out["items"][0]["precio_usd"] == 50266.2
+    assert out["status"] == "partial" and out["items"][0]["precio_usd"] == 50266.2
+    assert out["fuente_caida"] is True and "Kraken no responde" in out["aviso"]
     out = asyncio.run(svc.get_market(caido, now=lambda: T0 + timedelta(seconds=121)))
     assert out["status"] == "partial" and out["items"] == [] and "desfasado" in out["aviso"]
-    assert out["leido"] == T0_ISO
+    assert out["leido"] == T0_ISO and out["fuente_caida"] is True
+
+
+def test_antiestampida_50_concurrentes_comparten_una_lectura():
+    calls = {"kraken": 0, "coinbase": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["kraken" if request.url.host == "api.kraken.com" else "coinbase"] += 1
+        return handler_ok(request)
+
+    async def rafaga():
+        return await asyncio.gather(*[svc.get_market(_client(handler), now=lambda: T0) for _ in range(50)])
+
+    outs = asyncio.run(rafaga())
+    assert all(o["status"] == "ok" for o in outs)
+    assert (calls["kraken"], calls["coinbase"]) == (1, 8)
+
+
+def test_antiestampida_con_kraken_caido_un_solo_intento_compartido():
+    get_data_source_registry().get_status(conn.KRAKEN_KEY).record_success(1.0)
+    calls = {"n": 0}
+
+    def caido(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        return httpx.Response(500, text="down")
+
+    async def rafaga():
+        return await asyncio.gather(*[svc.get_market(_client(caido), now=lambda: T0) for _ in range(20)])
+
+    outs = asyncio.run(rafaga())
+    assert all(o["status"] == "unavailable" and o["fuente_caida"] is True for o in outs)
+    assert calls["n"] == 1 + DEFAULT_MAX_RETRIES
+
+
+def test_cache_negativa_tras_fallo_no_martillea_la_fuente():
+    get_data_source_registry().get_status(conn.KRAKEN_KEY).record_success(1.0)
+    calls = {"n": 0}
+
+    def caido(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        return httpx.Response(500, text="down")
+
+    cliente = _client(caido)
+    out = asyncio.run(svc.get_market(cliente, now=lambda: T0))
+    assert out["status"] == "unavailable" and out["fuente_caida"] is True
+    primeros = calls["n"]
+    assert primeros == 1 + DEFAULT_MAX_RETRIES  # reintentos con backoff, una vez
+    # Dentro de la cache negativa declarada: ni un solo intento nuevo.
+    out = asyncio.run(
+        svc.get_market(cliente, now=lambda: T0 + timedelta(seconds=svc.NEGATIVE_TTL_SECONDS - 1))
+    )
+    assert out["status"] == "unavailable" and calls["n"] == primeros
+    # Pasada la cache negativa: se vuelve a intentar.
+    out = asyncio.run(
+        svc.get_market(cliente, now=lambda: T0 + timedelta(seconds=svc.NEGATIVE_TTL_SECONDS + 1))
+    )
+    assert out["status"] == "unavailable" and calls["n"] > primeros
+    assert svc.NEGATIVE_TTL_SECONDS == 15
+
+
+def test_fuente_caida_con_cache_avisa_y_sirve_la_ultima_lectura():
+    asyncio.run(svc.get_market(_client(), now=lambda: T0))
+    caido = _client(lambda r: httpx.Response(500, text="down"))
+    # Dentro del TTL (59 s) ni se reintenta ni se avisa: el dato es fresco.
+    out = asyncio.run(svc.get_market(caido, now=lambda: T0 + timedelta(seconds=59)))
+    assert out["status"] == "ok" and out["fuente_caida"] is False and out["aviso"] is None
+    # Caducada la cache (70 s) y Kraken caido: ultima lectura servida con aviso visible.
+    out = asyncio.run(svc.get_market(caido, now=lambda: T0 + timedelta(seconds=70)))
+    assert out["status"] == "partial" and out["fuente_caida"] is True
+    assert "última lectura de las 00:00:00 UTC" in out["aviso"]
+    assert out["items"][0]["precio_usd"] == 50266.2 and out["leido"] == T0_ISO
 
 
 def test_registro_exito_y_fallo_de_cada_fuente():

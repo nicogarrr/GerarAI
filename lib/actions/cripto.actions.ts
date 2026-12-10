@@ -57,6 +57,8 @@ export type CriptoMarketResult = {
     contraste_url: string;
     /** Hora de lectura (ISO, UTC): ninguna de las dos APIs publica la hora del dato. */
     leido: string | null;
+    /** true cuando Kraken ha fallado y se sirve la última lectura en caché: la UI lo avisa. */
+    fuente_caida: boolean;
     aviso: string | null;
     items: CriptoMarketItem[];
 };

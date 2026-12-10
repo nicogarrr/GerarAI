@@ -247,6 +247,7 @@
     "marketUnavailable": "Sin datos de Kraken ahora mismo. No se muestra ninguna cifra.",
     "marketStale": "Dato desfasado: la última lectura es del {date} (UTC). No se muestra ninguna cifra.",
     "marketNoContrastNote": "Coinbase no responde: sin precio de contraste.",
+    "marketSourceDown": "Kraken no responde: se muestra la última lectura del {date} (UTC).",
     "marketDivergence": "Kraken y Coinbase difieren más de un 1 % en esta moneda.",
     "marketRestricted": "El mercado cripto es de uso personal por los términos de sus fuentes (Kraken y Coinbase) y no está disponible para tu cuenta. No se muestra ninguna cifra."
   }
