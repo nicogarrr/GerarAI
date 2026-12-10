@@ -42,16 +42,15 @@ function branchSlices(page: string): Record<string, string> {
 }
 
 describe('ficha: cada vista renderiza las secciones de su pestaña (mapa ↔ render)', () => {
+    it('el "ver todas" del panel de noticias del Resumen apunta a la sección real en Fuentes', () => {
+        assert.ok(PAGE.includes('?view=fuentes#noticias`}'), 'el enlace "ver todas" lleva a ?view=fuentes#noticias');
+        assert.ok(!PAGE.includes('href="#noticias"'), 'no queda el href="#noticias" roto');
+    });
+
     const slices = branchSlices(PAGE);
     const entryOfTab = new Map(TABS.map((tab) => [tab.key, tab.entry]));
     for (const mod of MODULES) {
         if (!('anchor' in mod)) continue;
-        if (mod.key === 'noticias') {
-            // Excepción conocida: #7304 retiró la sección del mapa sin
-            // actualizarlo (buildNoticiasSection quedó muerta). Reportado a
-            // main el 10-dic-2026; se pinea cuando se decida su destino.
-            continue;
-        }
         it(`${mod.key} (#${mod.anchor}) se renderiza en la vista ${entryOfTab.get(mod.tab)}`, () => {
             const branch = slices[entryOfTab.get(mod.tab)!];
             const inline = branch.includes(`id: '${mod.anchor}'`);
