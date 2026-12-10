@@ -104,8 +104,31 @@ const isFiniteNumber = (value: unknown): value is number =>
  * Se elige el precio de la sesion mas reciente segun las horas del
  * proveedor; a igualdad de hora (o sin hora) gana la sesion regular.
  */
+/**
+ * Divisa que el proveedor debe declarar para cada unidad del catalogo.
+ * Guard en runtime (10-dic-2026, orden de Nico): si Yahoo declara una divisa
+ * o subunidad distinta de la esperada (p.ej. USX centavos donde el catalogo
+ * espera USD), la fila se DESCARTA: pintarla seria un error de 100x. Las
+ * unidades sin divisa fija ('index' en puntos, 'cruz' de divisas) no se
+ * comprueban. Si el proveedor no declara divisa, no se descarta (no hay
+ * evidencia de conflicto).
+ */
+const EXPECTED_CURRENCY_BY_UNIT: Partial<Record<LiveQuoteUnit, string>> = {
+    USD: 'USD',
+    EUR: 'EUR',
+    USC: 'USX',
+};
+
+function currencyMatchesSpec(spec: LiveQuoteSpec, meta: YahooChartMeta): boolean {
+    const expected = EXPECTED_CURRENCY_BY_UNIT[spec.unit];
+    if (!expected) return true;
+    if (typeof meta.currency !== 'string' || !meta.currency.trim()) return true;
+    return meta.currency.trim().toUpperCase() === expected;
+}
+
 export function parseYahooQuote(spec: LiveQuoteSpec, meta: YahooChartMeta | null | undefined, bars?: YahooBars | null): LiveQuote | null {
     if (!meta) return null;
+    if (!currencyMatchesSpec(spec, meta)) return null;
     const candidates: { price: number; time: number | null; session: LiveQuoteSession; prio: number }[] = [];
     if (isFiniteNumber(meta.regularMarketPrice) && meta.regularMarketPrice > 0) {
         candidates.push({
