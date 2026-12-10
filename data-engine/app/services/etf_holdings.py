@@ -408,7 +408,7 @@ def etfs_for_tickers(db: Session, tickers: set[str], today: date | None = None) 
     try:  # complemento: sin cotizacion el chip sigue mostrando el peso
         from app.services.news_strip_etf_prices import strip_etf_quotes
 
-        quotes = strip_etf_quotes(db, today=today)
+        quotes = strip_etf_quotes(db, today=today, etfs={row.etf for row in rows}) if rows else {}
     except Exception:
         logger.exception("cotizaciones de la tira ETF no disponibles; chips solo con peso")
         # Si fallo a mitad de una transaccion, la sesion queda abortada:
