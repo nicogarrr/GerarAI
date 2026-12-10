@@ -741,7 +741,13 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
             {
                 date: '2026-12-10',
                 period: 'S1 F2027',
-                url: 'https://www.thewosgroupplc.com/investors/financial-calendar/',
+                url: 'https://www.thewosgroupplc.com/media/dkdjnsup/wosg-h1-fy27.pdf',
+                assets: [
+                    // El comunicado declara: "A webcast conference call for analysts and investors will be held
+                    // at 9.00am (UK time) today. [...] Register at: https://brrmedia.news/WOSG_H1_FY27".
+                    // Sin frase de replay; la llamada (9:00 UK) no entra en `call`: la higiene solo admite citas ET/CT.
+                    { kind: 'webcast', url: 'https://brrmedia.news/WOSG_H1_FY27', source: 'https://www.thewosgroupplc.com/media/dkdjnsup/wosg-h1-fy27.pdf' },
+                ],
             },
         ],
         verifiedOn: '2026-12-10',
