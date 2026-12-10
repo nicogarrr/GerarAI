@@ -201,10 +201,18 @@ def _metrics(calendar: Sequence[date], equity: Sequence[float], start: int) -> d
     if len(returns) < 2:
         return out
     years = (calendar[start + len(returns)] - calendar[start]).days / 365.25
-    total = curve[-1] / curve[0] - 1
-    out["retorno_total"] = total
-    if years > 0:
-        out["cagr"] = (curve[-1] / curve[0]) ** (1 / years) - 1
+    ratio = curve[-1] / curve[0]
+    total = ratio - 1
+    out["retorno_total"] = total if math.isfinite(total) else None
+    if years > 0 and math.isfinite(ratio):
+        # Un tramo corto con un ratio enorme desborda float al anualizar:
+        # el CAGR existe pero no es representable; None, nunca un 0 inventado
+        # ni una excepcion.
+        try:
+            cagr = ratio ** (1 / years) - 1
+        except OverflowError:
+            cagr = None
+        out["cagr"] = cagr if cagr is None or math.isfinite(cagr) else None
     sd = pstdev(returns)
     if sd > 1e-12:
         out["volatilidad_anual"] = sd * math.sqrt(TRADING_DAYS)
