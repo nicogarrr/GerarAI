@@ -1,0 +1,104 @@
+import type { Alert, TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
+import type { HomeWatchlistPreview } from '@/lib/actions/home-overview.actions';
+import type { PortfolioSummary } from '@/lib/actions/portfolio.actions';
+import { sectionErrorKey } from '@/lib/section-error';
+
+export const HOME_SECTION_TIMEOUT_MS = 8_000;
+const GENERIC = 'ui.sectionError.generic';
+const TIMEOUT = 'ui.sectionError.timeout';
+const ERROR_KEYS = [GENERIC, TIMEOUT, 'ui.sectionError.network', 'ui.sectionError.session', 'ui.sectionError.server'] as const;
+export type HomeSectionError = (typeof ERROR_KEYS)[number];
+const isSectionError = (value: unknown): value is HomeSectionError => ERROR_KEYS.some((key) => key === value);
+export function safeSectionError(error: unknown): HomeSectionError {
+    const key = sectionErrorKey(error);
+    return isSectionError(key) ? key : GENERIC;
+}
+const record = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
+const text = (value: unknown): value is string => typeof value === 'string';
+const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+const count = (value: unknown): value is number => finite(value) && Number.isSafeInteger(value) && value >= 0;
+const nullableText = (value: unknown) => value === null || text(value);
+const nullableNumber = (value: unknown) => value === null || finite(value);
+const optionalText = (value: unknown) => value === undefined || nullableText(value);
+const optionalNumber = (value: unknown) => value === undefined || finite(value);
+const httpUrl = (value: unknown) => {
+    if (!text(value)) return false;
+    try {
+        const { protocol } = new URL(value);
+        return protocol === 'https:' || protocol === 'http:';
+    } catch {
+        return false;
+    }
+};
+const symbol = (value: unknown): value is string => text(value) && value.trim().length > 0;
+
+// Valida los campos que lee Inicio; los campos extra no se descartan para
+// mantener el contrato del caché y de los componentes hijos.
+export const isPortfolioSection = (value: unknown): value is PortfolioSummary => record(value)
+    && [value.totalValue, value.totalCost, value.totalGain, value.totalGainPercent, value.equityValue, value.cash].every(finite)
+    && (value.baseCurrency === undefined || text(value.baseCurrency)) && optionalNumber(value.cashAssets) && optionalNumber(value.marginDebt)
+    && optionalText(value.valuedAt) && (value.status === undefined || (text(value.status) && ['ok', 'incomplete_fx', 'incomplete_valuation'].includes(value.status)))
+    && Array.isArray(value.holdings) && value.holdings.every((h: unknown) => record(h) && symbol(h.symbol)
+        && [h.quantity, h.avgPrice, h.value, h.cost, h.gain, h.gainPercent].every(finite) && nullableNumber(h.currentPrice)
+        && text(h.nativeCurrency) && text(h.baseCurrency) && typeof h.fxMissing === 'boolean' && typeof h.valueMissing === 'boolean'
+        && (h.quoteMissing === undefined || typeof h.quoteMissing === 'boolean') && optionalText(h.costReviewMessage)
+        && (h.valuationHold == null || (record(h.valuationHold) && text(h.valuationHold.reason) && nullableText(h.valuationHold.effectiveDate))));
+
+export type HomeAlerts = { rules: Alert[]; total?: number; triggered: TriggeredAlertDelivery[] };
+export const isAlertsSection = (value: unknown): value is HomeAlerts => record(value)
+    && Array.isArray(value.rules) && (value.total === undefined || (count(value.total) && value.total >= value.rules.length))
+    && value.rules.every((rule: unknown) => record(rule) && text(rule._id) && symbol(rule.symbol)
+        && text(rule.type) && ['price_above', 'price_below', 'price_change', 'news', 'earnings'].includes(rule.type)
+        && record(rule.condition) && (finite(rule.condition.value) || text(rule.condition.value)))
+    && Array.isArray(value.triggered) && value.triggered.every((item: unknown) => record(item)
+        && count(item.id) && [item.title, item.message, item.severity, item.alert_type, item.createdAt].every(text)
+        && [item.ticker, item.companyName, item.eventDate, item.eventDateSource, item.eventForm, item.eventHeadline].every(optionalText) && (item.sourceUrl == null || httpUrl(item.sourceUrl)));
+
+export const isWatchlistSection = (value: unknown): value is HomeWatchlistPreview => record(value)
+    && value.unavailable === false && count(value.total) && Array.isArray(value.items) && value.total >= value.items.length
+    && value.items.every((item: unknown) => record(item) && symbol(item.symbol) && text(item.name)
+        && nullableNumber(item.price) && nullableText(item.currency) && nullableNumber(item.changePercent)
+        && (item.priceKind === null || item.priceKind === 'live' || item.priceKind === 'close') && nullableText(item.priceAsOf));
+
+export const isThesisSection = (value: unknown): value is { tickers: string[] | null } => record(value)
+    && (value.tickers === null || (Array.isArray(value.tickers) && value.tickers.every(symbol)));
+
+export type HomeUrl = '/api/home/portfolio' | '/api/home/alerts' | '/api/home/thesis' | `/api/home/watchlist?limit=${number}`;
+export type HomeSectionResult<T> = { data: T; error: HomeSectionError | null };
+
+export async function readHomeSection<T>(url: HomeUrl, isData: (value: unknown) => value is T, fallback: T, signal: AbortSignal): Promise<HomeSectionResult<T>> {
+    const request = new AbortController();
+    const cancel = () => request.abort();
+    if (signal.aborted) return { data: fallback, error: GENERIC };
+    signal.addEventListener('abort', cancel, { once: true });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const interrupt = new Promise<HomeSectionResult<T>>((resolve) => {
+        request.signal.addEventListener('abort', () => resolve({ data: fallback, error: GENERIC }), { once: true });
+        timer = setTimeout(() => {
+            resolve({ data: fallback, error: TIMEOUT });
+            cancel();
+        }, HOME_SECTION_TIMEOUT_MS);
+    });
+    const load = async (): Promise<HomeSectionResult<T>> => {
+        try {
+            const response = await fetch(url, { headers: { Accept: 'application/json' }, cache: 'no-store', signal: request.signal });
+            if (!response.ok) return { data: fallback, error: safeSectionError(new Error(String(response.status))) };
+            const payload: unknown = await response.json();
+            if (record(payload) && Object.hasOwn(payload, 'data')) {
+                if (payload.error === null && isData(payload.data)) return { data: payload.data, error: null };
+                if (isSectionError(payload.error)) return { data: fallback, error: payload.error };
+            }
+        } catch (error) {
+            return { data: fallback, error: safeSectionError(error) };
+        }
+        return { data: fallback, error: GENERIC };
+    };
+    try {
+        // El presupuesto cubre las cabeceras y el cuerpo. El resultado se
+        // libera incluso si un intermediario no respeta AbortSignal.
+        return await Promise.race([load(), interrupt]);
+    } finally {
+        clearTimeout(timer);
+        signal.removeEventListener('abort', cancel);
+    }
+}

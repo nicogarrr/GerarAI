@@ -403,7 +403,7 @@ describe('PersonalizedOverview', () => {
         // el precio (centrado en vertical contra la columna de dos filas) se
         // pintaba encima de la insignia en pantallas estrechas.
         setup({
-            portfolio: summary([holding('ASTS', { cost: null, gain: null, gainPercent: null, firstBuyDate: null })]),
+            portfolio: summary([holding('ASTS', { cost: 0, gain: 0, gainPercent: 0, firstBuyDate: null })]),
             signals: { fairValues: {}, dca: { ASTS: { label: '2X DCA', forming: true } } },
         });
         await renderHome();
@@ -612,7 +612,7 @@ describe('PersonalizedOverview', () => {
         // totalGainPercent del resumen: es N/D y gris, nunca verde.
         setup({
             portfolio: {
-                ...summary([holding('ASTS', { cost: 0, gain: 0, gainPercent: 0, value: null, currentPrice: null })]),
+                ...summary([holding('ASTS', { cost: 0, gain: 0, gainPercent: 0, value: 0, valueMissing: true, currentPrice: null })]),
                 totalGainPercent: 25,
             },
         });
