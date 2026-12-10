@@ -65,6 +65,23 @@ test('catalogo: pestañas de grupo del i18n sincronizadas con los grupos del cat
     }
 });
 
+test('catalogo: el conteo por grupo esta pineado (una baja silenciosa rompe el guard)', () => {
+    // Quitar un simbolo suelto del catalogo no lo detecta ningun otro guard
+    // (mutante del auditor 10-dic-2026: EBRO.MC borrado, todo en verde).
+    // Cualquier alta o baja legitima exige actualizar este mapa en la misma
+    // PR, con su verificacion en vivo adjunta.
+    const CONTEO_ESPERADO: Record<string, number> = {
+        indice: 34,
+        futuro: 8,
+        accion: 39,
+        materia: 23,
+        divisa: 22,
+    };
+    for (const group of LIVE_QUOTE_GROUPS) {
+        assert.equal(group.specs.length, CONTEO_ESPERADO[group.key], `grupo ${group.key}: ${group.specs.length} simbolos, esperados ${CONTEO_ESPERADO[group.key]}`);
+    }
+});
+
 test('catalogo: no entran simbolos con verificacion fallida o feed roto (10-dic-2026)', () => {
     // Medido con la chart API en vivo: FESX=F, ^PSI20 y ^V2TX responden error
     // (sin precio utilizable); ^HSI llevaba ~16 h congelado con Hong Kong
