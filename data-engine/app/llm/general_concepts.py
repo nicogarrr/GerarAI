@@ -66,6 +66,19 @@ DEFINITIONS: dict[str, str] = {
     "recompra de acciones": "Una recompra de acciones (buyback) es la adquisición por la empresa de sus propias acciones, que reduce las acciones en circulación o las mantiene como autocartera. Con el mismo beneficio, menos acciones elevan el beneficio por acción, lo que no equivale a crear valor: depende del precio pagado y del uso alternativo de esa caja. Financiarla con deuda añade riesgo.",
     "coste de oportunidad": "El coste de oportunidad es el rendimiento de la mejor alternativa a la que se renuncia al elegir una opción. No aparece en la contabilidad: comparar una inversión con su coste de oportunidad exige definir esa alternativa y sus supuestos. Una rentabilidad positiva puede ser insuficiente si la alternativa comparable ofrecía más.",
     "efecto Ricardo": "El efecto Ricardo relaciona el coste relativo del trabajo y del capital con la elección entre métodos más intensivos en trabajo o en maquinaria: si el trabajo se encarece relativamente, puede convenir sustituirlo por capital, y a la inversa. La interpretación del mecanismo dentro de la teoría austríaca del ciclo es discutida. No debe confundirse con la equivalencia ricardiana sobre impuestos y deuda pública.",
+    # Tanda 2026-12-10 (sonda de cobertura del glosario): mismas reglas.
+    "ROA": "El ROA relaciona el beneficio con los activos totales: ROA = beneficio / activos. Mide cuánto rinde el conjunto del activo, sin distinguir cómo se financia. Compararlo exige la misma definición de beneficio (neto u operativo) y de activos (medios o al cierre). Un ROA alto no indica por sí solo poca deuda ni buena generación de caja.",
+    "VAN": "El VAN (valor actual neto) descuenta los cobros y pagos esperados de una inversión a una tasa y suma el resultado. Un VAN positivo indica que, bajo esos supuestos, la inversión rinde por encima de la tasa usada. El resultado depende por completo de los flujos estimados y de la tasa; pequeños cambios en ellos pueden cambiar el signo.",
+    "TAE": "La TAE (tasa anual equivalente) expresa el coste o rendimiento efectivo anual de una operación, incluyendo la capitalización de intereses y, en préstamos, ciertas comisiones. Sirve para comparar ofertas con la misma base anual. No todas las comisiones entran en su cálculo, así que conviene revisar qué incluye cada contrato.",
+    "EBIT": "El EBIT es el resultado antes de intereses e impuestos; se aproxima al beneficio operativo. A diferencia del EBITDA, sí descuenta depreciaciones y amortizaciones. Las partidas clasificadas como extraordinarias o ajenas a la actividad pueden variar entre empresas, así que la comparación exige revisar la definición usada.",
+    "OPEX": "El OPEX son los gastos operativos del periodo: personal, alquileres, suministros y demás costes de la actividad, sin incluir inversiones de capital (CAPEX) ni intereses e impuestos. Su clasificación exacta varía según la cuenta de resultados. Que el OPEX crezca más despacio que los ingresos mejora el margen operativo, pero no dice nada sobre la calidad de esos gastos.",
+    "capital circulante": "El capital circulante (working capital) es la diferencia entre activos y pasivos de corto plazo ligados a la operación: inventario, clientes, tesorería y proveedores. Mide la holgura para financiar el día a día. Un circulante negativo no es malo en todos los negocios: algunos cobran antes de pagar. Los cambios del circulante mueven caja sin pasar por beneficio.",
+    "rentabilidad por dividendo": "La rentabilidad por dividendo es el dividendo por acción dividido entre el precio de la acción. Una rentabilidad alta puede deberse a un dividendo generoso o a un precio que descuenta recortes futuros. No incluye la revalorización del precio ni mide la sostenibilidad del pago; conviene cruzarla con el payout y la generación de caja.",
+    "payout": "El payout es la proporción del beneficio que una empresa reparte como dividendo: payout = dividendo total / beneficio neto. Un payout cercano o superior al 100% se financia con caja acumulada o deuda y es menos sostenible. Un payout bajo puede indicar prudencia o que la empresa prefiere reinvertir; no es una señal de calidad por sí solo.",
+    "goodwill": "El goodwill (fondo de comercio) es el exceso pagado en una adquisición sobre el valor contable de los activos netos identificables comprados. Refleja intangibles no reconocidos por separado, como marca o clientela. No se amortiza, pero se somete a pruebas de deterioro; un deterioro reconoce que se pagó de más. Un goodwill grande respecto al balance señala una historia de adquisiciones caras.",
+    "beta": "La beta mide cuánto se mueve históricamente el rendimiento de una acción respecto al de su mercado: beta 1 se mueve con el mercado, por encima de 1 amplifica y por debajo atenúa. Es una medida estadística del pasado, no una previsión: cambia con la ventana y la frecuencia elegidas. Una beta baja no elimina el riesgo propio de la empresa.",
+    "venta en corto": "Una venta en corto es vender un activo prestado para recomprarlo después, ganando si el precio baja y perdiendo si sube. La pérdida potencial no tiene tope, porque el precio puede subir sin límite. Exige garantías y puede verse forzada a cerrar (short squeeze). No es lo contrario exacto de comprar: hay costes de préstamo y riesgo de que retiren los títulos.",
+    "fondo de inversión": "Un fondo de inversión agrupa el dinero de muchos partícipes bajo una gestora que lo invierte según la política del fondo. Las participaciones se valoran por liquidación, normalmente a final del día, a diferencia de un ETF que cotiza en tiempo real. Tiene comisiones de gestión y a veces de suscripción o reembolso. La rentabilidad pasada del fondo no garantiza la futura.",
 }
 
 
@@ -103,6 +116,17 @@ _ALIASES.update({
     "buyback": "recompra de acciones", "buybacks": "recompra de acciones",
     "recompras de acciones": "recompra de acciones", "autocartera": "recompra de acciones",
     "opportunity cost": "coste de oportunidad",
+    # Tanda 2026-12-10 (sonda de cobertura del glosario)
+    "free cash flow": "flujo de caja libre", "working capital": "capital circulante",
+    "dividend yield": "rentabilidad por dividendo", "rentabilidad del dividendo": "rentabilidad por dividendo",
+    "fondo de comercio": "goodwill", "beta de una accion": "beta",
+    "short": "venta en corto", "shortear": "venta en corto", "venta corta": "venta en corto",
+    "corto": "venta en corto", "cortos": "venta en corto",
+    "fondo": "fondo de inversión", "fondos": "fondo de inversión",
+    "margen neto": "margen", "margen bruto": "margen", "margen operativo": "margen",
+    "market cap": "capitalización bursátil", "capitalizacion": "capitalización bursátil",
+    "cotizacion": "precio de mercado", "precio de cotizacion": "precio de mercado",
+    "deuda bruta": "deuda", "apalancamiento financiero": "apalancamiento",
 })
 _PREFIX = r"(?:que es|que son|que significa|como funciona|como se calcula|explicame que es|explicame que son|explica|explicame|define|what is|how does) "
 
