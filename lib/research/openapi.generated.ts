@@ -13047,6 +13047,8 @@ export interface components {
         };
         /** NarrativeSectionOut */
         NarrativeSectionOut: {
+            /** Mode */
+            mode?: "llm" | "factual" | "static" | null;
             /** Parrafos */
             parrafos: string[];
             /** Titulo */

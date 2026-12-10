@@ -14,6 +14,7 @@ from app.schemas import ChatPageContext, ChatTurn
 from app.services.brain_service import resolve_page_context
 from app.services.research_assistant_narrative import synthesize
 from app.services.research_assistant_service import answer, guide_context
+from app.services.retrieval_diagnostics import log_route_outcome
 
 router = APIRouter()
 
@@ -118,6 +119,11 @@ async def research_assistant(payload: AssistantRequest, db: Session = Depends(ge
         else:
             response = AssistantResponse.model_validate(await synthesize(db, payload, baseline))
         response.context = page_context.echo() if page_context else None
+        if payload.mode == "guide":
+            log_route_outcome(
+                "guide", "abstained" if response.status == "insufficient_data" else "sources",
+                len(response.citations),
+            )
         return response
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

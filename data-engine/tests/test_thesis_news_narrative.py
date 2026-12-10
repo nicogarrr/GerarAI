@@ -588,3 +588,16 @@ def test_compendio_no_enseña_iso_ni_codigos_internos():
     assert "fecha de la fuente" in text
     assert origen_fecha_es("ingested_at_fallback").startswith("fecha de ingesta")
     assert "_" not in origen_fecha_es("algo_raro")
+
+
+def test_narrative_modes_are_explicit_and_legacy_remains_unknown(context):
+    from app.schemas.api import NarrativeSectionOut
+
+    llm = call(context, Provider())
+    assert {section["mode"] for section in llm} == {"llm", "static"}
+    assert llm[-1]["mode"] == "static"
+    factual = call(context, SimpleNamespace(name="disabled"))
+    assert factual[0]["mode"] == "factual"
+    assert svc.sin_datos()[0]["mode"] == "static"
+    assert NarrativeSectionOut.model_validate(factual[0]).mode == "factual"
+    assert NarrativeSectionOut(titulo="Versión anterior", parrafos=[]).mode is None

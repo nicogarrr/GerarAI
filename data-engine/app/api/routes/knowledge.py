@@ -30,6 +30,7 @@ from app.services.knowledge_library_service import (
     KnowledgeLibraryService,
     normalize_knowledge_ticker,
 )
+from app.services.retrieval_diagnostics import log_route_outcome
 
 router = APIRouter()
 
@@ -120,6 +121,15 @@ async def chat_library(payload: LibraryQuestion, db: Session = Depends(get_db)) 
     result = await run_in_threadpool(work)
     # Eco del contexto de página resuelto en servidor (pastilla "Viendo X").
     result["context"] = page_context.echo() if page_context else None
+    state = {"ok": "synthesized", "sin_datos": "no_evidence", "fragmentos": "fragments"}.get(
+        result.get("status"), "unknown",
+    )
+    analysis = result.get("analysis")
+    selected = len(result.get("answers") or [])
+    if isinstance(analysis, dict):
+        entries = [*(analysis.get("tesis") or []), analysis.get("error"), *(analysis.get("modelos") or [])]
+        selected = sum(isinstance(item, dict) and bool(item.get("citation")) for item in entries)
+    log_route_outcome("library", state, selected)
     return result
 
 

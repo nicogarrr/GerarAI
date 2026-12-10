@@ -100,7 +100,7 @@ def _canonical_url(url: str | None) -> str | None:
 
 
 def sin_datos() -> list[dict]:
-    return [{"titulo": "Análisis narrativo", "parrafos": ["Sin datos"]}]
+    return [{"titulo": "Análisis narrativo", "parrafos": ["Sin datos"], "mode": "static"}]
 
 
 _RAZONES_COMPENDIO = {
@@ -149,7 +149,7 @@ def compendio_factual(items: list[dict], now: datetime, razon: str | None = None
         if row.get("url"):
             linea += f" {row['url']}"
         parrafos.append(linea)
-    return [{"titulo": "Compendio factual de evidencia (sin análisis automático)", "parrafos": parrafos}]
+    return [{"titulo": "Compendio factual de evidencia (sin análisis automático)", "parrafos": parrafos, "mode": "factual"}]
 
 
 def news_context(items: list[dict], now: datetime) -> list[dict]:
@@ -255,8 +255,8 @@ def validate_output(raw: dict, headlines: list[dict]) -> list[dict]:
             f"Fuente: {_canonical_url(h['url']) or 'N/D (enlace original no disponible)'}."
             for n, h in enumerate(cited, start=1)
         ]
-        sections.append({"titulo": title, "parrafos": [text.strip(), *citations]})
-    sections.append({"titulo": "Alcance", "parrafos": [
+        sections.append({"titulo": title, "parrafos": [text.strip(), *citations], "mode": "llm"})
+    sections.append({"titulo": "Alcance", "mode": "static", "parrafos": [
         "Inferencia a partir de noticias, no recomendación de inversión. "
         "Los titulares acreditan publicación, no veracidad; las fechas registradas pueden ser de ingesta."
     ]})

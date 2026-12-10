@@ -376,6 +376,8 @@ def valuation_uses_inferred_inputs(valuation_basis: object) -> bool:
 class NarrativeSectionOut(BaseModel):
     titulo: str
     parrafos: list[str]
+    # Older versions did not record provenance. Never infer it from their title.
+    mode: Literal["llm", "factual", "static"] | None = None
 
 
 class ThesisOut(BaseModel):

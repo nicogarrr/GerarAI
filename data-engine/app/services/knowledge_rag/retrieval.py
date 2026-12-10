@@ -281,6 +281,17 @@ def search_knowledge(
         notes = ["no relevant passages above threshold: answer must abstain"]
     else:
         notes = ["no verified passages: answer must abstain"]
+    from app.services.retrieval_diagnostics import log_v2_selection
+
+    if citations:
+        selection = "selected"
+    elif gated_all:
+        selection = "gate_rejected_all"
+    elif not candidates_count:
+        selection = "no_candidates"
+    else:
+        selection = "no_verified_passages"
+    log_v2_selection(selection, candidates_count)
     return SearchResult(
         query=query,
         citations=citations,

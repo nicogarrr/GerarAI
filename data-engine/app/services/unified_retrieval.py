@@ -540,6 +540,9 @@ def retrieve_unified(
             notes.append("lexical omitido: sin sesion")
 
     passages = _dedupe(merged)[:limit]
+    from app.services.retrieval_diagnostics import log_unified_stages
+
+    log_unified_stages(merged, passages, dropped_unverified)
     if not passages:
         notes.append("sin pasajes verificados ni de respaldo: la respuesta debe abstenerse")
     return UnifiedResult(

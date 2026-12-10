@@ -132,8 +132,11 @@ def _phrase_priority(question: str, terms: list[str]):
 def retrieve(db: Session, question: str, *, scope: str, author: str | None = None,
              document_id: int | None = None, collection_id: int | None = None,
              ticker: str | None = None) -> tuple[list, str]:
+    from app.services.retrieval_diagnostics import log_library_modes
+
     tenant = db.info.get("tenant_id")
     if tenant is None:
+        log_library_modes(0, 0, 0)
         return [], "sin_datos"
     # Base comun de la lectura: estado y filtros de alcance/obra. El tenant se
     # anade solo en la rama privada; la semantica puede sumar el corpus publico.
@@ -235,8 +238,10 @@ def retrieve(db: Session, question: str, *, scope: str, author: str | None = Non
                 chosen.append(group[i])
                 seen.add(group[i][0].id)
             if len(chosen) >= 6:
+                log_library_modes(len(semantic), len(lexical), len(chosen))
                 return chosen, "semantica_y_texto" if semantic else "solo_texto"
     if chosen:
+        log_library_modes(len(semantic), len(lexical), len(chosen))
         return chosen, "semantica_y_texto" if semantic else "solo_texto"
     # Fallback de solo lectura al catálogo público verificado (metadata.public is True
     # y licencia explícita) solo si el tenant no obtuvo fragmentos propios ni filtró por
@@ -283,7 +288,9 @@ def retrieve(db: Session, question: str, *, scope: str, author: str | None = Non
         )
         if shared_scored and shared_scored[0][0] >= 2:
             shared_scored = [item for item in shared_scored if item[0] >= 2]
+        log_library_modes(0, len(shared_scored), min(len(shared_scored), 6))
         return [row for _, row in shared_scored[:6]], "solo_texto"
+    log_library_modes(len(semantic), len(lexical), len(chosen))
     return chosen, "semantica_y_texto" if semantic else "solo_texto"
 
 

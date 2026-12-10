@@ -14203,6 +14203,22 @@
       },
       "NarrativeSectionOut": {
         "properties": {
+          "mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "llm",
+                  "factual",
+                  "static"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
           "parrafos": {
             "items": {
               "type": "string"
