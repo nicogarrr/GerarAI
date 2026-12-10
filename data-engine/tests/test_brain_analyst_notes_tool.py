@@ -143,6 +143,12 @@ def test_con_datos(db):
     assert resp.sources and resp.sources[0]["url"] == "https://example.com/nota"
 
 
+def test_importe_con_miles_en_espanol(db):
+    _note(db, pt_old=Decimal("45"), pt_new=Decimal("1250.75"))
+    resp = answer_analyst_notes_question(db, "¿qué dicen los analistas de ASTS?")
+    assert "precio objetivo 45 USD -> 1.250,75 USD" in resp.answer
+
+
 def test_orden_fecha_descendente(db):
     _note(db, firm="Antigua", note_date=date(2026, 1, 10))
     _note(db, firm="Reciente", note_date=date(2026, 11, 20))

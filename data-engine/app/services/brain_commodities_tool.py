@@ -35,6 +35,12 @@ from app.services.brain_live_tools import LIVE_FAILURES, _live_calls_allowed
 
 logger = logging.getLogger(__name__)
 
+
+def _es_number(text: str) -> str:
+    """«3,784.50» -> «3.784,50»: separadores de miles y decimales al español."""
+    return text.replace(",", "\0").replace(".", ",").replace("\0", ".")
+
+
 _TIMEOUT_SECONDS = 8.0
 
 #: Por encima de esta edad el precio se presenta como «último registrado»
@@ -132,6 +138,8 @@ def answer_lines(
         currency = str(quote.get("currency") or "USD")
         unit = (unit_en if english else unit_es).replace("USD", currency)
         price_txt = format(float(price), ",.2f")
+        if not english:
+            price_txt = _es_number(price_txt)
         fecha = _fecha(stamp.date(), english)
         hora = stamp.strftime("%H:%M")
         if english:

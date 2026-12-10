@@ -65,7 +65,7 @@ def test_cartera_no_enruta(live_ok):
 def test_oro_con_precio_fecha_y_cita(live_ok):
     response = asyncio.run(answer_commodities_question("¿a cuánto está el oro?", now=AHORA))
     assert response is not None
-    assert "**Oro**" in response.answer and "3,784.50 USD por onza troy" in response.answer
+    assert "**Oro**" in response.answer and "3.784,50 USD por onza troy" in response.answer
     assert "12:00 del jueves 10 dic 2026" in response.answer
     assert "COMEX" in response.answer
     assert response.sources[0]["url"] == "https://finance.yahoo.com/quote/GC=F"
