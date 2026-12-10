@@ -59,7 +59,12 @@ def top_ten_concentration(constituents: set[str], market_caps: dict[str, tuple[f
         return {"status": "sin datos", "reason": "capitalizaciones positivas y fechadas incompletas"}
     total = sum(value[0] for value in market_caps.values())
     leaders = sorted(market_caps, key=lambda symbol: market_caps[symbol][0], reverse=True)[:10]
-    return {"status": "disponible", "fraction": sum(market_caps[symbol][0] for symbol in leaders) / total,
+    leaders_sum = sum(market_caps[symbol][0] for symbol in leaders)
+    # Capitalizaciones finitas pero enormes desbordan la suma a infinito: la
+    # fraccion no es computable y se declara sin datos, nunca NaN ni 0.
+    if not isfinite(total) or not isfinite(leaders_sum):
+        return {"status": "sin datos", "reason": "capitalizaciones fuera de rango computable"}
+    return {"status": "disponible", "fraction": leaders_sum / total,
             "leaders": leaders, "constituents": len(constituents), "date": as_of.isoformat()}
 
 
