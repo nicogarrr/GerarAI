@@ -2390,6 +2390,19 @@ class ChatService:
         if fx_answer is not None:
             fx_answer.context = context_echo
             return fx_answer
+        # ¿Abre la bolsa tal día? Calendarios oficiales de Madrid, Nueva
+        # York y Londres (los del refresco); determinista y offline,
+        # fail-closed si la fecha cae fuera del calendario.
+        from app.services.brain_market_hours_tool import answer_market_hours_question
+
+        try:
+            market_hours_answer = answer_market_hours_question(question or "")
+        except Exception:  # noqa: BLE001 - una herramienta rota no rompe el chat
+            logger.warning("brain market hours tool failed", exc_info=True)
+            market_hours_answer = None
+        if market_hours_answer is not None:
+            market_hours_answer.context = context_echo
+            return market_hours_answer
         # Régimen de mercado guardado (snapshot FRED + HMM + concentración
         # top-10, el mismo de la página Mercados): determinista, con fecha y
         # cobertura declaradas; fail-closed (sin snapshot lo declara, no lo
