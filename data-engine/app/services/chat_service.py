@@ -2085,8 +2085,13 @@ class ChatService:
             # El plazo total vencio a media generacion (p. ej. todos los
             # proveedores caidos): fallback determinista rotulado en vez de
             # propagar TimeoutError/CancelledError sin capturar.
+            timeout_answer = (
+                "The answer took too long; please try again in a moment."
+                if _english()
+                else "La respuesta tardó demasiado; vuelve a intentarlo en un momento."
+            )
             return ChatResponse(
-                answer="La respuesta tardó demasiado; vuelve a intentarlo en un momento.",
+                answer=timeout_answer,
                 sources=[],
                 model="deterministic",
                 confidence=0,
