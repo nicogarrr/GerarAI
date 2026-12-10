@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { library } = vi.hoisted(() => ({ library: vi.fn() }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/knowledge' })); // KnowledgeHubTabs (#7307) lee usePathname: sin mock, null.startsWith
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: (name: string) => (name === 'gerarai_locale' ? { value: 'en' } : undefined) }) }));
 vi.mock('@/components/forms/MutationForm', () => ({ MutationForm: ({ children, className }: { children: React.ReactNode; className?: string }) => <form className={className}>{children}</form> }));
 vi.mock('@/components/forms/FileUploadInput', () => ({ FileUploadInput: () => null }));
@@ -19,6 +20,7 @@ vi.mock('@/lib/actions/research-tools.actions', () => ({
 
 import Knowledge from '@/app/(root)/knowledge/page';
 import { ArchivedThesisNotice } from '@/components/knowledge/ArchivedThesisNotice';
+import { LocaleProvider } from '@/lib/i18n/client';
 import { createTranslator } from '@/lib/i18n/translate';
 
 const doc = (id: number, title: string) => ({ id, title, author: null, ticker: null, collection_id: null, document_type: 'fund_letter', status: 'ready', publication_date: null, metadata: { parser: 'pypdf' } });
@@ -29,7 +31,8 @@ describe('Knowledge library in English', () => {
 
   it('library tab: header, tabs, stats, table and search in English with English numbers', async () => {
     library.mockResolvedValue({ ...base, documents: [doc(1, 'Memo 2019')], documentSearch: { query: 'memo', total: 1 } });
-    render(await Knowledge({ searchParams: Promise.resolve({ q: 'memo' }) }));
+    // KnowledgeHubTabs (#7307) es client component: su idioma viene del LocaleProvider, no de la cookie.
+    render(<LocaleProvider locale="en">{await Knowledge({ searchParams: Promise.resolve({ q: 'memo' }) })}</LocaleProvider>);
     expect(screen.getByText('Investment knowledge')).toBeTruthy();
     expect(screen.getAllByText('Library').length).toBeGreaterThan(0);
     expect(screen.getByText('Principles')).toBeTruthy();
