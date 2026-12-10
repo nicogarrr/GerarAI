@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import Base
 from app.models.cripto_derivados import CriptoFunding, CriptoOiSnapshot, CriptoVela
+from app.models.cripto_signal import CriptoSignal
 from app.services import cripto_derivados_store as store
 from app.services.connectors import cripto_derivados as der
 from app.services.connectors import cripto_spot as spot
@@ -27,7 +28,13 @@ COINS = {c.simbolo: c for c in spot.UNIVERSE}
 def db():
     engine = create_engine("sqlite://")
     Base.metadata.create_all(
-        engine, tables=[CriptoVela.__table__, CriptoFunding.__table__, CriptoOiSnapshot.__table__]
+        engine,
+        tables=[
+            CriptoVela.__table__,
+            CriptoFunding.__table__,
+            CriptoOiSnapshot.__table__,
+            CriptoSignal.__table__,
+        ],
     )
     with Session(engine) as session:
         yield session
@@ -99,3 +106,22 @@ def test_purge_respeta_la_retencion_declarada_en_el_borde(db):
     assert db.execute(select(func.count()).select_from(CriptoVela)).scalar_one() == 1
     assert db.execute(select(func.count()).select_from(CriptoFunding)).scalar_one() == 1
     assert db.execute(select(func.count()).select_from(CriptoOiSnapshot)).scalar_one() == 1
+
+
+def test_save_signals_idempotente(db):
+    from app.services.cripto_scanner import SignalDraft
+
+    s = SignalDraft(simbolo="BTC", tipo="rsi_sobreventa", valor=29.99, umbral=30.0,
+                    fuente="Kraken", ts_dato=T0, leido=T0)
+    assert store.save_signals(db, TENANT, [s]) == 1
+    assert store.save_signals(db, TENANT, [s]) == 0  # reevaluar no duplica
+    otro_tenant = SignalDraft(**{**s.__dict__})
+    assert store.save_signals(db, 7, [otro_tenant]) == 1  # otra serie: otro tenant
+    mismo_ts_otro_tipo = SignalDraft(simbolo="BTC", tipo="volumen_anomalo", valor=3.1, umbral=2.0,
+                                     fuente="Kraken", ts_dato=T0, leido=T0)
+    assert store.save_signals(db, TENANT, [mismo_ts_otro_tipo]) == 1
+    row = db.execute(select(CriptoSignal).where(CriptoSignal.tenant_id == TENANT)).scalars().all()
+    assert {(r.tipo, float(r.valor), float(r.umbral), r.fuente) for r in row} == {
+        ("rsi_sobreventa", 29.99, 30.0, "Kraken"), ("volumen_anomalo", 3.1, 2.0, "Kraken")
+    }
+    assert store.save_signals(db, TENANT, []) == 0

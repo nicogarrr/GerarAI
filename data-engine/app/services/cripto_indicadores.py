@@ -8,6 +8,7 @@ bordes estan pineados en tests con casos calculables a mano.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from decimal import Decimal
 
 Real = int | float | Decimal
@@ -21,11 +22,11 @@ VENTANA_VOLUMEN_HORAS = 24
 VENTANA_VOLUMEN_REFERENCIA_HORAS = 168  # 7 dias
 
 
-def _floats(valores: list[Real]) -> list[float]:
+def _floats(valores: Sequence[Real]) -> list[float]:
     return [float(v) for v in valores]
 
 
-def sma(valores: list[Real], periodos: int) -> float | None:
+def sma(valores: Sequence[Real], periodos: int) -> float | None:
     """Media simple de los ultimos ``periodos``; None si no llegan los datos."""
     if periodos < 1 or len(valores) < periodos:
         return None
@@ -33,7 +34,7 @@ def sma(valores: list[Real], periodos: int) -> float | None:
     return sum(xs) / periodos
 
 
-def ema(valores: list[Real], periodos: int) -> float | None:
+def ema(valores: Sequence[Real], periodos: int) -> float | None:
     """EMA clasica (k = 2/(n+1)) sembrada con la SMA de los primeros n valores.
 
     None si no llegan los datos. La semilla SMA es la convencion estandar: con
@@ -49,7 +50,7 @@ def ema(valores: list[Real], periodos: int) -> float | None:
     return e
 
 
-def rsi(cierres: list[Real], periodos: int = RSI_PERIODOS) -> float | None:
+def rsi(cierres: Sequence[Real], periodos: int = RSI_PERIODOS) -> float | None:
     """RSI de Wilder: medias de ganancias/perdidas con suavizado de Wilder.
 
     Necesita ``periodos + 1`` cierres; con menos, None. Sin perdidas en todo el
@@ -70,7 +71,7 @@ def rsi(cierres: list[Real], periodos: int = RSI_PERIODOS) -> float | None:
     return 100 - 100 / (1 + rs)
 
 
-def volumen_relativo(volumenes_1h: list[Real]) -> float | None:
+def volumen_relativo(volumenes_1h: Sequence[Real]) -> float | None:
     """Volumen de las ultimas 24 h / media del volumen 24 h de los 7 dias previos.
 
     Necesita 24 + 168 velas horarias; con menos, None. Si la referencia es 0
