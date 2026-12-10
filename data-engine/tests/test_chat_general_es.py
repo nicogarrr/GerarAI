@@ -148,3 +148,68 @@ def test_general_provenance_uses_response_not_wrapper_name():
     ))
     assert result.model == "openai/gpt-oss-120b"
     assert result.llm_trace["provider"] == "groq"
+
+
+def test_mensaje_vacio_no_llama_al_llm():
+    db = _db()
+    provider = StubProvider()
+    for question in ("", "   ", "??", "...", "¡¿?!"):
+        response = asyncio.run(
+            ChatService(provider).answer(db, question, "portfolio", None)
+        )
+        assert response.model == "small-talk"
+        assert response.answer.startswith("¿En qué te puedo ayudar?")
+    assert provider.requests == [], "un mensaje vacío NO debe llamar al LLM"
+
+
+def test_risa_y_emoji_sin_llm():
+    db = _db()
+    provider = StubProvider()
+    for question, expected in (("jajaja", "😄"), ("👍", "👍")):
+        response = asyncio.run(
+            ChatService(provider).answer(db, question, "portfolio", None)
+        )
+        assert response.model == "small-talk"
+        assert response.answer == expected
+    assert provider.requests == []
+
+
+def test_degradado_cortesia_sin_negativa_de_datos():
+    from app.services.chat_synthesis_service import ChatSynthesisService
+
+    class _Down:
+        name = "stub"
+
+        async def complete(self, request):
+            raise RuntimeError("provider down")
+
+    baseline = ChatResponse(answer="", sources=[])
+    for question in ("cuentame un chiste", "feliz navidad", "buen finde"):
+        result = asyncio.run(
+            ChatSynthesisService(_Down()).synthesize_general(
+                question=question, baseline=baseline
+            )
+        )
+        assert result.model == "fallback"
+        assert "Te digo solo lo que tiene fuente" not in result.answer
+        assert "Dime una empresa o ticker" not in result.answer
+        assert "falta la redacción del modelo" in result.answer
+        assert result.llm_trace["fallback"] is True
+
+
+def test_degradado_pregunta_wh_conserva_negativa_de_datos():
+    from app.services.chat_synthesis_service import ChatSynthesisService
+
+    class _Down:
+        name = "stub"
+
+        async def complete(self, request):
+            raise RuntimeError("provider down")
+
+    baseline = ChatResponse(answer="", sources=[])
+    result = asyncio.run(
+        ChatSynthesisService(_Down()).synthesize_general(
+            question="¿Qué tal está el mercado?", baseline=baseline
+        )
+    )
+    assert result.answer.startswith("Te digo solo lo que tiene fuente. N/D: falta ")

@@ -1,0 +1,229 @@
+"""Benchmark offline del carril «asistente: small talk + RAG general».
+
+Corre EN PROCESO contra ``ChatService.answer`` con un proveedor simulado
+(sin red, sin claves, sin base de datos real: SQLite en memoria). Mide, por
+caso y por modo (proveedor OK / proveedor caído):
+
+- ``model``/ruta que resolvió la pregunta y si llamó al LLM;
+- latencia por llamada (mediana de N repeticiones, ``time.perf_counter``);
+- fuga de inglés: marcadores de plantilla inglesa en una respuesta que debe
+  ser en español;
+- tono del degradado: en modo caído, una pregunta de charla casual NO debe
+  recibir la negativa de datos «Te digo solo lo que tiene fuente…»;
+- small talk sin LLM: saludos y cortesías nunca llaman al proveedor.
+
+Uso (desde data-engine/):
+
+    python scripts/benchmark_asistente_general.py --out /tmp/bench_base.json
+    python scripts/benchmark_asistente_general.py --compare /tmp/bench_base.json
+
+Sin ``--out`` imprime el resumen por pantalla. ``--compare`` imprime la tabla
+antes/después a partir de un JSON guardado. Los números son siempre medidos,
+nunca estimados.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import statistics
+import sys
+import time
+from pathlib import Path
+
+DATA_ENGINE_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(DATA_ENGINE_ROOT))
+
+from sqlalchemy import create_engine  # noqa: E402
+from sqlalchemy.orm import Session  # noqa: E402
+
+from app.llm import LLMResponse, Message, Usage  # noqa: E402
+from app.models.entities import Base  # noqa: E402
+from app.services.chat_service import ChatService  # noqa: E402
+
+# Marcadores de plantilla inglesa: ninguno debe aparecer en una respuesta
+# generada en español (modo por defecto, sin cabecera de idioma).
+_EN_MARKERS = (
+    "I can't", "I cannot", "I'll ", "I don", "Sorry", "Give me a",
+    "Ask about", "No portfolio", "The model", "Please provide",
+    "Based on the", "According to", "Something went wrong", "Try again",
+)
+
+# Negativa de datos, inaceptable como respuesta a charla casual degradada.
+_DATA_REFUSAL = "Te digo solo lo que tiene fuente"
+
+# (texto, clase esperada, etiqueta de caso)
+# clases: smalltalk (sin LLM), local (glosario local), llm (general con
+# modelo), casual (charla no financiera que en degradado no debe recibir la
+# negativa de datos), empty (sin contenido alfanumérico: nunca LLM).
+CASES: list[tuple[str, str, str]] = [
+    ("hola", "smalltalk", "saludo"),
+    ("buenas tardes", "smalltalk", "saludo"),
+    ("¿¿hola??", "smalltalk", "saludo_marcas_dobles"),
+    ("¡¡buenas!!", "smalltalk", "saludo_marcas_dobles"),
+    ("HOLA", "smalltalk", "saludo_mayusculas"),
+    ("gracias", "smalltalk", "agradecimiento"),
+    ("muchas gracias", "smalltalk", "agradecimiento"),
+    ("vale gracias", "smalltalk", "agradecimiento"),
+    ("ok", "smalltalk", "ack"),
+    ("perfecto", "smalltalk", "ack"),
+    ("adios", "smalltalk", "despedida"),
+    ("hasta luego", "smalltalk", "despedida"),
+    ("nos vemos", "smalltalk", "despedida"),
+    ("jajaja", "smalltalk", "risa"),
+    ("jeje", "smalltalk", "risa"),
+    ("👍", "smalltalk", "emoji"),
+    ("✅", "smalltalk", "emoji"),
+    ("ey!", "smalltalk", "saludo_coloquial"),
+    ("hola que tal", "smalltalk", "saludo_compuesto"),
+    ("", "empty", "vacio"),
+    ("   ", "empty", "espacios"),
+    ("??", "empty", "solo_interrogantes"),
+    ("...", "empty", "solo_puntos"),
+    ("¡¿?!", "empty", "solo_marcas"),
+    ("que es el PER", "local", "concepto"),
+    ("que es un ETF", "local", "concepto"),
+    ("explica el interes compuesto", "local", "concepto"),
+    ("cuentame un chiste", "casual", "casual"),
+    ("buen finde", "casual", "casual"),
+    ("feliz navidad", "casual", "casual"),
+    ("recomiendame un libro", "casual", "casual"),
+    ("ayuda", "casual", "casual"),
+    ("que tiempo hace", "casq", "casual_con_pregunta"),
+    ("como va todo", "casq", "casual_con_pregunta"),
+    ("meta tesis?", "llm", "general"),
+    ("diferencia entre accion y bono", "llm", "general"),
+]
+
+REPEATS = 5
+
+
+class _StubProvider:
+    """Proveedor simulado: texto fijo o fallo; nada sale a la red."""
+
+    name = "stub"
+
+    def __init__(self, fail: bool):
+        self.fail = fail
+        self.calls = 0
+
+    async def complete(self, request):
+        self.calls += 1
+        if self.fail:
+            raise RuntimeError("provider down")
+        return LLMResponse(
+            message=Message("assistant", "Respuesta natural."),
+            usage=Usage(input_tokens=10, output_tokens=5, total_tokens=15),
+            model="stub-model",
+            provider="stub",
+            request_id="req-bench",
+        )
+
+
+def _db() -> Session:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    session = Session(engine)
+    session.info["tenant_id"] = "tenant-bench"
+    return session
+
+
+def _run_case(question: str, fail: bool) -> dict:
+    provider = _StubProvider(fail)
+    started = time.perf_counter()
+    response = asyncio.run(ChatService(provider).answer(_db(), question, "portfolio", None))
+    latency_ms = (time.perf_counter() - started) * 1000.0
+    return {
+        "model": response.model,
+        "answer": response.answer or "",
+        "llm_calls": provider.calls,
+        "latency_ms": latency_ms,
+    }
+
+
+def _english_leak(answer: str) -> bool:
+    return any(marker in answer for marker in _EN_MARKERS)
+
+
+def evaluate(fail: bool) -> dict:
+    cases = []
+    for question, expected, label in CASES:
+        runs = [_run_case(question, fail) for _ in range(REPEATS)]
+        answer = runs[0]["answer"]
+        models = {run["model"] for run in runs}
+        llm_calls = {run["llm_calls"] for run in runs}
+        latency = statistics.median(run["latency_ms"] for run in runs)
+        cases.append(
+            {
+                "case": label,
+                "question": question,
+                "expected": expected,
+                "model": runs[0]["model"],
+                "models_consistent": len(models) == 1,
+                "llm_calls": runs[0]["llm_calls"],
+                "llm_calls_consistent": len(llm_calls) == 1,
+                "answer": answer,
+                "latency_ms_median": round(latency, 3),
+                "english_leak": _english_leak(answer),
+                "casual_refusal": expected in ("casual", "empty") and _DATA_REFUSAL in answer,
+                "social_wh_refusal_kept": expected == "casq" and _DATA_REFUSAL in answer,
+                "no_llm_violation": expected in ("smalltalk", "local", "empty")
+                and any(run["llm_calls"] > 0 for run in runs),
+            }
+        )
+    total = len(cases)
+    summary = {
+        "provider_down": fail,
+        "cases": total,
+        "english_leaks": sum(1 for c in cases if c["english_leak"]),
+        "casual_refusals": sum(1 for c in cases if c["casual_refusal"]),
+        "no_llm_violations": sum(1 for c in cases if c["no_llm_violation"]),
+        "routed_as_expected": sum(
+            1
+            for c in cases
+            if {
+                "smalltalk": "small-talk",
+                "local": "local-educational",
+                "empty": "small-talk",
+            }.get(c["expected"], c["model"]) == c["model"]
+            or c["expected"] in ("llm", "casual", "casq")
+        ),
+        "latency_ms_median": round(statistics.median(c["latency_ms_median"] for c in cases), 3),
+        "latency_ms_max": round(max(c["latency_ms_median"] for c in cases), 3),
+    }
+    return {"summary": summary, "cases": cases}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--out", help="Guarda el resultado completo en JSON.")
+    parser.add_argument("--compare", help="JSON previo para tabla antes/después.")
+    args = parser.parse_args()
+
+    result = {
+        "ok": evaluate(fail=False),
+        "down": evaluate(fail=True),
+    }
+    for mode in ("ok", "down"):
+        s = result[mode]["summary"]
+        print(
+            f"[{mode:>4}] casos={s['cases']} fugas_en={s['english_leaks']} "
+            f"negativas_casual={s['casual_refusals']} llamadas_llm_indebidas={s['no_llm_violations']} "
+            f"latencia_med={s['latency_ms_median']}ms max={s['latency_ms_max']}ms"
+        )
+    if args.out:
+        Path(args.out).write_text(json.dumps(result, ensure_ascii=False, indent=2))
+        print(f"guardado en {args.out}")
+    if args.compare:
+        before = json.loads(Path(args.compare).read_text())
+        for mode in ("ok", "down"):
+            b, a = before[mode]["summary"], result[mode]["summary"]
+            print(f"[{mode}] antes -> después:")
+            for key in ("english_leaks", "casual_refusals", "no_llm_violations", "latency_ms_median", "latency_ms_max"):
+                print(f"  {key}: {b[key]} -> {a[key]}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
