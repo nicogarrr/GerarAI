@@ -102,9 +102,26 @@ def test_solo_euro_no_enruta_a_nada_raro(db):
 
 
 def test_pregunta_de_cuenta_excluida(db):
-    # El tipo aplicado a la cartera lo responde la ruta de cuenta, no esta.
-    assert asyncio.run(answer_fx_question(db, "¿qué tipo de cambio usaste en mi cartera?")) is None
-    assert asyncio.run(answer_fx_question(db, "qué tipo de cambio aplicado en la compra de ASTS")) is None
+    # El tipo aplicado a operaciones del tenant lo responde la ruta de
+    # cuenta, no esta. Preguntas CON divisa y tipo guardado disponible: si
+    # la guarda de exclusión cae (mutante M1), enrutarían y darían cifra.
+    seed_rate(db)
+    assert (
+        asyncio.run(answer_fx_question(db, "¿qué tipo de cambio me aplicaste en mis compras de dólares?"))
+        is None
+    )
+    assert asyncio.run(answer_fx_question(db, "¿qué tipo de cambio usaste en mi cartera en euros?")) is None
+    assert (
+        asyncio.run(answer_fx_question(db, "what exchange rate did you apply in my dollar purchases?"))
+        is None
+    )
+
+
+def test_divisa_sin_intencion_fx_no_enruta(db):
+    # Divisa mencionada sin pedir tipo ni conversión: si la guarda de
+    # intención cae (mutante M2), enrutaría con el tipo guardado.
+    seed_rate(db)
+    assert asyncio.run(answer_fx_question(db, "¿qué empresas pagan dividendos en dólares?")) is None
 
 
 def test_sin_tipo_guardado_y_sin_vivo_no_enruta(db):

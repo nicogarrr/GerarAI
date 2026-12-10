@@ -81,9 +81,14 @@ _FX_ASK_RE = re.compile(
 #: aplicado a operaciones o valoraciones del tenant. Esas preguntas las
 #: responden las rutas de cuenta con el tipo guardado de cada fecha.
 _FX_EXCLUDE_RE = re.compile(
-    r"(?i)\b(?:cartera|portfolio|posici[oó]n|holdings?|compr[aeé]|vend[eií]|buy|sell|"
-    r"aportaci[oó]n|aportado|plan|irpf|modelo\s+720|declaraci[oó]n|tax|"
-    r"coste|cost\s+basis|valoraci[oó]n|valuaci[oó]n|usado|used|aplicado|applied)\b"
+    r"(?i)\b(?:cartera|portfolio|posici[oó]n|holdings?|"
+    # Operaciones del tenant en cualquier número, tiempo e idioma:
+    # compra/compras/compré/comprado/comprar, purchase/purchases/bought...
+    r"compr\w*|vend\w*|buy|bought|sell|sold|purchas\w*|"
+    r"aport\w*|plan|irpf|modelo\s+720|declaraci[oó]n|tax|"
+    r"coste|cost\s+basis|valoraci[oó]n|valuaci[oó]n|"
+    # «qué tipo me usaste / aplicaste / aplicó»: pregunta de cuenta.
+    r"usad\w*|usaste|usaron|used|aplic\w*|appl\w*)\b"
 )
 
 #: Cantidad opcional delante de una divisa: «100 dólares», «1.000,50 eur».
