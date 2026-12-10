@@ -35,7 +35,7 @@ _COURTESY_TOKEN = (
     r"buen\s+d[ií]a|saludos|ey|perfecto|genial|estupendo|fenomenal|guay|"
     r"entendido|de\s+acuerdo|de\s+nada|thanks|thank\s+you|thx|"
     r"good\s+(?:morning|afternoon|evening|night)|bye|chao|ciao|"
-    r"hasta\s+(?:ma[ñn]ana|pronto)|nos\s+vemos|(?:ja|je){2,}|gerar(?:ai)?|cerebro|"
+    r"hasta\s+(?:ma[ñn]ana|pronto)|nos\s+vemos|(?:ja|je|ji){2,}|gerar(?:ai)?|cerebro|"
     r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+"
 )
 # Los tokens son excluyentes entre sí (ningún texto casa con dos): si no, el grupo repetido
@@ -71,6 +71,14 @@ _ACK_RE = re.compile(r"\b(?:ok|vale|perfecto|genial|estupendo|fenomenal|guay|ent
 # responde con una cortesía breve, tan mínima como «De nada.».
 _LAUGH_ONLY_RE = re.compile(r"^(?:ja|je|ji){2,}$")
 _EMOJI_CHAR_RE = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]")
+# Emojis de valencia negativa: un «👍» ante un «😡» o un «😭» es un tono
+# equivocado; la cortesía breve es empática, tan mínima como el resto.
+_NEGATIVE_EMOJI_RE = re.compile(
+    "[\U0001F621\U0001F620\U0001F92C\U0001F624\U0001F622\U0001F62D"
+    "\U0001F61E\U0001F614\U0001F61F\U0001F629\U0001F62B\U0001F494"
+    "\U0001F625\U0001F630\U0001F628\U0001F631\U0001F44E\U0001F97A"
+    "\u2639\u2641]"
+)
 
 
 def small_talk_answer(question: str) -> str:
@@ -82,6 +90,8 @@ def small_talk_answer(question: str) -> str:
     if _LAUGH_ONLY_RE.fullmatch(normalized.replace(" ", "")):
         return "😄"
     if normalized and not re.search(r"[0-9a-z]", normalized) and _EMOJI_CHAR_RE.search(normalized):
+        if _NEGATIVE_EMOJI_RE.search(normalized):
+            return "Lo siento. ¿Qué ha pasado?"
         return "👍"
     if _THANKS_RE.search(normalized):
         return "De nada."

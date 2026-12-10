@@ -180,3 +180,17 @@ def test_risa_sola_no_presenta_el_cerebro():
 
 def test_emoji_solo_no_presenta_el_cerebro():
     assert small_talk_answer("👍") == "👍"
+
+
+def test_risa_ji_es_small_talk():
+    # _LAUGH_ONLY_RE aceptaba "ji" pero SMALL_TALK_RE no casaba "jijiji":
+    # rama muerta (auditor PR #7351). Ahora casa y responde risa.
+    assert SMALL_TALK_RE.match("jijiji")
+    assert small_talk_answer("jijiji") == "😄"
+
+
+def test_emoji_negativo_no_recibe_pulgar():
+    assert small_talk_answer("😡") == "Lo siento. ¿Qué ha pasado?"
+    assert small_talk_answer("😭") == "Lo siento. ¿Qué ha pasado?"
+    assert small_talk_answer("👎") == "Lo siento. ¿Qué ha pasado?"
+    assert small_talk_answer("👍") == "👍"

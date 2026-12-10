@@ -2,6 +2,7 @@ import asyncio
 import logging
 import os
 import re
+import unicodedata
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -2129,10 +2130,12 @@ class ChatService:
                 llm_trace={"path": "small_talk"},
                 context=context_echo,
             )
-        # Mensaje sin contenido alfanumérico ("", "??", "..."): no hay nada
+        # Mensaje sin ninguna letra ni cifra ("", "??", "..."): no hay nada
         # que enrutar ni que preguntar al modelo; una llamada al LLM aquí es
         # coste puro y devuelve ruido. Respuesta fija en castellano, sin LLM.
-        if not re.search(r"[0-9A-Za-zÀ-ÿ]", question or ""):
+        # Letras de CUALQUIER alfabeto cuentan como contenido (categoría
+        # Unicode L*/N*): «你好» o «Привет» no son un mensaje vacío.
+        if not any(unicodedata.category(c)[0] in "LN" for c in (question or "")):
             return ChatResponse(
                 answer=(
                     "¿En qué te puedo ayudar? Puedo responder a cualquier tema "
