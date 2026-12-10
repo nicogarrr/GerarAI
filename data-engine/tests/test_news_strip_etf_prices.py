@@ -140,3 +140,46 @@ def test_etfs_for_tickers_without_quotes_still_shows_weight(db):
     assert chip["weight_pct"] == 3.5
     assert chip["price"] is None and chip["change_pct"] is None
     assert chip["currency"] == "USD"
+
+
+def test_quotes_older_than_max_age_hide_price_but_keep_date(db):
+    # Regla de veracidad: un cierre con mas de MAX_QUOTE_AGE_DAYS no se
+    # muestra como precio; el chip sale solo con el peso (fecha conservada).
+    old = TODAY - timedelta(days=nsp.MAX_QUOTE_AGE_DAYS + 1)
+    db.add_all([
+        BenchmarkPrice(symbol="UFO", date=old - timedelta(days=1), close=Decimal("10"), adj_close=Decimal("10"), source="yfinance"),
+        BenchmarkPrice(symbol="UFO", date=old, close=Decimal("11"), adj_close=Decimal("11"), source="yfinance"),
+    ])
+    db.commit()
+    quote = nsp.strip_etf_quotes(db, today=TODAY)["UFO"]
+    assert quote["price"] is None
+    assert quote["change_pct"] is None
+    assert quote["date"] == old.isoformat()
+
+
+def test_quotes_at_max_age_boundary_still_show_price(db):
+    edge = TODAY - timedelta(days=nsp.MAX_QUOTE_AGE_DAYS)
+    db.add(BenchmarkPrice(symbol="UFO", date=edge, close=Decimal("11"), adj_close=Decimal("11"), source="yfinance"))
+    db.commit()
+    quote = nsp.strip_etf_quotes(db, today=TODAY)["UFO"]
+    assert quote["price"] == 11.0
+    assert quote["date"] == edge.isoformat()
+
+
+def test_etfs_for_tickers_quotes_failure_logs_and_keeps_session(db, monkeypatch, caplog):
+    # Reserva del auditor: nada de except Exception pelado. Un fallo de la
+    # lectura de cotizaciones se registra y la sesion queda operativa.
+    db.add(EtfHolding(etf="UFO", ticker="ASTS", weight_pct=Decimal("3.5"), as_of=TODAY, source_url="https://procureetfs.com/x.csv"))
+    db.commit()
+
+    def _boom(_db, *, today=None):
+        raise RuntimeError("caida simulada")
+
+    monkeypatch.setattr(nsp, "strip_etf_quotes", _boom)
+    with caplog.at_level("ERROR", logger="app.services.etf_holdings"):
+        chips = eh.etfs_for_tickers(db, {"ASTS"}, today=TODAY)["ASTS"]
+    assert chips[0]["weight_pct"] == 3.5
+    assert chips[0]["price"] is None and chips[0]["change_pct"] is None
+    assert any("cotizaciones" in r.message for r in caplog.records)
+    # La sesion sigue viva tras el rollback del manejador.
+    assert db.scalar(select(EtfHolding).where(EtfHolding.ticker == "ASTS")) is not None

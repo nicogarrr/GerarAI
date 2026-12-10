@@ -2125,7 +2125,8 @@
   },
   "relatedTickers": {
     "aria": "Related tickers",
-    "close": "close {date}"
+    "close": "close {date}",
+    "external": "opens in a new tab"
   },
   "valuationText": {
     "reverseOk": "The model price requires annual revenue growth of {growth}{basis}; it is not a forecast, it is what the price already discounts.",

@@ -76,7 +76,7 @@ export function relatedTickerView(item: RelatedTicker, locale: 'es' | 'en' = 'es
             : '';
         const tone = !hasChange ? 'none' : item.change_pct! > 0 ? 'up' : item.change_pct! < 0 ? 'down' : 'flat';
         const m = item.date ? /^\d{4}-(\d{2})-(\d{2})/.exec(item.date) : null;
-        const dateText = hasPrice && !hasChange && m ? (en ? `${m[1]}/${m[2]}` : `${m[2]}/${m[1]}`) : '';
+        const dateText = hasPrice && m ? (en ? `${m[1]}/${m[2]}` : `${m[2]}/${m[1]}`) : '';
         const closeDay = hasPrice && item.date ? (en ? ` · close ${item.date}` : ` · cierre ${item.date}`) : '';
         // El chip enlaza a la pagina oficial de holdings del emisor (nunca a
         // una URL que no venga del backend con https): fuente verificable.

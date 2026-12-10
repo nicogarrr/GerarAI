@@ -2125,7 +2125,8 @@
   },
   "relatedTickers": {
     "aria": "Tickers relacionados",
-    "close": "cierre {date}"
+    "close": "cierre {date}",
+    "external": "se abre en una pestana nueva"
   },
   "valuationText": {
     "reverseOk": "El precio del modelo exige un crecimiento de ingresos del {growth} anual{basis}; no es una previsión, es lo que el precio ya descuenta.",
