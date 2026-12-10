@@ -693,7 +693,23 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         name: 'Carlisle',
         section: { url: 'https://www.carlisle.com/investors', labelKey: 'investorRelations' },
         events: [
-            { date: '2026-10-28', period: 'T3 2026', url: 'https://www.carlisle.com/investors/news/press-release-details/2026/Carlisle-Companies-Reports-Third-Quarter-Results/default.aspx' },
+            {
+                date: '2026-10-28',
+                period: 'T3 2026',
+                url: 'https://www.carlisle.com/investors/news/press-release-details/2026/Carlisle-Companies-Reports-Third-Quarter-Results/default.aspx',
+                assets: [
+                    // La nota oficial: "via the public webcast link below:" seguido de esta URL
+                    // en texto plano; tambien enlazada como "Webcast" en la pagina oficial del evento.
+                    { kind: 'webcast', url: 'https://events.q4inc.com/attendee/173987325', source: 'https://www.carlisle.com/investors/events-and-presentations/event-details/2026/Carlisle-Companies-3Q26-Earnings-Conference-Call/default.aspx' },
+                    // El anuncio oficial del 14-oct: "An audio replay will be available on the Company's website
+                    // shortly after the completion of the call." Mismo enlace validado en la pagina del evento.
+                    { kind: 'grabacion', url: 'https://events.q4inc.com/attendee/173987325', source: 'https://www.carlisle.com/investors/news/press-release-details/2026/Carlisle-Companies-to-Announce-Third-Quarter-2026-Results-on-October-28-2026/default.aspx' },
+                    // Portada verificada: "Third Quarter 2026 Earnings Call - October 28, 2026".
+                    { kind: 'presentacion', url: 'https://s22.q4cdn.com/386734942/files/content_files/Q3-2026-Earnings-Presentation.pdf', source: 'https://www.carlisle.com/investors/events-and-presentations/event-details/2026/Carlisle-Companies-3Q26-Earnings-Conference-Call/default.aspx' },
+                    // Portada verificada: "Corrected Transcript - 28-Oct-2026 - Carlisle Cos., Inc. (CSL) - Q3 2026 Earnings Call".
+                    { kind: 'transcripcion', url: 'https://s22.q4cdn.com/386734942/files/content_files/CORRECTED-TRANSCRIPT_-Carlisle-Cos-_-Inc-_CSL-US__-Q3-2026-Earnings-Call_-28-October-2026-5_00-PM-ET.pdf', source: 'https://www.carlisle.com/investors/events-and-presentations/event-details/2026/Carlisle-Companies-3Q26-Earnings-Conference-Call/default.aspx' },
+                ],
+            },
         ],
         verifiedOn: '2026-12-10',
     },

@@ -46,6 +46,13 @@
       "source": "https://investors.chubb.com/News--Events/news-presentations/default.aspx"
     }
   },
+  "CSL": {
+    "2026-10-28": {
+      "kind": "webcast",
+      "url": "https://events.q4inc.com/attendee/173987325",
+      "source": "https://www.carlisle.com/investors/events-and-presentations/event-details/2026/Carlisle-Companies-3Q26-Earnings-Conference-Call/default.aspx"
+    }
+  },
   "FRPH": {
     "2026-11-04": {
       "kind": "webcast",
