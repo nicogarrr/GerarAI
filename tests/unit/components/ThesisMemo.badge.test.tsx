@@ -22,6 +22,18 @@ describe('ThesisMemo badges de cabecera', () => {
         expect(matches).toHaveLength(1);
         expect(screen.queryByText('insufficient data')).not.toBeInTheDocument();
     });
+    it('un enum desconocido se humaniza (sin guiones bajos), nunca en crudo', () => {
+        // Sin clave conocida cae al fallback humanizado; un id tipo
+        // 'constructor' no debe resolver al prototipo de Object.
+        render(<ThesisMemo model={{ publishable: true }} thesis={thesis({ status: 'nuevo_estado' })} />);
+        expect(screen.getByText('nuevo estado')).toBeInTheDocument();
+        expect(screen.queryByText('nuevo_estado')).not.toBeInTheDocument();
+    });
+    it('una franja de catalizador conocida se traduce y una desconocida no se pinta en crudo', () => {
+        render(<ThesisMemo model={{ publishable: true }} thesis={thesis({ status: 'final', catalysts: [{ name: 'Resultados', date: '2026-12-31', time: 'time-pre-market' }] })} />);
+        expect(screen.getByText(/antes de la apertura/)).toBeInTheDocument();
+        expect(screen.queryByText(/time-pre-market/)).not.toBeInTheDocument();
+    });
     it('estado y rating distintos muestran ambos badges', () => {
         // Con el modelo no publicable el rating se fija a «datos insuficientes»:
         // el estado publicada es distinto y debe seguir saliendo.

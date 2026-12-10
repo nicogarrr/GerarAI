@@ -48,7 +48,7 @@
   "components/research/GuideBrainButton.tsx": 1,
   "components/research/NewsSecondOrder.tsx": 1,
   "components/research/SourceAuditDetail.tsx": 1,
-  "components/research/ThesisMemo.tsx": 12,
+  "components/research/ThesisMemo.tsx": 2,
   "components/settings/LlmSettingsForm.tsx": 4,
   "lib/access-request.ts": 8,
   "lib/alerts/delivery-labels.ts": 1,
