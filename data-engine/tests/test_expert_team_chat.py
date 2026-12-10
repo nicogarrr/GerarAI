@@ -120,6 +120,7 @@ def test_flag_on_complex_question_uses_the_team(db, synthesis_calls, flag_on):
     response = _ask(db, COMPLEX, provider)
     assert synthesis_calls == []
     assert response.model == "expert_team"
+    assert response.confidence == 0  # unknown, not a manufactured 70%
     trace = response.llm_trace["expert_team"]
     assert {"fundamental", "valuation", "risk"} <= set(trace["plan"])
     assert "tax" not in trace["plan"]  # sin posición, fiscal no entra
