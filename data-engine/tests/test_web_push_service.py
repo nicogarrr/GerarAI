@@ -253,3 +253,43 @@ def test_payload_truncates_long_messages():
     alert = SimpleNamespace(id=9, title="T" * 300, message="palabra " * 100)
     data = json.loads(web_push.build_payload(alert))
     assert len(data["title"]) == 120 and data["body"].endswith("…") and len(data["body"]) <= 180
+
+
+def test_payload_keeps_short_messages_intact(db):
+    """Mensaje corto: no se trunca ni se añade elipsis (rama len(body) <= MAX)."""
+    alert = make_alert(db)
+    alert.message = "Corto y al pie."
+    payload = json.loads(web_push.build_payload(alert))
+    assert payload["body"] == "Corto y al pie."
+    assert "…" not in payload["body"]
+    assert payload["tag"] == f"alert-{alert.id}"
+
+
+def test_preference_cache_hit_skips_the_query(db):
+    """Con _cache pre-cargado se devuelve la fila cacheada SIN tocar la base de datos."""
+    cached = PushPreference(tenant_id=1, user_id="owner", event_type="macro_event", enabled=True,
+                            enabled_at=datetime.now(UTC) - timedelta(hours=1))
+    # No se persiste: una consulta real devolvería None.
+    alert = make_alert(db)
+    out = web_push.preference_for(db, alert, _cache={("push", "macro_event"): cached})
+    assert out is cached
+
+
+def test_a_less_severe_second_failure_keeps_the_worst(db, configured, monkeypatch):
+    """Dos fallos: el segundo MENOS grave no debe rebajar el estado del outbox."""
+    add_device(db)
+    add_device(db, endpoint="https://updates.push.services.mozilla.com/wpush/v2/dead")
+    db.add(PushPreference(tenant_id=1, user_id="owner", event_type="macro_event", enabled=True,
+                          enabled_at=datetime.now(UTC) - timedelta(hours=1)))
+    db.commit()
+
+    def boom(info, data, settings):
+        if "fcm" in info["endpoint"]:
+            raise HttpError(429, {"Retry-After": "120"})
+        raise HttpError(404)
+
+    monkeypatch.setattr(web_push, "_send", boom)
+    out = NotificationService().dispatch(db, make_alert(db))
+    assert out["push"]["status"] == "throttled"
+    assert out["push"]["retry_after"] == 120
+    assert len(db.scalars(select(PushSubscription)).all()) == 1  # el 404 se elimina
