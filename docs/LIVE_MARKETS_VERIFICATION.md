@@ -33,9 +33,9 @@ clase; el guard `live-markets-delay-notes-guard.test.ts` la pinea):
 
 | Grupo | Clase declarada | Medida 10-dic-2026 |
 |---|---|---|
-| divisa | sin retraso apreciable | 0-46 s en majors |
+| divisa | sin retraso apreciable | 0-46 s en majors; 0-1 min en las 51 divisas (03:03 CET) |
 | futuro | ~10 minutos | ~10 min (US) |
-| materia | ~10 minutos | ~10 min (US) |
+| materia | ~10 minutos | ~10 min (US); CBOT ~10-13 min (~03:00 CET) |
 | accion | ~15 minutos | ~15 min (.MC, sesión) |
 | indice | sin retraso (S&P 500/Nasdaq/Dow) / ~15 min (VIX y europeos) / "pueden llegar con retraso" (resto) | Asia ~15-20 min; DXY ~10 min en horario activo y ~100 min fuera de pico (ambas medidas 10-dic-2026, madrugada CET) |
 
@@ -55,6 +55,15 @@ cambian juntos. Re-medir: tras tocar el catálogo, tras un cambio de
 proveedor, y en cada sesión europea si hubo símbolos añadidos fuera de
 sesión (los retrasos solo se miden con el mercado abierto).
 
+Las magnitudes de retraso cambian con la sesión: toda medida de este
+documento lleva la hora del probe (ej.: USDIDR=X midió ~8 min a las
+03:03 CET y ~127 min una hora después, ambas fuera de la nota del
+grupo). Sin hora, la cifra no es reproducible.
+
+Estado medido 10-dic-2026 ~03:03 CET: 159 símbolos (35 índices,
+8 futuros, 39 acciones, 26 materias, 51 divisas), 159/159 OK, 0 N/D,
+en 1,5 s de verificación completa.
+
 ## Descartados con evidencia (10-dic-2026)
 
 - `FESX=F`, `^V2TX`, `NI=F`, `FGBL=F`, `^GD.AT`, `LTOS.MC`, `^MCX`: error HTTP.
@@ -67,6 +76,13 @@ sesión (los retrasos solo se miden con el mercado abierto).
   nota "sin retraso apreciable" del grupo divisas.
 - `MGC=F` (duplica al oro en microcontrato) y `ETH=F` (colisiona con el
   símbolo de Ethereum): decisión de producto, no de verificación.
+- `^BEL20`, `^NZ50G`, `^VN30.HM`: HTTP 404 sin datos (02:54 CET).
+- `ZO=F` (~44 min, 02:57 CET), `ZR=F` (~29 min, 02:57 CET), `GF=F`
+  (~7 h, 02:57 CET), `DC=F` (~5 h, 02:57 CET): retraso incompatible con
+  la nota de ~10 min del grupo materias. `RS=F`: sin datos.
+- `MXNJPY=X` (~5 min, 02:58 CET), `USDIDR=X` (~8 min, 03:03 CET):
+  retraso incompatible con la nota del grupo divisas. `EURRON=X`:
+  `meta.currency` vacío (el guard de unidad la dejaría N/D).
 - Cripto (BTC/ETH/SOL verificados en tiempo real): NO entra hasta tener
   fuente con licencia clara; la sección cripto del i18n lo declara.
 
