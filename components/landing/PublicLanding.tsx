@@ -79,6 +79,15 @@ export default async function PublicLanding() {
                     </GlassButton>
                 </div>
 
+                <nav aria-labelledby="landing-tour-title" className="mx-auto mb-6 mt-10 max-w-3xl rounded-2xl border border-gray-800 bg-surface-1 px-4 py-4 sm:px-6">
+                    <h2 id="landing-tour-title" className="text-sm font-semibold text-gray-200">{t('landing.tour.title')}</h2>
+                    <ul className="mt-1 grid gap-x-4 sm:grid-cols-3">
+                        <li><a className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#landing-product">{t('landing.tour.product')}</a></li>
+                        <li><a className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#landing-transparency">{t('landing.tour.transparency')}</a></li>
+                        <li><Link className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href="/precios" prefetch={false}>{t('landing.tour.pricing')}</Link></li>
+                    </ul>
+                </nav>
+
                 <LandingMockup />
 
                 <p className="mx-auto mt-16 max-w-xl text-xs text-gray-500">
@@ -86,7 +95,7 @@ export default async function PublicLanding() {
                 </p>
             </section>
 
-            <section className="border-y border-gray-800/60 bg-surface-1/40 py-16 sm:py-24">
+            <section id="landing-product" className="scroll-mt-24 border-y border-gray-800/60 bg-surface-1/40 py-16 sm:py-24">
                 <div className="container">
                     <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-300">{t('landing.product.kicker')}</p>
                     <h2 className="mt-3 max-w-3xl text-balance text-3xl font-semibold tracking-tight text-gray-100 sm:text-4xl">
@@ -107,7 +116,7 @@ export default async function PublicLanding() {
                 </div>
             </section>
 
-            <section className="py-16 sm:py-24">
+            <section id="landing-transparency" className="scroll-mt-24 py-16 sm:py-24">
                 <div className="container grid gap-8 lg:grid-cols-[1.1fr_1fr] lg:items-start">
                     <div>
                         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-300">{t('landing.product.transparency.kicker')}</p>

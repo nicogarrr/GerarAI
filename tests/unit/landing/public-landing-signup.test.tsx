@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 const state = vi.hoisted(() => ({ open: false, locale: 'es' as 'es' | 'en' }));
 vi.mock('@/lib/config/product', () => ({ isPublicSignUpOpen: () => state.open }));
@@ -25,6 +25,20 @@ describe('PublicLanding: registro abierto o cerrado', () => {
         expect(view.container.textContent).not.toMatch(/aprobación manual|invitación|invite-only|manually approved|te contamos las condiciones|share the terms|cobro automático|automatic charge/i);
         for (const link of screen.getAllByRole('link', { name: cta })) expect(link).toHaveAttribute('href', '/sign-up');
         expect((await generateMetadata()).openGraph).toMatchObject({ locale: locale === 'es' ? 'es_ES' : 'en_US' });
+    });
+    it.each(['es', 'en'] as const)('el recorrido %s solo enlaza a contenido público', async (locale) => {
+        state.locale = locale;
+        const { container } = render(await PublicLanding());
+        const { tour } = locale === 'es' ? es : en;
+        const nav = within(screen.getByRole('navigation', { name: tour.title }));
+        expect(nav.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+            [tour.product, '#landing-product'],
+            [tour.transparency, '#landing-transparency'],
+            [tour.pricing, '/precios'],
+        ]);
+        for (const id of ['landing-product', 'landing-transparency']) {
+            expect(container.querySelectorAll(`section#${id} h2`)).toHaveLength(1);
+        }
     });
     it('el FAQ no afirma precio, invitación ni condiciones no verificadas', () => {
         expect(helpEs.faqs.item0.answer).toContain('La pantalla de acceso indica');
