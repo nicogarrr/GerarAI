@@ -141,3 +141,11 @@ def test_news_service_caps_promotional_noise_for_rss_but_not_sec(monkeypatch):
 
     db.close()
     engine.dispose()
+
+
+def test_es_momento_de_comprar_con_tildes():
+    # Observacion del auditor (#7333): la forma con tilde escapaba.
+    assert is_promotional_noise(headline="Será un buen momento para comprar", text="...") == "es_momento_de_comprar"
+    assert is_promotional_noise(headline="Sería un buen momento de vender", text="...") == "es_momento_de_comprar"
+    # Sin clickbait: una frase informativa no se marca.
+    assert is_promotional_noise(headline="Será la primera empresa en publicar resultados", text="...") is None

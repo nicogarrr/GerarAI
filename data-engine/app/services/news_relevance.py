@@ -68,7 +68,7 @@ _PROMOTIONAL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "es_momento_de_comprar",
         re.compile(
-            r"\b(?:es|sigue\s+siendo|sera|seria)\s+(?:un\s+)?(?:buen\s+)?momento\s+(?:de|para)\s+(?:comprar|vender)\b",
+            r"\b(?:es|sigue\s+siendo|ser[aá]|ser[ií]a)\s+(?:un\s+)?(?:buen\s+)?momento\s+(?:de|para)\s+(?:comprar|vender)\b",
             re.IGNORECASE,
         ),
     ),
