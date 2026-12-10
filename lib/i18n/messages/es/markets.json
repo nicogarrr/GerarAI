@@ -193,6 +193,10 @@
             "noksekx": "NOK/SEK",
             "gbpzarx": "GBP/ZAR",
             "zarjpyx": "ZAR/JPY",
+            "eurhkdx": "EUR/HKD",
+            "gbphkdx": "GBP/HKD",
+            "hkdjpyx": "HKD/JPY",
+            "audhkdx": "AUD/HKD",
             "hsce": "Hang Seng China Enterprises",
             "399001sz": "Shenzhen Component",
             "kq11": "KOSDAQ"

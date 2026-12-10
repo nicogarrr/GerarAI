@@ -24,6 +24,7 @@ export type LiveQuoteInstrumentKey =
     | 'atx'
     | 'audcadx'
     | 'audchfx'
+    | 'audhkdx'
     | 'audjpyx'
     | 'audnzdx'
     | 'audusdx'
@@ -55,6 +56,7 @@ export type LiveQuoteInstrumentKey =
     | 'eurczkx'
     | 'eurdkkx'
     | 'eurgbpx'
+    | 'eurhkdx'
     | 'eurhufx'
     | 'eurjpyx'
     | 'eurmxnx'
@@ -74,6 +76,7 @@ export type LiveQuoteInstrumentKey =
     | 'gbpaudx'
     | 'gbpcadx'
     | 'gbpchfx'
+    | 'gbphkdx'
     | 'gbpjpyx'
     | 'gbpnzdx'
     | 'gbpusdx'
@@ -84,6 +87,7 @@ export type LiveQuoteInstrumentKey =
     | 'gspc'
     | 'hef'
     | 'hgf'
+    | 'hkdjpyx'
     | 'hof'
     | 'hsce'
     | 'iagmc'
@@ -193,6 +197,7 @@ export const LIVE_QUOTE_INSTRUMENT_KEYS: Record<LiveQuoteInstrumentKey, Translat
     'atx': 'markets.live.instruments.atx',
     'audcadx': 'markets.live.instruments.audcadx',
     'audchfx': 'markets.live.instruments.audchfx',
+    'audhkdx': 'markets.live.instruments.audhkdx',
     'audjpyx': 'markets.live.instruments.audjpyx',
     'audnzdx': 'markets.live.instruments.audnzdx',
     'audusdx': 'markets.live.instruments.audusdx',
@@ -224,6 +229,7 @@ export const LIVE_QUOTE_INSTRUMENT_KEYS: Record<LiveQuoteInstrumentKey, Translat
     'eurczkx': 'markets.live.instruments.eurczkx',
     'eurdkkx': 'markets.live.instruments.eurdkkx',
     'eurgbpx': 'markets.live.instruments.eurgbpx',
+    'eurhkdx': 'markets.live.instruments.eurhkdx',
     'eurhufx': 'markets.live.instruments.eurhufx',
     'eurjpyx': 'markets.live.instruments.eurjpyx',
     'eurmxnx': 'markets.live.instruments.eurmxnx',
@@ -243,6 +249,7 @@ export const LIVE_QUOTE_INSTRUMENT_KEYS: Record<LiveQuoteInstrumentKey, Translat
     'gbpaudx': 'markets.live.instruments.gbpaudx',
     'gbpcadx': 'markets.live.instruments.gbpcadx',
     'gbpchfx': 'markets.live.instruments.gbpchfx',
+    'gbphkdx': 'markets.live.instruments.gbphkdx',
     'gbpjpyx': 'markets.live.instruments.gbpjpyx',
     'gbpnzdx': 'markets.live.instruments.gbpnzdx',
     'gbpusdx': 'markets.live.instruments.gbpusdx',
@@ -253,6 +260,7 @@ export const LIVE_QUOTE_INSTRUMENT_KEYS: Record<LiveQuoteInstrumentKey, Translat
     'gspc': 'markets.live.instruments.gspc',
     'hef': 'markets.live.instruments.hef',
     'hgf': 'markets.live.instruments.hgf',
+    'hkdjpyx': 'markets.live.instruments.hkdjpyx',
     'hof': 'markets.live.instruments.hof',
     'hsce': 'markets.live.instruments.hsce',
     'iagmc': 'markets.live.instruments.iagmc',
