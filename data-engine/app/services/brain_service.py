@@ -61,6 +61,11 @@ _SMALL_TALK_ANSWER = (
     "tema y, además, tengo acceso a tu cartera, tus tesis, tu research y tus "
     "documentos. Pregúntame lo que quieras."
 )
+_SMALL_TALK_ANSWER_EN = (
+    f"Hi! I'm {BRAND_NAME}'s Brain. I can answer any topic and I also have "
+    "access to your portfolio, your theses, your research and your documents. "
+    "Ask me anything."
+)
 
 
 _THANKS_RE = re.compile(r"\b(?:gracias|thanks|thank you|thx|de nada)\b")
@@ -82,7 +87,15 @@ _NEGATIVE_EMOJI_RE = re.compile(
 
 
 def small_talk_answer(question: str) -> str:
-    """Respuesta fija de cortesía, en castellano y con la marca GerarAI."""
+    """Respuesta fija de cortesía, con la marca GerarAI.
+
+    Idioma: el de la petición (``app.core.i18n.current_language``). Con el
+    flag i18n apagado siempre es español, byte a byte como antes; con locale
+    EN la cortesía fija ya no llega en español a una UI en inglés.
+    """
+    from app.core.i18n import current_language
+
+    en = current_language() == "en"
     normalized = "".join(
         char for char in unicodedata.normalize("NFD", question.lower())
         if unicodedata.category(char) != "Mn"
@@ -94,12 +107,12 @@ def small_talk_answer(question: str) -> str:
             return "Lo siento. ¿Qué ha pasado?"
         return "👍"
     if _THANKS_RE.search(normalized):
-        return "De nada."
+        return "You're welcome." if en else "De nada."
     if _BYE_RE.search(normalized):
-        return "Hasta luego."
+        return "See you later." if en else "Hasta luego."
     if _ACK_RE.search(normalized) and not re.search(r"\bhola+\b|\bbuen", normalized):
-        return "De acuerdo."
-    return _SMALL_TALK_ANSWER
+        return "Got it." if en else "De acuerdo."
+    return _SMALL_TALK_ANSWER_EN if en else _SMALL_TALK_ANSWER
 
 
 @dataclass(frozen=True)
