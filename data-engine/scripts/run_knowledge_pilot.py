@@ -22,7 +22,9 @@ las metricas y la comparacion con los umbrales.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import math
 import sys
 import time
 from pathlib import Path
@@ -36,6 +38,18 @@ def _load_questions(path: Path) -> dict:
     if not 30 <= len(cases) <= 50:
         raise SystemExit(f"el dataset debe tener 30-50 preguntas, tiene {len(cases)}")
     return data
+
+
+def _variant(value: str) -> tuple[str, int, float, float | None]:
+    try:
+        label, top_k, dense, rerank = value.split(':')
+        k, d = int(top_k), float(dense)
+        r = float(rerank) if rerank != 'off' else None
+        if not label or not 1 <= k <= 6 or not math.isfinite(d) or (r is not None and not math.isfinite(r)):
+            raise ValueError
+        return label, k, d, r
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError('variant format is NAME:TOP_K(1-6):DENSE_MIN:RERANK_MIN|off') from exc
 
 
 def main() -> int:
@@ -60,7 +74,15 @@ def main() -> int:
         help="Umbral del reranker para abstener; sin valor no se aplica.",
     )
     parser.add_argument("--tenant-id", type=int, default=1)
+    parser.add_argument('--compare', action='append', type=_variant, default=[],
+                        help='Run named reranked variants plus unreranked baseline on the same index. Repeatable.')
     args = parser.parse_args()
+    if args.compare:
+        labels = [label for label, *_ in args.compare]
+        if 'baseline' in labels or len(set(labels)) != len(labels) or not args.reranker_model:
+            parser.error('--compare requires --reranker-model and unique names other than baseline')
+        if (args.top_k, args.min_dense_score, args.min_rerank_score) != (6, 0.12, None):
+            parser.error('--compare controls top-k and score floors; use default global settings')
 
     from qdrant_client import QdrantClient
     from sqlalchemy import create_engine
@@ -144,7 +166,8 @@ def main() -> int:
     if args.reranker_model:
         from app.services.knowledge_rag.rerank import FastembedReranker, RerankPostprocessor
 
-        postprocessors = [RerankPostprocessor(reranker=FastembedReranker(args.reranker_model), top_n=args.top_k * 2)]
+        reranker = FastembedReranker(args.reranker_model)
+        postprocessors = [RerankPostprocessor(reranker=reranker, top_n=args.top_k * 2)]
 
     cases = [
         PilotCase(
@@ -157,33 +180,65 @@ def main() -> int:
         )
         for c in data["cases"]
     ]
-    responses: dict[str, list[dict]] = {}
-    t1 = time.monotonic()
-    for case in cases:
-        filters = SearchFilters(
-            corpus=(case.filters or {}).get("corpus", "evergreen"),
-            authors=tuple((case.filters or {}).get("authors") or ()),
-            languages=tuple((case.filters or {}).get("languages") or ()),
-            doc_types=tuple((case.filters or {}).get("doc_types") or ()),
-        )
-        result = search_knowledge(
-            case.question,
-            tenant_id=args.tenant_id,
-            store=store,
-            embedder=embedder,
-            resolve_parents=parent_resolver(db),
-            filters=filters,
-            top_k=args.top_k,
-            candidates=candidates,
-            postprocessors=postprocessors,
-            rrf_k=settings.rag_rrf_k,
-            dense_weight=settings.rag_dense_weight,
-            sparse_weight=settings.rag_sparse_weight,
-            min_dense_score=args.min_dense_score,
-            min_rerank_score=args.min_rerank_score,
-        )
-        responses[case.id] = [c.public(include_context=True) for c in result.citations]
-    t_query = time.monotonic() - t1
+    def run_queries(top_k, dense_min, rerank_min, processors):
+        responses: dict[str, list[dict]] = {}
+        t1 = time.monotonic()
+        for case in cases:
+            filters = SearchFilters(
+                corpus=(case.filters or {}).get("corpus", "evergreen"),
+                authors=tuple((case.filters or {}).get("authors") or ()),
+                languages=tuple((case.filters or {}).get("languages") or ()),
+                doc_types=tuple((case.filters or {}).get("doc_types") or ()),
+            )
+            result = search_knowledge(
+                case.question,
+                tenant_id=args.tenant_id,
+                store=store,
+                embedder=embedder,
+                resolve_parents=parent_resolver(db),
+                filters=filters,
+                top_k=top_k,
+                candidates=candidates,
+                postprocessors=processors,
+                rrf_k=settings.rag_rrf_k,
+                dense_weight=settings.rag_dense_weight,
+                sparse_weight=settings.rag_sparse_weight,
+                min_dense_score=dense_min,
+                min_rerank_score=rerank_min,
+            )
+            responses[case.id] = [c.public(include_context=True) for c in result.citations]
+        t_query = time.monotonic() - t1
+        return responses, t_query
+
+    if args.compare:
+        results = {}
+        # Run the real verification/deduplication logic for every arm. No filtering a capped result.
+        variants = [('baseline', 6, 0.0, None), *args.compare]
+        for label, k, d, r in variants:
+            engine_list = [] if label == 'baseline' else [RerankPostprocessor(reranker=reranker, top_n=12)]
+            replies, elapsed = run_queries(k, d, r, engine_list)
+            results[label] = {
+                **score_pilot(cases, replies), 'top_k': k, 'min_dense_score': d, 'min_rerank_score': r,
+                'reranker': args.reranker_model if engine_list else None, 'query_seconds': round(elapsed, 1),
+                'abstained_ids': [case.id for case in cases if not replies.get(case.id)],
+            }
+        report = {
+            'questions_sha256': hashlib.sha256(Path(args.questions).read_bytes()).hexdigest(),
+            'corpus_sha256': {name: hashlib.sha256((corpus_dir / name).read_bytes()).hexdigest()
+                              for name in sorted(sources)},
+            'dense_model': dense_model, 'candidates': candidates, 'points': points,
+            'chunk_child_max_tokens': config.child_max_tokens,
+            'chunk_overlap_tokens': config.child_overlap_tokens,
+            'chunk_parent_max_tokens': config.parent_max_tokens,
+            'arms': results,
+        }
+        text = json.dumps(report, indent=2, ensure_ascii=False)
+        if args.out:
+            Path(args.out).write_text(text, encoding='utf-8')
+        print(text)
+        return 0
+
+    responses, t_query = run_queries(args.top_k, args.min_dense_score, args.min_rerank_score, postprocessors)
     metrics = score_pilot(cases, responses)
     metrics["config"] = {
         "dense_model": dense_model,

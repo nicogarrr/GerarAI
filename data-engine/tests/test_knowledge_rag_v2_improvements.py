@@ -204,6 +204,18 @@ def test_abstention_gate_rejects_low_dense_and_low_rerank_scores(tmp_path: Path)
         assert off_topic.citations == []
         assert any("abstain" in note for note in off_topic.notes)
 
+        missing_score = search_knowledge(
+            "margen de seguridad",
+            tenant_id=1,
+            store=store,
+            embedder=FakeEmbedder(),
+            resolve_parents=parent_resolver(db),
+            min_dense_score=0.0,
+            min_rerank_score=0.0,
+        )
+        assert missing_score.citations == []
+        assert any("abstain" in note for note in missing_score.notes)
+
         class LowLogitReranker:
             def score(self, _q: str, passages: list[str]) -> list[float]:
                 return [-5.5 for _ in passages]

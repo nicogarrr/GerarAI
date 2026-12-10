@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from math import isfinite
 from typing import TYPE_CHECKING, Any
 
 from app.services.hybrid_retrieval import FusedHit, RankedId, rrf_fuse
@@ -69,6 +70,19 @@ def _overlaps(a: dict[str, Any], b: dict[str, Any]) -> bool:
     return (hi - lo) / shorter > 0.5
 
 
+def meets_rerank_threshold(score: Any, minimum: float | None) -> bool:
+    """A configured floor requires a finite score; no floor keeps the optional reranker."""
+    if minimum is None:
+        return True
+    if score is None or isinstance(score, bool):
+        return False
+    try:
+        numeric = float(score)
+    except (TypeError, ValueError, OverflowError):
+        return False
+    return isfinite(numeric) and numeric >= minimum
+
+
 def _passes_relevance_gate(
     node: Any,
     *,
@@ -80,11 +94,7 @@ def _passes_relevance_gate(
         dense = meta.get("dense_score")
         if dense is None or float(dense) < min_dense_score:
             return False
-    if min_rerank_score is not None:
-        rerank = meta.get("rerank_score")
-        if rerank is not None and float(rerank) < min_rerank_score:
-            return False
-    return True
+    return meets_rerank_threshold(meta.get("rerank_score"), min_rerank_score)
 
 
 def search_knowledge(

@@ -58,9 +58,14 @@ def test_evaluate_cases_y_sweep_de_reranker() -> None:
     assert at_minus_two["abstention_rate"] == 1.0
 
 
-def test_rerank_threshold_conserva_citas_sin_score() -> None:
-    kept = SCRIPT._rerank_threshold(
-        [citation(1, "T", "x", None), citation(2, "T", "y", -3.0)],
-        0.0,
-    )
-    assert [item["number"] for item in kept] == [1]
+def test_rerank_threshold_exige_score_finito_y_aplica_el_limite() -> None:
+    citations = [
+        citation(1, "T", "sin score", None),
+        citation(2, "T", "debajo", -3.0),
+        citation(3, "T", "igual al umbral", 0.0),
+        citation(4, "T", "nan", float("nan")),
+        citation(5, "T", "infinito", float("inf")),
+        citation(6, "T", "encima", 1.0),
+    ]
+    assert [item["number"] for item in SCRIPT._rerank_threshold(citations, 0.0)] == [3, 6]
+    assert SCRIPT._rerank_threshold(citations, None) == citations
