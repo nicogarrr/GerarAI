@@ -8,6 +8,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 // @ts-expect-error -- node --test (--experimental-strip-types) exige la extension .ts
 // en runtime; tsc la prohibe (TS5097). El supresor vive solo en este test.
 import { LIVE_QUOTE_GROUPS, formatQuoteAge, formatQuoteChangePercent, parseYahooQuote, resolveGroupRows, yahooChartRequest } from '../lib/market/live-quotes.ts';
@@ -25,6 +26,31 @@ test('catalogo: simbolos unicos, nombre y kind/unit coherentes', () => {
             if (spec.kind === 'accion') assert.equal(spec.unit, 'EUR', `${spec.symbol}: acciones ES en EUR`);
             if (spec.kind === 'divisa') assert.equal(spec.unit, 'cruz', `${spec.symbol}: cruz de divisas sin unidad monetaria`);
         }
+    }
+});
+
+test('catalogo: las materias son USD salvo el TTF europeo (EUR), y la nota lo declara', () => {
+    // Si una materia cotiza en otra divisa y la nota no la nombra, la fila
+    // pintaria un precio en la divisa equivocada (el TTF va en EUR/MWh).
+    const materias = LIVE_QUOTE_GROUPS.find((g) => g.key === 'materia')!.specs;
+    for (const spec of materias) {
+        if (spec.symbol === 'TTF=F') assert.equal(spec.unit, 'EUR', 'TTF=F cotiza en euros (EUR/MWh)');
+        else assert.equal(spec.unit, 'USD', `${spec.symbol}: la nota del grupo dice dólares`);
+    }
+    const ttf = materias.some((s) => s.symbol === 'TTF=F');
+    const es = JSON.parse(readFileSync(new URL('../lib/i18n/messages/es/markets.json', import.meta.url), 'utf8'));
+    const en = JSON.parse(readFileSync(new URL('../lib/i18n/messages/en/markets.json', import.meta.url), 'utf8'));
+    assert.equal(/TTF/.test(es.live.notes.materia), ttf, 'nota es de materias y presencia de TTF=F desincronizadas');
+    assert.equal(/TTF/.test(en.live.notes.materia), ttf, 'nota en de materias y presencia de TTF=F desincronizadas');
+});
+
+test('catalogo: no entran simbolos con verificacion fallida o feed congelado (10-dic-2026)', () => {
+    // Medido con la chart API en vivo: FESX=F y ^PSI20 responden error (sin
+    // precio utilizable); ^HSI llevaba ~16 h congelado con Hong Kong abierto.
+    // Readmitir uno exige re-verificarlo y tocar este guard.
+    const all = new Set(LIVE_QUOTE_GROUPS.flatMap((g) => g.specs.map((s) => s.symbol)));
+    for (const rejected of ['FESX=F', '^PSI20', '^HSI']) {
+        assert.ok(!all.has(rejected), `${rejected} entro sin re-verificacion`);
     }
 });
 
