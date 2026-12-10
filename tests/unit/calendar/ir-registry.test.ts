@@ -386,7 +386,7 @@ describe('ERF.PA 9M 2026', () => {
         expect(links?.eventPage?.url).toBe('https://media.corporate.eurazeo-aws.com/Q3_2026_eurazeo_press_release_285fd952f6.pdf');
         expect(links?.eventPage?.period).toBe('9M 2026');
         expect(JSON.stringify(IR_REGISTRY['ERF.PA'])).not.toContain('eurazeo.com/sites/default/files/2026-11');
-        expect(links?.verifiedOn).toBe('2026-12-07');
+        expect(links?.verifiedOn).toBe('2026-12-10');
         expect(irLinksFor('ERF.PA', '2026-11-06')?.eventPage).toBeNull();
     });
 });

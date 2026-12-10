@@ -146,7 +146,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 ],
             },
         ],
-        verifiedOn: '2026-10-21',
+        verifiedOn: '2026-12-10',
     },
     BN: {
         name: 'Brookfield Corporation',
@@ -177,7 +177,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 ],
             },
         ],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     TSLA: {
         name: 'Tesla',
@@ -236,7 +236,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         events: [
             { date: '2026-11-09', period: 'T3 2026', url: 'https://www.investors.zetaglobal.com/events-and-presentations/event-details/2026/Zeta-Q3-2026-Earnings-Call-2026-bhoMhuFrO0/default.aspx' },
         ],
-        verifiedOn: '2026-11-09',
+        verifiedOn: '2026-12-10',
     },
     'CGEO.L': {
         name: 'Georgia Capital',
@@ -251,7 +251,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 ],
             },
         ],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     KRKNF: {
         name: 'Kraken Robotics',
@@ -302,7 +302,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         events: [
             { date: '2026-10-22', period: 'T3 2026', url: 'https://www.befra.com/news-events/press-releases/detail/108/befra-reports-third-quarter-2026-results' },
         ],
-        verifiedOn: '2026-11-09',
+        verifiedOn: '2026-12-10',
     },
     KKR: {
         name: 'KKR & Co.',
@@ -318,7 +318,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 ],
             },
         ],
-        verifiedOn: '2026-11-15',
+        verifiedOn: '2026-12-10',
     },
     POOL: {
         name: 'Pool Corporation',
@@ -326,7 +326,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         events: [
             { date: '2026-10-22', period: 'T3 2026', url: 'https://ir.poolcorp.com/pool-corporation-reports-third-quarter-results-confirms-annual-earnings-guidance-range/' },
         ],
-        verifiedOn: '2026-11-09',
+        verifiedOn: '2026-12-10',
     },
     CB: {
         name: 'Chubb',
@@ -335,7 +335,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
             // Resultados publicados el 2026-10-20 (nota oficial); la llamada fue el 21.
             { date: '2026-10-20', period: 'T3 2026', url: 'https://investors.chubb.com/News--Events/news/news-details/2026/Chubb-Reports-Third-Quarter-Per-Share-Net-Income-and-Record-Core-Operating-Income-of-7-30-and-7-66-Respectively-Up-4-4-and-0-8-Consolidated-Net-Premiums-Written-of-15-1-Billion-Up-1-9-with-PC-and-Life-Insurance-Up-1-9-and-1-4-PC-Combined-Ratio-of-84-/default.aspx' },
         ],
-        verifiedOn: '2026-11-09',
+        verifiedOn: '2026-12-10',
     },
     CPT: {
         name: 'Camden Property Trust',
@@ -343,7 +343,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         events: [
             { date: '2026-11-05', period: 'T3 2026', url: 'https://investors.camdenliving.com/investors/news-events-presentations/news/news-details/2026/Camden-Property-Trust-Announces-Third-Quarter-2026-Operating-Results/default.aspx' },
         ],
-        verifiedOn: '2026-11-09',
+        verifiedOn: '2026-12-10',
     },
     UBER: {
         name: 'Uber Technologies',
@@ -367,7 +367,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         events: [
             { date: '2026-11-09', period: 'T3 2026', url: 'https://investors.rocketlabcorp.com/events/event-details/third-quarter-2026-financial-results-update-and-conference-call', call: { date: '2026-11-09', time: '17:00', tz: 'America/New_York', quote: 'Third Quarter 2026 Financial Results Update and Conference Call November 9, 2026 5:00 PM EST', source: 'https://investors.rocketlabcorp.com/events/event-details/third-quarter-2026-financial-results-update-and-conference-call' } },
         ],
-        verifiedOn: '2026-11-09',
+        verifiedOn: '2026-12-10',
     },
     ONDS: {
         name: 'Ondas',
@@ -404,25 +404,25 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 ],
             },
         ],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     CHTR: {
         name: 'Charter Communications',
         section: { url: 'https://ir.charter.com/', labelKey: 'investorRelations' },
         events: [],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     HIMS: {
         name: 'Hims & Hers Health',
         section: { url: 'https://investors.hims.com/', labelKey: 'investorRelations' },
         events: [],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     NAUT: {
         name: 'Nautilus Biotechnology',
         section: { url: 'https://investors.nautilus.bio/investor-relations/', labelKey: 'investorRelations' },
         events: [],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     NFLX: {
         name: 'Netflix',
@@ -444,79 +444,79 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         name: 'Recursion Pharmaceuticals',
         section: { url: 'https://ir.recursion.com/', labelKey: 'investorRelations' },
         events: [],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     AMD: {
         name: 'Advanced Micro Devices',
         section: { url: 'https://ir.amd.com/', labelKey: 'investorRelations' },
         events: [],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     'SAN.MC': {
         name: 'Banco Santander',
         section: { url: 'https://www.santander.com/en/shareholders-and-investors/financial-and-economic-information/quarterly-results', labelKey: 'quarterlyResults' },
         events: [],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     'IBE.MC': {
         name: 'Iberdrola',
         section: { url: 'https://www.iberdrola.com/accionistas-inversores/informacion-operativa-financiera/resultados', labelKey: 'quarterlyResults' },
         events: [],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     'AENA.MC': {
         name: 'Aena',
         section: { url: 'https://www.aena.es/es/accionistas-e-inversores/informacion-economico-financiera/publicaciones-financieras-y-operativas.html', labelKey: 'quarterlyResults' },
         events: [],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     'ENG.MC': {
         name: 'Enag\u00e1s',
         section: { url: 'https://www.enagas.es/es/accionistas-inversores/', labelKey: 'investorRelations' },
         events: [],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     'RED.MC': {
         name: 'Redeia',
         section: { url: 'https://www.redeia.com/es/accionistas-e-inversores/informacion-financiera', labelKey: 'quarterlyResults' },
         events: [],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     'GEST.MC': {
         name: 'Gestamp',
         section: { url: 'https://www.gestamp.com/Accionistas-e-Inversores/Informacion-Economico-Financiera', labelKey: 'quarterlyResults' },
         events: [],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     'PRM.MC': {
         name: 'Prosegur',
         section: { url: 'https://www.prosegur.com/accionistas-inversores', labelKey: 'investorRelations' },
         events: [],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     'VIS.MC': {
         name: 'Viscofan',
         section: { url: 'https://www.viscofan.com/es/relacion-con-inversores/informacion-financiera-e-informe-anual', labelKey: 'quarterlyResults' },
         events: [],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     'VID.MC': {
         name: 'Vidrala',
         section: { url: 'https://www.vidrala.com/en/investors/results-centre/', labelKey: 'quarterlyResults' },
         events: [],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     'EBRO.MC': {
         name: 'Ebro Foods',
         section: { url: 'https://www.ebrofoods.es/informacion-para-accionistas-e-inversores/informacion-economico-financiera/informacion-publica-periodica/', labelKey: 'quarterlyResults' },
         events: [],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     'IBG.MC': {
         name: 'Iberpapel',
         section: { url: 'https://www.iberpapel.es/accionistas-e-inversores/', labelKey: 'investorRelations' },
         events: [],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     AMZN: {
         name: 'Amazon.com',
@@ -531,7 +531,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 ],
             },
         ],
-        verifiedOn: '2026-11-15',
+        verifiedOn: '2026-12-10',
     },
     SCHW: {
         name: 'Charles Schwab',
@@ -539,7 +539,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         events: [
             { date: '2026-10-15', period: 'T3 2026', url: 'https://pressroom.aboutschwab.com/press-releases/press-release/2026/Schwab-Delivers-Record-Net-New-Assets--Earnings/default.aspx' },
         ],
-        verifiedOn: '2026-11-15',
+        verifiedOn: '2026-12-10',
     },
     SPGI: {
         name: 'S&P Global',
@@ -547,7 +547,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         events: [
             { date: '2026-10-27', period: 'T3 2026', url: 'https://investor.spglobal.com/news-releases/news-details/2026/SP-Global-Reports-Third-Quarter-Results-Announces-Strategic-Review-for-Capital-IQ-and-Associated-Data-Businesses/default.aspx' },
         ],
-        verifiedOn: '2026-11-15',
+        verifiedOn: '2026-12-10',
     },
     GFL: {
         name: 'GFL Environmental',
@@ -555,7 +555,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         events: [
             { date: '2026-10-28', period: 'T3 2026', url: 'https://investors.gflenv.com/English/news/news-details/2026/GFL-Environmental-Reports-Third-Quarter-2026-Results-and-Raises-Full-Year-2026-Guidance/default.aspx' },
         ],
-        verifiedOn: '2026-11-15',
+        verifiedOn: '2026-12-10',
     },
     REXR: {
         name: 'Rexford Industrial',
@@ -582,7 +582,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         events: [
             { date: '2026-10-28', period: 'T3 2026', url: 'https://ir.joe.com/news-releases/news-release-details/st-joe-company-reports-third-quarter-and-first-nine-months-2026/' },
         ],
-        verifiedOn: '2026-11-15',
+        verifiedOn: '2026-12-10',
     },
     CSL: {
         name: 'Carlisle',
@@ -590,7 +590,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         events: [
             { date: '2026-10-28', period: 'T3 2026', url: 'https://www.carlisle.com/investors/news/press-release-details/2026/Carlisle-Companies-Reports-Third-Quarter-Results/default.aspx' },
         ],
-        verifiedOn: '2026-11-15',
+        verifiedOn: '2026-12-10',
     },
     BR: {
         name: 'Broadridge',
@@ -599,7 +599,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
             // Broadridge cierra su ejercicio fiscal en junio: es el T1 del ejercicio 2027.
             { date: '2026-11-03', period: 'T1 fiscal 2027', url: 'https://www.broadridge-ir.com/news/news-details/2026/Broadridge-Reports-First-Quarter-Fiscal-2027-Results/default.aspx' },
         ],
-        verifiedOn: '2026-11-15',
+        verifiedOn: '2026-12-10',
     },
     ALX: {
         name: "Alexander's",
@@ -607,7 +607,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         events: [
             { date: '2026-11-02', period: 'T3 2026', url: 'https://alx-inc.com/press-release/news-details/2026/Alexanders-AnnouncesThird-Quarter-Financial-Results/default.aspx' },
         ],
-        verifiedOn: '2026-11-15',
+        verifiedOn: '2026-12-10',
     },
     'CNQ.TO': {
         name: 'Canadian Natural Resources',
@@ -615,7 +615,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         events: [
             { date: '2026-11-05', period: 'T3 2026', url: 'https://www.cnrl.com/news-releases/canadian-natural-announces-2026-third-quarter-results/' },
         ],
-        verifiedOn: '2026-11-15',
+        verifiedOn: '2026-12-10',
     },
     'FFH.TO': {
         name: 'Fairfax Financial',
@@ -623,7 +623,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         events: [
             { date: '2026-11-03', period: 'T3 2026', url: 'https://www.fairfax.ca/press-releases/fairfax-financial-holdings-limited-financial-results-for-the-third-quarter/', call: { date: '2026-11-04', time: '08:30', tz: 'America/New_York', quote: 'Fairfax will hold a conference call to discuss its third quarter 2026 results at 8:30 a.m. Eastern time on Wednesday November 4, 2026.', source: 'https://www.fairfax.ca/press-releases/fairfax-financial-holdings-limited-financial-results-for-the-third-quarter/' } },
         ],
-        verifiedOn: '2026-11-15',
+        verifiedOn: '2026-12-10',
     },
     AMRZ: {
         name: 'Amrize',
@@ -639,7 +639,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 ],
             },
         ],
-        verifiedOn: '2026-11-15',
+        verifiedOn: '2026-12-10',
     },
     FRPH: {
         // FRP Holdings cotiza como FRPH; su web IR es la de FRP Development.
@@ -664,7 +664,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 ],
             },
         ],
-        verifiedOn: '2026-11-15',
+        verifiedOn: '2026-12-10',
     },
     'GCC.MX': {
         name: 'GCC',
@@ -681,7 +681,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 ],
             },
         ],
-        verifiedOn: '2026-11-15',
+        verifiedOn: '2026-12-10',
     },
     'WOSG.L': {
         name: 'Watches of Switzerland',
@@ -704,7 +704,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 url: 'https://www.thewosgroupplc.com/investors/financial-calendar/',
             },
         ],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     'MICC.AS': {
         name: 'The Magnum Ice Cream Company',
@@ -722,7 +722,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 ],
             },
         ],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     'SFC.TO': {
         name: 'Sagicor Financial',
@@ -739,7 +739,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 ],
             },
         ],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     'ERF.PA': {
         name: 'Eurazeo',
@@ -751,7 +751,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
             // "Trading Update 9M 2026" (200, application/pdf, leido el 2026-12-07).
             { date: '2026-11-05', period: '9M 2026', url: 'https://media.corporate.eurazeo-aws.com/Q3_2026_eurazeo_press_release_285fd952f6.pdf' },
         ],
-        verifiedOn: '2026-12-07',
+        verifiedOn: '2026-12-10',
     },
     SKYH: {
         name: 'Sky Harbour',
@@ -766,7 +766,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 ],
             },
         ],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
 };
 

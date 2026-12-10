@@ -62,19 +62,19 @@ describe('LatestIrResults', () => {
     const NO_POST = 'latest-ir-no-post';
 
     it('evento pasado con directo/presentacion pero sin grabacion ni transcripcion: aviso que no afirma "no publicado"', () => {
-      render(<LatestIrResults ticker="ASTS" today="2026-12-08" />);
+      render(<LatestIrResults ticker="SKYH" today="2026-12-08" />);
       const note = screen.getByTestId(NO_POST);
       expect(note.textContent).toContain('Sin enlace vigente a grabación ni transcripción');
       expect(note.textContent).toContain('no significa que no estén publicadas');
     });
 
     it('en ingles', () => {
-      render(<LatestIrResults ticker="ASTS" today="2026-12-08" locale="en" />);
+      render(<LatestIrResults ticker="SKYH" today="2026-12-08" locale="en" />);
       expect(screen.getByTestId(NO_POST).textContent).toContain('does not mean they are unpublished');
     });
 
     it('el mismo dia del evento no se avisa (aun no se espera material posterior)', () => {
-      render(<LatestIrResults ticker="ASTS" today="2026-11-09" />);
+      render(<LatestIrResults ticker="SKYH" today="2026-11-10" />);
       expect(screen.queryByTestId(NO_POST)).toBeNull();
     });
 
