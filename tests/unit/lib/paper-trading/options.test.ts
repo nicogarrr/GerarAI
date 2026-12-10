@@ -205,3 +205,52 @@ describe('intrinsicValue / expiryOutcome', () => {
         expect(r).toMatchObject({ status: 'pendiente-liquidacion', intrinsicPerShare: null });
     });
 });
+
+describe('buildOptionFill - ramas de defensa y singulares', () => {
+    const base: OptionOrderInput = {
+        contract, side: 'buy', openClose: 'open', contracts: 1, premium: 2,
+        currency: 'USD', fee: 0, executedAt: JUN15_UC, clientOrderId: 'o-r1',
+        heldContracts: 0, availableCash: 1000,
+    };
+
+    it('una prima en notación científica (1e-7) se rechaza por decimales', () => {
+        // decimals() devuelve Infinity con exponente: no se acepta como "0 decimales".
+        const r = buildOptionFill({ ...base, premium: 1e-7 });
+        expect(r).toMatchObject({ ok: false, reason: 'La prima admite como máximo 4 decimales.' });
+    });
+
+    it('contrato sin subyacente (undefined en runtime) es Subyacente inválido', () => {
+        const r = validateOptionContract({ ...contract, underlying: undefined as unknown as string });
+        expect(r).toMatchObject({ ok: false, reason: 'Subyacente inválido.' });
+    });
+
+    it('optionCashDelta con instrumento acción usa el multiplicador estándar (fallback defensivo)', () => {
+        const delta = optionCashDelta({
+            side: 'buy', price: 2, quantity: 1, fee: 0,
+            instrument: { kind: 'accion', symbol: 'SAN', name: 'Banco Santander' },
+        });
+        expect(delta).toBe(-200);
+    });
+
+    it('cierre de 1 contrato sin posición: mensaje en singular', () => {
+        const r = buildOptionFill({ ...base, side: 'sell', openClose: 'close', contracts: 1, heldContracts: 0 });
+        expect(r).toMatchObject({ ok: false, reason: 'No se pueden cerrar 1 contrato: solo hay 0 abiertos.' });
+    });
+
+    it('cierre de 2 contratos con 1 abierto: plural con singular de «abierto»', () => {
+        const r = buildOptionFill({ ...base, side: 'sell', openClose: 'close', contracts: 2, heldContracts: 1 });
+        expect(r).toMatchObject({ ok: false, reason: 'No se pueden cerrar 2 contratos: solo hay 1 abierto.' });
+    });
+
+    it('cierre con availableCash no finito: el disponible sale N/D, nunca NaN', () => {
+        const r = buildOptionFill({ ...base, side: 'sell', openClose: 'close', contracts: 1, heldContracts: 1, fee: 1, availableCash: NaN });
+        expect(r.ok).toBe(false);
+        if (!r.ok) expect(r.reason).toContain('(N/D)');
+    });
+
+    it('apertura con availableCash no finito: el disponible sale N/D, nunca NaN', () => {
+        const r = buildOptionFill({ ...base, availableCash: NaN });
+        expect(r.ok).toBe(false);
+        if (!r.ok) expect(r.reason).toContain('hay N/D');
+    });
+});
