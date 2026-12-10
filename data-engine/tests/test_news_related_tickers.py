@@ -198,6 +198,7 @@ def test_verified_aliases_tabla_completa_fijada():
         "almirall": "ALM", "talgo": "TLGO", "deoleo": "OLE", "gestamp": "GEST",
         "elecnor": "ENO", "tubacex": "TUB", "alantra": "ALNT", "azkoyen": "AZK",
         "ercros": "ECR", "iberpapel": "IBG",
+        "grenergy": "GRE", "pescanova": "PVA", "ecoener": "ENER",
     }
     assert "sabadell" not in nrt.VERIFIED_ALIASES
 
@@ -291,3 +292,17 @@ def test_session_change_divisas_principales_distintas_da_none():
     assert mixed is None
     # Control: ambas sesiones en la misma divisa si dan variacion.
     assert nrt._session_change(shel, (110, None, "USD"), (100, None, "USD")) == 10.0
+
+
+def test_verified_aliases_tanda4_vinculan(db):
+    cos = [
+        _co(db, "GRE", "Grenergy Renovables, S.A.", exchange="BME", currency="EUR"),
+        _co(db, "PVA", "Pescanova, S.A.", exchange="BME", currency="EUR"),
+        _co(db, "ENER", "Ecoener, S.A.", exchange="BME", currency="EUR"),
+    ]
+    by_name, by_ticker = build_index(cos)
+    for head, tkr in (("Grenergy gana un 12 %", "GRE"), ("Pescanova refinancia su deuda", "PVA"), ("Ecoener debuta en Bolsa", "ENER")):
+        assert {c.ticker for c in mentioned_companies(head, by_name, by_ticker)} == {tkr}
+    # Sin la empresa en el universo, el alias no vincula nada.
+    by_name2, by_ticker2 = build_index([])
+    assert mentioned_companies("Grenergy gana un 12 %", by_name2, by_ticker2) == []
