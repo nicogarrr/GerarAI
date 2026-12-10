@@ -276,6 +276,7 @@ const STATUS_LABELS: Record<string, string> = {
   missing: 'faltante',
   blocked: 'bloqueada',
   insufficient_data: 'datos insuficientes',
+  quema_de_caja: 'quema de caja',
   positive: 'positivo',
   negative: 'negativo',
   neutral: 'neutral',
