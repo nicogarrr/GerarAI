@@ -58,6 +58,7 @@ from app.api.routes import (
     search,
     settings,
     settings_providers,
+    short_volume_ranking,
     sotp,
     sources,
     strategy_lab,
@@ -156,6 +157,9 @@ api_router.include_router(settings_providers.router, prefix="/settings", tags=["
 api_router.include_router(language.router, prefix="/settings", tags=["settings"])
 api_router.include_router(market.router, prefix="/market", tags=["market"])
 api_router.include_router(moat_ranking.router, prefix="/moat", tags=["moat"])
+api_router.include_router(
+    short_volume_ranking.router, prefix="/short-volume", tags=["short-volume"]
+)
 api_router.include_router(market_context.router, prefix="/market", tags=["market"])
 api_router.include_router(money_flows.router, prefix="/market/flows", tags=["market", "flows"])
 api_router.include_router(
