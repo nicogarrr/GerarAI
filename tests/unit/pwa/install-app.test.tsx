@@ -35,10 +35,11 @@ beforeEach(() => {
 });
 
 describe('InstallApp', () => {
-    it('siempre pinta la sección con su título y aria sano', async () => {
-        const { getByTestId, getByRole } = render(<InstallApp />);
-        expect(getByTestId('install-app')).toBeTruthy();
-        expect(getByRole('heading', { name: 'ui.pwa.title' })).toBeTruthy();
+    it('siempre pinta la sección como región con nombre accesible', async () => {
+        const { getByRole } = render(<InstallApp />);
+        // Región con nombre: el aria-labelledby apunta al h2 (no un <section>
+        // anónimo, que para un lector de pantalla no es landmark).
+        expect(getByRole('region', { name: 'ui.pwa.title' })).toBeTruthy();
         await flushMicrotasks();
     });
 
@@ -95,17 +96,80 @@ describe('InstallApp', () => {
         expect(getByText('ui.pwa.installed')).toBeTruthy();
     });
 
-    it('el evento de prompt solo se usa una vez: sin deferred no relanza prompt()', async () => {
-        const { getByRole, getByText } = render(<InstallApp />);
+    it('con la app ya instalada un nuevo beforeinstallprompt no reabre la oferta', async () => {
+        const { getByRole, getByText, queryByRole } = render(<InstallApp />);
         await flushMicrotasks();
-        const { prompt } = dispatchInstallPrompt('accepted');
+        const first = dispatchInstallPrompt('accepted');
         await act(async () => {
             fireEvent.click(getByRole('button', { name: 'ui.pwa.installButton' }));
             await Promise.resolve();
         });
-        // Ya instalada: no hay botón ni segundo prompt aunque llegue otro evento.
         expect(getByText('ui.pwa.installed')).toBeTruthy();
+        // Regla fijada: instalada en esta sesión => se ignora el evento, no
+        // vuelve el botón y el segundo evento jamás se dispara.
+        const second = dispatchInstallPrompt('accepted');
+        expect(queryByRole('button')).toBeNull();
+        expect(getByText('ui.pwa.installed')).toBeTruthy();
+        expect(second.prompt).not.toHaveBeenCalled();
+        expect(first.prompt).toHaveBeenCalledOnce();
+    });
+
+    it('beforeinstallprompt queda cancelado (sin mini-barra del navegador)', async () => {
+        render(<InstallApp />);
+        await flushMicrotasks();
+        const event = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+            prompt: vi.fn(),
+            userChoice: Promise.resolve({ outcome: 'dismissed' as const }),
+        });
+        act(() => window.dispatchEvent(event));
+        expect(event.defaultPrevented).toBe(true);
+    });
+
+    it('tras descartar, un segundo evento es el que se dispara (no el viejo)', async () => {
+        const { getByRole, getByTestId } = render(<InstallApp />);
+        await flushMicrotasks();
+        const first = dispatchInstallPrompt('dismissed');
+        await act(async () => {
+            fireEvent.click(getByRole('button', { name: 'ui.pwa.installButton' }));
+            await Promise.resolve();
+        });
+        expect(getByTestId('install-manual')).toBeTruthy();
+        const second = dispatchInstallPrompt('accepted');
+        await act(async () => {
+            fireEvent.click(getByRole('button', { name: 'ui.pwa.installButton' }));
+            await Promise.resolve();
+        });
+        expect(first.prompt).toHaveBeenCalledOnce();
+        expect(second.prompt).toHaveBeenCalledOnce();
+    });
+
+    it('appinstalled con el prompt pendiente cierra la oferta y suelta el evento', async () => {
+        const { queryByRole, getByText } = render(<InstallApp />);
+        await flushMicrotasks();
+        const { prompt } = dispatchInstallPrompt('accepted');
+        expect(getByText('ui.pwa.installButton')).toBeTruthy();
+        act(() => window.dispatchEvent(new Event('appinstalled')));
+        expect(getByText('ui.pwa.installed')).toBeTruthy();
+        expect(queryByRole('button')).toBeNull();
+        // Y un prompt posterior tampoco reabre (instalada fuera de la app).
         dispatchInstallPrompt('accepted');
-        expect(prompt).toHaveBeenCalledOnce();
+        expect(queryByRole('button')).toBeNull();
+        expect(prompt).not.toHaveBeenCalled();
+    });
+
+    it('sin evento diferido el botón de instalar no existe (guard !deferred)', async () => {
+        const { queryByRole } = render(<InstallApp />);
+        await flushMicrotasks();
+        expect(queryByRole('button', { name: 'ui.pwa.installButton' })).toBeNull();
+    });
+
+    it('al desmontar quita los listeners: eventos posteriores no rompen', async () => {
+        const { unmount } = render(<InstallApp />);
+        await flushMicrotasks();
+        unmount();
+        expect(() => {
+            dispatchInstallPrompt('accepted');
+            window.dispatchEvent(new Event('appinstalled'));
+        }).not.toThrow();
     });
 });

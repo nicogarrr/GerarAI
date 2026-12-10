@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useT } from '@/lib/i18n/client';
 import { isIos, isStandalone } from '@/lib/pwa/platform';
 import { Button } from '@/components/ui/button';
@@ -18,12 +18,17 @@ export default function InstallApp() {
     const t = useT();
     const [mode, setMode] = useState<Mode>('checking');
     const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null);
+    // Cerrojo de sesión: una vez instalada (por el botón o por fuera), un
+    // beforeinstallprompt posterior NO reabre la oferta. Los listeners se
+    // montan una sola vez, así que el candado no puede ser estado (closure).
+    const installedRef = useRef(false);
 
     useEffect(() => {
         // Detección de plataforma (APIs solo de navegador) tras montar: el
         // setState no es síncrono dentro del efecto.
         queueMicrotask(() => {
             if (isStandalone()) {
+                installedRef.current = true;
                 setMode('installed');
                 return;
             }
@@ -31,10 +36,12 @@ export default function InstallApp() {
         });
         const onPrompt = (event: Event) => {
             event.preventDefault();
+            if (installedRef.current) return;
             setDeferred(event as BeforeInstallPromptEvent);
             setMode('prompt');
         };
         const onInstalled = () => {
+            installedRef.current = true;
             setDeferred(null);
             setMode('installed');
         };
@@ -52,15 +59,21 @@ export default function InstallApp() {
         const choice = await deferred.userChoice;
         // El navegador solo deja usar el evento una vez.
         setDeferred(null);
-        setMode(choice.outcome === 'accepted' ? 'installed' : 'manual');
+        if (choice.outcome === 'accepted') {
+            installedRef.current = true;
+            setMode('installed');
+        } else {
+            setMode('manual');
+        }
     }
 
     return (
         <section
             data-testid="install-app"
+            aria-labelledby="pwa-install-title"
             className="rounded-lg border border-gray-700/60 bg-surface-1 p-4 space-y-3"
         >
-            <h2 className="text-lg font-semibold text-white">{t('ui.pwa.title')}</h2>
+            <h2 id="pwa-install-title" className="text-lg font-semibold text-white">{t('ui.pwa.title')}</h2>
             {mode === 'checking' ? null : mode === 'installed' ? (
                 <p className="text-sm text-gray-300">{t('ui.pwa.installed')}</p>
             ) : mode === 'prompt' ? (
