@@ -627,6 +627,18 @@ export const LIVE_FX: LiveQuoteSpec[] = [
     { symbol: 'CADJPY=X', name: 'CAD/JPY', kind: 'divisa', unit: 'cruz', decimals: 3 },
     { symbol: 'CHFJPY=X', name: 'CHF/JPY', kind: 'divisa', unit: 'cruz', decimals: 3 },
     { symbol: 'USDILS=X', name: 'USD/ILS', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    // Probe 10-dic ~03:03 CET: 8 a 0 min; USDPHP a ~1 min (dentro de una
+    // barra de 5m, sin retraso apreciable). USDIDR=X ~8 min (medido a las
+    // 03:03 CET) rompe la nota del grupo: fuera.
+    { symbol: 'GBPNZD=X', name: 'GBP/NZD', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'GBPCAD=X', name: 'GBP/CAD', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'AUDCAD=X', name: 'AUD/CAD', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'AUDCHF=X', name: 'AUD/CHF', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'NZDCAD=X', name: 'NZD/CAD', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'NZDCHF=X', name: 'NZD/CHF', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'EURZAR=X', name: 'EUR/ZAR', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'USDTHB=X', name: 'USD/THB', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'USDPHP=X', name: 'USD/PHP', kind: 'divisa', unit: 'cruz', decimals: 4 },
 ];
 
 export const LIVE_QUOTE_GROUPS: { key: LiveQuoteKind; specs: LiveQuoteSpec[] }[] = [
