@@ -60,6 +60,36 @@ test('catalogo: no entran simbolos con verificacion fallida o feed roto (10-dic-
     for (const rejected of ['FESX=F', '^PSI20', '^HSI', '^V2TX', '^MERV', '^CASE30', 'USDCNH=X', 'EURCNH=X', 'NI=F', 'SR3=F', 'FGBL=F', '^GD.AT', 'LTOS.MC', '^MCX', 'USDCLP=X', 'USDBRL=X']) {
         assert.ok(!all.has(rejected), `${rejected} entro sin re-verificacion`);
     }
+    // Re-medido ~02:21 CET con Asia abierta: USDCNH=X, EURCNH=X y SR3=F dan
+    // barras intradia (18-241) pero el cierre diario de referencia sigue sin
+    // existir (1 barra diaria => cambio N/D permanente); USDINR=X marca ~3 min
+    // frente a la nota "sin retraso apreciable". Siguen fuera por evidencia.
+});
+
+test('catalogo: el formato del simbolo corresponde a su grupo (Yahoo)', () => {
+    // Un simbolo bien formado en la lista equivocada no lo detecta el chequeo
+    // de unicidad: una divisa sin sufijo =X o una accion sin .MC fallaria en
+    // silencio contra la chart API y pintaria una fila vacia.
+    const EXCEPCIONES_INDICE = new Set(['FTSEMIB.MI', 'DX-Y.NYB', '000001.SS']);
+    for (const group of LIVE_QUOTE_GROUPS) {
+        for (const spec of group.specs) {
+            switch (group.key) {
+                case 'divisa':
+                    assert.match(spec.symbol, /^[A-Z]{6}=X$/, `${spec.symbol}: las divisas son XXXYYY=X`);
+                    break;
+                case 'accion':
+                    assert.match(spec.symbol, /^[A-Z0-9]+\.MC$/, `${spec.symbol}: las acciones del panel son .MC`);
+                    break;
+                case 'materia':
+                case 'futuro':
+                    assert.match(spec.symbol, /=F$/, `${spec.symbol}: materias y futuros son =F`);
+                    break;
+                case 'indice':
+                    assert.ok(spec.symbol.startsWith('^') || EXCEPCIONES_INDICE.has(spec.symbol), `${spec.symbol}: indice sin ^ ni excepcion registrada`);
+                    break;
+            }
+        }
+    }
 });
 
 test('parse: sin cierre previo el cambio es null, nunca 0 inventado', () => {
