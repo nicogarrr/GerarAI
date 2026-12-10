@@ -2486,6 +2486,20 @@ class ChatService:
         if dividend_company_answer is not None:
             dividend_company_answer.context = context_echo
             return dividend_company_answer
+        # «¿A cuánto está el euríbor?»: media mensual oficial (3M y 12M)
+        # del BCE pedida EN VIVO sin clave, declarada como media del mes,
+        # nunca dato del día; producto del usuario (su hipoteca) y
+        # previsiones excluidos; fail-closed si el BCE no responde.
+        from app.services.brain_euribor_tool import answer_euribor_question
+
+        try:
+            euribor_answer = await answer_euribor_question(question or "")
+        except Exception:  # noqa: BLE001 - una herramienta rota no rompe el chat
+            logger.warning("brain euribor tool failed", exc_info=True)
+            euribor_answer = None
+        if euribor_answer is not None:
+            euribor_answer.context = context_echo
+            return euribor_answer
         # ¿Qué IPOs hay esta semana/este mes? Calendario público de salidas
         # a bolsa de NASDAQ (mensual, solo EE. UU., declarado) pedido EN
         # VIVO sin clave; fechas previstas por la fuente, sin corregir ni
