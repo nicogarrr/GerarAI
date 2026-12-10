@@ -228,6 +228,11 @@ class DataSourceHealthRegistry:
                 is_primary=True,
                 fallback_source=None,
             ),
+            "fed_h41": DataSourceStatus(
+                name="Balance semanal de la Reserva Federal (H.4.1)",
+                is_primary=True,
+                fallback_source=None,
+            ),
             "nyfed": DataSourceStatus(
                 name="SOFR y medias SOFR (Reserva Federal de Nueva York)",
                 is_primary=True,
