@@ -118,6 +118,23 @@ def fake_calendar(monkeypatch):
     return box
 
 
+@pytest.fixture
+def fake_ecb_calendar(monkeypatch):
+    """Doble del calendario del BCE: 4 reuniones, la primera ya pasada."""
+
+    async def fetch():
+        return [
+            (date(2026, 10, 29), "Governing Council of the ECB: monetary policy meeting (Day 1)"),
+            (date(2026, 10, 30), "Governing Council of the ECB: monetary policy meeting (Day 2)"),
+            (date(2027, 2, 3), "Governing Council of the ECB: monetary policy meeting (Day 1)"),
+            (date(2027, 2, 4), "Governing Council of the ECB: monetary policy meeting (Day 2)"),
+            (date(2027, 3, 17), "Governing Council of the ECB: monetary policy meeting (Day 1)"),
+            (date(2027, 3, 18), "Governing Council of the ECB: monetary policy meeting (Day 2)"),
+        ]
+
+    monkeypatch.setattr(brain_macro_calendar_tool, "_fetch_ecb_calendar", fetch)
+
+
 def test_cpi_question_lists_next_cpi_exact_answer_and_contract(fake_calendar):
     response = asyncio.run(answer_macro_calendar_question("¿Cuándo sale el próximo CPI?"))
     assert response is not None
@@ -816,3 +833,164 @@ def test_kinds_for_adjacent_spans_do_not_consume(monkeypatch):
         (("alfa", _re.compile("cd")), ("beta", _re.compile("ab"))),
     )
     assert brain_macro_calendar_tool._kinds_for("abcd") == ["alfa", "beta"]
+
+
+# --- Rama BCE: calendario oficial del Consejo de Gobierno --------------------
+
+
+def test_bce_nombrado_responde_su_calendario(fake_ecb_calendar):
+    response = asyncio.run(answer_macro_calendar_question("¿cuándo se reúne el BCE?"))
+    assert response is not None
+    # Solo reuniones futuras (la de octubre de 2026 no puede aparecer),
+    # Day 1 y Day 2 presentados como una sola reunión, máximo dos.
+    assert response.answer == (
+        "Próximas reuniones de política monetaria del BCE (calendario oficial):\n"
+        "- 3 feb 2027 y 4 feb 2027: reunión de política monetaria; la decisión y "
+        "la rueda de prensa son el segundo día.\n"
+        "- 17 mar 2027 y 18 mar 2027: reunión de política monetaria; la decisión y "
+        "la rueda de prensa son el segundo día.\n"
+        "Calendario oficial consultado ahora mismo."
+    )
+    assert response.model == "deterministic"
+    assert response.sources[0]["url"] == (
+        "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html"
+    )
+    assert "BLS" not in response.answer and "FOMC" not in response.answer
+
+
+def test_bce_en_ingles(monkeypatch, fake_ecb_calendar):
+    from app.core import i18n
+
+    monkeypatch.setattr(i18n, "language_enabled", lambda: True)
+    token = i18n.set_language_scope("en")
+    try:
+        response = asyncio.run(answer_macro_calendar_question("when does the ECB meet next?"))
+    finally:
+        i18n.reset_language_scope(token)
+    assert response is not None
+    assert "Next ECB monetary policy meetings (official calendar):" in response.answer
+    assert "Feb 3, 2027 and Feb 4, 2027" in response.answer
+    assert "ecb.europa.eu" in response.sources[0]["url"]
+
+
+def test_bce_mixta_con_fed_es_none(fake_ecb_calendar, fake_calendar):
+    # Mixta: responder solo la parte europea omitiendo la Fed sería mentir.
+    assert asyncio.run(answer_macro_calendar_question("¿cuándo se reúnen el BCE y la Fed?")) is None
+    assert asyncio.run(answer_macro_calendar_question("when do the ECB and the Fed meet?")) is None
+
+
+def test_euribor_no_es_esta_rama(fake_ecb_calendar):
+    assert asyncio.run(answer_macro_calendar_question("¿cuándo se publica el euríbor?")) is None
+    assert (
+        asyncio.run(answer_macro_calendar_question("¿cuándo se reúne el BCE y cuándo sale el euríbor?"))
+        is None
+    )
+
+
+def test_bce_caido_fail_closed(monkeypatch, fake_ecb_calendar):
+    async def _down():
+        return None
+
+    monkeypatch.setattr(brain_macro_calendar_tool, "_fetch_ecb_calendar", _down)
+    sink: list[str] = []
+    token = LIVE_FAILURES.set(sink)
+    try:
+        assert asyncio.run(answer_macro_calendar_question("¿cuándo se reúne el BCE?")) is None
+    finally:
+        LIVE_FAILURES.reset(token)
+    assert sink == ["el calendario oficial del Consejo de Gobierno del BCE"]
+
+
+def test_bce_sin_reuniones_futuras_fail_closed(monkeypatch, fake_ecb_calendar):
+    async def _solo_pasadas():
+        return [(date(2026, 10, 30), "Governing Council of the ECB: monetary policy meeting")]
+
+    monkeypatch.setattr(brain_macro_calendar_tool, "_fetch_ecb_calendar", _solo_pasadas)
+    sink: list[str] = []
+    token = LIVE_FAILURES.set(sink)
+    try:
+        assert asyncio.run(answer_macro_calendar_question("¿cuándo se reúne el BCE?")) is None
+    finally:
+        LIVE_FAILURES.reset(token)
+    assert sink == ["el calendario oficial del Consejo de Gobierno del BCE"]
+
+
+def test_fetch_ecb_calendar_ok(monkeypatch):
+    html = (
+        "<dl>"
+        "<dt> 29/10/2026 </dt> <dd> Governing Council of the ECB: monetary policy meeting in "
+        "Frankfurt (Day 1)<br> </dd>"
+        "<dt> 30/10/2026 </dt> <dd> Governing Council of the ECB: monetary policy meeting in "
+        "Frankfurt (Day 2), followed by press conference<br> </dd>"
+        "<dt> 17/12/2026 </dt> <dd> Press conference following the Governing Council meeting "
+        "of the ECB in Frankfurt<br> </dd>"
+        "<dt> 24/02/2027 </dt> <dd> Governing Council of the ECB: non-monetary policy meeting "
+        "(virtual)<br> </dd>"
+        "</dl>"
+    )
+
+    class _Resp:
+        text = html
+
+        def raise_for_status(self):
+            return None
+
+    class _HTTP:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url, params=None):
+            return _Resp()
+
+    monkeypatch.setattr(brain_macro_calendar_tool.httpx, "AsyncClient", _HTTP)
+    assert asyncio.run(brain_macro_calendar_tool._fetch_ecb_calendar()) == [
+        (date(2026, 10, 29), "Governing Council of the ECB: monetary policy meeting in Frankfurt (Day 1)"),
+        (
+            date(2026, 10, 30),
+            "Governing Council of the ECB: monetary policy meeting in Frankfurt (Day 2), followed by press conference",
+        ),
+    ]
+
+
+def test_fetch_ecb_calendar_formato_roto_o_caido(monkeypatch):
+    # Cero filas de política monetaria = formato cambiado, nunca ausencia.
+    class _RespVacia:
+        text = "<html><body>sin calendario</body></html>"
+
+        def raise_for_status(self):
+            return None
+
+    class _HTTP:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url, params=None):
+            return _RespVacia()
+
+    monkeypatch.setattr(brain_macro_calendar_tool.httpx, "AsyncClient", _HTTP)
+    assert asyncio.run(brain_macro_calendar_tool._fetch_ecb_calendar()) is None
+
+    class _Down:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            raise RuntimeError("red caída en el test")
+
+        async def __aexit__(self, *args):
+            return False
+
+    monkeypatch.setattr(brain_macro_calendar_tool.httpx, "AsyncClient", _Down)
+    assert asyncio.run(brain_macro_calendar_tool._fetch_ecb_calendar()) is None
