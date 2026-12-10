@@ -381,3 +381,36 @@ def test_tier1_single_intent_non_regression(db):
         )
     )
     assert resp_irpf.llm_trace["path"] == "portfolio_sale_tax"
+
+
+def test_error_reasons_are_redacted(db, monkeypatch):
+    """El reason de un error llega al LLM y a la UI: nunca str(exc) en crudo
+    (podria llevar credenciales). Mismo criterio que knowledge_library_service."""
+    from app.services import brain_compositional_planner as planner
+    from app.services.portfolio_whatif_service import WhatIfError
+
+    reg = build_compositional_registry(db, expected_tenant_id="1", expected_user_id="u1")
+    ctx = ReadContext.from_user(tenant_id="1", user_id="u1")
+
+    def boom_whatif(self, db, modifications):
+        raise WhatIfError("fallo con api_key=SECRET123 en la URL")
+
+    def boom_product(self, db, product_type, company, years):
+        raise ValueError("fallo con password=SECRET456")
+
+    monkeypatch.setattr(planner.PortfolioWhatIfService, "simulate", boom_whatif)
+    monkeypatch.setattr(planner.WorkProductService, "generate", boom_product)
+
+    whatif = asyncio.run(reg.execute(ctx, ToolCall(
+        id="w", name="simulate_portfolio_whatif",
+        arguments={"legs": [{"ticker": "AAPL", "action": "sell", "quantity": 1.0}]},
+    )))
+    product = asyncio.run(reg.execute(ctx, ToolCall(
+        id="p", name="generate_work_product",
+        arguments={"product_type": "one_page_memo", "ticker": "AAPL"},
+    )))
+
+    assert whatif.data["status"] == "SIN_DATOS"
+    assert "SECRET123" not in whatif.data["reason"] and "REDACTED" in whatif.data["reason"]
+    assert product.data["status"] == "SIN_DATOS"
+    assert "SECRET456" not in product.data["reason"] and "REDACTED" in product.data["reason"]

@@ -33,6 +33,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
+from app.core.errors import redact_secrets
 from app.core.local_date import local_today
 from app.core.tenancy import tenant_filters
 from app.llm import LLMRequest, Message, ToolCall
@@ -381,7 +382,9 @@ def build_compositional_registry(
                 data={
                     "status": "SIN_DATOS",
                     "provenance": "SIN_DATOS",
-                    "reason": str(exc),
+                    # El motivo llega al LLM y a la UI: redactado como en
+                    # knowledge_library_service, nunca str(exc) en crudo.
+                    "reason": redact_secrets(str(exc))[:500],
                 },
             )
         cur = sim["current"]
@@ -886,7 +889,12 @@ def build_compositional_registry(
             return bounded_read_result(
                 source_id=f"work_product:{args.product_type}",
                 as_of=now,
-                data={"status": "SIN_DATOS", "provenance": "SIN_DATOS", "reason": str(exc)},
+                data={
+                    "status": "SIN_DATOS",
+                    "provenance": "SIN_DATOS",
+                    # El motivo llega al LLM y a la UI: redactado, nunca str(exc) en crudo.
+                    "reason": redact_secrets(str(exc))[:500],
+                },
             )
         return bounded_read_result(
             source_id=f"work_product:{args.product_type}:{args.ticker or 'portfolio'}",
