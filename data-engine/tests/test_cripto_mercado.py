@@ -154,6 +154,26 @@ def test_coinbase_caido_mantiene_ranking_y_avisa():
     assert out["items"][0]["precio_contraste_usd"] is None and out["items"][0]["rank"] == 1
 
 
+def test_coinbase_parcial_avisa_y_sale_partial():
+    """Coinbase devuelve 7 de 8: la fila va sin contraste Y el status global es partial con aviso."""
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "api.kraken.com":
+            return handler_ok(request)
+        product = request.url.path.split("/")[2].removesuffix("-USD")
+        if product == "AVAX":
+            return httpx.Response(500, text="down")
+        return httpx.Response(200, json=load("coinbase_stats.json")[product])
+
+    out = asyncio.run(svc.get_market(_client(handler), now=lambda: T0))
+    assert out["status"] == "partial"
+    assert "Coinbase no devuelve contraste para AVAX" in out["aviso"]
+    avax = next(i for i in out["items"] if i["simbolo"] == "AVAX")
+    assert avax["estado"] == "ok" and avax["precio_contraste_usd"] is None
+    # el resto conserva su contraste
+    btc = next(i for i in out["items"] if i["simbolo"] == "BTC")
+    assert btc["precio_contraste_usd"] == 50271.47
+
+
 def test_kraken_caido_sin_cache_es_no_disponible_sin_cifras():
     out = asyncio.run(svc.get_market(_client(lambda r: httpx.Response(500, text="down")), now=lambda: T0))
     assert out["status"] == "unavailable" and out["items"] == [] and out["leido"] is None
