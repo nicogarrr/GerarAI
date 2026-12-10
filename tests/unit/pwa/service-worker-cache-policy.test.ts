@@ -276,7 +276,9 @@ describe('service worker: Web Push', () => {
             body: 'Nuevo filing',
             tag: 'alert-1',
             icon: '/assets/icons/icon-192.png',
-            badge: '/assets/icons/icon-192.png',
+            // Badge mono dedicado (la ruta queda pineada: Android dibuja el
+            // badge solo con el canal alfa y el icono normal es opaco).
+            badge: '/assets/icons/badge-96.png',
             data: { url: '/alerts' },
         });
     });
