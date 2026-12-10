@@ -2488,6 +2488,20 @@ class ChatService:
         if ipo_answer is not None:
             ipo_answer.context = context_echo
             return ipo_answer
+        # ¿A cuánto está el oro / el petróleo / las materias primas?
+        # Futuros de referencia (COMEX/NYMEX) pedidos EN VIVO a Yahoo sin
+        # clave; cada precio con fecha y hora, el viejo como «último
+        # registrado»; fuente caída declarada, fail-closed si ninguna.
+        from app.services.brain_commodities_tool import answer_commodities_question
+
+        try:
+            commodities_answer = await answer_commodities_question(question or "")
+        except Exception:  # noqa: BLE001 - una herramienta rota no rompe el chat
+            logger.warning("brain commodities tool failed", exc_info=True)
+            commodities_answer = None
+        if commodities_answer is not None:
+            commodities_answer.context = context_echo
+            return commodities_answer
         # Régimen de mercado guardado (snapshot FRED + HMM + concentración
         # top-10, el mismo de la página Mercados): determinista, con fecha y
         # cobertura declaradas; fail-closed (sin snapshot lo declara, no lo
