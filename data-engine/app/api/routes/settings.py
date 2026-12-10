@@ -589,7 +589,9 @@ async def connect_ibkr(payload: IBKRConnectRequest, db: Session = Depends(get_db
     from starlette.concurrency import run_in_threadpool
 
     from app.services import ibkr_connection_service as ibkr
-    _require_tenant(db)
+    tenant_id = _require_tenant(db)
+    # Credenciales de broker: mismo role-gate owner-only que las claves LLM.
+    _require_settings_owner(db, tenant_id)
     settings = get_settings()
     if not encryption_available(settings):
         raise HTTPException(status_code=503, detail=ui_error(503, "encryption_unavailable_token").detail)
@@ -616,7 +618,8 @@ async def connect_ibkr(payload: IBKRConnectRequest, db: Session = Depends(get_db
 @router.delete("/ibkr")
 def disconnect_ibkr(db: Session = Depends(get_db)) -> dict:
     from app.services import ibkr_connection_service as ibkr
-    _require_tenant(db)
+    tenant_id = _require_tenant(db)
+    _require_settings_owner(db, tenant_id)
     try:
         return ibkr.disconnect(db)
     except ibkr.SyncBusy as exc:
@@ -629,7 +632,8 @@ async def sync_ibkr_connection(db: Session = Depends(get_db)) -> dict:
     from starlette.concurrency import run_in_threadpool
 
     from app.services import ibkr_connection_service as ibkr
-    _require_tenant(db)
+    tenant_id = _require_tenant(db)
+    _require_settings_owner(db, tenant_id)
     revision: int | None = None
     receipt_id: int | None = None
     lease = ibkr.sync_lease(db)
