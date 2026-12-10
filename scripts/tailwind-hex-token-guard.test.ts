@@ -34,7 +34,37 @@ const HEX = /#[0-9a-f]{3,8}\b/i;
  * Excepciones conocidas. Cada una dice que hacer con ella, no solo que existe:
  * una allowlist sin `why` es una deuda sin dueno.
  */
-const ALLOWLIST: readonly { file: string; hex: string; why: string }[] = [];
+const ALLOWLIST: readonly { file: string; hex: string; why: string }[] = [
+    { file: 'components/liquid-glass/controls/RangeSlider.tsx', hex: '#3291FF', why: 'Kit Liquid Glass: copia verbatim del registro (MIT), hex del autor que no se edita (focus ring y estados propios del kit).' },
+    { file: 'components/liquid-glass/controls/shared.ts', hex: '#3291FF', why: 'Kit Liquid Glass: copia verbatim del registro (MIT), hex del autor que no se edita (focus ring y estados propios del kit).' },
+    { file: 'components/liquid-glass/glass-accordion.tsx', hex: '#3291FF', why: 'Kit Liquid Glass: copia verbatim del registro (MIT), hex del autor que no se edita (focus ring y estados propios del kit).' },
+    { file: 'components/liquid-glass/glass-action-button.tsx', hex: '#3291FF', why: 'Kit Liquid Glass: copia verbatim del registro (MIT), hex del autor que no se edita (focus ring y estados propios del kit).' },
+    { file: 'components/liquid-glass/glass-badge.tsx', hex: '#3291FF', why: 'Kit Liquid Glass: copia verbatim del registro (MIT), hex del autor que no se edita (focus ring y estados propios del kit).' },
+    { file: 'components/liquid-glass/glass-button-group.tsx', hex: '#3291FF', why: 'Kit Liquid Glass: copia verbatim del registro (MIT), hex del autor que no se edita (focus ring y estados propios del kit).' },
+    { file: 'components/liquid-glass/glass-button.tsx', hex: '#3291FF', why: 'Kit Liquid Glass: copia verbatim del registro (MIT), hex del autor que no se edita (focus ring y estados propios del kit).' },
+    { file: 'components/liquid-glass/glass-card.tsx', hex: '#282828', why: 'Kit Liquid Glass: copia verbatim del registro (MIT), hex del autor que no se edita (focus ring y estados propios del kit).' },
+    { file: 'components/liquid-glass/glass-date-reel.tsx', hex: '#3291FF', why: 'Kit Liquid Glass: copia verbatim del registro (MIT), hex del autor que no se edita (focus ring y estados propios del kit).' },
+    { file: 'components/liquid-glass/glass-date-reel.tsx', hex: '#FF3B30', why: 'Kit Liquid Glass: copia verbatim del registro (MIT), hex del autor que no se edita (focus ring y estados propios del kit).' },
+    { file: 'components/liquid-glass/glass-date-reel.tsx', hex: '#FF453A', why: 'Kit Liquid Glass: copia verbatim del registro (MIT), hex del autor que no se edita (focus ring y estados propios del kit).' },
+    { file: 'components/liquid-glass/glass-dialog.tsx', hex: '#0088FF', why: 'Kit Liquid Glass: copia verbatim del registro (MIT), hex del autor que no se edita (focus ring y estados propios del kit).' },
+    { file: 'components/liquid-glass/glass-dialog.tsx', hex: '#0091FF', why: 'Kit Liquid Glass: copia verbatim del registro (MIT), hex del autor que no se edita (focus ring y estados propios del kit).' },
+    { file: 'components/liquid-glass/glass-dialog.tsx', hex: '#3291FF', why: 'Kit Liquid Glass: copia verbatim del registro (MIT), hex del autor que no se edita (focus ring y estados propios del kit).' },
+    { file: 'components/liquid-glass/glass-dialog.tsx', hex: '#FF383C', why: 'Kit Liquid Glass: copia verbatim del registro (MIT), hex del autor que no se edita (focus ring y estados propios del kit).' },
+    { file: 'components/liquid-glass/glass-dialog.tsx', hex: '#FF4245', why: 'Kit Liquid Glass: copia verbatim del registro (MIT), hex del autor que no se edita (focus ring y estados propios del kit).' },
+    { file: 'components/liquid-glass/glass-dropdown-menu.tsx', hex: '#3291FF', why: 'Kit Liquid Glass: copia verbatim del registro (MIT), hex del autor que no se edita (focus ring y estados propios del kit).' },
+    { file: 'components/liquid-glass/glass-input.tsx', hex: '#3291FF', why: 'Kit Liquid Glass: copia verbatim del registro (MIT), hex del autor que no se edita (focus ring y estados propios del kit).' },
+    { file: 'components/liquid-glass/glass-input.tsx', hex: '#A12D39', why: 'Kit Liquid Glass: copia verbatim del registro (MIT), hex del autor que no se edita (focus ring y estados propios del kit).' },
+    { file: 'components/liquid-glass/glass-input.tsx', hex: '#CE2C3C1F', why: 'Kit Liquid Glass: copia verbatim del registro (MIT), hex del autor que no se edita (focus ring y estados propios del kit).' },
+    { file: 'components/liquid-glass/glass-input.tsx', hex: '#FF5C6C29', why: 'Kit Liquid Glass: copia verbatim del registro (MIT), hex del autor que no se edita (focus ring y estados propios del kit).' },
+    { file: 'components/liquid-glass/glass-input.tsx', hex: '#FFA3AC', why: 'Kit Liquid Glass: copia verbatim del registro (MIT), hex del autor que no se edita (focus ring y estados propios del kit).' },
+    { file: 'components/liquid-glass/glass-menu.tsx', hex: '#3291FF', why: 'Kit Liquid Glass: copia verbatim del registro (MIT), hex del autor que no se edita (focus ring y estados propios del kit).' },
+    { file: 'components/liquid-glass/glass-popover.tsx', hex: '#3291FF', why: 'Kit Liquid Glass: copia verbatim del registro (MIT), hex del autor que no se edita (focus ring y estados propios del kit).' },
+    { file: 'components/liquid-glass/glass-search.tsx', hex: '#3291FF', why: 'Kit Liquid Glass: copia verbatim del registro (MIT), hex del autor que no se edita (focus ring y estados propios del kit).' },
+    { file: 'components/liquid-glass/glass-select.tsx', hex: '#3291FF', why: 'Kit Liquid Glass: copia verbatim del registro (MIT), hex del autor que no se edita (focus ring y estados propios del kit).' },
+    { file: 'components/liquid-glass/glass-slide-to-confirm.tsx', hex: '#3291FF', why: 'Kit Liquid Glass: copia verbatim del registro (MIT), hex del autor que no se edita (focus ring y estados propios del kit).' },
+    { file: 'components/liquid-glass/glass-tabs.tsx', hex: '#3291FF', why: 'Kit Liquid Glass: copia verbatim del registro (MIT), hex del autor que no se edita (focus ring y estados propios del kit).' },
+    { file: 'components/liquid-glass/glass-toast.tsx', hex: '#3291FF', why: 'Kit Liquid Glass: copia verbatim del registro (MIT), hex del autor que no se edita (focus ring y estados propios del kit).' },
+];
 
 function sourceFiles(root: string, out: string[] = []): string[] {
     for (const entry of readdirSync(root, { withFileTypes: true })) {
