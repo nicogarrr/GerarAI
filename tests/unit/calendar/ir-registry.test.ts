@@ -18,7 +18,8 @@ describe('irLiveAssetFor', () => {
     it('fecha exacta con webcast: devuelve el asset y la fecha de verificación', () => {
         const live = irLiveAssetFor('meta', '2026-10-21');
         expect(live?.asset).toEqual(expect.objectContaining({ kind: 'webcast', url: 'https://events.q4inc.com/attendee/132342320' }));
-        expect(live?.verifiedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        // Se compara con el dato del registro, no con un formato: si verifiedOn se actualiza, el test sigue a la fecha real.
+        expect(live?.verifiedOn).toBe(IR_REGISTRY['META'].verifiedOn);
     });
     it('evento con webcast pero sin directo: devuelve el webcast', () => {
         expect(irLiveAssetFor('ASTS', '2026-11-09')?.asset.kind).toBe('webcast');
