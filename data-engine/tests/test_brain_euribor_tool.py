@@ -19,7 +19,12 @@ from app.services import brain_euribor_tool
 from app.services.brain_euribor_tool import answer_euribor_question
 from app.services.brain_live_tools import LIVE_FAILURES
 
-_FAKE = [("3M", "2026-11", 2.7874762), ("12M", "2026-11", 3.3139048)]
+_FAKE = [
+    ("1M", "2026-11", 2.4712381),
+    ("3M", "2026-11", 2.7874762),
+    ("6M", "2026-11", 3.032619),
+    ("12M", "2026-11", 3.3139048),
+]
 
 
 async def _fake_fetch():
@@ -39,24 +44,27 @@ def live_ok(monkeypatch):
 # --- Enrutado ---------------------------------------------------------------
 
 
-def test_generica_responde_ambos_plazos(live_ok):
+def test_generica_responde_los_cuatro_plazos(live_ok):
     answer = asyncio.run(answer_euribor_question("¿a cuánto está el euríbor?"))
     assert answer is not None
     assert answer.model == "deterministic"
     assert answer.prompt_version == "brain-euribor-v1"
     assert answer.llm_trace == {"path": "euribor_live", "provider_calls": 0, "generated": False}
     # Media mensual declarada, con coma decimal ES y su mes.
+    assert "euríbor a 1 mes 2,47% (media mensual de noviembre de 2026)" in answer.answer
     assert "euríbor a 3 meses 2,79% (media mensual de noviembre de 2026)" in answer.answer
+    assert "euríbor a 6 meses 3,03% (media mensual de noviembre de 2026)" in answer.answer
     assert "euríbor a 12 meses 3,31% (media mensual de noviembre de 2026)" in answer.answer
     urls = {s["url"] for s in answer.sources}
-    assert len(urls) == 2 and all("data.ecb.europa.eu" in u for u in urls)
+    assert len(urls) == 4 and all("data.ecb.europa.eu" in u for u in urls)
 
 
 def test_plazo_12m_solo(live_ok):
     answer = asyncio.run(answer_euribor_question("¿a cuánto está el euríbor a 12 meses?"))
     assert answer is not None
     assert "12 meses 3,31%" in answer.answer
-    assert "3 meses" not in answer.answer
+    assert "3 meses" not in answer.answer and "6 meses" not in answer.answer
+    assert "a 1 mes" not in answer.answer
     assert len(answer.sources) == 1 and "EURIBOR1YD_" in answer.sources[0]["url"]
 
 
@@ -68,6 +76,23 @@ def test_plazo_3m_solo(live_ok):
     assert len(answer.sources) == 1 and "EURIBOR3MD_" in answer.sources[0]["url"]
 
 
+def test_plazo_1m_solo(live_ok):
+    answer = asyncio.run(answer_euribor_question("¿a cuánto está el euríbor a 1 mes?"))
+    assert answer is not None
+    assert "euríbor a 1 mes 2,47% (media mensual de noviembre de 2026)" in answer.answer
+    assert "3 meses" not in answer.answer and "12 meses" not in answer.answer
+    assert "6 meses" not in answer.answer
+    assert len(answer.sources) == 1 and "EURIBOR1MD_" in answer.sources[0]["url"]
+
+
+def test_plazo_6m_solo(live_ok):
+    answer = asyncio.run(answer_euribor_question("¿a cuánto está el euríbor a 6 meses?"))
+    assert answer is not None
+    assert "6 meses 3,03%" in answer.answer
+    assert "3 meses" not in answer.answer and "12 meses" not in answer.answer
+    assert len(answer.sources) == 1 and "EURIBOR6MD_" in answer.sources[0]["url"]
+
+
 def test_ingles(monkeypatch, live_ok):
     monkeypatch.setattr(i18n, "language_enabled", lambda: True)
     token = i18n.set_language_scope("en")
@@ -76,7 +101,9 @@ def test_ingles(monkeypatch, live_ok):
     finally:
         i18n.reset_language_scope(token)
     assert answer is not None
+    assert "1-month Euribor 2.47% (monthly average for November 2026)" in answer.answer
     assert "3-month Euribor 2.79% (monthly average for November 2026)" in answer.answer
+    assert "6-month Euribor 3.03% (monthly average for November 2026)" in answer.answer
     assert "12-month Euribor 3.31% (monthly average for November 2026)" in answer.answer
 
 
@@ -151,7 +178,9 @@ class _HTTP:
 def _http_ok():
     return _HTTP(
         {
+            "EURIBOR1MD_": _csv("FM.M.U2.EUR.RT.MM.EURIBOR1MD_.HSTA", value="2.4712381"),
             "EURIBOR3MD_": _csv("FM.M.U2.EUR.RT.MM.EURIBOR3MD_.HSTA", value="2.7874762"),
+            "EURIBOR6MD_": _csv("FM.M.U2.EUR.RT.MM.EURIBOR6MD_.HSTA", value="3.032619"),
             "EURIBOR1YD_": _csv("FM.M.U2.EUR.RT.MM.EURIBOR1YD_.HSTA", value="3.3139048"),
         }
     )
@@ -160,7 +189,9 @@ def _http_ok():
 def test_fetch_ok(monkeypatch):
     monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: _http_ok())
     assert asyncio.run(brain_euribor_tool._fetch_euribor()) == [
+        ("1M", "2026-11", 2.4712381),
         ("3M", "2026-11", 2.7874762),
+        ("6M", "2026-11", 3.032619),
         ("12M", "2026-11", 3.3139048),
     ]
 
@@ -184,8 +215,29 @@ def test_fetch_vacio_o_malo(monkeypatch):
         "AsyncClient",
         lambda **kw: _HTTP(
             {
+                "EURIBOR1MD_": _vacia("FM.M.U2.EUR.RT.MM.EURIBOR1MD_.HSTA"),
                 "EURIBOR3MD_": _vacia("FM.M.U2.EUR.RT.MM.EURIBOR3MD_.HSTA"),
+                "EURIBOR6MD_": _vacia("FM.M.U2.EUR.RT.MM.EURIBOR6MD_.HSTA"),
                 "EURIBOR1YD_": _vacia("FM.M.U2.EUR.RT.MM.EURIBOR1YD_.HSTA"),
+            }
+        ),
+    )
+    assert asyncio.run(brain_euribor_tool._fetch_euribor()) is None
+
+    # UNA serie vacía y las demás bien: fail-closed igual, no se responde
+    # a medias declarando una cifra sin la compañera pedida.
+    def _ok(key: str) -> str:
+        return _csv(key)
+
+    monkeypatch.setattr(
+        httpx,
+        "AsyncClient",
+        lambda **kw: _HTTP(
+            {
+                "EURIBOR1MD_": _ok("FM.M.U2.EUR.RT.MM.EURIBOR1MD_.HSTA"),
+                "EURIBOR3MD_": _ok("FM.M.U2.EUR.RT.MM.EURIBOR3MD_.HSTA"),
+                "EURIBOR6MD_": _vacia("FM.M.U2.EUR.RT.MM.EURIBOR6MD_.HSTA"),
+                "EURIBOR1YD_": _ok("FM.M.U2.EUR.RT.MM.EURIBOR1YD_.HSTA"),
             }
         ),
     )
