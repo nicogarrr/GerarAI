@@ -100,12 +100,16 @@ describe('ticket demo guiado (buscador de instrumento)', () => {
 
     it('la lista del buscador abre hacia abajo en el ticket (captura iPhone 21-oct-2026)', () => {
         assert.match(ticket, /dropdownSide="bottom"/);
-        const search = readFileSync('components/search/TickerSearchInput.tsx', 'utf8');
+        // #7542: el desplegable vive en el chunk diferido TickerSearchResultsPopover.
+        const search = readFileSync('components/search/TickerSearchResultsPopover.tsx', 'utf8');
         // Dirección fija = sin volteo de Radix y tope 40dvh (visual viewport
         // con teclado), con scroll propio; sin la prop, comportamiento previo.
         assert.match(search, /side=\{dropdownSide\}/);
         assert.match(search, /avoidCollisions=\{dropdownSide === undefined\}/);
         assert.match(search, /max-h-\[min\(15rem,40dvh\)\]/);
+        // La geometria (medida y clamps) queda en el input eager; el popover
+        // solo consume el estilo resultante.
+        const input = readFileSync('components/search/TickerSearchInput.tsx', 'utf8');
         // El tope fijo no basta: con el teclado abierto la lista puede quedar
         // bajo él. La altura se mide con geometría pura (components/search/
         // list-fit.ts, con tests de comportamiento en ticker-search-list-fit):
@@ -113,18 +117,18 @@ describe('ticket demo guiado (buscador de instrumento)', () => {
         // UN solo reposicionamiento por apertura (guardia scrolledForSpace,
         // reseteada al cerrar) y se re-mide con los eventos del visual
         // viewport (resize/scroll = teclado, offset, barras) con cleanup.
-        assert.match(search, /computeListFit\(spaceBelow, scrolledForSpace\.current\)/);
-        assert.match(search, /scrollIntoView\(\{ block: 'center' \}\)/);
-        assert.match(search, /window\.visualViewport/);
-        assert.match(search, /scrolledForSpace\.current = true/);
-        assert.match(search, /vv\?\.addEventListener\('resize', measureBelowInput\)/);
-        assert.match(search, /vv\?\.addEventListener\('scroll', measureBelowInput\)/);
-        assert.match(search, /vv\?\.removeEventListener\('resize', measureBelowInput\)/);
-        assert.match(search, /if \(!open\) \{\s*scrolledForSpace\.current = false;/);
+        assert.match(input, /computeListFit\(spaceBelow, scrolledForSpace\.current\)/);
+        assert.match(input, /scrollIntoView\(\{ block: 'center' \}\)/);
+        assert.match(input, /window\.visualViewport/);
+        assert.match(input, /scrolledForSpace\.current = true/);
+        assert.match(input, /vv\?\.addEventListener\('resize', measureBelowInput\)/);
+        assert.match(input, /vv\?\.addEventListener\('scroll', measureBelowInput\)/);
+        assert.match(input, /vv\?\.removeEventListener\('resize', measureBelowInput\)/);
+        assert.match(input, /if \(!open\) \{\s*scrolledForSpace\.current = false;/);
         assert.match(search, /style=\{dropdownSide \? listMaxHeightStyle\(listMaxHeight\) : undefined\}/);
         // Cierre limpio si el scroll de página deja el input fuera del
         // pliegue (lista abierta no flota offscreen); nunca dirección arriba.
-        assert.match(search, /inputAboveViewport\(rect\.bottom/);
+        assert.match(input, /inputAboveViewport\(rect\.bottom/);
         assert.doesNotMatch(search, /side="top"/);
         // El comportamiento de la geometría se prueba con espacios reales.
         assert.match(readFileSync('scripts/ticker-search-list-fit.test.ts', 'utf8'), /computeListFit\(0, true\)/);

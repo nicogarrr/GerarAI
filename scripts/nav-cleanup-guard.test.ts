@@ -18,7 +18,8 @@ test('cada destino del sidebar aparece una sola vez (árbol + pie)', () => {
     assert.ok(!sidebar.includes('FooterLink href="/help"'), '/help duplicado en el pie del sidebar');
     // /security no está en el árbol: su pie se mantiene.
     assert.ok(!sidebar.includes('FooterLink href="/security"'));
-    assert.ok(readFileSync("components/UserDropdown.tsx", "utf8").includes('router.push("/security")'));
+    // #7523: el menu del avatar se carga diferido en UserDropdownMenu.tsx.
+    assert.ok(readFileSync("components/UserDropdownMenu.tsx", "utf8").includes('router.push("/security")'));
     // /export, /settings y /security entran en el catálogo (migas y buscador),
     // pero no en NAV_SECTIONS, que es lo que pinta el sidebar.
     const sidebarTree = constants.slice(constants.indexOf('export const NAV_SECTIONS'), constants.indexOf('export const ROUTE_CATALOG'));

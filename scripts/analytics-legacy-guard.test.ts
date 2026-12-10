@@ -31,7 +31,10 @@ void test('ningún archivo del frontend llama a la superficie legacy /analytics/
 });
 
 void test('la pestaña Simulación (Monte Carlo retirado) no vuelve sin un endpoint real', () => {
-    const offenders = frontendFiles.filter((path) => /montecarlo|PortfolioRiskSimulator|generateRiskAnalysis/i.test(readFileSync(path, 'utf8')));
+    // openapi.generated.ts se excluye: menciona MonteCarloRequest/Response porque
+    // el endpoint real /options/monte-carlo (options_mc.py, valoracion educativa
+    // de opciones) existe a proposito; es spec generada inerte, no la pestaña retirada.
+    const offenders = frontendFiles.filter((path) => !path.endsWith('openapi.generated.ts') && /montecarlo|PortfolioRiskSimulator|generateRiskAnalysis/i.test(readFileSync(path, 'utf8')));
     assert.deepEqual(offenders.map((path) => path.slice(root.length + 1)), []);
 });
 

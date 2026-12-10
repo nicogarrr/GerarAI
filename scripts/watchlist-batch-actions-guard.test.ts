@@ -12,14 +12,16 @@ import assert from 'node:assert/strict';
 test('ExtendedHoursLine pide cotizaciones extendidas vía batch, no por fila', () => {
     const src = readFileSync('components/common/ExtendedHoursLine.tsx', 'utf8');
     assert.ok(src.includes("batchedSymbol('extended-quote'"), 'ExtendedHoursLine debe usar batchedSymbol');
-    assert.ok(src.includes('getExtendedQuotes('), 'ExtendedHoursLine debe usar la acción batch getExtendedQuotes');
+    // El fetcher batch vive en lib/market/extended-quotes-fetch.ts (array de simbolos).
+    assert.ok(src.includes('fetchExtendedQuotes('), 'ExtendedHoursLine debe usar el fetch batch fetchExtendedQuotes');
     assert.ok(!src.includes('getExtendedQuote('), 'ExtendedHoursLine no debe llamar getExtendedQuote (por fila)');
 });
 
 test('AnalystTargetLine pide objetivos vía batch, no por fila', () => {
     const src = readFileSync('components/common/AnalystTargetLine.tsx', 'utf8');
     assert.ok(src.includes("batchedSymbol(\n                'analyst-targets'") || src.includes("batchedSymbol('analyst-targets'"), 'AnalystTargetLine debe usar batchedSymbol');
-    assert.ok(src.includes('getListingAnalystTargetsBatch('), 'AnalystTargetLine debe usar la acción batch');
+    // El fetcher batch vive en lib/market/analyst-targets-fetch.ts (array de simbolos).
+    assert.ok(src.includes('fetchListingAnalystTargetsBatch('), 'AnalystTargetLine debe usar el fetch batch');
     assert.ok(!src.includes('getListingAnalystTargets(symbol'), 'AnalystTargetLine no debe llamar getListingAnalystTargets por fila');
 });
 

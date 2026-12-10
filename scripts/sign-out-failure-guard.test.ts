@@ -44,7 +44,8 @@ describe('runSignOut', () => {
         assert.match(f.calls[0], /^error:No se pudo cerrar la sesión/);
     });
     it('el dropdown usa runSignOut y signOut no devuelve inglés', () => {
-        assert.match(readFileSync(join(root, 'components/UserDropdown.tsx'), 'utf8'), /runSignOut\(/);
+        // #7523: el menu del avatar se carga diferido en UserDropdownMenu.tsx.
+        assert.match(readFileSync(join(root, 'components/UserDropdownMenu.tsx'), 'utf8'), /runSignOut\(/);
         assert.ok(!readFileSync(join(root, 'lib/actions/auth.actions.ts'), 'utf8').includes('Unable to sign out'));
     });
 });
