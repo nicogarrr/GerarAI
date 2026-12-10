@@ -40,9 +40,14 @@ def _exclude_entries(block: str) -> list[str]:
     entries = []
     for line in exclude_section.splitlines()[1:]:
         m = re.match(r"^\s{4}- (\S+)\s*$", line)
-        if not m:
-            break
-        entries.append(m.group(1))
+        if m:
+            entries.append(m.group(1))
+            continue
+        # Comentarios y huecos dentro de la lista no la cierran (YAML los ignora;
+        # semgrep honra las entradas posteriores). Corta al salir de la lista.
+        if not line.strip() or line.strip().startswith("#"):
+            continue
+        break
     return entries
 
 

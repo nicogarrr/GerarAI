@@ -106,7 +106,9 @@ ACTOR_CLASS: dict[str, str] = {
     "sync_portfolio_dividends": INGESTA,
     "sync_tenant_ibkr_connections": INGESTA,
     "retry_deferred_tenant_ibkr_connections": INGESTA,
+    "ingest_news_strip_etfs_daily": INGESTA,  # Yahoo diario; max_retries=2 + backoff (politica 3 intentos)
     # calculo: pesado sobre datos ya ingeridos
+    "evaluar_holdout_lab": CALCULO,  # holdout de una sola ejecucion: max_retries=0 a proposito
     "consolidate_memory": CALCULO,
     "refresh_thesis_track_record": CALCULO,  # «Nuestro acierto», diario
     "evaluate_dca_signals": CALCULO,
