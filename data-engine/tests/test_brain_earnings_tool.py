@@ -348,3 +348,196 @@ def test_limite_llamadas_en_vivo_no_llama(monkeypatch, live_ok):
     monkeypatch.setattr(brain_earnings_tool, "fetch_earnings_range", fake_range)
     assert asyncio.run(answer_earnings_calendar_question("¿qué resultados hay hoy?", today=HOY)) is None
     assert not called
+
+
+# --- «¿Cuándo presenta resultados <empresa>?» (ruta por empresa) -------------
+
+from types import SimpleNamespace  # noqa: E402
+
+from app.services.brain_earnings_tool import answer_earnings_company_question  # noqa: E402
+
+APPLE = SimpleNamespace(name="Apple Inc.", ticker="AAPL")
+MSFT = SimpleNamespace(name="Microsoft Corporation", ticker="MSFT")
+
+
+def _company_ok(monkeypatch, companies, events, **extra):
+    import app.services.company_catalog as catalog
+    import app.services.company_names as names
+
+    monkeypatch.setattr(brain_earnings_tool, "_live_calls_allowed", lambda: True)
+    monkeypatch.setattr(catalog, "all_companies", lambda db: list(companies))
+    monkeypatch.setattr(
+        names,
+        "companies_named_in",
+        lambda text, comps: SimpleNamespace(companies=[c for c in companies], spans=[]),
+    )
+
+    async def _fake_range(desde, hasta):
+        return _range_ok(events, **extra)
+
+    monkeypatch.setattr(brain_earnings_tool, "fetch_earnings_range", _fake_range)
+
+
+def test_empresa_cuando_sin_empresa_no_enruta(monkeypatch):
+    _company_ok(monkeypatch, [], [])
+    assert (
+        asyncio.run(answer_earnings_company_question(None, "¿cuándo presenta resultados?", today=HOY)) is None
+    )
+
+
+def test_empresa_sin_cuando_es_calendario_o_metrica(monkeypatch):
+    _company_ok(monkeypatch, [APPLE], [])
+    assert (
+        asyncio.run(answer_earnings_company_question(None, "¿qué resultados presenta Apple?", today=HOY))
+        is None
+    )
+
+
+def test_empresa_con_temporal_es_calendario(monkeypatch):
+    _company_ok(monkeypatch, [APPLE], [])
+    assert (
+        asyncio.run(
+            answer_earnings_company_question(None, "¿cuándo presenta Apple resultados mañana?", today=HOY)
+        )
+        is None
+    )
+
+
+def test_empresa_varias_no_se_elige(monkeypatch):
+    _company_ok(monkeypatch, [APPLE, MSFT], [])
+    assert (
+        asyncio.run(
+            answer_earnings_company_question(
+                None, "¿cuándo presentan resultados Apple y Microsoft?", today=HOY
+            )
+        )
+        is None
+    )
+
+
+def test_empresa_excluida_cartera(monkeypatch):
+    _company_ok(monkeypatch, [APPLE], [])
+    assert (
+        asyncio.run(
+            answer_earnings_company_question(None, "¿cuándo presenta resultados mi cartera?", today=HOY)
+        )
+        is None
+    )
+
+
+def test_empresa_encontrada_con_fecha_y_cita(monkeypatch):
+    manana = date(2026, 12, 11)
+    _company_ok(monkeypatch, [APPLE], [_event("AAPL", "Apple Inc.", manana, time="time-after-hours")])
+    response = asyncio.run(
+        answer_earnings_company_question(None, "¿cuándo presenta resultados Apple?", today=HOY)
+    )
+    assert response is not None
+    assert "AAPL" in response.answer and "viernes 11 dic 2026" in response.answer
+    assert "tras el cierre" in response.answer
+    assert response.sources[0]["url"] == "https://www.nasdaq.com/market-activity/earnings"
+    assert response.llm_trace["path"] == "earnings_company_live"
+
+
+def test_empresa_no_en_calendario_se_declara(monkeypatch):
+    _company_ok(monkeypatch, [APPLE], [_event("MSFT", "Microsoft Corporation")])
+    response = asyncio.run(
+        answer_earnings_company_question(None, "¿cuándo presenta resultados Apple?", today=HOY)
+    )
+    assert response is not None
+    assert "no aparece en el calendario de resultados de NASDAQ" in response.answer
+    assert "31" in response.answer
+
+
+def test_empresa_nasdaq_caido_fail_closed_y_avisa(monkeypatch):
+    _company_ok(monkeypatch, [APPLE], [], status="unavailable")
+    sink: list[str] = []
+    token = LIVE_FAILURES.set(sink)
+    try:
+        assert (
+            asyncio.run(
+                answer_earnings_company_question(None, "¿cuándo presenta resultados Apple?", today=HOY)
+            )
+            is None
+        )
+    finally:
+        LIVE_FAILURES.reset(token)
+    assert sink == ["el calendario de resultados de NASDAQ"]
+
+
+def test_empresa_dias_sin_respuesta_se_declaran(monkeypatch):
+    _company_ok(monkeypatch, [APPLE], [], status="partial", errors=["2026-12-12: calendario no disponible"])
+    response = asyncio.run(
+        answer_earnings_company_question(None, "¿cuándo presenta resultados Apple?", today=HOY)
+    )
+    assert response is not None
+    assert "NASDAQ no respondió para 2026-12-12" in response.answer
+
+
+def test_empresa_copia_guardada_se_declara(monkeypatch):
+    _company_ok(
+        monkeypatch,
+        [APPLE],
+        [_event("AAPL", "Apple Inc.")],
+        status="partial",
+        errors=["2026-12-10: copia guardada hace más de una hora; actualización pendiente o fallida."],
+        stale_days=["2026-12-10"],
+    )
+    response = asyncio.run(
+        answer_earnings_company_question(None, "¿cuándo presenta resultados Apple?", today=HOY)
+    )
+    assert response is not None
+    assert "copia guardada hace más de una hora" in response.answer
+    assert "no respondió" not in response.answer
+
+
+def test_empresa_limite_llamadas_no_llama(monkeypatch):
+    import app.services.company_catalog as catalog
+    import app.services.company_names as names
+
+    monkeypatch.setattr(brain_earnings_tool, "_live_calls_allowed", lambda: False)
+    monkeypatch.setattr(catalog, "all_companies", lambda db: [APPLE])
+    monkeypatch.setattr(
+        names, "companies_named_in", lambda text, comps: SimpleNamespace(companies=[APPLE], spans=[])
+    )
+    called: list[bool] = []
+
+    async def _fake_range(desde, hasta):
+        called.append(True)
+        return _range_ok([])
+
+    monkeypatch.setattr(brain_earnings_tool, "fetch_earnings_range", _fake_range)
+    assert (
+        asyncio.run(answer_earnings_company_question(None, "¿cuándo presenta resultados Apple?", today=HOY))
+        is None
+    )
+    assert not called
+
+
+def test_empresa_ingles(monkeypatch):
+    manana = date(2026, 12, 11)
+    _company_ok(monkeypatch, [APPLE], [_event("AAPL", "Apple Inc.", manana)])
+    monkeypatch.setattr(i18n, "language_enabled", lambda: True)
+    token = i18n.set_language_scope("en")
+    try:
+        response = asyncio.run(
+            answer_earnings_company_question(None, "when does Apple report earnings?", today=HOY)
+        )
+    finally:
+        i18n.reset_language_scope(token)
+    assert response is not None
+    assert "Friday Dec 11, 2026" in response.answer
+    assert "reports earnings on" in response.answer
+
+
+def test_empresa_varias_fechas_muestra_la_primera(monkeypatch):
+    events = [
+        _event("AAPL", "Apple Inc.", date(2026, 12, 18)),
+        _event("AAPL", "Apple Inc.", date(2026, 12, 12)),
+    ]
+    _company_ok(monkeypatch, [APPLE], events)
+    response = asyncio.run(
+        answer_earnings_company_question(None, "¿cuándo presenta resultados Apple?", today=HOY)
+    )
+    assert response is not None
+    assert "sábado 12 dic 2026" in response.answer
+    assert "18 dic" not in response.answer

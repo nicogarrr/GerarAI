@@ -2445,6 +2445,19 @@ class ChatService:
         if earnings_answer is not None:
             earnings_answer.context = context_echo
             return earnings_answer
+        # «¿Cuándo presenta resultados <empresa>?»: misma fuente en vivo,
+        # empresa resuelta por el maestro; sin fecha se declara, nunca se
+        # inventa; varias empresas o ninguna siguen la ruta normal.
+        from app.services.brain_earnings_tool import answer_earnings_company_question
+
+        try:
+            earnings_company_answer = await answer_earnings_company_question(db, question or "")
+        except Exception:  # noqa: BLE001 - una herramienta rota no rompe el chat
+            logger.warning("brain earnings company tool failed", exc_info=True)
+            earnings_company_answer = None
+        if earnings_company_answer is not None:
+            earnings_company_answer.context = context_echo
+            return earnings_company_answer
         # Régimen de mercado guardado (snapshot FRED + HMM + concentración
         # top-10, el mismo de la página Mercados): determinista, con fecha y
         # cobertura declaradas; fail-closed (sin snapshot lo declara, no lo
