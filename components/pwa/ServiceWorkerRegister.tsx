@@ -49,6 +49,8 @@ export default function ServiceWorkerRegister() {
         let disposed = false;
         let watched: ServiceWorkerRegistration | null = null;
         let onUpdateFound: (() => void) | null = null;
+        let onVisibility: (() => void) | null = null;
+        let lastUpdateCheck = 0;
         // Cada worker con su handler: si en la vida del efecto hay varios
         // updatefound, TODOS se desenganchan en la limpieza, no solo el último.
         const stateListeners = new Map<ServiceWorker, () => void>();
@@ -100,6 +102,19 @@ export default function ServiceWorkerRegister() {
                 attachWorker(worker, registration);
             };
             registration.addEventListener?.('updatefound', onUpdateFound);
+            // Al volver a la pestaña se pide la versión nueva del SW en vez de
+            // esperar al chequeo de 24 h del navegador: una app que vive
+            // instalada y siempre abierta no navega, y sin esto las mejoras
+            // tardan un día en llegar. Cortafuegos de 60 s para no martillear
+            // la red si el usuario alterna pestañas sin parar.
+            onVisibility = () => {
+                if (document.visibilityState !== 'visible') return;
+                const now = Date.now();
+                if (now - lastUpdateCheck < 60_000) return;
+                lastUpdateCheck = now;
+                void registration.update?.().catch(() => {});
+            };
+            document.addEventListener?.('visibilitychange', onVisibility);
         };
 
         swc.register('/sw.js')
@@ -112,6 +127,7 @@ export default function ServiceWorkerRegister() {
             disposed = true;
             swc.removeEventListener?.('controllerchange', onControllerChange);
             if (watched && onUpdateFound) watched.removeEventListener?.('updatefound', onUpdateFound);
+            if (onVisibility) document.removeEventListener?.('visibilitychange', onVisibility);
             for (const [worker, handler] of stateListeners) {
                 worker.removeEventListener?.('statechange', handler);
             }

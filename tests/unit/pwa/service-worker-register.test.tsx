@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import ServiceWorkerRegister from '@/components/pwa/ServiceWorkerRegister';
@@ -255,6 +255,98 @@ describe('ServiceWorkerRegister', () => {
         expect(stateHandlers.length).toBeGreaterThan(0);
         for (const handler of [...stateHandlers]) handler();
         expect(toast).toHaveBeenCalledOnce();
+    });
+
+    it('al volver a la pestaña visible pide la versión nueva del SW (no espera a las 24 h)', async () => {
+        const sw = swWithController();
+        const registration = {
+            waiting: null,
+            installing: null,
+            update: vi.fn().mockResolvedValue(undefined),
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+        };
+        sw.register.mockResolvedValue(registration);
+        render(<ServiceWorkerRegister />);
+        await new Promise((r) => setTimeout(r, 0));
+        act(() => {
+            document.dispatchEvent(new Event('visibilitychange'));
+        });
+        expect(registration.update).toHaveBeenCalledOnce();
+    });
+
+    it('con la pestaña oculta no pide actualización', async () => {
+        // Solo pisamos la propia propiedad; al restaurar, si no había propia,
+        // se borra para que vuelva a verse la del prototipo (jsdom la define).
+        const own = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+        Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+        try {
+            const sw = swWithController();
+            const registration = {
+                waiting: null,
+                installing: null,
+                update: vi.fn().mockResolvedValue(undefined),
+                addEventListener: vi.fn(),
+                removeEventListener: vi.fn(),
+            };
+            sw.register.mockResolvedValue(registration);
+            render(<ServiceWorkerRegister />);
+            await new Promise((r) => setTimeout(r, 0));
+            act(() => {
+                document.dispatchEvent(new Event('visibilitychange'));
+            });
+            expect(registration.update).not.toHaveBeenCalled();
+        } finally {
+            if (own) Object.defineProperty(document, 'visibilityState', own);
+            else delete (document as unknown as Record<string, unknown>).visibilityState;
+        }
+    });
+
+    it('el chequeo tiene cortafuegos de 60 s: alternar pestañas no martillea la red', async () => {
+        const sw = swWithController();
+        const registration = {
+            waiting: null,
+            installing: null,
+            update: vi.fn().mockResolvedValue(undefined),
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+        };
+        sw.register.mockResolvedValue(registration);
+        render(<ServiceWorkerRegister />);
+        await new Promise((r) => setTimeout(r, 0));
+        act(() => {
+            document.dispatchEvent(new Event('visibilitychange'));
+            document.dispatchEvent(new Event('visibilitychange'));
+        });
+        expect(registration.update).toHaveBeenCalledOnce();
+        // Pasados 61 s, la siguiente vuelta sí vuelve a pedir.
+        const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 61_000);
+        try {
+            act(() => {
+                document.dispatchEvent(new Event('visibilitychange'));
+            });
+            expect(registration.update).toHaveBeenCalledTimes(2);
+        } finally {
+            now.mockRestore();
+        }
+    });
+
+    it('al desmontar también quita el listener de visibilitychange', async () => {
+        const sw = swWithController();
+        const registration = {
+            waiting: null,
+            installing: null,
+            update: vi.fn().mockResolvedValue(undefined),
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+        };
+        sw.register.mockResolvedValue(registration);
+        const removeSpy = vi.spyOn(document, 'removeEventListener');
+        const { unmount } = render(<ServiceWorkerRegister />);
+        await new Promise((r) => setTimeout(r, 0));
+        unmount();
+        expect(removeSpy).toHaveBeenCalledWith('visibilitychange', expect.any(Function));
+        removeSpy.mockRestore();
     });
 
     it('al desmontar también quita los listeners del worker en instalación', async () => {
