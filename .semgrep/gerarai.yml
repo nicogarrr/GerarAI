@@ -180,6 +180,35 @@ rules:
     - /data-engine/app/services/thesis_job_service.py
     - /data-engine/app/services/unofficial_sector.py
     - /data-engine/app/workers/dramatiq_app.py
+    # Nightly 2026-12-10: hosts oficiales fijos (APIs publicas), sin URL de usuario.
+    # benchmark_etf_ingest: host fijo fred.stlouisfed.org.
+    # brain_policy_rates_tool: hosts fijos ecb.europa.eu y bankofengland.co.uk.
+    - /data-engine/app/services/benchmark_etf_ingest.py
+    - /data-engine/app/services/brain_policy_rates_tool.py
+    # Conectores macro oficiales: host fijo del organismo, clave en cabecera o query fija.
+    - /data-engine/app/services/connectors/bea_nipa.py
+    - /data-engine/app/services/connectors/bls.py
+    - /data-engine/app/services/connectors/census_acs.py
+    - /data-engine/app/services/connectors/cot_cftc.py
+    - /data-engine/app/services/connectors/ecb_data.py
+    - /data-engine/app/services/connectors/eurostat.py
+    - /data-engine/app/services/connectors/fng_alternative.py
+    - /data-engine/app/services/connectors/nyfed_sofr.py
+    - /data-engine/app/services/connectors/oecd_sdmx.py
+    - /data-engine/app/services/connectors/treasury_csv.py
+    - /data-engine/app/services/connectors/worldbank.py
+    # histdata_ingest: host fijo www.histdata.com.
+    # twelvedata_fx_ingest: base_url fija del catalogo de proveedores; clave en cabecera, nunca en URL.
+    # honeypot: webhook interno desde settings (como thesis_approval_service).
+    - /data-engine/app/services/histdata_ingest.py
+    - /data-engine/app/services/twelvedata_fx_ingest.py
+    - /data-engine/app/services/honeypot.py
+    # Posteriores al nightly (misma clase, host oficial fijo):
+    # brain_macro_calendar_tool: ecb.europa.eu, bankofengland.co.uk, boj.or.jp, rba.gov.au, chinamoney.com.cn.
+    # cripto_spot / cripto_derivados: api.kraken.com, api.exchange.coinbase.com, www.okx.com.
+    - /data-engine/app/services/brain_macro_calendar_tool.py
+    - /data-engine/app/services/connectors/cripto_spot.py
+    - /data-engine/app/services/connectors/cripto_derivados.py
   pattern-either:
   - pattern: httpx.$M(...)
   - pattern: requests.$M(...)
