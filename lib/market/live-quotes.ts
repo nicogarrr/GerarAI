@@ -596,15 +596,8 @@ export const LIVE_STOCKS_ES: LiveQuoteSpec[] = [
     { symbol: 'STLAM.MI', nameKey: 'stlammi', kind: 'accion', unit: 'EUR', decimals: 3 },
     { symbol: 'G.MI', nameKey: 'gmi', kind: 'accion', unit: 'EUR', decimals: 2 },
     { symbol: 'TIT.MI', nameKey: 'titmi', kind: 'accion', unit: 'EUR', decimals: 3 },
-    // Ampliacion 10-dic-2026: blue chips de Euronext Lisboa (.LS), en EUR;
-    // misma clase de retraso (~15 min). Verificadas por chart API ~07:43
-    // CET (barras de 5m y diarias OK); retraso en sesion re-medido en la
-    // ventana de apertura europea.
-    { symbol: 'EDP.LS', nameKey: 'edpls', kind: 'accion', unit: 'EUR', decimals: 3 },
-    { symbol: 'GALP.LS', nameKey: 'galpls', kind: 'accion', unit: 'EUR', decimals: 2 },
-    { symbol: 'JMT.LS', nameKey: 'jmtls', kind: 'accion', unit: 'EUR', decimals: 2 },
-    { symbol: 'BCP.LS', nameKey: 'bcpls', kind: 'accion', unit: 'EUR', decimals: 3 },
-    { symbol: 'SON.LS', nameKey: 'sonls', kind: 'accion', unit: 'EUR', decimals: 3 },
+    // Euronext Lisboa (.LS) fuera: 5 valores sin barras de 5m con la plaza
+    // abierta (896 min a las 09:26 CET del 10-dic; barra diaria de hoy si).
     // Ampliacion 10-dic-2026: blue chips nordicas (Helsinki en EUR,
     // Estocolmo en SEK, Copenhague en DKK: divisas ISO, sin factor de
     // subunidad). Probe 09:05-09:06 CET con las plazas recien abiertas:

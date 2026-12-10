@@ -34,7 +34,6 @@ export type LiveQuoteInstrumentKey =
     | 'audusdx'
     | 'axjo'
     | 'bbvamc'
-    | 'bcpls'
     | 'bfx'
     | 'bktmc'
     | 'bpl'
@@ -57,7 +56,6 @@ export type LiveQuoteInstrumentKey =
     | 'dsvco'
     | 'dxynyb'
     | 'ebromc'
-    | 'edpls'
     | 'elemc'
     | 'enelmi'
     | 'engmc'
@@ -88,7 +86,6 @@ export type LiveQuoteInstrumentKey =
     | 'ftmc'
     | 'ftse'
     | 'ftsemibmi'
-    | 'galpls'
     | 'gbpaudx'
     | 'gbpcadx'
     | 'gbpchfx'
@@ -120,7 +117,6 @@ export type LiveQuoteInstrumentKey =
     | 'itxmc'
     | 'ixic'
     | 'jkse'
-    | 'jmtls'
     | 'jn0ujo'
     | 'kcf'
     | 'kef'
@@ -179,7 +175,6 @@ export type LiveQuoteInstrumentKey =
     | 'shell'
     | 'siede'
     | 'sif'
-    | 'sonls'
     | 'ssmi'
     | 'sti'
     | 'stlammi'
@@ -254,7 +249,6 @@ export const LIVE_QUOTE_INSTRUMENT_KEYS: Record<LiveQuoteInstrumentKey, Translat
     'audusdx': 'markets.live.instruments.audusdx',
     'axjo': 'markets.live.instruments.axjo',
     'bbvamc': 'markets.live.instruments.bbvamc',
-    'bcpls': 'markets.live.instruments.bcpls',
     'bfx': 'markets.live.instruments.bfx',
     'bktmc': 'markets.live.instruments.bktmc',
     'bpl': 'markets.live.instruments.bpl',
@@ -277,7 +271,6 @@ export const LIVE_QUOTE_INSTRUMENT_KEYS: Record<LiveQuoteInstrumentKey, Translat
     'dsvco': 'markets.live.instruments.dsvco',
     'dxynyb': 'markets.live.instruments.dxynyb',
     'ebromc': 'markets.live.instruments.ebromc',
-    'edpls': 'markets.live.instruments.edpls',
     'elemc': 'markets.live.instruments.elemc',
     'enelmi': 'markets.live.instruments.enelmi',
     'engmc': 'markets.live.instruments.engmc',
@@ -308,7 +301,6 @@ export const LIVE_QUOTE_INSTRUMENT_KEYS: Record<LiveQuoteInstrumentKey, Translat
     'ftmc': 'markets.live.instruments.ftmc',
     'ftse': 'markets.live.instruments.ftse',
     'ftsemibmi': 'markets.live.instruments.ftsemibmi',
-    'galpls': 'markets.live.instruments.galpls',
     'gbpaudx': 'markets.live.instruments.gbpaudx',
     'gbpcadx': 'markets.live.instruments.gbpcadx',
     'gbpchfx': 'markets.live.instruments.gbpchfx',
@@ -340,7 +332,6 @@ export const LIVE_QUOTE_INSTRUMENT_KEYS: Record<LiveQuoteInstrumentKey, Translat
     'itxmc': 'markets.live.instruments.itxmc',
     'ixic': 'markets.live.instruments.ixic',
     'jkse': 'markets.live.instruments.jkse',
-    'jmtls': 'markets.live.instruments.jmtls',
     'jn0ujo': 'markets.live.instruments.jn0ujo',
     'kcf': 'markets.live.instruments.kcf',
     'kef': 'markets.live.instruments.kef',
@@ -399,7 +390,6 @@ export const LIVE_QUOTE_INSTRUMENT_KEYS: Record<LiveQuoteInstrumentKey, Translat
     'shell': 'markets.live.instruments.shell',
     'siede': 'markets.live.instruments.siede',
     'sif': 'markets.live.instruments.sif',
-    'sonls': 'markets.live.instruments.sonls',
     'ssmi': 'markets.live.instruments.ssmi',
     'sti': 'markets.live.instruments.sti',
     'stlammi': 'markets.live.instruments.stlammi',
