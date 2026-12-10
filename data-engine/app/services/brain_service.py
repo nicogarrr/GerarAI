@@ -54,7 +54,14 @@ _COURTESY_TOKEN = (
     r"un\s+placer|encantad[oa]|lo\s+mismo\s+(?:digo|te\s+deseo)|igual\s+para\s+ti|"
     r"gracias\s+a\s+ti|hasta\s+la\s+pr[oó]xima|chau|hola\s+(?:de\s+nuevo|otra\s+vez)|"
     r"perd[oó]na?\s+(?:la\s+tardanza|el\s+retraso)|disculpa\s+las\s+molestias|"
-    r"(?:mil\s+|muchas\s+)?gracias\s+por\s+(?:todo|tu\s+paciencia|tu\s+ayuda|la\s+ayuda)|"
+    r"(?:mil\s+|muchas\s+)?gracias\s+por\s+(?:todo|tu\s+paciencia|tu\s+ayuda|la\s+ayuda|responder|contestar|tu\s+respuesta)|"
+    r"gracias\s+de\s+coraz[oó]n|muy\s+agradecid[oa]|te\s+lo\s+agradezco\s+mucho|thanks\s+a\s+lot|perfect|"
+    r"muy\s+bien|de\s+lujo|brutal|espectacular|incre[ií]ble|qu[eé]\s+bien|qu[eé]\s+bueno|"
+    r"me\s+parece\s+(?:bien|perfecto|genial)|todo\s+claro|queda\s+claro|clar[ií]simo|"
+    r"ya\s+(?:lo\s+)?veo|(?:ya\s+)?lo\s+entiendo|ya\s+entiendo|comprendo|ya\s+lo\s+tengo|"
+    r"anotado|apuntado|sounds\s+good|got\s+it|cool|nice|great|"
+    r"que\s+descanses|dulces\s+sue[ñn]os|cu[ií]date\s+mucho|que\s+tengas\s+(?:un\s+)?buen\s+d[ií]a|"
+    r"(?:nos\s+)?hablamos|see\s+you|"
     r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+"
 )
 # Los tokens son excluyentes entre sí (ningún texto casa con dos): si no, el grupo repetido
@@ -90,24 +97,30 @@ _SMALL_TALK_ANSWER_EN = (
 _THANKS_RE = re.compile(
     r"\b(?:gracias(?:\s+de\s+antemano)?|muchisimas\s+gracias|mil\s+gracias|"
     r"te\s+lo\s+agradezco|te\s+doy\s+las\s+gracias|agradecido|thanks|thank you|"
+    r"gracias\s+de\s+corazon|muy\s+agradecid[oa]|"
     r"thx|de nada)\b"
 )
 _BYE_RE = re.compile(
-    r"\b(?:adios|hasta (?:luego|manana|pronto)|hasta\s+la\s+proxima|chau|nos\s+vemos|un\s+saludo|"
+    r"\b(?:adios|hasta (?:luego|manana|pronto)|hasta\s+la\s+proxima|chau|nos\s+vemos|(?:nos\s+)?hablamos|see\s+you|un\s+saludo|"
     r"un\s+(?:fuerte\s+)?abrazo|besos|me\s+voy|bye|chao|ciao)\b"
 )
 _ACK_RE = re.compile(
     r"\b(?:oka*|vale+|perfecto|genial|estupendo|fenomenal|guay|entendido|recibido|"
     r"de acuerdo|bueno|ah|venga|pues|exacto|correcto|claro(?:\s+que\s+si)?|"
     r"eso\s+es|ya\s+esta|listo|nada|por\s+supuesto|sin\s+problema|no\s+hay\s+problema|"
-    r"eso\s+era\s+todo|solo\s+era\s+eso|era\s+solo\s+eso|tranquil[oa])\b"
+    r"eso\s+era\s+todo|solo\s+era\s+eso|era\s+solo\s+eso|tranquil[oa]|muy\s+bien|de\s+lujo|brutal|"
+    r"espectacular|increible|que\s+(?:bien|bueno)|me\s+parece\s+(?:bien|perfecto|genial)|"
+    r"todo\s+claro|queda\s+claro|clarisimo|ya\s+(?:lo\s+)?veo|(?:ya\s+)?lo\s+entiendo|"
+    r"ya\s+entiendo|comprendo|ya\s+lo\s+tengo|anotado|apuntado|sounds\s+good|got\s+it|"
+    r"cool|nice|great|perfect)\b"
 )
 # Buenos deseos («buen provecho», «que pases buen día», «igualmente»): la
 # cortesía breve los devuelve; no hay nada que buscar ni que presentar.
 _WISH_RE = re.compile(
     r"\b(?:buen\s+provecho|que\s+pases\s+buen\s+dia|igualmente|"
     r"que\s+estes\s+bien|cuidate|(?:buena\s+)?suerte|descansa|a\s+dormir|"
-    r"un\s+placer|encantad[oa]|lo\s+mismo\s+(?:digo|te\s+deseo)|igual\s+para\s+ti)\b"
+    r"un\s+placer|encantad[oa]|lo\s+mismo\s+(?:digo|te\s+deseo)|igual\s+para\s+ti|que\s+descanses|dulces\s+suenos|"
+    r"cuidate\s+mucho|que\s+tengas\s+(?:un\s+)?buen\s+dia)\b"
 )
 # Disculpa sola («lo siento», «perdona», «disculpa»): cortesía breve que
 # quita hierro; como prefijo de una pregunta no casa la regex completa.

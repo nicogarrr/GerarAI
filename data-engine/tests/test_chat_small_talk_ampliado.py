@@ -320,3 +320,38 @@ def test_cortesias_naturales_quinta_oleada():
     for question in ("sin problema, que es el PER", "por supuesto cuanto vale AAPL",
                      "un placer, resume mi cartera"):
         assert not SMALL_TALK_RE.match(question), question
+
+
+def test_cortesias_naturales_sexta_oleada():
+    # Sexta oleada: acuses de comprensión, aprobaciones, agradecimientos largos,
+    # deseos de descanso y despedidas con «hablamos». Las festividades («feliz
+    # lunes», «buena semana») y las dudosas («vaya», «todo bien», «hecho») siguen
+    # con el modelo.
+    gracias = ("gracias por responder", "gracias por contestar", "te lo agradezco mucho",
+               "muy agradecido", "muy agradecida", "gracias de corazon", "muy bien gracias",
+               "perfect thanks", "thanks a lot", "gracias por tu respuesta")
+    acks = ("muy bien", "de lujo", "brutal", "espectacular", "increible", "que bien",
+            "que bueno", "me parece bien", "me parece perfecto", "me parece genial",
+            "todo claro", "queda claro", "clarisimo", "ya veo", "ya lo veo",
+            "ya entiendo", "lo entiendo", "comprendo", "ya lo tengo", "anotado",
+            "apuntado", "sounds good", "got it", "cool", "nice", "great", "perfect")
+    deseos = ("que descanses", "dulces sueños", "cuidate mucho", "que tengas buen dia",
+              "que tengas un buen dia")
+    despedidas = ("nos hablamos", "hablamos", "see you")
+    for question in gracias + acks + deseos + despedidas:
+        assert SMALL_TALK_RE.match(question), question
+    for question in gracias:
+        assert small_talk_answer(question) == "De nada.", question
+    for question in acks:
+        assert small_talk_answer(question) == "De acuerdo.", question
+    for question in deseos:
+        assert small_talk_answer(question) == "¡Gracias, igualmente!", question
+    for question in despedidas:
+        assert small_talk_answer(question) == "Hasta luego.", question
+    for question in ("vaya", "todo bien", "hecho", "feliz lunes", "buena semana",
+                     "feliz dia", "que bien suena"):
+        assert not SMALL_TALK_RE.match(question), question
+    for question in ("muy bien, que es el PER", "cool cuanto vale AAPL",
+                     "hablamos de mi cartera", "ya veo mis posiciones",
+                     "queda claro que es un ETF?"):
+        assert not SMALL_TALK_RE.match(question), question
