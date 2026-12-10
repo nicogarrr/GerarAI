@@ -121,15 +121,25 @@ describe('FxTicket: rechazo sin motivo', () => {
         fireEvent.change(ui.rate, { target: { value: '1.1' } });
         fireEvent.change(ui.executed, { target: { value: '2026-06-15T12:00' } });
         await ui.send();
-        expect(screen.getByText(/Conversión rechazada:/)).toBeTruthy();
+        expect(screen.getByText('Conversión rechazada: motivo no indicado.')).toBeTruthy();
     });
 });
 
 describe('FxTicket: saldo real de la cuenta', () => {
-    it('con cuenta muestra el saldo de la divisa origen', () => {
+    it('con cuenta muestra el saldo de la divisa origen, formateado con su divisa', () => {
         const submitFx = vi.fn<SubmitFx>();
         const account = { cashEUR: 1234.5, cashUSD: 500, realizedEUR: 0, realizedUSD: 0, positions: [], violations: [], notices: [] };
         render(<FxTicket submitFx={submitFx} account={account as never} />);
-        expect(screen.getByText(/Saldo disponible:/)).toBeTruthy();
+        // Formato es-ES con la divisa EUR, no un número crudo.
+        expect(screen.getByText(/Saldo disponible:/).textContent).toMatch(/Saldo disponible: 1\.234,50\s€/);
+    });
+    it('al cambiar el origen a USD el saldo mostrado es el de USD, no el de EUR', () => {
+        const submitFx = vi.fn<SubmitFx>();
+        const account = { cashEUR: 1234.5, cashUSD: 500, realizedEUR: 0, realizedUSD: 0, positions: [], violations: [], notices: [] };
+        render(<FxTicket submitFx={submitFx} account={account as never} />);
+        fireEvent.click(screen.getByRole('button', { name: 'USD' }));
+        const saldo = screen.getByText(/Saldo disponible:/).textContent;
+        expect(saldo).toMatch(/Saldo disponible: 500,00\sUS\$/);
+        expect(saldo).not.toContain('1.234,50');
     });
 });
