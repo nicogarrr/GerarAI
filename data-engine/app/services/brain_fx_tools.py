@@ -114,7 +114,17 @@ _FX_ASK_RE = re.compile(
     r"cu[aá]ntos?\s+\w+\s+son|"
     r"\b\d+(?:[.,]\d+)?\s*(?:d[oó]lar(?:es)?|euros?|libras?|yen(?:es)?|francos?|usd|eur|gbp|jpy|chf)\s+"
     r"(?:a|en|to|in|son)\b|"
-    r"convert\s+\d+(?:[.,]\d+)?\s*\w*\s*(?:to|into)\b)\b"
+    r"convert\s+\d+(?:[.,]\d+)?\s*\w*\s*(?:to|into)\b|"
+    # Divisa en otra divisa sin cantidad: «a canadian dollar in euros»,
+    # «un dólar canadiense en euros», «pounds to dollars».
+    r"(?:d[oó]lar(?:es)?|euros?|libras?(?:\s+esterlinas?)?|yen(?:es)?|francos?|coronas?\s*\w*|"
+    r"yuan(?:es)?|real(?:es)?|pesos?|liras?|rupias?|rands?|wons?|"
+    r"dollars?|pounds?|swiss\s+francs?|kron\w*|rupees?|"
+    r"canadian\s+dollars?|australian\s+dollars?|mexican\s+pesos?|turkish\s+liras?|"
+    r"brazilian\s+real|south\s+korean\s+wons?)\s+(?:\w+\s+){0,2}"
+    r"(?:a|en|in|to)\s+(?:\w+\s+){0,2}"
+    r"(?:d[oó]lar(?:es)?|euros?|libras?|yen(?:es)?|francos?|coronas?|yuan|real|pesos?|liras?|"
+    r"rupias?|rands?|wons?|dollars?|pounds?|swiss\s+francs?|kron\w*|rupees?)\b)\b"
 )
 
 #: Lo que NO es una consulta de tipo de cambio sino de la cuenta: el tipo
@@ -213,7 +223,8 @@ _MONTHS: dict[str, int] = {
     "december": 12,
 }
 _EXPLICIT_DATE_RE = re.compile(
-    r"(?i)\b(?:el\s+)?(?P<day>\d{1,2})\s+de\s+(?P<month>[a-záéíóú]+)(?:\s+de\s+(?P<year>\d{4}))?\b|"
+    # El año final admite «de 2026» y «2026» a secas («el 3 de enero 2026»).
+    r"(?i)\b(?:el\s+)?(?P<day>\d{1,2})\s+de\s+(?P<month>[a-záéíóú]+)(?:\s+(?:de\s+)?(?P<year>\d{4}))?\b|"
     r"\b(?P<month2>[a-z]+)\s+(?P<day2>\d{1,2})(?:,?\s+(?P<year2>\d{4}))?\b"
 )
 _YESTERDAY_RE = re.compile(r"(?i)\b(?:ayer|yesterday)\b")
