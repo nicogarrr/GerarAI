@@ -142,6 +142,11 @@
       "kind": "webcast",
       "url": "https://stream.brrmedia.co.uk/broadcast/6ad77ddbe50bec7a2a7d1d40",
       "source": "https://www.thewosgroupplc.com/investors/results-centre/"
+    },
+    "2026-12-10": {
+      "kind": "webcast",
+      "url": "https://brrmedia.news/WOSG_H1_FY27",
+      "source": "https://www.thewosgroupplc.com/media/dkdjnsup/wosg-h1-fy27.pdf"
     }
   }
 }
