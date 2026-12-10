@@ -1996,7 +1996,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
                     </div>
                     <p className="mt-2 text-sm leading-6 text-gray-200">{principle.principle}</p>
                     <p className="mt-2 text-xs text-gray-500">
-                      <Link className="text-teal-300 hover:text-teal-200" href={libraryDocumentHref(principle.knowledge_document_id)}>
+                      <Link className="text-teal-300 underline underline-offset-2 hover:text-teal-200" href={libraryDocumentHref(principle.knowledge_document_id)}>
                         {source?.title ?? t('knowledge.documentRef', { id: principle.knowledge_document_id })}
                       </Link>
                       {principle.page_number !== null && principle.page_number !== undefined ? ` · ${t('knowledge.pageLabel', { page: fmt.formatNumber(principle.page_number, { maximumFractionDigits: 0 }) })}` : ''}
