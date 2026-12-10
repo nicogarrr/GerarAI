@@ -71,3 +71,13 @@ describe('SplitTicket - duplicado de rechazo', () => {
         expect(screen.getByText(/Este split ya se había rechazado: No hay posición abierta en SAN/)).toBeTruthy();
     });
 });
+
+describe('SplitTicket - rechazo sin motivo', () => {
+    it('muestra la razón genérica cuando el servidor no da motivo', async () => {
+        const submit = vi.fn().mockResolvedValue(ok('rejected'));
+        const ui = setup(submit);
+        fireEvent.change(ui.field(/Symbol/), { target: { value: 'SAN' } });
+        await ui.send();
+        expect(screen.getByText('Split rejected: reason not given')).toBeTruthy();
+    });
+});
