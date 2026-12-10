@@ -15,6 +15,9 @@ import { describe, expect, it, vi } from 'vitest';
  * bump de versión.
  */
 const SRC = readFileSync('public/sw.js', 'utf8');
+// Versión leída del propio SW: subir SW_VERSION no debe romcer esta suite.
+const SW_VERSION = SRC.match(/const SW_VERSION = '([^']+)'/)?.[1] ?? 'DESCONOCIDA';
+const CURRENT_CACHE = `cavaai-static-${SW_VERSION}`;
 const ORIGIN = 'https://gerarai.duckdns.org';
 
 type Handler = (event: never) => void;
@@ -181,7 +184,7 @@ describe('service worker: política de caché', () => {
 
 describe('service worker: versionado, skipWaiting controlado y kill-switch', () => {
     it('la caché lleva la versión del SW y el kill-switch nace apagado', () => {
-        expect(SRC).toContain("const SW_VERSION = '2026-12-07.1';");
+        expect(SW_VERSION).toMatch(/^\d{4}-\d{2}-\d{2}\.\d+$/);
         expect(SRC).toContain('const KILL_SWITCH = false;');
         expect(SRC).toContain('const CACHE = `cavaai-static-${SW_VERSION}`;');
     });
@@ -207,11 +210,11 @@ describe('service worker: versionado, skipWaiting controlado y kill-switch', () 
 
     it('activate limpia las cachés viejas y conserva la de la versión actual', async () => {
         const sw = makeSw();
-        sw.cacheKeys.add('cavaai-shell-v1').add('cavaai-static-v3').add('cavaai-static-2026-12-07.1');
+        sw.cacheKeys.add('cavaai-shell-v1').add('cavaai-static-v3').add(CURRENT_CACHE);
         await fireLifecycle(sw, 'activate');
         expect(sw.cachesMock.delete).toHaveBeenCalledWith('cavaai-shell-v1');
         expect(sw.cachesMock.delete).toHaveBeenCalledWith('cavaai-static-v3');
-        expect(sw.cachesMock.delete).not.toHaveBeenCalledWith('cavaai-static-2026-12-07.1');
+        expect(sw.cachesMock.delete).not.toHaveBeenCalledWith(CURRENT_CACHE);
         expect(sw.selfMock.registration.unregister).not.toHaveBeenCalled();
         expect(sw.selfMock.clients.claim).toHaveBeenCalledOnce();
     });
@@ -220,9 +223,9 @@ describe('service worker: versionado, skipWaiting controlado y kill-switch', () 
         const sw = makeSw({ kill: true });
         await fireLifecycle(sw, 'install');
         expect(sw.selfMock.skipWaiting).toHaveBeenCalledOnce();
-        sw.cacheKeys.add('cavaai-static-2026-12-07.1').add('cualquier-otra');
+        sw.cacheKeys.add(CURRENT_CACHE).add('cualquier-otra');
         await fireLifecycle(sw, 'activate');
-        expect(sw.cachesMock.delete).toHaveBeenCalledWith('cavaai-static-2026-12-07.1');
+        expect(sw.cachesMock.delete).toHaveBeenCalledWith(CURRENT_CACHE);
         expect(sw.cachesMock.delete).toHaveBeenCalledWith('cualquier-otra');
         expect(sw.selfMock.registration.unregister).toHaveBeenCalledOnce();
         expect(sw.selfMock.clients.claim).toHaveBeenCalledOnce();

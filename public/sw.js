@@ -22,7 +22,7 @@
  * sueltan al recargar). Para reactivarlo, despliega otra versión con false:
  * ServiceWorkerRegister lo vuelve a registrar en cada carga.
  */
-const SW_VERSION = '2026-12-07.1';
+const SW_VERSION = '2026-12-10.1';
 const KILL_SWITCH = false;
 const CACHE = `cavaai-static-${SW_VERSION}`;
 const OFFLINE_HTML =
@@ -138,7 +138,7 @@ self.addEventListener('push', (event) => {
       body,
       tag,
       icon: '/assets/icons/icon-192.png',
-      badge: '/assets/icons/icon-192.png',
+      badge: '/assets/icons/badge-96.png',
       data: { url },
     })
   );
