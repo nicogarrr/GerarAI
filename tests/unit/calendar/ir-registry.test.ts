@@ -397,9 +397,9 @@ describe('call: hora de la llamada declarada por la fuente oficial', () => {
     );
     const mk = (over: Partial<IrCall>): IrCall => ({ date: '2026-08-10', time: '17:00', tz: 'America/New_York', quote: 'q', source: 'https://x.test', ...over });
 
-    it('hay 14 llamadas con hora declarada y ninguna de JOE (hora de publicacion, no de llamada)', () => {
-        expect(calls).toHaveLength(14);
-        expect(calls.map((c) => c.ticker).sort()).toEqual(['AMRZ', 'ASTS', 'ASTS', 'BN', 'BN', 'BWMX', 'FFH.TO', 'FRPH', 'KKR', 'KRKNF', 'ONDS', 'REXR', 'RKLB', 'UBER']);
+    it('hay 15 llamadas con hora declarada y ninguna de JOE (hora de publicacion, no de llamada)', () => {
+        expect(calls).toHaveLength(15);
+        expect(calls.map((c) => c.ticker).sort()).toEqual(['AMRZ', 'ASTS', 'ASTS', 'BN', 'BN', 'BWMX', 'FFH.TO', 'FRPH', 'KKR', 'KRKNF', 'ONDS', 'REXR', 'RKLB', 'SPGI', 'UBER']);
         expect(IR_REGISTRY.JOE.events.some((e) => e.call)).toBe(false);
     });
     it('cada call es valida: instante resoluble, fuente https y cita que contiene la hora y el dia', () => {

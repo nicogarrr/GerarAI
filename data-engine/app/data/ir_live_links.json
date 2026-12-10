@@ -95,6 +95,13 @@
       "source": "https://ir.skyharbour.group/events-and-presentations/events/default.aspx"
     }
   },
+  "SPGI": {
+    "2026-10-27": {
+      "kind": "webcast",
+      "url": "https://investor.spglobal.com/Quarterly-Earnings",
+      "source": "https://investor.spglobal.com/news-releases/news-details/2026/SP-Global-Reports-Third-Quarter-Results-Announces-Strategic-Review-for-Capital-IQ-and-Associated-Data-Businesses/default.aspx"
+    }
+  },
   "TSLA": {
     "2026-10-21": {
       "kind": "webcast",
