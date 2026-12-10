@@ -1485,3 +1485,135 @@ describe('registerManualDemoSplit', () => {
         });
     });
 });
+
+describe('huecos de ramas: auth, inesperados, split y snapshots legacy', () => {
+    const splitOrder = () => ({ clientOrderId: 'split-0001', symbol: 'SAN', ratioNew: 2, ratioOld: 1, executedAt: NOW });
+    const storedSplit = {
+        userId: 'user-1', clientOrderId: 'split-0001', kind: 'split', symbol: 'SAN', name: 'SAN', contract: null,
+        side: 'buy', openClose: 'open', quantity: 2, status: 'filled', fillPrice: null, currency: 'EUR', fee: 0,
+        splitNew: 2, splitOld: 1, executedAt: new Date(NOW), rejectReason: null, createdAt: new Date(NOW), requestPayload: null,
+    };
+
+    it('getManualDemoValuation sin sesión devuelve el fallo de auth sin tocar la base', async () => {
+        requireAuthenticatedUser.mockRejectedValue(Object.assign(new Error('no auth'), { name: 'AuthenticationError' }));
+        const m = await load();
+        expect(await m.getManualDemoValuation()).toEqual({ ok: false, message: 'Inicia sesión para usar la cuenta demo.' });
+        expect(connectToDatabase).not.toHaveBeenCalled();
+    });
+
+    it('getManualDemoValuation: error inesperado se reporta genérico, nunca un estado inventado', async () => {
+        computeManualDemoAccount.mockImplementation(() => { throw new Error('boom'); });
+        const m = await load();
+        expect(await m.getManualDemoValuation()).toEqual({ ok: false, message: 'No se pudo completar la operación. Inténtalo de nuevo en unos minutos.' });
+    });
+
+    it('getManualDemoOrders: error inesperado se reporta genérico', async () => {
+        tradeFind.mockImplementation(() => { throw new Error('boom'); });
+        const m = await load();
+        expect(await m.getManualDemoOrders()).toEqual({ ok: false, message: 'No se pudo completar la operación. Inténtalo de nuevo en unos minutos.' });
+    });
+
+    it('getManualDemoHistory: auth -> fallo legible; otro error propaga', async () => {
+        requireAuthenticatedUser.mockRejectedValue(Object.assign(new Error('no auth'), { name: 'AuthenticationError' }));
+        let m = await load();
+        expect(await m.getManualDemoHistory()).toEqual({ ok: false, message: 'Inicia sesión para usar la cuenta demo.' });
+        vi.resetModules();
+        requireAuthenticatedUser.mockRejectedValue(new Error('caída rara'));
+        m = await load();
+        await expect(m.getManualDemoHistory()).rejects.toThrow('caída rara');
+    });
+
+    it('registerManualDemoSplit sin sesión devuelve el fallo de auth sin tocar la base', async () => {
+        requireAuthenticatedUser.mockRejectedValue(Object.assign(new Error('no auth'), { name: 'AuthenticationError' }));
+        const m = await load();
+        expect(await m.registerManualDemoSplit(splitOrder())).toEqual({ ok: false, message: 'Inicia sesión para usar la cuenta demo.' });
+        expect(connectToDatabase).not.toHaveBeenCalled();
+    });
+
+    it('registerManualDemoSplit: símbolo no cadena se rechaza antes de tocar la base', async () => {
+        const m = await load();
+        expect(await m.registerManualDemoSplit({ ...splitOrder(), symbol: 5 })).toMatchObject({ ok: false, field: 'symbol' });
+        expect(connectToDatabase).not.toHaveBeenCalled();
+    });
+
+    it('registerManualDemoSplit: mismo payload -> duplicate; símbolo o razón distintos -> conflicto explícito', async () => {
+        tradeFindOne.mockImplementation(() => chainOf(storedSplit));
+        const m = await load();
+        expect(await m.registerManualDemoSplit(splitOrder())).toMatchObject({ ok: true, outcome: 'duplicate' });
+        tradeFindOne.mockImplementation(() => chainOf({ ...storedSplit, symbol: 'OTRO' }));
+        expect(await m.registerManualDemoSplit(splitOrder())).toEqual({ ok: false, message: 'Ese identificador de orden ya se usó con una operación distinta. Recarga la página para generar uno nuevo.', field: 'clientOrderId' });
+        tradeFindOne.mockImplementation(() => chainOf({ ...storedSplit, splitNew: 3 }));
+        expect(await m.registerManualDemoSplit(splitOrder())).toEqual({ ok: false, message: 'Ese identificador de orden ya se usó con una operación distinta. Recarga la página para generar uno nuevo.', field: 'clientOrderId' });
+    });
+
+    it('registerManualDemoSplit: rechazo persistido con snapshot -> reintento idéntico es duplicate con el motivo grabado', async () => {
+        tradeFindOne.mockImplementation(() => chainOf({
+            ...storedSplit, status: 'rejected', executedAt: null, rejectReason: 'No hay posición abierta en SAN: no hay nada que ajustar por el split.',
+            requestPayload: { v: 1, kind: 'split', symbol: 'SAN', ratioNew: 2, ratioOld: 1, executedAtMs: NOW },
+        }));
+        const m = await load();
+        expect(await m.registerManualDemoSplit(splitOrder())).toMatchObject({ ok: true, outcome: 'duplicate', reason: 'No hay posición abierta en SAN: no hay nada que ajustar por el split.' });
+    });
+
+    it('registerManualDemoSplit: carrera con clave duplicada al insertar -> se devuelve lo persistido', async () => {
+        state = stateWith(100000, 0, [{ kind: 'accion', instrumentKey: 'A:SAN', quantity: 5, avgCost: 10, currency: 'EUR' }]);
+        computeManualDemoAccount.mockImplementation(() => state);
+        tradeCreate.mockRejectedValue({ code: 11000 });
+        tradeFindOne.mockImplementationOnce(() => chainOf(null));
+        tradeFindOne.mockImplementation(() => chainOf(storedSplit));
+        const m = await load();
+        expect(await m.registerManualDemoSplit(splitOrder())).toMatchObject({ ok: true, outcome: 'duplicate' });
+    });
+
+    it('registerManualDemoSplit: conflictos de versión agotados -> fallo legible; error inesperado -> genérico', async () => {
+        state = stateWith(100000, 0, [{ kind: 'accion', instrumentKey: 'A:SAN', quantity: 5, avgCost: 10, currency: 'EUR' }]);
+        computeManualDemoAccount.mockImplementation(() => state);
+        accountFindOneAndUpdate.mockResolvedValue(null);
+        const m = await load();
+        expect(await m.registerManualDemoSplit(splitOrder())).toEqual({ ok: false, message: 'La cuenta estaba procesando otra operación a la vez. Inténtalo de nuevo.' });
+        accountFindOneAndUpdate.mockResolvedValue({ userId: 'user-1', version: 2 });
+        tradeCreate.mockRejectedValue(new Error('boom'));
+        expect(await m.registerManualDemoSplit(splitOrder())).toEqual({ ok: false, message: 'No se pudo completar la operación. Inténtalo de nuevo en unos minutos.' });
+    });
+
+    it('fx: snapshot legacy con tipos imposibles no prueba desigualdad (subconjunto persistido)', async () => {
+        tradeFindOne.mockImplementation(() => chainOf({
+            userId: 'user-1', clientOrderId: 'fx-de-prueba-0001', kind: 'fx', symbol: 'EURUSD', name: 'EUR/USD', contract: null,
+            side: 'buy', openClose: 'open', quantity: 100, status: 'rejected', fillPrice: null, currency: 'EUR', fee: 0,
+            fxFrom: 'EUR', fxTo: 'USD', executedAt: null, rejectReason: 'x', createdAt: new Date(NOW),
+            requestPayload: { v: 1, kind: 'fx', from: 'EUR', to: 'USD', amount: 'cien', rate: 1.1, executedAtMs: NOW },
+        }));
+        const m = await load();
+        expect(await m.convertManualDemoCurrency(fxOrder())).toMatchObject({ ok: true, outcome: 'duplicate' });
+    });
+
+    it('órdenes: nombre en blanco cae al símbolo; la opción genera el nombre del contrato', async () => {
+        const m = await load();
+        await m.placeManualOrder(order({ instrument: { kind: 'accion', symbol: 'aapl', name: '   ' } }));
+        expect(tradeCreate.mock.calls.at(-1)?.[0]?.[0]?.name).toBe('AAPL');
+        await m.placeManualOrder(order({
+            clientOrderId: 'opcion-0001', currency: 'USD', openClose: 'open', price: 2, quantity: 1,
+            instrument: { kind: 'opcion', contract: { underlying: 'AAPL', expiry: '2027-01-15', strike: 100, callPut: 'call', multiplier: 100, deliverable: 'acciones' } },
+        }));
+        expect(tradeCreate.mock.calls.at(-1)?.[0]?.[0]?.name).toBe('AAPL 2027-01-15 100 Call');
+    });
+
+    it('órdenes: venta de 1 acción sin posición usa el singular en el motivo', async () => {
+        const m = await load();
+        const result = await m.placeManualOrder(order({ side: 'sell', quantity: 1 }));
+        expect(result).toMatchObject({ ok: true, outcome: 'rejected', reason: 'No puedes vender 1 acción de AAPL: la posición en EUR es 0.' });
+    });
+
+    it('órdenes: carrera al crear la cuenta con error que no es clave duplicada propaga como fallo genérico', async () => {
+        accountFindOne.mockImplementation(() => chainOf(null));
+        accountCreate.mockRejectedValue({ code: 999 });
+        const m = await load();
+        expect(await m.placeManualOrder(order())).toEqual({ ok: false, message: 'No se pudo completar la operación. Inténtalo de nuevo en unos minutos.' });
+    });
+
+    it('órdenes: el listado incluye los splits con su razón', async () => {
+        tradeFind.mockImplementation(() => chainOf([storedSplit]));
+        const m = await load();
+        expect(await m.getManualDemoOrders()).toMatchObject({ ok: true, orders: [{ clientOrderId: 'split-0001', kind: 'split', splitNew: 2, splitOld: 1, simulated: true }] });
+    });
+});
