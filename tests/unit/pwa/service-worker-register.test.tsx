@@ -372,3 +372,91 @@ describe('ServiceWorkerRegister', () => {
         expect(registration.removeEventListener).toHaveBeenCalledWith('updatefound', expect.any(Function));
     });
 });
+
+describe('ServiceWorkerRegister (guardas residuales)', () => {
+    it('la PRIMERA instalación (statechange a installed sin controller) no avisa', async () => {
+        const sw = swWithController();
+        sw.controller = null; // primera instalación: nadie controla aún
+        const listeners: Record<string, () => void> = {};
+        const worker = {
+            state: 'installing',
+            addEventListener: vi.fn((type: string, handler: () => void) => {
+                listeners[type] = handler;
+            }),
+        };
+        const registration = {
+            waiting: null,
+            installing: worker,
+            addEventListener: vi.fn((type: string, handler: () => void) => {
+                if (type === 'updatefound') handler();
+            }),
+        };
+        sw.register.mockResolvedValue(registration);
+        render(<ServiceWorkerRegister />);
+        await new Promise((r) => setTimeout(r, 0));
+        worker.state = 'installed';
+        listeners.statechange();
+        expect(toast).not.toHaveBeenCalled();
+    });
+
+    it('un updatefound sin worker en instalación no rompe ni avisa', async () => {
+        const sw = swWithController();
+        const registration = {
+            waiting: null,
+            installing: null,
+            addEventListener: vi.fn((type: string, handler: () => void) => {
+                if (type === 'updatefound') handler();
+            }),
+        };
+        sw.register.mockResolvedValue(registration);
+        const unhandled = vi.fn();
+        process.on('unhandledRejection', unhandled);
+        render(<ServiceWorkerRegister />);
+        await new Promise((r) => setTimeout(r, 10));
+        process.off('unhandledRejection', unhandled);
+        expect(registration.addEventListener).toHaveBeenCalledWith('updatefound', expect.any(Function));
+        expect(unhandled).not.toHaveBeenCalled();
+        expect(toast).not.toHaveBeenCalled();
+    });
+});
+
+describe('ServiceWorkerRegister (callbacks de no-op)', () => {
+    it('«Ahora no» del aviso de actualización es un no-op seguro', async () => {
+        const sw = swWithController();
+        const registration = {
+            waiting: { postMessage: vi.fn() },
+            installing: null,
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+        };
+        sw.register.mockResolvedValue(registration);
+        render(<ServiceWorkerRegister />);
+        await new Promise((r) => setTimeout(r, 0));
+        expect(toast).toHaveBeenCalledOnce();
+        const cancel = (toast.mock.calls[0][1] as { cancel: { onClick: () => void } }).cancel;
+        expect(() => cancel.onClick()).not.toThrow();
+        expect(cancel.onClick()).toBeUndefined();
+        expect(registration.waiting.postMessage).not.toHaveBeenCalled();
+    });
+
+    it('un update() rechazado al volver a la pestaña se traga sin romper', async () => {
+        const sw = swWithController();
+        const swallow = vi.fn();
+        const registration = {
+            waiting: null,
+            installing: null,
+            update: vi.fn(() => ({ catch: swallow })),
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+        };
+        sw.register.mockResolvedValue(registration);
+        render(<ServiceWorkerRegister />);
+        await new Promise((r) => setTimeout(r, 0));
+        act(() => {
+            document.dispatchEvent(new Event('visibilitychange'));
+        });
+        expect(registration.update).toHaveBeenCalledOnce();
+        expect(swallow).toHaveBeenCalledOnce(); // sin el .catch el rechazo queda sin atender
+        expect(swallow.mock.calls[0][0]()).toBeUndefined();
+    });
+});
