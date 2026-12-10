@@ -25,7 +25,12 @@ def paired_beta(asset: dict[date, float], benchmark: dict[date, float], sessions
         if any(prior < day < current for day in benchmark_dates):
             continue
         if all(isfinite(v) and v > 0 for v in (a0, a1, b0, b1)):
-            pairs.append((current, a1 / a0 - 1, b1 / b0 - 1))
+            a_ret, b_ret = a1 / a0 - 1, b1 / b0 - 1
+            # Un salto extremo entre cierres validos desborda el retorno a
+            # infinito: la sesion no es computable y se descarta, nunca se
+            # deja pasar un NaN como beta disponible.
+            if isfinite(a_ret) and isfinite(b_ret):
+                pairs.append((current, a_ret, b_ret))
     if len(pairs) < sessions:
         return {"status": "sin datos", "required_sessions": sessions, "paired_sessions": len(pairs)}
     window = pairs[-sessions:]
@@ -33,9 +38,12 @@ def paired_beta(asset: dict[date, float], benchmark: dict[date, float], sessions
         return {"status": "sin datos", "reason": "sesiones discontinuas"}
     asset_returns, market_returns = np.array([(row[1], row[2]) for row in window]).T
     variance = np.var(market_returns, ddof=1)
-    if variance <= 0:
+    if not isfinite(variance) or variance <= 0:
         return {"status": "sin datos", "reason": "varianza de benchmark nula"}
-    return {"status": "disponible", "beta": round(float(np.cov(asset_returns, market_returns, ddof=1)[0, 1] / variance), 4),
+    beta = float(np.cov(asset_returns, market_returns, ddof=1)[0, 1] / variance)
+    if not isfinite(beta):
+        return {"status": "sin datos", "reason": "beta no computable"}
+    return {"status": "disponible", "beta": round(beta, 4),
             "sessions": sessions, "from": window[0][0].isoformat(), "to": window[-1][0].isoformat(),
             "method": "cov(retorno activo, retorno S&P 500) / var(retorno S&P 500); cierres ajustados pareados"}
 
