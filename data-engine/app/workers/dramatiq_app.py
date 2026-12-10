@@ -3183,7 +3183,7 @@ def ingest_spy_daily(
         db.close()
 
 
-@dramatiq.actor(max_retries=2, min_backoff=30_000, queue_name=COMPUTED_QUEUE_NAME)
+@dramatiq.actor(max_retries=2, min_backoff=30_000, queue_name=YAHOO_QUEUE_NAME)
 def ingest_news_strip_etfs_daily(
     tenant_id: int | None = None,
     user_id: str | None = None,
