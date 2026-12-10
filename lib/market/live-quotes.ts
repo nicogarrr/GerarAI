@@ -361,7 +361,7 @@ export function yahooChartRequest(symbol: string): { url: string; init: RequestI
  * 38/38 OK, ver scripts/verify-live-markets.mjs). Anadir uno nuevo exige la
  * misma verificacion y actualizar el guard live-quotes-guard.test.ts.
  *
- * Ampliacion 10-dic-2026 (38 -> 103 simbolos; mismo flujo de verificacion,
+ * Ampliacion 10-dic-2026 (38 -> 111 simbolos; mismo flujo de verificacion,
  * probe en vivo a las ~01:45 CET): 61/63 candidatos OK. Descartados:
  * - FESX=F y ^PSI20: la chart API responde error (sin precio utilizable).
  * - ^HSI: feed CONGELADO (ultimo tick 9-dic 08:09 UTC, ~16 h de edad con el
@@ -443,6 +443,8 @@ export const LIVE_FUTURES: LiveQuoteSpec[] = [
     // Deuda del Tesoro USA (CBOT): en puntos, no en dolares (10-dic-2026).
     { symbol: 'ZN=F', name: 'Futuro nota Tesoro USA 10 años', kind: 'futuro', unit: 'index', decimals: 2 },
     { symbol: 'ZB=F', name: 'Futuro bono Tesoro USA 30 años', kind: 'futuro', unit: 'index', decimals: 2 },
+    { symbol: 'ZF=F', name: 'Futuro nota Tesoro USA 5 años', kind: 'futuro', unit: 'index', decimals: 2 },
+    { symbol: 'ZT=F', name: 'Futuro nota Tesoro USA 2 años', kind: 'futuro', unit: 'index', decimals: 2 },
 ];
 
 /**
@@ -511,6 +513,16 @@ export const LIVE_COMMODITIES: LiveQuoteSpec[] = [
     { symbol: 'ZS=F', name: 'Soja', kind: 'materia', unit: 'USC', decimals: 2 },
     { symbol: 'KC=F', name: 'Café', kind: 'materia', unit: 'USC', decimals: 2 },
     { symbol: 'SB=F', name: 'Azúcar', kind: 'materia', unit: 'USC', decimals: 2 },
+    // Probe 3 (misma noche): algodon, ganado y zumo de naranja tambien van en
+    // centavos; madera y aluminio en USD. MGC=F se omite (duplica al oro GC=F
+    // en microcontrato) y ETH=F (su simbolo colisiona con el de Ethereum en
+    // una app que tendra cripto). NI=F y SR3=F: descartados en verificacion.
+    { symbol: 'CT=F', name: 'Algodón', kind: 'materia', unit: 'USC', decimals: 2 },
+    { symbol: 'LE=F', name: 'Ganado vacuno', kind: 'materia', unit: 'USC', decimals: 2 },
+    { symbol: 'HE=F', name: 'Cerdo', kind: 'materia', unit: 'USC', decimals: 3 },
+    { symbol: 'OJ=F', name: 'Zumo de naranja', kind: 'materia', unit: 'USC', decimals: 2 },
+    { symbol: 'LBR=F', name: 'Madera (lumber)', kind: 'materia', unit: 'USD', decimals: 2 },
+    { symbol: 'ALI=F', name: 'Aluminio', kind: 'materia', unit: 'USD', decimals: 2 },
 ];
 
 export const LIVE_FX: LiveQuoteSpec[] = [
