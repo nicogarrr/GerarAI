@@ -106,13 +106,15 @@ describe('NewsSecondOrder: sección de grafo (observado vs descubrimiento)', () 
     await waitFor(() => screen.getByText(/Sin relaciones de grafo conocidas/));
     // La acción LLM explícita también está disponible sin hipótesis por reglas.
     expect(screen.getByRole('button', { name: /Análisis con IA/ })).toBeInTheDocument();
+    // El estado sin hipótesis lo atribuye a las reglas, sin contradecir el filing.
+    expect(screen.getByText(/Sin hipótesis por reglas/)).toBeInTheDocument();
   });
 
   it('sin sección de grafo cuando el payload no la trae', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ status: 'sin_datos', mode: 'determinista', candidates: [] }) })));
     render(<NewsSecondOrder eventId={2} summary="Segundo orden">{null}</NewsSecondOrder>);
     const d2 = document.querySelector('details')!; d2.open = true; fireEvent(d2, new Event('toggle'));
-    await waitFor(() => screen.getByText(/Sin empresas del universo expuestas/));
+    await waitFor(() => screen.getByText(/Sin hipótesis por reglas para esta noticia/));
     expect(screen.queryByText(/Participaciones declaradas/)).toBeNull();
     expect(screen.queryByText(/Candidatos por relación de grafo/)).toBeNull();
   });
