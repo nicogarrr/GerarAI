@@ -346,9 +346,12 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         section: { url: 'https://investor.uber.com/news-events/', labelKey: 'eventsAndPresentations' },
         events: [
             {
+                // Pagina oficial del evento (leida el 2026-12-10): enlaza Webcast, Press Release,
+                // Supplemental Information, Prepared Remarks y Transcript. Las URLs exactas de esos
+                // ficheros no son legibles desde fuera (q4cdn); la pagina del evento las agrupa.
                 date: '2026-11-04',
                 period: 'T3 2026',
-                url: 'https://investor.uber.com/news-events/news/press-release-details/2026/Uber-Announces-Results-for-Third-Quarter-2026/default.aspx',
+                url: 'https://investor.uber.com/news-events/events-and-presentations/event-details/2026/Uber-Q3-2026-Earnings-Conference-Call/default.aspx',
                 call: { date: '2026-11-04', time: '08:00', tz: 'America/New_York', quote: 'A live audio webcast of our third quarter ended September 30, 2026 earnings release call will be available at https://investor.uber.com/, along with the earnings press release and slide presentation. The call begins on November 4, 2026 at 5:00 AM (PT) / 8:00 AM (ET).', source: 'https://investor.uber.com/news-events/news/press-release-details/2026/Uber-Announces-Results-for-Third-Quarter-2026/default.aspx' },
             },
         ],
@@ -418,8 +421,18 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
     NFLX: {
         name: 'Netflix',
         section: { url: 'https://ir.netflix.net/investor-news-and-events/financial-releases/2026/default.aspx', labelKey: 'quarterlyResults' },
-        events: [],
-        verifiedOn: '2026-11-18',
+        events: [
+            // Pagina oficial del evento (leida el 2026-12-10): enlaza Video Interview, Letter to
+            // Shareholders (PDF), Financial Statements (XLSX) y Transcript (PDF). Las URLs exactas de
+            // esos ficheros no son legibles desde fuera (q4cdn); la pagina del evento las agrupa.
+            // La carta a accionistas sale ademas como documento SEC via la capa de materiales.
+            {
+                date: '2026-10-20',
+                period: 'T3 2026',
+                url: 'https://ir.netflix.net/investor-news-and-events/investor-events/event-details/2026/Netflix-Third-Quarter-2026-Earnings-Interview-2026-XLx2EEzwii/default.aspx',
+            },
+        ],
+        verifiedOn: '2026-12-10',
     },
     RXRX: {
         name: 'Recursion Pharmaceuticals',
