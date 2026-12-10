@@ -112,6 +112,11 @@ def parse_h41(text: str) -> H41Snapshot:
     t5_header = f"Wednesday {wed.group(1)} Change since Wednesday"
     if not all((sep, sep2, sep3, sep4)) or t1_header not in t1 or t5.count(t5_header) != 2:
         raise H41Error("el formato o fecha de las tablas 1 y 5 del H.4.1 no casa")
+    # Both sections of each table must independently declare the same scale.
+    for table, heading in ((t1, "Factors Affecting Reserve Balances of Depository Institutions"),
+                           (t5, "Consolidated Statement of Condition of All Federal Reserve Banks")):
+        if not table.startswith(" Millions of dollars ") or f"{heading} (continued) Millions of dollars " not in table:
+            raise H41Error("unidades del H.4.1 distintas de millones de USD o ausentes")
     tga4 = re.search(rf"U\.S\. Treasury, General Account {_N} {_CHG} {_CHG} {_N} Foreign official", t1)
     tga3 = re.search(rf"U\.S\. Treasury, General Account {_N} {_CHG} {_CHG} Foreign official", t5)
     assets = re.search(rf"Total assets(?: \(0\))? {_N} {_CHG} {_CHG} Note:", t5)

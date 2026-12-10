@@ -177,3 +177,32 @@ def test_http_route(monkeypatch):
     response = TestClient(app).get('/api/macro-calendar/fed-liquidity')
     assert response.status_code == 200
     assert response.json() == expected
+
+
+@pytest.mark.parametrize('table', ['t1', 't5'])
+def test_one_table_without_expected_units_rejects_the_whole_snapshot(table):
+    text = (FX.parent / f'h41_unidad_erronea_{table}.txt').read_text()
+    with pytest.raises(H41Error, match='unidades'):
+        conn.parse_h41(text)
+
+
+@pytest.mark.parametrize('heading', [
+    '1. Factors Affecting Reserve Balances of Depository Institutions (continued)',
+    '5. Consolidated Statement of Condition of All Federal Reserve Banks (continued)',
+])
+def test_continued_header_must_also_declare_the_units(heading):
+    changed = TEXT.replace(f'{heading} Millions of dollars', f'{heading} Unknown units', 1)
+    assert changed != TEXT
+    with pytest.raises(H41Error, match='unidades'):
+        conn.parse_h41(changed)
+
+
+def test_rrp_is_not_daily_allotment_in_api_or_cerebro():
+    from app.services.macro_source_registry import indicator_line
+
+    result = asyncio.run(svc.get_fed_liquidity(client=_client(), today=TODAY))
+    by_id = {i['id']: i for i in result['indicators']}
+    for key in ('fed_reverse_repo', 'fed_liquidez_neta'):
+        row = by_id[key]
+        assert 'No es la adjudicación diaria del programa ON RRP del NY Fed' in row['aviso']
+        assert 'No es la adjudicación diaria del programa ON RRP del NY Fed' in indicator_line(row, english=False)

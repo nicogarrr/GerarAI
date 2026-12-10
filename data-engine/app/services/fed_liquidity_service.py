@@ -32,9 +32,12 @@ LICENCIA = (
 REGISTRY_ID = "fed_h41"
 UNIDAD = "millones de USD"
 FORMULA = "Activos totales − Cuenta General del Tesoro − reverse repos de la categoría Others del H.4.1 (nivel del miércoles)"
+NOTA_RRP = (
+    "Saldo semanal de la categoría Others del H.4.1. No es la adjudicación diaria del programa ON RRP del NY Fed."
+)
 NOTA_FORMULA = (
     "Cálculo de GerarAI con saldos del H.4.1; no es una cifra oficial de la Reserva Federal. "
-    "No resta los reverse repos de oficiales extranjeros."
+    "No resta los reverse repos de oficiales extranjeros. " + NOTA_RRP
 )
 # Umbral DECLARADO (no medido): el H.4.1 sale cada jueves; 14 dias cubren un
 # jueves saltado por festivo mas margen.
@@ -78,7 +81,14 @@ def build_indicators(snap: H41Snapshot, today: date) -> list[dict[str, Any]]:
     return [
         _indicator("fed_activos_totales", "Activos totales de la Fed", snap.total_assets, snap, estado, aviso),
         _indicator("fed_tga", "Cuenta General del Tesoro (TGA)", snap.tga, snap, estado, aviso),
-        _indicator("fed_reverse_repo", "Reverse repos de la categoría Others (H.4.1)", snap.rrp_others, snap, estado, aviso),
+        _indicator(
+            "fed_reverse_repo",
+            "Reverse repos de la categoría Others (H.4.1)",
+            snap.rrp_others,
+            snap,
+            estado,
+            " ".join(part for part in (aviso, NOTA_RRP) if part),
+        ),
         _indicator(
             "fed_liquidez_neta",
             "Liquidez neta de la Fed (cálculo de GerarAI)",
