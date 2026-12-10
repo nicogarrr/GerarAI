@@ -190,6 +190,21 @@ def fake_pboc_lpr(monkeypatch):
     monkeypatch.setattr(brain_macro_calendar_tool, "_fetch_pboc_lpr_last", fetch)
 
 
+@pytest.fixture
+def fake_snb_calendar(monkeypatch):
+    """Doble de la agenda del SNB: una pasada y tres futuras (tope 2)."""
+
+    async def fetch():
+        return [
+            (date(2026, 9, 24), "09:30"),
+            (date(2026, 12, 10), "09:30"),
+            (date(2027, 3, 18), "09:30"),
+            (date(2027, 6, 24), "09:30"),
+        ]
+
+    monkeypatch.setattr(brain_macro_calendar_tool, "_fetch_snb_calendar", fetch)
+
+
 def test_cpi_question_lists_next_cpi_exact_answer_and_contract(fake_calendar):
     response = asyncio.run(answer_macro_calendar_question("¿Cuándo sale el próximo CPI?"))
     assert response is not None
@@ -1638,3 +1653,165 @@ def test_fetch_pboc_lpr_last_ok_y_formato_roto(monkeypatch):
     assert brain_macro_calendar_tool._parse_pboc_lpr_last({"records": []}) is None
     assert brain_macro_calendar_tool._parse_pboc_lpr_last({"records": [{"showDateCN": "ayer"}]}) is None
     assert brain_macro_calendar_tool._parse_pboc_lpr_last("no es un dict") is None
+
+
+# --- Rama SNB: agenda oficial de evaluaciones trimestrales ---------------------
+
+
+def test_snb_nombrado_responde_su_calendario(fake_snb_calendar):
+    response = asyncio.run(answer_macro_calendar_question("¿cuándo se reúne el Banco Nacional Suizo?"))
+    assert response is not None
+    # Solo futuras (la del 24 sep 2026 no puede aparecer), tope de dos.
+    assert response.answer == (
+        "Próximas evaluaciones de política monetaria del Banco Nacional Suizo (calendario oficial):\n"
+        "- 10 dic 2026: evaluación de política monetaria y decisión de tipos "
+        "(comunicado a las 9:30, hora de Suiza).\n"
+        "- 18 mar 2027: evaluación de política monetaria y decisión de tipos "
+        "(comunicado a las 9:30, hora de Suiza).\n"
+        "Calendario oficial consultado ahora mismo."
+    )
+    assert (
+        response.sources[0]["url"] == "https://www.snb.ch/en/services-events/digital-services/event-schedule"
+    )
+    assert "BLS" not in response.answer and "FOMC" not in response.answer
+
+
+def test_snb_en_ingles(monkeypatch, fake_snb_calendar):
+    from app.core import i18n
+
+    monkeypatch.setattr(i18n, "language_enabled", lambda: True)
+    token = i18n.set_language_scope("en")
+    try:
+        response = asyncio.run(answer_macro_calendar_question("when does the SNB hold its next assessment?"))
+    finally:
+        i18n.reset_language_scope(token)
+    assert response is not None
+    assert "Next SNB monetary policy assessments (official schedule):" in response.answer
+    assert (
+        "Dec 10, 2026: monetary policy assessment and policy decision (press release at 9:30, Switzerland time)."
+        in response.answer
+    )
+    assert "snb.ch" in response.sources[0]["url"]
+
+
+def test_snb_mixta_es_none(fake_snb_calendar, fake_ecb_calendar, fake_calendar):
+    assert asyncio.run(answer_macro_calendar_question("¿cuándo se reúnen el SNB y la Fed?")) is None
+    assert (
+        asyncio.run(answer_macro_calendar_question("¿cuándo se reúnen el BCE y el Banco Nacional Suizo?"))
+        is None
+    )
+
+
+def test_snb_caido_fail_closed(monkeypatch, fake_snb_calendar):
+    async def _down():
+        return None
+
+    monkeypatch.setattr(brain_macro_calendar_tool, "_fetch_snb_calendar", _down)
+    sink: list[str] = []
+    token = LIVE_FAILURES.set(sink)
+    try:
+        assert asyncio.run(answer_macro_calendar_question("¿cuándo se reúne el SNB?")) is None
+    finally:
+        LIVE_FAILURES.reset(token)
+    assert sink == ["la agenda oficial de eventos del Banco Nacional Suizo"]
+
+
+def test_fetch_snb_calendar_ok(monkeypatch):
+    html = (
+        '<li class="col-12 link-list-item"><a href="/x.ics">'
+        '<span class="publication-date h-typo-small">24.09.2026</span>'
+        '<span class="publication-type h-typo-small-bold">09:30</span>'
+        '<h3 class="h-typo-t5">Monetary policy assessment of 24 September 2026 (press release)</h3></a></li>'
+        '<li class="col-12 link-list-item"><a href="/y.ics">'
+        '<span class="publication-date h-typo-small">24.09.2026</span>'
+        '<span class="publication-type h-typo-small-bold">10:00</span>'
+        '<h3 class="h-typo-t5">Monetary policy assessment of 24 September 2026 (introductory remarks, news conference)</h3></a></li>'
+        '<li class="col-12 link-list-item"><a href="/z.ics">'
+        '<span class="publication-date h-typo-small">13.01.2027</span>'
+        '<span class="publication-type h-typo-small-bold">09:30</span>'
+        '<h3 class="h-typo-t5">Summary of monetary policy discussion</h3></a></li>'
+        '<li class="col-12 link-list-item"><a href="/w.ics">'
+        '<span class="publication-date h-typo-small">18.03.2027</span>'
+        '<span class="publication-type h-typo-small-bold">09:30</span>'
+        '<h3 class="h-typo-t5">Monetary policy assessment of 18 March 2027 (press release)</h3></a></li>'
+    )
+
+    class _Resp:
+        text = html
+
+        def raise_for_status(self):
+            return None
+
+    class _HTTP:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url, params=None):
+            return _Resp()
+
+    monkeypatch.setattr(brain_macro_calendar_tool.httpx, "AsyncClient", _HTTP)
+    # Solo «press release»: ni la news conference del mismo día ni el
+    # «Summary of monetary policy discussion» (no es decisión) cuelan.
+    assert asyncio.run(brain_macro_calendar_tool._fetch_snb_calendar()) == [
+        (date(2026, 9, 24), "09:30"),
+        (date(2027, 3, 18), "09:30"),
+    ]
+
+
+def test_parse_snb_calendar_fecha_y_titulo_del_mismo_evento():
+    # Regresión real: un «.*?» que cruce <li> empareja la fecha de un
+    # evento con el título del siguiente (11.12.2026 con «18 March 2027»).
+    html = (
+        '<li class="col-12 link-list-item">'
+        '<span class="publication-date h-typo-small">11.12.2026</span>'
+        '<span class="publication-type h-typo-small-bold">09:00</span>'
+        '<h3 class="h-typo-t5">Swiss balance of payments</h3></li>'
+        '<li class="col-12 link-list-item">'
+        '<span class="publication-date h-typo-small">18.03.2027</span>'
+        '<span class="publication-type h-typo-small-bold">09:30</span>'
+        '<h3 class="h-typo-t5">Monetary policy assessment of 18 March 2027 (press release)</h3></li>'
+    )
+    assert brain_macro_calendar_tool._parse_snb_calendar(html) == [(date(2027, 3, 18), "09:30")]
+
+
+def test_fetch_snb_calendar_formato_roto_o_caido(monkeypatch):
+    class _RespVacia:
+        text = "<html><body>sin calendario</body></html>"
+
+        def raise_for_status(self):
+            return None
+
+    class _HTTP:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url, params=None):
+            return _RespVacia()
+
+    monkeypatch.setattr(brain_macro_calendar_tool.httpx, "AsyncClient", _HTTP)
+    assert asyncio.run(brain_macro_calendar_tool._fetch_snb_calendar()) is None
+
+    class _Down:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            raise RuntimeError("red caída en el test")
+
+        async def __aexit__(self, *args):
+            return False
+
+    monkeypatch.setattr(brain_macro_calendar_tool.httpx, "AsyncClient", _Down)
+    assert asyncio.run(brain_macro_calendar_tool._fetch_snb_calendar()) is None
