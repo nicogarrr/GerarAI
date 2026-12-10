@@ -514,19 +514,22 @@ def test_fuentes_inyectadas_jamas_se_cachean(monkeypatch):
 
 
 def test_default_pack_uses_only_evidence_scope_not_the_whole_cerebro_catalog(monkeypatch):
-    # ZONA DE NICo (tesis v2): con 10 fuentes en el catálogo del cerebro, el
-    # pack por defecto (tesis/régimen) sigue consultando SOLO BCE + Eurostat.
-    # Mutante: default a MACRO_SOURCES -> la tesis se llenaría de fuentes no
-    # aprobadas para ese flujo -> rojo.
-    from app.services.macro_source_registry import MACRO_SOURCES
+    # La tesis/régimen solo consulta BCE y Eurostat. H.4.1 puede ampliar el
+    # catálogo del Cerebro sin entrar en el pack de evidencia.
+    from app.services.macro_source_registry import EVIDENCE_SOURCES, MACRO_SOURCES
 
-    assert len(MACRO_SOURCES) == 10  # el test solo tiene sentido con el catálogo ampliado
-    seen: list[str] = []
+    allowed = ["ecb", "eurostat"]
+    fed = next(spec for spec in MACRO_SOURCES if spec.id == "fed_h41")
+    assert fed.ambitos == ("cerebro",)
+    assert [spec.id for spec in EVIDENCE_SOURCES] == allowed
+    resolved: list[str] = []
+    fetched: set[str] = set()
 
     def resolve(spec):
-        seen.append(spec.id)
+        resolved.append(spec.id)
 
         async def fetch():
+            fetched.add(spec.id)
             return {"status": "ok", "indicators": []}
 
         return fetch
@@ -536,5 +539,6 @@ def test_default_pack_uses_only_evidence_scope_not_the_whole_cerebro_catalog(mon
     monkeypatch.setattr(macro_evidence, "resolve_fetcher", resolve)
     monkeypatch.setattr(brain_live_tools, "_live_calls_allowed", lambda: True)
     pack = asyncio.run(build_macro_evidence_pack())
-    assert seen == ["ecb", "eurostat"]
-    assert [block["source_id"] for block in pack["sources"]] == ["ecb", "eurostat"]
+    assert resolved == allowed
+    assert fetched == set(allowed)
+    assert [block["source_id"] for block in pack["sources"]] == allowed
