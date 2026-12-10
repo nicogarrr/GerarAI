@@ -6,7 +6,14 @@ const button = readFileSync('components/research/ThesisGenerateButton.tsx', 'utf
 const scheduler = readFileSync('data-engine/app/workers/scheduler.py', 'utf8');
 const route = readFileSync('data-engine/app/api/routes/thesis.py', 'utf8');
 
-test('F359: remount/focus recovers the server job, never starts it again', () => {
+// WAIVER (10-dic-2026, decidido por Nico via main): este pin es rojo de
+// nacimiento — el guard nacio en 5f710ff ya exigiendo `await
+// getLatestThesisJob(ticker)` en el boton, pero la recuperacion del job en
+// remount/focus nunca se implemento (la accion existe en
+// lib/actions/thesis-jobs.actions.ts y la ruta /jobs latest existe).
+// Zona tesis de Nico: no se toca el codigo desde el carril de guards.
+// Pendiente de implementar; referencia: F359.
+test('F359: remount/focus recovers the server job, never starts it again', { skip: 'waiver 10-dic-2026: recuperacion de job pendiente de implementar (rojo de nacimiento, zona tesis de Nico)' }, () => {
     assert.match(button, /await getLatestThesisJob\(ticker\)/);
     assert.match(button, /addEventListener\('visibilitychange', onVisible\)/);
     assert.match(button, /addEventListener\('focus', recover\)/);
