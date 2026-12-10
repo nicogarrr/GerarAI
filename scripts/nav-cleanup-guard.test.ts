@@ -18,7 +18,8 @@ test('cada destino del sidebar aparece una sola vez (árbol + pie)', () => {
     assert.ok(!sidebar.includes('FooterLink href="/help"'), '/help duplicado en el pie del sidebar');
     // /security no está en el árbol: su pie se mantiene.
     assert.ok(!sidebar.includes('FooterLink href="/security"'));
-    assert.ok(readFileSync("components/UserDropdown.tsx", "utf8").includes('router.push("/security")'));
+    // #7523: el menu del avatar se carga diferido en UserDropdownMenu.tsx.
+    assert.ok(readFileSync("components/UserDropdownMenu.tsx", "utf8").includes('router.push("/security")'));
     // /export, /settings y /security entran en el catálogo (migas y buscador),
     // pero no en NAV_SECTIONS, que es lo que pinta el sidebar.
     const sidebarTree = constants.slice(constants.indexOf('export const NAV_SECTIONS'), constants.indexOf('export const ROUTE_CATALOG'));
@@ -119,6 +120,13 @@ const CATALOG_EXCEPTIONS: Record<string, string> = {
     '/calendar/ipos': 'pestaña de CalendarTabs (subnav propio de Calendarios)',
     '/calendar/suscripcion': 'pestaña de CalendarTabs (subnav propio de Calendarios)',
     '/research/assistant': 'redirect de compatibilidad al Cerebro (asistente unificado)',
+    // app/(root)/portfolio/riesgo/page.tsx:12 — redirect('/risk'); la ruta
+    // queda como URL estable del hub de riesgo y un redirect no se cataloga.
+    '/portfolio/riesgo': 'redirect de compatibilidad al hub de riesgo /risk (mismo patrón que /research/assistant)',
+    // 2026-12-10, evidencia verificada en código (investigación aprobada por main):
+    '/recomendaciones': 'redirect de compatibilidad a /research (ruta retirada del producto; comentario en la propia página)',
+    '/research/moat-ranking': 'pestaña de ScreenerTabs (subnav propio del screener), components/screener/ScreenerTabs.tsx:10',
+    '/taxes/cosecha': 'pestaña Cosecha de /taxes (TaxesView.tsx:571); la URL aislada existe para recalcular por parámetro force (TaxHarvestView.tsx:110)',
 };
 
 const HUBS = new Set(['/inicio', '/portfolio', '/research', '/discover', '/watchlist', '/knowledge']);

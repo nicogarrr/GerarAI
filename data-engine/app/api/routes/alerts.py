@@ -811,6 +811,10 @@ class PushStatusOut(BaseModel):
     public_key: str | None = None
     devices: int
     preferences: list[PushPreferenceOut]
+    # Hashes (nunca el endpoint en crudo) para que el cliente sepa si ESTE
+    # navegador sigue registrado: con solo el conteo, un navegador olvidado
+    # con otro dispositivo vivo no se autocuraba.
+    endpoint_hashes: list[str] = []
 
 
 def _push_identity(db: Session) -> tuple[int, str]:
@@ -840,8 +844,9 @@ def push_status(db: Session = Depends(get_db)) -> dict:
     ready = is_configured(settings)
     rows = {row.event_type: row.enabled for row in db.scalars(select(PushPreference).where(
         PushPreference.tenant_id == tenant, PushPreference.user_id == user))}
+    devices = devices_for(db, tenant, user)
     return {"enabled": ready, "public_key": settings.vapid_public_key if ready else None,
-            "devices": len(devices_for(db, tenant, user)),
+            "devices": len(devices), "endpoint_hashes": [row.endpoint_hash for row in devices],
             "preferences": [{"event_type": kind, "enabled": rows.get(kind, False)} for kind in EVENT_TYPES]}
 
 

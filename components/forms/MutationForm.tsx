@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState, type ComponentPropsWithoutRef } from 'react';
-import { toast } from 'sonner';
+import { lazyToast as toast } from '@/lib/lazy-toast';
 import { showErrorToast } from '@/lib/toast';
 import { classifyError, getFriendlyErrorMessage, isNextRedirectError } from '@/lib/types/errors';
 import { useLocale, useT } from '@/lib/i18n/client';

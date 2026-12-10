@@ -99,11 +99,21 @@ const CEILINGS: Array<{ name: string; entries: string[]; pinned: number }> = [
     // 1bd8e8b (fix i18n quema_de_caja a claves es/en) importa esT en
     // lib/research/thesis-code-label.ts (cadena: (root)/layout -> GlobalBrainPanel ->
     // BrainLibraryAnswer -> ThesisMarkdown -> thesis-text -> thesis-code-label -> i18n/t).
+    // 99 -> 102 (2026-12-10, medido con el propio caminante, diff de listados del shell entre
+    // 1b35dcf9a (99) y main 3fd728996 (102)): +3 módulos cliente, sin bajas:
+    // components/brain/HeaderBrainButton.tsx (#7298, Cerebro en la cabecera) y
+    // components/ui/lazy-toaster.tsx + lib/lazy-toast.ts (#7349/#7382, sonner diferido
+    // tras la hidratación: los bytes del Toaster salen de la primera carga; el grafo
+    // estático los sigue contando por el import dinámico).
     // 98 -> 99 (2026-12-08, medido con el propio caminante, diff de listados del shell entre
     // main 480ecd9f (98) y main 041027d7 (99)): +1 módulo cliente, lib/brain/proposed-actions.ts,
     // que entra en el grafo del shell con #7194 (W-G6, acciones propuestas clicables y
     // confianza visible en el panel del Cerebro). Sin otros añadidos ni bajas.
-    { name: 'shell (app + (root) layout)', entries: SHELL, pinned: 99 },
+    // 102 -> 104 (2026-12-10, medido con el propio caminante): +2 modulos cliente,
+    // los chunks diferidos components/UserDropdownMenu.tsx (#7523, menu del avatar
+    // con next/dynamic) y components/search/TickerSearchResultsPopover.tsx (#7542,
+    // desplegable del buscador en chunk propio). Sin otros anadidos ni bajas.
+    { name: 'shell (app + (root) layout)', entries: SHELL, pinned: 104 },
     { name: '/inicio', entries: [...SHELL, 'app/(root)/inicio/page.tsx'], pinned: 121 },
     { name: '/research/[ticker]', entries: [...SHELL, 'app/(root)/research/[ticker]/page.tsx'], pinned: 182 },
     { name: '/screeners', entries: [...SHELL, 'app/(root)/screeners/page.tsx'], pinned: 96 },

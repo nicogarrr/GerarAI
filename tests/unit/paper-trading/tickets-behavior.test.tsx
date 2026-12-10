@@ -266,3 +266,45 @@ describe('manual FX conversion', () => {
         const ui = setup('fx'); ui.fill(); ui.field(field, value); await ui.send(); expect(ui.submit).not.toHaveBeenCalled(); expect(screen.getByRole('alert')).toHaveTextContent(message);
     });
 });
+
+describe('stock sell summary and edge feedback', () => {
+    it('sell side shows net proceeds, not total cost', async () => {
+        const ui = setup('stock'); ui.fill();
+        fireEvent.click(screen.getByRole('button', { name: 'Sell' }));
+        expect(screen.getByText(/Estimated net proceeds:/)).toBeInTheDocument();
+        expect(screen.queryByText(/Estimated total cost:/)).toBeNull();
+        expect(screen.getByText(/^Sell ·/)).toBeInTheDocument();
+    });
+    it('a rejection without reason shows the generic reason, never empty', async () => {
+        const ui = setup('stock', vi.fn().mockResolvedValue(result('rejected')));
+        ui.fill(); await ui.send();
+        expect(screen.getByRole('alert').textContent).toContain('Order rejected: reason not given');
+    });
+});
+
+describe('guided option chain picker: clearing selects', () => {
+    const chainOk = {
+        ok: true as const,
+        underlying: 'MSFT',
+        fetchedAt: 1_763_000_000_000,
+        expiries: [
+            { expiry: '2026-12-18', strikes: [
+                { strike: 400, call: { price: 12.3, time: '2026-11-17T15:47:12' }, put: null },
+            ] },
+        ],
+    };
+    it('clearing the chain strike keeps the manual strike (no empty overwrite)', async () => {
+        const fetchOptionChain = vi.fn().mockResolvedValue(chainOk);
+        render(<LocaleProvider locale="en"><OrderTicket submitFill={vi.fn()} fetchOptionChain={fetchOptionChain as never} /></LocaleProvider>);
+        fireEvent.click(screen.getByRole('button', { name: /option/i }));
+        fireEvent.click(screen.getByRole('button', { name: 'Select Microsoft' }));
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: /show real chain/i })); });
+        const expirySelect = await screen.findByLabelText(/expiry \(chain\)/i);
+        fireEvent.change(expirySelect, { target: { value: '2026-12-18' } });
+        const strikeSelect = screen.getByLabelText(/strike \(chain\)/i);
+        fireEvent.change(strikeSelect, { target: { value: '400' } });
+        expect((screen.getByLabelText('Strike') as HTMLInputElement).value).toBe('400');
+        fireEvent.change(strikeSelect, { target: { value: '' } });
+        expect((screen.getByLabelText('Strike') as HTMLInputElement).value).toBe('400');
+    });
+});

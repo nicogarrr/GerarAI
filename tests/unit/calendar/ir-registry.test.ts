@@ -18,7 +18,8 @@ describe('irLiveAssetFor', () => {
     it('fecha exacta con webcast: devuelve el asset y la fecha de verificación', () => {
         const live = irLiveAssetFor('meta', '2026-10-21');
         expect(live?.asset).toEqual(expect.objectContaining({ kind: 'webcast', url: 'https://events.q4inc.com/attendee/132342320' }));
-        expect(live?.verifiedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        // Se compara con el dato del registro, no con un formato: si verifiedOn se actualiza, el test sigue a la fecha real.
+        expect(live?.verifiedOn).toBe(IR_REGISTRY['META'].verifiedOn);
     });
     it('evento con webcast pero sin directo: devuelve el webcast', () => {
         expect(irLiveAssetFor('ASTS', '2026-11-09')?.asset.kind).toBe('webcast');
@@ -398,8 +399,8 @@ describe('call: hora de la llamada declarada por la fuente oficial', () => {
     const mk = (over: Partial<IrCall>): IrCall => ({ date: '2026-08-10', time: '17:00', tz: 'America/New_York', quote: 'q', source: 'https://x.test', ...over });
 
     it('hay 15 llamadas con hora declarada y ninguna de JOE (hora de publicacion, no de llamada)', () => {
-        expect(calls).toHaveLength(15);
-        expect(calls.map((c) => c.ticker).sort()).toEqual(['AMRZ', 'ASTS', 'ASTS', 'BN', 'BN', 'BWMX', 'FFH.TO', 'FRPH', 'KKR', 'KRKNF', 'ONDS', 'POOL', 'REXR', 'RKLB', 'UBER']);
+        expect(calls).toHaveLength(17);
+        expect(calls.map((c) => c.ticker).sort()).toEqual(['AMRZ', 'ASTS', 'ASTS', 'BN', 'BN', 'BWMX', 'CB', 'FFH.TO', 'FRPH', 'KKR', 'KRKNF', 'ONDS', 'POOL', 'REXR', 'RKLB', 'SPGI', 'UBER']);
         expect(IR_REGISTRY.JOE.events.some((e) => e.call)).toBe(false);
     });
     it('cada call es valida: instante resoluble, fuente https y cita que contiene la hora y el dia', () => {

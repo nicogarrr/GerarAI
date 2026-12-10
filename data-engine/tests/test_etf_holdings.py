@@ -144,3 +144,17 @@ def test_parse_tema_excluye_cash_extranjeras_y_sin_cusip():
     as_of, rows = eh.parse_tema(text)
     assert as_of == date(2026, 12, 9)
     assert rows == [("ASTS", Decimal("3.5"))]
+
+
+def test_parse_tema_filtros_independientes():
+    # Auditor #7381: cada filtro tapaba al otro. Aqui cada fila falla por UN
+    # solo motivo, con el resto de campos validos.
+    text = (
+        "holdings_date,ticker,percent_of_nav,is_cash,cusip,country\n"
+        "2026-12-09,ASTS,0.035,0,037833105,United States\n"
+        "2026-12-09,USD,0.02,1,912828ZZ0,United States\n"  # cash CON cusip
+        "2026-12-09,TOOLONGX,0.02,0,912828ZY0,United States\n"  # ticker largo CON cusip
+        "2026-12-09,NOCUS,0.02,0,,United States\n"  # sin cusip, no cash
+    )
+    as_of, rows = eh.parse_tema(text)
+    assert rows == [("ASTS", Decimal("3.5"))]

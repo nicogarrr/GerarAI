@@ -82,14 +82,16 @@ describe('wiring del componente con la geometría pura', () => {
     it('el componente consume las funciones puras y no reimplementa clamps', async () => {
         const { readFileSync } = await import('node:fs');
         const search = readFileSync('components/search/TickerSearchInput.tsx', 'utf8');
-        assert.match(search, /import \{ computeListFit, computeSpaceBelow, inputAboveViewport, listMaxHeightStyle \} from '\.\/list-fit'/);
+        // #7542: listMaxHeightStyle vive en el chunk diferido TickerSearchResultsPopover.
+        assert.match(search, /import \{ computeListFit, computeSpaceBelow, inputAboveViewport \} from '\.\/list-fit'/);
         assert.match(search, /computeSpaceBelow\(rect\.bottom/);
         assert.match(search, /computeListFit\(spaceBelow, scrolledForSpace\.current\)/);
         // Sin mínimos mágicos reintroducidos en el componente.
         assert.doesNotMatch(search, /Math\.max\((64|96), /);
         // El estilo pasa por la función pura: la truthiness no decide (0px
         // era el edge que caía al fallback de clase).
-        assert.match(search, /style=\{dropdownSide \? listMaxHeightStyle\(listMaxHeight\) : undefined\}/);
+        const popover2 = readFileSync('components/search/TickerSearchResultsPopover.tsx', 'utf8');
+        assert.match(popover2, /style=\{dropdownSide \? listMaxHeightStyle\(listMaxHeight\) : undefined\}/);
         assert.doesNotMatch(search, /listMaxHeight \? \{ maxHeight/);
         // Cierre limpio con el ancla fuera del pliegue (scroll de página);
         // cierra SIN scroll ni nueva dirección (nunca hacia arriba).

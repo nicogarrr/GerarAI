@@ -113,6 +113,17 @@ def test_currency_periods_denominators_and_missing_altman():
     assert out["piotroski"]["score"] == 9
 
 
+def test_altman_overflow_is_not_evaluable_not_inf():
+    # Activos minusculos con reservas enormes desbordan la razon a infinito:
+    # el Z-score no computable queda "not_evaluable" con motivo, nunca inf.
+    facts = [replace(f, value=1e-300) if f.metric == "total_assets" else f for f in sample()]
+    facts = [replace(f, value=1e308) if f.metric == "retained_earnings" else f for f in facts]
+    out = calc(facts)
+    assert out["altman"]["status"] == "not_evaluable"
+    assert out["altman"]["score"] is None
+    assert out["altman"]["reason"]
+
+
 def test_health_calculation_does_not_mutate_evidence():
     facts = sample()
     original = list(facts)

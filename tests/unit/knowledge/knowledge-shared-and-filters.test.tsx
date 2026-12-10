@@ -3,6 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { library } = vi.hoisted(() => ({ library: vi.fn() }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/knowledge' })); // KnowledgeHubTabs (#7307) lee usePathname: sin mock, null.startsWith
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
 vi.mock('@/components/forms/MutationForm', () => ({
   MutationForm: ({ children, className }: { children: React.ReactNode; className?: string }) => (

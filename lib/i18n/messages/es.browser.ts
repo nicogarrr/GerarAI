@@ -45,6 +45,7 @@ const LOADERS: Partial<Record<SpanishArea, Loader>> = {
     discover: () => import('./es/discover.json'),
     emails: () => import('./es/emails.json'),
     export: () => import('./es/export.json'),
+    glossary: () => import('./es/glossary.json'),
     help: () => import('./es/help.json'),
     home: () => import('./es/home.json'),
     insider: () => import('./es/insider.json'),

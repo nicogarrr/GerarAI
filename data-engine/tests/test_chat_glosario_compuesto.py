@@ -78,3 +78,42 @@ def test_chat_compuesto_sin_llm():
     assert response.prompt_version == "local-glossary-v1"
     assert response.answer.startswith(DEFINITIONS["acción"][:40])
     assert provider.requests == [], "el glosario local NO debe llamar al LLM"
+
+
+def test_compuestos_con_las_entradas_nuevas():
+    # Sonda 2026-12-10: estos compuestos caian al LLM por alias o concepto
+    # ausente; ahora son las dos definiciones revisadas, sin texto puente.
+    par = compound_definition("diferencia entre deuda neta y deuda bruta")
+    assert par == f"{DEFINITIONS['deuda neta']}\n\n{DEFINITIONS['deuda']}"
+    par = compound_definition("diferencia entre EBIT y EBITDA")
+    assert par == f"{DEFINITIONS['EBIT']}\n\n{DEFINITIONS['EBITDA']}"
+    par = compound_definition("diferencia entre ETF y fondo")
+    assert par == f"{DEFINITIONS['ETF']}\n\n{DEFINITIONS['fondo de inversión']}"
+
+
+def test_compuestos_oleada_3_2026_12_10():
+    # Oleada 3: operativa y derivados; las dos mitades tienen entrada revisada.
+    par = compound_definition("diferencia entre call y put")
+    assert par == f"{DEFINITIONS['opción call']}\n\n{DEFINITIONS['opción put']}"
+    par = compound_definition("diferencia entre orden limitada y orden de mercado")
+    assert par == f"{DEFINITIONS['orden limitada']}\n\n{DEFINITIONS['orden de mercado']}"
+    par = compound_definition("diferencia entre split y ampliacion de capital")
+    assert par == f"{DEFINITIONS['split']}\n\n{DEFINITIONS['ampliación de capital']}"
+def test_compuestos_oleada_4_2026_12_10():
+    # Oleada 4: estructura de mercado y deuda; las dos mitades revisadas.
+    par = compound_definition("diferencia entre mercado primario y secundario")
+    assert par == f"{DEFINITIONS['mercado primario']}\n\n{DEFINITIONS['mercado secundario']}"
+    par = compound_definition("diferencia entre deuda senior y subordinada")
+    assert par == f"{DEFINITIONS['deuda senior']}\n\n{DEFINITIONS['deuda subordinada']}"
+    par = compound_definition("diferencia entre bono cupon cero y bono con cupon")
+    assert par == f"{DEFINITIONS['bono cupón cero']}\n\n{DEFINITIONS['bono']}"
+
+
+def test_compuestos_oleada_5_2026_12_10():
+    par = compound_definition("diferencia entre renta fija y renta variable")
+    assert par == f"{DEFINITIONS['renta fija']}\n\n{DEFINITIONS['renta variable']}"
+
+
+def test_compuestos_oleada_6_2026_12_10():
+    par = compound_definition("diferencia entre riesgo sistematico y especifico")
+    assert par == f"{DEFINITIONS['riesgo sistemático']}\n\n{DEFINITIONS['riesgo específico']}"

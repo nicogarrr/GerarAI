@@ -7,7 +7,7 @@ en vez de inventar nada. Sin modelos ni red: BD SQLite en memoria.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal
 
 import pytest
@@ -71,7 +71,10 @@ def _event(
     row = NewsEvent(
         tenant_id=1,
         company_id=company.id,
-        date=datetime.now(UTC) - timedelta(days=days_ago),
+        # Fecha relativa a TODAY (el as_of fijo), no a now(): con now()
+        # el evento queda en el futuro del as_of y decay_weight sale None
+        # en cuanto pasa el 2026-12-07 (flake dependiente de fecha).
+        date=datetime.combine(TODAY, time.min, tzinfo=UTC) - timedelta(days=days_ago),
         title=title,
         source="yahoo",
         url="https://example.com/noticia",
@@ -283,3 +286,109 @@ def test_build_and_attach_never_raises(db, company):
     result = {"status": "ok", "trace": {}}
     out = build_and_attach_news_evidence(db, company, result, as_of=TODAY)
     assert out["news_evidence"]["status"] == "no_news"
+
+
+def test_decay_weight_solo_para_fechas_no_futuras(db, company):
+    """age >= 0: un evento posterior al as_of no recibe peso; el mismo dia pesa 1,0."""
+    _event(db, company, title="Hoy", days_ago=0)
+    _event(db, company, title="Hace 30 dias", days_ago=30)
+    pack = build_news_evidence_pack(db, company, as_of=TODAY)
+    by_title = {i["title"]: i["decay_weight"] for i in pack["items"]}
+    assert by_title["Hoy"] == 1.0  # age 0 cuenta (>= y no >)
+    assert by_title["Hace 30 dias"] == 0.5  # una half-life exacta
+
+    # as_of anterior a la publicacion (evento futuro respecto al as_of): sin peso.
+    past = build_news_evidence_pack(db, company, as_of=TODAY - timedelta(days=1))
+    hoy = [i for i in past["items"] if i["title"] == "Hoy"]
+    assert hoy and hoy[0]["decay_weight"] is None
+
+
+# ---------------------------------------------------------------------------
+# gancho completo: ajustes, RAG y degradaciones (entradas distintas, salidas distintas)
+# ---------------------------------------------------------------------------
+
+from types import SimpleNamespace  # noqa: E402
+
+
+def _settings(**over):
+    base = {"news_rag_enabled": False, "news_rag_max_age_days": 90, "news_rag_half_life_days": 30.0, "news_rag_top_k": 5}
+    base.update(over)
+    return SimpleNamespace(**base)
+
+
+def _patch_settings(monkeypatch, settings):
+    import app.core.config as cfg
+
+    monkeypatch.setattr(cfg, "get_settings", lambda: settings)
+
+
+def test_attach_crea_trace_si_falta_o_no_es_dict():
+    pack = {"status": "ok", "review_required": True}
+    assert attach_news_evidence({"status": "ok"}, pack)["trace"] == {"news_review_required": True}
+    assert attach_news_evidence({"status": "ok", "trace": "x"}, pack)["trace"] == {"news_review_required": True}
+
+
+def test_gancho_sin_rag_respeta_max_age_de_los_ajustes(db, company, monkeypatch):
+    import app.services.news_rag as rag
+
+    llamadas = []
+    monkeypatch.setattr(rag, "make_news_store", lambda s: llamadas.append(s))
+    _event(db, company, title="Vieja", days_ago=100)
+    _patch_settings(monkeypatch, _settings(news_rag_max_age_days=90))
+    corto = build_and_attach_news_evidence(db, company, {"trace": {}}, as_of=TODAY)["news_evidence"]
+    assert corto["status"] == "no_news" and corto["source"] == "none"
+    _patch_settings(monkeypatch, _settings(news_rag_max_age_days=200))
+    largo = build_and_attach_news_evidence(db, company, {"trace": {}}, as_of=TODAY)["news_evidence"]
+    assert [i["title"] for i in largo["items"]] == ["Vieja"]
+    assert largo["source"] == "db" and largo["rag_status"] == "not_configured"
+    assert llamadas == []  # news_rag_enabled=False: ni se construye el store
+
+
+def test_gancho_con_rag_pasa_los_ajustes_al_buscador(db, company, monkeypatch):
+    import app.services.news_rag as rag
+
+    capturado = {}
+    hit = NewsHit(
+        news_id=7, title="Desde RAG", text="t", source="yahoo", url="https://example.com/r",
+        published_date=TODAY, date_source="source", decay_weight=1.0, score=0.9, materiality_score=9,
+        impact_direction="negative", event_type="general", requires_update=True, affected_thesis=False,
+    )
+
+    def _searcher(store, embedder, **kw):
+        capturado.update(kw, store=store, embedder=embedder)
+        return lambda: [hit]
+
+    monkeypatch.setattr(rag, "make_news_store", lambda s: "STORE")
+    monkeypatch.setattr(rag, "make_news_embedder", lambda s: "EMB")
+    monkeypatch.setattr(rag, "make_rag_searcher", _searcher)
+    _patch_settings(
+        monkeypatch,
+        _settings(news_rag_enabled=True, news_rag_max_age_days=45, news_rag_half_life_days=12.5, news_rag_top_k=3),
+    )
+    out = build_and_attach_news_evidence(db, company, {"trace": {}}, as_of=TODAY)
+    assert capturado["store"] == "STORE" and capturado["embedder"] == "EMB"
+    assert capturado["max_age_days"] == 45 and capturado["half_life_days"] == 12.5 and capturado["top_k"] == 3
+    assert capturado["tenant_id"] == 1 and capturado["company"] is company
+    assert out["news_evidence"]["source"] == "news_rag" and out["news_evidence"]["rag_status"] == "ok"
+    assert out["trace"]["news_review_required"] is True
+
+
+def test_gancho_con_rag_roto_cae_a_bd(db, company, monkeypatch):
+    import app.services.news_rag as rag
+
+    _event(db, company, title="Desde BD")
+    monkeypatch.setattr(rag, "make_news_store", lambda s: (_ for _ in ()).throw(RuntimeError("qdrant caido")))
+    _patch_settings(monkeypatch, _settings(news_rag_enabled=True))
+    pack = build_and_attach_news_evidence(db, company, {"trace": {}}, as_of=TODAY)["news_evidence"]
+    assert pack["source"] == "db" and [i["title"] for i in pack["items"]] == ["Desde BD"]
+
+
+def test_gancho_con_ajustes_rotos_devuelve_pack_unavailable(db, company, monkeypatch):
+    import app.core.config as cfg
+
+    monkeypatch.setattr(cfg, "get_settings", lambda: (_ for _ in ()).throw(RuntimeError("config rota")))
+    out = build_and_attach_news_evidence(db, company, {"status": "ok", "trace": {}}, as_of=TODAY)
+    pack = out["news_evidence"]
+    assert pack["status"] == "unavailable" and pack["source"] == "unavailable"
+    assert pack["company_ticker"] == "HONCONTR" and pack["as_of"] == TODAY.isoformat()
+    assert pack["review_required"] is False and "news_review_required" not in out["trace"]

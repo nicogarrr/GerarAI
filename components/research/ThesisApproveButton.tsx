@@ -8,7 +8,7 @@ import { approveThesis } from '@/lib/actions/thesis-jobs.actions';
 import { showErrorToast } from '@/lib/toast';
 import { preserveScrollPosition } from '@/lib/utils/scroll-anchor';
 import { isNextRedirectError } from '@/lib/types/errors';
-import { toast } from 'sonner';
+import { lazyToast as toast } from '@/lib/lazy-toast';
 import { useT } from '@/lib/i18n/client';
 
 /** Estados desde los que el backend rechaza publicar (409): no hay nada

@@ -22,24 +22,31 @@ const BACKEND_TIERS = [
 ];
 
 test('F323: tipo y nivel de fuente se pintan con etiqueta en espanol', () => {
-    assert.match(page, /\{sourceTypeLabel\(document\.source_type(, locale === 'en' \? t : undefined)?\)\}/);
-    assert.match(page, /\{sourceTierDisplay\(document\.source_tier, locale\)\}/);
+    assert.match(page, /\{sourceTypeLabel\(document\.source_type, t\)\}/);
+    assert.match(page, /\{sourceTierDisplay\(document\.source_tier, t\)\}/);
     assert.doesNotMatch(page, /\{document\.source_type\}<\/td>/);
     assert.doesNotMatch(page, /\{document\.source_tier\}<\/td>/);
 });
 
 test('F323: los mapas cubren el catalogo del backend', () => {
+    // Los textos viven en researchShared.sourceLabels.* (es/en); los mapas
+    // enum -> clave en source-label-keys.ts. La pagina conserva sus tipos
+    // curados (selects de subida) con fallback al display compartido.
+    const keys = readFileSync('lib/research/source-label-keys.ts', 'utf8');
     for (const key of BACKEND_SOURCE_TYPES) {
-        assert.match(page, new RegExp(`${key}: '`), `falta source_type ${key}`);
+        assert.match(keys, new RegExp(`${key}: 'researchShared\.sourceLabels\.source\.`), `falta source_type ${key}`);
     }
     for (const key of BACKEND_TIERS) {
-        assert.match(display, new RegExp(`${key}: '`), `falta tier ${key}`);
+        assert.match(keys, new RegExp(`${key}: 'researchShared\.sourceLabels\.tier\.`), `falta tier ${key}`);
     }
-    assert.match(page, /SOURCE_TYPE_LABELS\[value\] \?\? sourceDisplay\(value, t \? 'en' : 'es'\)/);
-    assert.match(page, /sourceTierDisplay\(document\.source_tier, locale\)/);
-    assert.match(display, /pickLabel\(SOURCE_TIER_LABELS, SOURCE_TIER_LABELS_EN, value, locale\)/);
-    assert.match(display, /es\[value\] : value\.replaceAll/);
-    for (const key of BACKEND_TIERS) {
-        assert.match(display.slice(display.indexOf('SOURCE_TIER_LABELS_EN')), new RegExp(`${key}: '`), `falta tier en inglés ${key}`);
-    }
+    assert.match(page, /SOURCE_TYPE_LABELS\[value\] \?\? sourceDisplay\(value, t\)/);
+    assert.match(page, /sourceTierDisplay\(document\.source_tier, t\)/);
+    assert.match(display, /labelFor\(SOURCE_TIER_KEY_LABELS, value, t\)/);
+    assert.match(display, /: value\.replaceAll/);
+    const es = JSON.parse(readFileSync('lib/i18n/messages/es/researchShared.json', 'utf8'));
+    const en = JSON.parse(readFileSync('lib/i18n/messages/en/researchShared.json', 'utf8'));
+    assert.deepEqual(Object.keys(en.sourceLabels.tier), Object.keys(es.sourceLabels.tier));
+    assert.equal(es.sourceLabels.tier.tier1Regulatory, 'Regulador (T1)');
+    assert.equal(en.sourceLabels.tier.tier1Regulatory, 'Regulator (T1)');
+    assert.equal(en.sourceLabels.tier.tierUnknown, 'Unknown source');
 });

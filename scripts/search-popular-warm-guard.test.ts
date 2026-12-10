@@ -21,9 +21,12 @@ describe('calentado de las populares del buscador', () => {
     const loader = source('lib/popular-stocks-loader.ts');
 
     it('el gatillo eager calienta los datos SIN importar la action en estático', () => {
-        assert.ok(trigger.includes("import('@/lib/actions/finnhub.actions')"), 'import dinámico de la action');
-        assert.doesNotMatch(trigger, /from\s+['"][^'"]*finnhub\.actions['"]/, 'sin import estático (chunk eager limpio, guard SearchCommand.lazy)');
+        // Informe QA 5-dic: el calentado importa en estatico el fetcher minimo
+        // (fetch GET a /api/search/popular), NO la server action pesada.
+        assert.ok(trigger.includes('from "@/lib/search/popular-stocks-fetch"'), 'fetcher minimo estatico');
+        assert.doesNotMatch(trigger, /from\s+['"][^'"]*finnhub\.actions['"]/, 'sin import de la action pesada (chunk eager limpio)');
         assert.ok(trigger.includes("import { warmPopularStocks } from \"@/lib/popular-stocks-loader\";"));
+        assert.ok(trigger.includes('warmPopularStocks(fetchPopularStocks)'), 'el gatillo calienta via warmPopularStocks');
     });
 
     it('calienta con intención (pointerdown/focus) y al abrir', () => {
@@ -59,12 +62,12 @@ describe('calentado de las populares del buscador', () => {
 
     it('el fallo del calentado se traga en los dos niveles (import y fetch)', () => {
         assert.ok(/void loadPopularStocks\(fetcher\)\.catch\(\(\) => \{[\s\S]*\}\);/.test(loader), 'loader: fallo tragado, nunca cacheado');
-        const warm = trigger.slice(trigger.indexOf('const warmSearchData'));
-        assert.ok(warm.slice(0, warm.indexOf('};')).includes('.catch(() => {})'), 'gatillo: import fallido tragado');
+        // El gatillo ya no importa nada dinamicamente: el fallo solo puede venir
+        // del fetch, y lo traga el loader (nunca cacheado); al abrir se reintenta.
     });
 
     it('la paleta sigue cargando perezoso al abrir (dedup con el calentado)', () => {
         const dialog = source('components/SearchCommandDialog.tsx');
-        assert.ok(dialog.includes('loadPopularStocks(getPopularStocks)'), 'la carga perezosa de apertura sigue intacta');
+        assert.ok(dialog.includes('loadPopularStocks(fetchPopularStocks)'), 'la carga perezosa de apertura sigue intacta');
     });
 });

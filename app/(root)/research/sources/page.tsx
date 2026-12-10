@@ -62,10 +62,11 @@ const SOURCE_TYPE_KEYS: Record<string, TranslationKey> = {
   company_ir: 'research.sourcesPage.typeCompanyIr', transcript: 'research.sourcesPage.typeTranscript',
 };
 
-/** En inglés las etiquetas curadas salen de las claves; los ids propios (SEC EDGAR, ESEF...) se quedan. */
-function sourceTypeLabel(value: string, t?: TranslateFn): string {
-  if (t && Object.hasOwn(SOURCE_TYPE_KEYS, value)) return t(SOURCE_TYPE_KEYS[value]);
-  return SOURCE_TYPE_LABELS[value] ?? sourceDisplay(value, t ? 'en' : 'es');
+/** Las etiquetas curadas salen de las claves (ES e EN idénticas a las locales);
+ *  los ids propios sin clave (SEC EDGAR, ESEF...) se quedan de SOURCE_TYPE_LABELS. */
+function sourceTypeLabel(value: string, t: TranslateFn): string {
+  if (Object.hasOwn(SOURCE_TYPE_KEYS, value)) return t(SOURCE_TYPE_KEYS[value]);
+  return SOURCE_TYPE_LABELS[value] ?? sourceDisplay(value, t);
 }
 
 const SOURCE_TYPE_FILTER_OPTIONS = Object.entries(SOURCE_TYPE_LABELS)
@@ -221,8 +222,8 @@ export default async function ResearchSourcesPage({
             <p className="text-xs font-semibold text-teal-300">{document.ticker ?? 'GLOBAL'}</p>
             <h3 className="mt-1 text-sm font-semibold text-gray-200">{document.source_url ? <a className="block min-h-11 underline decoration-gray-700 underline-offset-4 hover:text-teal-200" href={document.source_url} rel="noreferrer" target="_blank">{document.title}</a> : document.title}</h3>
             <dl className="mt-3 space-y-3 text-sm">
-              <div><dt className="text-xs text-gray-400">{t('research.sourcesPage.colSource')}</dt><dd>{sourceTypeLabel(document.source_type, locale === 'en' ? t : undefined)}</dd></div>
-              <div><dt className="text-xs text-gray-400">{t('research.sourcesPage.colTier')}</dt><dd>{sourceTierDisplay(document.source_tier, locale)}</dd></div>
+              <div><dt className="text-xs text-gray-400">{t('research.sourcesPage.colSource')}</dt><dd>{sourceTypeLabel(document.source_type, t)}</dd></div>
+              <div><dt className="text-xs text-gray-400">{t('research.sourcesPage.colTier')}</dt><dd>{sourceTierDisplay(document.source_tier, t)}</dd></div>
               <div><dt className="text-xs text-gray-400">{t('research.sourcesPage.colPublished')}</dt><dd>{document.published_at ? formatDate(document.published_at, undefined, NA) : t('research.sourcesPage.noDate')}</dd></div>
               <div><dt className="text-xs text-gray-400">URL</dt><dd>{document.source_url ? <a aria-label={t('research.sourcesPage.openSource', { title: document.title })} className="inline-flex min-h-11 min-w-11 items-center text-teal-300 hover:text-teal-200" href={document.source_url} rel="noreferrer" target="_blank">{t('research.sourcesPage.open')}</a> : NA}</dd></div>
             </dl>
@@ -255,8 +256,8 @@ export default async function ResearchSourcesPage({
                       document.title
                     )}
                   </td>
-                  <td className="py-3 text-gray-400">{sourceTypeLabel(document.source_type, locale === 'en' ? t : undefined)}</td>
-                  <td className="py-3 text-gray-400">{sourceTierDisplay(document.source_tier, locale)}</td>
+                  <td className="py-3 text-gray-400">{sourceTypeLabel(document.source_type, t)}</td>
+                  <td className="py-3 text-gray-400">{sourceTierDisplay(document.source_tier, t)}</td>
                   <td className="py-3 text-gray-500">
                     {document.published_at ? formatDate(document.published_at, undefined, NA) : t('research.sourcesPage.noDate')}
                   </td>

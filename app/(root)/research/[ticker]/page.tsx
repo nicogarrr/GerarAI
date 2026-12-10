@@ -3,7 +3,8 @@ import { ManagementAlignmentSection } from '@/components/research/sections/Manag
 import { thesisIsPublic } from '@/lib/research/thesis-publication';
 import { getFormat, getLocale, getT } from '@/lib/i18n/server';
 import { engineNoticeText } from '@/lib/research/engine-notice';
-import { RATING_LABELS_EN, STATUS_LABELS_EN } from '@/lib/research/status-labels-en';
+import { FICHA_STATUS_KEYS } from '@/lib/research/ficha-enum-keys';
+import { RATING_KEYS } from '@/lib/research/rating-keys';
 import type { TranslationKey } from '@/lib/i18n/t';
 import type { Locale } from '@/lib/i18n/locale';
 import type { TranslateFn } from '@/lib/i18n/translate';
@@ -195,7 +196,7 @@ import { InsidersSection } from '@/components/research/InsidersSection';
 import { PoliticiansSection } from '@/components/research/PoliticiansSection';
 import { OwnershipSignalsPanel } from '@/components/research/OwnershipSignalsPanel';
 import { insiderCodeLabel, insiderName, insiderRole } from '@/lib/insider/format';
-import { glossaryFor, moatGlossaryKey } from '@/lib/glossary';
+import { glossaryEntry, moatGlossaryKey } from '@/lib/glossary';
 import {
   RESEARCH_RENDER_BUDGET_MS,
   pick,
@@ -248,68 +249,6 @@ function number(value: number | string | null | undefined): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-/** Etiquetas en español para enums persistidos por el backend */
-const STATUS_LABELS: Record<string, string> = {
-  final: 'generada · pendiente de aprobación',
-  draft: 'borrador',
-  review: 'en revisión',
-  approved: 'aprobada',
-  published: 'publicada',
-  rejected: 'rechazada',
-  changes_requested: 'cambios solicitados',
-  'changes requested': 'cambios solicitados',
-  draft_failed_audit: 'borrador (auditoría no superada)',
-  superseded: 'sustituida',
-  stale: 'desactualizada',
-  proposed: 'propuesta',
-  unknown: 'desconocido',
-  low: 'baja',
-  medium: 'media',
-  high: 'alta',
-  supported: 'respaldada',
-  refuted: 'refutada',
-  open: 'abierta',
-  available: 'disponible',
-  ok: 'disponible',
-  unavailable: 'no disponible',
-  partial: 'parcial',
-  missing: 'faltante',
-  blocked: 'bloqueada',
-  insufficient_data: 'datos insuficientes',
-  quema_de_caja: 'quema de caja',
-  positive: 'positivo',
-  negative: 'negativo',
-  neutral: 'neutral',
-  mixed: 'mixto',
-  up: 'al alza',
-  down: 'a la baja',
-  operating_company: 'empresa operativa',
-  research_candidate: 'candidato de análisis',
-  fund: 'fondo',
-  etf: 'ETF',
-  trust: 'trust',
-  rising: 'al alza',
-  falling: 'a la baja',
-  stable: 'estable',
-};
-
-const RATING_LABELS: Record<string, string> = {
-  buy: 'compra',
-  accumulate: 'acumular',
-  overweight: 'sobreponderar',
-  hold: 'mantener',
-  underweight: 'infraponderar',
-  trim: 'recortar',
-  sell: 'venta',
-  avoid: 'evitar',
-  watch: 'seguimiento',
-  // Ratings del motor de tesis (thesis_service._rating): eje de valoracion,
-  // no de recomendacion.
-  attractive: 'atractiva',
-  expensive: 'cara',
-  incomplete_price: 'precio incompleto',
-};
-
 /** F24 (vista Comparables): etiquetas/prosa del backend en español,
  *  con fallback al original para no ocultar datos si el backend cambia. */
 const PEERS_BASIS_KEYS: Record<string, TranslationKey> = {
@@ -345,16 +284,17 @@ export async function generateMetadata({ params }: Pick<PageProps, 'params'>): P
   };
 }
 
-function label(value: string | null | undefined, locale: Locale = 'es'): string {
+function label(value: string | null | undefined, t: TranslateFn, locale: Locale = 'es'): string {
   if (value === null || value === undefined || value === '') return naFor(locale);
-  if (locale === 'en') return STATUS_LABELS_EN[value] ?? RATING_LABELS_EN[value] ?? etiquetaValor(value, 'en');
-  return STATUS_LABELS[value] ?? RATING_LABELS[value] ?? etiquetaValor(value);
+  const key = Object.hasOwn(FICHA_STATUS_KEYS, value) ? FICHA_STATUS_KEYS[value]
+    : Object.hasOwn(RATING_KEYS, value) ? RATING_KEYS[value] : undefined;
+  return key ? t(key) : etiquetaValor(value, locale);
 }
 
 /** Definición metodológica del foso (glosario compartido) para pintarla en la card */
-function moatDefinition(type: string, locale: Locale): string | null {
+function moatDefinition(type: string, t: TranslateFn): string | null {
   const key = moatGlossaryKey[type];
-  return key ? glossaryFor(locale)[key].short : null;
+  return key ? glossaryEntry(key, t).short : null;
 }
 
 function metricValue(value: number | string | null | undefined, unit: string, t: TranslateFn, locale: Locale) {
@@ -429,7 +369,7 @@ async function MetricsGrid({ metrics }: { metrics: ResearchCalculatedMetric[] })
           fuera de la tarjeta a 768px. */}
       <div className="flex items-center justify-between gap-3">
         <span className="min-w-0 break-all font-medium text-gray-200">{metricLabel(metric.metric, locale)}</span>
-        <Badge className="shrink-0" variant="outline">{label(metric.status, locale)}</Badge>
+        <Badge className="shrink-0" variant="outline">{label(metric.status, t, locale)}</Badge>
       </div>
       <div className="mt-2 text-xl text-teal-300">{metricValue(metric.value, calculatedMetricUnit(metric.metric, metric.unit), t, locale)}</div>
       <div className="mt-2 text-xs text-gray-500">{financialPeriod(metric.period, locale)} · {financialVersionLabel(metric.definition_version, locale)}</div>
@@ -548,7 +488,7 @@ async function ValuationView({ valuation, currency, ticker }: { valuation: Resea
     model: modelLabel,
     engine: engineText,
     method: methodText,
-    status: label(valuation.status ?? 'unknown', locale),
+    status: label(valuation.status ?? 'unknown', t, locale),
   });
   if (notPublishable) {
     return (
@@ -559,7 +499,7 @@ async function ValuationView({ valuation, currency, ticker }: { valuation: Resea
         <div className="rounded-lg border border-amber-900/70 bg-amber-950/20 p-4 text-sm text-amber-200">
           <p className="font-semibold">{t('research.ficha.engineGuidanceTitle')}</p>
           <p className="mt-1">
-            {t('research.ficha.notPublishable', { status: label(valuation.status ?? 'unknown', locale) })}
+            {t('research.ficha.notPublishable', { status: label(valuation.status ?? 'unknown', t, locale) })}
           </p>
           {blockers.length ? <p className="mt-2 text-xs">{t('research.ficha.blockers', { list: blockers.map((id) => blockerLabel(id, locale)).join('; ') })}</p> : null}
           {missingInputs.length ? <p className="mt-2 text-xs">{t('research.ficha.missingInputs', { list: missingInputs.map((item) => termLabel(item, locale)).join(', ') })}</p> : null}
@@ -660,8 +600,8 @@ async function MarketOpportunityView({ model, ticker }: { model: ResearchLongTer
       </div>
       <Panel title={t('research.ficha.verdictTitle')}>
         <div className="flex flex-wrap gap-2">
-          <Badge>{label(opportunity.verdict.label, locale)}</Badge>
-          <Badge variant="outline">{t('research.ficha.confidence', { value: label(opportunity.verdict.confidence, locale) })}</Badge>
+          <Badge>{label(opportunity.verdict.label, t, locale)}</Badge>
+          <Badge variant="outline">{t('research.ficha.confidence', { value: label(opportunity.verdict.confidence, t, locale) })}</Badge>
           <Badge variant="outline">{t('research.ficha.bindingConstraint', { value: opportunity.constraints.binding_constraint ? termLabel(opportunity.constraints.binding_constraint, locale) : t('research.ficha.unknownFem') })}</Badge>
         </div>
         <p className="mt-3 text-sm text-gray-300">{opportunity.verdict.conclusion}</p>
@@ -672,7 +612,7 @@ async function MarketOpportunityView({ model, ticker }: { model: ResearchLongTer
             <div className="rounded-lg border border-gray-800 p-3" key={formula.label}>
               <div className="flex justify-between gap-4 text-sm">
                 <span className="text-gray-200">{formula.label}</span>
-                <span className="text-teal-300">{formula.value === null ? label(formula.status, locale) : metricValue(formula.value, formula.unit ?? '', t, locale)}</span>
+                <span className="text-teal-300">{formula.value === null ? label(formula.status, t, locale) : metricValue(formula.value, formula.unit ?? '', t, locale)}</span>
               </div>
               {formula.missing_inputs?.length ? <p className="mt-2 text-xs text-amber-300">{t('research.ficha.missingInputsShort', { list: formula.missing_inputs.map((item) => termLabel(item, locale)).join(', ') })}</p> : null}
             </div>
@@ -822,6 +762,11 @@ function launchTabData(
   switch (activeView) {
     case 'thesis':
       tasks.push({ key: 'thesis', promise: withResearchTelemetry('thesis-workspace', () => getThesisWithScenarios(ticker)) });
+      // Oportunidad de mercado, comparables y foso son secciones de Tesis
+      // (mapa research-views.ts, #7299): sus lecturas se lanzan aquí.
+      tasks.push({ key: 'model', promise: withResearchTelemetry('long-term-model', () => getResearchLongTermModel(ticker)) });
+      tasks.push({ key: 'moat', promise: withResearchTelemetry('moat-workspace', () => getResearchMoatWorkspace(ticker)) });
+      tasks.push({ key: 'peers', promise: withResearchTelemetry('peers-workspace', () => getResearchPeersWorkspace(ticker)) });
       break;
     case 'financials':
       tasks.push({ key: 'financials', promise: withResearchTelemetry('financials-workspace', () => getResearchFinancialsWorkspace(ticker)) });
@@ -830,10 +775,7 @@ function launchTabData(
       break;
     case 'valuation':
       tasks.push({ key: 'valuation', promise: withResearchTelemetry('valuation-workspace', () => getResearchValuationWorkspace(ticker)) });
-      // Modelo y oportunidad de mercado leen el mismo workspace: una lectura.
       tasks.push({ key: 'model', promise: withResearchTelemetry('long-term-model', () => getResearchLongTermModel(ticker)) });
-      tasks.push({ key: 'moat', promise: withResearchTelemetry('moat-workspace', () => getResearchMoatWorkspace(ticker)) });
-      tasks.push({ key: 'peers', promise: withResearchTelemetry('peers-workspace', () => getResearchPeersWorkspace(ticker)) });
       tasks.push({ key: 'supuestos', promise: withResearchTelemetry('driver-assumptions', () => getDriverAssumptions(ticker)) });
       break;
     case 'changes':
@@ -919,20 +861,21 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         RESEARCH_RENDER_BUDGET_MS,
       )
     : Promise.resolve<ResearchSettled<Awaited<ReturnType<typeof getResearchNews>>>[]>([]);
-  // Noticias de la vista Noticias: mismo lote con presupuesto que el resto
-  // (guard D2a). Su fallo degrada a aviso en la vista, nunca rompe la página.
+  // Noticias de la ficha (sección #noticias de Fuentes): mismo lote con
+  // presupuesto que el resto (guard D2a). Su fallo degrada a aviso en la
+  // vista, nunca rompe la página.
   const fichaNewsPageNumber = (() => {
     const parsed = Number.parseInt(query.pagina ?? '1', 10);
     return Number.isFinite(parsed) ? Math.min(Math.max(1, parsed), 1000) : 1;
   })();
-  const fichaNewsPromise = activeView === 'overview'
-    ? (fichaNewsPageNumber === 1
-        ? newsPromise.then((entries) => entries.map((entry) => ({ ...entry, key: 'ficha-news' as const })))
-        : settleResearchBatch(
-            [{ key: 'ficha-news', promise: getResearchNews(null, (fichaNewsPageNumber - 1) * NEWS_PAGE_SIZE, NEWS_PAGE_SIZE + 1, ticker) }],
-            RESEARCH_RENDER_BUDGET_MS,
-          ))
-    : Promise.resolve<ResearchSettled<Awaited<ReturnType<typeof getResearchNews>>>[]>([]);
+  const fichaNewsPromise = activeView === 'overview' && fichaNewsPageNumber === 1
+    ? newsPromise.then((entries) => entries.map((entry) => ({ ...entry, key: 'ficha-news' as const })))
+    : activeView === 'overview' || activeView === 'documents'
+      ? settleResearchBatch(
+          [{ key: 'ficha-news', promise: getResearchNews(null, (fichaNewsPageNumber - 1) * NEWS_PAGE_SIZE, NEWS_PAGE_SIZE + 1, ticker) }],
+          RESEARCH_RENDER_BUDGET_MS,
+        )
+      : Promise.resolve<ResearchSettled<Awaited<ReturnType<typeof getResearchNews>>>[]>([]);
   // "Estado seguido" real del usuario. Antes esperaba al snapshot para pedirlo,
   // y no hay NINGÚN motivo: el watchlist es del tenant, no depende del ticker.
   const watchlistPromise = withResearchTelemetry('watchlist', () => getWatchlist()).catch(() => null);
@@ -1230,11 +1173,11 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             {snapshot.latest_thesis ? (
               <>
                 <div className="flex flex-wrap gap-2">
-                  {thesisIsPublic(snapshot.latest_thesis.status) && visibleThesisRating(snapshot.latest_thesis.rating, snapshot) ? <Badge>{label(snapshot.latest_thesis.rating, locale)}</Badge> : null}
+                  {thesisIsPublic(snapshot.latest_thesis.status) && visibleThesisRating(snapshot.latest_thesis.rating, snapshot) ? <Badge>{label(snapshot.latest_thesis.rating, t, locale)}</Badge> : null}
                   {snapshot.latest_thesis.shared ? <Badge variant="outline">{t('research.fichaSharedThesis')}</Badge> : null}
                   <Badge variant="outline">v{snapshot.latest_thesis.version}</Badge>
-                  {label(snapshot.latest_thesis.status, locale) !== label(snapshot.latest_thesis.rating, locale) ? (
-                    <Badge variant="outline">{label(snapshot.latest_thesis.status, locale)}</Badge>
+                  {label(snapshot.latest_thesis.status, t, locale) !== label(snapshot.latest_thesis.rating, t, locale) ? (
+                    <Badge variant="outline">{label(snapshot.latest_thesis.status, t, locale)}</Badge>
                   ) : null}
                 </div>
                 {snapshot.latest_thesis.status === 'final' && !snapshot.latest_thesis.shared ? (
@@ -1287,7 +1230,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           actions={
             <Link
               className="inline-flex min-h-[44px] items-center sm:min-h-0 text-sm text-teal-300 hover:text-teal-200"
-              href="#noticias"
+              href={`/research/${encodeURIComponent(ticker)}?view=fuentes#noticias`}
             >
               {t('research.fichaViewAll')}
             </Link>
@@ -1345,7 +1288,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
               {snapshot.recent_changes.slice(0, 3).map((change) => (
                 <li className="min-w-0 rounded-lg border border-gray-800/70 bg-black/20 p-3 text-sm text-gray-300" key={change.id}>
                   <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <Badge variant="outline">{label(change.impact_direction, locale)}</Badge>
+                    <Badge variant="outline">{label(change.impact_direction, t, locale)}</Badge>
                     <span className="text-xs text-gray-500">
                       {t('research.fichaMaterialityScore', { score: change.materiality_score })} · {fmt.formatDate(change.created_at)}
                     </span>
@@ -1387,7 +1330,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           actions={moatScore ? (
             <Link
               className="inline-flex min-h-11 min-w-11 items-center text-sm text-teal-300 hover:text-teal-200"
-              href={`/research/${encodeURIComponent(ticker)}?view=valoracion#foso`}
+              href={`/research/${encodeURIComponent(ticker)}?view=tesis#foso`}
             >
               {t('research.fichaViewMoatEval')}
             </Link>
@@ -1413,8 +1356,8 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
             {[
               [t('research.fichaNextModel'), 'valoracion#modelo'],
-              [t('research.fichaNextOpportunity'), 'valoracion#oportunidad'],
-              [t('research.fichaNextPeers'), 'valoracion#comparables'],
+              [t('research.fichaNextOpportunity'), 'tesis#oportunidad'],
+              [t('research.fichaNextPeers'), 'tesis#comparables'],
               [t('research.fichaNextDocs'), 'fuentes#documentos'],
             ].map(([nextLabel, nextView]) => (
               <NextStepLink href={`/research/${encodeURIComponent(ticker)}?view=${nextView}`} key={nextView}>
@@ -1540,8 +1483,8 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             claimsCount={data.claims.length}
             currency={company.currency}
             modelPublishable={snapshot?.model_summary?.publishable}
-            ratingLabel={data.thesis.rating ? label(data.thesis.rating, locale) : t('research.notAvailable')}
-            statusLabel={data.thesis.status ? label(data.thesis.status, locale) : t('research.notAvailable')}
+            ratingLabel={data.thesis.rating ? label(data.thesis.rating, t, locale) : t('research.notAvailable')}
+            statusLabel={data.thesis.status ? label(data.thesis.status, t, locale) : t('research.notAvailable')}
             thesis={data.thesis as unknown as DefensibilityThesis}
           />
         ) : null}
@@ -1578,7 +1521,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
                 <span className="tabular-nums">
                   {t('research.fichaLatestVersionTag', {
                     version: data.historyDetail.history[0].version,
-                    status: label(data.historyDetail.history[0].status, locale),
+                    status: label(data.historyDetail.history[0].status, t, locale),
                   })}
                 </span>
               ) : null}
@@ -1601,7 +1544,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
                           {group.length > 1 ? (
                             <Badge variant="outline">{t('research.fichaSameSummaryVersions', { count: group.length, from: entry.version, to: group[group.length - 1].version })}</Badge>
                           ) : null}
-                          {versionHistoryBadges(entry, label).map((badge) => (
+                          {versionHistoryBadges(entry, (v) => label(v, t, locale)).map((badge) => (
                             <Badge
                               key={badge.key}
                               variant={
@@ -1652,7 +1595,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
                     key: `claim-${claim.id}`,
                     node: (
                       <div className="rounded-lg border border-gray-800 p-4">
-                        <div className="flex flex-wrap gap-2"><Badge variant="outline">{label(claim.status, locale)}</Badge><Badge variant="outline">{t('research.fichaMaterialityLower', { score: claim.materiality_score })}</Badge></div>
+                        <div className="flex flex-wrap gap-2"><Badge variant="outline">{label(claim.status, t, locale)}</Badge><Badge variant="outline">{t('research.fichaMaterialityLower', { score: claim.materiality_score })}</Badge></div>
                         <p className="mt-3 text-sm text-gray-300">{claim.statement}</p>
                         <ClaimEvidenceList evidence={claim.evidence} locale={locale} t={t} />
                       </div>
@@ -1837,11 +1780,11 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         <MoatMethodPanel moat={moat} ti={t} locale={locale} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {moat?.moats.length ? moat.moats.map((item) => {
-            const definition = moatDefinition(item.type, locale);
+            const definition = moatDefinition(item.type, t);
             return (
               <div className="rounded-xl border border-gray-800 bg-surface-1 p-4" key={item.type}>
                 <div className="flex justify-between gap-3"><MoatTerm type={item.type} /><Badge>{item.strength}/100</Badge></div>
-                <p className="mt-3 text-sm text-gray-400">{label(item.status, locale)} · {label(item.trend, locale)} · {t('research.fichaPersistence')} {label(item.persistence, locale)}</p>
+                <p className="mt-3 text-sm text-gray-400">{label(item.status, t, locale)} · {label(item.trend, t, locale)} · {t('research.fichaPersistence')} {label(item.persistence, t, locale)}</p>
                 {definition ? <p className="mt-2 text-xs leading-5 text-gray-500">{definition}</p> : null}
                 <p className="mt-2 text-xs text-gray-500">{t('research.fichaMoatClaims', { forCount: item.supporting_claim_ids.length, againstCount: item.contradicting_claim_ids.length })}</p>
               </div>
@@ -1949,7 +1892,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
                 url: safeHttpUrl(document.source_url),
                 tier: etiquetaTierFuente(document.source_tier, locale),
                 tierRank: tierRankFuente(document.source_tier),
-                type: label(document.source_type, locale),
+                type: label(document.source_type, t, locale),
                 published: document.published_at ? fmt.formatDate(document.published_at) : t('research.fichaUnknownDate'),
                 publishedTs: document.published_at ?? null,
               }))}
@@ -2101,7 +2044,12 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
       { node: <DeferredResearchSection build={buildOverviewContent} /> },
     ];
   } else if (activeView === 'thesis') {
-    sections = [{ node: await buildThesisContent() }];
+    sections = [
+      { node: await buildThesisContent() },
+      await optionalSection('oportunidad', t('research.fichaSecOportunidad'), buildMarketOpportunitySection),
+      await optionalSection('comparables', t('research.fichaSecComparables'), buildPeersSection),
+      await optionalSection('foso', t('research.fichaSecFoso'), buildMoatSection),
+    ];
   } else if (activeView === 'financials') {
     sections = [
       { id: 'financieros', title: t('research.fichaSecFinancieros'), node: await buildFinancialsContent() },
@@ -2113,9 +2061,6 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
       { id: 'valoracion', title: t('research.fichaSecValoracion'), node: await buildValuationContent() },
       await optionalSection('modelo', t('research.fichaSecModelo'), buildModelSection),
       await optionalSection('supuestos', t('research.fichaSecSupuestos'), buildSupuestosSection),
-      await optionalSection('oportunidad', t('research.fichaSecOportunidad'), buildMarketOpportunitySection),
-      await optionalSection('comparables', t('research.fichaSecComparables'), buildPeersSection),
-      await optionalSection('foso', t('research.fichaSecFoso'), buildMoatSection),
     ];
   } else if (activeView === 'changes') {
     sections = [
@@ -2132,6 +2077,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     sections = [
       await optionalSection('eventos', t('research.fichaSecEventos'), async () => <><CompanyEventsPanel data={await getCompanyEventsHub(ticker)} locale={locale} /><LatestIrResults ticker={ticker} today={new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date())} locale={locale} /></>),
       { id: 'documentos', title: t('research.fichaSecDocumentos'), node: await buildDocumentsContent() },
+      await optionalSection('noticias', t('research.fichaSecNoticias'), buildNoticiasSection),
       await optionalSection('fuentes', t('research.fichaSecFuentes'), buildSourcesSection),
       { id: 'chat', title: t('research.fichaSecChat'), node: await buildChatSection() },
     ];

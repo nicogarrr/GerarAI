@@ -21,16 +21,17 @@ describe('ficha en una fila de seis pestañas: mapeo de vistas', () => {
     });
     it('cada módulo cuelga de la pestaña acordada', () => {
         const tabOf = (key: string) => MODULES.find((m) => m.key === key)?.tab;
-        for (const key of ['overview', 'noticias']) assert.equal(tabOf(key), 'resumen');
-        for (const key of ['thesis']) assert.equal(tabOf(key), 'tesis');
+        // #7299: noticias a Fuentes; foso/oportunidad/comparables a Tesis.
+        for (const key of ['overview']) assert.equal(tabOf(key), 'resumen');
+        for (const key of ['thesis', 'market-opportunity', 'peers', 'moat']) assert.equal(tabOf(key), 'tesis');
         for (const key of ['financials', 'terminal', 'capital']) assert.equal(tabOf(key), 'finanzas');
-        for (const key of ['valuation', 'model', 'supuestos', 'market-opportunity', 'peers', 'moat']) assert.equal(tabOf(key), 'valoracion');
+        for (const key of ['valuation', 'model', 'supuestos']) assert.equal(tabOf(key), 'valoracion');
         for (const key of ['changes', 'holders', 'insiders', 'politicos', 'directiva', 'lecciones']) assert.equal(tabOf(key), 'seguimiento');
-        for (const key of ['documents', 'sources', 'chat']) assert.equal(tabOf(key), 'fuentes');
+        for (const key of ['documents', 'sources', 'chat', 'noticias']) assert.equal(tabOf(key), 'fuentes');
         assert.equal(MODULES.length, 21);
     });
     it('las claves de módulo y los grupos históricos siguen abriendo lo suyo', () => {
-        assert.equal(asView('moat'), 'valuation');
+        assert.equal(asView('moat'), 'thesis'); // #7299: el foso cuelga de la pestaña Tesis
         assert.equal(asView('capital'), 'financials');
         assert.equal(asView('numeros'), 'financials');
         assert.equal(asView('mas'), 'changes');
@@ -55,7 +56,7 @@ describe('ficha en una fila de seis pestañas: mapeo de vistas', () => {
     it('una URL por contenido: módulos y grupos redirigen a su URL canónica', () => {
         assert.equal(canonicalViewUrl('AAPL', undefined), null);
         assert.equal(canonicalViewUrl('AAPL', 'finanzas'), null);
-        assert.equal(canonicalViewUrl('AAPL', 'moat'), '/research/AAPL?view=valoracion#foso');
+        assert.equal(canonicalViewUrl('AAPL', 'moat'), '/research/AAPL?view=tesis#foso');
         assert.equal(canonicalViewUrl('AAPL', 'overview'), '/research/AAPL');
         assert.equal(canonicalViewUrl('AAPL', 'numeros'), '/research/AAPL?view=finanzas');
         assert.equal(canonicalViewUrl('AAPL', 'no-existe'), null);
@@ -91,7 +92,7 @@ describe('ficha en una fila de seis pestañas: mapeo de vistas', () => {
         assert.equal(legacyResearchRedirect('/research/MSFT', '?view=thesis'), '/research/MSFT?view=tesis');
         assert.equal(legacyResearchRedirect('/research/MSFT', '?view=tesis'), null);
         assert.equal(legacyResearchRedirect('/research/MSFT', ''), null);
-        assert.equal(legacyResearchRedirect('/research/MSFT', '?view=moat&chat=abc'), '/research/MSFT?view=valoracion&chat=abc#foso');
+        assert.equal(legacyResearchRedirect('/research/MSFT', '?view=moat&chat=abc'), '/research/MSFT?view=tesis&chat=abc#foso');
         assert.equal(legacyResearchRedirect('/research/MSFT', '?view=numeros'), '/research/MSFT?view=finanzas');
         assert.equal(legacyResearchRedirect('/research/MSFT', '?view=overview'), '/research/MSFT');
         assert.equal(legacyResearchRedirect('/research/MSFT', '?view=no-existe'), null);

@@ -118,8 +118,12 @@ def strip_etf_quotes(
     db: Session,
     *,
     today: date | None = None,
+    etfs: set[str] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Ultimo cierre y variacion diaria por ETF de la tira.
+
+    ``etfs`` limita la lectura a esos ETFs (una consulta por ETF): quien solo
+    pinta algunos chips no paga las demas. None = todos los de la tira.
 
     La variacion solo sale de las dos ultimas sesiones DISTINTAS (no del
     mismo dia repetido), con cierres ajustados si ambas filas los tienen;
@@ -128,6 +132,8 @@ def strip_etf_quotes(
     today = today or date.today()
     out: dict[str, dict[str, Any]] = {}
     for etf in _strip_symbols():
+        if etfs is not None and etf not in etfs:
+            continue
         rows = db.scalars(
             select(BenchmarkPrice)
             .where(BenchmarkPrice.symbol == etf, BenchmarkPrice.date <= today)

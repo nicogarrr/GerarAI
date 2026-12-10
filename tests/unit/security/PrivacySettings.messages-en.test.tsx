@@ -129,12 +129,12 @@ it('a successful deletion redirects to /sign-in', async () => {
     await waitFor(() => expect(push).toHaveBeenCalledWith('/sign-in'));
 });
 
-it('submitting without the checkbox warns and does not delete', () => {
+it('submitting without the checkbox warns and does not delete', async () => {
     const { container } = render(<LocaleProvider locale="es"><PrivacySettings email="a@b.c" /></LocaleProvider>);
     fireEvent.change(container.querySelector('#delete-confirmation')!, { target: { value: 'a@b.c' } });
     fireEvent.change(container.querySelector('#delete-password')!, { target: { value: 'secret' } });
     fireEvent.submit(container.querySelector('form')!);
-    expect(toastError).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1));
     expect(del).not.toHaveBeenCalled();
 });
 

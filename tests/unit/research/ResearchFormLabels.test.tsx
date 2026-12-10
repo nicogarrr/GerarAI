@@ -3,7 +3,10 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 const localeState = vi.hoisted(() => ({ value: 'es' as 'es' | 'en' }));
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: localeState.value }) }) }));
-vi.mock('next/navigation', () => ({ redirect: (url: string) => { throw new Error(`redirect:${url}`); } }));
+vi.mock('next/navigation', () => ({
+  redirect: (url: string) => { throw new Error(`redirect:${url}`); },
+  usePathname: () => '/knowledge', // KnowledgeHubTabs (#7304) lee usePathname: sin el, el mock falla
+}));
 afterEach(() => { cleanup(); localeState.value = 'es'; });
 vi.mock('@/components/forms/MutationForm', () => ({ MutationForm: ({ children, className }: {children: React.ReactNode; className?: string}) => <form className={className}>{children}</form> }));
 vi.mock('@/lib/actions/finnhub.actions', () => ({ searchStocksWithStatus: vi.fn(async () => ({status: 'ok', stocks: []})) }));

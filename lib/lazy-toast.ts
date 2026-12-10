@@ -1,7 +1,8 @@
 /**
  * Fachada perezosa de sonner para componentes del shell (header, menús):
- * `import { toast } from 'sonner'` mete la librería (~20 KB min) en el chunk
- * de primera carga de quien la importa; aquí sonner se carga la primera vez
+ * `import { toast } from 'sonner'` mete la librería (chunk medido: 34,7 KB
+ * min / 9,8 KB gzip) en la primera carga de quien la importa; aquí sonner se
+ * carga la primera vez
  * que se muestra un toast y las llamadas previas se descartan solo si la
  * importación falla (el toast simplemente no aparece, sin romper la acción).
  *
@@ -38,11 +39,15 @@ function call(method: 'success' | 'error' | 'info' | 'warning'): ToastMethod {
 }
 
 export const lazyToast: {
+  message: ToastMethod;
   success: ToastMethod;
   error: ToastMethod;
   info: ToastMethod;
   warning: ToastMethod;
 } = {
+  // `toast(msg)` de sonner (aviso neutro, p. ej. el de actualización del SW).
+  message: (message, options) => defer((toast) =>
+    options === undefined ? toast(message) : toast(message, options)),
   success: call('success'),
   error: call('error'),
   info: call('info'),

@@ -24,6 +24,8 @@ DRIFT_TOLERANCE = 0.005
 
 DRIFT_WARNING_ES = "cifra desactualizada, regenerar"
 
+from math import isfinite
+
 Key = tuple[str, str, str]
 
 #: Fuentes que no son datos reales (mismo criterio que data_health_service): un
@@ -107,7 +109,16 @@ def claim_drift(
         if base == 0:
             continue
         delta = abs(stored - live) / base
-        if delta > tolerance:
+        # Magnitudes extremas de signo opuesto desbordan la diferencia a
+        # infinito: la deriva es real y se senala, pero la diferencia no
+        # computable sale como None, nunca inf.
+        if not isfinite(delta):
+            delta_reported = None
+            drifted_over = True
+        else:
+            delta_reported = round(delta, 4)
+            drifted_over = delta > tolerance
+        if drifted_over:
             reported.add(key)
             drifted.append(
                 {
@@ -116,7 +127,7 @@ def claim_drift(
                     "unit": key[2],
                     "stored_value": stored,
                     "live_value": live,
-                    "relative_difference": round(delta, 4),
+                    "relative_difference": delta_reported,
                     "warning": DRIFT_WARNING_ES,
                 }
             )

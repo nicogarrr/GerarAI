@@ -7,42 +7,42 @@ vi.mock('@/lib/actions/finnhub.actions', () => ({ searchStocksWithStatus: vi.fn(
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: h.refresh }) }));
 vi.mock('sonner', () => ({ toast: { success: h.success, error: h.error } }));
 vi.mock('@/lib/toast', () => ({ showErrorToast: h.showError }));
-import EditTransactionDialog from '@/components/portfolio/EditTransactionDialog';
+import EditTransactionButton from '@/components/portfolio/EditTransactionButton';
 
 const base = { _id: '7', symbol: 'SAN.MC', type: 'buy' as const, quantity: 10, price: 4, date: '2026-01-15T10:00:00Z', currency: 'EUR', notes: 'nota' };
 
-function open(tx: any = base) {
-    render(<EditTransactionDialog transaction={tx} userId="user-1" />);
+async function open(tx: any = base) {
+    render(<EditTransactionButton transaction={tx} userId="user-1" />);
     fireEvent.click(screen.getByRole('button', { name: /Editar transacción/ }));
-    return within(screen.getByRole('dialog'));
+    return within(await screen.findByRole('dialog'));
 }
-const submit = async (d: ReturnType<typeof open>) => {
+const submit = async (d: Awaited<ReturnType<typeof open>>) => {
     await act(async () => { fireEvent.submit(d.getByRole('button', { name: 'Guardar cambios' }).closest('form')!); });
 };
 
 beforeEach(() => { vi.clearAllMocks(); h.update.mockResolvedValue(undefined); });
 
 describe('EditTransactionDialog', () => {
-    it('cancelar descarta lo tecleado: al reabrir se ven los datos guardados', () => {
-        const d = open();
+    it('cancelar descarta lo tecleado: al reabrir se ven los datos guardados', async () => {
+        const d = await open();
         fireEvent.change(d.getByLabelText('Cantidad'), { target: { value: '99' } });
         fireEvent.click(d.getByRole('button', { name: 'Cancelar' }));
         fireEvent.click(screen.getByRole('button', { name: /Editar transacción/ }));
-        const again = within(screen.getByRole('dialog'));
+        const again = within(await screen.findByRole('dialog'));
         expect((again.getByLabelText('Cantidad') as HTMLInputElement).value).toBe('10');
         expect(h.update).not.toHaveBeenCalled();
     });
 
     it('divisa fuera de la lista corta (SEK): el selector la muestra y se conserva al guardar', async () => {
-        const d = open({ ...base, symbol: 'VOLV-B.ST', currency: 'SEK' });
+        const d = await open({ ...base, symbol: 'VOLV-B.ST', currency: 'SEK' });
         expect(d.getByLabelText('Moneda de la operación').textContent).toContain('SEK');
         await submit(d);
         await waitFor(() => expect(h.update).toHaveBeenCalled());
         expect(h.update.mock.calls[0][8]).toBe('SEK');
     });
 
-    it('precarga los datos y recorta la fecha a YYYY-MM-DD', () => {
-        const d = open();
+    it('precarga los datos y recorta la fecha a YYYY-MM-DD', async () => {
+        const d = await open();
         expect((d.getByLabelText('Cantidad') as HTMLInputElement).value).toBe('10');
         expect((d.getByLabelText(/^Precio/) as HTMLInputElement).value).toBe('4');
         expect((d.getByLabelText('Fecha') as HTMLInputElement).value).toBe('2026-01-15');
@@ -50,7 +50,7 @@ describe('EditTransactionDialog', () => {
     });
 
     it('guardado correcto envia los argumentos en orden, cierra y refresca', async () => {
-        const d = open();
+        const d = await open();
         fireEvent.change(d.getByLabelText('Cantidad'), { target: { value: '12.5' } });
         fireEvent.change(d.getByLabelText(/^Precio/), { target: { value: '4.25' } });
         await submit(d);
@@ -69,21 +69,21 @@ describe('EditTransactionDialog', () => {
     });
 
     it('notas vacias se envian como undefined, no como cadena vacia', async () => {
-        const d = open({ ...base, notes: undefined });
+        const d = await open({ ...base, notes: undefined });
         await submit(d);
         await waitFor(() => expect(h.update).toHaveBeenCalled());
         expect(h.update.mock.calls[0][7]).toBeUndefined();
     });
 
     it('moneda por defecto USD si la fila no la trae', async () => {
-        const d = open({ ...base, currency: undefined });
+        const d = await open({ ...base, currency: undefined });
         await submit(d);
         await waitFor(() => expect(h.update).toHaveBeenCalled());
         expect(h.update.mock.calls[0][8]).toBe('USD');
     });
 
     it('validacion: cantidad 0, precio negativo y fecha futura bloquean el envio con mensajes por campo', async () => {
-        const d = open();
+        const d = await open();
         fireEvent.change(d.getByLabelText('Cantidad'), { target: { value: '0' } });
         fireEvent.change(d.getByLabelText(/^Precio/), { target: { value: '-1' } });
         fireEvent.change(d.getByLabelText('Fecha'), { target: { value: '2999-01-01' } });
@@ -97,7 +97,7 @@ describe('EditTransactionDialog', () => {
     });
 
     it('simbolo vacio bloquea el envio', async () => {
-        const d = open();
+        const d = await open();
         fireEvent.change(d.getByLabelText('Símbolo'), { target: { value: '' } });
         await submit(d);
         expect(d.getByText('Busca y selecciona una acción de la lista.')).toBeInTheDocument();
@@ -105,7 +105,7 @@ describe('EditTransactionDialog', () => {
     });
 
     it('al escribir el simbolo se pasa a mayusculas', async () => {
-        const d = open();
+        const d = await open();
         fireEvent.change(d.getByLabelText('Símbolo'), { target: { value: 'kkr' } });
         await submit(d);
         await waitFor(() => expect(h.update).toHaveBeenCalled());
@@ -114,7 +114,7 @@ describe('EditTransactionDialog', () => {
 
     it('error del servidor: toast de error, el dialogo sigue abierto y sin exito', async () => {
         h.update.mockRejectedValue(new Error('boom'));
-        const d = open();
+        const d = await open();
         await submit(d);
         await waitFor(() => expect(h.showError).toHaveBeenCalled());
         expect(h.success).not.toHaveBeenCalled();
@@ -126,7 +126,7 @@ describe('EditTransactionDialog', () => {
     it('un redirect de Next se relanza y no se muestra como error', async () => {
         const redirect = Object.assign(new Error('NEXT_REDIRECT'), { digest: 'NEXT_REDIRECT;replace;/sign-in' });
         h.update.mockRejectedValue(redirect);
-        const d = open();
+        const d = await open();
         const errors: unknown[] = [];
         const onUnhandled = (e: unknown) => errors.push(e);
         process.on('unhandledRejection', onUnhandled);
@@ -136,26 +136,26 @@ describe('EditTransactionDialog', () => {
         expect(h.showError).not.toHaveBeenCalled();
     });
     it('comision: sin dato en la fila y campo vacio se omite', async () => {
-        const d = open();
+        const d = await open();
         await submit(d);
         expect(h.update.mock.calls[0][9]).toBeUndefined();
     });
 
     it('comision escrita se envia como numero', async () => {
-        const d = open();
+        const d = await open();
         fireEvent.change(d.getByLabelText(/^Comisiones/), { target: { value: '1.5' } });
         await submit(d);
         expect(h.update.mock.calls[0][9]).toBe(1.5);
     });
 
     it('comision registrada en 0 se conserva como 0 (no se omite)', async () => {
-        const d = open({ ...base, fees: 0 });
+        const d = await open({ ...base, fees: 0 });
         await submit(d);
         expect(h.update.mock.calls[0][9]).toBe(0);
     });
 
     it('editar notas se envia', async () => {
-        const d = open();
+        const d = await open();
         fireEvent.change(d.getByLabelText(/^Notas/), { target: { value: 'otra' } });
         await submit(d);
         expect(h.update.mock.calls[0][7]).toBe('otra');
@@ -168,7 +168,7 @@ describe('EditTransactionDialog', () => {
         decoy.id = 'symbol';
         document.body.prepend(decoy);
         try {
-            const d = open();
+            const d = await open();
             const dialog = screen.getByRole('dialog');
             const own = dialog.querySelector<HTMLInputElement>('#symbol')!;
             fireEvent.change(own, { target: { value: '' } });
@@ -185,14 +185,14 @@ describe('EditTransactionDialog', () => {
         // Si alguien añade otro input antes del buscador, el selector
         // formRef.querySelector('#symbol') deja de ser intercambiable por
         // 'input' y este test obliga a revisar el foco.
-        const d = open();
+        const d = await open();
         const dialog = screen.getByRole('dialog');
         const form = dialog.querySelector('form')!;
         expect(form.querySelector('input')!.id).toBe('symbol');
     });
 
     it('Cancelar cierra el dialogo sin guardar', async () => {
-        const d = open();
+        const d = await open();
         fireEvent.click(d.getByRole('button', { name: 'Cancelar' }));
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
         expect(h.update).not.toHaveBeenCalled();
@@ -202,7 +202,7 @@ describe('EditTransactionDialog', () => {
 describe('EditTransactionDialog: rechazo del ledger', () => {
     it('vender de más: el diálogo sigue abierto con el motivo en español y no refresca', async () => {
         h.update.mockResolvedValue({ success: false, error: 'No puedes vender más acciones de las que tienes en cartera.' });
-        const d = open({ ...base, type: 'sell' });
+        const d = await open({ ...base, type: 'sell' });
         await submit(d);
         expect(await screen.findByRole('alert')).toHaveTextContent('No puedes vender más acciones de las que tienes en cartera.');
         expect(h.error).not.toHaveBeenCalled();

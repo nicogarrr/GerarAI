@@ -58,8 +58,18 @@ describe('manifest de la PWA', () => {
         for (const src of byPurpose('maskable')) expect(byPurpose('any')).not.toContain(src);
     });
 
-    it('no declara capturas falsas (el icono no es una captura)', () => {
-        expect(m.screenshots).toBeUndefined();
+    it('las capturas son reales: narrow y wide, ficheros existentes con su tamaño exacto', () => {
+        const shots = (m.screenshots ?? []) as { src: string; sizes: string; type?: string; form_factor?: string }[];
+        expect(shots.map((s) => s.form_factor).sort()).toEqual(['narrow', 'wide']);
+        for (const shot of shots) {
+            expect(shot.type).toBe('image/png');
+            // Nunca el icono reciclado como captura (el error que había antes).
+            expect(shot.src).not.toContain('/assets/icons/');
+            const file = pub(shot.src);
+            expect(existsSync(file), shot.src).toBe(true);
+            const [w, h] = shot.sizes.split('x').map(Number);
+            expect(pngSize(file), shot.src).toEqual({ w, h });
+        }
     });
 
     it('el icono de iPhone (apple-touch) existe, es 180x180 y el layout lo enlaza', () => {

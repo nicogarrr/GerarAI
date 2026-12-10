@@ -37,3 +37,29 @@ test('cada reason del backend de concentración tiene texto mapeado', () => {
     assert.ok(mapKeys.includes(reason), `reason sin mapear: ${reason}`);
   }
 });
+
+const SNAPSHOT = readFileSync('data-engine/app/services/market_snapshot_service.py', 'utf8');
+
+test('cada texto ES de backendText que declara el motor esta en TEXTO_REGIMEN_KEYS', () => {
+  // El mapa TEXTO_REGIMEN_KEYS cruza el texto exacto del motor con la clave
+  // i18n; sin la entrada, la UI en ingles muestra el castellano crudo
+  // (caso «beta no computable», b0da9b5dd). Los tests i18n lo cazaban, pero
+  // este guard no: capa reforzada tras la nota del auditor del 10-dic-2026.
+  const copy = JSON.parse(readFileSync('lib/i18n/messages/es/movers.json', 'utf8'));
+  const backendText = copy.regime.backendText;
+  const engineTexts = new Set(
+    [...(QUANT + SNAPSHOT).matchAll(/"(?:reason|method)":\s*"([^"]+)"/g)]
+      .map((m) => m[1])
+      .filter((text) => !/^[a-z0-9_]+$/.test(text)),
+  );
+  assert.ok(engineTexts.size >= 10, `textos detectados insuficientes: ${engineTexts.size}`);
+  for (const text of engineTexts) {
+    const key = Object.keys(backendText).find((k) => backendText[k] === text);
+    assert.ok(key, `texto del motor sin clave en es/movers.json: ${text}`);
+    assert.ok(SRC.includes(`backendText.${key}`), `clave no mapeada en TEXTO_REGIMEN_KEYS: ${key}`);
+  }
+  // Y al reves: ninguna clave del diccionario se queda fuera del mapa.
+  for (const key of Object.keys(backendText)) {
+    assert.ok(SRC.includes(`backendText.${key}`), `clave del diccionario no mapeada: ${key}`);
+  }
+});

@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/select';
 import { BellPlus, Loader2 } from 'lucide-react';
 import { createAlertResult, type AlertType } from '@/lib/actions/alerts.actions';
-import { toast } from 'sonner';
+import { lazyToast as toast } from '@/lib/lazy-toast';
 import { showErrorToast } from '@/lib/toast';
 import { classifyError, getFriendlyErrorMessage } from '@/lib/types/errors';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';

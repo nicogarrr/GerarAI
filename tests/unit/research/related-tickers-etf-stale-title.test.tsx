@@ -15,12 +15,18 @@ describe('precio oculto por cierre antiguo', () => {
         const view = relatedTickerView(etf(), 'es');
         expect(view.priceText).toBe('3,5 % del ETF');
         expect(view.dateText).toBe('');
-        expect(view.title).toContain('ultimo cierre conocido 2026-11-20');
+        expect(view.title).toContain('ultimo cierre conocido 2026-11-20, sin precio mostrable');
     });
 
     it('en ingles: last known close', () => {
         const view = relatedTickerView(etf(), 'en');
-        expect(view.title).toContain('last known close 2026-11-20');
+        expect(view.title).toContain('last known close 2026-11-20, no displayable price');
+    });
+
+    it('texto neutro: tambien vale si el precio falta por dato malo, no solo por antiguedad', () => {
+        const view = relatedTickerView(etf({ date: '2026-12-09', price: null }), 'es');
+        expect(view.title).not.toContain('antiguo');
+        expect(view.title).toContain('sin precio mostrable');
     });
 
     it('sin cierre conocido en absoluto: el title no menciona cierre', () => {

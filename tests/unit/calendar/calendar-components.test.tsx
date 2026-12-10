@@ -46,17 +46,17 @@ beforeEach(() => {
 });
 
 describe('CalendarTabs', () => {
-    it('incluye la pestaña de IPOs y la activa solo en /calendar/ipos', () => {
-        pathname = '/calendar/ipos';
+    it('incluye la pestaña Macro y la activa solo en /macro-calendar', () => {
+        pathname = '/macro-calendar';
         render(<CalendarTabs />);
-        expect(screen.getByRole('link', { name: 'IPOs' })).toHaveAttribute('aria-current', 'page');
+        expect(screen.getByRole('link', { name: 'Macro y 8-K' })).toHaveAttribute('aria-current', 'page');
         expect(screen.getByRole('link', { name: 'Catalizadores' })).not.toHaveAttribute('aria-current');
     });
 
-    it('marca solo la pestaña de href más largo: /calendar/resultados no enciende /calendar', () => {
-        pathname = '/calendar/resultados';
+    it('marca solo la pestaña de href más largo: /calendar/suscripcion no enciende /calendar', () => {
+        pathname = '/calendar/suscripcion';
         render(<CalendarTabs />);
-        expect(screen.getByRole('link', { name: 'Resultados' })).toHaveAttribute('aria-current', 'page');
+        expect(screen.getByRole('link', { name: 'Suscribir' })).toHaveAttribute('aria-current', 'page');
         expect(screen.getByRole('link', { name: 'Catalizadores' })).not.toHaveAttribute('aria-current');
     });
     it('una subruta enciende su pestaña y /calendar solo la de catalizadores', () => {
@@ -68,12 +68,12 @@ describe('CalendarTabs', () => {
         render(<CalendarTabs />);
         expect(screen.getByRole('link', { name: 'Catalizadores' })).toHaveAttribute('aria-current', 'page');
     });
-    it('«Cartera» es la primera pestaña y enlaza a /portfolio', () => {
-        pathname = '/calendar';
+    it('«Catalizadores» es la primera pestaña y enlaza a /calendar', () => {
+        pathname = '/macro-calendar';
         render(<CalendarTabs />);
         const links = screen.getAllByRole('link');
-        expect(links[0]).toHaveTextContent('Cartera');
-        expect(links[0]).toHaveAttribute('href', '/portfolio');
+        expect(links[0]).toHaveTextContent('Catalizadores');
+        expect(links[0]).toHaveAttribute('href', '/calendar');
         expect(links[0]).not.toHaveAttribute('aria-current');
     });
     it('fuera de las pestañas no hay ninguna activa', () => {
@@ -106,7 +106,7 @@ describe('CalendarTabs', () => {
         expect(screen.getByRole('navigation', { name: 'Calendarios' }).scrollLeft).toBe(0);
     });
     it('desplaza hacia la derecha si la activa queda fuera por la derecha', () => {
-        pathname = '/corporate-actions';
+        pathname = '/macro-calendar';
         let call = 0;
         vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(() => (call++ % 2 === 0 ? 900 : 0));
         vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(100);
@@ -115,7 +115,7 @@ describe('CalendarTabs', () => {
         expect(screen.getByRole('navigation', { name: 'Calendarios' }).scrollLeft).toBe(900 + 100 - 200 + 8);
     });
     it('desplaza hacia la izquierda si la activa queda a la izquierda', () => {
-        pathname = '/calendar/resultados';
+        pathname = '/calendar/suscripcion';
         let call = 0;
         vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(() => (call++ % 2 === 0 ? 0 : 0));
         const nav = () => screen.getByRole('navigation', { name: 'Calendarios' });
@@ -355,7 +355,7 @@ describe('FollowedEarningsRow: directo oficial el día del evento', () => {
         const live = screen.getByRole('link', { name: /Ver directo oficial/ });
         expect(live).toHaveAttribute('href', 'https://events.q4inc.com/attendee/132342320');
         expect(live).toHaveAttribute('target', '_blank');
-        expect(live.getAttribute('title')).toContain('verificado el 2026-10-21');
+        expect(live.getAttribute('title')).toMatch(/verificado el \d{4}-\d{2}-\d{2}/);
         // IrLine sigue enlazando la página del evento y la presentación, pero no repite el webcast.
         expect(screen.getByRole('link', { name: /Evento T3 2026 en IR/ })).toBeInTheDocument();
         expect(screen.getByRole('link', { name: /Presentación/ })).toBeInTheDocument();

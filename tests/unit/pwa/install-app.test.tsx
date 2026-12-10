@@ -185,4 +185,22 @@ describe('InstallApp', () => {
             window.dispatchEvent(new Event('appinstalled'));
         }).not.toThrow();
     });
+
+    it('sin fugas: al desmontar se quita EXACTAMENTE cada listener enganchado (misma referencia)', async () => {
+        // En React 19 un setState tras desmontar ya no avisa: "no rompe" no
+        // prueba nada. La prueba real de fugas es parear add/remove con la
+        // misma función: si falta un remove o la referencia no coincide, hay fuga.
+        const addSpy = vi.spyOn(window, 'addEventListener');
+        const removeSpy = vi.spyOn(window, 'removeEventListener');
+        const { unmount } = render(<InstallApp />);
+        await flushMicrotasks();
+        const added = addSpy.mock.calls.map(([type, handler]) => [type, handler]);
+        unmount();
+        const removed = removeSpy.mock.calls.map(([type, handler]) => [type, handler]);
+        addSpy.mockRestore();
+        removeSpy.mockRestore();
+        expect(added.length).toBeGreaterThan(0);
+        expect(removed).toHaveLength(added.length);
+        for (const pair of added) expect(removed).toContainEqual(pair);
+    });
 });

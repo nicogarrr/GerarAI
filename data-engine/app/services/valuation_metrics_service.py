@@ -312,6 +312,13 @@ def _rel_disagree(a: Decimal, b: Decimal) -> Decimal:
     return abs(a - b) / top
 
 
+# CalculatedMetric.value es Numeric(24, 8): 16 digitos enteros. Un ratio
+# desbordado (p. ej. pb_close 1e308 / bvps 1e-300) excede esa precision y
+# romperia el flush en Postgres: se persiste como sin_datos, nunca un
+# overflow ni un valor recortado que pareciera un dato.
+_NUMERIC_24_8_LIMIT = Decimal("1e16")
+
+
 def _upsert_metric(
     db: Session,
     *,
@@ -324,6 +331,9 @@ def _upsert_metric(
     formula: str,
     trace: dict[str, Any],
 ) -> None:
+    if abs(value) >= _NUMERIC_24_8_LIMIT:
+        trace = {**trace, "sin_datos": "valor fuera del rango Numeric(24, 8)"}
+        value, status = None, "sin_datos"
     existing = db.scalar(
         select(CalculatedMetric).where(
             CalculatedMetric.tenant_id == tenant_id,

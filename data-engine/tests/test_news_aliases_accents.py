@@ -37,3 +37,16 @@ def test_alias_con_tilde_vincula():
         by_name, by_ticker = build_index([tef])
         found = mentioned_companies("Telefónica sube un 2 %", by_name, by_ticker)
         assert {c.ticker for c in found} == {"TEF"}
+
+
+def test_alias_tilde_asimetrica_en_ambos_sentidos():
+    # Auditor #7392: el fold debe quitar tildes en AMBOS lados. Nombre sin
+    # tilde en el indice con titular con tilde, y al reves.
+    with _db() as db:
+        tef = _co(db, "TEF", "Telefonica, S.A.")
+        by_name, by_ticker = build_index([tef])
+        assert {c.ticker for c in mentioned_companies("Telefónica sube un 2 %", by_name, by_ticker)} == {"TEF"}
+    with _db() as db:
+        tef = _co(db, "TEF", "Telefónica, S.A.")
+        by_name, by_ticker = build_index([tef])
+        assert {c.ticker for c in mentioned_companies("Telefonica sube un 2 %", by_name, by_ticker)} == {"TEF"}

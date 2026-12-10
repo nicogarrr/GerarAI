@@ -22,6 +22,35 @@ def test_beta_requires_paired_sessions_and_ignores_missing_closes():
     assert paired_beta({}, market, 63)["status"] == "sin datos"
 
 
+def test_beta_ignores_extreme_closes_and_never_reports_nan():
+    start = date(2026, 1, 5)
+    # 255 dias: el cierre extremo contamina sus dos pares adyacentes y aun
+    # quedan 252 sesiones validas.
+    days = [start + timedelta(days=i) for i in range(255)]
+    market = {day: 100 * (1.001 if i % 2 else 0.999) ** i for i, day in enumerate(days)}
+    asset = {day: 80 * 1.002**i for i, day in enumerate(days)}
+    # Un cierre extremo (1e-300 -> 1e308) desborda el retorno a infinito: no
+    # es una sesion valida y no puede contaminar la beta con NaN.
+    asset[days[-3]] = 1e-300
+    asset[days[-2]] = 1e308
+    out = paired_beta(asset, market, 252)
+    assert out["status"] == "disponible"
+    assert out["beta"] == out["beta"]
+    # Sin otras sesiones validas no se inventa una beta.
+    extreme = {day: (1e-300 if i % 2 else 1e308) for i, day in enumerate(days)}
+    assert paired_beta(extreme, market, 252)["status"] == "sin datos"
+
+
+def test_top_ten_never_reports_nan_fraction_with_extreme_caps():
+    day = date(2026, 9, 25)
+    constituents = {f"T{i}" for i in range(11)}
+    # Capitalizaciones finitas pero enormes: la suma desborda a infinito y la
+    # fraccion no es computable; sale como 'sin datos', nunca NaN ni 0.
+    caps = dict.fromkeys(constituents, (1.5e308, "vendor citation", day))
+    out = top_ten_concentration(constituents, caps, day)
+    assert out["status"] == "sin datos"
+
+
 def test_top_ten_needs_complete_same_day_caps():
     day = date(2026, 9, 25)
     constituents = {f"T{i}" for i in range(11)}

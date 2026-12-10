@@ -21,7 +21,7 @@ export default function BlockedValuation({ valuation, ticker, locale = 'es' }: {
             <p>{negativeFcf
                 ? t('research.blockedValuation.negativeFcf')
                 : t('research.blockedValuation.missingInputs', { inputs: missing.map((item) => term(item)).join(', ') || t('research.blockedValuation.missingUnspecified') })}</p>
-            <p className="text-xs text-gray-300">{t('research.blockedValuation.inputSource', { source: source && source !== 'insufficient_data' ? sourceDisplay(source, locale) : t('research.blockedValuation.sourceUnspecified') })}
+            <p className="text-xs text-gray-300">{t('research.blockedValuation.inputSource', { source: source && source !== 'insufficient_data' ? sourceDisplay(source, t) : t('research.blockedValuation.sourceUnspecified') })}
                 {' '}{t('research.blockedValuation.periods', { periods: periods.length ? periods.map(([metric, period]) => `${term(metric)}: ${period}`).join(' · ') : t('research.blockedValuation.periodsNone') })}
                 {factIds.length ? ` ${t('research.blockedValuation.facts', { facts: factIds.map(([metric, id]) => `${term(metric)} #${id}`).join(' · ') })}` : null}
             </p>

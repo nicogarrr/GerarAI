@@ -135,7 +135,21 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                     { kind: 'transcripcion', url: 'https://s21.q4cdn.com/399680738/files/content_files/META-Q3-2026-Follow-Up-Call-Transcript.pdf', source: 'https://investor.atmeta.com/investor-events/event-details/2026/Q3-2026-Earnings-Call/default.aspx' },
                 ],
             },
-            { date: '2026-07-29', period: 'T2 2026', url: 'https://investor.atmeta.com/investor-events/event-details/2026/Q2-2026-Earnings-Call/default.aspx' },
+            {
+                date: '2026-07-29',
+                period: 'T2 2026',
+                url: 'https://investor.atmeta.com/investor-events/event-details/2026/Q2-2026-Earnings-Call/default.aspx',
+                // La pagina del evento declara Presentation, Earnings Call Transcript y Follow Up
+                // Call Transcript. URLs verificadas por contenido el 2026-12-10: la transcripcion
+                // abre con "Second Quarter 2026 Results Conference Call July 29th, 2026", la
+                // presentacion con "Meta Earnings Presentation Q2 2026" y el follow up con
+                // "Second Quarter 2026 Results Follow Up Call July 29th, 2026".
+                assets: [
+                    { kind: 'presentacion', url: 'https://s21.q4cdn.com/399680738/files/doc_financials/2026/q2/Earnings-Presentation-Q2-2026.pdf', source: 'https://investor.atmeta.com/investor-events/event-details/2026/Q2-2026-Earnings-Call/default.aspx' },
+                    { kind: 'transcripcion', url: 'https://s21.q4cdn.com/399680738/files/doc_financials/2026/q2/META-Q2-2026-Earnings-Call-Transcript.pdf', source: 'https://investor.atmeta.com/investor-events/event-details/2026/Q2-2026-Earnings-Call/default.aspx' },
+                    { kind: 'transcripcion', url: 'https://s21.q4cdn.com/399680738/files/doc_financials/2026/q2/META-Q2-2026-Follow-Up-Call-Transcript.pdf', source: 'https://investor.atmeta.com/investor-events/event-details/2026/Q2-2026-Earnings-Call/default.aspx' },
+                ],
+            },
             {
                 date: '2026-04-29',
                 period: 'T1 2026',
@@ -356,7 +370,23 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         section: { url: 'https://investors.chubb.com/', labelKey: 'investorRelations' },
         events: [
             // Resultados publicados el 2026-10-20 (nota oficial); la llamada fue el 21.
-            { date: '2026-10-20', period: 'T3 2026', url: 'https://investors.chubb.com/News--Events/news/news-details/2026/Chubb-Reports-Third-Quarter-Per-Share-Net-Income-and-Record-Core-Operating-Income-of-7-30-and-7-66-Respectively-Up-4-4-and-0-8-Consolidated-Net-Premiums-Written-of-15-1-Billion-Up-1-9-with-PC-and-Life-Insurance-Up-1-9-and-1-4-PC-Combined-Ratio-of-84-/default.aspx' },
+            {
+                // Patron FRPH: la clave es la fecha del comunicado (20-oct); la llamada fue el 21-oct.
+                date: '2026-10-20',
+                period: 'T3 2026',
+                url: 'https://investors.chubb.com/News--Events/news/news-details/2026/Chubb-Reports-Third-Quarter-Per-Share-Net-Income-and-Record-Core-Operating-Income-of-7-30-and-7-66-Respectively-Up-4-4-and-0-8-Consolidated-Net-Premiums-Written-of-15-1-Billion-Up-1-9-with-PC-and-Life-Insurance-Up-1-9-and-1-4-PC-Combined-Ratio-of-84-/default.aspx',
+                call: { date: '2026-10-21', time: '08:30', tz: 'America/New_York', quote: 'Chubb Limited will hold its third quarter earnings conference call on Wednesday, October 21, 2026, at 8:30 a.m. Eastern.', source: 'https://investors.chubb.com/News--Events/news/news-details/2026/Chubb-Reports-Third-Quarter-Per-Share-Net-Income-and-Record-Core-Operating-Income-of-7-30-and-7-66-Respectively-Up-4-4-and-0-8-Consolidated-Net-Premiums-Written-of-15-1-Billion-Up-1-9-and-1-4-PC-Combined-Ratio-of-84-/default.aspx' },
+                // Enlaces declarados en la pagina oficial de eventos (3Q 2026 Chubb Earnings
+                // Conference Call); transcripcion verificada por contenido el 2026-12-10
+                // ("Formatted Report 21-Oct-2026").
+                assets: [
+                    { kind: 'webcast', url: 'https://events.q4inc.com/attendee/223782092', source: 'https://investors.chubb.com/News--Events/news-presentations/default.aspx' },
+                    // La nota oficial: "A replay will be available after the call at the same
+                    // location" (la pagina de eventos enlaza el webcast q4inc).
+                    { kind: 'grabacion', url: 'https://events.q4inc.com/attendee/223782092', source: 'https://investors.chubb.com/News--Events/news/news-details/2026/Chubb-Reports-Third-Quarter-Per-Share-Net-Income-and-Record-Core-Operating-Income-of-7-30-and-7-66-Respectively-Up-4-4-and-0-8-Consolidated-Net-Premiums-Written-of-15-1-Billion-Up-1-9-and-1-4-PC-Combined-Ratio-of-84-/default.aspx' },
+                    { kind: 'transcripcion', url: 'https://s201.q4cdn.com/471466897/files/content_files/Chubb-3Q26-Transcript-October-21-2026.pdf', source: 'https://investors.chubb.com/News--Events/news-presentations/default.aspx' },
+                ],
+            },
         ],
         verifiedOn: '2026-12-10',
     },
@@ -577,7 +607,18 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         name: 'Charles Schwab',
         section: { url: 'https://www.aboutschwab.com/investor-relations', labelKey: 'investorRelations' },
         events: [
-            { date: '2026-10-15', period: 'T3 2026', url: 'https://pressroom.aboutschwab.com/press-releases/press-release/2026/Schwab-Delivers-Record-Net-New-Assets--Earnings/default.aspx' },
+            {
+                date: '2026-10-15',
+                period: 'T3 2026',
+                url: 'https://pressroom.aboutschwab.com/press-releases/press-release/2026/Schwab-Delivers-Record-Net-New-Assets--Earnings/default.aspx',
+                // Schwab combina resultados y Fall Business Update el mismo dia: la pagina oficial
+                // de IR declara la presentacion y el webcast (on24, verificado 200 el 2026-12-10;
+                // portada del PDF: "Fall Business Update").
+                assets: [
+                    { kind: 'webcast', url: 'https://event.on24.com/wcc/r/5164246/0D6AA32088888E5FD34FC931C531A782', source: 'https://www.aboutschwab.com/investor-relations' },
+                    { kind: 'presentacion', url: 'https://content.schwab.com/web/retail/public/about-schwab/schwab_fall_business_update_101526.pdf', source: 'https://www.aboutschwab.com/investor-relations' },
+                ],
+            },
         ],
         verifiedOn: '2026-12-10',
     },
@@ -585,7 +626,19 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         name: 'S&P Global',
         section: { url: 'https://investor.spglobal.com/', labelKey: 'investorRelations' },
         events: [
-            { date: '2026-10-27', period: 'T3 2026', url: 'https://investor.spglobal.com/news-releases/news-details/2026/SP-Global-Reports-Third-Quarter-Results-Announces-Strategic-Review-for-Capital-IQ-and-Associated-Data-Businesses/default.aspx' },
+            {
+                date: '2026-10-27',
+                period: 'T3 2026',
+                url: 'https://investor.spglobal.com/news-releases/news-details/2026/SP-Global-Reports-Third-Quarter-Results-Announces-Strategic-Review-for-Capital-IQ-and-Associated-Data-Businesses/default.aspx',
+                call: { date: '2026-10-27', time: '08:30', tz: 'America/New_York', quote: 'on a conference call scheduled for today, October 27, at 8:30 a.m. EDT', source: 'https://investor.spglobal.com/news-releases/news-details/2026/SP-Global-Reports-Third-Quarter-Results-Announces-Strategic-Review-for-Capital-IQ-and-Associated-Data-Businesses/default.aspx' },
+                assets: [
+                    // La nota oficial: "The Webcast will be available live and in replay at
+                    // http://investor.spglobal.com/Quarterly-Earnings" (ubicacion declarada;
+                    // los ficheros concretos son q4cdn, no legibles desde fuera).
+                    { kind: 'webcast', url: 'https://investor.spglobal.com/Quarterly-Earnings', source: 'https://investor.spglobal.com/news-releases/news-details/2026/SP-Global-Reports-Third-Quarter-Results-Announces-Strategic-Review-for-Capital-IQ-and-Associated-Data-Businesses/default.aspx' },
+                    { kind: 'grabacion', url: 'https://investor.spglobal.com/Quarterly-Earnings', source: 'https://investor.spglobal.com/news-releases/news-details/2026/SP-Global-Reports-Third-Quarter-Results-Announces-Strategic-Review-for-Capital-IQ-and-Associated-Data-Businesses/default.aspx' },
+                ],
+            },
         ],
         verifiedOn: '2026-12-10',
     },

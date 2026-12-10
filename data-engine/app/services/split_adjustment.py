@@ -62,9 +62,12 @@ def _read_split_events(
     for row in rows:
         if row.effective_date is None or row.ratio is None:
             continue
-        out.setdefault(row.company_id, []).append(
-            (row.effective_date, Decimal(str(row.ratio)))
-        )
+        ratio = Decimal(str(row.ratio))
+        # Un ratio <= 0 o no finito (dato corrupto; la ingesta lo valida pero
+        # lecturas legacy/seed no) no es un split: dividir por el romperia.
+        if not ratio.is_finite() or ratio <= 0:
+            continue
+        out.setdefault(row.company_id, []).append((row.effective_date, ratio))
     return out
 
 

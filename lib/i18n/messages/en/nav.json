@@ -36,6 +36,7 @@
     "canales": "Channels",
     "alertas": "Alerts",
     "propicks": "ProPicks",
+    "estrategias": "Strategies",
     "temas": "Themes",
     "cuellos": "Bottlenecks",
     "calendarioMacro": "Macro calendar",
@@ -44,7 +45,8 @@
     "export": "Export",
     "moderacion": "Moderation",
     "trackRecord": "How we did",
-    "cripto": "Crypto"
+    "cripto": "Crypto",
+    "whatIf": "What-If simulator"
   },
   "descriptions": {
     "screener": "Explore companies by sector and see gainers, losers and most active.",

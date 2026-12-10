@@ -4,6 +4,8 @@
  *
  * Ejecutar: node --experimental-strip-types --test scripts/model-panel-spanish-guard.test.ts
  */
+// @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
+import { FICHA_STATUS_KEYS } from '../lib/research/ficha-enum-keys.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -25,8 +27,13 @@ test('drivers, KPIs y entradas faltantes pasan por metricLabel', () => {
 test('no queda «Value/share» en la UI y unknown/low/high tienen etiqueta en espanol', () => {
     assert.doesNotMatch(panel, /Value\/share/);
     assert.doesNotMatch(page, /Value\/share/);
-    assert.match(page, /unknown: 'desconocido'/);
-    assert.match(page, /low: 'baja'/);
+    // El catalogo de enums vive en i18n (research.labels.*) via FICHA_STATUS_KEYS.
+    const es = JSON.parse(readFileSync('lib/i18n/messages/es/research.json', 'utf8'));
+    assert.equal(FICHA_STATUS_KEYS.unknown, 'research.labels.unknown');
+    assert.equal(FICHA_STATUS_KEYS.low, 'research.labels.low');
+    assert.equal(FICHA_STATUS_KEYS.high, 'research.labels.high');
+    assert.equal(es.labels.unknown, 'desconocido');
+    assert.equal(es.labels.low, 'baja');
 });
 
 test('las entradas de modelo mas habituales tienen etiqueta en espanol (no la clave humanizada)', () => {
