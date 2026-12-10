@@ -50,6 +50,15 @@ const LAZY_TOAST_PINNED: readonly string[] = [
     // forms (#7491)
     'components/forms/FileUploadInput.tsx',
     'components/forms/MutationForm.tsx',
+    // sueltos
+    'components/calendar/SubscriptionManager.tsx',
+    'components/corporate-actions/CorporateActionsView.tsx',
+    'components/export/ExportView.tsx',
+    'components/knowledge/DeleteKnowledgeButton.tsx',
+    'components/pwa/ServiceWorkerRegister.tsx',
+    'components/screener/FollowButton.tsx',
+    'components/taxes/TaxesView.tsx',
+    'components/work-products/WorkProductDialog.tsx',
 ];
 
 // lib/toast.ts (showErrorToast) también difiere sonner desde #7382.
