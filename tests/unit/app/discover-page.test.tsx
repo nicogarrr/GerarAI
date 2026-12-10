@@ -4,18 +4,17 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: 'es' }) }) }));
 vi.mock('@/components/discover/DiscoverMarketBlock', () => ({ default: () => <div>bloque-mercado</div> }));
 vi.mock('@/components/discover/DiscoverIdeasBlock', () => ({ default: () => <div>bloque-ideas</div> }));
-vi.mock('@/components/discover/DiscoverWeekBlock', () => ({ default: () => <div>bloque-semana</div> }));
 
 import Discover from '@/app/(root)/discover/page';
 import esDiscover from '@/lib/i18n/messages/es/discover.json';
 
 describe('/discover: bloques de datos encima, herramientas debajo', () => {
-    it('mantiene las tres secciones y el catálogo de herramientas', async () => {
+    // #7305 movio DiscoverWeekBlock a inicio; /discover se queda con mercado e ideas.
+    it('mantiene las dos secciones y el catálogo de herramientas', async () => {
         render(await Discover());
 
         expect(screen.getByText('bloque-mercado')).toBeTruthy();
         expect(screen.getByText('bloque-ideas')).toBeTruthy();
-        expect(screen.getByText('bloque-semana')).toBeTruthy();
         expect(screen.getByRole('heading', { name: esDiscover.tools.title })).toBeTruthy();
     });
 
@@ -25,6 +24,5 @@ describe('/discover: bloques de datos encima, herramientas debajo', () => {
         const tools = html.indexOf(esDiscover.tools.title);
         expect(tools).toBeGreaterThan(html.indexOf('bloque-mercado'));
         expect(tools).toBeGreaterThan(html.indexOf('bloque-ideas'));
-        expect(tools).toBeGreaterThan(html.indexOf('bloque-semana'));
     });
 });
