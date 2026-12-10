@@ -174,6 +174,22 @@ describe('/cripto con senales e informe (paper trading)', () => {
         expect(container.textContent).not.toContain('29,995');
     });
 
+    it('desfasado CON cifra vieja del backend: tampoco se muestra (doble guarda pineada)', async () => {
+        // Superviviente 1: si el backend sirve valor pese a desfasado, la UI NO lo muestra.
+        getCriptoSenales.mockResolvedValue({
+            senales: [{
+                simbolo: 'BTC', tipo: 'rsi_sobreventa', estado: 'desfasado',
+                valor: '29,995', umbral: '30', fuente: 'kraken',
+                ts_dato_utc: '2026-12-10T08:00:00', leido_utc: '2026-12-10T08:00:05',
+            }],
+            limite: 50, devueltas: 1,
+        });
+        const { container } = render(await CriptoPage());
+        expect(screen.getByText('Desfasado: no se muestra ninguna cifra.')).toBeInTheDocument();
+        expect(container.textContent).not.toContain('29,995');
+        expect(container.textContent).not.toContain('Umbral declarado');
+    });
+
     it('senales restringidas: lo dice y no muestra cifras', async () => {
         getCriptoSenales.mockResolvedValue({ status: 'restricted' });
         render(await CriptoPage());
