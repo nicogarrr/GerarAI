@@ -26,9 +26,9 @@ def db():
         yield session
 
 
-def _senal(db, tipo, i):
+def _senal(db, tipo, i, simbolo="BTC"):
     s = CriptoSignal(
-        tenant_id=TENANT, simbolo="BTC", tipo=tipo, valor=Decimal("29"),
+        tenant_id=TENANT, simbolo=simbolo, tipo=tipo, valor=Decimal("29"),
         umbral=Decimal("30"), fuente="kraken",
         ts_dato_utc=(TS + timedelta(hours=i)).replace(tzinfo=None), leido_utc=TS.replace(tzinfo=None),
     )
@@ -79,7 +79,8 @@ class TestMuestraInsuficiente:
         abrir_desde_senal(db, TENANT, _senal(db, "rsi_sobreventa", 0), Decimal("100000"), TS)
         abrir_desde_senal(db, TENANT, _senal(db, "rsi_sobrecompra", 1), Decimal("100000"), TS)
         # Tercera senal queda ABIERTA (fuera del cierre por horizonte)
-        abrir_desde_senal(db, TENANT, _senal(db, "rsi_sobreventa", 2), Decimal("100000"), TS + timedelta(hours=25))
+        # Tercera senal (ETH: L2 no permite dos largos BTC abiertos a la vez)
+        abrir_desde_senal(db, TENANT, _senal(db, "rsi_sobreventa", 2, "ETH"), Decimal("100000"), TS + timedelta(hours=25))
         n = cerrar_por_horizonte(db, TENANT, {"BTC": Decimal("101000")}, TS + timedelta(hours=24))
         assert n == 2
         r = informe_paper(db, TENANT)
@@ -93,11 +94,14 @@ class TestMuestraSuficiente:
 
         15 largos +0,196 % neto y 15 cortos -1,804 % neto: total -24,120;
         medio -0,804; win rate 50 % (calculado a mano)."""
+        # L2: dos trades del mismo simbolo y direccion no coexisten abiertos;
+        # se abren y cierran en serie (largo + corto a la vez SI caben).
+        n = 0
         for i in range(15):
-            abrir_desde_senal(db, TENANT, _senal(db, "rsi_sobreventa", i), Decimal("100000"), TS)
-        for i in range(15, 30):
-            abrir_desde_senal(db, TENANT, _senal(db, "rsi_sobrecompra", i), Decimal("100000"), TS)
-        n = cerrar_por_horizonte(db, TENANT, {"BTC": Decimal("101000")}, TS + timedelta(hours=24))
+            t = TS + timedelta(days=i)
+            abrir_desde_senal(db, TENANT, _senal(db, "rsi_sobreventa", i), Decimal("100000"), t)
+            abrir_desde_senal(db, TENANT, _senal(db, "rsi_sobrecompra", 15 + i), Decimal("100000"), t)
+            n += cerrar_por_horizonte(db, TENANT, {"BTC": Decimal("101000")}, t + timedelta(hours=24))
         assert n == 30
         r = informe_paper(db, TENANT)
         assert r.cerrados == 30 and r.aviso is None
