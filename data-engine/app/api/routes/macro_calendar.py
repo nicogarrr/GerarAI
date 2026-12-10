@@ -20,6 +20,7 @@ from app.services import (
     fed_liquidity_service,
     macro_calendar_service,
     oecd_macro_service,
+    sofr_iorb_service,
     sofr_macro_service,
     treasury_auctions_service,
     treasury_macro_service,
@@ -89,6 +90,12 @@ async def sofr_indicators() -> dict:
 async def fed_liquidity() -> dict:
     """Liquidez neta de la Fed (activos - TGA - reverse repos, H.4.1) con fuente, miércoles y fórmula; N/D con aviso."""
     return await fed_liquidity_service.get_fed_liquidity()
+
+
+@router.get("/sofr-iorb")
+async def sofr_iorb() -> dict:
+    """Diferencial SOFR menos IORB, en puntos básicos y solo para la misma fecha observada."""
+    return await sofr_iorb_service.get_sofr_iorb()
 
 
 @router.get("/oecd")
