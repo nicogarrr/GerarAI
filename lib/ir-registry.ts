@@ -374,7 +374,16 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         name: 'Rocket Lab',
         section: { url: 'https://investors.rocketlabcorp.com/events-presentations/events', labelKey: 'eventsAndPresentations' },
         events: [
-            { date: '2026-11-09', period: 'T3 2026', url: 'https://investors.rocketlabcorp.com/events/event-details/third-quarter-2026-financial-results-update-and-conference-call', call: { date: '2026-11-09', time: '17:00', tz: 'America/New_York', quote: 'Third Quarter 2026 Financial Results Update and Conference Call November 9, 2026 5:00 PM EST', source: 'https://investors.rocketlabcorp.com/events/event-details/third-quarter-2026-financial-results-update-and-conference-call' } },
+            {
+                date: '2026-11-09',
+                period: 'T3 2026',
+                url: 'https://investors.rocketlabcorp.com/events/event-details/third-quarter-2026-financial-results-update-and-conference-call',
+                // La pagina oficial del evento declara "Click here for webcast" con este enlace
+                // (verificado el 2026-12-10: resuelve 200).
+                assets: [
+                    { kind: 'webcast', url: 'https://edge.media-server.com/mmc/p/8ejctso4', source: 'https://investors.rocketlabcorp.com/events/event-details/third-quarter-2026-financial-results-update-and-conference-call' },
+                ],
+                call: { date: '2026-11-09', time: '17:00', tz: 'America/New_York', quote: 'Third Quarter 2026 Financial Results Update and Conference Call November 9, 2026 5:00 PM EST', source: 'https://investors.rocketlabcorp.com/events/event-details/third-quarter-2026-financial-results-update-and-conference-call' } },
         ],
         verifiedOn: '2026-12-10',
     },
