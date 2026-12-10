@@ -16,6 +16,7 @@ Fuentes de las subunidades: ISO 4217 no define codigos para subunidades;
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
@@ -77,6 +78,34 @@ def is_currency_code(raw: str | None, *, allow_subunits: bool = True) -> bool:
     if text.upper() in ISO_4217_CODES:
         return True
     return allow_subunits and text.upper() in _MINOR_UNIT_CODES_UPPER
+
+
+_FX_PAIR_SYMBOL = re.compile(r"^([A-Z]{3})\.([A-Z]{3})$")
+
+
+_STRIP_CHARS = " \t\n\r\f\v"  # misma normalización que export_price_gap_30d.sql
+
+
+def fx_pair_shape_codes(raw: str | None) -> tuple[str, str] | None:
+    """Dos ISO 4217 distintos separados por punto, o ``None`` (forma inequivoca).
+
+    Solo la forma exacta AAA.BBB con ambos codigos ISO: BRK.B, CGEO.L o
+    SAN.MC no coinciden. No decide mercado ni divisa de ninguna accion.
+    Normalización explícita compartida con el SQL del KPI: espacios,
+    tabulaciones y saltos al inicio/fin (``_STRIP_CHARS``) y mayúsculas.
+    """
+    match = _FX_PAIR_SYMBOL.fullmatch((raw or "").strip(_STRIP_CHARS).upper())
+    if not match:
+        return None
+    base, quote = match.groups()
+    if base == quote or base not in ISO_4217_CODES or quote not in ISO_4217_CODES:
+        return None
+    return base, quote
+
+
+def is_fx_pair_symbol(raw: str | None) -> bool:
+    """``True`` si ``raw`` tiene forma inequivoca de par de divisas (EUR.USD)."""
+    return fx_pair_shape_codes(raw) is not None
 
 
 # Unidad en la que cotiza cada sufijo de Yahoo. Londres, Johannesburgo y Tel

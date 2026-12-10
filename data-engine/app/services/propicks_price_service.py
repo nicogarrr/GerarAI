@@ -36,7 +36,12 @@ from app.services.us_market_session import (
 from app.services.us_market_session import (
     session_open as _us_session_open,
 )
-from app.valuation.currency import SUFFIX_QUOTE_UNIT, listing_quote_unit, normalize_currency
+from app.valuation.currency import (
+    SUFFIX_QUOTE_UNIT,
+    fx_pair_shape_codes,
+    listing_quote_unit,
+    normalize_currency,
+)
 
 # Dias de CALENDARIO (momentum_from_series resta timedelta(days=...)): las
 # ventanas reales son 182 y 365; 126/252 eran dias de bolsa y salian como
@@ -99,16 +104,33 @@ def yahoo_symbol(company: Company) -> str | None:
     TWD) o un homonimo (EUR sin bolsa conocida con sufijo .MC adivinado).
     Regla: bolsa mapeada -> sufijo; divisa USD -> ticker pelado (la USD es
     evidencia de linea americana: bulk import UNKNOWN, NYSE, NASDAQ, OTC);
-    cualquier otra cosa -> None, y los consumidores (worker intradia y
+    cualquier otra cosa -> None. Excepcion: un par de divisas inequivoco (EUR.USD) nunca recibe simbolo de accion aunque su fila declare bolsa o tipo. Los consumidores (worker intradia y
     refresh propicks) omiten el simbolo: «sin precio» antes que el precio
     de otro instrumento."""
     from app.services.listing_identity import reviewed_listing
 
+    ticker = (company.ticker or "").strip()
+    if fx_pair_shape_codes(ticker) is not None:
+        # La forma manda antes que cualquier identificador: un par de divisas
+        # inequivoco (EUR.USD) nunca es una accion, aunque la fila arrastre
+        # un ISIN revisado. Esa combinacion es una identidad contradictoria:
+        # sin simbolo hasta revision, nunca corregida por ISIN.
+        return None
     listing = reviewed_listing(getattr(company, "isin", None))
     if listing:
-        # Known issuer but conflicting master currency: never label EUR bars USD.
-        return listing.yahoo if company.currency == listing.currency else None
-    ticker = (company.ticker or "").strip()
+        # ISIN revisado: solo resuelve si el resto de la fila es compatible.
+        # Una divisa distinta, o una bolsa explicita que no es el mercado del
+        # listado (ni un placeholder), hacen la identidad contradictoria: no se
+        # corrige por ISIN ni se le asigna un precio adivinado; queda sin
+        # simbolo hasta revision.
+        from app.services.listing_identity import PLACEHOLDER_EXCHANGES, same_venue
+
+        venue = (getattr(company, "exchange", "") or "").strip().upper()
+        if company.currency != listing.currency:
+            return None
+        if venue not in PLACEHOLDER_EXCHANGES and not same_venue(listing, venue):
+            return None
+        return listing.yahoo
     if not ticker:
         return None
     if "." in ticker:
