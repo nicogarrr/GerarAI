@@ -26,6 +26,7 @@ from app.models import Company, FinancialFact
 from app.valuation import shareholder_irr as engine
 from app.valuation import shareholder_irr_rules as rules
 from app.valuation.attributable import attributable_shares, scale_flows
+from app.valuation.currency import is_currency_code, normalize_currency
 from app.valuation.ebitda_components import DERIVED as EBITDA_DERIVED
 from app.valuation.ebitda_components import FORMULAS as EBITDA_FORMULAS
 from app.valuation.ebitda_components import (
@@ -639,9 +640,20 @@ def starting_point(db: Session, company: Company, *, today: date, basis: str | N
                         "minoritarios; el PER y el P/VC quedan N/D y el puente EV → capital resta 0 minoritarios sin verificar")
         cites["attributable_unverified"] = {"year": last, "total": annual.get("net_income_total", {}).get(last),
                                             "reason": "atribuible no verificable"}
-    reporting = str((annual.get("revenue", {}).get(last)
-                     or (annual.get("total_equity", {}).get(last) if nav_path else None)
-                     or {}).get("unit") or company.currency or "USD").upper()[:3]
+    facts_unit = str(
+        (annual.get("revenue", {}).get(last)
+         or (annual.get("total_equity", {}).get(last) if nav_path else None)
+         or {}).get("unit") or ""
+    ).strip()
+    if not is_currency_code(facts_unit, allow_subunits=False):
+        # Ni company.currency (el enriquecimiento crea "USD" por defecto) ni un
+        # literal prueban la divisa de las cuentas: sin unidad en los hechos no
+        # se afirma la divisa de la valoración.
+        raise ValueError(
+            "los hechos del último ejercicio no declaran su unidad monetaria: "
+            "no se afirma la divisa de la valoración"
+        )
+    reporting = facts_unit.upper()
     financial = _is_financial(company) or kind in ("insurer", "bank", "holding")
     method = choose_method(revenue=revenue[-1], ebitda_years=ebitda, net_income=net_income[-1],
                            financial=financial, segment_ebitda=False)
@@ -716,13 +728,29 @@ def starting_point(db: Session, company: Company, *, today: date, basis: str | N
         }}
     method = {**method, "kind": kind, "kind_reason": kind_reason, "kind_method": KIND_METHODS[kind]}
     chosen_basis = basis or {"tir_per": "pe", "tir_ffo": "pe", "tir_pb": "pb"}.get(method["chosen"], "ev_ebitda")
-    price, price_ccy, price_as_of = _price(db, company)
+    price, price_ccy, price_as_of, price_ccy_origin = _price(db, company)
     if price is None:
         raise ValueError("sin precio")
-    from app.valuation.currency import normalize_currency
-
-    major, factor = normalize_currency(price_ccy or company.currency or reporting)
-    price_ccy = (major or reporting).upper()
+    if price_ccy_origin != "declared":
+        # La unidad del precio se inferiría del sufijo del ticker o de la ficha
+        # (que el enriquecimiento crea "USD" por defecto): indistinguible de una
+        # declarada si se aceptara, y todo margen aguas abajo quedaría
+        # denominado en una divisa que nadie declaró. Se rechaza aquí.
+        raise ValueError(
+            "la fuente del precio no declara su divisa (unidad inferida del listado o de la ficha): "
+            "no se afirma la unidad de la valoración"
+        )
+    if not is_currency_code(price_ccy):
+        # La fuente del precio (cierre guardado o mark de posición) no declara
+        # su divisa. Adivinarla (company.currency o la de las cuentas) afirmaría
+        # de extremo a extremo una unidad que nadie declaró: se rechaza aquí,
+        # antes de construir el punto de partida y cualquier margen sobre él.
+        raise ValueError(
+            "la fuente del precio no declara su divisa: no se afirma la unidad de la valoración"
+        )
+    major, factor = normalize_currency(price_ccy)
+    assert major is not None  # código comprobado arriba
+    price_ccy = major
     fx_note = None
     if factor and factor != 1:  # cotiza en peniques (GBp/GBX) o centavos: a la unidad de los informes
         price = float(price) / factor

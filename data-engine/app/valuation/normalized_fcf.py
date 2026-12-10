@@ -34,6 +34,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from app.valuation.currency import monetary_amount_scale
 from app.valuation.dcf_fcff import DCFResult, WaccNotAboveTerminalGrowthError
 
 HIGH_GROWTH_THRESHOLD = 0.10
@@ -123,8 +124,8 @@ def revenue_cagr(history: dict[int, dict], years: int = 3) -> dict | None:
         return None
     # Un cambio de moneda de presentación no es crecimiento del negocio.
     # Sin unidades comparables no hay CAGR demostrado ni conversión implícita.
-    start_unit = history[start]["revenue"].unit
-    latest_unit = history[latest]["revenue"].unit
+    start_unit = monetary_amount_scale(history[start]["revenue"].unit)
+    latest_unit = monetary_amount_scale(history[latest]["revenue"].unit)
     if not start_unit or start_unit != latest_unit:
         return None
     cagr = (revenues[latest] / revenues[start]) ** (1 / years) - 1
@@ -149,8 +150,8 @@ def capex_normalization(history: dict[int, dict], reported_margin: float | None)
         row = history[year]
         if not all(metric in row for metric in HISTORY_METRICS):
             continue
-        units = {(row[m].unit or "") for m in HISTORY_METRICS}
-        if len(units) != 1:
+        units = {monetary_amount_scale(row[m].unit) for m in HISTORY_METRICS}
+        if None in units or len(units) != 1:
             continue
         revenue = float(row["revenue"].value)
         if revenue <= 0:

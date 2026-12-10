@@ -26,6 +26,8 @@ def _valuation():
         "bull_value": 950.0,
         "expected_value": 810.0,
         "margin_of_safety": 0.091,
+        "value_currency": "USD",
+        "currency": {"price_currency": "USD", "price_comparable": True, "price_origin": "declared"},
         "missing_inputs": ["daily_active_people"],
         "reverse_dcf": {"required_revenue_growth": 0.125},
     }
@@ -1538,3 +1540,90 @@ def test_etiqueta_larga_consume_a_la_corta_en_su_propio_tramo():
     # Par NO anclado: la etiqueta corta suelta sí mide su cifra cruzada.
     assert _real_field("Los ingresos fueron de 54,07 mil M USD.") == ["s"]
     assert _real_field("Los ingresos fueron de 164,5 mil M USD.") == []
+
+
+def test_fact_pack_labels_figures_with_listing_currency_not_reporting():
+    # ADR: cuentas en CNY, precio del listado en USD declarado por la
+    # valoracion. Etiquetar con Company.currency (CNY) era el fallo P1-1.
+    company = SimpleNamespace(ticker="BABA", name="Alibaba ADR", currency="CNY")
+    valuation = {**_valuation(), "value_currency": "USD"}
+    facts = svc.fact_pack(company, valuation, _long_term_model(), "", [])
+    joined = " ".join(f["texto"] for f in facts)
+    assert "733.12 USD" in joined
+    assert "CNY" not in joined
+
+
+def test_fact_pack_rejects_legacy_price_currency_as_value_currency():
+    company = SimpleNamespace(ticker="CGEO.L", name="Georgia Capital", currency="GBP")
+    valuation = {k: v for k, v in _valuation().items() if k != "value_currency"}
+    valuation["currency"] = {"price_currency": "GBP"}
+    facts = svc.fact_pack(company, valuation, _long_term_model(), "", [])
+    joined = " ".join(f["texto"] for f in facts)
+    assert "733.12 GBP" not in joined
+    assert "800.00 (divisa no declarada" in joined
+    assert "Margen de seguridad" not in joined and "DCF inverso" not in joined
+
+
+def test_fact_pack_never_falls_back_to_reporting_currency_or_usd():
+    # Sin divisa declarada por la valoracion no se etiqueta con la divisa de
+    # reporte de la ficha ni con USD: la carencia se dice explicitamente.
+    company = SimpleNamespace(ticker="SAN.MC", name="Banco Santander", currency="EUR")
+    valuation = {k: v for k, v in _valuation().items() if k != "value_currency"}
+    facts = svc.fact_pack(company, valuation, _long_term_model(), "", [])
+    joined = " ".join(f["texto"] for f in facts)
+    assert "733.12 EUR" not in joined
+    assert "733.12 USD" not in joined
+    assert "800.00 (divisa no declarada por la valoracion)" in joined
+    assert "733.12" not in joined
+
+
+def test_fact_pack_value_currency_none_means_no_label():
+    company = SimpleNamespace(ticker="META", name="Meta", currency="USD")
+    valuation = {**_valuation(), "value_currency": None}
+    facts = svc.fact_pack(company, valuation, _long_term_model(), "", [])
+    joined = " ".join(f["texto"] for f in facts)
+    assert "733.12 USD" not in joined
+    assert "divisa no declarada" in joined
+
+
+def test_fact_pack_labels_real_gbx_to_gbp_conversion():
+    # Camino real: cierre de Londres en peniques -> resolve_model_price lo
+    # convierte a GBP -> la narrativa etiqueta GBP, nunca GBX ni x100.
+    from datetime import date
+    from decimal import Decimal
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    from app.core.database import Base
+    from app.models import Company, MarketPrice, Portfolio, Tenant
+    from app.services.valuation_service import resolve_model_price
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        db.add(Tenant(id=1, external_id="t-gbx"))
+        db.flush()
+        db.info["tenant_id"] = 1
+        company = Company(
+            ticker="CGEO.L", name="Georgia Capital", exchange="LONDON STOCK EXCHANGE",
+            currency="USD", company_type="standard", valuation_model="standard_dcf",
+        )
+        db.add(company)
+        db.add(Portfolio(name="P", base_currency="EUR", is_default=True))
+        db.flush()
+        db.add(MarketPrice(company_id=company.id, date=date(2026, 10, 16),
+                           close=Decimal("4255"), quote_currency="GBX", source="yfinance"))
+        db.commit()
+        resolved = resolve_model_price(db, company.id)
+    assert resolved is not None and resolved.currency == "GBP"
+    valuation = {"status": "ok", "current_price": resolved.value, "base_value": 50.0,
+                 "value_currency": resolved.currency,
+                 "currency": {"price_currency": resolved.currency, "price_comparable": True, "price_origin": "declared"}}
+    facts = svc.fact_pack(
+        SimpleNamespace(ticker="CGEO.L", name="Georgia Capital", currency="USD"),
+        valuation, _long_term_model(), "", [])
+    joined = " ".join(f["texto"] for f in facts)
+    assert "42.55 GBP" in joined
+    assert "GBX" not in joined
+    assert "4255" not in joined

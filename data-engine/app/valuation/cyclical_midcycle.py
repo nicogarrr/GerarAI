@@ -88,6 +88,7 @@ def _industries(company) -> tuple[str | None, str | None]:
 
 def midcycle_fcf_margin(db, company_id: int, as_of) -> dict[str, Any]:
     """Media del margen FCF real de los últimos ejercicios (point-in-time)."""
+    from app.valuation.currency import monetary_amount_scale
     from app.valuation.normalized_fcf import fy_history
 
     history = fy_history(db, company_id, as_of, metrics=_MARGIN_METRICS)
@@ -103,7 +104,8 @@ def midcycle_fcf_margin(db, company_id: int, as_of) -> dict[str, Any]:
         row = history[year]
         if not all(metric in row for metric in _MARGIN_METRICS):
             continue
-        if len({(row[m].unit or "") for m in _MARGIN_METRICS}) != 1:
+        units = {monetary_amount_scale(row[m].unit) for m in _MARGIN_METRICS}
+        if None in units or len(units) != 1:
             continue
         revenue = float(row["revenue"].value)
         if revenue <= 0:

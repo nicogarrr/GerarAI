@@ -46,7 +46,7 @@ def _sp(monkeypatch, point_extra, currency):
     monkeypatch.setattr(svc, "company_facts", lambda db, company: (annual, point))
     import app.services.user_sotp_service as us
 
-    monkeypatch.setattr(us, "_price", lambda db, company: (45.0, currency, "2026-03-31"))
+    monkeypatch.setattr(us, "_price", lambda db, company: (45.0, currency, "2026-03-31", "declared"))
     monkeypatch.setattr(us, "convert_amount", lambda amount, frm, to, *a, **k: amount, raising=False)
     company = SimpleNamespace(ticker="CNQ", currency=currency, sector="Energy", industry="Oil & Gas E&P",
                               company_type="", sic_code=1311)

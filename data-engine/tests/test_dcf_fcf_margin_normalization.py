@@ -53,13 +53,13 @@ def _company(db):
 
 
 def _fact(db, company, metric, value, *, year, source_type="dcf_norm_test",
-          filed=None, created_at=None):
+          filed=None, created_at=None, unit=None):
     db.add(
         FinancialFact(
             company_id=company.id,
             metric=metric,
             value=Decimal(str(value)),
-            unit="decimal" if abs(float(value)) < 1 else "USD",
+            unit=unit if unit is not None else ("decimal" if abs(float(value)) < 1 else "USD"),
             period=f"{year}-12-31:FY",
             fiscal_year=year,
             fiscal_quarter="FY",
@@ -261,3 +261,20 @@ def test_old_snapshot_replay_excludes_facts_filed_after_cutoff(db):
     assert normalization["n"] == 2
     assert [p["fiscal_year"] for p in normalization["periods"]] == [2023, 2022]
     assert normalization["median_value"] == pytest.approx((0.2217 + 0.2130) / 2)
+
+
+def test_history_skips_invalid_margin_and_normalizes_documented_ratio_units(db):
+    company = _company(db)
+    for year, margin, unit in [(2021, 15, "%"), (2022, 0.25, "ratio"), (2023, 20, "pct"),
+                               (2024, 0.90, "not_ratio")]:
+        _fact(db, company, "fcf_margin", margin, year=year, unit=unit)
+        _fact(db, company, "revenue", 47_000_000_000, year=year)
+        _fact(db, company, "net_debt", 35_000_000_000, year=year)
+        _fact(db, company, "shares_diluted", 4_320_000_000, year=year, unit="shares")
+    db.commit()
+    engine = StandardDCFEngine()
+    result = engine.value(engine.build_context(db, company, 40.0))
+    normalization = result["trace"]["fcf_margin_normalization"]
+    assert [p["fiscal_year"] for p in normalization["periods"]] == [2023, 2022, 2021]
+    assert [p["value"] for p in normalization["periods"]] == pytest.approx([0.20, 0.25, 0.15])
+    assert normalization["normalized_value"] == pytest.approx(0.20)

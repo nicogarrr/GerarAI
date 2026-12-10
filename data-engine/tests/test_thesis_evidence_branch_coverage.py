@@ -52,24 +52,43 @@ def _e(val, end, accn=ACCN, start="2025-01-01", form="10-K", filed="2026-02-06")
     return entry
 
 
-# -- _facts_reporting_currency (ramas del doble bucle) -------------------------
+# -- _facts_monetary_currency: solo ISO con hechos aprovechables --------------
 
-def test_divisa_detectada_aunque_venga_en_minusculas():
-    facts = {"Revenue": {"units": {"eur": [{"val": 1}]}}}
-    assert tes._facts_reporting_currency(facts) == "EUR"
-
-
-def test_divisa_por_defecto_usd_sin_units():
-    assert tes._facts_reporting_currency({}) == "USD"
-    assert tes._facts_reporting_currency({"Revenue": {}}) == "USD"
+def test_divisa_detectada_en_minusculas_con_hechos():
+    facts = {"Revenues": {"units": {"eur": [{"val": 1, "end": "2025-12-31"}]}}}
+    assert tes._facts_monetary_currency(facts) == "EUR"
 
 
-def test_divisa_salta_claves_no_iso_y_sigue_con_el_siguiente_tag():
+def test_divisa_none_sin_hechos_aprovechables():
+    assert tes._facts_monetary_currency({}) is None
+    assert tes._facts_monetary_currency({"Revenues": {}}) is None
+    # EUR con la lista vacia no cuenta: manda el USD que si tiene hechos.
     facts = {
-        "Revenue": {"units": {"shares1": [{"val": 1}]}},  # clave no ISO de 3 letras
-        "Assets": {"units": {"GBP": [{"val": 2}]}},
+        "Revenues": {"units": {"EUR": [], "USD": [{"val": 2, "end": "2025-12-31"}]}},
     }
-    assert tes._facts_reporting_currency(facts) == "GBP"
+    assert tes._facts_monetary_currency(facts) == "USD"
+
+
+def test_divisa_ignora_claves_no_iso_aunque_tengan_hechos():
+    facts = {
+        "Revenues": {"units": {"XXX": [{"val": 1, "end": "2025-12-31"}], "shares": [{"val": 1, "end": "2025-12-31"}]}},
+        "Assets": {"units": {"GBP": [{"val": 2, "end": "2025-12-31"}]}},
+    }
+    assert tes._facts_monetary_currency(facts) == "GBP"
+
+
+def test_divisa_detectada_fuera_de_los_tags_historicos():
+    # ProfitLoss no estaba en el detector viejo de 4 tags; ahora si.
+    facts = {"ProfitLoss": {"units": {"EUR": [{"val": 3, "end": "2025-12-31"}]}}}
+    assert tes._facts_monetary_currency(facts) == "EUR"
+
+
+def test_divisa_ambigua_no_se_resuelve_por_orden():
+    facts = {
+        "Revenues": {"units": {"USD": [{"val": 1, "end": "2025-12-31"}]}},
+        "Assets": {"units": {"EUR": [{"val": 2, "end": "2025-12-31"}]}},
+    }
+    assert tes._facts_monetary_currency(facts) is None
 
 
 # -- _await_sync (guarda hermetica: rama no-pytest) ----------------------------
@@ -183,6 +202,7 @@ def test_insercion_filed_invalido_se_guarda_como_none(db, monkeypatch):
     monkeypatch.setattr(service, "_fetch_company_facts", lambda cik: payload)
     out = service._ingest_fundamentals(db, _company(db), "123")
     assert out["status"] == "ok" and out["facts_imported"] == 1
+
     from app.models.entities import FinancialFact
 
     (fact,) = db.query(FinancialFact).all()
@@ -263,3 +283,120 @@ def test_lessor_filtra_basura_form_no_anual_y_duracion_corta():
     out = ThesisEvidenceService()._extract_recent_annuals(us_gaap)
     assert out["revenue"][0]["value"] == 1_573_500_000
     assert out["revenue"][0]["concept"] == "OperatingLeaseLeaseIncome"
+
+
+def test_ingest_us_gaap_en_eur_persiste_unidad_eur(db, monkeypatch):
+    from sqlalchemy import select
+
+    from app.models.entities import FinancialFact
+
+    service = ThesisEvidenceService()
+    payload = {"cik": "000123", "facts": {"us-gaap": {
+        "Revenues": {"units": {"EUR": [_e(1_000_000, "2025-12-31")]}},
+    }}}
+    monkeypatch.setattr(service, "_fetch_company_facts", lambda cik: payload)
+    out = service._ingest_fundamentals(db, _company(db), "123")
+    assert out["status"] == "ok"
+    assert out["facts_imported"] >= 1
+    fact = db.scalar(select(FinancialFact).where(FinancialFact.metric == "revenue"))
+    assert fact is not None and fact.unit == "EUR" and float(fact.value) == 1_000_000
+
+
+def test_ingest_us_gaap_divisa_ambigua_no_importa_nada(db, monkeypatch):
+    """Contrato v4: ambigüedad (EUR y USD con hechos anuales) != ausencia.
+
+    Antes el detector devolvía None y el extractor importaba el USD en
+    silencio; ahora no se importa ninguna y el motivo queda explícito.
+    """
+    from app.models.entities import FinancialFact
+
+    service = ThesisEvidenceService()
+    payload = {"cik": "000123", "facts": {"us-gaap": {
+        "Revenues": {"units": {"USD": [_e(100, "2025-12-31")]}},
+        "Assets": {"units": {"EUR": [_e(50, "2025-12-31")]}},
+    }}}
+    monkeypatch.setattr(service, "_fetch_company_facts", lambda cik: payload)
+    out = service._ingest_fundamentals(db, _company(db), "123")
+    assert out["status"] == "pending"
+    assert "más de una divisa" in out["detail"]
+    assert db.query(FinancialFact).count() == 0
+
+
+# -- divisa SEC: ambigüedad vs ausencia, clave exacta, elegibilidad anual ----
+
+def test_status_ambigua_ausente_y_ok():
+    annual_eur = {"Revenues": {"units": {"EUR": [_e(100, "2025-12-31")]}}}
+    status, codes = tes._facts_monetary_currency_status(annual_eur)
+    assert status == "ok" and codes == frozenset({"EUR"})
+    status, codes = tes._facts_monetary_currency_status({})
+    assert status == "absent" and codes == frozenset()
+    both = {"Revenues": {"units": {"EUR": [_e(100, "2025-12-31")]}},
+            "Assets": {"units": {"USD": [_e(140, "2025-12-31")]}}}
+    status, codes = tes._facts_monetary_currency_status(both)
+    assert status == "ambiguous" and codes == frozenset({"EUR", "USD"})
+
+
+def test_status_anual_manda_sobre_trimestral():
+    # 10-Q trimestral en USD + 10-K anual en EUR: gana el anual, no hay empate.
+    facts = {
+        "Revenues": {"units": {"EUR": [_e(100, "2025-12-31")]}},
+        "Assets": {"units": {"USD": [_e(140, "2025-12-31", start="2025-10-01", form="10-Q")]}},
+    }
+    status, codes = tes._facts_monetary_currency_status(
+        facts, is_annual=ThesisEvidenceService._is_annual_duration
+    )
+    assert status == "ok" and codes == frozenset({"EUR"})
+
+
+def test_status_solo_trimestrales_conserva_su_divisa():
+    facts = {"Revenues": {"units": {"EUR": [_e(100, "2025-12-31", start="2025-10-01", form="10-Q")]}}}
+    status, codes = tes._facts_monetary_currency_status(
+        facts, is_annual=ThesisEvidenceService._is_annual_duration
+    )
+    assert status == "ok" and codes == frozenset({"EUR"})
+
+
+def test_unit_entries_lee_la_clave_original_en_minusculas():
+    units = {"eur": [{"val": 1, "end": "2025-12-31"}]}
+    assert tes._unit_entries(units, "EUR") == [{"val": 1, "end": "2025-12-31"}]
+    assert tes._unit_entries(units, "USD") == []
+
+
+def test_ingest_divisa_ambigua_no_importa_en_silencio(db, monkeypatch):
+    service = ThesisEvidenceService()
+    payload = {"cik": "000123", "facts": {"us-gaap": {
+        "Revenues": {"units": {"EUR": [_e(100, "2025-12-31")]}},
+        "Assets": {"units": {"USD": [_e(140, "2025-12-31")]}},
+    }}}
+    monkeypatch.setattr(service, "_fetch_company_facts", lambda cik: payload)
+    out = service._ingest_fundamentals(db, _company(db), "123")
+    assert out["status"] == "pending"
+    assert "más de una divisa" in out["detail"] and "EUR" in out["detail"] and "USD" in out["detail"]
+    from app.models.entities import FinancialFact
+
+    assert db.query(FinancialFact).count() == 0
+
+
+def test_ingest_lee_unidad_en_minusculas(db, monkeypatch):
+    service = ThesisEvidenceService()
+    payload = {"cik": "000123", "facts": {"us-gaap": {
+        "Revenues": {"units": {"eur": [_e(100, "2025-12-31")]}},
+    }}}
+    monkeypatch.setattr(service, "_fetch_company_facts", lambda cik: payload)
+    out = service._ingest_fundamentals(db, _company(db), "123")
+    assert out["status"] == "ok" and out["facts_imported"] == 1
+
+
+def test_ingest_trimestral_usd_no_desplaza_anual_eur(db, monkeypatch):
+    service = ThesisEvidenceService()
+    payload = {"cik": "000123", "facts": {"us-gaap": {
+        "Revenues": {"units": {"EUR": [_e(100, "2025-12-31")]}},
+        "Assets": {"units": {"USD": [_e(140, "2025-12-31", start="2025-10-01", form="10-Q")]}},
+    }}}
+    monkeypatch.setattr(service, "_fetch_company_facts", lambda cik: payload)
+    out = service._ingest_fundamentals(db, _company(db), "123")
+    assert out["status"] == "ok"
+    from app.models.entities import FinancialFact
+
+    metrics = {f.metric for f in db.query(FinancialFact).all()}
+    assert "revenue" in metrics  # el anual EUR entra; el trimestral USD no lo desplaza

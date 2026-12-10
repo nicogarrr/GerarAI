@@ -57,7 +57,7 @@ def _cite(metric, value, year=2025, *, unit="USD", period=None, source="f", sour
     }
 
 
-def _patch_base(monkeypatch, annual, point, price=(10.0, "USD", "2026-11-08")):
+def _patch_base(monkeypatch, annual, point, price=(10.0, "USD", "2026-11-08", "declared")):
     monkeypatch.setattr(svc, "company_facts", lambda db, c: (annual, point))
     from app.services import user_sotp_service as sotp
 

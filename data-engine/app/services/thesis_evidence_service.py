@@ -34,6 +34,7 @@ import asyncio
 import logging
 import os
 import re
+from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -53,6 +54,7 @@ from app.services.date_format import format_date_es
 from app.services.fact_deletion import delete_financial_facts
 from app.services.number_parsing import parse_machine_decimal as _decimal
 from app.services.source_documents import get_or_create_source_document
+from app.valuation.currency import ISO_4217_CODES
 
 logger = logging.getLogger(__name__)
 
@@ -137,15 +139,84 @@ SEC_IFRS_EVIDENCE_TAGS: dict[str, tuple[list[str], str]] = {
 }
 
 
-def _facts_reporting_currency(facts: dict[str, Any]) -> str:
-    """Divisa ISO de un bloque companyfacts, sin adivinar por el país."""
-    for tag in ("Revenue", "Revenues", "Assets", "CashAndCashEquivalents"):
-        units = ((facts.get(tag) or {}).get("units") or {})
-        for key in units:
-            code = str(key).upper()
-            if len(code) == 3 and code.isalpha():
-                return code
-    return "USD"
+def _facts_monetary_currency_status(
+    facts: dict[str, Any],
+    tags_map: dict[str, tuple[list[str], str]] = SEC_EVIDENCE_TAGS,
+    is_annual: Callable[[dict[str, Any], str], bool] | None = None,
+) -> tuple[str, frozenset[str]]:
+    """(estado, códigos): la divisa de los hechos monetarios, sin adivinar.
+
+    Estados: ``"ok"`` (una sola divisa ISO con hechos aprovechables),
+    ``"ambiguous"`` (varias: NUNCA se elige una por orden ni se prefiere USD
+    en silencio) y ``"absent"`` (ninguna: no es lo mismo que ambigua).
+
+    Elegibilidad unificada con el extractor: primero cuentan las divisas con
+    hechos ANUALES aprovechables (form anual y duración anual probada, la
+    misma regla de ``_extract_recent_annuals``), porque el extractor importa
+    anuales; así un 10-Q trimestral en USD no empata con un 10-K anual en EUR
+    ni lo desplaza. Solo si ninguna divisa tiene anuales se mira cualquier
+    hecho aprovechable (un emisor con solo trimestrales conserva su divisa).
+    Claves de unidad leídas con su grafía original y comparadas en mayúsculas
+    («eur» y «EUR» son la misma unidad).
+    """
+    def collect(annual_only: bool) -> set[str]:
+        codes: set[str] = set()
+        for metric, (tags, marker) in tags_map.items():
+            if marker != "USD":  # el marcador indica "monetaria"; "shares" no es divisa
+                continue
+            for tag in tags:
+                units = (facts.get(tag) or {}).get("units") or {}
+                for key, entries in units.items():
+                    code = str(key).strip().upper()
+                    if code not in ISO_4217_CODES:
+                        continue
+                    for entry in entries or []:
+                        if not isinstance(entry, dict) or entry.get("val") is None or not entry.get("end"):
+                            continue
+                        if annual_only and (
+                            str(entry.get("form", "")).upper() not in ANNUAL_FORMS
+                            or (is_annual is not None and not is_annual(entry, metric))
+                        ):
+                            continue
+                        codes.add(code)
+                        break
+        return codes
+
+    codes = collect(annual_only=True)
+    if not codes:
+        codes = collect(annual_only=False)
+    if len(codes) == 1:
+        return "ok", frozenset(codes)
+    return ("absent", frozenset()) if not codes else ("ambiguous", frozenset(codes))
+
+
+def _facts_monetary_currency(
+    facts: dict[str, Any], tags_map: dict[str, tuple[list[str], str]] = SEC_EVIDENCE_TAGS
+) -> str | None:
+    """Única divisa ISO 4217 con hechos monetarios aprovechables, o ``None``.
+
+    Sin criterio de duración (no hay ``is_annual``): equivale a la fase
+    «cualquier hecho» de ``_facts_monetary_currency_status``. Los importadores
+    usan la versión con estado; esta queda para consultas simples.
+    """
+    status, codes = _facts_monetary_currency_status(facts, tags_map)
+    return next(iter(codes)) if status == "ok" else None
+
+
+def _unit_entries(units: dict[str, Any], unit: str) -> list[Any]:
+    """Entradas de ``unit`` leídas con la clave ORIGINAL del payload.
+
+    La SEC no garantiza la grafía de la clave (hay «eur» en minúsculas): la
+    comparación es en mayúsculas, pero la lectura usa la clave tal cual viene,
+    nunca una reescrita.
+    """
+    if unit in units:
+        return units.get(unit) or []
+    wanted = str(unit).strip().upper()
+    for key, entries in units.items():
+        if str(key).strip().upper() == wanted:
+            return entries or []
+    return []
 
 ANNUAL_FORMS = {"10-K", "20-F"}
 # Informe anual de cualquier emisor SEC: domestico (10-K), extranjero en
@@ -666,11 +737,47 @@ class ThesisEvidenceService:
         facts = (facts_payload or {}).get("facts") or {}
         us_gaap = facts.get("us-gaap") or {}
         if us_gaap:
-            extracted = self._extract_recent_annuals(us_gaap)
+            # La divisa de reporte se detecta del propio payload tambien en
+            # us-gaap: un emisor extranjero puede presentar en US GAAP pero
+            # reportar en EUR/GBP, y buscar solo la unidad "USD" dejaba la
+            # evidencia vacia. Solo una divisa unica con hechos aprovechables
+            # manda; sin deteccion o con ambiguedad, el contrato USD no cambia.
+            status, codes = _facts_monetary_currency_status(
+                us_gaap, is_annual=self._is_annual_duration
+            )
+            if status == "ambiguous":
+                return {
+                    **identity_ok,
+                    **_pending(
+                        "SEC EDGAR companyfacts",
+                        "Hechos monetarios en más de una divisa ("
+                        + ", ".join(sorted(codes))
+                        + ") sin señal de cuál manda; no se importa ninguna para no elegir en silencio.",
+                    ),
+                }
+            extracted = self._extract_recent_annuals(
+                us_gaap, currency=next(iter(codes)) if status == "ok" else "USD"
+            )
             taxonomy = "us-gaap"
         else:
             ifrs = facts.get("ifrs-full") or {}
-            currency = _facts_reporting_currency(ifrs) if ifrs else "USD"
+            if ifrs:
+                status, codes = _facts_monetary_currency_status(
+                    ifrs, SEC_IFRS_EVIDENCE_TAGS, is_annual=self._is_annual_duration
+                )
+                if status == "ambiguous":
+                    return {
+                        **identity_ok,
+                        **_pending(
+                            "SEC EDGAR companyfacts",
+                            "Hechos monetarios en más de una divisa ("
+                            + ", ".join(sorted(codes))
+                            + ") sin señal de cuál manda; no se importa ninguna para no elegir en silencio.",
+                        ),
+                    }
+                currency = next(iter(codes)) if status == "ok" else "USD"
+            else:
+                currency = "USD"
             extracted = self._extract_recent_annuals(
                 ifrs, tags_map=SEC_IFRS_EVIDENCE_TAGS, currency=currency
             )
@@ -872,7 +979,7 @@ class ThesisEvidenceService:
             # periodo manda el tag preferido; a mismo tag, el envio reciente.
             by_end: dict[str, tuple[int, str, str, dict[str, Any]]] = {}
             for preference, tag in enumerate(tags):
-                entries = ((us_gaap.get(tag) or {}).get("units") or {}).get(unit, [])
+                entries = _unit_entries((us_gaap.get(tag) or {}).get("units") or {}, unit)
                 for entry in entries:
                     if not isinstance(entry, dict) or entry.get("val") is None or not entry.get("end"):
                         continue
@@ -948,7 +1055,7 @@ class ThesisEvidenceService:
                 unit = currency
             best: dict[str, Any] | None = None
             for tag in tags:
-                entries = ((us_gaap.get(tag) or {}).get("units") or {}).get(unit, [])
+                entries = _unit_entries((us_gaap.get(tag) or {}).get("units") or {}, unit)
                 valid = [
                     e
                     for e in entries

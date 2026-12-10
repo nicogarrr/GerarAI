@@ -20,7 +20,7 @@ from app.models.entities import (
     FinancialFact,
     MarketPrice,
 )
-from app.services.thesis_evidence_service import ThesisEvidenceService
+from app.services.thesis_evidence_service import ThesisEvidenceService, _facts_monetary_currency
 
 
 @pytest.fixture
@@ -693,3 +693,18 @@ def test_non_us_listing_never_fetches_finnhub_spot_or_overwrites_gbx(db):
     assert 'price' not in result
     assert (row.open, row.high, row.low, row.close, row.adj_close) == (4200, 4300, 4150, 4255, 4200)
     assert row.quote_currency == 'GBX'
+
+
+def test_us_gaap_path_uses_detected_reporting_currency():
+    # Emisor que presenta en US GAAP pero reporta en EUR: buscar solo la
+    # unidad "USD" dejaba la evidencia vacia. La divisa se detecta del payload.
+    service = ThesisEvidenceService()
+    us_gaap = {
+        "Revenues": {"units": {"EUR": [
+            {"form": "10-K", "val": 100, "start": "2024-01-01", "end": "2024-12-31", "filed": "2025-03-01"},
+        ]}},
+    }
+    assert _facts_monetary_currency(us_gaap) == "EUR"
+    out = service._extract_recent_annuals(us_gaap, currency=_facts_monetary_currency(us_gaap))
+    assert out["revenue"][0]["value"] == 100
+    assert out["revenue"][0]["unit"] == "EUR"

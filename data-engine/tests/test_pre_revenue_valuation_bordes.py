@@ -438,17 +438,17 @@ def _shares_fact(value):
 
 
 def test_derived_cap_usd_caminos(monkeypatch):
-    monkeypatch.setattr(sotp, "_price", lambda db, c: (None, None, None))
+    monkeypatch.setattr(sotp, "_price", lambda db, c: (None, None, None, "declared"))
     assert svc._derived_cap_usd(_DB(), _co(1, "A")) is None
 
-    monkeypatch.setattr(sotp, "_price", lambda db, c: (10.0, "USD", TODAY))
+    monkeypatch.setattr(sotp, "_price", lambda db, c: (10.0, "USD", TODAY, "declared"))
     assert svc._derived_cap_usd(_DB([[_shares_fact(100.0)]]), _co(1, "A")) == pytest.approx(1000.0)
     # Sin shares_outstanding pero con shares_diluted: segunda métrica.
     diluted = _shares_fact(50.0)
     assert svc._derived_cap_usd(_DB([[None], [diluted]]), _co(1, "A")) == pytest.approx(500.0)
     assert svc._derived_cap_usd(_DB([[None], [None]]), _co(1, "A")) is None
     # Conversión a USD con tipo guardado; sin tipo, None.
-    monkeypatch.setattr(sotp, "_price", lambda db, c: (10.0, "EUR", TODAY))
+    monkeypatch.setattr(sotp, "_price", lambda db, c: (10.0, "EUR", TODAY, "declared"))
     monkeypatch.setattr(sotp, "convert_amount", lambda db, v, u, c, t: (v * 2, "par"))
     assert svc._derived_cap_usd(_DB([[_shares_fact(100.0)]]), _co(1, "A")) == pytest.approx(2000.0)
     monkeypatch.setattr(sotp, "convert_amount", lambda db, v, u, c, t: None)

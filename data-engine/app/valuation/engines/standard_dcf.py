@@ -14,8 +14,10 @@ crecimiento × WACC; reverse DCF: crecimiento requerido al precio actual.
 from __future__ import annotations
 
 import logging
+import math
 from datetime import date
 
+from app.valuation.currency import monetary_amount_scale
 from app.valuation.cyclical_midcycle import cyclical_midcycle
 from app.valuation.dcf_fcff import DCFInputs, TerminalFCFNotPositiveError, run_dcf
 from app.valuation.engines.base import (
@@ -109,6 +111,24 @@ def _scenario_nd_note(name: str, raw_value: float | None, scenario_margin: float
     )
 
 
+def _ratio_fact(fact) -> float | None:
+    """Ratios/decimales son fracciones; %, pct y percent son puntos porcentuales.
+
+    Nunca se interpreta la escala por magnitud ni se convierte una unidad
+    vacía, monetaria o desconocida en un ratio.
+    """
+    unit = (getattr(fact, "unit", None) or "").strip().lower()
+    if unit not in {"decimal", "ratio", "%", "pct", "percent"}:
+        return None
+    try:
+        value = float(fact.value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(value):
+        return None
+    return value / 100 if unit in {"%", "pct", "percent"} else value
+
+
 def _normalized_fcf_margin(
     context: ValuationContext, snapshot
 ) -> tuple[float | None, dict | None]:
@@ -133,7 +153,7 @@ def _normalized_fcf_margin(
     Limite conocido (preexistente): un margen negativo no tiene floor; esta
     normalizacion no cambia ese comportamiento.
     """
-    latest = snapshot.value("fcf_margin")
+    latest = _ratio_fact(snapshot.facts.get("fcf_margin"))
     try:
         from app.valuation.financial_snapshot import _available_at, _facts_for_metric
 
@@ -148,15 +168,14 @@ def _normalized_fcf_margin(
         facts, _, _ = _available_at(facts, context.as_of)
     except Exception:  # noqa: BLE001 - sin historial, comportamiento anterior
         return latest, None
-    by_year: dict[int, object] = {}
+    by_year: dict[int, dict] = {}
     for fact in facts:
         if fact.fiscal_quarter != "FY" or fact.fiscal_year is None:
             continue
-        by_year.setdefault(fact.fiscal_year, fact)
-    values = [
-        {"period": fact.period, "fiscal_year": year, "value": float(fact.value)}
-        for year, fact in sorted(by_year.items(), key=lambda kv: kv[0], reverse=True)[:3]
-    ]
+        value = _ratio_fact(fact)
+        if value is not None:
+            by_year.setdefault(fact.fiscal_year, {"period": fact.period, "fiscal_year": fact.fiscal_year, "value": value})
+    values = [by_year[year] for year in sorted(by_year, reverse=True)[:3]]
     if len(values) < 2:
         return latest, None
     ordered = sorted(item["value"] for item in values)
@@ -252,6 +271,29 @@ def _with_projection_labels(result: dict, *, projection: dict | None, warning: d
         result["trace"]["plausibility_warning"] = warning
     return result
 
+def _money_input_block(context: ValuationContext, metrics: tuple[str, ...]) -> dict | None:
+    """Unit check at the point of use: bridge amounts are subtracted as stored."""
+    snapshot = context.snapshot
+    facts = snapshot.facts
+    expected = monetary_amount_scale(getattr(facts.get("revenue"), "unit", None))
+    bad = {}
+    for metric in metrics:
+        if snapshot.value(metric) is None:
+            continue
+        unit = getattr(facts.get(metric), "unit", None)
+        scale = monetary_amount_scale(unit)
+        if scale is None or (expected is not None and scale != expected):
+            bad[metric] = unit
+    if not bad:
+        return None
+    return insufficient_from_context(
+        context,
+        missing=[f"verified_monetary_unit:{metric}" for metric in bad],
+        reason="Importes DCF sin unidad monetaria válida y compatible: " + ", ".join(bad) + ".",
+        extra_trace={"unverified_dcf_monetary_inputs": bad},
+    )
+
+
 def _resolve_band(context: ValuationContext, company, snapshot, shares: float) -> BandWacc:
     """Banda de WACC con la capitalización del DCF (precio × acciones ordinarias).
 
@@ -264,6 +306,9 @@ def _resolve_band(context: ValuationContext, company, snapshot, shares: float) -
     if ratio and price:
         price = price / ratio
     facts = getattr(snapshot, "facts", None) or {}
+    scale = monetary_amount_scale(getattr(facts.get("revenue"), "unit", None))
+    if scale is not None and price is not None:
+        price /= scale[1]
     on = (
         getattr(context, "price_as_of", None)
         or getattr(context, "as_of", None)
@@ -273,7 +318,7 @@ def _resolve_band(context: ValuationContext, company, snapshot, shares: float) -
         getattr(context, "db", None),
         price=price,
         shares=shares,
-        fact_units=[getattr(fact, "unit", None) for fact in facts.values()],
+        fact_units=[scale[0]] if scale is not None else [],
         on=on,
     )
 
@@ -295,9 +340,10 @@ def _own_history(context: ValuationContext, company_id: int) -> dict | None:
         )
         return None
     rows: dict[int, dict[str, float | None]] = {}
+    anchor = monetary_amount_scale(getattr(context.snapshot.facts.get("revenue"), "unit", None))
     for year, row in history.items():
-        units = {(fact.unit or "") for fact in row.values()}
-        if "revenue" not in row or len(units) != 1:
+        units = {monetary_amount_scale(fact.unit) for fact in row.values()}
+        if "revenue" not in row or anchor is None or units != {anchor}:
             continue
         rows[year] = {metric: float(fact.value) for metric, fact in row.items() if fact.value is not None}
     return own_history_ranges(rows) if rows else None
@@ -332,6 +378,12 @@ class StandardDCFEngine(ValuationEngine):
         shares = snapshot.value("shares_diluted")
         assert revenue is not None and shares is not None
 
+        monetary = ("revenue", "net_debt", "preferred_stock")
+        if not getattr(snapshot, "nci_in_shares", None):
+            monetary += ("minority_interest",)
+        if (blocked := _money_input_block(context, monetary)) is not None:
+            return blocked
+
         if is_adr_without_ratio(company):
             # The filing reports ordinary shares and the quote is an ADR price.
             # Without the ratio, value per share is off by a factor of N, so
@@ -355,6 +407,8 @@ class StandardDCFEngine(ValuationEngine):
                     missing=["normalized_fcf_or_fcf_margin"],
                     reason="FCF margin cannot be derived from the coherent snapshot.",
                 )
+            if (blocked := _money_input_block(context, ("free_cash_flow",))) is not None:
+                return blocked
             margin = fcf / revenue
 
         # Cíclicas por industria (petróleo y gas, minería y metales, acero,
@@ -406,7 +460,7 @@ class StandardDCFEngine(ValuationEngine):
         # app/valuation/normalized_fcf.py. Con capex de crecimiento material
         # el margen de entrada converge al de ciclo medio con capex de
         # mantenimiento; con crecimiento >= 10 % se añade la etapa 6–10 años.
-        growth_fact = snapshot.value("revenue_growth")
+        growth_fact = _ratio_fact(snapshot.facts.get("revenue_growth"))
         if cyclical_applied:
             # El margen ya es de ciclo medio: ni capex normalizado ni etapa
             # de crecimiento alto (el rebote de un año no es tendencia).
@@ -460,7 +514,7 @@ class StandardDCFEngine(ValuationEngine):
                 },
             )
 
-        growth = snapshot.value("revenue_growth")
+        growth = growth_fact
         if growth is None:
             raw_growth = default_growth(company)
             growth_source = "tag_default"
@@ -551,9 +605,12 @@ class StandardDCFEngine(ValuationEngine):
         # confidence: averaging in balance-sheet rows the model never reads
         # would shift the base-case probability just because a balance sheet
         # happened to be ingested.
-        confidence_facts = [
-            fact for metric, fact in snapshot.facts.items() if metric in MODEL_INPUT_METRICS
-        ]
+        confidence_metrics = MODEL_INPUT_METRICS & set(snapshot.facts)
+        confidence_metrics -= {
+            metric for metric in ("fcf_margin", "revenue_growth")
+            if _ratio_fact(snapshot.facts.get(metric)) is None
+        }
+        confidence_facts = [fact for metric, fact in snapshot.facts.items() if metric in confidence_metrics]
         # Un hecho transitorio sin confianza registrada cuenta 0 (no se inventa)
         # y queda dicho en la traza (``evidence_confidence_missing``).
         evidence_confidence = mean_fact_confidence(confidence_facts)
@@ -870,7 +927,7 @@ class StandardDCFEngine(ValuationEngine):
                 ),
                 "probability_method": "source_confidence_plus_company_financials",
                 "evidence_confidence": evidence_confidence,
-                "evidence_confidence_inputs": sorted(MODEL_INPUT_METRICS & set(snapshot.facts)),
+                "evidence_confidence_inputs": sorted(confidence_metrics),
                 **(
                     {"evidence_confidence_missing": confidence_missing}
                     if confidence_missing

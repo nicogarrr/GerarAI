@@ -56,7 +56,7 @@ def test_starting_point_de_un_filer_ifrs_sin_resultado_operativo_va_por_ev_ebitd
     monkeypatch.setattr(svc, "company_facts", lambda db, company: (annual, point))
     import app.services.user_sotp_service as us
 
-    monkeypatch.setattr(us, "_price", lambda db, company: (45.0, "CAD", "2025-03-31"))
+    monkeypatch.setattr(us, "_price", lambda db, company: (45.0, "CAD", "2025-03-31", "declared"))
     company = SimpleNamespace(ticker="CNQ", currency="CAD", sector="Energy", industry="Oil & Gas E&P",
                               company_type="cyclical", sic_code=1311)
     sp, _hist, warnings, cites = svc.starting_point(None, company, today=date(2025, 4, 1))  # type: ignore[arg-type]

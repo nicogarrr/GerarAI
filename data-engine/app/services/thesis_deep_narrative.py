@@ -396,9 +396,28 @@ def fact_pack(
     def add(texto: str, fuente: str) -> None:
         facts.append({"id": _fact_id(len(facts) + 1), "texto": texto, "fuente": fuente})
 
-    currency = company.currency or "USD"
+    # El importe intrínseco y la cotización tienen procedencias separadas.
+    # Los resultados guardados antiguos sin una comparación certificada no
+    # prueban que el precio y el escenario se expresen en la misma unidad.
+    currency_meta = valuation.get("currency") or {}
+    currency = valuation.get("value_currency")
+    comparable = (
+        isinstance(currency_meta, dict)
+        and currency_meta.get("price_comparable") is True
+        and currency_meta.get("price_origin") == "declared"
+        and bool(currency)
+        and currency_meta.get("price_currency") == currency
+        and valuation.get("status") != "insufficient_data"
+        and valuation.get("current_price") is not None
+    )
+
+    def money(amount: float) -> str:
+        if currency:
+            return f"{amount:.2f} {currency}"
+        return f"{amount:.2f} (divisa no declarada por la valoracion)"
     status = valuation.get("status")
-    price = valuation.get("current_price")
+    price = valuation.get("current_price") if comparable else None
+    reverse = (valuation.get("reverse_dcf") or {}) if comparable else {}
     base = valuation.get("base_value")
     mos = valuation.get("margin_of_safety")
     internal = "Motor de valoración interno (sección 13 del memo)."
@@ -428,14 +447,16 @@ def fact_pack(
             internal,
         )
     if price is not None:
-        add(f"{price_ref[0].upper() + price_ref[1:]}: {price:.2f} {currency}.", internal)
+        add(f"{price_ref[0].upper() + price_ref[1:]}: {money(price)}.", internal)
+    else:
+        add("Comparación con la cotización N/D: no hay un precio en la misma unidad verificable.", internal)
     if base is not None:
-        add(f"Escenario base del modelo: {base:.2f} {currency} por acción.", internal)
+        add(f"Escenario base del modelo: {money(base)} por acción.", internal)
     bear = valuation.get("bear_value")
     bull = valuation.get("bull_value")
     expected = valuation.get("expected_value")
     if bear is not None:
-        add(f"Escenario pesimista (bear): {bear:.2f} {currency} por acción.", internal)
+        add(f"Escenario pesimista (bear): {money(bear)} por acción.", internal)
     else:
         # A negative raw bear can be withheld from the displayed range while
         # still contributing to the expected value. Preserve the engine's
@@ -445,17 +466,17 @@ def fact_pack(
         if isinstance(bear_note, str) and bear_note.strip():
             add(f"Escenario pesimista (bear) N/D. {bear_note.strip()}", internal)
     if bull is not None:
-        add(f"Escenario optimista (bull): {bull:.2f} {currency} por acción.", internal)
+        add(f"Escenario optimista (bull): {money(bull)} por acción.", internal)
     if expected is not None:
-        add(f"Valor esperado del modelo: {expected:.2f} {currency} por acción.", internal)
+        add(f"Valor esperado del modelo: {money(expected)} por acción.", internal)
     if mos is not None and price is not None and base is not None and base > 0:
         ref_label, ref_value = margin_of_safety_reference(valuation) or ("escenario base", base)
         add(
             f"Margen de seguridad: {percent_es(mos)} "
-            f"({ref_label} de {ref_value:.2f} {currency} frente al precio).",
+            f"({ref_label} de {money(ref_value)} frente al precio).",
             internal,
         )
-    growth = (valuation.get("reverse_dcf") or {}).get("required_revenue_growth")
+    growth = reverse.get("required_revenue_growth")
     if growth is not None:
         add(
             "Con los supuestos de este DCF inverso, ese precio registrado exigiría "
@@ -618,12 +639,11 @@ def fact_pack(
     # Reverse DCF: valor resuelto y estado (supuestos del motor). Forma real:
     # {required_revenue_growth, market_price, solved_value_per_share,
     # out_of_bounds, status, trace} — sin fcf_margin a primer nivel.
-    reverse = valuation.get("reverse_dcf") or {}
     solved = reverse.get("solved_value_per_share")
     if solved is not None:
         add(
-            f"A ese precio registrado, el DCF inverso resuelve un valor de {solved:.2f} "
-            f"{currency} por acción (salida del motor con sus supuestos).",
+            f"A ese precio registrado, el DCF inverso resuelve un valor de {money(solved)} "
+            "por acción (salida del motor con sus supuestos).",
             internal,
         )
     if reverse.get("out_of_bounds"):

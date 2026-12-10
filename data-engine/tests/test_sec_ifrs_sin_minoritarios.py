@@ -85,7 +85,7 @@ def test_tir_dice_atribuible_no_verificable_con_solo_el_total(monkeypatch):
     }
     point = {"cash_and_equivalents": c(673e6, 2025, "cash"), "total_debt": c(16_617e6, 2025, "total_debt")}
     monkeypatch.setattr(svc, "company_facts", lambda db, company: (annual, point))
-    monkeypatch.setattr(us, "_price", lambda db, company: (45.0, "CAD", "2026-11-06"))
+    monkeypatch.setattr(us, "_price", lambda db, company: (45.0, "CAD", "2026-11-06", "declared"))
     company = SimpleNamespace(ticker="CNQ", currency="CAD", sector="Energy", industry="Oil & Gas E&P",
                               company_type="", sic_code=1311)
     sp, _h, warnings, cites = svc.starting_point(None, company, today=date(2026, 11, 8))  # type: ignore[arg-type]

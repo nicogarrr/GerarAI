@@ -43,3 +43,53 @@ def test_objetivos_de_precio_no_mezclan_divisas_en_la_tesis() -> None:
                                            {"target": 40, "currency": "USD"}, {"target": 60, "currency": ""}])
     assert (ccy, vals) == ("CAD", [50.0, 54.0])
     assert apart == "1 en otra divisa, 1 sin divisa en la fuente"
+
+
+def test_convert_targets_to_dominant_converts_with_declared_rate():
+    from app.services.expert_team.thesis_v2 import convert_targets_to_dominant, price_target_stats
+
+    targets = [{"firm": "A", "target": 50, "currency": "USD"},
+               {"firm": "B", "target": 54, "currency": "USD"},
+               {"firm": "C", "target": 40, "currency": "EUR"}]
+    converted, n = convert_targets_to_dominant(targets, lambda src, dst: 1.1 if (src, dst) == ("EUR", "USD") else None)
+    assert n == 1
+    assert converted[2]["currency"] == "USD" and converted[2]["target"] == 44.0
+    assert converted[2]["converted_from"] == "40 EUR"
+    # El original no se toca: la ficha por firma sigue en su divisa citada.
+    assert targets[2]["currency"] == "EUR" and targets[2]["target"] == 40
+    ccy, vals, apart = price_target_stats(converted)
+    assert ccy == "USD" and len(vals) == 3 and not apart
+
+
+def test_convert_targets_to_dominant_keeps_unconvertible_apart():
+    from app.services.expert_team.thesis_v2 import convert_targets_to_dominant, price_target_stats
+
+    targets = [{"firm": "A", "target": 50, "currency": "USD"},
+               {"firm": "B", "target": 54, "currency": "USD"},
+               {"firm": "C", "target": 40, "currency": "JPY"}]
+    converted, n = convert_targets_to_dominant(targets, lambda src, dst: None)
+    assert n == 0 and converted == targets
+    ccy, vals, apart = price_target_stats(converted)
+    assert ccy == "USD" and len(vals) == 2 and "1 en otra divisa" in apart
+
+
+def test_convert_targets_normalizes_subunits_before_rate():
+    from app.services.expert_team.thesis_v2 import convert_targets_to_dominant
+
+    targets = [{"firm": "A", "target": 50, "currency": "GBP"},
+               {"firm": "B", "target": 4200, "currency": "GBX"}]
+    converted, n = convert_targets_to_dominant(targets, lambda src, dst: None)
+    assert n == 1 and converted[1]["target"] == 42.0 and converted[1]["currency"] == "GBP"
+
+
+def test_convert_targets_aplica_el_divisor_de_destino_gbx():
+    from app.services.expert_team.thesis_v2 import convert_targets_to_dominant, price_target_stats
+
+    targets = [{"firm": "A", "target": 4000, "currency": "GBX"},
+               {"firm": "B", "target": 4200, "currency": "GBX"},
+               {"firm": "C", "target": 44, "currency": "GBP"}]
+    converted, n = convert_targets_to_dominant(targets, lambda src, dst: None)
+    assert n == 1
+    assert targets[2]["target"] == 44 and targets[2]["currency"] == "GBP"
+    ccy, vals, _ = price_target_stats(converted)
+    assert ccy == "GBX" and sorted(vals) == [4000, 4200, 4400]

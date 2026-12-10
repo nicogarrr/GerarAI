@@ -151,7 +151,7 @@ def _holding(monkeypatch, *, company_type="holding_company", reads=(OCR_READ,), 
     import app.services.scanned_accounts as sa
     import app.services.user_sotp_service as us
 
-    monkeypatch.setattr(us, "_price", lambda db, company: (4585.0, "GBp", "2026-11-06"))
+    monkeypatch.setattr(us, "_price", lambda db, company: (4585.0, "GBp", "2026-11-06", "declared"))
     monkeypatch.setattr(us, "convert_amount",
                         lambda db, amount, src, dst, as_of=None: (amount * 3.4764, f"{amount} {src} × 3,4764 {dst}/{src}"))
     monkeypatch.setattr(sa, "for_ticker", lambda ticker: list(reads))

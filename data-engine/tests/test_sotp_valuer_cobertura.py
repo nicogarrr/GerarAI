@@ -256,7 +256,7 @@ def test_reporting_currency(db):
 # ---------------------------------------------------------------- sotp_anchors
 
 
-def _patch_report(monkeypatch, report, price=(32.0, "USD", "2026-11-06"), rate=(None, None), base_rate=None):
+def _patch_report(monkeypatch, report, price=(32.0, "USD", "2026-11-06", "declared"), rate=(None, None), base_rate=None):
     import app.services.analyst_report as analyst_report
     import app.services.user_sotp_service as user_sotp_service
     import app.valuation.engines.base as engines_base
@@ -320,7 +320,7 @@ def test_sotp_anchors_convierte_precio_a_la_divisa_de_los_informes(db, monkeypat
 
     company = _company(db, currency="CAD")
     _fact(db, company, "revenue", 50e6, "2025-12-31:FY", unit="CAD", fy=2025, fq="FY")
-    _patch_report(monkeypatch, {"market": {}, "estimates": {}}, price=(10.0, "USD", "2026-11-06"))
+    _patch_report(monkeypatch, {"market": {}, "estimates": {}}, price=(10.0, "USD", "2026-11-06", "declared"))
     monkeypatch.setattr(
         user_sotp_service,
         "convert_amount",
@@ -333,6 +333,20 @@ def test_sotp_anchors_convierte_precio_a_la_divisa_de_los_informes(db, monkeypat
     monkeypatch.setattr(user_sotp_service, "convert_amount", lambda db, amount, frm, to, as_of: None)
     anchors = svc.sotp_anchors(db, company, today=TODAY)
     assert anchors["fx_missing"] == "tipo de cambio USD→CAD" and anchors["price"] == 10.0
+
+
+@pytest.mark.parametrize("with_reporting", [True, False])
+def test_sotp_anchors_sin_divisa_verificable(db, monkeypatch, with_reporting):
+    company = _company(db, currency="USD")
+    if with_reporting:
+        _fact(db, company, "revenue", 50e6, "2025-12-31:FY", unit="CAD", fy=2025, fq="FY")
+    _patch_report(monkeypatch, {"market": {}, "estimates": {}}, price=(10.0, "USD", "2026-11-06", "inferred"))
+    anchors = svc.sotp_anchors(db, company, today=TODAY)
+    assert anchors["currency"] == ("CAD" if with_reporting else None)
+    assert anchors["currency_missing"] == (
+        "divisa del precio declarada por la fuente" if with_reporting else "divisa de los hechos financieros"
+    )
+    assert anchors["fx_missing"] is None and anchors["price_fx_note"] is None
 
 
 def test_sotp_anchors_resolve_rates_roto_no_tumba(db, monkeypatch):
