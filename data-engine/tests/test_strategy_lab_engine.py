@@ -364,6 +364,29 @@ class TestMetricasBorde:
         out = eng._metrics(days(4), [2.0, 0.0, 1.0], 0)
         assert out["retorno_total"] == pytest.approx(-0.5) and out["sesiones"] == 2 and out["max_drawdown"] == -1.0
 
+    def test_ratio_extremo_en_tramo_corto_no_desborda_cagr(self):
+        # Repro: ratio ~1e11 en 2 dias -> ratio**(1/years) desbordaba float
+        # (OverflowError) y retorno_total podia quedar inf (JSON invalido).
+        # Ahora: None (no representable), nunca una excepcion ni un 0 inventado.
+        out = eng._metrics(days(4), [1.0, 1.0e11, 1.0e11], 0)
+        assert out["cagr"] is None and math.isfinite(out["retorno_total"])
+        out = eng._metrics(days(4), [1.0, float("inf")], 0)
+        assert out["retorno_total"] is None and out["cagr"] is None
+
+    def test_run_strategy_con_saltos_extremos_no_desborda_y_serializa(self):
+        # Repro de fuzz (OverflowError en el CAGR anualizado): saltos 1e-9 -> 100
+        # con la estrategia invertida desbordaban float al anualizar el tramo.
+        start = date(2020, 1, 1)
+        vals = [float("nan"), -1.0, 1e-9, 50.0, -1.0, 100.0, 50.0, 100.0, 0.0, -1.0,
+                100.0, 1e-9, 50.0, 50.0, -1.0, 0.0, 100.0, 50.0, 100.0, 100.0,
+                100.0, 1e-9, 0.0, float("nan"), -1.0, 50.0, 1e-9, float("nan"), 50.0, 100.0]
+        cal = [start + timedelta(days=i) for i in range(len(vals))]
+        prices = {"X": list(zip(cal, vals, strict=True))}
+        bench = [(d, 100.0) for d in cal]
+        out = eng.run_strategy("sma_cross", {"fast": 2, "slow": 5}, prices, bench)
+        json.dumps(out, allow_nan=False)
+        assert out["neto"]["cagr"] is None
+
     def test_benchmark_arrastra_el_ultimo_precio_real_y_none_sin_base(self):
         cal = days(5)
         px = [(cal[0], 10.0), (cal[2], 12.0), (cal[4], 15.0)]
