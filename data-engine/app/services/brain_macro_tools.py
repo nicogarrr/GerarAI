@@ -18,9 +18,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 
 from app.core.i18n import current_language_is_english as _english
 from app.schemas import ChatResponse
+from app.services.brain_concept_guard import is_conceptual
 from app.services.brain_live_tools import LIVE_FAILURES, _live_calls_allowed
 from app.services.macro_source_registry import (
     MacroSourceSpec,
@@ -32,6 +34,7 @@ from app.services.macro_source_registry import (
 logger = logging.getLogger(__name__)
 
 _MACRO_TIMEOUT_SECONDS = 8.0
+_LETRA_RE = re.compile(r"(?i)\bletras?\s+del\s+tesoro\b")
 
 
 async def _fetch(spec: MacroSourceSpec) -> dict | None:
@@ -52,6 +55,10 @@ async def answer_macro_question(question: str) -> ChatResponse | None:
     """
     text = (question or "").strip()
     if not text or not _live_calls_allowed():
+        return None
+    if is_conceptual(text) and not _LETRA_RE.search(text):
+        # «Qué es el BCE / la curva invertida»: la define el glosario, no una
+        # cifra. La letra del Tesoro sigue en vivo por diseño (pineado).
         return None
     sources = sources_for_question(text)
     if not sources:

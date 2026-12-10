@@ -35,6 +35,7 @@ from datetime import date, datetime, timedelta
 from app.core.i18n import current_language_is_english as _english
 from app.core.local_date import USER_TIMEZONE
 from app.schemas import ChatResponse
+from app.services.brain_concept_guard import is_conceptual
 from app.services.brain_earnings_tool import _fecha, _question_range
 from app.services.brain_live_tools import LIVE_FAILURES, _live_calls_allowed
 from app.services.connectors.ipo_calendar import fetch_ipo_month, first_of_month
@@ -148,6 +149,9 @@ async def answer_ipo_calendar_question(question: str, *, today: date | None = No
     """
     text = (question or "").strip()
     if not text or _EXCLUDE_RE.search(text) or not _IPO_WORD_RE.search(text):
+        return None
+    if is_conceptual(text):
+        # «Qué es una IPO»: la define el glosario, no el calendario.
         return None
     now = today or datetime.now(USER_TIMEZONE).date()
     day_range = _question_range_ipo(text, today=now)
