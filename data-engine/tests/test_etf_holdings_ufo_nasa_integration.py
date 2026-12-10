@@ -41,16 +41,21 @@ def _fetch_official_csv(etf: str) -> str:
         return resp.content.decode("utf-8-sig")
 
 
+# Umbrales POR ETF (auditor #7376). Reales medidos el 10-dic-2026: UFO 41 filas
+# y suma 84,83; NASA suma 50,92 (solo EEUU con CUSIP). Un CSV de UFO cortado a
+# un cuarto (~10 filas) cae bajo ambos; el suelo de NASA deja margen al mover.
+_BANDS = {"UFO": (30, Decimal("75")), "NASA": (15, Decimal("40"))}
+
+
 def _check(etf: str, parse, text: str) -> None:
     as_of, rows = parse(text)
     assert as_of is not None
     assert as_of <= date.today()
     assert as_of >= date.today() - timedelta(days=14), f"{etf}: fichero de {as_of}, demasiado viejo"
-    assert len({t for t, _ in rows}) >= MIN_ROWS
+    min_rows, min_total = _BANDS[etf]
+    assert len({t for t, _ in rows}) >= max(MIN_ROWS, min_rows)
     total = sum((w for _, w in rows), Decimal("0"))
-    # UFO incluye no-EEUU; NASA solo EEUU con CUSIP: la banda baja detecta
-    # un parseo roto sin exigir el 100 % (cash y excluidas por diseno).
-    assert Decimal("50") <= total <= Decimal("101")
+    assert min_total <= total <= Decimal("101")
 
 
 def test_ufo_csv_oficial_parsea():
