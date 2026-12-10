@@ -400,6 +400,12 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 period: 'T3 2026',
                 url: 'https://investors.camdenliving.com/investors/news-events-presentations/news/news-details/2026/Camden-Property-Trust-Announces-Third-Quarter-2026-Operating-Results/default.aspx',
                 call: { date: '2026-11-06', time: '10:00', tz: 'America/Chicago', quote: 'Conference Call Friday, November 6, 2026 at 10:00 AM CT', source: 'https://investors.camdenliving.com/investors/news-events-presentations/news/news-details/2026/Camden-Property-Trust-Announces-Third-Quarter-2026-Operating-Results/default.aspx' },
+                assets: [
+                    // El anuncio oficial del 7-oct declara literalmente: "Webcast Replay: https://investors.camdenliving.com"
+                    // (la propia pagina IR es la ubicacion anunciada; sin caducidad declarada. El replay telefonico
+                    // caduco el 20-nov-2026 y no se enlaza). Pin del auditor: solo la ubicacion oficial anunciada.
+                    { kind: 'grabacion', url: 'https://investors.camdenliving.com/', source: 'https://investors.camdenliving.com/investors/news-events-presentations/news/news-details/2026/Camden-Property-Trust-Announces-Third-Quarter-2026-Earnings-Release-and-Conference-Call-Dates/default.aspx' },
+                ],
             },
         ],
         verifiedOn: '2026-12-10',
