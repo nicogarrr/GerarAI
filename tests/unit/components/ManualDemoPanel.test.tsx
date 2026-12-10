@@ -82,8 +82,12 @@ function setup(over: Partial<ManualDemoPanelProps> = {}) {
     );
     return { submitFill, submitFx, ...utils };
 }
-function openTab(name: string) {
-    fireEvent.mouseDown(screen.getByRole('tab', { name }));
+async function openTab(name: string) {
+    // La pestaña monta su contenido por chunk diferido: se espera al import.
+    await act(async () => {
+        fireEvent.mouseDown(screen.getByRole('tab', { name }));
+        await vi.dynamicImportSettled();
+    });
 }
 async function flush() {
     await act(async () => {});
@@ -106,49 +110,49 @@ describe('ManualDemoPanel (cuenta demo manual)', () => {
         vi.useRealTimers();
     });
 
-    it('se etiqueta como cuenta de práctica con saldo ficticio, sin conexión con un broker', () => {
+    it('se etiqueta como cuenta de práctica con saldo ficticio, sin conexión con un broker', async () => {
         setup();
         expect(screen.getByText(/Cuenta de práctica con saldo ficticio/)).toBeInTheDocument();
         expect(screen.getByText(/no es una ejecución de mercado ni hay conexión con un broker/)).toBeInTheDocument();
     });
 
-    it('sin cuenta conectada los tickets quedan deshabilitados y se explica por qué', () => {
+    it('sin cuenta conectada los tickets quedan deshabilitados y se explica por qué', async () => {
         setup({ account: null });
         expect(screen.getByRole('button', { name: 'Registrar compra simulada' })).toBeDisabled();
         expect(screen.getByText(/El registro en servidor todavía no está conectado/)).toBeInTheDocument();
-        openTab('Divisas');
+        await openTab('Divisas');
         expect(screen.getByRole('button', { name: 'Registrar conversión simulada' })).toBeDisabled();
         expect(screen.getByText(/El registro en servidor todavía no está conectado/)).toBeInTheDocument();
     });
 
-    it('con cuenta muestra los saldos y cada pestaña su panel', () => {
+    it('con cuenta muestra los saldos y cada pestaña su panel', async () => {
         setup();
         expect(screen.getByText('Efectivo EUR')).toBeInTheDocument();
         // El saldo aparece en el resumen Y en el guiado del ticket («Saldo
         // disponible», prop account real desde 15-nov-2026).
         expect(screen.getAllByText(/100\.000,00/).length).toBeGreaterThanOrEqual(1);
         expect(screen.getByText('Registrar operación')).toBeInTheDocument();
-        openTab('Divisas');
+        await openTab('Divisas');
         expect(screen.getByText(/Conversión EUR/)).toBeInTheDocument();
-        openTab('Posiciones');
+        await openTab('Posiciones');
         expect(screen.getByText('Sin posiciones abiertas')).toBeInTheDocument();
-        openTab('Historial');
+        await openTab('Historial');
         expect(screen.getByText('Sin operaciones registradas')).toBeInTheDocument();
     });
 
-    it('las incidencias de integridad de la cuenta nunca se ocultan', () => {
+    it('las incidencias de integridad de la cuenta nunca se ocultan', async () => {
         setup({ account: accountView({ violations: ['doc x: sobreventa detectada'] }) });
         expect(screen.getByRole('alert')).toHaveTextContent('doc x: sobreventa detectada');
     });
 
-    it('el historial pinta fills y rechazos, y un rechazo nunca parece un fill', () => {
+    it('el historial pinta fills y rechazos, y un rechazo nunca parece un fill', async () => {
         setup({
             ledger: [
                 historyRow({ clientOrderId: 'f1' }),
                 historyRow({ clientOrderId: 'r1', status: 'rejected', fillPrice: null, executedAt: null, rejectReason: 'fondos insuficientes' }),
             ],
         });
-        openTab('Historial');
+        await openTab('Historial');
         expect(screen.getByText('Manual simulada')).toBeInTheDocument();
         expect(screen.getByText('Rechazada')).toBeInTheDocument();
         expect(screen.getByText(/fondos insuficientes/)).toBeInTheDocument();
@@ -165,7 +169,7 @@ describe('ManualDemoPanel (cuenta demo manual)', () => {
             nextBefore: null,
         });
         const { container } = setup({ ledger: [first], historyHasMore: true, historyNextBefore: 'cur-1', loadMoreHistory });
-        openTab('Historial');
+        await openTab('Historial');
         fireEvent.click(screen.getByRole('button', { name: /Página siguiente/ }));
         await flush();
         expect(loadMoreHistory).toHaveBeenCalledWith('cur-1');
@@ -181,7 +185,7 @@ describe('ManualDemoPanel (cuenta demo manual)', () => {
             ok: true, orders: [historyRow({ clientOrderId: 'z', symbol: 'BMW', name: 'BMW' })], hasMore: false, nextBefore: null,
         });
         const { container } = setup({ ledger: rows, historyHasMore: true, historyNextBefore: 'cur-1', loadMoreHistory });
-        openTab('Historial');
+        await openTab('Historial');
         expect(container.querySelectorAll('tbody tr')).toHaveLength(10);
         expect(screen.getByText('Página 1 de 2+')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: /Página siguiente/ }));
@@ -200,7 +204,7 @@ describe('ManualDemoPanel (cuenta demo manual)', () => {
             ok: false, message: 'sin conexión',
         });
         setup({ ledger: [historyRow({ clientOrderId: 'a' })], historyHasMore: true, historyNextBefore: 'cur-1', loadMoreHistory });
-        openTab('Historial');
+        await openTab('Historial');
         fireEvent.click(screen.getByRole('button', { name: /Página siguiente/ }));
         await flush();
         expect(screen.getByRole('alert')).toHaveTextContent('No se pudo cargar más historial: sin conexión');
@@ -216,7 +220,7 @@ describe('ManualDemoPanel (cuenta demo manual)', () => {
             nextBefore: 'cur-2',
         });
         const { rerender, container } = setup({ ledger: [historyRow({ clientOrderId: 'a' })], historyHasMore: true, historyNextBefore: 'cur-1', loadMoreHistory });
-        openTab('Historial');
+        await openTab('Historial');
         fireEvent.click(screen.getByRole('button', { name: /Página siguiente/ }));
         await flush();
         expect(container.querySelectorAll('tbody tr')).toHaveLength(2);
@@ -238,11 +242,11 @@ describe('ManualDemoPanel (cuenta demo manual)', () => {
         expect(screen.queryByText('BMW')).toBeNull();
     });
 
-    it('valoración al día muestra cobertura, totales por divisa y hora de consulta', () => {
+    it('valoración al día muestra cobertura, totales por divisa y hora de consulta', async () => {
         const pos = position();
         const asOf = Date.UTC(2026, 9, 27, 16, 30);
         setup({ account: accountView({ positions: [pos] }), valuation: valuationFor(pos), valuationAsOf: asOf });
-        openTab('Posiciones');
+        await openTab('Posiciones');
         expect(byTextContent('P', /^Valoradas 1 de 1 posición con cotización del proveedor\./)).toBeInTheDocument();
         expect(byTextContent('LI', `USD: valor ${formatMoney(500, 'USD')}`)).toBeInTheDocument();
         const asOfFormat = new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -250,21 +254,21 @@ describe('ManualDemoPanel (cuenta demo manual)', () => {
         expect(screen.getByText(/Las opciones se valoran con la última prima negociada del contrato/)).toBeInTheDocument();
     });
 
-    it('sin acción de refresco no se ofrece el botón de actualizar', () => {
+    it('sin acción de refresco no se ofrece el botón de actualizar', async () => {
         const pos = position();
         setup({ account: accountView({ positions: [pos] }), valuation: valuationFor(pos) });
-        openTab('Posiciones');
+        await openTab('Posiciones');
         expect(screen.queryByRole('button', { name: /cotizaciones/ })).toBeNull();
     });
 
-    it('si las posiciones cambiaron desde la última valoración, la valoración se oculta hasta reconsultar', () => {
+    it('si las posiciones cambiaron desde la última valoración, la valoración se oculta hasta reconsultar', async () => {
         const pos = position({ quantity: 20 });
         setup({
             account: accountView({ positions: [pos] }),
             valuation: valuationFor(position({ quantity: 10 })),
             refreshValuation: vi.fn(),
         });
-        openTab('Posiciones');
+        await openTab('Posiciones');
         expect(screen.getByText(/Sin actualizar: las posiciones han cambiado/)).toBeInTheDocument();
         expect(screen.queryByText(/Valoradas 1 de 1/)).toBeNull();
         expect(screen.getByRole('button', { name: 'Consultar cotizaciones' })).toBeInTheDocument();
@@ -275,7 +279,7 @@ describe('ManualDemoPanel (cuenta demo manual)', () => {
         const refreshValuation = vi.fn<NonNullable<ManualDemoPanelProps['refreshValuation']>>()
             .mockResolvedValue({ ok: true, valuation: valuationFor(pos), asOf: 1_761_600_000_000, listingUnavailable: false, quoteFetchFailed: false, retryAfterSeconds: null });
         setup({ account: accountView({ positions: [pos] }), refreshValuation });
-        openTab('Posiciones');
+        await openTab('Posiciones');
         expect(screen.getByText(/Valoración no disponible todavía/)).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Consultar cotizaciones' }));
         await flush();
@@ -331,9 +335,9 @@ describe('ManualDemoPanel (cuenta demo manual)', () => {
         await act(async () => { await vi.advanceTimersByTimeAsync(3 * 60_000); });
         expect(refreshValuation).not.toHaveBeenCalled();
     });
-    it('el saldo del servidor llega también al ticket FX y sigue su origen', () => {
+    it('el saldo del servidor llega también al ticket FX y sigue su origen', async () => {
         setup({ account: accountView({ cashEUR: 1234, cashUSD: 42 }) });
-        openTab('Divisas');
+        await openTab('Divisas');
         expect(screen.getByText(/Saldo disponible:/)).toHaveTextContent('1.234,00');
         fireEvent.click(screen.getByRole('button', { name: 'USD' }));
         expect(screen.getByText(/Saldo disponible:/)).toHaveTextContent('42,00');
@@ -344,7 +348,7 @@ describe('ManualDemoPanel (cuenta demo manual)', () => {
         const refreshValuation = vi.fn<NonNullable<ManualDemoPanelProps['refreshValuation']>>()
             .mockRejectedValue(new Error('network'));
         setup({ account: accountView({ positions: [pos] }), valuation: valuationFor(pos), refreshValuation });
-        openTab('Posiciones');
+        await openTab('Posiciones');
         fireEvent.click(screen.getByRole('button', { name: 'Actualizar cotizaciones' }));
         await flush();
         expect(screen.getByRole('alert')).toBeInTheDocument();
