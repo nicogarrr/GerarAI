@@ -191,11 +191,21 @@ async def get_market(
         avisos.append(
             f"Kraken no responde: se muestra la última lectura de las {leido.strftime('%H:%M:%S')} UTC."
         )
+    sin_contraste = [
+        i["simbolo"] for i in items if i["estado"] == "ok" and i["precio_contraste_usd"] is None
+    ]
     if contraste is None:
         avisos.append("Coinbase no responde: sin precio de contraste.")
+    elif sin_contraste:
+        # Coinbase devolvio solo algunas monedas: aviso global y status partial,
+        # nunca "ok" con filas sin contraste en silencio (avisar en vez de ocultar).
+        avisos.append(
+            "Coinbase no devuelve contraste para " + ", ".join(sin_contraste)
+            + ": esas filas van sin precio de contraste."
+        )
     ok = all(i["estado"] == "ok" for i in items)
     return {
-        "status": "ok" if ok and contraste is not None and not kraken_caido else "partial",
+        "status": "ok" if ok and contraste is not None and not sin_contraste and not kraken_caido else "partial",
         "fuente": FUENTE,
         "fuente_url": FUENTE_URL,
         "contraste": CONTRASTE,
