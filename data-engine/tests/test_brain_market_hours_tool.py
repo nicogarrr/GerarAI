@@ -44,7 +44,7 @@ def test_sin_intencion_de_apertura_no_enruta():
 
 
 def test_dia_laborable_abre_las_tres():
-    answer = answer_market_hours_question("¿abre hoy el mercado?", today=MIDWEEK)
+    answer = answer_market_hours_question("¿abre hoy la bolsa?", today=MIDWEEK)
     assert answer is not None
     assert answer.model == "deterministic"
     assert answer.prompt_version == "brain-market-hours-v1"
@@ -82,7 +82,7 @@ def test_manana_relativa():
 
 
 def test_accion_de_gracias_solo_nueva_york():
-    answer = answer_market_hours_question("¿es festivo el mercado el 25 de noviembre de 2027?", today=MIDWEEK)
+    answer = answer_market_hours_question("¿abre la bolsa el 25 de noviembre de 2027?", today=MIDWEEK)
     assert answer is not None
     # Acción de Gracias cierra Nueva York; Madrid y Londres abren.
     lines = answer.answer.splitlines()
@@ -122,3 +122,36 @@ def test_cableado_en_chat_service():
 
     source = (Path(__file__).resolve().parents[1] / "app" / "services" / "chat_service.py").read_text()
     assert "answer_market_hours_question" in source
+
+
+# --- Pins del NO-FAV del auditor (2026-12-10, today=jueves 2026-12-10) --------
+
+
+def test_referencia_temporal_no_resuelta_fail_closed():
+    # Día de la semana, «próximo» o festividad por nombre sin fecha: nunca
+    # se responde por hoy con aspecto de oficial.
+    assert answer_market_hours_question("¿abre Wall Street el lunes?", today=MIDWEEK) is None
+    assert answer_market_hours_question("¿abre la bolsa el próximo viernes?", today=MIDWEEK) is None
+    assert answer_market_hours_question("¿abre la bolsa el sábado?", today=MIDWEEK) is None
+    assert answer_market_hours_question("is the NYSE open on Thanksgiving?", today=MIDWEEK) is None
+    assert answer_market_hours_question("¿abre la bolsa en Navidad?", today=MIDWEEK) is None
+    # Control: sin referencia temporal, «hoy» es la lectura natural.
+    assert answer_market_hours_question("¿abre la bolsa?", today=MIDWEEK) is not None
+
+
+def test_fecha_sin_anno_ya_pasada_es_la_proxima():
+    # «1 de enero» en diciembre es el próximo 1 de enero, no el de hace 11 meses.
+    answer = answer_market_hours_question("¿abre la bolsa el 1 de enero?", today=MIDWEEK)
+    assert answer is not None
+    assert "2027" in answer.answer
+    assert "2026" not in answer.answer
+
+
+def test_supermercado_y_bonos_no_son_la_bolsa():
+    assert answer_market_hours_question("¿abre el supermercado mañana en España?", today=MIDWEEK) is None
+    assert answer_market_hours_question("¿abre el mercado de bonos mañana?", today=MIDWEEK) is None
+
+
+def test_hora_o_estado_actual_no_se_responden_con_el_dia():
+    assert answer_market_hours_question("¿a qué hora abre Wall Street?", today=MIDWEEK) is None
+    assert answer_market_hours_question("¿está abierta ahora la bolsa de Madrid?", today=MIDWEEK) is None

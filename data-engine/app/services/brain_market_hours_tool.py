@@ -30,9 +30,11 @@ logger = logging.getLogger(__name__)
 
 #: Bolsas soportadas por el calendario oficial del refresco: patrón sobre
 #: la pregunta, código MIC y nombre para mostrar.
+# «España» no nombra la bolsa (un supermercado también abre en España): el
+# genérico exige «bolsa»/«mercado de valores»/«stock market»/«exchange».
 _EXCHANGES: tuple[tuple[re.Pattern[str], str, str, str], ...] = (
     (
-        re.compile(r"(?i)\bmadrid\b|\bbme\b|\bibex\b|\bespañ(?:a|ol)\b"),
+        re.compile(r"(?i)\bmadrid\b|\bbme\b|\bibex\b"),
         "XMAD",
         "Bolsa de Madrid",
         "Bolsa de Madrid",
@@ -53,14 +55,19 @@ _ASK_RE = re.compile(
     r"(?i)\b(?:abre|abiert[oa]s?|cerrad[oa]s?|cierre|festivo|festivos|"
     r"open|closed|holiday|holidays|trading\s+day)\b"
 )
-_MARKET_WORD_RE = re.compile(r"(?i)\b(?:bolsa|mercado|market|exchange|parqué|parquet)\b")
+_MARKET_WORD_RE = re.compile(
+    r"(?i)\b(?:bolsa(?:\s+de\s+valores)?|mercado\s+de\s+valores|stock\s+market|exchange|parqué|parquet)\b"
+)
 
 #: Lo que NO es calendario: operaciones o datos del tenant, niveles,
 #: noticias o régimen. Esas preguntas tienen sus rutas.
 _EXCLUDE_RE = re.compile(
     r"(?i)\b(?:cartera|portfolio|posici[oó]n|compr\w*|vend\w*|buy|sell|"
     r"tesis|dividendo|resultados|earnings|nivel|puntos|cotiza\w*|"
-    r"r[eé]gimen|regime|riesgo|noticias?|news)\b"
+    r"r[eé]gimen|regime|riesgo|noticias?|news|"
+    # Hora u «ahora»: esta herramienta responde a nivel de DÍA; «a qué hora
+    # abre» o «está abierta ahora» no se contestan con el día de sesión.
+    r"hora|horario|ahora|now|o'clock)\b"
 )
 
 _RELATIVE_DAYS: tuple[tuple[re.Pattern[str], int], ...] = (
@@ -112,8 +119,25 @@ def _fecha(day: date, english: bool) -> str:
     return f"{_WEEKDAYS_ES[day.weekday()]} {day.day} {_MONTHS_ES[day.month - 1]} {day.year}"
 
 
+#: Referencia temporal que esta herramienta NO resuelve: día de la semana,
+#: «próximo», festividad por nombre. Con ella presente y sin fecha explícita
+#: ni relativa, responder por «hoy» sería inventar la fecha: fail-closed.
+_UNRESOLVED_TEMPORAL_RE = re.compile(
+    r"(?i)\b(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|"
+    r"monday|tuesday|wednesday|thursday|friday|saturday|sunday|"
+    r"pr[oó]xim\w*|next|thanksgiving|navidad|nochebuena|año\s+nuevo|"
+    r"new\s+year|christmas|easter|semana\s+santa)\b"
+)
+
+
 def _question_date(text: str, *, today: date) -> date | None:
-    """Fecha pedida: relativa (hoy/mañana) o explícita «25 de diciembre»."""
+    """Fecha pedida: explícita, relativa (hoy/mañana) o, sin referencia, hoy.
+
+    Una fecha explícita sin año que ya pasó se entiende del año que viene
+    («1 de enero» en diciembre es el próximo 1 de enero). Una referencia
+    temporal no resuelta (día de la semana, «próximo», festividad por
+    nombre) devuelve None: nunca se responde por hoy con aspecto de oficial.
+    """
     match = _EXPLICIT_DATE_RE.search(text)
     if match is not None:
         raw_month = (match.group("month") or match.group("month2") or "").lower()
@@ -121,14 +145,20 @@ def _question_date(text: str, *, today: date) -> date | None:
         if month is None:
             return None
         day_num = int(match.group("day") or match.group("day2"))
-        year = int(match.group("year") or match.group("year2") or today.year)
+        raw_year = match.group("year") or match.group("year2")
+        year = int(raw_year) if raw_year else today.year
         try:
-            return date(year, month, day_num)
+            candidate = date(year, month, day_num)
         except ValueError:
             return None
+        if raw_year is None and candidate < today:
+            candidate = date(year + 1, month, day_num)
+        return candidate
     for pattern, offset in _RELATIVE_DAYS:
         if pattern.search(text):
             return today + timedelta(days=offset)
+    if _UNRESOLVED_TEMPORAL_RE.search(text):
+        return None
     return today
 
 
