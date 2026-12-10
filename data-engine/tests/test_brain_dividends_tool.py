@@ -423,3 +423,36 @@ def test_empresa_sin_cuando_ni_temporal_no_enruta(monkeypatch):
     # la atiende la ruta normal, no esta herramienta.
     _company_ok(monkeypatch, [APPLE], [])
     assert asyncio.run(answer_dividend_company_question(None, "¿paga dividendo Apple?", today=HOY)) is None
+
+
+# --- Pregunta conceptual pura: la responde el glosario, nunca un dump --------
+
+
+def test_concepto_es_none_en_calendario(live_ok):
+    # Cada forma reportada por G-smalltalk pineada: sin la guarda, la ruta
+    # resuelve el rango al día de hoy y vuelca el calendario de dividendos.
+    for pregunta in (
+        "qué es la rentabilidad por dividendo",
+        "qué es un dividendo a cuenta",
+        "qué es el scrip dividend",
+        "qué es un dividendo extraordinario",
+        "qué es la fecha ex-dividendo",
+        "qué es el ex-dividendo",
+        "qué es el dividendo bruto",
+        "qué es el dividendo neto",
+        "qué es la retención de dividendos",
+        "qué significa dividendo",
+        "en qué consiste un dividendo",
+        "definition of scrip dividend",
+        "what does ex-dividend mean",
+        "meaning of dividend yield",
+    ):
+        assert asyncio.run(answer_dividend_calendar_question(pregunta)) is None, pregunta
+
+
+def test_concepto_es_none_en_empresa():
+    # La ruta de empresa exige «cuándo»: las formas conceptuales no la
+    # llevan, así que no enruta (la guarda conceptual vive en calendario).
+    assert (
+        asyncio.run(answer_dividend_company_question(None, "qué es el dividendo de Apple", today=HOY)) is None
+    )
