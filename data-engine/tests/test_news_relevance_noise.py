@@ -173,6 +173,8 @@ def test_clickbait_es_en_ampliado(headline, reason):
     "Nvidia supera previsiones del tercer trimestre",
     "El BCE mantiene los tipos de interés",
     "Telefónica vende su filial en Chile por 1.000 millones",
+    "BlackRock compra estas acciones del Ibex por mandato",
+    "El fondo compra estos valores de Repsol tras la opa",
     "El fondo vende estas acciones de Repsol tras la opa",  # noticia real de operacion: no es clickbait
 ])
 def test_titulares_informativos_no_se_marcan(headline):

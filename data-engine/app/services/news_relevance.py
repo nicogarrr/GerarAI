@@ -76,9 +76,11 @@ _PROMOTIONAL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "si_hubieras_invertido",
         re.compile(r"\bsi\s+(?:hubieras|hubieses)\s+invertido\b", re.IGNORECASE),
     ),
+    # Imperativo ANCLADO al inicio del titular: «BlackRock compra estas acciones
+    # del Ibex» (tercera persona, noticia) no se marca.
     (
         "compra_estas_acciones_es",
-        re.compile(r"\b(?:compra|comprar)\s+(?:estas|estos)\s+(?:\d{1,2}\s+)?(?:acciones|valores|etfs?)\b", re.IGNORECASE),
+        re.compile(r"^\s*[¡¿]?\s*(?:compra|comprar)\s+(?:estas|estos)\s+(?:\d{1,2}\s+)?(?:acciones|valores|etfs?)\b", re.IGNORECASE),
     ),
     (
         "por_que_deberias_es",
