@@ -53,7 +53,8 @@ test('catalogo: las materias son USD salvo excepciones declaradas en la nota (TT
 test('catalogo: no entran simbolos con verificacion fallida o feed roto (10-dic-2026)', () => {
     // Medido con la chart API en vivo: FESX=F, ^PSI20 y ^V2TX responden error
     // (sin precio utilizable); ^HSI llevaba ~16 h congelado con Hong Kong
-    // abierto; ^MERV lleva ~54 dias muerto y sin barras; ^CASE30, USDCNH=X y
+    // abierto (re-confirmado 10-dic ~02:30 CET tras la apertura: 1041 min,
+    // misma cotizacion, 0 barras); ^MERV lleva ~54 dias muerto y sin barras; ^CASE30, USDCNH=X y
     // EURCNH=X devuelven una sola barra (el cambio saldria N/D siempre).
     // Readmitir uno exige re-verificarlo y tocar este guard.
     const all = new Set(LIVE_QUOTE_GROUPS.flatMap((g) => g.specs.map((s) => s.symbol)));
