@@ -11,8 +11,10 @@ Contract:
 - the source event is a tenant-owned ``NewsEvent``; its date is the as-of
   cutoff, so edges dated after the event never back claims about it;
 - traversal is bounded (``depth``/``limit``) over active edges only;
-- every returned path carries per-edge source, date, confidence and
-  observed/inferred status;
+- every returned path carries per-edge classification, record provenance
+  (``source``), date and confidence: peer paths are candidate DISCOVERY
+  only and never carry an observed badge — a ``peer_of`` row, even a
+  curated/manual one, is not an observed economic relation;
 - "no_evidence" (graph consulted, nothing found) is always distinct from
   "degraded" (graph not synced for the company, or stale data).
 """
@@ -26,11 +28,12 @@ from sqlalchemy.orm import Session
 
 from app.models import KnowledgeGraphEdge, KnowledgeGraphNode, NewsEvent
 
-# Edge types usable for candidate discovery, with the evidentiary status of
-# their source data. "peer_of" comes from PeerRelationship rows: curated or
-# manual sources count as observed, automatic inference as inferred.
+# Edge types usable for candidate discovery. "peer_of" comes from
+# PeerRelationship rows and is ALWAYS discovery: its "source"
+# (manual/curated/automatic) is record provenance, never an observed badge
+# (audit 10-dic: a curated peer is not an observed economic relation).
 _TRAVERSABLE = ("peer_of",)
-_OBSERVED_SOURCES = {"manual", "curated", "operator"}
+_DISCOVERY_CLASSIFICATION = "discovery"
 
 _MAX_DEPTH = 4
 _MAX_LIMIT = 25
@@ -54,11 +57,6 @@ def _evidence_field(edge: KnowledgeGraphEdge, key: str) -> Any:
     return None
 
 
-def _evidence_status(edge: KnowledgeGraphEdge) -> str:
-    source = _evidence_field(edge, "source")
-    return "observed" if source in _OBSERVED_SOURCES else "inferred"
-
-
 def second_order_graph_candidates(
     db: Session,
     *,
@@ -79,9 +77,7 @@ def second_order_graph_candidates(
     depth = max(1, min(depth, _MAX_DEPTH))
     limit = max(1, min(limit, _MAX_LIMIT))
     event = db.scalar(
-        select(NewsEvent).where(
-            NewsEvent.id == news_event_id, NewsEvent.tenant_id == tenant_id
-        )
+        select(NewsEvent).where(NewsEvent.id == news_event_id, NewsEvent.tenant_id == tenant_id)
     )
     if event is None:
         raise GraphRetrievalError("news event not found")
@@ -149,10 +145,10 @@ def second_order_graph_candidates(
                         "edge_type": edge.edge_type,
                         "from": source_id,
                         "to": target_id,
-                        "source": _evidence_field(edge, "source"),
+                        "classification": _DISCOVERY_CLASSIFICATION,
+                        "provenance": _evidence_field(edge, "source"),
                         "date": edge_date,
                         "confidence": float(edge.confidence or 0),
-                        "evidence_status": _evidence_status(edge),
                     }
                 ]
                 next_frontier.add(target_id)

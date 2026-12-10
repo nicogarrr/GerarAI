@@ -3,8 +3,9 @@
 Cubre: arista peer_of con evidencia trazable (sin rationale en texto),
 re-sync idempotente, guarda de tenant y de evento, aislamiento cruz-tenant,
 "no_evidence" distinto de "degraded", exclusion de aristas futuras (as-of)
-y stale, estado observed/inferred, y candidatos como descubrimiento nunca
-direccional. Todo sintetico en sqlite.
+y stale, clasificacion discovery con proveniencia de registro (nunca sello
+observed), y candidatos como descubrimiento nunca direccional.
+Todo sintetico en sqlite.
 """
 
 from __future__ import annotations
@@ -48,10 +49,17 @@ def db():
 
 def _company(db, ticker, name):
     company = Company(
-        ticker=ticker, name=name, exchange="NASDAQ",
-        currency="USD", sector="Tech", industry="Software",
-        company_type="growth", valuation_model="unassigned",
-        special_sources=[], special_risks=[], factor_tags=[],
+        ticker=ticker,
+        name=name,
+        exchange="NASDAQ",
+        currency="USD",
+        sector="Tech",
+        industry="Software",
+        company_type="growth",
+        valuation_model="unassigned",
+        special_sources=[],
+        special_risks=[],
+        factor_tags=[],
     )
     db.add(company)
     db.flush()
@@ -92,9 +100,7 @@ def test_sync_crea_arista_peer_of_con_evidencia_trazable(db):
     b = _company(db, "BBB", "Beta")
     rel = _peer(db, a.id, b.id)
     KnowledgeGraphService().sync(db)
-    edge = db.scalar(
-        select(KnowledgeGraphEdge).where(KnowledgeGraphEdge.edge_type == "peer_of")
-    )
+    edge = db.scalar(select(KnowledgeGraphEdge).where(KnowledgeGraphEdge.edge_type == "peer_of"))
     assert edge is not None and edge.status == "active"
     evidence = edge.evidence[0]
     assert evidence["peer_relationship_id"] == rel.id
@@ -170,8 +176,9 @@ def test_peer_devuelve_candidato_con_camino_trazable(db):
     assert candidate["hypothesis"] == "candidate_by_graph_relationship"
     step = candidate["path"][0]
     assert step["edge_type"] == "peer_of"
-    assert step["source"] == "automatic"
-    assert step["evidence_status"] == "inferred"
+    assert step["classification"] == "discovery"
+    assert step["provenance"] == "automatic"
+    assert "evidence_status" not in step
     assert step["date"] is not None
     assert step["confidence"] == 0.8
 
@@ -200,14 +207,17 @@ def test_arista_stale_excluida(db):
     assert result["status"] == "no_evidence"
 
 
-def test_fuente_manual_cuenta_como_observed(db):
+def test_fuente_manual_es_proveniencia_nunca_sello_observed(db):
     a = _company(db, "AAA", "Alpha")
     b = _company(db, "BBB", "Beta")
     _peer(db, a.id, b.id, source="manual")
     KnowledgeGraphService().sync(db)
     event = _event(db, a.id)
     result = second_order_graph_candidates(db, news_event_id=event.id)
-    assert result["candidates"][0]["path"][0]["evidence_status"] == "observed"
+    step = result["candidates"][0]["path"][0]
+    assert step["classification"] == "discovery"
+    assert step["provenance"] == "manual"
+    assert "evidence_status" not in step
 
 
 def test_ambiguedad_varios_peers_todos_candidatos_sin_direccion(db):
