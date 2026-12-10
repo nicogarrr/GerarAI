@@ -3,7 +3,8 @@ import { ManagementAlignmentSection } from '@/components/research/sections/Manag
 import { thesisIsPublic } from '@/lib/research/thesis-publication';
 import { getFormat, getLocale, getT } from '@/lib/i18n/server';
 import { engineNoticeText } from '@/lib/research/engine-notice';
-import { RATING_LABELS_EN, STATUS_LABELS_EN } from '@/lib/research/status-labels-en';
+import { FICHA_STATUS_KEYS } from '@/lib/research/ficha-enum-keys';
+import { RATING_KEYS } from '@/lib/research/rating-keys';
 import type { TranslationKey } from '@/lib/i18n/t';
 import type { Locale } from '@/lib/i18n/locale';
 import type { TranslateFn } from '@/lib/i18n/translate';
@@ -248,68 +249,6 @@ function number(value: number | string | null | undefined): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-/** Etiquetas en español para enums persistidos por el backend */
-const STATUS_LABELS: Record<string, string> = {
-  final: 'generada · pendiente de aprobación',
-  draft: 'borrador',
-  review: 'en revisión',
-  approved: 'aprobada',
-  published: 'publicada',
-  rejected: 'rechazada',
-  changes_requested: 'cambios solicitados',
-  'changes requested': 'cambios solicitados',
-  draft_failed_audit: 'borrador (auditoría no superada)',
-  superseded: 'sustituida',
-  stale: 'desactualizada',
-  proposed: 'propuesta',
-  unknown: 'desconocido',
-  low: 'baja',
-  medium: 'media',
-  high: 'alta',
-  supported: 'respaldada',
-  refuted: 'refutada',
-  open: 'abierta',
-  available: 'disponible',
-  ok: 'disponible',
-  unavailable: 'no disponible',
-  partial: 'parcial',
-  missing: 'faltante',
-  blocked: 'bloqueada',
-  insufficient_data: 'datos insuficientes',
-  quema_de_caja: 'quema de caja',
-  positive: 'positivo',
-  negative: 'negativo',
-  neutral: 'neutral',
-  mixed: 'mixto',
-  up: 'al alza',
-  down: 'a la baja',
-  operating_company: 'empresa operativa',
-  research_candidate: 'candidato de análisis',
-  fund: 'fondo',
-  etf: 'ETF',
-  trust: 'trust',
-  rising: 'al alza',
-  falling: 'a la baja',
-  stable: 'estable',
-};
-
-const RATING_LABELS: Record<string, string> = {
-  buy: 'compra',
-  accumulate: 'acumular',
-  overweight: 'sobreponderar',
-  hold: 'mantener',
-  underweight: 'infraponderar',
-  trim: 'recortar',
-  sell: 'venta',
-  avoid: 'evitar',
-  watch: 'seguimiento',
-  // Ratings del motor de tesis (thesis_service._rating): eje de valoracion,
-  // no de recomendacion.
-  attractive: 'atractiva',
-  expensive: 'cara',
-  incomplete_price: 'precio incompleto',
-};
-
 /** F24 (vista Comparables): etiquetas/prosa del backend en español,
  *  con fallback al original para no ocultar datos si el backend cambia. */
 const PEERS_BASIS_KEYS: Record<string, TranslationKey> = {
@@ -345,10 +284,10 @@ export async function generateMetadata({ params }: Pick<PageProps, 'params'>): P
   };
 }
 
-function label(value: string | null | undefined, locale: Locale = 'es'): string {
+function label(value: string | null | undefined, t: TranslateFn, locale: Locale = 'es'): string {
   if (value === null || value === undefined || value === '') return naFor(locale);
-  if (locale === 'en') return STATUS_LABELS_EN[value] ?? RATING_LABELS_EN[value] ?? etiquetaValor(value, 'en');
-  return STATUS_LABELS[value] ?? RATING_LABELS[value] ?? etiquetaValor(value);
+  const key = FICHA_STATUS_KEYS[value] ?? RATING_KEYS[value];
+  return key ? t(key) : etiquetaValor(value, locale);
 }
 
 /** Definición metodológica del foso (glosario compartido) para pintarla en la card */
@@ -429,7 +368,7 @@ async function MetricsGrid({ metrics }: { metrics: ResearchCalculatedMetric[] })
           fuera de la tarjeta a 768px. */}
       <div className="flex items-center justify-between gap-3">
         <span className="min-w-0 break-all font-medium text-gray-200">{metricLabel(metric.metric, locale)}</span>
-        <Badge className="shrink-0" variant="outline">{label(metric.status, locale)}</Badge>
+        <Badge className="shrink-0" variant="outline">{label(metric.status, t, locale)}</Badge>
       </div>
       <div className="mt-2 text-xl text-teal-300">{metricValue(metric.value, calculatedMetricUnit(metric.metric, metric.unit), t, locale)}</div>
       <div className="mt-2 text-xs text-gray-500">{financialPeriod(metric.period, locale)} · {financialVersionLabel(metric.definition_version, locale)}</div>
@@ -548,7 +487,7 @@ async function ValuationView({ valuation, currency, ticker }: { valuation: Resea
     model: modelLabel,
     engine: engineText,
     method: methodText,
-    status: label(valuation.status ?? 'unknown', locale),
+    status: label(valuation.status ?? 'unknown', t, locale),
   });
   if (notPublishable) {
     return (
@@ -559,7 +498,7 @@ async function ValuationView({ valuation, currency, ticker }: { valuation: Resea
         <div className="rounded-lg border border-amber-900/70 bg-amber-950/20 p-4 text-sm text-amber-200">
           <p className="font-semibold">{t('research.ficha.engineGuidanceTitle')}</p>
           <p className="mt-1">
-            {t('research.ficha.notPublishable', { status: label(valuation.status ?? 'unknown', locale) })}
+            {t('research.ficha.notPublishable', { status: label(valuation.status ?? 'unknown', t, locale) })}
           </p>
           {blockers.length ? <p className="mt-2 text-xs">{t('research.ficha.blockers', { list: blockers.map((id) => blockerLabel(id, locale)).join('; ') })}</p> : null}
           {missingInputs.length ? <p className="mt-2 text-xs">{t('research.ficha.missingInputs', { list: missingInputs.map((item) => termLabel(item, locale)).join(', ') })}</p> : null}
@@ -660,8 +599,8 @@ async function MarketOpportunityView({ model, ticker }: { model: ResearchLongTer
       </div>
       <Panel title={t('research.ficha.verdictTitle')}>
         <div className="flex flex-wrap gap-2">
-          <Badge>{label(opportunity.verdict.label, locale)}</Badge>
-          <Badge variant="outline">{t('research.ficha.confidence', { value: label(opportunity.verdict.confidence, locale) })}</Badge>
+          <Badge>{label(opportunity.verdict.label, t, locale)}</Badge>
+          <Badge variant="outline">{t('research.ficha.confidence', { value: label(opportunity.verdict.confidence, t, locale) })}</Badge>
           <Badge variant="outline">{t('research.ficha.bindingConstraint', { value: opportunity.constraints.binding_constraint ? termLabel(opportunity.constraints.binding_constraint, locale) : t('research.ficha.unknownFem') })}</Badge>
         </div>
         <p className="mt-3 text-sm text-gray-300">{opportunity.verdict.conclusion}</p>
@@ -672,7 +611,7 @@ async function MarketOpportunityView({ model, ticker }: { model: ResearchLongTer
             <div className="rounded-lg border border-gray-800 p-3" key={formula.label}>
               <div className="flex justify-between gap-4 text-sm">
                 <span className="text-gray-200">{formula.label}</span>
-                <span className="text-teal-300">{formula.value === null ? label(formula.status, locale) : metricValue(formula.value, formula.unit ?? '', t, locale)}</span>
+                <span className="text-teal-300">{formula.value === null ? label(formula.status, t, locale) : metricValue(formula.value, formula.unit ?? '', t, locale)}</span>
               </div>
               {formula.missing_inputs?.length ? <p className="mt-2 text-xs text-amber-300">{t('research.ficha.missingInputsShort', { list: formula.missing_inputs.map((item) => termLabel(item, locale)).join(', ') })}</p> : null}
             </div>
@@ -1233,11 +1172,11 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             {snapshot.latest_thesis ? (
               <>
                 <div className="flex flex-wrap gap-2">
-                  {thesisIsPublic(snapshot.latest_thesis.status) && visibleThesisRating(snapshot.latest_thesis.rating, snapshot) ? <Badge>{label(snapshot.latest_thesis.rating, locale)}</Badge> : null}
+                  {thesisIsPublic(snapshot.latest_thesis.status) && visibleThesisRating(snapshot.latest_thesis.rating, snapshot) ? <Badge>{label(snapshot.latest_thesis.rating, t, locale)}</Badge> : null}
                   {snapshot.latest_thesis.shared ? <Badge variant="outline">{t('research.fichaSharedThesis')}</Badge> : null}
                   <Badge variant="outline">v{snapshot.latest_thesis.version}</Badge>
-                  {label(snapshot.latest_thesis.status, locale) !== label(snapshot.latest_thesis.rating, locale) ? (
-                    <Badge variant="outline">{label(snapshot.latest_thesis.status, locale)}</Badge>
+                  {label(snapshot.latest_thesis.status, t, locale) !== label(snapshot.latest_thesis.rating, t, locale) ? (
+                    <Badge variant="outline">{label(snapshot.latest_thesis.status, t, locale)}</Badge>
                   ) : null}
                 </div>
                 {snapshot.latest_thesis.status === 'final' && !snapshot.latest_thesis.shared ? (
@@ -1348,7 +1287,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
               {snapshot.recent_changes.slice(0, 3).map((change) => (
                 <li className="min-w-0 rounded-lg border border-gray-800/70 bg-black/20 p-3 text-sm text-gray-300" key={change.id}>
                   <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <Badge variant="outline">{label(change.impact_direction, locale)}</Badge>
+                    <Badge variant="outline">{label(change.impact_direction, t, locale)}</Badge>
                     <span className="text-xs text-gray-500">
                       {t('research.fichaMaterialityScore', { score: change.materiality_score })} · {fmt.formatDate(change.created_at)}
                     </span>
@@ -1543,8 +1482,8 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             claimsCount={data.claims.length}
             currency={company.currency}
             modelPublishable={snapshot?.model_summary?.publishable}
-            ratingLabel={data.thesis.rating ? label(data.thesis.rating, locale) : t('research.notAvailable')}
-            statusLabel={data.thesis.status ? label(data.thesis.status, locale) : t('research.notAvailable')}
+            ratingLabel={data.thesis.rating ? label(data.thesis.rating, t, locale) : t('research.notAvailable')}
+            statusLabel={data.thesis.status ? label(data.thesis.status, t, locale) : t('research.notAvailable')}
             thesis={data.thesis as unknown as DefensibilityThesis}
           />
         ) : null}
@@ -1581,7 +1520,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
                 <span className="tabular-nums">
                   {t('research.fichaLatestVersionTag', {
                     version: data.historyDetail.history[0].version,
-                    status: label(data.historyDetail.history[0].status, locale),
+                    status: label(data.historyDetail.history[0].status, t, locale),
                   })}
                 </span>
               ) : null}
@@ -1604,7 +1543,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
                           {group.length > 1 ? (
                             <Badge variant="outline">{t('research.fichaSameSummaryVersions', { count: group.length, from: entry.version, to: group[group.length - 1].version })}</Badge>
                           ) : null}
-                          {versionHistoryBadges(entry, label).map((badge) => (
+                          {versionHistoryBadges(entry, (v) => label(v, t, locale)).map((badge) => (
                             <Badge
                               key={badge.key}
                               variant={
@@ -1655,7 +1594,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
                     key: `claim-${claim.id}`,
                     node: (
                       <div className="rounded-lg border border-gray-800 p-4">
-                        <div className="flex flex-wrap gap-2"><Badge variant="outline">{label(claim.status, locale)}</Badge><Badge variant="outline">{t('research.fichaMaterialityLower', { score: claim.materiality_score })}</Badge></div>
+                        <div className="flex flex-wrap gap-2"><Badge variant="outline">{label(claim.status, t, locale)}</Badge><Badge variant="outline">{t('research.fichaMaterialityLower', { score: claim.materiality_score })}</Badge></div>
                         <p className="mt-3 text-sm text-gray-300">{claim.statement}</p>
                         <ClaimEvidenceList evidence={claim.evidence} locale={locale} t={t} />
                       </div>
@@ -1844,7 +1783,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             return (
               <div className="rounded-xl border border-gray-800 bg-surface-1 p-4" key={item.type}>
                 <div className="flex justify-between gap-3"><MoatTerm type={item.type} /><Badge>{item.strength}/100</Badge></div>
-                <p className="mt-3 text-sm text-gray-400">{label(item.status, locale)} · {label(item.trend, locale)} · {t('research.fichaPersistence')} {label(item.persistence, locale)}</p>
+                <p className="mt-3 text-sm text-gray-400">{label(item.status, t, locale)} · {label(item.trend, t, locale)} · {t('research.fichaPersistence')} {label(item.persistence, t, locale)}</p>
                 {definition ? <p className="mt-2 text-xs leading-5 text-gray-500">{definition}</p> : null}
                 <p className="mt-2 text-xs text-gray-500">{t('research.fichaMoatClaims', { forCount: item.supporting_claim_ids.length, againstCount: item.contradicting_claim_ids.length })}</p>
               </div>
@@ -1952,7 +1891,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
                 url: safeHttpUrl(document.source_url),
                 tier: etiquetaTierFuente(document.source_tier, locale),
                 tierRank: tierRankFuente(document.source_tier),
-                type: label(document.source_type, locale),
+                type: label(document.source_type, t, locale),
                 published: document.published_at ? fmt.formatDate(document.published_at) : t('research.fichaUnknownDate'),
                 publishedTs: document.published_at ?? null,
               }))}
