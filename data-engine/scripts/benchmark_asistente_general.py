@@ -98,6 +98,19 @@ CASES: list[tuple[str, str, str]] = [
 
 REPEATS = 5
 
+# Sondas EN (auditor, residual de #7371): con el flag i18n activo y locale
+# EN, la cortesía fija (incluida la rama de emoji negativo) no debe llegar
+# en español. Se evalúan aparte: el resto del benchmark es siempre español.
+EN_CASES: list[tuple[str, str, str]] = [
+    ("😢", "smalltalk", "emoji_negativo"),
+    ("😭", "smalltalk", "emoji_negativo"),
+    ("👎", "smalltalk", "emoji_negativo"),
+    ("😡", "smalltalk", "emoji_negativo"),
+    ("gracias", "smalltalk", "agradecimiento"),
+]
+
+_ES_MARKERS = ("¿", "¡", "Lo siento", "De nada", "Hasta luego", "De acuerdo")
+
 
 class _StubProvider:
     """Proveedor simulado: texto fijo o fallo; nada sale a la red."""
@@ -121,18 +134,24 @@ class _StubProvider:
         )
 
 
-def _db() -> Session:
+def _db(language: str | None = None) -> Session:
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
     session = Session(engine)
     session.info["tenant_id"] = "tenant-bench"
+    if language is not None:
+        # Como get_db en la petición real: el idioma llega por la cabecera
+        # firmada y answer() fija el scope del hilo worker desde db.info.
+        session.info["language"] = language
     return session
 
 
-def _run_case(question: str, fail: bool) -> dict:
+def _run_case(question: str, fail: bool, language: str | None = None) -> dict:
     provider = _StubProvider(fail)
     started = time.perf_counter()
-    response = asyncio.run(ChatService(provider).answer(_db(), question, "portfolio", None))
+    response = asyncio.run(
+        ChatService(provider).answer(_db(language), question, "portfolio", None)
+    )
     latency_ms = (time.perf_counter() - started) * 1000.0
     return {
         "model": response.model,
@@ -195,6 +214,49 @@ def evaluate(fail: bool) -> dict:
     return {"summary": summary, "cases": cases}
 
 
+def evaluate_en() -> dict:
+    """Sondas EN: flag i18n activo + locale EN; fuga de español es el fallo."""
+    import os
+
+    from app.core.config import get_settings
+
+    os.environ["I18N_GENERATION_ENABLED"] = "true"
+    get_settings.cache_clear()
+    try:
+        cases = []
+        for question, expected, label in EN_CASES:
+            runs = [_run_case(question, False, "en") for _ in range(REPEATS)]
+            answer = runs[0]["answer"]
+            latency = statistics.median(run["latency_ms"] for run in runs)
+            cases.append(
+                {
+                    "case": label,
+                    "question": question,
+                    "expected": expected,
+                    "model": runs[0]["model"],
+                    "llm_calls": runs[0]["llm_calls"],
+                    "answer": answer,
+                    "latency_ms_median": round(latency, 3),
+                    "spanish_leak": any(marker in answer for marker in _ES_MARKERS),
+                    "no_llm_violation": expected == "smalltalk"
+                    and any(run["llm_calls"] > 0 for run in runs),
+                }
+            )
+        summary = {
+            "provider_down": False,
+            "cases": len(cases),
+            "spanish_leaks": sum(1 for c in cases if c["spanish_leak"]),
+            "no_llm_violations": sum(1 for c in cases if c["no_llm_violation"]),
+            "latency_ms_median": round(
+                statistics.median(c["latency_ms_median"] for c in cases), 3
+            ),
+        }
+        return {"summary": summary, "cases": cases}
+    finally:
+        os.environ.pop("I18N_GENERATION_ENABLED", None)
+        get_settings.cache_clear()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", help="Guarda el resultado completo en JSON.")
@@ -204,6 +266,7 @@ def main() -> int:
     result = {
         "ok": evaluate(fail=False),
         "down": evaluate(fail=True),
+        "en": evaluate_en(),
     }
     for mode in ("ok", "down"):
         s = result[mode]["summary"]
@@ -212,16 +275,25 @@ def main() -> int:
             f"negativas_casual={s['casual_refusals']} llamadas_llm_indebidas={s['no_llm_violations']} "
             f"latencia_med={s['latency_ms_median']}ms max={s['latency_ms_max']}ms"
         )
+    s = result["en"]["summary"]
+    print(
+        f"[  en] casos={s['cases']} fugas_es={s['spanish_leaks']} "
+        f"llamadas_llm_indebidas={s['no_llm_violations']} "
+        f"latencia_med={s['latency_ms_median']}ms"
+    )
     if args.out:
         Path(args.out).write_text(json.dumps(result, ensure_ascii=False, indent=2))
         print(f"guardado en {args.out}")
     if args.compare:
         before = json.loads(Path(args.compare).read_text())
-        for mode in ("ok", "down"):
+        for mode in ("ok", "down", "en"):
+            if mode not in before:
+                continue
             b, a = before[mode]["summary"], result[mode]["summary"]
             print(f"[{mode}] antes -> después:")
-            for key in ("english_leaks", "casual_refusals", "no_llm_violations", "latency_ms_median", "latency_ms_max"):
-                print(f"  {key}: {b[key]} -> {a[key]}")
+            for key in b.keys() & a.keys():
+                if isinstance(b[key], (int, float)):
+                    print(f"  {key}: {b[key]} -> {a[key]}")
     return 0
 
 
