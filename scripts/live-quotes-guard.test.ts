@@ -53,7 +53,8 @@ test('catalogo: las materias son USD salvo excepciones declaradas en la nota (TT
 test('catalogo: no entran simbolos con verificacion fallida o feed roto (10-dic-2026)', () => {
     // Medido con la chart API en vivo: FESX=F, ^PSI20 y ^V2TX responden error
     // (sin precio utilizable); ^HSI llevaba ~16 h congelado con Hong Kong
-    // abierto; ^MERV lleva ~54 dias muerto y sin barras; ^CASE30, USDCNH=X y
+    // abierto (re-confirmado 10-dic ~02:30 CET tras la apertura: 1041 min,
+    // misma cotizacion, 0 barras); ^MERV lleva ~54 dias muerto y sin barras; ^CASE30, USDCNH=X y
     // EURCNH=X devuelven una sola barra (el cambio saldria N/D siempre).
     // Readmitir uno exige re-verificarlo y tocar este guard.
     const all = new Set(LIVE_QUOTE_GROUPS.flatMap((g) => g.specs.map((s) => s.symbol)));
@@ -70,7 +71,18 @@ test('catalogo: el formato del simbolo corresponde a su grupo (Yahoo)', () => {
     // Un simbolo bien formado en la lista equivocada no lo detecta el chequeo
     // de unicidad: una divisa sin sufijo =X o una accion sin .MC fallaria en
     // silencio contra la chart API y pintaria una fila vacia.
-    const EXCEPCIONES_INDICE = new Set(['FTSEMIB.MI', 'DX-Y.NYB', '000001.SS']);
+    // Excepciones de indice sin ^, cada una con motivo exigido (auditor
+    // 10-dic-2026): ampliar esta lista sin justificar el motivo falla.
+    const EXCEPCIONES_INDICE = new Map([
+        ['FTSEMIB.MI', 'Borsa Italiana no usa prefijo ^ en Yahoo'],
+        ['DX-Y.NYB', 'el indice dolar usa el formato propietario DX-Y.NYB'],
+        ['000001.SS', 'Shanghai Composite usa codigo numerico .SS'],
+    ]);
+    const indices = LIVE_QUOTE_GROUPS.find((g) => g.key === 'indice')!.specs;
+    for (const [simbolo, motivo] of EXCEPCIONES_INDICE) {
+        assert.ok(motivo.trim().length > 0, `${simbolo}: excepcion sin motivo`);
+        assert.ok(indices.some((s) => s.symbol === simbolo), `${simbolo}: excepcion muerta, ya no esta en el catalogo`);
+    }
     for (const group of LIVE_QUOTE_GROUPS) {
         for (const spec of group.specs) {
             switch (group.key) {
@@ -85,8 +97,10 @@ test('catalogo: el formato del simbolo corresponde a su grupo (Yahoo)', () => {
                     assert.match(spec.symbol, /=F$/, `${spec.symbol}: materias y futuros son =F`);
                     break;
                 case 'indice':
-                    assert.ok(spec.symbol.startsWith('^') || EXCEPCIONES_INDICE.has(spec.symbol), `${spec.symbol}: indice sin ^ ni excepcion registrada`);
+                    assert.ok(spec.symbol.startsWith('^') || EXCEPCIONES_INDICE.has(spec.symbol), `${spec.symbol}: indice sin ^ ni excepcion registrada con motivo`);
                     break;
+                default:
+                    assert.fail(`grupo nuevo sin chequeo de formato: ${group.key}`);
             }
         }
     }
