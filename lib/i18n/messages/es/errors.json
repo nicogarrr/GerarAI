@@ -52,7 +52,6 @@
     "invalidAlertId": "Identificador de alerta no válido.",
     "rateLimit": "Demasiadas peticiones. Espera un momento y reintenta.",
     "unexpected": "Ha ocurrido un error inesperado.",
-    "engineDown": "El motor de análisis no responde ahora mismo.",
     "unknown": "No se pudo completar la operación. Inténtalo de nuevo.",
     "reload": "Recargar"
   },
