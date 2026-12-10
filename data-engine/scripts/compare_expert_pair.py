@@ -6,7 +6,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from eval_cerebro_bench import G, grade_dir, load_cases
+from eval_cerebro_bench import G, grade_dir, load_cases, missing_required_facts
 
 CASES = Path(__file__).resolve().parents[1] / "evals/cerebro/expert_pair_v1/cases.jsonl"
 
@@ -79,7 +79,13 @@ def main() -> int:
     args = parser.parse_args()
     try:
         cases = keyed(load_cases(CASES))
-        if snapshot(args.off) != snapshot(args.on):
+        snaps = {}
+        for label, path in (("off", args.off), ("on", args.on)):
+            snaps[label] = snapshot(path)
+            missing = missing_required_facts(list(cases.values()), snaps[label]["facts"])
+            if missing:
+                raise ValueError(f"{label}: evidence snapshot lacks required fixture facts: {missing}")
+        if snaps["off"] != snaps["on"]:
             raise ValueError("evidence snapshots differ")
         arms = []
         for path in (args.off, args.on):

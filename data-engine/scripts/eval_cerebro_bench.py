@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import math
 import re
 import sys
 import time
@@ -219,6 +220,20 @@ async def snapshot(client: _Client, cases: list[dict]) -> dict:
     return snap
 
 
+def missing_required_facts(cases: list[dict], facts: dict) -> dict[str, list[str]]:
+    """Only finite numeric evidence is usable by the existing numbers grader."""
+    missing = {}
+    for case in cases:
+        absent = []
+        for key in (case.get("expect") or {}).get("facts", ()):
+            value = facts.get(key)
+            if type(value) not in (int, float) or not math.isfinite(value):
+                absent.append(key)
+        if absent:
+            missing[case["id"]] = absent
+    return missing
+
+
 async def cmd_run(args) -> int:
     _install_capture()
     cases = load_cases(Path(args.cases))
@@ -230,6 +245,11 @@ async def cmd_run(args) -> int:
     client = _Client(args.tenant, args.user)
     snap = await snapshot(client, cases)
     (out / "snapshot.json").write_text(json.dumps(snap, ensure_ascii=False), encoding="utf-8")
+    missing = missing_required_facts(cases, snap["facts"])
+    if args.require_fixture_facts and missing:
+        (out / "run.json").write_text(json.dumps({"spent_usd": 0, "stopped": "missing_fixture_facts", "n": 0}))
+        print(json.dumps({"missing_fixture_facts": missing}))
+        return 3
     spent = 0.0
     stopped = None
     with (out / "results.jsonl").open("w", encoding="utf-8") as fh:
@@ -488,6 +508,7 @@ def main() -> int:
     r.add_argument("--cap-usd", type=float, default=1.5)
     # bench_v1 (dentro de muestra) por defecto; evals/cerebro/holdout_v1/cases.jsonl es el control.
     r.add_argument("--cases", default=str(CASES))
+    r.add_argument("--require-fixture-facts", action="store_true")
     g = sub.add_parser("grade")
     g.add_argument("run_dir")
     g.add_argument("--cases", default=str(CASES))
