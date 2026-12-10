@@ -25,6 +25,13 @@
       "source": "https://bn.brookfield.com/events-news/events-financial-calendar"
     }
   },
+  "BWMX": {
+    "2026-10-22": {
+      "kind": "webcast",
+      "url": "https://viavid.webcasts.com/starthere.jsp?ei=1777966&tp_key=38b58322dd",
+      "source": "https://www.befra.com/news-events/press-releases/detail/108/befra-reports-third-quarter-2026-results"
+    }
+  },
   "FRPH": {
     "2026-11-04": {
       "kind": "webcast",

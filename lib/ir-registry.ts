@@ -304,7 +304,17 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         name: 'Betterware de México',
         section: { url: 'https://www.befra.com/financials/quarterly-results', labelKey: 'quarterlyResults' },
         events: [
-            { date: '2026-10-22', period: 'T3 2026', url: 'https://www.befra.com/news-events/press-releases/detail/108/befra-reports-third-quarter-2026-results' },
+            {
+                date: '2026-10-22',
+                period: 'T3 2026',
+                url: 'https://www.befra.com/news-events/press-releases/detail/108/befra-reports-third-quarter-2026-results',
+                call: { date: '2026-10-22', time: '17:30', tz: 'America/New_York', quote: 'Management will hold a conference call with investors on October 22, 2026, at 3:30 pm Mexico City Time / 5:30 pm Eastern Time (ET)', source: 'https://www.befra.com/news-events/press-releases/detail/108/befra-reports-third-quarter-2026-results' },
+                assets: [
+                    // Webcast declarado en la nota oficial ("Webcast Link:"); verificado el
+                    // 2026-12-10: resuelve 200. El replay es solo telefonico, sin URL.
+                    { kind: 'webcast', url: 'https://viavid.webcasts.com/starthere.jsp?ei=1777966&tp_key=38b58322dd', source: 'https://www.befra.com/news-events/press-releases/detail/108/befra-reports-third-quarter-2026-results' },
+                ],
+            },
         ],
         verifiedOn: '2026-12-10',
     },
