@@ -33,7 +33,11 @@ test('los ratings y estados compartidos reutilizan RATING_KEYS del memo (misma f
 });
 
 test('label() de la ficha traduce por i18n y cae a etiquetaValor para enums desconocidos', () => {
-  assert.match(page, /const key = FICHA_STATUS_KEYS\[value\] \?\? RATING_KEYS\[value\];/);
+  assert.match(page, /Object\.hasOwn\(FICHA_STATUS_KEYS, value\) \? FICHA_STATUS_KEYS\[value\]/);
+  assert.match(page, /Object\.hasOwn\(RATING_KEYS, value\) \? RATING_KEYS\[value\] : undefined;/);
+  // Object.hasOwn: un valor 'constructor' no puede resolver a una clave del
+  // prototipo (caería a etiquetaValor, nunca a t()).
+  assert.equal(Object.hasOwn(FICHA_STATUS_KEYS, 'constructor'), false);
   assert.match(page, /return key \? t\(key\) : etiquetaValor\(value, locale\);/);
   assert.doesNotMatch(page, /STATUS_LABELS_EN|RATING_LABELS_EN|status-labels-en/);
   // Sin catálogos ES hardcodeados: el techo de texto a mano de la ficha lo

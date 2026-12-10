@@ -29,7 +29,7 @@ test('F338: la ficha cubre todos los ratings del motor de tesis en español', ()
         assert.ok(key, `ficha sin ${rating}`);
         assert.ok(resolve(key), `clave ${key} sin texto en español`);
     }
-    assert.match(ficha, /FICHA_STATUS_KEYS\[value\] \?\? RATING_KEYS\[value\]/, 'label() debe consultar ambos mapas');
+    assert.match(ficha, /Object\.hasOwn\(FICHA_STATUS_KEYS, value\)[\s\S]{0,120}Object\.hasOwn\(RATING_KEYS, value\)/, 'label() debe consultar ambos mapas');
 });
 
 test('F338: el indice cubre todos los ratings del motor de tesis en español', () => {

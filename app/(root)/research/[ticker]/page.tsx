@@ -286,7 +286,8 @@ export async function generateMetadata({ params }: Pick<PageProps, 'params'>): P
 
 function label(value: string | null | undefined, t: TranslateFn, locale: Locale = 'es'): string {
   if (value === null || value === undefined || value === '') return naFor(locale);
-  const key = FICHA_STATUS_KEYS[value] ?? RATING_KEYS[value];
+  const key = Object.hasOwn(FICHA_STATUS_KEYS, value) ? FICHA_STATUS_KEYS[value]
+    : Object.hasOwn(RATING_KEYS, value) ? RATING_KEYS[value] : undefined;
   return key ? t(key) : etiquetaValor(value, locale);
 }
 
