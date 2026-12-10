@@ -1,6 +1,7 @@
 """Holdings oficiales de ETFs: parseo, recarga segura y vinculo por peso/fecha."""
 
 from datetime import date
+from decimal import Decimal
 
 import httpx
 import pytest
@@ -119,3 +120,27 @@ def test_broken_link_in_list_does_not_abort_issuer(db):
     assert out["UFO"].startswith("ok"), out
     assert db.scalar(select(EtfHolding).where(EtfHolding.etf == "UFO")) is not None
     assert "evil.example" not in db.scalars(select(EtfHolding.source_url)).first()
+
+
+def test_parse_procure_salta_tickers_no_validos():
+    text = (
+        "Date,StockTicker,Weightings\n"
+        "12/09/2026,ASTS,3.5\n"
+        "12/09/2026,MRO LN,1.2\n"  # cotizada extranjera: no es ticker US a secas
+    )
+    as_of, rows = eh.parse_procure(text)
+    assert as_of == date(2026, 12, 9)
+    assert rows == [("ASTS", Decimal("3.5"))]
+
+
+def test_parse_tema_excluye_cash_extranjeras_y_sin_cusip():
+    text = (
+        "holdings_date,ticker,percent_of_nav,is_cash,cusip,country\n"
+        "2026-12-09,ASTS,0.035,0,037833105,United States\n"
+        "2026-12-09,CASH,0.01,1,,United States\n"
+        "2026-12-09,BCE,0.01,0,05534B760,Canada\n"
+        "2026-12-09,SPACEXSPV,0.02,0,,United States\n"
+    )
+    as_of, rows = eh.parse_tema(text)
+    assert as_of == date(2026, 12, 9)
+    assert rows == [("ASTS", Decimal("3.5"))]
