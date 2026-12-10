@@ -82,7 +82,9 @@ _EXCLUDE_RE = re.compile(
     r"(?i)\b(?:r[eé]gimen|regime|riesgo|risk|miedo|fear|vix|volatilidad|"
     r"bitcoin|btc|ethereum|eth\b|cripto|crypto|"
     r"cartera|portfolio|posici[oó]n|compra|vende|tesis|dividendo|"
-    r"vs\b|versus|compar|correlaci[oó]n)\b"
+    # Comparativas y causales: el nivel suelto no responde «frente a» ni
+    # «por qué»; esas preguntas van a la ruta de empresa/guardada o al LLM.
+    r"vs\b|versus|compar|correlaci[oó]n|frente|against|contra|por\s+qu[eé]|why)\b"
 )
 
 
@@ -116,9 +118,16 @@ def _index_line(index: _Index, quote: ExtendedQuote, english: bool) -> str:
         pct = _pct(quote.change_percent, english)
         change = f"{pct} % {'in the session, ' if english else 'en la sesión, '}"
     unit = "points" if english else "puntos"
+    # Igual que la ruta hermana de empresas: un nivel con retraso se declara,
+    # nunca se pinta como dato en directo.
+    delayed = (
+        " Delayed quote."
+        if quote.status == "retrasado" and english
+        else (" Cotización con retraso." if quote.status == "retrasado" else "")
+    )
     if english:
-        return f"**{name}**: {_points(quote.price, english)} {unit} ({change}at {instant}, {session}; {quote.source})."
-    return f"**{name}**: {_points(quote.price, english)} {unit} ({change}a las {instant}, {session}; {quote.source})."
+        return f"**{name}**: {_points(quote.price, english)} {unit} ({change}at {instant}, {session}; {quote.source}).{delayed}"
+    return f"**{name}**: {_points(quote.price, english)} {unit} ({change}a las {instant}, {session}; {quote.source}).{delayed}"
 
 
 async def answer_index_question(question: str) -> ChatResponse | None:

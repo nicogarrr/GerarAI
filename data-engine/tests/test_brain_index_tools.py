@@ -175,3 +175,68 @@ def test_cableado_en_chat_service():
 
     source = (Path(__file__).resolve().parents[1] / "app" / "services" / "chat_service.py").read_text()
     assert "answer_index_question" in source
+
+
+# --- Pins de veracidad y enrutado (NO-FAV auditor 2026-12-10) ----------------
+
+
+def test_nivel_retrasado_se_declara():
+    class DelayedQuotes(FakeQuotes):
+        async def get(self, symbol: str) -> ExtendedQuote:
+            return quote(symbol, status="retrasado")
+
+    import app.services.brain_index_tools as mod
+
+    original = mod.extended_quote_service
+    mod.extended_quote_service = DelayedQuotes()
+    try:
+        answer = run("¿cómo va el IBEX?")
+    finally:
+        mod.extended_quote_service = original
+    assert answer is not None
+    assert "Cotización con retraso." in answer.answer
+
+
+def test_frente_y_por_que_no_enrutan():
+    # Comparativa o causal: el nivel suelto no responde esa pregunta.
+    assert run("¿cómo va Apple frente al S&P 500?") is None
+    assert run("how is Apple doing against the nasdaq?") is None
+    assert run("¿por qué sube el IBEX?") is None
+    assert run("why is the S&P 500 down?") is None
+
+
+def test_sin_marca_temporal_no_se_muestra_cifra():
+    # M6: una cotización sin timestamp no puede aparecer (nunca sin fecha).
+    class NoTimestamp(FakeQuotes):
+        async def get(self, symbol: str) -> ExtendedQuote:
+            q = quote(symbol)
+            return q.model_copy(update={"timestamp": None})
+
+    import app.services.brain_index_tools as mod
+
+    original = mod.extended_quote_service
+    mod.extended_quote_service = NoTimestamp()
+    failures: list[str] = []
+    token = LIVE_FAILURES.set(failures)
+    try:
+        assert run("¿cómo va el IBEX?") is None
+    finally:
+        LIVE_FAILURES.reset(token)
+        mod.extended_quote_service = original
+    assert failures
+
+
+def test_status_unavailable_no_se_muestra_aunque_traiga_precio():
+    # M5: status unavailable descarta el dato aunque traiga precio y fecha.
+    class Unavailable(FakeQuotes):
+        async def get(self, symbol: str) -> ExtendedQuote:
+            return quote(symbol, status="unavailable")
+
+    import app.services.brain_index_tools as mod
+
+    original = mod.extended_quote_service
+    mod.extended_quote_service = Unavailable()
+    try:
+        assert run("¿cómo va el IBEX?") is None
+    finally:
+        mod.extended_quote_service = original
