@@ -40,8 +40,10 @@ const priceFormatter = (unit: LiveQuote['unit'], decimals: number, locale: Local
     new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-ES', {
         // 'USC' (centavos de dolar) va en decimal con sufijo ¢: no es una
         // divisa ISO y pintarlo como $ multiplicaria el precio por 100.
-        style: unit === 'index' || unit === 'cruz' || unit === 'USC' ? 'decimal' : 'currency',
-        currency: unit === 'index' || unit === 'cruz' || unit === 'USC' ? undefined : unit,
+        // 'GBp' (peniques) igual: Intl lo trataria como GBP (£) y pintaria
+        // 100x el precio real con sufijo p.
+        style: unit === 'index' || unit === 'cruz' || unit === 'USC' || unit === 'GBp' ? 'decimal' : 'currency',
+        currency: unit === 'index' || unit === 'cruz' || unit === 'USC' || unit === 'GBp' ? undefined : unit,
         minimumFractionDigits: decimals,
         maximumFractionDigits: decimals,
     });
