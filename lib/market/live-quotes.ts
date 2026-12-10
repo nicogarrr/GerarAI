@@ -490,6 +490,11 @@ export const LIVE_INDICES: LiveQuoteSpec[] = [
     // clase Asia. 000300.SS (CSI 300) y ^TASI.SR llegan con una sola barra
     // diaria (cambio N/D permanente): pineados.
     { symbol: '399001.SZ', nameKey: '399001sz', kind: 'indice', unit: 'index', decimals: 2 },
+    // BIST 100 (Borsa Istanbul): formato propietario XU100.IS sin ^
+    // (excepcion pineada en el guard). Medido 10-dic 08:42 CET con Estambul
+    // abierto: barra de 5m a ~15 min, en la clase de indices; 5 barras
+    // diarias.
+    { symbol: 'XU100.IS', nameKey: 'xu100is', kind: 'indice', unit: 'index', decimals: 2 },
     { symbol: '^KQ11', nameKey: 'kq11', kind: 'indice', unit: 'index', decimals: 2 },
 ];
 

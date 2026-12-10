@@ -25,11 +25,25 @@
       "source": "https://bn.brookfield.com/events-news/events-financial-calendar"
     }
   },
+  "BR": {
+    "2026-11-03": {
+      "kind": "webcast",
+      "url": "https://edge.media-server.com/mmc/p/xvbm2uv3",
+      "source": "https://www.broadridge-ir.com/events/events-presentations/default.aspx"
+    }
+  },
   "BWMX": {
     "2026-10-22": {
       "kind": "webcast",
       "url": "https://viavid.webcasts.com/starthere.jsp?ei=1777966&tp_key=38b58322dd",
       "source": "https://www.befra.com/news-events/press-releases/detail/108/befra-reports-third-quarter-2026-results"
+    }
+  },
+  "CB": {
+    "2026-10-20": {
+      "kind": "webcast",
+      "url": "https://events.q4inc.com/attendee/223782092",
+      "source": "https://investors.chubb.com/News--Events/news-presentations/default.aspx"
     }
   },
   "CSL": {
@@ -81,6 +95,13 @@
       "source": "https://ir.ondas.com/ir-calendar/detail/4846/third-quarter-2026-earnings-conference-call"
     }
   },
+  "POOL": {
+    "2026-10-22": {
+      "kind": "webcast",
+      "url": "https://viavid.webcasts.com/starthere.jsp?ei=1752203&tp_key=8a609f81af",
+      "source": "https://ir.poolcorp.com/presentations/"
+    }
+  },
   "REXR": {
     "2026-10-22": {
       "kind": "webcast",
@@ -93,6 +114,13 @@
       "kind": "webcast",
       "url": "https://edge.media-server.com/mmc/p/8ejctso4",
       "source": "https://investors.rocketlabcorp.com/events/event-details/third-quarter-2026-financial-results-update-and-conference-call"
+    }
+  },
+  "SCHW": {
+    "2026-10-15": {
+      "kind": "webcast",
+      "url": "https://event.on24.com/wcc/r/5164246/0D6AA32088888E5FD34FC931C531A782",
+      "source": "https://www.aboutschwab.com/investor-relations"
     }
   },
   "SKYH": {
@@ -121,6 +149,11 @@
       "kind": "webcast",
       "url": "https://stream.brrmedia.co.uk/broadcast/6ad77ddbe50bec7a2a7d1d40",
       "source": "https://www.thewosgroupplc.com/investors/results-centre/"
+    },
+    "2026-12-10": {
+      "kind": "webcast",
+      "url": "https://brrmedia.news/WOSG_H1_FY27",
+      "source": "https://www.thewosgroupplc.com/media/dkdjnsup/wosg-h1-fy27.pdf"
     }
   }
 }

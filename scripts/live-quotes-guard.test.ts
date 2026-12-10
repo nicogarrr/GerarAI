@@ -81,7 +81,7 @@ test('catalogo: el conteo por grupo esta pineado (una baja silenciosa rompe el g
     // Cualquier alta o baja legitima exige actualizar este mapa en la misma
     // PR, con su verificacion en vivo adjunta.
     const CONTEO_ESPERADO: Record<string, number> = {
-        indice: 39,
+        indice: 40,
         futuro: 8,
         accion: 67,
         materia: 26,
@@ -149,6 +149,7 @@ test('catalogo: el formato del simbolo corresponde a su grupo (Yahoo)', () => {
         ['DX-Y.NYB', 'el indice dolar usa el formato propietario DX-Y.NYB'],
         ['000001.SS', 'Shanghai Composite usa codigo numerico .SS'],
         ['399001.SZ', 'Shenzhen Component usa codigo numerico .SZ'],
+        ['XU100.IS', 'Borsa Istanbul usa el formato propietario XU100.IS sin ^'],
     ]);
     const indices = LIVE_QUOTE_GROUPS.find((g) => g.key === 'indice')!.specs;
     for (const [simbolo, motivo] of EXCEPCIONES_INDICE) {

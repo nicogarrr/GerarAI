@@ -135,7 +135,21 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                     { kind: 'transcripcion', url: 'https://s21.q4cdn.com/399680738/files/content_files/META-Q3-2026-Follow-Up-Call-Transcript.pdf', source: 'https://investor.atmeta.com/investor-events/event-details/2026/Q3-2026-Earnings-Call/default.aspx' },
                 ],
             },
-            { date: '2026-07-29', period: 'T2 2026', url: 'https://investor.atmeta.com/investor-events/event-details/2026/Q2-2026-Earnings-Call/default.aspx' },
+            {
+                date: '2026-07-29',
+                period: 'T2 2026',
+                url: 'https://investor.atmeta.com/investor-events/event-details/2026/Q2-2026-Earnings-Call/default.aspx',
+                // La pagina del evento declara Presentation, Earnings Call Transcript y Follow Up
+                // Call Transcript. URLs verificadas por contenido el 2026-12-10: la transcripcion
+                // abre con "Second Quarter 2026 Results Conference Call July 29th, 2026", la
+                // presentacion con "Meta Earnings Presentation Q2 2026" y el follow up con
+                // "Second Quarter 2026 Results Follow Up Call July 29th, 2026".
+                assets: [
+                    { kind: 'presentacion', url: 'https://s21.q4cdn.com/399680738/files/doc_financials/2026/q2/Earnings-Presentation-Q2-2026.pdf', source: 'https://investor.atmeta.com/investor-events/event-details/2026/Q2-2026-Earnings-Call/default.aspx' },
+                    { kind: 'transcripcion', url: 'https://s21.q4cdn.com/399680738/files/doc_financials/2026/q2/META-Q2-2026-Earnings-Call-Transcript.pdf', source: 'https://investor.atmeta.com/investor-events/event-details/2026/Q2-2026-Earnings-Call/default.aspx' },
+                    { kind: 'transcripcion', url: 'https://s21.q4cdn.com/399680738/files/doc_financials/2026/q2/META-Q2-2026-Follow-Up-Call-Transcript.pdf', source: 'https://investor.atmeta.com/investor-events/event-details/2026/Q2-2026-Earnings-Call/default.aspx' },
+                ],
+            },
             {
                 date: '2026-04-29',
                 period: 'T1 2026',
@@ -338,7 +352,16 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         name: 'Pool Corporation',
         section: { url: 'https://ir.poolcorp.com/', labelKey: 'investorRelations' },
         events: [
-            { date: '2026-10-22', period: 'T3 2026', url: 'https://ir.poolcorp.com/pool-corporation-reports-third-quarter-results-confirms-annual-earnings-guidance-range/' },
+            {
+                date: '2026-10-22', period: 'T3 2026', url: 'https://ir.poolcorp.com/pool-corporation-reports-third-quarter-results-confirms-annual-earnings-guidance-range/',
+                call: { date: '2026-10-22', time: '10:00', tz: 'America/Chicago', quote: 'results before the market opens on October 22, 2026, and will hold a conference call to discuss the results at 10:00 a.m. Central Time', source: 'https://ir.poolcorp.com/pool-corporation-announces-third-quarter-2026-earnings-release-date-and-conference-call/' },
+                assets: [
+                    { kind: 'webcast', url: 'https://viavid.webcasts.com/starthere.jsp?ei=1752203&tp_key=8a609f81af', source: 'https://ir.poolcorp.com/presentations/' },
+                    // El anuncio del 8-oct: "a live webcast and replay of the conference call will be available on the Company's website".
+                    { kind: 'grabacion', url: 'https://viavid.webcasts.com/starthere.jsp?ei=1752203&tp_key=8a609f81af', source: 'https://ir.poolcorp.com/pool-corporation-announces-third-quarter-2026-earnings-release-date-and-conference-call/' },
+                    { kind: 'presentacion', url: 'https://d2ghdaxqb194v2.cloudfront.net/603/202063.pdf', source: 'https://ir.poolcorp.com/presentations/' },
+                ],
+            },
         ],
         verifiedOn: '2026-12-10',
     },
@@ -347,7 +370,23 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         section: { url: 'https://investors.chubb.com/', labelKey: 'investorRelations' },
         events: [
             // Resultados publicados el 2026-10-20 (nota oficial); la llamada fue el 21.
-            { date: '2026-10-20', period: 'T3 2026', url: 'https://investors.chubb.com/News--Events/news/news-details/2026/Chubb-Reports-Third-Quarter-Per-Share-Net-Income-and-Record-Core-Operating-Income-of-7-30-and-7-66-Respectively-Up-4-4-and-0-8-Consolidated-Net-Premiums-Written-of-15-1-Billion-Up-1-9-with-PC-and-Life-Insurance-Up-1-9-and-1-4-PC-Combined-Ratio-of-84-/default.aspx' },
+            {
+                // Patron FRPH: la clave es la fecha del comunicado (20-oct); la llamada fue el 21-oct.
+                date: '2026-10-20',
+                period: 'T3 2026',
+                url: 'https://investors.chubb.com/News--Events/news/news-details/2026/Chubb-Reports-Third-Quarter-Per-Share-Net-Income-and-Record-Core-Operating-Income-of-7-30-and-7-66-Respectively-Up-4-4-and-0-8-Consolidated-Net-Premiums-Written-of-15-1-Billion-Up-1-9-with-PC-and-Life-Insurance-Up-1-9-and-1-4-PC-Combined-Ratio-of-84-/default.aspx',
+                call: { date: '2026-10-21', time: '08:30', tz: 'America/New_York', quote: 'Chubb Limited will hold its third quarter earnings conference call on Wednesday, October 21, 2026, at 8:30 a.m. Eastern.', source: 'https://investors.chubb.com/News--Events/news/news-details/2026/Chubb-Reports-Third-Quarter-Per-Share-Net-Income-and-Record-Core-Operating-Income-of-7-30-and-7-66-Respectively-Up-4-4-and-0-8-Consolidated-Net-Premiums-Written-of-15-1-Billion-Up-1-9-and-1-4-PC-Combined-Ratio-of-84-/default.aspx' },
+                // Enlaces declarados en la pagina oficial de eventos (3Q 2026 Chubb Earnings
+                // Conference Call); transcripcion verificada por contenido el 2026-12-10
+                // ("Formatted Report 21-Oct-2026").
+                assets: [
+                    { kind: 'webcast', url: 'https://events.q4inc.com/attendee/223782092', source: 'https://investors.chubb.com/News--Events/news-presentations/default.aspx' },
+                    // La nota oficial: "A replay will be available after the call at the same
+                    // location" (la pagina de eventos enlaza el webcast q4inc).
+                    { kind: 'grabacion', url: 'https://events.q4inc.com/attendee/223782092', source: 'https://investors.chubb.com/News--Events/news/news-details/2026/Chubb-Reports-Third-Quarter-Per-Share-Net-Income-and-Record-Core-Operating-Income-of-7-30-and-7-66-Respectively-Up-4-4-and-0-8-Consolidated-Net-Premiums-Written-of-15-1-Billion-Up-1-9-and-1-4-PC-Combined-Ratio-of-84-/default.aspx' },
+                    { kind: 'transcripcion', url: 'https://s201.q4cdn.com/471466897/files/content_files/Chubb-3Q26-Transcript-October-21-2026.pdf', source: 'https://investors.chubb.com/News--Events/news-presentations/default.aspx' },
+                ],
+            },
         ],
         verifiedOn: '2026-12-10',
     },
@@ -392,6 +431,9 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 // (verificado el 2026-12-10: resuelve 200).
                 assets: [
                     { kind: 'webcast', url: 'https://edge.media-server.com/mmc/p/8ejctso4', source: 'https://investors.rocketlabcorp.com/events/event-details/third-quarter-2026-financial-results-update-and-conference-call' },
+                    // La pagina oficial del evento declara "SUPPORTING MATERIALS: Presentation PDF".
+                    // Portada verificada (render): "Q3 2026 INVESTOR UPDATE, November 9, 2026".
+                    { kind: 'presentacion', url: 'https://investors.rocketlabcorp.com/static-files/211ee3e7-2c43-4f30-bca9-f7b8969a8ff3', source: 'https://investors.rocketlabcorp.com/events/event-details/third-quarter-2026-financial-results-update-and-conference-call' },
                 ],
                 call: { date: '2026-11-09', time: '17:00', tz: 'America/New_York', quote: 'Third Quarter 2026 Financial Results Update and Conference Call November 9, 2026 5:00 PM EST', source: 'https://investors.rocketlabcorp.com/events/event-details/third-quarter-2026-financial-results-update-and-conference-call' } },
         ],
@@ -568,7 +610,18 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         name: 'Charles Schwab',
         section: { url: 'https://www.aboutschwab.com/investor-relations', labelKey: 'investorRelations' },
         events: [
-            { date: '2026-10-15', period: 'T3 2026', url: 'https://pressroom.aboutschwab.com/press-releases/press-release/2026/Schwab-Delivers-Record-Net-New-Assets--Earnings/default.aspx' },
+            {
+                date: '2026-10-15',
+                period: 'T3 2026',
+                url: 'https://pressroom.aboutschwab.com/press-releases/press-release/2026/Schwab-Delivers-Record-Net-New-Assets--Earnings/default.aspx',
+                // Schwab combina resultados y Fall Business Update el mismo dia: la pagina oficial
+                // de IR declara la presentacion y el webcast (on24, verificado 200 el 2026-12-10;
+                // portada del PDF: "Fall Business Update").
+                assets: [
+                    { kind: 'webcast', url: 'https://event.on24.com/wcc/r/5164246/0D6AA32088888E5FD34FC931C531A782', source: 'https://www.aboutschwab.com/investor-relations' },
+                    { kind: 'presentacion', url: 'https://content.schwab.com/web/retail/public/about-schwab/schwab_fall_business_update_101526.pdf', source: 'https://www.aboutschwab.com/investor-relations' },
+                ],
+            },
         ],
         verifiedOn: '2026-12-10',
     },
@@ -665,7 +718,16 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         section: { url: 'https://www.broadridge-ir.com/', labelKey: 'investorRelations' },
         events: [
             // Broadridge cierra su ejercicio fiscal en junio: es el T1 del ejercicio 2027.
-            { date: '2026-11-03', period: 'T1 fiscal 2027', url: 'https://www.broadridge-ir.com/news/news-details/2026/Broadridge-Reports-First-Quarter-Fiscal-2027-Results/default.aspx' },
+            {
+                date: '2026-11-03', period: 'T1 fiscal 2027', url: 'https://www.broadridge-ir.com/news/news-details/2026/Broadridge-Reports-First-Quarter-Fiscal-2027-Results/default.aspx',
+                call: { date: '2026-11-03', time: '08:30', tz: 'America/New_York', quote: 'An analyst conference call will be held today, November 3, 2026, at 8:30 a.m. ET.', source: 'https://www.broadridge-ir.com/news/news-details/2026/Broadridge-Reports-First-Quarter-Fiscal-2027-Results/default.aspx' },
+                assets: [
+                    { kind: 'webcast', url: 'https://edge.media-server.com/mmc/p/xvbm2uv3', source: 'https://www.broadridge-ir.com/events/events-presentations/default.aspx' },
+                    // El comunicado: "A replay of the webcast will be available and can be accessed in the same manner as the live webcast at the Broadridge Investor Relations site."
+                    { kind: 'grabacion', url: 'https://edge.media-server.com/mmc/p/xvbm2uv3', source: 'https://www.broadridge-ir.com/news/news-details/2026/Broadridge-Reports-First-Quarter-Fiscal-2027-Results/default.aspx' },
+                    { kind: 'presentacion', url: 'https://s203.q4cdn.com/209299927/files/content_files/Broadridge-Fiscal-First-Quarter-2027-Earnings-Presentation.pdf', source: 'https://www.broadridge-ir.com/events/events-presentations/default.aspx' },
+                ],
+            },
         ],
         verifiedOn: '2026-12-10',
     },
@@ -769,7 +831,13 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
             {
                 date: '2026-12-10',
                 period: 'S1 F2027',
-                url: 'https://www.thewosgroupplc.com/investors/financial-calendar/',
+                url: 'https://www.thewosgroupplc.com/media/dkdjnsup/wosg-h1-fy27.pdf',
+                assets: [
+                    // El comunicado declara: "A webcast conference call for analysts and investors will be held
+                    // at 9.00am (UK time) today. [...] Register at: https://brrmedia.news/WOSG_H1_FY27".
+                    // Sin frase de replay; la llamada (9:00 UK) no entra en `call`: la higiene solo admite citas ET/CT.
+                    { kind: 'webcast', url: 'https://brrmedia.news/WOSG_H1_FY27', source: 'https://www.thewosgroupplc.com/media/dkdjnsup/wosg-h1-fy27.pdf' },
+                ],
             },
         ],
         verifiedOn: '2026-12-10',
