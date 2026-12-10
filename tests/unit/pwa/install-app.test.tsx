@@ -51,6 +51,19 @@ describe('InstallApp', () => {
         expect(queryByRole('button')).toBeNull();
     });
 
+    it('en standalone un beforeinstallprompt (no debería emitirse) se ignora del todo', async () => {
+        // Candado en standalone: Chromium no emite el evento con la app
+        // instalada, pero si llegara, la oferta no puede reaparecer.
+        standalone.mockReturnValue(true);
+        const { getByText, queryByRole } = render(<InstallApp />);
+        await flushMicrotasks();
+        const { prompt } = dispatchInstallPrompt('accepted');
+        await flushMicrotasks();
+        expect(getByText('ui.pwa.installed')).toBeTruthy();
+        expect(queryByRole('button')).toBeNull();
+        expect(prompt).not.toHaveBeenCalled();
+    });
+
     it('en iOS sin instalar explica el paso manual de Safari', async () => {
         ios.mockReturnValue(true);
         const { getByTestId, queryByRole } = render(<InstallApp />);
