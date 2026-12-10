@@ -95,6 +95,11 @@ test('la nota de índices distingue lo inmediato de lo retrasado (veracidad por 
         assert.match(note, /S&P 500/, 'la nota de índices nombra qué va sin retraso apreciable');
         assert.match(note, /VIX/, 'la nota de índices nombra qué va retrasado');
     }
+    // Clase Asia medida 10-dic-2026 (madrugada CET, mercados abiertos):
+    // ~15-20 min. La nota debe nombrarla: con ella en el catalogo, decir
+    // solo "pueden llegar con retraso" esconderia una cifra ya medida.
+    assert.match(es.live.notes.indice as string, /asiáticos llegan con unos 15-20 minutos de retraso/, 'nota es de índices sin la clase Asia medida');
+    assert.match(en.live.notes.indice as string, /Asian indices arrive about 15-20 minutes delayed/, 'nota en de índices sin la clase Asia medida');
 });
 
 test('ninguna superficie del panel afirma frescura genérica sin medir', () => {

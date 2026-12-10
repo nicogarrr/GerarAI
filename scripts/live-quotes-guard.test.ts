@@ -71,7 +71,7 @@ test('catalogo: el conteo por grupo esta pineado (una baja silenciosa rompe el g
     // Cualquier alta o baja legitima exige actualizar este mapa en la misma
     // PR, con su verificacion en vivo adjunta.
     const CONTEO_ESPERADO: Record<string, number> = {
-        indice: 35,
+        indice: 36,
         futuro: 8,
         accion: 39,
         materia: 26,
@@ -94,9 +94,11 @@ test('catalogo: no entran simbolos con verificacion fallida o feed roto (10-dic-
     // datos, MXNJPY=X ~5 min (rompe la nota de divisas) y EURRON=X llega con
     // meta.currency vacio (el guard de unidad la dejaria N/D): probes 10-dic
     // ~02:57-02:58 CET. USDIDR=X ~8 min medido a las 03:03 CET (rompe la
-    // nota de divisas). Readmitir uno exige re-verificarlo y tocar este guard.
+    // nota de divisas). TIO=F llega sin barras intradia (solo diarias):
+    // la fila saldria sin hora del proveedor (probe 03:12 CET).
+    // Readmitir uno exige re-verificarlo y tocar este guard.
     const all = new Set(LIVE_QUOTE_GROUPS.flatMap((g) => g.specs.map((s) => s.symbol)));
-    for (const rejected of ['FESX=F', '^PSI20', '^HSI', '^V2TX', '^MERV', '^CASE30', 'USDCNH=X', 'EURCNH=X', 'NI=F', 'SR3=F', 'FGBL=F', '^GD.AT', 'LTOS.MC', '^MCX', 'USDCLP=X', 'USDBRL=X', 'MGC=F', 'ETH=F', '^OBX', '^WIG20', '^BUX', '^BET', '^BEL20', '^NZ50G', '^VN30.HM', 'ZO=F', 'ZR=F', 'GF=F', 'DC=F', 'RS=F', 'MXNJPY=X', 'EURRON=X', 'USDIDR=X']) {
+    for (const rejected of ['FESX=F', '^PSI20', '^HSI', '^V2TX', '^MERV', '^CASE30', 'USDCNH=X', 'EURCNH=X', 'NI=F', 'SR3=F', 'FGBL=F', '^GD.AT', 'LTOS.MC', '^MCX', 'USDCLP=X', 'USDBRL=X', 'MGC=F', 'ETH=F', '^OBX', '^WIG20', '^BUX', '^BET', '^BEL20', '^NZ50G', '^VN30.HM', 'ZO=F', 'ZR=F', 'GF=F', 'DC=F', 'RS=F', 'MXNJPY=X', 'EURRON=X', 'USDIDR=X', 'TIO=F']) {
         assert.ok(!all.has(rejected), `${rejected} entro sin re-verificacion`);
     }
     // MGC=F y ETH=F: decision de producto, no de verificacion (duplica al
