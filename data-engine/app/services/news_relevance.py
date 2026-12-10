@@ -55,6 +55,34 @@ _PROMOTIONAL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
             re.IGNORECASE,
         ),
     ),
+    # Mismo criterio en castellano: el feed ingiere fuentes en ambos idiomas y
+    # el clickbait en espanol no puede colarse con materialidad alta.
+    (
+        "listicle_acciones_es",
+        re.compile(
+            r"\b(?:las|los)\s+\d{1,2}\s+(?:mejores|peores)\s+(?:acciones|valores|etfs?)\b"
+            r"|\b(?:las|los)\s+(?:\d{1,2}\s+)?(?:mejores|peores)\s+(?:acciones|valores|etfs?)\s+(?:para|de)\s+\w+",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "es_momento_de_comprar",
+        re.compile(
+            r"\b(?:es|sigue\s+siendo|sera|seria)\s+(?:un\s+)?(?:buen\s+)?momento\s+(?:de|para)\s+(?:comprar|vender)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "si_hubieras_invertido",
+        re.compile(r"\bsi\s+(?:hubieras|hubieses)\s+invertido\b", re.IGNORECASE),
+    ),
+    (
+        "hazte_rico_hype",
+        re.compile(
+            r"\bhazte\s+(?:millonario|ric[oa])\b|\bte\s+har[aá]n?\s+(?:millonario|ric[oa])\b",
+            re.IGNORECASE,
+        ),
+    ),
 )
 
 

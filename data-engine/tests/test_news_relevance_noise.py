@@ -31,6 +31,28 @@ def test_is_promotional_noise_detects_listicles_and_advertorials():
     assert is_promotional_noise(headline="Mejores acciones para comprar en diciembre", text="...") == "advertorial_or_sponsored"
 
 
+def test_is_promotional_noise_detects_spanish_clickbait():
+    assert is_promotional_noise(headline="Las 5 mejores acciones para 2027", text="...") == "listicle_acciones_es"
+    assert is_promotional_noise(headline="Los 3 peores valores del IBEX de la semana", text="...") == "listicle_acciones_es"
+    assert is_promotional_noise(headline="¿Es momento de comprar Telefónica?", text="...") == "es_momento_de_comprar"
+    assert is_promotional_noise(headline="Sigue siendo un buen momento para vender bonos", text="...") == "es_momento_de_comprar"
+    assert is_promotional_noise(headline="Si hubieras invertido 1.000 € en Inditex hace diez años", text="...") == "si_hubieras_invertido"
+    assert is_promotional_noise(headline="Esta acción te hará millonario", text="...") == "hazte_rico_hype"
+
+
+def test_is_promotional_noise_ignores_spanish_fundamental_reporting():
+    assert is_promotional_noise(
+        headline="Telefónica eleva el dividendo un 3 % tras mejorar el beneficio",
+        text="La operadora ha presentado resultados del tercer trimestre.",
+        source="Expansión",
+    ) is None
+    assert is_promotional_noise(
+        headline="Las mejores cotizadas del año lideran la subida del IBEX",
+        text="Resumen de mercado de la sesión.",
+        source="Reuters",
+    ) is None
+
+
 def test_is_promotional_noise_ignores_fundamental_reporting():
     assert is_promotional_noise(
         headline="Apple reports Q4 FY2025 revenue of $94.9B, up 6% YoY",
