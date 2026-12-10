@@ -23,6 +23,8 @@ export type RelatedTicker = {
     weight_pct?: number | null;
     holdings_as_of?: string | null;
     source_url?: string | null;
+    /** Pagina oficial de holdings del emisor (verificacion de la fuente). */
+    holdings_page?: string | null;
     price: number | null;
     /** Fecha del cierre oficial usado (ISO). */
     date: string | null;
@@ -76,9 +78,12 @@ export function relatedTickerView(item: RelatedTicker, locale: 'es' | 'en' = 'es
         const m = item.date ? /^\d{4}-(\d{2})-(\d{2})/.exec(item.date) : null;
         const dateText = hasPrice && !hasChange && m ? (en ? `${m[1]}/${m[2]}` : `${m[2]}/${m[1]}`) : '';
         const closeDay = hasPrice && item.date ? (en ? ` · close ${item.date}` : ` · cierre ${item.date}`) : '';
+        // El chip enlaza a la pagina oficial de holdings del emisor (nunca a
+        // una URL que no venga del backend con https): fuente verificable.
+        const href = item.holdings_page && /^https:\/\//.test(item.holdings_page) ? item.holdings_page : '';
         return {
             ticker: item.ticker,
-            href: '',
+            href,
             priceText: hasPrice ? `${weightText} · ${closeText}` : weightText,
             changeText,
             dateText,
