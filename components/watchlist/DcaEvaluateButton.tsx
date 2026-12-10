@@ -6,7 +6,7 @@ import { formatCountEs } from '@/lib/format';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { useRouter } from 'next/navigation';
 import { RefreshCw } from 'lucide-react';
-import { toast } from 'sonner';
+import { lazyToast as toast } from '@/lib/lazy-toast';
 import { Button } from '@/components/ui/button';
 import { getDcaManualJob, startDcaManualJob } from '@/lib/actions/dca-signals.actions';
 import { showErrorToast } from '@/lib/toast';
