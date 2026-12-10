@@ -132,7 +132,6 @@ def answer_13dg144_question(
     head = f"**{company.ticker} · {company.name}**"
     lines = [head]
     sources: list[dict] = []
-    any_data = False
 
     if wants_dg:
         rows = db.scalars(
@@ -144,7 +143,6 @@ def answer_13dg144_question(
             .limit(_MAX_ROWS)
         ).all()
         if rows:
-            any_data = True
             lines.append(
                 "Holders above 5% as filed (13D/G; amendments keep the original filing):"
                 if en
@@ -176,7 +174,6 @@ def answer_13dg144_question(
             .limit(_MAX_ROWS)
         ).all()
         if rows:
-            any_data = True
             lines.append(
                 "Form 144 notices — PROPOSED sales, not executed ones; they never add to insider sell totals:"
                 if en
@@ -205,6 +202,6 @@ def answer_13dg144_question(
         sources=sources,
         model="deterministic",
         prompt_version="brain-13dg144-v1",
-        confidence=0.85 if any_data else 0.2,
+        confidence=0,
         llm_trace={"path": "13dg144", "provider_calls": 0, "generated": False},
     )

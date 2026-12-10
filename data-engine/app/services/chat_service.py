@@ -1529,7 +1529,7 @@ def _empty_portfolio_response(path: str) -> ChatResponse:
     )
     return ChatResponse(
         answer=answer, sources=[], model="deterministic", prompt_version="portfolio-empty-v1",
-        confidence=0.9, llm_trace={"path": path, "generated": False, "provider_calls": 0, "empty_portfolio": True},
+        confidence=0, llm_trace={"path": path, "generated": False, "provider_calls": 0, "empty_portfolio": True},
     )
 
 
@@ -2131,7 +2131,7 @@ class ChatService:
                 sources=[],
                 model="small-talk",
                 prompt_version="small-talk-v1",
-                confidence=0.9,
+                confidence=0,
                 llm_trace={"path": "small_talk"},
                 context=context_echo,
             )
@@ -2153,7 +2153,7 @@ class ChatService:
                 sources=[],
                 model="small-talk",
                 prompt_version="small-talk-v1",
-                confidence=0.9,
+                confidence=0,
                 llm_trace={"path": "small_talk", "empty": True},
                 context=context_echo,
             )
@@ -2180,7 +2180,7 @@ class ChatService:
                 sources=[],
                 model="deterministic",
                 prompt_version="page-identity-v1",
-                confidence=0.9,
+                confidence=0,
                 llm_trace={"path": "page_identity", "generated": False, "provider_calls": 0},
                 context=context_echo,
             )
@@ -2797,7 +2797,7 @@ class ChatService:
                     sources=[],
                     model="deterministic",
                     prompt_version="company-ambiguous-v1",
-                    confidence=0.9,
+                    confidence=0,
                     llm_trace={
                         "path": "company_ambiguous", "generated": False, "provider_calls": 0,
                         "candidates": [c.ticker for c in candidates],
@@ -2815,7 +2815,7 @@ class ChatService:
                     sources=[],
                     model="deterministic",
                     prompt_version="unknown-ticker-v1",
-                    confidence=0.9,
+                    confidence=0,
                     llm_trace={"path": "unknown_ticker", "generated": False, "provider_calls": 0, "tickers": unknown},
                     context=context_echo,
                 )
@@ -2841,7 +2841,7 @@ class ChatService:
                 sources=[],
                 model="deterministic",
                 prompt_version="page-content-unavailable-v1",
-                confidence=0.9,
+                confidence=0,
                 llm_trace={"path": "page_content_unavailable", "generated": False, "provider_calls": 0},
                 context=context_echo,
             )
@@ -2875,7 +2875,7 @@ class ChatService:
                 sources=[],
                 model="deterministic",
                 prompt_version="capabilities-v1",
-                confidence=0.9,
+                confidence=0,
                 llm_trace={"path": "capabilities", "generated": False, "provider_calls": 0},
                 context=context_echo,
             )
@@ -2890,7 +2890,7 @@ class ChatService:
                 sources=[],
                 model="deterministic",
                 prompt_version="alert-request-v1",
-                confidence=0.9,
+                confidence=0,
                 llm_trace={"path": "alert_request", "generated": False, "provider_calls": 0},
                 context=context_echo,
             )
@@ -2949,7 +2949,7 @@ class ChatService:
                 sources=[],
                 model="deterministic",
                 prompt_version="order-verb-v1",
-                confidence=0.9,
+                confidence=0,
                 llm_trace={"path": "order_verb", "generated": False, "provider_calls": 0},
                 context=context_echo,
             )
@@ -3309,7 +3309,7 @@ class ChatService:
                 ],
                 model="deterministic",
                 prompt_version="portfolio-overview-v1",
-                confidence=0.9,
+                confidence=0,
                 llm_trace={"path": "portfolio_overview", "generated": False, "provider_calls": 0},
             )
         lines = []
@@ -3358,7 +3358,7 @@ class ChatService:
             sources=sources,
             model="deterministic",
             prompt_version="portfolio-overview-v1",
-            confidence=0.9,
+            confidence=0,
             llm_trace={"path": "portfolio_overview", "generated": False, "provider_calls": 0},
         )
 
@@ -3502,7 +3502,7 @@ class ChatService:
             sources=sources,
             model="deterministic",
             prompt_version="portfolio-analysis-v1",
-            confidence=0.9,
+            confidence=0,
             llm_trace={"path": "portfolio_analysis", "generated": False, "provider_calls": 0},
         )
 
@@ -3557,7 +3557,7 @@ class ChatService:
                 sources=[],
                 model="deterministic",
                 prompt_version="portfolio-ranking-v1",
-                confidence=0.9,
+                confidence=0,
                 llm_trace={"path": "portfolio_ranking", "generated": False, "provider_calls": 0, "mixed_currency": True},
             )
         rows.sort(key=keyfn, reverse=highest)
@@ -3592,7 +3592,7 @@ class ChatService:
             ) for p, c in cited],
             model="deterministic",
             prompt_version="portfolio-ranking-v1",
-            confidence=0.9,
+            confidence=0,
             llm_trace={"path": "portfolio_ranking", "generated": False, "provider_calls": 0},
         )
 
@@ -3649,7 +3649,7 @@ class ChatService:
             sources=sources,
             model="deterministic",
             prompt_version="portfolio-analysis-v1",
-            confidence=0.9,
+            confidence=0,
             llm_trace={"path": "portfolio_analysis", "generated": False, "provider_calls": 0},
         )
 
@@ -3710,7 +3710,7 @@ class ChatService:
                 sources=[],
                 model="deterministic",
                 prompt_version="portfolio-performance-v1",
-                confidence=0.9,
+                confidence=0,
                 llm_trace={"path": "portfolio_performance", "generated": False, "provider_calls": 0},
             )
         if company is not None:
@@ -3738,7 +3738,7 @@ class ChatService:
                     sources=[],
                     model="deterministic",
                     prompt_version="portfolio-performance-v1",
-                    confidence=0.9,
+                    confidence=0,
                     llm_trace={"path": "portfolio_performance", "generated": False, "provider_calls": 0},
                 )
         if not rows:
@@ -3771,7 +3771,7 @@ class ChatService:
                 sources=[],
                 model="deterministic",
                 prompt_version="portfolio-performance-v1",
-                confidence=0.9,
+                confidence=0,
                 llm_trace={"path": "portfolio_performance", "generated": False, "provider_calls": 0, "mixed_currency": True},
             )
         cur = currencies[0]
@@ -3790,7 +3790,7 @@ class ChatService:
                 sources=[],
                 model="deterministic",
                 prompt_version="portfolio-performance-v1",
-                confidence=0.9,
+                confidence=0,
                 llm_trace={"path": "portfolio_performance", "generated": False, "provider_calls": 0},
             )
         pnl = total_value - total_cost
@@ -3819,7 +3819,7 @@ class ChatService:
                 ],
                 model="deterministic",
                 prompt_version="portfolio-performance-v1",
-                confidence=0.9,
+                confidence=0,
                 llm_trace={"path": "portfolio_performance", "generated": False, "provider_calls": 0},
             )
         label = "tu cartera" if company is None else f"tu posición en {company.ticker}"
@@ -3858,7 +3858,7 @@ class ChatService:
             sources=sources,
             model="deterministic",
             prompt_version="portfolio-performance-v1",
-            confidence=0.9,
+            confidence=0,
             llm_trace={"path": "portfolio_performance", "generated": False, "provider_calls": 0},
         )
 
@@ -4058,7 +4058,7 @@ class ChatService:
                 sources=[],
                 model="deterministic",
                 prompt_version="portfolio-position-v1",
-                confidence=0.9,
+                confidence=0,
                 llm_trace={
                     "path": "portfolio_position", "generated": False, "provider_calls": 0, "empty_portfolio": True,
                 },
@@ -4083,7 +4083,7 @@ class ChatService:
                 sources=[],
                 model="deterministic",
                 prompt_version="portfolio-position-v1",
-                confidence=0.9,
+                confidence=0,
                 llm_trace={"path": "portfolio_position", "generated": False, "provider_calls": 0},
             )
         pos, comp = found[0]
@@ -4150,7 +4150,7 @@ class ChatService:
             )],
             model="deterministic",
             prompt_version="portfolio-position-v1",
-            confidence=0.9,
+            confidence=0,
             llm_trace={"path": "portfolio_position", "generated": False, "provider_calls": 0},
         )
 
@@ -4164,7 +4164,7 @@ class ChatService:
             sources=[],
             model="deterministic",
             prompt_version=_SALE_TAX_PROMPT_VERSION,
-            confidence=0.9,
+            confidence=0,
             llm_trace={
                 "path": "portfolio_sale_tax", "generated": False, "provider_calls": 0,
                 "no_position": True, "ticker": label,
@@ -4182,7 +4182,7 @@ class ChatService:
                     f"«How much tax would I pay if I sell {tickers[0]}?») and I'll give you each "
                     "calculation with your saved position."
                 ),
-                sources=[], model="deterministic", prompt_version=_SALE_TAX_PROMPT_VERSION, confidence=0.8,
+                sources=[], model="deterministic", prompt_version=_SALE_TAX_PROMPT_VERSION, confidence=0,
                 llm_trace={
                     "path": "portfolio_sale_tax", "generated": False, "provider_calls": 0,
                     "clarification": "several_tickers", "tickers": tickers,
@@ -4197,7 +4197,7 @@ class ChatService:
             sources=[],
             model="deterministic",
             prompt_version=_SALE_TAX_PROMPT_VERSION,
-            confidence=0.8,
+            confidence=0,
             llm_trace={
                 "path": "portfolio_sale_tax", "generated": False, "provider_calls": 0,
                 "clarification": "several_tickers", "tickers": tickers,
@@ -4232,7 +4232,7 @@ class ChatService:
                         else f"No tienes ventas guardadas de {company.ticker}.")
         return ChatResponse(
             answer=realized, sources=[], model="deterministic", prompt_version="portfolio-performance-v1",
-            confidence=0.9,
+            confidence=0,
             llm_trace={"path": "portfolio_realized_sale", "generated": False, "provider_calls": 0},
         )
 
@@ -4360,7 +4360,7 @@ class ChatService:
         if issue:
             return ChatResponse(
                 answer=issue, sources=[], model="deterministic",
-                prompt_version=_SALE_TAX_PROMPT_VERSION, confidence=0.8,
+                prompt_version=_SALE_TAX_PROMPT_VERSION, confidence=0,
                 llm_trace={"path": "portfolio_sale_tax", "generated": False, "provider_calls": 0,
                            "clarification": "sale_clause_intent"},
             )
@@ -4378,13 +4378,13 @@ class ChatService:
         if res.invalid:
             return ChatResponse(
                 answer=f"{intro} {res.invalid}", sources=[], model="deterministic",
-                prompt_version=_SALE_TAX_PROMPT_VERSION, confidence=0.8, llm_trace=trace,
+                prompt_version=_SALE_TAX_PROMPT_VERSION, confidence=0, llm_trace=trace,
             )
         if res.sale_price is None:
             return ChatResponse(
                 answer=f"{intro} Me falta {', '.join(res.missing)}: ¿a qué precio las venderías?",
                 sources=[], model="deterministic", prompt_version=_SALE_TAX_PROMPT_VERSION,
-                confidence=0.8, llm_trace=trace,
+                confidence=0, llm_trace=trace,
             )
         qty_text = _fmt_number_es(float(res.quantity), 4)
         price_text = _price_display(res.sale_price, res.sale_currency)
@@ -4423,7 +4423,7 @@ class ChatService:
             answer += f" Dímelo y te calculo el IRPF. {method}"
             return ChatResponse(
                 answer=answer, sources=sources, model="deterministic",
-                prompt_version=_SALE_TAX_PROMPT_VERSION, confidence=0.6, llm_trace=trace,
+                prompt_version=_SALE_TAX_PROMPT_VERSION, confidence=0, llm_trace=trace,
             )
         head = (
             f"{intro} Si vendieras {sale_text}: valor {_fmt_money_es(float(res.value_eur))} €, "
@@ -4459,7 +4459,7 @@ class ChatService:
         answer += f" {method} Es una estimación, no asesoría fiscal."
         return ChatResponse(
             answer=answer, sources=sources, model="deterministic",
-            prompt_version=_SALE_TAX_PROMPT_VERSION, confidence=0.8, llm_trace=trace,
+            prompt_version=_SALE_TAX_PROMPT_VERSION, confidence=0, llm_trace=trace,
         )
 
     def _sale_tax_answer(self, db: Session, company: Company, question: str) -> ChatResponse | None:
@@ -4478,7 +4478,7 @@ class ChatService:
         if issue:
             return ChatResponse(
                 answer=issue, sources=[], model="deterministic",
-                prompt_version=_SALE_TAX_PROMPT_VERSION, confidence=0.8,
+                prompt_version=_SALE_TAX_PROMPT_VERSION, confidence=0,
                 llm_trace={"path": "portfolio_sale_tax", "generated": False, "provider_calls": 0,
                            "clarification": "sale_clause_intent"},
             )
@@ -4545,7 +4545,7 @@ class ChatService:
         if issue:
             return ChatResponse(
                 answer=issue, sources=[], model="deterministic", prompt_version=_SALE_TAX_PROMPT_VERSION,
-                confidence=0.8, llm_trace=trace,
+                confidence=0, llm_trace=trace,
             )
         share = qty / held
         qty_text = num(float(qty), 4)
@@ -4603,7 +4603,7 @@ class ChatService:
                         "the IRPF in euros. I haven't used the saved value of the position."
                     ) if english else f"Has indicado un precio de venta en {currency}, pero falta el tipo de cambio de hoy para calcular el IRPF en euros. No he usado el valor guardado de la posición.",
                     sources=[source], model="deterministic", prompt_version=_SALE_TAX_PROMPT_VERSION,
-                    confidence=0.7, llm_trace=trace,
+                    confidence=0, llm_trace=trace,
                 )
             value_base = price * held * rate
             sale_ccy, sale_rate = canonical_currency_code(currency), rate
@@ -4681,7 +4681,7 @@ class ChatService:
                 sources=[source],
                 model="deterministic",
                 prompt_version=_SALE_TAX_PROMPT_VERSION,
-                confidence=0.7,
+                confidence=0,
                 llm_trace=trace,
             )
         value = Decimal(value_base) * share
@@ -4769,7 +4769,7 @@ class ChatService:
             sources=[source],
             model="deterministic",
             prompt_version=_SALE_TAX_PROMPT_VERSION,
-            confidence=0.8 if fifo_cost is not None else 0.6,
+            confidence=0,
             llm_trace=trace,
         )
 

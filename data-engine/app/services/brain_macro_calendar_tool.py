@@ -567,7 +567,7 @@ async def _answer_ecb_calendar(en: bool) -> ChatResponse | None:
         ],
         model="deterministic",
         prompt_version="brain-macro-calendar-v1",
-        confidence=0.9,
+        confidence=0,
         llm_trace={"path": "macro_calendar_live", "provider_calls": 0, "generated": False},
     )
 
@@ -657,7 +657,7 @@ async def _answer_boe_calendar(en: bool) -> ChatResponse | None:
         ],
         model="deterministic",
         prompt_version="brain-macro-calendar-v1",
-        confidence=0.9,
+        confidence=0,
         llm_trace={"path": "macro_calendar_live", "provider_calls": 0, "generated": False},
     )
 
@@ -763,7 +763,7 @@ async def _answer_boj_calendar(en: bool) -> ChatResponse | None:
         ],
         model="deterministic",
         prompt_version="brain-macro-calendar-v1",
-        confidence=0.9,
+        confidence=0,
         llm_trace={"path": "macro_calendar_live", "provider_calls": 0, "generated": False},
     )
 
@@ -864,7 +864,7 @@ async def _answer_rba_calendar(en: bool) -> ChatResponse | None:
         ],
         model="deterministic",
         prompt_version="brain-macro-calendar-v1",
-        confidence=0.9,
+        confidence=0,
         llm_trace={"path": "macro_calendar_live", "provider_calls": 0, "generated": False},
     )
 
@@ -964,7 +964,7 @@ async def _answer_pboc_lpr_calendar(en: bool) -> ChatResponse | None:
         ],
         model="deterministic",
         prompt_version="brain-macro-calendar-v1",
-        confidence=0.9,
+        confidence=0,
         llm_trace={"path": "macro_calendar_live", "provider_calls": 0, "generated": False},
     )
 
@@ -1056,7 +1056,7 @@ async def _answer_snb_calendar(en: bool) -> ChatResponse | None:
         ],
         model="deterministic",
         prompt_version="brain-macro-calendar-v1",
-        confidence=0.9,
+        confidence=0,
         llm_trace={"path": "macro_calendar_live", "provider_calls": 0, "generated": False},
     )
 
@@ -1145,7 +1145,7 @@ async def _answer_nb_calendar(en: bool) -> ChatResponse | None:
         ],
         model="deterministic",
         prompt_version="brain-macro-calendar-v1",
-        confidence=0.9,
+        confidence=0,
         llm_trace={"path": "macro_calendar_live", "provider_calls": 0, "generated": False},
     )
 
@@ -1277,7 +1277,7 @@ async def _answer_rb_calendar(en: bool) -> ChatResponse | None:
         ],
         model="deterministic",
         prompt_version="brain-macro-calendar-v1",
-        confidence=0.9,
+        confidence=0,
         llm_trace={"path": "macro_calendar_live", "provider_calls": 0, "generated": False},
     )
 
@@ -1385,7 +1385,7 @@ async def _answer_bcb_calendar(en: bool) -> ChatResponse | None:
         ],
         model="deterministic",
         prompt_version="brain-macro-calendar-v1",
-        confidence=0.9,
+        confidence=0,
         llm_trace={"path": "macro_calendar_live", "provider_calls": 0, "generated": False},
     )
 
@@ -1545,7 +1545,7 @@ async def _answer_central_banks_overview(text: str) -> ChatResponse | None:
         sources=sources,
         model="deterministic",
         prompt_version="brain-macro-calendar-v1",
-        confidence=0.9,
+        confidence=0,
         llm_trace={"path": "macro_calendar_live", "provider_calls": 0, "generated": False},
     )
 
@@ -1744,6 +1744,6 @@ async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
         sources=citations,
         model="deterministic",
         prompt_version="brain-macro-calendar-v1",
-        confidence=0.9,
+        confidence=0,
         llm_trace={"path": "macro_calendar_live", "provider_calls": 0, "generated": False},
     )

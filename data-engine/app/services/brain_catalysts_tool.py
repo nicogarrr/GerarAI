@@ -101,7 +101,7 @@ def answer_catalysts_question(
 
     return ChatResponse(
         answer="\n".join(lines),
-        confidence=0.85 if rows else 0.2,
+        confidence=0,
         insufficient_data=not rows,
         llm_trace={"path": "catalysts", "provider_calls": 0, "generated": False},
         sources=[

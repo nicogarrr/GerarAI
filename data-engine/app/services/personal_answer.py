@@ -1496,13 +1496,13 @@ async def answer_personal_question(
         lines = ["Your tax data in GerarAI (Taxes):", *_block_lines(ctx, "fiscal")]
         return _response("\n".join(lines), ctx, intent, model="deterministic",
                          trace={"context_chars": len(ctx.render()), "context_truncated": ctx.truncated,
-                                "generated": False, "provider_calls": 0}, confidence=0.85)
+                                "generated": False, "provider_calls": 0}, confidence=0)
     context_text = ctx.render()
     fallback = "\n".join(deterministic_lines(intent, ctx, db))
     base_trace: dict[str, Any] = {"context_chars": len(context_text), "context_truncated": ctx.truncated}
     if not use_llm or provider is None:
         return _response(fallback, ctx, intent, model="deterministic",
-                         trace={**base_trace, "generated": False, "provider_calls": 0}, confidence=0.85)
+                         trace={**base_trace, "generated": False, "provider_calls": 0}, confidence=0)
 
     from app.llm import LLMRequest, Message
     from app.services.budget import BudgetController
@@ -1512,12 +1512,12 @@ async def answer_personal_question(
         if not budget.can_spend(db, 0.02):
             return _response(fallback, ctx, intent, model="deterministic",
                              trace={**base_trace, "fallback": True, "fallback_reason": "budget_exhausted",
-                                    "provider_calls": 0}, confidence=0.8)
+                                    "provider_calls": 0}, confidence=0)
     except Exception:  # noqa: BLE001 - sin tabla de presupuesto, se responde sin LLM
         db.rollback()
         return _response(fallback, ctx, intent, model="deterministic",
                          trace={**base_trace, "fallback": True, "fallback_reason": "budget_unavailable",
-                                "provider_calls": 0}, confidence=0.8)
+                                "provider_calls": 0}, confidence=0)
     messages = [
         Message("system", CHAT_PERSONAL),
         Message("user", json.dumps(
@@ -1548,14 +1548,14 @@ async def answer_personal_question(
         except Exception as exc:  # noqa: BLE001 - proveedor caído o guard agotado
             return _response(fallback, ctx, intent, model="deterministic",
                              trace={**base_trace, "fallback": True, "fallback_reason": "provider_or_guard_failure",
-                                    "error": type(exc).__name__, "provider_calls": calls}, confidence=0.8)
+                                    "error": type(exc).__name__, "provider_calls": calls}, confidence=0)
         if getattr(resp, "finish_reason", None) != "length":
             break
     else:
         # Cortada también con el presupuesto ampliado: nunca se muestra media frase como respuesta.
         return _response(fallback, ctx, intent, model="deterministic",
                          trace={**base_trace, "fallback": True, "fallback_reason": "truncated",
-                                "provider_calls": calls}, confidence=0.8)
+                                "provider_calls": calls}, confidence=0)
     bad_numbers = ungrounded_numbers(text, context_text)
     bad_tickers = ungrounded_tickers(text, context_text)
     if not text or bad_numbers or bad_tickers:
@@ -1563,7 +1563,7 @@ async def answer_personal_question(
                          trace={**base_trace, "fallback": True,
                                 "fallback_reason": "ungrounded" if text else "empty",
                                 "ungrounded_numbers": bad_numbers[:5], "ungrounded_tickers": bad_tickers[:5],
-                                "provider_calls": calls}, confidence=0.8)
+                                "provider_calls": calls}, confidence=0)
     try:
         mismatched = unit_mismatched_numbers(text, context_text)
         if mismatched:
@@ -1707,4 +1707,4 @@ async def answer_personal_question(
         logger.error("cerebro personal: medicion_divisas_fallo")
     return _response(text, ctx, intent, model=getattr(resp, "model", None) or "llm",
                      trace={**base_trace, "generated": True, "provider_calls": calls, "grounding": "ok"},
-                     confidence=0.75)
+                     confidence=0)

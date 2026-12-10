@@ -325,4 +325,4 @@ def test_confianza_fijada(db):
     _promise(db, company, days_ago=10, status="met", promise="Una")
     response = answer_promises_question(db, "¿qué promesas hay de ASTS?")
     assert response is not None
-    assert response.confidence == 0.85
+    assert response.confidence == 0

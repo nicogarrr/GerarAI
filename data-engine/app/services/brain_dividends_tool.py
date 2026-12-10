@@ -224,7 +224,7 @@ async def answer_dividend_calendar_question(
         sources=citations,
         model="deterministic",
         prompt_version="brain-dividends-v1",
-        confidence=0.9,
+        confidence=0,
         llm_trace={"path": "dividend_calendar_live", "provider_calls": 0, "generated": False},
     )
 
@@ -371,6 +371,6 @@ async def answer_dividend_company_question(
         sources=citations,
         model="deterministic",
         prompt_version="brain-dividends-v1",
-        confidence=0.9,
+        confidence=0,
         llm_trace={"path": "dividend_company_live", "provider_calls": 0, "generated": False},
     )

@@ -678,11 +678,11 @@ def test_revision_decision_desconocida_cruda(db):
 
 def test_confidence_segun_haya_run(db):
     resp = answer_propicks_why_question(db, "¿por qué salió ASTS en ProPicks?")
-    assert resp.confidence == 0.2 and resp.insufficient_data is True
+    assert resp.confidence == 0 and resp.insufficient_data is True
     run = _run(db)
     _candidate(db, run, _company(db))
     resp2 = answer_propicks_why_question(db, "¿por qué salió ASTS en ProPicks?")
-    assert resp2.confidence == 0.85 and resp2.insufficient_data is False
+    assert resp2.confidence == 0 and resp2.insufficient_data is False
 
 
 def test_factor_pct_como_percentil(db):

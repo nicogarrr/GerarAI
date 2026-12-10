@@ -565,7 +565,7 @@ def answer_technical_question(
             sources=[],
             model="deterministic",
             prompt_version="brain-technical-v1",
-            confidence=0.85,
+            confidence=0,
             insufficient_data=True,
             llm_trace={"path": "technical", "provider_calls": 0, "generated": False},
         )
@@ -601,7 +601,7 @@ def answer_technical_question(
             sources=[],
             model="deterministic",
             prompt_version="brain-technical-v1",
-            confidence=0.85,
+            confidence=0,
             insufficient_data=True,
             llm_trace={"path": "technical", "provider_calls": 0, "generated": False},
         )
@@ -667,6 +667,6 @@ def answer_technical_question(
         sources=sources,
         model="deterministic",
         prompt_version="brain-technical-v1",
-        confidence=0.85,
+        confidence=0,
         llm_trace={"path": "technical", "provider_calls": 0, "generated": False},
     )

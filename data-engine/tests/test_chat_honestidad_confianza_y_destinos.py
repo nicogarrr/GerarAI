@@ -64,7 +64,7 @@ def test_autor_pedido_sin_fragmento_propio_09_y_sin_fuentes():
     )
     assert res.model == "deterministic"
     assert res.prompt_version == "author-source-missing-v1"
-    assert res.confidence == 0.9
+    assert res.confidence == 0
     assert res.sources == []
 
 

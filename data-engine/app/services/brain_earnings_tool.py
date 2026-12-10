@@ -354,7 +354,7 @@ async def answer_earnings_calendar_question(
         sources=citations,
         model="deterministic",
         prompt_version="brain-earnings-calendar-v1",
-        confidence=0.9,
+        confidence=0,
         llm_trace={"path": "earnings_calendar_live", "provider_calls": 0, "generated": False},
     )
 
@@ -490,6 +490,6 @@ async def answer_earnings_company_question(
         sources=citations,
         model="deterministic",
         prompt_version="brain-earnings-company-v1",
-        confidence=0.9,
+        confidence=0,
         llm_trace={"path": "earnings_company_live", "provider_calls": 0, "generated": False},
     )

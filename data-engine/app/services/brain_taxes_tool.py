@@ -143,7 +143,7 @@ def answer_taxes_question(db: Session, question: str) -> ChatResponse | None:
     )
     return ChatResponse(
         answer="\n".join(lines),
-        confidence=0.85,
+        confidence=0,
         insufficient_data=False,
         llm_trace={"path": "taxes", "provider_calls": 0, "generated": False},
         sources=[

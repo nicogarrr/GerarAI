@@ -52,5 +52,5 @@ def metric_question_answer(db: Session, question: str, company: Company | None) 
                 document = db.scalar(select(Document).where(Document.id == fact.source_id, Document.tenant_id == tenant)) if fact.source_id else None
                 url = (linkable_source_url(document.source_url) if document else None) or f"/research/{quote(company.ticker, safe='')}?view=finanzas"
                 sources.append({"type": "financial_fact", "id": fact.id, "title": f"{title} · {fact.period} · {fact.source_type}", "url": url})
-    return ChatResponse(answer=answer, sources=sources, model="deterministic", confidence=0.9,
+    return ChatResponse(answer=answer, sources=sources, model="deterministic", confidence=0,
                         prompt_version="specific-metric-v1", llm_trace={"path": "specific_metric", "provider_calls": 0})

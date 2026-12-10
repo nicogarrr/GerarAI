@@ -90,7 +90,7 @@ def test_backtest_enruta(db):
 def test_veredicto_traducido_con_dsr_y_fecha(db):
     _verdict(db)
     resp = answer_strategy_lab_question(db, "¿hay overfitting en mi estrategia?")
-    assert resp.confidence == 0.85
+    assert resp.confidence == 0
     assert "sin señal de overfitting detectada" in resp.answer
     assert "0.97" in resp.answer
     assert "05/12/2026" in resp.answer
@@ -145,7 +145,7 @@ def test_varias_sin_nombre_pide_nombre(db):
 
 def test_sin_filas_hueco(db):
     resp = answer_strategy_lab_question(db, "¿hay overfitting en mi estrategia?")
-    assert resp.insufficient_data is True and resp.confidence == 0.2
+    assert resp.insufficient_data is True and resp.confidence == 0
     assert "hueco declarado" in resp.answer
 
 
@@ -447,13 +447,13 @@ _TRACE = {"path": "strategy_lab", "provider_calls": 0, "generated": False}
 def test_respuesta_sin_veredicto_completa(db):
     r = answer_strategy_lab_question(db, "¿cómo salió el backtest?")
     assert r.answer == "No tengo ningún veredicto del Laboratorio guardado todavía (hueco declarado; se guardan al cerrar un run)."
-    assert (r.confidence, r.insufficient_data, r.llm_trace, r.sources) == (0.2, True, _TRACE, [])
+    assert (r.confidence, r.insufficient_data, r.llm_trace, r.sources) == (0, True, _TRACE, [])
 
 
 def test_respuesta_con_veredicto_completa(db):
     _verdict(db, strategy_key="hmp04")
     r = answer_strategy_lab_question(db, "¿cómo salió el backtest?")
-    assert (r.confidence, r.insufficient_data, r.llm_trace) == (0.85, False, _TRACE)
+    assert (r.confidence, r.insufficient_data, r.llm_trace) == (0, False, _TRACE)
     assert r.sources == [{"kind": "strategy_lab_verdict", "title": "Veredicto Lab hmp04", "url": "/strategy-lab"}]
 
 
@@ -461,7 +461,7 @@ def test_varias_sin_nombre_respuesta_completa(db):
     _verdict(db, strategy_key="a")
     _verdict(db, strategy_key="b")
     r = answer_strategy_lab_question(db, "¿cómo salió el backtest?")
-    assert (r.confidence, r.insufficient_data, r.llm_trace, r.sources) == (0.2, True, _TRACE, [])
+    assert (r.confidence, r.insufficient_data, r.llm_trace, r.sources) == (0, True, _TRACE, [])
 
 
 def test_linea_de_veredicto_exacta_es_en_con_y_sin_pruebas(db, monkeypatch):

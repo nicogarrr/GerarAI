@@ -432,7 +432,7 @@ def _answer_with_rate(
         sources=citations,
         model="deterministic",
         prompt_version="brain-fx-v1",
-        confidence=0.9,
+        confidence=0,
         llm_trace={"path": "fx_live" if live else "fx_saved", "provider_calls": 0, "generated": False},
     )
 

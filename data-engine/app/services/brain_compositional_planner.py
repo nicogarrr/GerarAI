@@ -1569,7 +1569,7 @@ async def run_compositional_plan(
         sources=sources,
         model=model_name,
         prompt_version="compositional-planner-v1",
-        confidence=0.2 if all_missing else 0.85,
+        confidence=0,
         insufficient_data=all_missing,
         llm_trace={
             "path": "compositional_planner",

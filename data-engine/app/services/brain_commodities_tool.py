@@ -218,6 +218,6 @@ async def answer_commodities_question(question: str, *, now: datetime | None = N
         sources=citations,
         model="deterministic",
         prompt_version="brain-commodities-v1",
-        confidence=0.9,
+        confidence=0,
         llm_trace={"path": "commodities_live", "provider_calls": 0, "generated": False},
     )

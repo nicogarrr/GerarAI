@@ -261,7 +261,7 @@ def test_cpi_question_lists_next_cpi_exact_answer_and_contract(fake_calendar):
         "Calendarios oficiales consultados ahora mismo; horas en horario del este (ET)."
     )
     assert response.model == "deterministic"
-    assert response.confidence == 0.9
+    assert response.confidence == 0
     assert response.prompt_version == "brain-macro-calendar-v1"
     assert response.llm_trace == {"path": "macro_calendar_live", "provider_calls": 0, "generated": False}
     assert response.sources == [

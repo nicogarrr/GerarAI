@@ -231,6 +231,6 @@ async def answer_ipo_calendar_question(question: str, *, today: date | None = No
         sources=citations,
         model="deterministic",
         prompt_version="brain-ipo-v1",
-        confidence=0.9,
+        confidence=0,
         llm_trace={"path": "ipo_calendar_live", "provider_calls": 0, "generated": False},
     )
