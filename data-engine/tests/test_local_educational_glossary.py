@@ -220,3 +220,51 @@ def test_alias_tanda_4_2026_12_10():
     for question, concept in esperado.items():
         assert canonical_concept(question) == concept, question
         assert local_definition(question) == DEFINITIONS[concept], question
+
+
+def test_alias_tanda_5_2026_12_10():
+    # Oleada 5: renta fija/variable, riesgos, indices, ratios de balance,
+    # liquidez de empresa, valoracion (DCF, multiplos) y productos de ahorro.
+    esperado = {
+        "que es la amortizacion de deuda": "amortización de deuda",
+        "que es la prima de emision": "prima de emisión",
+        "que son las cuentas anuales": "cuentas anuales",
+        "que es el EBITDA ajustado": "EBITDA ajustado",
+        "que es el rating soberano": "rating soberano",
+        "que es el tipo nominal": "tipo de interés",
+        "que es la TAE de un deposito": "TAE",
+        "que es un deposito a plazo": "depósito a plazo",
+        "que es un plan de pensiones": "plan de pensiones",
+        "que es el IBEX 35": "IBEX 35",
+        "que es el S&P 500": "S&P 500",
+        "que es el Nasdaq 100": "Nasdaq 100",
+        "que es el MSCI World": "MSCI World",
+        "que es la renta fija": "renta fija",
+        "que es la renta variable": "renta variable",
+        "que es el riesgo de credito": "riesgo de crédito",
+        "que es el riesgo divisa": "riesgo de divisa",
+        "que es el riesgo de liquidez": "riesgo de liquidez",
+        "que es el ratio de Sharpe": "ratio de Sharpe",
+        "que es el drawdown": "drawdown",
+        "que es la desviacion tipica": "desviación típica",
+        "que es el beneficio operativo": "EBIT",
+        "que es el margen bruto": "margen",
+        "que es la cobertura de intereses": "cobertura de intereses",
+        "que es el ratio de deuda sobre EBITDA": "deuda sobre EBITDA",
+        "que es el ROCE": "ROCE",
+        "que es la rotacion de inventario": "rotación de inventario",
+        "que es el periodo medio de cobro": "periodo medio de cobro",
+        "que es el fondo de maniobra": "fondo de maniobra",
+        "que es el cash burn": "cash burn",
+        "que es el runway": "runway",
+        "que es un unicornio": "unicornio",
+        "que es un ETF apalancado": "ETF apalancado",
+        "que es la inversion en valor": "value investing",
+        "que es el value investing": "value investing",
+        "que es el DCF": "DCF",
+        "que es el descuento de flujos": "DCF",
+        "que es el multiplo de valoracion": "múltiplo de valoración",
+    }
+    for question, concept in esperado.items():
+        assert canonical_concept(question) == concept, question
+        assert local_definition(question) == DEFINITIONS[concept], question

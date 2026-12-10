@@ -107,3 +107,8 @@ def test_compuestos_oleada_4_2026_12_10():
     assert par == f"{DEFINITIONS['deuda senior']}\n\n{DEFINITIONS['deuda subordinada']}"
     par = compound_definition("diferencia entre bono cupon cero y bono con cupon")
     assert par == f"{DEFINITIONS['bono cupón cero']}\n\n{DEFINITIONS['bono']}"
+
+
+def test_compuestos_oleada_5_2026_12_10():
+    par = compound_definition("diferencia entre renta fija y renta variable")
+    assert par == f"{DEFINITIONS['renta fija']}\n\n{DEFINITIONS['renta variable']}"
