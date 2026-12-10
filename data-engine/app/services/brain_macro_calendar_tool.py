@@ -42,6 +42,12 @@ Reglas:
   hay Monetary Policy Report o Monetary Policy Update. Cada reunión se
   empareja con la PRIMERA publicación posterior a su fecha; una reunión
   sin publicación posterior es formato cambiado -> ``None``.
+- Reuniones del Copom (Banco Central de Brasil): «¿cuándo se reúne el
+  Copom?» se responde con el calendario oficial (bcb.gov.br, feed ICS
+  público sin clave «Reuniões do Copom»): un VEVENT por DÍA de reunión;
+  cada reunión son dos días consecutivos y la decisión de la Selic se
+  anuncia el segundo. Un grupo de días que no sea exactamente 2 es
+  formato cambiado -> ``None``.
 - Evaluaciones del SNB: «¿cuándo se reúne el Banco Nacional Suizo?» se
   responde con la agenda oficial de eventos (snb.ch, HTML público sin
   clave): las evaluaciones trimestrales con su hora (comunicado 9:30,
@@ -290,6 +296,17 @@ _RB_MONTHS = {
     "dec": 12,
 }
 _MAX_RB_MEETINGS = 3
+_BCB_BANK_RE = re.compile(
+    r"(?i)\b(?:copom|banco\s+central\s+(?:de\s+|do\s+)?brasil|banco\s+central\s+brasile[ñn]o|bcb)\b"
+)
+_BCB_CAL_URL = "https://www.bcb.gov.br/api/exportarics/sitebcb/agendaics?lista=Reuni%C3%B5es+do+Copom"
+_BCB_CAL_NAME = "Banco Central de Brasil, calendario oficial de reuniones del Copom"
+_BCB_CAL_NAME_EN = "Central Bank of Brazil, official Copom meeting calendar"
+_BCB_EVENT_RE = re.compile(r"BEGIN:VEVENT(.*?)END:VEVENT", re.S)
+_BCB_DTSTART_RE = re.compile(r"DTSTART[^:\r\n]*:(\d{8})")
+_BCB_SUMMARY_RE = re.compile(r"SUMMARY:([^\r\n]+)")
+_BCB_MEETING_SUMMARY = "Reunião do Copom"
+_MAX_BCB_MEETINGS = 3
 
 # Orden: los solapados primero (JOLTS lleva «ofertas de empleo» y ECI
 # «employment cost» dentro; si employment fuera antes se los quedaría).
@@ -1257,6 +1274,114 @@ async def _answer_rb_calendar(en: bool) -> ChatResponse | None:
     )
 
 
+async def _fetch_bcb_calendar() -> list[tuple[date, date]] | None:
+    """Reuniones del Copom (inicio, decisión) desde el ICS oficial del BCB."""
+    try:
+        async with httpx.AsyncClient(
+            timeout=_CALENDAR_TIMEOUT_SECONDS,
+            headers={"User-Agent": "GerarAI-brain/1.0", "Accept": "text/calendar"},
+        ) as client:
+            response = await asyncio.wait_for(client.get(_BCB_CAL_URL), timeout=_CALENDAR_TIMEOUT_SECONDS)
+            response.raise_for_status()
+            return _parse_bcb_calendar(response.text)
+    except Exception:  # noqa: BLE001 - una fuente caída no rompe el chat
+        logger.warning("macro calendar: Banco Central de Brasil no responde", exc_info=True)
+        return None
+
+
+def _parse_bcb_calendar(ics: str) -> list[tuple[date, date]] | None:
+    """Agrupa los días del ICS en reuniones de 2 días; None si formato roto."""
+    days: set[date] = set()
+    for block in _BCB_EVENT_RE.findall(ics):
+        summary_match = _BCB_SUMMARY_RE.search(block)
+        dt_match = _BCB_DTSTART_RE.search(block)
+        # La fecha se lee del DTSTART del MISMO evento, nunca del DTSTAMP.
+        if summary_match is None or dt_match is None:
+            continue
+        if summary_match.group(1).strip() != _BCB_MEETING_SUMMARY:
+            continue
+        raw = dt_match.group(1)
+        try:
+            days.add(date(int(raw[:4]), int(raw[4:6]), int(raw[6:8])))
+        except ValueError:
+            continue
+    if not days:
+        # El calendario oficial siempre lista reuniones: cero días es
+        # cambio de formato, no ausencia. Fail-closed.
+        return None
+    ordered = sorted(days)
+    meetings: list[list[date]] = []
+    group = [ordered[0]]
+    for day in ordered[1:]:
+        if day.toordinal() == group[-1].toordinal() + 1:
+            group.append(day)
+        else:
+            meetings.append(group)
+            group = [day]
+    meetings.append(group)
+    pairs: list[tuple[date, date]] = []
+    for g in meetings:
+        if len(g) != 2:
+            # Las reuniones del Copom son siempre de dos días: un grupo
+            # distinto rompe el supuesto, y responder a medias mentiría.
+            return None
+        pairs.append((g[0], g[1]))
+    return pairs
+
+
+async def _answer_bcb_calendar(en: bool) -> ChatResponse | None:
+    """Próximas reuniones del Copom, o None fail-closed."""
+    items = await _fetch_bcb_calendar()
+    today = datetime.now(UTC).date()
+    # Una reunión empezada ayer que decide mañana sigue siendo «la
+    # próxima»: el filtro es por fecha de DECISIÓN (segundo día).
+    upcoming = [m for m in (items or []) if m[1] >= today][:_MAX_BCB_MEETINGS]
+    if not upcoming:
+        sink = LIVE_FAILURES.get()
+        if sink is not None:
+            sink.append(
+                "the official Copom meeting calendar (Banco Central do Brasil)"
+                if en
+                else "el calendario oficial de reuniones del Copom (Banco Central de Brasil)"
+            )
+        return None
+    if en:
+        parts = ["Next Copom meetings (Central Bank of Brazil, official calendar):"]
+    else:
+        parts = ["Próximas reuniones del Copom (Banco Central de Brasil, calendario oficial):"]
+    for start, decision in upcoming:
+        start_s = readable_date(start, "en") if en else readable_date(start)
+        decision_s = readable_date(decision, "en") if en else readable_date(decision)
+        if en:
+            parts.append(
+                f"- {start_s} and {decision_s}: Copom meeting (the Selic decision is "
+                "announced on the second day)."
+            )
+        else:
+            parts.append(
+                f"- {start_s} y {decision_s}: reunión del Copom (la decisión de la Selic "
+                "se anuncia el segundo día)."
+            )
+    parts.append(
+        "Official calendar queried right now." if en else "Calendario oficial consultado ahora mismo."
+    )
+    return ChatResponse(
+        answer="\n".join(parts),
+        sources=[
+            {
+                "type": "macro_calendar",
+                "id": "macro_calendar:copom",
+                "title": _BCB_CAL_NAME_EN if en else _BCB_CAL_NAME,
+                "url": _BCB_CAL_URL,
+            }
+        ],
+        model="deterministic",
+        prompt_version="brain-macro-calendar-v1",
+        confidence=0.9,
+        llm_trace={"path": "macro_calendar_live", "provider_calls": 0, "generated": False},
+    )
+
+
 async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
     """Próximas fechas oficiales del calendario macro de EE. UU., o ``None``.
 
@@ -1279,6 +1404,7 @@ async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
     snb_asked = _SNB_BANK_RE.search(text) is not None
     nb_asked = _NB_BANK_RE.search(text) is not None
     rb_asked = _RB_BANK_RE.search(text) is not None
+    bcb_asked = _BCB_BANK_RE.search(text) is not None
     if (
         not ecb_asked
         and not boe_asked
@@ -1288,6 +1414,7 @@ async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
         and not snb_asked
         and not nb_asked
         and not rb_asked
+        and not bcb_asked
         and not _US_MACRO_RE.search(text)
     ):
         return None
@@ -1302,17 +1429,31 @@ async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
         or (not ecb_asked and _EUROPE_RE.search(text))
     ):
         return None
-    if ecb_asked or boe_asked or boj_asked or rba_asked or pboc_asked or snb_asked or nb_asked or rb_asked:
+    if (
+        ecb_asked
+        or boe_asked
+        or boj_asked
+        or rba_asked
+        or pboc_asked
+        or snb_asked
+        or nb_asked
+        or rb_asked
+        or bcb_asked
+    ):
         # Mixta con otro banco o de euríbor: no se responde una parte
         # sin decirlo; la ruta normal contesta después.
-        if (
-            _US_MACRO_RE.search(text)
-            or _EURIBOR_RE.search(text)
-            or (ecb_asked, boe_asked, boj_asked, rba_asked, pboc_asked, snb_asked, nb_asked, rb_asked).count(
-                True
-            )
-            > 1
-        ):
+        banks = (
+            ecb_asked,
+            boe_asked,
+            boj_asked,
+            rba_asked,
+            pboc_asked,
+            snb_asked,
+            nb_asked,
+            rb_asked,
+            bcb_asked,
+        )
+        if _US_MACRO_RE.search(text) or _EURIBOR_RE.search(text) or banks.count(True) > 1:
             return None
         if ecb_asked:
             return await _answer_ecb_calendar(_english())
@@ -1328,7 +1469,9 @@ async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
             return await _answer_snb_calendar(_english())
         if nb_asked:
             return await _answer_nb_calendar(_english())
-        return await _answer_rb_calendar(_english())
+        if rb_asked:
+            return await _answer_rb_calendar(_english())
+        return await _answer_bcb_calendar(_english())
 
     en = _english()
     kinds = _kinds_for(text)

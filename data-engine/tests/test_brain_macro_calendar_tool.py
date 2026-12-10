@@ -236,6 +236,22 @@ def fake_rb_calendar(monkeypatch):
     monkeypatch.setattr(brain_macro_calendar_tool, "_fetch_rb_calendar", fetch)
 
 
+@pytest.fixture
+def fake_bcb_calendar(monkeypatch):
+    """Doble del calendario del Copom: una pasada y cuatro futuras (tope 3)."""
+
+    async def fetch():
+        return [
+            (date(2026, 11, 3), date(2026, 11, 4)),
+            (date(2026, 12, 8), date(2026, 12, 9)),
+            (date(2027, 1, 26), date(2027, 1, 27)),
+            (date(2027, 3, 16), date(2027, 3, 17)),
+            (date(2027, 4, 27), date(2027, 4, 28)),
+        ]
+
+    monkeypatch.setattr(brain_macro_calendar_tool, "_fetch_bcb_calendar", fetch)
+
+
 def test_cpi_question_lists_next_cpi_exact_answer_and_contract(fake_calendar):
     response = asyncio.run(answer_macro_calendar_question("¿Cuándo sale el próximo CPI?"))
     assert response is not None
@@ -2267,3 +2283,208 @@ def test_fetch_rb_calendar_formato_roto_o_caido(monkeypatch):
 
     monkeypatch.setattr(brain_macro_calendar_tool.httpx, "AsyncClient", _Down)
     assert asyncio.run(brain_macro_calendar_tool._fetch_rb_calendar()) is None
+
+
+def _bcb_event(day_s: str, summary: str = "Reunião do Copom", dtstamp: str = "20250626T121500") -> str:
+    """VEVENT del feed ICS oficial del BCB (DTSTAMP distinto del DTSTART)."""
+    return (
+        "BEGIN:VEVENT\n"
+        "UID:agendaics192ReuniãodoCopom\n"
+        f"DTSTAMP:{dtstamp}\n"
+        f"DTSTART;TZID=America/Sao_Paulo:{day_s}T000000\n"
+        f"DTEND;TZID=America/Sao_Paulo:{day_s}T000000\n"
+        f"SUMMARY:{summary}\n"
+        f"DESCRIPTION:{summary}\n"
+        "END:VEVENT\n"
+    )
+
+
+def test_bcb_nombrado_responde_su_calendario(fake_bcb_calendar):
+    response = asyncio.run(answer_macro_calendar_question("¿cuándo se reúne el Copom?"))
+    assert response is not None
+    # Solo futuras (la del 3-4 nov 2026 no puede aparecer), tope de tres.
+    assert response.answer == (
+        "Próximas reuniones del Copom (Banco Central de Brasil, calendario oficial):\n"
+        "- 8 dic 2026 y 9 dic 2026: reunión del Copom (la decisión de la Selic se anuncia el segundo día).\n"
+        "- 26 ene 2027 y 27 ene 2027: reunión del Copom (la decisión de la Selic se anuncia el segundo día).\n"
+        "- 16 mar 2027 y 17 mar 2027: reunión del Copom (la decisión de la Selic se anuncia el segundo día).\n"
+        "Calendario oficial consultado ahora mismo."
+    )
+    assert response.sources[0]["url"] == brain_macro_calendar_tool._BCB_CAL_URL
+    assert "BLS" not in response.answer and "FOMC" not in response.answer
+
+
+def test_bcb_alias_banco_central_de_brasil(fake_bcb_calendar):
+    for pregunta in (
+        "¿cuándo se reúne el Banco Central de Brasil?",
+        "¿cuándo se reúne el banco central brasileño?",
+        "¿cuándo se reúne el BCB?",
+    ):
+        assert asyncio.run(answer_macro_calendar_question(pregunta)) is not None
+
+
+def test_bcb_en_ingles(monkeypatch, fake_bcb_calendar):
+    from app.core import i18n
+
+    monkeypatch.setattr(i18n, "language_enabled", lambda: True)
+    token = i18n.set_language_scope("en")
+    try:
+        response = asyncio.run(answer_macro_calendar_question("when does the Copom meet next?"))
+    finally:
+        i18n.reset_language_scope(token)
+    assert response is not None
+    assert "Next Copom meetings (Central Bank of Brazil, official calendar):" in response.answer
+    assert (
+        "Dec 8, 2026 and Dec 9, 2026: Copom meeting (the Selic decision is announced on the second day)."
+        in response.answer
+    )
+    assert "bcb.gov.br" in response.sources[0]["url"]
+
+
+def test_bcb_mixta_es_none(fake_bcb_calendar, fake_ecb_calendar, fake_calendar):
+    assert asyncio.run(answer_macro_calendar_question("¿cuándo se reúnen el Copom y la Fed?")) is None
+    assert asyncio.run(answer_macro_calendar_question("¿cuándo se reúnen el BCE y el Copom?")) is None
+
+
+def test_bcb_caido_fail_closed(monkeypatch, fake_bcb_calendar):
+    async def _down():
+        return None
+
+    monkeypatch.setattr(brain_macro_calendar_tool, "_fetch_bcb_calendar", _down)
+    sink: list[str] = []
+    token = LIVE_FAILURES.set(sink)
+    try:
+        assert asyncio.run(answer_macro_calendar_question("¿cuándo se reúne el Copom?")) is None
+    finally:
+        LIVE_FAILURES.reset(token)
+    assert sink == ["el calendario oficial de reuniones del Copom (Banco Central de Brasil)"]
+
+
+def test_bcb_reunion_en_curso_sigue_siendo_la_proxima(monkeypatch):
+    # Reunión empezada ayer que decide mañana: sigue siendo «la
+    # próxima», el filtro es por fecha de DECISIÓN (segundo día).
+    async def fetch():
+        return [
+            (date(2026, 10, 27), date(2026, 10, 28)),
+            (date(2026, 12, 7), date(2026, 12, 9)),
+            (date(2027, 1, 26), date(2027, 1, 27)),
+        ]
+
+    monkeypatch.setattr(brain_macro_calendar_tool, "_fetch_bcb_calendar", fetch)
+    response = asyncio.run(answer_macro_calendar_question("¿cuándo se reúne el Copom?"))
+    assert response is not None
+    assert response.answer.startswith(
+        "Próximas reuniones del Copom (Banco Central de Brasil, calendario oficial):\n"
+        "- 7 dic 2026 y 9 dic 2026: reunión del Copom (la decisión de la Selic se anuncia el segundo día).\n"
+        "- 26 ene 2027 y 27 ene 2027:"
+    )
+
+
+def test_fetch_bcb_calendar_ok(monkeypatch):
+    ics = (
+        "BEGIN:VCALENDAR\n"
+        # Reunión pasada con hora en el DTSTART (formato antiguo).
+        + _bcb_event("20181211").replace("T000000", "T100000")
+        + _bcb_event("20181212").replace("T000000", "T220000")
+        # Evento de otro tipo: no cuenta.
+        + _bcb_event("20261210", summary="Outro evento do BC")
+        # Reunión futura: dos días consecutivos (con duplicado DTEND mismo día).
+        + _bcb_event("20261208")
+        + _bcb_event("20261209")
+        + _bcb_event("20270126")
+        + _bcb_event("20270127")
+        + "END:VCALENDAR\n"
+    )
+
+    class _Resp:
+        text = ics
+
+        def raise_for_status(self):
+            return None
+
+    class _HTTP:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url, params=None):
+            return _Resp()
+
+    monkeypatch.setattr(brain_macro_calendar_tool.httpx, "AsyncClient", _HTTP)
+    assert asyncio.run(brain_macro_calendar_tool._fetch_bcb_calendar()) == [
+        (date(2018, 12, 11), date(2018, 12, 12)),
+        (date(2026, 12, 8), date(2026, 12, 9)),
+        (date(2027, 1, 26), date(2027, 1, 27)),
+    ]
+
+
+def test_parse_bcb_calendar_fecha_del_dtstart_no_del_dtstamp():
+    # El DTSTAMP (fecha de exportación) nunca es la fecha de la reunión.
+    ics = _bcb_event("20261208", dtstamp="20250626T121500") + _bcb_event(
+        "20261209", dtstamp="20250626T121600"
+    )
+    assert brain_macro_calendar_tool._parse_bcb_calendar(ics) == [(date(2026, 12, 8), date(2026, 12, 9))]
+
+
+def test_parse_bcb_calendar_grupo_distinto_de_dos_dias_es_none():
+    # Un día suelto o tres seguidos rompen el supuesto «reunión = 2 días».
+    assert brain_macro_calendar_tool._parse_bcb_calendar(_bcb_event("20261208")) is None
+    tres = _bcb_event("20261208") + _bcb_event("20261209") + _bcb_event("20261210")
+    assert brain_macro_calendar_tool._parse_bcb_calendar(tres) is None
+
+
+def test_parse_bcb_calendar_dias_desordenados_y_duplicados():
+    # El ICS no garantiza orden y puede repetir el mismo día (DTEND).
+    ics = (
+        _bcb_event("20270127")
+        + _bcb_event("20261208")
+        + _bcb_event("20261208")
+        + _bcb_event("20270126")
+        + _bcb_event("20261209")
+    )
+    assert brain_macro_calendar_tool._parse_bcb_calendar(ics) == [
+        (date(2026, 12, 8), date(2026, 12, 9)),
+        (date(2027, 1, 26), date(2027, 1, 27)),
+    ]
+
+
+def test_fetch_bcb_calendar_formato_roto_o_caido(monkeypatch):
+    class _RespVacia:
+        text = "<html><body>sin calendario</body></html>"
+
+        def raise_for_status(self):
+            return None
+
+    class _HTTP:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url, params=None):
+            return _RespVacia()
+
+    monkeypatch.setattr(brain_macro_calendar_tool.httpx, "AsyncClient", _HTTP)
+    assert asyncio.run(brain_macro_calendar_tool._fetch_bcb_calendar()) is None
+
+    class _Down:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            raise RuntimeError("red caída en el test")
+
+        async def __aexit__(self, *args):
+            return False
+
+    monkeypatch.setattr(brain_macro_calendar_tool.httpx, "AsyncClient", _Down)
+    assert asyncio.run(brain_macro_calendar_tool._fetch_bcb_calendar()) is None
