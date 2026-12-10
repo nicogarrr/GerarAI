@@ -410,3 +410,24 @@ def test_divisa_en_otra_divisa_sin_cantidad(db, live_ok):
     answer = asyncio.run(answer_fx_question(db, "un dólar canadiense en euros"))
     assert answer is not None
     assert "CAD" in answer.answer and "EUR" in answer.answer
+    answer = asyncio.run(answer_fx_question(db, "indian rupees to pounds"))
+    assert answer is not None
+    assert "INR" in answer.answer and "GBP" in answer.answer
+    answer = asyncio.run(answer_fx_question(db, "pesos mexicanos en euros"))
+    assert answer is not None
+    assert "MXN" in answer.answer and "EUR" in answer.answer
+
+
+def test_divisa_en_divisa_exige_par_inequivoco(db, live_ok):
+    # Pins negativos del NO-FAV (2026-12-10): frases que NO son de cambio o
+    # con divisas sin soporte no pueden responder un tipo oficial de otro
+    # par. Cada una respondía un par inventado antes del arreglo.
+    assert asyncio.run(answer_fx_question(db, "we won the game in dollars")) is None
+    assert asyncio.run(answer_fx_question(db, "the real estate market in euros")) is None
+    assert asyncio.run(answer_fx_question(db, "what is a won in euros")) is None
+    assert asyncio.run(answer_fx_question(db, "a rupee in euros")) is None
+    assert asyncio.run(answer_fx_question(db, "rupees to pounds")) is None
+    assert asyncio.run(answer_fx_question(db, "un real en euros")) is None
+    assert asyncio.run(answer_fx_question(db, "un peso en dolares")) is None
+    assert asyncio.run(answer_fx_question(db, "a pesos in dollars")) is None
+    assert asyncio.run(answer_fx_question(db, "50000 won a euros")) is None

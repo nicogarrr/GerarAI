@@ -114,17 +114,28 @@ _FX_ASK_RE = re.compile(
     r"cu[aá]ntos?\s+\w+\s+son|"
     r"\b\d+(?:[.,]\d+)?\s*(?:d[oó]lar(?:es)?|euros?|libras?|yen(?:es)?|francos?|usd|eur|gbp|jpy|chf)\s+"
     r"(?:a|en|to|in|son)\b|"
-    r"convert\s+\d+(?:[.,]\d+)?\s*\w*\s*(?:to|into)\b|"
-    # Divisa en otra divisa sin cantidad: «a canadian dollar in euros»,
-    # «un dólar canadiense en euros», «pounds to dollars».
-    r"(?:d[oó]lar(?:es)?|euros?|libras?(?:\s+esterlinas?)?|yen(?:es)?|francos?|coronas?\s*\w*|"
-    r"yuan(?:es)?|real(?:es)?|pesos?|liras?|rupias?|rands?|wons?|"
-    r"dollars?|pounds?|swiss\s+francs?|kron\w*|rupees?|"
-    r"canadian\s+dollars?|australian\s+dollars?|mexican\s+pesos?|turkish\s+liras?|"
-    r"brazilian\s+real|south\s+korean\s+wons?)\s+(?:\w+\s+){0,2}"
-    r"(?:a|en|in|to)\s+(?:\w+\s+){0,2}"
-    r"(?:d[oó]lar(?:es)?|euros?|libras?|yen(?:es)?|francos?|coronas?|yuan|real|pesos?|liras?|"
-    r"rupias?|rands?|wons?|dollars?|pounds?|swiss\s+francs?|kron\w*|rupees?)\b)\b"
+    r"convert\s+\d+(?:[.,]\d+)?\s*\w*\s*(?:to|into)\b)\b"
+)
+
+#: Divisa en otra divisa sin cantidad («a canadian dollar in euros», «un
+#: dólar canadiense en euros», «pounds to dollars»). SOLO nombres que
+#: _CURRENCIES resuelve de forma inequívoca: «won», «real» o «peso» sueltos
+#: no son divisas soportadas y convertían frases ajenas («we won the game
+#: in dollars», «the real estate market in euros») en un par inventado.
+#: Además esta puerta exige el par completo resuelto (ver answer_fx_question).
+_FX_PAIR_WORD = (
+    r"d[oó]lar(?:es)?(?:\s+(?:canadienses?|australianos?))?|euros?|"
+    r"libras?(?:\s+esterlinas?)?|yen(?:es)?|francos?(?:\s+suizos?)?|yuan(?:es)?|"
+    r"pesos?\s+mexicanos?|liras?\s+turcas?|rupias?(?:\s+indias?)?|"
+    r"real(?:es)?\s+brasile[ñn]os?|coronas?\s+(?:suecas?|noruegas?|danesas?)|"
+    r"won(?:es)?\s+(?:sur)?coreanos?|rands?|"
+    r"dollars?|pounds?|swiss\s+francs?|canadian\s+dollars?|australian\s+dollars?|"
+    r"mexican\s+pesos?|turkish\s+liras?|indian\s+rupees?|brazilian\s+real|"
+    r"swedish\s+kron\w*|norwegian\s+kron\w*|danish\s+kron\w*|south\s+korean\s+wons?"
+)
+_FX_PAIR_ASK_RE = re.compile(
+    r"(?i)\b(?:" + _FX_PAIR_WORD + r")\s+(?:\w+\s+){0,2}"
+    r"(?:a|en|in|to)\s+(?:\w+\s+){0,2}(?:" + _FX_PAIR_WORD + r")\b"
 )
 
 #: Lo que NO es una consulta de tipo de cambio sino de la cuenta: el tipo
@@ -433,7 +444,14 @@ async def answer_fx_question(db: Session, question: str) -> ChatResponse | None:
     pair = _pair(text)
     if pair is None:
         return None
-    if not _FX_ASK_RE.search(text) and _AMOUNT_RE.search(text) is None:
+    # La puerta divisa-en-divisa sin cantidad (_FX_PAIR_ASK_RE) solo
+    # contiene nombres que _CURRENCIES resuelve, así que si casa, el par ya
+    # resuelto arriba es el pedido; sin ella hace falta intención o cifra.
+    if (
+        _FX_PAIR_ASK_RE.search(text) is None
+        and not _FX_ASK_RE.search(text)
+        and _AMOUNT_RE.search(text) is None
+    ):
         return None
     from_currency, to_currency = pair
     amount = _amount_in(text)
