@@ -213,15 +213,31 @@ def _metrics(calendar: Sequence[date], equity: Sequence[float], start: int) -> d
         except OverflowError:
             cagr = None
         out["cagr"] = cagr if cagr is None or math.isfinite(cagr) else None
-    sd = pstdev(returns)
-    if sd > 1e-12:
-        out["volatilidad_anual"] = sd * math.sqrt(TRADING_DAYS)
-        out["sharpe_anual"] = (sum(returns) / len(returns)) / sd * math.sqrt(TRADING_DAYS)
-    peak, worst = curve[0], 0.0
-    for value in curve:
-        peak = max(peak, value)
-        worst = min(worst, value / peak - 1)
-    out["max_drawdown"] = worst
+    # Retornos no finitos (equity desbordada a inf) o varianza no representable
+    # en float: vol y Sharpe son None, nunca inf ni una excepcion interna de
+    # statistics (pstdev no acepta inf/nan).
+    sd: float | None = None
+    if all(math.isfinite(r) for r in returns):
+        try:
+            sd = pstdev(returns)
+        except (OverflowError, ValueError):
+            sd = None
+        if sd is not None and not math.isfinite(sd):
+            sd = None
+    if sd is not None and sd > 1e-12:
+        vol = sd * math.sqrt(TRADING_DAYS)
+        mean = sum(returns) / len(returns)
+        if math.isfinite(vol) and math.isfinite(mean):
+            out["volatilidad_anual"] = vol
+            out["sharpe_anual"] = mean / sd * math.sqrt(TRADING_DAYS)
+    # Con algun valor no finito en la curva el drawdown no es medible
+    # (inf/inf = nan): None, nunca un 0 inventado.
+    if all(math.isfinite(v) for v in curve):
+        peak, worst = curve[0], 0.0
+        for value in curve:
+            peak = max(peak, value)
+            worst = min(worst, value / peak - 1)
+        out["max_drawdown"] = worst
     return out
 
 
