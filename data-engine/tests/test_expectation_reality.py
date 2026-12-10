@@ -239,3 +239,21 @@ def test_review_refresh_is_batched(db):
     # Returned reviews are populated (no lazy reload needed by callers).
     assert all(r.status in ("beat", "met") for r in reviews)
 
+
+
+def test_non_finite_actual_does_not_crash_review(db):
+    """Un actual Infinity persistido (fuente corrupta; Numeric lo admite) no es
+    un resultado comparable: el review queda pending_actual, nunca un 500 por
+    InvalidOperation en la varianza."""
+    company = _company(db)
+    model = _model(db, company, created_at=NOW - timedelta(days=400))
+    _forecast(db, model, company, fiscal_year=2024, metric="revenue", value="100")
+    _fact(db, company, metric="revenue", fiscal_year=2024, value="Infinity",
+          created_at=NOW - timedelta(days=30))
+
+    reviews = ExpectationRealityService().review(db, company)
+
+    assert len(reviews) == 1
+    assert reviews[0].status == "pending_actual"
+    assert reviews[0].actual_value is None
+    assert reviews[0].variance_percent is None
