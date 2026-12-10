@@ -49,6 +49,10 @@ async def _fake_rba():
     return ("2026-11-04", 4.85)
 
 
+async def _fake_pboc():
+    return ("2026-11-20", 3.0, 3.5)
+
+
 @pytest.fixture
 def live_ok(monkeypatch):
     monkeypatch.setattr(brain_policy_rates_tool, "_live_calls_allowed", lambda: True)
@@ -58,6 +62,7 @@ def live_ok(monkeypatch):
     monkeypatch.setattr(brain_policy_rates_tool, "_fetch_boj", _fake_boj)
     monkeypatch.setattr(brain_policy_rates_tool, "_fetch_boc", _fake_boc)
     monkeypatch.setattr(brain_policy_rates_tool, "_fetch_rba", _fake_rba)
+    monkeypatch.setattr(brain_policy_rates_tool, "_fetch_pboc", _fake_pboc)
 
 
 # --- Enrutado ---------------------------------------------------------------
@@ -115,6 +120,8 @@ def test_generica_responde_los_dos_bancos(live_ok):
     assert "tipo objetivo a un día 2,5% al 2026-12-08" in answer.answer
     # RBA: cash rate objetivo con su fecha de anuncio.
     assert "cash rate objetivo 4,85% anunciado el 2026-11-04" in answer.answer
+    # PBoC: LPR 1 y 5 años con su fecha de fijación.
+    assert "LPR) 3% a 1 año y 3,5% a 5 años, fijación del 2026-11-20" in answer.answer
     # Fuentes citadas con URL pública.
     urls = {s["url"] for s in answer.sources}
     assert any("ecb.europa.eu" in u for u in urls)
@@ -123,6 +130,7 @@ def test_generica_responde_los_dos_bancos(live_ok):
     assert any("boj.or.jp" in u for u in urls)
     assert any("bankofcanada.ca" in u for u in urls)
     assert any("rba.gov.au" in u for u in urls)
+    assert any("chinamoney.com.cn" in u for u in urls)
 
 
 def test_bce_nombrado_responde_solo_bce(live_ok):
@@ -188,6 +196,9 @@ def test_boj_nombrado_responde_solo_boj(live_ok):
     assert not brain_policy_rates_tool._UNCOVERED_BANK_RE.search("Banco de Australia")
     assert not brain_policy_rates_tool._UNCOVERED_BANK_RE.search("Reserve Bank of Australia")
     assert not brain_policy_rates_tool._UNCOVERED_BANK_RE.search("RBA")
+    assert not brain_policy_rates_tool._UNCOVERED_BANK_RE.search("Banco de China")
+    assert not brain_policy_rates_tool._UNCOVERED_BANK_RE.search("People's Bank of China")
+    assert not brain_policy_rates_tool._UNCOVERED_BANK_RE.search("PBoC")
     assert brain_policy_rates_tool._UNCOVERED_BANK_RE.search("Banxico")
 
 
@@ -302,6 +313,44 @@ def test_rba_caido_se_declara(monkeypatch, live_ok):
     assert "el Banco de la Reserva de Australia no responde" in answer.answer
 
 
+def test_pboc_nombrado_responde_solo_pboc(live_ok):
+    answer = asyncio.run(answer_policy_rates_question("¿a cuánto está el tipo del Banco de China?"))
+    assert answer is not None
+    assert "LPR) 3% a 1 año y 3,5% a 5 años, fijación del 2026-11-20" in answer.answer
+    assert "BCE" not in answer.answer and "Fed" not in answer.answer
+    assert "Banco de Canadá" not in answer.answer
+    assert "aún no tiene fuente" not in answer.answer
+    assert "chinamoney.com.cn" in answer.sources[0]["url"]
+
+
+def test_china_a_secas_enruta_a_pboc(live_ok):
+    answer = asyncio.run(answer_policy_rates_question("¿cuál es el tipo de China?"))
+    assert answer is not None
+    assert "Banco Popular de China" in answer.answer
+    assert "BCE" not in answer.answer and "Fed" not in answer.answer
+
+
+def test_pboc_en_ingles(monkeypatch, live_ok):
+    monkeypatch.setattr(i18n, "language_enabled", lambda: True)
+    token = i18n.set_language_scope("en")
+    try:
+        answer = asyncio.run(answer_policy_rates_question("what is the People's Bank of China rate?"))
+    finally:
+        i18n.reset_language_scope(token)
+    assert answer is not None
+    assert "loan prime rate (LPR) 3% 1-year and 3.5% 5-year, fixing of 2026-11-20" in answer.answer
+    assert "chinamoney.com.cn" in answer.sources[0]["url"]
+
+
+def test_pboc_caido_se_declara(monkeypatch, live_ok):
+    monkeypatch.setattr(brain_policy_rates_tool, "_fetch_pboc", _down)
+    answer = asyncio.run(answer_policy_rates_question("¿a cuánto están los tipos de interés?"))
+    assert answer is not None
+    assert "BCE" in answer.answer and "Fed" in answer.answer
+    assert "Banco Popular de China**:" not in answer.answer
+    assert "el Banco Popular de China no responde" in answer.answer
+
+
 def test_boe_caido_se_declara(monkeypatch, live_ok):
     monkeypatch.setattr(brain_policy_rates_tool, "_fetch_boe", _down)
     answer = asyncio.run(answer_policy_rates_question("¿a cuánto están los tipos de interés?"))
@@ -318,6 +367,7 @@ def test_todas_caidas_fail_closed(monkeypatch, live_ok):
     monkeypatch.setattr(brain_policy_rates_tool, "_fetch_boj", _down)
     monkeypatch.setattr(brain_policy_rates_tool, "_fetch_boc", _down)
     monkeypatch.setattr(brain_policy_rates_tool, "_fetch_rba", _down)
+    monkeypatch.setattr(brain_policy_rates_tool, "_fetch_pboc", _down)
     sink: list[str] = []
     token = LIVE_FAILURES.set(sink)
     try:
@@ -474,8 +524,8 @@ def test_banco_no_cubierto_declara_la_cobertura(live_ok):
     assert answer is not None
     assert "BCE" in answer.answer and "Fed" in answer.answer
     assert (
-        "cubro el BCE, la Fed, el Banco de Inglaterra, el Banco de Japón, el Banco de Canadá "
-        "y el Banco de la Reserva de Australia" in answer.answer
+        "cubro el BCE, la Fed, el Banco de Inglaterra, el Banco de Japón, el Banco de Canadá, "
+        "el Banco de la Reserva de Australia y el Banco Popular de China" in answer.answer
     )
     assert "Banxico" in answer.answer
 
@@ -489,8 +539,8 @@ def test_banco_no_cubierto_declara_la_cobertura_en_ingles(monkeypatch, live_ok):
         i18n.reset_language_scope(token)
     assert answer is not None
     assert (
-        "I cover the ECB, the Fed, the Bank of England, the Bank of Japan, the Bank of Canada "
-        "and the Reserve Bank of Australia" in answer.answer
+        "I cover the ECB, the Fed, the Bank of England, the Bank of Japan, the Bank of Canada, "
+        "the Reserve Bank of Australia and the People's Bank of China" in answer.answer
     )
     assert "Banxico" in answer.answer
 
@@ -712,3 +762,77 @@ def test_fetch_rba_fuente_caida(monkeypatch):
 
     monkeypatch.setattr(brain_policy_rates_tool.httpx, "AsyncClient", _Down)
     assert asyncio.run(brain_policy_rates_tool._fetch_rba()) is None
+
+
+def test_fetch_pboc_ok(monkeypatch):
+    payload = {
+        "records": [
+            {"showDateCN": "2026-11-20", "1Y": "3.00", "5Y": "3.50"},
+            {"showDateCN": "2026-10-20", "1Y": "3.00", "5Y": "3.50"},
+        ]
+    }
+    monkeypatch.setattr(brain_policy_rates_tool.httpx, "AsyncClient", lambda **kw: _FakeHTTP(payload))
+    assert asyncio.run(brain_policy_rates_tool._fetch_pboc()) == ("2026-11-20", 3.0, 3.5)
+
+
+def test_fetch_pboc_pide_ventana_de_45_dias(monkeypatch):
+    # La API exige startDate/endDate; con una ventana de 0 días (mutante)
+    # un cambio de LPR a mitad de mes quedaría fuera: pineada la ventana.
+    import datetime as dt
+
+    captured = {}
+
+    class _SpyHTTP:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url, params=None):
+            captured["params"] = params
+            return _FakeResp({"records": [{"showDateCN": "2026-11-20", "1Y": "3.00", "5Y": "3.50"}]})
+
+    monkeypatch.setattr(brain_policy_rates_tool.httpx, "AsyncClient", _SpyHTTP)
+    assert asyncio.run(brain_policy_rates_tool._fetch_pboc()) == ("2026-11-20", 3.0, 3.5)
+    start = dt.date.fromisoformat(captured["params"]["startDate"])
+    end = dt.date.fromisoformat(captured["params"]["endDate"])
+    assert (end - start).days == 45
+    assert end == dt.date.today()
+
+
+def test_fetch_pboc_vacio_o_malo(monkeypatch):
+    monkeypatch.setattr(brain_policy_rates_tool.httpx, "AsyncClient", lambda **kw: _FakeHTTP({"records": []}))
+    assert asyncio.run(brain_policy_rates_tool._fetch_pboc()) is None
+    monkeypatch.setattr(
+        brain_policy_rates_tool.httpx,
+        "AsyncClient",
+        lambda **kw: _FakeHTTP({"records": [{"showDateCN": "2026-11-20"}]}),
+    )
+    assert asyncio.run(brain_policy_rates_tool._fetch_pboc()) is None
+    monkeypatch.setattr(
+        brain_policy_rates_tool.httpx,
+        "AsyncClient",
+        lambda **kw: _FakeHTTP(
+            {"records": [{"showDateCN": "2026-11-20", "1Y": "no-es-numero", "5Y": "3.5"}]}
+        ),
+    )
+    assert asyncio.run(brain_policy_rates_tool._fetch_pboc()) is None
+
+
+def test_fetch_pboc_fuente_caida(monkeypatch):
+    class _Down:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            raise RuntimeError("red caída en el test")
+
+        async def __aexit__(self, *args):
+            return False
+
+    monkeypatch.setattr(brain_policy_rates_tool.httpx, "AsyncClient", _Down)
+    assert asyncio.run(brain_policy_rates_tool._fetch_pboc()) is None

@@ -15,6 +15,8 @@ VIVO a la fuente, sin clave:
   Valet pública (JSON, sin clave).
 - Banco de la Reserva de Australia (RBA): cash rate objetivo, tabla
   pública A2 del propio banco (xlsx, sin clave).
+- Banco Popular de China (PBoC): LPR (tipo de referencia de préstamos,
+  1 y 5 años), API pública JSON de China Money (sin clave).
 
 Composición DETERMINISTA (sin LLM): cada tipo con su fecha de vigencia y su
 fuente; nunca una cifra sin fecha. Si una fuente no responde, se responde
@@ -94,6 +96,16 @@ _RBA_PAGE = "https://www.rba.gov.au/statistics/cash-rate/"
 _RBA_NAME = "Banco de la Reserva de Australia, cash rate objetivo oficial"
 _RBA_NAME_EN = "Reserve Bank of Australia, official cash rate target"
 
+#: Banco Popular de China (PBoC): LPR (Loan Prime Rate, tipo de referencia
+#: de los préstamos, fijación mensual), API pública JSON de China Money
+#: (National Interbank Funding Center, publicador oficial del LPR). La
+#: API exige startDate/endDate; se piden los últimos 45 días y las filas
+#: vienen la más reciente primero.
+_PBOC_URL = "https://www.chinamoney.com.cn/ags/ms/cm-u-bk-currency/LprHis"
+_PBOC_PAGE = "https://www.chinamoney.com.cn/chinese/bklpr/"
+_PBOC_NAME = "Banco Popular de China, LPR oficial (tipo de referencia de préstamos)"
+_PBOC_NAME_EN = "People's Bank of China, official LPR (loan prime rate)"
+
 #: API pública de la Fed de Nueva York: EFFR con el rango objetivo vigente.
 _FED_URL = "https://markets.newyorkfed.org/api/rates/unsecured/effr/last/1.json"
 _FED_PAGE = "https://www.newyorkfed.org/markets/reference-rates/effr"
@@ -138,6 +150,13 @@ _BANKS: tuple[tuple[re.Pattern[str], str], ...] = (
         ),
         "RBA",
     ),
+    (
+        re.compile(
+            r"(?i)\b(?:banco\s+(?:popular\s+)?de\s+china|people's\s+bank\s+of\s+china|"
+            r"\bpboc\b|china|chino|chinese|\blpr\b)\b"
+        ),
+        "PBOC",
+    ),
 )
 
 #: Intención de tipo oficial: «tipos de interés», «tipo del BCE»,
@@ -155,10 +174,7 @@ _RATE_WORD_RE = re.compile(r"(?i)\b(?:tipos?|rates?)\b")
 #: Bancos centrales que la gente nombra y esta herramienta AÚN no cubre:
 #: se responden BCE y Fed y se declara la cobertura, nunca se hace pasar
 #: el tipo de otro banco por el suyo.
-_UNCOVERED_BANK_RE = re.compile(
-    r"(?i)\b(?:banxico|banco\s+de\s+m[eé]xico|"
-    r"banco\s+popular\s+de\s+china|people's\s+bank\s+of\s+china|\bpboc\b)\b"
-)
+_UNCOVERED_BANK_RE = re.compile(r"(?i)\b(?:banxico|banco\s+de\s+m[eé]xico)\b")
 
 #: Lo que NO es el tipo oficial: cambio (ruta FX), producto del usuario
 #: (hipoteca, préstamo, depósito contratado), mercado (rentabilidad de
@@ -352,6 +368,34 @@ def _parse_rba_xlsx(payload: bytes) -> tuple[str, float] | None:
         return None
 
 
+async def _fetch_pboc() -> tuple[str, float, float] | None:
+    """(fecha ISO, LPR 1 año, LPR 5 años) del PBoC, o None si no responde."""
+    today = date.today()
+    params = {
+        "lang": "CN",
+        "startDate": (today - timedelta(days=45)).isoformat(),
+        "endDate": today.isoformat(),
+    }
+    try:
+        async with httpx.AsyncClient(
+            timeout=_TIMEOUT_SECONDS,
+            headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"},
+        ) as client:
+            response = await asyncio.wait_for(client.get(_PBOC_URL, params=params), timeout=_TIMEOUT_SECONDS)
+            response.raise_for_status()
+            records = response.json().get("records") or []
+    except Exception:  # noqa: BLE001 - una fuente caída no rompe el chat
+        logger.warning("policy rates tool: PBoC no responde", exc_info=True)
+        return None
+    if not records:
+        return None
+    latest = records[0]
+    try:
+        return (str(latest["showDateCN"]), float(latest["1Y"]), float(latest["5Y"]))
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 def answer_lines(
     bank: str,
     ecb: list[tuple[str, str, float]] | None,
@@ -360,6 +404,7 @@ def answer_lines(
     boj: tuple[str, float] | None = None,
     boc: tuple[str, float] | None = None,
     rba: tuple[str, float] | None = None,
+    pboc: tuple[str, float, float] | None = None,
     *,
     english: bool,
 ) -> tuple[list[str], list[dict], list[str]]:
@@ -481,6 +526,30 @@ def answer_lines(
             }
         )
         return lines, citations, missing
+    if bank == "PBOC":
+        if pboc is None:
+            missing.append("el Banco Popular de China" if not english else "the People's Bank of China")
+            return lines, citations, missing
+        pboc_date, lpr_1y, lpr_5y = pboc
+        if english:
+            lines.append(
+                f"**People's Bank of China**: loan prime rate (LPR) {_fmt(lpr_1y, english)}% 1-year and "
+                f"{_fmt(lpr_5y, english)}% 5-year, fixing of {pboc_date}."
+            )
+        else:
+            lines.append(
+                f"**Banco Popular de China**: tipo de referencia de préstamos (LPR) {_fmt(lpr_1y, english)}% "
+                f"a 1 año y {_fmt(lpr_5y, english)}% a 5 años, fijación del {pboc_date}."
+            )
+        citations.append(
+            {
+                "type": "policy_rate",
+                "id": "pboc:lpr",
+                "title": _PBOC_NAME_EN if english else _PBOC_NAME,
+                "url": _PBOC_PAGE,
+            }
+        )
+        return lines, citations, missing
     if fed is None:
         missing.append("la Fed" if not english else "the Fed")
         return lines, citations, missing
@@ -524,7 +593,7 @@ async def answer_policy_rates_question(question: str) -> ChatResponse | None:
         return None
     if not _live_calls_allowed():
         return None
-    banks = banks or ["ECB", "FED", "BOE", "BOJ", "BOC", "RBA"]
+    banks = banks or ["ECB", "FED", "BOE", "BOJ", "BOC", "RBA", "PBOC"]
     english = _english()
 
     ecb: list[tuple[str, str, float]] | None = None
@@ -533,6 +602,7 @@ async def answer_policy_rates_question(question: str) -> ChatResponse | None:
     boj: tuple[str, float] | None = None
     boc: tuple[str, float] | None = None
     rba: tuple[str, float] | None = None
+    pboc: tuple[str, float, float] | None = None
     if "ECB" in banks:
         ecb = await _fetch_ecb()
     if "FED" in banks:
@@ -545,13 +615,15 @@ async def answer_policy_rates_question(question: str) -> ChatResponse | None:
         boc = await _fetch_boc()
     if "RBA" in banks:
         rba = await _fetch_rba()
+    if "PBOC" in banks:
+        pboc = await _fetch_pboc()
 
     lines: list[str] = []
     citations: list[dict] = []
     missing: list[str] = []
     for bank in banks:
         bank_lines, bank_citations, bank_missing = answer_lines(
-            bank, ecb, fed, boe, boj=boj, boc=boc, rba=rba, english=english
+            bank, ecb, fed, boe, boj=boj, boc=boc, rba=rba, pboc=pboc, english=english
         )
         lines.extend(bank_lines)
         citations.extend(bank_citations)
@@ -569,11 +641,11 @@ async def answer_policy_rates_question(question: str) -> ChatResponse | None:
     if uncovered is not None:
         if english:
             lines.append(
-                f"I cover the ECB, the Fed, the Bank of England, the Bank of Japan, the Bank of Canada and the Reserve Bank of Australia for now; {uncovered.group(0)} has no live source here yet."
+                f"I cover the ECB, the Fed, the Bank of England, the Bank of Japan, the Bank of Canada, the Reserve Bank of Australia and the People's Bank of China for now; {uncovered.group(0)} has no live source here yet."
             )
         else:
             lines.append(
-                f"De momento cubro el BCE, la Fed, el Banco de Inglaterra, el Banco de Japón, el Banco de Canadá y el Banco de la Reserva de Australia; {uncovered.group(0)} aún no tiene fuente en vivo aquí."
+                f"De momento cubro el BCE, la Fed, el Banco de Inglaterra, el Banco de Japón, el Banco de Canadá, el Banco de la Reserva de Australia y el Banco Popular de China; {uncovered.group(0)} aún no tiene fuente en vivo aquí."
             )
     if missing:
         if english:
