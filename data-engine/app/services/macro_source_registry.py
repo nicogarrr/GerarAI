@@ -118,6 +118,19 @@ MACRO_SOURCES: tuple[MacroSourceSpec, ...] = (
         ),
     ),
     MacroSourceSpec(
+        id="fed_h41",
+        nombre="Board of Governors (H.4.1)",
+        fetcher="app.services.fed_liquidity_service:get_fed_liquidity",
+        ambitos=("cerebro",),
+        panorama=False,
+        keywords=(
+            r"liquidez\s+neta\s+(?:de\s+la\s+fed|de\s+la\s+reserva\s+federal|fed)",
+            r"(?:fed|federal\s+reserve)\s+net\s+liquidity",
+            r"balance\s+de\s+la\s+fed",
+            r"h\.4\.1\b",
+        ),
+    ),
+    MacroSourceSpec(
         id="nyfed",
         nombre="Federal Reserve Bank of New York",
         fetcher="app.services.sofr_macro_service:get_sofr_indicators",

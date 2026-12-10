@@ -17,6 +17,7 @@ from app.services import (
     cot_macro_service,
     ecb_macro_service,
     eurostat_macro_service,
+    fed_liquidity_service,
     macro_calendar_service,
     oecd_macro_service,
     sofr_macro_service,
@@ -81,6 +82,12 @@ async def census_indicators() -> dict:
 async def sofr_indicators() -> dict:
     """SOFR y medias SOFR (30/90/180 días) del NY Fed con fuente, fecha y atribución; N/D con aviso."""
     return await sofr_macro_service.get_sofr_indicators()
+
+
+@router.get("/fed-liquidity")
+async def fed_liquidity() -> dict:
+    """Liquidez neta de la Fed (activos - TGA - reverse repos, H.4.1) con fuente, miércoles y fórmula; N/D con aviso."""
+    return await fed_liquidity_service.get_fed_liquidity()
 
 
 @router.get("/oecd")
