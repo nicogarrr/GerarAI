@@ -200,7 +200,9 @@ def render(result: TeamResult, lang: str) -> ChatResponse | None:
         sources=sources,
         prompt_version=PROMPT_VERSION,
         model="expert_team",
-        confidence=0.7,
+        # El porcentaje global no está calibrado. 0 significa no calculado
+        # (el frontend omite el porcentaje); las carencias y fuentes sí se muestran.
+        confidence=0,
         llm_trace={"expert_team": {
             "plan": list(result.plan),
             "status": {r.expert: r.status for r in result.reports},

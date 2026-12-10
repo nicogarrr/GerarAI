@@ -190,6 +190,8 @@ async def snapshot(client: _Client, cases: list[dict]) -> dict:
             snap["values"].append(float(bal))
         tickers = set()
         for c in cases:
+            if c.get("ticker"):
+                tickers.add(c["ticker"])
             tickers.update(re.findall(r"\b[A-Z]{2,5}\b", c["q"] + " " + json.dumps(c.get("expect", {}))))
         for co in db.scalars(select(Company)):
             base = co.ticker.split(".")[0]
@@ -236,8 +238,8 @@ async def cmd_run(args) -> int:
             _CAPTURE["usage"].clear()
             body = {
                 "question": c["q"],
-                "scope": "portfolio",
-                "ticker": None,
+                "scope": c.get("scope", "portfolio"),
+                "ticker": c.get("ticker"),
                 "page": c.get("page"),
                 "history": c.get("history", []),
             }
@@ -251,6 +253,7 @@ async def cmd_run(args) -> int:
                 "id": c["id"],
                 "category": c["category"],
                 "q": c["q"],
+                "request": {**body, "lang": c.get("lang", "es")},
                 "status": st,
                 "latency_s": round(dt, 2),
                 "answer": js.get("answer"),
@@ -259,6 +262,7 @@ async def cmd_run(args) -> int:
                 "sources": js.get("sources"),
                 "prompts": list(_CAPTURE["prompts"]),
                 "usage": usage,
+                "llm_requests_constructed": len(_CAPTURE["prompts"]),
                 "cost_usd": round(cost, 6),
             }
             fh.write(json.dumps(rec, ensure_ascii=False) + "\n")

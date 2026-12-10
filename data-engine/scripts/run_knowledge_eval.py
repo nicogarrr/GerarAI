@@ -39,7 +39,10 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--reranker-model", default="")
     parser.add_argument("--no-reranker", action="store_true")
     parser.add_argument("--out", default="")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.no_reranker and args.min_rerank_score is not None:
+        parser.error("--no-reranker no admite --min-rerank-score")
+    return args
 
 
 def _citations_by_case(
@@ -52,12 +55,12 @@ def _citations_by_case(
 def _rerank_threshold(citations: list[dict[str, Any]], threshold: float | None) -> list[dict[str, Any]]:
     if threshold is None:
         return citations
-    kept: list[dict[str, Any]] = []
-    for citation in citations:
-        score = (citation.get("scores") or {}).get("rerank")
-        if score is None or float(score) >= threshold:
-            kept.append(citation)
-    return kept
+    from app.services.knowledge_rag.retrieval import meets_rerank_threshold
+
+    return [
+        citation for citation in citations
+        if meets_rerank_threshold((citation.get("scores") or {}).get("rerank"), threshold)
+    ]
 
 
 def threshold_sweep(cases: list[Any], responses: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
@@ -143,6 +146,10 @@ def main(argv: list[str] | None = None) -> int:
         if args.min_rerank_score is None
         else args.min_rerank_score
     )
+    if args.no_reranker:
+        min_rerank = None
+    elif min_rerank is not None and not reranker_model:
+        raise SystemExit("Un umbral de rerank requiere un modelo; configura --reranker-model o usa --no-reranker.")
     candidates = args.candidates or settings.knowledge_rag_candidates
 
     db = SessionLocal()
