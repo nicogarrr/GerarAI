@@ -7,6 +7,7 @@ avisa. Sin CoinGecko (decision de Nico, spec cripto seccion 5).
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
@@ -42,7 +43,14 @@ MAX_AGE_SECONDS = 2 * CACHE_TTL_SECONDS
 # Si el ultimo de Coinbase se aleja mas de este % del de Kraken, se avisa.
 DIVERGENCIA_AVISO_PCT = 1.0
 
+# Cache negativa DECLARADA (no medida): tras un fallo de Kraken se espera 15 s antes
+# de volver a intentarlo, para no martillear una fuente caida (cada intento ya
+# lleva sus reintentos con backoff en get_with_retry).
+NEGATIVE_TTL_SECONDS = 15
+
 _cache: dict[str, tuple[datetime, dict[str, KrakenQuote], dict[str, float] | None]] = {}
+_failed_at: datetime | None = None
+_inflight: asyncio.Future[None] | None = None
 
 
 def market_allowed(tenant_id: int | None) -> bool:
@@ -62,7 +70,10 @@ def restricted() -> dict[str, Any]:
 
 
 def clear_cache() -> None:
+    global _failed_at, _inflight
     _cache.clear()
+    _failed_at = None
+    _inflight = None
 
 
 def _unavailable(aviso: str) -> dict[str, Any]:
@@ -73,6 +84,7 @@ def _unavailable(aviso: str) -> dict[str, Any]:
         "contraste": CONTRASTE,
         "contraste_url": CONTRASTE_URL,
         "leido": None,
+        "fuente_caida": False,
         "aviso": aviso,
         "items": [],
     }
@@ -126,30 +138,44 @@ def build_items(
     return con_dato + sin_dato
 
 
+async def _refresh(client: CriptoSpotClient, now: Callable[[], datetime]) -> None:
+    """Una lectura real de Kraken (+ Coinbase); actualiza la cache o anota el fallo."""
+    global _failed_at
+    try:
+        quotes, leido = await client.kraken()
+    except (CriptoSpotError, UpstreamRateLimited):
+        _failed_at = now()
+        return
+    try:
+        contraste = await client.coinbase()
+    except (CriptoSpotError, UpstreamRateLimited):
+        contraste = None
+    _failed_at = None
+    _cache["spot"] = (leido, quotes, contraste)
+
+
 async def get_market(
     client: CriptoSpotClient | None = None,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> dict[str, Any]:
+    global _inflight
     client = client or CriptoSpotClient()
     hit = _cache.get("spot")
-    if hit is None or (now() - hit[0]).total_seconds() >= CACHE_TTL_SECONDS:
-        try:
-            quotes, leido = await client.kraken()
-        except (CriptoSpotError, UpstreamRateLimited):
-            quotes = None
-        if quotes is None:
-            # Kraken falla: se sirve lo ultimo leido solo mientras no este desfasado.
-            if hit is None:
-                return _unavailable("Kraken no responde ahora mismo. No se muestra ninguna cifra.")
-            leido, quotes, contraste = hit
-        else:
-            try:
-                contraste = await client.coinbase()
-            except (CriptoSpotError, UpstreamRateLimited):
-                contraste = None
-            _cache["spot"] = (leido, quotes, contraste)
-    else:
-        leido, quotes, contraste = hit
+    caducada = hit is None or (now() - hit[0]).total_seconds() >= CACHE_TTL_SECONDS
+    # Cache negativa: tras un fallo de Kraken no se reintenta durante NEGATIVE_TTL_SECONDS.
+    en_castigo = _failed_at is not None and 0 <= (now() - _failed_at).total_seconds() < NEGATIVE_TTL_SECONDS
+    if caducada and not en_castigo:
+        # Anti-estampida: las peticiones concurrentes comparten UNA lectura en vuelo.
+        if _inflight is None or _inflight.done():
+            _inflight = asyncio.ensure_future(_refresh(client, now))
+        await asyncio.shield(_inflight)
+        hit = _cache.get("spot")
+    if hit is None:
+        out = _unavailable("Kraken no responde ahora mismo. No se muestra ninguna cifra.")
+        out["fuente_caida"] = True
+        return out
+    leido, quotes, contraste = hit
+    kraken_caido = caducada and (_failed_at is not None)
     if (now() - leido).total_seconds() > MAX_AGE_SECONDS:
         out = _unavailable(
             f"Dato desfasado: la última lectura de Kraken es de las {leido.strftime('%H:%M')} UTC "
@@ -157,19 +183,25 @@ async def get_market(
         )
         out["status"] = "partial"
         out["leido"] = leido.isoformat()
+        out["fuente_caida"] = kraken_caido
         return out
     items = build_items(quotes, contraste)
     avisos = []
+    if kraken_caido:
+        avisos.append(
+            f"Kraken no responde: se muestra la última lectura de las {leido.strftime('%H:%M:%S')} UTC."
+        )
     if contraste is None:
         avisos.append("Coinbase no responde: sin precio de contraste.")
     ok = all(i["estado"] == "ok" for i in items)
     return {
-        "status": "ok" if ok and contraste is not None else "partial",
+        "status": "ok" if ok and contraste is not None and not kraken_caido else "partial",
         "fuente": FUENTE,
         "fuente_url": FUENTE_URL,
         "contraste": CONTRASTE,
         "contraste_url": CONTRASTE_URL,
         "leido": leido.isoformat(),
+        "fuente_caida": kraken_caido,
         "aviso": " ".join(avisos) or None,
         "items": items,
     }

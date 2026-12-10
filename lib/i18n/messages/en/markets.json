@@ -246,6 +246,7 @@
     "marketUnavailable": "No Kraken data right now. No figure is shown.",
     "marketStale": "Stale data: the latest read is from {date} (UTC). No figure is shown.",
     "marketNoContrastNote": "Coinbase is not responding: no cross-check price.",
+    "marketSourceDown": "Kraken is not responding: showing the latest read from {date} (UTC).",
     "marketDivergence": "Kraken and Coinbase differ by more than 1 % on this coin.",
     "marketRestricted": "The crypto market view is for personal use under its sources' terms (Kraken and Coinbase) and is not available for your account. No figure is shown."
   }
