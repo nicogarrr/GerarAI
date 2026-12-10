@@ -32,7 +32,8 @@ test('catalogo: simbolos unicos, nombre y kind/unit coherentes', () => {
             assert.ok(!seen.has(spec.symbol), `simbolo repetido: ${spec.symbol}`);
             seen.add(spec.symbol);
             if (spec.kind === 'indice' || spec.kind === 'futuro') assert.equal(spec.unit, 'index', `${spec.symbol}: un indice/futuro son puntos`);
-            if (spec.kind === 'accion') assert.equal(spec.unit, 'EUR', `${spec.symbol}: acciones ES en EUR`);
+            // LSE en peniques (GBp), resto de acciones en EUR (pin propio abajo).
+            if (spec.kind === 'accion') assert.ok(spec.unit === 'EUR' || spec.unit === 'GBp', `${spec.symbol}: acciones en EUR o GBp (LSE)`);
             if (spec.kind === 'divisa') assert.equal(spec.unit, 'cruz', `${spec.symbol}: cruz de divisas sin unidad monetaria`);
         }
     }
@@ -82,7 +83,7 @@ test('catalogo: el conteo por grupo esta pineado (una baja silenciosa rompe el g
     const CONTEO_ESPERADO: Record<string, number> = {
         indice: 39,
         futuro: 8,
-        accion: 39,
+        accion: 54,
         materia: 26,
         divisa: 58,
     };
@@ -161,7 +162,9 @@ test('catalogo: el formato del simbolo corresponde a su grupo (Yahoo)', () => {
                     assert.match(spec.symbol, /^[A-Z]{6}=X$/, `${spec.symbol}: las divisas son XXXYYY=X`);
                     break;
                 case 'accion':
-                    assert.match(spec.symbol, /^[A-Z0-9]+\.MC$/, `${spec.symbol}: las acciones del panel son .MC`);
+                    // .MC (continuo espanol), .PA/.AS (Euronext), .DE (Xetra)
+                    // y .L (LSE, en peniques): las plazas que la nota nombra.
+                    assert.match(spec.symbol, /^[A-Z0-9]+\.(MC|PA|DE|AS|L)$/, `${spec.symbol}: accion fuera de las plazas declaradas en la nota`);
                     break;
                 case 'materia':
                 case 'futuro':
@@ -302,4 +305,22 @@ test('guard de unidad en runtime: divisa declarada distinta => fila descartada (
     // Sin divisa declarada no hay conflicto demostrable: no se descarta.
     assert.ok(parseYahooQuote(usd, { regularMarketPrice: 10, regularMarketTime: 100 }));
     assert.ok(parseYahooQuote(usd, { regularMarketPrice: 10, regularMarketTime: 100, currency: null }));
+});
+
+
+test('catalogo: las acciones de la LSE van en peniques (GBp), nunca en libras', () => {
+    // Un Shell a "3.820,5" son peniques; pintarlo como £3.820,50 seria un
+    // error de 100x (misma regla que los centavos de dólar en materias).
+    // La nota del grupo tiene que declarar la excepción, como hace con TTF.
+    const acciones = LIVE_QUOTE_GROUPS.find((g) => g.key === 'accion')!.specs;
+    const LSE = new Set(['SHEL.L', 'HSBA.L', 'GSK.L', 'BP.L', 'DGE.L', 'RIO.L']);
+    for (const spec of acciones) {
+        if (LSE.has(spec.symbol)) assert.equal(spec.unit, 'GBp', `${spec.symbol}: Yahoo lo informa en peniques (GBp)`);
+        else assert.notEqual(spec.unit, 'GBp', `${spec.symbol}: solo la LSE cotiza en peniques`);
+    }
+    for (const s of LSE) assert.ok(acciones.some((spec) => spec.symbol === s), `${s}: ausente del catalogo pero pineado en el guard`);
+    const es = JSON.parse(readFileSync(new URL('../lib/i18n/messages/es/markets.json', import.meta.url), 'utf8'));
+    const en = JSON.parse(readFileSync(new URL('../lib/i18n/messages/en/markets.json', import.meta.url), 'utf8'));
+    assert.match(es.live.notes.accion as string, /peniques/, 'nota es de acciones sin la excepción GBp');
+    assert.match(en.live.notes.accion as string, /pence/, 'nota en de acciones sin la excepción GBp');
 });
