@@ -520,3 +520,17 @@ def test_incremental_roic_no_aplica_boundary_equal_invested_capital():
     assert flag["value"] is None
     assert flag["detail"] == "El capital invertido no crecio: el incremental no aplica."
     engine.dispose()
+
+
+def test_non_finite_fact_value_is_sin_datos_not_inf():
+    """Un valor no finito persistido (fuente corrupta) no es dato: el flag sale
+    sin_datos, nunca con value inf/NaN."""
+    engine, db = _make_db()
+    company = _company(db)
+    _fact(db, company, "shares_diluted", 2024, float("inf"))
+    _fact(db, company, "shares_diluted", 2023, 100)
+    db.commit()
+    flags = _flags_by_key(compute_red_flags(db, company))
+    assert flags["share_dilution"]["status"] == "sin_datos"
+    assert flags["share_dilution"]["value"] is None
+    engine.dispose()
