@@ -783,19 +783,52 @@ class RAGIndex:
                     limit=take,
                     with_payload=True,
                 ).points
-                rows = [self._row(r, r.score) for r in results]
+                rows = [self._row(r, r.score) for r in results if self._meets_min_score(r.score)]
             else:
                 rows = self._hybrid_search(
                     client, query, vector, query_filter, take, fetch=take if reranker else None
                 )
             if reranker:
-                rows = self._rerank(query, rows)[:limit]
+                rows = self._apply_rerank_floor(self._rerank(query, rows))[:limit]
             return rows
         except Exception as exc:
             # Fallar en silencio ocultaba que la busqueda semantica no
             # funcionaba (embedder o Qdrant caidos): se registra la causa.
             logger.warning("RAG search failed: %s: %s", type(exc).__name__, redact_secrets(str(exc)))
             return []
+
+    def _meets_min_score(self, score) -> bool:
+        """Corte opcional del score denso (``rag_min_score``, 0.0 = desactivado).
+
+        Solo se aplica a scores densos (coseno Qdrant): la fusion RRF usa
+        otra escala (~1/(k+rank)) y un corte denso la vaciaria entera. Con
+        umbral activo se exige una puntuacion finita por encima del minimo.
+        """
+        minimum = float(self._setting("rag_min_score", 0.0) or 0.0)
+        if minimum <= 0.0:
+            return True
+        try:
+            return float(score) >= minimum
+        except (TypeError, ValueError):
+            return False
+
+    def _apply_rerank_floor(self, rows: list[dict]) -> list[dict]:
+        """Corte por score del reranker (``rag_min_rerank_score``, None = off).
+
+        Misma regla que el gate de knowledge_rag (``meets_rerank_threshold``):
+        con umbral configurado se exige una puntuacion finita por encima del
+        minimo; sin umbral el reranker opcional no descarta nada.
+        """
+        minimum = self._setting("rag_min_rerank_score", None)
+        if minimum is None:
+            return rows
+        from app.services.knowledge_rag.retrieval import meets_rerank_threshold
+
+        return [
+            row
+            for row in rows
+            if meets_rerank_threshold((row.get("scores") or {}).get("rerank"), float(minimum))
+        ]
 
     def _hybrid_search(self, client, query: str, dense_vector: list[float], query_filter, limit: int, fetch: int | None = None) -> list[dict]:
         """Denso + BM25 con fusion RRF (lado cliente). Degrada a denso-only.
@@ -816,7 +849,7 @@ class RAGIndex:
                 limit=limit,
                 with_payload=True,
             ).points
-            return [self._row(r, r.score) for r in results]
+            return [self._row(r, r.score) for r in results if self._meets_min_score(r.score)]
 
         per_branch = _hybrid.prefetch_limit(limit) if fetch is None else max(int(fetch), 1)
         dense_hits = client.query_points(

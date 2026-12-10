@@ -1,11 +1,15 @@
 """Tenant-scoped retrieved excerpts with PostgreSQL-backed citation identity."""
 
+import logging
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Company, Document, DocumentChunk
 from app.services.library_context import retrieve_library_context
-from app.services.rag import RAGIndex
+from app.services.rag import RAGIndex, redact_secrets
+
+logger = logging.getLogger(__name__)
 
 
 def retrieve_thesis_context(db: Session, company: Company) -> list[dict]:
@@ -17,7 +21,13 @@ def retrieve_thesis_context(db: Session, company: Company) -> list[dict]:
             f"{company.ticker} business risks financial results regulatory filings",
             ticker=company.ticker, limit=5, tenant_id=tenant_id,
         )
-    except Exception:
+    except Exception as exc:
+        # Una caida de Qdrant NO es "sin evidencia": se registra la causa
+        # (sin secretos) para distinguirla de una busqueda sin resultados.
+        logger.warning(
+            "RAG legacy de tesis no disponible (%s: %s); contexto solo de biblioteca",
+            type(exc).__name__, redact_secrets(str(exc)),
+        )
         return []
     # Hidratacion en lote: una consulta para todos los chunks citados, no
     # una por hit. Los filtros de tenant/empresa son los mismos.

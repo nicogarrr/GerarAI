@@ -292,6 +292,15 @@ class Settings(BaseSettings):
     # knowledge_rag_candidates: por encima de 100 no entraban mas aciertos
     # en el piloto de conocimiento).
     rag_reranker_candidates: int = Field(default=100, ge=10, le=500)
+    # Umbral minimo del score denso del indice legacy (rag.py). 0.0 = sin
+    # corte (default historico): no hay calibracion para la coleccion MiniLM
+    # historica; el 0.12 de knowledge_rag solo vale para e5-large. El corte
+    # se aplica antes del reranker y nunca a la fusion RRF (otra escala).
+    rag_min_score: float = Field(default=0.0, ge=-1.0, le=1.0)
+    # Umbral del cross-encoder en el rerank del indice legacy. None = sin
+    # corte; con valor se exige puntuacion finita por encima (misma regla
+    # que knowledge_rag_min_rerank_score).
+    rag_min_rerank_score: float | None = None
     # RAG de conocimiento profesional (app/services/knowledge_rag/). Coleccion
     # PROPIA, separada de portfolio_research_documents. APAGADO por defecto:
     # el piloto de 2026-12-07 (evals/rag/knowledge_pilot/) NO pasa

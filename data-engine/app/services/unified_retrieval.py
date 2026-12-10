@@ -92,6 +92,12 @@ class UnifiedResult:
     origins: list[Origin] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     dropped_unverified: int = 0
+    # Patas que fallaron con excepcion en esta consulta (p. ej.
+    # "legacy_vector"). Senal estructurada de degradacion: el llamante no
+    # tiene que parsear ``notes`` para distinguir "sin evidencia" de "pata
+    # caida". Una pata omitida por configuracion (kill-switch, sin sesion)
+    # NO es degradacion y no aparece aqui.
+    degraded: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         self.abstain = not self.passages
@@ -486,6 +492,7 @@ def retrieve_unified(
     if type(tenant_id) is not int or tenant_id <= 0:
         return UnifiedResult(notes=["sin tenant valido: no se recupera nada"])
     notes: list[str] = []
+    degraded: list[str] = []
     merged: list[RetrievedPassage] = []
     dropped_unverified = 0
 
@@ -512,6 +519,7 @@ def retrieve_unified(
         except Exception as exc:  # noqa: BLE001 - una pata caida no tumba la consulta
             logger.warning("Unified retrieval: knowledge_rag_v2 fallo: %s", type(exc).__name__)
             notes.append(f"knowledge_rag_v2 no disponible ({type(exc).__name__})")
+            degraded.append("knowledge_rag_v2")
 
     try:
         if legacy_search is not None:
@@ -521,6 +529,7 @@ def retrieve_unified(
     except Exception as exc:  # noqa: BLE001 - idem
         logger.warning("Unified retrieval: legacy_vector fallo: %s", type(exc).__name__)
         notes.append(f"legacy_vector no disponible ({type(exc).__name__})")
+        degraded.append("legacy_vector")
 
     if include_lexical:
         if lexical_search is not None:
@@ -530,12 +539,14 @@ def retrieve_unified(
             except Exception as exc:  # noqa: BLE001 - idem
                 logger.warning("Unified retrieval: lexical fallo: %s", type(exc).__name__)
                 notes.append(f"lexical no disponible ({type(exc).__name__})")
+                degraded.append("lexical")
         elif db is not None:
             try:
                 merged.extend(_default_lexical_search(question, tenant_id, db, limit))
             except Exception as exc:  # noqa: BLE001 - idem
                 logger.warning("Unified retrieval: lexical fallo: %s", type(exc).__name__)
                 notes.append(f"lexical no disponible ({type(exc).__name__})")
+                degraded.append("lexical")
         else:
             notes.append("lexical omitido: sin sesion")
 
@@ -549,7 +560,20 @@ def retrieve_unified(
         passages=passages,
         notes=notes,
         dropped_unverified=dropped_unverified,
+        degraded=degraded,
     )
+
+
+def _year_of(published_date: str | None) -> int | None:
+    """Ano de una fecha ISO (``YYYY[-MM-DD]``); None si no la hay o no lo es.
+
+    La frescura de la pata v2 llega aqui via ``published_date`` de la cita;
+    la de la pata legacy la rellena el llamante al rehidratar desde Postgres
+    (``library_context`` ya pone ``document.publication_date.year``).
+    """
+    if not published_date or len(published_date) < 4 or not published_date[:4].isdigit():
+        return None
+    return int(published_date[:4])
 
 
 def to_library_row(passage: RetrievedPassage) -> dict:
@@ -567,7 +591,7 @@ def to_library_row(passage: RetrievedPassage) -> dict:
         "knowledge_document_id": passage.knowledge_document_id,
         "title": passage.title,
         "author": passage.author,
-        "year": None,
+        "year": _year_of(passage.published_date),
         "url": passage.source_uri,
         "source_type": passage.doc_type or ("knowledge_rag" if passage.origin == "knowledge_rag_v2" else "knowledge_chunk"),
         "page_number": passage.page_number,
