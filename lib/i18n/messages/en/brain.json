@@ -2,6 +2,7 @@
   "name": "Brain",
   "openAria": "Open the brain",
   "loading": "Loading the brain",
+  "answerLoading": "Loading the answer",
   "greeting": "Hi! I'm the GerarAI brain. Ask me about your portfolio, your investment theses or whatever you're looking at.",
   "hintLibrary": "Ask the library",
   "hintBrain": "Ask the Brain",
@@ -104,7 +105,17 @@
     "guideButtonAria": "Open the per-company research guide",
     "review": "Review #{id}",
     "removeReviewAria": "Remove the pinned review",
-    "viewing": "Viewing {label}",
+    "viewDataUsed": "This answer used data from the selected view.",
+    "viewDataUnavailable": "Data from the selected view was not available for this answer.",
+    "companyTabs": {
+      "resumen": "Overview",
+      "tesis": "Thesis",
+      "finanzas": "Financials",
+      "valoracion": "Valuation",
+      "seguimiento": "Tracking",
+      "fuentes": "Sources"
+    },
+    "pageHint": "Page: {label}",
     "pageSections": {
       "inicio": "Home",
       "portfolio": "Portfolio",
@@ -125,6 +136,7 @@
       "security": "Security",
       "research": "Research",
       "settings": "Settings",
+      "researchMoatRanking": "Moat ranking",
       "researchNews": "News",
       "researchSources": "Sources",
       "researchAssistant": "Assistant"

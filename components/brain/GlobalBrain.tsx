@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { useT } from '@/lib/i18n/client';
 import { usePathname } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -158,7 +158,7 @@ export function GlobalBrain({ userId }: GlobalBrainProps) {
             // Las acciones propuestas y la confianza sí: son pequeñas y es lo
             // que mantiene los botones clicables al reabrir el panel.
             window.sessionStorage.setItem(brainStorageKey(userId), serializeConversation(
-                messages.map((m) => ({ role: m.role, content: m.content, ...(m.citations ? { citations: m.citations } : {}), ...(m.proposedActions?.length ? { proposedActions: m.proposedActions } : {}), ...(typeof m.confidence === 'number' && m.confidence > 0 ? { confidence: m.confidence } : {}) })),
+                messages.map((m) => ({ role: m.role, content: m.content, ...(m.citations ? { citations: m.citations } : {}), ...(m.role === 'assistant' && typeof m.viewUsed === 'boolean' ? { viewUsed: m.viewUsed } : {}), ...(m.proposedActions?.length ? { proposedActions: m.proposedActions } : {}), ...(typeof m.confidence === 'number' && m.confidence > 0 ? { confidence: m.confidence } : {}) })),
             ));
         } catch {
             // Cuota llena o almacenamiento bloqueado: no pasa nada, se sigue sin persistir.
@@ -167,15 +167,17 @@ export function GlobalBrain({ userId }: GlobalBrainProps) {
 
     if (isOpen) {
         return (
-            <GlobalBrainPanel
-                userId={userId}
-                knowledge={knowledge}
-                openDetail={openDetail}
-                messages={messages}
-                setMessages={setMessages}
-                onClose={() => setIsOpen(false)}
-                onClearKnowledge={() => setKnowledge(null)}
-            />
+            <Suspense fallback={<BrainPanelLoading />}>
+                <GlobalBrainPanel
+                    userId={userId}
+                    knowledge={knowledge}
+                    openDetail={openDetail}
+                    messages={messages}
+                    setMessages={setMessages}
+                    onClose={() => setIsOpen(false)}
+                    onClearKnowledge={() => setKnowledge(null)}
+                />
+            </Suspense>
         );
     }
 

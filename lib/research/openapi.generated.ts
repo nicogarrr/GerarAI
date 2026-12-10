@@ -9129,6 +9129,8 @@ export interface components {
             path: string;
             /** Ticker */
             ticker?: string | null;
+            /** View */
+            view?: (components["schemas"]["CompanyChatView"] | components["schemas"]["PortfolioChatView"]) | null;
         };
         /** ChatRequest */
         ChatRequest: {
@@ -9368,6 +9370,19 @@ export interface components {
             };
             /** Missing */
             missing?: string[];
+        };
+        /** CompanyChatView */
+        CompanyChatView: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "company";
+            /**
+             * Tab
+             * @enum {string}
+             */
+            tab: "resumen" | "tesis" | "finanzas" | "valoracion" | "seguimiento" | "fuentes";
         };
         /** CompanyDividendRecordOut */
         CompanyDividendRecordOut: {
@@ -13394,6 +13409,21 @@ export interface components {
             symbol: string;
             /** Tracking Error */
             tracking_error: number | null;
+        };
+        /** PortfolioChatView */
+        PortfolioChatView: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "portfolio";
+            /**
+             * Tab
+             * @enum {string}
+             */
+            tab: "resumen" | "riesgo" | "inteligencia";
+            /** Years */
+            years?: number | null;
         };
         /** PortfolioConcentrationOut */
         PortfolioConcentrationOut: {

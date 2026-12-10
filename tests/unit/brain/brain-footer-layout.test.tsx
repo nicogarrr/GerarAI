@@ -12,7 +12,7 @@ vi.mock('@/components/ai/AiAvailabilityNotice', () => ({
     useAiAvailability: () => avail.current,
     AiAvailabilityNotice: () => <div data-testid="ai-notice" />,
 }));
-vi.mock('next/navigation', () => ({ usePathname: () => '/portfolio' }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), usePathname: () => '/portfolio' }));
 vi.mock('@/lib/actions/knowledge-chat.actions', () => ({ askKnowledge: vi.fn(), askKnowledgeResult: vi.fn() }));
 vi.mock('@/lib/actions/brain.actions', () => ({ chatWithPortfolio }));
 vi.mock('@/lib/research/assistant-actions', () => ({ askResearchAssistantAction: vi.fn() }));

@@ -16,7 +16,7 @@ vi.mock('react-markdown', () => ({
         return <div data-testid="md">{children}</div>;
     },
 }));
-vi.mock('next/navigation', () => ({ usePathname: () => '/portfolio' }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), usePathname: () => '/portfolio' }));
 vi.mock('@/lib/actions/knowledge-chat.actions', () => ({ askKnowledge: vi.fn(), askKnowledgeResult: vi.fn() }));
 vi.mock('@/lib/actions/brain.actions', () => ({ chatWithPortfolio: vi.fn() }));
 vi.mock('@/lib/research/assistant-actions', () => ({ askResearchAssistantAction: vi.fn() }));

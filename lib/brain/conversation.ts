@@ -5,6 +5,7 @@ export type StoredBrainMessage = {
     role: 'user' | 'assistant';
     content: string;
     citations?: unknown[];
+    viewUsed?: boolean;
     /** Acciones propuestas clicables (solo mensajes del asistente). */
     proposedActions?: Array<{ label: string; href: string | null; panelAction: 'focus-ticker' | null }>;
     /** Confianza 0-1 de la respuesta que genera el mensaje, si el backend la calculó. */
@@ -62,6 +63,7 @@ export function restoreConversation(raw: string | null): StoredBrainMessage[] | 
         }
         const message: StoredBrainMessage = { role, content };
         if (Array.isArray(candidate.citations)) message.citations = candidate.citations;
+        if (role === 'assistant' && typeof candidate.viewUsed === 'boolean') message.viewUsed = candidate.viewUsed;
         // Acciones y confianza restauradas solo si tienen la forma esperada:
         // lo guardado por una versión vieja o manipulado se descarta, nunca
         // revienta el panel ni crea un enlace a donde no toca.

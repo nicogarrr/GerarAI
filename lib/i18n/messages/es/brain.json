@@ -2,6 +2,7 @@
   "name": "Cerebro",
   "openAria": "Abrir el cerebro",
   "loading": "Cargando el cerebro",
+  "answerLoading": "Cargando la respuesta",
   "greeting": "¡Hola! Soy el cerebro de GerarAI. Pregúntame sobre tu cartera, tus tesis de inversión o lo que estés viendo.",
   "hintLibrary": "Pregunta a la biblioteca",
   "hintBrain": "Pregunta al Cerebro",
@@ -104,7 +105,17 @@
     "guideButtonAria": "Abrir la guía de investigación por empresa",
     "review": "Revisión #{id}",
     "removeReviewAria": "Quitar la revisión anclada",
-    "viewing": "Viendo {label}",
+    "viewDataUsed": "Esta respuesta usa datos de la vista consultada.",
+    "viewDataUnavailable": "No se pudieron consultar los datos de la vista seleccionada para esta respuesta.",
+    "companyTabs": {
+      "resumen": "Resumen",
+      "tesis": "Tesis",
+      "finanzas": "Finanzas",
+      "valoracion": "Valoración",
+      "seguimiento": "Seguimiento",
+      "fuentes": "Fuentes"
+    },
+    "pageHint": "Página: {label}",
     "pageSections": {
       "inicio": "Inicio",
       "portfolio": "Cartera",
@@ -125,6 +136,7 @@
       "security": "Seguridad",
       "research": "Research",
       "settings": "Ajustes",
+      "researchMoatRanking": "Ranking de foso",
       "researchNews": "Noticias",
       "researchSources": "Fuentes",
       "researchAssistant": "Asistente"

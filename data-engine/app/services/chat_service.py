@@ -2184,6 +2184,11 @@ class ChatService:
                 llm_trace={"path": "page_identity", "generated": False, "provider_calls": 0},
                 context=context_echo,
             )
+        if page is not None and page.view is not None and page_context is not None:
+            from app.services.brain_view_context import answer_view_context, asks_about_view
+
+            if ticker is None and asks_about_view(question or ""):
+                return answer_view_context(db, page, page_context, en=_english())
         # «¿Qué ha hecho Buffett con Apple en su último 13F?»: pide su 13F,
         # no una cita; antes de la guardia de autor (benchmark ins08). Sin modelo.
         from app.services.brain_13f_tools import answer_13f_question

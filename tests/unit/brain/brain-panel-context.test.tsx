@@ -6,7 +6,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 let pathname: string | null = '/portfolio';
-vi.mock('next/navigation', () => ({ usePathname: () => pathname }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), usePathname: () => pathname }));
 const askKnowledge = vi.fn();
 vi.mock('@/lib/actions/knowledge-chat.actions', () => ({
     askKnowledge: (...a: unknown[]) => askKnowledge(...a),

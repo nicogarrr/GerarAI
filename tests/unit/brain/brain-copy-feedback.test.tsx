@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('react-markdown', () => ({
     default: ({ children }: { children: string }) => <div>{children}</div>,
 }));
-vi.mock('next/navigation', () => ({ usePathname: () => '/portfolio' }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), usePathname: () => '/portfolio' }));
 vi.mock('@/lib/actions/knowledge-chat.actions', () => ({ askKnowledge: vi.fn(), askKnowledgeResult: vi.fn() }));
 vi.mock('@/lib/actions/brain.actions', () => ({ chatWithPortfolio: vi.fn() }));
 vi.mock('@/lib/research/assistant-actions', () => ({ askResearchAssistantAction: vi.fn() }));
