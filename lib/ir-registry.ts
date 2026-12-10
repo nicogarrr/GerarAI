@@ -135,7 +135,21 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                     { kind: 'transcripcion', url: 'https://s21.q4cdn.com/399680738/files/content_files/META-Q3-2026-Follow-Up-Call-Transcript.pdf', source: 'https://investor.atmeta.com/investor-events/event-details/2026/Q3-2026-Earnings-Call/default.aspx' },
                 ],
             },
-            { date: '2026-07-29', period: 'T2 2026', url: 'https://investor.atmeta.com/investor-events/event-details/2026/Q2-2026-Earnings-Call/default.aspx' },
+            {
+                date: '2026-07-29',
+                period: 'T2 2026',
+                url: 'https://investor.atmeta.com/investor-events/event-details/2026/Q2-2026-Earnings-Call/default.aspx',
+                // La pagina del evento declara Presentation, Earnings Call Transcript y Follow Up
+                // Call Transcript. URLs verificadas por contenido el 2026-12-10: la transcripcion
+                // abre con "Second Quarter 2026 Results Conference Call July 29th, 2026", la
+                // presentacion con "Meta Earnings Presentation Q2 2026" y el follow up con
+                // "Second Quarter 2026 Results Follow Up Call July 29th, 2026".
+                assets: [
+                    { kind: 'presentacion', url: 'https://s21.q4cdn.com/399680738/files/doc_financials/2026/q2/Earnings-Presentation-Q2-2026.pdf', source: 'https://investor.atmeta.com/investor-events/event-details/2026/Q2-2026-Earnings-Call/default.aspx' },
+                    { kind: 'transcripcion', url: 'https://s21.q4cdn.com/399680738/files/doc_financials/2026/q2/META-Q2-2026-Earnings-Call-Transcript.pdf', source: 'https://investor.atmeta.com/investor-events/event-details/2026/Q2-2026-Earnings-Call/default.aspx' },
+                    { kind: 'transcripcion', url: 'https://s21.q4cdn.com/399680738/files/doc_financials/2026/q2/META-Q2-2026-Follow-Up-Call-Transcript.pdf', source: 'https://investor.atmeta.com/investor-events/event-details/2026/Q2-2026-Earnings-Call/default.aspx' },
+                ],
+            },
             {
                 date: '2026-04-29',
                 period: 'T1 2026',
