@@ -85,6 +85,19 @@ def _hora_es(value: object) -> str:
 
 logger = logging.getLogger(__name__)
 
+
+def log_narrative_modes(sections: list[dict]) -> None:
+    # Counts only. No customer data, ticker, story title, content or provider values.
+    counts = dict.fromkeys(("llm", "factual", "static", "unknown"), 0)
+    for section in sections:
+        mode = section.get("mode")
+        counts[mode if isinstance(mode, str) and mode in counts else "unknown"] += 1
+    logger.info(
+        "thesis.narrative_sections stage=flushed llm=%d factual=%d static=%d unknown=%d",
+        counts["llm"], counts["factual"], counts["static"], counts["unknown"],
+    )
+
+
 PROMPT_VERSION = "thesis-render-v6-derived-invalidation-rules"
 
 # Salvedad fija de cierre del memo (liston G del contrato de calidad). La
@@ -1590,7 +1603,7 @@ class ThesisService:
         narrative_model_trace = None
         if deep_narrative:
             base_sections = [] if is_sin_datos(narrative_sections) else list(narrative_sections)
-            narrative_sections = [*base_sections, *deep_narrative["sections"]]
+            narrative_sections = [*base_sections, *({**section, "mode": "llm"} for section in deep_narrative["sections"])]
             narrative_model_trace = {
                 "workflow": "thesis_deep_narrative",
                 # Modelo EJECUTADO real (si el adaptador cayo a fallback, este
@@ -1740,6 +1753,7 @@ class ThesisService:
         )
         db.add(thesis)
         db.flush()
+        log_narrative_modes(narrative_sections)
         # Close the claims of the version this one replaces. Without this the
         # previous version's claims stay indistinguishable from the new ones:
         # every consumer that read claims by company_id saw both, so
