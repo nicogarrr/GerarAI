@@ -115,7 +115,7 @@ _PROMOTIONAL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
             # ganar dinero sin riesgo» marca; «no puedes…»/«nunca podrás…» no.
             r"(?<!\bno\s)(?<!\bnunca\s)\b(?:puedes|podr(?:ás|ías))\s+ganar\s+dinero[^.?!]{0,50}\bsin\s+riesgo\b"
             r"|\b(?:ganas?|gane|como\s+ganar|cómo\s+ganar)\s+dinero[^.?!]{0,50}\bsin\s+riesgo\b"
-            r"|\bsin\s+riesgo[^.?!]{0,50}\b(?:ganas?|gane)\s+dinero\b",
+            r"|\bsin\s+riesgo[^.?!]{0,50}(?<!\bno\s)(?<!\bnunca\s)\b(?:ganas?|gane|puedes\s+ganar|podr(?:ás|ías)\s+ganar)\s+dinero\b",
             re.IGNORECASE,
         ),
     ),

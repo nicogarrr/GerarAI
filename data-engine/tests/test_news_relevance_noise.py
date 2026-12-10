@@ -45,6 +45,7 @@ def test_is_promotional_noise_detects_spanish_clickbait():
     assert is_promotional_noise(headline="Las acciones que están de oferta este mes", text="...") == "acciones_baratas_oferta_es"
     assert is_promotional_noise(headline="Cómo ganar dinero con acciones sin riesgo", text="...") == "ganar_dinero_sin_riesgo_es"
     assert is_promotional_noise(headline="Puedes ganar dinero sin riesgo con esta estrategia", text="...") == "ganar_dinero_sin_riesgo_es"
+    assert is_promotional_noise(headline="Sin riesgo: así puedes ganar dinero en bolsa", text="...") == "ganar_dinero_sin_riesgo_es"
 
 
 def test_is_promotional_noise_ignores_spanish_fundamental_reporting():
@@ -83,6 +84,8 @@ def test_clickbait_es_sin_falsos_positivos_en_cronica_normal():
         # Modal negado: «no puedes»/«nunca podrás» es aviso, no promesa.
         "No puedes ganar dinero sin riesgo, avisa el regulador",
         "Nunca podrás ganar dinero sin riesgo en bolsa",
+        "Sin riesgo no puedes ganar dinero, avisa el regulador",
+        "Sin riesgo, nunca podrás ganar dinero en bolsa",
     ):
         assert is_promotional_noise(headline=headline, text="Crónica de mercado.", source="Reuters") is None
 
