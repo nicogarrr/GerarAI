@@ -19,9 +19,13 @@ Reglas:
 - Solo fechas, nunca valores: «¿a cuánto está el CPI?» -> ``None`` (este
   calendario no trae cifras, y una respuesta de calendario no debe
   aparentar que sí). Conceptos («qué es el FOMC»), predicciones («cuándo
-  bajará la Fed los tipos»), macro europea («¿cuándo se reúne el BCE?»)
-  y resultados de empresas -> ``None``: no es la pregunta de esta
-  herramienta.
+  bajará la Fed los tipos») y resultados de empresas -> ``None``: no es
+  la pregunta de esta herramienta.
+- Reuniones del BCE: «¿cuándo se reúne el BCE?» se responde con el
+  calendario oficial del Consejo de Gobierno (página pública del BCE,
+  sin clave), nunca con el calendario de EE. UU. Preguntas MIXTAS
+  («el BCE y la Fed») -> ``None``: responder solo una parte sin decirlo
+  sería mentir. El euríbor tiene su propia herramienta.
 - El calendario oficial llega hasta ``covered_until``: si la ventana
   consultada lo supera, la respuesta lo declara (no se puede afirmar que
   no haya más publicaciones). Si la fuente DEL TIPO PEDIDO está caída,
@@ -37,6 +41,8 @@ import asyncio
 import logging
 import re
 from datetime import UTC, date, datetime
+
+import httpx
 
 from app.core.i18n import current_language_is_english as _english
 from app.schemas import ChatResponse
@@ -95,6 +101,20 @@ _EFFECT_RE = re.compile(
     r"(?i)\befectos?\b|\bimpactos?\b|\bafecta(?:r[íi]a|n)?\b|\bconsecuencias?\b"
     r"|\bimplicaciones\b|\beffects?\b|\bimpacts?\b|\baffects?\b"
 )
+
+#: BCE nombrado: habilita la rama del calendario oficial del Consejo de
+#: Gobierno (los temas europeos sin banco nombrado, o el euríbor, siguen
+#: fuera de esta herramienta).
+_ECB_BANK_RE = re.compile(r"(?i)\b(?:bce|ecb|banco\s+central\s+europeo|european\s+central\s+bank)\b")
+_EURIBOR_RE = re.compile(r"(?i)\beur[íi]bor\b")
+
+#: Calendario oficial del Consejo de Gobierno del BCE: página pública en
+#: HTML (sin clave), pares <dt>dd/mm/yyyy</dt><dd>descripción</dd>.
+_ECB_CAL_URL = "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html"
+_ECB_CAL_NAME = "BCE, calendario oficial del Consejo de Gobierno"
+_ECB_CAL_NAME_EN = "ECB, official Governing Council calendar"
+_ECB_ITEM_RE = re.compile(r"<dt>\s*(\d{2}/\d{2}/\d{4})\s*</dt>\s*<dd>\s*(.*?)</dd>", re.S)
+_MAX_ECB_MEETINGS = 2
 
 # Orden: los solapados primero (JOLTS lleva «ofertas de empleo» y ECI
 # «employment cost» dentro; si employment fuera antes se los quedaría).
@@ -243,6 +263,115 @@ async def _fetch_window(start: date, end: date) -> dict | None:
         return None
 
 
+async def _fetch_ecb_calendar() -> list[tuple[date, str]] | None:
+    """Pares (fecha, descripción) de reuniones de política monetaria del BCE."""
+    try:
+        async with httpx.AsyncClient(
+            timeout=_CALENDAR_TIMEOUT_SECONDS,
+            headers={"User-Agent": "GerarAI-brain/1.0", "Accept": "text/html"},
+        ) as client:
+            response = await asyncio.wait_for(client.get(_ECB_CAL_URL), timeout=_CALENDAR_TIMEOUT_SECONDS)
+            response.raise_for_status()
+            return _parse_ecb_calendar(response.text)
+    except Exception:  # noqa: BLE001 - una fuente caída no rompe el chat
+        logger.warning("macro calendar: BCE no responde", exc_info=True)
+        return None
+
+
+def _parse_ecb_calendar(html: str) -> list[tuple[date, str]] | None:
+    """Reuniones de política monetaria del HTML oficial; None si formato roto."""
+    items: list[tuple[date, str]] = []
+    for day_str, desc_html in _ECB_ITEM_RE.findall(html):
+        desc = re.sub(r"<[^>]+>", "", desc_html).strip()
+        if "monetary policy meeting" not in desc or "non-monetary" in desc:
+            # «non-monetary policy meeting» contiene la subcadena buscada:
+            # no es una reunión de decisión de tipos y no se presenta como tal.
+            continue
+        try:
+            day, month, year = (int(piece) for piece in day_str.split("/"))
+            items.append((date(year, month, day), desc))
+        except ValueError:
+            continue
+    if not items:
+        # La página oficial siempre lista reuniones futuras: cero filas es
+        # cambio de formato, no ausencia de reuniones. Fail-closed.
+        return None
+    return items
+
+
+def _next_ecb_meetings(items: list[tuple[date, str]], today: date) -> list[tuple[date, date]]:
+    """Próximas reuniones (inicio, fin): Day 1 + Day 2 se presentan juntos."""
+    upcoming = [(day, desc) for day, desc in items if day >= today]
+    meetings: list[tuple[date, date]] = []
+    i = 0
+    while i < len(upcoming) and len(meetings) < _MAX_ECB_MEETINGS:
+        day, desc = upcoming[i]
+        if "(Day 1)" in desc and i + 1 < len(upcoming) and "(Day 2)" in upcoming[i + 1][1]:
+            meetings.append((day, upcoming[i + 1][0]))
+            i += 2
+        else:
+            meetings.append((day, day))
+            i += 1
+    return meetings
+
+
+async def _answer_ecb_calendar(en: bool) -> ChatResponse | None:
+    """Próximas reuniones de política monetaria del BCE, o None fail-closed."""
+    items = await _fetch_ecb_calendar()
+    meetings = _next_ecb_meetings(items or [], datetime.now(UTC).date())
+    if not meetings:
+        sink = LIVE_FAILURES.get()
+        if sink is not None:
+            sink.append(
+                "the official ECB Governing Council calendar"
+                if en
+                else "el calendario oficial del Consejo de Gobierno del BCE"
+            )
+        return None
+    if en:
+        parts = ["Next ECB monetary policy meetings (official calendar):"]
+    else:
+        parts = ["Próximas reuniones de política monetaria del BCE (calendario oficial):"]
+    for start, end in meetings:
+        if start == end:
+            when = readable_date(start, "en") if en else readable_date(start)
+        elif en:
+            when = f"{readable_date(start, 'en')} and {readable_date(end, 'en')}"
+        else:
+            when = f"{readable_date(start)} y {readable_date(end)}"
+        if en:
+            parts.append(
+                f"- {when}: monetary policy meeting; the decision and press conference are on the second day."
+                if start != end
+                else f"- {when}: monetary policy meeting."
+            )
+        else:
+            parts.append(
+                f"- {when}: reunión de política monetaria; la decisión y la rueda "
+                "de prensa son el segundo día."
+                if start != end
+                else f"- {when}: reunión de política monetaria."
+            )
+    parts.append(
+        "Official calendar queried right now." if en else "Calendario oficial consultado ahora mismo."
+    )
+    return ChatResponse(
+        answer="\n".join(parts),
+        sources=[
+            {
+                "type": "macro_calendar",
+                "id": "macro_calendar:ecb-gc",
+                "title": _ECB_CAL_NAME_EN if en else _ECB_CAL_NAME,
+                "url": _ECB_CAL_URL,
+            }
+        ],
+        model="deterministic",
+        prompt_version="brain-macro-calendar-v1",
+        confidence=0.9,
+        llm_trace={"path": "macro_calendar_live", "provider_calls": 0, "generated": False},
+    )
+
+
 async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
     """Próximas fechas oficiales del calendario macro de EE. UU., o ``None``.
 
@@ -255,19 +384,28 @@ async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
     text = question.strip()
     if not _live_calls_allowed():
         return None
-    if not _RELEASE_INTENT_RE.search(text) or not _US_MACRO_RE.search(text):
+    if not _RELEASE_INTENT_RE.search(text):
+        return None
+    ecb_asked = _ECB_BANK_RE.search(text) is not None
+    if not ecb_asked and not _US_MACRO_RE.search(text):
         return None
     if (
         _CONCEPT_RE.search(text)
         or _VALUE_RE.search(text)
         or _PREDICTION_RE.search(text)
-        or _EUROPE_RE.search(text)
         or _EARNINGS_RE.search(text)
         or _CORPORATE_RE.search(text)
         or _UNCOVERED_TOPIC_RE.search(text)
         or _EFFECT_RE.search(text)
+        or (not ecb_asked and _EUROPE_RE.search(text))
     ):
         return None
+    if ecb_asked:
+        # Mixta con EE. UU. o de euríbor: no se responde una parte sin
+        # decirlo; la ruta normal contesta después.
+        if _US_MACRO_RE.search(text) or _EURIBOR_RE.search(text):
+            return None
+        return await _answer_ecb_calendar(_english())
 
     en = _english()
     kinds = _kinds_for(text)
