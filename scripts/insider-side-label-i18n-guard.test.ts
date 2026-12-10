@@ -46,11 +46,15 @@ describe('Insider: etiqueta de lado internacionalizada', () => {
     assert.equal(es.feed.codeUnknown, 'Código {code}');
     assert.equal(en.feed.codeUnknown, 'Code {code}');
   });
-  it('la ficha etiqueta el código con insiderCodeLabel y el traductor (sin código crudo)', () => {
+  it('la vista de señales etiqueta el código con insiderCodeLabel y el traductor (sin código crudo)', () => {
+    // El bloque Form 4 de la ficha se movió a InsiderSignalsView (#7304):
+    // el ancla vieja sobre la página ticker quedó obsoleta.
+    assert.match(signals, /\{insiderCodeLabel\(tx\.code, ti\)\}/);
+    assert.doesNotMatch(signals, />\s*\{tx\.code\}/);
+    assert.match(signals, /import \{[^}]*insiderCodeLabel[^}]*\} from '@\/lib\/insider\/format';/);
+    // La página ticker no debe reintroducir el fallback de código crudo.
     const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
-    assert.match(page, /\{insiderCodeLabel\(tx\.code, t\)\}/);
     assert.doesNotMatch(page, /tx\.code \?\? '—'/);
-    assert.match(page, /import \{ insiderCodeLabel, insiderName, insiderRole \} from '@\/lib\/insider\/format';/);
   });
   it('fichaTxBuy/fichaTxSell se retiran al quedar sin uso (sin huérfanas nuevas)', () => {
     const resEs = JSON.parse(readFileSync('lib/i18n/messages/es/research.json', 'utf8'));
