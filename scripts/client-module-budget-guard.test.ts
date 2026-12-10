@@ -109,7 +109,11 @@ const CEILINGS: Array<{ name: string; entries: string[]; pinned: number }> = [
     // main 480ecd9f (98) y main 041027d7 (99)): +1 módulo cliente, lib/brain/proposed-actions.ts,
     // que entra en el grafo del shell con #7194 (W-G6, acciones propuestas clicables y
     // confianza visible en el panel del Cerebro). Sin otros añadidos ni bajas.
-    { name: 'shell (app + (root) layout)', entries: SHELL, pinned: 102 },
+    // 102 -> 104 (2026-12-10, medido con el propio caminante): +2 modulos cliente,
+    // los chunks diferidos components/UserDropdownMenu.tsx (#7523, menu del avatar
+    // con next/dynamic) y components/search/TickerSearchResultsPopover.tsx (#7542,
+    // desplegable del buscador en chunk propio). Sin otros anadidos ni bajas.
+    { name: 'shell (app + (root) layout)', entries: SHELL, pinned: 104 },
     { name: '/inicio', entries: [...SHELL, 'app/(root)/inicio/page.tsx'], pinned: 121 },
     { name: '/research/[ticker]', entries: [...SHELL, 'app/(root)/research/[ticker]/page.tsx'], pinned: 182 },
     { name: '/screeners', entries: [...SHELL, 'app/(root)/screeners/page.tsx'], pinned: 96 },

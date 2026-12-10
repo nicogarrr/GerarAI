@@ -61,7 +61,8 @@ describe('ajustes', () => {
     assert.doesNotMatch(llmAction, /api_key:\s*string;\s*\n\s*api_key_last4/);
   });
   it('el menu del avatar enlaza a /settings, al bloque LLM y el enlace antiguo redirige', () => {
-    const dropdown = read('components/UserDropdown.tsx');
+    // #7523: el menu del avatar se carga diferido en UserDropdownMenu.tsx.
+    const dropdown = read('components/UserDropdownMenu.tsx');
     assert.match(dropdown, /router\.push\("\/settings"\)/);
     assert.match(dropdown, /router\.push\("\/settings#llm"\)/);
     assert.match(dropdown, /t\('shell.user.aiModel'\)/);
