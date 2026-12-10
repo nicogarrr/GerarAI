@@ -38,12 +38,16 @@ export type LiveQuoteKind = 'indice' | 'futuro' | 'accion' | 'materia' | 'divisa
  * 'USC' = CENTAVOS de dolar (convencion de Yahoo para granos/cafe/azucar:
  * el maiz a "455,50" son centavos por bushel, no dolares; pintarlo como
  * $455,50 seria un error de 100x, medido 10-dic-2026).
+ * 'GBp' = peniques de libra (convencion de Yahoo para la LSE: un Shell a
+ * "3.820,5" son peniques; como GBP seria un error de 100x, medido
+ * 10-dic-2026).
  */
-export type LiveQuoteUnit = 'index' | 'EUR' | 'USD' | 'cruz' | 'USC';
+export type LiveQuoteUnit = 'index' | 'EUR' | 'USD' | 'cruz' | 'USC' | 'GBp';
 
-/** Sufijo visible del precio para unidades sin divisa ISO propia ('USC' -> ' ¢'). */
+/** Sufijo visible del precio para unidades sin divisa ISO propia ('USC' -> ' ¢', 'GBp' -> ' p'). */
 export function quoteUnitSuffix(unit: LiveQuoteUnit): string {
-    return unit === 'USC' ? ' ¢' : '';
+    if (unit === 'USC') return ' ¢';
+    return unit === 'GBp' ? ' p' : '';
 }
 
 /** Sesion a la que pertenece el precio mostrado, segun horas del proveedor. */
@@ -120,13 +124,19 @@ const EXPECTED_CURRENCY_BY_UNIT: Partial<Record<LiveQuoteUnit, string>> = {
     USD: 'USD',
     EUR: 'EUR',
     USC: 'USX',
+    GBp: 'GBp',
 };
 
 function currencyMatchesSpec(spec: LiveQuoteSpec, meta: YahooChartMeta): boolean {
     const expected = EXPECTED_CURRENCY_BY_UNIT[spec.unit];
     if (!expected) return true;
     if (typeof meta.currency !== 'string' || !meta.currency.trim()) return true;
-    return meta.currency.trim().toUpperCase() === expected;
+    const declared = meta.currency.trim();
+    // GBp (peniques) se compara tal cual: un toUpperCase confundiria GBp con
+    // GBP, que difieren en un factor 100 (justo el error que este guard
+    // existe para evitar).
+    if (expected === 'GBp') return declared === 'GBp';
+    return declared.toUpperCase() === expected;
 }
 
 export function parseYahooQuote(spec: LiveQuoteSpec, meta: YahooChartMeta | null | undefined, bars?: YahooBars | null): LiveQuote | null {
@@ -545,6 +555,28 @@ export const LIVE_STOCKS_ES: LiveQuoteSpec[] = [
     { symbol: 'AMP.MC', nameKey: 'ampmc', kind: 'accion', unit: 'EUR', decimals: 3 },
     { symbol: 'CIE.MC', nameKey: 'ciemc', kind: 'accion', unit: 'EUR', decimals: 2 },
     { symbol: 'DOM.MC', nameKey: 'dommc', kind: 'accion', unit: 'EUR', decimals: 2 },
+    // Ampliacion 10-dic-2026: blue chips europeas (Euronext Paris, Xetra,
+    // Euronext Amsterdam y LSE), misma clase de retraso (~15 min) que las
+    // espanolas; la nota del grupo se amplia en esta misma PR. Verificadas
+    // por chart API ~07:14 CET (barras de 5m y diarias OK); el retraso en
+    // sesion se re-mide en la ventana de apertura europea.
+    { symbol: 'MC.PA', nameKey: 'mcpa', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'OR.PA', nameKey: 'orpa', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'TTE.PA', nameKey: 'ttepa', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'SAN.PA', nameKey: 'sanpa', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'AIR.PA', nameKey: 'airpa', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'SAP.DE', nameKey: 'sapde', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'SIE.DE', nameKey: 'siede', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'ALV.DE', nameKey: 'alvde', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'ASML.AS', nameKey: 'asmlas', kind: 'accion', unit: 'EUR', decimals: 2 },
+    // LSE: Yahoo las informa en peniques (GBp). Unidad 'GBp' con sufijo
+    // ' p'; nunca GBP (seria un error de 100x, misma regla que USX).
+    { symbol: 'SHEL.L', nameKey: 'shell', kind: 'accion', unit: 'GBp', decimals: 2 },
+    { symbol: 'HSBA.L', nameKey: 'hsbal', kind: 'accion', unit: 'GBp', decimals: 2 },
+    { symbol: 'GSK.L', nameKey: 'gskl', kind: 'accion', unit: 'GBp', decimals: 2 },
+    { symbol: 'BP.L', nameKey: 'bpl', kind: 'accion', unit: 'GBp', decimals: 2 },
+    { symbol: 'DGE.L', nameKey: 'dgel', kind: 'accion', unit: 'GBp', decimals: 2 },
+    { symbol: 'RIO.L', nameKey: 'riol', kind: 'accion', unit: 'GBp', decimals: 2 },
 ];
 
 export const LIVE_COMMODITIES: LiveQuoteSpec[] = [

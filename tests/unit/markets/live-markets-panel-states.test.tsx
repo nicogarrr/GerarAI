@@ -60,8 +60,8 @@ describe('estados del panel de mercados en directo', () => {
     it('una pestaña sin datos muestra el aviso de grupo vacio', () => {
         render(<LiveMarketsPanel initial={panel([quote('^GSPC')])} />);
 
-        fireEvent.mouseDown(screen.getByRole('tab', { name: 'Acciones ES' }));
-        fireEvent.click(screen.getByRole('tab', { name: 'Acciones ES' }));
+        fireEvent.mouseDown(screen.getByRole('tab', { name: 'Acciones Europa' }));
+        fireEvent.click(screen.getByRole('tab', { name: 'Acciones Europa' }));
         expect(screen.getByText('No hay datos disponibles ahora. Se reintenta cada minuto.')).toBeInTheDocument();
     });
 
