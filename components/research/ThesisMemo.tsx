@@ -41,48 +41,6 @@ import type { ResearchThesis } from '@/lib/actions/research.actions';
 import type { GlossaryKey } from '@/lib/glossary';
 import { thesisCatalystLabel } from '@/lib/research/catalyst-label';
 
-/** Etiquetas en español para los enums persistidos por el backend (mismo
- *  vocabulario que la ficha y el indice de research). */
-const RATING_LABELS: Record<string, string> = {
-  buy: 'compra',
-  accumulate: 'acumular',
-  overweight: 'sobreponderar',
-  hold: 'mantener',
-  underweight: 'infraponderar',
-  trim: 'recortar',
-  sell: 'venta',
-  avoid: 'evitar',
-  watch: 'seguimiento',
-  attractive: 'atractiva',
-  expensive: 'cara',
-  incomplete_price: 'precio incompleto',
-  blocked: 'bloqueada',
-  insufficient_data: 'datos insuficientes',
-};
-
-const STATUS_LABELS: Record<string, string> = {
-  final: 'generada · pendiente de aprobación',
-  draft: 'borrador',
-  review: 'en revisión',
-  approved: 'aprobada',
-  published: 'publicada',
-  rejected: 'rechazada',
-  stale: 'desactualizada',
-  draft_failed_audit: 'borrador (auditoría no superada)',
-  changes_requested: 'cambios solicitados',
-  insufficient_data: 'datos insuficientes',
-};
-
-/** Franjas horarias conocidas del calendario de resultados (misma convencion
- *  que catalyst_calendar_service.py). Los codigos sin etiqueta, como
- *  "time-not-supplied", o desconocidos no se muestran en crudo. */
-const CATALYST_TIME_LABELS: Record<string, string> = {
-  'time-pre-market': 'antes de la apertura',
-  'time-after-hours': 'tras el cierre',
-  'before-market': 'antes de la apertura',
-  'after-market': 'tras el cierre',
-};
-
 const STATUS_KEYS: Record<string, TranslationKey> = {
   final: 'research.memo.statusFinal', draft: 'research.memo.statusDraft', review: 'research.memo.statusReview',
   approved: 'research.memo.statusApproved', published: 'research.memo.statusPublished', rejected: 'research.memo.statusRejected',
@@ -101,14 +59,15 @@ const PROVENANCE_GROUP_KEYS: Record<string, TranslationKey> = {
   calculado: 'research.memo.provCalculated', supuesto: 'research.memo.provAssumption',
 };
 
-/** Etiqueta traducida de un enum conocido; los desconocidos siguen por enumLabel. */
+/** Etiqueta traducida de un enum conocido; los desconocidos siguen por enumFallback. */
 function keyedLabel(t: TranslateFn, keys: Record<string, TranslationKey>, value: string | null | undefined): string | null {
   return value && Object.hasOwn(keys, value) ? t(keys[value]) : null;
 }
 
-function enumLabel(map: Record<string, string>, value: string | null | undefined): string {
+/** Enum sin clave conocida: humanizado (sin guiones bajos); vacío -> NA. */
+function enumFallback(value: string | null | undefined): string {
   if (value === null || value === undefined || value === '') return NA;
-  return map[value] ?? value.replaceAll('_', ' ');
+  return value.replaceAll('_', ' ');
 }
 
 /**
@@ -297,8 +256,8 @@ export default function ThesisMemo({
     locale,
   );
   const generatedLabel = formatGeneratedDate(thesis.created_at);
-  const ratingBadge = cashBurn ? t('researchShared.cashBurn.badge') : modelBlocked ? t('research.memo.insufficientData') : keyedLabel(t, RATING_KEYS, thesis.rating) ?? enumLabel(RATING_LABELS, thesis.rating);
-  const statusBadge = keyedLabel(t, STATUS_KEYS, thesis.status) ?? enumLabel(STATUS_LABELS, thesis.status);
+  const ratingBadge = cashBurn ? t('researchShared.cashBurn.badge') : modelBlocked ? t('research.memo.insufficientData') : keyedLabel(t, RATING_KEYS, thesis.rating) ?? enumFallback(thesis.rating);
+  const statusBadge = keyedLabel(t, STATUS_KEYS, thesis.status) ?? enumFallback(thesis.status);
 
   return (
     <div className="min-w-0 max-w-full space-y-5 [overflow-wrap:anywhere]">
@@ -555,7 +514,7 @@ export default function ThesisMemo({
                   {catalyst.date ? (
                     <span className="text-gray-400">
                       · {catalyst.date}
-                      {catalyst.time && CATALYST_TIME_LABELS[catalyst.time] ? ` ${keyedLabel(t, CATALYST_TIME_KEYS, catalyst.time) ?? CATALYST_TIME_LABELS[catalyst.time]}` : ''}
+                      {catalyst.time && Object.hasOwn(CATALYST_TIME_KEYS, catalyst.time) ? ` ${t(CATALYST_TIME_KEYS[catalyst.time])}` : ''}
                       {(catalyst as { estimated?: boolean }).estimated === true ? ` · ${t('research.memo.estimated')}` : ''}
                     </span>
                   ) : null}
