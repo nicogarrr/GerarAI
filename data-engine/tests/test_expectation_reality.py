@@ -292,3 +292,26 @@ def test_nan_actual_value_is_not_comparable(db, monkeypatch):
     assert len(reviews) == 1
     assert reviews[0].status == "pending_actual"
     assert reviews[0].variance_percent is None
+
+
+def test_non_finite_forecast_produces_no_review(db):
+    """Un forecast Infinity/NaN persistido no es revisable: el grupo no produce
+    review (sin el filtro del lado forecast, classify(expected=inf) rompe con
+    InvalidOperation). NaN no cabe en una columna Numeric de sqlite (NOT NULL
+    en flush), asi que el lado NaN del filtro queda pineado por el test de
+    actual NaN (misma guarda is_finite). El grupo finito hermano pinea el
+    camino verde."""
+    company = _company(db)
+    model = _model(db, company, created_at=NOW - timedelta(days=400))
+    _forecast(db, model, company, fiscal_year=2024, metric="revenue", value="Infinity")
+    _fact(db, company, metric="revenue", fiscal_year=2024, value="100",
+          created_at=NOW - timedelta(days=30))
+    _forecast(db, model, company, fiscal_year=2023, metric="revenue", value="100")
+    _fact(db, company, metric="revenue", fiscal_year=2023, value="100",
+          created_at=NOW - timedelta(days=30))
+
+    reviews = ExpectationRealityService().review(db, company)
+
+    assert len(reviews) == 1
+    assert reviews[0].fiscal_year == 2023
+    assert reviews[0].status == "met"
