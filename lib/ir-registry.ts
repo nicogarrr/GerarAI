@@ -338,7 +338,10 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         name: 'Pool Corporation',
         section: { url: 'https://ir.poolcorp.com/', labelKey: 'investorRelations' },
         events: [
-            { date: '2026-10-22', period: 'T3 2026', url: 'https://ir.poolcorp.com/pool-corporation-reports-third-quarter-results-confirms-annual-earnings-guidance-range/' },
+            {
+                date: '2026-10-22', period: 'T3 2026', url: 'https://ir.poolcorp.com/pool-corporation-reports-third-quarter-results-confirms-annual-earnings-guidance-range/',
+                call: { date: '2026-10-22', time: '10:00', tz: 'America/Chicago', quote: 'results before the market opens on October 22, 2026, and will hold a conference call to discuss the results at 10:00 a.m. Central Time', source: 'https://ir.poolcorp.com/pool-corporation-announces-third-quarter-2026-earnings-release-date-and-conference-call/' },
+            },
         ],
         verifiedOn: '2026-12-10',
     },
