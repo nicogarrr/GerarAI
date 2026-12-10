@@ -1,3 +1,5 @@
+// @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
+import { FICHA_STATUS_KEYS } from '../lib/research/ficha-enum-keys.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -58,6 +60,11 @@ test('F321: la ficha usa metricLabel en hechos y metricas calculadas', () => {
 });
 
 test('F321: los estados ok/unavailable del backend tienen etiqueta en espanol', () => {
-    assert.match(page, /ok: 'disponible'/);
-    assert.match(page, /unavailable: 'no disponible'/);
+    // El catalogo vive en i18n (research.labels.*) via FICHA_STATUS_KEYS;
+    // 'ok' comparte la etiqueta de 'available'.
+    const es = JSON.parse(readFileSync('lib/i18n/messages/es/research.json', 'utf8'));
+    assert.equal(FICHA_STATUS_KEYS.ok, 'research.labels.available');
+    assert.equal(FICHA_STATUS_KEYS.unavailable, 'research.labels.unavailable');
+    assert.equal(es.labels.available, 'disponible');
+    assert.equal(es.labels.unavailable, 'no disponible');
 });

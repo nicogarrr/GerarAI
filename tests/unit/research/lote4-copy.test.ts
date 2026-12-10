@@ -3,7 +3,7 @@
  * fijos del motor, copy del panel de analistas y coherencia de los
  * catalogos EN. Modulos que ningun test importaba (cobertura 0 % medida):
  * security/csp, research/backend-error-en, research/analyst-targets-copy,
- * research/metric-labels-en, research/status-labels-en y
+ * research/metric-labels-en y los catalogos de labels de research
  * research/framework-terms-en.
  */
 import { describe, expect, it } from 'vitest';
@@ -13,7 +13,7 @@ import { knownBackendMessageEn } from '@/lib/research/backend-error-en';
 import { analystTargetsNote, referencePriceSourceText } from '@/lib/research/analyst-targets-copy';
 import { METRIC_LABELS_EN } from '@/lib/research/metric-labels-en';
 import { METRIC_LABELS } from '@/lib/research/metric-labels';
-import { STATUS_LABELS_EN, RATING_LABELS_EN } from '@/lib/research/status-labels-en';
+import { readFileSync } from 'node:fs';
 import { FRAMEWORK_TERMS_EN } from '@/lib/research/framework-terms-en';
 import { FRAMEWORK_TERMS } from '@/lib/research/framework-terms';
 import type { TranslateFn } from '@/lib/i18n/translate';
@@ -121,16 +121,15 @@ describe('catalogos EN de research', () => {
         }
     });
 
-    it('status/rating-labels-en: valores no vacios y claves basicas presentes', () => {
-        for (const catalog of [STATUS_LABELS_EN, RATING_LABELS_EN]) {
-            for (const value of Object.values(catalog)) {
-                expect(value.trim().length).toBeGreaterThan(0);
-            }
+    it('labels de research en i18n: valores EN no vacios y claves basicas presentes', () => {
+        const en = JSON.parse(readFileSync('lib/i18n/messages/en/research.json', 'utf8'));
+        for (const value of Object.values<string>(en.labels)) {
+            expect(value.trim().length).toBeGreaterThan(0);
         }
-        expect(STATUS_LABELS_EN.published).toBe('published');
-        expect(STATUS_LABELS_EN.final).toContain('pending approval');
-        expect(RATING_LABELS_EN.buy).toBe('buy');
-        expect(RATING_LABELS_EN.sell).toBe('sell');
+        expect(en.labels.published).toBe('published');
+        expect(en.labels.final).toContain('pending approval');
+        expect(en.memo.ratingBuy).toBe('buy');
+        expect(en.memo.ratingSell).toBe('sell');
     });
 
     it('framework-terms-en: excepciones reales del catalogo ES, sin claves inventadas', () => {

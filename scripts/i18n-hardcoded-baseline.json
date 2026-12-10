@@ -9,7 +9,7 @@
   "app/(root)/inversores/conceptos/concepts.ts": 102,
   "app/(root)/paper-trading/page.tsx": 2,
   "app/(root)/research/[ticker]/not-found.tsx": 1,
-  "app/(root)/research/[ticker]/page.tsx": 14,
+  "app/(root)/research/[ticker]/page.tsx": 3,
   "app/(root)/research/[ticker]/tesis/page.tsx": 6,
   "app/(root)/research/sources/page.tsx": 6,
   "app/(root)/taxes/page.tsx": 1,

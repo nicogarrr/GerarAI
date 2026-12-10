@@ -1,3 +1,7 @@
+// @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
+import { FICHA_STATUS_KEYS } from '../lib/research/ficha-enum-keys.ts';
+// @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
+import { RATING_KEYS } from '../lib/research/rating-keys.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -11,9 +15,21 @@ const memo = readFileSync('components/research/ThesisMemo.tsx', 'utf8');
 const MOTOR_RATINGS = ['attractive', 'expensive', 'incomplete_price', 'watch', 'blocked', 'insufficient_data'];
 
 test('F338: la ficha cubre todos los ratings del motor de tesis en español', () => {
+    // La ficha etiqueta via i18n: enum -> clave (FICHA_STATUS_KEYS/RATING_KEYS)
+    // -> texto en research.json. Se resuelve la clave completa, no el fuente.
+    const es = JSON.parse(readFileSync('lib/i18n/messages/es/research.json', 'utf8'));
+    const esShared = JSON.parse(readFileSync('lib/i18n/messages/es/researchShared.json', 'utf8'));
+    const resolve = (key: string): string | undefined => {
+        const root = key.startsWith('researchShared.') ? esShared : es;
+        const parts = key.replace(/^researchShared\./, '').replace(/^research\./, '').split('.');
+        return parts.reduce((acc: unknown, part) => (acc as Record<string, unknown>)?.[part], root) as string | undefined;
+    };
     for (const rating of MOTOR_RATINGS) {
-        assert.match(ficha, new RegExp(`${rating}: '[^']+'`), `ficha sin ${rating}`);
+        const key = FICHA_STATUS_KEYS[rating] ?? RATING_KEYS[rating];
+        assert.ok(key, `ficha sin ${rating}`);
+        assert.ok(resolve(key), `clave ${key} sin texto en español`);
     }
+    assert.match(ficha, /FICHA_STATUS_KEYS\[value\] \?\? RATING_KEYS\[value\]/, 'label() debe consultar ambos mapas');
 });
 
 test('F338: el indice cubre todos los ratings del motor de tesis en español', () => {
