@@ -2129,6 +2129,22 @@ class ChatService:
                 llm_trace={"path": "small_talk"},
                 context=context_echo,
             )
+        # Mensaje sin contenido alfanumérico ("", "??", "..."): no hay nada
+        # que enrutar ni que preguntar al modelo; una llamada al LLM aquí es
+        # coste puro y devuelve ruido. Respuesta fija en castellano, sin LLM.
+        if not re.search(r"[0-9A-Za-zÀ-ÿ]", question or ""):
+            return ChatResponse(
+                answer=(
+                    "¿En qué te puedo ayudar? Puedo responder a cualquier tema "
+                    "y enseñarte tu cartera, tus tesis y tu research."
+                ),
+                sources=[],
+                model="small-talk",
+                prompt_version="small-talk-v1",
+                confidence=0.9,
+                llm_trace={"path": "small_talk", "empty": True},
+                context=context_echo,
+            )
         # "¿Qué página estoy viendo?": la identidad de la página ya está
         # resuelta en servidor; se responde sin LLM y sin fuentes (la
         # pastilla "Viendo X" es la propia UI, no un documento citable).

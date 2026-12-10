@@ -160,3 +160,23 @@ def test_sin_redos_con_cada_token_repetido(sample):
         started = time.perf_counter()
         assert SMALL_TALK_RE.match(text) is None
         assert time.perf_counter() - started < 0.5, sample
+
+
+def test_saludo_con_marcas_dobles():
+    assert SMALL_TALK_RE.match("¿¿hola??")
+    assert SMALL_TALK_RE.match("¡¡buenas!!")
+    assert SMALL_TALK_RE.match("¿ ¿ hola ?")
+
+
+def test_nos_vemos_es_despedida():
+    assert SMALL_TALK_RE.match("nos vemos")
+    assert small_talk_answer("nos vemos") == "Hasta luego."
+
+
+def test_risa_sola_no_presenta_el_cerebro():
+    assert small_talk_answer("jajaja") == "😄"
+    assert small_talk_answer("jejeje") == "😄"
+
+
+def test_emoji_solo_no_presenta_el_cerebro():
+    assert small_talk_answer("👍") == "👍"
