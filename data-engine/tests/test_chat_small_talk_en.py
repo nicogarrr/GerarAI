@@ -238,3 +238,15 @@ def test_locale_en_quinta_oleada(monkeypatch):
         assert small_talk_answer("perdona la tardanza") == "No worries."
     finally:
         i18n.reset_language_scope(token)
+
+
+def test_locale_en_sexta_oleada(monkeypatch):
+    _on(monkeypatch)
+    token = i18n.set_language_scope("en")
+    try:
+        assert small_talk_answer("muy bien") == "Got it."
+        assert small_talk_answer("gracias de corazon") == "You're welcome."
+        assert small_talk_answer("que descanses") == "Thanks, you too!"
+        assert small_talk_answer("nos hablamos") == "See you later."
+    finally:
+        i18n.reset_language_scope(token)
