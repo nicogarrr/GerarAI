@@ -417,9 +417,10 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 // Pagina oficial del evento: enlaza Webcast, Press Release, Supplemental
                 // Information, Prepared Remarks y Transcript. URLs extraidas de la propia pagina
                 // con navegador y verificadas por contenido el 2026-12-10: la transcripcion abre
-                // con "Corrected Transcript 04-Nov-2026", el supplemental con "Q3 2026 Earnings
-                // Supplemental Data" y los prepared remarks con "Q3 2026 Prepared Remarks
-                // November 4, 2026".
+                // con "Corrected Transcript 04-Nov-2026" y el supplemental con "Q3 2026 Earnings
+                // Supplemental Data". Los "Prepared Remarks" ("Q3 2026 Prepared Remarks
+                // November 4, 2026") NO son una transcripcion (la pagina los lista aparte):
+                // se quitan del registro (pin del auditor) hasta tener un tipo propio.
                 // Fecha y hora de la llamada corroboradas por DOS comunicados oficiales legibles
                 // sin bloqueo anti-bot: el anuncio de fecha (2026-10-05, "Wednesday, November 4th
                 // at 5:00 a.m. Pacific Time (8:00 a.m. Eastern Time)", investor.uber.com
@@ -433,10 +434,11 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                     { kind: 'webcast', url: 'https://events.q4inc.com/attendee/801602670', source: 'https://investor.uber.com/news-events/events-and-presentations/event-details/2026/Uber-Q3-2026-Earnings-Conference-Call/default.aspx' },
                     // El anuncio oficial de fecha: "A replay of the conference call will be
                     // accessible for at least 90 days" (mismo enlace q4inc del webcast).
-                    { kind: 'grabacion', url: 'https://events.q4inc.com/attendee/801602670', source: 'https://investor.uber.com/news-events/news/press-release-details/2026/Uber-Announces-Date-of-Third-Quarter-2026-Results-Conference-Call/default.aspx' },
+                    // Caducidad = fecha del evento + 90 dias (2027-02-02, exclusivo): el anuncio no
+                    // dice desde cuando cuentan los 90 dias, asi que es una estimacion; se retira ese dia.
+                    { kind: 'grabacion', url: 'https://events.q4inc.com/attendee/801602670', source: 'https://investor.uber.com/news-events/news/press-release-details/2026/Uber-Announces-Date-of-Third-Quarter-2026-Results-Conference-Call/default.aspx', expires: '2027-02-02' },
                     { kind: 'presentacion', url: 'https://s23.q4cdn.com/407969754/files/doc_earnings/2026/q3/supplemental-info/Uber-Q3-26-Earnings-Supplemental-Data.pdf', source: 'https://investor.uber.com/news-events/events-and-presentations/event-details/2026/Uber-Q3-2026-Earnings-Conference-Call/default.aspx' },
                     { kind: 'transcripcion', url: 'https://s23.q4cdn.com/407969754/files/doc_events/2026/Nov/04/Uber-Q3-Earnings-Call-Transcript.pdf', source: 'https://investor.uber.com/news-events/events-and-presentations/event-details/2026/Uber-Q3-2026-Earnings-Conference-Call/default.aspx' },
-                    { kind: 'transcripcion', url: 'https://s23.q4cdn.com/407969754/files/doc_earnings/2026/q3/transcript/Uber-Q3-26-Prepared-Remarks.pdf', source: 'https://investor.uber.com/news-events/events-and-presentations/event-details/2026/Uber-Q3-2026-Earnings-Conference-Call/default.aspx' },
                 ],
             },
         ],
