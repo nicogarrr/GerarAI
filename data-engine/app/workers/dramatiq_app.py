@@ -1769,6 +1769,47 @@ def evaluate_alert_rules(
         db.close()
 
 
+@dramatiq.actor(max_retries=1, min_backoff=30_000, queue_name=ALERT_QUEUE_NAME)
+def run_cripto_escaner(
+    tenant_id: int | None = None,
+    user_id: str | None = None,
+) -> dict[str, Any]:
+    """Ciclo horario del escaner cripto, en worker-alerts (spec D4).
+
+    El scheduler SOLO encola: el ciclo son 24 llamadas externas secuenciales
+    (medido 2026-12-10: 3,9 s en el camino feliz; con reintentos por 429/5xx
+    puede estirarse a minutos) y no debe ocupar un hilo del scheduler (128M),
+    que es el proceso que dispara el resto de jobs a hora. Piloto privado:
+    siempre el tenant personal mientras el mercado siga cerrado.
+    """
+    actor_name = "run_cripto_escaner"
+    db = None
+    try:
+        from app.core.config import get_settings
+
+        if not get_settings().cripto_escaner_activo:
+            return {"actor": actor_name, "skipped": "flag_off"}
+        from datetime import UTC, datetime
+
+        from app.services.async_bridge import run_from_any_context
+        from app.services.connectors.cripto_derivados import CriptoDerivadosClient
+        from app.services.consensus_snapshots import PERSONAL_USE_TENANT_ID
+        from app.services.cripto_activacion_service import ciclo_escaner
+
+        tid = PERSONAL_USE_TENANT_ID
+        db = _session(tid, user_id)
+        return run_from_any_context(
+            ciclo_escaner(db, tid, CriptoDerivadosClient(), datetime.now(UTC))
+        )
+    except Exception as exc:  # noqa: BLE001
+        if db is not None:
+            _rollback(db)
+        return _handle_actor_error(actor_name, exc, tenant_id=tenant_id)
+    finally:
+        if db is not None:
+            db.close()
+
+
 @dramatiq.actor(max_retries=2, min_backoff=60_000)
 @_coalesce_on_success("refresh_subtel_decrees", 23 * 60 * 60)
 def refresh_subtel_decrees() -> dict[str, Any]:

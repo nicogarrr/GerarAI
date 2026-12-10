@@ -45,7 +45,7 @@ def load(name: str):
 
 
 def test_save_velas_idempotente_con_fixture_real(db):
-    velas = der.parse_kraken_ohlc(load("kraken_ohlc.json")["BTC"], COINS["BTC"])
+    velas = der.parse_kraken_ohlc(load("kraken_ohlc.json")["BTC"], COINS["BTC"], now=T0)
     assert store.save_velas(db, TENANT, velas) == 3
     assert store.save_velas(db, TENANT, velas) == 0  # regrabar no duplica
     rows = db.execute(select(CriptoVela)).scalars().all()
@@ -58,7 +58,7 @@ def test_save_velas_idempotente_con_fixture_real(db):
 
 
 def test_save_velas_no_mezcla_tenants(db):
-    velas = der.parse_kraken_ohlc(load("kraken_ohlc.json")["BTC"], COINS["BTC"])
+    velas = der.parse_kraken_ohlc(load("kraken_ohlc.json")["BTC"], COINS["BTC"], now=T0)
     assert store.save_velas(db, 2, velas) == 3
     assert store.save_velas(db, 7, velas) == 3  # otra serie: otro tenant
     n = db.execute(select(func.count()).select_from(CriptoVela)).scalar_one()

@@ -212,6 +212,18 @@ describe('/cripto con senales e informe (paper trading)', () => {
         expect(screen.getByText('50 %')).toBeInTheDocument();
     });
 
+    it('informe con muestra insuficiente: aviso visible y rendimientos N/D', async () => {
+        getCriptoInforme.mockResolvedValue({
+            abiertos: 1, cerrados: 2, pnl_total_pct: null, pnl_medio_pct: null,
+            win_rate_pct: null, por_tipo: [],
+            aviso: 'Muestra insuficiente: 2 trades cerrados; los rendimientos se muestran a partir de 30.',
+        });
+        const { container } = render(await CriptoPage());
+        expect(screen.getByText(/Muestra insuficiente: 2 trades cerrados/)).toBeInTheDocument();
+        expect(container.textContent).not.toContain('-0,804 %');
+        expect(container.textContent).not.toContain('50 %');
+    });
+
     it('las acciones fallan (backend caido): las secciones avisan sin cifra', async () => {
         getCriptoSenales.mockRejectedValue(new Error('backend caido'));
         getCriptoInforme.mockRejectedValue(new Error('backend caido'));

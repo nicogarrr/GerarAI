@@ -107,11 +107,13 @@ export type CriptoInformeResult = {
     status?: string;
     abiertos?: number;
     cerrados?: number;
-    /** null = N/D: sin trades cerrados no hay cifra. */
+    /** null = N/D: sin trades cerrados no hay cifra (o muestra < 30: ver aviso). */
     pnl_total_pct?: string | null;
     pnl_medio_pct?: string | null;
     win_rate_pct?: string | null;
     por_tipo?: CriptoInformeTipo[];
+    /** Muestra insuficiente (< 30 cerrados): los rendimientos vienen en null. */
+    aviso?: string | null;
 };
 
 /** GET /api/cripto/informe: resumen del paper trading (N/D donde no hay datos). */

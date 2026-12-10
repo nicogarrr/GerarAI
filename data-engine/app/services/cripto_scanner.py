@@ -40,6 +40,16 @@ class SignalDraft:
     leido: datetime
 
 
+def _hora_vela(t: datetime) -> datetime:
+    """Bucket de 1 h (la vela) de un ts: la dedup de senales es por hora de vela.
+
+    Los ts que publica OKX se mueven en cada refresco; sin este bucket una
+    condicion persistente (RSI < 30 durante horas) creaba una senal nueva por
+    tick, con su paper trade y su alerta. Con el bucket, el re-disparo dentro
+    de la misma vela cae en la clave unica y no duplica."""
+    return t.astimezone(UTC).replace(minute=0, second=0, microsecond=0)
+
+
 def evaluar(
     simbolo: str,
     *,
@@ -47,31 +57,37 @@ def evaluar(
     volumen_relativo: float | None,
     funding_tasa: float | None,
     oi_cambio_pct: float | None,
-    ts_dato: datetime,
+    ts_vela: datetime,
+    ts_funding: datetime,
+    ts_oi: datetime,
     leido: datetime,
 ) -> list[SignalDraft]:
-    """Evalua las reglas sobre UNA lectura de una moneda. Sin dato = sin senal."""
+    """Evalua las reglas sobre UNA lectura de una moneda. Sin dato = sin senal.
+
+    Cada senal lleva el ts de SU fuente: RSI/volumen el de la ultima vela
+    cerrada de Kraken, funding y OI el que publica OKX. Todos pasan por el
+    bucket de 1 h: la clave de dedup es (simbolo, tipo, hora de vela)."""
     out: list[SignalDraft] = []
 
-    def senal(tipo: str, valor: float, umbral: float, fuente: str) -> None:
+    def senal(tipo: str, valor: float, umbral: float, fuente: str, ts: datetime) -> None:
         out.append(
             SignalDraft(
                 simbolo=simbolo, tipo=tipo, valor=valor, umbral=umbral,
-                fuente=fuente, ts_dato=ts_dato, leido=leido,
+                fuente=fuente, ts_dato=_hora_vela(ts), leido=leido,
             )
         )
 
     if rsi is not None:
         if rsi < RSI_SOBREVENTA:
-            senal("rsi_sobreventa", rsi, RSI_SOBREVENTA, "Kraken")
+            senal("rsi_sobreventa", rsi, RSI_SOBREVENTA, "Kraken", ts_vela)
         elif rsi > RSI_SOBRECOMPRA:
-            senal("rsi_sobrecompra", rsi, RSI_SOBRECOMPRA, "Kraken")
+            senal("rsi_sobrecompra", rsi, RSI_SOBRECOMPRA, "Kraken", ts_vela)
     if volumen_relativo is not None and volumen_relativo > VOLUMEN_ANOMALO:
-        senal("volumen_anomalo", volumen_relativo, VOLUMEN_ANOMALO, "Kraken")
+        senal("volumen_anomalo", volumen_relativo, VOLUMEN_ANOMALO, "Kraken", ts_vela)
     if funding_tasa is not None and abs(funding_tasa) > FUNDING_EXTREMO_ABS:
-        senal("funding_extremo", funding_tasa, FUNDING_EXTREMO_ABS, "OKX")
+        senal("funding_extremo", funding_tasa, FUNDING_EXTREMO_ABS, "OKX", ts_funding)
     if oi_cambio_pct is not None and abs(oi_cambio_pct) > OI_SALTO_PCT:
-        senal("oi_salto", oi_cambio_pct, OI_SALTO_PCT, "OKX")
+        senal("oi_salto", oi_cambio_pct, OI_SALTO_PCT, "OKX", ts_oi)
     return out
 
 
@@ -121,13 +137,18 @@ async def scan_coin(
     store.save_oi(db, tenant_id, oi)
     cierres = [v.cierre for v in velas]
     volumenes = [v.volumen for v in velas]
+    # ts_vela: apertura de la ultima vela CERRADA (el conector descarta la
+    # vela en formacion); las senales de Kraken llevan ESTE ts, no el de OKX.
+    ts_vela = velas[-1].ts if velas else leido_velas
     drafts = evaluar(
         coin.simbolo,
         rsi=indicadores.rsi(cierres),
         volumen_relativo=indicadores.volumen_relativo(volumenes),
         funding_tasa=funding.tasa,
         oi_cambio_pct=oi_cambio_pct_24h(db, tenant_id, coin.simbolo, oi.usd, now),
-        ts_dato=oi.ts_dato,
+        ts_vela=ts_vela,
+        ts_funding=funding.ts_dato,
+        ts_oi=oi.ts_dato,
         leido=leido_velas,
     )
     store.save_signals(db, tenant_id, drafts)

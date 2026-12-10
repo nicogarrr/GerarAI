@@ -20,6 +20,12 @@ export function InformeSection({ data, ti = esT }: { data: CriptoInformeResult |
                         : ti('markets.cripto.paperEmpty')}
                 </p>
             ) : (
+                <>
+                {data.aviso ? (
+                    <p role="status" className="mt-2 text-xs text-amber-400">
+                        {data.aviso}
+                    </p>
+                ) : null}
                 <dl className="mt-4 grid grid-cols-2 gap-2 text-sm text-gray-200 sm:grid-cols-4">
                     <div>
                         <dt className="text-xs text-gray-400">{ti('markets.cripto.paperOpen')}</dt>
@@ -38,6 +44,7 @@ export function InformeSection({ data, ti = esT }: { data: CriptoInformeResult |
                         <dd>{conCerrados && data.win_rate_pct != null ? `${data.win_rate_pct} %` : nd}</dd>
                     </div>
                 </dl>
+                </>
             )}
         </section>
     );

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -74,7 +75,10 @@ def test_volumen_relativo_exacto_y_bordes():
 
 def test_indicadores_con_fixture_real_no_inventan_dato():
     # El fixture real trae 3 velas: ni RSI(14) ni medias 20/50 pueden calcularse -> None.
-    velas = der.parse_kraken_ohlc(json.loads((FX / "kraken_ohlc.json").read_text())["BTC"], COINS["BTC"])
+    velas = der.parse_kraken_ohlc(
+        json.loads((FX / "kraken_ohlc.json").read_text())["BTC"], COINS["BTC"],
+        now=datetime(2026, 12, 10, 12, 0, tzinfo=UTC),
+    )
     cierres = [v.cierre for v in velas]
     assert len(velas) == 3
     assert ind.rsi(cierres) is None
