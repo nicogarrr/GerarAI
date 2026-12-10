@@ -122,15 +122,32 @@ def parse_extended_chart(
         return "cerrado"
 
     def overnight_at(ts: int) -> bool:
-        """Barra REAL de la negociacion nocturna de EE. UU. (20:00-04:00 ET), fuera de pre/regular/post.
+        """Barra REAL dentro de la ventana nocturna 23/5 de EE. UU., fuera de pre/regular/post.
 
-        Yahoo no la anuncia (sin clave overnight en currentTradingPeriod ni marketState, medido
-        2026-12-07): solo cuenta si existe la barra. Sin barra, nunca se etiqueta overnight.
+        Heuristica de union SIN evidencia de sede: desde el dom 6-dic-2026 la sesion
+        nocturna de Nasdaq es 21:00-03:55 ET (Equity Trader Alert #2026-72) y la de
+        NYSE Arca 21:00-04:00 ET. El dato no identifica la sede donde se ejecuto cada
+        barra, asi que se usa la union 21:00-04:00 ET de domingo a viernes, con la pausa
+        de mantenimiento 20:00-21:00 ET entre semana excluida (sin negociacion). La
+        ventana NO coincide exactamente con ninguna de las dos sedes: una barra entre
+        03:55 y 04:00 ET solo es negociacion real si se ejecuto en Arca, algo que este
+        feed no puede saber. Tampoco se consulta calendario de mercado (festivos,
+        cierres anticipados) ni se garantiza cobertura de la sesion: la etiqueta solo
+        sale si existe la barra, y Yahoo no anuncia la sesion (sin clave overnight en
+        currentTradingPeriod ni marketState, medido 2026-12-07). Solo listados en
+        horario de Nueva York. Sin barra, nunca se etiqueta overnight.
         """
         if meta.get("exchangeTimezoneName") != "America/New_York" or session_at(ts) != "cerrado":
             return False
-        hour = datetime.fromtimestamp(ts, ZoneInfo("America/New_York")).hour
-        return hour >= 20 or hour < 4
+        local = datetime.fromtimestamp(ts, ZoneInfo("America/New_York"))
+        weekday = local.weekday()  # lunes=0 ... domingo=6
+        if weekday == 6:  # domingo: la semana 23/5 abre a las 21:00 ET
+            return local.hour >= 21
+        if weekday <= 3:  # lunes-jueves: 21:00-24:00 y continuacion 00:00-04:00
+            return local.hour >= 21 or local.hour < 4
+        if weekday == 4:  # viernes: solo la cola de la noche del jueves (00:00-04:00)
+            return local.hour < 4
+        return False  # sabado: no hay sesion 23/5
 
     session = session_at(now)
     result = ExtendedQuote(

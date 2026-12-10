@@ -10,7 +10,7 @@ import { extendedQuoteLabel, type ExtendedQuote } from '@/lib/market/extended-qu
 import { useFormat, useLocale } from '@/lib/i18n/client';
 
 /**
- * Línea pre/post-mercado (decorativa). Antes el render de servidor esperaba
+ * Línea pre/post-mercado y negociación nocturna 23/5 (decorativa). Antes el render de servidor esperaba
  * la cotización extendida de CADA símbolo con un tope de 700 ms
  * (EXTENDED_QUOTE_BUDGET_MS): toda carga en frío de /watchlist pagaba ese
  * tope aunque la línea es secundaria. Ahora se pide en cliente tras el
@@ -53,7 +53,7 @@ export default function ExtendedHoursLine({
         };
     }, [symbol]);
 
-    if (!quote || quote.price == null || (quote.price_session !== 'pre' && quote.price_session !== 'post')) return null;
+    if (!quote || quote.price == null || (quote.price_session !== 'pre' && quote.price_session !== 'post' && quote.price_session !== 'overnight')) return null;
     // El ticker pelado puede resolver al gemelo US (ASML -> ADR en USD) mientras
     // la fila es el listado europeo en EUR: otra divisa = otro valor, no se pinta
     // un precio USD con simbolo de euro.

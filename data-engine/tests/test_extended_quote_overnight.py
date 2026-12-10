@@ -58,18 +58,48 @@ def test_barra_overnight_futura_respecto_a_now_se_ignora():
     assert quote.price_session == "post" and quote.price != 350.0
 
 
-@pytest.mark.parametrize(
-    ("ts", "expected"),
-    [
-        (_et(4, 19, 59), "post"),  # viernes, post-mercado
-        (_et(4, 20, 0), "overnight"),  # 20:00 ET ya es overnight (el post acaba ahi)
-        (_et(5, 3, 59), "overnight"),
-    ],
-)
-def test_limites_de_la_ventana_overnight(ts, expected):
+def test_viernes_post_mercado_hasta_las_20_00_et():
+    ts = _et(4, 19, 59)
     node = _with_bar(_node("AAPL"), ts, 340.0)
     quote = parse_extended_chart("AAPL", node, NOW)
-    assert quote.timestamp == ts and quote.price_session == expected
+    assert quote.timestamp == ts and quote.price_session == "post"
+
+
+# Heuristica de union sin evidencia de sede: la sesion nocturna de Nasdaq es
+# 21:00-03:55 ET (ETA2026-72) y la de NYSE Arca 21:00-04:00 ET. El feed no identifica
+# la sede de ejecucion de cada barra ni hay calendario de festivos/horarios, asi que
+# la ventana 21:00-04:00 ET de domingo a viernes no coincide exactamente con ninguna
+# sede; la pausa 20:00-21:00 ET entre semana queda fuera (sin negociacion).
+@pytest.mark.parametrize(
+    ("ts", "now"),
+    [
+        (_et(4, 20, 0), NOW),  # viernes 20:00 ET: el post acaba ahi, NO empieza overnight
+        (_et(4, 21, 30), NOW),  # viernes noche: no hay sesion 23/5
+        (_et(5, 3, 59), NOW),  # sabado de madrugada: no hay sesion
+        (_et(5, 21, 30), NOW),  # sabado noche: no hay sesion
+        (_et(6, 20, 59), NOW),  # domingo 20:59 ET: pausa de mantenimiento
+    ],
+)
+def test_fuera_del_horario_23_5_nunca_es_overnight(ts, now):
+    node = _with_bar(_node("AAPL"), ts, 340.0)
+    quote = parse_extended_chart("AAPL", node, now)
+    assert quote.price_session != "overnight" and quote.timestamp != ts
+
+
+@pytest.mark.parametrize(
+    ("ts", "now"),
+    [
+        (_et(6, 21, 0), NOW),  # domingo 21:00 ET: abre la semana 23/5
+        (_et(6, 21, 30), NOW),  # domingo noche
+        (_et(7, 3, 59), _et(7, 10, 0)),  # lunes de madrugada: cola de la noche del domingo
+        (_et(8, 21, 30), _et(8, 23, 0)),  # lunes noche
+        (_et(11, 3, 59), _et(11, 10, 0)),  # viernes de madrugada: cola de la noche del jueves
+    ],
+)
+def test_dentro_del_horario_23_5_la_barra_real_es_overnight(ts, now):
+    node = _with_bar(_node("AAPL"), ts, 340.0)
+    quote = parse_extended_chart("AAPL", node, now)
+    assert quote.timestamp == ts and quote.price_session == "overnight"
 
 
 def test_barra_a_las_04_00_et_es_premercado_no_overnight():

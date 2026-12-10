@@ -61,7 +61,7 @@ def regular_session_date(epoch_seconds: int) -> date | None:
     """Fecha de NUEVA YORK de una operacion de la sesion regular; None si no.
 
     La fecha UTC no sirve: toda operacion posterior a las 19:00 ET cae en el
-    dia siguiente UTC y la sesion overnight (21:00-04:00 ET) siempre. Se acepta
+    dia siguiente UTC y la ventana nocturna 23/5 (dom 21:00 - vie 04:00 ET) siempre. Se acepta
     de la apertura al cierre de ESA sesion (13:00 ET en medio dia) mas
     ``CLOSE_GRACE_SECONDS``. Premarket, after-hours, overnight, fin de semana y
     festivo devuelven None: no son un cierre ni un precio de la sesion del dia,
