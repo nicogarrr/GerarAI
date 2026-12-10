@@ -13,6 +13,8 @@ VIVO a la fuente, sin clave:
   Discount Rate), CSV público del BoJ (sin clave).
 - Banco de Canadá: tipo objetivo a un día (target overnight rate), API
   Valet pública (JSON, sin clave).
+- Banco de la Reserva de Australia (RBA): cash rate objetivo, tabla
+  pública A2 del propio banco (xlsx, sin clave).
 
 Composición DETERMINISTA (sin LLM): cada tipo con su fecha de vigencia y su
 fuente; nunca una cifra sin fecha. Si una fuente no responde, se responde
@@ -29,11 +31,13 @@ de reuniones y decisiones (ruta de calendario macro).
 from __future__ import annotations
 
 import asyncio
+import io
 import logging
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import httpx
+import openpyxl
 
 from app.core.i18n import current_language_is_english as _english
 from app.schemas import ChatResponse
@@ -81,6 +85,15 @@ _BOC_NAME = "Banco de Canadá, tipo objetivo a un día oficial"
 _BOC_NAME_EN = "Bank of Canada, official target overnight rate"
 _BOC_SERIES = "V39079"
 
+#: Banco de la Reserva de Australia (RBA): tabla pública A2 «Changes in
+#: Monetary Policy», una fila por cambio del cash rate objetivo. La fecha
+#: es la del anuncio; según la nota del propio banco, el tipo rige desde
+#: el día siguiente.
+_RBA_URL = "https://www.rba.gov.au/statistics/tables/xls/a02hist.xlsx"
+_RBA_PAGE = "https://www.rba.gov.au/statistics/cash-rate/"
+_RBA_NAME = "Banco de la Reserva de Australia, cash rate objetivo oficial"
+_RBA_NAME_EN = "Reserve Bank of Australia, official cash rate target"
+
 #: API pública de la Fed de Nueva York: EFFR con el rango objetivo vigente.
 _FED_URL = "https://markets.newyorkfed.org/api/rates/unsecured/effr/last/1.json"
 _FED_PAGE = "https://www.newyorkfed.org/markets/reference-rates/effr"
@@ -118,6 +131,13 @@ _BANKS: tuple[tuple[re.Pattern[str], str], ...] = (
         re.compile(r"(?i)\b(?:banco\s+de\s+canad[aá]|bank\s+of\s+canada|\bboc\b|canad[aá]|canada)\b"),
         "BOC",
     ),
+    (
+        re.compile(
+            r"(?i)\b(?:banco\s+(?:de\s+la\s+reserva\s+)?de\s+australia|"
+            r"reserve\s+bank\s+of\s+australia|\brba\b|australia)\b"
+        ),
+        "RBA",
+    ),
 )
 
 #: Intención de tipo oficial: «tipos de interés», «tipo del BCE»,
@@ -137,7 +157,6 @@ _RATE_WORD_RE = re.compile(r"(?i)\b(?:tipos?|rates?)\b")
 #: el tipo de otro banco por el suyo.
 _UNCOVERED_BANK_RE = re.compile(
     r"(?i)\b(?:banxico|banco\s+de\s+m[eé]xico|"
-    r"banco\s+de\s+australia|reserve\s+bank\s+of\s+australia|\brba\b|"
     r"banco\s+popular\s+de\s+china|people's\s+bank\s+of\s+china|\bpboc\b)\b"
 )
 
@@ -295,6 +314,44 @@ async def _fetch_boc() -> tuple[str, float] | None:
         return None
 
 
+async def _fetch_rba() -> tuple[str, float] | None:
+    """(fecha anuncio ISO, cash rate objetivo) del RBA, o None si no responde."""
+    try:
+        async with httpx.AsyncClient(
+            timeout=_TIMEOUT_SECONDS,
+            headers={"User-Agent": "GerarAI-brain/1.0"},
+        ) as client:
+            response = await asyncio.wait_for(client.get(_RBA_URL), timeout=_TIMEOUT_SECONDS)
+            response.raise_for_status()
+            payload = response.content
+    except Exception:  # noqa: BLE001 - una fuente caída no rompe el chat
+        logger.warning("policy rates tool: RBA no responde", exc_info=True)
+        return None
+    return await asyncio.to_thread(_parse_rba_xlsx, payload)
+
+
+def _parse_rba_xlsx(payload: bytes) -> tuple[str, float] | None:
+    """Última fila con fecha de la hoja «Data» del A2 del RBA."""
+    try:
+        book = openpyxl.load_workbook(io.BytesIO(payload), read_only=True)
+        rows = [
+            row
+            for row in book["Data"].iter_rows(values_only=True)
+            if row and isinstance(row[0], (date, datetime)) and len(row) > 2 and row[2] is not None
+        ]
+    except Exception:  # noqa: BLE001 - un xlsx corrupto o cambio de formato no rompe el chat
+        logger.warning("policy rates tool: RBA xlsx ilegible", exc_info=True)
+        return None
+    if not rows:
+        return None
+    announced, _, target = rows[-1][:3]
+    try:
+        day = announced.date().isoformat() if isinstance(announced, datetime) else announced.isoformat()
+        return (day, float(target))
+    except (TypeError, ValueError, AttributeError):
+        return None
+
+
 def answer_lines(
     bank: str,
     ecb: list[tuple[str, str, float]] | None,
@@ -302,6 +359,7 @@ def answer_lines(
     boe: tuple[str, float] | None = None,
     boj: tuple[str, float] | None = None,
     boc: tuple[str, float] | None = None,
+    rba: tuple[str, float] | None = None,
     *,
     english: bool,
 ) -> tuple[list[str], list[dict], list[str]]:
@@ -399,6 +457,30 @@ def answer_lines(
             }
         )
         return lines, citations, missing
+    if bank == "RBA":
+        if rba is None:
+            missing.append(
+                "el Banco de la Reserva de Australia" if not english else "the Reserve Bank of Australia"
+            )
+            return lines, citations, missing
+        rba_date, rba_rate = rba
+        if english:
+            lines.append(
+                f"**Reserve Bank of Australia**: cash rate target {_fmt(rba_rate, english)}% announced {rba_date}."
+            )
+        else:
+            lines.append(
+                f"**Banco de la Reserva de Australia**: cash rate objetivo {_fmt(rba_rate, english)}% anunciado el {rba_date}."
+            )
+        citations.append(
+            {
+                "type": "policy_rate",
+                "id": "rba:cash-rate-target",
+                "title": _RBA_NAME_EN if english else _RBA_NAME,
+                "url": _RBA_PAGE,
+            }
+        )
+        return lines, citations, missing
     if fed is None:
         missing.append("la Fed" if not english else "the Fed")
         return lines, citations, missing
@@ -442,7 +524,7 @@ async def answer_policy_rates_question(question: str) -> ChatResponse | None:
         return None
     if not _live_calls_allowed():
         return None
-    banks = banks or ["ECB", "FED", "BOE", "BOJ", "BOC"]
+    banks = banks or ["ECB", "FED", "BOE", "BOJ", "BOC", "RBA"]
     english = _english()
 
     ecb: list[tuple[str, str, float]] | None = None
@@ -450,6 +532,7 @@ async def answer_policy_rates_question(question: str) -> ChatResponse | None:
     boe: tuple[str, float] | None = None
     boj: tuple[str, float] | None = None
     boc: tuple[str, float] | None = None
+    rba: tuple[str, float] | None = None
     if "ECB" in banks:
         ecb = await _fetch_ecb()
     if "FED" in banks:
@@ -460,13 +543,15 @@ async def answer_policy_rates_question(question: str) -> ChatResponse | None:
         boj = await _fetch_boj()
     if "BOC" in banks:
         boc = await _fetch_boc()
+    if "RBA" in banks:
+        rba = await _fetch_rba()
 
     lines: list[str] = []
     citations: list[dict] = []
     missing: list[str] = []
     for bank in banks:
         bank_lines, bank_citations, bank_missing = answer_lines(
-            bank, ecb, fed, boe, boj=boj, boc=boc, english=english
+            bank, ecb, fed, boe, boj=boj, boc=boc, rba=rba, english=english
         )
         lines.extend(bank_lines)
         citations.extend(bank_citations)
@@ -484,11 +569,11 @@ async def answer_policy_rates_question(question: str) -> ChatResponse | None:
     if uncovered is not None:
         if english:
             lines.append(
-                f"I cover the ECB, the Fed, the Bank of England, the Bank of Japan and the Bank of Canada for now; {uncovered.group(0)} has no live source here yet."
+                f"I cover the ECB, the Fed, the Bank of England, the Bank of Japan, the Bank of Canada and the Reserve Bank of Australia for now; {uncovered.group(0)} has no live source here yet."
             )
         else:
             lines.append(
-                f"De momento cubro el BCE, la Fed, el Banco de Inglaterra, el Banco de Japón y el Banco de Canadá; {uncovered.group(0)} aún no tiene fuente en vivo aquí."
+                f"De momento cubro el BCE, la Fed, el Banco de Inglaterra, el Banco de Japón, el Banco de Canadá y el Banco de la Reserva de Australia; {uncovered.group(0)} aún no tiene fuente en vivo aquí."
             )
     if missing:
         if english:
