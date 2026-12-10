@@ -341,6 +341,12 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
             {
                 date: '2026-10-22', period: 'T3 2026', url: 'https://ir.poolcorp.com/pool-corporation-reports-third-quarter-results-confirms-annual-earnings-guidance-range/',
                 call: { date: '2026-10-22', time: '10:00', tz: 'America/Chicago', quote: 'results before the market opens on October 22, 2026, and will hold a conference call to discuss the results at 10:00 a.m. Central Time', source: 'https://ir.poolcorp.com/pool-corporation-announces-third-quarter-2026-earnings-release-date-and-conference-call/' },
+                assets: [
+                    { kind: 'webcast', url: 'https://viavid.webcasts.com/starthere.jsp?ei=1752203&tp_key=8a609f81af', source: 'https://ir.poolcorp.com/presentations/' },
+                    // El anuncio del 8-oct: "a live webcast and replay of the conference call will be available on the Company's website".
+                    { kind: 'grabacion', url: 'https://viavid.webcasts.com/starthere.jsp?ei=1752203&tp_key=8a609f81af', source: 'https://ir.poolcorp.com/pool-corporation-announces-third-quarter-2026-earnings-release-date-and-conference-call/' },
+                    { kind: 'presentacion', url: 'https://d2ghdaxqb194v2.cloudfront.net/603/202063.pdf', source: 'https://ir.poolcorp.com/presentations/' },
+                ],
             },
         ],
         verifiedOn: '2026-12-10',
