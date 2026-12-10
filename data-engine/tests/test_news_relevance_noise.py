@@ -40,6 +40,10 @@ def test_is_promotional_noise_detects_spanish_clickbait():
     assert is_promotional_noise(headline="Sigue siendo un buen momento para vender bonos", text="...") == "es_momento_de_comprar"
     assert is_promotional_noise(headline="Si hubieras invertido 1.000 € en Inditex hace diez años", text="...") == "si_hubieras_invertido"
     assert is_promotional_noise(headline="Esta acción te hará millonario", text="...") == "hazte_rico_hype"
+    assert is_promotional_noise(headline="Multiplica por 10 tu inversión con esta acción", text="...") == "multiplicar_dinero_es"
+    assert is_promotional_noise(headline="5 acciones baratas para comprar ya", text="...") == "acciones_baratas_oferta_es"
+    assert is_promotional_noise(headline="Las acciones que están de oferta este mes", text="...") == "acciones_baratas_oferta_es"
+    assert is_promotional_noise(headline="Cómo ganar dinero con acciones sin riesgo", text="...") == "ganar_dinero_sin_riesgo_es"
 
 
 def test_is_promotional_noise_ignores_spanish_fundamental_reporting():
@@ -53,6 +57,14 @@ def test_is_promotional_noise_ignores_spanish_fundamental_reporting():
         text="Resumen de mercado de la sesión.",
         source="Reuters",
     ) is None
+    # Barrido de borde: «barata» en lenguaje analítico y «riesgo» informativo no son clickbait.
+    for headline in (
+        "El BCE mantiene los tipos y avisa del riesgo inflacionista",
+        "Las acciones europeas caen un 1,2 % tras el dato de PMI",
+        "Repsol compra el 25 % restante de su joint venture eólica",
+        "Iberdrola cierra la venta de su filial en México por 4.200 millones",
+    ):
+        assert is_promotional_noise(headline=headline, text="Crónica de mercado.", source="Expansión") is None
 
 
 def test_is_promotional_noise_ignores_fundamental_reporting():

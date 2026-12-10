@@ -88,7 +88,21 @@ _PROMOTIONAL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ),
     (
         "multiplicar_dinero_es",
-        re.compile(r"\bmultiplic(?:ar|ara|ará)\s+(?:por\s+\d+\s+)?tu\s+(?:dinero|inversi[oó]n)\b|\brenta\s+de\s+por\s+vida\b|\bsecreto\s+de\s+los\s+millonarios\b", re.IGNORECASE),
+        # «tu» opcional: «Multiplica por 10 tu inversión» y «multiplicará la
+        # inversión». Conjugaciones con tilde incluidas.
+        re.compile(r"\bmultiplic(?:a|an|ar|aste|ara|ará|aron)\s+(?:por\s+\d+\s+)?(?:tu\s+|la\s+|mi\s+)?(?:dinero|inversi[oó]n)\b|\brenta\s+de\s+por\s+vida\b|\bsecreto\s+de\s+los\s+millonarios\b", re.IGNORECASE),
+    ),
+    (
+        "acciones_baratas_oferta_es",
+        # «5 acciones baratas para comprar ya», «las acciones que están de
+        # oferta»: lenguaje de promoción, no análisis (el precio objetivo o el
+        # PER se discuten con cifras, no con «baratas»/«oferta»).
+        re.compile(r"\bacciones\s+(?:baratas|que\s+est[aá]n?\s+de\s+oferta|en\s+oferta)\b|\bvalores\s+(?:baratos|en\s+oferta)\b", re.IGNORECASE),
+    ),
+    (
+        "ganar_dinero_sin_riesgo_es",
+        # «Cómo ganar dinero con acciones sin riesgo»: promesa imposible.
+        re.compile(r"\bganar\s+dinero\s+con\s+(?:acciones|bolsa)\b|\b(?:acciones|invertir|inversi[oó]n)\s+sin\s+riesgo\b", re.IGNORECASE),
     ),
     (
         "buy_stock_question_en",
