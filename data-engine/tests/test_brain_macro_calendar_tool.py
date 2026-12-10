@@ -150,6 +150,21 @@ def fake_boe_calendar(monkeypatch):
     monkeypatch.setattr(brain_macro_calendar_tool, "_fetch_boe_calendar", fetch)
 
 
+@pytest.fixture
+def fake_boj_calendar(monkeypatch):
+    """Doble del calendario del BoJ: una pasada y tres futuras (tope 2)."""
+
+    async def fetch():
+        return [
+            (date(2026, 10, 29), date(2026, 10, 30), True),
+            (date(2026, 12, 17), date(2026, 12, 18), False),
+            (date(2027, 1, 21), date(2027, 1, 22), True),
+            (date(2027, 3, 17), date(2027, 3, 18), False),
+        ]
+
+    monkeypatch.setattr(brain_macro_calendar_tool, "_fetch_boj_calendar", fetch)
+
+
 def test_cpi_question_lists_next_cpi_exact_answer_and_contract(fake_calendar):
     response = asyncio.run(answer_macro_calendar_question("¿Cuándo sale el próximo CPI?"))
     assert response is not None
@@ -1144,3 +1159,189 @@ def test_fetch_boe_calendar_formato_roto_o_caido(monkeypatch):
 
     monkeypatch.setattr(brain_macro_calendar_tool.httpx, "AsyncClient", _Down)
     assert asyncio.run(brain_macro_calendar_tool._fetch_boe_calendar()) is None
+
+
+# --- Rama BoJ: fechas oficiales de las reuniones ------------------------------
+
+
+def test_boj_nombrado_responde_su_calendario(fake_boj_calendar):
+    response = asyncio.run(answer_macro_calendar_question("¿cuándo se reúne el Banco de Japón?"))
+    assert response is not None
+    # Solo futuras (la del 29-30 oct 2026 no puede aparecer), tope de dos.
+    assert response.answer == (
+        "Próximas reuniones de política monetaria del Banco de Japón (calendario oficial):\n"
+        "- 17 dic 2026 y 18 dic 2026: reunión de política monetaria.\n"
+        "- 21 ene 2027 y 22 ene 2027: reunión de política monetaria (con el informe trimestral "
+        "de perspectivas, el Outlook Report).\n"
+        "Calendario oficial consultado ahora mismo."
+    )
+    assert response.sources[0]["url"] == "https://www.boj.or.jp/en/mopo/mpmsche_minu/index.htm"
+    assert "BLS" not in response.answer and "FOMC" not in response.answer
+
+
+def test_boj_en_ingles(monkeypatch, fake_boj_calendar):
+    from app.core import i18n
+
+    monkeypatch.setattr(i18n, "language_enabled", lambda: True)
+    token = i18n.set_language_scope("en")
+    try:
+        response = asyncio.run(answer_macro_calendar_question("when does the Bank of Japan next meet?"))
+    finally:
+        i18n.reset_language_scope(token)
+    assert response is not None
+    assert "Next Bank of Japan monetary policy meetings (official calendar):" in response.answer
+    assert "Dec 17, 2026 and Dec 18, 2026: monetary policy meeting." in response.answer
+    assert "boj.or.jp" in response.sources[0]["url"]
+
+
+def test_boj_mixta_es_none(fake_boj_calendar, fake_ecb_calendar, fake_calendar):
+    assert asyncio.run(answer_macro_calendar_question("¿cuándo se reúnen el BoJ y la Fed?")) is None
+    assert (
+        asyncio.run(answer_macro_calendar_question("¿cuándo se reúnen el BCE y el Banco de Japón?")) is None
+    )
+    assert asyncio.run(answer_macro_calendar_question("¿cuándo se reúnen el BoE y el BoJ?")) is None
+
+
+def test_boj_caido_fail_closed(monkeypatch, fake_boj_calendar):
+    async def _down():
+        return None
+
+    monkeypatch.setattr(brain_macro_calendar_tool, "_fetch_boj_calendar", _down)
+    sink: list[str] = []
+    token = LIVE_FAILURES.set(sink)
+    try:
+        assert asyncio.run(answer_macro_calendar_question("¿cuándo se reúne el Banco de Japón?")) is None
+    finally:
+        LIVE_FAILURES.reset(token)
+    assert sink == ["el calendario oficial del Banco de Japón"]
+
+
+def test_fetch_boj_calendar_ok(monkeypatch):
+    html = (
+        '<h2 id="p2026">2026</h2><div class="tbl-box"><table><tbody>'
+        '<tr><td><a href="/en/mopo/mpmdeci/mpr_2026/k261030a.pdf">Oct. 29 (Thurs.), 30 (Fri.) [PDF 172KB]</a></td>'
+        '<td><a href="/en/mopo/outlook/gor2610b.pdf">Oct. 30 (Fri.) [PDF 1,561KB]</a></td>'
+        "<td>Nov. 10 (Tues.)</td><td>Dec. 23 (Wed.)</td></tr>"
+        '<tr><td><a href="/en/mopo/mpmdeci/mpr_2026/k261218a.pdf">Dec. 17 (Thurs.), 18 (Fri.) [PDF 150KB]</a></td>'
+        "<td>-</td><td>Dec. 28 (Mon.)</td><td>Jan. 27 (Wed.), 2027</td></tr>"
+        "</tbody></table></div>"
+        '<h2 id="p2027">2027</h2><div class="tbl-box"><table><tbody>'
+        "<tr><td>Jan. 21 (Thurs.), 22 (Fri.)</td><td>Jan. 22 (Fri.)</td><td>Feb. 1 (Mon.)</td>"
+        "<td>Mar. 24 (Wed.)</td></tr>"
+        "<tr><td>Mar. 17 (Wed.), 18 (Thurs.)</td><td>-</td><td>Mar. 29 (Mon.)</td><td>May 7 (Fri.)</td></tr>"
+        "<tr><td>June 10 (Thurs.), 11 (Fri.)</td><td>-</td><td>June 21 (Mon.)</td><td>July 27 (Tues.)</td></tr>"
+        "<tr><td>Sept. 21 (Tues.), 22 (Wed.)</td><td>-</td><td>Oct. 1 (Fri.)</td><td>Nov. 4 (Thurs.)</td></tr>"
+        "</tbody></table></div>"
+    )
+
+    class _Resp:
+        text = html
+
+        def raise_for_status(self):
+            return None
+
+    class _HTTP:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url, params=None):
+            return _Resp()
+
+    monkeypatch.setattr(brain_macro_calendar_tool.httpx, "AsyncClient", _HTTP)
+    assert asyncio.run(brain_macro_calendar_tool._fetch_boj_calendar()) == [
+        (date(2026, 10, 29), date(2026, 10, 30), True),
+        (date(2026, 12, 17), date(2026, 12, 18), False),
+        (date(2027, 1, 21), date(2027, 1, 22), True),
+        (date(2027, 3, 17), date(2027, 3, 18), False),
+        (date(2027, 6, 10), date(2027, 6, 11), False),
+        (date(2027, 9, 21), date(2027, 9, 22), False),
+    ]
+
+
+def test_fetch_boj_calendar_solo_filas_mpm(monkeypatch):
+    # Las columnas «Summary of Opinions» y «MPM Minutes» llevan el mismo
+    # formato de fecha: solo la PRIMERA celda de la fila es la reunión.
+    html = (
+        '<h2 id="p2027">2027</h2><table><tbody>'
+        "<tr><td>Mar. 17 (Wed.), 18 (Thurs.)</td><td>-</td><td>Mar. 29 (Mon.)</td><td>May 7 (Fri.)</td></tr>"
+        "</tbody></table>"
+    )
+    assert brain_macro_calendar_tool._parse_boj_calendar(html) == [
+        (date(2027, 3, 17), date(2027, 3, 18), False)
+    ]
+
+
+def test_boj_reunion_en_curso_sigue_siendo_la_proxima(monkeypatch):
+    # Una reunión empezada ayer y terminando mañana cuenta como «la
+    # próxima»: el filtro es por fecha FIN, no por inicio.
+    async def fetch():
+        return [
+            (date(2026, 10, 29), date(2026, 10, 30), True),
+            (date(2026, 12, 7), date(2026, 12, 9), False),
+            (date(2027, 1, 21), date(2027, 1, 22), True),
+        ]
+
+    monkeypatch.setattr(brain_macro_calendar_tool, "_fetch_boj_calendar", fetch)
+    response = asyncio.run(answer_macro_calendar_question("¿cuándo se reúne el Banco de Japón?"))
+    assert response is not None
+    assert response.answer.startswith(
+        "Próximas reuniones de política monetaria del Banco de Japón (calendario oficial):\n"
+        "- 7 dic 2026 y 9 dic 2026: reunión de política monetaria.\n"
+        "- 21 ene 2027 y 22 ene 2027: reunión de política monetaria (con el informe trimestral "
+        "de perspectivas, el Outlook Report).\n"
+    )
+
+
+def test_parse_boj_calendar_reunion_que_cruza_de_ano():
+    # Una reunión dic→ene TERMINA al año siguiente: pinea el end_year+1.
+    html = (
+        '<h2 id="p2026">2026</h2><table><tbody>'
+        "<tr><td>Dec. 29 (Tues.), Jan. 9 (Fri.)</td><td>-</td><td>x</td><td>y</td></tr>"
+        "</tbody></table>"
+    )
+    assert brain_macro_calendar_tool._parse_boj_calendar(html) == [
+        (date(2026, 12, 29), date(2027, 1, 9), False)
+    ]
+
+
+def test_fetch_boj_calendar_formato_roto_o_caido(monkeypatch):
+    class _RespVacia:
+        text = "<html><body>sin calendario</body></html>"
+
+        def raise_for_status(self):
+            return None
+
+    class _HTTP:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url, params=None):
+            return _RespVacia()
+
+    monkeypatch.setattr(brain_macro_calendar_tool.httpx, "AsyncClient", _HTTP)
+    assert asyncio.run(brain_macro_calendar_tool._fetch_boj_calendar()) is None
+
+    class _Down:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            raise RuntimeError("red caída en el test")
+
+        async def __aexit__(self, *args):
+            return False
+
+    monkeypatch.setattr(brain_macro_calendar_tool.httpx, "AsyncClient", _Down)
+    assert asyncio.run(brain_macro_calendar_tool._fetch_boj_calendar()) is None

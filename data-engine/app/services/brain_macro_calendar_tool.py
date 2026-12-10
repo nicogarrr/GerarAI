@@ -21,11 +21,12 @@ Reglas:
   aparentar que sí). Conceptos («qué es el FOMC»), predicciones («cuándo
   bajará la Fed los tipos») y resultados de empresas -> ``None``: no es
   la pregunta de esta herramienta.
-- Reuniones del BCE y del Banco de Inglaterra: «¿cuándo se reúne el
-  BCE?» / «when does the Bank of England meet?» se responden con el
-  calendario oficial de cada banco (página pública HTML, sin clave),
-  nunca con el calendario de EE. UU. Preguntas MIXTAS («el BCE y la
-  Fed», «el BCE y el BoE») -> ``None``: responder solo una parte sin
+- Reuniones del BCE, del Banco de Inglaterra y del Banco de Japón:
+  «¿cuándo se reúne el BCE?» / «when does the Bank of England meet?» /
+  «cuándo se reúne el Banco de Japón» se responden con el calendario
+  oficial de cada banco (página pública HTML, sin clave), nunca con el
+  calendario de EE. UU. Preguntas MIXTAS («el BCE y la Fed», «el BCE y
+  el BoE», «el BoJ y la Fed») -> ``None``: responder solo una parte sin
   decirlo sería mentir. El euríbor tiene su propia herramienta.
 - El calendario oficial llega hasta ``covered_until``: si la ventana
   consultada lo supera, la respuesta lo declara (no se puede afirmar que
@@ -146,6 +147,27 @@ _BOE_MONTHS_EN = {
     )
 }
 _MAX_BOE_MEETINGS = 2
+
+#: Banco de Japón: página pública de reuniones de política monetaria
+#: (sin clave), una tabla por año («<h2 id="p2027">2027</h2>») cuya
+#: primera celda es «Jan. 21 (Thurs.), 22 (Fri.)» (reuniones de dos
+#: días) y cuya celda «Outlook Report» solo lleva enlace cuando publican
+#: el informe trimestral de perspectivas.
+_BOJ_BANK_RE = re.compile(r"(?i)\b(?:banco\s+de\s+jap[oó]n|bank\s+of\s+japan|\bboj\b)\b")
+_BOJ_CAL_URL = "https://www.boj.or.jp/en/mopo/mpmsche_minu/index.htm"
+_BOJ_CAL_NAME = "Banco de Japón, calendario oficial de reuniones de política monetaria"
+_BOJ_CAL_NAME_EN = "Bank of Japan, official monetary policy meeting schedule"
+_BOJ_SECTION_RE = re.compile(r'<h2 id="p(20\d\d)">\1</h2>')
+# El BoJ abrevia «Jan.»/«Feb.» pero escribe «June», «July» y «Sept.»:
+# mes de 3-4 letras con punto opcional; la clave son sus 3 primeras.
+_BOJ_ROW_RE = re.compile(
+    r"<tr>\s*<td>\s*(?:<a\s[^>]*>)?\s*([A-Z][a-z]{2,4})\.??\s+(\d{1,2})\s+\(\w+\.\)"
+    r"(?:\s*,?\s*(?:([A-Z][a-z]{2,4})\.??\s+)?(\d{1,2})\s+\(\w+\.\))?"
+    r".*?</td>\s*<td>(.*?)</td>",
+    re.S,
+)
+_BOJ_MONTHS_EN = {name[:3].lower(): month for name, month in _BOE_MONTHS_EN.items()}
+_MAX_BOJ_MEETINGS = 2
 
 # Orden: los solapados primero (JOLTS lleva «ofertas de empleo» y ECI
 # «employment cost» dentro; si employment fuera antes se los quedaría).
@@ -493,6 +515,112 @@ async def _answer_boe_calendar(en: bool) -> ChatResponse | None:
     )
 
 
+async def _fetch_boj_calendar() -> list[tuple[date, date, bool]] | None:
+    """Reuniones (inicio, fin, con Outlook Report) del BoJ."""
+    try:
+        async with httpx.AsyncClient(
+            timeout=_CALENDAR_TIMEOUT_SECONDS,
+            headers={"User-Agent": "GerarAI-brain/1.0", "Accept": "text/html"},
+        ) as client:
+            response = await asyncio.wait_for(client.get(_BOJ_CAL_URL), timeout=_CALENDAR_TIMEOUT_SECONDS)
+            response.raise_for_status()
+            return _parse_boj_calendar(response.text)
+    except Exception:  # noqa: BLE001 - una fuente caída no rompe el chat
+        logger.warning("macro calendar: BoJ no responde", exc_info=True)
+        return None
+
+
+def _parse_boj_calendar(html: str) -> list[tuple[date, date, bool]] | None:
+    """Filas de las tablas por año; None si formato roto."""
+    items: list[tuple[date, date, bool]] = []
+    sections = _BOJ_SECTION_RE.split(html)
+    # [preámbulo, año1, sección1, año2, sección2, ...]
+    for year_str, section in zip(sections[1::2], sections[2::2], strict=True):
+        for month1, day1, month2, day2, outlook_html in _BOJ_ROW_RE.findall(section):
+            start_month = _BOJ_MONTHS_EN.get(month1.lower()[:3])
+            if start_month is None:
+                continue
+            end_month = _BOJ_MONTHS_EN.get(month2.lower()[:3]) if month2 else start_month
+            if end_month is None:
+                continue
+            year = int(year_str)
+            # Una reunión que cruza de diciembre a enero termina al año siguiente.
+            end_year = year + 1 if end_month < start_month else year
+            try:
+                start = date(year, start_month, int(day1))
+                end = date(end_year, end_month, int(day2)) if day2 else start
+            except ValueError:
+                continue
+            # La celda «Outlook Report» es «-» salvo en los meses con
+            # informe trimestral (las fechas futuras aún no tienen enlace).
+            outlook = re.sub(r"<[^>]+>", "", outlook_html).strip() not in ("-", "")
+            items.append((start, end, outlook))
+    if not items:
+        # La página oficial siempre lista reuniones futuras: cero filas es
+        # cambio de formato, no ausencia de reuniones. Fail-closed.
+        return None
+    return items
+
+
+async def _answer_boj_calendar(en: bool) -> ChatResponse | None:
+    """Próximas reuniones de política monetaria del BoJ, o None fail-closed."""
+    items = await _fetch_boj_calendar()
+    today = datetime.now(UTC).date()
+    # Una reunión en curso (hoy entre inicio y fin) sigue siendo «la próxima».
+    upcoming = [meeting for meeting in (items or []) if meeting[1] >= today][:_MAX_BOJ_MEETINGS]
+    if not upcoming:
+        sink = LIVE_FAILURES.get()
+        if sink is not None:
+            sink.append(
+                "the official Bank of Japan meeting schedule"
+                if en
+                else "el calendario oficial del Banco de Japón"
+            )
+        return None
+    if en:
+        parts = ["Next Bank of Japan monetary policy meetings (official calendar):"]
+    else:
+        parts = ["Próximas reuniones de política monetaria del Banco de Japón (calendario oficial):"]
+    for start, end, outlook in upcoming:
+        if start == end:
+            when = readable_date(start, "en") if en else readable_date(start)
+        elif en:
+            when = f"{readable_date(start, 'en')} and {readable_date(end, 'en')}"
+        else:
+            when = f"{readable_date(start)} y {readable_date(end)}"
+        if en:
+            parts.append(
+                f"- {when}: monetary policy meeting (with the quarterly Outlook Report)."
+                if outlook
+                else f"- {when}: monetary policy meeting."
+            )
+        else:
+            parts.append(
+                f"- {when}: reunión de política monetaria (con el informe trimestral "
+                "de perspectivas, el Outlook Report)."
+                if outlook
+                else f"- {when}: reunión de política monetaria."
+            )
+    parts.append(
+        "Official calendar queried right now." if en else "Calendario oficial consultado ahora mismo."
+    )
+    return ChatResponse(
+        answer="\n".join(parts),
+        sources=[
+            {
+                "type": "macro_calendar",
+                "id": "macro_calendar:boj-mpm",
+                "title": _BOJ_CAL_NAME_EN if en else _BOJ_CAL_NAME,
+                "url": _BOJ_CAL_URL,
+            }
+        ],
+        model="deterministic",
+        prompt_version="brain-macro-calendar-v1",
+        confidence=0.9,
+        llm_trace={"path": "macro_calendar_live", "provider_calls": 0, "generated": False},
+    )
+
+
 async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
     """Próximas fechas oficiales del calendario macro de EE. UU., o ``None``.
 
@@ -509,7 +637,8 @@ async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
         return None
     ecb_asked = _ECB_BANK_RE.search(text) is not None
     boe_asked = _BOE_BANK_RE.search(text) is not None
-    if not ecb_asked and not boe_asked and not _US_MACRO_RE.search(text):
+    boj_asked = _BOJ_BANK_RE.search(text) is not None
+    if not ecb_asked and not boe_asked and not boj_asked and not _US_MACRO_RE.search(text):
         return None
     if (
         _CONCEPT_RE.search(text)
@@ -522,14 +651,20 @@ async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
         or (not ecb_asked and _EUROPE_RE.search(text))
     ):
         return None
-    if ecb_asked or boe_asked:
+    if ecb_asked or boe_asked or boj_asked:
         # Mixta con otro banco o de euríbor: no se responde una parte
         # sin decirlo; la ruta normal contesta después.
-        if _US_MACRO_RE.search(text) or _EURIBOR_RE.search(text) or (ecb_asked and boe_asked):
+        if (
+            _US_MACRO_RE.search(text)
+            or _EURIBOR_RE.search(text)
+            or (ecb_asked, boe_asked, boj_asked).count(True) > 1
+        ):
             return None
         if ecb_asked:
             return await _answer_ecb_calendar(_english())
-        return await _answer_boe_calendar(_english())
+        if boe_asked:
+            return await _answer_boe_calendar(_english())
+        return await _answer_boj_calendar(_english())
 
     en = _english()
     kinds = _kinds_for(text)
