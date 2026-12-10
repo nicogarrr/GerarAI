@@ -19,6 +19,7 @@ vi.mock('next/navigation', () => ({ usePathname: () => mocks.pathname() }));
 
 import NavItems from '@/components/NavItems';
 import BottomNav from '@/components/layout/BottomNav';
+import HeaderBrainButton from '@/components/brain/HeaderBrainButton';
 import SectionNav from '@/components/layout/SectionNav';
 
 beforeEach(() => {
@@ -51,26 +52,24 @@ describe('NavItems', () => {
 });
 
 describe('BottomNav', () => {
-    it('cinco destinos con etiqueta más el botón central Cerebro en la misma rejilla', () => {
+    it('cinco destinos con etiqueta y sin Cerebro incrustado (#7298: el acceso vive en la cabecera)', () => {
         render(<BottomNav />);
         const nav = screen.getByRole('navigation', { name: 'Navegación inferior' });
-        expect(nav.querySelectorAll('li')).toHaveLength(6);
-        expect(screen.getByRole('button', { name: 'Abrir el cerebro' })).toBeInTheDocument();
+        expect(nav.querySelectorAll('li')).toHaveLength(5);
+        expect(screen.queryByRole('button', { name: 'Abrir el cerebro' })).not.toBeInTheDocument();
     });
-    it('el botón Cerebro va en gris y solo el icono en teal (tokens exactos)', () => {
-        render(<BottomNav />);
+    it('el acceso al Cerebro de la cabecera es botón (no enlace) con data-early-open e icono', () => {
+        render(<HeaderBrainButton />);
         const button = screen.getByRole('button', { name: 'Abrir el cerebro' });
-        const buttonTokens = (button.getAttribute('class') ?? '').split(/\s+/);
-        expect(buttonTokens).toContain('text-gray-400');
-        expect(buttonTokens).not.toContain('text-teal-300');
-        const iconTokens = (button.querySelector('img')?.getAttribute('class') ?? '').split(/\s+/);
-        expect(iconTokens).toContain('text-teal-300');
+        expect(button.closest('a')).toBeNull();
+        expect(button).toHaveAttribute('data-early-open', 'brain');
+        expect(button.querySelector('img[src="/assets/icons/brain-glasses.svg"]')).not.toBeNull();
     });
-    it.each([true, false])('el botón Cerebro entrega la apertura sin navegar (ready=%s)', async (ready) => {
+    it.each([true, false])('el botón Cerebro de cabecera entrega la apertura sin navegar (ready=%s)', async (ready) => {
         markBrainReady(ready);
         const onOpen = vi.fn();
         window.addEventListener('gerarai:open-brain', onOpen);
-        const entry = render(<BottomNav />);
+        const entry = render(<HeaderBrainButton />);
         fireEvent.click(screen.getByRole('button', { name: 'Abrir el cerebro' }));
         expect(screen.getByRole('button', { name: 'Abrir el cerebro' }).closest('a')).toBeNull();
         expect(onOpen).toHaveBeenCalledTimes(ready ? 1 : 0);
