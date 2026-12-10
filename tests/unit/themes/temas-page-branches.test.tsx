@@ -22,6 +22,7 @@ vi.mock('next/headers', () => ({
 }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: mocks.refresh, replace: mocks.replace }),
+  usePathname: () => '/', // los hubs de #7304 leen usePathname: sin el, el mock falla
 }));
 vi.mock('@/lib/actions/market-themes.actions', () => ({ getMarketThemes: mocks.getMarketThemes }));
 vi.mock('@/lib/actions/bottlenecks.actions', () => ({ getBottlenecks: mocks.getBottlenecks }));
@@ -141,7 +142,9 @@ describe('/temas: cobertura de ramas', () => {
     });
     mocks.getBottlenecks.mockResolvedValueOnce({ signals: [{ status: 'detectado', theme: 'Semiconductores' }] });
     const html = await renderHtml();
-    expect(html).not.toContain('href="/cuellos"');
+    // El hub de #7304 siempre pinta la pestaña /cuellos en la nav: el aviso se
+    // distingue por su markup (misma clase que pinea el test 'cuello detectado').
+    expect(html).not.toContain('inline-flex min-h-11 items-center text-teal-300 underline');
     expect(html).toContain('NVDA');
     expect(html).toContain('ASML');
   });
