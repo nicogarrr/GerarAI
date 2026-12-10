@@ -28,7 +28,8 @@ from app.llm.chat_provider import (
 from app.llm.factory import create_llm_provider
 from app.llm.opencode_usage import fetch_go_usage
 from app.llm.tenant_config import current_tenant_llm_config
-from app.models.entities import BudgetUsage
+from app.models.entities import BudgetUsage, Tenant
+from app.services.audit_service import record_audit_event
 from app.services.budget import BudgetController
 from app.services.jev_availability import credit_status
 from app.services.llm_router import route_table
@@ -112,6 +113,76 @@ def _require_tenant(db: Session) -> int:
             status_code=401, detail=MSG_IDENTITY_REQUIRED
         )
     return tenant_id
+
+
+_LLM_AUDIT_FIELDS = (
+    "source",
+    "provider",
+    "base_url",
+    "model",
+    "fallback_model",
+    "reasoning_effort",
+    "enabled",
+    "api_key_configured",
+    "api_key_last4",
+    "key_version",
+)
+
+
+def _llm_audit_state(view: dict) -> dict:
+    """Estado auditable de los ajustes LLM: nunca la clave, solo la vista
+    publica (provider, base_url, last4...)."""
+    return {k: view.get(k) for k in _LLM_AUDIT_FIELDS}
+
+
+def _require_settings_owner(db: Session, tenant_id: int) -> str:
+    """Solo el propietario del espacio puede cambiar proveedor/base_url/clave.
+
+    El modelo de datos no tiene miembros ni roles: el owner es quien
+    materializo el tenant (``metadata.created_by`` lo fija la sesion firmada).
+    Un tenant legacy sin ``created_by`` lo adopta su primer escritor (hoy un
+    espacio es de un solo usuario, asi que nadie puede quedar fuera) y la
+    adopcion queda auditada. Sin owner identificable se falla cerrado. Tanto
+    la adopcion como la denegacion se auditan sin secretos.
+    """
+    actor = db.info.get("user_id")
+    tenant = db.get(Tenant, tenant_id)
+    metadata = dict((tenant.metadata_ if tenant is not None else None) or {})
+    owner = metadata.get("created_by")
+    # Un created_by vacio o de otro tipo (metadata legacy corrupta) cuenta
+    # como "sin owner": nunca puede casar con un user_id, asi que tratarlo
+    # como owner valido cerraria el tenant para siempre. Entra en la via de
+    # adopcion auditada como cualquier tenant legacy.
+    if not isinstance(owner, str) or not owner.strip():
+        owner = None
+    if tenant is not None and owner is None and actor:
+        metadata["created_by"] = actor
+        tenant.metadata_ = metadata
+        owner = actor
+        record_audit_event(
+            db,
+            action="settings.llm.owner_bootstrap",
+            resource_type="tenant",
+            resource_id=str(tenant_id),
+            user_id=actor,
+            after_state={"owner": actor},
+        )
+    if not actor or actor != owner:
+        record_audit_event(
+            db,
+            action="settings.llm.update_denied",
+            resource_type="tenant_llm_settings",
+            resource_id=str(tenant_id),
+            user_id=actor,
+            after_state={"reason": "not_owner"},
+        )
+        # La fila de auditoria tiene que sobrevivir al 403: se confirma aqui.
+        db.commit()
+        raise HTTPException(
+            status_code=403,
+            detail="Solo el propietario del espacio puede cambiar las claves y el proveedor LLM.",
+        )
+    return actor
 
 
 def maf_version() -> str:
@@ -332,8 +403,10 @@ def update_llm_settings(
     payload: LLMSettingsUpdateRequest,
     db: Session = Depends(get_db),
 ) -> dict:
-    _require_tenant(db)
+    tenant_id = _require_tenant(db)
+    actor = _require_settings_owner(db, tenant_id)
     app_settings = get_settings()
+    before_state = _llm_audit_state(settings_view(db, app_settings))
     update = TenantLLMUpdate(
         provider=payload.provider,
         model=payload.model,
@@ -351,6 +424,16 @@ def update_llm_settings(
         )
     try:
         save_tenant_settings(db, update, app_settings)
+        after_state = _llm_audit_state(settings_view(db, app_settings))
+        record_audit_event(
+            db,
+            action="settings.llm.update",
+            resource_type="tenant_llm_settings",
+            resource_id=str(tenant_id),
+            user_id=actor,
+            before_state=before_state,
+            after_state=after_state,
+        )
         db.commit()
     except LLMSettingsCryptoError as exc:
         db.rollback()

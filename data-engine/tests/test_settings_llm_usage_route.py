@@ -176,7 +176,9 @@ def _update_payload(**overrides):
 
 
 def test_update_llm_api_key_sin_cifrado_es_503(db, monkeypatch):
+    monkeypatch.setattr(mod, "_require_settings_owner", lambda db_, tenant_id: "test-user")
     monkeypatch.setattr(mod, "get_settings", lambda: _app_settings())
+    monkeypatch.setattr(mod, "settings_view", lambda db_, s: {})
     monkeypatch.setattr(mod, "encryption_available", lambda s: False)
     with pytest.raises(HTTPException) as exc:
         mod.update_llm_settings(_update_payload(api_key="sk-1"), db=db)
@@ -185,8 +187,12 @@ def test_update_llm_api_key_sin_cifrado_es_503(db, monkeypatch):
 
 def test_update_llm_error_de_validacion_es_422_con_rollback(db, monkeypatch):
     rolled_back = []
+    # El role-gate tiene sus propios tests (test_settings_llm_role_gate.py);
+    # aqui se prueba el mapeo de errores del endpoint.
+    monkeypatch.setattr(mod, "_require_settings_owner", lambda db_, tenant_id: "test-user")
     monkeypatch.setattr(db, "rollback", lambda: rolled_back.append(True))
     monkeypatch.setattr(mod, "get_settings", lambda: _app_settings())
+    monkeypatch.setattr(mod, "settings_view", lambda db_, s: {})
 
     def boom(db_, update, s):
         raise ValueError("proveedor no soportado")
@@ -199,7 +205,9 @@ def test_update_llm_error_de_validacion_es_422_con_rollback(db, monkeypatch):
 
 
 def test_update_llm_cifrado_roto_es_503(db, monkeypatch):
+    monkeypatch.setattr(mod, "_require_settings_owner", lambda db_, tenant_id: "test-user")
     monkeypatch.setattr(mod, "get_settings", lambda: _app_settings())
+    monkeypatch.setattr(mod, "settings_view", lambda db_, s: {})
 
     def boom(db_, update, s):
         raise mod.LLMSettingsCryptoError("sin claves")
@@ -212,6 +220,7 @@ def test_update_llm_cifrado_roto_es_503(db, monkeypatch):
 
 
 def test_update_llm_camino_feliz_devuelve_la_vista(db, monkeypatch):
+    monkeypatch.setattr(mod, "_require_settings_owner", lambda db_, tenant_id: "test-user")
     monkeypatch.setattr(mod, "get_settings", lambda: _app_settings())
     monkeypatch.setattr(mod, "save_tenant_settings", lambda db_, update, s: None)
     monkeypatch.setattr(mod, "settings_view", lambda db_, s: {"saved": True})
