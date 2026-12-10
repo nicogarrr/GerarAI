@@ -394,7 +394,13 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         name: 'Camden Property Trust',
         section: { url: 'https://investors.camdenliving.com/', labelKey: 'investorRelations' },
         events: [
-            { date: '2026-11-05', period: 'T3 2026', url: 'https://investors.camdenliving.com/investors/news-events-presentations/news/news-details/2026/Camden-Property-Trust-Announces-Third-Quarter-2026-Operating-Results/default.aspx' },
+            {
+                // Patron FRPH: la clave es la fecha del comunicado; la llamada va en call.
+                date: '2026-11-05',
+                period: 'T3 2026',
+                url: 'https://investors.camdenliving.com/investors/news-events-presentations/news/news-details/2026/Camden-Property-Trust-Announces-Third-Quarter-2026-Operating-Results/default.aspx',
+                call: { date: '2026-11-06', time: '10:00', tz: 'America/Chicago', quote: 'Conference Call Friday, November 6, 2026 at 10:00 AM CT', source: 'https://investors.camdenliving.com/investors/news-events-presentations/news/news-details/2026/Camden-Property-Trust-Announces-Third-Quarter-2026-Operating-Results/default.aspx' },
+            },
         ],
         verifiedOn: '2026-12-10',
     },
@@ -685,7 +691,13 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         name: 'St. Joe',
         section: { url: 'https://www.joe.com/investor-relations', labelKey: 'investorRelations' },
         events: [
-            { date: '2026-10-28', period: 'T3 2026', url: 'https://ir.joe.com/news-releases/news-release-details/st-joe-company-reports-third-quarter-and-first-nine-months-2026/' },
+            {
+                // Patron FRPH: la clave es la fecha del comunicado; la llamada va en call.
+                date: '2026-10-28',
+                period: 'T3 2026',
+                url: 'https://ir.joe.com/news-releases/news-release-details/st-joe-company-reports-third-quarter-and-first-nine-months-2026/',
+                call: { date: '2026-10-29', time: '09:00', tz: 'America/Chicago', quote: 'The Company will conduct an earnings call on October 29, 2026 9:00 a.m. Central Time', source: 'https://ir.joe.com/news-releases/news-release-details/st-joe-company-reports-third-quarter-and-first-nine-months-2026/' },
+            },
         ],
         verifiedOn: '2026-12-10',
     },
