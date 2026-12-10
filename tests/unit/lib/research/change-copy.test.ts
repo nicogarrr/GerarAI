@@ -7,6 +7,26 @@ describe('changeTypeLabel', () => {
         expect(changeTypeLabel('')).toBe('N/D');
         expect(changeTypeLabel('earnings_update')).toBe('resultados');
         expect(changeTypeLabel('some_new_type')).toBe('some new type');
+        // Un id que resuelve al prototipo ('constructor') no debe devolver
+        // el constructor de Object: cae al fallback con guiones bajos.
+        expect(changeTypeLabel('constructor')).toBe('constructor');
+        expect(changeTypeLabel('constructor', 'en')).toBe('constructor');
+        // Pineada la tabla completa enum -> etiqueta en ambos idiomas.
+        const labels: Array<[string, string, string]> = [
+            ['update', 'actualización', 'update'],
+            ['earnings_update', 'resultados', 'earnings'],
+            ['news_material_update', 'noticia material', 'material news'],
+            ['news_potential_invalidation', 'posible invalidación', 'possible invalidation'],
+            ['news_material_positive', 'noticia positiva', 'positive news'],
+            ['claim_contradiction', 'afirmación contradicha', 'contradicted claim'],
+            ['claim_superseded', 'afirmación superada', 'superseded claim'],
+            ['claim_stale', 'afirmación desactualizada', 'outdated claim'],
+            ['claim_uncertain', 'afirmación incierta', 'uncertain claim'],
+        ];
+        for (const [value, es, en] of labels) {
+            expect(changeTypeLabel(value)).toBe(es);
+            expect(changeTypeLabel(value, 'en')).toBe(en);
+        }
     });
 });
 

@@ -83,7 +83,18 @@
     "noNodeMatched": "No sufficiently reliable link to the thesis was found.",
     "affectsClaims": "Affects {count} claims and these areas of the thesis: {areas}",
     "affectsNoClaim": "Doesn't affect any specific claim; touches these areas of the thesis: {areas}",
-    "affectsOneClaim": "Affects 1 claim and these areas of the thesis: {areas}"
+    "affectsOneClaim": "Affects 1 claim and these areas of the thesis: {areas}",
+    "type": {
+      "update": "update",
+      "earningsUpdate": "earnings",
+      "newsMaterialUpdate": "material news",
+      "newsPotentialInvalidation": "possible invalidation",
+      "newsMaterialPositive": "positive news",
+      "claimContradiction": "contradicted claim",
+      "claimSuperseded": "superseded claim",
+      "claimStale": "outdated claim",
+      "claimUncertain": "uncertain claim"
+    }
   },
   "pageOf": "Page {current} of {total}",
   "frameworkTerms": {

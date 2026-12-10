@@ -83,7 +83,18 @@
     "noNodeMatched": "No se ha encontrado una relación suficientemente fiable con la tesis.",
     "affectsClaims": "Afecta a {count} afirmaciones y a estos apartados de la tesis: {areas}",
     "affectsNoClaim": "No afecta a ninguna afirmación concreta; toca estos apartados de la tesis: {areas}",
-    "affectsOneClaim": "Afecta a 1 afirmación y a estos apartados de la tesis: {areas}"
+    "affectsOneClaim": "Afecta a 1 afirmación y a estos apartados de la tesis: {areas}",
+    "type": {
+      "update": "actualización",
+      "earningsUpdate": "resultados",
+      "newsMaterialUpdate": "noticia material",
+      "newsPotentialInvalidation": "posible invalidación",
+      "newsMaterialPositive": "noticia positiva",
+      "claimContradiction": "afirmación contradicha",
+      "claimSuperseded": "afirmación superada",
+      "claimStale": "afirmación desactualizada",
+      "claimUncertain": "afirmación incierta"
+    }
   },
   "pageOf": "Página {current} de {total}",
   "frameworkTerms": {
