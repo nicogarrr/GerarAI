@@ -29,6 +29,11 @@ Reglas:
   Preguntas MIXTAS («el BCE y la Fed», «el BCE y el BoE», «el BoJ y la
   Fed») -> ``None``: responder solo una parte sin decirlo sería mentir.
   El euríbor tiene su propia herramienta.
+- Decisiones de Norges Bank: «¿cuándo se reúne el Norges Bank?» se
+  responde con el calendario oficial (norges-bank.no, HTML público sin
+  clave, tag «Policy rate decisions»): cada evento es un bloque
+  «news-hit--calendar-event» con enlace, título (marca si hay Monetary
+  Policy Report) y dateTime ISO; todos se leen DENTRO del mismo bloque.
 - Evaluaciones del SNB: «¿cuándo se reúne el Banco Nacional Suizo?» se
   responde con la agenda oficial de eventos (snb.ch, HTML público sin
   clave): las evaluaciones trimestrales con su hora (comunicado 9:30,
@@ -231,6 +236,22 @@ _SNB_DATE_RE = re.compile(r'<span class="publication-date[^"]*">\s*(\d{2})\.(\d{
 _SNB_TIME_RE = re.compile(r'<span class="publication-type[^"]*">\s*(\d{2}:\d{2})\s*</span>')
 _SNB_TITLE_RE = re.compile(r"<h3[^>]*>\s*(Monetary policy assessment of [^<]*?)\s*</h3>")
 _MAX_SNB_MEETINGS = 2
+
+#: Norges Bank: calendario oficial con tag «Policy rate decisions»
+#: (HTML público, sin clave): cada evento es un bloque
+#: «<div class="news-hit news-hit--calendar-event">» con enlace
+#: policy-rate-decisions/, título (con «and Monetary Policy Report» en
+#: las trimestrales) y <time dateTime="2027-01-21T10:00:00+01:00">.
+_NB_BANK_RE = re.compile(r"(?i)\b(?:norges\s+bank|banco\s+de\s+noruega|banco\s+central\s+noruego)\b")
+_NB_CAL_URL = "https://www.norges-bank.no/en/news-events/calendar/?tags=Policy+rate+decisions"
+_NB_CAL_NAME = "Norges Bank, calendario oficial de decisiones de tipos"
+_NB_CAL_NAME_EN = "Norges Bank, official policy rate decision calendar"
+_NB_BLOCK_RE = re.compile(
+    r'<div class="news-hit news-hit--calendar-event">(.*?)(?=<div class="news-hit|\Z)', re.S
+)
+_NB_TITLE_RE = re.compile(r'href="/en/news-events/calendar/policy-rate-decisions/[^"]*"[^>]*>([^<]+)</a>')
+_NB_DT_RE = re.compile(r'dateTime="(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})')
+_MAX_NB_MEETINGS = 2
 
 # Orden: los solapados primero (JOLTS lleva «ofertas de empleo» y ECI
 # «employment cost» dentro; si employment fuera antes se los quedaría).
@@ -977,6 +998,95 @@ async def _answer_snb_calendar(en: bool) -> ChatResponse | None:
     )
 
 
+async def _fetch_nb_calendar() -> list[tuple[date, str, bool]] | None:
+    """Decisiones (fecha, hora, con Monetary Policy Report) del Norges Bank."""
+    try:
+        async with httpx.AsyncClient(
+            timeout=_CALENDAR_TIMEOUT_SECONDS,
+            headers={"User-Agent": "GerarAI-brain/1.0", "Accept": "text/html"},
+        ) as client:
+            response = await asyncio.wait_for(client.get(_NB_CAL_URL), timeout=_CALENDAR_TIMEOUT_SECONDS)
+            response.raise_for_status()
+            return _parse_nb_calendar(response.text)
+    except Exception:  # noqa: BLE001 - una fuente caída no rompe el chat
+        logger.warning("macro calendar: Norges Bank no responde", exc_info=True)
+        return None
+
+
+def _parse_nb_calendar(html: str) -> list[tuple[date, str, bool]] | None:
+    """Eventos «policy rate decision» por bloque; None si formato roto."""
+    items: list[tuple[date, str, bool]] = []
+    for block in _NB_BLOCK_RE.findall(html):
+        title_match = _NB_TITLE_RE.search(block)
+        dt_match = _NB_DT_RE.search(block)
+        # Otros eventos (discursos, informes) comparten el bloque visual:
+        # sin enlace policy-rate-decisions no son decisión de tipos.
+        if title_match is None or dt_match is None:
+            continue
+        year, month, day, time_hm = dt_match.groups()
+        try:
+            day_date = date(int(year), int(month), int(day))
+        except ValueError:
+            continue
+        items.append((day_date, time_hm, "Monetary Policy Report" in title_match.group(1)))
+    if not items:
+        # El calendario oficial siempre lista decisiones futuras: cero
+        # filas es cambio de formato, no ausencia. Fail-closed.
+        return None
+    return items
+
+
+async def _answer_nb_calendar(en: bool) -> ChatResponse | None:
+    """Próximas decisiones de tipos del Norges Bank, o None fail-closed."""
+    items = await _fetch_nb_calendar()
+    upcoming = [m for m in (items or []) if m[0] >= datetime.now(UTC).date()][:_MAX_NB_MEETINGS]
+    if not upcoming:
+        sink = LIVE_FAILURES.get()
+        if sink is not None:
+            sink.append(
+                "the official Norges Bank policy rate calendar"
+                if en
+                else "el calendario oficial de decisiones de tipos del Norges Bank"
+            )
+        return None
+    if en:
+        parts = ["Next Norges Bank policy rate decisions (official calendar):"]
+    else:
+        parts = ["Próximas decisiones de tipos del Norges Bank (calendario oficial):"]
+    for day, time_hm, report in upcoming:
+        when = readable_date(day, "en") if en else readable_date(day)
+        # La hora se cita solo si el calendario la publica (viene en el dateTime).
+        hhmm = time_hm.lstrip("0")
+        if en:
+            line = f"- {when}: policy rate decision"
+            if report:
+                line += " with the Monetary Policy Report"
+            parts.append(line + (f" (announced at {hhmm}, Norway time)." if hhmm else "."))
+        else:
+            line = f"- {when}: decisión de tipos"
+            if report:
+                line += " con el informe de política monetaria"
+            parts.append(line + (f" (anuncio a las {hhmm}, hora de Noruega)." if hhmm else "."))
+    parts.append(
+        "Official calendar queried right now." if en else "Calendario oficial consultado ahora mismo."
+    )
+    return ChatResponse(
+        answer="\n".join(parts),
+        sources=[
+            {
+                "type": "macro_calendar",
+                "id": "macro_calendar:norges-rate",
+                "title": _NB_CAL_NAME_EN if en else _NB_CAL_NAME,
+                "url": _NB_CAL_URL,
+            }
+        ],
+        model="deterministic",
+        prompt_version="brain-macro-calendar-v1",
+        confidence=0.9,
+        llm_trace={"path": "macro_calendar_live", "provider_calls": 0, "generated": False},
+    )
+
+
 async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
     """Próximas fechas oficiales del calendario macro de EE. UU., o ``None``.
 
@@ -997,6 +1107,7 @@ async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
     rba_asked = _RBA_BANK_RE.search(text) is not None
     pboc_asked = _PBOC_BANK_RE.search(text) is not None
     snb_asked = _SNB_BANK_RE.search(text) is not None
+    nb_asked = _NB_BANK_RE.search(text) is not None
     if (
         not ecb_asked
         and not boe_asked
@@ -1004,6 +1115,7 @@ async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
         and not rba_asked
         and not pboc_asked
         and not snb_asked
+        and not nb_asked
         and not _US_MACRO_RE.search(text)
     ):
         return None
@@ -1018,13 +1130,13 @@ async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
         or (not ecb_asked and _EUROPE_RE.search(text))
     ):
         return None
-    if ecb_asked or boe_asked or boj_asked or rba_asked or pboc_asked or snb_asked:
+    if ecb_asked or boe_asked or boj_asked or rba_asked or pboc_asked or snb_asked or nb_asked:
         # Mixta con otro banco o de euríbor: no se responde una parte
         # sin decirlo; la ruta normal contesta después.
         if (
             _US_MACRO_RE.search(text)
             or _EURIBOR_RE.search(text)
-            or (ecb_asked, boe_asked, boj_asked, rba_asked, pboc_asked, snb_asked).count(True) > 1
+            or (ecb_asked, boe_asked, boj_asked, rba_asked, pboc_asked, snb_asked, nb_asked).count(True) > 1
         ):
             return None
         if ecb_asked:
@@ -1037,7 +1149,9 @@ async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
             return await _answer_rba_calendar(_english())
         if pboc_asked:
             return await _answer_pboc_lpr_calendar(_english())
-        return await _answer_snb_calendar(_english())
+        if snb_asked:
+            return await _answer_snb_calendar(_english())
+        return await _answer_nb_calendar(_english())
 
     en = _english()
     kinds = _kinds_for(text)
