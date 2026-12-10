@@ -47,7 +47,10 @@ export default function PlanSetupDialog({
     triggerLabel,
     initial,
     onSaved,
+    initiallyOpen = false,
 }: {
+    /** Abre el diálogo al montarse: lo usa PlanSetupButton al cargar el chunk tras el clic. */
+    initiallyOpen?: boolean;
     triggerLabel?: string;
     /** Plan existente para precargar el formulario (edición). */
     initial?: PlanInitial | null;
@@ -66,7 +69,7 @@ export default function PlanSetupDialog({
         if (typeof value === 'number') return f.formatNumberForInput(value);
         return typeof value === 'string' ? value : '';
     }
-    const [open, setOpen] = useState(false);
+    const [open, setOpen] = useState(initiallyOpen);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
     // Campo escalar con error (las filas de reparto se anuncian solo con el aviso).
