@@ -13,7 +13,7 @@ import { TrendingUp } from 'lucide-react';
 import { addTransaction } from '@/lib/actions/portfolio.actions';
 import { TickerSearchInput } from '@/components/search/TickerSearchInput';
 import { useRouter } from 'next/navigation';
-import { toast } from 'sonner';
+import { lazyToast as toast } from '@/lib/lazy-toast';
 import { showErrorToast } from '@/lib/toast';
 import { isNextRedirectError } from '@/lib/types/errors';
 import { hasTransactionErrors, validateTransactionForm, type TransactionFormErrors } from './transactionValidation';

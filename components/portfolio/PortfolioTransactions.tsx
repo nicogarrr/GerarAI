@@ -21,7 +21,7 @@ import EditTransactionDialog from './EditTransactionDialog';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import ImportIBKRButton from './ImportIBKRButton';
 import AddTransactionButton from './AddTransactionButton';
-import { toast } from 'sonner';
+import { lazyToast as toast } from '@/lib/lazy-toast';
 import { showErrorToast } from '@/lib/toast';
 import { hasTransactionFilters, transactionsHref, type TransactionFilters } from '@/lib/portfolio/transaction-filters';
 
