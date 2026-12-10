@@ -444,6 +444,12 @@ export const LIVE_INDICES: LiveQuoteSpec[] = [
     { symbol: '^FTMC', name: 'FTSE 250 (Reino Unido)', kind: 'indice', unit: 'index', decimals: 2 },
     { symbol: '^ATX', name: 'ATX (Viena)', kind: 'indice', unit: 'index', decimals: 2 },
     { symbol: '^OMXC25', name: 'OMX Copenhague 25', kind: 'indice', unit: 'index', decimals: 3 },
+    // Ampliacion 10-dic-2026 ~02:44 CET (probe 8): Helsinki y Dublín en EUR
+    // con barras de referencia; retraso en sesion por re-medir a las 08:35
+    // CET (clase esperada: europeos ~15 min). ^OBX, ^WIG20, ^BUX y ^BET
+    // responden 404 (pins en el guard).
+    { symbol: '^OMXH25', name: 'OMX Helsinki 25', kind: 'indice', unit: 'index', decimals: 2 },
+    { symbol: '^ISEQ', name: 'ISEQ (Dublín)', kind: 'indice', unit: 'index', decimals: 2 },
     // Asia-Pacifico y America:
     { symbol: '^KS11', name: 'KOSPI (Corea del Sur)', kind: 'indice', unit: 'index', decimals: 2 },
     { symbol: '000001.SS', name: 'Shanghai Composite', kind: 'indice', unit: 'index', decimals: 2 },
