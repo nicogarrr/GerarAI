@@ -659,6 +659,13 @@ export const LIVE_FX: LiveQuoteSpec[] = [
     { symbol: 'NOKSEK=X', nameKey: 'noksekx', kind: 'divisa', unit: 'cruz', decimals: 4 },
     { symbol: 'GBPZAR=X', nameKey: 'gbpzarx', kind: 'divisa', unit: 'cruz', decimals: 4 },
     { symbol: 'ZARJPY=X', nameKey: 'zarjpyx', kind: 'divisa', unit: 'cruz', decimals: 3 },
+    // Probe 10-dic ~07:12 CET: EURHKD/AUDHKD a 0 min, GBPHKD/HKDJPY a
+    // ~1 min (dentro de una barra de 5m). KRWJPY=X y SGDHKD=X a ~5 min:
+    // fuera (misma linea que MXNJPY=X).
+    { symbol: 'EURHKD=X', nameKey: 'eurhkdx', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'GBPHKD=X', nameKey: 'gbphkdx', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'HKDJPY=X', nameKey: 'hkdjpyx', kind: 'divisa', unit: 'cruz', decimals: 3 },
+    { symbol: 'AUDHKD=X', nameKey: 'audhkdx', kind: 'divisa', unit: 'cruz', decimals: 4 },
 ];
 
 export const LIVE_QUOTE_GROUPS: { key: LiveQuoteKind; specs: LiveQuoteSpec[] }[] = [

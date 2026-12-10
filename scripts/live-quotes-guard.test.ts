@@ -84,7 +84,7 @@ test('catalogo: el conteo por grupo esta pineado (una baja silenciosa rompe el g
         futuro: 8,
         accion: 39,
         materia: 26,
-        divisa: 54,
+        divisa: 58,
     };
     for (const group of LIVE_QUOTE_GROUPS) {
         assert.equal(group.specs.length, CONTEO_ESPERADO[group.key], `grupo ${group.key}: ${group.specs.length} simbolos, esperados ${CONTEO_ESPERADO[group.key]}`);
@@ -116,9 +116,11 @@ test('catalogo: no entran simbolos con verificacion fallida o feed roto (10-dic-
     // EURINR=X a ~4 min medido a las 04:12 CET (rompe la nota de divisas).
     // ^SPIPSA, ^SPCLXIPSA, ^COLCAP, ^SPBLPGPT y ^IGBVL (Chile, Colombia,
     // Peru): HTTP 404 sin datos (probe 06:12 CET); Yahoo no cubre esas
-    // plazas. Readmitir uno exige re-verificarlo y tocar este guard.
+    // plazas. KRWJPY=X y SGDHKD=X a ~5 min medido a las 07:12 CET
+    // (rompen la nota de divisas, como MXNJPY=X).
+    // Readmitir uno exige re-verificarlo y tocar este guard.
     const all = new Set(LIVE_QUOTE_GROUPS.flatMap((g) => g.specs.map((s) => s.symbol)));
-    for (const rejected of ['FESX=F', '^PSI20', '^HSI', '^V2TX', '^MERV', '^CASE30', 'USDCNH=X', 'EURCNH=X', 'NI=F', 'SR3=F', 'FGBL=F', '^GD.AT', 'LTOS.MC', '^MCX', 'USDCLP=X', 'USDBRL=X', 'MGC=F', 'ETH=F', '^OBX', '^WIG20', '^BUX', '^BET', '^BEL20', '^NZ50G', '^VN30.HM', 'ZO=F', 'ZR=F', 'GF=F', 'DC=F', 'RS=F', 'MXNJPY=X', 'EURRON=X', 'USDIDR=X', 'EURBRL=X', 'TIO=F', '000300.SS', '^TASI.SR', 'EURTHB=X', 'TRYJPY=X', '^QE30.QA', '^BSESN', 'USDINR=X', '^TADAWUL.SR', 'DFMGI.AE', 'EURINR=X', '^SPIPSA', '^SPCLXIPSA', '^COLCAP', '^SPBLPGPT', '^IGBVL']) {
+    for (const rejected of ['FESX=F', '^PSI20', '^HSI', '^V2TX', '^MERV', '^CASE30', 'USDCNH=X', 'EURCNH=X', 'NI=F', 'SR3=F', 'FGBL=F', '^GD.AT', 'LTOS.MC', '^MCX', 'USDCLP=X', 'USDBRL=X', 'MGC=F', 'ETH=F', '^OBX', '^WIG20', '^BUX', '^BET', '^BEL20', '^NZ50G', '^VN30.HM', 'ZO=F', 'ZR=F', 'GF=F', 'DC=F', 'RS=F', 'MXNJPY=X', 'EURRON=X', 'USDIDR=X', 'EURBRL=X', 'TIO=F', '000300.SS', '^TASI.SR', 'EURTHB=X', 'TRYJPY=X', '^QE30.QA', '^BSESN', 'USDINR=X', '^TADAWUL.SR', 'DFMGI.AE', 'EURINR=X', '^SPIPSA', '^SPCLXIPSA', '^COLCAP', '^SPBLPGPT', '^IGBVL', 'KRWJPY=X', 'SGDHKD=X']) {
         assert.ok(!all.has(rejected), `${rejected} entro sin re-verificacion`);
     }
     // MGC=F y ETH=F: decision de producto, no de verificacion (duplica al
