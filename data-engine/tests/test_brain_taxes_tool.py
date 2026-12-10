@@ -88,10 +88,10 @@ def test_resumen_con_cifras_y_fecha(db):
     resp = answer_taxes_question(db, "¿cómo va mi renta 2025?")
     assert resp is not None and resp.confidence == 0.85
     assert "Renta 2025" in resp.answer
-    assert "120.5 EUR" in resp.answer
-    assert "18.07 EUR" in resp.answer
+    assert "120,5 EUR" in resp.answer
+    assert "18,07 EUR" in resp.answer
     assert "340 EUR" in resp.answer
-    assert "460.5 EUR" in resp.answer
+    assert "460,5 EUR" in resp.answer
     assert "30/11/2026" in resp.answer
     assert "DESACTUALIZADO" not in resp.answer
 
@@ -279,7 +279,8 @@ def test_informe_real_del_post_de_taxes(db):
         if valor is None:
             continue
         texto = f"{float(valor):,.2f}".rstrip("0").rstrip(".")
-        assert f"{texto} EUR" in resp.answer
+        texto_es = texto.replace(",", " ").replace(".", ",").replace(" ", ".")
+        assert f"{texto_es} EUR" in resp.answer
     # Y por el chat completo, el informe guardado gana al flujo en vivo.
     resp2 = _chat(db, "¿cómo va mi renta 2025?")
     assert resp2.llm_trace["path"] == "taxes"

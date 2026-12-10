@@ -65,6 +65,16 @@ def test_constant_returns_are_not_infinite_sharpe(values):
     assert out["t_statistic"] is None
 
 
+def test_finite_but_extreme_returns_never_leak_nan():
+    # Retornos finitos enormes: la media desborda al sumar y sigma diverge;
+    # el Sharpe no computable sale como None, nunca como NaN.
+    out = infer([1e308, 1e308, -1e308] * 30)
+    assert out["status"] == "degenerate_uncertainty"
+    assert out["sharpe_per_period"] is None
+    assert out["lag1_autocorrelation"] is None
+    assert out["t_statistic"] is None
+
+
 @pytest.mark.parametrize("bad", [None, float("nan"), float("inf"), "oops", True])
 def test_invalid_returns_are_not_silently_dropped(bad):
     out = infer([.01, bad]*40)

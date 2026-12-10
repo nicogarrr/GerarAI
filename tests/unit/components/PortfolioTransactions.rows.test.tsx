@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 const h = vi.hoisted(() => ({ del: vi.fn(), refresh: vi.fn(), success: vi.fn(), error: vi.fn(), showError: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: h.refresh }) }));
 vi.mock('@/lib/actions/portfolio.actions', () => ({ deleteTransaction: h.del }));
-vi.mock('@/components/portfolio/EditTransactionDialog', () => ({ default: ({ transaction }: any) => <span>edit-{transaction._id}</span> }));
+vi.mock('@/components/portfolio/EditTransactionButton', () => ({ default: ({ transaction }: any) => <span>edit-{transaction._id}</span> }));
 vi.mock('@/components/portfolio/ImportIBKRButton', () => ({ default: () => <span>import-ibkr</span> }));
 vi.mock('@/components/portfolio/AddTransactionButton', () => ({ default: () => <span>add-tx</span> }));
 vi.mock('@/components/calendar/CompanyLogo', () => ({ CompanyLogo: () => null }));

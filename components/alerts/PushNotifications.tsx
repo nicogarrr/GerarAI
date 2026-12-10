@@ -11,6 +11,7 @@ import {
     type PushStatus,
 } from '@/lib/actions/push.actions';
 import { fetchDeliveryChannels } from '@/lib/alerts/delivery-channels-fetch';
+import { endpointHashHex } from '@/lib/pwa/endpoint-hash';
 import { isIos, isStandalone } from '@/lib/pwa/platform';
 
 // Etiquetas es enlazadas al diccionario: export de compatibilidad para los
@@ -91,12 +92,17 @@ export default function PushNotifications({ refreshSignal = 0 }: { refreshSignal
             const registration = await navigator.serviceWorker.getRegistration('/sw.js').catch(() => undefined);
             const subscription = await registration?.pushManager?.getSubscription().catch(() => null);
             setThisDevice(Boolean(subscription));
-            // Autocuración: el navegador sigue suscrito pero el servidor ya
-            // no conoce el dispositivo (restauración de un backup, limpieza).
-            // Sin re-registrarlo los avisos parecen activos y no llegan
-            // nunca. El alta es idempotente (upsert por endpoint) y el fallo
-            // es silencioso: se reintenta en la próxima carga del panel.
-            if (subscription && pushStatus?.enabled === true && pushStatus.public_key && pushStatus.devices === 0) {
+            // Autocuración fina: no basta el conteo de dispositivos —un
+            // navegador olvidado con OTRO dispositivo vivo no se curaba—
+            // sino si ESTE endpoint consta en el servidor (hash contra
+            // hash). Con un servidor viejo sin endpoint_hashes, el conteo.
+            if (subscription && pushStatus?.enabled === true && pushStatus.public_key) {
+                const known = pushStatus.endpoint_hashes
+                    ? pushStatus.endpoint_hashes.includes(await endpointHashHex(subscription.endpoint))
+                    : pushStatus.devices > 0;
+                if (known) return;
+                // El navegador sigue suscrito pero el servidor no conoce
+                // ESTE dispositivo (restauración de backup, limpieza).
                 try {
                     await registerPushDevice({
                         endpoint: subscription.endpoint,

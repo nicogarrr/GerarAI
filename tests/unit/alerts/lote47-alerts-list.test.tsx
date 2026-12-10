@@ -1,0 +1,155 @@
+import { fireEvent, render, screen, within, cleanup } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { AlertsList } from '@/components/alerts/AlertsList';
+import type { Alert } from '@/lib/actions/alerts.actions';
+
+const mk = (id: string, symbol: string, extra: Partial<Alert> = {}): Alert => ({
+    _id: id,
+    symbol,
+    type: 'price_above',
+    condition: { operator: '>', value: 100 },
+    isActive: true,
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
+    channels: ['email'],
+    triggerCount: 0,
+    ...extra,
+});
+
+const setup = (alerts: Alert[], overrides: Record<string, unknown> = {}) => {
+    const actions = { onEdit: vi.fn(), onSnooze: vi.fn(), onReactivate: vi.fn(), onDelete: vi.fn() };
+    const props = {
+        alerts,
+        getLabel: (a: Alert) => `${a.symbol} por encima de 100`,
+        typeLabels: { price_above: 'Precio por encima', price_below: 'Precio por debajo', price_change: 'Cambio %', news: 'Noticias', earnings: 'Resultados' } as const,
+        isSnoozed: (a: Alert) => a.snoozedUntil != null,
+        renderDetail: (a: Alert) => <div>detalle {a.symbol}</div>,
+        actions,
+        busy: { snoozing: null, deleting: null },
+        ...overrides,
+    };
+    render(<AlertsList {...props} />);
+    return actions;
+};
+
+beforeEach(() => vi.clearAllMocks());
+afterEach(cleanup);
+
+describe('AlertsList (lote 47)', () => {
+    it('resumen con totales y disparadas, y disparadas ordenadas primero', () => {
+        setup([mk('a1', 'SAN'), mk('a2', 'ASTS', { lastTriggered: '2026-12-09T10:00:00Z' })]);
+        expect(screen.getByTestId('alerts-summary').textContent).toBe('2 alertas · 1 disparada');
+        const rows = screen.getAllByTestId('alert-row');
+        expect(within(rows[0]).getByText('ASTS')).toBeTruthy();
+        expect(within(rows[0]).getByText('Disparada')).toBeTruthy();
+        expect(within(rows[1]).getByText('Activa')).toBeTruthy();
+        expect(screen.getByTestId('alerts-showing').textContent).toBe('Filas 1-2 de 2');
+    });
+
+    it('chip de disparadas filtra y queda marcado; chip de silenciadas muestra las silenciadas', () => {
+        setup([mk('a1', 'SAN'), mk('a2', 'ASTS', { lastTriggered: '2026-12-09T10:00:00Z' }), mk('a3', 'NVDA', { snoozedUntil: '2026-12-20T00:00:00Z' })]);
+        fireEvent.click(screen.getByRole('button', { name: 'Disparadas' }));
+        expect(screen.getByRole('button', { name: 'Disparadas' }).getAttribute('aria-pressed')).toBe('true');
+        expect(screen.getAllByTestId('alert-row')).toHaveLength(1);
+        expect(screen.getByText('ASTS')).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Silenciadas' }));
+        expect(screen.getAllByTestId('alert-row')).toHaveLength(1);
+        expect(screen.getByText(/Silenciada hasta/)).toBeTruthy();
+    });
+
+    it('buscar un ticker sin coincidencias avisa y «Quitar filtros» restaura la lista', () => {
+        setup([mk('a1', 'SAN')]);
+        fireEvent.change(screen.getByLabelText('Buscar por ticker'), { target: { value: 'ZZZ' } });
+        expect(screen.getByText('Ninguna alerta coincide con el filtro.')).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Quitar filtros' }));
+        expect(screen.getAllByTestId('alert-row')).toHaveLength(1);
+        expect((screen.getByLabelText('Buscar por ticker') as HTMLInputElement).value).toBe('');
+    });
+
+    it('dos reglas del mismo valor se agrupan y el grupo se abre para verlas', () => {
+        setup([mk('a1', 'ASTS'), mk('a2', 'ASTS', { lastTriggered: '2026-12-09T10:00:00Z' }), mk('a3', 'SAN')]);
+        // Solo se ve la fila suelta (SAN); las 2 de ASTS esperan dentro del grupo
+        expect(screen.queryAllByTestId('alert-row')).toHaveLength(1);
+        const groupBtn = screen.getByRole('button', { name: 'Ver las 2 alertas de ASTS' });
+        expect(groupBtn.getAttribute('aria-expanded')).toBe('false');
+        fireEvent.click(groupBtn);
+        expect(screen.getByRole('button', { name: 'Ver las 2 alertas de ASTS' }).getAttribute('aria-expanded')).toBe('true');
+        expect(screen.getAllByTestId('alert-row')).toHaveLength(3);
+    });
+
+    it('expandir una fila muestra su detalle', () => {
+        setup([mk('a1', 'SAN')]);
+        const btn = screen.getByRole('button', { name: 'Ver detalle de SAN por encima de 100' });
+        expect(btn.getAttribute('aria-expanded')).toBe('false');
+        fireEvent.click(btn);
+        expect(screen.getByText('detalle SAN')).toBeTruthy();
+    });
+
+    it('menu de fila: silenciar llama a onSnooze con la alerta y cierra el menu', () => {
+        const actions = setup([mk('a1', 'SAN')]);
+        fireEvent.click(screen.getByRole('button', { name: 'Acciones de SAN por encima de 100' }));
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Silenciar' }));
+        expect(actions.onSnooze).toHaveBeenCalledWith(expect.objectContaining({ _id: 'a1' }));
+        expect(screen.queryByRole('menu')).toBeNull();
+    });
+
+    it('una regla silenciada ofrece Reactivar y no Silenciar; con busy queda deshabilitado', () => {
+        const actions = setup([mk('a1', 'SAN', { snoozedUntil: '2026-12-20T00:00:00Z' })], { busy: { snoozing: 'a1', deleting: null } });
+        fireEvent.click(screen.getByRole('button', { name: 'Acciones de SAN por encima de 100' }));
+        const item = screen.getByRole('menuitem', { name: 'Reactivar' });
+        expect(item).toBeTruthy();
+        expect(item).toBeDisabled();
+        expect(screen.queryByRole('menuitem', { name: 'Silenciar' })).toBeNull();
+        fireEvent.click(item);
+        expect(actions.onReactivate).not.toHaveBeenCalled();
+    });
+
+    it('Escape cierra el menu de fila sin llamar a ninguna accion', () => {
+        const actions = setup([mk('a1', 'SAN')]);
+        fireEvent.click(screen.getByRole('button', { name: 'Acciones de SAN por encima de 100' }));
+        expect(screen.getByRole('menu')).toBeTruthy();
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(screen.queryByRole('menu')).toBeNull();
+        expect(actions.onEdit).not.toHaveBeenCalled();
+        expect(actions.onDelete).not.toHaveBeenCalled();
+    });
+
+    it('eliminar desde el menu llama a onDelete con la alerta', () => {
+        const actions = setup([mk('a1', 'SAN')]);
+        fireEvent.click(screen.getByRole('button', { name: 'Acciones de SAN por encima de 100' }));
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Eliminar alerta: SAN por encima de 100' }));
+        expect(actions.onDelete).toHaveBeenCalledWith(expect.objectContaining({ _id: 'a1' }));
+    });
+
+    it('mousedown fuera cierra el menu de fila', () => {
+        setup([mk('a1', 'SAN')]);
+        fireEvent.click(screen.getByRole('button', { name: 'Acciones de SAN por encima de 100' }));
+        expect(screen.getByRole('menu')).toBeTruthy();
+        fireEvent.mouseDown(document.body);
+        expect(screen.queryByRole('menu')).toBeNull();
+    });
+
+    it('un grupo abierto se cierra al pulsar de nuevo', () => {
+        setup([mk('a1', 'ASTS'), mk('a2', 'ASTS')]);
+        fireEvent.click(screen.getByRole('button', { name: 'Ver las 2 alertas de ASTS' }));
+        expect(screen.getAllByTestId('alert-row')).toHaveLength(2);
+        fireEvent.click(screen.getByRole('button', { name: 'Ver las 2 alertas de ASTS' }));
+        expect(screen.queryAllByTestId('alert-row')).toHaveLength(0);
+    });
+
+    it('el resumen del grupo cuenta disparadas y silenciadas; dentro se expande una fila', () => {
+        setup([
+            mk('a1', 'ASTS'),
+            mk('a2', 'ASTS', { lastTriggered: '2026-12-09T10:00:00Z' }),
+            mk('a3', 'ASTS', { lastTriggered: '2026-12-08T10:00:00Z' }),
+            mk('a4', 'ASTS', { snoozedUntil: '2026-12-20T00:00:00Z' }),
+            mk('a5', 'ASTS', { snoozedUntil: '2026-12-21T00:00:00Z' }),
+        ]);
+        const group = screen.getByTestId('alert-group');
+        expect(group.textContent).toMatch(/ASTS · 5.alertas · 2.disparadas · 2.silenciadas/);
+        fireEvent.click(screen.getByRole('button', { name: 'Ver las 5 alertas de ASTS' }));
+        fireEvent.click(screen.getAllByRole('button', { name: /Ver detalle de ASTS/ })[0]);
+        expect(screen.getByText('detalle ASTS')).toBeTruthy();
+    });
+});

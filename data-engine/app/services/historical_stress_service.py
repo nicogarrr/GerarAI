@@ -146,7 +146,9 @@ def calculate_window(prices: dict[date, float], year: int) -> dict[str, Any]:
         "start_date": days[0].isoformat(),
         "end_date": days[-1].isoformat(),
         "observations": len(window_days),
-        "return": prices[days[-1]] / prices[days[0]] - 1,
+        # Cierres finitos extremos pueden desbordar la razon a infinito: el
+        # retorno no computable sale como None, nunca inf.
+        "return": (window_return if math.isfinite(window_return := prices[days[-1]] / prices[days[0]] - 1) else None),
         "max_drawdown": max_dd,
         "peak_date": worst_peak.isoformat(),
         "trough_date": trough.isoformat(),

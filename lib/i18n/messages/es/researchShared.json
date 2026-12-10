@@ -83,7 +83,18 @@
     "noNodeMatched": "No se ha encontrado una relación suficientemente fiable con la tesis.",
     "affectsClaims": "Afecta a {count} afirmaciones y a estos apartados de la tesis: {areas}",
     "affectsNoClaim": "No afecta a ninguna afirmación concreta; toca estos apartados de la tesis: {areas}",
-    "affectsOneClaim": "Afecta a 1 afirmación y a estos apartados de la tesis: {areas}"
+    "affectsOneClaim": "Afecta a 1 afirmación y a estos apartados de la tesis: {areas}",
+    "type": {
+      "update": "actualización",
+      "earningsUpdate": "resultados",
+      "newsMaterialUpdate": "noticia material",
+      "newsPotentialInvalidation": "posible invalidación",
+      "newsMaterialPositive": "noticia positiva",
+      "claimContradiction": "afirmación contradicha",
+      "claimSuperseded": "afirmación superada",
+      "claimStale": "afirmación desactualizada",
+      "claimUncertain": "afirmación incierta"
+    }
   },
   "pageOf": "Página {current} de {total}",
   "frameworkTerms": {
@@ -171,5 +182,70 @@
   "fairValueModelWarnings": "Avisos del modelo de valor razonable",
   "cashBurn": {
     "badge": "quema de caja"
+  },
+  "sourceLabels": {
+    "source": {
+      "financialFacts": "hechos financieros registrados",
+      "primaryOfficial": "Fuente oficial primaria",
+      "yahooFinanceIntraday": "Yahoo Finance · intradía",
+      "yahooFinance": "Yahoo Finance",
+      "yfinance": "Yahoo Finance",
+      "yahooFundamentals": "Yahoo Finance (fuente no oficial)",
+      "YAHOO_FUNDAMENTALS": "Yahoo Finance (fuente no oficial)",
+      "manualUpload": "Subida manual",
+      "upload": "Subida de archivo",
+      "manual": "Manual",
+      "seed": "Semilla inicial",
+      "companyIr": "Relaciones con inversores",
+      "manualTranscript": "Transcripción manual",
+      "filing": "Documento regulatorio",
+      "transcript": "Transcripción",
+      "sec": "SEC EDGAR",
+      "esef": "ESEF",
+      "cnmv": "CNMV",
+      "url": "URL",
+      "fmp": "FMP",
+      "fmpProfile": "Perfil FMP",
+      "gdelt": "GDELT",
+      "calculatedMetric": "Métrica calculada"
+    },
+    "tier": {
+      "tier1Regulatory": "Regulador (T1)",
+      "tier2Company": "Compañía (T2)",
+      "tier3Transcript": "Transcripción (T3)",
+      "tier4ReputableMedia": "Medio reputado (T4)",
+      "tier5DataProvider": "Proveedor de datos (T5)",
+      "tier6Bootstrap": "Semilla inicial (T6)",
+      "tier7UserInput": "Entrada del usuario (T7)",
+      "tierUnknown": "Fuente desconocida",
+      "primary": "Primaria",
+      "secondary": "Secundaria"
+    },
+    "entityType": {
+      "documentChunk": "Fragmento de documento",
+      "knowledgeChunk": "Fragmento de conocimiento",
+      "thesisSection": "Sección de tesis",
+      "investmentCase": "Caso de inversión",
+      "investmentPrinciple": "Principio de inversión",
+      "decision": "Decisión",
+      "decisionLesson": "Lección de decisión",
+      "claim": "Afirmación",
+      "companyFact": "Hecho financiero",
+      "document": "Documento",
+      "news": "Noticia"
+    },
+    "evidenceStatus": {
+      "active": "Activa",
+      "approved": "Aprobada",
+      "verified": "Verificada",
+      "draft": "Borrador",
+      "proposed": "Propuesta",
+      "rejected": "Rechazada",
+      "superseded": "Sustituida",
+      "archived": "Archivada",
+      "deprecated": "Obsoleta",
+      "published": "Publicada",
+      "pendingReview": "Pendiente de revisión"
+    }
   }
 }

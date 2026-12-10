@@ -40,6 +40,11 @@ describe('textos', () => {
         expect(holderChangeLabel('closed')).toBe('sale');
         expect(holderChangeLabel(null)).toBe('sin comparación');
         expect(holderChangeLabel(undefined)).toBe('sin comparación');
+        // Un id que no es un cambio conocido (p. ej. 'constructor', que
+        // resolvería al prototipo sin Object.hasOwn) cae al fallback.
+        expect(holderChangeLabel('constructor' as never)).toBe('sin comparación');
+        expect(holderChangeLabel('bogus' as never)).toBe('sin comparación');
+        expect(holderChangeLabel('bogus' as never, 'en')).toBe('no comparison');
     });
     it('insiderLines sin datos usa el detalle o un texto por defecto', () => {
         expect(insiderLines({ status: 'sin_datos', detail: 'nada' })).toEqual(['nada']);

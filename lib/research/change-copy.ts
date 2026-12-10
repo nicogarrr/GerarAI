@@ -1,35 +1,28 @@
 /** Textos de «Qué ha cambiado» en el idioma elegido y sin repetir el titular en el cuerpo. */
 // @ts-expect-error TS5097
 import { createTranslator } from '../i18n/translate.ts';
+import type { TranslationKey } from '@/lib/i18n/t';
 
-const CHANGE_TYPE_LABELS: Record<string, string> = {
-    update: 'actualización',
-    earnings_update: 'resultados',
-    news_material_update: 'noticia material',
-    news_potential_invalidation: 'posible invalidación',
-    news_material_positive: 'noticia positiva',
-    claim_contradiction: 'afirmación contradicha',
-    claim_superseded: 'afirmación superada',
-    claim_stale: 'afirmación desactualizada',
-    claim_uncertain: 'afirmación incierta',
-};
-
-const CHANGE_TYPE_LABELS_EN: Record<string, string> = {
-    update: 'update',
-    earnings_update: 'earnings',
-    news_material_update: 'material news',
-    news_potential_invalidation: 'possible invalidation',
-    news_material_positive: 'positive news',
-    claim_contradiction: 'contradicted claim',
-    claim_superseded: 'superseded claim',
-    claim_stale: 'outdated claim',
-    claim_uncertain: 'uncertain claim',
+// Etiquetas del tipo de cambio: viven en researchShared.changeCopy.type.*
+// (lib/i18n/messages/{es,en}/researchShared.json); aquí solo el mapa
+// enum -> clave tipada. Object.hasOwn: un id como 'constructor' no debe
+// resolver al prototipo.
+const CHANGE_TYPE_KEYS: Record<string, TranslationKey> = {
+    update: 'researchShared.changeCopy.type.update',
+    earnings_update: 'researchShared.changeCopy.type.earningsUpdate',
+    news_material_update: 'researchShared.changeCopy.type.newsMaterialUpdate',
+    news_potential_invalidation: 'researchShared.changeCopy.type.newsPotentialInvalidation',
+    news_material_positive: 'researchShared.changeCopy.type.newsMaterialPositive',
+    claim_contradiction: 'researchShared.changeCopy.type.claimContradiction',
+    claim_superseded: 'researchShared.changeCopy.type.claimSuperseded',
+    claim_stale: 'researchShared.changeCopy.type.claimStale',
+    claim_uncertain: 'researchShared.changeCopy.type.claimUncertain',
 };
 
 export function changeTypeLabel(value: string | null | undefined, locale: 'es' | 'en' = 'es'): string {
     if (!value) return locale === 'en' ? '—' : 'N/D';
-    const table = locale === 'en' ? CHANGE_TYPE_LABELS_EN : CHANGE_TYPE_LABELS;
-    return table[value] ?? value.replaceAll('_', ' ');
+    if (Object.hasOwn(CHANGE_TYPE_KEYS, value)) return createTranslator(locale)(CHANGE_TYPE_KEYS[value]);
+    return value.replaceAll('_', ' ');
 }
 
 const LEGACY_PREFIXES: Array<[RegExp, string]> = [

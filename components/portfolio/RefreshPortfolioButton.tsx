@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { RefreshCw } from 'lucide-react';
 import { refreshPortfolioQuotes, updateAllPortfolioPrices } from '@/lib/actions/portfolio.actions';
-import { toast } from 'sonner';
+import { lazyToast as toast } from '@/lib/lazy-toast';
 import { showErrorToast } from '@/lib/toast';
 import { useT } from '@/lib/i18n/client';
 

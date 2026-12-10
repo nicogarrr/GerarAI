@@ -87,7 +87,7 @@ describe('QuickGlancePanel', () => {
             .toHaveAttribute('href', '/research/TEST?view=seguimiento#directiva');
         expect(screen.getByText(/2 abiertas por comprobar/)).toBeVisible();
         expect(screen.getByRole('link', { name: /Calidad financiera \(marco de foso\)/ }))
-            .toHaveAttribute('href', '/research/TEST?view=valoracion#foso');
+            .toHaveAttribute('href', '/research/TEST?view=tesis#foso'); // #7299: el foso vive en la vista Tesis
         expect(screen.getByText('7/8')).toBeVisible();
     });
 
@@ -113,7 +113,7 @@ describe('QuickGlancePanel', () => {
     it('etiqueta el consenso como agregado no oficial (sin proveedor en el titulo) con su recorrido', async () => {
         render(await view());
         expect(screen.getByRole('link', { name: /Analistas \(agregado, no oficial\)/ }))
-            .toHaveAttribute('href', '#analistas');
+            .toHaveAttribute('href', '/research/TEST?view=valoracion#analistas'); // #7299: analistas movidos a Valoracion (enlace con vista explicita)
         expect(screen.getByText('Mediana 150,00 US$')).toBeVisible();
         // Recorrido de la mediana contra el precio en vivo: (150-100)/100 = +50 %.
         expect(screen.getByText(/Recorrido a la mediana: \+50,0 %/)).toBeVisible();

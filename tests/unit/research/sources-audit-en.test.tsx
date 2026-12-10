@@ -5,6 +5,10 @@ import { SourceAuditDetail } from '@/components/research/SourceAuditDetail';
 import { auditFixLabel, auditScoreText, auditStatusLabel } from '@/lib/audit-status-copy';
 import { entityTypeDisplay, evidenceStatusDisplay, sourceDisplay, sourceTierDisplay } from '@/lib/research/source-display';
 import type { ResearchSourceAudit, ResearchValuation } from '@/lib/actions/research.actions';
+import { createTranslator } from '@/lib/i18n/translate';
+
+const t = createTranslator('es');
+const tEn = createTranslator('en');
 
 const audit = {
   id: 1, passed: false, source_coverage_score: 100, thesis_version: 3, created_at: '2026-10-30T10:00:00Z',
@@ -14,14 +18,14 @@ const audit = {
 
 describe('fuentes y auditorías en inglés', () => {
   it('nivel, tipo, entidad y estado salen en inglés; en español no cambian', () => {
-    expect(sourceTierDisplay('tier_1_regulatory', 'en')).toBe('Regulator (T1)');
-    expect(sourceTierDisplay('tier_1_regulatory')).toBe('Regulador (T1)');
-    expect(sourceDisplay('manual_upload', 'en')).toBe('Manual upload');
-    expect(sourceDisplay('sec', 'en')).toBe('SEC EDGAR');
-    expect(sourceDisplay('raro_nuevo', 'en')).toBe('raro nuevo');
-    expect(entityTypeDisplay('decision_lesson', 'en')).toBe('Decision lesson');
-    expect(evidenceStatusDisplay('pending_review', 'en')).toBe('Pending review');
-    expect(evidenceStatusDisplay('pending_review')).toBe('Pendiente de revisión');
+    expect(sourceTierDisplay('tier_1_regulatory', tEn)).toBe('Regulator (T1)');
+    expect(sourceTierDisplay('tier_1_regulatory', t)).toBe('Regulador (T1)');
+    expect(sourceDisplay('manual_upload', tEn)).toBe('Manual upload');
+    expect(sourceDisplay('sec', tEn)).toBe('SEC EDGAR');
+    expect(sourceDisplay('raro_nuevo', tEn)).toBe('raro nuevo');
+    expect(entityTypeDisplay('decision_lesson', tEn)).toBe('Decision lesson');
+    expect(evidenceStatusDisplay('pending_review', tEn)).toBe('Pending review');
+    expect(evidenceStatusDisplay('pending_review', t)).toBe('Pendiente de revisión');
   });
 
   it('estado, puntuación y motivos de la auditoría en inglés', () => {

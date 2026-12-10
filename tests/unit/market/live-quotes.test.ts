@@ -7,7 +7,7 @@ import {
     type LiveQuoteSpec,
 } from '@/lib/market/live-quotes';
 
-const SPEC: LiveQuoteSpec = { symbol: '^GSPC', name: 'S&P 500', kind: 'indice', unit: 'index', decimals: 2 };
+const SPEC: LiveQuoteSpec = { symbol: '^GSPC', nameKey: 'gspc', kind: 'indice', unit: 'index', decimals: 2 };
 const NY = 'America/New_York';
 // 27-oct y 28-oct-2026 a las 21:00 UTC (17:00 ET): cierres de las barras diarias.
 const D1 = Date.UTC(2026, 9, 27, 21, 0) / 1000;

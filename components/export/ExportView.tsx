@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/select';
 import { exportJournal, type ExportFormat } from '@/lib/actions/export.actions';
 import { showErrorToast } from '@/lib/toast';
-import { toast } from 'sonner';
+import { lazyToast as toast } from '@/lib/lazy-toast';
 import { useT } from '@/lib/i18n/client';
 
 const YEAR_RANGE = 10;

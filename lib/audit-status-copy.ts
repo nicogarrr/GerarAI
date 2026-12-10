@@ -1,7 +1,9 @@
 // @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
 import { METRIC_LABELS } from './research/metric-labels.ts';
 // @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
-import { SOURCE_LABELS, SOURCE_LABELS_EN } from './research/source-display.ts';
+import { SOURCE_KEY_LABELS } from './research/source-label-keys.ts';
+// @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
+import { createTranslator } from './i18n/translate.ts';
 // @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
 import { METRIC_LABELS_EN } from './research/metric-labels-en.ts';
 
@@ -17,6 +19,15 @@ type CopyLocale = 'es' | 'en';
  * de esas tres causas NO mueven la puntuación. Por eso una auditoría
  * bloqueada puede mostrar 100/100 y el texto debe decir qué mide y qué no.
  */
+
+
+/** Etiqueta i18n de un id de fuente (researchShared.sourceLabels.source.*); sin clave, humaniza. */
+function sourceTokenLabel(token: string, locale: CopyLocale): string {
+    // Object.hasOwn: tokens como 'constructor' no heredan del prototipo.
+    return Object.hasOwn(SOURCE_KEY_LABELS, token)
+        ? createTranslator(locale)(SOURCE_KEY_LABELS[token])
+        : token.replaceAll('_', ' ');
+}
 
 export function auditStatusLabel(passed: boolean, locale: CopyLocale = 'es'): string {
     if (locale === 'en') return passed ? 'passed' : 'blocked';
@@ -61,7 +72,7 @@ function auditFixLabelEn(fix: string): string {
         return `Missing valuation inputs: ${labels.join(', ')}.`;
     }
     return fix.replace(/\b[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+\b/g,
-        (token) => METRIC_LABELS_EN[token] ?? SOURCE_LABELS_EN[token] ?? SOURCE_LABELS[token] ?? token.replaceAll('_', ' '));
+        (token) => METRIC_LABELS_EN[token] ?? sourceTokenLabel(token, 'en'));
 }
 
 /** Motivo de bloqueo traducido (única traducción de required_fixes); un texto desconocido se muestra sin códigos internos. */
@@ -78,7 +89,7 @@ export function auditFixLabel(fix: string, locale: CopyLocale = 'es'): string {
         return `${listed[1]}: ${labels.join(', ')}${listed[3]}`;
     }
     return fix.replace(/\b[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+\b/g,
-        (token) => METRIC_LABELS[token] ?? SOURCE_LABELS[token] ?? token.replaceAll('_', ' '));
+        (token) => METRIC_LABELS[token] ?? sourceTokenLabel(token, 'es'));
 }
 
 /**

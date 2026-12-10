@@ -23,6 +23,7 @@ vi.mock('next/headers', () => ({
 }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: mocks.refresh, replace: mocks.replace }),
+  usePathname: () => '/screener', // ScreenerTabs (#7304) lee usePathname: sin el, el mock falla
 }));
 vi.mock('@/lib/actions/screener.actions', () => ({
   getScreenerStocksRealWithStatus: mocks.getScreenerStocksRealWithStatus,

@@ -15,10 +15,12 @@ import test from 'node:test';
 // en runtime; tsc la prohibe (TS5097). El supresor vive solo en este test.
 import { LIVE_FX, LIVE_QUOTE_GROUPS, formatQuoteAge, formatQuoteChange, localizeInstrumentType, parseYahooQuote, quoteAgeSeconds, quoteUnitSuffix } from '../lib/market/live-quotes.ts';
 
-test('unidades: solo los centavos de dólar llevan sufijo ¢; el resto va sin sufijo', () => {
-    // Un maíz a "455,50" son centavos por bushel; el sufijo ¢ es lo que
-    // separa ese precio de un "$455,50" 100 veces inventado (10-dic-2026).
+test('unidades: centavos de dólar llevan ¢ y peniques de libra llevan p; el resto va sin sufijo', () => {
+    // Un maíz a "455,50" son centavos por bushel y un Shell a "3.820,5"
+    // peniques; los sufijos ¢ y p separan esos precios de un "$455,50" o
+    // una "£3.820,50" 100 veces inventados (10-dic-2026).
     assert.equal(quoteUnitSuffix('USC'), ' ¢');
+    assert.equal(quoteUnitSuffix('GBp'), ' p');
     assert.equal(quoteUnitSuffix('USD'), '');
     assert.equal(quoteUnitSuffix('EUR'), '');
     assert.equal(quoteUnitSuffix('index'), '');
@@ -245,4 +247,18 @@ test('referencia postmercado sin barra de hoy => N/D, sin fallback al cierre de 
     assert.equal(quote.session, 'post');
     assert.equal(quote.change, null);
     assert.equal(quote.changePercent, null);
+});
+
+
+test('divisa declarada: GBp se distingue de GBP (factor 100); las demas unidades, insensible a mayusculas', () => {
+    // Un Shell a 3.820,5 GBp pintado en libras seria £3.820,50 (error 100x):
+    // GBP declarado donde el catalogo espera GBp DESCARTA la fila. El
+    // toUpperCase generico las confundiria; por eso GBp compara tal cual.
+    const peniques = { symbol: 'SHEL.L', name: 'Shell', kind: 'accion' as const, unit: 'GBp' as const, decimals: 2 };
+    const meta = { regularMarketPrice: 3820.5, regularMarketTime: 1796834231, exchangeTimezoneName: 'Europe/London' };
+    assert.ok(parseYahooQuote(peniques, { ...meta, currency: 'GBp' }), 'GBp declarado: fila valida');
+    assert.equal(parseYahooQuote(peniques, { ...meta, currency: 'GBP' }), null, 'GBP donde se espera GBp: 100x, se descarta');
+    const euros = { symbol: 'MC.PA', name: 'LVMH', kind: 'accion' as const, unit: 'EUR' as const, decimals: 2 };
+    assert.equal(parseYahooQuote(euros, { ...meta, currency: 'USD' }), null, 'USD donde se espera EUR: se descarta');
+    assert.ok(parseYahooQuote(euros, { ...meta, currency: 'eur' }), 'EUR en minusculas: misma divisa, fila valida');
 });

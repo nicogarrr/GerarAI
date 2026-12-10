@@ -15,7 +15,7 @@ const initialRows = Array.from({ length: 10 }, (_, i) => row(i));
 function setup(overrides: Partial<ManualDemoPanelProps> = {}) {
     const props: ManualDemoPanelProps = { account, ledger: [], submitFill: vi.fn(), submitFx: vi.fn(), ...overrides };
     const view = render(<LocaleProvider locale="en"><ManualDemoPanel {...props} /></LocaleProvider>);
-    const tab = async (name: string) => { await act(async () => { fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0, ctrlKey: false }); }); };
+    const tab = async (name: string) => { await act(async () => { fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0, ctrlKey: false }); await vi.dynamicImportSettled(); }); };
     const rerender = (next: Partial<ManualDemoPanelProps>) => { Object.assign(props, next); view.rerender(<LocaleProvider locale="en"><ManualDemoPanel {...props} /></LocaleProvider>); };
     return { ...view, tab, rerender };
 }
@@ -126,7 +126,7 @@ describe('valuation summary: plurales, español y bordes', () => {
     it('en español con 1 posición y totales: singular y línea de total', async () => {
         const props: ManualDemoPanelProps = { account, ledger: [], submitFill: vi.fn(), submitFx: vi.fn(), valuation, valuationAsOf: Date.UTC(2026, 0, 1) };
         render(<LocaleProvider locale="es"><ManualDemoPanel {...props} /></LocaleProvider>);
-        await act(async () => { fireEvent.mouseDown(screen.getByRole('tab', { name: 'Posiciones' }), { button: 0, ctrlKey: false }); });
+        await act(async () => { fireEvent.mouseDown(screen.getByRole('tab', { name: 'Posiciones' }), { button: 0, ctrlKey: false }); await vi.dynamicImportSettled(); });
         expect(screen.getByText(/Valoradas 1 de 1 posición/)).toBeTruthy();
         expect(screen.getByText(/USD: valor/)).toBeTruthy();
         expect(screen.getByText(/consultado a las/)).toBeTruthy();

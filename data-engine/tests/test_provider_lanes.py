@@ -42,6 +42,7 @@ ACTORES_YAHOO = [
     "persist_ticker_news_universe",   # Yahoo RSS: fail-open en miss de cache
     "ingest_ca_insider_yahoo",    # Yahoo quoteSummary
     "ingest_corporate_splits",    # Yahoo (FMP de respaldo)
+    "ingest_news_strip_etfs_daily",  # Yahoo: cierres diarios de los ETFs de la tira
     "sync_portfolio_dividends",   # Yahoo (FMP de respaldo)
     "sync_paper_dividends",       # Yahoo
     "refresh_earnings_calendar",  # Yahoo calendarEvents (+NASDAQ)

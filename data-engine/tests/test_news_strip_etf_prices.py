@@ -183,3 +183,84 @@ def test_etfs_for_tickers_quotes_failure_logs_and_keeps_session(db, monkeypatch,
     assert any("cotizaciones" in r.message for r in caplog.records)
     # La sesion sigue viva tras el rollback del manejador.
     assert db.scalar(select(EtfHolding).where(EtfHolding.ticker == "ASTS")) is not None
+
+def test_ingest_fetcher_roto_no_tumba_el_job(db):
+    class _Roto(dict):
+        def get(self, key, default=None):
+            raise RuntimeError("fetcher roto")
+
+    out = nsp.ingest_strip_etf_prices(db, fetcher=lambda symbols, *, period="1y": _Roto(), today=TODAY)
+    assert out["UFO"].startswith("sin barras validas")
+    # Y el resto de ETFs del strip tambien salen con estado, sin excepcion.
+    assert set(out) == set(nsp._strip_symbols())
+
+
+def test_quotes_change_falls_back_to_unadjusted_close(db):
+    # Sin cierres ajustados en alguna fila, la variacion se calcula con los
+    # cierres sin ajustar (mejor eso que N/D), 10 -> 11 = +10 %.
+    db.add_all([
+        BenchmarkPrice(symbol="UFO", date=TODAY - timedelta(days=1), close=Decimal("10"), adj_close=None, source="yfinance"),
+        BenchmarkPrice(symbol="UFO", date=TODAY, close=Decimal("11"), adj_close=None, source="yfinance"),
+    ])
+    db.commit()
+    quote = nsp.strip_etf_quotes(db, today=TODAY)["UFO"]
+    assert quote["price"] == 11.0
+    assert quote["change_pct"] == 10.0
+
+
+def test_quotes_one_row_adjusted_other_not_never_mixes_bases(db):
+    # Auditor: mezclar ajustado de una fila con close sin ajustar de la otra
+    # inventaria una variacion (+2 %). Ambas filas usan close sin ajustar.
+    db.add_all([
+        BenchmarkPrice(symbol="UFO", date=TODAY - timedelta(days=1), close=Decimal("20"), adj_close=Decimal("10"), source="yfinance"),
+        BenchmarkPrice(symbol="UFO", date=TODAY, close=Decimal("10.2"), adj_close=None, source="yfinance"),
+    ])
+    db.commit()
+    quote = nsp.strip_etf_quotes(db, today=TODAY)["UFO"]
+    assert quote["change_pct"] == -49.0
+    assert quote["change_pct"] != 2.0
+
+
+def test_quotes_non_positive_close_means_no_price_and_no_change(db):
+    # Auditor: dato ausente/malo = None, nunca 0 ni 1 por defecto.
+    db.add_all([
+        BenchmarkPrice(symbol="UFO", date=TODAY - timedelta(days=1), close=Decimal("10"), adj_close=Decimal("10"), source="yfinance"),
+        BenchmarkPrice(symbol="UFO", date=TODAY, close=Decimal("0"), adj_close=Decimal("0"), source="yfinance"),
+    ])
+    db.commit()
+    quote = nsp.strip_etf_quotes(db, today=TODAY)["UFO"]
+    assert quote["price"] is None
+    assert quote["change_pct"] is None
+
+
+def test_quotes_etfs_param_only_reads_requested(db):
+    db.add_all([
+        BenchmarkPrice(symbol="UFO", date=TODAY, close=Decimal("11"), adj_close=Decimal("11"), source="yfinance"),
+        BenchmarkPrice(symbol="NASA", date=TODAY, close=Decimal("30"), adj_close=Decimal("30"), source="yfinance"),
+    ])
+    db.commit()
+    assert set(nsp.strip_etf_quotes(db, today=TODAY, etfs={"UFO"})) == {"UFO"}
+    assert nsp.strip_etf_quotes(db, today=TODAY, etfs=set()) == {}
+    assert set(nsp.strip_etf_quotes(db, today=TODAY)) == {"UFO", "NASA"}
+
+
+def test_etfs_for_tickers_without_matches_reads_no_quotes(db, monkeypatch):
+    called = []
+    monkeypatch.setattr(nsp, "strip_etf_quotes", lambda *a, **k: called.append(1) or {})
+    assert eh.etfs_for_tickers(db, {"AAPL"}, today=TODAY) == {}
+    assert called == []
+
+
+def test_ingest_sin_fetcher_usa_yfinance_y_pide_los_simbolos_del_strip(db, monkeypatch):
+    from app.services import propicks_price_service as pps
+
+    calls = []
+
+    def _fake(symbols, *, period="1y"):
+        calls.append((sorted(symbols), period))
+        return {}
+
+    monkeypatch.setattr(pps, "fetch_history_yfinance", _fake)
+    out = nsp.ingest_strip_etf_prices(db, today=TODAY)
+    assert calls == [(sorted(nsp._strip_symbols().values()), "5d")]
+    assert set(out) == set(nsp._strip_symbols())

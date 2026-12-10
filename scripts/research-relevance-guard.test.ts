@@ -67,13 +67,16 @@ test('los snapshots van en lotes acotados y un lote fallido se aísla', () => {
         page.indexOf('paginateResearchIndex(sorted') < page.indexOf('loadSnapshots(snapshotsToRead)'),
         'los snapshots visibles se piden tras paginar',
     );
-    assert.match(page, /fetchInBatches\(unique, SNAPSHOT_BATCH_SIZE, fetchBatch\)/);
-    assert.match(page, /\(batch: string\[\]\) => getResearchCompanySnapshots\(batch\)/);
+    // Lotes via fetchInBatches con callback inline (el helper acota y aisla).
+    assert.match(page, /fetchInBatches\(unique, SNAPSHOT_BATCH_SIZE, \(batch\) => getResearchCompanySnapshots\(batch\)\)/);
+    assert.match(page, /fetchInBatches\(unique, SNAPSHOT_BATCH_SIZE, \(batch\) => getResearchCompanySnapshotsLean\(batch\)\)/);
     // lean solo clasifica: una llamada a su endpoint, dentro del mismo helper de lotes.
     assert.equal((page.match(/getResearchCompanySnapshotsLean\(/g) ?? []).length, 1);
     // Una sola llamada al endpoint (dentro del helper de lotes).
     assert.equal((page.match(/getResearchCompanySnapshots\(/g) ?? []).length, 1);
-    // El lote caído marca sus tarjetas como no leídas, nunca fabrica snapshots.
-    assert.match(page, /part === null/);
-    assert.match(page, /unreadable\.add\(ticker\)/);
+    // El lote caído marca sus tarjetas como no leídas, nunca fabrica snapshots
+    // (mergeSnapshotBatches, extraido a lib/research/load-snapshots.ts).
+    const loadSnapshots = readFileSync('lib/research/load-snapshots.ts', 'utf8');
+    assert.match(loadSnapshots, /part === null/);
+    assert.match(loadSnapshots, /unreadable\.add\(ticker\)/);
 });

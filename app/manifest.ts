@@ -31,7 +31,23 @@ export default function manifest(): MetadataRoute.Manifest {
         purpose: 'maskable',
       },
     ],
-    // Sin `screenshots`: las anteriores eran el icono 512 declarado como captura
-    // estrecha/ancha (no son capturas). Se añadirán cuando existan reales.
+    // Capturas REALES de /metodologia (página pública, sin datos de usuario),
+    // tomadas con viewport 390x844 (móvil) y 1920x1080 (escritorio).
+    screenshots: [
+      {
+        src: '/assets/screenshots/metodologia-narrow.png',
+        sizes: '390x844',
+        type: 'image/png',
+        form_factor: 'narrow',
+        label: 'Metodología de GerarAI en móvil',
+      },
+      {
+        src: '/assets/screenshots/metodologia-wide.png',
+        sizes: '1920x1080',
+        type: 'image/png',
+        form_factor: 'wide',
+        label: 'Metodología de GerarAI en escritorio',
+      },
+    ],
   };
 }

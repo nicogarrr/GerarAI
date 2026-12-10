@@ -22,6 +22,34 @@ describe('ThesisMemo badges de cabecera', () => {
         expect(matches).toHaveLength(1);
         expect(screen.queryByText('insufficient data')).not.toBeInTheDocument();
     });
+    it('un enum desconocido se humaniza (sin guiones bajos), nunca en crudo', () => {
+        // Sin clave conocida cae al fallback humanizado; un id tipo
+        // 'constructor' no debe resolver al prototipo de Object.
+        render(<ThesisMemo model={{ publishable: true }} thesis={thesis({ status: 'nuevo_estado' })} />);
+        expect(screen.getByText('nuevo estado')).toBeInTheDocument();
+        expect(screen.queryByText('nuevo_estado')).not.toBeInTheDocument();
+    });
+    it('un rating desconocido se humaniza como el status (sin guiones bajos)', () => {
+        // Pin simetrico al del status: keyedLabel devuelve null y el rating
+        // desconocido debe pintarse humanizado, nunca vacio ni en crudo.
+        render(<ThesisMemo model={{ publishable: true }} thesis={thesis({ rating: 'nuevo_tipo' })} />);
+        expect(screen.getByText('nuevo tipo')).toBeInTheDocument();
+        expect(screen.queryByText('nuevo_tipo')).not.toBeInTheDocument();
+    });
+    it('un id que resuelve al prototipo (constructor) cae al fallback sin romper el render', () => {
+        // Sin Object.hasOwn en keyedLabel, 'constructor' resuelve al prototipo
+        // de Object y rompe t(): ambos badges deben caer al fallback.
+        const first = render(<ThesisMemo model={{ publishable: true }} thesis={thesis({ status: 'constructor' })} />);
+        expect(first.getByText('constructor')).toBeInTheDocument();
+        first.unmount();
+        render(<ThesisMemo model={{ publishable: true }} thesis={thesis({ status: 'published', rating: 'constructor' })} />);
+        expect(screen.getByText('constructor')).toBeInTheDocument();
+    });
+    it('una franja de catalizador conocida se traduce y una desconocida no se pinta en crudo', () => {
+        render(<ThesisMemo model={{ publishable: true }} thesis={thesis({ status: 'final', catalysts: [{ name: 'Resultados', date: '2026-12-31', time: 'time-pre-market' }] })} />);
+        expect(screen.getByText(/antes de la apertura/)).toBeInTheDocument();
+        expect(screen.queryByText(/time-pre-market/)).not.toBeInTheDocument();
+    });
     it('estado y rating distintos muestran ambos badges', () => {
         // Con el modelo no publicable el rating se fija a «datos insuficientes»:
         // el estado publicada es distinto y debe seguir saliendo.

@@ -297,7 +297,6 @@ const MESSAGE_TRANSLATIONS: Array<[RegExp, TranslationKey]> = [
   [/^rate limit exceeded$/i, 'errors.friendly.rateLimit'],
   [/^an unexpected error occurred$/i, 'errors.friendly.unexpected'],
   [/^an unknown error occurred$/i, 'errors.friendly.unexpected'],
-  [/unexpected response/i, 'errors.friendly.engineDown'],
 ];
 
 /**

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { toast } from 'sonner';
+import { lazyToast as toast } from '@/lib/lazy-toast';
 
 import { BrainGlassesIcon } from '@/components/brain/BrainGlassesIcon';
 import { Button } from '@/components/ui/button';

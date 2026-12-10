@@ -31,3 +31,91 @@ export async function getCriptoSentiment(): Promise<CriptoSentimentResult> {
     await requireAuthenticatedUser();
     return researchRequest<CriptoSentimentResult>('/api/cripto/sentimiento');
 }
+
+export type CriptoMarketItem = {
+    simbolo: string;
+    nombre: string;
+    /** Posición por volumen USD 24 h en Kraken; null si Kraken no devuelve la moneda. */
+    rank: number | null;
+    precio_usd: number | null;
+    precio_procedencia: 'OFICIAL' | 'INFERIDO' | 'SIN_DATOS';
+    /** Volumen base 24 h x VWAP 24 h de Kraken: INFERIDO, no lo publica Kraken. */
+    volumen_usd_24h: number | null;
+    volumen_procedencia: 'OFICIAL' | 'INFERIDO' | 'SIN_DATOS';
+    precio_contraste_usd: number | null;
+    divergencia_pct: number | null;
+    estado: 'ok' | 'sin_datos';
+    aviso: string | null;
+};
+
+export type CriptoMarketResult = {
+    /** restricted: los términos de las fuentes limitan el mercado a uso personal (tenant de Nico). */
+    status: 'ok' | 'partial' | 'unavailable' | 'restricted';
+    fuente: 'Kraken';
+    fuente_url: string;
+    contraste: 'Coinbase Exchange';
+    contraste_url: string;
+    /** Hora de lectura (ISO, UTC): ninguna de las dos APIs publica la hora del dato. */
+    leido: string | null;
+    /** true cuando Kraken ha fallado y se sirve la última lectura en caché: la UI lo avisa. */
+    fuente_caida: boolean;
+    aviso: string | null;
+    items: CriptoMarketItem[];
+};
+
+/** GET /api/cripto/mercado: ranking por volumen (Kraken) con contraste de precio (Coinbase). */
+export async function getCriptoMarket(): Promise<CriptoMarketResult> {
+    await requireAuthenticatedUser();
+    return researchRequest<CriptoMarketResult>('/api/cripto/mercado');
+}
+
+export type CriptoSenalItem = {
+    simbolo: string;
+    tipo: string;
+    estado: 'vigente' | 'desfasado';
+    /** null cuando esta desfasado: nunca se sirve una cifra vieja. */
+    valor: string | null;
+    umbral: string | null;
+    fuente: string;
+    ts_dato_utc: string;
+    leido_utc: string;
+};
+
+export type CriptoSenalesResult = {
+    /** 'restricted' cuando el tenant no puede verlo: sin cifras. */
+    status?: string;
+    senales?: CriptoSenalItem[];
+    limite?: number;
+    devueltas?: number;
+};
+
+/** GET /api/cripto/senales: ultimas senales del escaner (desfasadas sin cifra). */
+export async function getCriptoSenales(): Promise<CriptoSenalesResult> {
+    await requireAuthenticatedUser();
+    return researchRequest<CriptoSenalesResult>('/api/cripto/senales');
+}
+
+export type CriptoInformeTipo = {
+    tipo: string;
+    cerrados: number;
+    pnl_medio_pct: string | null;
+    aciertos: number;
+    win_rate_pct: string | null;
+};
+
+export type CriptoInformeResult = {
+    status?: string;
+    abiertos?: number;
+    cerrados?: number;
+    /** null = N/D: sin trades cerrados no hay cifra. */
+    pnl_total_pct?: string | null;
+    pnl_medio_pct?: string | null;
+    win_rate_pct?: string | null;
+    por_tipo?: CriptoInformeTipo[];
+};
+
+/** GET /api/cripto/informe: resumen del paper trading (N/D donde no hay datos). */
+export async function getCriptoInforme(): Promise<CriptoInformeResult> {
+    await requireAuthenticatedUser();
+    return researchRequest<CriptoInformeResult>('/api/cripto/informe');
+}

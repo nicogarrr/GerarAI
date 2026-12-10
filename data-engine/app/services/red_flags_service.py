@@ -202,6 +202,11 @@ def compute_red_flags(db: Session, company: Company) -> dict[str, Any]:
     facts = db.scalars(stmt).all()
     by_metric: dict[str, list[FinancialFact]] = {}
     for fact in facts:
+        # Un valor no finito persistido (Infinity/NaN de una fuente corrupta)
+        # no es dato: cualquier ratio con el daria inf/NaN. Se trata como
+        # ausente (sin_datos), nunca como valor computable.
+        if not fact.value.is_finite():
+            continue
         by_metric.setdefault(fact.metric, []).append(fact)
 
     def per(metric: str) -> dict[int, FinancialFact]:

@@ -1,7 +1,15 @@
 """Tasas base medidas en SEC: grupo más fino con muestra suficiente y relajación en orden fijo."""
 from __future__ import annotations
 
-from app.services.estimate_base_rates import MIN_N, for_annual_revenue, lookup, sector_of_cik, table
+from app.services.estimate_base_rates import (
+    MIN_N,
+    BaseRate,
+    for_annual_revenue,
+    lookup,
+    sector_of_cik,
+    share_reaching,
+    table,
+)
 
 
 def _item(p50: float, n: int) -> dict:
@@ -34,6 +42,28 @@ def test_small_groups_relax_to_prior_growth_then_all() -> None:
 def test_company_group_from_its_annual_revenue() -> None:
     r = for_annual_revenue({2022: 1.5e9, 2025: 1.5e9 * 1.07 ** 3}, sector="manufactura", data=DATA)
     assert r is not None and r.p50 == 0.06 and r.source.startswith("prueba")
+
+
+def test_non_finite_prior_or_growth_is_unknown_never_inf() -> None:
+    # Ingresos extremos (1e-300 -> 1e308) desbordan el TCAC a infinito: el
+    # prior se desconoce y share_reaching no reporta un crecimiento inf.
+    r = for_annual_revenue({2022: 1e-300, 2025: 1e308}, sector=None, horizon=1, data=DATA)
+    assert r is not None and r.group.startswith("todas")
+    assert share_reaching(r, float("inf")) is None
+
+
+def test_share_reaching_rejects_inf_with_full_grid() -> None:
+    # Pin del guard de share_reaching: con rejilla completa un growth=inf
+    # entraria como «menos del 5 %» con growth inf; debe ser None.
+    rate = BaseRate(
+        p25=0.0, p50=0.05, p75=0.1, n=100, group="g", source="prueba",
+        p10=-0.05, p90=0.15, metric="growth", horizon=1,
+        quantiles=(-0.1, 0.0, 0.1), grid=(0.25, 0.5, 0.75),
+    )
+    assert share_reaching(rate, float("inf")) is None
+    assert share_reaching(rate, float("-inf")) is None
+    assert share_reaching(rate, float("nan")) is None
+    assert share_reaching(rate, 0.05) is not None
 
 
 def test_shipped_table_is_measured_on_sec_data() -> None:

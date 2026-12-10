@@ -63,7 +63,10 @@ describe('texto legible lote 11 px (2): nada de lectura bajo 12 px', () => {
 
     it('BottomNav mantiene el área táctil min-h-14 (la etiqueta sube en parche aparte)', () => {
         const s = src('components/layout/BottomNav.tsx');
-        expect(s.match(/min-h-14/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+        // #7298: la rejilla paso de 6 celdas a 5 con UN className compartido en el
+        // enlace: la regla (area tactil de 56 px en cada destino) vive en ese
+        // className unico, asi que el pin es >=1, no >=2.
+        expect(s.match(/min-h-14/g)?.length ?? 0).toBeGreaterThanOrEqual(1);
     });
 
     it('los badges de estado de tracking y oportunidades suben a text-xs', () => {

@@ -3,7 +3,7 @@
 import { downloadBlob } from '@/lib/download-blob';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { toast } from 'sonner';
+import { lazyToast as toast } from '@/lib/lazy-toast';
 import { Download, ShieldAlert } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';

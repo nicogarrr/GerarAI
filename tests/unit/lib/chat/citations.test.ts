@@ -107,7 +107,7 @@ describe('isInternalSourcePath: las vistas internas abren contenido real', () =>
 
         // `noticias` es un módulo anclado del Resumen: abre la sección de noticias.
         expect(viewAnchor('noticias')).toBe('noticias');
-        expect(canonicalViewUrl('AAPL', 'noticias')).toBe('/research/AAPL#noticias');
+        expect(canonicalViewUrl('AAPL', 'noticias')).toBe('/research/AAPL?view=fuentes#noticias'); // #7299: noticias vive en la pestana Fuentes
         expect(isInternalSourcePath('/research/AAPL?view=noticias')).toBe(true);
         expect(toPortfolioChatCitations([{ type: 'news_event', id: 1, title: 'AAPL anuncia resultados', url: '/research/AAPL?view=noticias' }])[0].url).toBe('/research/AAPL?view=noticias');
     });

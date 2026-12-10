@@ -406,6 +406,12 @@ if (legacyImports.length > 0) {
  * `node scripts/check-i18n.mjs --update-baseline` (nunca se sube a mano).
  */
 const HC_BASELINE_PATH = "scripts/i18n-hardcoded-baseline.json";
+// Excepciones justificadas (decision de main, 10-dic-2026), no deuda:
+// - app/api/moat/ranking/route.ts (1): el detail del 502 va en español inline
+//   porque el guard route-json-english-error-guard exige los errores JSON de
+//   route.ts en español (el usuario los ve crudos en el navegador).
+// - app/manifest.ts (4): la PWA es monolingüe ES a proposito (lang: 'es');
+//   traducir name/description romperia la decision de producto.
 const HC_SKIP = ["lib/i18n/messages/", "lib/actions/"];
 const hcWalk = (dir, out = []) => {
   for (const entry of readdirSync(dir)) {

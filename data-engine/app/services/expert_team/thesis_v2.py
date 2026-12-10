@@ -572,7 +572,10 @@ def peer_rows(db: Session, company: Company, val: Mapping[str, Any], today: date
                 sp, hist, _w, _c = starting_point(db, peer, today=today, basis=val["starting_point"]["basis"])
                 row["margin"] = sp.margin
                 revs = [r for r in hist.revenue if r]
-                if len(revs) >= 4:
+                # CAGR de extremos positivos: con un extremo <= 0 el cociente es
+                # negativo o cero y la potencia fraccionaria devuelve un complejo;
+                # el crecimiento se declara desconocido (None).
+                if len(revs) >= 4 and revs[-1] > 0 and revs[-4] > 0:
                     row["growth"] = (revs[-1] / revs[-4]) ** (1 / 3) - 1
                 row["leverage"] = (sp.net_debt / sp.ebitda) if sp.ebitda else None
             except ValueError as exc:

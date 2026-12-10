@@ -39,7 +39,7 @@ function ViewerLoading() {
 const ThesisMarkdown = dynamic(() => import('@/components/research/ThesisMarkdown'), {
     loading: ViewerLoading,
 });
-import { toast } from 'sonner';
+import { lazyToast as toast } from '@/lib/lazy-toast';
 
 const PRODUCT_TYPES: Array<{ value: WorkProductType; labelKey: TranslationKey }> = [
     { value: 'one_page_memo', labelKey: 'workProducts.types.onePageMemo' },

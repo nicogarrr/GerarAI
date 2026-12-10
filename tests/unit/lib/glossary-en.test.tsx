@@ -3,25 +3,32 @@ import { describe, expect, it } from 'vitest';
 
 import { GlossaryTerm, MoatTerm } from '@/components/GlossaryTerm';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { glossary, glossaryEn, glossaryFor, moatLabel } from '@/lib/glossary';
+import { glossaryEntry, moatLabel, type GlossaryKey } from '@/lib/glossary';
+import { GLOSSARY_KEYS } from '@/lib/glossary-keys.generated';
 import { LocaleProvider } from '@/lib/i18n/client';
+import { createTranslator } from '@/lib/i18n/translate';
+
+const esT = createTranslator('es');
+const enT = createTranslator('en');
+const ALL_KEYS = Object.keys(GLOSSARY_KEYS) as GlossaryKey[];
 
 describe('Glosario en inglés', () => {
     it('mismas claves en los dos idiomas, todas con término y definición', () => {
-        expect(Object.keys(glossaryEn).sort()).toEqual(Object.keys(glossary).sort());
-        for (const entry of Object.values(glossaryEn)) {
-            expect(entry.term.length).toBeGreaterThan(2);
-            expect(entry.short.length).toBeGreaterThan(40);
+        for (const key of ALL_KEYS) {
+            const es = glossaryEntry(key, esT);
+            const en = glossaryEntry(key, enT);
+            expect(en.term.length).toBeGreaterThan(2);
+            expect(en.short.length).toBeGreaterThan(40);
+            // El término puede ser un anglicismo idéntico (Owner earnings); la definición siempre se traduce.
+            expect(en.short, `${key}.short`).not.toBe(es.short);
         }
-        expect(glossaryFor('es')).toBe(glossary);
-        expect(glossaryFor('en')).toBe(glossaryEn);
     });
 
     it('etiquetas de moat según idioma (español por defecto)', () => {
-        expect(moatLabel('switching_costs')).toBe('costes de cambio');
-        expect(moatLabel('switching_costs', 'en')).toBe('switching costs');
-        expect(moatLabel('brand', 'en')).toBe('brand and intangibles');
-        expect(moatLabel('custom_moat_type', 'en')).toBe('custom moat type');
+        expect(moatLabel('switching_costs', esT)).toBe('costes de cambio');
+        expect(moatLabel('switching_costs', enT)).toBe('switching costs');
+        expect(moatLabel('brand', enT)).toBe('brand and intangibles');
+        expect(moatLabel('custom_moat_type', enT)).toBe('custom moat type');
     });
 
     it('el término y el foso se pintan en el idioma elegido', () => {
