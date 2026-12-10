@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { toast } from 'sonner';
+import { lazyToast as toast } from '@/lib/lazy-toast';
 
 import { AuthFormResult } from '@/components/auth/form-bits';
 import { Button } from '@/components/ui/button';
