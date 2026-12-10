@@ -32,6 +32,13 @@
       "source": "https://www.befra.com/news-events/press-releases/detail/108/befra-reports-third-quarter-2026-results"
     }
   },
+  "CB": {
+    "2026-10-20": {
+      "kind": "webcast",
+      "url": "https://events.q4inc.com/attendee/223782092",
+      "source": "https://investors.chubb.com/News--Events/news-presentations/default.aspx"
+    }
+  },
   "FRPH": {
     "2026-11-04": {
       "kind": "webcast",
@@ -86,6 +93,13 @@
       "kind": "webcast",
       "url": "https://edge.media-server.com/mmc/p/8ejctso4",
       "source": "https://investors.rocketlabcorp.com/events/event-details/third-quarter-2026-financial-results-update-and-conference-call"
+    }
+  },
+  "SCHW": {
+    "2026-10-15": {
+      "kind": "webcast",
+      "url": "https://event.on24.com/wcc/r/5164246/0D6AA32088888E5FD34FC931C531A782",
+      "source": "https://www.aboutschwab.com/investor-relations"
     }
   },
   "SKYH": {
