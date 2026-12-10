@@ -75,6 +75,10 @@ def test_clickbait_es_sin_falsos_positivos_en_cronica_normal():
         "Ganar dinero con acciones exige disciplina, dice el manual",
         "El fondo multiplica la inversión del plan",
         "El Tesoro coloca 5.000 millones en letras a 12 meses",
+        # Negaciones/avisos informativos (FP de v2): negar la promesa no es clickbait.
+        "No se puede ganar dinero sin riesgo, recuerda el supervisor",
+        "Ganar dinero sin riesgo es imposible, según los expertos",
+        "Quien promete ganar dinero sin riesgo miente, advierte la CNMV",
     ):
         assert is_promotional_noise(headline=headline, text="Crónica de mercado.", source="Reuters") is None
 

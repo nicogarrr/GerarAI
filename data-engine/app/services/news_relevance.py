@@ -107,9 +107,12 @@ _PROMOTIONAL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "ganar_dinero_sin_riesgo_es",
         # «Cómo ganar dinero con acciones sin riesgo»: promesa imposible.
+        # Marco promocional: solo 2a persona/imperativo («gana», «cómo ganar»),
+        # nunca «ganar dinero» generico: «no se puede ganar dinero sin riesgo»
+        # o «ganar dinero sin riesgo es imposible» son avisos, no clickbait.
         re.compile(
-            r"\bgan(?:ar|a|as|ando)\s+dinero[^.?!]{0,50}\bsin\s+riesgo\b"
-            r"|\bsin\s+riesgo[^.?!]{0,50}\bgan(?:ar|a|as|ando)\s+dinero\b",
+            r"\b(?:ganas?|gane|como\s+ganar|cómo\s+ganar)\s+dinero[^.?!]{0,50}\bsin\s+riesgo\b"
+            r"|\bsin\s+riesgo[^.?!]{0,50}\b(?:ganas?|gane)\s+dinero\b",
             re.IGNORECASE,
         ),
     ),
