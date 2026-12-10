@@ -96,6 +96,10 @@ describe('PushNotifications', () => {
         const { pushManager } = setBrowser({});
         render(<PushNotifications />);
         fireEvent.click(await screen.findByRole('button', { name: 'Activar avisos en este dispositivo' }));
+        // Tras el alta, la siguiente lectura de estado ya ve el dispositivo
+        // (el servidor hace commit antes de responder): la autocuración no
+        // repite el registro.
+        mocks.status.mockResolvedValue({ ...READY, devices: 1 });
         await waitFor(() => expect(mocks.register).toHaveBeenCalledTimes(1));
         expect(pushManager.subscribe).toHaveBeenCalledWith(expect.objectContaining({ userVisibleOnly: true }));
         expect(mocks.register).toHaveBeenCalledWith({
@@ -159,5 +163,46 @@ describe('PushNotifications', () => {
 
     it('decodes base64url VAPID keys', () => {
         expect(Array.from(urlBase64ToBytes('AQID-g'))).toEqual([1, 2, 3, 250]);
+    });
+
+    it('re-registers silently when the browser is subscribed but the server has no devices', async () => {
+        const sub: Sub = {
+            endpoint: 'https://fcm.googleapis.com/fcm/send/xyz',
+            getKey: () => new Uint8Array([1, 2, 3, 250]).buffer,
+            unsubscribe: vi.fn(async () => true),
+        };
+        setBrowser({ sub });
+        mocks.status.mockResolvedValue({ ...READY, devices: 0 });
+        render(<PushNotifications />);
+        await waitFor(() => expect(mocks.register).toHaveBeenCalledTimes(1));
+        expect(mocks.register).toHaveBeenCalledWith({
+            endpoint: 'https://fcm.googleapis.com/fcm/send/xyz',
+            keys: { p256dh: 'AQID-g', auth: 'AQID-g' },
+            user_agent: expect.stringContaining('Chrome'),
+        });
+        // La vista sigue mostrando el dispositivo activo, sin error.
+        expect(await screen.findByRole('button', { name: 'Desactivar en este dispositivo' })).toBeInTheDocument();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('does not re-register when the server still knows a device', async () => {
+        const sub: Sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/xyz', getKey: () => new ArrayBuffer(0), unsubscribe: vi.fn(async () => true) };
+        setBrowser({ sub });
+        mocks.status.mockResolvedValue({ ...READY, devices: 1 });
+        render(<PushNotifications />);
+        expect(await screen.findByRole('button', { name: 'Desactivar en este dispositivo' })).toBeInTheDocument();
+        await waitFor(() => expect(mocks.status).toHaveBeenCalled());
+        expect(mocks.register).not.toHaveBeenCalled();
+    });
+
+    it('keeps the panel usable when the silent re-register fails', async () => {
+        const sub: Sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/xyz', getKey: () => new ArrayBuffer(0), unsubscribe: vi.fn(async () => true) };
+        setBrowser({ sub });
+        mocks.status.mockResolvedValue({ ...READY, devices: 0 });
+        mocks.register.mockRejectedValue(new Error('boom'));
+        render(<PushNotifications />);
+        await waitFor(() => expect(mocks.register).toHaveBeenCalledTimes(1));
+        expect(await screen.findByRole('button', { name: 'Desactivar en este dispositivo' })).toBeInTheDocument();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 });
