@@ -118,7 +118,30 @@ describe('summarizeVerifyRows / verificationPassed', () => {
             payloadRoto: 1,
             sinReferencia: 1,
             maxAgeSeconds: 3600,
+            byGroup: {
+                futuro: { total: 5, ok: 2, sinReferencia: 1, maxAgeSeconds: 3600 },
+            },
         });
+    });
+
+    it('desglosa por grupo: cada kind acumula sus totales y su antigüedad máxima', () => {
+        const indiceRow: VerifyRow = { ...okRow, symbol: '^X', name: 'X', kind: 'indice', ageSeconds: 120 };
+        const summary = summarizeVerifyRows([okRow, indiceRow, errorHttp]);
+        expect(summary.byGroup.futuro).toEqual({ total: 2, ok: 1, sinReferencia: 0, maxAgeSeconds: 3600 });
+        expect(summary.byGroup.indice).toEqual({ total: 1, ok: 1, sinReferencia: 0, maxAgeSeconds: 120 });
+    });
+
+    it('la antigüedad máxima por grupo compara de verdad dentro del mismo grupo', () => {
+        // Dos filas OK del MISMO kind con edades distintas, en ambos ordenes:
+        // invertir la comparacion pintaria la minima como maxima (mutante G4).
+        const baja: VerifyRow = { ...okRow, ageSeconds: 120 };
+        const alta: VerifyRow = { ...okRow, ageSeconds: 3600 };
+        expect(summarizeVerifyRows([baja, alta]).byGroup.futuro?.maxAgeSeconds).toBe(3600);
+        expect(summarizeVerifyRows([alta, baja]).byGroup.futuro?.maxAgeSeconds).toBe(3600);
+        // Edad 0: sin la guarda === null la comparacion contra null es falsa
+        // y el maximo quedaria null (mutante G5). 0 s es una medida legitima.
+        const cero: VerifyRow = { ...okRow, ageSeconds: 0 };
+        expect(summarizeVerifyRows([cero]).byGroup.futuro?.maxAgeSeconds).toBe(0);
     });
 
     it('sin filas OK con hora: antigüedad máxima null', () => {
