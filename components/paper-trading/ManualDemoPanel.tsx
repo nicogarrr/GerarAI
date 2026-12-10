@@ -20,10 +20,20 @@ import type { DemoOptionChainResult } from '@/lib/paper-trading/option-chain-vie
 // Pestañas que no son la inicial (Operar): su contenido solo se monta al
 // activarlas (Radix desmonta las inactivas), así que viaja en chunks
 // diferidos en vez de en el bundle inicial de /paper-trading.
-const FxTicket = dynamic(() => import('./FxTicket').then((m) => m.FxTicket), { loading: () => null });
-const SplitTicket = dynamic(() => import('./SplitTicket').then((m) => m.SplitTicket), { loading: () => null });
-const PositionsTable = dynamic(() => import('./PositionsTable').then((m) => m.PositionsTable), { loading: () => null });
-const LedgerTable = dynamic(() => import('./LedgerTable').then((m) => m.LedgerTable), { loading: () => null });
+// Loaders con nombre: el mismo import() alimenta next/dynamic y la precarga
+// en hover/focus de la pestaña, así el primer clic nunca ve un panel vacío.
+const loadFxTicket = () => import('./FxTicket').then((m) => m.FxTicket);
+const loadSplitTicket = () => import('./SplitTicket').then((m) => m.SplitTicket);
+const loadPositionsTable = () => import('./PositionsTable').then((m) => m.PositionsTable);
+const loadLedgerTable = () => import('./LedgerTable').then((m) => m.LedgerTable);
+const FxTicket = dynamic(loadFxTicket, { loading: () => null });
+const SplitTicket = dynamic(loadSplitTicket, { loading: () => null });
+const PositionsTable = dynamic(loadPositionsTable, { loading: () => null });
+const LedgerTable = dynamic(loadLedgerTable, { loading: () => null });
+// La pestaña Divisas monta dos chunks (ticket FX y ticket de split).
+const preloadDivisas = () => { void loadFxTicket(); void loadSplitTicket(); };
+const preloadPosiciones = () => { void loadPositionsTable(); };
+const preloadHistorial = () => { void loadLedgerTable(); };
 
 export type ManualDemoPanelProps = {
     /** Vista de la cuenta devuelta por la acción; null mientras no está conectada. */
@@ -279,9 +289,9 @@ export function ManualDemoPanel({ account, ledger, submitFill, submitFx, submitS
             <Tabs defaultValue="operar">
                 <TabsList className="h-auto min-h-[50px] w-full flex-wrap">
                     <TabsTrigger className="min-h-11" value="operar">{ti('paperTrading.panel.tabTrade')}</TabsTrigger>
-                    <TabsTrigger className="min-h-11" value="divisas">{ti('paperTrading.panel.tabFx')}</TabsTrigger>
-                    <TabsTrigger className="min-h-11" value="posiciones">{ti('paperTrading.panel.tabPositions')}</TabsTrigger>
-                    <TabsTrigger className="min-h-11" value="historial">{ti('paperTrading.panel.tabHistory')}</TabsTrigger>
+                    <TabsTrigger className="min-h-11" value="divisas" onPointerEnter={preloadDivisas} onFocus={preloadDivisas}>{ti('paperTrading.panel.tabFx')}</TabsTrigger>
+                    <TabsTrigger className="min-h-11" value="posiciones" onPointerEnter={preloadPosiciones} onFocus={preloadPosiciones}>{ti('paperTrading.panel.tabPositions')}</TabsTrigger>
+                    <TabsTrigger className="min-h-11" value="historial" onPointerEnter={preloadHistorial} onFocus={preloadHistorial}>{ti('paperTrading.panel.tabHistory')}</TabsTrigger>
                 </TabsList>
                 <TabsContent value="operar" className="mt-4">
                     <Panel title={ti('paperTrading.panel.tradePanel')}>
