@@ -12,7 +12,7 @@ const Harness = (props: Partial<Parameters<typeof TickerSearchResultsPopover>[0]
     const anchorRef = useRef<HTMLDivElement>(null);
     return (
         <>
-            <div ref={anchorRef} />
+            <div ref={anchorRef} data-testid="ancla-input"><input aria-label="Buscar ticker" /></div>
             <TickerSearchResultsPopover
                 anchorRef={anchorRef}
                 open
@@ -81,6 +81,26 @@ describe('TickerSearchResultsPopover (lote 52)', () => {
         const event = new MouseEvent('pointerdown', { bubbles: true, cancelable: true });
         fireEvent(option, event);
         expect(event.defaultPrevented).toBe(true);
+    });
+
+    it('pointerdown/click en el input ancla NO cierra las sugerencias (pin del auditor)', async () => {
+        // Sin la guarda de onInteractOutside, corregir la busqueda con el
+        // popover abierto cerraria las sugerencias.
+        const onOpenChange = vi.fn();
+        render(<Harness onOpenChange={onOpenChange} />);
+        await screen.findByRole('listbox');
+        const anchor = screen.getByTestId('ancla-input');
+        fireEvent.pointerDown(anchor.querySelector('input')!);
+        fireEvent.click(anchor.querySelector('input')!);
+        expect(onOpenChange).not.toHaveBeenCalledWith(false);
+        expect(screen.getByRole('listbox')).toBeTruthy();
+    });
+
+    it('un nombre en MAYUSCULAS se pinta formateado (pin del auditor)', async () => {
+        render(<Harness results={[stock('SAN', 'BANCO SANTANDER, S.A.')]} active={0} />);
+        const option = await screen.findByRole('option', { name: /SAN/ });
+        expect(option.textContent).toContain('Banco Santander, S.A.');
+        expect(option.textContent).not.toContain('BANCO SANTANDER');
     });
 
     it('con dropdownSide forzado la lista usa el tope de altura medido', async () => {
