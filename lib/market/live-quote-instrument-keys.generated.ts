@@ -111,6 +111,7 @@ export type LiveQuoteInstrumentKey =
     | 'ngf'
     | 'noksekx'
     | 'nqf'
+    | 'nsebank'
     | 'nsei'
     | 'ntgymc'
     | 'nzdcadx'
@@ -279,6 +280,7 @@ export const LIVE_QUOTE_INSTRUMENT_KEYS: Record<LiveQuoteInstrumentKey, Translat
     'ngf': 'markets.live.instruments.ngf',
     'noksekx': 'markets.live.instruments.noksekx',
     'nqf': 'markets.live.instruments.nqf',
+    'nsebank': 'markets.live.instruments.nsebank',
     'nsei': 'markets.live.instruments.nsei',
     'ntgymc': 'markets.live.instruments.ntgymc',
     'nzdcadx': 'markets.live.instruments.nzdcadx',

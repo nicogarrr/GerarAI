@@ -398,8 +398,8 @@ export function yahooChartRequest(symbol: string): { url: string; init: RequestI
  * Probe 2 (misma noche, ~01:56 CET): 15/16 OK. Descartados: ^V2TX (error
  * HTTP), ^MERV (feed muerto: ultimo tick de hace ~54 dias, sin barras),
  * ^CASE30/USDCNH=X/EURCNH=X (una sola barra: el cambio saldria N/D siempre)
- * y USDINR=X (26 min de antigüedad nocturna; a re-medir en sesion europea
- * antes de decidir). Entran ^NSEI, ^TWII, ^STI, ^JKSE, ^TA125.TA, ^JN0U.JO
+ * y USDINR=X (26 min de antigüedad nocturna; re-medida 10-dic: 14 min
+ * pre-apertura India y 0 min en sesion, patron EURBRL: sigue fuera). Entran ^NSEI, ^TWII, ^STI, ^JKSE, ^TA125.TA, ^JN0U.JO
  * (sesiones cerradas a esa hora: retraso de apertura heredado de su clase)
  * y EURSEK/EURNOK/EURPLN/EURHUF (0-14 s, sin retraso apreciable).
  * Retrasos medidos en esa ventana (sesion asiatica abierta, resto cerrado):
@@ -462,6 +462,10 @@ export const LIVE_INDICES: LiveQuoteSpec[] = [
     { symbol: 'DX-Y.NYB', nameKey: 'dxynyb', kind: 'indice', unit: 'index', decimals: 3 },
     // Ampliacion 10-dic-2026 noche (probe 2 en vivo ~01:56 CET; verificada):
     { symbol: '^NSEI', nameKey: 'nsei', kind: 'indice', unit: 'index', decimals: 2 },
+    // Probe 10-dic ~04:47 CET con India abierta: feed en vivo (0 min),
+    // misma plaza que ^NSEI. ^BSESN, en cambio, llega sin barras intradia
+    // con el mercado abierto (precio = cierre anterior): pineado.
+    { symbol: '^NSEBANK', nameKey: 'nsebank', kind: 'indice', unit: 'index', decimals: 2 },
     { symbol: '^TWII', nameKey: 'twii', kind: 'indice', unit: 'index', decimals: 2 },
     { symbol: '^STI', nameKey: 'sti', kind: 'indice', unit: 'index', decimals: 2 },
     { symbol: '^JKSE', nameKey: 'jkse', kind: 'indice', unit: 'index', decimals: 2 },
