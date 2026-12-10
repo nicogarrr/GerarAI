@@ -293,3 +293,11 @@ def test_a_less_severe_second_failure_keeps_the_worst(db, configured, monkeypatc
     assert out["push"]["status"] == "throttled"
     assert out["push"]["retry_after"] == 120
     assert len(db.scalars(select(PushSubscription)).all()) == 1  # el 404 se elimina
+
+
+def test_endpoint_hash_matches_the_client_vector():
+    """Paridad con endpointHashHex() del cliente (lib/pwa/endpoint-hash.ts):
+    mismo vector SHA-256 o la autocuración por hash se rompe en silencio."""
+    assert web_push.endpoint_hash("https://fcm.googleapis.com/fcm/send/endpoint-de-prueba-123") == (
+        "28078131136e2770c8f5663b216e599e58db5b98fa9f18491effe7a2daaad6fd"
+    )
