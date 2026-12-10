@@ -327,6 +327,16 @@ describe('ramas defensivas y huecos honestos', () => {
         expect(v.optionQuoteLabel('2026-11-17T15:47:43', 'en')).toBe('last trade Nov 17, 15:47 (New York time) · delayed');;
     });
 
+    it('fechas inexistentes con mes/día en rango (2026-02-30) no cuelan: se rechazan o caen al texto crudo', () => {
+        // Date.parse hace rollover de día imposible (2026-02-30 -> 2 mar): la forma yyyy-mm-dd no basta.
+        expect(v.isValidNaiveDateTime('2026-02-30T10:15')).toBe(false);;
+        expect(v.isValidNaiveDateTime('2026-04-31T10:15')).toBe(false);;
+        expect(v.businessDaysSinceTrade('2026-02-30', '2026-12-01')).toBe(null);;
+        expect(v.businessDaysSinceTrade('2026-04-30', '2026-04-31')).toBe(null);;
+        expect(v.optionQuoteLabel('2026-02-30T10:15')).toBe('última operación 2026-02-30, 10:15 (hora de Nueva York) · diferida');;
+        expect(v.optionQuoteLabel('2026-04-31T23:59')).toBe('última operación 2026-04-31, 23:59 (hora de Nueva York) · diferida');;
+    });
+
     it('isValidNaiveDateTime: texto libre, minuto 75 y segundo 75 se rechazan', () => {
         expect(v.isValidNaiveDateTime('no-es-fecha')).toBe(false);;
         expect(v.isValidNaiveDateTime('2026-01-16T10:75')).toBe(false);;
