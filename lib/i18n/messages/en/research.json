@@ -531,7 +531,8 @@
       "graphPeerOther": "Graph relation",
       "graphNoEvidence": "No known graph relations for this company.",
       "graphDegraded": "Graph relations unavailable right now; that does not mean none exist.",
-      "graphObservedAsOf": "Stake reported as of the filing date shown; not proof of current ownership."
+      "graphObservedAsOf": "Stake reported as of the filing date shown; not proof of current ownership.",
+      "llmAction": "AI analysis (uses model quota)"
     }
   },
   "ficha": {

@@ -62,20 +62,39 @@ describe('NewsSecondOrder: sección de grafo (observado vs descubrimiento)', () 
     expect(screen.getByText(/Comparable seleccionado manualmente · 2024-01-05 → Relación inferida automáticamente/)).toBeInTheDocument();
   });
 
-  it('renderiza el panel determinista sin esperar a la llamada LLM y luego actualiza', async () => {
-    let resolveLlm: ((value: unknown) => void) | null = null;
+  it('no llama al modelo al abrir; la petición LLM es una acción explícita del usuario', async () => {
+    const calls: string[] = [];
     vi.stubGlobal('fetch', vi.fn(async (url: unknown) => {
-      if (String(url).includes('llm=0')) return { ok: true, json: async () => PAYLOAD };
-      return new Promise((resolve) => { resolveLlm = resolve; });
+      calls.push(String(url));
+      return { ok: true, json: async () => (String(url).includes('llm=0') ? PAYLOAD : { ...PAYLOAD, mode: 'llm' }) };
     }));
     render(<NewsSecondOrder eventId={1} summary="Segundo orden">{null}</NewsSecondOrder>);
     const details = document.querySelector('details')!;
     details.open = true;
     fireEvent(details, new Event('toggle'));
-    // El grafo (cero coste) ya se ve con la llamada LLM todavía pendiente.
+    // Al abrir solo se pide el camino determinista (coste cero).
     await waitFor(() => screen.getByText(/Participaciones declaradas en filings 13D\/G/));
-    resolveLlm?.({ ok: true, json: async () => ({ ...PAYLOAD, mode: 'llm' }) });
+    expect(calls).toEqual([expect.stringContaining('llm=0')]);
+    expect(screen.getByText(/reglas/)).toBeInTheDocument();
+    // La petición LLM solo ocurre si el usuario la dispara explícitamente.
+    fireEvent.click(screen.getByRole('button', { name: /Análisis con IA/ }));
     await waitFor(() => screen.getByText(/modelo/));
+    expect(calls.some((u) => !u.includes('llm=0'))).toBe(true);
+  });
+
+  it('si la petición LLM explícita falla, el panel determinista permanece', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: unknown) => {
+      if (String(url).includes('llm=0')) return { ok: true, json: async () => PAYLOAD };
+      return { ok: false, json: async () => null };
+    }));
+    render(<NewsSecondOrder eventId={1} summary="Segundo orden">{null}</NewsSecondOrder>);
+    const details = document.querySelector('details')!;
+    details.open = true;
+    fireEvent(details, new Event('toggle'));
+    await waitFor(() => screen.getByText(/Participaciones declaradas en filings 13D\/G/));
+    fireEvent.click(screen.getByRole('button', { name: /Análisis con IA/ }));
+    await waitFor(() => screen.getByText(/No disponible ahora/));
+    expect(screen.getByText(/Participaciones declaradas en filings 13D\/G/)).toBeInTheDocument();
   });
 
   it('muestra la línea no_evidence cuando el grafo no conoce relaciones', async () => {

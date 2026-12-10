@@ -45,34 +45,41 @@ const PER_GROUP = 8;
 export function NewsSecondOrder({ eventId, summary, subjectTicker, children }: { eventId: number; summary: string; subjectTicker?: string | null; children?: ReactNode }) {
   const t = useT();
   const [load, setLoad] = useState<Load>({ state: 'idle' });
+  const [llmState, setLlmState] = useState<'idle' | 'loading' | 'error'>('idle');
+
+  const parse = async (res: Response) => {
+    const data = res.ok ? ((await res.json()) as SecondOrder) : null;
+    return data && Array.isArray(data.candidates) ? data : null;
+  };
 
   async function fetchOnce() {
     if (load.state !== 'idle' && load.state !== 'error') return;
     setLoad({ state: 'loading' });
-    const parse = async (res: Response) => {
-      const data = res.ok ? ((await res.json()) as SecondOrder) : null;
-      return data && Array.isArray(data.candidates) ? data : null;
-    };
     try {
-      // Primero el camino determinista (coste cero): el panel de grafo y las
-      // hipótesis por reglas no dependen de la llamada LLM de pago.
+      // Abrir el desplegable solo pide el camino determinista (coste cero, sin
+      // llamada al modelo): grafo observado, descubrimiento y reglas.
       const deterministic = await parse(await fetch(`/api/news/${eventId}/second-order?llm=0`, { signal: AbortSignal.timeout(58_000) }));
-      if (!deterministic) {
-        setLoad({ state: 'error' });
-        return;
-      }
-      setLoad({ state: 'ready', data: deterministic });
+      setLoad(deterministic ? { state: 'ready', data: deterministic } : { state: 'error' });
     } catch {
       setLoad({ state: 'error' });
-      return;
     }
+  }
+
+  async function fetchLlm() {
+    if (llmState === 'loading') return;
+    setLlmState('loading');
     try {
-      // Petición LLM explícita existente (sin cambios): actualiza modo e
-      // hipótesis cuando responde; si falla, el panel determinista ya se ve.
+      // Acción explícita del usuario: única vía que consume cuota de modelo.
+      // Si falla, el panel determinista ya renderizado no se oculta.
       const llm = await parse(await fetch(`/api/news/${eventId}/second-order`, { signal: AbortSignal.timeout(58_000) }));
-      if (llm) setLoad({ state: 'ready', data: llm });
+      if (llm) {
+        setLoad({ state: 'ready', data: llm });
+        setLlmState('idle');
+      } else {
+        setLlmState('error');
+      }
     } catch {
-      // El panel determinista ya está renderizado: el fallo LLM no lo oculta.
+      setLlmState('error');
     }
   }
 
@@ -91,7 +98,15 @@ export function NewsSecondOrder({ eventId, summary, subjectTicker, children }: {
       ) : null}
       {load.state === 'ready' && load.data.status !== 'sin_datos' ? (
         <div className="mt-1 space-y-3 rounded-md border border-gray-800 p-2">
-          <p className="font-medium text-gray-300">{t('research.flow.second.hypotheses')} · {load.data.mode === 'llm' ? t('research.flow.second.modeModel') : t('research.flow.second.modeRules')}</p>
+          <p className="font-medium text-gray-300">
+            {t('research.flow.second.hypotheses')} · {load.data.mode === 'llm' ? t('research.flow.second.modeModel') : t('research.flow.second.modeRules')}
+            {load.data.mode !== 'llm' ? (
+              <button type="button" className="ml-2 min-h-11 text-teal-300 underline hover:text-teal-200" disabled={llmState === 'loading'} onClick={() => void fetchLlm()}>
+                {llmState === 'loading' ? t('research.flow.second.loading') : t('research.flow.second.llmAction')}
+              </button>
+            ) : null}
+            {llmState === 'error' ? <span className="ml-2 text-gray-500">{t('research.flow.second.error')}</span> : null}
+          </p>
           {GROUPS.map((group) => {
             const items = load.data.candidates.filter((item) => item.direction === group.key);
             if (!items.length) return null;

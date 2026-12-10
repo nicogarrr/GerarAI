@@ -531,7 +531,8 @@
       "graphPeerOther": "Relación de grafo",
       "graphNoEvidence": "Sin relaciones de grafo conocidas para esta empresa.",
       "graphDegraded": "Relaciones de grafo no disponibles ahora; no significa que no existan.",
-      "graphObservedAsOf": "Participación declarada a la fecha del filing indicado; no acredita titularidad actual."
+      "graphObservedAsOf": "Participación declarada a la fecha del filing indicado; no acredita titularidad actual.",
+      "llmAction": "Análisis con IA (usa cuota de modelo)"
     }
   },
   "ficha": {
