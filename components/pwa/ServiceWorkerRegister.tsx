@@ -46,6 +46,23 @@ export default function ServiceWorkerRegister() {
         };
         swc.addEventListener?.('controllerchange', onControllerChange);
 
+        let disposed = false;
+        let watched: ServiceWorkerRegistration | null = null;
+        let onUpdateFound: (() => void) | null = null;
+        // Cada worker con su handler: si en la vida del efecto hay varios
+        // updatefound, TODOS se desenganchan en la limpieza, no solo el último.
+        const stateListeners = new Map<ServiceWorker, () => void>();
+        const attachWorker = (worker: ServiceWorker, registration: ServiceWorkerRegistration) => {
+            if (stateListeners.has(worker)) return;
+            const onStateChange = () => {
+                if (worker.state === 'installed' && swc.controller) {
+                    promptUpdate(registration);
+                }
+            };
+            stateListeners.set(worker, onStateChange);
+            worker.addEventListener('statechange', onStateChange);
+        };
+
         const promptUpdate = (registration: ServiceWorkerRegistration) => {
             toast(t('ui.pwa.updateAvailable'), {
                 id: UPDATE_TOAST_ID,
@@ -67,26 +84,38 @@ export default function ServiceWorkerRegister() {
         };
 
         const watch = (registration: ServiceWorkerRegistration) => {
+            if (disposed) return;
+            watched = registration;
             // Actualización ya descargada y en espera al abrir la app.
             if (registration.waiting && swc.controller) {
                 promptUpdate(registration);
             }
-            registration.addEventListener?.('updatefound', () => {
+            // Un worker ya instalándose al (re)ejecutarse el efecto —p.ej.
+            // cambio de locale durante la descarga— también necesita su
+            // statechange: su updatefound ya se disparó y no se repetirá.
+            if (registration.installing) attachWorker(registration.installing, registration);
+            onUpdateFound = () => {
                 const worker = registration.installing;
                 if (!worker) return;
-                worker.addEventListener('statechange', () => {
-                    if (worker.state === 'installed' && swc.controller) {
-                        promptUpdate(registration);
-                    }
-                });
-            });
+                attachWorker(worker, registration);
+            };
+            registration.addEventListener?.('updatefound', onUpdateFound);
         };
 
         swc.register('/sw.js')
             .then(watch)
             .catch(() => {});
         return () => {
+            // El efecto se reejecuta si cambia el locale (t): sin quitar los
+            // listeners del registro y del worker, cada cambio apilaba una
+            // copia y el aviso (y el recuento de listeners) crecía solo.
+            disposed = true;
             swc.removeEventListener?.('controllerchange', onControllerChange);
+            if (watched && onUpdateFound) watched.removeEventListener?.('updatefound', onUpdateFound);
+            for (const [worker, handler] of stateListeners) {
+                worker.removeEventListener?.('statechange', handler);
+            }
+            stateListeners.clear();
         };
     }, [t]);
     return null;
