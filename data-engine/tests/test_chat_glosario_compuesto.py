@@ -89,3 +89,13 @@ def test_compuestos_con_las_entradas_nuevas():
     assert par == f"{DEFINITIONS['EBIT']}\n\n{DEFINITIONS['EBITDA']}"
     par = compound_definition("diferencia entre ETF y fondo")
     assert par == f"{DEFINITIONS['ETF']}\n\n{DEFINITIONS['fondo de inversión']}"
+
+
+def test_compuestos_oleada_3_2026_12_10():
+    # Oleada 3: operativa y derivados; las dos mitades tienen entrada revisada.
+    par = compound_definition("diferencia entre call y put")
+    assert par == f"{DEFINITIONS['opción call']}\n\n{DEFINITIONS['opción put']}"
+    par = compound_definition("diferencia entre orden limitada y orden de mercado")
+    assert par == f"{DEFINITIONS['orden limitada']}\n\n{DEFINITIONS['orden de mercado']}"
+    par = compound_definition("diferencia entre split y ampliacion de capital")
+    assert par == f"{DEFINITIONS['split']}\n\n{DEFINITIONS['ampliación de capital']}"

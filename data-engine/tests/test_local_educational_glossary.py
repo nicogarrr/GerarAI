@@ -121,3 +121,51 @@ def test_alias_short_pineado():
     # respuesta es una definicion del glosario, nunca un dato inventado.
     assert canonical_concept("que es un short") == "venta en corto"
     assert local_definition("que es un short") == DEFINITIONS["venta en corto"]
+
+
+def test_alias_tanda_3_2026_12_10():
+    # Oleada 3: operativa (ordenes, stop loss), opciones/futuros, fondos
+    # (gestora, depositario, traspaso, comision de gestion), renta variable
+    # (OPA, split, ampliacion, ex-dividendo) e identificadores (ISIN, ticker).
+    esperado = {
+        "que es la comision de gestion": "comisión de gestión",
+        "que es el vencimiento de un bono": "vencimiento",
+        "que es el EV/EBITDA": "EV/EBITDA",
+        "que es el P/FCF": "P/FCF",
+        "que es la rentabilidad total": "rentabilidad total",
+        "que es el coste medio": "coste medio",
+        "que es una orden limitada": "orden limitada",
+        "que es una orden de mercado": "orden de mercado",
+        "que es un dividendo extraordinario": "dividendo extraordinario",
+        "que es una ampliacion de capital": "ampliación de capital",
+        "que es un split": "split",
+        "que es un desdoblaje de acciones": "split",
+        "que es una OPA": "OPA",
+        "que es el PER adelantado": "PER adelantado",
+        "que es el forward PER": "PER adelantado",
+        "que es el valor en libros": "valor contable",
+        "que es una blue chip": "blue chip",
+        "que es una small cap": "small cap",
+        "que es una large cap": "large cap",
+        "que es la fecha ex-dividendo": "ex-dividendo",
+        "que es el ex-dividendo": "ex-dividendo",
+        "que es un indice de referencia": "índice de referencia",
+        "que es una gestora": "gestora",
+        "que es un depositario": "depositario",
+        "que es un traspaso de fondos": "traspaso de fondos",
+        "que es el ISIN": "ISIN",
+        "que es un ticker": "ticker",
+        "que es el spread": "spread",
+        "que es la horquilla": "spread",
+        "que es el volumen de negociacion": "volumen de negociación",
+        "que es una opcion call": "opción call",
+        "que es una opcion put": "opción put",
+        "que es un futuro financiero": "futuro financiero",
+        "que es un stop loss": "stop loss",
+        "que es un take profit": "take profit",
+        "que es una llamada de margen": "llamada de margen",
+        "que es un margin call": "llamada de margen",
+    }
+    for question, concept in esperado.items():
+        assert canonical_concept(question) == concept, question
+        assert local_definition(question) == DEFINITIONS[concept], question
