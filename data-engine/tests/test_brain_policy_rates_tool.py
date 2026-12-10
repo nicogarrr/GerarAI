@@ -33,11 +33,16 @@ async def _down():
     return None
 
 
+async def _fake_boe():
+    return ("08 Dec 2026", 4.0)
+
+
 @pytest.fixture
 def live_ok(monkeypatch):
     monkeypatch.setattr(brain_policy_rates_tool, "_live_calls_allowed", lambda: True)
     monkeypatch.setattr(brain_policy_rates_tool, "_fetch_ecb", _fake_ecb)
     monkeypatch.setattr(brain_policy_rates_tool, "_fetch_fed", _fake_fed)
+    monkeypatch.setattr(brain_policy_rates_tool, "_fetch_boe", _fake_boe)
 
 
 # --- Enrutado ---------------------------------------------------------------
@@ -87,10 +92,13 @@ def test_generica_responde_los_dos_bancos(live_ok):
         "facilidad de depósito 2% desde 2026-10-30" in answer.answer
     )  # 2.00 se muestra «2%», sin ceros de relleno
     assert "3.75-4%" in answer.answer and "3.89%" in answer.answer and "2026-12-08" in answer.answer
+    # BoE: Bank Rate con su fecha.
+    assert "Bank Rate oficial 4% al 08 Dec 2026" in answer.answer
     # Fuentes citadas con URL pública.
     urls = {s["url"] for s in answer.sources}
     assert any("ecb.europa.eu" in u for u in urls)
     assert any("newyorkfed.org" in u for u in urls)
+    assert any("bankofengland.co.uk" in u for u in urls)
 
 
 def test_bce_nombrado_responde_solo_bce(live_ok):
@@ -123,9 +131,29 @@ def test_fuente_caida_se_declara_y_se_responde_la_otra(monkeypatch, live_ok):
     assert "el BCE no responde" in answer.answer
 
 
+def test_boe_nombrado_responde_solo_boe(live_ok):
+    answer = asyncio.run(
+        answer_policy_rates_question("¿a cuánto está el tipo de interés del Banco de Inglaterra?")
+    )
+    assert answer is not None
+    assert "Banco de Inglaterra" in answer.answer
+    assert "BCE" not in answer.answer and "Fed" not in answer.answer
+    assert "bankofengland.co.uk" in answer.sources[0]["url"]
+
+
+def test_boe_caido_se_declara(monkeypatch, live_ok):
+    monkeypatch.setattr(brain_policy_rates_tool, "_fetch_boe", _down)
+    answer = asyncio.run(answer_policy_rates_question("¿a cuánto están los tipos de interés?"))
+    assert answer is not None
+    assert "BCE" in answer.answer and "Fed" in answer.answer
+    assert "Banco de Inglaterra**:" not in answer.answer
+    assert "el Banco de Inglaterra no responde" in answer.answer
+
+
 def test_todas_caidas_fail_closed(monkeypatch, live_ok):
     monkeypatch.setattr(brain_policy_rates_tool, "_fetch_ecb", _down)
     monkeypatch.setattr(brain_policy_rates_tool, "_fetch_fed", _down)
+    monkeypatch.setattr(brain_policy_rates_tool, "_fetch_boe", _down)
     sink: list[str] = []
     token = LIVE_FAILURES.set(sink)
     try:
@@ -152,8 +180,9 @@ def test_cableado_en_chat_service():
 
 
 class _FakeResp:
-    def __init__(self, payload):
+    def __init__(self, payload, text=""):
         self._payload = payload
+        self.text = text
 
     def raise_for_status(self):
         return None
@@ -163,8 +192,9 @@ class _FakeResp:
 
 
 class _FakeHTTP:
-    def __init__(self, payload):
+    def __init__(self, payload, text=""):
         self._payload = payload
+        self._text = text
 
     async def __aenter__(self):
         return self
@@ -172,8 +202,8 @@ class _FakeHTTP:
     async def __aexit__(self, *args):
         return False
 
-    async def get(self, url):
-        return _FakeResp(self._payload)
+    async def get(self, url, params=None):
+        return _FakeResp(self._payload, self._text)
 
 
 def test_fetch_fed_ok(monkeypatch):
@@ -275,5 +305,23 @@ def test_banco_no_cubierto_declara_la_cobertura(live_ok):
     answer = asyncio.run(answer_policy_rates_question("¿a cuánto están los tipos del Banco de Japón?"))
     assert answer is not None
     assert "BCE" in answer.answer and "Fed" in answer.answer
-    assert "cubro el BCE y la Fed" in answer.answer
+    assert "cubro el BCE, la Fed y el Banco de Inglaterra" in answer.answer
     assert "Banco de Japón" in answer.answer
+
+
+def test_fetch_boe_ok(monkeypatch):
+    monkeypatch.setattr(
+        brain_policy_rates_tool.httpx,
+        "AsyncClient",
+        lambda **kw: _FakeHTTP({}, "01 Dec 2026,4\n08 Dec 2026,4"),
+    )
+    assert asyncio.run(brain_policy_rates_tool._fetch_boe()) == ("08 Dec 2026", 4.0)
+
+
+def test_fetch_boe_vacio_o_malo(monkeypatch):
+    monkeypatch.setattr(brain_policy_rates_tool.httpx, "AsyncClient", lambda **kw: _FakeHTTP({}, ""))
+    assert asyncio.run(brain_policy_rates_tool._fetch_boe()) is None
+    monkeypatch.setattr(
+        brain_policy_rates_tool.httpx, "AsyncClient", lambda **kw: _FakeHTTP({}, "08 Dec 2026,no-es-numero")
+    )
+    assert asyncio.run(brain_policy_rates_tool._fetch_boe()) is None
