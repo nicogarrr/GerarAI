@@ -686,3 +686,40 @@ class TestCosteEquilibrioCierreMutantes:
         cagr_b = (1.001 ** (n - 1 - i0)) ** (1 / years) - 1
         esperado_eq = 10000 * (out["bruto"]["cagr"] - cagr_b) / out["rotacion_anual"]
         assert out["coste_equilibrio_bp_lado"] == pytest.approx(esperado_eq, rel=1e-4)
+
+
+def test_metricas_curva_con_inf_devuelve_nd_no_excepcion():
+    # Equity que desborda a inf: los retornos inf/nan no son metricas. Antes del
+    # arreglo pstdev lanzaba AttributeError (statistics._convert) y el drawdown
+    # salia 0.0 inventado (min(0, nan) == 0).
+    cal = [date(2024, 1, 1) + timedelta(days=i) for i in range(5)]
+    for eq in ([1.0, math.inf, math.inf, math.inf], [1.0, 2.0, 4.0, math.inf, math.inf]):
+        m = eng._metrics(cal, eq, 0)
+        assert m["retorno_total"] is None and m["cagr"] is None
+        assert m["volatilidad_anual"] is None and m["sharpe_anual"] is None
+        assert m["max_drawdown"] is None
+
+
+def test_metricas_retornos_enormes_no_representables_son_nd_no_inf():
+    # Equity ~1e308 oscilando: la varianza desborda float al anualizar la vol
+    # (statistics la calcula exacta y su conversion a float da inf o OverflowError).
+    # La convencion del modulo: None, nunca inf ni excepcion.
+    cal = [date(2024, 1, 1) + timedelta(days=i) for i in range(6)]
+    eq = [1.0, 1e308, 1.0, 1e308, 1.0, 1e308]
+    m = eng._metrics(cal, eq, 0)
+    assert m["retorno_total"] is not None and math.isfinite(m["retorno_total"])  # ratio 1e308: finito
+    assert m["cagr"] is None  # 1e308 anualizado en dias: no representable
+    assert m["volatilidad_anual"] is None  # sd ~1e308 -> al anualizar desborda: None, no inf
+    assert m["sharpe_anual"] is None
+    assert m["max_drawdown"] is not None and math.isfinite(m["max_drawdown"])
+
+
+def test_metricas_curva_con_nan_es_nd_completa():
+    # [1, nan, 1]: extremos finitos -> antes retorno_total y cagr salian 0.0
+    # inventados. Con cualquier no finito en la curva, TODAS las metricas son N/D.
+    cal = [date(2024, 1, 1) + timedelta(days=i) for i in range(3)]
+    m = eng._metrics(cal, [1.0, math.nan, 1.0], 0)
+    assert m["sesiones"] == 2
+    assert m["retorno_total"] is None and m["cagr"] is None
+    assert m["volatilidad_anual"] is None and m["sharpe_anual"] is None
+    assert m["max_drawdown"] is None
