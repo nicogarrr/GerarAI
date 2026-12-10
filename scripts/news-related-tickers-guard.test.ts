@@ -75,3 +75,10 @@ void test('chip ETF con cierre datado: peso + cierre + variacion, nunca en vivo'
   assert.equal(sinCierre.priceText, '3,5 % del ETF');
   assert.equal(sinCierre.changeText, '');
 });
+
+void test('chip ETF: enlace solo a la pagina oficial https del emisor', () => {
+  const con = relatedTickerView({ ticker: 'UFO', kind: 'etf', weight_pct: 3.5, holdings_page: 'https://procureetfs.com/ufo/', price: null, date: null, change_pct: null });
+  assert.equal(con.href, 'https://procureetfs.com/ufo/');
+  const sin = relatedTickerView({ ticker: 'UFO', kind: 'etf', weight_pct: 3.5, holdings_page: 'http://x.example', price: null, date: null, change_pct: null });
+  assert.equal(sin.href, '');
+});

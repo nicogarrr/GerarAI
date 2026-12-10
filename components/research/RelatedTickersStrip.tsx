@@ -21,7 +21,11 @@ export function RelatedTickersStrip({ items, locale = 'es' }: { items?: RelatedT
         return (
           <li key={item.ticker} title={view.title} className="flex items-center gap-1.5">
             {view.isEtf ? (
-              <span className="font-medium text-sky-300">{view.ticker}</span>
+              view.href ? (
+                <a href={view.href} rel="noreferrer" target="_blank" className="inline-flex min-h-[44px] min-w-[44px] items-center font-medium text-sky-300 hover:text-sky-200 sm:min-h-0 sm:min-w-0">{view.ticker}</a>
+              ) : (
+                <span className="font-medium text-sky-300">{view.ticker}</span>
+              )
             ) : (
               <Link prefetch={false} href={view.href} className="inline-flex min-h-[44px] min-w-[44px] items-center font-medium text-gray-200 hover:text-teal-200 sm:min-h-0 sm:min-w-0">{view.ticker}</Link>
             )}

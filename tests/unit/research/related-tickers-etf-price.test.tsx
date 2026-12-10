@@ -51,3 +51,20 @@ describe('chip ETF de la tira con cierre datado', () => {
         expect(view.priceText).toContain('€');
     });
 });
+
+describe('chip ETF con enlace a la fuente oficial', () => {
+    it('el chip enlaza a la pagina oficial de holdings del emisor', () => {
+        render(<RelatedTickersStrip items={[etf({ holdings_page: 'https://procureetfs.com/ufo/' })]} />);
+        const link = screen.getByRole('link', { name: 'UFO' });
+        expect(link).toHaveAttribute('href', 'https://procureetfs.com/ufo/');
+        expect(link).toHaveAttribute('rel', 'noreferrer');
+        expect(link).toHaveAttribute('target', '_blank');
+    });
+
+    it('sin pagina oficial o sin https: texto plano, nunca un enlace inventado', () => {
+        const { rerender } = render(<RelatedTickersStrip items={[etf({ holdings_page: null })]} />);
+        expect(screen.queryByRole('link', { name: 'UFO' })).toBeNull();
+        rerender(<RelatedTickersStrip items={[etf({ holdings_page: 'http://inseguro.example/x' })]} />);
+        expect(screen.queryByRole('link', { name: 'UFO' })).toBeNull();
+    });
+});

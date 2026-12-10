@@ -377,6 +377,9 @@ def etfs_for_tickers(db: Session, tickers: set[str], today: date | None = None) 
                 "weight_pct": round(float(row.weight_pct), 2),
                 "holdings_as_of": row.as_of.isoformat(),
                 "source_url": row.source_url,
+                # Pagina oficial de holdings del emisor: verificacion de la
+                # fuente a un toque desde el chip.
+                "holdings_page": src.page if src else None,
                 "currency": quote.get("currency") or (src.currency if src else None),
                 "price": quote.get("price"),
                 "date": quote.get("date"),

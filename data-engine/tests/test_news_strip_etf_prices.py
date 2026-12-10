@@ -130,6 +130,7 @@ def test_etfs_for_tickers_attaches_dated_close(db):
     assert chip["price"] == 11.0 and chip["date"] == TODAY.isoformat()
     assert chip["change_pct"] == 10.0
     assert chip["currency"] == "USD"
+    assert chip["holdings_page"] == "https://procureetfs.com/ufo/"
 
 
 def test_etfs_for_tickers_without_quotes_still_shows_weight(db):
