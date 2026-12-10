@@ -71,7 +71,7 @@ test('catalogo: el conteo por grupo esta pineado (una baja silenciosa rompe el g
     // Cualquier alta o baja legitima exige actualizar este mapa en la misma
     // PR, con su verificacion en vivo adjunta.
     const CONTEO_ESPERADO: Record<string, number> = {
-        indice: 32,
+        indice: 34,
         futuro: 8,
         accion: 39,
         materia: 23,
