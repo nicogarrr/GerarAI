@@ -136,6 +136,7 @@ def test_observed_filing_shown_distinct_from_discovery(db):
     step = graph["observed_filings"][0]["path"][0]
     assert step["classification"] == "observed_filing"
     assert step["stakes"][0]["accession_number"] == "0001"
+    assert step["stakes"][0]["source_url"] == "https://sec.gov/0001"
     assert step["holder_node_id"] != step["issuer_node_id"]
     assert [item["company_id"] for item in graph["discovery_candidates"]] == [peer.id]
     assert graph["discovery_candidates"][0]["path"][0]["classification"] == "discovery"

@@ -530,7 +530,8 @@
       "graphPeerInferred": "Automatically inferred relation",
       "graphPeerOther": "Graph relation",
       "graphNoEvidence": "No known graph relations for this company.",
-      "graphDegraded": "Graph relations unavailable right now; that does not mean none exist."
+      "graphDegraded": "Graph relations unavailable right now; that does not mean none exist.",
+      "graphObservedAsOf": "Stake reported as of the filing date shown; not proof of current ownership."
     }
   },
   "ficha": {

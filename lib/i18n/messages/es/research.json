@@ -530,7 +530,8 @@
       "graphPeerInferred": "Relación inferida automáticamente",
       "graphPeerOther": "Relación de grafo",
       "graphNoEvidence": "Sin relaciones de grafo conocidas para esta empresa.",
-      "graphDegraded": "Relaciones de grafo no disponibles ahora; no significa que no existan."
+      "graphDegraded": "Relaciones de grafo no disponibles ahora; no significa que no existan.",
+      "graphObservedAsOf": "Participación declarada a la fecha del filing indicado; no acredita titularidad actual."
     }
   },
   "ficha": {
