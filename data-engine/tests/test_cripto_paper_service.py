@@ -71,6 +71,32 @@ class TestApertura:
         assert db.execute(select(func.count()).select_from(CriptoPaperTrade)).scalar_one() == 1
 
 
+    def test_sin_solape_mismo_simbolo_y_direccion(self, db):
+        """L2: una condicion persistente (RSI < 30 varias velas) no apila trades.
+
+        Segunda senal, mismo simbolo y direccion, con el primero ABIERTO: no
+        abre. Direccion contraria u otro simbolo: si abre. Y tras cerrar el
+        primero, la misma direccion vuelve a abrir."""
+        s1 = _senal(db, TENANT, "BTC", "rsi_sobreventa", "29")
+        s2 = _senal(db, TENANT, "BTC", "rsi_sobreventa", "28", ts_dato=TS + timedelta(hours=1))
+        assert abrir_desde_senal(db, TENANT, s1, Decimal("100000"), TS) is not None
+        assert abrir_desde_senal(db, TENANT, s2, Decimal("100500"), TS) is None  # solapado
+        assert db.execute(select(func.count()).select_from(CriptoPaperTrade)).scalar_one() == 1
+        # direccion contraria: cabe
+        s3 = _senal(db, TENANT, "BTC", "rsi_sobrecompra", "71")
+        assert abrir_desde_senal(db, TENANT, s3, Decimal("100000"), TS) is not None
+        # otro simbolo, misma direccion: cabe
+        s4 = _senal(db, TENANT, "ETH", "rsi_sobreventa", "27")
+        assert abrir_desde_senal(db, TENANT, s4, Decimal("3000"), TS) is not None
+        # otro tenant no bloquea
+        s5 = _senal(db, 999, "BTC", "rsi_sobreventa", "26", ts_dato=TS + timedelta(hours=2))
+        assert abrir_desde_senal(db, 999, s5, Decimal("100000"), TS) is not None
+        # tras cerrar el largo de BTC, la misma direccion abre de nuevo
+        cerrar_por_horizonte(db, TENANT, {"BTC": Decimal("101000")}, TS + timedelta(hours=24))
+        s6 = _senal(db, TENANT, "BTC", "rsi_sobreventa", "25", ts_dato=TS + timedelta(hours=25))
+        assert abrir_desde_senal(db, TENANT, s6, Decimal("101000"), TS + timedelta(hours=25)) is not None
+
+
 class TestCierre:
     def test_borde_horizonte_23_59_no_cierra(self, db):
         s = _senal(db, TENANT, "BTC", "rsi_sobreventa", "29")

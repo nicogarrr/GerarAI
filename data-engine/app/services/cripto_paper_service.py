@@ -10,6 +10,9 @@ calibrada; la calibracion sale de los informes del PR 9):
   version "kraken-taker-40bps-declarada-2026-12-10". Si cambia el supuesto,
   cambia la version; las filas viejas conservan la suya.
 - Cantidad: 1 unidad base declarada (el PnL % no depende de ella).
+- Sin solape: no se abre un trade si ya hay uno ABIERTO del mismo simbolo y
+  direccion (L2 de la auditoria: una condicion persistente durante varias
+  velas no apila trades correlacionados que sesgarian el hit rate).
 """
 
 from __future__ import annotations
@@ -67,6 +70,16 @@ def abrir_desde_senal(
         )
     ).first()
     if existe:
+        return None
+    solapado = db.execute(
+        select(CriptoPaperTrade.id).where(
+            CriptoPaperTrade.tenant_id == tenant_id,
+            CriptoPaperTrade.simbolo == senal.simbolo,
+            CriptoPaperTrade.direccion == direccion,
+            CriptoPaperTrade.status == "open",
+        )
+    ).first()
+    if solapado:
         return None
     trade = CriptoPaperTrade(
         tenant_id=tenant_id,
