@@ -29,6 +29,11 @@ Reglas:
   Preguntas MIXTAS («el BCE y la Fed», «el BCE y el BoE», «el BoJ y la
   Fed») -> ``None``: responder solo una parte sin decirlo sería mentir.
   El euríbor tiene su propia herramienta.
+- Evaluaciones del SNB: «¿cuándo se reúne el Banco Nacional Suizo?» se
+  responde con la agenda oficial de eventos (snb.ch, HTML público sin
+  clave): las evaluaciones trimestrales con su hora (comunicado 9:30,
+  hora de Suiza); la entrada «news conference» de la misma fecha no
+  cuenta como segunda reunión.
 - Publicación del LPR (PBoC): no existe calendario adelantado publicado;
   la regla oficial (página del LPR de chinamoney.com.cn) es «el día 20
   de cada mes a las 9:00 (hora de China), aplazado si es festivo». La
@@ -206,6 +211,26 @@ _PBOC_LPR_JSON = "https://www.chinamoney.com.cn/ags/ms/cm-u-bk-currency/LprHis"
 _PBOC_LPR_PAGE = "https://www.chinamoney.com.cn/chinese/bklpr/"
 _PBOC_CAL_NAME = "Centro Nacional de Financiación Interbancaria de China, LPR"
 _PBOC_CAL_NAME_EN = "National Interbank Funding Center of China, LPR"
+
+#: SNB: agenda oficial de eventos (HTML público, sin clave): entradas
+#: «<span class="publication-date">18.03.2027</span> … <h3>Monetary
+#: policy assessment of 18 March 2027 (press release)</h3>». La decisión
+#: va en el comunicado («press release»); la «news conference» del mismo
+#: día es el mismo evento y se filtra.
+_SNB_BANK_RE = re.compile(
+    r"(?i)\b(?:snb\b|swiss\s+national\s+bank|banco\s+nacional\s+suizo|banco\s+central\s+suizo)\b"
+)
+_SNB_CAL_URL = "https://www.snb.ch/en/services-events/digital-services/event-schedule"
+_SNB_CAL_NAME = "Banco Nacional Suizo, agenda oficial de evaluaciones de política monetaria"
+_SNB_CAL_NAME_EN = "Swiss National Bank, official monetary policy assessment schedule"
+# Cada entrada es un <li>: fecha, hora y título se leen DENTRO del mismo
+# (un «.*?» que cruce al siguiente <li> emparejaría la fecha de un evento
+# con el título de otro).
+_SNB_LI_RE = re.compile(r'<li class="col-12 link-list-item">(.*?)</li>', re.S)
+_SNB_DATE_RE = re.compile(r'<span class="publication-date[^"]*">\s*(\d{2})\.(\d{2})\.(\d{4})\s*</span>')
+_SNB_TIME_RE = re.compile(r'<span class="publication-type[^"]*">\s*(\d{2}:\d{2})\s*</span>')
+_SNB_TITLE_RE = re.compile(r"<h3[^>]*>\s*(Monetary policy assessment of [^<]*?)\s*</h3>")
+_MAX_SNB_MEETINGS = 2
 
 # Orden: los solapados primero (JOLTS lleva «ofertas de empleo» y ECI
 # «employment cost» dentro; si employment fuera antes se los quedaría).
@@ -860,6 +885,98 @@ async def _answer_pboc_lpr_calendar(en: bool) -> ChatResponse | None:
     )
 
 
+async def _fetch_snb_calendar() -> list[tuple[date, str]] | None:
+    """Evaluaciones (fecha, hora del comunicado) del SNB."""
+    try:
+        async with httpx.AsyncClient(
+            timeout=_CALENDAR_TIMEOUT_SECONDS,
+            headers={"User-Agent": "GerarAI-brain/1.0", "Accept": "text/html"},
+        ) as client:
+            response = await asyncio.wait_for(client.get(_SNB_CAL_URL), timeout=_CALENDAR_TIMEOUT_SECONDS)
+            response.raise_for_status()
+            return _parse_snb_calendar(response.text)
+    except Exception:  # noqa: BLE001 - una fuente caída no rompe el chat
+        logger.warning("macro calendar: SNB no responde", exc_info=True)
+        return None
+
+
+def _parse_snb_calendar(html: str) -> list[tuple[date, str]] | None:
+    """Entradas «press release» de la agenda oficial; None si formato roto."""
+    items: list[tuple[date, str]] = []
+    for block in _SNB_LI_RE.findall(html):
+        date_match = _SNB_DATE_RE.search(block)
+        title_match = _SNB_TITLE_RE.search(block)
+        if date_match is None or title_match is None:
+            continue
+        # La «news conference» de la misma fecha es el mismo evento.
+        if "(press release)" not in title_match.group(1):
+            continue
+        time_match = _SNB_TIME_RE.search(block)
+        day, month, year = date_match.groups()
+        try:
+            day_date = date(int(year), int(month), int(day))
+        except ValueError:
+            continue
+        items.append((day_date, time_match.group(1) if time_match else ""))
+    if not items:
+        # La agenda oficial siempre lista evaluaciones futuras: cero filas
+        # es cambio de formato, no ausencia de reuniones. Fail-closed.
+        return None
+    return items
+
+
+async def _answer_snb_calendar(en: bool) -> ChatResponse | None:
+    """Próximas evaluaciones de política monetaria del SNB, o None fail-closed."""
+    items = await _fetch_snb_calendar()
+    upcoming = [(day, hm) for day, hm in (items or []) if day >= datetime.now(UTC).date()]
+    upcoming = upcoming[:_MAX_SNB_MEETINGS]
+    if not upcoming:
+        sink = LIVE_FAILURES.get()
+        if sink is not None:
+            sink.append(
+                "the official SNB event schedule"
+                if en
+                else "la agenda oficial de eventos del Banco Nacional Suizo"
+            )
+        return None
+    if en:
+        parts = ["Next SNB monetary policy assessments (official schedule):"]
+    else:
+        parts = ["Próximas evaluaciones de política monetaria del Banco Nacional Suizo (calendario oficial):"]
+    for day, time_hm in upcoming:
+        when = readable_date(day, "en") if en else readable_date(day)
+        # La hora se cita solo si la agenda la publica; nunca se inventa.
+        hhmm = time_hm.lstrip("0")
+        if en:
+            parts.append(
+                f"- {when}: monetary policy assessment and policy decision"
+                + (f" (press release at {hhmm}, Switzerland time)." if hhmm else ".")
+            )
+        else:
+            parts.append(
+                f"- {when}: evaluación de política monetaria y decisión de tipos"
+                + (f" (comunicado a las {hhmm}, hora de Suiza)." if hhmm else ".")
+            )
+    parts.append(
+        "Official calendar queried right now." if en else "Calendario oficial consultado ahora mismo."
+    )
+    return ChatResponse(
+        answer="\n".join(parts),
+        sources=[
+            {
+                "type": "macro_calendar",
+                "id": "macro_calendar:snb-assessment",
+                "title": _SNB_CAL_NAME_EN if en else _SNB_CAL_NAME,
+                "url": _SNB_CAL_URL,
+            }
+        ],
+        model="deterministic",
+        prompt_version="brain-macro-calendar-v1",
+        confidence=0.9,
+        llm_trace={"path": "macro_calendar_live", "provider_calls": 0, "generated": False},
+    )
+
+
 async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
     """Próximas fechas oficiales del calendario macro de EE. UU., o ``None``.
 
@@ -879,12 +996,14 @@ async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
     boj_asked = _BOJ_BANK_RE.search(text) is not None
     rba_asked = _RBA_BANK_RE.search(text) is not None
     pboc_asked = _PBOC_BANK_RE.search(text) is not None
+    snb_asked = _SNB_BANK_RE.search(text) is not None
     if (
         not ecb_asked
         and not boe_asked
         and not boj_asked
         and not rba_asked
         and not pboc_asked
+        and not snb_asked
         and not _US_MACRO_RE.search(text)
     ):
         return None
@@ -899,13 +1018,13 @@ async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
         or (not ecb_asked and _EUROPE_RE.search(text))
     ):
         return None
-    if ecb_asked or boe_asked or boj_asked or rba_asked or pboc_asked:
+    if ecb_asked or boe_asked or boj_asked or rba_asked or pboc_asked or snb_asked:
         # Mixta con otro banco o de euríbor: no se responde una parte
         # sin decirlo; la ruta normal contesta después.
         if (
             _US_MACRO_RE.search(text)
             or _EURIBOR_RE.search(text)
-            or (ecb_asked, boe_asked, boj_asked, rba_asked, pboc_asked).count(True) > 1
+            or (ecb_asked, boe_asked, boj_asked, rba_asked, pboc_asked, snb_asked).count(True) > 1
         ):
             return None
         if ecb_asked:
@@ -916,7 +1035,9 @@ async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
             return await _answer_boj_calendar(_english())
         if rba_asked:
             return await _answer_rba_calendar(_english())
-        return await _answer_pboc_lpr_calendar(_english())
+        if pboc_asked:
+            return await _answer_pboc_lpr_calendar(_english())
+        return await _answer_snb_calendar(_english())
 
     en = _english()
     kinds = _kinds_for(text)
