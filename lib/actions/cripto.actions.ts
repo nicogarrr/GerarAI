@@ -68,3 +68,54 @@ export async function getCriptoMarket(): Promise<CriptoMarketResult> {
     await requireAuthenticatedUser();
     return researchRequest<CriptoMarketResult>('/api/cripto/mercado');
 }
+
+export type CriptoSenalItem = {
+    simbolo: string;
+    tipo: string;
+    estado: 'vigente' | 'desfasado';
+    /** null cuando esta desfasado: nunca se sirve una cifra vieja. */
+    valor: string | null;
+    umbral: string | null;
+    fuente: string;
+    ts_dato_utc: string;
+    leido_utc: string;
+};
+
+export type CriptoSenalesResult = {
+    /** 'restricted' cuando el tenant no puede verlo: sin cifras. */
+    status?: string;
+    senales?: CriptoSenalItem[];
+    limite?: number;
+    devueltas?: number;
+};
+
+/** GET /api/cripto/senales: ultimas senales del escaner (desfasadas sin cifra). */
+export async function getCriptoSenales(): Promise<CriptoSenalesResult> {
+    await requireAuthenticatedUser();
+    return researchRequest<CriptoSenalesResult>('/api/cripto/senales');
+}
+
+export type CriptoInformeTipo = {
+    tipo: string;
+    cerrados: number;
+    pnl_medio_pct: string | null;
+    aciertos: number;
+    win_rate_pct: string | null;
+};
+
+export type CriptoInformeResult = {
+    status?: string;
+    abiertos?: number;
+    cerrados?: number;
+    /** null = N/D: sin trades cerrados no hay cifra. */
+    pnl_total_pct?: string | null;
+    pnl_medio_pct?: string | null;
+    win_rate_pct?: string | null;
+    por_tipo?: CriptoInformeTipo[];
+};
+
+/** GET /api/cripto/informe: resumen del paper trading (N/D donde no hay datos). */
+export async function getCriptoInforme(): Promise<CriptoInformeResult> {
+    await requireAuthenticatedUser();
+    return researchRequest<CriptoInformeResult>('/api/cripto/informe');
+}
