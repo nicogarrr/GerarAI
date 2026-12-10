@@ -478,3 +478,15 @@ def test_revenue_cagr_ignores_non_finite_values():
         db.commit()
         cagr = _revenue_cagr(db)
         assert company.id not in cagr or math.isfinite(cagr[company.id])
+
+
+def test_revenue_cagr_excludes_nan_values(monkeypatch):
+    """NaN no cabe en una columna Numeric de sqlite (NOT NULL en flush): el pin
+    entra por la fuente. Un revenue NaN -> CAGR no computado, nunca NaN."""
+    from decimal import Decimal
+
+    from app.services import propicks_funnel_service as svc
+
+    rows = [(1, 2021, Decimal("1000"), 5), (1, 2025, Decimal("NaN"), 5)]
+    monkeypatch.setattr(svc, "_annual_fact_rows", lambda db, metric, *, recent=None: rows)
+    assert 1 not in svc._revenue_cagr(None)
