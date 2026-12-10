@@ -7,7 +7,7 @@ en vez de inventar nada. Sin modelos ni red: BD SQLite en memoria.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal
 
 import pytest
@@ -71,7 +71,10 @@ def _event(
     row = NewsEvent(
         tenant_id=1,
         company_id=company.id,
-        date=datetime.now(UTC) - timedelta(days=days_ago),
+        # Fecha relativa a TODAY (el as_of fijo), no a now(): con now()
+        # el evento queda en el futuro del as_of y decay_weight sale None
+        # en cuanto pasa el 2026-12-07 (flake dependiente de fecha).
+        date=datetime.combine(TODAY, time.min, tzinfo=UTC) - timedelta(days=days_ago),
         title=title,
         source="yahoo",
         url="https://example.com/noticia",
