@@ -171,7 +171,6 @@ def cripto_escaner_job() -> dict:
 
     Mientras el mercado cripto siga cerrado (terminos de las fuentes), el
     ciclo corre SOLO para el tenant personal del piloto (decision de Nico)."""
-    import asyncio
 
     from app.core.config import get_settings
     from app.core.database import SessionLocal
@@ -187,7 +186,9 @@ def cripto_escaner_job() -> dict:
     tenant_id = PERSONAL_USE_TENANT_ID
     with SessionLocal() as db:
         db.info["tenant_id"] = tenant_id
-        return asyncio.run(ciclo_escaner(db, tenant_id, CriptoDerivadosClient(), _now_utc()))
+        from app.services.async_bridge import run_from_any_context
+
+        return run_from_any_context(ciclo_escaner(db, tenant_id, CriptoDerivadosClient(), _now_utc()))
 
 
 def _now_utc():
