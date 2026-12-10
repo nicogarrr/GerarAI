@@ -33,7 +33,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { TickerSearchInput } from '@/components/search/TickerSearchInput';
 import { Label } from '@/components/ui/label';
-import { toast } from 'sonner';
+import { lazyToast as toast } from '@/lib/lazy-toast';
 import { showErrorToast } from '@/lib/toast';
 import SectionLoadError from '@/components/system/SectionLoadError';
 import { classifyError, getFriendlyErrorMessage, isNextRedirectError } from '@/lib/types/errors';
