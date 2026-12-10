@@ -599,7 +599,6 @@ export const LIVE_FX: LiveQuoteSpec[] = [
     { symbol: 'GBPJPY=X', nameKey: 'gbpjpyx', kind: 'divisa', unit: 'cruz', decimals: 3 },
     { symbol: 'EURMXN=X', nameKey: 'eurmxnx', kind: 'divisa', unit: 'cruz', decimals: 4 },
     { symbol: 'USDMXN=X', nameKey: 'usdmxnx', kind: 'divisa', unit: 'cruz', decimals: 4 },
-    { symbol: 'EURBRL=X', nameKey: 'eurbrlx', kind: 'divisa', unit: 'cruz', decimals: 4 },
     // Ampliacion 10-dic-2026 noche (probe 2 en vivo ~01:56 CET; verificada,
     // sin retraso apreciable: 0-14 s).
     { symbol: 'EURSEK=X', nameKey: 'eursekx', kind: 'divisa', unit: 'cruz', decimals: 4 },

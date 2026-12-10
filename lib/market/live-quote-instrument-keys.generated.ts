@@ -50,7 +50,6 @@ export type LiveQuoteInstrumentKey =
     | 'engmc'
     | 'esf'
     | 'euraudx'
-    | 'eurbrlx'
     | 'eurcadx'
     | 'eurchfx'
     | 'eurczkx'
@@ -219,7 +218,6 @@ export const LIVE_QUOTE_INSTRUMENT_KEYS: Record<LiveQuoteInstrumentKey, Translat
     'engmc': 'markets.live.instruments.engmc',
     'esf': 'markets.live.instruments.esf',
     'euraudx': 'markets.live.instruments.euraudx',
-    'eurbrlx': 'markets.live.instruments.eurbrlx',
     'eurcadx': 'markets.live.instruments.eurcadx',
     'eurchfx': 'markets.live.instruments.eurchfx',
     'eurczkx': 'markets.live.instruments.eurczkx',
