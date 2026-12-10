@@ -71,7 +71,7 @@ test('catalogo: el conteo por grupo esta pineado (una baja silenciosa rompe el g
     // Cualquier alta o baja legitima exige actualizar este mapa en la misma
     // PR, con su verificacion en vivo adjunta.
     const CONTEO_ESPERADO: Record<string, number> = {
-        indice: 36,
+        indice: 38,
         futuro: 8,
         accion: 39,
         materia: 26,
@@ -96,9 +96,11 @@ test('catalogo: no entran simbolos con verificacion fallida o feed roto (10-dic-
     // ~02:57-02:58 CET. USDIDR=X ~8 min medido a las 03:03 CET (rompe la
     // nota de divisas). TIO=F llega sin barras intradia (solo diarias):
     // la fila saldria sin hora del proveedor (probe 03:12 CET).
+    // 000300.SS y ^TASI.SR traen una sola barra diaria: el cambio saldria
+    // N/D siempre (probe 03:15 CET).
     // Readmitir uno exige re-verificarlo y tocar este guard.
     const all = new Set(LIVE_QUOTE_GROUPS.flatMap((g) => g.specs.map((s) => s.symbol)));
-    for (const rejected of ['FESX=F', '^PSI20', '^HSI', '^V2TX', '^MERV', '^CASE30', 'USDCNH=X', 'EURCNH=X', 'NI=F', 'SR3=F', 'FGBL=F', '^GD.AT', 'LTOS.MC', '^MCX', 'USDCLP=X', 'USDBRL=X', 'MGC=F', 'ETH=F', '^OBX', '^WIG20', '^BUX', '^BET', '^BEL20', '^NZ50G', '^VN30.HM', 'ZO=F', 'ZR=F', 'GF=F', 'DC=F', 'RS=F', 'MXNJPY=X', 'EURRON=X', 'USDIDR=X', 'TIO=F']) {
+    for (const rejected of ['FESX=F', '^PSI20', '^HSI', '^V2TX', '^MERV', '^CASE30', 'USDCNH=X', 'EURCNH=X', 'NI=F', 'SR3=F', 'FGBL=F', '^GD.AT', 'LTOS.MC', '^MCX', 'USDCLP=X', 'USDBRL=X', 'MGC=F', 'ETH=F', '^OBX', '^WIG20', '^BUX', '^BET', '^BEL20', '^NZ50G', '^VN30.HM', 'ZO=F', 'ZR=F', 'GF=F', 'DC=F', 'RS=F', 'MXNJPY=X', 'EURRON=X', 'USDIDR=X', 'TIO=F', '000300.SS', '^TASI.SR']) {
         assert.ok(!all.has(rejected), `${rejected} entro sin re-verificacion`);
     }
     // MGC=F y ETH=F: decision de producto, no de verificacion (duplica al
@@ -119,6 +121,7 @@ test('catalogo: el formato del simbolo corresponde a su grupo (Yahoo)', () => {
         ['FTSEMIB.MI', 'Borsa Italiana no usa prefijo ^ en Yahoo'],
         ['DX-Y.NYB', 'el indice dolar usa el formato propietario DX-Y.NYB'],
         ['000001.SS', 'Shanghai Composite usa codigo numerico .SS'],
+        ['399001.SZ', 'Shenzhen Component usa codigo numerico .SZ'],
     ]);
     const indices = LIVE_QUOTE_GROUPS.find((g) => g.key === 'indice')!.specs;
     for (const [simbolo, motivo] of EXCEPCIONES_INDICE) {
