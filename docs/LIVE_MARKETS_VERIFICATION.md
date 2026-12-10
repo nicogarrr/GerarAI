@@ -68,9 +68,9 @@ abierta (04:47 CET) pero 14 min antes de abrir: sigue fuera. Para
 admitir un cruce así hacen falta las dos ventanas, la local y la
 nocturna.
 
-Estado medido 10-dic-2026 ~03:03 CET: 159 símbolos (35 índices,
-8 futuros, 39 acciones, 26 materias, 51 divisas), 159/159 OK, 0 N/D,
-en 1,5 s de verificación completa.
+Estado medido 10-dic-2026 ~05:14 CET: 166 símbolos (39 índices,
+8 futuros, 39 acciones, 26 materias, 54 divisas), 166/166 OK, 0 N/D,
+en 2,0 s de verificación completa.
 
 ## Descartados con evidencia (10-dic-2026)
 
