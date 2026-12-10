@@ -1,7 +1,8 @@
 /**
  * Fachada perezosa de sonner para componentes del shell (header, menús):
- * `import { toast } from 'sonner'` mete la librería (~20 KB min) en el chunk
- * de primera carga de quien la importa; aquí sonner se carga la primera vez
+ * `import { toast } from 'sonner'` mete la librería (chunk medido: 34,7 KB
+ * min / 9,8 KB gzip) en la primera carga de quien la importa; aquí sonner se
+ * carga la primera vez
  * que se muestra un toast y las llamadas previas se descartan solo si la
  * importación falla (el toast simplemente no aparece, sin romper la acción).
  *
