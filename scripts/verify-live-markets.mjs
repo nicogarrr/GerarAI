@@ -62,5 +62,9 @@ console.log(
 );
 console.log(`cambio sin referencia (N/D): ${summary.sinReferencia} fila(s) OK`);
 console.log(`antigüedad máxima medida: ${maxAge} (fuera de sesión es la edad del último cierre, no un fallo)`);
+for (const [kind, g] of Object.entries(summary.byGroup)) {
+    const groupAge = g.maxAgeSeconds === null ? 'N/D' : `${Math.round(g.maxAgeSeconds / 60)} min`;
+    console.log(`grupo ${kind}: ${g.ok}/${g.total} OK, N/D ${g.sinReferencia}, antigüedad máx ${groupAge}`);
+}
 
 process.exit(verificationPassed(rows) ? 0 : 1);

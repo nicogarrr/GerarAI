@@ -118,7 +118,17 @@ describe('summarizeVerifyRows / verificationPassed', () => {
             payloadRoto: 1,
             sinReferencia: 1,
             maxAgeSeconds: 3600,
+            byGroup: {
+                futuro: { total: 5, ok: 2, sinReferencia: 1, maxAgeSeconds: 3600 },
+            },
         });
+    });
+
+    it('desglosa por grupo: cada kind acumula sus totales y su antigüedad máxima', () => {
+        const indiceRow: VerifyRow = { ...okRow, symbol: '^X', name: 'X', kind: 'indice', ageSeconds: 120 };
+        const summary = summarizeVerifyRows([okRow, indiceRow, errorHttp]);
+        expect(summary.byGroup.futuro).toEqual({ total: 2, ok: 1, sinReferencia: 0, maxAgeSeconds: 3600 });
+        expect(summary.byGroup.indice).toEqual({ total: 1, ok: 1, sinReferencia: 0, maxAgeSeconds: 120 });
     });
 
     it('sin filas OK con hora: antigüedad máxima null', () => {
