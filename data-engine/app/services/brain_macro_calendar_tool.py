@@ -21,13 +21,14 @@ Reglas:
   aparentar que sí). Conceptos («qué es el FOMC»), predicciones («cuándo
   bajará la Fed los tipos») y resultados de empresas -> ``None``: no es
   la pregunta de esta herramienta.
-- Reuniones del BCE, del Banco de Inglaterra y del Banco de Japón:
-  «¿cuándo se reúne el BCE?» / «when does the Bank of England meet?» /
-  «cuándo se reúne el Banco de Japón» se responden con el calendario
-  oficial de cada banco (página pública HTML, sin clave), nunca con el
-  calendario de EE. UU. Preguntas MIXTAS («el BCE y la Fed», «el BCE y
-  el BoE», «el BoJ y la Fed») -> ``None``: responder solo una parte sin
-  decirlo sería mentir. El euríbor tiene su propia herramienta.
+- Reuniones del BCE, del Banco de Inglaterra, del Banco de Japón y del
+  RBA: «¿cuándo se reúne el BCE?» / «when does the Bank of England
+  meet?» / «cuándo se reúne el Banco de Japón» / «cuándo se reúne el
+  RBA» se responden con el calendario oficial de cada banco (página
+  pública HTML, sin clave), nunca con el calendario de EE. UU.
+  Preguntas MIXTAS («el BCE y la Fed», «el BCE y el BoE», «el BoJ y la
+  Fed») -> ``None``: responder solo una parte sin decirlo sería mentir.
+  El euríbor tiene su propia herramienta.
 - El calendario oficial llega hasta ``covered_until``: si la ventana
   consultada lo supera, la respuesta lo declara (no se puede afirmar que
   no haya más publicaciones). Si la fuente DEL TIPO PEDIDO está caída,
@@ -168,6 +169,23 @@ _BOJ_ROW_RE = re.compile(
 )
 _BOJ_MONTHS_EN = {name[:3].lower(): month for name, month in _BOE_MONTHS_EN.items()}
 _MAX_BOJ_MEETINGS = 2
+
+#: RBA: página pública de calendarios de los consejos (sin clave), una
+#: tabla por año («<caption>Board meeting schedule 2027</caption>») con
+#: filas «<th scope="row">February</th><td>8&ndash;9 February</td>»; la
+#: primera celda con fecha es la reunión del Monetary Policy Board (la
+#: segunda es el Payments System Board, que no es decisión de tipos).
+_RBA_BANK_RE = re.compile(
+    r"(?i)\b(?:rba\b|reserve\s+bank\s+of\s+australia|banco\s+de\s+la\s+reserva\s+de\s+australia|"
+    r"banco\s+central\s+(?:de\s+)?australiano)\b"
+)
+_RBA_CAL_URL = "https://www.rba.gov.au/schedules-events/board-meeting-schedules.html"
+_RBA_CAL_NAME = "RBA, calendario oficial del Monetary Policy Board"
+_RBA_CAL_NAME_EN = "RBA, official Monetary Policy Board schedule"
+_RBA_SECTION_RE = re.compile(r"<caption[^>]*>\s*Board meeting schedule (20\d\d)\s*</caption>")
+_RBA_ROW_RE = re.compile(r'<th scope="row">[A-Z][a-z]+</th>\s*<td>([^<]*)</td>')
+_RBA_DATES_RE = re.compile(r"(\d{1,2})(?:\s+([A-Z][a-z]+))?\s*[\u2013-]\s*(\d{1,2})\s+([A-Z][a-z]+)")
+_MAX_RBA_MEETINGS = 2
 
 # Orden: los solapados primero (JOLTS lleva «ofertas de empleo» y ECI
 # «employment cost» dentro; si employment fuera antes se los quedaría).
@@ -621,6 +639,107 @@ async def _answer_boj_calendar(en: bool) -> ChatResponse | None:
     )
 
 
+async def _fetch_rba_calendar() -> list[tuple[date, date]] | None:
+    """Reuniones (inicio, fin) del Monetary Policy Board del RBA."""
+    try:
+        async with httpx.AsyncClient(
+            timeout=_CALENDAR_TIMEOUT_SECONDS,
+            headers={"User-Agent": "GerarAI-brain/1.0", "Accept": "text/html"},
+        ) as client:
+            response = await asyncio.wait_for(client.get(_RBA_CAL_URL), timeout=_CALENDAR_TIMEOUT_SECONDS)
+            response.raise_for_status()
+            return _parse_rba_calendar(response.text)
+    except Exception:  # noqa: BLE001 - una fuente caída no rompe el chat
+        logger.warning("macro calendar: RBA no responde", exc_info=True)
+        return None
+
+
+def _parse_rba_calendar(html: str) -> list[tuple[date, date]] | None:
+    """Filas del Monetary Policy Board por año; None si formato roto."""
+    items: list[tuple[date, date]] = []
+    sections = _RBA_SECTION_RE.split(html.replace("&ndash;", "\u2013"))
+    # [preámbulo, año1, sección1, año2, sección2, ...]
+    for year_str, section in zip(sections[1::2], sections[2::2], strict=True):
+        for cell in _RBA_ROW_RE.findall(section):
+            match = _RBA_DATES_RE.search(cell)
+            if match is None:
+                # Celda vacía (mes sin reunión) o formato nuevo: se salta.
+                continue
+            day1, month1, day2, month2 = match.groups()
+            # Mismo mes si la celda no lo repite («2-3 February»); cruzado
+            # si lo hace («31 July-1 August»).
+            start_month = _BOE_MONTHS_EN.get(month1) if month1 else _BOE_MONTHS_EN.get(month2)
+            end_month = _BOE_MONTHS_EN.get(month2)
+            if start_month is None or end_month is None:
+                continue
+            year = int(year_str)
+            end_year = year + 1 if end_month < start_month else year
+            try:
+                items.append((date(year, start_month, int(day1)), date(end_year, end_month, int(day2))))
+            except ValueError:
+                continue
+    if not items:
+        # La página oficial siempre lista reuniones futuras: cero filas es
+        # cambio de formato, no ausencia de reuniones. Fail-closed.
+        return None
+    return items
+
+
+async def _answer_rba_calendar(en: bool) -> ChatResponse | None:
+    """Próximas reuniones del Monetary Policy Board del RBA, o None fail-closed."""
+    items = await _fetch_rba_calendar()
+    today = datetime.now(UTC).date()
+    # Una reunión en curso (hoy entre inicio y fin) sigue siendo «la próxima».
+    upcoming = [meeting for meeting in (items or []) if meeting[1] >= today][:_MAX_RBA_MEETINGS]
+    if not upcoming:
+        sink = LIVE_FAILURES.get()
+        if sink is not None:
+            sink.append(
+                "the official RBA Monetary Policy Board schedule"
+                if en
+                else "el calendario oficial del Monetary Policy Board del RBA"
+            )
+        return None
+    if en:
+        parts = ["Next RBA Monetary Policy Board meetings (official calendar):"]
+    else:
+        parts = ["Próximas reuniones de política monetaria del RBA (calendario oficial):"]
+    for start, end in upcoming:
+        if start == end:
+            when = readable_date(start, "en") if en else readable_date(start)
+        elif en:
+            when = f"{readable_date(start, 'en')} and {readable_date(end, 'en')}"
+        else:
+            when = f"{readable_date(start)} y {readable_date(end)}"
+        if en:
+            parts.append(
+                f"- {when}: monetary policy meeting; the cash rate decision comes on the second day."
+            )
+        else:
+            parts.append(
+                f"- {when}: reunión de política monetaria; la decisión de la cash rate "
+                "se anuncia el segundo día."
+            )
+    parts.append(
+        "Official calendar queried right now." if en else "Calendario oficial consultado ahora mismo."
+    )
+    return ChatResponse(
+        answer="\n".join(parts),
+        sources=[
+            {
+                "type": "macro_calendar",
+                "id": "macro_calendar:rba-mpb",
+                "title": _RBA_CAL_NAME_EN if en else _RBA_CAL_NAME,
+                "url": _RBA_CAL_URL,
+            }
+        ],
+        model="deterministic",
+        prompt_version="brain-macro-calendar-v1",
+        confidence=0.9,
+        llm_trace={"path": "macro_calendar_live", "provider_calls": 0, "generated": False},
+    )
+
+
 async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
     """Próximas fechas oficiales del calendario macro de EE. UU., o ``None``.
 
@@ -638,7 +757,8 @@ async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
     ecb_asked = _ECB_BANK_RE.search(text) is not None
     boe_asked = _BOE_BANK_RE.search(text) is not None
     boj_asked = _BOJ_BANK_RE.search(text) is not None
-    if not ecb_asked and not boe_asked and not boj_asked and not _US_MACRO_RE.search(text):
+    rba_asked = _RBA_BANK_RE.search(text) is not None
+    if not ecb_asked and not boe_asked and not boj_asked and not rba_asked and not _US_MACRO_RE.search(text):
         return None
     if (
         _CONCEPT_RE.search(text)
@@ -651,20 +771,22 @@ async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
         or (not ecb_asked and _EUROPE_RE.search(text))
     ):
         return None
-    if ecb_asked or boe_asked or boj_asked:
+    if ecb_asked or boe_asked or boj_asked or rba_asked:
         # Mixta con otro banco o de euríbor: no se responde una parte
         # sin decirlo; la ruta normal contesta después.
         if (
             _US_MACRO_RE.search(text)
             or _EURIBOR_RE.search(text)
-            or (ecb_asked, boe_asked, boj_asked).count(True) > 1
+            or (ecb_asked, boe_asked, boj_asked, rba_asked).count(True) > 1
         ):
             return None
         if ecb_asked:
             return await _answer_ecb_calendar(_english())
         if boe_asked:
             return await _answer_boe_calendar(_english())
-        return await _answer_boj_calendar(_english())
+        if boj_asked:
+            return await _answer_boj_calendar(_english())
+        return await _answer_rba_calendar(_english())
 
     en = _english()
     kinds = _kinds_for(text)

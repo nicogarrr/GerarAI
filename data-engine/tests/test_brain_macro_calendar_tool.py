@@ -165,6 +165,21 @@ def fake_boj_calendar(monkeypatch):
     monkeypatch.setattr(brain_macro_calendar_tool, "_fetch_boj_calendar", fetch)
 
 
+@pytest.fixture
+def fake_rba_calendar(monkeypatch):
+    """Doble del calendario del RBA: una pasada, una EN CURSO hoy y dos más."""
+
+    async def fetch():
+        return [
+            (date(2026, 11, 2), date(2026, 11, 3)),
+            (date(2026, 12, 7), date(2026, 12, 8)),
+            (date(2027, 2, 8), date(2027, 2, 9)),
+            (date(2027, 3, 22), date(2027, 3, 23)),
+        ]
+
+    monkeypatch.setattr(brain_macro_calendar_tool, "_fetch_rba_calendar", fetch)
+
+
 def test_cpi_question_lists_next_cpi_exact_answer_and_contract(fake_calendar):
     response = asyncio.run(answer_macro_calendar_question("¿Cuándo sale el próximo CPI?"))
     assert response is not None
@@ -1312,3 +1327,148 @@ def test_fetch_boj_calendar_formato_roto_o_caido(monkeypatch):
 
     monkeypatch.setattr(brain_macro_calendar_tool.httpx, "AsyncClient", _Down)
     assert asyncio.run(brain_macro_calendar_tool._fetch_boj_calendar()) is None
+
+
+# --- Rama RBA: fechas oficiales del Monetary Policy Board ----------------------
+
+
+def test_rba_nombrado_responde_su_calendario(fake_rba_calendar):
+    response = asyncio.run(answer_macro_calendar_question("¿cuándo se reúne el RBA?"))
+    assert response is not None
+    # La reunión del 7-8 dic TERMINA hoy: en curso, sigue siendo «la próxima».
+    assert response.answer == (
+        "Próximas reuniones de política monetaria del RBA (calendario oficial):\n"
+        "- 7 dic 2026 y 8 dic 2026: reunión de política monetaria; la decisión de la cash rate "
+        "se anuncia el segundo día.\n"
+        "- 8 feb 2027 y 9 feb 2027: reunión de política monetaria; la decisión de la cash rate "
+        "se anuncia el segundo día.\n"
+        "Calendario oficial consultado ahora mismo."
+    )
+    assert (
+        response.sources[0]["url"] == "https://www.rba.gov.au/schedules-events/board-meeting-schedules.html"
+    )
+    assert "BLS" not in response.answer and "FOMC" not in response.answer
+
+
+def test_rba_en_ingles(monkeypatch, fake_rba_calendar):
+    from app.core import i18n
+
+    monkeypatch.setattr(i18n, "language_enabled", lambda: True)
+    token = i18n.set_language_scope("en")
+    try:
+        response = asyncio.run(
+            answer_macro_calendar_question("when does the Reserve Bank of Australia next meet?")
+        )
+    finally:
+        i18n.reset_language_scope(token)
+    assert response is not None
+    assert "Next RBA Monetary Policy Board meetings (official calendar):" in response.answer
+    assert "Dec 7, 2026 and Dec 8, 2026: monetary policy meeting" in response.answer
+    assert "rba.gov.au" in response.sources[0]["url"]
+
+
+def test_rba_mixta_es_none(fake_rba_calendar, fake_boj_calendar, fake_ecb_calendar, fake_calendar):
+    assert asyncio.run(answer_macro_calendar_question("¿cuándo se reúnen el RBA y la Fed?")) is None
+    assert asyncio.run(answer_macro_calendar_question("¿cuándo se reúnen el BCE y el RBA?")) is None
+    assert asyncio.run(answer_macro_calendar_question("¿cuándo se reúnen el RBA y el BoJ?")) is None
+
+
+def test_rba_caido_fail_closed(monkeypatch, fake_rba_calendar):
+    async def _down():
+        return None
+
+    monkeypatch.setattr(brain_macro_calendar_tool, "_fetch_rba_calendar", _down)
+    sink: list[str] = []
+    token = LIVE_FAILURES.set(sink)
+    try:
+        assert asyncio.run(answer_macro_calendar_question("¿cuándo se reúne el RBA?")) is None
+    finally:
+        LIVE_FAILURES.reset(token)
+    assert sink == ["el calendario oficial del Monetary Policy Board del RBA"]
+
+
+def test_fetch_rba_calendar_ok(monkeypatch):
+    html = (
+        "<caption>Board meeting schedule 2026</caption><table><tbody>"
+        '<tr><th colspan="3">January</th></tr>'
+        '<tr><th scope="row">February</th><td>2&ndash;3 February</td><td></td></tr>'
+        '<tr><th scope="row">December</th><td>7&ndash;8 December</td><td></td></tr>'
+        "</tbody></table>"
+        "<caption>Board meeting schedule 2028</caption><table><tbody>"
+        '<tr><th scope="row">August</th><td>31 July&ndash;1 August</td><td></td></tr>'
+        "</tbody></table>"
+    )
+
+    class _Resp:
+        text = html
+
+        def raise_for_status(self):
+            return None
+
+    class _HTTP:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url, params=None):
+            return _Resp()
+
+    monkeypatch.setattr(brain_macro_calendar_tool.httpx, "AsyncClient", _HTTP)
+    assert asyncio.run(brain_macro_calendar_tool._fetch_rba_calendar()) == [
+        (date(2026, 2, 2), date(2026, 2, 3)),
+        (date(2026, 12, 7), date(2026, 12, 8)),
+        (date(2028, 7, 31), date(2028, 8, 1)),
+    ]
+
+
+def test_fetch_rba_calendar_solo_mpb(monkeypatch):
+    # La segunda celda es el Payments System Board (no decide tipos):
+    # «27 August» no puede colar como reunión de política monetaria.
+    html = (
+        "<caption>Board meeting schedule 2026</caption><table><tbody>"
+        '<tr><th scope="row">August</th><td>10&ndash;11 August</td><td>27 August</td></tr>'
+        "</tbody></table>"
+    )
+    assert brain_macro_calendar_tool._parse_rba_calendar(html) == [(date(2026, 8, 10), date(2026, 8, 11))]
+
+
+def test_fetch_rba_calendar_formato_roto_o_caido(monkeypatch):
+    class _RespVacia:
+        text = "<html><body>sin calendario</body></html>"
+
+        def raise_for_status(self):
+            return None
+
+    class _HTTP:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url, params=None):
+            return _RespVacia()
+
+    monkeypatch.setattr(brain_macro_calendar_tool.httpx, "AsyncClient", _HTTP)
+    assert asyncio.run(brain_macro_calendar_tool._fetch_rba_calendar()) is None
+
+    class _Down:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            raise RuntimeError("red caída en el test")
+
+        async def __aexit__(self, *args):
+            return False
+
+    monkeypatch.setattr(brain_macro_calendar_tool.httpx, "AsyncClient", _Down)
+    assert asyncio.run(brain_macro_calendar_tool._fetch_rba_calendar()) is None
