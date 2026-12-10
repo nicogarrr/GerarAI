@@ -1,6 +1,7 @@
 /**
- * Lote 20 de cobertura frontend: lib/logos/site-icon (9% medido en main: solo
- * lo tocaba un guard de node:test sin cobertura v8). Anti-SSRF en dos capas,
+ * Lote 20 de cobertura frontend: lib/logos/site-icon ya tenia 91 % (149/164,
+ * medido por el auditor FAV con sus 61 tests); este lote pinea las capas
+ * anti-SSRF nuevas que esa suite no cubria. Anti-SSRF en dos capas,
  * iconos de la web oficial de la empresa con fetch y DNS inyectables. Cada
  * test pinea un limite duro del modulo.
  */
@@ -219,10 +220,20 @@ describe('fetchSiteIcon: anti-SSRF y limites duros con fetch/DNS inyectados', ()
         expect(await fetchSiteIcon('ejemplo.com', fLoop as never, publicLookup)).toBeNull();
     });
     it('la URL final que informa el cliente tambien se revalida: si es insegura, no vale', async () => {
-        const honesta = res(png(64, 64), { headers: { 'content-type': 'image/png' } });
-        Object.defineProperty(honesta, 'url', { value: 'http://169.254.169.254/latest' });
-        const f = vi.fn(async () => honesta);
+        // Solo el icono llega con res.url insegura: si se quitara la
+        // revalidacion (res.url && !isSafeIconUrl(res.url)) el resultado seria
+        // ese icono con URL http://169.254.169.254, asi que este test lo caza.
+        const f = vi.fn(async (url: string) => {
+            if (url === 'https://ejemplo.com/') {
+                return res('<html></html>', { headers: { 'content-type': 'text/html' } });
+            }
+            if (url === 'https://ejemplo.com/apple-touch-icon.png') return res(null, { status: 404 });
+            const icono = res(png(64, 64), { headers: { 'content-type': 'image/png' } });
+            Object.defineProperty(icono, 'url', { value: 'http://169.254.169.254/latest' });
+            return icono;
+        });
         expect(await fetchSiteIcon('ejemplo.com', f as never, publicLookup)).toBeNull();
+        expect(f).toHaveBeenCalledWith('https://ejemplo.com/favicon.ico', expect.anything());
     });
     it('cuerpo que falla al leerse: candidato descartado, nunca una excepcion suelta', async () => {
         const rota = {
