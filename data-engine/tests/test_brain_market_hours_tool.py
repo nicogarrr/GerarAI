@@ -155,3 +155,11 @@ def test_supermercado_y_bonos_no_son_la_bolsa():
 def test_hora_o_estado_actual_no_se_responden_con_el_dia():
     assert answer_market_hours_question("¿a qué hora abre Wall Street?", today=MIDWEEK) is None
     assert answer_market_hours_question("¿está abierta ahora la bolsa de Madrid?", today=MIDWEEK) is None
+    # Cada alternativa de la exclusión pineada por separado (NO-FAV no
+    # bloqueante de #7398: el mutante que quita horario/now/o'clock vivía).
+    assert (
+        answer_market_hours_question("¿abre hoy la bolsa de Madrid? ¿qué horario tiene?", today=MIDWEEK)
+        is None
+    )
+    assert answer_market_hours_question("is the stock market open now?", today=MIDWEEK) is None
+    assert answer_market_hours_question("is Wall Street open at nine o'clock?", today=MIDWEEK) is None
