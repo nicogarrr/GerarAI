@@ -91,6 +91,7 @@ def test_refresh_pesos_incoherentes_conserva_la_carga():
             "UFO": "pesos incoherentes: se conserva la carga anterior",
             "NASA": "sin enlace de holdings",
             "JEDI": JEDI_CAIDO,
+                "SMH": "ningun fichero valido: se conserva la carga anterior (si la hay)",
         }
         assert db.scalars(select(EtfHolding)).all() == []
     finally:
@@ -111,6 +112,7 @@ def test_refresh_ticker_duplicado_se_guarda_una_vez():
             "UFO": "ok 10 holdings as_of 2026-10-19",
             "NASA": "sin enlace de holdings",
             "JEDI": JEDI_CAIDO,
+                "SMH": "ningun fichero valido: se conserva la carga anterior (si la hay)",
         }
         guardados = db.scalars(select(EtfHolding).where(EtfHolding.etf == "UFO")).all()
         assert len(guardados) == 10
@@ -146,7 +148,8 @@ def test_refresh_cierra_cliente_y_sesion_propios(monkeypatch):
 
     out = eh.refresh_etf_holdings()
 
-    assert out == {"UFO": "sin enlace de holdings", "NASA": "sin enlace de holdings", "JEDI": JEDI_CAIDO}
+    assert out == {"UFO": "sin enlace de holdings", "NASA": "sin enlace de holdings", "JEDI": JEDI_CAIDO,
+                   "SMH": "ningun fichero valido: se conserva la carga anterior (si la hay)"}
     assert cerrado["http"] is True
     # La sesión propia quedó cerrada (la creamos nosotros solo para inyectarla).
     assert not db.in_transaction()

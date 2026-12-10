@@ -66,6 +66,14 @@ SOURCES = {
                       direct_url="https://www.vaneck.com/uk/en/investments/space-etf/downloads/holdings/",
                       binary=True,
                       yahoo_symbol="JEDI.DE", currency="EUR"),  # Xetra
+    # VanEck US (semiconductores): mismo emisor, otro formato («Daily
+    # Holdings (%)», 9 columnas, ticker US a secas); formato verificado con
+    # el fichero oficial el 10-dic-2026.
+    "SMH": EtfSource("SMH", "VanEck Semiconductor ETF",
+                     "https://www.vaneck.com/us/en/investments/semiconductor-etf-smh/holdings/", "",
+                     direct_url="https://www.vaneck.com/us/en/investments/semiconductor-etf-smh/downloads/holdings/",
+                     binary=True,
+                     yahoo_symbol="SMH", currency="USD"),  # NASDAQ
 }
 
 
@@ -165,7 +173,7 @@ def _download_bytes(http: httpx.Client, url: str) -> bytes:
     raise ValueError("ETF resource limit: redirect count")
 
 
-def _xlsx_rows(data: bytes) -> list[list[str]]:
+def _xlsx_rows(data: bytes, n_columns: int | None = None) -> list[list[str]]:
     """Read only bounded ZIP members; cap XML rows before retaining them."""
     import zipfile
 
@@ -205,7 +213,7 @@ def _xlsx_rows(data: bytes) -> list[list[str]]:
             continue
         if len(rows) >= MAX_XLSX_ROWS:
             raise ValueError("ETF resource limit: worksheet rows")
-        cells = [""] * len(_JEDI_COLUMNS)
+        cells = [""] * (n_columns or len(_JEDI_COLUMNS))
         seen_columns: set[int] = set()
         for cell in row.findall(f"{_XLSX_NS}c"):
             ref = _CELL_REF.fullmatch(cell.get("r", ""))
@@ -262,7 +270,45 @@ def parse_vaneck(data: bytes) -> tuple[date | None, list[tuple[str, Decimal]]]:
     return as_of, out
 
 
-_PARSERS = {"UFO": parse_procure, "NASA": parse_tema, "JEDI": parse_vaneck}
+_VANECK_US_COLUMNS = [
+    "Number", "Ticker", "Holding Name", "Identifier (FIGI)", "Shares",
+    "Asset Class", "Market Value (US$)", "Notional Value", "% of Net Assets",
+]
+_VANECK_US_DATE = re.compile(r"Daily Holdings \(%\)\s+(\d{1,2}/\d{1,2}/\d{4})")
+
+
+def parse_vaneck_us(data: bytes) -> tuple[date | None, list[tuple[str, Decimal]]]:
+    """Excel «Daily Holdings (%)» de VanEck US (SMH). A diferencia del UCITS,
+    el ticker ya es el de EE.UU. a secas («NVDA», sin sufijo ni ISIN; la
+    columna es un FIGI): se acepta toda fila «Stock» con ticker valido y se
+    descarta cash/otros. Fecha de corte de la cabecera. Verificado contra el
+    fichero oficial descargado de vaneck.com el 10-dic-2026."""
+    rows = _xlsx_rows(data, len(_VANECK_US_COLUMNS))
+    head = _VANECK_US_DATE.search(rows[0][0]) if rows and rows[0] else None
+    if head is None:
+        raise ValueError("ETF invalid equity date")
+    try:
+        as_of = datetime.strptime(head.group(1), "%m/%d/%Y").date()
+    except ValueError as exc:
+        raise ValueError("ETF invalid equity date") from exc
+    # Fail closed on provider schema changes rather than relabeling columns.
+    if len(rows) < 3 or [c.strip() for c in rows[2]] != _VANECK_US_COLUMNS:
+        raise ValueError("ETF schema: unexpected holdings columns")
+    out: list[tuple[str, Decimal]] = []
+    for cells in rows[3:]:
+        if cells[5].strip().lower() != "stock":
+            continue  # Cash & Other, futuros...
+        ticker = cells[1].strip().upper()
+        if not _TICKER.match(ticker):
+            continue
+        weight = _pct(cells[8], fraction=False)
+        if weight is None:
+            raise ValueError("ETF invalid equity weight")
+        out.append((ticker, weight))
+    return as_of, out
+
+
+_PARSERS = {"UFO": parse_procure, "NASA": parse_tema, "JEDI": parse_vaneck, "SMH": parse_vaneck_us}
 
 
 def refresh_etf_holdings(db: Session | None = None, client: httpx.Client | None = None) -> dict:
