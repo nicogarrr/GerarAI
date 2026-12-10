@@ -21,6 +21,7 @@ from app.services import (
     macro_calendar_service,
     oecd_macro_service,
     sofr_macro_service,
+    treasury_auctions_service,
     treasury_macro_service,
     worldbank_macro_service,
 )
@@ -112,6 +113,12 @@ async def worldbank_indicators() -> dict:
 async def treasury_indicators() -> dict:
     """Curva de tipos del Tesoro de EE. UU. (3M, 2Y, 10Y, 30Y) con fuente y fecha; N/D con aviso."""
     return await treasury_macro_service.get_treasury_indicators()
+
+
+@router.get("/treasury-auctions")
+async def treasury_auctions() -> dict:
+    """Resultados finalizados de subastas del Tesoro de EE. UU. en la última semana."""
+    return await treasury_auctions_service.get_treasury_auctions()
 
 
 @router.get("/cot")

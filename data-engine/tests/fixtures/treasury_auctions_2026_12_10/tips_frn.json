@@ -1,0 +1,36 @@
+[
+  {
+    "cusip": "91282CRS2",
+    "securityType": "Note",
+    "securityTerm": "1-Year 11-Month",
+    "competitiveAuctionCloseDate": "2026-11-24T00:00:00",
+    "issueDate": "2026-11-27T00:00:00",
+    "maturityDate": "2028-10-31T00:00:00",
+    "highYield": "",
+    "investmentRate": "",
+    "highDiscountMargin": "0.050",
+    "bidToCoverRatio": "2.87",
+    "offeringAmount": "28000000000",
+    "treasuryAuctionResultsPressReleaseFileName": "R_20261124_4.pdf",
+    "floatingRate": "Yes",
+    "originalSecurityTerm": "2-Year",
+    "inflationProtected": "No"
+  },
+  {
+    "cusip": "91282CRE3",
+    "securityType": "Note",
+    "securityTerm": "9-Year 8-Month",
+    "competitiveAuctionCloseDate": "2026-11-19T00:00:00",
+    "issueDate": "2026-11-30T00:00:00",
+    "maturityDate": "2036-07-15T00:00:00",
+    "highYield": "2.903",
+    "investmentRate": "",
+    "highDiscountMargin": "",
+    "bidToCoverRatio": "2.43",
+    "offeringAmount": "19000000000",
+    "treasuryAuctionResultsPressReleaseFileName": "R_20261119_3.pdf",
+    "floatingRate": "No",
+    "originalSecurityTerm": "10-Year",
+    "inflationProtected": "Yes"
+  }
+]
