@@ -250,7 +250,18 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         name: 'Zeta Global',
         section: { url: 'https://investors.zetaglobal.com/events-and-presentations/default.aspx', labelKey: 'eventsAndPresentations' },
         events: [
-            { date: '2026-11-09', period: 'T3 2026', url: 'https://www.investors.zetaglobal.com/events-and-presentations/event-details/2026/Zeta-Q3-2026-Earnings-Call-2026-bhoMhuFrO0/default.aspx' },
+            {
+                date: '2026-11-09',
+                period: 'T3 2026',
+                url: 'https://www.investors.zetaglobal.com/events-and-presentations/event-details/2026/Zeta-Q3-2026-Earnings-Call-2026-bhoMhuFrO0/default.aspx',
+                // La pagina oficial del evento enlaza Webcast, Press Release y Presentation;
+                // URLs extraidas con navegador y la presentacion verificada por contenido el
+                // 2026-12-10: "Supplemental 3Q'26 Earnings Presentation November 9, 2026".
+                assets: [
+                    { kind: 'webcast', url: 'https://event.webcasts.com/starthere.jsp?ei=1779523&tp_key=5977256e41', source: 'https://www.investors.zetaglobal.com/events-and-presentations/event-details/2026/Zeta-Q3-2026-Earnings-Call-2026-bhoMhuFrO0/default.aspx' },
+                    { kind: 'presentacion', url: 'https://s25.q4cdn.com/525061491/files/content_files/3Q-26-Earnings-Supplemental_FINAL.pdf', source: 'https://www.investors.zetaglobal.com/events-and-presentations/event-details/2026/Zeta-Q3-2026-Earnings-Call-2026-bhoMhuFrO0/default.aspx' },
+                ],
+            },
         ],
         verifiedOn: '2026-12-10',
     },
@@ -403,9 +414,12 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         section: { url: 'https://investor.uber.com/news-events/', labelKey: 'eventsAndPresentations' },
         events: [
             {
-                // Pagina oficial del evento (leida el 2026-12-10): enlaza Webcast, Press Release,
-                // Supplemental Information, Prepared Remarks y Transcript. Las URLs exactas de esos
-                // ficheros no son legibles desde fuera (q4cdn); la pagina del evento las agrupa.
+                // Pagina oficial del evento: enlaza Webcast, Press Release, Supplemental
+                // Information, Prepared Remarks y Transcript. URLs extraidas de la propia pagina
+                // con navegador y verificadas por contenido el 2026-12-10: la transcripcion abre
+                // con "Corrected Transcript 04-Nov-2026", el supplemental con "Q3 2026 Earnings
+                // Supplemental Data" y los prepared remarks con "Q3 2026 Prepared Remarks
+                // November 4, 2026".
                 // Fecha y hora de la llamada corroboradas por DOS comunicados oficiales legibles
                 // sin bloqueo anti-bot: el anuncio de fecha (2026-10-05, "Wednesday, November 4th
                 // at 5:00 a.m. Pacific Time (8:00 a.m. Eastern Time)", investor.uber.com
@@ -415,6 +429,15 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 period: 'T3 2026',
                 url: 'https://investor.uber.com/news-events/events-and-presentations/event-details/2026/Uber-Q3-2026-Earnings-Conference-Call/default.aspx',
                 call: { date: '2026-11-04', time: '08:00', tz: 'America/New_York', quote: 'A live audio webcast of our third quarter ended September 30, 2026 earnings release call will be available at https://investor.uber.com/, along with the earnings press release and slide presentation. The call begins on November 4, 2026 at 5:00 AM (PT) / 8:00 AM (ET).', source: 'https://investor.uber.com/news-events/news/press-release-details/2026/Uber-Announces-Results-for-Third-Quarter-2026/default.aspx' },
+                assets: [
+                    { kind: 'webcast', url: 'https://events.q4inc.com/attendee/801602670', source: 'https://investor.uber.com/news-events/events-and-presentations/event-details/2026/Uber-Q3-2026-Earnings-Conference-Call/default.aspx' },
+                    // El anuncio oficial de fecha: "A replay of the conference call will be
+                    // accessible for at least 90 days" (mismo enlace q4inc del webcast).
+                    { kind: 'grabacion', url: 'https://events.q4inc.com/attendee/801602670', source: 'https://investor.uber.com/news-events/news/press-release-details/2026/Uber-Announces-Date-of-Third-Quarter-2026-Results-Conference-Call/default.aspx' },
+                    { kind: 'presentacion', url: 'https://s23.q4cdn.com/407969754/files/doc_earnings/2026/q3/supplemental-info/Uber-Q3-26-Earnings-Supplemental-Data.pdf', source: 'https://investor.uber.com/news-events/events-and-presentations/event-details/2026/Uber-Q3-2026-Earnings-Conference-Call/default.aspx' },
+                    { kind: 'transcripcion', url: 'https://s23.q4cdn.com/407969754/files/doc_events/2026/Nov/04/Uber-Q3-Earnings-Call-Transcript.pdf', source: 'https://investor.uber.com/news-events/events-and-presentations/event-details/2026/Uber-Q3-2026-Earnings-Conference-Call/default.aspx' },
+                    { kind: 'transcripcion', url: 'https://s23.q4cdn.com/407969754/files/doc_earnings/2026/q3/transcript/Uber-Q3-26-Prepared-Remarks.pdf', source: 'https://investor.uber.com/news-events/events-and-presentations/event-details/2026/Uber-Q3-2026-Earnings-Conference-Call/default.aspx' },
+                ],
             },
         ],
         verifiedOn: '2026-12-10',
@@ -498,9 +521,10 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         name: 'Netflix',
         section: { url: 'https://ir.netflix.net/investor-news-and-events/financial-releases/2026/default.aspx', labelKey: 'quarterlyResults' },
         events: [
-            // Pagina oficial del evento (leida el 2026-12-10): enlaza Video Interview, Letter to
-            // Shareholders (PDF), Financial Statements (XLSX) y Transcript (PDF). Las URLs exactas de
-            // esos ficheros no son legibles desde fuera (q4cdn); la pagina del evento las agrupa.
+            // Pagina oficial del evento: enlaza Video Interview (YouTube), Letter to
+            // Shareholders (PDF), Financial Statements (XLSX) y Transcript (PDF). URLs extraidas
+            // de la propia pagina con navegador el 2026-12-10; la transcripcion verificada por
+            // contenido: "FQ3 2026 Earnings Call Transcripts Tuesday, October 20, 2026".
             // La carta a accionistas sale ademas como documento SEC via la capa de materiales.
             // La fecha 2026-10-20 esta corroborada por el snapshot de web.archive.org
             // (20261203220619) de esta misma pagina oficial: "Third Quarter 2026 Earnings
@@ -509,6 +533,10 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 date: '2026-10-20',
                 period: 'T3 2026',
                 url: 'https://ir.netflix.net/investor-news-and-events/investor-events/event-details/2026/Netflix-Third-Quarter-2026-Earnings-Interview-2026-XLx2EEzwii/default.aspx',
+                assets: [
+                    { kind: 'webcast', url: 'https://www.youtube.com/live/KdTsDbysC_k', source: 'https://ir.netflix.net/investor-news-and-events/investor-events/event-details/2026/Netflix-Third-Quarter-2026-Earnings-Interview-2026-XLx2EEzwii/default.aspx' },
+                    { kind: 'transcripcion', url: 'https://s22.q4cdn.com/959853165/files/content_files/Netflix-Inc-_Earnings-Call_2026-10-20_English.pdf', source: 'https://ir.netflix.net/investor-news-and-events/investor-events/event-details/2026/Netflix-Third-Quarter-2026-Earnings-Interview-2026-XLx2EEzwii/default.aspx' },
+                ],
             },
         ],
         verifiedOn: '2026-12-10',

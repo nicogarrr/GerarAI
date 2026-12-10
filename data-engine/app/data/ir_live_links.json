@@ -74,6 +74,13 @@
       "source": "https://corporate.magnumicecream.com/en/investors/results-and-presentations.html"
     }
   },
+  "NFLX": {
+    "2026-10-20": {
+      "kind": "webcast",
+      "url": "https://www.youtube.com/live/KdTsDbysC_k",
+      "source": "https://ir.netflix.net/investor-news-and-events/investor-events/event-details/2026/Netflix-Third-Quarter-2026-Earnings-Interview-2026-XLx2EEzwii/default.aspx"
+    }
+  },
   "NVDA": {
     "2026-11-17": {
       "kind": "webcast",
@@ -137,6 +144,13 @@
       "source": "https://ir.tesla.com/"
     }
   },
+  "UBER": {
+    "2026-11-04": {
+      "kind": "webcast",
+      "url": "https://events.q4inc.com/attendee/801602670",
+      "source": "https://investor.uber.com/news-events/events-and-presentations/event-details/2026/Uber-Q3-2026-Earnings-Conference-Call/default.aspx"
+    }
+  },
   "WOSG.L": {
     "2026-11-10": {
       "kind": "webcast",
@@ -147,6 +161,13 @@
       "kind": "webcast",
       "url": "https://brrmedia.news/WOSG_H1_FY27",
       "source": "https://www.thewosgroupplc.com/media/dkdjnsup/wosg-h1-fy27.pdf"
+    }
+  },
+  "ZETA": {
+    "2026-11-09": {
+      "kind": "webcast",
+      "url": "https://event.webcasts.com/starthere.jsp?ei=1779523&tp_key=5977256e41",
+      "source": "https://www.investors.zetaglobal.com/events-and-presentations/event-details/2026/Zeta-Q3-2026-Earnings-Call-2026-bhoMhuFrO0/default.aspx"
     }
   }
 }
