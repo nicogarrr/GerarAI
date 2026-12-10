@@ -11,7 +11,7 @@ import test from 'node:test';
 // lista: cada fichero debe importar la fachada y no a sonner directamente.
 const LAZY_TOAST_PINNED: readonly string[] = [
     // shell (#7373)
-    'components/UserDropdown.tsx',
+    'components/UserDropdownMenu.tsx',
     // portfolio (#7411)
     'components/portfolio/AddTransactionDialog.tsx',
     'components/portfolio/CashBalanceDialog.tsx',
