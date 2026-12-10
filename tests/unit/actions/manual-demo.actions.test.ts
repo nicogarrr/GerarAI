@@ -977,6 +977,24 @@ describe('transacción: la grabación del rechazo resiste carreras', () => {
         expect(await m.placeManualOrder(order())).toMatchObject({ ok: false, field: 'clientOrderId' });
     });
 
+    it('la carrera grabó un RECHAZO de OTRO payload -> conflicto explícito, nunca el rechazo ajeno como propio', async () => {
+        divergence();
+        tradeFindOne.mockImplementationOnce(() => chainOf(null));
+        tradeFindOne.mockImplementation(() => chainOf(storedDoc('rejected', {
+            rejectReason: 'motivo de la otra operación',
+            requestPayload: {
+                v: 1, kind: 'accion', symbol: 'AAPL', contractKey: null, side: 'buy', openClose: 'open',
+                quantity: 10, currency: 'EUR', price: 55, fee: 0, executedAtMs: NOW,
+            },
+        })));
+        const m = await load();
+        expect(await m.placeManualOrder(order())).toEqual({
+            ok: false,
+            message: 'Ese identificador de orden ya se usó con una operación distinta. Recarga la página para generar uno nuevo.',
+            field: 'clientOrderId',
+        });
+    });
+
     it('grabar el rechazo falla con error NO duplicado -> propaga y se declara genérico', async () => {
         divergence();
         tradeFindOne.mockImplementation(() => chainOf(null));
