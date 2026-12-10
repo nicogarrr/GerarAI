@@ -22,7 +22,7 @@ export function RelatedTickersStrip({ items, locale = 'es' }: { items?: RelatedT
           <li key={item.ticker} title={view.title} className="flex items-center gap-1.5">
             {view.isEtf ? (
               view.href ? (
-                <a href={view.href} rel="noreferrer" target="_blank" className="inline-flex min-h-[44px] min-w-[44px] items-center font-medium text-sky-300 hover:text-sky-200 sm:min-h-0 sm:min-w-0">{view.ticker}</a>
+                <a href={view.href} rel="noopener noreferrer" target="_blank" aria-label={`${view.ticker} (${t('research.relatedTickers.external')})`} className="inline-flex min-h-[44px] min-w-[44px] items-center gap-0.5 font-medium text-sky-300 hover:text-sky-200 sm:min-h-0 sm:min-w-0">{view.ticker}<span aria-hidden="true" className="text-[0.85em]">↗</span></a>
               ) : (
                 <span className="font-medium text-sky-300">{view.ticker}</span>
               )

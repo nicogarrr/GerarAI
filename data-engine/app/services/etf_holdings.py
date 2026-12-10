@@ -409,7 +409,11 @@ def etfs_for_tickers(db: Session, tickers: set[str], today: date | None = None) 
         from app.services.news_strip_etf_prices import strip_etf_quotes
 
         quotes = strip_etf_quotes(db, today=today)
-    except Exception:  # noqa: BLE001
+    except Exception:
+        logger.exception("cotizaciones de la tira ETF no disponibles; chips solo con peso")
+        # Si fallo a mitad de una transaccion, la sesion queda abortada:
+        # rollback para que el resto de la peticion siga pudiendo leer.
+        db.rollback()
         quotes = {}
     out: dict[str, list[dict]] = {}
     for row in rows:

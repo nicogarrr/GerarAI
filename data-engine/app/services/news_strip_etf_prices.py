@@ -19,7 +19,7 @@ Reglas de veracidad, como en el resto de la app:
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -30,6 +30,10 @@ from app.models.benchmark_price import BenchmarkPrice
 from app.services.etf_holdings import SOURCES
 
 SOURCE = "yfinance"
+
+# Veracidad: un cierre con mas de esta edad no se muestra como precio
+# (cubre fines de semana y festivos; mas alla, el chip sale solo con peso).
+MAX_QUOTE_AGE_DAYS = 7
 
 
 def _strip_symbols() -> dict[str, str]:
@@ -133,9 +137,10 @@ def strip_etf_quotes(
         if not rows:
             continue
         latest = rows[0]
-        price = _positive(latest.close)
+        stale = latest.date < today - timedelta(days=MAX_QUOTE_AGE_DAYS)
+        price = None if stale else _positive(latest.close)
         change_pct: float | None = None
-        if len(rows) == 2 and rows[1].date < latest.date:
+        if not stale and len(rows) == 2 and rows[1].date < latest.date:
             previous = rows[1]
             last_adj, prev_adj = _positive(latest.adj_close), _positive(previous.adj_close)
             if last_adj is not None and prev_adj is not None:

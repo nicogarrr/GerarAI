@@ -55,16 +55,45 @@ describe('chip ETF de la tira con cierre datado', () => {
 describe('chip ETF con enlace a la fuente oficial', () => {
     it('el chip enlaza a la pagina oficial de holdings del emisor', () => {
         render(<RelatedTickersStrip items={[etf({ holdings_page: 'https://procureetfs.com/ufo/' })]} />);
-        const link = screen.getByRole('link', { name: 'UFO' });
+        const link = screen.getByRole('link', { name: /UFO/ });
         expect(link).toHaveAttribute('href', 'https://procureetfs.com/ufo/');
-        expect(link).toHaveAttribute('rel', 'noreferrer');
+        expect(link).toHaveAttribute('rel', 'noopener noreferrer');
         expect(link).toHaveAttribute('target', '_blank');
     });
 
     it('sin pagina oficial o sin https: texto plano, nunca un enlace inventado', () => {
         const { rerender } = render(<RelatedTickersStrip items={[etf({ holdings_page: null })]} />);
-        expect(screen.queryByRole('link', { name: 'UFO' })).toBeNull();
+        expect(screen.queryByRole('link', { name: /UFO/ })).toBeNull();
         rerender(<RelatedTickersStrip items={[etf({ holdings_page: 'http://inseguro.example/x' })]} />);
-        expect(screen.queryByRole('link', { name: 'UFO' })).toBeNull();
+        expect(screen.queryByRole('link', { name: /UFO/ })).toBeNull();
+    });
+});
+
+describe('reservas del auditor: fecha del cierre y enlace externo', () => {
+    it('la fecha corta del cierre se ve tambien cuando hay variacion', () => {
+        const view = relatedTickerView(etf({ change_pct: 1.53 }), 'es');
+        expect(view.changeText).toMatch(/\+1,53\s?%/);
+        expect(view.dateText).toBe('09/12');
+    });
+
+    it('sin precio (cierre antiguo oculto por el backend): solo el peso', () => {
+        const view = relatedTickerView(etf({ price: null, change_pct: null, date: '2026-11-20' }), 'es');
+        expect(view.priceText).toBe('3,5 % del ETF');
+        expect(view.dateText).toBe('');
+    });
+
+    it('el enlace externo avisa: target _blank, rel noopener noreferrer y aria-label', () => {
+        render(<RelatedTickersStrip items={[etf({ holdings_page: 'https://procureetfs.com/ufo/' } as Partial<RelatedTicker>)]} />);
+        const link = screen.getByRole('link', { name: /UFO/ });
+        expect(link).toHaveAttribute('href', 'https://procureetfs.com/ufo/');
+        expect(link).toHaveAttribute('target', '_blank');
+        expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'));
+        expect(link).toHaveAttribute('rel', expect.stringContaining('noreferrer'));
+        expect(link).toHaveAttribute('aria-label', expect.stringContaining('pestana nueva'));
+    });
+
+    it('sin holdings_page https el chip no es enlace', () => {
+        const view = relatedTickerView(etf({ holdings_page: undefined } as Partial<RelatedTicker>), 'es');
+        expect(view.href).toBe('');
     });
 });
