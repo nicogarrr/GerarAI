@@ -292,3 +292,62 @@ describe('split sin posición en su fecha', () => {
         expect(paperTradingMessage(state.violations[0], 'en')).toBe('split np-1 (SAN): position not open on that date; not applied');
     });
 });
+
+describe('computeManualDemoAccount - desempate sin tiebreak (lectura no persistida)', () => {
+    it('a executedAt igual y sin tiebreak manda el orden del array (índice)', () => {
+        // Cobertura del fallback `?? index`: sin tiebreak persistido el
+        // desempate estable es la posición en el array de entrada.
+        const caro = fill({ quantity: 5, price: 8, executedAt: 1_000 });
+        const barato = fill({ quantity: 5, price: 4, executedAt: 1_000 });
+        const sell = fill({ side: 'sell', openClose: 'close', quantity: 5, price: 10, executedAt: 2_000 });
+        const state = computeManualDemoAccount({ EUR: 1000, USD: 0 }, [caro, barato, sell]);
+        // FIFO: cierra el primer lote del array (el de 8), no el más barato.
+        expect(state.violations).toEqual([]);
+        expect(state.realizedPnlByCurrency.EUR).toBe(10);
+        expect(state.positions[0]).toMatchObject({ quantity: 5, avgCost: 4 });
+    });
+});
+
+describe('computeManualDemoAccount - split con opción abierta del mismo subyacente', () => {
+    const SAN_CALL: Instrument = {
+        kind: 'opcion',
+        contract: { underlying: 'SAN', callPut: 'call', strike: 5, expiry: '2026-12-18', multiplier: 100, deliverable: 'acciones', adjusted: false },
+        name: 'SAN 2026-12-18 5 Call',
+    };
+
+    it('ajusta las acciones y avisa de que la opción NO se ajusta', () => {
+        const state = computeManualDemoAccount({ EUR: 1000, USD: 0 }, [
+            fill({ quantity: 10, price: 4 }),
+            fill({ instrument: SAN_CALL, quantity: 1, price: 0.5 }),
+            split2({}),
+        ]);
+        // La acción se reescala; la opción queda como estaba y el aviso es visible.
+        const accion = state.positions.find((p) => p.instrumentKey === 'A:SAN');
+        const opcion = state.positions.find((p) => p.kind === 'opcion');
+        expect(accion).toMatchObject({ quantity: 20, avgCost: 2 });
+        expect(opcion).toMatchObject({ quantity: 1, avgCost: 0.5 });
+        expect(state.violations.join(' ')).toContain('opciones abiertas');
+    });
+
+    it('split tras vender TODA la posición: no hay lotes que ajustar y avisa', () => {
+        const state = computeManualDemoAccount({ EUR: 1000, USD: 0 }, [
+            fill({ quantity: 10, price: 4 }),
+            fill({ side: 'sell', openClose: 'close', quantity: 10, price: 6 }),
+            split2({ clientOrderId: 'split-tras-cierre' }),
+        ]);
+        expect(state.positions).toEqual([]);
+        // Cash: 1000 - 40 + 60; el split no mueve nada.
+        expect(state.cashByCurrency.EUR).toBe(1020);
+        expect(state.violations.join(' ')).toContain('no hay posición abierta');
+    });
+});
+
+let split2Seq = 0;
+function split2(patch: Partial<import('@/lib/paper-trading/types').SplitAdjustment>) {
+    split2Seq += 1;
+    return {
+        kind: 'split' as const, symbol: 'SAN', ratioNew: 2, ratioOld: 1,
+        executedAt: 1_900_000_000_000 + split2Seq * 1000, source: 'manual-simulado' as const,
+        clientOrderId: `split-x-${split2Seq}`, ...patch,
+    };
+}
