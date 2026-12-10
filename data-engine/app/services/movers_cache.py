@@ -20,6 +20,7 @@ backfill de historia y job F2 de propicks).
 
 from __future__ import annotations
 
+import logging
 import threading
 import time
 from collections.abc import Callable
@@ -29,6 +30,8 @@ from sqlalchemy import event
 from sqlalchemy.orm import Session
 
 from app.core.redis_client import redis_client_with_backoff, redis_down
+
+logger = logging.getLogger(__name__)
 
 TTL_SECONDS = 60.0
 VERSION_KEY = "market_prices:version"
@@ -98,6 +101,7 @@ def clear_local() -> None:
     with _lock:
         _entry = None
         _entry_by_key.clear()
+        _refresh_failed_at.clear()
 
 
 def get_or_compute(compute: Callable[[], Any], *, ttl: float = TTL_SECONDS) -> Any:
@@ -155,8 +159,100 @@ def get_or_compute_keyed(
             if generation == _generation:
                 if len(_entry_by_key) >= _KEYED_MAX:
                     _entry_by_key.clear()
-                _entry_by_key[key] = {"at": started, "version": version, "value": value}
+                _entry_by_key[key] = {"at": started, "version": version, "value": value, "generation": generation}
         return value
+
+
+# Refrescos en segundo plano en curso, por clave (single-flight), y cuando fallo el
+# ultimo: tras un fallo no se reintenta durante _REFRESH_RETRY_SECONDS.
+_refreshing: set[str] = set()
+_refresh_failed_at: dict[str, float] = {}
+_REFRESH_RETRY_SECONDS = 30.0
+
+
+def _background_refresh(
+    key: str, refresh: Callable[[], Any], version: str | None, generation: int
+) -> None:
+    try:
+        started = time.monotonic()
+        value = refresh()
+        with _lock:
+            # `generation` es la vigente cuando se decidio servir stale: si alguien
+            # invalido desde entonces (antes o durante el calculo), el valor podria
+            # ser anterior a esa escritura y no se guarda.
+            if generation == _generation:
+                _entry_by_key[key] = {
+                    "at": started, "version": version, "value": value, "generation": generation,
+                }
+            _refresh_failed_at.pop(key, None)
+    except Exception:  # noqa: BLE001 - segundo plano: el valor viejo sigue sirviendose
+        with _lock:
+            _refresh_failed_at[key] = time.monotonic()
+        logger.warning("movers_cache: refresco en segundo plano fallido (%s)", key, exc_info=True)
+    finally:
+        with _lock:
+            _refreshing.discard(key)
+
+
+def get_or_compute_keyed_swr(
+    key: str,
+    compute: Callable[[], Any],
+    refresh: Callable[[], Any],
+    *,
+    ttl: float = TTL_SECONDS,
+    stale_max: float,
+    nested: bool = False,
+) -> Any:
+    """get_or_compute_keyed con stale-while-revalidate acotado.
+
+    Declarado: con la entrada ya caducada por TTL (``ttl <= edad < stale_max``) y
+    SIN escrituras de cierres desde entonces (misma version de Redis y misma
+    generacion local), se sirve el ultimo valor AL INSTANTE y se refresca en un hilo
+    con ``refresh`` (que debe abrir su propia sesion de BD). Una escritura de cierres
+    (version/generacion distinta), una entrada inexistente o una edad >= ``stale_max``
+    siguen el camino de siempre: calculo bloqueante. Un fallo del refresco no rompe
+    nada: se sigue sirviendo el valor viejo hasta ``stale_max`` y se reintenta tras
+    ``_REFRESH_RETRY_SECONDS``.
+
+    Atomicidad: la entrada, su generacion y la decision de servirla se evaluan en
+    UN solo bloque bajo ``_lock``; una invalidacion local (que sube la generacion
+    bajo ese mismo lock) o ocurre antes (camino bloqueante) o despues (la peticion
+    ya estaba en curso). Limite declarado (Redis, entre procesos): la version se
+    lee ANTES del bloque y una subida remota posterior no es observable de forma
+    atomica; la ventana es la de una peticion en curso (micro-segundos mas un RTT
+    Redis), igual que en get_or_compute_keyed, y la siguiente peticion ya ve la
+    version nueva."""
+    version = _read_version()
+    now = time.monotonic()
+    spawn = False
+    with _lock:
+        entry = _entry_by_key.get(key)
+        usable = (
+            entry is not None
+            and entry["version"] == version
+            and entry.get("generation") == _generation
+        )
+        if usable:
+            age = now - entry["at"]
+            if age < ttl:
+                return entry["value"]
+            if age < stale_max:
+                failed_at = _refresh_failed_at.get(key)
+                recently_failed = failed_at is not None and now - failed_at < _REFRESH_RETRY_SECONDS
+                spawn = key not in _refreshing and not recently_failed
+                if spawn:
+                    _refreshing.add(key)
+                generation = _generation
+                stale_value = entry["value"]
+            else:
+                usable = False
+    if usable:
+        if spawn:
+            threading.Thread(
+                target=_background_refresh, args=(key, refresh, version, generation), daemon=True
+            ).start()
+        return stale_value
+    return get_or_compute_keyed(key, compute, ttl=ttl, nested=nested)
 
 
 def mark_prices_written(db: Session) -> None:
