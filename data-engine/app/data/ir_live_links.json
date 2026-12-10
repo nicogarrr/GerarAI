@@ -81,6 +81,13 @@
       "source": "https://ir.ondas.com/ir-calendar/detail/4846/third-quarter-2026-earnings-conference-call"
     }
   },
+  "POOL": {
+    "2026-10-22": {
+      "kind": "webcast",
+      "url": "https://viavid.webcasts.com/starthere.jsp?ei=1752203&tp_key=8a609f81af",
+      "source": "https://ir.poolcorp.com/presentations/"
+    }
+  },
   "REXR": {
     "2026-10-22": {
       "kind": "webcast",
