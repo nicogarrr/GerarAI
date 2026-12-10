@@ -178,3 +178,19 @@ def test_verified_aliases_spanish_brands(db):
     # es el precio de un alias de una palabra; el resto del pipeline (relevancia
     # de la empresa en el titular) filtra la noticia, la tira solo la ordena.
     assert {c.ticker for c in mentioned_companies("Tesla entrega 500.000 coches", by_name, by_ticker)} == {"TSLA"}
+
+
+def test_verified_aliases_tabla_completa_fijada():
+    # Reserva del auditor: la tabla entera queda fijada; quitar o cambiar
+    # cualquier alias rompe este test. «sabadell» NO esta: es toponimo
+    # (ciudad y club), mismo criterio que echo «santander».
+    assert nrt.VERIFIED_ALIASES == {
+        "telefonica": "TEF", "nvidia": "NVDA", "microsoft": "MSFT", "broadcom": "AVGO",
+        "qualcomm": "QCOM", "palantir": "PLTR", "iberdrola": "IBE", "inditex": "ITX",
+        "repsol": "REP", "bbva": "BBVA", "caixabank": "CABK", "aena": "AENA",
+        "amadeus": "AMS", "cellnex": "CLNX", "ferrovial": "FER", "acciona": "ANA",
+        "indra": "IDR", "grifols": "GRF", "naturgy": "NTGY", "endesa": "ELE",
+        "mapfre": "MAP", "redeia": "RED", "spacex": "SPCX",
+        "tesla": "TSLA", "netflix": "NFLX",
+    }
+    assert "sabadell" not in nrt.VERIFIED_ALIASES
