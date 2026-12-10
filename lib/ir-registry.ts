@@ -699,7 +699,16 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         section: { url: 'https://www.broadridge-ir.com/', labelKey: 'investorRelations' },
         events: [
             // Broadridge cierra su ejercicio fiscal en junio: es el T1 del ejercicio 2027.
-            { date: '2026-11-03', period: 'T1 fiscal 2027', url: 'https://www.broadridge-ir.com/news/news-details/2026/Broadridge-Reports-First-Quarter-Fiscal-2027-Results/default.aspx' },
+            {
+                date: '2026-11-03', period: 'T1 fiscal 2027', url: 'https://www.broadridge-ir.com/news/news-details/2026/Broadridge-Reports-First-Quarter-Fiscal-2027-Results/default.aspx',
+                call: { date: '2026-11-03', time: '08:30', tz: 'America/New_York', quote: 'An analyst conference call will be held today, November 3, 2026, at 8:30 a.m. ET.', source: 'https://www.broadridge-ir.com/news/news-details/2026/Broadridge-Reports-First-Quarter-Fiscal-2027-Results/default.aspx' },
+                assets: [
+                    { kind: 'webcast', url: 'https://edge.media-server.com/mmc/p/xvbm2uv3', source: 'https://www.broadridge-ir.com/events/events-presentations/default.aspx' },
+                    // El comunicado: "A replay of the webcast will be available and can be accessed in the same manner as the live webcast at the Broadridge Investor Relations site."
+                    { kind: 'grabacion', url: 'https://edge.media-server.com/mmc/p/xvbm2uv3', source: 'https://www.broadridge-ir.com/news/news-details/2026/Broadridge-Reports-First-Quarter-Fiscal-2027-Results/default.aspx' },
+                    { kind: 'presentacion', url: 'https://s203.q4cdn.com/209299927/files/content_files/Broadridge-Fiscal-First-Quarter-2027-Earnings-Presentation.pdf', source: 'https://www.broadridge-ir.com/events/events-presentations/default.aspx' },
+                ],
+            },
         ],
         verifiedOn: '2026-12-10',
     },

@@ -25,6 +25,13 @@
       "source": "https://bn.brookfield.com/events-news/events-financial-calendar"
     }
   },
+  "BR": {
+    "2026-11-03": {
+      "kind": "webcast",
+      "url": "https://edge.media-server.com/mmc/p/xvbm2uv3",
+      "source": "https://www.broadridge-ir.com/events/events-presentations/default.aspx"
+    }
+  },
   "BWMX": {
     "2026-10-22": {
       "kind": "webcast",
