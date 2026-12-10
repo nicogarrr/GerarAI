@@ -23,6 +23,7 @@ Methodology is documented in the frontend /metodologia page.
 
 from __future__ import annotations
 
+import math
 import time
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -310,7 +311,11 @@ def _revenue_cagr(db: Session) -> dict[int, float]:
         span = int(last_fy) - int(first_fy)
         if span < 1 or first_val <= 0 or last_val <= 0:
             continue
-        out[cid] = (last_val / first_val) ** (1.0 / span) - 1.0
+        # Un revenue Infinity/NaN persistido (fuente corrupta) no es dato: el
+        # CAGR no se computa (sin_datos), nunca inf/NaN en el ranking.
+        cagr = (last_val / first_val) ** (1.0 / span) - 1.0
+        if math.isfinite(cagr):
+            out[cid] = cagr
     return out
 
 
