@@ -37,7 +37,7 @@ clase; el guard `live-markets-delay-notes-guard.test.ts` la pinea):
 | futuro | ~10 minutos | ~10 min (US) |
 | materia | ~10 minutos | ~10 min (US) |
 | accion | ~15 minutos | ~15 min (.MC, sesión) |
-| indice | sin retraso (S&P 500/Nasdaq/Dow) / ~15 min (VIX y europeos) / "pueden llegar con retraso" (resto) | Asia ~15-20 min; DXY ~100 min fuera de pico |
+| indice | sin retraso (S&P 500/Nasdaq/Dow) / ~15 min (VIX y europeos) / "pueden llegar con retraso" (resto) | Asia ~15-20 min; DXY ~10 min en horario activo y ~100 min fuera de pico (ambas medidas 10-dic-2026, madrugada CET) |
 
 Fuera de sesión la antigüedad mostrada es la edad del último cierre:
 honesta, no un fallo. La frescura la dice cada fila (hora del proveedor
