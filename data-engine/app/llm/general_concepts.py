@@ -79,6 +79,29 @@ DEFINITIONS: dict[str, str] = {
     "beta": "La beta mide cuánto se mueve históricamente el rendimiento de una acción respecto al de su mercado: beta 1 se mueve con el mercado, por encima de 1 amplifica y por debajo atenúa. Es una medida estadística del pasado, no una previsión: cambia con la ventana y la frecuencia elegidas. Una beta baja no elimina el riesgo propio de la empresa.",
     "venta en corto": "Una venta en corto es vender un activo prestado para recomprarlo después, ganando si el precio baja y perdiendo si sube. La pérdida potencial no tiene tope, porque el precio puede subir sin límite. Exige garantías y puede verse forzada a cerrar (short squeeze). No es lo contrario exacto de comprar: hay costes de préstamo y riesgo de que retiren los títulos.",
     "fondo de inversión": "Un fondo de inversión agrupa el dinero de muchos partícipes bajo una gestora que lo invierte según la política del fondo. Las participaciones se valoran por liquidación, normalmente a final del día, a diferencia de un ETF que cotiza en tiempo real. Tiene comisiones de gestión y a veces de suscripción o reembolso. La rentabilidad pasada del fondo no garantiza la futura.",
+    # Tanda 2026-12-10 (segunda sonda: fondos, bonos y operativa): mismas reglas.
+    "PEG": "El PEG relaciona el PER con la tasa de crecimiento esperada del beneficio: PEG = PER / crecimiento anual en porcentaje. Un PEG de 1 se lee como equilibrio entre precio y crecimiento, pero la lectura depende de la estimación de crecimiento usada, que es hipotética. No sirve con beneficios negativos ni con crecimientos muy bajos o insostenibles.",
+    "valor liquidativo": "El valor liquidativo (NAV) es el valor de los activos de un fondo menos sus pasivos, dividido entre las participaciones. Se calcula normalmente a final del día y es el precio al que se suscriben o reembolsan participaciones. En un ETF, el precio de cotización puede desviarse del valor liquidativo; la diferencia depende de la liquidez y del mercado.",
+    "OPV": "Una OPV (oferta pública de venta; IPO en inglés) es la salida a bolsa de una empresa: vende acciones al público y empieza a cotizar. El precio de salida lo fija la operación y no garantiza el comportamiento posterior. Las primeras jornadas suelen ser muy volátiles y la información histórica como empresa cotizada es escasa.",
+    "ADR": "Un ADR (American Depositary Receipt) es un certificado que cotiza en Estados Unidos y representa acciones de una empresa extranjera depositadas en un banco. Facilita operar esas acciones en dólares y con horario americano. Su precio sigue al de la acción original con el cambio de divisa; puede haber diferencias puntuales y el ratio ADR-acción varía de un programa a otro.",
+    "acción preferente": "Una acción preferente tiene prioridad sobre la ordinaria en el reparto de dividendos o en la liquidación, normalmente a cambio de derechos de voto limitados. Su dividendo suele ser fijo, pero no siempre está garantizado: conviene leer las condiciones de cada emisión. Se parece en parte a deuda, pero sigue siendo capital.",
+    "plusvalía": "La plusvalía es la ganancia obtenida al vender un activo por encima de su precio de compra. No es lo mismo que la rentabilidad total: no incluye dividendos ni otros ingresos del periodo. Su tratamiento fiscal depende del país, del plazo y del tipo de activo.",
+    "minusvalía": "La minusvalía es la pérdida obtenida al vender un activo por debajo de su precio de compra. En muchos regímenes fiscales puede compensar plusvalías, con reglas y plazos concretos. Una minusvalía realizada no es lo mismo que una caída latente mientras se mantiene la posición.",
+    "dividendo a cuenta": "Un dividendo a cuenta es un pago parcial del dividendo previsto, repartido antes de que cierre el ejercicio o de que se apruebe el definitivo. No es un dividendo extra: el definitivo descuenta lo ya pagado. Como todo dividendo, puede modificarse si cambian los resultados o la política de la empresa.",
+    "scrip dividend": "Un scrip dividend ofrece al accionista cobrar el dividendo en acciones nuevas en lugar de efectivo. No es un dividendo extra: quien elige acciones aumenta su número de títulos mientras el valor se reparte entre más acciones (dilución). Suele permitir elegir efectivo; la opción por defecto y la fiscalidad dependen de cada programa.",
+    "ETF sintético": "Un ETF sintético replica un índice con derivados (swaps) en lugar de comprar los valores que lo componen. Añade riesgo de contraparte, normalmente mitigado con garantías. Frente a la réplica física puede seguir mejor índices poco líquidos, pero conviene revisar la estructura, las garantías y los costes.",
+    "réplica física": "La réplica física es la forma en que un fondo o ETF sigue un índice comprando directamente sus valores, todos (réplica completa) o una muestra representativa (muestreo). El muestreo reduce costes pero puede desviar el seguimiento. Es la alternativa a la réplica sintética con derivados.",
+    "tracking error": "El tracking error mide cuánto se desvía la rentabilidad de un fondo de la de su índice de referencia, normalmente como desviación típica de la diferencia. Procede de comisiones, muestreo, caja y costes de operar. Un tracking error bajo no significa buena rentabilidad: significa seguimiento fiel del índice, sea este bueno o malo.",
+    "TER": "El TER (total expense ratio) es la comisión anual total de un fondo o ETF expresada como porcentaje del patrimonio: gestión, administración y otros costes recurrentes. No incluye los costes de transacción internos ni posibles comisiones de suscripción o reembolso. A igual índice, un TER menor suele traducirse en mejor rentabilidad para el partícipe.",
+    "fondo indexado": "Un fondo indexado replica un índice concreto, con comisiones bajas y sin intentar elegir valores ni momento: es la forma habitual de gestión pasiva. Su rentabilidad será la del índice menos los costes, ni mejor ni peor por decisión del gestor. Seguir un índice no elimina el riesgo de lo que ese índice contiene.",
+    "gestión activa": "La gestión activa intenta batir a un índice eligiendo valores y momentos, frente a la gestión pasiva que se limita a replicarlo. Tiene comisiones más altas y la mayoría de los fondos activos no bate a su índice de forma consistente a largo plazo. Que un gestor haya ganado en el pasado no demuestra que vaya a hacerlo después.",
+    "punto básico": "Un punto básico es la centésima parte de un punto porcentual: 100 puntos básicos equivalen a un 1%. Se usa para tipos de interés, comisiones y diferenciales de deuda, donde los cambios suelen ser pequeños. Una subida de 25 puntos básicos es una subida de 0,25 puntos porcentuales, no del 25%.",
+    "duration": "La duration de un bono mide la sensibilidad de su precio a los cambios en los tipos de interés: una duration de 5 implica que una subida de tipos de 1 punto baja el precio en torno a un 5%. Es una aproximación lineal que empeora con movimientos grandes. Cuanto mayor es la duration, mayor es el riesgo de tipo de interés.",
+    "cupón": "El cupón de un bono es el interés periódico que paga el emisor, expresado como porcentaje del nominal. Puede ser fijo, variable o cero (bonos cupón cero). El cupón no es la rentabilidad de la inversión: esta depende también del precio pagado y de los pagos que finalmente se reciban.",
+    "bono basura": "Un bono basura (high yield) es deuda de emisores con rating por debajo de grado de inversión: paga más rendimiento porque la probabilidad de impago es mayor. El rendimiento extra no es un regalo: compensa más impagos esperados y mayor caída en las crisis. La diversificación reduce pero no elimina ese riesgo.",
+    "rating crediticio": "El rating crediticio es la opinión de una agencia (S&P, Moody's, Fitch) sobre la capacidad de un emisor para pagar su deuda, en escalas que van de AAA hacia abajo; por debajo de BBB- se considera grado especulativo. Es una opinión, no una garantía: las agencias se han equivocado de forma relevante. Los cambios de rating suelen llegar con el deterioro ya descontado en precio.",
+    "default": "Un default es el incumplimiento de pago de un emisor de deuda, en intereses o en principal. No siempre equivale a quiebra: puede reestructurarse la deuda con quitas o ampliaciones de plazo. La recuperación tras un default varía mucho según la legislación, las garantías y la posición del acreedor.",
+    "quiebra": "La quiebra es el proceso legal de una empresa que no puede pagar sus deudas: liquidación o reestructuración bajo supervisión judicial. Los accionistas cobran los últimos, después de todos los acreedores, y lo habitual es que pierdan toda la inversión. No toda suspensión de pagos termina en la desaparición del negocio.",
 }
 
 
@@ -127,6 +150,21 @@ _ALIASES.update({
     "market cap": "capitalización bursátil", "capitalizacion": "capitalización bursátil",
     "cotizacion": "precio de mercado", "precio de cotizacion": "precio de mercado",
     "deuda bruta": "deuda", "apalancamiento financiero": "apalancamiento",
+    # Tanda 2026-12-10 (segunda sonda)
+    "nav": "valor liquidativo", "ipo": "OPV", "acciones preferentes": "acción preferente",
+    "plusvalias": "plusvalía", "minusvalias": "minusvalía",
+    "replica completa": "réplica física", "etf sinteticos": "ETF sintético",
+    "total expense ratio": "TER", "comision total": "TER", "ter de un fondo": "TER",
+    "gestion pasiva": "fondo indexado", "indexado": "fondo indexado",
+    "indexados": "fondo indexado", "fondos indexados": "fondo indexado",
+    "puntos basicos": "punto básico", "pb": "punto básico",
+    "duration de un bono": "duration", "cupon de un bono": "cupón",
+    "cupones": "cupón", "tir de un bono": "TIR",
+    "high yield": "bono basura", "bonos basura": "bono basura",
+    "rating": "rating crediticio", "rating de credito": "rating crediticio",
+    "impago": "default", "suspension de pagos": "quiebra", "bancarrota": "quiebra",
+    "interes nominal": "tipo de interés", "tipo real": "tipo de interés",
+    "tipo de interes real": "tipo de interés",
 })
 _PREFIX = r"(?:que es|que son|que significa|como funciona|como se calcula|explicame que es|explicame que son|explica|explicame|define|what is|how does) "
 
