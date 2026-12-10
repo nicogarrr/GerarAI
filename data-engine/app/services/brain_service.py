@@ -42,6 +42,12 @@ _COURTESY_TOKEN = (
     r"buen\s+provecho|que\s+pases\s+buen\s+d[ií]a|igualmente|"
     r"bueno|ah|venga|pues|exacto|correcto|claro(?:\s+que\s+s[ií])?|eso\s+es|"
     r"ya\s+est[aá]|listo|lo\s+siento(?:\s+much(?:o|[ií]simo))?|perd[oó]na?|disculpa|nada|"
+    r"de\s+verdad|crack|m[aá]quina|t[ií]o|igual|te\s+doy\s+las\s+gracias|agradecido|"
+    r"te\s+pasaste|eres\s+(?:un\s+|una\s+)?(?:crack|m[aá]quina|grande|el\s+mejor|la\s+mejor)|"
+    r"buen\s+trabajo|bien\s+hecho|me\s+encanta|me\s+gusta|me\s+sirve|"
+    r"me\s+has\s+ayudado(?:\s+mucho)?|(?:muy|qu[eé])\s+amable|"
+    r"un\s+(?:fuerte\s+)?abrazo|besos|me\s+voy(?:\s+a\s+dormir)?|"
+    r"que\s+est[eé]s\s+bien|cu[ií]date|(?:buena\s+)?suerte|descansa|a\s+dormir|"
     r"(?:ja|je|ji){2,}|x+d+|gerar(?:ai)?|cerebro|"
     r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+"
 )
@@ -77,10 +83,12 @@ _SMALL_TALK_ANSWER_EN = (
 
 _THANKS_RE = re.compile(
     r"\b(?:gracias(?:\s+de\s+antemano)?|muchisimas\s+gracias|mil\s+gracias|"
-    r"te\s+lo\s+agradezco|thanks|thank you|thx|de nada)\b"
+    r"te\s+lo\s+agradezco|te\s+doy\s+las\s+gracias|agradecido|thanks|thank you|"
+    r"thx|de nada)\b"
 )
 _BYE_RE = re.compile(
-    r"\b(?:adios|hasta (?:luego|manana|pronto)|nos\s+vemos|un\s+saludo|bye|chao|ciao)\b"
+    r"\b(?:adios|hasta (?:luego|manana|pronto)|nos\s+vemos|un\s+saludo|"
+    r"un\s+(?:fuerte\s+)?abrazo|besos|me\s+voy|bye|chao|ciao)\b"
 )
 _ACK_RE = re.compile(
     r"\b(?:oka*|vale+|perfecto|genial|estupendo|fenomenal|guay|entendido|recibido|"
@@ -89,11 +97,22 @@ _ACK_RE = re.compile(
 )
 # Buenos deseos («buen provecho», «que pases buen día», «igualmente»): la
 # cortesía breve los devuelve; no hay nada que buscar ni que presentar.
-_WISH_RE = re.compile(r"\b(?:buen\s+provecho|que\s+pases\s+buen\s+dia|igualmente)\b")
+_WISH_RE = re.compile(
+    r"\b(?:buen\s+provecho|que\s+pases\s+buen\s+dia|igualmente|"
+    r"que\s+estes\s+bien|cuidate|(?:buena\s+)?suerte|descansa|a\s+dormir)\b"
+)
 # Disculpa sola («lo siento», «perdona», «disculpa»): cortesía breve que
 # quita hierro; como prefijo de una pregunta no casa la regex completa.
 _APOLOGY_RE = re.compile(
     r"\b(?:lo\s+siento(?:\s+much(?:o|isimo))?|perdona?|disculpa)\b"
+)
+# Elogio directo al asistente («buen trabajo», «eres un crack», «me encanta»):
+# se agradece breve, igual que «De nada.».
+_PRAISE_RE = re.compile(
+    r"\b(?:te\s+pasaste|eres\s+(?:un\s+|una\s+)?(?:crack|maquina|grande|"
+    r"el\s+mejor|la\s+mejor)|buen\s+trabajo|bien\s+hecho|me\s+encanta|"
+    r"me\s+gusta|me\s+sirve|me\s+has\s+ayudado(?:\s+mucho)?|"
+    r"(?:muy|que)\s+amable)\b"
 )
 # Risa sola («jajaja», «jeje») y mensaje solo de emojis: la presentación
 # completa del Cerebro queda fuera de lugar a mitad de conversación; se
@@ -136,6 +155,8 @@ def small_talk_answer(question: str) -> str:
         return "See you later." if en else "Hasta luego."
     if _WISH_RE.search(normalized):
         return "Thanks, you too!" if en else "¡Gracias, igualmente!"
+    if _PRAISE_RE.search(normalized):
+        return "Thanks!" if en else "¡Gracias!"
     if _APOLOGY_RE.search(normalized):
         return "No worries." if en else "No pasa nada."
     if _ACK_RE.search(normalized) and not re.search(
