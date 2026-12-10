@@ -12,6 +12,7 @@ import {
     formatQuoteChangePercent,
     localizeInstrumentType,
     quoteAgeSeconds,
+    quoteUnitSuffix,
     resolveGroupRows,
     type LiveMarketsResult,
     type LiveQuote,
@@ -36,8 +37,10 @@ const TABS = [
 
 const priceFormatter = (unit: LiveQuote['unit'], decimals: number, locale: Locale) =>
     new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-ES', {
-        style: unit === 'index' || unit === 'cruz' ? 'decimal' : 'currency',
-        currency: unit === 'index' || unit === 'cruz' ? undefined : unit,
+        // 'USC' (centavos de dolar) va en decimal con sufijo ¢: no es una
+        // divisa ISO y pintarlo como $ multiplicaria el precio por 100.
+        style: unit === 'index' || unit === 'cruz' || unit === 'USC' ? 'decimal' : 'currency',
+        currency: unit === 'index' || unit === 'cruz' || unit === 'USC' ? undefined : unit,
         minimumFractionDigits: decimals,
         maximumFractionDigits: decimals,
     });
@@ -51,7 +54,7 @@ const timeFormatter = (locale: Locale) => new Intl.DateTimeFormat(locale === 'en
 });
 
 function formatPrice(quote: LiveQuote, locale: Locale): string {
-    return priceFormatter(quote.unit, quote.decimals, locale).format(quote.price);
+    return priceFormatter(quote.unit, quote.decimals, locale).format(quote.price) + quoteUnitSuffix(quote.unit);
 }
 
 function sessionLabel(session: LiveQuote['session'], t: TranslateFn): string | null {

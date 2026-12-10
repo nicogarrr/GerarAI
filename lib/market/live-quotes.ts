@@ -29,8 +29,19 @@
 
 export type LiveQuoteKind = 'indice' | 'futuro' | 'accion' | 'materia' | 'divisa';
 
-/** 'index' = puntos de indice (sin unidad monetaria); el resto son divisas ISO. */
-export type LiveQuoteUnit = 'index' | 'EUR' | 'USD' | 'cruz';
+/**
+ * 'index' = puntos de indice (sin unidad monetaria); 'cruz' = cruce de
+ * divisas (sin unidad monetaria); 'EUR'/'USD' = divisas ISO;
+ * 'USC' = CENTAVOS de dolar (convencion de Yahoo para granos/cafe/azucar:
+ * el maiz a "455,50" son centavos por bushel, no dolares; pintarlo como
+ * $455,50 seria un error de 100x, medido 10-dic-2026).
+ */
+export type LiveQuoteUnit = 'index' | 'EUR' | 'USD' | 'cruz' | 'USC';
+
+/** Sufijo visible del precio para unidades sin divisa ISO propia ('USC' -> ' ¢'). */
+export function quoteUnitSuffix(unit: LiveQuoteUnit): string {
+    return unit === 'USC' ? ' ¢' : '';
+}
 
 /** Sesion a la que pertenece el precio mostrado, segun horas del proveedor. */
 export type LiveQuoteSession = 'regular' | 'pre' | 'post';
@@ -350,14 +361,14 @@ export function yahooChartRequest(symbol: string): { url: string; init: RequestI
  * 38/38 OK, ver scripts/verify-live-markets.mjs). Anadir uno nuevo exige la
  * misma verificacion y actualizar el guard live-quotes-guard.test.ts.
  *
- * Ampliacion 10-dic-2026 (38 -> 88 simbolos; mismo flujo de verificacion,
- * probe en vivo a las ~01:45 CET): 56/58 candidatos OK. Descartados:
+ * Ampliacion 10-dic-2026 (38 -> 93 simbolos; mismo flujo de verificacion,
+ * probe en vivo a las ~01:45 CET): 61/63 candidatos OK. Descartados:
  * - FESX=F y ^PSI20: la chart API responde error (sin precio utilizable).
  * - ^HSI: feed CONGELADO (ultimo tick 9-dic 08:09 UTC, ~16 h de edad con el
  *   mercado de Hong Kong abierto). Se reintenta en otra ventana.
  * - Granos/cafe/azucar (ZC/ZW/ZS/KC/SB): Yahoo los informa en CENTAVOS de
- *   dolar (currency USX), no en USD; pintarlos como $ seria un error de 100x.
- *   Esperan un tratamiento de unidad propio antes de entrar.
+ *   dolar (currency USX), no en USD; entran con unidad 'USC' (sufijo ¢),
+ *   nunca como $ (seria un error de 100x; pin: live-quotes-guard.test.ts).
  * Retrasos medidos en esa ventana (sesion asiatica abierta, resto cerrado):
  * - ^KS11 y ^AXJO: ~20 min en sesion; ^N225: ~15 min; DX-Y.NYB: ~100 min
  *   fuera de la hora principal (el dolar indice apenas negocia de noche).
@@ -479,6 +490,13 @@ export const LIVE_COMMODITIES: LiveQuoteSpec[] = [
     // Excepcion de divisa: el TTF europeo cotiza en euros (EUR/MWh); la nota
     // del grupo lo declara (pin: live-quotes-guard.test.ts).
     { symbol: 'TTF=F', name: 'Gas natural TTF (Europa)', kind: 'materia', unit: 'EUR', decimals: 2 },
+    // Granos/cafe/azucar: Yahoo los informa en CENTAVOS de dolar (USX).
+    // Unidad 'USC' con sufijo ¢; nunca USD (10-dic-2026).
+    { symbol: 'ZC=F', name: 'Maíz', kind: 'materia', unit: 'USC', decimals: 2 },
+    { symbol: 'ZW=F', name: 'Trigo', kind: 'materia', unit: 'USC', decimals: 2 },
+    { symbol: 'ZS=F', name: 'Soja', kind: 'materia', unit: 'USC', decimals: 2 },
+    { symbol: 'KC=F', name: 'Café', kind: 'materia', unit: 'USC', decimals: 2 },
+    { symbol: 'SB=F', name: 'Azúcar', kind: 'materia', unit: 'USC', decimals: 2 },
 ];
 
 export const LIVE_FX: LiveQuoteSpec[] = [
