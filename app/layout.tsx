@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
-import { Toaster } from "@/components/ui/sonner";
+import LazyToaster from "@/components/ui/lazy-toaster";
 import ServiceWorkerRegister from "@/components/pwa/ServiceWorkerRegister";
 import InstallPromptBanner from "@/components/pwa/InstallPromptBanner";
 import ClientErrorListeners from "@/components/errors/ClientErrorListeners";
@@ -95,7 +95,7 @@ export default async function RootLayout({
         {/* nosemgrep: semgrep.gerarai-dangerously-set-inner-html -- script estatico de captura pre-hidratacion: constante controlada de lib/early-open.ts, sin datos de usuario ni de terceros; el nonce CSP lo autoriza en cada peticion. Va en el layout RAIZ: este no se remonta en navegaciones cliente, asi que React nunca lo renderiza en cliente (el error "Encountered a script tag" y su omision silenciosa solo ocurren al montar un arbol nuevo); llega siempre en el HTML inicial, que es donde corre. */}
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: EARLY_OPEN_CAPTURE_JS }} />
         <LocaleProvider locale={locale}>{children}</LocaleProvider>
-        <Toaster />
+        <LazyToaster />
         {/* Service worker (app shell + fallback offline). Solo en build de
             producción: en dev las cachés del SW estorban al hot-reload. */}
 <ClientErrorListeners />
