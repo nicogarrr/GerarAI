@@ -2521,3 +2521,226 @@ def test_fetch_bcb_calendar_formato_roto_o_caido(monkeypatch):
 
     monkeypatch.setattr(brain_macro_calendar_tool.httpx, "AsyncClient", _Down)
     assert asyncio.run(brain_macro_calendar_tool._fetch_bcb_calendar()) is None
+
+
+# --- Índice agregado: «¿qué bancos centrales se reúnen esta semana?» ---
+
+_ECB_D1 = "Governing Council of the ECB: monetary policy meeting (Day 1)"
+_ECB_D2 = "Governing Council of the ECB: monetary policy meeting (Day 2)"
+
+
+def _agg_data() -> dict:
+    """Los 8 calendarios; hoy congelado = mar 2026-12-08 (semana 8-13 dic)."""
+    return {
+        "_fetch_ecb_calendar": [(date(2026, 12, 10), _ECB_D1), (date(2026, 12, 11), _ECB_D2)],
+        "_fetch_boe_calendar": [(date(2026, 12, 17), True)],
+        "_fetch_boj_calendar": [(date(2026, 12, 7), date(2026, 12, 8), False)],
+        "_fetch_rba_calendar": [(date(2026, 12, 1), date(2026, 12, 2))],
+        "_fetch_snb_calendar": [(date(2026, 12, 10), "09:30")],
+        "_fetch_nb_calendar": [(date(2026, 12, 17), "10:00", True)],
+        "_fetch_rb_calendar": [(date(2026, 12, 15), date(2026, 12, 16), "09:30", True)],
+        "_fetch_bcb_calendar": [(date(2026, 12, 8), date(2026, 12, 9))],
+    }
+
+
+def _agg_install(monkeypatch, **overrides):
+    data = _agg_data() | overrides
+    for name, value in data.items():
+
+        async def fetch(value=value):
+            return value
+
+        monkeypatch.setattr(brain_macro_calendar_tool, name, fetch)
+
+
+def _freeze(monkeypatch, y: int, m: int, d: int):
+    class Frozen:
+        @staticmethod
+        def now(tz):
+            from datetime import datetime as real
+
+            return real(y, m, d, 12, 0, tzinfo=tz)
+
+    monkeypatch.setattr(brain_macro_calendar_tool, "datetime", Frozen)
+
+
+def _agg(question: str):
+    return asyncio.run(answer_macro_calendar_question(question))
+
+
+def test_agregado_esta_semana_exacto(monkeypatch):
+    _agg_install(monkeypatch)
+    response = _agg("¿qué bancos centrales se reúnen esta semana?")
+    assert response is not None
+    assert response.answer == (
+        "Decisiones de bancos centrales, 8 dic 2026 - 13 dic 2026 (calendarios oficiales):\n"
+        "- 8 dic 2026: Banco de Japón.\n"
+        "- 9 dic 2026: Copom (Brasil).\n"
+        "- 10 dic 2026: Banco Nacional Suizo.\n"
+        "- 11 dic 2026: BCE.\n"
+        "Sin reunión en este periodo: Banco de Inglaterra, RBA (Australia), Norges Bank, Riksbank.\n"
+        "No cubre: la Reserva Federal (pregunta por el calendario de EE. UU.) ni el LPR de China."
+    )
+    assert [s["title"] for s in response.sources][0] == "BCE"
+    assert len(response.sources) == 8
+    assert response.model == "deterministic"
+    assert "BLS" not in response.answer
+
+
+def test_agregado_en_ingles(monkeypatch):
+    from app.core import i18n
+
+    _agg_install(monkeypatch)
+    monkeypatch.setattr(i18n, "language_enabled", lambda: True)
+    token = i18n.set_language_scope("en")
+    try:
+        response = _agg("which central banks meet this week?")
+    finally:
+        i18n.reset_language_scope(token)
+    assert response is not None
+    assert response.answer.startswith(
+        "Central bank decisions, Dec 8, 2026 - Dec 13, 2026 (official calendars):\n"
+    )
+    assert "- Dec 11, 2026: ECB.\n" in response.answer
+    assert "No meeting in this period: Bank of England," in response.answer
+    assert response.answer.endswith(
+        "Not covered here: the Fed (ask about the U.S. calendar) and China's LPR."
+    )
+
+
+def test_agregado_hoy_y_reunion_en_curso(monkeypatch):
+    _agg_install(monkeypatch)
+    response = _agg("¿qué bancos centrales deciden hoy?")
+    assert response is not None
+    # BoJ decide hoy; Copom empezó hoy y decide mañana (en curso): ambos cuentan.
+    assert "- 8 dic 2026: Banco de Japón.\n- 9 dic 2026: Copom (Brasil).\n" in response.answer
+    assert "Decisiones de bancos centrales, 8 dic 2026 (calendarios oficiales)" in response.answer
+    assert "BCE" not in response.answer.split("Sin reunión")[0]
+
+
+def test_agregado_reunion_empezada_antes_del_periodo_cuenta(monkeypatch):
+    # Empezó el sábado 5, decide el miércoles 9: cuenta esta semana (inicio < periodo).
+    _agg_install(monkeypatch, _fetch_boj_calendar=[(date(2026, 12, 5), date(2026, 12, 9), False)])
+    response = _agg("¿qué bancos centrales se reúnen esta semana?")
+    assert "- 9 dic 2026: Banco de Japón.\n" in response.answer
+
+
+def test_agregado_reunion_que_termina_tras_el_periodo_cuenta(monkeypatch):
+    # Empieza el domingo 13 y decide el lunes 14: se solapa con la semana.
+    _agg_install(monkeypatch, _fetch_boj_calendar=[(date(2026, 12, 13), date(2026, 12, 14), False)])
+    response = _agg("¿qué bancos centrales se reúnen esta semana?")
+    assert "- 14 dic 2026: Banco de Japón.\n" in response.answer
+
+
+def test_agregado_reunion_fuera_del_periodo_no_cuenta(monkeypatch):
+    _agg_install(monkeypatch, _fetch_boj_calendar=[(date(2026, 12, 14), date(2026, 12, 15), False)])
+    response = _agg("¿qué bancos centrales se reúnen esta semana?")
+    assert "Banco de Japón.\n" not in response.answer.split("Sin reunión")[0]
+    assert "Banco de Japón" in response.answer.split("Sin reunión")[1]
+
+
+def test_agregado_semana_que_viene(monkeypatch):
+    _agg_install(monkeypatch)
+    response = _agg("¿qué bancos centrales se reúnen la semana que viene?")
+    assert response is not None
+    assert response.answer.startswith(
+        "Decisiones de bancos centrales, 14 dic 2026 - 20 dic 2026 (calendarios oficiales):\n"
+        "- 16 dic 2026: Riksbank.\n"
+        "- 17 dic 2026: Banco de Inglaterra.\n"
+        "- 17 dic 2026: Norges Bank.\n"
+    )
+
+
+def test_agregado_semana_que_viene_desde_domingo(monkeypatch):
+    # Domingo 13 dic: «la próxima semana» empieza mañana lunes 14.
+    _freeze(monkeypatch, 2026, 12, 13)
+    _agg_install(monkeypatch)
+    response = _agg("which central banks meet next week?")
+    assert response is not None
+    assert "14 dic 2026 - 20 dic 2026" in response.answer or "Dec 14, 2026 - Dec 20, 2026" in response.answer
+
+
+def test_agregado_esta_semana_desde_domingo_es_solo_hoy(monkeypatch):
+    _freeze(monkeypatch, 2026, 12, 13)
+    _agg_install(monkeypatch)
+    response = _agg("¿qué bancos centrales se reúnen esta semana?")
+    assert response is not None
+    assert (
+        "13 dic 2026 - 13 dic 2026" in response.answer
+        or "Decisiones de bancos centrales, 13 dic 2026 (" in response.answer
+    )
+
+
+def test_agregado_este_mes_cruza_fin_de_anio(monkeypatch):
+    # Diciembre: el fin de mes es el 31 dic 2026, no el 31 dic 2025 ni enero.
+    _agg_install(
+        monkeypatch,
+        _fetch_rba_calendar=[(date(2026, 12, 30), date(2026, 12, 31)), (date(2027, 1, 5), date(2027, 1, 6))],
+    )
+    response = _agg("¿qué bancos centrales se reúnen este mes?")
+    assert response is not None
+    assert "8 dic 2026 - 31 dic 2026" in response.answer
+    assert "- 31 dic 2026: RBA (Australia).\n" in response.answer
+    assert "6 ene 2027" not in response.answer
+
+
+def test_agregado_este_mes_no_diciembre(monkeypatch):
+    _freeze(monkeypatch, 2026, 6, 10)
+    _agg_install(monkeypatch)
+    response = _agg("¿qué bancos centrales se reúnen este mes?")
+    assert response is not None
+    assert "10 jun 2026 - 30 jun 2026" in response.answer
+
+
+def test_agregado_banco_caido_se_declara(monkeypatch):
+    _agg_install(monkeypatch, _fetch_snb_calendar=None)
+    response = _agg("¿qué bancos centrales se reúnen esta semana?")
+    assert response is not None
+    assert "- 11 dic 2026: BCE.\n" in response.answer
+    assert "Banco Nacional Suizo" not in response.answer.split("No responden")[0]
+    assert "No responden ahora mismo (sus reuniones NO se incluyen): Banco Nacional Suizo." in response.answer
+    assert len(response.sources) == 7
+    assert all(s["title"] != "Banco Nacional Suizo" for s in response.sources)
+
+
+def test_agregado_todos_caidos_fail_closed(monkeypatch):
+    _agg_install(monkeypatch, **dict.fromkeys(_agg_data()))
+    sink: list[str] = []
+    token = LIVE_FAILURES.set(sink)
+    try:
+        assert _agg("¿qué bancos centrales se reúnen esta semana?") is None
+    finally:
+        LIVE_FAILURES.reset(token)
+    assert sink == ["los calendarios oficiales de bancos centrales"]
+
+
+def test_agregado_sin_decisiones_en_el_periodo(monkeypatch):
+    _agg_install(
+        monkeypatch,
+        _fetch_ecb_calendar=[(date(2027, 2, 3), _ECB_D1), (date(2027, 2, 4), _ECB_D2)],
+        _fetch_snb_calendar=[(date(2027, 3, 18), "09:30")],
+        _fetch_boj_calendar=[(date(2027, 1, 21), date(2027, 1, 22), False)],
+        _fetch_bcb_calendar=[(date(2027, 1, 26), date(2027, 1, 27))],
+    )
+    response = _agg("¿qué bancos centrales se reúnen esta semana?")
+    assert response is not None
+    assert "- Ninguna decisión prevista en este periodo.\n" in response.answer
+
+
+def test_agregado_periodo_sin_resolver_o_mixta_o_concepto_es_none(monkeypatch):
+    _agg_install(monkeypatch)
+    assert _agg("¿qué bancos centrales se reúnen en enero?") is None
+    assert _agg("¿qué bancos centrales se reúnen?") is None
+    assert _agg("¿qué bancos centrales y el BCE se reúnen esta semana?") is None
+    assert _agg("¿qué bancos centrales se reúnen esta semana, la Fed incluida?") is None
+    assert _agg("¿qué es un banco central? ¿se reúnen esta semana los bancos centrales?") is None
+    assert _agg("¿bajarán los bancos centrales los tipos esta semana?") is None
+    assert _agg("¿subirá el banco central los tipos esta semana?") is None
+    assert _agg("¿cuándo recortarán los tipos los bancos centrales esta semana?") is None
+    assert _agg("¿qué bancos centrales cambian los tipos del euríbor esta semana?") is None
+
+
+def test_agregado_no_cae_al_calendario_de_ee_uu(monkeypatch, fake_calendar):
+    _agg_install(monkeypatch, **dict.fromkeys(_agg_data()))
+    assert _agg("¿qué bancos centrales se reúnen esta semana?") is None
+    assert fake_calendar["calls"] == []

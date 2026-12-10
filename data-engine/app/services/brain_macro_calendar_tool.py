@@ -42,6 +42,14 @@ Reglas:
   hay Monetary Policy Report o Monetary Policy Update. Cada reunión se
   empareja con la PRIMERA publicación posterior a su fecha; una reunión
   sin publicación posterior es formato cambiado -> ``None``.
+- Índice agregado: «¿qué bancos centrales se reúnen esta semana?» consulta
+  EN PARALELO los calendarios oficiales ya cubiertos (BCE, BoE, BoJ, RBA,
+  SNB, Norges Bank, Riksbank, Copom) y lista las decisiones del periodo
+  pedido (hoy, esta semana, la próxima semana, este mes). Un banco que no
+  responde se DECLARA («no responde ahora mismo»), nunca se omite en
+  silencio; un banco sin reunión en el periodo se declara aparte; Fed y
+  LPR de China quedan fuera y se dice. Todos caídos o periodo sin
+  resolver -> ``None``.
 - Reuniones del Copom (Banco Central de Brasil): «¿cuándo se reúne el
   Copom?» se responde con el calendario oficial (bcb.gov.br, feed ICS
   público sin clave «Reuniões do Copom»): un VEVENT por DÍA de reunión;
@@ -116,7 +124,7 @@ _VALUE_RE = re.compile(
     r"|\bvalor\s+(?:actual|de)\b|\bnivel\s+actual\b"
 )
 _PREDICTION_RE = re.compile(
-    r"(?i)\bbajar[áa]\b|\bsubir[áa]\b|\brecortar[áa]\b|\bmantendr[áa]\b|\bhar[áa]\s+la\s+fed\b"
+    r"(?i)\bbajar[áa]n?\b|\bsubir[áa]n?\b|\brecortar[áa]n?\b|\bmantendr[áa]n?\b|\bhar[áa]\s+la\s+fed\b"
     r"|\bwill\s+(?:\w+\s+){0,3}(?:cut|raise|hike|hold|lower)\b"
 )
 _EUROPE_RE = re.compile(
@@ -1382,6 +1390,166 @@ async def _answer_bcb_calendar(en: bool) -> ChatResponse | None:
     )
 
 
+_AGG_BANKS_RE = re.compile(r"(?i)\b(?:bancos\s+centrales|central\s+banks)\b")
+_AGG_VERB_RE = re.compile(
+    r"(?i)\bre[úu]n(?:e|en|ir[áa]n?|iones?)\b|\bdecid(?:e|en|ir[áa]n?)\b|\bmeet(?:s|ing|ings)?\b"
+    r"|\bdecisions?\b|\bdecisiones\b|\btipos\b|\brates?\b"
+)
+_AGG_TODAY_RE = re.compile(r"(?i)\bhoy\b|\btoday\b")
+_AGG_WEEK_RE = re.compile(r"(?i)\besta\s+semana\b|\bthis\s+week\b")
+_AGG_NEXT_WEEK_RE = re.compile(
+    r"(?i)\b(?:la\s+)?(?:semana\s+que\s+viene|pr[oó]xima\s+semana)\b|\bnext\s+week\b"
+)
+_AGG_MONTH_RE = re.compile(r"(?i)\beste\s+mes\b|\bthis\s+month\b")
+
+#: (nombre ES, nombre EN, función fetch, adaptador a (inicio, decisión), url)
+#: La función se busca por nombre en CADA llamada (los tests la sustituyen).
+_AGG_BANKS: tuple[tuple[str, str, str, str], ...] = (
+    ("BCE", "ECB", "_fetch_ecb_calendar", _ECB_CAL_URL),
+    ("Banco de Inglaterra", "Bank of England", "_fetch_boe_calendar", _BOE_CAL_URL),
+    ("Banco de Japón", "Bank of Japan", "_fetch_boj_calendar", _BOJ_CAL_URL),
+    ("RBA (Australia)", "RBA (Australia)", "_fetch_rba_calendar", _RBA_CAL_URL),
+    ("Banco Nacional Suizo", "Swiss National Bank", "_fetch_snb_calendar", _SNB_CAL_URL),
+    ("Norges Bank", "Norges Bank", "_fetch_nb_calendar", _NB_CAL_URL),
+    ("Riksbank", "Riksbank", "_fetch_rb_calendar", _RB_CAL_URL.format(year="AAAA")),
+    ("Copom (Brasil)", "Copom (Brazil)", "_fetch_bcb_calendar", _BCB_CAL_URL),
+)
+
+
+def _agg_pairs(fetch_name: str, items: list) -> list[tuple[date, date]]:
+    """Reuniones como (inicio, decisión) según la forma de cada calendario."""
+    if fetch_name == "_fetch_ecb_calendar":
+        return _next_ecb_meetings(items, date.min)
+    if fetch_name in ("_fetch_boe_calendar", "_fetch_snb_calendar", "_fetch_nb_calendar"):
+        return [(i[0], i[0]) for i in items]
+    # BoJ, RBA, Copom: (inicio, fin/decisión, ...); Riksbank: (reunión, publicación, ...)
+    return [(i[0], i[1]) for i in items]
+
+
+def _agg_range(text: str, today: date) -> tuple[date, date] | None:
+    """Periodo pedido, o None si no se puede resolver (fail-closed)."""
+    if _AGG_TODAY_RE.search(text):
+        return today, today
+    if _AGG_NEXT_WEEK_RE.search(text):
+        monday = date.fromordinal(today.toordinal() - today.weekday() + 7)
+        return monday, date.fromordinal(monday.toordinal() + 6)
+    if _AGG_WEEK_RE.search(text):
+        return today, date.fromordinal(today.toordinal() + (6 - today.weekday()))
+    if _AGG_MONTH_RE.search(text):
+        first_next = date(today.year + (today.month == 12), today.month % 12 + 1, 1)
+        return today, date.fromordinal(first_next.toordinal() - 1)
+    return None
+
+
+async def _answer_central_banks_overview(text: str) -> ChatResponse | None:
+    """«¿Qué bancos centrales se reúnen esta semana?» con los calendarios oficiales."""
+    if (
+        _AGG_VERB_RE.search(text) is None
+        or _CONCEPT_RE.search(text)
+        or _PREDICTION_RE.search(text)
+        or _VALUE_RE.search(text)
+        or _EURIBOR_RE.search(text)
+        or _US_MACRO_RE.search(text)
+    ):
+        return None
+    for bank_re in (
+        _ECB_BANK_RE,
+        _BOE_BANK_RE,
+        _BOJ_BANK_RE,
+        _RBA_BANK_RE,
+        _PBOC_BANK_RE,
+        _SNB_BANK_RE,
+        _NB_BANK_RE,
+        _RB_BANK_RE,
+        _BCB_BANK_RE,
+    ):
+        if bank_re.search(text):
+            # Mixta con un banco concreto: no se responde una parte.
+            return None
+    en = _english()
+    today = datetime.now(UTC).date()
+    window = _agg_range(text, today)
+    if window is None:
+        return None
+    start_w, end_w = window
+    results = await asyncio.gather(*(globals()[b[2]]() for b in _AGG_BANKS))
+    rows: list[tuple[date, str]] = []
+    quiet: list[str] = []
+    failed: list[str] = []
+    sources: list[dict] = []
+    for (name_es, name_en, fetch_name, url), items in zip(_AGG_BANKS, results, strict=True):
+        name = name_en if en else name_es
+        if items is None:
+            failed.append(name)
+            continue
+        sources.append(
+            {
+                "type": "macro_calendar",
+                "id": f"macro_calendar:overview:{fetch_name.removeprefix('_fetch_').removesuffix('_calendar')}",
+                "title": name,
+                "url": url.replace("AAAA", str(today.year)),
+            }
+        )
+        hits = [(s, d) for s, d in _agg_pairs(fetch_name, items) if d >= start_w and s <= end_w]
+        if not hits:
+            quiet.append(name)
+        for _, decision in hits:
+            rows.append((decision, name))
+    if not sources:
+        sink = LIVE_FAILURES.get()
+        if sink is not None:
+            sink.append(
+                "the official central bank calendars"
+                if en
+                else "los calendarios oficiales de bancos centrales"
+            )
+        return None
+    rows.sort()
+    fmt = (lambda d: readable_date(d, "en")) if en else readable_date
+    span = fmt(start_w) if start_w == end_w else (f"{fmt(start_w)} - {fmt(end_w)}")
+    if en:
+        parts = [f"Central bank decisions, {span} (official calendars):"]
+    else:
+        parts = [f"Decisiones de bancos centrales, {span} (calendarios oficiales):"]
+    if rows:
+        parts.extend(f"- {fmt(d)}: {name}." for d, name in rows)
+    else:
+        parts.append(
+            "- No scheduled decisions in this period."
+            if en
+            else "- Ninguna decisión prevista en este periodo."
+        )
+    if quiet:
+        parts.append(
+            ("No meeting in this period: " if en else "Sin reunión en este periodo: ")
+            + ", ".join(quiet)
+            + "."
+        )
+    if failed:
+        parts.append(
+            (
+                "Not answering right now (their meetings are NOT included): "
+                if en
+                else "No responden ahora mismo (sus reuniones NO se incluyen): "
+            )
+            + ", ".join(failed)
+            + "."
+        )
+    parts.append(
+        "Not covered here: the Fed (ask about the U.S. calendar) and China's LPR."
+        if en
+        else "No cubre: la Reserva Federal (pregunta por el calendario de EE. UU.) ni el LPR de China."
+    )
+    return ChatResponse(
+        answer="\n".join(parts),
+        sources=sources,
+        model="deterministic",
+        prompt_version="brain-macro-calendar-v1",
+        confidence=0.9,
+        llm_trace={"path": "macro_calendar_live", "provider_calls": 0, "generated": False},
+    )
+
+
 async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
     """Próximas fechas oficiales del calendario macro de EE. UU., o ``None``.
 
@@ -1394,6 +1562,9 @@ async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
     text = question.strip()
     if not _live_calls_allowed():
         return None
+    if _AGG_BANKS_RE.search(text):
+        # «Qué bancos centrales...»: índice agregado; nunca cae al calendario de EE. UU.
+        return await _answer_central_banks_overview(text)
     if not _RELEASE_INTENT_RE.search(text):
         return None
     ecb_asked = _ECB_BANK_RE.search(text) is not None
