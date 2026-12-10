@@ -194,8 +194,10 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 ],
             },
         ],
-        // Pagina de webcast del T3 reverificada el 2026-12-10: HTTP 200, titulo
-        // "Tesla, Inc. Q3 2026 Financial Results and Q&A Webcast".
+        // Pagina de webcast del T3 reverificada el 2026-12-10 por contenido renderizado
+        // (curl recibe 403): titulo "Tesla, Inc. Q3 2026 Financial Results and Q&A Webcast".
+        // Deck corroborado ademas por el snapshot de web.archive.org (20261128075347) del PDF
+        // oficial: 6,7 MB, %PDF, portada "Q3 2026 Update".
         verifiedOn: '2026-12-10',
     },
     ASTS: {
@@ -284,8 +286,10 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 period: 'T3 2026',
                 url: 'https://home.alibabagroup.com/en-US/document-2054756418245885952',
                 assets: [
-                    // La pagina oficial de resultados (alibabagroup.com/en/ir/earnings) enlaza por trimestre
-                    // webcast, presentacion y transcripcion; verificados por contenido el 2026-12-10:
+                    // El webcast es el enlace de la fila del trimestre de septiembre en la pagina
+                    // oficial de resultados (alibabagroup.com/en/ir/earnings); no es una URL inferida.
+                    // La misma pagina enlaza por trimestre presentacion y transcripcion;
+                    // verificados por contenido el 2026-12-10:
                     // la presentacion abre con "September Quarter 2026 Results, November 19, 2026" y la
                     // transcripcion con "September Quarter 2026 Results Conference Call Transcript, Thursday, 19 November 2026".
                     { kind: 'webcast', url: 'https://edge.media-server.com/mmc/p/uaadh2wu', source: 'https://www.alibabagroup.com/en/ir/earnings' },
@@ -353,6 +357,11 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 // Pagina oficial del evento (leida el 2026-12-10): enlaza Webcast, Press Release,
                 // Supplemental Information, Prepared Remarks y Transcript. Las URLs exactas de esos
                 // ficheros no son legibles desde fuera (q4cdn); la pagina del evento las agrupa.
+                // Fecha y hora de la llamada corroboradas por DOS comunicados oficiales legibles
+                // sin bloqueo anti-bot: el anuncio de fecha (2026-10-05, "Wednesday, November 4th
+                // at 5:00 a.m. Pacific Time (8:00 a.m. Eastern Time)", investor.uber.com
+                // /news-events/news/press-release-details/2026/Uber-Announces-Date-of-Third-Quarter-2026-Results-Conference-Call/default.aspx)
+                // y la nota de resultados (2026-11-04, cita textual en call.quote).
                 date: '2026-11-04',
                 period: 'T3 2026',
                 url: 'https://investor.uber.com/news-events/events-and-presentations/event-details/2026/Uber-Q3-2026-Earnings-Conference-Call/default.aspx',
@@ -432,6 +441,9 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
             // Shareholders (PDF), Financial Statements (XLSX) y Transcript (PDF). Las URLs exactas de
             // esos ficheros no son legibles desde fuera (q4cdn); la pagina del evento las agrupa.
             // La carta a accionistas sale ademas como documento SEC via la capa de materiales.
+            // La fecha 2026-10-20 esta corroborada por el snapshot de web.archive.org
+            // (20261203220619) de esta misma pagina oficial: "Third Quarter 2026 Earnings
+            // Interview - October 20, 2026". La pagina devuelve 403 a curl (q4cdn).
             {
                 date: '2026-10-20',
                 period: 'T3 2026',
