@@ -58,6 +58,17 @@ describe('BottomNav', () => {
         expect(nav.querySelectorAll('li')).toHaveLength(5);
         expect(screen.queryByRole('button', { name: 'Abrir el cerebro' })).not.toBeInTheDocument();
     });
+    it('el botón Cerebro de cabecera mantiene sus tokens visuales: teal-300, 44px táctil y hover suave', () => {
+        render(<HeaderBrainButton />);
+        const button = screen.getByRole('button', { name: 'Abrir el cerebro' });
+        // Pin de color: el acento de marca es teal-300 (un mutante que lo
+        // cambie a gris/blanco pasa desapercibido sin este test).
+        expect(button.className).toContain('text-teal-300');
+        // Objetivo táctil de 44px y transición discreta al hover.
+        expect(button.className).toContain('h-11 w-11');
+        expect(button.className).toContain('hover:border-gray-700/70');
+        expect(button.className).toContain('hover:bg-surface-2/80');
+    });
     it('el acceso al Cerebro de la cabecera es botón (no enlace) con data-early-open e icono', () => {
         render(<HeaderBrainButton />);
         const button = screen.getByRole('button', { name: 'Abrir el cerebro' });
