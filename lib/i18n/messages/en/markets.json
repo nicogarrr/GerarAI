@@ -189,6 +189,10 @@
       "eurzarx": "EUR/ZAR",
       "usdthbx": "USD/THB",
       "usdphpx": "USD/PHP",
+      "sgdjpyx": "SGD/JPY",
+      "noksekx": "NOK/SEK",
+      "gbpzarx": "GBP/ZAR",
+      "zarjpyx": "ZAR/JPY",
       "hsce": "Hang Seng China Enterprises",
       "399001sz": "Shenzhen Component",
       "kq11": "KOSDAQ"
