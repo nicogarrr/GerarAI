@@ -10,7 +10,6 @@ metadatos ni se presentan como hechos; aristas inferidas etiquetadas.
 
 from __future__ import annotations
 
-import sys
 from datetime import UTC, datetime
 
 from sqlalchemy import create_engine
@@ -82,7 +81,10 @@ def _db_with_event():
 
 
 def test_core_absent_reports_degraded_never_simulated(monkeypatch):
-    monkeypatch.setitem(sys.modules, "app.services.graph_retrieval_service", None)
+    # A nivel de costura: cuando #7733 fusione el modulo existira siempre;
+    # la ausencia se simula en _load_core, no en sys.modules (fragil una vez
+    # el modulo existe de verdad).
+    monkeypatch.setattr(integration, "_load_core", lambda: None)
     result = integration.graph_candidates_for_event(None, 1)
     assert result["status"] == "degraded"
     assert result["candidates"] == []
