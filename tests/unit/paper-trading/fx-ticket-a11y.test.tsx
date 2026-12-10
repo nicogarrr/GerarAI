@@ -86,3 +86,60 @@ describe('FxTicket: errores de validación accesibles', () => {
         expect(ui.amount).not.toHaveAttribute('aria-describedby');
     });
 });
+
+describe('FxTicket: duplicado de un rechazo', () => {
+    it('muestra el motivo del rechazo previo en el aviso de duplicado', async () => {
+        const ui = setup();
+        ui.submitFx.mockResolvedValue({ ok: true, outcome: 'duplicate', reason: 'Sin saldo suficiente en EUR: necesitas 100,00 y hay 50,00.', state: {} as never });
+        fireEvent.change(ui.amount, { target: { value: '100' } });
+        fireEvent.change(ui.rate, { target: { value: '1.1' } });
+        fireEvent.change(ui.executed, { target: { value: '2026-06-15T12:00' } });
+        await ui.send();
+        const aviso = screen.getByText(/Ya consta como rechazada con ese identificador/);
+        // El motivo del rechazo previo debe verse, no solo el prefijo del aviso.
+        expect(aviso.textContent).toContain('necesitas 100,00');
+    });
+});
+
+describe('FxTicket: duplicado de un fill', () => {
+    it('sin motivo muestra el aviso de ya registrada, sin error', async () => {
+        const ui = setup();
+        ui.submitFx.mockResolvedValue({ ok: true, outcome: 'duplicate', reason: null, state: {} as never });
+        fireEvent.change(ui.amount, { target: { value: '100' } });
+        fireEvent.change(ui.rate, { target: { value: '1.1' } });
+        fireEvent.change(ui.executed, { target: { value: '2026-06-15T12:00' } });
+        await ui.send();
+        expect(screen.getByText(/Ya estaba registrada \(mismo identificador\): no se duplicó/)).toBeTruthy();
+    });
+});
+
+describe('FxTicket: rechazo sin motivo', () => {
+    it('muestra el motivo genérico cuando el servidor no da razón', async () => {
+        const ui = setup();
+        ui.submitFx.mockResolvedValue({ ok: true, outcome: 'rejected', reason: null, state: {} as never });
+        fireEvent.change(ui.amount, { target: { value: '100' } });
+        fireEvent.change(ui.rate, { target: { value: '1.1' } });
+        fireEvent.change(ui.executed, { target: { value: '2026-06-15T12:00' } });
+        await ui.send();
+        expect(screen.getByText('Conversión rechazada: motivo no indicado.')).toBeTruthy();
+    });
+});
+
+describe('FxTicket: saldo real de la cuenta', () => {
+    it('con cuenta muestra el saldo de la divisa origen, formateado con su divisa', () => {
+        const submitFx = vi.fn<SubmitFx>();
+        const account = { cashEUR: 1234.5, cashUSD: 500, realizedEUR: 0, realizedUSD: 0, positions: [], violations: [], notices: [] };
+        render(<FxTicket submitFx={submitFx} account={account as never} />);
+        // Formato es-ES con la divisa EUR, no un número crudo.
+        expect(screen.getByText(/Saldo disponible:/).textContent).toMatch(/Saldo disponible: 1\.234,50\s€/);
+    });
+    it('al cambiar el origen a USD el saldo mostrado es el de USD, no el de EUR', () => {
+        const submitFx = vi.fn<SubmitFx>();
+        const account = { cashEUR: 1234.5, cashUSD: 500, realizedEUR: 0, realizedUSD: 0, positions: [], violations: [], notices: [] };
+        render(<FxTicket submitFx={submitFx} account={account as never} />);
+        fireEvent.click(screen.getByRole('button', { name: 'USD' }));
+        const saldo = screen.getByText(/Saldo disponible:/).textContent;
+        expect(saldo).toMatch(/Saldo disponible: 500,00\sUS\$/);
+        expect(saldo).not.toContain('1.234,50');
+    });
+});

@@ -42,6 +42,7 @@ from app.workers.dramatiq_app import (
     ingest_cnmv_ps_daily,
     ingest_corporate_splits,
     ingest_house_ptr,
+    ingest_news_strip_etfs_daily,
     ingest_sec_bottleneck_filings,
     ingest_spy_daily,
     ingest_uk_pdmr_filings,
@@ -303,6 +304,17 @@ def build_scheduler(*, background: bool = False) -> BlockingScheduler | Backgrou
     _register(scheduler, partial(coalesced_send, refresh_macro_context), "cron", job_id="macro_context_refresh", hour=23, minute=10)
     # Holdings oficiales de ETFs tematicos (UFO, NASA, JEDI): 1 descarga por ETF y semana.
     _register(scheduler, refresh_etf_holdings, "cron", job_id="etf_holdings_refresh", day_of_week="mon", hour=7, minute=20)
+    # Cierres diarios de esos mismos ETFs para la tira de noticias (precio y
+    # variacion del chip): dato global, tras el cierre de EE.UU. y de Xetra.
+    _register(
+        scheduler,
+        partial(enqueue_once, ingest_news_strip_etfs_daily),
+        "cron",
+        job_id="news_strip_etfs_daily",
+        day_of_week="mon-fri",
+        hour=22,
+        minute=45,
+    )
     # Institucionales de todo el 13F (Form 13F Data Sets de la SEC, trimestral):
     # mira la página una vez por semana y solo descarga si hay ZIP nuevo.
     _register(scheduler, refresh_institutional_holders, "cron", job_id="institutional_holders_refresh",

@@ -223,3 +223,26 @@ describe('docsToLedger - mensajes de split en inglés', () => {
         expect(en.some((v) => /invalid split/.test(v))).toBe(true);
     });
 });
+
+describe('docsToLedger - corrupción de splits y nombre de opción', () => {
+    it('un split con SOLO fxTo persistido es incoherente y no entra en el libro', () => {
+        // Rama que faltaba del OR de incoherencia: fxTo sin fxFrom.
+        const corrupto = doc({ kind: 'split', splitNew: 2, splitOld: 1, fillPrice: null, contract: null, fxFrom: null, fxTo: 'USD', fee: 0, quantity: 2 });
+        const { entries, violations } = docsToLedger([corrupto]);
+        expect(entries).toEqual([]);
+        expect(violations).toHaveLength(1);
+        expect(violations[0]).toContain(String(corrupto._id));
+        expect(violations[0]).toContain('incoherente');
+    });
+
+    it('una opción sin nombre persistido lo reconstruye del contrato', () => {
+        const sinNombre = doc({
+            kind: 'opcion', name: undefined, symbol: 'AAPL',
+            contract: { underlying: 'AAPL', callPut: 'call', strike: 200, expiry: '2026-12-18', multiplier: 100, deliverable: 'acciones', adjusted: false },
+        });
+        const { entries, violations } = docsToLedger([sinNombre]);
+        expect(violations).toEqual([]);
+        expect(entries).toHaveLength(1);
+        expect(entries[0]).toMatchObject({ instrument: { kind: 'opcion', name: 'AAPL opción' } });
+    });
+});

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Wallet } from 'lucide-react';
-import { toast } from 'sonner';
+import { lazyToast as toast } from '@/lib/lazy-toast';
 
 import { Button } from '@/components/ui/button';
 import {

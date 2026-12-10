@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Check, Loader2, Plus } from 'lucide-react';
 import { addToWatchlist, removeFromWatchlist } from '@/lib/actions/watchlist.actions';
-import { toast } from 'sonner';
+import { lazyToast as toast } from '@/lib/lazy-toast';
 import { showErrorToast } from '@/lib/toast';
 import { useT } from '@/lib/i18n/client';
 

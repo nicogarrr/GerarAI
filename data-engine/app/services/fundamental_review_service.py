@@ -206,7 +206,16 @@ class ExpectationRealityService:
         # actuals, so reviews can also be batch-fetched in one query.
         selected: list[tuple[tuple[int, str], object, FundamentalForecast, FundamentalModelVersion]] = []
         for key, candidates in grouped.items():
+            # Un forecast no finito (Infinity/NaN persistido por una fuente
+            # corrupta) no es revisable: el grupo no produce review.
+            candidates = [item for item in candidates if Decimal(item[0].value).is_finite()]
+            if not candidates:
+                continue
             actual = self._preferred_actual(facts_by_key.get(key), metrics_by_key.get(key))
+            # Un actual no finito no es un resultado comparable: queda
+            # pendiente, nunca una varianza inf/NaN publicada como dato.
+            if actual is not None and not Decimal(actual.value).is_finite():
+                actual = None
             actual_created_at = actual.created_at if actual is not None else None
             eligible = [
                 item

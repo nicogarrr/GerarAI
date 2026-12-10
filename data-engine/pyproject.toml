@@ -210,6 +210,7 @@ cache_dir = "storage/.pytest_cache"
 # grep es la puerta.
 markers = [
     "services: requiere un servicio externo vivo (Qdrant, Postgres)",
+    "network: descarga una fuente externa viva (ademas suele llevar skipif de GERARAI_NETWORK_TESTS)",
 ]
 
 # La medicion de cobertura vive en data-engine/.coveragerc, NO aqui y NO en

@@ -26,24 +26,39 @@ from app.services.company_resolver import resolve_company
 BRAND_NAME = "GerarAI"
 
 _GREETING_TOKEN = (
-    r"hola|buenas|buenos d[ií]as|buenas tardes|buenas noches|hey|hi|hello|"
-    r"qu[eé]\s+tal|c[oó]mo\s+est[aá]s|est[aá]s|gracias|muchas\s+gracias|ok|vale|"
+    r"hola|holi|(?:muy\s+)?buenas|buenos d[ií]as|buenas tardes|buenas noches|"
+    r"hey|hi|hello|"
+    r"qu[eé]\s+tal|c[oó]mo\s+est[aá]s|est[aá]s|"
+    r"gracias(?:\s+de\s+antemano)?|muchas\s+gracias(?:\s+de\s+antemano)?|much[ií]simas\s+gracias|"
+    r"mil\s+gracias|te\s+lo\s+agradezco|oka*|vale+|"
     r"adi[oó]s|hasta\s+luego"
 )
 # Cortesías que no son el saludo canónico: sin pregunta, no hay nada que buscar.
 _COURTESY_TOKEN = (
-    r"buen\s+d[ií]a|saludos|ey|perfecto|genial|estupendo|fenomenal|guay|"
-    r"entendido|de\s+acuerdo|de\s+nada|thanks|thank\s+you|thx|"
+    r"buen\s+d[ií]a|saludos|un\s+saludo|ey|perfecto|genial|estupendo|fenomenal|guay|"
+    r"entendido|recibido|de\s+acuerdo|de\s+nada|thanks|thank\s+you|thx|"
     r"good\s+(?:morning|afternoon|evening|night)|bye|chao|ciao|"
-    r"hasta\s+(?:ma[ñn]ana|pronto)|(?:ja|je){2,}|gerar(?:ai)?|cerebro|"
+    r"hasta\s+(?:ma[ñn]ana|pronto)|nos\s+vemos(?:\s+luego)?|"
+    r"buen\s+provecho|que\s+pases\s+buen\s+d[ií]a|igualmente|"
+    r"bueno|ah|venga|pues|exacto|correcto|claro(?:\s+que\s+s[ií])?|eso\s+es|"
+    r"ya\s+est[aá]|listo|lo\s+siento(?:\s+much(?:o|[ií]simo))?|perd[oó]na?|disculpa|nada|"
+    r"de\s+verdad|crack|m[aá]quina|t[ií]o|igual|te\s+doy\s+las\s+gracias|agradecido|"
+    r"te\s+pasaste|eres\s+(?:un\s+|una\s+)?(?:crack|m[aá]quina|grande|el\s+mejor|la\s+mejor)|"
+    r"buen\s+trabajo|bien\s+hecho|me\s+encanta|me\s+gusta|me\s+sirve|"
+    r"me\s+has\s+ayudado(?:\s+mucho)?|(?:muy|qu[eé])\s+amable|"
+    r"un\s+(?:fuerte\s+)?abrazo|besos|me\s+voy(?:\s+a\s+dormir)?|"
+    r"que\s+est[eé]s\s+bien|cu[ií]date|(?:buena\s+)?suerte|descansa|a\s+dormir|"
+    r"(?:ja|je|ji){2,}|x+d+|gerar(?:ai)?|cerebro|"
     r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+"
 )
 # Los tokens son excluyentes entre sí (ningún texto casa con dos): si no, el grupo repetido
 # de SMALL_TALK_RE explora 2^n repartos (ReDoS). «hola+» sustituye a «hola», no se suma.
 _SMALL_TALK_TOKEN = rf"{_GREETING_TOKEN.replace('hola|', 'hola+|', 1)}|{_COURTESY_TOKEN}"
 # Saludos compuestos: "hola, buenos dias", "hola que tal", "buenas!", "perfecto, gracias".
+# Las marcas de apertura pueden venir dobladas ("¿¿hola??", "¡¡buenas!!") o
+# ausentes: «*» las admite todas; [¿¡] y \s son disjuntos, sin ambigüedad.
 SMALL_TALK_RE = re.compile(
-    rf"^\s*(?:[¿¡]\s*)?(?:{_SMALL_TALK_TOKEN})(?:[\s!.,¡¿?]+(?:{_SMALL_TALK_TOKEN}))*"
+    rf"^\s*(?:[¿¡]\s*)*(?:{_SMALL_TALK_TOKEN})(?:[\s!.,¡¿?]+(?:{_SMALL_TALK_TOKEN}))*"
     r"[\s!.,¡¿?]*$",
     re.IGNORECASE,
 )
@@ -59,26 +74,96 @@ _SMALL_TALK_ANSWER = (
     "tema y, además, tengo acceso a tu cartera, tus tesis, tu research y tus "
     "documentos. Pregúntame lo que quieras."
 )
+_SMALL_TALK_ANSWER_EN = (
+    f"Hi! I'm {BRAND_NAME}'s Brain. I can answer any topic and I also have "
+    "access to your portfolio, your theses, your research and your documents. "
+    "Ask me anything."
+)
 
 
-_THANKS_RE = re.compile(r"\b(?:gracias|thanks|thank you|thx|de nada)\b")
-_BYE_RE = re.compile(r"\b(?:adios|hasta (?:luego|manana|pronto)|bye|chao|ciao)\b")
-_ACK_RE = re.compile(r"\b(?:ok|vale|perfecto|genial|estupendo|fenomenal|guay|entendido|de acuerdo)\b")
+_THANKS_RE = re.compile(
+    r"\b(?:gracias(?:\s+de\s+antemano)?|muchisimas\s+gracias|mil\s+gracias|"
+    r"te\s+lo\s+agradezco|te\s+doy\s+las\s+gracias|agradecido|thanks|thank you|"
+    r"thx|de nada)\b"
+)
+_BYE_RE = re.compile(
+    r"\b(?:adios|hasta (?:luego|manana|pronto)|nos\s+vemos|un\s+saludo|"
+    r"un\s+(?:fuerte\s+)?abrazo|besos|me\s+voy|bye|chao|ciao)\b"
+)
+_ACK_RE = re.compile(
+    r"\b(?:oka*|vale+|perfecto|genial|estupendo|fenomenal|guay|entendido|recibido|"
+    r"de acuerdo|bueno|ah|venga|pues|exacto|correcto|claro(?:\s+que\s+si)?|"
+    r"eso\s+es|ya\s+esta|listo|nada)\b"
+)
+# Buenos deseos («buen provecho», «que pases buen día», «igualmente»): la
+# cortesía breve los devuelve; no hay nada que buscar ni que presentar.
+_WISH_RE = re.compile(
+    r"\b(?:buen\s+provecho|que\s+pases\s+buen\s+dia|igualmente|"
+    r"que\s+estes\s+bien|cuidate|(?:buena\s+)?suerte|descansa|a\s+dormir)\b"
+)
+# Disculpa sola («lo siento», «perdona», «disculpa»): cortesía breve que
+# quita hierro; como prefijo de una pregunta no casa la regex completa.
+_APOLOGY_RE = re.compile(
+    r"\b(?:lo\s+siento(?:\s+much(?:o|isimo))?|perdona?|disculpa)\b"
+)
+# Elogio directo al asistente («buen trabajo», «eres un crack», «me encanta»):
+# se agradece breve, igual que «De nada.».
+_PRAISE_RE = re.compile(
+    r"\b(?:te\s+pasaste|eres\s+(?:un\s+|una\s+)?(?:crack|maquina|grande|"
+    r"el\s+mejor|la\s+mejor)|buen\s+trabajo|bien\s+hecho|me\s+encanta|"
+    r"me\s+gusta|me\s+sirve|me\s+has\s+ayudado(?:\s+mucho)?|"
+    r"(?:muy|que)\s+amable)\b"
+)
+# Risa sola («jajaja», «jeje») y mensaje solo de emojis: la presentación
+# completa del Cerebro queda fuera de lugar a mitad de conversación; se
+# responde con una cortesía breve, tan mínima como «De nada.».
+_LAUGH_ONLY_RE = re.compile(r"^(?:(?:ja|je|ji){2,}|x+d+)$")
+_EMOJI_CHAR_RE = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]")
+# Emojis de valencia negativa: un «👍» ante un «😡» o un «😭» es un tono
+# equivocado; la cortesía breve es empática, tan mínima como el resto.
+_NEGATIVE_EMOJI_RE = re.compile(
+    "[\U0001F621\U0001F620\U0001F92C\U0001F624\U0001F622\U0001F62D"
+    "\U0001F61E\U0001F614\U0001F61F\U0001F629\U0001F62B\U0001F494"
+    "\U0001F625\U0001F630\U0001F628\U0001F631\U0001F44E\U0001F97A"
+    "\u2639\u2641]"
+)
 
 
 def small_talk_answer(question: str) -> str:
-    """Respuesta fija de cortesía, en castellano y con la marca GerarAI."""
+    """Respuesta fija de cortesía, con la marca GerarAI.
+
+    Idioma: el de la petición (``app.core.i18n.current_language``). Con el
+    flag i18n apagado siempre es español, byte a byte como antes; con locale
+    EN la cortesía fija ya no llega en español a una UI en inglés.
+    """
+    from app.core.i18n import current_language
+
+    en = current_language() == "en"
     normalized = "".join(
         char for char in unicodedata.normalize("NFD", question.lower())
         if unicodedata.category(char) != "Mn"
     ).strip(" \t\n!.,¡¿?")
+    if _LAUGH_ONLY_RE.fullmatch(normalized.replace(" ", "")):
+        return "😄"
+    if normalized and not re.search(r"[0-9a-z]", normalized) and _EMOJI_CHAR_RE.search(normalized):
+        if _NEGATIVE_EMOJI_RE.search(normalized):
+            return "Sorry. What happened?" if en else "Lo siento. ¿Qué ha pasado?"
+        return "👍"
     if _THANKS_RE.search(normalized):
-        return "De nada."
+        return "You're welcome." if en else "De nada."
     if _BYE_RE.search(normalized):
-        return "Hasta luego."
-    if _ACK_RE.search(normalized) and not re.search(r"\bhola+\b|\bbuen", normalized):
-        return "De acuerdo."
-    return _SMALL_TALK_ANSWER
+        return "See you later." if en else "Hasta luego."
+    if _WISH_RE.search(normalized):
+        return "Thanks, you too!" if en else "¡Gracias, igualmente!"
+    if _PRAISE_RE.search(normalized):
+        return "Thanks!" if en else "¡Gracias!"
+    if _APOLOGY_RE.search(normalized):
+        return "No worries." if en else "No pasa nada."
+    if _ACK_RE.search(normalized) and not re.search(
+        r"\bhola+\b|\bbuenas\b|\bbuenos\b|\bbuen\b", normalized
+    ):
+        return "Got it." if en else "De acuerdo."
+    return _SMALL_TALK_ANSWER_EN if en else _SMALL_TALK_ANSWER
 
 
 @dataclass(frozen=True)

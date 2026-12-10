@@ -10,9 +10,11 @@ import { TickerSearchInput } from '@/components/search/TickerSearchInput';
 
 const stock = (symbol: string, name: string) => ({ symbol, name, exchange: 'NASDAQ', type: 'Common Stock', isInWatchlist: false });
 
-/** Resuelve las promesas pendientes (respuesta del proveedor simulado). */
+/** Resuelve las promesas pendientes (respuesta del proveedor simulado y el
+ *  chunk diferido del desplegable). */
 async function flush() {
     await act(async () => {
+        await vi.dynamicImportSettled();
         await vi.advanceTimersByTimeAsync(0);
     });
 }
@@ -159,5 +161,17 @@ describe('TickerSearchInput', () => {
         fireEvent.keyDown(input, { key: 'Enter' });
         expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ symbol: 'AMZN' }));
         expect(onEnter).not.toHaveBeenCalled();
+    });
+
+    it('click en una sugerencia del desplegable diferido elige esa opcion (costura onChoose)', async () => {
+        const onSelect = vi.fn();
+        searchStocksWithStatus.mockResolvedValue({ status: 'ok', stocks: [stock('AMZN', 'Amazon.com Inc'), stock('AMD', 'Advanced Micro Devices')] });
+        render(<TickerSearchInput onSelect={onSelect} />);
+        const input = screen.getByRole('combobox');
+        await typeAndSettle(input, 'am');
+        fireEvent.click(screen.getByRole('option', { name: /AMD/ }));
+        expect(onSelect).toHaveBeenCalledTimes(1);
+        expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ symbol: 'AMD' }));
+        expect(input).toHaveValue('AMD');
     });
 });

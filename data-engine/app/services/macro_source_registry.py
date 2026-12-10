@@ -7,6 +7,15 @@ BEA, Census, SimFin, Treasury, SOFR, NFCI, World Bank, OCDE...) entra como
 una fila más en ``MACRO_SOURCES`` cuando su servicio cumple el contrato;
 no se cablea nada por fuente en el cerebro.
 
+Cada fila declara dos ámbitos:
+
+- ``cerebro``: el tool del chat la consulta EN VIVO y cita fuente+periodo.
+- ``evidencia``: el pack macro de la tesis v2 y del régimen la incluye.
+  Ese flujo es zona de Nico: una fuente nueva entra SOLO en ``cerebro`` y
+  el pack de evidencia queda EXACTAMENTE como estaba (BCE + Eurostat)
+  hasta que él decida ampliarlo. ``EVIDENCE_SOURCES`` fija ese conjunto
+  y hay un test que lo pinea.
+
 Contrato de cada servicio (fijado por eurostat_macro_service y
 ecb_macro_service)::
 
@@ -42,6 +51,16 @@ class MacroSourceSpec:
     keywords: tuple[str, ...]
     # Regex propia compilada (derivada de keywords; no se pasa a mano).
     pattern: re.Pattern = field(init=False)
+    #: Ámbitos de la fuente: "cerebro" (tool del chat en vivo) y/o
+    #: "evidencia" (pack macro de tesis/régimen, zona de tesis v2 de Nico).
+    #: Las dos fuentes originales (BCE, Eurostat) están en ambos; una fila
+    #: nueva entra solo en "cerebro".
+    ambitos: tuple[str, ...] = ("cerebro", "evidencia")
+    #: False = no entra en el panorama general («dame el contexto macro»):
+    #: bloque multi-país largo o dato estructural anual (Census, World Bank)
+    #: o posicionamiento semanal (COT), que inundarían la respuesta. Sigue
+    #: respondiendo a su pregunta directa con fuente y periodo.
+    panorama: bool = True
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "pattern", re.compile(r"(?i)\b(?:" + "|".join(self.keywords) + r")"))
@@ -80,21 +99,157 @@ MACRO_SOURCES: tuple[MacroSourceSpec, ...] = (
             r"(?:gdp|pib)\s+euro(?:peo|zone|area|\s+area)",
         ),
     ),
+    # --- Fuentes oficiales USA/mundiales (ámbito "cerebro": chat en vivo) ---
+    # Cada servicio ya existía para /macro-calendar y cumple el contrato del
+    # registro; aquí solo se DECLARA la fila. Ninguna entra en "evidencia"
+    # (tesis v2, zona de Nico): el pack macro de la tesis no cambia.
+    MacroSourceSpec(
+        id="treasury",
+        nombre="US Department of the Treasury",
+        fetcher="app.services.treasury_macro_service:get_treasury_indicators",
+        ambitos=("cerebro",),
+        keywords=(
+            r"bonos?\s+del\s+tesoro",
+            r"letras?\s+del\s+tesoro",
+            r"tipos?\s+del\s+tesoro",
+            r"curva\s+de\s+(?:tipos|rendimientos)",
+            r"treasury",
+            r"yield\s+curve",
+        ),
+    ),
+    MacroSourceSpec(
+        id="nyfed",
+        nombre="Federal Reserve Bank of New York",
+        fetcher="app.services.sofr_macro_service:get_sofr_indicators",
+        ambitos=("cerebro",),
+        keywords=(
+            r"sofr\b",
+            r"secured\s+overnight\s+financing\s+rate",
+            r"(?:ny|new\s+york)\s+fed",
+            r"reserva\s+federal\s+de\s+nueva\s+york",
+        ),
+    ),
+    MacroSourceSpec(
+        id="bls",
+        nombre="Bureau of Labor Statistics",
+        fetcher="app.services.bls_macro_service:get_bls_indicators",
+        ambitos=("cerebro",),
+        keywords=(
+            r"bls\b",
+            r"paro\s+(?:de|en)\s+(?:ee\.?\s*uu\.?|estados\s+unidos|usa)",
+            r"unemployment\s+(?:rate\s+)?(?:in|of)\s+(?:the\s+)?(?:us|usa|united\s+states)",
+            r"empleo\s+no\s+agr[ií]cola",
+            r"n[oó]minas?\s+no\s+agr[ií]colas?",
+            r"nonfarm",
+            r"(?:cpi|ipc)\s+(?:de|en)\s+(?:ee\.?\s*uu\.?|estados\s+unidos|usa)",
+            r"(?:us|usa|united\s+states)\s+cpi",
+            r"inflaci[oó]n\s+(?:de|en)\s+(?:ee\.?\s*uu\.?|estados\s+unidos|usa)",
+        ),
+    ),
+    MacroSourceSpec(
+        id="bea",
+        nombre="Bureau of Economic Analysis",
+        fetcher="app.services.bea_macro_service:get_bea_indicators",
+        ambitos=("cerebro",),
+        keywords=(
+            r"bea\b",
+            r"nipa\b",
+            r"pib\s+(?:de\s+)?(?:ee\.?\s*uu\.?|estados\s+unidos|usa)",
+            r"producto\s+interior\s+bruto\s+(?:de\s+)?(?:ee\.?\s*uu\.?|estados\s+unidos|usa)",
+            r"gdp\s+(?:of\s+)?(?:the\s+)?(?:us|usa|united\s+states)",
+        ),
+    ),
+    MacroSourceSpec(
+        id="census",
+        nombre="US Census Bureau",
+        fetcher="app.services.census_macro_service:get_census_indicators",
+        ambitos=("cerebro",),
+        panorama=False,  # bloque estructural anual (población/ingresos/vivienda)
+        keywords=(
+            r"census\b",
+            r"censo\b",
+            r"censo\s+(?:de\s+)?(?:ee\.?\s*uu\.?|estados\s+unidos|usa|estadounidense)",
+            r"poblaci[oó]n\s+de\s+(?:ee\.?\s*uu\.?|estados\s+unidos|usa)",
+            r"ingreso\s+median[oa]\s+(?:del\s+hogar\s+)?(?:de|en)\s+(?:ee\.?\s*uu\.?|estados\s+unidos|usa)",
+            r"vivienda\s+(?:de|en)\s+(?:ee\.?\s*uu\.?|estados\s+unidos|usa)",
+            r"acs\b",
+        ),
+    ),
+    MacroSourceSpec(
+        id="cot_cftc",
+        nombre="CFTC (Commitments of Traders)",
+        fetcher="app.services.cot_macro_service:get_cot_indicators",
+        ambitos=("cerebro",),
+        panorama=False,  # posicionamiento semanal en 6 futuros: pregunta directa
+        keywords=(
+            r"cot\b",
+            r"commitments?\s+of\s+traders",
+            r"cftc\b",
+            r"posicionamiento\s+(?:en\s+)?futuros",
+            r"posicionamiento\s+de\s+(?:los\s+)?(?:especuladores|grandes\s+inversores)",
+        ),
+    ),
+    MacroSourceSpec(
+        id="oecd",
+        nombre="OCDE",
+        fetcher="app.services.oecd_macro_service:get_oecd_indicators",
+        ambitos=("cerebro",),
+        keywords=(
+            r"ocde\b",
+            r"oecd\b",
+            r"paro\s+(?:de|en)\s+(?:espa[nñ]a|alemania|francia|reino\s+unido|m[eé]xico)",
+            r"unemployment\s+(?:in|of)\s+(?:spain|germany|france|the\s+uk|mexico)",
+        ),
+    ),
+    MacroSourceSpec(
+        id="worldbank",
+        nombre="Banco Mundial",
+        fetcher="app.services.worldbank_macro_service:get_worldbank_indicators",
+        ambitos=("cerebro",),
+        panorama=False,  # 6 países × 4 indicadores anuales: inundaría el panorama
+        keywords=(
+            r"banco\s+mundial",
+            r"world\s+bank",
+            # PIB USA lo cubre BEA (trimestral, más fresco); aquí el resto.
+            r"(?:pib|poblaci[oó]n|inflaci[oó]n|comercio\s+exterior)\s+de\s+"
+            r"(?:espa[nñ]a|alemania|francia|reino\s+unido|m[eé]xico)",
+        ),
+    ),
 )
 
-#: Regex de "dame el panorama macro europeo": invoca TODAS las fuentes.
+#: Regex de "dame el panorama macro" SIN geografía: invoca todas las
+#: fuentes del cerebro marcadas ``panorama=True`` (coyuntura: tipos,
+#: crecimiento, mercado laboral, precios). Las estructurales/posicionamiento
+#: (Census, World Bank, COT) responden a su pregunta directa.
 MACRO_GENERAL_RE = re.compile(
     r"(?i)\b(?:contexto\s+macro|panorama\s+macro|situaci[oó]n\s+macro|"
-    r"macro\s+europea|econom[ií]a\s+(?:del\s+)?(?:[aá]rea|zona)?\s*euro|"
-    r"european\s+macro|macro\s+(?:backdrop|context|outlook))\b"
+    r"macro\s+(?:backdrop|context|outlook))\b"
 )
 
-# Lo macro europeo NO es la Fed ni el Tesoro USA: esas preguntas no enrutan
-# aqui (las cubren las rutas guardadas / FRED del snapshot).
-_MACRO_EXCLUDE_RE = re.compile(
-    r"(?i)\b(?:fed|fomc|federal\s+reserve|treasury|tesoro\s+(?:de\s+)?(?:eeuu|usa)|"
-    r"estados\s+unidos|eeuu|u\.?s\.?\s+(?:economy|rates?|treasury))\b"
+#: Panorama macro EUROPEO explícito: solo las fuentes de coyuntura del área
+#: euro. Se evalúa ANTES que MACRO_GENERAL_RE («contexto macro europeo»
+#: también casa la forma genérica).
+_MACRO_EU_GENERAL_RE = re.compile(
+    r"(?i)\b(?:macro\s+europea|econom[ií]a\s+(?:del\s+)?(?:[aá]rea|zona)?\s*euro|"
+    r"european\s+macro|(?:contexto|panorama|situaci[oó]n)\s+macro\s+europe[ao])\b"
 )
+
+#: Fuentes del panorama europeo explícito.
+_EU_PANORAMA_IDS = frozenset({"ecb", "eurostat"})
+
+#: Contexto EE. UU. explícito en la pregunta. Una pregunta así NUNCA la
+#: responde una fuente europea: «tipos de interés del banco central de
+#: Estados Unidos» casa la keyword «banco central» del BCE y sin esta
+#: guarda enrutaría al BCE. Con ella, la pregunta solo enruta a fuentes
+#: USA registradas o, si ninguna la cubre (p. ej. el tipo oficial de la
+#: Fed, sin fuente registrada), sigue su ruta normal como antes.
+_US_CONTEXT_RE = re.compile(
+    r"(?i)\b(?:estados\s+unidos|ee\.?\s*uu\.?|usa|united\s+states"
+    r"|fed|fomc|federal\s+reserve)(?![\w])"
+)
+
+#: Fuentes europeas que la guarda de contexto USA filtra.
+_EU_ONLY_IDS = frozenset({"ecb", "eurostat"})
 
 
 @dataclass(frozen=True)
@@ -347,14 +502,35 @@ def resolve_fetcher(spec: MacroSourceSpec) -> Callable[[], Awaitable[dict[str, A
     return getattr(module, func_name)
 
 
+#: Fuentes del pack de evidencia macro (tesis v2 y régimen). SOLO las que
+#: ya estaban aprobadas para ese flujo (BCE + Eurostat); las filas nuevas
+#: del cerebro NO se cuelan en la tesis: hay un test que pinea este conjunto.
+EVIDENCE_SOURCES: tuple[MacroSourceSpec, ...] = tuple(
+    spec for spec in MACRO_SOURCES if "evidencia" in spec.ambitos
+)
+
+
 def sources_for_question(question: str) -> list[MacroSourceSpec]:
-    """Fuentes registradas que la pregunta invoca (vacia = no es macro europea)."""
+    """Fuentes del cerebro que la pregunta invoca (vacía = no es su ruta).
+
+    - Panorama europeo explícito -> BCE + Eurostat.
+    - Panorama general sin geografía -> todas las de ``panorama=True``.
+    - Pregunta directa -> las fuentes cuya keyword casa; con contexto USA
+      explícito las fuentes europeas quedan filtradas (una pregunta de EE.
+      UU. nunca la responde el BCE/Eurostat).
+    """
     text = (question or "").strip()
-    if not text or _MACRO_EXCLUDE_RE.search(text):
+    if not text:
         return []
+    cerebro = [spec for spec in MACRO_SOURCES if "cerebro" in spec.ambitos]
+    if _MACRO_EU_GENERAL_RE.search(text):
+        return [spec for spec in cerebro if spec.id in _EU_PANORAMA_IDS]
     if MACRO_GENERAL_RE.search(text):
-        return list(MACRO_SOURCES)
-    return [spec for spec in MACRO_SOURCES if spec.pattern.search(text)]
+        return [spec for spec in cerebro if spec.panorama]
+    matched = [spec for spec in cerebro if spec.pattern.search(text)]
+    if _US_CONTEXT_RE.search(text):
+        matched = [spec for spec in matched if spec.id not in _EU_ONLY_IDS]
+    return matched
 
 
 def period_label(indicator: dict[str, Any]) -> str | None:

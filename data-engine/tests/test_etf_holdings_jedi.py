@@ -101,6 +101,9 @@ def test_refresh_stores_jedi_with_source_url_and_asts_links_to_etf(db):
     assert chips["ASTS"] == [{
         "ticker": "JEDI", "name": "VanEck Space Innovators UCITS ETF", "kind": "etf",
         "weight_pct": 4.89, "holdings_as_of": "2026-11-13", "source_url": DIRECT,
+        # Sin cierres del ETF en benchmark_prices: el chip sale solo con el peso.
+        "currency": "EUR", "price": None, "date": None, "change_pct": None,
+        "holdings_page": "https://www.vaneck.com/uk/en/investments/space-etf/holdings/",
     }]
 
 

@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -8,17 +9,21 @@ import { paginateItems } from '@/lib/ux/pagination';
 import { Panel } from '@/components/ui/panel';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AccountSummary } from './AccountSummary';
-import { FxTicket } from './FxTicket';
-import { SplitTicket } from './SplitTicket';
-import { LedgerTable } from './LedgerTable';
 import { OrderTicket } from './OrderTicket';
-import { PositionsTable } from './PositionsTable';
 import { formatCountEs } from '@/lib/format';
 import { useT, useLocale, useFormat } from '@/lib/i18n/client';
 import { paperTradingMessage } from '@/lib/paper-trading/messages-en';
 import { valuationMatches, type DemoValuation } from '@/lib/market/demo-valuation';
 import type { DemoStateView, HistoryPageResult, HistoryRow, SubmitFill, SubmitFx, SubmitSplit } from './submit';
 import type { DemoOptionChainResult } from '@/lib/paper-trading/option-chain-view';
+
+// Pestañas que no son la inicial (Operar): su contenido solo se monta al
+// activarlas (Radix desmonta las inactivas), así que viaja en chunks
+// diferidos en vez de en el bundle inicial de /paper-trading.
+const FxTicket = dynamic(() => import('./FxTicket').then((m) => m.FxTicket), { loading: () => null });
+const SplitTicket = dynamic(() => import('./SplitTicket').then((m) => m.SplitTicket), { loading: () => null });
+const PositionsTable = dynamic(() => import('./PositionsTable').then((m) => m.PositionsTable), { loading: () => null });
+const LedgerTable = dynamic(() => import('./LedgerTable').then((m) => m.LedgerTable), { loading: () => null });
 
 export type ManualDemoPanelProps = {
     /** Vista de la cuenta devuelta por la acción; null mientras no está conectada. */

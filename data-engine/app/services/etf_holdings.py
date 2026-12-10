@@ -45,20 +45,35 @@ class EtfSource:
     link_re: str
     direct_url: str | None = None  # descarga fija (VanEck): sin descubrimiento en la pagina
     binary: bool = False  # el parser recibe bytes (xlsx) en vez de texto
+    # Cotizacion del propio ETF (tira de noticias, estilo Benzinga/Fidelity):
+    # simbolo Yahoo del listado principal y divisa de ese listado.
+    yahoo_symbol: str | None = None
+    currency: str | None = None
 
 
 SOURCES = {
     "UFO": EtfSource("UFO", "Procure Space ETF", "https://procureetfs.com/ufo/",
-                     r"https://procureetfs\.com/[^\"' ]*UFO[^\"' ]*Holdings[^\"' ]*\.csv"),
+                     r"https://procureetfs\.com/[^\"' ]*UFO[^\"' ]*Holdings[^\"' ]*\.csv",
+                     yahoo_symbol="UFO", currency="USD"),  # NYSE Arca
     "NASA": EtfSource("NASA", "Tema Space Innovators ETF", "https://temaetfs.com/nasa",
-                      r"https://temaetfs\.com/[^\"' ]*NASA-holdings-\d+\.csv"),
+                      r"https://temaetfs\.com/[^\"' ]*NASA-holdings-\d+\.csv",
+                      yahoo_symbol="NASA", currency="USD"),  # NYSE Arca
     # UCITS de VanEck: el Excel «All Holdings» es publico; la web exige las
     # cookies de pais que fija su primera redireccion (?cken=true), por eso el
     # cliente httpx comparte cookies entre peticiones.
     "JEDI": EtfSource("JEDI", "VanEck Space Innovators UCITS ETF",
                       "https://www.vaneck.com/uk/en/investments/space-etf/holdings/", "",
                       direct_url="https://www.vaneck.com/uk/en/investments/space-etf/downloads/holdings/",
-                      binary=True),
+                      binary=True,
+                      yahoo_symbol="JEDI.DE", currency="EUR"),  # Xetra
+    # VanEck US (semiconductores): mismo emisor, otro formato («Daily
+    # Holdings (%)», 9 columnas, ticker US a secas); formato verificado con
+    # el fichero oficial el 10-dic-2026.
+    "SMH": EtfSource("SMH", "VanEck Semiconductor ETF",
+                     "https://www.vaneck.com/us/en/investments/semiconductor-etf-smh/holdings/", "",
+                     direct_url="https://www.vaneck.com/us/en/investments/semiconductor-etf-smh/downloads/holdings/",
+                     binary=True,
+                     yahoo_symbol="SMH", currency="USD"),  # NASDAQ
 }
 
 
@@ -158,7 +173,7 @@ def _download_bytes(http: httpx.Client, url: str) -> bytes:
     raise ValueError("ETF resource limit: redirect count")
 
 
-def _xlsx_rows(data: bytes) -> list[list[str]]:
+def _xlsx_rows(data: bytes, n_columns: int | None = None) -> list[list[str]]:
     """Read only bounded ZIP members; cap XML rows before retaining them."""
     import zipfile
 
@@ -198,7 +213,7 @@ def _xlsx_rows(data: bytes) -> list[list[str]]:
             continue
         if len(rows) >= MAX_XLSX_ROWS:
             raise ValueError("ETF resource limit: worksheet rows")
-        cells = [""] * len(_JEDI_COLUMNS)
+        cells = [""] * (n_columns or len(_JEDI_COLUMNS))
         seen_columns: set[int] = set()
         for cell in row.findall(f"{_XLSX_NS}c"):
             ref = _CELL_REF.fullmatch(cell.get("r", ""))
@@ -255,7 +270,45 @@ def parse_vaneck(data: bytes) -> tuple[date | None, list[tuple[str, Decimal]]]:
     return as_of, out
 
 
-_PARSERS = {"UFO": parse_procure, "NASA": parse_tema, "JEDI": parse_vaneck}
+_VANECK_US_COLUMNS = [
+    "Number", "Ticker", "Holding Name", "Identifier (FIGI)", "Shares",
+    "Asset Class", "Market Value (US$)", "Notional Value", "% of Net Assets",
+]
+_VANECK_US_DATE = re.compile(r"Daily Holdings \(%\)\s+(\d{1,2}/\d{1,2}/\d{4})")
+
+
+def parse_vaneck_us(data: bytes) -> tuple[date | None, list[tuple[str, Decimal]]]:
+    """Excel «Daily Holdings (%)» de VanEck US (SMH). A diferencia del UCITS,
+    el ticker ya es el de EE.UU. a secas («NVDA», sin sufijo ni ISIN; la
+    columna es un FIGI): se acepta toda fila «Stock» con ticker valido y se
+    descarta cash/otros. Fecha de corte de la cabecera. Verificado contra el
+    fichero oficial descargado de vaneck.com el 10-dic-2026."""
+    rows = _xlsx_rows(data, len(_VANECK_US_COLUMNS))
+    head = _VANECK_US_DATE.search(rows[0][0]) if rows and rows[0] else None
+    if head is None:
+        raise ValueError("ETF invalid equity date")
+    try:
+        as_of = datetime.strptime(head.group(1), "%m/%d/%Y").date()
+    except ValueError as exc:
+        raise ValueError("ETF invalid equity date") from exc
+    # Fail closed on provider schema changes rather than relabeling columns.
+    if len(rows) < 3 or [c.strip() for c in rows[2]] != _VANECK_US_COLUMNS:
+        raise ValueError("ETF schema: unexpected holdings columns")
+    out: list[tuple[str, Decimal]] = []
+    for cells in rows[3:]:
+        if cells[5].strip().lower() != "stock":
+            continue  # Cash & Other, futuros...
+        ticker = cells[1].strip().upper()
+        if not _TICKER.match(ticker):
+            continue
+        weight = _pct(cells[8], fraction=False)
+        if weight is None:
+            raise ValueError("ETF invalid equity weight")
+        out.append((ticker, weight))
+    return as_of, out
+
+
+_PARSERS = {"UFO": parse_procure, "NASA": parse_tema, "JEDI": parse_vaneck, "SMH": parse_vaneck_us}
 
 
 def refresh_etf_holdings(db: Session | None = None, client: httpx.Client | None = None) -> dict:
@@ -332,7 +385,12 @@ def refresh_etf_holdings(db: Session | None = None, client: httpx.Client | None 
 
 
 def etfs_for_tickers(db: Session, tickers: set[str], today: date | None = None) -> dict[str, list[dict]]:
-    """ticker -> ETFs que lo tienen con peso >= 2 % y holdings de <= 45 dias."""
+    """ticker -> ETFs que lo tienen con peso >= 2 % y holdings de <= 45 dias.
+
+    Cada chip lleva ademas el ultimo cierre datado del propio ETF y su
+    variacion diaria (benchmark_prices via news_strip_etf_prices); si esa
+    lectura falla, los chips salen solo con el peso, como hasta ahora.
+    """
     if not tickers:
         return {}
     today = today or date.today()
@@ -347,9 +405,20 @@ def etfs_for_tickers(db: Session, tickers: set[str], today: date | None = None) 
         )
         .order_by(EtfHolding.weight_pct.desc())
     ).all()
+    try:  # complemento: sin cotizacion el chip sigue mostrando el peso
+        from app.services.news_strip_etf_prices import strip_etf_quotes
+
+        quotes = strip_etf_quotes(db, today=today, etfs={row.etf for row in rows}) if rows else {}
+    except Exception:
+        logger.exception("cotizaciones de la tira ETF no disponibles; chips solo con peso")
+        # Si fallo a mitad de una transaccion, la sesion queda abortada:
+        # rollback para que el resto de la peticion siga pudiendo leer.
+        db.rollback()
+        quotes = {}
     out: dict[str, list[dict]] = {}
     for row in rows:
         src = SOURCES.get(row.etf)
+        quote = quotes.get(row.etf) or {}
         out.setdefault(row.ticker, []).append(
             {
                 "ticker": row.etf,
@@ -358,6 +427,13 @@ def etfs_for_tickers(db: Session, tickers: set[str], today: date | None = None) 
                 "weight_pct": round(float(row.weight_pct), 2),
                 "holdings_as_of": row.as_of.isoformat(),
                 "source_url": row.source_url,
+                # Pagina oficial de holdings del emisor: verificacion de la
+                # fuente a un toque desde el chip.
+                "holdings_page": src.page if src else None,
+                "currency": quote.get("currency") or (src.currency if src else None),
+                "price": quote.get("price"),
+                "date": quote.get("date"),
+                "change_pct": quote.get("change_pct"),
             }
         )
     return out

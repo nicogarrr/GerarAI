@@ -31,6 +31,9 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+// @ts-expect-error -- node --test (--experimental-strip-types) exige la extension .ts
+// en runtime; tsc la prohibe (TS5097). El supresor vive solo en este test.
+import { LIVE_QUOTE_GROUPS } from '../lib/market/live-quotes.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const es = JSON.parse(readFileSync(join(root, 'lib/i18n/messages/es/markets.json'), 'utf8'));
@@ -52,6 +55,18 @@ const DELAY_CLASS: Record<(typeof GROUPS)[number], { es: RegExp; en: RegExp }> =
     materia: { es: /10 minutos de retraso/, en: /10 minutes delayed/ },
     divisa: { es: /sin retraso apreciable/, en: /no appreciable delay/ },
 };
+
+test('los grupos del guard de notas son exactamente los del catalogo', () => {
+    // Si el catalogo gana un grupo nuevo (p.ej. cripto), este guard debe
+    // fallar hasta que el grupo tenga nota y clase de retraso medida: un
+    // array GROUPS desactualizado dejaria el grupo nuevo sin nota exigida.
+    const catalogKeys = LIVE_QUOTE_GROUPS.map((g) => g.key).sort();
+    const guardKeys = [...GROUPS].sort();
+    assert.deepEqual(guardKeys, catalogKeys, `grupos desincronizados: guard=${guardKeys} catalogo=${catalogKeys}`);
+    for (const key of catalogKeys) {
+        assert.ok(typeof es.live.notes[key] === 'string' && typeof en.live.notes[key] === 'string', `nota ausente para el grupo ${key} del catalogo`);
+    }
+});
 
 test('cada nota de grupo declara la clase de retraso medida para SU grupo (es y en)', () => {
     for (const key of GROUPS) {
@@ -80,6 +95,11 @@ test('la nota de índices distingue lo inmediato de lo retrasado (veracidad por 
         assert.match(note, /S&P 500/, 'la nota de índices nombra qué va sin retraso apreciable');
         assert.match(note, /VIX/, 'la nota de índices nombra qué va retrasado');
     }
+    // Clase Asia medida 10-dic-2026 (madrugada CET, mercados abiertos):
+    // ~15-20 min. La nota debe nombrarla: con ella en el catalogo, decir
+    // solo "pueden llegar con retraso" esconderia una cifra ya medida.
+    assert.match(es.live.notes.indice as string, /asiáticos llegan con unos 15-20 minutos de retraso/, 'nota es de índices sin la clase Asia medida');
+    assert.match(en.live.notes.indice as string, /Asian indices arrive about 15-20 minutes delayed/, 'nota en de índices sin la clase Asia medida');
 });
 
 test('ninguna superficie del panel afirma frescura genérica sin medir', () => {

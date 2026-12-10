@@ -402,3 +402,16 @@ def test_tendencia_usa_el_cierre_de_t_menos_1_no_el_de_t():
     arriba[249] = 1000.0
     arriba[250] = 1.0
     assert au.etiqueta_regimen(arriba, 250)[0] == "alcista"
+
+
+def test_mercado_con_a_cero_omite_la_primera_sesion_sin_cierre_previo():
+    # Con a=0 no existe spy[-1] valido como base: la sesion 0 no puede entrar
+    # en las metricas. Antes del arreglo se leia spy[-1] (ultimo cierre) y el
+    # retorno de la primera sesion salia inventado y enorme.
+    rets = [0.002 if i % 2 else -0.001 for i in range(300)]
+    spy = _niveles(rets)  # spy[t]/spy[t-1]-1 = rets[t-1]
+    m = au.mercado(spy, 0, 300)
+    assert m["n"] == 299  # sesiones 1..299; la 0 no tiene cierre previo
+    esperado = rets[:299]
+    assert m["retorno_anual_aritmetico"] == pytest.approx(sum(esperado) / 299 * TR)
+    assert m["dd_max"] <= 0

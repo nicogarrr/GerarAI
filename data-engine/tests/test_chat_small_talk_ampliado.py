@@ -160,3 +160,124 @@ def test_sin_redos_con_cada_token_repetido(sample):
         started = time.perf_counter()
         assert SMALL_TALK_RE.match(text) is None
         assert time.perf_counter() - started < 0.5, sample
+
+
+def test_saludo_con_marcas_dobles():
+    assert SMALL_TALK_RE.match("¿¿hola??")
+    assert SMALL_TALK_RE.match("¡¡buenas!!")
+    assert SMALL_TALK_RE.match("¿ ¿ hola ?")
+
+
+def test_nos_vemos_es_despedida():
+    assert SMALL_TALK_RE.match("nos vemos")
+    assert small_talk_answer("nos vemos") == "Hasta luego."
+
+
+def test_risa_sola_no_presenta_el_cerebro():
+    assert small_talk_answer("jajaja") == "😄"
+    assert small_talk_answer("jejeje") == "😄"
+
+
+def test_emoji_solo_no_presenta_el_cerebro():
+    assert small_talk_answer("👍") == "👍"
+
+
+def test_risa_ji_es_small_talk():
+    # _LAUGH_ONLY_RE aceptaba "ji" pero SMALL_TALK_RE no casaba "jijiji":
+    # rama muerta (auditor PR #7351). Ahora casa y responde risa.
+    assert SMALL_TALK_RE.match("jijiji")
+    assert small_talk_answer("jijiji") == "😄"
+
+
+def test_emoji_negativo_no_recibe_pulgar():
+    assert small_talk_answer("😡") == "Lo siento. ¿Qué ha pasado?"
+    assert small_talk_answer("😭") == "Lo siento. ¿Qué ha pasado?"
+    assert small_talk_answer("👎") == "Lo siento. ¿Qué ha pasado?"
+    assert small_talk_answer("👍") == "👍"
+
+
+def test_cortesias_naturales_son_small_talk():
+    # Cobertura de cortesias habituales que caian al LLM (benchmark: 12
+    # llamadas indebidas). Todas casan y responden cortesia fija, sin LLM.
+    saludos = ("holi", "muy buenas")
+    gracias = ("gracias de antemano", "muchísimas gracias", "mil gracias", "te lo agradezco")
+    despedidas = ("nos vemos luego", "un saludo")
+    deseos = ("buen provecho", "que pases buen dia", "igualmente")
+    for question in saludos + gracias + despedidas + deseos + ("recibido",):
+        assert SMALL_TALK_RE.match(question), question
+    for question in gracias:
+        assert small_talk_answer(question) == "De nada.", question
+    for question in despedidas:
+        assert small_talk_answer(question) == "Hasta luego.", question
+    for question in deseos:
+        assert small_talk_answer(question) == "¡Gracias, igualmente!", question
+    assert small_talk_answer("recibido") == "De acuerdo."
+
+
+def test_cortesias_naturales_segunda_oleada():
+    # Segunda oleada (benchmark: 20 llamadas indebidas mas): muletillas de
+    # reconocimiento, disculpas solas y risa "xd" son small talk sin LLM.
+    acks = ("bueno", "bueno vale", "ah vale", "ah ok", "venga", "exacto",
+            "correcto", "claro", "claro que si", "eso es", "ya esta", "listo")
+    gracias = ("muchas gracias de antemano", "pues gracias", "venga gracias")
+    disculpas = ("lo siento", "perdona", "perdón", "disculpa")
+    for question in acks + gracias + disculpas + ("xd", "XD"):
+        assert SMALL_TALK_RE.match(question), question
+    for question in acks:
+        assert small_talk_answer(question) == "De acuerdo.", question
+    for question in gracias:
+        assert small_talk_answer(question) == "De nada.", question
+    for question in disculpas:
+        assert small_talk_answer(question) == "No pasa nada.", question
+    assert small_talk_answer("xd") == "😄"
+    assert small_talk_answer("XD") == "😄"
+
+
+def test_bueno_es_ack_no_saludo():
+    # «bueno» es muletilla de reconocimiento; «buenas» sigue siendo saludo.
+    assert small_talk_answer("bueno") == "De acuerdo."
+    assert small_talk_answer("buenas").startswith("¡Hola!")
+
+
+def test_cortesias_naturales_tercera_oleada():
+    # Tercera oleada: intensificador de disculpa, cierre de tema "nada" y
+    # acks alargados (oka, okaa, valee) son small talk sin LLM.
+    disculpas = ("lo siento mucho", "lo siento muchísimo")
+    cierres = ("pues nada", "nada", "nada nada", "vale pues nada", "bueno pues nada")
+    acks = ("oka", "okaa", "valee")
+    for question in disculpas + cierres + acks + ("pues nada gracias",):
+        assert SMALL_TALK_RE.match(question), question
+    for question in disculpas:
+        assert small_talk_answer(question) == "No pasa nada.", question
+    for question in cierres + acks:
+        assert small_talk_answer(question) == "De acuerdo.", question
+    assert small_talk_answer("pues nada gracias") == "De nada."
+    # «de nada» sigue siendo agradecimiento, no el cierre «nada».
+    assert small_talk_answer("de nada") == "De nada."
+
+
+def test_cortesias_naturales_cuarta_oleada():
+    # Cuarta oleada: intensificadores de gracias, elogios al asistente y
+    # cierres afectuosos. Las festividades (feliz navidad, buen finde)
+    # siguen con el modelo: diseño casual auditado, no se toca.
+    gracias = ("gracias de verdad", "mil gracias de verdad", "gracias crack",
+               "gracias maquina", "gracias tio", "te doy las gracias",
+               "agradecido", "gracias igual")
+    elogios = ("te pasaste", "eres grande", "eres el mejor", "buen trabajo",
+               "bien hecho", "me encanta", "me gusta", "me sirve",
+               "me has ayudado mucho", "muy amable", "que amable",
+               "eres un crack", "eres una maquina")
+    despedidas = ("un abrazo", "un fuerte abrazo", "besos", "me voy",
+                  "me voy a dormir")
+    deseos = ("cuidate", "que estes bien", "suerte", "buena suerte",
+              "descansa", "a dormir")
+    for question in gracias + elogios + despedidas + deseos:
+        assert SMALL_TALK_RE.match(question), question
+    for question in gracias:
+        assert small_talk_answer(question) == "De nada.", question
+    for question in elogios:
+        assert small_talk_answer(question) == "¡Gracias!", question
+    for question in despedidas:
+        assert small_talk_answer(question) == "Hasta luego.", question
+    for question in deseos:
+        assert small_talk_answer(question) == "¡Gracias, igualmente!", question

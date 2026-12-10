@@ -15,6 +15,9 @@ import { describe, expect, it, vi } from 'vitest';
  * bump de versión.
  */
 const SRC = readFileSync('public/sw.js', 'utf8');
+// Versión leída del propio SW: subir SW_VERSION no debe romcer esta suite.
+const SW_VERSION = SRC.match(/const SW_VERSION = '([^']+)'/)?.[1] ?? 'DESCONOCIDA';
+const CURRENT_CACHE = `cavaai-static-${SW_VERSION}`;
 const ORIGIN = 'https://gerarai.duckdns.org';
 
 type Handler = (event: never) => void;
@@ -47,8 +50,12 @@ function makeSw(options?: { kill?: boolean }) {
             handlers[type] = handler;
         },
         skipWaiting: vi.fn(() => Promise.resolve()),
-        clients: { claim: vi.fn(() => Promise.resolve()) },
-        registration: { unregister: vi.fn(() => Promise.resolve(true)), showNotification: vi.fn() },
+        clients: {
+            claim: vi.fn(() => Promise.resolve()),
+            matchAll: vi.fn(() => Promise.resolve([])),
+            openWindow: vi.fn(() => Promise.resolve({})),
+        },
+        registration: { unregister: vi.fn(() => Promise.resolve(true)), showNotification: vi.fn(() => Promise.resolve()) },
     };
     const fetchMock = vi.fn();
     new Function('self', 'caches', 'fetch', src)(selfMock, cachesMock, fetchMock);
@@ -181,7 +188,7 @@ describe('service worker: política de caché', () => {
 
 describe('service worker: versionado, skipWaiting controlado y kill-switch', () => {
     it('la caché lleva la versión del SW y el kill-switch nace apagado', () => {
-        expect(SRC).toContain("const SW_VERSION = '2026-12-07.1';");
+        expect(SW_VERSION).toMatch(/^\d{4}-\d{2}-\d{2}\.\d+$/);
         expect(SRC).toContain('const KILL_SWITCH = false;');
         expect(SRC).toContain('const CACHE = `cavaai-static-${SW_VERSION}`;');
     });
@@ -207,11 +214,11 @@ describe('service worker: versionado, skipWaiting controlado y kill-switch', () 
 
     it('activate limpia las cachés viejas y conserva la de la versión actual', async () => {
         const sw = makeSw();
-        sw.cacheKeys.add('cavaai-shell-v1').add('cavaai-static-v3').add('cavaai-static-2026-12-07.1');
+        sw.cacheKeys.add('cavaai-shell-v1').add('cavaai-static-v3').add(CURRENT_CACHE);
         await fireLifecycle(sw, 'activate');
         expect(sw.cachesMock.delete).toHaveBeenCalledWith('cavaai-shell-v1');
         expect(sw.cachesMock.delete).toHaveBeenCalledWith('cavaai-static-v3');
-        expect(sw.cachesMock.delete).not.toHaveBeenCalledWith('cavaai-static-2026-12-07.1');
+        expect(sw.cachesMock.delete).not.toHaveBeenCalledWith(CURRENT_CACHE);
         expect(sw.selfMock.registration.unregister).not.toHaveBeenCalled();
         expect(sw.selfMock.clients.claim).toHaveBeenCalledOnce();
     });
@@ -220,9 +227,9 @@ describe('service worker: versionado, skipWaiting controlado y kill-switch', () 
         const sw = makeSw({ kill: true });
         await fireLifecycle(sw, 'install');
         expect(sw.selfMock.skipWaiting).toHaveBeenCalledOnce();
-        sw.cacheKeys.add('cavaai-static-2026-12-07.1').add('cualquier-otra');
+        sw.cacheKeys.add(CURRENT_CACHE).add('cualquier-otra');
         await fireLifecycle(sw, 'activate');
-        expect(sw.cachesMock.delete).toHaveBeenCalledWith('cavaai-static-2026-12-07.1');
+        expect(sw.cachesMock.delete).toHaveBeenCalledWith(CURRENT_CACHE);
         expect(sw.cachesMock.delete).toHaveBeenCalledWith('cualquier-otra');
         expect(sw.selfMock.registration.unregister).toHaveBeenCalledOnce();
         expect(sw.selfMock.clients.claim).toHaveBeenCalledOnce();
@@ -232,5 +239,85 @@ describe('service worker: versionado, skipWaiting controlado y kill-switch', () 
         const sw = makeSw({ kill: true });
         sw.handlers.message({ data: { type: 'SKIP_WAITING' } } as never);
         expect(sw.selfMock.skipWaiting).not.toHaveBeenCalled();
+    });
+});
+
+function firePush(sw: ReturnType<typeof makeSw>, payload: unknown): Promise<unknown> {
+    let promise: Promise<unknown> | undefined;
+    sw.handlers.push({
+        data: payload === undefined ? null : { json: () => payload },
+        waitUntil: (p: Promise<unknown>) => {
+            promise = p;
+        },
+    } as never);
+    return promise ?? Promise.resolve();
+}
+
+function fireNotificationClick(
+    sw: ReturnType<typeof makeSw>,
+    url: string,
+): Promise<unknown> {
+    let promise: Promise<unknown> | undefined;
+    const close = vi.fn();
+    sw.handlers.notificationclick({
+        notification: { close, data: { url } },
+        waitUntil: (p: Promise<unknown>) => {
+            promise = p;
+        },
+    } as never);
+    return (promise ?? Promise.resolve()).then(() => expect(close).toHaveBeenCalledOnce());
+}
+
+describe('service worker: Web Push', () => {
+    it('muestra el aviso con título, cuerpo recortado e iconos locales', async () => {
+        const sw = makeSw();
+        await firePush(sw, { title: 'ASTS', body: 'Nuevo filing', url: '/alerts', tag: 'alert-1' });
+        expect(sw.selfMock.registration.showNotification).toHaveBeenCalledWith('ASTS', {
+            body: 'Nuevo filing',
+            tag: 'alert-1',
+            icon: '/assets/icons/icon-192.png',
+            // Badge mono dedicado (la ruta queda pineada: Android dibuja el
+            // badge solo con el canal alfa y el icono normal es opaco).
+            badge: '/assets/icons/badge-96.png',
+            data: { url: '/alerts' },
+        });
+    });
+
+    it('sin datos (o JSON roto) avisa con el título por defecto y no explota', async () => {
+        const sw = makeSw();
+        await firePush(sw, undefined);
+        expect(sw.selfMock.registration.showNotification).toHaveBeenCalledWith('GerarAI', expect.objectContaining({ data: { url: '/alerts' } }));
+        sw.selfMock.registration.showNotification.mockClear();
+        // JSON que no es objeto: el parseo tolera y cae a los valores por defecto.
+        sw.handlers.push({
+            data: { json: () => 42 },
+            waitUntil: (p: Promise<unknown>) => void p,
+        } as never);
+        await new Promise((r) => setTimeout(r, 0));
+        expect(sw.selfMock.registration.showNotification).toHaveBeenCalledWith('GerarAI', expect.objectContaining({ data: { url: '/alerts' } }));
+    });
+
+    it('un payload NUNCA abre un sitio externo: url externa o // cae a /alerts', async () => {
+        const sw = makeSw();
+        await firePush(sw, { title: 'x', body: 'y', url: 'https://evil.example/phish' });
+        expect(sw.selfMock.registration.showNotification).toHaveBeenCalledWith('x', expect.objectContaining({ data: { url: '/alerts' } }));
+        sw.selfMock.registration.showNotification.mockClear();
+        await firePush(sw, { title: 'x', body: 'y', url: '//evil.example/phish' });
+        expect(sw.selfMock.registration.showNotification).toHaveBeenCalledWith('x', expect.objectContaining({ data: { url: '/alerts' } }));
+    });
+
+    it('al tocar el aviso con la app ya abierta en esa ruta la enfoca, no abre otra', async () => {
+        const sw = makeSw();
+        const win = { url: `${ORIGIN}/alerts`, focus: vi.fn(() => Promise.resolve(win)) };
+        sw.selfMock.clients.matchAll.mockResolvedValue([win]);
+        await fireNotificationClick(sw, '/alerts');
+        expect(win.focus).toHaveBeenCalledOnce();
+        expect(sw.selfMock.clients.openWindow).not.toHaveBeenCalled();
+    });
+
+    it('al tocar el aviso sin ventana abre la app en la ruta del aviso (origen propio)', async () => {
+        const sw = makeSw();
+        await fireNotificationClick(sw, '/alerts');
+        expect(sw.selfMock.clients.openWindow).toHaveBeenCalledWith(`${ORIGIN}/alerts`);
     });
 });

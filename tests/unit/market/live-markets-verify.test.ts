@@ -10,7 +10,7 @@ import {
 } from '@/lib/market/live-markets-verify';
 import type { LiveQuoteSpec } from '@/lib/market/live-quotes';
 
-const SPEC: LiveQuoteSpec = { symbol: 'ES=F', name: 'Futuro S&P 500 (E-mini)', kind: 'futuro', unit: 'index', decimals: 2 };
+const SPEC: LiveQuoteSpec = { symbol: 'ES=F', nameKey: 'esf', kind: 'futuro', unit: 'index', decimals: 2 };
 const NY = 'America/New_York';
 // Barras jueves/viernes y cotización del viernes 21:00 UTC (mismo día de mercado).
 const D1 = Date.UTC(2026, 10, 12, 21, 0) / 1000;
@@ -118,7 +118,41 @@ describe('summarizeVerifyRows / verificationPassed', () => {
             payloadRoto: 1,
             sinReferencia: 1,
             maxAgeSeconds: 3600,
+            byGroup: {
+                futuro: { total: 5, ok: 2, sinReferencia: 1, maxAgeSeconds: 3600 },
+            },
         });
+    });
+
+    it('desglosa por grupo: cada kind acumula sus totales y su antigüedad máxima', () => {
+        const indiceRow: VerifyRow = { ...okRow, symbol: '^X', name: 'X', kind: 'indice', ageSeconds: 120 };
+        const summary = summarizeVerifyRows([okRow, indiceRow, errorHttp]);
+        expect(summary.byGroup.futuro).toEqual({ total: 2, ok: 1, sinReferencia: 0, maxAgeSeconds: 3600 });
+        expect(summary.byGroup.indice).toEqual({ total: 1, ok: 1, sinReferencia: 0, maxAgeSeconds: 120 });
+    });
+
+    it('la antigüedad máxima por grupo compara de verdad dentro del mismo grupo', () => {
+        // Dos filas OK del MISMO kind con edades distintas, en ambos ordenes:
+        // invertir la comparacion pintaria la minima como maxima (mutante G4).
+        const baja: VerifyRow = { ...okRow, ageSeconds: 120 };
+        const alta: VerifyRow = { ...okRow, ageSeconds: 3600 };
+        expect(summarizeVerifyRows([baja, alta]).byGroup.futuro?.maxAgeSeconds).toBe(3600);
+        expect(summarizeVerifyRows([alta, baja]).byGroup.futuro?.maxAgeSeconds).toBe(3600);
+        // Edad 0: sin la guarda === null la comparacion contra null es falsa
+        // y el maximo quedaria null (mutante G5). 0 s es una medida legitima.
+        const cero: VerifyRow = { ...okRow, ageSeconds: 0 };
+        expect(summarizeVerifyRows([cero]).byGroup.futuro?.maxAgeSeconds).toBe(0);
+    });
+
+    it('la antigüedad máxima GLOBAL compara de verdad entre filas OK (residual del auditor)', () => {
+        // Mismo pin que el del grupo pero a nivel summary.maxAgeSeconds:
+        // invertir la comparacion global dejaba 15/15 en verde (10-dic-2026).
+        const baja: VerifyRow = { ...okRow, ageSeconds: 120 };
+        const alta: VerifyRow = { ...okRow, ageSeconds: 3600 };
+        expect(summarizeVerifyRows([baja, alta]).maxAgeSeconds).toBe(3600);
+        expect(summarizeVerifyRows([alta, baja]).maxAgeSeconds).toBe(3600);
+        const cero: VerifyRow = { ...okRow, ageSeconds: 0 };
+        expect(summarizeVerifyRows([cero]).maxAgeSeconds).toBe(0);
     });
 
     it('sin filas OK con hora: antigüedad máxima null', () => {

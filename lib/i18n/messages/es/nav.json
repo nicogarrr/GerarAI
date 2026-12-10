@@ -44,7 +44,8 @@
     "export": "Exportación",
     "moderacion": "Moderación",
     "trackRecord": "Cómo acertamos",
-    "cripto": "Cripto"
+    "cripto": "Cripto",
+    "whatIf": "Simulador What-If"
   },
   "descriptions": {
     "screener": "Explora empresas por sector y mira subidas, bajadas y más activas.",

@@ -15,7 +15,7 @@ const PANEL_DATA: LiveMarketsResult = {
             quotes: [
                 {
                     symbol: '^GSPC',
-                    name: 'S&P 500',
+                    nameKey: 'gspc',
                     kind: 'indice',
                     unit: 'index',
                     decimals: 2,

@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Trash2 } from 'lucide-react';
 import { removeFromWatchlist } from '@/lib/actions/watchlist.actions';
 import { useRouter } from 'next/navigation';
-import { toast } from 'sonner';
+import { lazyToast as toast } from '@/lib/lazy-toast';
 import { showErrorToast } from '@/lib/toast';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useConfirmWatchlistRemoval } from '@/components/watchlist/WatchlistMembership';

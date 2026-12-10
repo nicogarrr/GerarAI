@@ -52,7 +52,6 @@
     "invalidAlertId": "Invalid alert ID.",
     "rateLimit": "Too many requests. Wait a moment and try again.",
     "unexpected": "An unexpected error occurred.",
-    "engineDown": "The analysis engine isn't responding right now.",
     "unknown": "The operation couldn't be completed. Please try again.",
     "reload": "Reload"
   },

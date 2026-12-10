@@ -19973,6 +19973,14 @@
             "title": "Enabled",
             "type": "boolean"
           },
+          "endpoint_hashes": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Endpoint Hashes",
+            "type": "array"
+          },
           "preferences": {
             "items": {
               "$ref": "#/components/schemas/PushPreferenceOut"

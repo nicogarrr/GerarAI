@@ -13,7 +13,17 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 // @ts-expect-error -- node --test (--experimental-strip-types) exige la extension .ts
 // en runtime; tsc la prohibe (TS5097). El supresor vive solo en este test.
-import { LIVE_FX, LIVE_QUOTE_GROUPS, formatQuoteAge, formatQuoteChange, localizeInstrumentType, parseYahooQuote, quoteAgeSeconds } from '../lib/market/live-quotes.ts';
+import { LIVE_FX, LIVE_QUOTE_GROUPS, formatQuoteAge, formatQuoteChange, localizeInstrumentType, parseYahooQuote, quoteAgeSeconds, quoteUnitSuffix } from '../lib/market/live-quotes.ts';
+
+test('unidades: solo los centavos de dólar llevan sufijo ¢; el resto va sin sufijo', () => {
+    // Un maíz a "455,50" son centavos por bushel; el sufijo ¢ es lo que
+    // separa ese precio de un "$455,50" 100 veces inventado (10-dic-2026).
+    assert.equal(quoteUnitSuffix('USC'), ' ¢');
+    assert.equal(quoteUnitSuffix('USD'), '');
+    assert.equal(quoteUnitSuffix('EUR'), '');
+    assert.equal(quoteUnitSuffix('index'), '');
+    assert.equal(quoteUnitSuffix('cruz'), '');
+});
 
 test('catalogo: cada spec declara decimales enteros 2-5', () => {
     for (const group of LIVE_QUOTE_GROUPS) {

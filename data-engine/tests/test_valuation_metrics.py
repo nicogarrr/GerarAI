@@ -16,6 +16,7 @@ from app.services.valuation_metrics_service import (
     METRIC_YIELD,
     STATUS_DISAGREE,
     STATUS_OK,
+    _upsert_metric,
     compute_valuation_metrics,
     default_dividend_fetcher,
     default_finnhub_yield_fetcher,
@@ -215,6 +216,30 @@ def test_concordancia_finnhub_status_ok():
     assert stats["desacuerdo_fuentes"] == 0
     assert row.status == STATUS_OK
     assert row.calculation_trace["desacuerdo_fuentes"] is False
+
+
+def test_valor_fuera_de_numeric_24_8_queda_sin_datos_no_revienta():
+    # Un ratio desbordado (p. ej. pb_close 1e308 / bvps 1e-300) excede la
+    # precision de Numeric(24, 8) y romperia el flush en Postgres: se
+    # persiste como sin_datos, nunca un overflow.
+    db = _db()
+    company = _company("OVF")
+    db.add(company)
+    db.flush()
+    _upsert_metric(
+        db,
+        tenant_id=db.info["tenant_id"],
+        company_id=company.id,
+        metric=METRIC_PB,
+        value=Decimal("1e608"),
+        as_of=AS_OF,
+        status=STATUS_OK,
+        formula="x/y",
+        trace={},
+    )
+    row = _metric(db, company, METRIC_PB)
+    assert row.value is None
+    assert row.status == "sin_datos"
 
 
 def test_yield_extremo_se_marca_para_revision():

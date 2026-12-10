@@ -97,6 +97,18 @@ def test_non_comparable_cases_never_claim_drift():
     assert claim_drift([no_value], {KEY: 9.0}) == []
 
 
+def test_extreme_values_flag_drift_without_inf_difference():
+    # stored y live finitos pero de signo opuesto y magnitud extrema: la
+    # diferencia relativa desborda a infinito; la deriva se senala con
+    # relative_difference None, nunca inf.
+    drift = claim_drift(
+        [{"claim_value": 1e308, "claim_metric": "revenue", "claim_period": "FY2025", "claim_unit": "USD"}],
+        {("revenue", "FY2025", "USD"): -1e308},
+    )
+    assert len(drift) == 1
+    assert drift[0]["relative_difference"] is None
+
+
 def test_zero_negative_and_duplicate_claims():
     zero = {"claim_value": 0.0, "claim_metric": "m", "claim_period": "p", "claim_unit": USD}
     assert claim_drift([zero], {("m", "p", USD): 0.0}) == []

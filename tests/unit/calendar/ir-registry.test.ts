@@ -18,7 +18,8 @@ describe('irLiveAssetFor', () => {
     it('fecha exacta con webcast: devuelve el asset y la fecha de verificación', () => {
         const live = irLiveAssetFor('meta', '2026-10-21');
         expect(live?.asset).toEqual(expect.objectContaining({ kind: 'webcast', url: 'https://events.q4inc.com/attendee/132342320' }));
-        expect(live?.verifiedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        // Se compara con el dato del registro, no con un formato: si verifiedOn se actualiza, el test sigue a la fecha real.
+        expect(live?.verifiedOn).toBe(IR_REGISTRY['META'].verifiedOn);
     });
     it('evento con webcast pero sin directo: devuelve el webcast', () => {
         expect(irLiveAssetFor('ASTS', '2026-11-09')?.asset.kind).toBe('webcast');
@@ -122,7 +123,7 @@ describe('irLinksFor', () => {
     it('el evento ASTS del 2026-11-09 enlaza su webcast solo ese dia', () => {
         const exact = irLinksFor('ASTS', '2026-11-09');
         expect(exact?.eventPage?.period).toBe('T3 2026');
-        expect(exact?.eventPage?.assets.map((a) => a.kind)).toEqual(['webcast']);
+        expect(exact?.eventPage?.assets.map((a) => a.kind)).toEqual(['webcast', 'grabacion']);
         expect(irLinksFor('ASTS', '2026-11-10')?.eventPage).toBeNull();
     });
 
@@ -147,7 +148,7 @@ describe('irLinksFor', () => {
 
     it.each([
         ['AMZN', '2026-10-29', ['grabacion']],
-        ['REXR', '2026-10-22', ['presentacion', 'webcast']],
+        ['REXR', '2026-10-22', ['presentacion', 'webcast', 'grabacion']],
         ['AMRZ', '2026-10-28', ['transcripcion']],
         ['FRPH', '2026-11-04', ['webcast', 'grabacion', 'presentacion']],
         ['GCC.MX', '2026-10-27', ['presentacion', 'transcripcion']],
@@ -219,7 +220,7 @@ describe('irLinksFor', () => {
 
     it('ONDS enlaza presentacion y webcast del T3 2026 solo ese dia', () => {
         const exact = irLinksFor('ONDS', '2026-11-12');
-        expect(exact?.eventPage?.assets.map((a) => a.kind)).toEqual(['presentacion', 'webcast']);
+        expect(exact?.eventPage?.assets.map((a) => a.kind)).toEqual(['presentacion', 'webcast', 'grabacion']);
         expect(irLinksFor('ONDS', '2026-11-13')?.eventPage).toBeNull();
     });
 
@@ -277,8 +278,21 @@ describe('irLinksFor', () => {
     it('SKYH enlaza su evento y webcast del T3 2026 solo ese dia', () => {
         const exact = irLinksFor('SKYH', '2026-11-10');
         expect(exact?.eventPage?.period).toBe('T3 2026');
-        expect(exact?.eventPage?.assets.map((a) => a.kind)).toEqual(['webcast']);
+        expect(exact?.eventPage?.assets.map((a) => a.kind)).toEqual(['webcast', 'grabacion']);
         expect(irLinksFor('SKYH', '2026-11-11')?.eventPage).toBeNull();
+    });
+
+    it('NFLX enlaza la pagina oficial del evento del T3 2026 solo ese dia', () => {
+        // Regresion 2026-12-10: NFLX tenia seccion pero ningun evento fechado.
+        const exact = irLinksFor('NFLX', '2026-10-20');
+        expect(exact?.eventPage?.period).toBe('T3 2026');
+        expect(exact?.eventPage?.url).toContain('Netflix-Third-Quarter-2026-Earnings-Interview');
+        expect(irLinksFor('NFLX', '2026-10-21')?.eventPage).toBeNull();
+    });
+
+    it('UBER enlaza la pagina oficial del evento (webcast, nota, prepared remarks, transcripcion)', () => {
+        const exact = irLinksFor('UBER', '2026-11-04');
+        expect(exact?.eventPage?.url).toBe('https://investor.uber.com/news-events/events-and-presentations/event-details/2026/Uber-Q3-2026-Earnings-Conference-Call/default.aspx');
     });
 
     it('BABA lleva el directo oficial anunciado para el 2026-11-19', () => {
@@ -286,7 +300,9 @@ describe('irLinksFor', () => {
         // "Ver directo oficial" ni el aviso del dia llevaban el enlace.
         const live = irLiveAssetFor('BABA', '2026-11-19');
         expect(live?.asset.kind).toBe('webcast');
-        expect(live?.asset.url).toBe('https://www.alibabagroup.com/en/ir/earnings');
+        // 2026-12-10: la pagina oficial de resultados enlaza el webcast concreto del trimestre
+        // (media-server); antes se enlazaba la pagina general /en/ir/earnings.
+        expect(live?.asset.url).toBe('https://edge.media-server.com/mmc/p/uaadh2wu');
         expect(irLiveAssetFor('BABA', '2026-11-20')).toBeNull();
     });
 
@@ -371,7 +387,7 @@ describe('ERF.PA 9M 2026', () => {
         expect(links?.eventPage?.url).toBe('https://media.corporate.eurazeo-aws.com/Q3_2026_eurazeo_press_release_285fd952f6.pdf');
         expect(links?.eventPage?.period).toBe('9M 2026');
         expect(JSON.stringify(IR_REGISTRY['ERF.PA'])).not.toContain('eurazeo.com/sites/default/files/2026-11');
-        expect(links?.verifiedOn).toBe('2026-12-07');
+        expect(links?.verifiedOn).toBe('2026-12-10');
         expect(irLinksFor('ERF.PA', '2026-11-06')?.eventPage).toBeNull();
     });
 });
@@ -382,10 +398,9 @@ describe('call: hora de la llamada declarada por la fuente oficial', () => {
     );
     const mk = (over: Partial<IrCall>): IrCall => ({ date: '2026-08-10', time: '17:00', tz: 'America/New_York', quote: 'q', source: 'https://x.test', ...over });
 
-    it('hay 12 llamadas con hora declarada y ninguna de BWMX/JOE (hora de publicacion, no de llamada)', () => {
-        expect(calls).toHaveLength(12);
-        expect(calls.map((c) => c.ticker).sort()).toEqual(['AMRZ', 'ASTS', 'ASTS', 'BN', 'BN', 'FFH.TO', 'FRPH', 'KKR', 'KRKNF', 'ONDS', 'REXR', 'RKLB']);
-        expect(IR_REGISTRY.BWMX.events.some((e) => e.call)).toBe(false);
+    it('hay 14 llamadas con hora declarada y ninguna de JOE (hora de publicacion, no de llamada)', () => {
+        expect(calls).toHaveLength(14);
+        expect(calls.map((c) => c.ticker).sort()).toEqual(['AMRZ', 'ASTS', 'ASTS', 'BN', 'BN', 'BWMX', 'FFH.TO', 'FRPH', 'KKR', 'KRKNF', 'ONDS', 'REXR', 'RKLB', 'UBER']);
         expect(IR_REGISTRY.JOE.events.some((e) => e.call)).toBe(false);
     });
     it('cada call es valida: instante resoluble, fuente https y cita que contiene la hora y el dia', () => {
@@ -395,10 +410,18 @@ describe('call: hora de la llamada declarada por la fuente oficial', () => {
             expect(call.source, id).toMatch(/^https:\/\//);
             const quote = call.quote;
             const [hh, mm] = call.time.split(':').map(Number);
-            const m12 = /(\d{1,2})(?::(\d{2}))?\s?([ap])\.?m/i.exec(quote);
+            // Cita con varias horas (p. ej. "5:00 AM (PT) / 8:00 AM (ET)"): vale la que va pegada a
+            // ET/Eastern; con una sola hora, esa. La hora de call.time es siempre la de call.tz.
+            const m12all = [...quote.matchAll(/(\d{1,2})(?::(\d{2}))?\s?([ap])\.?m/gi)].map((m) => ({
+                h: (Number(m[1]) % 12) + (m[3].toLowerCase() === 'p' ? 12 : 0),
+                m: Number(m[2] ?? 0),
+                tail: quote.slice(m.index + m[0].length, m.index + m[0].length + 14),
+            }));
+            const et = m12all.filter((c) => /\b(ET|Eastern)\b/.test(c.tail));
+            const m12 = et.length > 0 ? et[0] : m12all[0];
             const m24 = /\b([01]\d|2[0-3]):([0-5]\d)\b/.exec(quote);
             const quoted = m12
-                ? { h: (Number(m12[1]) % 12) + (m12[3].toLowerCase() === 'p' ? 12 : 0), m: Number(m12[2] ?? 0) }
+                ? { h: m12.h, m: m12.m }
                 : m24 ? { h: Number(m24[1]), m: Number(m24[2]) } : null;
             expect(quoted, `${id}: hora en la cita`).toEqual({ h: hh, m: mm });
             const day = Number(call.date.slice(8));
@@ -406,6 +429,13 @@ describe('call: hora de la llamada declarada por la fuente oficial', () => {
             expect(/\b(ET|EST|EDT|Eastern|Central)\b/.test(quote), `${id}: zona en la cita`).toBe(true);
             expect(quote.includes('Central') ? call.tz === 'America/Chicago' : call.tz === 'America/New_York', id).toBe(true);
         }
+    });
+    it('cita con dos zonas (PT/ET): se lee la pata ET, que es la de call.tz', () => {
+        const uber = calls.find((c) => c.ticker === 'UBER')!;
+        expect(uber.call.tz).toBe('America/New_York');
+        expect(uber.call.time).toBe('08:00');
+        expect(uber.call.quote).toContain('5:00 AM (PT) / 8:00 AM (ET)');
+        expect(callInstantUtc(uber.call)).toBe('2026-11-04T13:00:00.000Z');
     });
     it('DST: ASTS 10-ago es EDT (21:00Z) y 9-nov es EST (22:00Z); REXR 23-oct EDT; AMRZ 29-oct CDT', () => {
         const at = (t: string, d: string) => callInstantUtc(calls.find((c) => c.ticker === t && c.call.date === d)!.call);

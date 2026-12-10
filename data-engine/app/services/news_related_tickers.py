@@ -39,10 +39,33 @@ _LEGAL_ADJ = {
 }
 
 # Alias de UNA palabra verificados a mano: marcas sin otro significado corriente.
-# Solo cuentan si ese ticker existe en companies.
+# Solo cuentan si ese ticker existe en companies. Criterio de inclusion: la
+# palabra no puede ser un sustantivo comun ni un toponimo (fuera «santander»,
+# «sabadell», «meta», «amazon»...: una noticia sobre la ciudad o una meta de inflacion no
+# debe vincularse a la empresa).
 VERIFIED_ALIASES = {
     "telefonica": "TEF", "nvidia": "NVDA", "microsoft": "MSFT", "broadcom": "AVGO",
     "qualcomm": "QCOM", "palantir": "PLTR", "iberdrola": "IBE", "inditex": "ITX",
+    # BME y otras marcas europeas sin otro significado corriente.
+    "repsol": "REP", "bbva": "BBVA", "caixabank": "CABK", "aena": "AENA",
+    "amadeus": "AMS", "cellnex": "CLNX", "ferrovial": "FER", "acciona": "ANA",
+    "indra": "IDR", "grifols": "GRF", "naturgy": "NTGY", "endesa": "ELE",
+    "mapfre": "MAP", "redeia": "RED", "spacex": "SPCX",
+    "tesla": "TSLA", "netflix": "NFLX",
+    # Mas BME verificadas contra el mapa CNMV de la propia app (10-dic-2026).
+    # Fuera «prosegur» (matriz PSG y filial CASH comparten la palabra: «Prosegur
+    # Cash» enlazaria a ambas) y «ence» (casa como palabra suelta), ademas de
+    # «logista» (profesion), «amper» (amperio), «melia»/«solaria»
+    # (uso corriente minoritario): mismo criterio anti-sustantivo.
+    "sacyr": "SCYR", "acerinox": "ACX", "vidrala": "VID", "atresmedia": "A3M",
+    "ohla": "OHL",
+    # Tanda 3 (10-dic-2026): marcas acunadas, cada una con su ticker en
+    # cnmv_mapping. Fuera las de ticker compartido con EE.UU. (HOME, SOL, UNI,
+    # APPS, VOC, MVC...) y las de palabra comun (ebro, colonial, merlin, puig).
+    "enagas": "ENG", "viscofan": "VIS", "bankinter": "BKT", "fluidra": "FDR",
+    "almirall": "ALM", "talgo": "TLGO", "deoleo": "OLE", "gestamp": "GEST",
+    "elecnor": "ENO", "tubacex": "TUB", "alantra": "ALNT", "azkoyen": "AZK",
+    "ercros": "ECR", "iberpapel": "IBG",
 }
 
 

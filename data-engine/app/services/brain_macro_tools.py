@@ -1,8 +1,10 @@
-"""Herramienta macro del Cerebro: fuentes oficiales europeas en vivo.
+"""Herramienta macro del Cerebro: fuentes oficiales en vivo, con cita.
 
-Responde preguntas de contexto macro europeo (tipos del BCE, Euríbor, paro
-y PIB del área euro...) pidiendo los datos a las fuentes registradas en
-``macro_source_registry`` EN EL MOMENTO de la pregunta. Composición
+Responde preguntas de contexto macro (tipos del BCE, Euríbor, paro y PIB
+del área euro, curva del Tesoro USA, SOFR, paro/CPI/empleo del BLS, PIB
+del BEA, paro OCDE, censo USA, posicionamiento COT, Banco Mundial...)
+pidiendo los datos a las fuentes registradas en ``macro_source_registry``
+EN EL MOMENTO de la pregunta. Composición
 DETERMINISTA (sin LLM): una línea por indicador con valor, unidad, periodo
 y fuente; un estado degradado (``desfasado``/``sin_datos``/``no_disponible``)
 se declara con el aviso literal de la fuente. Nunca se inventa una cifra.
@@ -89,7 +91,7 @@ async def answer_macro_question(question: str) -> ChatResponse | None:
         answer="\n".join(parts),
         sources=citations,
         model="deterministic",
-        prompt_version="brain-macro-v1",
+        prompt_version="brain-macro-v2",
         confidence=0.9,
         llm_trace={"path": "macro_live", "provider_calls": 0, "generated": False},
     )

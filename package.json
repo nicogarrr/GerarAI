@@ -39,7 +39,8 @@
         "prepare": "node scripts/install-hooks.mjs",
         "report:ir-post-event-gaps": "node --experimental-strip-types scripts/ir-post-event-gaps.mjs",
         "report:ir-coverage": "node --experimental-strip-types scripts/ir-coverage.mjs",
-        "sync:ir-live-links": "node --experimental-strip-types scripts/sync-ir-live-links.mjs"
+        "sync:ir-live-links": "node --experimental-strip-types scripts/sync-ir-live-links.mjs",
+        "verify:markets": "node --experimental-strip-types scripts/verify-live-markets.mjs"
     },
     "dependencies": {
         "@radix-ui/react-avatar": "^1.3.1",

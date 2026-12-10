@@ -22,7 +22,7 @@ vi.mock('@/components/portfolio/HoldingSignals', () => ({ DcaLevelChip: () => nu
 vi.mock('@/components/portfolio/ImportIBKRButton', () => ({ default: () => null }));
 vi.mock('@/components/portfolio/ImportImageButton', () => ({ default: () => null }));
 vi.mock('@/components/portfolio/AddTransactionButton', () => ({ default: () => null }));
-vi.mock('@/components/portfolio/EditTransactionDialog', () => ({ default: () => null }));
+vi.mock('@/components/portfolio/EditTransactionButton', () => ({ default: () => null }));
 
 import PortfolioHoldings from '@/components/portfolio/PortfolioHoldings';
 import PortfolioScores from '@/components/portfolio/PortfolioScores';

@@ -364,6 +364,29 @@ class TestMetricasBorde:
         out = eng._metrics(days(4), [2.0, 0.0, 1.0], 0)
         assert out["retorno_total"] == pytest.approx(-0.5) and out["sesiones"] == 2 and out["max_drawdown"] == -1.0
 
+    def test_ratio_extremo_en_tramo_corto_no_desborda_cagr(self):
+        # Repro: ratio ~1e11 en 2 dias -> ratio**(1/years) desbordaba float
+        # (OverflowError) y retorno_total podia quedar inf (JSON invalido).
+        # Ahora: None (no representable), nunca una excepcion ni un 0 inventado.
+        out = eng._metrics(days(4), [1.0, 1.0e11, 1.0e11], 0)
+        assert out["cagr"] is None and math.isfinite(out["retorno_total"])
+        out = eng._metrics(days(4), [1.0, float("inf")], 0)
+        assert out["retorno_total"] is None and out["cagr"] is None
+
+    def test_run_strategy_con_saltos_extremos_no_desborda_y_serializa(self):
+        # Repro de fuzz (OverflowError en el CAGR anualizado): saltos 1e-9 -> 100
+        # con la estrategia invertida desbordaban float al anualizar el tramo.
+        start = date(2020, 1, 1)
+        vals = [float("nan"), -1.0, 1e-9, 50.0, -1.0, 100.0, 50.0, 100.0, 0.0, -1.0,
+                100.0, 1e-9, 50.0, 50.0, -1.0, 0.0, 100.0, 50.0, 100.0, 100.0,
+                100.0, 1e-9, 0.0, float("nan"), -1.0, 50.0, 1e-9, float("nan"), 50.0, 100.0]
+        cal = [start + timedelta(days=i) for i in range(len(vals))]
+        prices = {"X": list(zip(cal, vals, strict=True))}
+        bench = [(d, 100.0) for d in cal]
+        out = eng.run_strategy("sma_cross", {"fast": 2, "slow": 5}, prices, bench)
+        json.dumps(out, allow_nan=False)
+        assert out["neto"]["cagr"] is None
+
     def test_benchmark_arrastra_el_ultimo_precio_real_y_none_sin_base(self):
         cal = days(5)
         px = [(cal[0], 10.0), (cal[2], 12.0), (cal[4], 15.0)]
@@ -663,3 +686,40 @@ class TestCosteEquilibrioCierreMutantes:
         cagr_b = (1.001 ** (n - 1 - i0)) ** (1 / years) - 1
         esperado_eq = 10000 * (out["bruto"]["cagr"] - cagr_b) / out["rotacion_anual"]
         assert out["coste_equilibrio_bp_lado"] == pytest.approx(esperado_eq, rel=1e-4)
+
+
+def test_metricas_curva_con_inf_devuelve_nd_no_excepcion():
+    # Equity que desborda a inf: los retornos inf/nan no son metricas. Antes del
+    # arreglo pstdev lanzaba AttributeError (statistics._convert) y el drawdown
+    # salia 0.0 inventado (min(0, nan) == 0).
+    cal = [date(2024, 1, 1) + timedelta(days=i) for i in range(5)]
+    for eq in ([1.0, math.inf, math.inf, math.inf], [1.0, 2.0, 4.0, math.inf, math.inf]):
+        m = eng._metrics(cal, eq, 0)
+        assert m["retorno_total"] is None and m["cagr"] is None
+        assert m["volatilidad_anual"] is None and m["sharpe_anual"] is None
+        assert m["max_drawdown"] is None
+
+
+def test_metricas_retornos_enormes_no_representables_son_nd_no_inf():
+    # Equity ~1e308 oscilando: la varianza desborda float al anualizar la vol
+    # (statistics la calcula exacta y su conversion a float da inf o OverflowError).
+    # La convencion del modulo: None, nunca inf ni excepcion.
+    cal = [date(2024, 1, 1) + timedelta(days=i) for i in range(6)]
+    eq = [1.0, 1e308, 1.0, 1e308, 1.0, 1e308]
+    m = eng._metrics(cal, eq, 0)
+    assert m["retorno_total"] is not None and math.isfinite(m["retorno_total"])  # ratio 1e308: finito
+    assert m["cagr"] is None  # 1e308 anualizado en dias: no representable
+    assert m["volatilidad_anual"] is None  # sd ~1e308 -> al anualizar desborda: None, no inf
+    assert m["sharpe_anual"] is None
+    assert m["max_drawdown"] is not None and math.isfinite(m["max_drawdown"])
+
+
+def test_metricas_curva_con_nan_es_nd_completa():
+    # [1, nan, 1]: extremos finitos -> antes retorno_total y cagr salian 0.0
+    # inventados. Con cualquier no finito en la curva, TODAS las metricas son N/D.
+    cal = [date(2024, 1, 1) + timedelta(days=i) for i in range(3)]
+    m = eng._metrics(cal, [1.0, math.nan, 1.0], 0)
+    assert m["sesiones"] == 2
+    assert m["retorno_total"] is None and m["cagr"] is None
+    assert m["volatilidad_anual"] is None and m["sharpe_anual"] is None
+    assert m["max_drawdown"] is None

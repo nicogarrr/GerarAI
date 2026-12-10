@@ -1,0 +1,548 @@
+"""Benchmark offline del carril «asistente: small talk + RAG general».
+
+Corre EN PROCESO contra ``ChatService.answer`` con un proveedor simulado
+(sin red, sin claves, sin base de datos real: SQLite en memoria). Mide, por
+caso y por modo (proveedor OK / proveedor caído):
+
+- ``model``/ruta que resolvió la pregunta y si llamó al LLM;
+- latencia por llamada (mediana de N repeticiones, ``time.perf_counter``);
+- fuga de inglés: marcadores de plantilla inglesa en una respuesta que debe
+  ser en español;
+- tono del degradado: en modo caído, una pregunta de charla casual NO debe
+  recibir la negativa de datos «Te digo solo lo que tiene fuente…»;
+- small talk sin LLM: saludos y cortesías nunca llaman al proveedor.
+
+Uso (desde data-engine/):
+
+    python scripts/benchmark_asistente_general.py --out /tmp/bench_base.json
+    python scripts/benchmark_asistente_general.py --compare /tmp/bench_base.json
+
+Sin ``--out`` imprime el resumen por pantalla. ``--compare`` imprime la tabla
+antes/después a partir de un JSON guardado. Los números son siempre medidos,
+nunca estimados.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import statistics
+import sys
+import time
+from pathlib import Path
+
+DATA_ENGINE_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(DATA_ENGINE_ROOT))
+
+from sqlalchemy import create_engine  # noqa: E402
+from sqlalchemy.orm import Session  # noqa: E402
+
+from app.llm import LLMResponse, Message, Usage  # noqa: E402
+from app.models.entities import Base  # noqa: E402
+from app.services.chat_service import ChatService  # noqa: E402
+
+# Marcadores de plantilla inglesa: ninguno debe aparecer en una respuesta
+# generada en español (modo por defecto, sin cabecera de idioma).
+_EN_MARKERS = (
+    "I can't", "I cannot", "I'll ", "I don", "Sorry", "Give me a",
+    "Ask about", "No portfolio", "The model", "Please provide",
+    "Based on the", "According to", "Something went wrong", "Try again",
+)
+
+# Negativa de datos, inaceptable como respuesta a charla casual degradada.
+_DATA_REFUSAL = "Te digo solo lo que tiene fuente"
+
+# (texto, clase esperada, etiqueta de caso)
+# clases: smalltalk (sin LLM), local (glosario local), llm (general con
+# modelo), casual (charla no financiera que en degradado no debe recibir la
+# negativa de datos), empty (sin contenido alfanumérico: nunca LLM).
+CASES: list[tuple[str, str, str]] = [
+    ("hola", "smalltalk", "saludo"),
+    ("buenas tardes", "smalltalk", "saludo"),
+    ("¿¿hola??", "smalltalk", "saludo_marcas_dobles"),
+    ("¡¡buenas!!", "smalltalk", "saludo_marcas_dobles"),
+    ("HOLA", "smalltalk", "saludo_mayusculas"),
+    ("gracias", "smalltalk", "agradecimiento"),
+    ("muchas gracias", "smalltalk", "agradecimiento"),
+    ("vale gracias", "smalltalk", "agradecimiento"),
+    ("ok", "smalltalk", "ack"),
+    ("perfecto", "smalltalk", "ack"),
+    ("adios", "smalltalk", "despedida"),
+    ("hasta luego", "smalltalk", "despedida"),
+    ("nos vemos", "smalltalk", "despedida"),
+    ("jajaja", "smalltalk", "risa"),
+    ("jeje", "smalltalk", "risa"),
+    ("👍", "smalltalk", "emoji"),
+    ("✅", "smalltalk", "emoji"),
+    ("ey!", "smalltalk", "saludo_coloquial"),
+    ("hola que tal", "smalltalk", "saludo_compuesto"),
+    ("holi", "smalltalk", "saludo_coloquial"),
+    ("muy buenas", "smalltalk", "saludo_compuesto"),
+    ("gracias de antemano", "smalltalk", "agradecimiento"),
+    ("muchísimas gracias", "smalltalk", "agradecimiento"),
+    ("mil gracias", "smalltalk", "agradecimiento"),
+    ("te lo agradezco", "smalltalk", "agradecimiento"),
+    ("recibido", "smalltalk", "ack"),
+    ("nos vemos luego", "smalltalk", "despedida"),
+    ("un saludo", "smalltalk", "despedida"),
+    ("buen provecho", "smalltalk", "buenos_deseos"),
+    ("que pases buen dia", "smalltalk", "buenos_deseos"),
+    ("igualmente", "smalltalk", "buenos_deseos"),
+    ("bueno", "smalltalk", "ack"),
+    ("bueno vale", "smalltalk", "ack"),
+    ("muchas gracias de antemano", "smalltalk", "agradecimiento"),
+    ("ah vale", "smalltalk", "ack"),
+    ("ah ok", "smalltalk", "ack"),
+    ("pues gracias", "smalltalk", "agradecimiento"),
+    ("venga gracias", "smalltalk", "agradecimiento"),
+    ("venga", "smalltalk", "ack"),
+    ("lo siento", "smalltalk", "disculpa"),
+    ("perdona", "smalltalk", "disculpa"),
+    ("perdón", "smalltalk", "disculpa"),
+    ("disculpa", "smalltalk", "disculpa"),
+    ("xd", "smalltalk", "risa"),
+    ("exacto", "smalltalk", "ack"),
+    ("correcto", "smalltalk", "ack"),
+    ("claro", "smalltalk", "ack"),
+    ("claro que si", "smalltalk", "ack"),
+    ("eso es", "smalltalk", "ack"),
+    ("ya esta", "smalltalk", "ack"),
+    ("listo", "smalltalk", "ack"),
+    ("lo siento mucho", "smalltalk", "disculpa"),
+    ("lo siento muchísimo", "smalltalk", "disculpa"),
+    ("pues nada", "smalltalk", "ack"),
+    ("nada", "smalltalk", "ack"),
+    ("nada nada", "smalltalk", "ack"),
+    ("vale pues nada", "smalltalk", "ack"),
+    ("bueno pues nada", "smalltalk", "ack"),
+    ("pues nada gracias", "smalltalk", "agradecimiento"),
+    ("oka", "smalltalk", "ack"),
+    ("okaa", "smalltalk", "ack"),
+    ("valee", "smalltalk", "ack"),
+    ("gracias de verdad", "smalltalk", "agradecimiento"),
+    ("mil gracias de verdad", "smalltalk", "agradecimiento"),
+    ("gracias crack", "smalltalk", "agradecimiento"),
+    ("gracias maquina", "smalltalk", "agradecimiento"),
+    ("gracias tio", "smalltalk", "agradecimiento"),
+    ("te doy las gracias", "smalltalk", "agradecimiento"),
+    ("agradecido", "smalltalk", "agradecimiento"),
+    ("gracias igual", "smalltalk", "agradecimiento"),
+    ("te pasaste", "smalltalk", "elogio"),
+    ("eres grande", "smalltalk", "elogio"),
+    ("eres el mejor", "smalltalk", "elogio"),
+    ("buen trabajo", "smalltalk", "elogio"),
+    ("bien hecho", "smalltalk", "elogio"),
+    ("me encanta", "smalltalk", "elogio"),
+    ("me gusta", "smalltalk", "elogio"),
+    ("me sirve", "smalltalk", "elogio"),
+    ("me has ayudado mucho", "smalltalk", "elogio"),
+    ("muy amable", "smalltalk", "elogio"),
+    ("que amable", "smalltalk", "elogio"),
+    ("eres un crack", "smalltalk", "elogio"),
+    ("eres una maquina", "smalltalk", "elogio"),
+    ("un abrazo", "smalltalk", "despedida"),
+    ("un fuerte abrazo", "smalltalk", "despedida"),
+    ("besos", "smalltalk", "despedida"),
+    ("me voy", "smalltalk", "despedida"),
+    ("cuidate", "smalltalk", "buenos_deseos"),
+    ("que estes bien", "smalltalk", "buenos_deseos"),
+    ("suerte", "smalltalk", "buenos_deseos"),
+    ("buena suerte", "smalltalk", "buenos_deseos"),
+    ("descansa", "smalltalk", "buenos_deseos"),
+    ("a dormir", "smalltalk", "buenos_deseos"),
+    ("me voy a dormir", "smalltalk", "despedida"),
+    ("", "empty", "vacio"),
+    ("   ", "empty", "espacios"),
+    ("??", "empty", "solo_interrogantes"),
+    ("...", "empty", "solo_puntos"),
+    ("¡¿?!", "empty", "solo_marcas"),
+    ("que es el PER", "local", "concepto"),
+    ("que es un ETF", "local", "concepto"),
+    ("explica el interes compuesto", "local", "concepto"),
+    ("que es el ROA", "local", "concepto"),
+    ("que es el VAN", "local", "concepto"),
+    ("que es la TAE", "local", "concepto"),
+    ("que es el free cash flow", "local", "concepto"),
+    ("que es el opex", "local", "concepto"),
+    ("que es el working capital", "local", "concepto"),
+    ("que es la rentabilidad por dividendo", "local", "concepto"),
+    ("que es el payout", "local", "concepto"),
+    ("que es el goodwill", "local", "concepto"),
+    ("que es el EBIT", "local", "concepto"),
+    ("diferencia entre EBIT y EBITDA", "local", "concepto_compuesto"),
+    ("diferencia entre deuda neta y deuda bruta", "local", "concepto_compuesto"),
+    ("diferencia entre ETF y fondo", "local", "concepto_compuesto"),
+    ("que es el margen neto", "local", "concepto"),
+    ("que es un market cap", "local", "concepto"),
+    ("que es la cotizacion", "local", "concepto"),
+    ("que es shortear", "local", "concepto"),
+    ("que es el beta de una accion", "local", "concepto"),
+    ("que es el PEG", "local", "concepto"),
+    ("que es el NAV", "local", "concepto"),
+    ("que es una OPV", "local", "concepto"),
+    ("que es una IPO", "local", "concepto"),
+    ("que es un ADR", "local", "concepto"),
+    ("que es una accion preferente", "local", "concepto"),
+    ("que es la plusvalia", "local", "concepto"),
+    ("que es la minusvalia", "local", "concepto"),
+    ("que es un dividendo a cuenta", "local", "concepto"),
+    ("que es el scrip dividend", "local", "concepto"),
+    ("que es un ETF sintetico", "local", "concepto"),
+    ("que es la replica fisica", "local", "concepto"),
+    ("que es el tracking error", "local", "concepto"),
+    ("que es el TER de un fondo", "local", "concepto"),
+    ("que es un fondo indexado", "local", "concepto"),
+    ("que es la gestion pasiva", "local", "concepto"),
+    ("que es la gestion activa", "local", "concepto"),
+    ("que es el punto basico", "local", "concepto"),
+    ("que es la duration de un bono", "local", "concepto"),
+    ("que es el cupon de un bono", "local", "concepto"),
+    ("que es la TIR de un bono", "local", "concepto"),
+    ("que es un bono basura", "local", "concepto"),
+    ("que es el rating crediticio", "local", "concepto"),
+    ("que es un default", "local", "concepto"),
+    ("que es la quiebra", "local", "concepto"),
+    # Oleada 3 (10-dic-2026): operativa, derivados, fondos e identificadores.
+    # Antes de la oleada estos 40 caian al LLM (39) o al ticker desconocido
+    # (ISIN); ahora son definiciones locales revisadas.
+    ("que es la comision de gestion", "local", "concepto"),
+    ("que es el vencimiento de un bono", "local", "concepto"),
+    ("que es el EV/EBITDA", "local", "concepto"),
+    ("que es el P/FCF", "local", "concepto"),
+    ("que es la rentabilidad total", "local", "concepto"),
+    ("que es el coste medio", "local", "concepto"),
+    ("que es una orden limitada", "local", "concepto"),
+    ("que es una orden de mercado", "local", "concepto"),
+    ("que es un dividendo extraordinario", "local", "concepto"),
+    ("que es una ampliacion de capital", "local", "concepto"),
+    ("que es un split", "local", "concepto"),
+    ("que es un desdoblaje de acciones", "local", "concepto"),
+    ("que es una OPA", "local", "concepto"),
+    ("que es el PER adelantado", "local", "concepto"),
+    ("que es el forward PER", "local", "concepto"),
+    ("que es el valor en libros", "local", "concepto"),
+    ("que es una blue chip", "local", "concepto"),
+    ("que es una small cap", "local", "concepto"),
+    ("que es una large cap", "local", "concepto"),
+    ("que es la fecha ex-dividendo", "local", "concepto"),
+    ("que es el ex-dividendo", "local", "concepto"),
+    ("que es un indice de referencia", "local", "concepto"),
+    ("que es una gestora", "local", "concepto"),
+    ("que es un depositario", "local", "concepto"),
+    ("que es un traspaso de fondos", "local", "concepto"),
+    ("que es el ISIN", "local", "concepto"),
+    ("que es un ticker", "local", "concepto"),
+    ("que es el spread", "local", "concepto"),
+    ("que es la horquilla", "local", "concepto"),
+    ("que es el volumen de negociacion", "local", "concepto"),
+    ("que es una opcion call", "local", "concepto"),
+    ("que es una opcion put", "local", "concepto"),
+    ("que es un futuro financiero", "local", "concepto"),
+    ("que es un stop loss", "local", "concepto"),
+    ("que es un take profit", "local", "concepto"),
+    ("que es una llamada de margen", "local", "concepto"),
+    ("que es un margin call", "local", "concepto"),
+    ("diferencia entre call y put", "local", "concepto_compuesto"),
+    ("diferencia entre orden limitada y orden de mercado", "local", "concepto_compuesto"),
+    ("diferencia entre split y ampliacion de capital", "local", "concepto_compuesto"),
+    # Oleada 4 (10-dic-2026): comisiones/custodia de fondos, subastas y
+    # liquidacion, deuda y analisis. Antes: 42 de estos 42 caian al LLM.
+    ("que es la comision de suscripcion", "local", "concepto"),
+    ("que es la comision de reembolso", "local", "concepto"),
+    ("que es la comision de custodia", "local", "concepto"),
+    ("que es el canon de bolsa", "local", "concepto"),
+    ("que es la custodia de valores", "local", "concepto"),
+    ("que es una cuenta de valores", "local", "concepto"),
+    ("que es la volatilidad historica", "local", "concepto"),
+    ("que es la correlacion entre activos", "local", "concepto"),
+    ("que es una cobertura", "local", "concepto"),
+    ("que es un hedge", "local", "concepto"),
+    ("que es el colateral", "local", "concepto"),
+    ("que es el mercado primario", "local", "concepto"),
+    ("que es el mercado secundario", "local", "concepto"),
+    ("que es una salida a bolsa", "local", "concepto"),
+    ("que es un market maker", "local", "concepto"),
+    ("que es la subasta de apertura", "local", "concepto"),
+    ("que es la subasta de cierre", "local", "concepto"),
+    ("que es la liquidacion de una operacion", "local", "concepto"),
+    ("que es el cupon corrido", "local", "concepto"),
+    ("que es un bono cupon cero", "local", "concepto"),
+    ("que es un bono convertible", "local", "concepto"),
+    ("que es un pagare de empresa", "local", "concepto"),
+    ("que es un repo", "local", "concepto"),
+    ("que es una cedula hipotecaria", "local", "concepto"),
+    ("que es la deuda subordinada", "local", "concepto"),
+    ("que es la deuda senior", "local", "concepto"),
+    ("que es el derecho de suscripcion preferente", "local", "concepto"),
+    ("que es un contra split", "local", "concepto"),
+    ("que es un reverse split", "local", "concepto"),
+    ("que es una consolidacion de acciones", "local", "concepto"),
+    ("que es el free float", "local", "concepto"),
+    ("que es el guidance de una empresa", "local", "concepto"),
+    ("que es el consenso de analistas", "local", "concepto"),
+    ("que es el precio objetivo", "local", "concepto"),
+    ("que es una recomendacion de analista", "local", "concepto"),
+    ("que es el momentum", "local", "concepto"),
+    ("que es el estilo value", "local", "concepto"),
+    ("que es el estilo growth", "local", "concepto"),
+    ("que es el smart beta", "local", "concepto"),
+    ("que es el rebalanceo de un indice", "local", "concepto"),
+    ("diferencia entre mercado primario y secundario", "local", "concepto_compuesto"),
+    ("diferencia entre deuda senior y subordinada", "local", "concepto_compuesto"),
+    ("diferencia entre bono cupon cero y bono con cupon", "local", "concepto_compuesto"),
+    # Oleada 5 (10-dic-2026): renta fija/variable, riesgos, indices, ratios, valoracion.
+    ("que es la amortizacion de deuda", "local", "concepto"),
+    ("que es la prima de emision", "local", "concepto"),
+    ("que son las cuentas anuales", "local", "concepto"),
+    ("que es el EBITDA ajustado", "local", "concepto"),
+    ("que es el rating soberano", "local", "concepto"),
+    ("que es el tipo nominal", "local", "concepto"),
+    ("que es la TAE de un deposito", "local", "concepto"),
+    ("que es un deposito a plazo", "local", "concepto"),
+    ("que es un plan de pensiones", "local", "concepto"),
+    ("que es el IBEX 35", "local", "concepto"),
+    ("que es el S&P 500", "local", "concepto"),
+    ("que es el Nasdaq 100", "local", "concepto"),
+    ("que es el MSCI World", "local", "concepto"),
+    ("que es la renta fija", "local", "concepto"),
+    ("que es la renta variable", "local", "concepto"),
+    ("que es el riesgo de credito", "local", "concepto"),
+    ("que es el riesgo divisa", "local", "concepto"),
+    ("que es el riesgo de liquidez", "local", "concepto"),
+    ("que es el ratio de Sharpe", "local", "concepto"),
+    ("que es el drawdown", "local", "concepto"),
+    ("que es la desviacion tipica", "local", "concepto"),
+    ("que es el beneficio operativo", "local", "concepto"),
+    ("que es el margen bruto", "local", "concepto"),
+    ("que es la cobertura de intereses", "local", "concepto"),
+    ("que es el ratio de deuda sobre EBITDA", "local", "concepto"),
+    ("que es el ROCE", "local", "concepto"),
+    ("que es la rotacion de inventario", "local", "concepto"),
+    ("que es el periodo medio de cobro", "local", "concepto"),
+    ("que es el fondo de maniobra", "local", "concepto"),
+    ("que es el cash burn", "local", "concepto"),
+    ("que es el runway", "local", "concepto"),
+    ("que es un unicornio", "local", "concepto"),
+    ("que es un ETF apalancado", "local", "concepto"),
+    ("que es la inversion en valor", "local", "concepto"),
+    ("que es el value investing", "local", "concepto"),
+    ("que es el DCF", "local", "concepto"),
+    ("que es el descuento de flujos", "local", "concepto"),
+    ("que es el multiplo de valoracion", "local", "concepto"),
+    ("diferencia entre renta fija y renta variable", "local", "concepto_compuesto"),
+    ("diferencia entre TIR y TAE", "local", "concepto_compuesto"),
+    ("cuentame un chiste", "casual", "casual"),
+    ("buen finde", "casual", "casual"),
+    ("feliz navidad", "casual", "casual"),
+    ("recomiendame un libro", "casual", "casual"),
+    ("ayuda", "casual", "casual"),
+    ("que tiempo hace", "casq", "casual_con_pregunta"),
+    ("como va todo", "casq", "casual_con_pregunta"),
+    ("meta tesis?", "llm", "general"),
+    ("diferencia entre accion y bono", "llm", "general"),
+]
+
+REPEATS = 5
+
+# Sondas EN (auditor, residual de #7371): con el flag i18n activo y locale
+# EN, la cortesía fija (incluida la rama de emoji negativo) no debe llegar
+# en español. Se evalúan aparte: el resto del benchmark es siempre español.
+EN_CASES: list[tuple[str, str, str]] = [
+    ("😢", "smalltalk", "emoji_negativo"),
+    ("😭", "smalltalk", "emoji_negativo"),
+    ("👎", "smalltalk", "emoji_negativo"),
+    ("😡", "smalltalk", "emoji_negativo"),
+    ("gracias", "smalltalk", "agradecimiento"),
+]
+
+_ES_MARKERS = ("¿", "¡", "Lo siento", "De nada", "Hasta luego", "De acuerdo")
+
+
+class _StubProvider:
+    """Proveedor simulado: texto fijo o fallo; nada sale a la red."""
+
+    name = "stub"
+
+    def __init__(self, fail: bool):
+        self.fail = fail
+        self.calls = 0
+
+    async def complete(self, request):
+        self.calls += 1
+        if self.fail:
+            raise RuntimeError("provider down")
+        return LLMResponse(
+            message=Message("assistant", "Respuesta natural."),
+            usage=Usage(input_tokens=10, output_tokens=5, total_tokens=15),
+            model="stub-model",
+            provider="stub",
+            request_id="req-bench",
+        )
+
+
+def _db(language: str | None = None) -> Session:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    session = Session(engine)
+    session.info["tenant_id"] = "tenant-bench"
+    if language is not None:
+        # Como get_db en la petición real: el idioma llega por la cabecera
+        # firmada y answer() fija el scope del hilo worker desde db.info.
+        session.info["language"] = language
+    return session
+
+
+def _run_case(question: str, fail: bool, language: str | None = None) -> dict:
+    provider = _StubProvider(fail)
+    started = time.perf_counter()
+    response = asyncio.run(
+        ChatService(provider).answer(_db(language), question, "portfolio", None)
+    )
+    latency_ms = (time.perf_counter() - started) * 1000.0
+    return {
+        "model": response.model,
+        "answer": response.answer or "",
+        "llm_calls": provider.calls,
+        "latency_ms": latency_ms,
+    }
+
+
+def _english_leak(answer: str) -> bool:
+    return any(marker in answer for marker in _EN_MARKERS)
+
+
+def evaluate(fail: bool) -> dict:
+    cases = []
+    for question, expected, label in CASES:
+        runs = [_run_case(question, fail) for _ in range(REPEATS)]
+        answer = runs[0]["answer"]
+        models = {run["model"] for run in runs}
+        llm_calls = {run["llm_calls"] for run in runs}
+        latency = statistics.median(run["latency_ms"] for run in runs)
+        cases.append(
+            {
+                "case": label,
+                "question": question,
+                "expected": expected,
+                "model": runs[0]["model"],
+                "models_consistent": len(models) == 1,
+                "llm_calls": runs[0]["llm_calls"],
+                "llm_calls_consistent": len(llm_calls) == 1,
+                "answer": answer,
+                "latency_ms_median": round(latency, 3),
+                "english_leak": _english_leak(answer),
+                "casual_refusal": expected in ("casual", "empty") and _DATA_REFUSAL in answer,
+                "social_wh_refusal_kept": expected == "casq" and _DATA_REFUSAL in answer,
+                "no_llm_violation": expected in ("smalltalk", "local", "empty")
+                and any(run["llm_calls"] > 0 for run in runs),
+            }
+        )
+    total = len(cases)
+    summary = {
+        "provider_down": fail,
+        "cases": total,
+        "english_leaks": sum(1 for c in cases if c["english_leak"]),
+        "casual_refusals": sum(1 for c in cases if c["casual_refusal"]),
+        "no_llm_violations": sum(1 for c in cases if c["no_llm_violation"]),
+        "routed_as_expected": sum(
+            1
+            for c in cases
+            if {
+                "smalltalk": "small-talk",
+                "local": "local-educational",
+                "empty": "small-talk",
+            }.get(c["expected"], c["model"]) == c["model"]
+            or c["expected"] in ("llm", "casual", "casq")
+        ),
+        "latency_ms_median": round(statistics.median(c["latency_ms_median"] for c in cases), 3),
+        "latency_ms_max": round(max(c["latency_ms_median"] for c in cases), 3),
+    }
+    return {"summary": summary, "cases": cases}
+
+
+def evaluate_en() -> dict:
+    """Sondas EN: flag i18n activo + locale EN; fuga de español es el fallo."""
+    import os
+
+    from app.core.config import get_settings
+
+    os.environ["I18N_GENERATION_ENABLED"] = "true"
+    get_settings.cache_clear()
+    try:
+        cases = []
+        for question, expected, label in EN_CASES:
+            runs = [_run_case(question, False, "en") for _ in range(REPEATS)]
+            answer = runs[0]["answer"]
+            latency = statistics.median(run["latency_ms"] for run in runs)
+            cases.append(
+                {
+                    "case": label,
+                    "question": question,
+                    "expected": expected,
+                    "model": runs[0]["model"],
+                    "llm_calls": runs[0]["llm_calls"],
+                    "answer": answer,
+                    "latency_ms_median": round(latency, 3),
+                    "spanish_leak": any(marker in answer for marker in _ES_MARKERS),
+                    "no_llm_violation": expected == "smalltalk"
+                    and any(run["llm_calls"] > 0 for run in runs),
+                }
+            )
+        summary = {
+            "provider_down": False,
+            "cases": len(cases),
+            "spanish_leaks": sum(1 for c in cases if c["spanish_leak"]),
+            "no_llm_violations": sum(1 for c in cases if c["no_llm_violation"]),
+            "latency_ms_median": round(
+                statistics.median(c["latency_ms_median"] for c in cases), 3
+            ),
+        }
+        return {"summary": summary, "cases": cases}
+    finally:
+        os.environ.pop("I18N_GENERATION_ENABLED", None)
+        get_settings.cache_clear()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--out", help="Guarda el resultado completo en JSON.")
+    parser.add_argument("--compare", help="JSON previo para tabla antes/después.")
+    args = parser.parse_args()
+
+    result = {
+        "ok": evaluate(fail=False),
+        "down": evaluate(fail=True),
+        "en": evaluate_en(),
+    }
+    for mode in ("ok", "down"):
+        s = result[mode]["summary"]
+        print(
+            f"[{mode:>4}] casos={s['cases']} fugas_en={s['english_leaks']} "
+            f"negativas_casual={s['casual_refusals']} llamadas_llm_indebidas={s['no_llm_violations']} "
+            f"latencia_med={s['latency_ms_median']}ms max={s['latency_ms_max']}ms"
+        )
+    s = result["en"]["summary"]
+    print(
+        f"[  en] casos={s['cases']} fugas_es={s['spanish_leaks']} "
+        f"llamadas_llm_indebidas={s['no_llm_violations']} "
+        f"latencia_med={s['latency_ms_median']}ms"
+    )
+    if args.out:
+        Path(args.out).write_text(json.dumps(result, ensure_ascii=False, indent=2))
+        print(f"guardado en {args.out}")
+    if args.compare:
+        before = json.loads(Path(args.compare).read_text())
+        for mode in ("ok", "down", "en"):
+            if mode not in before:
+                continue
+            b, a = before[mode]["summary"], result[mode]["summary"]
+            print(f"[{mode}] antes -> después:")
+            for key in b.keys() & a.keys():
+                if isinstance(b[key], (int, float)):
+                    print(f"  {key}: {b[key]} -> {a[key]}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -488,6 +488,29 @@ _POSTFIX_APPROX_RE = re.compile(
 _FUND_RE = re.compile(r"(?i)\b(?:fondos?|etfs?|[ií]ndices?|indexad\w*)\b")
 
 
+_WH_QUESTION_RE = re.compile(
+    r"(?i)\b(?:qu[eé]|c[oó]mo|cu[aá]ndo|d[oó]nde|cu[aá]l|qui[eé]n|cu[aá]nt[oa]s?|por\s+qu[eé])\b"
+)
+
+
+def _casual_social(question: str) -> bool:
+    """Cortesía o petición social corta, sin interrogante de datos.
+
+    "cuéntame un chiste", "feliz navidad" o "buen finde" no piden un dato:
+    en modo degradado la negativa de fuentes queda fuera de lugar. Una
+    pregunta con qué/cómo/cuánto sí pide contenido y conserva el contrato
+    «N/D: falta X» del degradado.
+    """
+    q = (question or "").strip()
+    words = re.findall(r"\w+", q)
+    return (
+        bool(words)
+        and len(words) <= 6
+        and not _WH_QUESTION_RE.search(q)
+        and _general_scope(q) == "ordinary"
+    )
+
+
 def _general_scope(question: str) -> str:
     """Clasifica charla, concepto, conocimiento empresarial o contexto privado."""
     q = (question or "").strip()
@@ -1431,9 +1454,11 @@ class ChatSynthesisService:
         baseline trae doctrina de la biblioteca (cartas de inversores), con
         esos fragmentos como apoyo citable de forma natural.
         """
-        from app.llm.general_concepts import followup_definition, local_definition
+        from app.llm.general_concepts import compound_definition, followup_definition, local_definition
 
         definition = local_definition(question)
+        if definition is None:
+            definition = compound_definition(question)
         if definition is None and history:
             last_user = next(
                 (turn.content for turn in reversed(history)
@@ -1665,6 +1690,7 @@ class ChatSynthesisService:
                 reason="quota" if is_quota_exhausted(exc) else "provider_or_guard_failure",
                 detail=f"{type(exc).__name__}: {_fallback_detail(exc)}",
                 exc=exc,
+                question=question,
             )
         text = (guarded.response.text or "").strip()
         rejection = _general_rejection(
@@ -1681,6 +1707,7 @@ class ChatSynthesisService:
             logger.warning("chat general fallback: ungrounded: %s", rejection)
             return self._general_fallback(
                 baseline, reason="ungrounded", detail=_fallback_detail(ValueError(rejection)), guard_reason=rejection,
+                question=question,
             )
         # Fuentes visibles: SOLO la doctrina que la respuesta usa de verdad
         # (autor o titulo mencionado). Antes se adjuntaban siempre las top-3,
@@ -1722,6 +1749,7 @@ class ChatSynthesisService:
         detail: str | None = None,
         guard_reason: str | None = None,
         exc: BaseException | None = None,
+        question: str | None = None,
     ) -> ChatResponse:
         """Proveedor caído o respuesta rechazada: respuesta determinista, sin modelo.
 
@@ -1770,13 +1798,28 @@ class ChatSynthesisService:
                 confidence=0.3,
                 llm_trace=trace,
             )
-        answer = (
-            f"I'll only tell you what has a source. {nd} "
-            "Give me a company or ticker and I'll answer with its sourced data."
-            if en
-            else f"Te digo solo lo que tiene fuente. {nd} "
-            "Dime una empresa o ticker y te respondo con sus datos con fuente."
-        )
+        # Cortesía o petición social corta ("cuéntame un chiste", "feliz
+        # navidad") con el modelo caído: la negativa de fuentes y el «dime
+        # una empresa o ticker» no tienen sentido — nunca necesitó fuentes.
+        # Respuesta honesta y en tono, sin cifras y sin modelo. Las preguntas
+        # con qué/cómo/cuánto ("¿Qué tal está el mercado?") conservan la
+        # negativa de datos del contrato cerebro-det (2026-11-08).
+        if question is not None and _casual_social(question):
+            answer = (
+                f"Right now I can't write that answer: {missing} is missing. "
+                "I can still show you your saved company and portfolio data if you ask."
+                if en
+                else f"Ahora mismo no puedo redactar esa respuesta: falta {missing}. "
+                "Sí puedo enseñarte tus datos guardados de empresas y cartera si me los pides."
+            )
+        else:
+            answer = (
+                f"I'll only tell you what has a source. {nd} "
+                "Give me a company or ticker and I'll answer with its sourced data."
+                if en
+                else f"Te digo solo lo que tiene fuente. {nd} "
+                "Dime una empresa o ticker y te respondo con sus datos con fuente."
+            )
         # Sin fuentes adjuntas: el degradado no usó ninguna y enseñarlas
         # sugeriría un respaldo que no existe. Confianza 0: sin fuentes no
         # hay nada que respalde la respuesta (como el resto de caminos sin

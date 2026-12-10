@@ -15,14 +15,9 @@
   },
   "tabs": {
     "navAria": "Calendars",
-    "portfolio": "Portfolio",
-    "resultados": "Earnings",
     "suscripcion": "Subscribe",
     "catalizadores": "Catalysts",
-    "ipos": "IPOs",
-    "dividendos": "Dividends",
-    "macro": "Macro & 8-K",
-    "corporate": "Corp. actions"
+    "macro": "Macro & 8-K"
   },
   "catalysts": {
     "offlineFeature": "Catalyst calendar",

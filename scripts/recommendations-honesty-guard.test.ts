@@ -25,29 +25,36 @@ void test('el motor incluye el aviso en cada recomendación', () => {
   assert.ok(dict.includes('"disclaimer"'), 'to_dict incluye el disclaimer');
 });
 
-void test('la vista mínima muestra el aviso junto a la recomendación', () => {
+void test('el aviso vive junto a la decisión publicada (vista mínima retirada en #7300)', () => {
+  // #7300: /recomendaciones quedó huérfana (motor antiguo que ya no alimenta
+  // la decisión publicada) y redirige a /research. El «Not financial advice»
+  // se exige ahora donde vive la recomendación: el documento de tesis.
   const page = source('app/(root)/recomendaciones/page.tsx');
-  assert.ok(page.includes("t('recommendations.disclaimer')"), 'la vista usa la clave del aviso');
-  const occurrences = page.split("t('recommendations.disclaimer')").length - 1;
-  assert.ok(occurrences >= 2, 'el aviso aparece arriba y junto a la recomendación');
-  assert.ok(page.includes("t('recommendations.notAnOrder')"), 'la vista aclara que no es una orden');
+  assert.ok(page.includes("redirect('/research')"), 'la vista retirada redirige a /research');
+  const thesis = source('app/(root)/research/[ticker]/tesis/page.tsx');
+  assert.ok(thesis.includes("t('research.thesisDoc.disclaimer')"), 'el documento de tesis pinta el aviso');
+  const es = JSON.parse(source('lib/i18n/messages/es/research.json'));
+  const en = JSON.parse(source('lib/i18n/messages/en/research.json'));
+  assert.ok(es.thesisDoc.disclaimer.includes('No es asesoramiento financiero'), 'ES conserva el aviso en la tesis');
+  assert.ok(en.thesisDoc.disclaimer.includes("isn't financial advice"), 'EN conserva el aviso en la tesis');
 });
 
 void test('los textos es/en llevan el aviso y la aclaración de no-orden', () => {
-  const es = JSON.parse(source('lib/i18n/messages/es/recommendations.json'));
-  const en = JSON.parse(source('lib/i18n/messages/en/recommendations.json'));
-  assert.ok(es.disclaimer.includes('Not financial advice'), 'ES conserva el aviso');
-  assert.ok(en.disclaimer.includes('Not financial advice'), 'EN conserva el aviso');
-  assert.ok(es.notAnOrder.includes('no es una orden'), 'ES conserva la aclaración');
-  assert.ok(en.notAnOrder.includes('not a buy or sell order'), 'EN conserva la aclaración');
+  // #7300 retiró la vista de recomendaciones: la aclaración de no-orden vive
+  // en el disclaimer del documento de tesis, donde se publica la decisión.
+  const es = JSON.parse(source('lib/i18n/messages/es/research.json'));
+  const en = JSON.parse(source('lib/i18n/messages/en/research.json'));
+  assert.ok(es.thesisDoc.disclaimer.includes('No es asesoramiento financiero'), 'ES conserva el aviso');
+  assert.ok(en.thesisDoc.disclaimer.includes("isn't financial advice"), 'EN conserva el aviso');
+  assert.ok(es.thesisDoc.disclaimer.includes('recomendación de compra o venta'), 'ES conserva la aclaración de no-orden');
+  assert.ok(en.thesisDoc.disclaimer.includes('recommendation to buy or sell'), 'EN conserva la aclaración de no-orden');
 });
 
-void test('la vista mínima muestra las fuentes apagadas o no cableadas', () => {
-  const page = source('app/(root)/recomendaciones/page.tsx');
-  assert.ok(page.includes("t('recommendations.sections.disabled')"), 'la vista usa la clave de fuentes apagadas');
-  assert.ok(page.includes('recommendation.disabled_sources'), 'la vista pinta disabled_sources');
-  const es = JSON.parse(source('lib/i18n/messages/es/recommendations.json'));
-  assert.ok(es.sections.disabled.includes('apagadas'), 'ES conserva el literal');
+void test('las fuentes apagadas viajan en el payload de la API', () => {
+  // La vista mínima se retiró con #7300; la honestidad sobre fuentes apagadas
+  // o no cableadas queda en el contrato de la API: to_dict las serializa.
+  const engine = source('data-engine/app/services/recommendation_engine.py');
+  assert.ok(engine.includes('"disabled_sources": self.disabled_sources'), 'to_dict serializa disabled_sources');
 });
 
 void test('la API solo lee: la comprobación de conducta está en pytest', () => {

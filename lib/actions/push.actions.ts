@@ -10,6 +10,8 @@ export type PushStatus = {
     enabled: boolean;
     public_key: string | null;
     devices: number;
+    /** Hashes SHA-256 de los endpoints registrados (nunca en crudo). Ausente en servidores viejos. */
+    endpoint_hashes?: string[];
     preferences: { event_type: PushEventType; enabled: boolean }[];
 };
 

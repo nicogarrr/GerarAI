@@ -6,8 +6,9 @@
  * defiende el libro):
  * - El FIFO ordena por executedAt (estable), NUNCA por el orden del array
  *   ni por createdAt (índices descendentes romperían el FIFO).
- * - Sobreventa: se cierra solo lo que hay y se abona SOLO esa parte; el
- *   exceso no crea dinero y queda en `violations`.
+ * - Sobreventa: la orden se rechaza ENTERA (sin fills parciales en fase 1):
+ *   ni cash ni lotes se mueven y queda registrada en `violations`. Lo mismo
+ *   si la comisión de la venta no cabe en el cash que queda tras abonarla.
  * - Sobregiro: una compra sin saldo en su divisa no se aplica; queda en
  *   `violations`. No existe modo sobregiro implícito.
  * - Las entradas inválidas (toFill devuelve null) no llegan aquí: las

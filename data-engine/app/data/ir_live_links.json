@@ -14,8 +14,8 @@
   "BABA": {
     "2026-11-19": {
       "kind": "webcast",
-      "url": "https://www.alibabagroup.com/en/ir/earnings",
-      "source": "https://home.alibabagroup.com/en-US/document-2054756418245885952"
+      "url": "https://edge.media-server.com/mmc/p/uaadh2wu",
+      "source": "https://www.alibabagroup.com/en/ir/earnings"
     }
   },
   "BN": {
@@ -23,6 +23,13 @@
       "kind": "webcast",
       "url": "https://edge.media-server.com/mmc/p/a5qsvhzs",
       "source": "https://bn.brookfield.com/events-news/events-financial-calendar"
+    }
+  },
+  "BWMX": {
+    "2026-10-22": {
+      "kind": "webcast",
+      "url": "https://viavid.webcasts.com/starthere.jsp?ei=1777966&tp_key=38b58322dd",
+      "source": "https://www.befra.com/news-events/press-releases/detail/108/befra-reports-third-quarter-2026-results"
     }
   },
   "FRPH": {
@@ -72,6 +79,13 @@
       "kind": "webcast",
       "url": "https://events.q4inc.com/attendee/238759897/guest",
       "source": "https://ir.rexfordindustrial.com/news-events/events-webcasts/detail/20261023-third-quarter-2026-earnings-conference-call"
+    }
+  },
+  "RKLB": {
+    "2026-11-09": {
+      "kind": "webcast",
+      "url": "https://edge.media-server.com/mmc/p/8ejctso4",
+      "source": "https://investors.rocketlabcorp.com/events/event-details/third-quarter-2026-financial-results-update-and-conference-call"
     }
   },
   "SKYH": {

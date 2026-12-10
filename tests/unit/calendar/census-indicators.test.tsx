@@ -26,13 +26,14 @@ const data = (...indicators: CensusIndicator[]): CensusIndicatorsResult => ({ st
 const view = (d: CensusIndicatorsResult | null) =>
     render(<CensusSection data={d}
         formatNumber={(v) => v.toLocaleString('es-ES')}
+        formatMoneyUsd={(v) => `${v.toLocaleString('es-ES')} US$`}
         formatDate={(iso) => `FECHA ${iso}`} />);
 
 describe('CensusSection', () => {
     it('cifras con unidad, año, fuente y fecha del dataset visibles en español', () => {
         const { container } = view(data(poblacion(), ingreso()));
         expect(screen.getByText('341.784.859')).toBeInTheDocument();
-        expect(screen.getByText('$84.780')).toBeInTheDocument();
+        expect(screen.getByText('84.780 US$')).toBeInTheDocument();
         expect(container.textContent).toContain('Estimación de 2025');
         expect(container.textContent).toContain('personas (estimación ACS 1 año)');
         expect(container.textContent).toContain('dólares al año (mediana de hogares)');

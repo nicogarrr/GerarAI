@@ -459,3 +459,49 @@ def test_momentum_12m_is_persisted_in_metrics_without_changing_score():
         with_mom = run_funnel(db)[0][0]
         assert with_mom.metrics["momentum_12m"] == 0.25
         assert with_mom.score == base.score
+
+
+def test_revenue_cagr_ignores_non_finite_values():
+    """Un revenue Infinity/NaN persistido (fuente corrupta) no es dato: el CAGR
+    de esa compania no se computa (sin_datos), nunca inf/NaN en el dict."""
+    import math
+
+    import pytest
+
+    from app.services.propicks_funnel_service import _revenue_cagr
+
+    with _db() as db:
+        company = _company("INF")
+        ok = _company("FIN")
+        db.add_all([company, ok])
+        db.flush()
+        for year in range(2021, 2025):
+            _fact(db, company, "revenue", str(1000 + (year - 2021) * 100), year)
+        _fact(db, company, "revenue", "Infinity", 2025)
+        for year in range(2021, 2026):
+            _fact(db, ok, "revenue", str(1000 + (year - 2021) * 100), year)
+        db.commit()
+        cagr = _revenue_cagr(db)
+        assert company.id not in cagr
+        assert cagr[ok.id] == pytest.approx(1.4 ** 0.25 - 1)
+
+
+def test_revenue_cagr_excludes_nan_values(monkeypatch):
+    """NaN no cabe en una columna Numeric de sqlite (NOT NULL en flush): el pin
+    entra por la fuente. Un revenue NaN -> CAGR no computado, nunca NaN."""
+    from decimal import Decimal
+
+    import pytest
+
+    from app.services import propicks_funnel_service as svc
+
+    rows = [
+        (1, 2021, Decimal("1000"), 5),
+        (1, 2025, Decimal("NaN"), 5),
+        (2, 2021, Decimal("1000"), 5),
+        (2, 2025, Decimal("2000"), 5),
+    ]
+    monkeypatch.setattr(svc, "_annual_fact_rows", lambda db, metric, *, recent=None: rows)
+    cagr = svc._revenue_cagr(None)
+    assert 1 not in cagr
+    assert cagr[2] == pytest.approx(2.0 ** 0.25 - 1)

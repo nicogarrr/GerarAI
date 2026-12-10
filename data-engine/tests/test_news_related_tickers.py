@@ -159,3 +159,85 @@ def test_quote_change_across_a_split_uses_adjusted_closes(db):
     quote = nrt.quotes_for(db, {nvda.id})[nvda.id]
     assert quote["price"] == 52.0
     assert quote["change_pct"] == pytest.approx(4.0)
+
+
+def test_verified_aliases_spanish_brands(db):
+    repsol = _co(db, "REP", "Repsol, S.A.", exchange="BME", currency="EUR")
+    aena = _co(db, "AENA", "Aena S.M.E., S.A.", exchange="BME", currency="EUR")
+    tesla = _co(db, "TSLA", "Tesla, Inc.")
+    by_name, by_ticker = build_index([repsol, aena, tesla])
+    # Marca de una palabra sin otro significado corriente: se vincula sola.
+    assert {c.ticker for c in mentioned_companies("Repsol sube un 2 % en bolsa", by_name, by_ticker)} == {"REP"}
+    assert {c.ticker for c in mentioned_companies("Aena bate récord de pasajeros", by_name, by_ticker)} == {"AENA"}
+    # Sin la empresa en companies, el alias no inventa el vinculo.
+    assert mentioned_companies("Netflix presenta resultados", by_name, by_ticker) == []
+    # Una sigla suelta que no es alias completo sigue sin vincular («rep»
+    # no es «repsol»); la palabra-alias completa vincula por diseno.
+    assert mentioned_companies("Alert on REP shares", by_name, by_ticker) == []
+    # «tesla» la unidad/el inventor en un texto no financiero... se vincula:
+    # es el precio de un alias de una palabra; el resto del pipeline (relevancia
+    # de la empresa en el titular) filtra la noticia, la tira solo la ordena.
+    assert {c.ticker for c in mentioned_companies("Tesla entrega 500.000 coches", by_name, by_ticker)} == {"TSLA"}
+
+
+def test_verified_aliases_tabla_completa_fijada():
+    # Reserva del auditor: la tabla entera queda fijada; quitar o cambiar
+    # cualquier alias rompe este test. «sabadell» NO esta: es toponimo
+    # (ciudad y club), mismo criterio que echo «santander».
+    assert nrt.VERIFIED_ALIASES == {
+        "telefonica": "TEF", "nvidia": "NVDA", "microsoft": "MSFT", "broadcom": "AVGO",
+        "qualcomm": "QCOM", "palantir": "PLTR", "iberdrola": "IBE", "inditex": "ITX",
+        "repsol": "REP", "bbva": "BBVA", "caixabank": "CABK", "aena": "AENA",
+        "amadeus": "AMS", "cellnex": "CLNX", "ferrovial": "FER", "acciona": "ANA",
+        "indra": "IDR", "grifols": "GRF", "naturgy": "NTGY", "endesa": "ELE",
+        "mapfre": "MAP", "redeia": "RED", "spacex": "SPCX",
+        "tesla": "TSLA", "netflix": "NFLX",
+        "sacyr": "SCYR", "acerinox": "ACX", "vidrala": "VID", "atresmedia": "A3M",
+        "ohla": "OHL",
+        "enagas": "ENG", "viscofan": "VIS", "bankinter": "BKT", "fluidra": "FDR",
+        "almirall": "ALM", "talgo": "TLGO", "deoleo": "OLE", "gestamp": "GEST",
+        "elecnor": "ENO", "tubacex": "TUB", "alantra": "ALNT", "azkoyen": "AZK",
+        "ercros": "ECR", "iberpapel": "IBG",
+    }
+    assert "sabadell" not in nrt.VERIFIED_ALIASES
+
+
+def test_verified_aliases_bme_ampliadas(db):
+    # Nuevas marcas BME verificadas contra el mapa CNMV de la app.
+    sacyr = _co(db, "SCYR", "Sacyr, S.A.", exchange="BME", currency="EUR")
+    acerinox = _co(db, "ACX", "Acerinox, S.A.", exchange="BME", currency="EUR")
+    prosegur = _co(db, "PSG", "Prosegur, Compañía de Seguridad, S.A.", exchange="BME", currency="EUR")
+    by_name, by_ticker = build_index([sacyr, acerinox, prosegur])
+    assert {c.ticker for c in mentioned_companies("Sacyr gana un contrato en Chile", by_name, by_ticker)} == {"SCYR"}
+    assert {c.ticker for c in mentioned_companies("Acerinox eleva el dividendo", by_name, by_ticker)} == {"ACX"}
+    # «prosegur» suelta NO es alias: no enlaza (matriz y filial comparten la palabra).
+    assert mentioned_companies("Prosegur crece en efectivo", by_name, by_ticker) == []
+    # Y las excluidas por sustantivo comun no vinculan aunque exista el alias inverso.
+    assert mentioned_companies("El logista repartio el pedido a tiempo", by_name, by_ticker) == []
+
+
+def test_prosegur_cash_enlaza_solo_a_cash(db):
+    # Auditor #7385: «Prosegur Cash gana un 8 % mas» enlazaba a CASH y a PSG.
+    psg = _co(db, "PSG", "Prosegur, Compañía de Seguridad, S.A.", exchange="BME", currency="EUR")
+    cash = _co(db, "CASH", "Prosegur Cash, S.A.", exchange="BME", currency="EUR")
+    by_name, by_ticker = build_index([psg, cash])
+    found = mentioned_companies("Prosegur Cash gana un 8 % mas", by_name, by_ticker)
+    assert {c.ticker for c in found} == {"CASH"}
+    # «ence» suelta (p. ej. fragmento o palabra) no enlaza a ENC.
+    enc = _co(db, "ENC", "Ence Energía y Celulosa, S.A.", exchange="BME", currency="EUR")
+    by_name, by_ticker = build_index([enc])
+    assert mentioned_companies("la ence de la noticia", by_name, by_ticker) == []
+
+
+def test_verified_aliases_tanda3_vinculan_y_las_excluidas_no(db):
+    cos = [
+        _co(db, "ENG", "Enagas, S.A.", exchange="BME", currency="EUR"),
+        _co(db, "BKT", "Bankinter, S.A.", exchange="BME", currency="EUR"),
+        _co(db, "TLGO", "Talgo, S.A.", exchange="BME", currency="EUR"),
+        _co(db, "EBRO", "Ebro Foods, S.A.", exchange="BME", currency="EUR"),
+    ]
+    by_name, by_ticker = build_index(cos)
+    for head, tkr in (("Enagás cierra un acuerdo", "ENG"), ("Bankinter eleva su beneficio", "BKT"), ("Talgo recibe una oferta", "TLGO")):
+        assert {c.ticker for c in mentioned_companies(head, by_name, by_ticker)} == {tkr}
+    # Palabra comun/toponimo: «Ebro» (rio) suelto no vincula a EBRO.
+    assert mentioned_companies("El Ebro baja con fuerza tras las lluvias", by_name, by_ticker) == []

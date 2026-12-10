@@ -146,7 +146,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 ],
             },
         ],
-        verifiedOn: '2026-10-21',
+        verifiedOn: '2026-12-10',
     },
     BN: {
         name: 'Brookfield Corporation',
@@ -177,7 +177,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 ],
             },
         ],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     TSLA: {
         name: 'Tesla',
@@ -194,7 +194,11 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 ],
             },
         ],
-        verifiedOn: '2026-11-15',
+        // Pagina de webcast del T3 reverificada el 2026-12-10 por contenido renderizado
+        // (curl recibe 403): titulo "Tesla, Inc. Q3 2026 Financial Results and Q&A Webcast".
+        // Deck corroborado ademas por el snapshot de web.archive.org (20261128075347) del PDF
+        // oficial: 6,7 MB, %PDF, portada "Q3 2026 Update".
+        verifiedOn: '2026-12-10',
     },
     ASTS: {
         name: 'AST SpaceMobile',
@@ -209,6 +213,8 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 call: { date: '2026-11-09', time: '17:00', tz: 'America/New_York', quote: 'Third Quarter 2026 Results Mon Nov 09 17:00:00 EST 2026', source: 'https://event.choruscall.com/mediaframe/webcast.html?webcastid=QKToBNQI' },
                 assets: [
                     { kind: 'webcast', url: 'https://event.choruscall.com/mediaframe/webcast.html?webcastid=QKToBNQI', source: 'https://investors.ast-science.com/events' },
+                    // La nota oficial: "An archive of the webcast will be available shortly after the call."
+                    { kind: 'grabacion', url: 'https://event.choruscall.com/mediaframe/webcast.html?webcastid=QKToBNQI', source: 'https://www.businesswire.com/news/home/20261109330752/en/AST-SpaceMobile-Provides-Business-Update-and-Third-Quarter-2026-Results' },
                 ],
             },
             {
@@ -219,10 +225,12 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 assets: [
                     { kind: 'webcast', url: 'https://event.choruscall.com/mediaframe/webcast.html?webcastid=LzBpQrob', source: 'https://investors.ast-science.com/events' },
                     { kind: 'presentacion', url: 'https://irp.cdn-website.com/bbb776b9/files/uploaded/AST+SpaceMobile+Q2+2026+Business+Update_vF.pdf', source: 'https://investors.ast-science.com/events' },
+                    // Misma declaracion en la nota oficial del T2: "An archive of the webcast will be available shortly after the call."
+                    { kind: 'grabacion', url: 'https://event.choruscall.com/mediaframe/webcast.html?webcastid=LzBpQrob', source: 'https://www.businesswire.com/news/home/20260810780163/en/AST-SpaceMobile-Provides-Business-Update-and-Second-Quarter-2026-Results' },
                 ],
             },
         ],
-        verifiedOn: '2026-11-09',
+        verifiedOn: '2026-12-10',
     },
     ZETA: {
         name: 'Zeta Global',
@@ -230,7 +238,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         events: [
             { date: '2026-11-09', period: 'T3 2026', url: 'https://www.investors.zetaglobal.com/events-and-presentations/event-details/2026/Zeta-Q3-2026-Earnings-Call-2026-bhoMhuFrO0/default.aspx' },
         ],
-        verifiedOn: '2026-11-09',
+        verifiedOn: '2026-12-10',
     },
     'CGEO.L': {
         name: 'Georgia Capital',
@@ -245,7 +253,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 ],
             },
         ],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     KRKNF: {
         name: 'Kraken Robotics',
@@ -254,16 +262,19 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
             // La empresa anuncia fecha y webcast del T3 2026 en su nota oficial del 5-nov
             // (no hay pagina de evento dedicada; la nota lleva el enlace de registro).
             {
+                // La nota de resultados del 24-nov confirma la llamada y declara la grabacion:
+                // "A recording will also be made available following the call" (en el mismo enlace de webcast).
                 date: '2026-11-24',
                 period: 'T3 2026',
-                url: 'https://www.krakenrobotics.com/news-releases/kraken-robotics-announces-102-million-in-new-orders/',
+                url: 'https://www.krakenrobotics.com/news-releases/kraken-robotics-reports-first-combined-quarter-strong-order-activity-and-demand-across-defence-and-offshore-energy/',
                 call: { date: '2026-11-24', time: '08:30', tz: 'America/New_York', quote: 'Kraken will release its third quarter 2026 financial results prior to the opening of markets on Tuesday, November 24, 2026. Kraken’s management will hold a conference call at 8:30 a.m. ET the same day', source: 'https://www.krakenrobotics.com/news-releases/kraken-robotics-announces-102-million-in-new-orders/' },
                 assets: [
                     { kind: 'webcast', url: 'https://event.choruscall.com/mediaframe/webcast.html?webcastid=BIq8txT9', source: 'https://www.krakenrobotics.com/news-releases/kraken-robotics-announces-102-million-in-new-orders/' },
+                    { kind: 'grabacion', url: 'https://event.choruscall.com/mediaframe/webcast.html?webcastid=BIq8txT9', source: 'https://www.krakenrobotics.com/news-releases/kraken-robotics-reports-first-combined-quarter-strong-order-activity-and-demand-across-defence-and-offshore-energy/' },
                 ],
             },
         ],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     BABA: {
         name: 'Alibaba Group',
@@ -275,21 +286,37 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 period: 'T3 2026',
                 url: 'https://home.alibabagroup.com/en-US/document-2054756418245885952',
                 assets: [
-                    // El propio anuncio: "a live webcast of the earnings conference call can be
-                    // accessed at https://www.alibabagroup.com/en/ir/earnings" (grabacion despues en el mismo enlace).
-                    { kind: 'webcast', url: 'https://www.alibabagroup.com/en/ir/earnings', source: 'https://home.alibabagroup.com/en-US/document-2054756418245885952' },
+                    // El webcast es el enlace de la fila del trimestre de septiembre en la pagina
+                    // oficial de resultados (alibabagroup.com/en/ir/earnings); no es una URL inferida.
+                    // La misma pagina enlaza por trimestre presentacion y transcripcion;
+                    // verificados por contenido el 2026-12-10:
+                    // la presentacion abre con "September Quarter 2026 Results, November 19, 2026" y la
+                    // transcripcion con "September Quarter 2026 Results Conference Call Transcript, Thursday, 19 November 2026".
+                    { kind: 'webcast', url: 'https://edge.media-server.com/mmc/p/uaadh2wu', source: 'https://www.alibabagroup.com/en/ir/earnings' },
+                    { kind: 'presentacion', url: 'https://data.alibabagroup.com/ecms-files/1567773279/72cd036e-23ef-47fe-a49a-12053cfb7ec1/September%20Quarter%202026%20Results.pdf', source: 'https://www.alibabagroup.com/en/ir/earnings' },
+                    { kind: 'transcripcion', url: 'https://data.alibabagroup.com/ecms-files/1508695866/87d58f6a-5e0e-4114-a706-92716642156a/EN%20Sep%202026%20Q%20-%20Alibaba%20Earnings%20Call.pdf', source: 'https://www.alibabagroup.com/en/ir/earnings' },
                 ],
             },
         ],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     BWMX: {
         name: 'Betterware de México',
         section: { url: 'https://www.befra.com/financials/quarterly-results', labelKey: 'quarterlyResults' },
         events: [
-            { date: '2026-10-22', period: 'T3 2026', url: 'https://www.befra.com/news-events/press-releases/detail/108/befra-reports-third-quarter-2026-results' },
+            {
+                date: '2026-10-22',
+                period: 'T3 2026',
+                url: 'https://www.befra.com/news-events/press-releases/detail/108/befra-reports-third-quarter-2026-results',
+                call: { date: '2026-10-22', time: '17:30', tz: 'America/New_York', quote: 'Management will hold a conference call with investors on October 22, 2026, at 3:30 pm Mexico City Time / 5:30 pm Eastern Time (ET)', source: 'https://www.befra.com/news-events/press-releases/detail/108/befra-reports-third-quarter-2026-results' },
+                assets: [
+                    // Webcast declarado en la nota oficial ("Webcast Link:"); verificado el
+                    // 2026-12-10: resuelve 200. El replay es solo telefonico, sin URL.
+                    { kind: 'webcast', url: 'https://viavid.webcasts.com/starthere.jsp?ei=1777966&tp_key=38b58322dd', source: 'https://www.befra.com/news-events/press-releases/detail/108/befra-reports-third-quarter-2026-results' },
+                ],
+            },
         ],
-        verifiedOn: '2026-11-09',
+        verifiedOn: '2026-12-10',
     },
     KKR: {
         name: 'KKR & Co.',
@@ -305,7 +332,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 ],
             },
         ],
-        verifiedOn: '2026-11-15',
+        verifiedOn: '2026-12-10',
     },
     POOL: {
         name: 'Pool Corporation',
@@ -313,7 +340,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         events: [
             { date: '2026-10-22', period: 'T3 2026', url: 'https://ir.poolcorp.com/pool-corporation-reports-third-quarter-results-confirms-annual-earnings-guidance-range/' },
         ],
-        verifiedOn: '2026-11-09',
+        verifiedOn: '2026-12-10',
     },
     CB: {
         name: 'Chubb',
@@ -322,7 +349,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
             // Resultados publicados el 2026-10-20 (nota oficial); la llamada fue el 21.
             { date: '2026-10-20', period: 'T3 2026', url: 'https://investors.chubb.com/News--Events/news/news-details/2026/Chubb-Reports-Third-Quarter-Per-Share-Net-Income-and-Record-Core-Operating-Income-of-7-30-and-7-66-Respectively-Up-4-4-and-0-8-Consolidated-Net-Premiums-Written-of-15-1-Billion-Up-1-9-with-PC-and-Life-Insurance-Up-1-9-and-1-4-PC-Combined-Ratio-of-84-/default.aspx' },
         ],
-        verifiedOn: '2026-11-09',
+        verifiedOn: '2026-12-10',
     },
     CPT: {
         name: 'Camden Property Trust',
@@ -330,23 +357,45 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         events: [
             { date: '2026-11-05', period: 'T3 2026', url: 'https://investors.camdenliving.com/investors/news-events-presentations/news/news-details/2026/Camden-Property-Trust-Announces-Third-Quarter-2026-Operating-Results/default.aspx' },
         ],
-        verifiedOn: '2026-11-09',
+        verifiedOn: '2026-12-10',
     },
     UBER: {
         name: 'Uber Technologies',
         section: { url: 'https://investor.uber.com/news-events/', labelKey: 'eventsAndPresentations' },
         events: [
-            { date: '2026-11-04', period: 'T3 2026', url: 'https://investor.uber.com/news-events/news/press-release-details/2026/Uber-Announces-Results-for-Third-Quarter-2026/default.aspx' },
+            {
+                // Pagina oficial del evento (leida el 2026-12-10): enlaza Webcast, Press Release,
+                // Supplemental Information, Prepared Remarks y Transcript. Las URLs exactas de esos
+                // ficheros no son legibles desde fuera (q4cdn); la pagina del evento las agrupa.
+                // Fecha y hora de la llamada corroboradas por DOS comunicados oficiales legibles
+                // sin bloqueo anti-bot: el anuncio de fecha (2026-10-05, "Wednesday, November 4th
+                // at 5:00 a.m. Pacific Time (8:00 a.m. Eastern Time)", investor.uber.com
+                // /news-events/news/press-release-details/2026/Uber-Announces-Date-of-Third-Quarter-2026-Results-Conference-Call/default.aspx)
+                // y la nota de resultados (2026-11-04, cita textual en call.quote).
+                date: '2026-11-04',
+                period: 'T3 2026',
+                url: 'https://investor.uber.com/news-events/events-and-presentations/event-details/2026/Uber-Q3-2026-Earnings-Conference-Call/default.aspx',
+                call: { date: '2026-11-04', time: '08:00', tz: 'America/New_York', quote: 'A live audio webcast of our third quarter ended September 30, 2026 earnings release call will be available at https://investor.uber.com/, along with the earnings press release and slide presentation. The call begins on November 4, 2026 at 5:00 AM (PT) / 8:00 AM (ET).', source: 'https://investor.uber.com/news-events/news/press-release-details/2026/Uber-Announces-Results-for-Third-Quarter-2026/default.aspx' },
+            },
         ],
-        verifiedOn: '2026-11-09',
+        verifiedOn: '2026-12-10',
     },
     RKLB: {
         name: 'Rocket Lab',
         section: { url: 'https://investors.rocketlabcorp.com/events-presentations/events', labelKey: 'eventsAndPresentations' },
         events: [
-            { date: '2026-11-09', period: 'T3 2026', url: 'https://investors.rocketlabcorp.com/events/event-details/third-quarter-2026-financial-results-update-and-conference-call', call: { date: '2026-11-09', time: '17:00', tz: 'America/New_York', quote: 'Third Quarter 2026 Financial Results Update and Conference Call November 9, 2026 5:00 PM EST', source: 'https://investors.rocketlabcorp.com/events/event-details/third-quarter-2026-financial-results-update-and-conference-call' } },
+            {
+                date: '2026-11-09',
+                period: 'T3 2026',
+                url: 'https://investors.rocketlabcorp.com/events/event-details/third-quarter-2026-financial-results-update-and-conference-call',
+                // La pagina oficial del evento declara "Click here for webcast" con este enlace
+                // (verificado el 2026-12-10: resuelve 200).
+                assets: [
+                    { kind: 'webcast', url: 'https://edge.media-server.com/mmc/p/8ejctso4', source: 'https://investors.rocketlabcorp.com/events/event-details/third-quarter-2026-financial-results-update-and-conference-call' },
+                ],
+                call: { date: '2026-11-09', time: '17:00', tz: 'America/New_York', quote: 'Third Quarter 2026 Financial Results Update and Conference Call November 9, 2026 5:00 PM EST', source: 'https://investors.rocketlabcorp.com/events/event-details/third-quarter-2026-financial-results-update-and-conference-call' } },
         ],
-        verifiedOn: '2026-11-09',
+        verifiedOn: '2026-12-10',
     },
     ONDS: {
         name: 'Ondas',
@@ -360,10 +409,12 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 assets: [
                     { kind: 'presentacion', url: 'https://d1io3yog0oux5.cloudfront.net/_bfade721c20366831ed364c6d248d42e/ondas/db/603/4845/conference_call_presentation/Q3_2026_ER_Presentation_ONDS.pdf', source: 'https://ir.ondas.com/ir-calendar/detail/4846/third-quarter-2026-earnings-conference-call' },
                     { kind: 'webcast', url: 'https://event.choruscall.com/mediaframe/webcast.html?webcastid=p2HHvXFF', source: 'https://ir.ondas.com/ir-calendar/detail/4846/third-quarter-2026-earnings-conference-call' },
+                    // La nota oficial: "The conference call will also be broadcast live and available for replay here..."
+                    { kind: 'grabacion', url: 'https://event.choruscall.com/mediaframe/webcast.html?webcastid=p2HHvXFF', source: 'https://ir.ondas.com/press-releases/detail/341/ondas-posts-record-q3-2026-revenue-of-167-5-million-on' },
                 ],
             },
         ],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     NVDA: {
         name: 'NVIDIA',
@@ -381,109 +432,122 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 ],
             },
         ],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     CHTR: {
         name: 'Charter Communications',
         section: { url: 'https://ir.charter.com/', labelKey: 'investorRelations' },
         events: [],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     HIMS: {
         name: 'Hims & Hers Health',
         section: { url: 'https://investors.hims.com/', labelKey: 'investorRelations' },
         events: [],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     NAUT: {
         name: 'Nautilus Biotechnology',
         section: { url: 'https://investors.nautilus.bio/investor-relations/', labelKey: 'investorRelations' },
         events: [],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     NFLX: {
         name: 'Netflix',
         section: { url: 'https://ir.netflix.net/investor-news-and-events/financial-releases/2026/default.aspx', labelKey: 'quarterlyResults' },
-        events: [],
-        verifiedOn: '2026-11-18',
+        events: [
+            // Pagina oficial del evento (leida el 2026-12-10): enlaza Video Interview, Letter to
+            // Shareholders (PDF), Financial Statements (XLSX) y Transcript (PDF). Las URLs exactas de
+            // esos ficheros no son legibles desde fuera (q4cdn); la pagina del evento las agrupa.
+            // La carta a accionistas sale ademas como documento SEC via la capa de materiales.
+            // La fecha 2026-10-20 esta corroborada por el snapshot de web.archive.org
+            // (20261203220619) de esta misma pagina oficial: "Third Quarter 2026 Earnings
+            // Interview - October 20, 2026". La pagina devuelve 403 a curl (q4cdn).
+            {
+                date: '2026-10-20',
+                period: 'T3 2026',
+                url: 'https://ir.netflix.net/investor-news-and-events/investor-events/event-details/2026/Netflix-Third-Quarter-2026-Earnings-Interview-2026-XLx2EEzwii/default.aspx',
+            },
+        ],
+        verifiedOn: '2026-12-10',
     },
     RXRX: {
         name: 'Recursion Pharmaceuticals',
         section: { url: 'https://ir.recursion.com/', labelKey: 'investorRelations' },
         events: [],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     AMD: {
         name: 'Advanced Micro Devices',
         section: { url: 'https://ir.amd.com/', labelKey: 'investorRelations' },
         events: [],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     'SAN.MC': {
         name: 'Banco Santander',
         section: { url: 'https://www.santander.com/en/shareholders-and-investors/financial-and-economic-information/quarterly-results', labelKey: 'quarterlyResults' },
         events: [],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     'IBE.MC': {
         name: 'Iberdrola',
         section: { url: 'https://www.iberdrola.com/accionistas-inversores/informacion-operativa-financiera/resultados', labelKey: 'quarterlyResults' },
         events: [],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     'AENA.MC': {
         name: 'Aena',
         section: { url: 'https://www.aena.es/es/accionistas-e-inversores/informacion-economico-financiera/publicaciones-financieras-y-operativas.html', labelKey: 'quarterlyResults' },
         events: [],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     'ENG.MC': {
         name: 'Enag\u00e1s',
         section: { url: 'https://www.enagas.es/es/accionistas-inversores/', labelKey: 'investorRelations' },
         events: [],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     'RED.MC': {
         name: 'Redeia',
         section: { url: 'https://www.redeia.com/es/accionistas-e-inversores/informacion-financiera', labelKey: 'quarterlyResults' },
         events: [],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     'GEST.MC': {
         name: 'Gestamp',
         section: { url: 'https://www.gestamp.com/Accionistas-e-Inversores/Informacion-Economico-Financiera', labelKey: 'quarterlyResults' },
         events: [],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     'PRM.MC': {
         name: 'Prosegur',
         section: { url: 'https://www.prosegur.com/accionistas-inversores', labelKey: 'investorRelations' },
         events: [],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     'VIS.MC': {
         name: 'Viscofan',
         section: { url: 'https://www.viscofan.com/es/relacion-con-inversores/informacion-financiera-e-informe-anual', labelKey: 'quarterlyResults' },
         events: [],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     'VID.MC': {
         name: 'Vidrala',
         section: { url: 'https://www.vidrala.com/en/investors/results-centre/', labelKey: 'quarterlyResults' },
         events: [],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     'EBRO.MC': {
         name: 'Ebro Foods',
         section: { url: 'https://www.ebrofoods.es/informacion-para-accionistas-e-inversores/informacion-economico-financiera/informacion-publica-periodica/', labelKey: 'quarterlyResults' },
         events: [],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     'IBG.MC': {
         name: 'Iberpapel',
         section: { url: 'https://www.iberpapel.es/accionistas-e-inversores/', labelKey: 'investorRelations' },
         events: [],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     AMZN: {
         name: 'Amazon.com',
@@ -498,7 +562,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 ],
             },
         ],
-        verifiedOn: '2026-11-15',
+        verifiedOn: '2026-12-10',
     },
     SCHW: {
         name: 'Charles Schwab',
@@ -506,7 +570,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         events: [
             { date: '2026-10-15', period: 'T3 2026', url: 'https://pressroom.aboutschwab.com/press-releases/press-release/2026/Schwab-Delivers-Record-Net-New-Assets--Earnings/default.aspx' },
         ],
-        verifiedOn: '2026-11-15',
+        verifiedOn: '2026-12-10',
     },
     SPGI: {
         name: 'S&P Global',
@@ -514,15 +578,24 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         events: [
             { date: '2026-10-27', period: 'T3 2026', url: 'https://investor.spglobal.com/news-releases/news-details/2026/SP-Global-Reports-Third-Quarter-Results-Announces-Strategic-Review-for-Capital-IQ-and-Associated-Data-Businesses/default.aspx' },
         ],
-        verifiedOn: '2026-11-15',
+        verifiedOn: '2026-12-10',
     },
     GFL: {
         name: 'GFL Environmental',
         section: { url: 'https://investors.gflenv.com/', labelKey: 'investorRelations' },
         events: [
-            { date: '2026-10-28', period: 'T3 2026', url: 'https://investors.gflenv.com/English/news/news-details/2026/GFL-Environmental-Reports-Third-Quarter-2026-Results-and-Raises-Full-Year-2026-Guidance/default.aspx' },
+            {
+                date: '2026-10-28',
+                period: 'T3 2026',
+                url: 'https://investors.gflenv.com/English/news/news-details/2026/GFL-Environmental-Reports-Third-Quarter-2026-Results-and-Raises-Full-Year-2026-Guidance/default.aspx',
+                assets: [
+                    // La nota oficial: "an audio replay of the call will be available by using
+                    // the following link: https://events.q4inc.com/attendee/356828588".
+                    { kind: 'grabacion', url: 'https://events.q4inc.com/attendee/356828588', source: 'https://investors.gflenv.com/English/news/news-details/2026/GFL-Environmental-Reports-Third-Quarter-2026-Results-and-Raises-Full-Year-2026-Guidance/default.aspx' },
+                ],
+            },
         ],
-        verifiedOn: '2026-11-15',
+        verifiedOn: '2026-12-10',
     },
     REXR: {
         name: 'Rexford Industrial',
@@ -536,10 +609,12 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 assets: [
                     { kind: 'presentacion', url: 'https://d1io3yog0oux5.cloudfront.net/_aedb72fc8626441a86045b167edcc762/rexfordindustrial/db/944/9733/earnings_presentation/Earnings+Deck+Q3+2026+vF.pdf', source: 'https://ir.rexfordindustrial.com/news-events/events-webcasts/detail/20261023-third-quarter-2026-earnings-conference-call' },
                     { kind: 'webcast', url: 'https://events.q4inc.com/attendee/238759897/guest', source: 'https://ir.rexfordindustrial.com/news-events/events-webcasts/detail/20261023-third-quarter-2026-earnings-conference-call' },
+                    // La nota oficial: "A live webcast and replay of the conference call will also be available at ir.rexfordindustrial.com."
+                    { kind: 'grabacion', url: 'https://events.q4inc.com/attendee/238759897/guest', source: 'https://ir.rexfordindustrial.com/news-events/press-releases/detail/381/rexford-industrial-announces-third-quarter-2026-financial-results' },
                 ],
             },
         ],
-        verifiedOn: '2026-11-15',
+        verifiedOn: '2026-12-10',
     },
     JOE: {
         name: 'St. Joe',
@@ -547,7 +622,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         events: [
             { date: '2026-10-28', period: 'T3 2026', url: 'https://ir.joe.com/news-releases/news-release-details/st-joe-company-reports-third-quarter-and-first-nine-months-2026/' },
         ],
-        verifiedOn: '2026-11-15',
+        verifiedOn: '2026-12-10',
     },
     CSL: {
         name: 'Carlisle',
@@ -555,7 +630,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         events: [
             { date: '2026-10-28', period: 'T3 2026', url: 'https://www.carlisle.com/investors/news/press-release-details/2026/Carlisle-Companies-Reports-Third-Quarter-Results/default.aspx' },
         ],
-        verifiedOn: '2026-11-15',
+        verifiedOn: '2026-12-10',
     },
     BR: {
         name: 'Broadridge',
@@ -564,7 +639,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
             // Broadridge cierra su ejercicio fiscal en junio: es el T1 del ejercicio 2027.
             { date: '2026-11-03', period: 'T1 fiscal 2027', url: 'https://www.broadridge-ir.com/news/news-details/2026/Broadridge-Reports-First-Quarter-Fiscal-2027-Results/default.aspx' },
         ],
-        verifiedOn: '2026-11-15',
+        verifiedOn: '2026-12-10',
     },
     ALX: {
         name: "Alexander's",
@@ -572,7 +647,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         events: [
             { date: '2026-11-02', period: 'T3 2026', url: 'https://alx-inc.com/press-release/news-details/2026/Alexanders-AnnouncesThird-Quarter-Financial-Results/default.aspx' },
         ],
-        verifiedOn: '2026-11-15',
+        verifiedOn: '2026-12-10',
     },
     'CNQ.TO': {
         name: 'Canadian Natural Resources',
@@ -580,7 +655,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         events: [
             { date: '2026-11-05', period: 'T3 2026', url: 'https://www.cnrl.com/news-releases/canadian-natural-announces-2026-third-quarter-results/' },
         ],
-        verifiedOn: '2026-11-15',
+        verifiedOn: '2026-12-10',
     },
     'FFH.TO': {
         name: 'Fairfax Financial',
@@ -588,7 +663,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         events: [
             { date: '2026-11-03', period: 'T3 2026', url: 'https://www.fairfax.ca/press-releases/fairfax-financial-holdings-limited-financial-results-for-the-third-quarter/', call: { date: '2026-11-04', time: '08:30', tz: 'America/New_York', quote: 'Fairfax will hold a conference call to discuss its third quarter 2026 results at 8:30 a.m. Eastern time on Wednesday November 4, 2026.', source: 'https://www.fairfax.ca/press-releases/fairfax-financial-holdings-limited-financial-results-for-the-third-quarter/' } },
         ],
-        verifiedOn: '2026-11-15',
+        verifiedOn: '2026-12-10',
     },
     AMRZ: {
         name: 'Amrize',
@@ -604,7 +679,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 ],
             },
         ],
-        verifiedOn: '2026-11-15',
+        verifiedOn: '2026-12-10',
     },
     FRPH: {
         // FRP Holdings cotiza como FRPH; su web IR es la de FRP Development.
@@ -629,7 +704,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 ],
             },
         ],
-        verifiedOn: '2026-11-15',
+        verifiedOn: '2026-12-10',
     },
     'GCC.MX': {
         name: 'GCC',
@@ -646,7 +721,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 ],
             },
         ],
-        verifiedOn: '2026-11-15',
+        verifiedOn: '2026-12-10',
     },
     'WOSG.L': {
         name: 'Watches of Switzerland',
@@ -669,7 +744,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 url: 'https://www.thewosgroupplc.com/investors/financial-calendar/',
             },
         ],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     'MICC.AS': {
         name: 'The Magnum Ice Cream Company',
@@ -687,7 +762,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 ],
             },
         ],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     'SFC.TO': {
         name: 'Sagicor Financial',
@@ -704,7 +779,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 ],
             },
         ],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     'ERF.PA': {
         name: 'Eurazeo',
@@ -716,7 +791,7 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
             // "Trading Update 9M 2026" (200, application/pdf, leido el 2026-12-07).
             { date: '2026-11-05', period: '9M 2026', url: 'https://media.corporate.eurazeo-aws.com/Q3_2026_eurazeo_press_release_285fd952f6.pdf' },
         ],
-        verifiedOn: '2026-12-07',
+        verifiedOn: '2026-12-10',
     },
     SKYH: {
         name: 'Sky Harbour',
@@ -728,10 +803,13 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 url: 'https://ir.skyharbour.group/events-and-presentations/events/event-details/2026/Sky-Harbour-2026-Third-Quarter-Earnings-Call-and-Webinar/default.aspx',
                 assets: [
                     { kind: 'webcast', url: 'https://events.q4inc.com/attendee/316822008', source: 'https://ir.skyharbour.group/events-and-presentations/events/default.aspx' },
+                    // El anuncio oficial: "A replay of the webcast will be available on the
+                    // Company's website following the event." (mismo enlace q4inc del webcast).
+                    { kind: 'grabacion', url: 'https://events.q4inc.com/attendee/316822008', source: 'https://www.businesswire.com/news/home/20261102283073/en/Sky-Harbour-to-Report-Third-Quarter-2026-Financial-Results-and-Host-Webcast-Investor-Call-on-November-10-2026' },
                 ],
             },
         ],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
 };
 

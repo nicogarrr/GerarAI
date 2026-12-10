@@ -9,7 +9,7 @@ import { showErrorToast } from '@/lib/toast';
 import { useT, useFormat } from '@/lib/i18n/client';
 import type { TranslateFn as TFunction } from '@/lib/i18n/translate';
 import type { Formatters } from '@/lib/format';
-import { toast } from 'sonner';
+import { lazyToast as toast } from '@/lib/lazy-toast';
 
 interface CorporateActionsViewProps {
     initialActions: DataRecord[];

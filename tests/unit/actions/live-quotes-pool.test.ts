@@ -4,7 +4,7 @@ const { authenticate, cacheRead, specs } = vi.hoisted(() => ({
     authenticate: vi.fn(async () => ({ id: 'pool-test-user' })),
     cacheRead: vi.fn(),
     specs: Array.from({ length: 13 }, (_, i) => ({
-        symbol: `LOCAL${i}`, name: `Fixture ${i}`, kind: 'accion' as const,
+        symbol: `LOCAL${i}`, nameKey: 'gspc' as const, kind: 'accion' as const,
         unit: 'USD' as const, decimals: 2,
     })),
 }));

@@ -1,0 +1,444 @@
+"""Herramienta de tipos oficiales de bancos centrales del Cerebro, con cita.
+
+Responde «¿a cuánto están los tipos de interés?», «¿cuál es el tipo del
+BCE?», «what is the Fed rate?»... con el tipo oficial VIGENTE pedido EN
+VIVO a la fuente, sin clave:
+
+- BCE (Banco Central Europeo): tipo principal de financiación (MRR) y tipo
+  de la facilidad de depósito (DFR), API SDMX del BCE (conector ecb_data).
+- Fed (Reserva Federal): rango objetivo de los fondos federales y tipo
+  efectivo (EFFR), API pública de la Fed de Nueva York.
+- Banco de Inglaterra: Bank Rate oficial diario (CSV público, sin clave).
+- Banco de Japón: tipo básico de descuento y préstamo oficial (Basic
+  Discount Rate), CSV público del BoJ (sin clave).
+
+Composición DETERMINISTA (sin LLM): cada tipo con su fecha de vigencia y su
+fuente; nunca una cifra sin fecha. Si una fuente no responde, se responde
+con la otra y se declara la que falta (avisar en vez de ocultar); si
+ninguna responde, fail-closed: ``None`` y la ruta normal sigue, con el
+aviso de fallo en vivo (``LIVE_FAILURES``) cableado en
+``chat_service.answer``.
+
+NO es de esta herramienta: el tipo de cambio (ruta FX), la hipoteca o el
+préstamo del usuario, la rentabilidad de un bono (mercado) ni el calendario
+de reuniones y decisiones (ruta de calendario macro).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import re
+from datetime import date, timedelta
+
+import httpx
+
+from app.core.i18n import current_language_is_english as _english
+from app.schemas import ChatResponse
+from app.services.brain_live_tools import LIVE_FAILURES, _live_calls_allowed
+from app.services.connectors.ecb_data import EcbDataClient
+
+logger = logging.getLogger(__name__)
+
+_TIMEOUT_SECONDS = 8.0
+
+#: Claves SDW del BCE: nivel vigente del tipo principal (MRR) y de la
+#: facilidad de depósito (DFR), flujo FM (tipos del mercado monetario).
+_ECB_MRR_KEY = "B.U2.EUR.4F.KR.MRR_FR.LEV"
+_ECB_DFR_KEY = "B.U2.EUR.4F.KR.DFR.LEV"
+_ECB_URL = (
+    "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/key_ecb_interest_rates/html/index.en.html"
+)
+_ECB_NAME = "BCE (Banco Central Europeo), tipos oficiales"
+_ECB_NAME_EN = "ECB (European Central Bank), official key rates"
+
+#: Banco de Inglaterra: Bank Rate diario (IUDBEDR), CSV público sin clave.
+#: El endpoint exige Datefrom/Dateto explícitos; sin ellos responde un
+#: «Object moved» a la página de error (verificado en vivo 2026-12-10).
+_BOE_URL = "https://www.bankofengland.co.uk/boeapps/database/_iadb-fromshowcolumns.asp"
+_BOE_PAGE = "https://www.bankofengland.co.uk/boeapps/database/Bank-Rate.asp"
+_BOE_NAME = "Banco de Inglaterra, Bank Rate oficial"
+_BOE_NAME_EN = "Bank of England, official Bank Rate"
+
+#: Banco de Japón: CSV público del tipo básico de descuento y préstamo
+#: (Basic Discount Rate), codificado en CP932, una fila por cambio.
+_BOJ_URL = "https://www.boj.or.jp/en/statistics/boj/other/discount/cdab0101.csv"
+_BOJ_PAGE = "https://www.boj.or.jp/en/statistics/boj/other/discount/index.htm"
+_BOJ_NAME = "Banco de Japón, tipo básico de descuento oficial"
+_BOJ_NAME_EN = "Bank of Japan, official Basic Discount Rate"
+
+#: Una fila de dato del CSV del BoJ: «2026.09.24,1.5».
+_BOJ_ROW_RE = re.compile(r"^\d{4}\.\d{2}\.\d{2},")
+
+#: API pública de la Fed de Nueva York: EFFR con el rango objetivo vigente.
+_FED_URL = "https://markets.newyorkfed.org/api/rates/unsecured/effr/last/1.json"
+_FED_PAGE = "https://www.newyorkfed.org/markets/reference-rates/effr"
+_FED_NAME = "Reserva Federal (Fed de Nueva York), rango objetivo de los fondos federales"
+_FED_NAME_EN = "Federal Reserve (New York Fed), federal funds target range"
+
+#: Bancos reconocidos: patrón → clave. Sin banco nombrado se responden todos.
+_BANKS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (
+        re.compile(
+            r"(?i)\b(?:bce|ecb|banco\s+central\s+europeo|european\s+central\s+bank|"
+            r"eurozona|euro\s*area|zona\s+(?:del\s+)?euro)\b"
+        ),
+        "ECB",
+    ),
+    (
+        re.compile(
+            r"(?i)\b(?:fed|reserva\s+federal|federal\s+reserve|fondos\s+federales|"
+            r"federal\s+funds|ee\s?uu|usa|u\.?s\.?)\b"
+        ),
+        "FED",
+    ),
+    (
+        re.compile(
+            r"(?i)\b(?:banco\s+de\s+inglaterra|bank\s+of\s+england|\bboe\b|"
+            r"reino\s+unido|united\s+kingdom|bank\s+rate)\b"
+        ),
+        "BOE",
+    ),
+    (
+        re.compile(r"(?i)\b(?:banco\s+de\s+jap[oó]n|bank\s+of\s+japan|\bboj\b|jap[oó]n|japan)\b"),
+        "BOJ",
+    ),
+)
+
+#: Intención de tipo oficial: «tipos de interés», «tipo del BCE»,
+#: «interest rate», «policy rate», «bank rate».
+_ASK_RE = re.compile(
+    r"(?i)\b(?:tipos?\s+de\s+inter[eé]s|tipo\s+(?:oficial|de\s+pol[ií]tica\s+monetaria|rector)|"
+    r"interest\s+rates?|policy\s+rates?|bank\s+rates?|key\s+rates?|"
+    r"tipo\s+de\s+inter[eé]s)\b"
+)
+
+#: «tipo»/«rate» a secas junto a un banco nombrado también es la pregunta:
+#: «¿cuál es el tipo del BCE?», «what is the Fed rate?».
+_RATE_WORD_RE = re.compile(r"(?i)\b(?:tipos?|rates?)\b")
+
+#: Bancos centrales que la gente nombra y esta herramienta AÚN no cubre:
+#: se responden BCE y Fed y se declara la cobertura, nunca se hace pasar
+#: el tipo de otro banco por el suyo.
+_UNCOVERED_BANK_RE = re.compile(
+    r"(?i)\b(?:banco\s+de\s+canad[aá]|bank\s+of\s+canada|banxico|banco\s+de\s+m[eé]xico|"
+    r"banco\s+de\s+australia|reserve\s+bank\s+of\s+australia|\brba\b|"
+    r"banco\s+popular\s+de\s+china|people's\s+bank\s+of\s+china|\bpboc\b)\b"
+)
+
+#: Lo que NO es el tipo oficial: cambio (ruta FX), producto del usuario
+#: (hipoteca, préstamo, depósito contratado), mercado (rentabilidad de
+#: bonos) o calendario de reuniones/decisiones (ruta macro).
+_EXCLUDE_RE = re.compile(
+    r"(?i)\b(?:cambio|exchange|divisa|currency|fx\b|"
+    r"hipoteca\w*|mortgage|pr[eé]stamos?|loans?|cr[eé]dito|credit\s+card|"
+    r"mi\s+(?:cuenta|dep[oó]sito)|rentabilidad|yield|bonos?|bonds?|"
+    r"reuni[oó]n\w*|meeting|decisi[oó]n|decision|subir\w*|bajar\w*|raise|cut|hike)\b"
+)
+
+
+def _banks_in(text: str) -> list[str]:
+    """Bancos nombrados en la pregunta, sin duplicados; vacío = todos."""
+    out: list[str] = []
+    for pattern, code in _BANKS:
+        if pattern.search(text) and code not in out:
+            out.append(code)
+    return out
+
+
+async def _fetch_ecb() -> list[tuple[str, str, float]] | None:
+    """[(etiqueta, fecha, valor)] del BCE, o None si la fuente no responde."""
+    try:
+        client = EcbDataClient()
+
+        async def _both() -> tuple:
+            return (
+                await client.last("FM", _ECB_MRR_KEY, n=1),
+                await client.last("FM", _ECB_DFR_KEY, n=1),
+            )
+
+        mrr, dfr = await asyncio.wait_for(_both(), timeout=_TIMEOUT_SECONDS)
+    except Exception:  # noqa: BLE001 - una fuente caída no rompe el chat
+        logger.warning("policy rates tool: BCE no responde", exc_info=True)
+        return None
+    if not mrr or not dfr:
+        return None
+    return [
+        ("MRR", mrr[-1].period, mrr[-1].value),
+        ("DFR", dfr[-1].period, dfr[-1].value),
+    ]
+
+
+async def _fetch_fed() -> tuple[str, float, float, float] | None:
+    """(fecha, desde, hasta, efectivo) de la Fed, o None si no responde."""
+    try:
+        async with httpx.AsyncClient(
+            timeout=_TIMEOUT_SECONDS,
+            headers={"User-Agent": "GerarAI-brain/1.0", "Accept": "application/json"},
+        ) as client:
+            response = await asyncio.wait_for(client.get(_FED_URL), timeout=_TIMEOUT_SECONDS)
+            response.raise_for_status()
+            rates = response.json().get("refRates") or []
+    except Exception:  # noqa: BLE001 - una fuente caída no rompe el chat
+        logger.warning("policy rates tool: Fed no responde", exc_info=True)
+        return None
+    if not rates:
+        return None
+    row = rates[0]
+    try:
+        return (
+            str(row["effectiveDate"]),
+            float(row["targetRateFrom"]),
+            float(row["targetRateTo"]),
+            float(row["percentRate"]),
+        )
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def _fmt(value: float, english: bool) -> str:
+    """Tipo con dos decimales, sin ceros de relleno a la derecha.
+
+    En español el decimal va con coma («2,15%»); en inglés con punto.
+    """
+    text = f"{value:.2f}".rstrip("0").rstrip(".")
+    return text if english else text.replace(".", ",")
+
+
+async def _fetch_boe() -> tuple[str, float] | None:
+    """(fecha, Bank Rate) del Banco de Inglaterra, o None si no responde."""
+    today = date.today()
+    params = {
+        "csv.x": "yes",
+        "Datefrom": (today - timedelta(days=10)).strftime("%d/%b/%Y"),
+        "Dateto": today.strftime("%d/%b/%Y"),
+        "SeriesCodes": "IUDBEDR",
+        "UsingCodes": "Y",
+        "VPD": "Y",
+    }
+    try:
+        async with httpx.AsyncClient(
+            timeout=_TIMEOUT_SECONDS,
+            headers={"User-Agent": "GerarAI-brain/1.0", "Accept": "text/csv"},
+        ) as client:
+            response = await asyncio.wait_for(client.get(_BOE_URL, params=params), timeout=_TIMEOUT_SECONDS)
+            response.raise_for_status()
+            rows = [line for line in response.text.splitlines() if "," in line]
+    except Exception:  # noqa: BLE001 - una fuente caída no rompe el chat
+        logger.warning("policy rates tool: BoE no responde", exc_info=True)
+        return None
+    if not rows:
+        return None
+    last = rows[-1].rsplit(",", 1)
+    try:
+        return (rows[-1].split(",", 1)[0].strip(), float(last[1]))
+    except (IndexError, ValueError):
+        return None
+
+
+async def _fetch_boj() -> tuple[str, float] | None:
+    """(fecha ISO, Basic Discount Rate) del Banco de Japón, o None si no responde."""
+    try:
+        async with httpx.AsyncClient(
+            timeout=_TIMEOUT_SECONDS,
+            headers={"User-Agent": "GerarAI-brain/1.0", "Accept": "text/csv"},
+        ) as client:
+            response = await asyncio.wait_for(client.get(_BOJ_URL), timeout=_TIMEOUT_SECONDS)
+            response.raise_for_status()
+            rows = [line for line in response.content.decode("cp932").splitlines() if _BOJ_ROW_RE.match(line)]
+    except Exception:  # noqa: BLE001 - una fuente caída no rompe el chat
+        logger.warning("policy rates tool: BoJ no responde", exc_info=True)
+        return None
+    if not rows:
+        return None
+    day, rate = rows[-1].split(",", 1)
+    try:
+        return (day.replace(".", "-"), float(rate))
+    except ValueError:
+        return None
+
+
+def answer_lines(
+    bank: str,
+    ecb: list[tuple[str, str, float]] | None,
+    fed: tuple[str, float, float, float] | None,
+    boe: tuple[str, float] | None = None,
+    boj: tuple[str, float] | None = None,
+    *,
+    english: bool,
+) -> tuple[list[str], list[dict], list[str]]:
+    """Líneas, citas y nombres de fuentes caídas para un banco."""
+    lines: list[str] = []
+    citations: list[dict] = []
+    missing: list[str] = []
+    if bank == "ECB":
+        if ecb is None:
+            missing.append("el BCE" if not english else "the ECB")
+            return lines, citations, missing
+        by_label = {label: (period, value) for label, period, value in ecb}
+        mrr_period, mrr = by_label["MRR"]
+        dfr_period, dfr = by_label["DFR"]
+        if english:
+            lines.append(
+                f"**ECB**: main refinancing rate {_fmt(mrr, english)}% in force since {mrr_period}; "
+                f"deposit facility {_fmt(dfr, english)}% since {dfr_period}."
+            )
+        else:
+            lines.append(
+                f"**BCE**: tipo principal de financiación {_fmt(mrr, english)}% vigente desde {mrr_period}; "
+                f"facilidad de depósito {_fmt(dfr, english)}% desde {dfr_period}."
+            )
+        citations.append(
+            {
+                "type": "policy_rate",
+                "id": "ecb:key-rates",
+                "title": _ECB_NAME_EN if english else _ECB_NAME,
+                "url": _ECB_URL,
+            }
+        )
+        return lines, citations, missing
+    if bank == "BOE":
+        if boe is None:
+            missing.append("el Banco de Inglaterra" if not english else "the Bank of England")
+            return lines, citations, missing
+        boe_date, boe_rate = boe
+        if english:
+            lines.append(f"**Bank of England**: Bank Rate {_fmt(boe_rate, english)}% as of {boe_date}.")
+        else:
+            lines.append(
+                f"**Banco de Inglaterra**: Bank Rate oficial {_fmt(boe_rate, english)}% al {boe_date}."
+            )
+        citations.append(
+            {
+                "type": "policy_rate",
+                "id": "boe:bank-rate",
+                "title": _BOE_NAME_EN if english else _BOE_NAME,
+                "url": _BOE_PAGE,
+            }
+        )
+        return lines, citations, missing
+    if bank == "BOJ":
+        if boj is None:
+            missing.append("el Banco de Japón" if not english else "the Bank of Japan")
+            return lines, citations, missing
+        boj_date, boj_rate = boj
+        if english:
+            lines.append(
+                f"**Bank of Japan**: official Basic Discount Rate {_fmt(boj_rate, english)}% in force since {boj_date}."
+            )
+        else:
+            lines.append(
+                f"**Banco de Japón**: tipo básico de descuento oficial {_fmt(boj_rate, english)}% en vigor desde {boj_date}."
+            )
+        citations.append(
+            {
+                "type": "policy_rate",
+                "id": "boj:discount-rate",
+                "title": _BOJ_NAME_EN if english else _BOJ_NAME,
+                "url": _BOJ_PAGE,
+            }
+        )
+        return lines, citations, missing
+    if fed is None:
+        missing.append("la Fed" if not english else "the Fed")
+        return lines, citations, missing
+    date_str, low, high, eff = fed
+    if english:
+        lines.append(
+            f"**Fed**: federal funds target range {_fmt(low, english)}-{_fmt(high, english)}%; "
+            f"effective rate (EFFR) {_fmt(eff, english)}% on {date_str}."
+        )
+    else:
+        lines.append(
+            f"**Fed**: rango objetivo de los fondos federales {_fmt(low, english)}-{_fmt(high, english)}%; "
+            f"tipo efectivo (EFFR) {_fmt(eff, english)}% el {date_str}."
+        )
+    citations.append(
+        {
+            "type": "policy_rate",
+            "id": "fed:effr",
+            "title": _FED_NAME_EN if english else _FED_NAME,
+            "url": _FED_PAGE,
+        }
+    )
+    return lines, citations, missing
+
+
+async def answer_policy_rates_question(question: str) -> ChatResponse | None:
+    """Tipos oficiales vigentes con fuente y fecha, o None si no procede.
+
+    ``None`` significa «esta herramienta no se hace cargo»: la pregunta no
+    es de tipos oficiales, es de cambio/producto/mercado/calendario, o
+    ninguna fuente respondió; la ruta normal responde después.
+    """
+    text = (question or "").strip()
+    if not text or _EXCLUDE_RE.search(text):
+        return None
+    banks = _banks_in(text)
+    uncovered = _UNCOVERED_BANK_RE.search(text) if not banks else None
+    # «tipo del BCE» / «the Fed rate» casan por banco nombrado + «tipo»/
+    # «rate»; un banco aún no cubierto («tipos de Banxico») también.
+    if not _ASK_RE.search(text) and not ((banks or uncovered) and _RATE_WORD_RE.search(text)):
+        return None
+    if not _live_calls_allowed():
+        return None
+    banks = banks or ["ECB", "FED", "BOE", "BOJ"]
+    english = _english()
+
+    ecb: list[tuple[str, str, float]] | None = None
+    fed: tuple[str, float, float, float] | None = None
+    boe: tuple[str, float] | None = None
+    boj: tuple[str, float] | None = None
+    if "ECB" in banks:
+        ecb = await _fetch_ecb()
+    if "FED" in banks:
+        fed = await _fetch_fed()
+    if "BOE" in banks:
+        boe = await _fetch_boe()
+    if "BOJ" in banks:
+        boj = await _fetch_boj()
+
+    lines: list[str] = []
+    citations: list[dict] = []
+    missing: list[str] = []
+    for bank in banks:
+        bank_lines, bank_citations, bank_missing = answer_lines(bank, ecb, fed, boe, boj=boj, english=english)
+        lines.extend(bank_lines)
+        citations.extend(bank_citations)
+        missing.extend(bank_missing)
+
+    if not lines:
+        sink = LIVE_FAILURES.get()
+        if sink is not None:
+            sink.append(
+                "the official central bank rates"
+                if english
+                else "los tipos oficiales de los bancos centrales"
+            )
+        return None
+    if uncovered is not None:
+        if english:
+            lines.append(
+                f"I cover the ECB, the Fed, the Bank of England and the Bank of Japan for now; {uncovered.group(0)} has no live source here yet."
+            )
+        else:
+            lines.append(
+                f"De momento cubro el BCE, la Fed, el Banco de Inglaterra y el Banco de Japón; {uncovered.group(0)} aún no tiene fuente en vivo aquí."
+            )
+    if missing:
+        if english:
+            lines.append(
+                f"Heads-up: {' and '.join(missing)} did not answer just now; only live data is shown."
+            )
+        else:
+            lines.append(
+                f"Ojo: {' y '.join(missing)} no responde ahora mismo; solo se muestra lo pedido en vivo."
+            )
+    return ChatResponse(
+        answer="\n".join(lines),
+        sources=citations,
+        model="deterministic",
+        prompt_version="brain-policy-rates-v1",
+        confidence=0.9,
+        llm_trace={"path": "policy_rates_live", "provider_calls": 0, "generated": False},
+    )

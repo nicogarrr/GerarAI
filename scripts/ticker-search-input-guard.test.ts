@@ -9,6 +9,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const component = readFileSync('components/search/TickerSearchInput.tsx', 'utf8');
+// El desplegable vive en un chunk diferido (next/dynamic): las piezas del
+// Popover se pinean en su propio fichero.
+const popover = readFileSync('components/search/TickerSearchResultsPopover.tsx', 'utf8');
 
 describe('buscador de ticker unificado (autocompletado inline)', () => {
     it('AMZ recupera la línea US por nombre verificado, no mediante alias inventado', () => {
@@ -26,12 +29,21 @@ describe('buscador de ticker unificado (autocompletado inline)', () => {
         assert.ok(component.includes('6000'), 'deadline de 6 s');
     });
     it('móvil primero: dropdown superpuesto (no empuja ni rompe el scroll) y objetivos táctiles', () => {
-        assert.ok(component.includes('PopoverContent'), 'portal existente evita el recorte en diálogos');
-        assert.ok(component.includes('--radix-popover-content-available-height'), 'altura se adapta al espacio disponible');
-        assert.ok(component.includes('overflow-auto'), 'scroll interno de la lista');
-        assert.ok(component.includes('min-h-11'), 'objetivos táctiles >=44px');
+        assert.ok(popover.includes('PopoverContent'), 'portal existente evita el recorte en diálogos');
+        assert.ok(popover.includes('--radix-popover-content-available-height'), 'altura se adapta al espacio disponible');
+        assert.ok(popover.includes('overflow-auto'), 'scroll interno de la lista');
+        assert.ok(popover.includes('min-h-11'), 'objetivos táctiles >=44px');
+        assert.ok(component.includes('min-h-11'), 'el input conserva su objetivo táctil');
         assert.ok(component.includes('gate.invalidate()'), 'el desmontaje invalida respuestas tardías');
         assert.ok(component.includes('autoComplete="off"'), 'sin autocompletado nativo peleando con el de la app');
+    });
+    it('el desplegable viaja en chunk diferido y el input no importa Popover estático', () => {
+        assert.ok(component.includes("import('./TickerSearchResultsPopover')"), 'carga diferida');
+        assert.ok(component.includes('next/dynamic'), 'boundary dinámica');
+        assert.ok(component.includes('virtualRef') === false, 'el ancla eager es el div; virtualRef vive en el chunk');
+        assert.ok(!component.includes("from '@/components/ui/popover'"), 'sin import estático del Popover');
+        assert.ok(component.includes('void loadResultsPopover()'), 'precarga en focus');
+        assert.ok(popover.includes('virtualRef'), 'ancla por virtualRef: el input no se remonta');
     });
     it('los consumidores lo usan (insider, alertas, cartera) sin inputs de ticker planos duplicados', () => {
         const insider = readFileSync('components/insider/InsiderSignalsView.tsx', 'utf8');
