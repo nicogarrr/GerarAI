@@ -64,10 +64,11 @@ PRICE_COLS = {"fair_value", "open", "high", "low", "close", "adj_close", "curren
               "price_usd", "price_at_note", "pt_old", "pt_new", "bull_target", "bear_target",
               "proposed_entry", "stop", "target", "entry_price", "mark_price", "exit_price",
               "market_price_native", "value_per_share", "value_per_share_marginal",
-              "fair_value_at_entry", "eps"}
+              "fair_value_at_entry", "eps", "apertura", "maximo", "minimo", "cierre",
+              "entrada_precio", "salida_precio"}
 QTY_COLS = {"quantity", "shares", "shares_to_sell", "shares_outstanding", "shares_after", "aggregate_shares",
             "sole_voting_power", "shared_voting_power", "sole_dispositive_power", "shared_dispositive_power",
-            "voting_sole", "voting_shared", "voting_none"}
+            "voting_sole", "voting_shared", "voting_none", "contratos", "cantidad"}
 VALUE_COLS = {"market_value", "market_value_native", "market_value_base", "unrealized_pnl",
               "unrealized_pnl_base", "realized_pnl", "realized_pnl_base", "cost_basis_native",
               "cost_basis_base", "balance", "settled_cash", "amount", "aggregate_market_value",
@@ -76,7 +77,7 @@ VALUE_COLS = {"market_value", "market_value_native", "market_value_base", "unrea
               "balance_native", "balance_base", "fees", "entry_fee", "exit_fee", "dividends_total",
               "equity_value", "revenue", "fcf", "value", "previous_value", "new_value", "actual_value",
               "target_value", "normalized_value", "metric_value", "numerator", "denominator", "variance",
-              "base"}
+              "base", "usd", "fee_entrada", "fee_salida"}
 PLAN_COLS = {"monthly_contribution"}
 # Pesos de cartera: se transforman (y se renormalizan al mismo total dentro de cada lista).
 WEIGHT_QUALIFIED = {"position_daily_snapshots.weight"}
@@ -85,8 +86,11 @@ KEEP_COLS = {"margin_of_safety", "data_confidence_score", "volume", "weight_pct"
              "ratio", "rate", "fx_rate", "ownership_pct", "percent_of_class", "score", "base_score",
              "outcome_return", "probability", "daily_return", "cumulative_twr", "pricing_coverage", "strength",
              "variance_percent", "upside_at_entry", "conviction", "threshold", "input_cost", "output_cost",
-             "cost", "cost_eur"}
-KEEP_QUALIFIED = {"knowledge_graph_edges.weight", "valuation_level_states.margin"}
+             "cost", "cost_eur", "volumen", "sr_periodo", "sr0_periodo", "dsr", "pnl_pct_neto"}
+KEEP_QUALIFIED = {"knowledge_graph_edges.weight", "valuation_level_states.margin",
+                   # Tasas de funding, valor/umbral del indicador: razones de la app, no importes.
+                   "cripto_funding.tasa", "cripto_funding.proxima_tasa",
+                   "crypto_signals.valor", "crypto_signals.umbral"}
 MONEY_COLS = PRICE_COLS | QTY_COLS | VALUE_COLS | PLAN_COLS
 SCALED_JSON_KEYS = {"price": "price", "weight": "weight", "value": "price"}  # value: umbral numerico del criterio del screener
 
