@@ -156,6 +156,24 @@ def test_titular_sin_cik_no_genera_arista_aunque_coincida_el_nombre(db):
     assert _owns_edges(db) == []
 
 
+def test_prefijo_accesion_agente_no_define_la_identidad_del_titular(db):
+    # Caso real Berkshire/OXY: el prefijo del accession (0000950170, agente de
+    # filing Pacer) NO es el reporting owner (CIK 1067983 del cuerpo). La
+    # identidad del titular sale solo del filer_cik del filing, nunca del
+    # prefijo del accession.
+    issuer = _company(db, "ISS", cik="1750")
+    owner = _company(db, "BRK", cik="1067983")
+    _company(db, "AGENT", cik="950170")
+    _filing(db, "0000950170-25-108857", issuer_cik="1750", filer_cik="1067983")
+    KnowledgeGraphService().sync(db)
+    edges = _owns_edges(db)
+    assert len(edges) == 1
+    node_keys = {n.id: n.node_key for n in db.scalars(select(KnowledgeGraphNode)).all()}
+    assert node_keys[edges[0].from_node_id] == f"company:{owner.id}"
+    assert node_keys[edges[0].to_node_id] == f"company:{issuer.id}"
+    assert edges[0].evidence[0]["stake_attribution"] == "filer_cik_exact"
+
+
 def test_ps_es_nunca_genera_arista(db):
     _company(db, "ISS", cik="1750")
     _company(db, "HLD", cik="1067983")

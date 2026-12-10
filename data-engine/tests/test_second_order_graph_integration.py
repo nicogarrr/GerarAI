@@ -143,6 +143,29 @@ def test_observed_filing_shown_distinct_from_discovery(db):
     assert result["status"] in ("hipótesis_no_verificadas", "sin_datos")
 
 
+def test_mixed_path_never_counts_fully_observed(db):
+    issuer = _company(db, "ISS", "Issuer Co", "1750")
+    holder = _company(db, "HLD", "Holder Co", "1067983")
+    indirect = _company(db, "IND", "Indirect Co", "999")
+    _peer(db, holder.id, indirect.id)
+    _filing(db, "0003", issuer_cik="1750", filer_cik="1067983")
+    KnowledgeGraphService().sync(db)
+    # Event after both evidence dates (filing 2026-01-10; peer sync stamps today).
+    event = _event(db, issuer.id, datetime(2027, 2, 1, tzinfo=UTC))
+
+    result = service.analyze_second_order(db, event)
+
+    graph = result["graph"]
+    assert graph["status"] == "ok"
+    # Holder: path of observed steps only -> observed_filings.
+    assert [item["company_id"] for item in graph["observed_filings"]] == [holder.id]
+    # Indirect: path mixes observed + discovery -> stays discovery; the single
+    # observed edge never makes the whole chain observed.
+    assert [item["company_id"] for item in graph["discovery_candidates"]] == [indirect.id]
+    classes = [step["classification"] for step in graph["discovery_candidates"][0]["path"]]
+    assert classes == ["observed_filing", "discovery"]
+
+
 def test_joint_filing_never_appears_as_observed(db):
     issuer = _company(db, "ISS", "Issuer Co", "1750")
     _company(db, "HLD", "Holder Co", "1067983")

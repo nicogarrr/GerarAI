@@ -493,13 +493,19 @@ def analyze_second_order(db: Session, event: NewsEvent, *, use_llm: bool = False
             }
         else:
             candidates_found = graph.pop("candidates", [])
+            # Observed evidence never bleeds across a mixed chain: a candidate
+            # belongs to observed_filings only when EVERY step of its path is
+            # an observed filing; any discovery step keeps the candidate in
+            # discovery (per-step classification stays visible in the path).
             graph["observed_filings"] = [
                 item for item in candidates_found
-                if any(step.get("classification") == "observed_filing" for step in item.get("path", []))
+                if item.get("path")
+                and all(step.get("classification") == "observed_filing" for step in item["path"])
             ]
             graph["discovery_candidates"] = [
                 item for item in candidates_found
-                if not any(step.get("classification") == "observed_filing" for step in item.get("path", []))
+                if not item.get("path")
+                or any(step.get("classification") != "observed_filing" for step in item["path"])
             ]
     return {
         "news_event_id": snap.id, "status": "hipótesis_no_verificadas" if candidates else "sin_datos",
