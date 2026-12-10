@@ -48,7 +48,7 @@ describe('todas las rutas de comandos', () => {
             HDS: '/research/X?view=holders',
             N: '/research/news?ticker=X',
             GP: '/research/X#grafico',
-            TESIS: '/research/X/tesis',
+            TESIS: '/research/X?view=tesis', // #7304: la tesis tiene una sola URL canonica
             ALERT: '/alerts?symbol=X',
         });
     });
