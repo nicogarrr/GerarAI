@@ -1,0 +1,66 @@
+<?xml version='1.0' encoding='utf-8'?>
+<ns0:MessageGroup xmlns:ns0="http://www.SDMX.org/resources/SDMXML/schemas/v1_0/message" xmlns:ns2="http://www.federalreserve.gov/structure/compact/common" xmlns:ns3="http://www.federalreserve.gov/structure/compact/PRATES_PRATES_POLICY_RATES" xmlns:ns4="http://www.SDMX.org/resources/SDMXML/schemas/v1_0/common" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.SDMX.org/resources/SDMXML/schemas/v1_0/message SDMXMessage.xsd http://www.federalreserve.gov/structure/compact/common frb_common.xsd">
+  <ns0:Header>
+    <ns0:ID>PRATES</ns0:ID>
+    <ns0:Test>false</ns0:Test>
+    <ns0:Name>Policy Rates</ns0:Name>
+    <ns0:Prepared>2026-12-09T14:01:30</ns0:Prepared>
+    <ns0:Sender id="FRB">
+      <ns0:Name>Federal Reserve Board</ns0:Name>
+      <ns0:Contact>
+        <ns0:Name>Monetary Policy Operations and Analysis (MPOA)</ns0:Name>
+        <ns0:Email>https://www.federalreserve.gov/apps/ContactUs/feedback.aspx?refurl=/monetarypolicy/reserve-balances.htm</ns0:Email>
+      </ns0:Contact>
+    </ns0:Sender>
+    <ns0:Source>The Data Download Program (DDP) application is being retired. The “Build Your Package” function in the Data Download Program has been retired. On March 31, 2027, the preformatted data package feature in the Data Download Program (DDP) will be retired in preparation for the July 1, 2027, DDP page removal. For complete release data, please refer to data release pages. For customized data retrieval, please use the tools available through Federal Reserve Economic Data (FRED).</ns0:Source>
+  </ns0:Header>
+  <ns2:DataSet id="PRATES_POLICY_RATES" xsi:schemaLocation="http://www.federalreserve.gov/structure/compact/PRATES_PRATES_POLICY_RATES PRATES_PRATES_POLICY_RATES.xsd">
+    <ns3:Series CURRENCY="NA" FREQ="8" INT_RATES_PAID="IOR" SERIES_NAME="RESBME_N.D" UNIT="Percent" UNIT_MULT="1">
+      <ns2:Annotations>
+        <ns4:Annotation>
+          <ns4:AnnotationType>Short Description</ns4:AnnotationType>
+          <ns4:AnnotationText>Interest rate on excess reserves (IOER rate), Last Changed 06-17-2021</ns4:AnnotationText>
+        </ns4:Annotation>
+        <ns4:Annotation>
+          <ns4:AnnotationType>Long Description</ns4:AnnotationType>
+          <ns4:AnnotationText>Interest rate on excess reserves (IOER rate)</ns4:AnnotationText>
+        </ns4:Annotation>
+      </ns2:Annotations>
+      <ns2:Obs OBS_STATUS="A" OBS_VALUE="0.15" TIME_PERIOD="2021-07-27" />
+      <ns2:Obs OBS_STATUS="A" OBS_VALUE="0.15" TIME_PERIOD="2021-07-28" />
+    </ns3:Series>
+    <ns3:Series CURRENCY="NA" FREQ="8" INT_RATES_PAID="IOR" SERIES_NAME="RESBMS_N.D" UNIT="Percent" UNIT_MULT="1">
+      <ns2:Annotations>
+        <ns4:Annotation>
+          <ns4:AnnotationType>Short Description</ns4:AnnotationType>
+          <ns4:AnnotationText>Interest rate on required reserves (IORR rate), Last Changed 06-17-2021</ns4:AnnotationText>
+        </ns4:Annotation>
+        <ns4:Annotation>
+          <ns4:AnnotationType>Long Description</ns4:AnnotationType>
+          <ns4:AnnotationText>Interest rate on required reserves (IORR rate)</ns4:AnnotationText>
+        </ns4:Annotation>
+      </ns2:Annotations>
+      <ns2:Obs OBS_STATUS="A" OBS_VALUE="0.15" TIME_PERIOD="2021-07-27" />
+      <ns2:Obs OBS_STATUS="A" OBS_VALUE="0.15" TIME_PERIOD="2021-07-28" />
+    </ns3:Series>
+    <ns3:Series CURRENCY="NA" FREQ="8" INT_RATES_PAID="IOR" SERIES_NAME="RESBM_N.D" UNIT="Percent" UNIT_MULT="1">
+      <ns2:Annotations>
+        <ns4:Annotation>
+          <ns4:AnnotationType>Short Description</ns4:AnnotationType>
+          <ns4:AnnotationText>Interest rate on reserve balances (IORB rate), Last Changed 12-10-2026</ns4:AnnotationText>
+        </ns4:Annotation>
+        <ns4:Annotation>
+          <ns4:AnnotationType>Long Description</ns4:AnnotationType>
+          <ns4:AnnotationText>Interest rate on reserve balances (IORB rate)</ns4:AnnotationText>
+        </ns4:Annotation>
+      </ns2:Annotations>
+      <ns2:Obs OBS_STATUS="A" OBS_VALUE="3.90" TIME_PERIOD="2026-12-04" />
+      <ns2:Obs OBS_STATUS="A" OBS_VALUE="3.90" TIME_PERIOD="2026-12-05" />
+      <ns2:Obs OBS_STATUS="A" OBS_VALUE="3.90" TIME_PERIOD="2026-12-06" />
+      <ns2:Obs OBS_STATUS="A" OBS_VALUE="3.90" TIME_PERIOD="2026-12-07" />
+      <ns2:Obs OBS_STATUS="A" OBS_VALUE="3.90" TIME_PERIOD="2026-12-08" />
+      <ns2:Obs OBS_STATUS="A" OBS_VALUE="3.90" TIME_PERIOD="2026-12-09" />
+      <ns2:Obs OBS_STATUS="A" OBS_VALUE="4.15" TIME_PERIOD="2026-12-10" />
+    </ns3:Series>
+  </ns2:DataSet>
+</ns0:MessageGroup>
