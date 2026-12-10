@@ -112,3 +112,8 @@ def test_compuestos_oleada_4_2026_12_10():
 def test_compuestos_oleada_5_2026_12_10():
     par = compound_definition("diferencia entre renta fija y renta variable")
     assert par == f"{DEFINITIONS['renta fija']}\n\n{DEFINITIONS['renta variable']}"
+
+
+def test_compuestos_oleada_6_2026_12_10():
+    par = compound_definition("diferencia entre riesgo sistematico y especifico")
+    assert par == f"{DEFINITIONS['riesgo sistemático']}\n\n{DEFINITIONS['riesgo específico']}"

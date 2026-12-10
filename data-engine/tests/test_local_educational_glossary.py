@@ -268,3 +268,48 @@ def test_alias_tanda_5_2026_12_10():
     for question, concept in esperado.items():
         assert canonical_concept(question) == concept, question
         assert local_definition(question) == DEFINITIONS[concept], question
+
+
+def test_alias_tanda_6_2026_12_10():
+    # Oleada 6: siglas que caian a «ticker desconocido» (SPAC, REIT, SOCIMI,
+    # CAPE), riesgos, macro, estilos de inversion y conducta.
+    esperado = {
+        "que es una SPAC": "SPAC",
+        "que es un REIT": "REIT",
+        "que es una SOCIMI": "SOCIMI",
+        "que es el riesgo de tipo de interes": "riesgo de tipo de interés",
+        "que es el riesgo de mercado": "riesgo de mercado",
+        "que es el riesgo sistematico": "riesgo sistemático",
+        "que es el riesgo especifico": "riesgo específico",
+        "que es el alfa": "alfa",
+        "que es el ratio de Sortino": "ratio de Sortino",
+        "que es la frontera eficiente": "frontera eficiente",
+        "que es la asignacion de activos": "asignación de activos",
+        "que es el rebalanceo de cartera": "rebalanceo de cartera",
+        "que es un mercado alcista": "mercado alcista",
+        "que es un mercado bajista": "mercado bajista",
+        "que es una burbuja": "burbuja",
+        "que es una correccion de mercado": "corrección de mercado",
+        "que es la recesion": "recesión",
+        "que es el PIB": "PIB",
+        "que es el IPC": "IPC",
+        "que es el QE": "QE",
+        "que es la politica monetaria": "política monetaria",
+        "que es la politica fiscal": "política fiscal",
+        "que es el deficit publico": "déficit público",
+        "que es la deuda publica": "deuda pública",
+        "que es el stock picking": "stock picking",
+        "que es el market timing": "market timing",
+        "que es el sesgo de confirmacion": "sesgo de confirmación",
+        "que es el efecto manada": "efecto manada",
+        "que es el aportacion periodica": "aportación periódica",
+        "que es el interes real": "interés real",
+        "que es el PER de Shiller": "CAPE",
+        "que es el CAPE": "CAPE",
+        "que es un fondo de fondos": "fondo de fondos",
+        "que es un fondo monetario": "fondo monetario",
+        "que es un fondo de renta fija": "fondo de renta fija",
+    }
+    for question, concept in esperado.items():
+        assert canonical_concept(question) == concept, question
+        assert local_definition(question) == DEFINITIONS[concept], question
