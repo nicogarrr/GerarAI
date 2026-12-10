@@ -9,7 +9,17 @@ es una decision de Nico.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models.cripto_derivados import CriptoOiSnapshot
+from app.services import cripto_indicadores as indicadores
+from app.services.connectors.cripto_derivados import (
+    CriptoDerivadosClient,
+)
+from app.services.connectors.cripto_spot import Coin
 
 # Umbrales DECLARADOS (diseno del escaner; ninguno medido en produccion):
 RSI_SOBREVENTA = 30.0
@@ -63,3 +73,63 @@ def evaluar(
     if oi_cambio_pct is not None and abs(oi_cambio_pct) > OI_SALTO_PCT:
         senal("oi_salto", oi_cambio_pct, OI_SALTO_PCT, "OKX")
     return out
+
+
+# OI: se compara contra el snapshot mas reciente de hace al menos 23 h; sin
+# referencia asi, oi_cambio_pct es None (sin dato = sin senal).
+OI_REFERENCIA_MIN_HORAS = 23
+OI_REFERENCIA_MAX_HORAS = 25
+
+
+def oi_cambio_pct_24h(db: Session, tenant_id: int, simbolo: str, actual: float, now: datetime) -> float | None:
+    """Cambio % de OI contra el snapshot de hace ~24 h; None si no hay referencia."""
+    t = now.astimezone(UTC).replace(tzinfo=None)
+    fila = db.execute(
+        select(CriptoOiSnapshot.usd)
+        .where(
+            CriptoOiSnapshot.tenant_id == tenant_id,
+            CriptoOiSnapshot.simbolo == simbolo,
+            CriptoOiSnapshot.ts_dato_utc <= t - timedelta(hours=OI_REFERENCIA_MIN_HORAS),
+            CriptoOiSnapshot.ts_dato_utc >= t - timedelta(hours=OI_REFERENCIA_MAX_HORAS),
+        )
+        .order_by(CriptoOiSnapshot.ts_dato_utc.desc())
+        .limit(1)
+    ).first()
+    if fila is None or float(fila[0]) == 0:
+        return None
+    return (actual - float(fila[0])) / float(fila[0]) * 100
+
+
+async def scan_coin(
+    db: Session,
+    tenant_id: int,
+    coin: Coin,
+    client: CriptoDerivadosClient,
+    now: datetime,
+) -> list[SignalDraft]:
+    """Sondea una moneda, persiste lecturas y devuelve las senales grabadas.
+
+    El import del store es local: el store importa SignalDraft de este modulo
+    y un import en cabecera seria circular."""
+    from app.services import cripto_derivados_store as store
+
+    velas, leido_velas = await client.candles(coin)
+    store.save_velas(db, tenant_id, velas)
+    funding = await client.funding(coin)
+    store.save_funding(db, tenant_id, funding)
+    oi = await client.open_interest(coin)
+    store.save_oi(db, tenant_id, oi)
+    cierres = [v.cierre for v in velas]
+    volumenes = [v.volumen for v in velas]
+    drafts = evaluar(
+        coin.simbolo,
+        rsi=indicadores.rsi(cierres),
+        volumen_relativo=indicadores.volumen_relativo(volumenes),
+        funding_tasa=funding.tasa,
+        oi_cambio_pct=oi_cambio_pct_24h(db, tenant_id, coin.simbolo, oi.usd, now),
+        ts_dato=oi.ts_dato,
+        leido=leido_velas,
+    )
+    store.save_signals(db, tenant_id, drafts)
+    store.purge_retencion(db, now)
+    return drafts
