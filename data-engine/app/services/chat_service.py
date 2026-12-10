@@ -2473,6 +2473,19 @@ class ChatService:
         if dividend_answer is not None:
             dividend_answer.context = context_echo
             return dividend_answer
+        # «¿Cuándo paga dividendo <empresa>?»: misma fuente en vivo, empresa
+        # resuelta por el maestro; sin fecha se declara, nunca se inventa;
+        # varias empresas o ninguna siguen la ruta normal.
+        from app.services.brain_dividends_tool import answer_dividend_company_question
+
+        try:
+            dividend_company_answer = await answer_dividend_company_question(db, question or "")
+        except Exception:  # noqa: BLE001 - una herramienta rota no rompe el chat
+            logger.warning("brain dividend company tool failed", exc_info=True)
+            dividend_company_answer = None
+        if dividend_company_answer is not None:
+            dividend_company_answer.context = context_echo
+            return dividend_company_answer
         # ¿Qué IPOs hay esta semana/este mes? Calendario público de salidas
         # a bolsa de NASDAQ (mensual, solo EE. UU., declarado) pedido EN
         # VIVO sin clave; fechas previstas por la fuente, sin corregir ni

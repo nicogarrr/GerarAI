@@ -211,3 +211,146 @@ async def answer_dividend_calendar_question(
         confidence=0.9,
         llm_trace={"path": "dividend_calendar_live", "provider_calls": 0, "generated": False},
     )
+
+
+#: Días hacia adelante que se barren para localizar a una empresa (tope
+#: del conector por consulta).
+_COMPANY_SCAN_DAYS = 31
+
+#: «¿Cuándo paga/reparte dividendo <empresa>?» es por empresa, no de
+#: calendario: exige «cuándo» (o «when») y empresa del maestro.
+_WHEN_RE = re.compile(r"(?i)\b(?:cu[aá]ndo|when)\b")
+
+
+async def answer_dividend_company_question(
+    db, question: str, *, today: date | None = None
+) -> ChatResponse | None:
+    """«¿Cuándo paga dividendo <empresa>?» con el calendario de NASDAQ.
+
+    Resuelve la empresa por el maestro (``companies_named_in``) y busca su
+    ticker en el calendario de fechas ex-dividendo de los próximos
+    ``_COMPANY_SCAN_DAYS`` días. Si no aparece, lo declara (avisar en vez
+    de ocultar), nunca inventa una fecha; si NASDAQ no responde,
+    fail-closed (``None``) con aviso en vivo.
+
+    ``None`` significa «esta herramienta no se hace cargo»: no hay
+    «cuándo», la pregunta trae referencia temporal (entonces es de
+    calendario y la atiende ``answer_dividend_calendar_question``), no hay
+    empresa del maestro, hay varias y elegir sería inventar, o NASDAQ no
+    respondió ningún día.
+    """
+    text = (question or "").strip()
+    if not text or _EXCLUDE_RE.search(text) or not _DIVIDEND_WORD_RE.search(text):
+        return None
+    if not _WHEN_RE.search(text):
+        return None
+    now = today or datetime.now(USER_TIMEZONE).date()
+    if _question_range(text, today=now) is not None:
+        # Referencia temporal resoluble: es pregunta de calendario.
+        return None
+
+    from app.services.company_catalog import all_companies
+    from app.services.company_names import companies_named_in
+
+    named = companies_named_in(text, all_companies(db))
+    companies = [c for c in named.companies if c.ticker]
+    if len(companies) != 1:
+        # Sin empresa, o varias: elegir sería inventar la compañía.
+        return None
+    company = companies[0]
+    if not _live_calls_allowed():
+        return None
+    english = _english()
+    hasta = now + timedelta(days=_COMPANY_SCAN_DAYS - 1)
+
+    try:
+        result = await asyncio.wait_for(fetch_dividends_range(now, hasta), timeout=_TIMEOUT_SECONDS)
+    except (TimeoutError, ValueError):
+        result = None
+    if result is None or result.get("status") == "unavailable":
+        sink = LIVE_FAILURES.get()
+        if sink is not None:
+            sink.append(
+                "the NASDAQ dividend calendar" if english else "el calendario de dividendos de NASDAQ"
+            )
+        return None
+
+    ticker = str(company.ticker).upper()
+    name = str(company.name or ticker)
+    hits = sorted(
+        (e for e in result.get("events") or [] if str(e.get("symbol") or "").upper() == ticker),
+        key=lambda e: str(e.get("date") or ""),
+    )
+    if hits:
+        first = hits[0]
+        day = date.fromisoformat(str(first["date"]))
+        amount = first.get("amount")
+        amount_part = f", {_fmt_amount(float(amount))} USD" if amount is not None else ""
+        payment = first.get("payment_date")
+        pay_part = ""
+        if payment:
+            try:
+                pay_day = date.fromisoformat(str(payment))
+            except ValueError:
+                pay_day = None
+            if pay_day is not None:
+                pay_part = f"; {'payment' if english else 'pago'} {_fecha(pay_day, english)}"
+        if english:
+            line = (
+                f"**{name} ({ticker})** goes ex-dividend on {_fecha(day, english)}{amount_part}"
+                f"{pay_part}, according to the NASDAQ calendar."
+            )
+        else:
+            line = (
+                f"**{name} ({ticker})** tiene fecha ex-dividendo el {_fecha(day, english)}{amount_part}"
+                f"{pay_part}, según el calendario de NASDAQ."
+            )
+    elif english:
+        line = (
+            f"**{name} ({ticker})** is not in the NASDAQ ex-dividend calendar for the next "
+            f"{_COMPANY_SCAN_DAYS} days (checked today, {_fecha(now, english)})."
+        )
+    else:
+        line = (
+            f"**{name} ({ticker})** no aparece en el calendario de fechas ex-dividendo de NASDAQ de "
+            f"los próximos {_COMPANY_SCAN_DAYS} días (consultado hoy, {_fecha(now, english)})."
+        )
+
+    lines = [line]
+    missing = [str(e).split(":", 1)[0].strip() for e in result.get("errors") or []]
+    stale = {str(d) for d in result.get("stale_days") or []}
+    missing = [d for d in missing if d and d not in stale]
+    if missing:
+        days = ", ".join(missing)
+        if english:
+            lines.append(
+                f"Heads-up: NASDAQ did not answer for {days}; the company could go ex-dividend on a day with no answer."
+            )
+        else:
+            lines.append(
+                f"Ojo: NASDAQ no respondió para {days}; la empresa podría tener fecha ex-dividendo en un día sin respuesta."
+            )
+    if stale:
+        days = ", ".join(sorted(stale))
+        if english:
+            lines.append(f"Heads-up: {days} is a saved copy over an hour old; refresh pending or failed.")
+        else:
+            lines.append(
+                f"Ojo: los datos de {days} son una copia guardada hace más de una hora; actualización pendiente o fallida."
+            )
+    citations = [
+        {
+            "type": "dividend_calendar",
+            "id": "nasdaq:dividend-calendar",
+            "title": _NASDAQ_NAME_EN if english else _NASDAQ_NAME,
+            "url": _NASDAQ_URL,
+        }
+    ]
+    return ChatResponse(
+        answer="\n".join(lines),
+        sources=citations,
+        model="deterministic",
+        prompt_version="brain-dividends-v1",
+        confidence=0.9,
+        llm_trace={"path": "dividend_company_live", "provider_calls": 0, "generated": False},
+    )
