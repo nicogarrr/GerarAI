@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 
 import httpx
@@ -91,6 +92,29 @@ class TestCiclo:
         assert db.execute(select(func.count()).select_from(CriptoSignal)).scalar_one() == 8
         assert db.execute(select(func.count()).select_from(CriptoPaperTrade)).scalar_one() == 8
         assert db.execute(select(func.count()).select_from(ResearchAlert)).scalar_one() == 8
+
+    def test_entrada_paper_es_cierre_del_propio_tenant(self, db):
+        """M2: el filtro tenant de _ultimo_cierre pineado.
+
+        Tenant 7 con velas MAS NUEVAS y cierre distinto; el ciclo del tenant 2
+        debe entrar al cierre del tenant 2, nunca al del 7 (precio inventado)."""
+        for i, simbolo in enumerate(["BTC", "ETH", "SOL", "DOGE", "XRP", "ADA", "LINK", "AVAX"]):
+            db.add(CriptoVela(
+                tenant_id=7, simbolo=simbolo, fuente="kraken", intervalo_min=60,
+                ts_utc=(T0 + timedelta(hours=1)).replace(tzinfo=None),
+                apertura=Decimal("1"), maximo=Decimal("1"), minimo=Decimal("1"),
+                cierre=Decimal("999999"), volumen=Decimal("1"),
+            ))
+        db.commit()
+        r = asyncio.run(ciclo_escaner(db, TENANT, _cliente(funding_rate="-0.5"), T0))
+        assert r["paper_abiertos"] == 8
+        tr = db.execute(select(CriptoPaperTrade).where(CriptoPaperTrade.simbolo == "BTC")).scalars().one()
+        assert tr.entrada_precio != Decimal("999999")
+        propio = db.execute(
+            select(CriptoVela).where(CriptoVela.tenant_id == TENANT, CriptoVela.simbolo == "BTC")
+            .order_by(CriptoVela.ts_utc.desc()).limit(1)
+        ).scalars().one()
+        assert tr.entrada_precio == propio.cierre
 
     def test_cierre_por_horizonte_en_tick_posterior(self, db):
         asyncio.run(ciclo_escaner(db, TENANT, _cliente(funding_rate="-0.5"), T0))
