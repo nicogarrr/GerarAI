@@ -2417,6 +2417,20 @@ class ChatService:
         if market_hours_answer is not None:
             market_hours_answer.context = context_echo
             return market_hours_answer
+        # ¿A cuánto están los tipos oficiales? BCE (tipo principal y
+        # facilidad de depósito, SDW) y Fed (rango objetivo + EFFR, Fed de
+        # Nueva York), pedidos EN VIVO sin clave; determinista, con fecha y
+        # fuente; fuente caída declarada, fail-closed si ninguna responde.
+        from app.services.brain_policy_rates_tool import answer_policy_rates_question
+
+        try:
+            policy_rates_answer = await answer_policy_rates_question(question or "")
+        except Exception:  # noqa: BLE001 - una herramienta rota no rompe el chat
+            logger.warning("brain policy rates tool failed", exc_info=True)
+            policy_rates_answer = None
+        if policy_rates_answer is not None:
+            policy_rates_answer.context = context_echo
+            return policy_rates_answer
         # Régimen de mercado guardado (snapshot FRED + HMM + concentración
         # top-10, el mismo de la página Mercados): determinista, con fecha y
         # cobertura declaradas; fail-closed (sin snapshot lo declara, no lo
