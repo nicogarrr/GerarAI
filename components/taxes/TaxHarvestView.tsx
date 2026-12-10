@@ -2,8 +2,7 @@
 
 import Link from 'next/link';
 import { AlertTriangle } from 'lucide-react';
-import { formatMoney, formatPrice } from '@/lib/format';
-import { useT } from '@/lib/i18n/client';
+import { useFormat, useT } from '@/lib/i18n/client';
 import type { TaxRecord } from '@/lib/actions/taxes.actions';
 
 type HarvestCandidate = {
@@ -63,10 +62,6 @@ function asTickers(value: unknown): string[] {
         .filter((ticker): ticker is string => ticker !== null);
 }
 
-function eur(value: number | null): string {
-    return value === null ? '—' : formatMoney(value, 'EUR');
-}
-
 /** Vista de solo lectura del escaneo de cosecha fiscal. */
 export default function TaxHarvestView({
     harvest,
@@ -81,6 +76,8 @@ export default function TaxHarvestView({
     onForce?: () => void;
 }) {
     const t = useT();
+    const f = useFormat();
+    const eur = (value: number | null): string => (value === null ? '—' : f.formatMoney(value, 'EUR'));
 
     if (!harvest) {
         return (
@@ -222,7 +219,7 @@ export default function TaxHarvestView({
                                         <td className="py-2 pr-3 font-medium">{candidate.ticker}</td>
                                         <td className="py-2 pr-3">{candidate.quantity}</td>
                                         <td className="py-2 pr-3">
-                                            {formatPrice(candidate.price_native, candidate.currency)}
+                                            {f.formatPrice(candidate.price_native, candidate.currency)}
                                             <span className="block text-xs text-gray-500">
                                                 {candidate.price_source === 'cotizacion'
                                                     ? t('taxes.harvest.priceSourceQuote', { date: candidate.price_date })
