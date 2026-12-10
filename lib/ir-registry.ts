@@ -640,7 +640,16 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         name: 'Carlisle',
         section: { url: 'https://www.carlisle.com/investors', labelKey: 'investorRelations' },
         events: [
-            { date: '2026-10-28', period: 'T3 2026', url: 'https://www.carlisle.com/investors/news/press-release-details/2026/Carlisle-Companies-Reports-Third-Quarter-Results/default.aspx' },
+            {
+                date: '2026-10-28',
+                period: 'T3 2026',
+                url: 'https://www.carlisle.com/investors/news/press-release-details/2026/Carlisle-Companies-Reports-Third-Quarter-Results/default.aspx',
+                assets: [
+                    // La nota oficial: "via the public webcast link below:" seguido de esta URL
+                    // en texto plano. Sin declaracion de replay: no se enlaza grabacion.
+                    { kind: 'webcast', url: 'https://events.q4inc.com/attendee/173987325', source: 'https://www.carlisle.com/investors/news/press-release-details/2026/Carlisle-Companies-Reports-Third-Quarter-Results/default.aspx' },
+                ],
+            },
         ],
         verifiedOn: '2026-12-10',
     },
