@@ -34,7 +34,7 @@ test('catalogo: las materias son USD salvo excepciones declaradas en la nota (TT
     // fila pintaria el precio en la unidad equivocada: el TTF va en EUR/MWh y
     // los granos, el café y el azúcar en CENTAVOS de dólar (como $ serian 100x).
     const materias = LIVE_QUOTE_GROUPS.find((g) => g.key === 'materia')!.specs;
-    const CENTAVOS = new Set(['ZC=F', 'ZW=F', 'ZS=F', 'KC=F', 'SB=F', 'CT=F', 'LE=F', 'HE=F', 'OJ=F']);
+    const CENTAVOS = new Set(['ZC=F', 'ZW=F', 'ZS=F', 'KC=F', 'SB=F', 'CT=F', 'LE=F', 'HE=F', 'OJ=F', 'ZL=F', 'KE=F']);
     for (const spec of materias) {
         if (spec.symbol === 'TTF=F') assert.equal(spec.unit, 'EUR', 'TTF=F cotiza en euros (EUR/MWh)');
         else if (CENTAVOS.has(spec.symbol)) assert.equal(spec.unit, 'USC', `${spec.symbol}: Yahoo lo informa en centavos de dólar`);
@@ -74,8 +74,8 @@ test('catalogo: el conteo por grupo esta pineado (una baja silenciosa rompe el g
         indice: 35,
         futuro: 8,
         accion: 39,
-        materia: 23,
-        divisa: 32,
+        materia: 26,
+        divisa: 42,
     };
     for (const group of LIVE_QUOTE_GROUPS) {
         assert.equal(group.specs.length, CONTEO_ESPERADO[group.key], `grupo ${group.key}: ${group.specs.length} simbolos, esperados ${CONTEO_ESPERADO[group.key]}`);
@@ -89,9 +89,13 @@ test('catalogo: no entran simbolos con verificacion fallida o feed roto (10-dic-
     // misma cotizacion, 0 barras); ^MERV lleva ~54 dias muerto y sin barras; ^CASE30, USDCNH=X y
     // EURCNH=X devuelven una sola barra (el cambio saldria N/D siempre).
     // ^BEL20, ^NZ50G y ^VN30.HM responden HTTP 404 sin datos (probe 10-dic
-    // ~02:54 CET). Readmitir uno exige re-verificarlo y tocar este guard.
+    // ~02:54 CET). ZO=F ~44 min y ZR=F ~29 min de retraso, GF=F ~7 h y
+    // DC=F ~5 h (rompen la nota de ~10 min del grupo materia), RS=F sin
+    // datos, MXNJPY=X ~5 min (rompe la nota de divisas) y EURRON=X llega con
+    // meta.currency vacio (el guard de unidad la dejaria N/D): probes 10-dic
+    // ~02:57-02:58 CET. Readmitir uno exige re-verificarlo y tocar este guard.
     const all = new Set(LIVE_QUOTE_GROUPS.flatMap((g) => g.specs.map((s) => s.symbol)));
-    for (const rejected of ['FESX=F', '^PSI20', '^HSI', '^V2TX', '^MERV', '^CASE30', 'USDCNH=X', 'EURCNH=X', 'NI=F', 'SR3=F', 'FGBL=F', '^GD.AT', 'LTOS.MC', '^MCX', 'USDCLP=X', 'USDBRL=X', 'MGC=F', 'ETH=F', '^OBX', '^WIG20', '^BUX', '^BET', '^BEL20', '^NZ50G', '^VN30.HM']) {
+    for (const rejected of ['FESX=F', '^PSI20', '^HSI', '^V2TX', '^MERV', '^CASE30', 'USDCNH=X', 'EURCNH=X', 'NI=F', 'SR3=F', 'FGBL=F', '^GD.AT', 'LTOS.MC', '^MCX', 'USDCLP=X', 'USDBRL=X', 'MGC=F', 'ETH=F', '^OBX', '^WIG20', '^BUX', '^BET', '^BEL20', '^NZ50G', '^VN30.HM', 'ZO=F', 'ZR=F', 'GF=F', 'DC=F', 'RS=F', 'MXNJPY=X', 'EURRON=X']) {
         assert.ok(!all.has(rejected), `${rejected} entro sin re-verificacion`);
     }
     // MGC=F y ETH=F: decision de producto, no de verificacion (duplica al
