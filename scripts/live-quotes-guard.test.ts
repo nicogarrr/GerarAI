@@ -50,12 +50,14 @@ test('catalogo: las materias son USD salvo excepciones declaradas en la nota (TT
     assert.equal(/US cents/.test(en.live.notes.materia), hayCentavos, 'nota en de materias y presencia de materias en centavos desincronizadas');
 });
 
-test('catalogo: no entran simbolos con verificacion fallida o feed congelado (10-dic-2026)', () => {
-    // Medido con la chart API en vivo: FESX=F y ^PSI20 responden error (sin
-    // precio utilizable); ^HSI llevaba ~16 h congelado con Hong Kong abierto.
+test('catalogo: no entran simbolos con verificacion fallida o feed roto (10-dic-2026)', () => {
+    // Medido con la chart API en vivo: FESX=F, ^PSI20 y ^V2TX responden error
+    // (sin precio utilizable); ^HSI llevaba ~16 h congelado con Hong Kong
+    // abierto; ^MERV lleva ~54 dias muerto y sin barras; ^CASE30, USDCNH=X y
+    // EURCNH=X devuelven una sola barra (el cambio saldria N/D siempre).
     // Readmitir uno exige re-verificarlo y tocar este guard.
     const all = new Set(LIVE_QUOTE_GROUPS.flatMap((g) => g.specs.map((s) => s.symbol)));
-    for (const rejected of ['FESX=F', '^PSI20', '^HSI']) {
+    for (const rejected of ['FESX=F', '^PSI20', '^HSI', '^V2TX', '^MERV', '^CASE30', 'USDCNH=X', 'EURCNH=X']) {
         assert.ok(!all.has(rejected), `${rejected} entro sin re-verificacion`);
     }
 });
