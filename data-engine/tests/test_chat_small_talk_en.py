@@ -102,3 +102,28 @@ def test_locale_en_chat_completo_sin_llm(monkeypatch):
     finally:
         i18n.reset_language_scope(token)
     assert provider.requests == [], "el small talk NO debe llamar al LLM"
+
+
+def test_locale_en_mensaje_vacio_en_ingles(monkeypatch):
+    # Sin letras ni cifras ("", "??"): respuesta fija, pero en el idioma de
+    # la peticion. Tras el merge de #7351 el texto era siempre castellano.
+    _on(monkeypatch)
+    provider = _StubProvider()
+    for question in ("", "??"):
+        response = asyncio.run(
+            ChatService(provider).answer(_db("en"), question, "portfolio", None)
+        )
+        assert response.model == "small-talk"
+        assert response.answer.startswith("How can I help you?"), question
+        assert "¿" not in response.answer
+    assert provider.requests == []
+
+
+def test_locale_es_mensaje_vacio_en_espanol(monkeypatch):
+    _on(monkeypatch)
+    provider = _StubProvider()
+    response = asyncio.run(
+        ChatService(provider).answer(_db("es"), "", "portfolio", None)
+    )
+    assert response.answer.startswith("¿En qué te puedo ayudar?")
+    assert provider.requests == []
