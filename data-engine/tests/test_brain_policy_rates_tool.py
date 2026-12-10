@@ -1,0 +1,279 @@
+"""Herramienta de tipos oficiales de bancos centrales del Cerebro.
+
+Se verifica el enrutado (pregunta genérica = ambos bancos, banco nombrado =
+solo ese, exclusiones de cambio/producto/mercado/calendario), la respuesta
+en vivo con fecha y fuente citadas, el aviso cuando una fuente falta y el
+fail-closed cuando ninguna responde (con aviso en LIVE_FAILURES).
+"""
+
+from __future__ import annotations
+
+import asyncio
+
+import pytest
+
+from app.core import i18n
+from app.services import brain_policy_rates_tool
+from app.services.brain_live_tools import LIVE_FAILURES
+from app.services.brain_policy_rates_tool import answer_policy_rates_question
+
+_ECB_FAKE = [("MRR", "2026-10-30", 2.15), ("DFR", "2026-10-30", 2.00)]
+_FED_FAKE = ("2026-12-08", 3.75, 4.00, 3.89)
+
+
+async def _fake_ecb():
+    return list(_ECB_FAKE)
+
+
+async def _fake_fed():
+    return _FED_FAKE
+
+
+async def _down():
+    return None
+
+
+@pytest.fixture
+def live_ok(monkeypatch):
+    monkeypatch.setattr(brain_policy_rates_tool, "_live_calls_allowed", lambda: True)
+    monkeypatch.setattr(brain_policy_rates_tool, "_fetch_ecb", _fake_ecb)
+    monkeypatch.setattr(brain_policy_rates_tool, "_fetch_fed", _fake_fed)
+
+
+# --- Enrutado ---------------------------------------------------------------
+
+
+def test_pregunta_sin_tipos_no_enruta(live_ok):
+    assert asyncio.run(answer_policy_rates_question("¿cómo está el mercado hoy?")) is None
+
+
+def test_cambio_es_ruta_fx(live_ok):
+    assert asyncio.run(answer_policy_rates_question("¿a cómo está el tipo de cambio del euro?")) is None
+
+
+def test_hipoteca_es_producto_no_oficial(live_ok):
+    assert asyncio.run(answer_policy_rates_question("¿cuál es el tipo de interés de mi hipoteca?")) is None
+
+
+def test_bonos_son_mercado(live_ok):
+    assert asyncio.run(answer_policy_rates_question("¿qué rentabilidad dan los bonos a diez años?")) is None
+
+
+def test_reunion_es_calendario(live_ok):
+    assert (
+        asyncio.run(
+            answer_policy_rates_question("¿cuándo es la próxima reunión del BCE sobre tipos de interés?")
+        )
+        is None
+    )
+
+
+def test_subidas_futuras_no_son_nivel_vigente(live_ok):
+    assert asyncio.run(answer_policy_rates_question("¿va a subir los tipos de interés la Fed?")) is None
+
+
+# --- Respuesta en vivo -------------------------------------------------------
+
+
+def test_generica_responde_los_dos_bancos(live_ok):
+    answer = asyncio.run(answer_policy_rates_question("¿a cuánto están los tipos de interés?"))
+    assert answer is not None
+    assert answer.model == "deterministic"
+    assert answer.prompt_version == "brain-policy-rates-v1"
+    assert answer.llm_trace == {"path": "policy_rates_live", "provider_calls": 0, "generated": False}
+    # BCE: MRR y DFR con su fecha de vigencia; Fed: rango y EFFR con fecha.
+    assert "2.15%" in answer.answer and "2026-10-30" in answer.answer
+    assert (
+        "facilidad de depósito 2% desde 2026-10-30" in answer.answer
+    )  # 2.00 se muestra «2%», sin ceros de relleno
+    assert "3.75-4%" in answer.answer and "3.89%" in answer.answer and "2026-12-08" in answer.answer
+    # Fuentes citadas con URL pública.
+    urls = {s["url"] for s in answer.sources}
+    assert any("ecb.europa.eu" in u for u in urls)
+    assert any("newyorkfed.org" in u for u in urls)
+
+
+def test_bce_nombrado_responde_solo_bce(live_ok):
+    answer = asyncio.run(answer_policy_rates_question("¿cuál es el tipo de interés del BCE?"))
+    assert answer is not None
+    assert "BCE" in answer.answer
+    assert "Fed" not in answer.answer
+    assert len(answer.sources) == 1 and "ecb.europa.eu" in answer.sources[0]["url"]
+
+
+def test_fed_nombrada_en_ingles(monkeypatch, live_ok):
+    monkeypatch.setattr(i18n, "language_enabled", lambda: True)
+    answer = asyncio.run(answer_policy_rates_question("what is the Fed interest rate?"))
+    assert answer is not None
+    assert "Fed" in answer.answer
+    assert "ECB" not in answer.answer
+    assert "3.75-4%" in answer.answer and "2026-12-08" in answer.answer
+    assert "newyorkfed.org" in answer.sources[0]["url"]
+
+
+# --- Degradación declarada y fail-closed -------------------------------------
+
+
+def test_fuente_caida_se_declara_y_se_responde_la_otra(monkeypatch, live_ok):
+    monkeypatch.setattr(brain_policy_rates_tool, "_fetch_ecb", _down)
+    answer = asyncio.run(answer_policy_rates_question("¿a cuánto están los tipos de interés?"))
+    assert answer is not None
+    assert "Fed" in answer.answer
+    assert "BCE**:" not in answer.answer
+    assert "el BCE no responde" in answer.answer
+
+
+def test_todas_caidas_fail_closed(monkeypatch, live_ok):
+    monkeypatch.setattr(brain_policy_rates_tool, "_fetch_ecb", _down)
+    monkeypatch.setattr(brain_policy_rates_tool, "_fetch_fed", _down)
+    sink: list[str] = []
+    token = LIVE_FAILURES.set(sink)
+    try:
+        assert asyncio.run(answer_policy_rates_question("¿a cuánto están los tipos de interés?")) is None
+    finally:
+        LIVE_FAILURES.reset(token)
+    assert sink == ["los tipos oficiales de los bancos centrales"]
+
+
+def test_sin_llamadas_en_vivo_no_enruta(monkeypatch):
+    monkeypatch.setattr(brain_policy_rates_tool, "_live_calls_allowed", lambda: False)
+    assert asyncio.run(answer_policy_rates_question("¿a cuánto están los tipos de interés?")) is None
+
+
+def test_cableado_en_chat_service():
+    import inspect
+
+    from app.services import chat_service
+
+    assert "answer_policy_rates_question" in inspect.getsource(chat_service)
+
+
+# --- Fetchers en vivo (transporte simulado) ----------------------------------
+
+
+class _FakeResp:
+    def __init__(self, payload):
+        self._payload = payload
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        return self._payload
+
+
+class _FakeHTTP:
+    def __init__(self, payload):
+        self._payload = payload
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        return False
+
+    async def get(self, url):
+        return _FakeResp(self._payload)
+
+
+def test_fetch_fed_ok(monkeypatch):
+    payload = {
+        "refRates": [
+            {"effectiveDate": "2026-12-08", "targetRateFrom": 3.75, "targetRateTo": 4.0, "percentRate": 3.89}
+        ]
+    }
+    monkeypatch.setattr(brain_policy_rates_tool.httpx, "AsyncClient", lambda **kw: _FakeHTTP(payload))
+    assert asyncio.run(brain_policy_rates_tool._fetch_fed()) == ("2026-12-08", 3.75, 4.0, 3.89)
+
+
+def test_fetch_fed_payload_vacio_o_malo(monkeypatch):
+    monkeypatch.setattr(
+        brain_policy_rates_tool.httpx, "AsyncClient", lambda **kw: _FakeHTTP({"refRates": []})
+    )
+    assert asyncio.run(brain_policy_rates_tool._fetch_fed()) is None
+    monkeypatch.setattr(
+        brain_policy_rates_tool.httpx,
+        "AsyncClient",
+        lambda **kw: _FakeHTTP({"refRates": [{"effectiveDate": "x"}]}),
+    )
+    assert asyncio.run(brain_policy_rates_tool._fetch_fed()) is None
+
+
+def test_fetch_fed_fuente_caida(monkeypatch):
+    class _Down:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            raise RuntimeError("red caída en el test")
+
+        async def __aexit__(self, *args):
+            return False
+
+    monkeypatch.setattr(brain_policy_rates_tool.httpx, "AsyncClient", _Down)
+    assert asyncio.run(brain_policy_rates_tool._fetch_fed()) is None
+
+
+class _FakeEcbData:
+    async def last(self, flow, series_key, n=1):
+        from app.services.connectors.ecb_data import EcbObservation
+
+        assert flow == "FM"
+        value = 2.15 if "MRR" in series_key else 2.00
+        return [EcbObservation(key=f"FM.{series_key}", period="2026-10-30", value=value, status=None)]
+
+
+def test_fetch_ecb_ok(monkeypatch):
+    monkeypatch.setattr(brain_policy_rates_tool, "EcbDataClient", _FakeEcbData)
+    assert asyncio.run(brain_policy_rates_tool._fetch_ecb()) == [
+        ("MRR", "2026-10-30", 2.15),
+        ("DFR", "2026-10-30", 2.00),
+    ]
+
+
+def test_fetch_ecb_fuente_caida(monkeypatch):
+    class _Down:
+        async def last(self, flow, series_key, n=1):
+            raise RuntimeError("BCE caído en el test")
+
+    monkeypatch.setattr(brain_policy_rates_tool, "EcbDataClient", _Down)
+    assert asyncio.run(brain_policy_rates_tool._fetch_ecb()) is None
+
+
+def test_fetch_ecb_serie_vacia(monkeypatch):
+    class _Empty:
+        async def last(self, flow, series_key, n=1):
+            return []
+
+    monkeypatch.setattr(brain_policy_rates_tool, "EcbDataClient", _Empty)
+    assert asyncio.run(brain_policy_rates_tool._fetch_ecb()) is None
+
+
+# --- Pins del NO-FAV de #7459 (2026-12-10) ------------------------------------
+
+
+def test_ejemplos_del_docstring_enrutan(monkeypatch, live_ok):
+    # El docstring promete estas dos preguntas: la regex debe casarlas.
+    answer = asyncio.run(answer_policy_rates_question("¿cuál es el tipo del BCE?"))
+    assert answer is not None
+    assert "BCE" in answer.answer and "Fed" not in answer.answer
+    monkeypatch.setattr(i18n, "language_enabled", lambda: True)
+    answer = asyncio.run(answer_policy_rates_question("what is the Fed rate?"))
+    assert answer is not None
+    assert "Fed" in answer.answer and "ECB" not in answer.answer
+
+
+def test_producto_del_usuario_excluido_por_alternativa(live_ok):
+    # Cada alternativa de producto pineada: sin ella la pregunta enrutaría
+    # y respondería los tipos oficiales a una pregunta del producto.
+    assert asyncio.run(answer_policy_rates_question("¿cuál es el tipo de interés de mi préstamo?")) is None
+    assert asyncio.run(answer_policy_rates_question("¿cuál es el tipo de interés de mi crédito?")) is None
+    assert asyncio.run(answer_policy_rates_question("what is the interest rate on my loan?")) is None
+
+
+def test_banco_no_cubierto_declara_la_cobertura(live_ok):
+    answer = asyncio.run(answer_policy_rates_question("¿a cuánto están los tipos del Banco de Japón?"))
+    assert answer is not None
+    assert "BCE" in answer.answer and "Fed" in answer.answer
+    assert "cubro el BCE y la Fed" in answer.answer
+    assert "Banco de Japón" in answer.answer
