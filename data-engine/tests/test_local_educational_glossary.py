@@ -528,3 +528,55 @@ def test_alias_oleada_6_formas_plurales_y_variantes():
     for question, concept in esperado.items():
         assert canonical_concept(question) == concept, question
         assert local_definition(question) == DEFINITIONS[concept], question
+
+
+def test_alias_oleada_7_formas_plurales_y_variantes():
+    # Pin oleada 7: cada alias apunta a su concepto, incluidas variantes y plurales.
+    esperado = {
+        "que son los dividendos brutos": "dividendo bruto",
+        "que son los dividendos netos": "dividendo neto",
+        "que es la retencion sobre dividendos": "retención de dividendos",
+        "que es la retencion en origen": "retención de dividendos",
+        "que es el convenio de doble imposicion": "doble imposición",
+        "que es reinvertir dividendos": "reinversión de dividendos",
+        "que son los dividend aristocrats": "aristócratas del dividendo",
+        "que es el yoc": "yield on cost",
+        "que es la convexidad de un bono": "convexidad",
+        "que es el diferencial de credito": "spread de crédito",
+        "que es la preferentes": "participaciones preferentes",
+        "que son los warrants": "warrant",
+        "que es el precio de ejercicio": "strike",
+        "que es el strike price": "strike",
+        "que es la prima de opcion": "prima de una opción",
+        "que son las garantias de futuros": "margen de garantía",
+        "que es el bid ask": "spread bid-ask",
+        "que es la horquilla de precios": "spread bid-ask",
+        "que son los dark pools": "dark pool",
+        "que es la regla de 72": "regla del 72",
+        "que es el ipc subyacente": "inflación subyacente",
+        "que es el bpa diluido": "EPS diluido",
+        "que es el endeudamiento": "ratio de endeudamiento",
+        "que es la estanflacion": "estanflación",
+        "que es el efecto de riqueza": "efecto riqueza",
+        "que es la duracion de un bono": "duration",
+        "que es la duracion modificada": "duration",
+        "que es el book value": "valor contable",
+        "que es el ratio peg": "PEG",
+        "que es el ratio de cobertura de intereses": "cobertura de intereses",
+        "que es un bono high yield": "bono basura",
+        "que son los bonos high yield": "bono basura",
+        "que es la ventaja competitiva": "foso competitivo",
+        "que son las ventajas competitivas": "foso competitivo",
+    }
+    for question, concept in esperado.items():
+        assert local_definition(question) == DEFINITIONS[concept], question
+
+
+def test_oleada_7_contenido_clave_de_las_definiciones():
+    # El texto distingue lo que suele confundirse.
+    assert "antes de impuestos" in DEFINITIONS["dividendo bruto"]
+    assert "retención" in DEFINITIONS["dividendo neto"]
+    assert "No es el precio de la opción" in DEFINITIONS["strike"]
+    assert "Es lo máximo que pierde" in DEFINITIONS["prima de una opción"]
+    assert "apalancamiento" in DEFINITIONS["warrant"]
+    assert "subordinadas" in DEFINITIONS["participaciones preferentes"]
