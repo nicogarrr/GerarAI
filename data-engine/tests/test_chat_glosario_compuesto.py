@@ -78,3 +78,14 @@ def test_chat_compuesto_sin_llm():
     assert response.prompt_version == "local-glossary-v1"
     assert response.answer.startswith(DEFINITIONS["acción"][:40])
     assert provider.requests == [], "el glosario local NO debe llamar al LLM"
+
+
+def test_compuestos_con_las_entradas_nuevas():
+    # Sonda 2026-12-10: estos compuestos caian al LLM por alias o concepto
+    # ausente; ahora son las dos definiciones revisadas, sin texto puente.
+    par = compound_definition("diferencia entre deuda neta y deuda bruta")
+    assert par == f"{DEFINITIONS['deuda neta']}\n\n{DEFINITIONS['deuda']}"
+    par = compound_definition("diferencia entre EBIT y EBITDA")
+    assert par == f"{DEFINITIONS['EBIT']}\n\n{DEFINITIONS['EBITDA']}"
+    par = compound_definition("diferencia entre ETF y fondo")
+    assert par == f"{DEFINITIONS['ETF']}\n\n{DEFINITIONS['fondo de inversión']}"

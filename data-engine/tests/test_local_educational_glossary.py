@@ -54,3 +54,29 @@ def test_local_per_is_reviewed_not_model_advice():
     assert result.answer == DEFINITIONS["PER"]
     assert "PER = precio por acción / beneficio por acción" in result.answer
     assert "adquiera" not in result.answer and "AAA" not in result.answer
+
+
+def test_alias_nuevos_tanda_2026_12_10():
+    # Alias de la sonda de cobertura: cada forma llega a su entrada revisada.
+    esperado = {
+        "que es el free cash flow": "flujo de caja libre",
+        "que es el working capital": "capital circulante",
+        "que es la rentabilidad por dividendo": "rentabilidad por dividendo",
+        "que es el fondo de comercio": "goodwill",
+        "que es el beta de una accion": "beta",
+        "que es shortear": "venta en corto",
+        "que es un fondo": "fondo de inversión",
+        "que es el margen neto": "margen",
+        "que es un market cap": "capitalización bursátil",
+        "que es la cotizacion": "precio de mercado",
+        "que es la deuda bruta": "deuda",
+        "que es el ROA": "ROA",
+        "que es el VAN": "VAN",
+        "que es la TAE": "TAE",
+        "que es el EBIT": "EBIT",
+        "que es el OPEX": "OPEX",
+        "que es el payout": "payout",
+    }
+    for question, concept in esperado.items():
+        assert canonical_concept(question) == concept, question
+        assert local_definition(question) == DEFINITIONS[concept], question
