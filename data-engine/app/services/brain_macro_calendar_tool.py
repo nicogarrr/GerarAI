@@ -34,6 +34,14 @@ Reglas:
   clave, tag «Policy rate decisions»): cada evento es un bloque
   «news-hit--calendar-event» con enlace, título (marca si hay Monetary
   Policy Report) y dateTime ISO; todos se leen DENTRO del mismo bloque.
+- Decisiones del Riksbank: «¿cuándo se reúne el Riksbank?» se responde
+  con el calendario oficial (riksbank.se, HTML público sin clave, una
+  página por año «calendar-AAAA»): el día 1 es la reunión («Monetary
+  policy meeting: Decision...») y el día 2 la publicación de la
+  decisión («Publication of monetary policy decision...»), que marca si
+  hay Monetary Policy Report o Monetary Policy Update. Cada reunión se
+  empareja con la PRIMERA publicación posterior a su fecha; una reunión
+  sin publicación posterior es formato cambiado -> ``None``.
 - Evaluaciones del SNB: «¿cuándo se reúne el Banco Nacional Suizo?» se
   responde con la agenda oficial de eventos (snb.ch, HTML público sin
   clave): las evaluaciones trimestrales con su hora (comunicado 9:30,
@@ -252,6 +260,36 @@ _NB_BLOCK_RE = re.compile(
 _NB_TITLE_RE = re.compile(r'href="/en/news-events/calendar/policy-rate-decisions/[^"]*"[^>]*>([^<]+)</a>')
 _NB_DT_RE = re.compile(r'dateTime="(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})')
 _MAX_NB_MEETINGS = 2
+_RB_BANK_RE = re.compile(r"(?i)\b(?:riksbank|banco\s+de\s+suecia|banco\s+central\s+sueco)\b")
+_RB_CAL_URL = "https://www.riksbank.se/en-gb/press-and-published/calendar/calendar-{year}/"
+_RB_CAL_NAME = "Riksbank, calendario oficial de decisiones de tipos"
+_RB_CAL_NAME_EN = "Riksbank, official policy rate decision calendar"
+_RB_EVENT_RE = re.compile(r'<li class="event js-event[^>]*>(.*?)</li>', re.S)
+_RB_DAY_RE = re.compile(
+    r'<span class="day">\s*(\d{1,2})\s*</span>\s*<span class="month-year">\s*([A-Za-z]+)\.?\s+(\d{4})\s*</span>'
+)
+_RB_NAME_RE = re.compile(
+    r'class="name js-ga-tracking-calendar-event-click-name"[^>]*>\s*(.*?)\s*<span class="icon', re.S
+)
+_RB_TIME_RE = re.compile(r'<span class="time">\s*<span>[A-Za-z]{3}\s+(\d{2}:\d{2})</span>')
+_RB_MEETING_NAME = "Monetary policy meeting: Decision on monetary policy including the policy rate"
+_RB_PUB_PREFIX = "Publication of monetary policy decision, including the policy rate"
+_RB_MONTHS = {
+    "jan": 1,
+    "feb": 2,
+    "mar": 3,
+    "apr": 4,
+    "may": 5,
+    "jun": 6,
+    "jul": 7,
+    "aug": 8,
+    "sep": 9,
+    "sept": 9,
+    "oct": 10,
+    "nov": 11,
+    "dec": 12,
+}
+_MAX_RB_MEETINGS = 3
 
 # Orden: los solapados primero (JOLTS lleva «ofertas de empleo» y ECI
 # «employment cost» dentro; si employment fuera antes se los quedaría).
@@ -1087,6 +1125,138 @@ async def _answer_nb_calendar(en: bool) -> ChatResponse | None:
     )
 
 
+async def _fetch_rb_calendar() -> list[tuple[date, date, str | None, bool]] | None:
+    """(reunión, publicación, hora publicación, con MPR) del Riksbank."""
+    year = datetime.now(UTC).date().year
+    try:
+        async with httpx.AsyncClient(
+            timeout=_CALENDAR_TIMEOUT_SECONDS,
+            headers={"User-Agent": "GerarAI-brain/1.0", "Accept": "text/html"},
+        ) as client:
+            events: list[tuple[date, str, str | None]] = []
+            for offset in (0, 1):
+                response = await asyncio.wait_for(
+                    client.get(_RB_CAL_URL.format(year=year + offset)),
+                    timeout=_CALENDAR_TIMEOUT_SECONDS,
+                )
+                if response.status_code == 404 and offset == 1:
+                    # La página del año siguiente aún no existe: las
+                    # reuniones futuras del año en curso bastan.
+                    continue
+                response.raise_for_status()
+                events.extend(_parse_rb_events(response.text))
+            return _pair_rb_meetings(events)
+    except Exception:  # noqa: BLE001 - una fuente caída no rompe el chat
+        logger.warning("macro calendar: Riksbank no responde", exc_info=True)
+        return None
+
+
+def _parse_rb_events(html: str) -> list[tuple[date, str, str | None]]:
+    """Eventos (fecha, nombre, hora) del calendario anual del Riksbank."""
+    events: list[tuple[date, str, str | None]] = []
+    for block in _RB_EVENT_RE.findall(html):
+        day_match = _RB_DAY_RE.search(block)
+        name_match = _RB_NAME_RE.search(block)
+        if day_match is None or name_match is None:
+            continue
+        day_s, month_s, year_s = day_match.groups()
+        month = _RB_MONTHS.get(month_s.lower())
+        if month is None:
+            continue
+        name = re.sub(r"\s+", " ", name_match.group(1)).strip()
+        time_match = _RB_TIME_RE.search(block)
+        try:
+            day_date = date(int(year_s), month, int(day_s))
+        except ValueError:
+            continue
+        events.append((day_date, name, time_match.group(1) if time_match else None))
+    return events
+
+
+def _pair_rb_meetings(
+    events: list[tuple[date, str, str | None]],
+) -> list[tuple[date, date, str | None, bool]] | None:
+    """Cada reunión con la PRIMERA publicación posterior; None si formato roto."""
+    meetings = [e for e in events if e[1] == _RB_MEETING_NAME]
+    publications = [e for e in events if e[1].startswith(_RB_PUB_PREFIX)]
+    if not meetings:
+        # El calendario oficial siempre lista reuniones: cero es cambio
+        # de formato, no ausencia. Fail-closed.
+        return None
+    pairs: list[tuple[date, date, str | None, bool]] = []
+    for meeting_date, _, _ in meetings:
+        later = [p for p in publications if p[0] > meeting_date]
+        if not later:
+            # Una reunión sin su publicación es estructura cambiada:
+            # responder a medias omitiría información sin avisar.
+            return None
+        pub_date, pub_name, pub_time = min(later, key=lambda p: p[0])
+        if "Monetary Policy Report" in pub_name:
+            report = True
+        elif "Monetary Policy Update" in pub_name:
+            report = False
+        else:
+            return None
+        pairs.append((meeting_date, pub_date, pub_time, report))
+    return sorted(pairs)
+
+
+async def _answer_rb_calendar(en: bool) -> ChatResponse | None:
+    """Próximas decisiones de tipos del Riksbank, o None fail-closed."""
+    items = await _fetch_rb_calendar()
+    today = datetime.now(UTC).date()
+    # Una reunión celebrada ayer cuya decisión se publica mañana sigue
+    # siendo «la próxima»: el filtro es por fecha de PUBLICACIÓN.
+    upcoming = [m for m in (items or []) if m[1] >= today][:_MAX_RB_MEETINGS]
+    if not upcoming:
+        sink = LIVE_FAILURES.get()
+        if sink is not None:
+            sink.append(
+                "the official Riksbank policy rate calendar"
+                if en
+                else "el calendario oficial de decisiones de tipos del Riksbank"
+            )
+        return None
+    if en:
+        parts = ["Next Riksbank policy rate decisions (official calendar):"]
+    else:
+        parts = ["Próximas decisiones de tipos del Riksbank (calendario oficial):"]
+    for meeting, publication, time_hm, report in upcoming:
+        meeting_s = readable_date(meeting, "en") if en else readable_date(meeting)
+        pub_s = readable_date(publication, "en") if en else readable_date(publication)
+        doc = "Monetary Policy Report" if report else "Monetary Policy Update"
+        if en:
+            line = (
+                f"- {meeting_s}: monetary policy meeting; the decision is published on {pub_s} with the {doc}"
+            )
+            line += f" (at {time_hm}, Sweden time)." if time_hm else "."
+        else:
+            line = (
+                f"- {meeting_s}: reunión de política monetaria; la decisión se publica "
+                f"el {pub_s} con el {doc}"
+            )
+            line += f" (a las {time_hm}, hora de Suecia)." if time_hm else "."
+        parts.append(line)
+    parts.append(
+        "Official calendar queried right now." if en else "Calendario oficial consultado ahora mismo."
+    )
+    return ChatResponse(
+        answer="\n".join(parts),
+        sources=[
+            {
+                "type": "macro_calendar",
+                "id": "macro_calendar:riksbank-rate",
+                "title": _RB_CAL_NAME_EN if en else _RB_CAL_NAME,
+                "url": _RB_CAL_URL.format(year=today.year),
+            }
+        ],
+        model="deterministic",
+        prompt_version="brain-macro-calendar-v1",
+        confidence=0.9,
+        llm_trace={"path": "macro_calendar_live", "provider_calls": 0, "generated": False},
+    )
+
+
 async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
     """Próximas fechas oficiales del calendario macro de EE. UU., o ``None``.
 
@@ -1108,6 +1278,7 @@ async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
     pboc_asked = _PBOC_BANK_RE.search(text) is not None
     snb_asked = _SNB_BANK_RE.search(text) is not None
     nb_asked = _NB_BANK_RE.search(text) is not None
+    rb_asked = _RB_BANK_RE.search(text) is not None
     if (
         not ecb_asked
         and not boe_asked
@@ -1116,6 +1287,7 @@ async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
         and not pboc_asked
         and not snb_asked
         and not nb_asked
+        and not rb_asked
         and not _US_MACRO_RE.search(text)
     ):
         return None
@@ -1130,13 +1302,16 @@ async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
         or (not ecb_asked and _EUROPE_RE.search(text))
     ):
         return None
-    if ecb_asked or boe_asked or boj_asked or rba_asked or pboc_asked or snb_asked or nb_asked:
+    if ecb_asked or boe_asked or boj_asked or rba_asked or pboc_asked or snb_asked or nb_asked or rb_asked:
         # Mixta con otro banco o de euríbor: no se responde una parte
         # sin decirlo; la ruta normal contesta después.
         if (
             _US_MACRO_RE.search(text)
             or _EURIBOR_RE.search(text)
-            or (ecb_asked, boe_asked, boj_asked, rba_asked, pboc_asked, snb_asked, nb_asked).count(True) > 1
+            or (ecb_asked, boe_asked, boj_asked, rba_asked, pboc_asked, snb_asked, nb_asked, rb_asked).count(
+                True
+            )
+            > 1
         ):
             return None
         if ecb_asked:
@@ -1151,7 +1326,9 @@ async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
             return await _answer_pboc_lpr_calendar(_english())
         if snb_asked:
             return await _answer_snb_calendar(_english())
-        return await _answer_nb_calendar(_english())
+        if nb_asked:
+            return await _answer_nb_calendar(_english())
+        return await _answer_rb_calendar(_english())
 
     en = _english()
     kinds = _kinds_for(text)

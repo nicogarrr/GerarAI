@@ -220,6 +220,22 @@ def fake_nb_calendar(monkeypatch):
     monkeypatch.setattr(brain_macro_calendar_tool, "_fetch_nb_calendar", fetch)
 
 
+@pytest.fixture
+def fake_rb_calendar(monkeypatch):
+    """Doble del calendario del Riksbank: una pasada y cuatro futuras (tope 3)."""
+
+    async def fetch():
+        return [
+            (date(2026, 11, 4), date(2026, 11, 5), "09:30", False),
+            (date(2026, 12, 15), date(2026, 12, 16), "09:30", True),
+            (date(2027, 2, 2), date(2027, 2, 3), "09:30", False),
+            (date(2027, 3, 23), date(2027, 3, 24), "09:30", True),
+            (date(2027, 5, 4), date(2027, 5, 5), "09:30", False),
+        ]
+
+    monkeypatch.setattr(brain_macro_calendar_tool, "_fetch_rb_calendar", fetch)
+
+
 def test_cpi_question_lists_next_cpi_exact_answer_and_contract(fake_calendar):
     response = asyncio.run(answer_macro_calendar_question("¿Cuándo sale el próximo CPI?"))
     assert response is not None
@@ -1986,3 +2002,301 @@ def test_fetch_nb_calendar_formato_roto_o_caido(monkeypatch):
 
     monkeypatch.setattr(brain_macro_calendar_tool.httpx, "AsyncClient", _Down)
     assert asyncio.run(brain_macro_calendar_tool._fetch_nb_calendar()) is None
+
+
+def _rb_block(day: int, month_year: str, name: str, time_s: str | None = "Tue 09:30") -> str:
+    """Bloque HTML de un evento del calendario anual del Riksbank."""
+    time_html = f'<span class="time"><span>{time_s}</span></span>' if time_s else ""
+    return (
+        '<li class="event js-event   " data-month="2">'
+        '<div class="event-col-left"><span class="date">'
+        f'<span class="day">{day}</span>'
+        f'<span class="month-year">{month_year}</span>'
+        "</span></div>"
+        '<div class="event-col-right"><span class="event-name-and-time">'
+        '<span class="name js-ga-tracking-calendar-event-click-name" '
+        f'data-ga-tracking="{day} {month_year}">{name}'
+        '<span class="icon icon--link-arrow" aria-hidden="true"></span></span>'
+        f"{time_html}</span></div></li>"
+    )
+
+
+def _rb_http(pages: dict[str, tuple[int, str]]):
+    """Cliente HTTP falso que sirve páginas del Riksbank por URL."""
+
+    class _Resp:
+        def __init__(self, status: int, text: str):
+            self.status_code = status
+            self.text = text
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise RuntimeError(f"HTTP {self.status_code}")
+
+    class _HTTP:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url, params=None):
+            for fragment, (status, text) in pages.items():
+                if fragment in url:
+                    return _Resp(status, text)
+            raise AssertionError(f"URL inesperada: {url}")
+
+    return _HTTP
+
+
+def test_rb_nombrado_responde_su_calendario(fake_rb_calendar):
+    response = asyncio.run(answer_macro_calendar_question("¿cuándo se reúne el Riksbank?"))
+    assert response is not None
+    # Solo futuras (la del 4 nov 2026 no puede aparecer), tope de tres.
+    assert response.answer == (
+        "Próximas decisiones de tipos del Riksbank (calendario oficial):\n"
+        "- 15 dic 2026: reunión de política monetaria; la decisión se publica el 16 dic 2026 "
+        "con el Monetary Policy Report (a las 09:30, hora de Suecia).\n"
+        "- 2 feb 2027: reunión de política monetaria; la decisión se publica el 3 feb 2027 "
+        "con el Monetary Policy Update (a las 09:30, hora de Suecia).\n"
+        "- 23 mar 2027: reunión de política monetaria; la decisión se publica el 24 mar 2027 "
+        "con el Monetary Policy Report (a las 09:30, hora de Suecia).\n"
+        "Calendario oficial consultado ahora mismo."
+    )
+    assert response.sources[0]["url"] == (
+        "https://www.riksbank.se/en-gb/press-and-published/calendar/calendar-2026/"
+    )
+    assert "BLS" not in response.answer and "FOMC" not in response.answer
+
+
+def test_rb_en_ingles(monkeypatch, fake_rb_calendar):
+    from app.core import i18n
+
+    monkeypatch.setattr(i18n, "language_enabled", lambda: True)
+    token = i18n.set_language_scope("en")
+    try:
+        response = asyncio.run(
+            answer_macro_calendar_question("when does the Riksbank announce its next rate decision?")
+        )
+    finally:
+        i18n.reset_language_scope(token)
+    assert response is not None
+    assert "Next Riksbank policy rate decisions (official calendar):" in response.answer
+    assert (
+        "Dec 15, 2026: monetary policy meeting; the decision is published on Dec 16, 2026 "
+        "with the Monetary Policy Report (at 09:30, Sweden time)." in response.answer
+    )
+    assert "riksbank.se" in response.sources[0]["url"]
+
+
+def test_rb_mixta_es_none(fake_rb_calendar, fake_ecb_calendar, fake_calendar):
+    assert asyncio.run(answer_macro_calendar_question("¿cuándo se reúnen el Riksbank y la Fed?")) is None
+    assert asyncio.run(answer_macro_calendar_question("¿cuándo se reúnen el BCE y el Riksbank?")) is None
+
+
+def test_rb_caido_fail_closed(monkeypatch, fake_rb_calendar):
+    async def _down():
+        return None
+
+    monkeypatch.setattr(brain_macro_calendar_tool, "_fetch_rb_calendar", _down)
+    sink: list[str] = []
+    token = LIVE_FAILURES.set(sink)
+    try:
+        assert asyncio.run(answer_macro_calendar_question("¿cuándo se reúne el Riksbank?")) is None
+    finally:
+        LIVE_FAILURES.reset(token)
+    assert sink == ["el calendario oficial de decisiones de tipos del Riksbank"]
+
+
+def test_rb_reunion_en_curso_sigue_siendo_la_proxima(monkeypatch):
+    # Reunión celebrada ayer cuya decisión se publica mañana: sigue
+    # siendo «la próxima», el filtro es por fecha de PUBLICACIÓN.
+    async def fetch():
+        return [
+            (date(2026, 10, 28), date(2026, 10, 29), "09:30", False),
+            (date(2026, 12, 7), date(2026, 12, 9), "09:30", True),
+            (date(2027, 2, 2), date(2027, 2, 3), "09:30", False),
+        ]
+
+    monkeypatch.setattr(brain_macro_calendar_tool, "_fetch_rb_calendar", fetch)
+    response = asyncio.run(answer_macro_calendar_question("¿cuándo se reúne el Riksbank?"))
+    assert response is not None
+    assert response.answer.startswith(
+        "Próximas decisiones de tipos del Riksbank (calendario oficial):\n"
+        "- 7 dic 2026: reunión de política monetaria; la decisión se publica el 9 dic 2026 "
+        "con el Monetary Policy Report (a las 09:30, hora de Suecia).\n"
+        "- 2 feb 2027:"
+    )
+
+
+def test_rb_sin_hora_de_publicacion(monkeypatch):
+    # La hora se cita solo si el calendario la publica.
+    async def fetch():
+        return [(date(2026, 12, 15), date(2026, 12, 16), None, True)]
+
+    monkeypatch.setattr(brain_macro_calendar_tool, "_fetch_rb_calendar", fetch)
+    response = asyncio.run(answer_macro_calendar_question("¿cuándo se reúne el Riksbank?"))
+    assert response is not None
+    assert response.answer == (
+        "Próximas decisiones de tipos del Riksbank (calendario oficial):\n"
+        "- 15 dic 2026: reunión de política monetaria; la decisión se publica el 16 dic 2026 "
+        "con el Monetary Policy Report.\n"
+        "Calendario oficial consultado ahora mismo."
+    )
+
+
+def test_fetch_rb_calendar_ok(monkeypatch):
+    meeting = "Monetary policy meeting: Decision on monetary policy including the policy rate"
+    pub_r = (
+        "Publication of monetary policy decision, including the policy rate, and the Monetary Policy Report"
+    )
+    pub_u = (
+        "Publication of monetary policy decision, including the policy rate, and the Monetary Policy Update"
+    )
+    html_2026 = (
+        _rb_block(27, "Jan 2026", "Meeting of the Executive Board of the Riksbank", "Wed 09:00")
+        + _rb_block(15, "Dec 2026", meeting, "Tue 09:00")
+        + _rb_block(16, "Dec 2026", pub_r, "Wed 09:30")
+    )
+    html_2027 = (
+        _rb_block(9, "Feb 2027", "Publication of the minutes from the monetary policy meeting", "Tue 09:30")
+        + _rb_block(2, "Feb 2027", "Press conference on the February monetary policy decision", "Tue 11:00")
+        + _rb_block(2, "Feb 2027", meeting, "Tue 09:00")
+        + _rb_block(3, "Feb 2027", pub_u, "Wed 09:30")
+    )
+    monkeypatch.setattr(
+        brain_macro_calendar_tool.httpx,
+        "AsyncClient",
+        _rb_http({"calendar-2026": (200, html_2026), "calendar-2027": (200, html_2027)}),
+    )
+    # Reuniones del Executive Board, actas y ruedas de prensa no cuentan.
+    assert asyncio.run(brain_macro_calendar_tool._fetch_rb_calendar()) == [
+        (date(2026, 12, 15), date(2026, 12, 16), "09:30", True),
+        (date(2027, 2, 2), date(2027, 2, 3), "09:30", False),
+    ]
+
+
+def test_fetch_rb_calendar_pagina_ano_siguiente_ausente(monkeypatch):
+    # Un 404 en la página del año siguiente no tumba lo del año en curso.
+    meeting = "Monetary policy meeting: Decision on monetary policy including the policy rate"
+    pub_r = (
+        "Publication of monetary policy decision, including the policy rate, and the Monetary Policy Report"
+    )
+    html_2026 = _rb_block(15, "Dec 2026", meeting, "Tue 09:00") + _rb_block(16, "Dec 2026", pub_r)
+    monkeypatch.setattr(
+        brain_macro_calendar_tool.httpx,
+        "AsyncClient",
+        _rb_http({"calendar-2026": (200, html_2026), "calendar-2027": (404, "not found")}),
+    )
+    assert asyncio.run(brain_macro_calendar_tool._fetch_rb_calendar()) == [
+        (date(2026, 12, 15), date(2026, 12, 16), "09:30", True)
+    ]
+
+
+def test_fetch_rb_calendar_error_http_fail_closed(monkeypatch):
+    meeting = "Monetary policy meeting: Decision on monetary policy including the policy rate"
+    pub_r = (
+        "Publication of monetary policy decision, including the policy rate, and the Monetary Policy Report"
+    )
+    html_2026 = _rb_block(15, "Dec 2026", meeting, "Tue 09:00") + _rb_block(16, "Dec 2026", pub_r)
+    # 404 en la página del año EN CURSO: fail-closed (no es «aún no existe»).
+    monkeypatch.setattr(
+        brain_macro_calendar_tool.httpx,
+        "AsyncClient",
+        _rb_http({"calendar-2026": (404, "not found"), "calendar-2027": (200, html_2026)}),
+    )
+    assert asyncio.run(brain_macro_calendar_tool._fetch_rb_calendar()) is None
+    # 500 en la página del año siguiente: fail-closed (no es un 404).
+    monkeypatch.setattr(
+        brain_macro_calendar_tool.httpx,
+        "AsyncClient",
+        _rb_http({"calendar-2026": (200, html_2026), "calendar-2027": (500, "server error")}),
+    )
+    assert asyncio.run(brain_macro_calendar_tool._fetch_rb_calendar()) is None
+
+
+def test_parse_rb_events_salta_eventos_irreconocibles():
+    # Mes desconocido, fecha imposible o evento sin nombre/fecha se
+    # saltan sin romper el resto del calendario.
+    meeting = "Monetary policy meeting: Decision on monetary policy including the policy rate"
+    html = (
+        _rb_block(5, "Foo 2027", meeting, "Tue 09:00")
+        + _rb_block(32, "Jan 2027", meeting, "Tue 09:00")
+        + '<li class="event js-event   "><div class="event-col-left"></div></li>'
+        + _rb_block(2, "Feb 2027", meeting, "Tue 09:00")
+        + _rb_block(3, "Feb 2027", "Meeting of the Executive Board of the Riksbank", None)
+    )
+    assert brain_macro_calendar_tool._parse_rb_events(html) == [
+        (date(2027, 2, 2), meeting, "09:00"),
+        (date(2027, 2, 3), "Meeting of the Executive Board of the Riksbank", None),
+    ]
+
+
+def test_pair_rb_meetings_empareja_con_la_primera_publicacion_posterior():
+    meeting = "Monetary policy meeting: Decision on monetary policy including the policy rate"
+    pub_u = (
+        "Publication of monetary policy decision, including the policy rate, and the Monetary Policy Update"
+    )
+    pub_r = (
+        "Publication of monetary policy decision, including the policy rate, and the Monetary Policy Report"
+    )
+    events = [
+        # Publicación huérfana ANTERIOR a todas las reuniones: nunca empareja.
+        (date(2027, 1, 10), pub_r, "09:30"),
+        (date(2027, 3, 24), pub_u, "09:30"),
+        (
+            date(2027, 3, 23),
+            "Monetary policy meeting: Decision on monetary policy including the policy rate",
+            "09:00",
+        ),
+        # Publicación el MISMO día que la reunión: no es la suya (la suya es al día siguiente).
+        (date(2027, 2, 2), pub_r, "09:30"),
+        (date(2027, 2, 2), meeting, "09:00"),
+        (date(2027, 2, 3), pub_u, "09:30"),
+    ]
+    assert brain_macro_calendar_tool._pair_rb_meetings(events) == [
+        (date(2027, 2, 2), date(2027, 2, 3), "09:30", False),
+        (date(2027, 3, 23), date(2027, 3, 24), "09:30", False),
+    ]
+
+
+def test_pair_rb_meetings_reunion_sin_publicacion_es_none():
+    meeting = "Monetary policy meeting: Decision on monetary policy including the policy rate"
+    assert brain_macro_calendar_tool._pair_rb_meetings([(date(2027, 2, 2), meeting, "09:00")]) is None
+
+
+def test_pair_rb_meetings_publicacion_irreconocible_es_none():
+    meeting = "Monetary policy meeting: Decision on monetary policy including the policy rate"
+    rara = "Publication of monetary policy decision, including the policy rate, and the minutes"
+    events = [(date(2027, 2, 2), meeting, "09:00"), (date(2027, 2, 3), rara, "09:30")]
+    assert brain_macro_calendar_tool._pair_rb_meetings(events) is None
+
+
+def test_fetch_rb_calendar_formato_roto_o_caido(monkeypatch):
+    monkeypatch.setattr(
+        brain_macro_calendar_tool.httpx,
+        "AsyncClient",
+        _rb_http(
+            {
+                "calendar-2026": (200, "<html><body>sin calendario</body></html>"),
+                "calendar-2027": (200, "<html><body>sin calendario</body></html>"),
+            }
+        ),
+    )
+    assert asyncio.run(brain_macro_calendar_tool._fetch_rb_calendar()) is None
+
+    class _Down:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            raise RuntimeError("red caída en el test")
+
+        async def __aexit__(self, *args):
+            return False
+
+    monkeypatch.setattr(brain_macro_calendar_tool.httpx, "AsyncClient", _Down)
+    assert asyncio.run(brain_macro_calendar_tool._fetch_rb_calendar()) is None
