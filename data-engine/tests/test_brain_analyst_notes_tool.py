@@ -246,6 +246,13 @@ def test_respuesta_en_ingles(db, monkeypatch):
     assert "price target 45 USD -> 60 USD" in resp.answer
 
 
+def test_importe_con_miles_en_ingles(db, monkeypatch):
+    monkeypatch.setattr(tool, "_english", lambda: True)
+    _note(db, pt_new=Decimal("1250.75"))
+    resp = answer_analyst_notes_question(db, "what do analysts say about ASTS?")
+    assert "price target 45 USD -> 1,250.75 USD" in resp.answer
+
+
 def test_maximo_5_filas(db):
     for i in range(7):
         _note(db, firm=f"Firma {i}", note_date=date(2026, 1, i + 1))

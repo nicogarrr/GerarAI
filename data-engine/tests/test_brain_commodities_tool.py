@@ -168,7 +168,7 @@ def test_ingles(monkeypatch, live_ok):
         i18n.reset_language_scope(token)
     assert response is not None
     assert "**Gold**" in response.answer
-    assert "USD per troy ounce" in response.answer
+    assert "3,784.50 USD per troy ounce" in response.answer
     assert "Thursday Dec 10, 2026" in response.answer
 
 
