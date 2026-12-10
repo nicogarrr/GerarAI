@@ -118,8 +118,9 @@ describe('summarizeVerifyRows / verificationPassed', () => {
             payloadRoto: 1,
             sinReferencia: 1,
             maxAgeSeconds: 3600,
+            maxAgeSymbol: 'ES=F',
             byGroup: {
-                futuro: { total: 5, ok: 2, sinReferencia: 1, maxAgeSeconds: 3600 },
+                futuro: { total: 5, ok: 2, sinReferencia: 1, maxAgeSeconds: 3600, maxAgeSymbol: 'ES=F' },
             },
         });
     });
@@ -127,8 +128,8 @@ describe('summarizeVerifyRows / verificationPassed', () => {
     it('desglosa por grupo: cada kind acumula sus totales y su antigüedad máxima', () => {
         const indiceRow: VerifyRow = { ...okRow, symbol: '^X', name: 'X', kind: 'indice', ageSeconds: 120 };
         const summary = summarizeVerifyRows([okRow, indiceRow, errorHttp]);
-        expect(summary.byGroup.futuro).toEqual({ total: 2, ok: 1, sinReferencia: 0, maxAgeSeconds: 3600 });
-        expect(summary.byGroup.indice).toEqual({ total: 1, ok: 1, sinReferencia: 0, maxAgeSeconds: 120 });
+        expect(summary.byGroup.futuro).toEqual({ total: 2, ok: 1, sinReferencia: 0, maxAgeSeconds: 3600, maxAgeSymbol: 'ES=F' });
+        expect(summary.byGroup.indice).toEqual({ total: 1, ok: 1, sinReferencia: 0, maxAgeSeconds: 120, maxAgeSymbol: '^X' });
     });
 
     it('la antigüedad máxima por grupo compara de verdad dentro del mismo grupo', () => {
@@ -142,6 +143,23 @@ describe('summarizeVerifyRows / verificationPassed', () => {
         // y el maximo quedaria null (mutante G5). 0 s es una medida legitima.
         const cero: VerifyRow = { ...okRow, ageSeconds: 0 };
         expect(summarizeVerifyRows([cero]).byGroup.futuro?.maxAgeSeconds).toBe(0);
+    });
+
+    it('nombra el símbolo que marca la antigüedad máxima, por grupo y global', () => {
+        // Encontrar al culpable de un max alto sin este nombre exigia un probe
+        // aparte (caso EURBRL=X, 10-dic ~03:42 CET). El nombre tiene que ser
+        // el de la fila MAS antigua, no el de la ultima ni el de la primera.
+        const vieja: VerifyRow = { ...okRow, symbol: 'OLD=F', ageSeconds: 3600 };
+        const nueva: VerifyRow = { ...okRow, symbol: 'NEW=F', ageSeconds: 120 };
+        const s1 = summarizeVerifyRows([vieja, nueva]);
+        expect(s1.byGroup.futuro?.maxAgeSymbol).toBe('OLD=F');
+        expect(s1.maxAgeSymbol).toBe('OLD=F');
+        const s2 = summarizeVerifyRows([nueva, vieja]);
+        expect(s2.byGroup.futuro?.maxAgeSymbol).toBe('OLD=F');
+        expect(s2.maxAgeSymbol).toBe('OLD=F');
+        // Sin filas OK con hora: null (edad N/D), nunca un nombre inventado.
+        const sinHora: VerifyRow = { ...okRow, ageSeconds: null };
+        expect(summarizeVerifyRows([sinHora]).byGroup.futuro?.maxAgeSymbol).toBeNull();
     });
 
     it('la antigüedad máxima GLOBAL compara de verdad entre filas OK (residual del auditor)', () => {

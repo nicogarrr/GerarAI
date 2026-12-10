@@ -54,7 +54,7 @@ for (const row of rows) {
 }
 
 const summary = summarizeVerifyRows(rows);
-const maxAge = summary.maxAgeSeconds === null ? 'N/D' : `${Math.round(summary.maxAgeSeconds / 60)} min`;
+const maxAge = summary.maxAgeSeconds === null ? 'N/D' : `${Math.round(summary.maxAgeSeconds / 60)} min (${summary.maxAgeSymbol})`;
 console.log('');
 console.log(
     `cobertura: ${summary.ok}/${summary.total} OK` +
@@ -63,7 +63,7 @@ console.log(
 console.log(`cambio sin referencia (N/D): ${summary.sinReferencia} fila(s) OK`);
 console.log(`antigüedad máxima medida: ${maxAge} (fuera de sesión es la edad del último cierre, no un fallo)`);
 for (const [kind, g] of Object.entries(summary.byGroup)) {
-    const groupAge = g.maxAgeSeconds === null ? 'N/D' : `${Math.round(g.maxAgeSeconds / 60)} min`;
+    const groupAge = g.maxAgeSeconds === null ? 'N/D' : `${Math.round(g.maxAgeSeconds / 60)} min (${g.maxAgeSymbol})`;
     console.log(`grupo ${kind}: ${g.ok}/${g.total} OK, N/D ${g.sinReferencia}, antigüedad máx ${groupAge}`);
 }
 
