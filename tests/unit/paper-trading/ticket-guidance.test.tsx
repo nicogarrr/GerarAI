@@ -49,3 +49,27 @@ describe('la guía del ticket: saldo y posición reales, nunca inventados', () =
         expect(screen.queryByText(/Available cash: \$500\.00/)).toBeNull();
     });
 });
+
+describe('guía con opciones', () => {
+    it('reconoce una posición de opción por su contrato completo (símbolo + strike + vencimiento)', () => {
+        const optPosition: DemoPositionView = { instrumentKey: 'O:AAPL:2026-12-18:call:200:100', name: 'AAPL 2026-12-18 200 Call', kind: 'opcion', currency: 'USD', quantity: 1, avgCost: 2, realizedPnl: 0, optionExpiry: null, optionBadge: null };
+        const acc: DemoStateView = { ...account, positions: [optPosition] };
+        render(<LocaleProvider locale="en"><OrderTicket submitFill={vi.fn()} account={acc} /></LocaleProvider>);
+        fireEvent.click(screen.getByRole('button', { name: 'Option (call/put)' }));
+        fireEvent.change(screen.getByLabelText(/underlying/i, { selector: 'input' }), { target: { value: 'AAPL' } });
+        fireEvent.change(screen.getByLabelText('Strike'), { target: { value: '200' } });
+        fireEvent.change(screen.getByLabelText('Expiry'), { target: { value: '2026-12-18' } });
+        fireEvent.click(screen.getByRole('button', { name: /USD/ }));
+        expect(screen.getByText(/Position in USD: 1/)).toBeInTheDocument();
+    });
+
+    it('sin strike válido todavía no hay clave de opción: no muestra posición inventada', () => {
+        const optPosition: DemoPositionView = { instrumentKey: 'O:AAPL:2026-12-18:call:200:100', name: 'AAPL 2026-12-18 200 Call', kind: 'opcion', currency: 'USD', quantity: 1, avgCost: 2, realizedPnl: 0, optionExpiry: null, optionBadge: null };
+        const acc: DemoStateView = { ...account, positions: [optPosition] };
+        render(<LocaleProvider locale="en"><OrderTicket submitFill={vi.fn()} account={acc} /></LocaleProvider>);
+        fireEvent.click(screen.getByRole('button', { name: 'Option (call/put)' }));
+        fireEvent.change(screen.getByLabelText(/underlying/i, { selector: 'input' }), { target: { value: 'AAPL' } });
+        fireEvent.click(screen.getByRole('button', { name: /USD/ }));
+        expect(screen.queryByText(/Position in USD/)).toBeNull();
+    });
+});

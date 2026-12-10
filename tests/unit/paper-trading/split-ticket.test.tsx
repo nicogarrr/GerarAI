@@ -61,3 +61,13 @@ describe('SplitTicket', () => {
         expect(screen.getByText('Este split ya estaba registrado.')).toBeTruthy();
     });
 });
+
+describe('SplitTicket - duplicado de rechazo', () => {
+    it('muestra el motivo del rechazo previo y pide corregir', async () => {
+        const submit = vi.fn().mockResolvedValue(ok('duplicate', 'No hay posición abierta en SAN: no hay nada que ajustar por el split.'));
+        const ui = setup(submit, 'es');
+        fireEvent.change(ui.field(/Símbolo/), { target: { value: 'SAN' } });
+        await ui.send();
+        expect(screen.getByText(/Este split ya se había rechazado: No hay posición abierta en SAN/)).toBeTruthy();
+    });
+});
