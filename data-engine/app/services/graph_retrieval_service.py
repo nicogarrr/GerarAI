@@ -1,0 +1,192 @@
+"""Typed graph retrieval for the news/second-order surface (internal only).
+
+This is NOT a public route and NOT a generic retrieval leg: the only
+intended caller is the news / second-order analysis surface. Peers and
+thematic coincidence are CANDIDATE DISCOVERY ONLY — a graph path never
+asserts directional economic impact and never confirms a beneficiary;
+directional claims stay with the second-order hypothesis layer.
+
+Contract:
+- authorized tenant required (session ``db.info["tenant_id"]``);
+- the source event is a tenant-owned ``NewsEvent``; its date is the as-of
+  cutoff, so edges dated after the event never back claims about it;
+- traversal is bounded (``depth``/``limit``) over active edges only;
+- every returned path carries per-edge source, date, confidence and
+  observed/inferred status;
+- "no_evidence" (graph consulted, nothing found) is always distinct from
+  "degraded" (graph not synced for the company, or stale data).
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
+
+from app.models import KnowledgeGraphEdge, KnowledgeGraphNode, NewsEvent
+
+# Edge types usable for candidate discovery, with the evidentiary status of
+# their source data. "peer_of" comes from PeerRelationship rows: curated or
+# manual sources count as observed, automatic inference as inferred.
+_TRAVERSABLE = ("peer_of",)
+_OBSERVED_SOURCES = {"manual", "curated", "operator"}
+
+_MAX_DEPTH = 4
+_MAX_LIMIT = 25
+
+
+class GraphRetrievalError(ValueError):
+    """Caller-facing contract error (unknown tenant or unknown event)."""
+
+
+def _tenant_id(db: Session) -> int:
+    tenant_id = db.info.get("tenant_id")
+    if type(tenant_id) is not int or tenant_id <= 0:
+        raise GraphRetrievalError("tenant context is required")
+    return tenant_id
+
+
+def _evidence_field(edge: KnowledgeGraphEdge, key: str) -> Any:
+    for item in edge.evidence or []:
+        if isinstance(item, dict) and item.get(key) is not None:
+            return item[key]
+    return None
+
+
+def _evidence_status(edge: KnowledgeGraphEdge) -> str:
+    source = _evidence_field(edge, "source")
+    return "observed" if source in _OBSERVED_SOURCES else "inferred"
+
+
+def second_order_graph_candidates(
+    db: Session,
+    *,
+    news_event_id: int,
+    depth: int = 2,
+    limit: int = 10,
+) -> dict[str, Any]:
+    """Candidate companies related to the news event's company via the graph.
+
+    Returns structured directed paths with per-edge evidence. ``status`` is
+    "ok" when candidates are found, "no_evidence" when the graph was
+    consulted and nothing relates to the company, and "degraded" when the
+    graph cannot back the lookup (company not synced or event without
+    company). Candidates are discovery hints only: the caller must not
+    present them as confirmed beneficiaries or directional evidence.
+    """
+    tenant_id = _tenant_id(db)
+    depth = max(1, min(depth, _MAX_DEPTH))
+    limit = max(1, min(limit, _MAX_LIMIT))
+    event = db.scalar(
+        select(NewsEvent).where(
+            NewsEvent.id == news_event_id, NewsEvent.tenant_id == tenant_id
+        )
+    )
+    if event is None:
+        raise GraphRetrievalError("news event not found")
+    as_of = event.date.date().isoformat() if event.date else None
+
+    result: dict[str, Any] = {
+        "status": "no_evidence",
+        "news_event_id": event.id,
+        "company_id": event.company_id,
+        "as_of": as_of,
+        "discovery_only": True,
+        "candidates": [],
+        "notes": [],
+    }
+    if event.company_id is None:
+        result["status"] = "degraded"
+        result["notes"].append("news event has no company: graph lookup not possible")
+        return result
+
+    root = db.scalar(
+        select(KnowledgeGraphNode).where(
+            KnowledgeGraphNode.tenant_id == tenant_id,
+            KnowledgeGraphNode.node_type == "company",
+            KnowledgeGraphNode.company_id == event.company_id,
+            KnowledgeGraphNode.status == "active",
+        )
+    )
+    if root is None:
+        result["status"] = "degraded"
+        result["notes"].append("knowledge graph not synced for the company")
+        return result
+
+    # BFS over active, traversable edges, excluding edges dated after the
+    # event (as-of claims) and tracking the directed path to each node.
+    seen = {root.id: []}
+    frontier = {root.id}
+    for _ in range(depth):
+        rows = list(
+            db.scalars(
+                select(KnowledgeGraphEdge).where(
+                    KnowledgeGraphEdge.tenant_id == tenant_id,
+                    KnowledgeGraphEdge.status == "active",
+                    KnowledgeGraphEdge.edge_type.in_(_TRAVERSABLE),
+                    or_(
+                        KnowledgeGraphEdge.from_node_id.in_(frontier),
+                        KnowledgeGraphEdge.to_node_id.in_(frontier),
+                    ),
+                )
+            ).all()
+        )
+        next_frontier: set[int] = set()
+        for edge in rows:
+            edge_date = _evidence_field(edge, "date")
+            if as_of and edge_date and str(edge_date) > as_of:
+                continue  # future evidence never backs an as-of claim
+            for source_id, target_id in (
+                (edge.from_node_id, edge.to_node_id),
+                (edge.to_node_id, edge.from_node_id),
+            ):
+                if source_id not in frontier or target_id in seen:
+                    continue
+                seen[target_id] = seen[source_id] + [
+                    {
+                        "edge_id": edge.id,
+                        "edge_type": edge.edge_type,
+                        "from": source_id,
+                        "to": target_id,
+                        "source": _evidence_field(edge, "source"),
+                        "date": edge_date,
+                        "confidence": float(edge.confidence or 0),
+                        "evidence_status": _evidence_status(edge),
+                    }
+                ]
+                next_frontier.add(target_id)
+        if not next_frontier:
+            break
+        frontier = next_frontier
+
+    company_node_ids = [node_id for node_id in seen if node_id != root.id]
+    if not company_node_ids:
+        return result
+    nodes = {
+        node.id: node
+        for node in db.scalars(
+            select(KnowledgeGraphNode).where(
+                KnowledgeGraphNode.id.in_(company_node_ids),
+                KnowledgeGraphNode.node_type == "company",
+            )
+        )
+    }
+    candidates = []
+    for node_id, path in seen.items():
+        node = nodes.get(node_id)
+        if node is None or not path:
+            continue
+        candidates.append(
+            {
+                "company_id": node.company_id,
+                "node_key": node.node_key,
+                "label": node.label,
+                "hypothesis": "candidate_by_graph_relationship",
+                "path": path,
+            }
+        )
+    candidates.sort(key=lambda item: (-max(step["confidence"] for step in item["path"]), item["node_key"]))
+    result["candidates"] = candidates[:limit]
+    result["status"] = "ok" if candidates else "no_evidence"
+    return result

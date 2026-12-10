@@ -19,6 +19,7 @@ from app.models import (
     InvestmentPrinciple,
     KnowledgeGraphEdge,
     KnowledgeGraphNode,
+    PeerRelationship,
     RiskEvent,
 )
 
@@ -282,6 +283,29 @@ class KnowledgeGraphService:
         for risk in risks:
             if risk.company_id:
                 edge(f"company:{risk.company_id}", f"risk:{risk.id}", "exposed_to")
+        # Relaciones empresa<->empresa (PeerRelationship seleccionadas): la
+        # arista guarda solo evidencia trazable (id, fuente, score, fecha);
+        # el rationale en texto nunca se copia como instruccion. Sirve para
+        # descubrimiento de candidatos, nunca como evidencia economica
+        # direccional.
+        peers = list(
+            db.scalars(
+                select(PeerRelationship).where(PeerRelationship.selected.is_(True))
+            ).all()
+        )
+        for rel in peers:
+            edge(
+                f"company:{rel.company_id}",
+                f"company:{rel.peer_company_id}",
+                "peer_of",
+                evidence=[{
+                    "peer_relationship_id": rel.id,
+                    "source": rel.source,
+                    "score": float(rel.score or 0),
+                    "date": rel.updated_at.date().isoformat() if rel.updated_at else None,
+                }],
+                confidence=rel.score if rel.score is not None else Decimal("1"),
+            )
         for company in db.scalars(select(Company)).all():
             tags = {tag.lower().replace("-", "_") for tag in company.factor_tags}
             if tags & {"capital_intensive", "space", "pre_revenue"}:
