@@ -566,20 +566,30 @@ def retrieve_unified(
 
 
 def _year_of(published_date: str | None) -> int | None:
-    """Ano de una fecha ISO estricta (``YYYY-MM[-DD]``); None si no lo es.
+    """Ano de una fecha ISO estricta (``YYYY-MM`` o ``YYYY-MM-DD``); None si no lo es.
 
     La frescura de la pata v2 llega aqui via ``published_date`` de la cita;
     la de la pata legacy la rellena el llamante al rehidratar desde Postgres
     (``library_context`` ya pone ``document.publication_date.year``). Un
-    texto que no es fecha ISO no produce ano inventado.
+    texto que no es fecha ISO (o con mes/dia fuera de rango) no produce ano
+    inventado.
     """
     if not published_date:
         return None
-    text = published_date.strip()
-    if len(text) < 7 or not text[:4].isdigit() or text[4] != "-" or not text[5:7].isdigit():
+    parts = published_date.strip().split("-")
+    if len(parts) not in (2, 3):
         return None
-    year = int(text[:4])
-    return year if 1900 <= year <= 2100 else None
+    year_s, month_s = parts[0], parts[1]
+    if len(year_s) != 4 or not year_s.isdigit() or len(month_s) != 2 or not month_s.isdigit():
+        return None
+    year, month = int(year_s), int(month_s)
+    if not 1900 <= year <= 2100 or not 1 <= month <= 12:
+        return None
+    if len(parts) == 3:
+        day_s = parts[2]
+        if len(day_s) != 2 or not day_s.isdigit() or not 1 <= int(day_s) <= 31:
+            return None
+    return year
 
 
 def to_library_row(passage: RetrievedPassage) -> dict:

@@ -185,6 +185,41 @@ def test_min_score_corta_hits_fusionados_por_componente_denso(monkeypatch):
     assert [r["point_id"] for r in rows] == ["p2"]
 
 
+def test_min_score_se_aplica_antes_del_recorte_a_limit(monkeypatch):
+    """Con limit=1: el mejor hit RRF tiene denso bajo el umbral y el segundo
+    no; cortar despues de truncar dejaria la respuesta vacia."""
+    idx = _index(
+        monkeypatch,
+        [_hit("p1", 0.05), _hit("p2", 0.9)],
+        rag_min_score=0.12,
+    )
+    monkeypatch.setattr(idx, "_sparse_embeddings", lambda texts: [object()])
+    monkeypatch.setattr("app.services.hybrid_retrieval.to_qdrant_sparse", lambda v: v)
+    # p1 gana la fusion por la rama sparse pero su denso no pasa el umbral.
+    sparse_hits = [_hit("p1", 10.0), _hit("p2", 1.0)]
+    monkeypatch.setattr(
+        "app.services.hybrid_retrieval.sparse_search_points", lambda *a, **k: sparse_hits
+    )
+    rows = idx.search("consulta", tenant_id=99, limit=1, hybrid=True)
+    assert [r["point_id"] for r in rows] == ["p2"]
+
+
+def test_sin_umbral_los_hits_solo_bm25_se_conservan(monkeypatch):
+    idx = _index(
+        monkeypatch,
+        [_hit("p1", 0.9)],
+        rag_min_score=0.0,
+    )
+    monkeypatch.setattr(idx, "_sparse_embeddings", lambda texts: [object()])
+    monkeypatch.setattr("app.services.hybrid_retrieval.to_qdrant_sparse", lambda v: v)
+    sparse_hits = [_hit("p3", 10.0)]
+    monkeypatch.setattr(
+        "app.services.hybrid_retrieval.sparse_search_points", lambda *a, **k: sparse_hits
+    )
+    rows = idx.search("consulta", tenant_id=99, hybrid=True)
+    assert {r["point_id"] for r in rows} == {"p1", "p3"}
+
+
 def test_error_de_qdrant_devuelve_vacio_por_defecto(monkeypatch, caplog):
     class _FailClient:
         def query_points(self, **_kwargs):
@@ -315,7 +350,7 @@ def test_to_library_row_mapea_published_date_a_year():
 def test_to_library_row_year_none_sin_fecha_iso():
     passage = unified_retrieval.RetrievedPassage(origin="legacy_vector", text="t")
     assert unified_retrieval.to_library_row(passage)["year"] is None
-    for invalida in ("s/f", "2023", "2023x", "0000-01-01", "9999-12-31"):
+    for invalida in ("s/f", "2023", "2023x", "0000-01-01", "9999-12-31", "2023-5", "2023-13", "2023-02-30x", "2023-02-00"):
         passage = unified_retrieval.RetrievedPassage(
             origin="knowledge_rag_v2", text="t", published_date=invalida
         )

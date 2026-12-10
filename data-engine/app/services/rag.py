@@ -830,7 +830,11 @@ class RAGIndex:
 
         Misma regla que el gate de knowledge_rag (``meets_rerank_threshold``):
         con umbral configurado se exige una puntuacion finita por encima del
-        minimo; sin umbral el reranker opcional no descarta nada.
+        minimo; sin umbral el reranker opcional no descarta nada. Fallback:
+        si el reranker falla, ``_rerank`` es fail-open y las filas no llevan
+        score de rerank; un candidato nunca rerankeado (fallback o atajo de
+        un solo candidato) NO se descarta en silencio: el umbral solo se
+        aplica a filas efectivamente puntuadas.
         """
         minimum = self._setting("rag_min_rerank_score", None)
         if minimum is None:
@@ -910,17 +914,25 @@ class RAGIndex:
             sparse_weight=float(self._setting("rag_sparse_weight", 1.0)),
         )
         rows = []
-        for hit in fused[:limit]:
+        # El corte denso se aplica al componente denso del hit ANTES del
+        # recorte final a ``limit`` (la fusion RRF tiene otra escala y nunca
+        # se corta): con umbral activo, un hit sin parte densa (solo BM25)
+        # tampoco pasa, misma regla que el gate v2. Cortar despues de
+        # truncar dejaria huecos: un hit valido fuera del top-limit no
+        # entraria nunca. Con el umbral apagado (0.0) nada se filtra y los
+        # hits solo-BM25 se conservan.
+        for hit in fused:
+            if not self._meets_min_score(hit.dense_score):
+                continue
             point = payloads[hit.point_id]
             rows.append(self._row(
                 point,
                 hit.fused_score,
                 {"dense": hit.dense_score, "sparse": hit.sparse_score, "rrf": hit.fused_score},
             ))
-        # El corte denso se aplica al componente denso del hit fusionado (la
-        # fusion RRF tiene otra escala): con umbral activo, un hit sin parte
-        # densa (solo BM25) tampoco pasa, misma regla que el gate v2.
-        return [row for row in rows if self._meets_min_score((row.get("scores") or {}).get("dense"))]
+            if len(rows) >= limit:
+                break
+        return rows
 
     def status(self) -> dict:
         try:
