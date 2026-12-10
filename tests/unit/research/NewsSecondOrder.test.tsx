@@ -33,11 +33,12 @@ describe('News second order lazy loading with mocked HTTP', () => {
         await act(async () => finish(reply(empty)));
         expect(screen.getByText(/excluye a propósito a la propia TEST/)).toBeVisible();
         await toggle(details, false); await toggle(details, true); expect(fetchMock).toHaveBeenCalledOnce();
-        expect(fetchMock.mock.calls[0][0]).toBe('/api/news/42/second-order');
+        // La apertura solo pide el camino determinista explícito (coste cero).
+        expect(fetchMock.mock.calls[0][0]).toBe('/api/news/42/second-order?llm=0');
     });
     it('does not imply a primary ticker when no subject was supplied', async () => {
         fetchMock.mockResolvedValue(reply(empty)); const details = mount(); await toggle(details, true);
-        expect(await screen.findByText('Sin empresas del universo expuestas a esta noticia.')).toBeVisible();
+        expect(await screen.findByText('Sin hipótesis por reglas para esta noticia.')).toBeVisible();
     });
     it.each(['http', 'schema', 'rejected'])('reports %s failure and retries on reopen', async mode => {
         if (mode === 'rejected') fetchMock.mockRejectedValueOnce(new Error('offline'));
@@ -45,7 +46,7 @@ describe('News second order lazy loading with mocked HTTP', () => {
         fetchMock.mockResolvedValueOnce(reply(empty)); const details = mount(); await toggle(details, true);
         expect(await screen.findByText(/No disponible ahora/)).toBeVisible();
         await toggle(details, false); await toggle(details, true);
-        expect(await screen.findByText('Sin empresas del universo expuestas a esta noticia.')).toBeVisible();
+        expect(await screen.findByText('Sin hipótesis por reglas para esta noticia.')).toBeVisible();
         expect(fetchMock).toHaveBeenCalledTimes(2);
     });
     it.each(['llm', 'determinista'])('groups unverified %s hypotheses and caps visible candidates', async mode => {
