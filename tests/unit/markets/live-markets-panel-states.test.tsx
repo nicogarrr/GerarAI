@@ -9,7 +9,7 @@ import type { LiveMarketsResult, LiveQuote, LiveQuoteKind } from '@/lib/market/l
 
 const quote = (symbol: string, over: Partial<LiveQuote> = {}): LiveQuote => ({
     symbol,
-    name: symbol,
+    nameKey: 'gspc',
     kind: 'indice',
     unit: 'index',
     decimals: 2,
