@@ -60,6 +60,14 @@ documento lleva la hora del probe (ej.: USDIDR=X midió ~8 min a las
 03:03 CET y ~127 min una hora después, ambas fuera de la nota del
 grupo). Sin hora, la cifra no es reproducible.
 
+Regla derivada (10-dic-2026): los cruces con monedas de sesión local
+(BRL, INR, MXN...) pueden medir bien en sus horas y degradarse de
+madrugada. EURBRL=X entró con 0-14 s (~01:56 CET) y remidió 19-22 min
+(03:42-03:44 CET): salió del catálogo. USDINR=X midió 0 min con India
+abierta (04:47 CET) pero 14 min antes de abrir: sigue fuera. Para
+admitir un cruce así hacen falta las dos ventanas, la local y la
+nocturna.
+
 Estado medido 10-dic-2026 ~03:03 CET: 159 símbolos (35 índices,
 8 futuros, 39 acciones, 26 materias, 51 divisas), 159/159 OK, 0 N/D,
 en 1,5 s de verificación completa.
@@ -80,9 +88,17 @@ en 1,5 s de verificación completa.
 - `ZO=F` (~44 min, 02:57 CET), `ZR=F` (~29 min, 02:57 CET), `GF=F`
   (~7 h, 02:57 CET), `DC=F` (~5 h, 02:57 CET): retraso incompatible con
   la nota de ~10 min del grupo materias. `RS=F`: sin datos.
-- `MXNJPY=X` (~5 min, 02:58 CET), `USDIDR=X` (~8 min, 03:03 CET):
-  retraso incompatible con la nota del grupo divisas. `EURRON=X`:
-  `meta.currency` vacío (el guard de unidad la dejaría N/D).
+- `MXNJPY=X` (~5 min, 02:58 CET), `USDIDR=X` (~8 min, 03:03 CET),
+  `EURTHB=X` y `TRYJPY=X` (~4 min, 03:17 CET), `EURINR=X` (~4 min,
+  04:12 CET), `EURBRL=X` (19-22 min, 03:42-03:44 CET; había entrado
+  con 0-14 s): retraso incompatible con la nota del grupo divisas.
+  `EURRON=X`: `meta.currency` vacío (el guard de unidad la dejaría N/D).
+- `^BSESN` (Sensex): sin barras intradía con India abierta (precio =
+  cierre anterior, 04:47-04:48 CET); `^NSEBANK`, de la misma plaza,
+  cotiza en vivo y sí entró. `TIO=F`: sin barras intradía (03:12 CET).
+- `000300.SS` (CSI 300), `^TASI.SR`, `DFMGI.AE`: una sola barra diaria
+  (cambio N/D permanente, 03:15/04:12 CET). `^QE30.QA`, `^TADAWUL.SR`:
+  HTTP 404 (04:12 CET).
 - Cripto (BTC/ETH/SOL verificados en tiempo real): NO entra hasta tener
   fuente con licencia clara; la sección cripto del i18n lo declara.
 
