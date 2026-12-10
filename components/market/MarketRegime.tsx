@@ -175,6 +175,8 @@ const TEXTO_REGIMEN_KEYS = new Map<string, TranslationKey>([
   [moversEs.regime.backendText.yieldCurveMethod, 'movers.regime.backendText.yieldCurveMethod'],
   [moversEs.regime.backendText.portfolioBetaMethod, 'movers.regime.backendText.portfolioBetaMethod'],
   [moversEs.regime.backendText.filteredProbabilitiesNote, 'movers.regime.backendText.filteredProbabilitiesNote'],
+  [moversEs.regime.backendText.betaNotComputable, 'movers.regime.backendText.betaNotComputable'],
+  [moversEs.regime.backendText.marketCapsOutOfComputableRange, 'movers.regime.backendText.marketCapsOutOfComputableRange'],
 ]);
 const MOTIVO_CONCENTRACION_SIN_DATOS = new Map<string, TranslationKey>([
   ['no_snapshot_in_disk', 'movers.regime.concentrationReasons.no_snapshot_in_disk'],
