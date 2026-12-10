@@ -144,17 +144,20 @@ describe('ImportIBKRButton (Flex)', () => {
         fireEvent.change(input, { target: { files: [file] } });
     }
 
-    it('fichero de mas de 3,5 MB: aviso con el tamaño y no se sube', () => {
+    it('fichero de mas de 3,5 MB: aviso con el tamaño y no se sube', async () => {
         render(<ImportIBKRButton userId="u1" />);
         uploadSized('flex.xml', 6 * 1024 * 1024);
-        expect(h.error).toHaveBeenCalledWith(expect.stringMatching(/pesa 6 MB y el máximo es 3,5 MB/), { duration: 10000 });
+        // El toast pasa por lazyToast (import() diferido de sonner).
+        await vi.dynamicImportSettled();
+        await waitFor(() => expect(h.error).toHaveBeenCalledWith(expect.stringMatching(/pesa 6 MB y el máximo es 3,5 MB/), { duration: 10000 }));
         expect(h.importXml).not.toHaveBeenCalled();
     });
 
-    it('fichero vacio: aviso y no se sube', () => {
+    it('fichero vacio: aviso y no se sube', async () => {
         render(<ImportIBKRButton userId="u1" />);
         uploadSized('t.csv', 0);
-        expect(h.error).toHaveBeenCalledWith('El fichero está vacío.', { duration: 10000 });
+        await vi.dynamicImportSettled();
+        await waitFor(() => expect(h.error).toHaveBeenCalledWith('El fichero está vacío.', { duration: 10000 }));
         expect(h.importCsv).not.toHaveBeenCalled();
     });
 
