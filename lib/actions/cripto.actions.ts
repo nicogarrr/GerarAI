@@ -49,7 +49,8 @@ export type CriptoMarketItem = {
 };
 
 export type CriptoMarketResult = {
-    status: 'ok' | 'partial' | 'unavailable';
+    /** restricted: los términos de las fuentes limitan el mercado a uso personal (tenant de Nico). */
+    status: 'ok' | 'partial' | 'unavailable' | 'restricted';
     fuente: 'Kraken';
     fuente_url: string;
     contraste: 'Coinbase Exchange';

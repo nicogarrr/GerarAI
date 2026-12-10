@@ -6,6 +6,7 @@ import asyncio
 import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -206,15 +207,57 @@ def test_registro_exito_y_fallo_de_cada_fuente():
     reg.get_status(conn.COINBASE_KEY).record_success(1.0)
 
 
-def test_ruta_mercado_devuelve_el_resultado_del_servicio(monkeypatch):
-    from main import app
+def _db(tenant):
+    return SimpleNamespace(info={"tenant_id": tenant})
+
+
+def test_ruta_mercado_tenant_de_nico_devuelve_el_resultado_del_servicio(monkeypatch):
+    from app.api.routes.cripto import cripto_mercado
 
     async def fake(*_a, **_k):
         return {"status": "ok", "items": []}
 
     monkeypatch.setattr(svc, "get_market", fake)
+    assert asyncio.run(cripto_mercado(_db(2))) == {"status": "ok", "items": []}
+
+
+@pytest.mark.parametrize("tenant", [1, 3, 0, None, True, "2"])
+def test_ruta_mercado_cerrada_a_otros_tenants_sin_flag(monkeypatch, tenant):
+    from app.api.routes.cripto import cripto_mercado
+
+    async def boom(*_a, **_k):
+        raise AssertionError("no debe leer Kraken para un tenant no autorizado")
+
+    monkeypatch.setattr(svc, "get_market", boom)
+    out = asyncio.run(cripto_mercado(_db(tenant)))
+    assert out["status"] == "restricted" and out["items"] == [] and out["leido"] is None
+    assert "uso personal" in out["aviso"]
+
+
+def test_flag_open_to_all_abre_el_mercado_y_por_defecto_esta_cerrado(monkeypatch):
+    from app.api.routes.cripto import cripto_mercado
+    from app.core.config import Settings
+
+    assert Settings.model_fields["cripto_market_open_to_all"].default is False
+    assert svc.market_allowed(2) is True and svc.market_allowed(1) is False
+
+    async def fake(*_a, **_k):
+        return {"status": "ok", "items": []}
+
+    monkeypatch.setattr(svc, "get_market", fake)
+    monkeypatch.setattr(svc, "get_settings", lambda: SimpleNamespace(cripto_market_open_to_all=True))
+    assert asyncio.run(cripto_mercado(_db(1)))["status"] == "ok"
+
+
+def test_ruta_mercado_por_http_sin_tenant_autorizado_devuelve_restricted(monkeypatch):
+    from main import app
+
+    async def boom(*_a, **_k):
+        raise AssertionError("no debe leer Kraken")
+
+    monkeypatch.setattr(svc, "get_market", boom)
     r = TestClient(app).get("/api/cripto/mercado")
-    assert r.status_code == 200 and r.json() == {"status": "ok", "items": []}
+    assert r.status_code == 200 and r.json()["status"] == "restricted" and r.json()["items"] == []
 
 
 def test_source_row_lista_para_el_registro_unico():
@@ -222,4 +265,4 @@ def test_source_row_lista_para_el_registro_unico():
     row = svc.source_row(out)
     assert row["id"] == "kraken_market" and row["fuente"] == "Kraken"
     assert row["periodo"] == T0_ISO and row["estado"] == "ok"
-    assert "sin leer" in row["licencia"]
+    assert "Uso propio" in row["licencia"] and "coinbase.com/legal/market_data" in row["licencia"]

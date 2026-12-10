@@ -11,6 +11,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
+from app.core.config import get_settings
 from app.services.connectors.base import UpstreamRateLimited
 from app.services.connectors.cripto_spot import (
     UNIVERSE,
@@ -18,14 +19,20 @@ from app.services.connectors.cripto_spot import (
     CriptoSpotError,
     KrakenQuote,
 )
+from app.services.consensus_snapshots import PERSONAL_USE_TENANT_ID
 
 FUENTE = "Kraken"
 FUENTE_URL = "https://www.kraken.com/prices"
 CONTRASTE = "Coinbase Exchange"
 CONTRASTE_URL = "https://exchange.coinbase.com/markets"
 LICENCIA = (
-    "Términos de visualización de Kraken y Coinbase sin leer todavía "
-    "(pendiente PR 2 del plan cripto); la UI muestra la fuente junto a cada cifra."
+    "Uso propio únicamente [leído 2026-12-10, docs/cripto-terminos.md]: Coinbase "
+    "(coinbase.com/legal/market_data, §2-3) limita el uso a fines personales o de "
+    "investigación y prohíbe mostrar el dato a terceros ajenos a la organización; "
+    "Kraken (kraken.com/legal/eea-terms, §11.1) permite su contenido, incluidos los "
+    "datos de precios, solo para fines aprobados y en beneficio propio. Abrirlo a "
+    "otros usuarios exige permiso escrito o fuentes con licencia de redistribución; "
+    "mientras tanto solo lo sirve el tenant personal de Nico."
 )
 REGISTRY_ID = "kraken_market"
 # Intervalo de refresco DECLARADO (no medido): 60 s, cache incluida. Un dato
@@ -36,6 +43,22 @@ MAX_AGE_SECONDS = 2 * CACHE_TTL_SECONDS
 DIVERGENCIA_AVISO_PCT = 1.0
 
 _cache: dict[str, tuple[datetime, dict[str, KrakenQuote], dict[str, float] | None]] = {}
+
+
+def market_allowed(tenant_id: int | None) -> bool:
+    """True si el tenant puede ver el mercado cripto (cerrado por defecto)."""
+    if get_settings().cripto_market_open_to_all:
+        return True  # solo tras permiso escrito o fuentes con licencia (decision de Nico)
+    return tenant_id == PERSONAL_USE_TENANT_ID
+
+
+def restricted() -> dict[str, Any]:
+    out = _unavailable(
+        "El mercado cripto está limitado a uso personal por los términos de sus fuentes. "
+        "No se muestra ninguna cifra."
+    )
+    out["status"] = "restricted"
+    return out
 
 
 def clear_cache() -> None:

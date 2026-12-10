@@ -62430,7 +62430,7 @@
     },
     "/api/cripto/mercado": {
       "get": {
-        "description": "Ranking por volumen 24 h (Kraken) con precio de contraste (Coinbase); N/D con aviso.",
+        "description": "Ranking por volumen 24 h (Kraken) con precio de contraste (Coinbase); N/D con aviso.\n\nSolo para el tenant personal de Nico mientras los t\u00e9rminos de las fuentes\nlimiten la visualizaci\u00f3n al uso propio: al resto le llega status\n\"restricted\" sin cifras.",
         "operationId": "cripto_mercado_api_cripto_mercado_get",
         "parameters": [
           {

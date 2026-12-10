@@ -61,7 +61,9 @@ export function MarketSection({ data, ti = esT, fmt }: {
             <p className="mt-1 text-xs text-gray-400">{ti('markets.cripto.marketNote')}</p>
             {data === null || data.items.length === 0 ? (
                 <p role="status" className="mt-4 text-sm text-gray-400">
-                    {stale
+                    {data !== null && data.status === 'restricted'
+                        ? ti('markets.cripto.marketRestricted')
+                        : stale
                         ? ti('markets.cripto.marketStale', { date: fmt.dateTime(data.leido as string) })
                         : ti('markets.cripto.marketUnavailable')}
                 </p>
