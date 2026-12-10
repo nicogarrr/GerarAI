@@ -122,7 +122,7 @@ describe('irLinksFor', () => {
     it('el evento ASTS del 2026-11-09 enlaza su webcast solo ese dia', () => {
         const exact = irLinksFor('ASTS', '2026-11-09');
         expect(exact?.eventPage?.period).toBe('T3 2026');
-        expect(exact?.eventPage?.assets.map((a) => a.kind)).toEqual(['webcast']);
+        expect(exact?.eventPage?.assets.map((a) => a.kind)).toEqual(['webcast', 'grabacion']);
         expect(irLinksFor('ASTS', '2026-11-10')?.eventPage).toBeNull();
     });
 
@@ -147,7 +147,7 @@ describe('irLinksFor', () => {
 
     it.each([
         ['AMZN', '2026-10-29', ['grabacion']],
-        ['REXR', '2026-10-22', ['presentacion', 'webcast']],
+        ['REXR', '2026-10-22', ['presentacion', 'webcast', 'grabacion']],
         ['AMRZ', '2026-10-28', ['transcripcion']],
         ['FRPH', '2026-11-04', ['webcast', 'grabacion', 'presentacion']],
         ['GCC.MX', '2026-10-27', ['presentacion', 'transcripcion']],
@@ -219,7 +219,7 @@ describe('irLinksFor', () => {
 
     it('ONDS enlaza presentacion y webcast del T3 2026 solo ese dia', () => {
         const exact = irLinksFor('ONDS', '2026-11-12');
-        expect(exact?.eventPage?.assets.map((a) => a.kind)).toEqual(['presentacion', 'webcast']);
+        expect(exact?.eventPage?.assets.map((a) => a.kind)).toEqual(['presentacion', 'webcast', 'grabacion']);
         expect(irLinksFor('ONDS', '2026-11-13')?.eventPage).toBeNull();
     });
 
