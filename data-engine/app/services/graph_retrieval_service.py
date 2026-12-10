@@ -16,9 +16,11 @@ Contract:
   only and never carry an observed badge — a ``peer_of`` row, even a
   curated/manual one, is not an observed economic relation;
 - ``owns_stake`` paths are observed SEC 13D/G filing evidence of REPORTED
-  beneficial exposure: gated by filing date as-of, selected per securities
-  class, excluding terminated classes and unresolved joint filings; they
-  never assert current ownership or causal benefit from the event;
+  beneficial exposure: canonical holder/issuer endpoints travel in every
+  step (path ``from``/``to`` only encode traversal order), gated by filing
+  date as-of, selected per securities class, excluding terminated classes
+  and unresolved joint filings; they never assert current ownership or
+  causal benefit from the event;
 - "no_evidence" (graph consulted, nothing found) is always distinct from
   "degraded" (graph not synced for the company, or stale data).
 """
@@ -188,6 +190,11 @@ def second_order_graph_candidates(
                     step: dict[str, Any] = {
                         "edge_id": edge.id,
                         "edge_type": edge.edge_type,
+                        # Canonical relation endpoints (holder -> issuer),
+                        # independent of traversal order: a reversed lookup
+                        # never reads as the issuer owning the holder.
+                        "holder_node_id": edge.from_node_id,
+                        "issuer_node_id": edge.to_node_id,
                         "from": source_id,
                         "to": target_id,
                         "classification": _OBSERVED_FILING_CLASSIFICATION,

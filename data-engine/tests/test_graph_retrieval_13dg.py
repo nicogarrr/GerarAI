@@ -74,10 +74,21 @@ def _event(db, company_id, date):
     return event
 
 
-def _filing(db, accession, *, form="SC 13D", issuer_cik, filer_cik,
-            aggregate=1_000_000.0, percent=7.5, filing_date="2026-01-10",
-            report_date="2025-12-31", holders=None, is_amendment=False,
-            securities_class_title="Common Stock"):
+def _filing(
+    db,
+    accession,
+    *,
+    form="SC 13D",
+    issuer_cik,
+    filer_cik,
+    aggregate=1_000_000.0,
+    percent=7.5,
+    filing_date="2026-01-10",
+    report_date="2025-12-31",
+    holders=None,
+    is_amendment=False,
+    securities_class_title="Common Stock",
+):
     row = Schedule13DGFiling(
         tenant_id=1,
         accession_number=accession,
@@ -132,8 +143,9 @@ def test_filing_anterior_respaldado_como_observed_filing(db):
 
 def test_filing_futuro_nunca_respalda(db):
     issuer, holder = _pair(db)
-    _filing(db, "A2", issuer_cik="1750", filer_cik="1067983",
-            filing_date="2026-06-01", report_date="2026-05-31")
+    _filing(
+        db, "A2", issuer_cik="1750", filer_cik="1067983", filing_date="2026-06-01", report_date="2026-05-31"
+    )
     KnowledgeGraphService().sync(db)
     event = _event(db, issuer.id, datetime(2026, 2, 1, tzinfo=UTC))
     result = second_order_graph_candidates(db, news_event_id=event.id)
@@ -144,9 +156,18 @@ def test_filing_futuro_nunca_respalda(db):
 def test_terminacion_anterior_al_evento_no_respalda(db):
     issuer, holder = _pair(db)
     _filing(db, "A3a", issuer_cik="1750", filer_cik="1067983", filing_date="2026-01-10")
-    _filing(db, "A3b", form="SC 13D/A", issuer_cik="1750", filer_cik="1067983",
-            aggregate=0.0, percent=0.0, filing_date="2026-01-20",
-            report_date="2026-01-15", is_amendment=True)
+    _filing(
+        db,
+        "A3b",
+        form="SC 13D/A",
+        issuer_cik="1750",
+        filer_cik="1067983",
+        aggregate=0.0,
+        percent=0.0,
+        filing_date="2026-01-20",
+        report_date="2026-01-15",
+        is_amendment=True,
+    )
     KnowledgeGraphService().sync(db)
     event = _event(db, issuer.id, datetime(2026, 2, 1, tzinfo=UTC))
     result = second_order_graph_candidates(db, news_event_id=event.id)
@@ -155,11 +176,27 @@ def test_terminacion_anterior_al_evento_no_respalda(db):
 
 def test_terminacion_posterior_al_evento_si_respalda_asof(db):
     issuer, holder = _pair(db)
-    _filing(db, "A4a", issuer_cik="1750", filer_cik="1067983",
-            percent=7.5, filing_date="2026-01-10", report_date="2025-12-31")
-    _filing(db, "A4b", form="SC 13D/A", issuer_cik="1750", filer_cik="1067983",
-            aggregate=0.0, percent=0.0, filing_date="2026-04-01",
-            report_date="2026-03-31", is_amendment=True)
+    _filing(
+        db,
+        "A4a",
+        issuer_cik="1750",
+        filer_cik="1067983",
+        percent=7.5,
+        filing_date="2026-01-10",
+        report_date="2025-12-31",
+    )
+    _filing(
+        db,
+        "A4b",
+        form="SC 13D/A",
+        issuer_cik="1750",
+        filer_cik="1067983",
+        aggregate=0.0,
+        percent=0.0,
+        filing_date="2026-04-01",
+        report_date="2026-03-31",
+        is_amendment=True,
+    )
     KnowledgeGraphService().sync(db)
     event = _event(db, issuer.id, datetime(2026, 2, 1, tzinfo=UTC))
     result = second_order_graph_candidates(db, news_event_id=event.id)
@@ -170,8 +207,13 @@ def test_terminacion_posterior_al_evento_si_respalda_asof(db):
 
 def test_grupo_conjunto_sin_atribucion_no_respalda_participacion_individual(db):
     issuer, holder = _pair(db)
-    _filing(db, "A5", issuer_cik="1750", filer_cik="1067983",
-            holders=[{"name": "Holder Co"}, {"name": "Socio LP"}])
+    _filing(
+        db,
+        "A5",
+        issuer_cik="1750",
+        filer_cik="1067983",
+        holders=[{"name": "Holder Co"}, {"name": "Socio LP"}],
+    )
     KnowledgeGraphService().sync(db)
     event = _event(db, issuer.id, datetime(2026, 2, 1, tzinfo=UTC))
     result = second_order_graph_candidates(db, news_event_id=event.id)
@@ -180,13 +222,37 @@ def test_grupo_conjunto_sin_atribucion_no_respalda_participacion_individual(db):
 
 def test_seleccion_por_clase_terminada_vs_abierta(db):
     issuer, holder = _pair(db)
-    _filing(db, "A6a", issuer_cik="1750", filer_cik="1067983",
-            securities_class_title="Common Stock", percent=7.5, filing_date="2026-01-10")
-    _filing(db, "A6b", issuer_cik="1750", filer_cik="1067983",
-            securities_class_title="Class A Common Stock", percent=12.0, filing_date="2026-01-12")
-    _filing(db, "A6c", form="SC 13D/A", issuer_cik="1750", filer_cik="1067983",
-            securities_class_title="Class A Common Stock", aggregate=0.0, percent=0.0,
-            filing_date="2026-01-20", report_date="2026-01-15", is_amendment=True)
+    _filing(
+        db,
+        "A6a",
+        issuer_cik="1750",
+        filer_cik="1067983",
+        securities_class_title="Common Stock",
+        percent=7.5,
+        filing_date="2026-01-10",
+    )
+    _filing(
+        db,
+        "A6b",
+        issuer_cik="1750",
+        filer_cik="1067983",
+        securities_class_title="Class A Common Stock",
+        percent=12.0,
+        filing_date="2026-01-12",
+    )
+    _filing(
+        db,
+        "A6c",
+        form="SC 13D/A",
+        issuer_cik="1750",
+        filer_cik="1067983",
+        securities_class_title="Class A Common Stock",
+        aggregate=0.0,
+        percent=0.0,
+        filing_date="2026-01-20",
+        report_date="2026-01-15",
+        is_amendment=True,
+    )
     KnowledgeGraphService().sync(db)
     event = _event(db, issuer.id, datetime(2026, 2, 1, tzinfo=UTC))
     result = second_order_graph_candidates(db, news_event_id=event.id)
@@ -201,21 +267,24 @@ def test_direccion_del_camino_preservada_en_ambos_sentidos(db):
     issuer, holder = _pair(db)
     _filing(db, "A7", issuer_cik="1750", filer_cik="1067983")
     KnowledgeGraphService().sync(db)
-    # Desde el emisor: el camino llega al titular en sentido inverso.
+    from app.models import KnowledgeGraphNode
+
+    nodes = {node.id: node.company_id for node in db.scalars(select(KnowledgeGraphNode)).all()}
+    # Desde el emisor (recorrido inverso): from/to siguen el recorrido pero
+    # los extremos canonicos de la relacion nunca se invierten.
     event = _event(db, issuer.id, datetime(2026, 2, 1, tzinfo=UTC))
     result = second_order_graph_candidates(db, news_event_id=event.id)
     step = result["candidates"][0]["path"][0]
-    nodes = dict()
-    from app.models import KnowledgeGraphNode
-
-    for node in db.scalars(select(KnowledgeGraphNode)).all():
-        nodes[node.id] = node.company_id
     assert nodes[step["from"]] == issuer.id
     assert nodes[step["to"]] == holder.id
-    # Desde el titular: el camino llega al emisor en sentido directo.
+    assert nodes[step["holder_node_id"]] == holder.id
+    assert nodes[step["issuer_node_id"]] == issuer.id
+    # Desde el titular (sentido canonico): coinciden ambos pares.
     event2 = _event(db, holder.id, datetime(2026, 2, 1, tzinfo=UTC))
     result2 = second_order_graph_candidates(db, news_event_id=event2.id)
     step2 = result2["candidates"][0]["path"][0]
     assert nodes[step2["from"]] == holder.id
     assert nodes[step2["to"]] == issuer.id
+    assert nodes[step2["holder_node_id"]] == holder.id
+    assert nodes[step2["issuer_node_id"]] == issuer.id
     assert step2["classification"] == "observed_filing"
