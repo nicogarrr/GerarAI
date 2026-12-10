@@ -150,3 +150,28 @@ def test_flag_apagado_emoji_negativo_en_espanol():
         assert small_talk_answer("😢") == "Lo siento. ¿Qué ha pasado?"
     finally:
         i18n.reset_language_scope(token)
+
+
+async def _boom(self, *args, **kwargs):
+    raise TimeoutError()
+
+
+def test_locale_en_timeout_en_ingles(monkeypatch):
+    # La negativa por TimeoutError tambien respeta el idioma (mismo patron
+    # que el mensaje vacio): con flag ON + scope EN no llega en castellano.
+    _on(monkeypatch)
+    monkeypatch.setattr(ChatService, "_answer_impl", _boom)
+    response = asyncio.run(
+        ChatService(_StubProvider()).answer(_db("en"), "hola", "portfolio", None)
+    )
+    assert response.answer == "The answer took too long; please try again in a moment."
+    assert response.llm_trace["fallback_reason"] == "chat_total_deadline"
+
+
+def test_flag_apagado_timeout_en_espanol(monkeypatch):
+    # Regla de oro i18n: sin flag, byte a byte como antes, aunque el scope diga EN.
+    monkeypatch.setattr(ChatService, "_answer_impl", _boom)
+    response = asyncio.run(
+        ChatService(_StubProvider()).answer(_db("en"), "hola", "portfolio", None)
+    )
+    assert response.answer == "La respuesta tardó demasiado; vuelve a intentarlo en un momento."

@@ -225,4 +225,16 @@ def test_alfabeto_no_latino_no_es_mensaje_vacio():
             ChatService(provider).answer(db, question, "portfolio", None)
         )
         assert response.model != "small-talk", question
+        # Contenido de la ruta (backlog del auditor): la respuesta es la del
+        # proveedor y la pregunta llega al modelo tal cual, sin pisarla.
+        assert response.answer == "Respuesta natural.", question
     assert len(provider.requests) == 3, "una letra no latina SÍ debe llegar al LLM"
+    asked = [
+        message.content
+        for request in provider.requests
+        for message in request.messages
+        if message.role == "user"
+    ]
+    assert any("你好" in text for text in asked), asked
+    assert any("Привет" in text for text in asked), asked
+    assert any("こんにちは" in text for text in asked), asked
