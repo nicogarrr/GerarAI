@@ -361,7 +361,7 @@ export function yahooChartRequest(symbol: string): { url: string; init: RequestI
  * 38/38 OK, ver scripts/verify-live-markets.mjs). Anadir uno nuevo exige la
  * misma verificacion y actualizar el guard live-quotes-guard.test.ts.
  *
- * Ampliacion 10-dic-2026 (38 -> 111 simbolos; mismo flujo de verificacion,
+ * Ampliacion 10-dic-2026 (38 -> 124 simbolos; mismo flujo de verificacion,
  * probe en vivo a las ~01:45 CET): 61/63 candidatos OK. Descartados:
  * - FESX=F y ^PSI20: la chart API responde error (sin precio utilizable).
  * - ^HSI: feed CONGELADO (ultimo tick 9-dic 08:09 UTC, ~16 h de edad con el
@@ -419,6 +419,8 @@ export const LIVE_INDICES: LiveQuoteSpec[] = [
     { symbol: '^OMX', name: 'OMX Estocolmo 30', kind: 'indice', unit: 'index', decimals: 2 },
     { symbol: '^BFX', name: 'BEL 20 (Bruselas)', kind: 'indice', unit: 'index', decimals: 2 },
     { symbol: '^FTMC', name: 'FTSE 250 (Reino Unido)', kind: 'indice', unit: 'index', decimals: 2 },
+    { symbol: '^ATX', name: 'ATX (Viena)', kind: 'indice', unit: 'index', decimals: 2 },
+    { symbol: '^OMXC25', name: 'OMX Copenhague 25', kind: 'indice', unit: 'index', decimals: 3 },
     // Asia-Pacifico y America:
     { symbol: '^KS11', name: 'KOSPI (Corea del Sur)', kind: 'indice', unit: 'index', decimals: 2 },
     { symbol: '000001.SS', name: 'Shanghai Composite', kind: 'indice', unit: 'index', decimals: 2 },
@@ -488,6 +490,15 @@ export const LIVE_STOCKS_ES: LiveQuoteSpec[] = [
     { symbol: 'ROVI.MC', name: 'Rovi', kind: 'accion', unit: 'EUR', decimals: 2 },
     { symbol: 'UNI.MC', name: 'Unicaja', kind: 'accion', unit: 'EUR', decimals: 2 },
     { symbol: 'VIS.MC', name: 'Viscofan', kind: 'accion', unit: 'EUR', decimals: 2 },
+    // Segunda ampliacion 10-dic-2026: PUIG y SCYR completan el IBEX 35;
+    // EBRO, AMP, CIE y DOM son mid-caps del mercado continuo. Todas
+    // verificadas en vivo (~01:58 CET). LTOS.MC descartada (404, pin en guard).
+    { symbol: 'PUIG.MC', name: 'Puig Brands', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'SCYR.MC', name: 'Sacyr', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'EBRO.MC', name: 'Ebro Foods', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'AMP.MC', name: 'Amper', kind: 'accion', unit: 'EUR', decimals: 3 },
+    { symbol: 'CIE.MC', name: 'CIE Automotive', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'DOM.MC', name: 'Global Dominion', kind: 'accion', unit: 'EUR', decimals: 2 },
 ];
 
 export const LIVE_COMMODITIES: LiveQuoteSpec[] = [
@@ -546,6 +557,13 @@ export const LIVE_FX: LiveQuoteSpec[] = [
     { symbol: 'EURNOK=X', name: 'EUR/NOK', kind: 'divisa', unit: 'cruz', decimals: 4 },
     { symbol: 'EURPLN=X', name: 'EUR/PLN', kind: 'divisa', unit: 'cruz', decimals: 4 },
     { symbol: 'EURHUF=X', name: 'EUR/HUF', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    // Probe 6 (~01:58 CET, verificados, sin retraso apreciable). USDBRL=X y
+    // USDCLP=X descartados: retraso y/o referencia escasa (pins en guard).
+    { symbol: 'EURAUD=X', name: 'EUR/AUD', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'EURNZD=X', name: 'EUR/NZD', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'EURCAD=X', name: 'EUR/CAD', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'EURSGD=X', name: 'EUR/SGD', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'USDHKD=X', name: 'USD/HKD', kind: 'divisa', unit: 'cruz', decimals: 4 },
 ];
 
 export const LIVE_QUOTE_GROUPS: { key: LiveQuoteKind; specs: LiveQuoteSpec[] }[] = [
