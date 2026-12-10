@@ -86,3 +86,35 @@ describe('CountrySelectField + CountrySelectCommand (lote 48)', () => {
         vi.unstubAllGlobals();
     });
 });
+
+describe('CountrySelectField (pins del auditor FAV)', () => {
+    it('buscar por nombre INGLES («Spain») encuentra «España»', async () => {
+        // Si `search` llevara solo la etiqueta española, este pin muere.
+        render(<Wrapper />);
+        fireEvent.click(screen.getByRole('combobox', { name: 'País' }));
+        const search = await screen.findByPlaceholderText('Buscar países…');
+        fireEvent.change(search, { target: { value: 'Spain' } });
+        expect(await screen.findByText('España')).toBeTruthy();
+    });
+
+    it('tras elegir y reabrir, el item seleccionado lleva la marca visible (opacity-100)', async () => {
+        render(<Wrapper />);
+        fireEvent.click(screen.getByRole('combobox', { name: 'País' }));
+        const search = await screen.findByPlaceholderText('Buscar países…');
+        fireEvent.change(search, { target: { value: 'Alemania' } });
+        fireEvent.click(await screen.findByText('Alemania'));
+        await waitFor(() => {
+            expect(screen.getByRole('combobox', { name: 'País' }).textContent).toContain('Alemania');
+        });
+        // Reabrir: la marca del elegido debe verse; la de otro item, no.
+        // («Alemania» aparece dos veces: gatillo y opcion — se coge la opcion.)
+        fireEvent.click(screen.getByRole('combobox', { name: 'País' }));
+        const chosenMatches = await screen.findAllByText('Alemania');
+        const chosenItem = chosenMatches.map((el) => el.closest('[cmdk-item]')).find(Boolean);
+        expect(chosenItem?.querySelector('svg.opacity-100')).not.toBeNull();
+        const other = await screen.findByText('España');
+        const otherItem = other.closest('[cmdk-item]') ?? other.parentElement;
+        expect(otherItem?.querySelector('svg.opacity-0')).not.toBeNull();
+        expect(otherItem?.querySelector('svg.opacity-100')).toBeNull();
+    });
+});
