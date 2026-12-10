@@ -144,6 +144,17 @@ describe('summarizeVerifyRows / verificationPassed', () => {
         expect(summarizeVerifyRows([cero]).byGroup.futuro?.maxAgeSeconds).toBe(0);
     });
 
+    it('la antigüedad máxima GLOBAL compara de verdad entre filas OK (residual del auditor)', () => {
+        // Mismo pin que el del grupo pero a nivel summary.maxAgeSeconds:
+        // invertir la comparacion global dejaba 15/15 en verde (10-dic-2026).
+        const baja: VerifyRow = { ...okRow, ageSeconds: 120 };
+        const alta: VerifyRow = { ...okRow, ageSeconds: 3600 };
+        expect(summarizeVerifyRows([baja, alta]).maxAgeSeconds).toBe(3600);
+        expect(summarizeVerifyRows([alta, baja]).maxAgeSeconds).toBe(3600);
+        const cero: VerifyRow = { ...okRow, ageSeconds: 0 };
+        expect(summarizeVerifyRows([cero]).maxAgeSeconds).toBe(0);
+    });
+
     it('sin filas OK con hora: antigüedad máxima null', () => {
         expect(summarizeVerifyRows([errorHttp]).maxAgeSeconds).toBeNull();
     });
