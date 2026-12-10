@@ -376,6 +376,12 @@ class Settings(BaseSettings):
     # cuando exista licencia comercial (decision de Nico, no casual).
     analyst_consensus_open_to_all: bool = False
 
+    # Mercado cripto (Kraken/Coinbase): sus terminos limitan la visualizacion al
+    # uso propio/personal (docs/cripto-terminos.md). False = solo el tenant
+    # personal de Nico. True SOLO con permiso escrito de las fuentes o fuentes
+    # con licencia de redistribucion (decision de Nico, no casual).
+    cripto_market_open_to_all: bool = False
+
     # Disparo diario del scheduler de la captura (apagable sin tocar codigo;
     # solo actua si el tenant esta autorizado por consensus_allowed).
     analyst_consensus_daily_capture_enabled: bool = True

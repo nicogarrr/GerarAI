@@ -95,6 +95,12 @@ describe('/cripto con Fear & Greed', () => {
         expect(screen.getByRole('link', { name: 'Contraste: Coinbase Exchange' })).toBeInTheDocument();
         expect(container.textContent).not.toMatch(/coingecko/i);
     });
+    it('mercado restringido a uso personal: lo dice y no muestra cifras', async () => {
+        getCriptoMarket.mockResolvedValue({ status: 'restricted', items: [], leido: null });
+        const { container } = render(await CriptoPage());
+        expect(screen.getByText(t('markets.cripto.marketRestricted'))).toBeInTheDocument();
+        expect(container.textContent).not.toMatch(/[$€]\s?\d/);
+    });
     it('mercado desfasado: lo dice con la hora y no muestra cifras', async () => {
         getCriptoMarket.mockResolvedValue({ status: 'partial', items: [], leido: '2026-12-10T00:00:00+00:00' });
         const { container } = render(await CriptoPage());
