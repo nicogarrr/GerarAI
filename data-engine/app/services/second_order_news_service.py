@@ -27,6 +27,7 @@ from app.models import Company, NewsEvent, PeerRelationship
 from app.services.async_bridge import run_from_any_context
 from app.services.llm_output_guard import complete_guarded
 from app.services.prompt_registry import get_prompt
+from app.services.second_order_graph_integration import graph_candidates_for_event
 from app.services.second_order_quota import reserve_llm_call
 
 _PROMPT = get_prompt("second_order_news_service", allow_remote=False)
@@ -474,6 +475,10 @@ def analyze_second_order(db: Session, event: NewsEvent, *, use_llm: bool = False
         "themes": [theme.model_dump() for theme in extraction.themes],
         "candidates": candidates, "limited_to": CANDIDATE_LIMIT,
         "per_theme_limit": CANDIDATES_PER_THEME, "note": llm_note,
+        # Candidatos de grafo (peer/tema): descubrimiento, nunca se funden
+        # con `candidates` ni acreditan beneficiario/direccion. Estado propio:
+        # "ok" / "no_evidence" / "degraded" (core ausente o fallo).
+        "graph": graph_candidates_for_event(db, snap.id),
         "llm_model": llm_model, "llm_quota": llm_quota,
         "warning": "Solo hipótesis. Verificar fuente, cadena causal y exposición antes de usar como conclusión.",
     }
