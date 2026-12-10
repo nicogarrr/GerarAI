@@ -78,6 +78,7 @@ export type LiveQuoteInstrumentKey =
     | 'gbpjpyx'
     | 'gbpnzdx'
     | 'gbpusdx'
+    | 'gbpzarx'
     | 'gcf'
     | 'gdaxi'
     | 'grfmc'
@@ -109,6 +110,7 @@ export type LiveQuoteInstrumentKey =
     | 'mxx'
     | 'n225'
     | 'ngf'
+    | 'noksekx'
     | 'nqf'
     | 'nsei'
     | 'ntgymc'
@@ -133,6 +135,7 @@ export type LiveQuoteInstrumentKey =
     | 'sanmc'
     | 'sbf'
     | 'scyrmc'
+    | 'sgdjpyx'
     | 'sif'
     | 'ssmi'
     | 'sti'
@@ -163,6 +166,7 @@ export type LiveQuoteInstrumentKey =
     | 'vismc'
     | 'vix'
     | 'ymf'
+    | 'zarjpyx'
     | 'zbf'
     | 'zcf'
     | 'zff'
@@ -243,6 +247,7 @@ export const LIVE_QUOTE_INSTRUMENT_KEYS: Record<LiveQuoteInstrumentKey, Translat
     'gbpjpyx': 'markets.live.instruments.gbpjpyx',
     'gbpnzdx': 'markets.live.instruments.gbpnzdx',
     'gbpusdx': 'markets.live.instruments.gbpusdx',
+    'gbpzarx': 'markets.live.instruments.gbpzarx',
     'gcf': 'markets.live.instruments.gcf',
     'gdaxi': 'markets.live.instruments.gdaxi',
     'grfmc': 'markets.live.instruments.grfmc',
@@ -274,6 +279,7 @@ export const LIVE_QUOTE_INSTRUMENT_KEYS: Record<LiveQuoteInstrumentKey, Translat
     'mxx': 'markets.live.instruments.mxx',
     'n225': 'markets.live.instruments.n225',
     'ngf': 'markets.live.instruments.ngf',
+    'noksekx': 'markets.live.instruments.noksekx',
     'nqf': 'markets.live.instruments.nqf',
     'nsei': 'markets.live.instruments.nsei',
     'ntgymc': 'markets.live.instruments.ntgymc',
@@ -298,6 +304,7 @@ export const LIVE_QUOTE_INSTRUMENT_KEYS: Record<LiveQuoteInstrumentKey, Translat
     'sanmc': 'markets.live.instruments.sanmc',
     'sbf': 'markets.live.instruments.sbf',
     'scyrmc': 'markets.live.instruments.scyrmc',
+    'sgdjpyx': 'markets.live.instruments.sgdjpyx',
     'sif': 'markets.live.instruments.sif',
     'ssmi': 'markets.live.instruments.ssmi',
     'sti': 'markets.live.instruments.sti',
@@ -328,6 +335,7 @@ export const LIVE_QUOTE_INSTRUMENT_KEYS: Record<LiveQuoteInstrumentKey, Translat
     'vismc': 'markets.live.instruments.vismc',
     'vix': 'markets.live.instruments.vix',
     'ymf': 'markets.live.instruments.ymf',
+    'zarjpyx': 'markets.live.instruments.zarjpyx',
     'zbf': 'markets.live.instruments.zbf',
     'zcf': 'markets.live.instruments.zcf',
     'zff': 'markets.live.instruments.zff',

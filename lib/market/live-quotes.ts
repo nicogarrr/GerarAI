@@ -650,6 +650,12 @@ export const LIVE_FX: LiveQuoteSpec[] = [
     { symbol: 'EURZAR=X', nameKey: 'eurzarx', kind: 'divisa', unit: 'cruz', decimals: 4 },
     { symbol: 'USDTHB=X', nameKey: 'usdthbx', kind: 'divisa', unit: 'cruz', decimals: 4 },
     { symbol: 'USDPHP=X', nameKey: 'usdphpx', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    // Probe 10-dic ~03:17 CET: los 4 a ~1 min (dentro de una barra de 5m).
+    // EURTHB=X y TRYJPY=X a ~4 min, como MXNJPY=X: fuera.
+    { symbol: 'SGDJPY=X', nameKey: 'sgdjpyx', kind: 'divisa', unit: 'cruz', decimals: 3 },
+    { symbol: 'NOKSEK=X', nameKey: 'noksekx', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'GBPZAR=X', nameKey: 'gbpzarx', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'ZARJPY=X', nameKey: 'zarjpyx', kind: 'divisa', unit: 'cruz', decimals: 3 },
 ];
 
 export const LIVE_QUOTE_GROUPS: { key: LiveQuoteKind; specs: LiveQuoteSpec[] }[] = [
