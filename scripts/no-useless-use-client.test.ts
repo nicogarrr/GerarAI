@@ -388,6 +388,16 @@ const JUSTIFIED_USE_CLIENT: Record<string, string> = {
   'components/work-products/WorkProductDialog.tsx': 'useState, jsx-onValueChange, jsx-onChange, jsx-onClick, libreria cliente: sonner, importa cliente: components/ui/label.tsx, importa cliente: components/ui/select.tsx, importa cliente: components/search/TickerSearchInput.tsx (chunk diferido: solo se descarga al abrir el diálogo)',
   'hooks/useOnlineStatus.ts': 'useSyncExternalStore, browser:window, browser:navigator',
   'lib/utils/scroll-anchor.ts': 'browser:window, browser:cancelAnimationFrame, browser:requestAnimationFrame, browser:document',
+  'components/brain/HeaderBrainButton.tsx': 'jsx-onClick, importa cliente: lib/i18n/client.tsx',
+  'components/knowledge/KnowledgeHubTabs.tsx': 'usePathname, importa cliente: lib/i18n/client.tsx',
+  'components/market/MarketsHubTabs.tsx': 'usePathname, importa cliente: lib/i18n/client.tsx',
+  'components/portfolio/PortfolioRiskTabs.tsx': 'usePathname, importa cliente: lib/i18n/client.tsx',
+  'components/portfolio/WhatIfSimulator.tsx':
+    'useState, jsx-onChange, jsx-onClick, importa cliente: components/ui/panel.tsx, importa cliente: lib/i18n/client.tsx',
+  'components/screener/ScreenerTabs.tsx': 'usePathname, importa cliente: lib/i18n/client.tsx',
+  'components/taxes/TaxHarvestTab.tsx':
+    'useState, useEffect, jsx-onClick, jsx-onForce, importa cliente: components/taxes/TaxHarvestView.tsx, importa cliente: lib/i18n/client.tsx',
+  'components/taxes/TaxHarvestView.tsx': 'jsx-onClick, importa cliente: lib/i18n/client.tsx',
 };
 
 const audit = auditRepo(root, ['components', 'app', 'hooks', 'lib']);
