@@ -79,7 +79,12 @@ export function MarketSection({ data, ti = esT, fmt }: {
                             {ti('markets.cripto.marketRead', { date: fmt.dateTime(data.leido) })}
                         </p>
                     ) : null}
-                    {data.aviso ? (
+                    {data.fuente_caida && data.leido ? (
+                        <p role="status" className="mt-1 text-xs text-amber-300">
+                            {ti('markets.cripto.marketSourceDown', { date: fmt.dateTime(data.leido) })}
+                        </p>
+                    ) : null}
+                    {data.aviso && !data.fuente_caida ? (
                         <p role="status" className="mt-1 text-xs text-amber-300">{ti('markets.cripto.marketNoContrastNote')}</p>
                     ) : null}
                     <p className="mt-2 text-sm text-gray-200">
