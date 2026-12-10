@@ -469,6 +469,11 @@ export const LIVE_INDICES: LiveQuoteSpec[] = [
     // Probe 10-dic ~03:12 CET con Hong Kong abierta: ~15 min, clase Asia.
     // (^HSI sigue muerto y pineado; el feed de ^HSCE funciona.)
     { symbol: '^HSCE', name: 'Hang Seng China Enterprises', kind: 'indice', unit: 'index', decimals: 2 },
+    // Probe 10-dic ~03:15 CET con Shenzhen y Seúl abiertas: ~15 y ~20 min,
+    // clase Asia. 000300.SS (CSI 300) y ^TASI.SR llegan con una sola barra
+    // diaria (cambio N/D permanente): pineados.
+    { symbol: '399001.SZ', name: 'Shenzhen Component', kind: 'indice', unit: 'index', decimals: 2 },
+    { symbol: '^KQ11', name: 'KOSDAQ', kind: 'indice', unit: 'index', decimals: 2 },
 ];
 
 export const LIVE_FUTURES: LiveQuoteSpec[] = [
