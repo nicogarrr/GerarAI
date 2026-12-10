@@ -149,3 +149,14 @@ def test_chat_isin_es_concepto_del_glosario_no_ticker_desconocido(db):
     assert response.model == "local-educational"
     assert "código internacional" in response.answer
     assert "No tengo" not in response.answer
+
+
+@pytest.mark.parametrize("question", [
+    "¿qué es una SPAC?", "¿qué es un REIT?", "¿qué es una SOCIMI?", "¿qué es el CAPE?",
+])
+def test_siglas_de_glosario_no_son_ticker_desconocido(db, question):
+    # Regresion oleada-6: estas siglas respondian «No tengo «SPAC»…».
+    service = ChatService(provider=_BoomProvider())  # type: ignore[arg-type]
+    response = asyncio.run(service._answer_impl(db, question, "portfolio", None))
+    assert response.model == "local-educational"
+    assert "No tengo" not in response.answer
