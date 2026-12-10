@@ -254,3 +254,30 @@ def test_cortesias_naturales_tercera_oleada():
     assert small_talk_answer("pues nada gracias") == "De nada."
     # «de nada» sigue siendo agradecimiento, no el cierre «nada».
     assert small_talk_answer("de nada") == "De nada."
+
+
+def test_cortesias_naturales_cuarta_oleada():
+    # Cuarta oleada: intensificadores de gracias, elogios al asistente y
+    # cierres afectuosos. Las festividades (feliz navidad, buen finde)
+    # siguen con el modelo: diseño casual auditado, no se toca.
+    gracias = ("gracias de verdad", "mil gracias de verdad", "gracias crack",
+               "gracias maquina", "gracias tio", "te doy las gracias",
+               "agradecido", "gracias igual")
+    elogios = ("te pasaste", "eres grande", "eres el mejor", "buen trabajo",
+               "bien hecho", "me encanta", "me gusta", "me sirve",
+               "me has ayudado mucho", "muy amable", "que amable",
+               "eres un crack", "eres una maquina")
+    despedidas = ("un abrazo", "un fuerte abrazo", "besos", "me voy",
+                  "me voy a dormir")
+    deseos = ("cuidate", "que estes bien", "suerte", "buena suerte",
+              "descansa", "a dormir")
+    for question in gracias + elogios + despedidas + deseos:
+        assert SMALL_TALK_RE.match(question), question
+    for question in gracias:
+        assert small_talk_answer(question) == "De nada.", question
+    for question in elogios:
+        assert small_talk_answer(question) == "¡Gracias!", question
+    for question in despedidas:
+        assert small_talk_answer(question) == "Hasta luego.", question
+    for question in deseos:
+        assert small_talk_answer(question) == "¡Gracias, igualmente!", question
