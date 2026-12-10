@@ -27,6 +27,7 @@ import httpx
 
 from app.services.connectors.base import UpstreamRateLimited, get_with_retry
 from app.services.data_source_health import get_data_source_registry
+from app.services.public_fetch import fetch_public_url_async
 
 REGISTRY_KEY = "fed_h41"
 URL = "https://www.federalreserve.gov/releases/h41/current/h41.htm"
@@ -155,13 +156,16 @@ class FedH41Client:
         try:
             if self.client is not None:
                 response = await get_with_retry(lambda: self.client.get(URL, headers=_HEADERS))
+                if response.status_code != 200:
+                    raise H41Error(f"HTTP {response.status_code}")
+                text = html_to_text(response.text)
             else:
-                async with httpx.AsyncClient(timeout=30, headers=_HEADERS, follow_redirects=True) as client:
-                    response = await get_with_retry(lambda: client.get(URL))
-            if response.status_code != 200:
-                registry.record_failure(REGISTRY_KEY, f"HTTP {response.status_code}")
-                raise H41Error(f"HTTP {response.status_code}")
-            text = html_to_text(response.text)
+                body, content_type, final_url = await fetch_public_url_async(
+                    URL, timeout=15, max_bytes=2_000_000, headers=_HEADERS,
+                )
+                if final_url != URL or not (content_type or "").startswith("text/html"):
+                    raise ValueError("fuente final o tipo de contenido H.4.1 inesperado")
+                text = html_to_text(body.decode("utf-8"))
         except UpstreamRateLimited:
             registry.record_failure(REGISTRY_KEY, "HTTP 429: rate limit agotado")
             raise
@@ -171,6 +175,9 @@ class FedH41Client:
         except httpx.TransportError as exc:
             registry.record_failure(REGISTRY_KEY, f"error de red: {type(exc).__name__}")
             raise H41Error("error de red") from exc
+        except (ValueError, H41Error) as exc:
+            registry.record_failure(REGISTRY_KEY, f"respuesta H.4.1 no verificable: {exc}")
+            raise H41Error("respuesta H.4.1 no verificable") from exc
         try:
             snapshot = parse_h41(text)
         except H41Error as exc:

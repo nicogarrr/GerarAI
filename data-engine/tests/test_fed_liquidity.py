@@ -206,3 +206,19 @@ def test_rrp_is_not_daily_allotment_in_api_or_cerebro():
         row = by_id[key]
         assert 'No es la adjudicación diaria del programa ON RRP del NY Fed' in row['aviso']
         assert 'No es la adjudicación diaria del programa ON RRP del NY Fed' in indicator_line(row, english=False)
+
+
+@pytest.mark.parametrize(('changed_url','mime','error'), [(False,'text/html; charset=utf-8',False),
+                                                           (True,'text/html',True), (False,'text/plain',True)])
+def test_default_transport_is_public_fetch_and_pins_final_source(monkeypatch, changed_url, mime, error):
+    async def fake(url, *, timeout, max_bytes, headers):
+        assert url == conn.URL and timeout == 15 and max_bytes == 2_000_000
+        assert headers['Accept'] == 'text/html'
+        return TEXT.encode(), mime, 'https://other.example.invalid/' if changed_url else url
+    monkeypatch.setattr(conn, 'fetch_public_url_async', fake)
+    request = FedH41Client().latest
+    if error:
+        with pytest.raises(H41Error, match='no verificable'):
+            asyncio.run(request())
+    else:
+        assert asyncio.run(request()).total_assets == 6_737_773
