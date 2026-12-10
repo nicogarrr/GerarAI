@@ -165,3 +165,26 @@ test('formatQuoteAge: explicita, sin aproximacion implicita', () => {
     assert.equal(formatQuoteAge(Infinity), 'N/D');
     assert.equal(formatQuoteAge(-Infinity), 'N/D');
 });
+
+test('guard de unidad en runtime: divisa declarada distinta => fila descartada (10-dic-2026)', () => {
+    // Si Yahoo declara una divisa o subunidad distinta de la esperada por la
+    // unidad del catalogo (p.ej. USX centavos donde el catalogo espera USD),
+    // pintar la fila seria un error de 100x: se descarta entera.
+    const usd = { symbol: 'X', name: 'X', kind: 'materia' as const, unit: 'USD' as const, decimals: 2 };
+    assert.equal(parseYahooQuote(usd, { regularMarketPrice: 10, regularMarketTime: 100, currency: 'USX' }), null);
+    assert.equal(parseYahooQuote(usd, { regularMarketPrice: 10, regularMarketTime: 100, currency: 'EUR' }), null);
+    const eur = { symbol: 'X', name: 'X', kind: 'accion' as const, unit: 'EUR' as const, decimals: 2 };
+    assert.equal(parseYahooQuote(eur, { regularMarketPrice: 10, regularMarketTime: 100, currency: 'USD' }), null);
+    // Coincide la esperada (incluso con otro formato): la fila pasa.
+    const centavos = { symbol: 'X', name: 'X', kind: 'materia' as const, unit: 'USC' as const, decimals: 2 };
+    assert.ok(parseYahooQuote(centavos, { regularMarketPrice: 550, regularMarketTime: 100, currency: 'USX' }));
+    assert.ok(parseYahooQuote(usd, { regularMarketPrice: 10, regularMarketTime: 100, currency: 'usd' }));
+    // Unidades sin divisa fija (puntos de indice, cruz de divisas): sin chequeo.
+    const idx = { symbol: 'X', name: 'X', kind: 'indice' as const, unit: 'index' as const, decimals: 2 };
+    assert.ok(parseYahooQuote(idx, { regularMarketPrice: 5000, regularMarketTime: 100, currency: 'JPY' }));
+    const cruz = { symbol: 'X', name: 'X', kind: 'divisa' as const, unit: 'cruz' as const, decimals: 4 };
+    assert.ok(parseYahooQuote(cruz, { regularMarketPrice: 1.08, regularMarketTime: 100, currency: 'USD' }));
+    // Sin divisa declarada no hay conflicto demostrable: no se descarta.
+    assert.ok(parseYahooQuote(usd, { regularMarketPrice: 10, regularMarketTime: 100 }));
+    assert.ok(parseYahooQuote(usd, { regularMarketPrice: 10, regularMarketTime: 100, currency: null }));
+});
