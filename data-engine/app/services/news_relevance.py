@@ -77,6 +77,22 @@ _PROMOTIONAL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         re.compile(r"\bsi\s+(?:hubieras|hubieses)\s+invertido\b", re.IGNORECASE),
     ),
     (
+        "compra_estas_acciones_es",
+        re.compile(r"\b(?:compra|comprar)\s+(?:estas|estos)\s+(?:\d{1,2}\s+)?(?:acciones|valores|etfs?)\b", re.IGNORECASE),
+    ),
+    (
+        "por_que_deberias_es",
+        re.compile(r"\bpor\s+qu[eé]\s+deber[ií]as\s+(?:comprar|vender)\b|\b¿?deber[ií]a\s+comprar\s+acciones\b", re.IGNORECASE),
+    ),
+    (
+        "multiplicar_dinero_es",
+        re.compile(r"\bmultiplic(?:ar|ara|ará)\s+(?:por\s+\d+\s+)?tu\s+(?:dinero|inversi[oó]n)\b|\brenta\s+de\s+por\s+vida\b|\bsecreto\s+de\s+los\s+millonarios\b", re.IGNORECASE),
+    ),
+    (
+        "buy_stock_question_en",
+        re.compile(r"\bwhy\s+you\s+should\s+(?:buy|sell)\b.{0,30}\bstock\b|\bshould\s+you\s+buy\b.{0,30}\bstock\b|\bstock\s+to\s+buy\s+and\s+hold\s+forever\b", re.IGNORECASE),
+    ),
+    (
         "hazte_rico_hype",
         re.compile(
             r"\bhazte\s+(?:millonario|ric[oa])\b|\bte\s+har[aá]n?\s+(?:millonario|ric[oa])\b",
