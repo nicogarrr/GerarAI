@@ -70,7 +70,9 @@
       "gaussianHmmMethod": "2-state Gaussian HMM; forward filter; states with no economic label",
       "yieldCurveMethod": "DGS10 minus DGS2 on the same date",
       "portfolioBetaMethod": "cov(active return, S&P 500 return) / var(S&P 500 return); paired adjusted closes",
-      "filteredProbabilitiesNote": "Filtered probabilities with no economic label; missing metrics mean no data."
+      "filteredProbabilitiesNote": "Filtered probabilities with no economic label; missing metrics mean no data.",
+      "betaNotComputable": "beta not computable",
+      "marketCapsOutOfComputableRange": "market caps outside the computable range"
     },
     "trainingSessionOne": "{n} session",
     "trainingSessionMany": "{n} sessions",
