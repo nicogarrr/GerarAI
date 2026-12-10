@@ -29,6 +29,7 @@ import {
   Star,
   Target,
   Landmark,
+  Wallet,
     Users,
     UsersRound,
 } from 'lucide-react';
@@ -125,6 +126,9 @@ export const ROUTE_CATALOG: NavSection[] = [
       { href: '/corporate-actions', labelKey: 'nav.items.accionesCorp', icon: Building2, hub: '/portfolio' },
       { href: '/calendar', labelKey: 'nav.items.calendario', icon: CalendarDays, hub: '/portfolio' },
       { href: '/portfolio/stress', labelKey: 'nav.items.estresHistorico', icon: LineChart, hub: '/portfolio' },
+      // Cuenta demo manual: existía solo desde el menú de usuario y un enlace
+      // en ProPicks; sin entrada aquí no tenía migas ni subnav (guards rojos).
+      { href: '/paper-trading', labelKey: 'nav.items.cuentaDemo', icon: Wallet, hub: '/portfolio' },
     ],
   },
   {
