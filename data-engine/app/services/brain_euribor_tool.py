@@ -3,7 +3,7 @@
 Responde «¿a cuánto está el euríbor?», «euríbor a 12 meses», «current
 euribor»... con la MEDIA MENSUAL oficial pedida EN VIVO al BCE
 (Data Portal SDW, CSV, sin clave, mismo conector que los tipos
-oficiales): euríbor a 3 meses y a 12 meses. El BCE solo publica la media
+oficiales): euríbor a 1, 3, 6 y 12 meses. El BCE solo publica la media
 mensual de estas series: se declara como «media mensual de <mes>»,
 nunca como dato del día, y cada cifra va con su mes y su fuente.
 
@@ -31,11 +31,22 @@ logger = logging.getLogger(__name__)
 
 _TIMEOUT_SECONDS = 10
 
-#: Series FM del BCE: euríbor 3M y 12M, media mensual (no hay diaria).
-_KEY_3M = "M.U2.EUR.RT.MM.EURIBOR3MD_.HSTA"
-_KEY_12M = "M.U2.EUR.RT.MM.EURIBOR1YD_.HSTA"
-_ECB_PAGE_3M = "https://data.ecb.europa.eu/data/datasets/FM/FM.M.U2.EUR.RT.MM.EURIBOR3MD_.HSTA"
-_ECB_PAGE_12M = "https://data.ecb.europa.eu/data/datasets/FM/FM.M.U2.EUR.RT.MM.EURIBOR1YD_.HSTA"
+#: Series FM del BCE: euríbor 1M, 3M, 6M y 12M, media mensual (no hay
+#: diaria; la de 1 semana no existe en este flujo, verificado en vivo
+#: 2026-12-10: HTTP 404).
+_SERIES: tuple[tuple[str, str, str], ...] = tuple(
+    (
+        tenor,
+        f"M.U2.EUR.RT.MM.EURIBOR{code}.HSTA",
+        f"https://data.ecb.europa.eu/data/datasets/FM/FM.M.U2.EUR.RT.MM.EURIBOR{code}.HSTA",
+    )
+    for tenor, code in (
+        ("1M", "1MD_"),
+        ("3M", "3MD_"),
+        ("6M", "6MD_"),
+        ("12M", "1YD_"),
+    )
+)
 
 #: Intención: la palabra «euríbor»/«euribor» es la pregunta entera.
 _ASK_RE = re.compile(r"(?i)\beur[ií]bor\b")
@@ -47,11 +58,20 @@ _EXCLUDE_RE = re.compile(
     r"previsi[oó]n|forecast|estar[aá]\b|will\s+be|subir[aá]|bajar[aá])\b"
 )
 
-#: Plazo pedido explícitamente; sin plazo se responden los dos.
-_TENOR_3M_RE = re.compile(r"(?i)\b(?:3\s*meses|tres\s+meses|3\s*months?|3m)\b")
-_TENOR_12M_RE = re.compile(
-    r"(?i)\b(?:12\s*meses|doce\s+meses|12\s*months?|1\s*año|un\s+año|1\s*year|12m|1y)\b"
+#: Plazo pedido explícitamente; sin plazo se responden los cuatro.
+_TENOR_RES: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"(?i)\b(?:1\s*mes\b|un\s+mes|1\s*month|one\s+month|1m)\b"), "1M"),
+    (re.compile(r"(?i)\b(?:3\s*meses|tres\s+meses|3\s*months?|3m)\b"), "3M"),
+    (re.compile(r"(?i)\b(?:6\s*meses|seis\s+meses|6\s*months?|6m)\b"), "6M"),
+    (
+        re.compile(r"(?i)\b(?:12\s*meses|doce\s+meses|12\s*months?|1\s*año|un\s+año|1\s*year|12m|1y)\b"),
+        "12M",
+    ),
 )
+
+_LABEL_ES = {"1M": "1 mes", "3M": "3 meses", "6M": "6 meses", "12M": "12 meses"}
+_LABEL_EN = {"1M": "1-month", "3M": "3-month", "6M": "6-month", "12M": "12-month"}
+_PAGE = {tenor: url for tenor, _, url in _SERIES}
 
 _MESES_ES = (
     "enero",
@@ -102,21 +122,20 @@ async def _fetch_euribor() -> list[tuple[str, str, float]] | None:
     try:
         client = EcbDataClient()
 
-        async def _both() -> tuple:
-            return (
-                await client.last("FM", _KEY_3M, n=1),
-                await client.last("FM", _KEY_12M, n=1),
-            )
+        async def _all() -> tuple:
+            return await asyncio.gather(*(client.last("FM", key, n=1) for _, key, _ in _SERIES))
 
-        three, twelve = await asyncio.wait_for(_both(), timeout=_TIMEOUT_SECONDS)
+        results = await asyncio.wait_for(_all(), timeout=_TIMEOUT_SECONDS)
     except Exception:  # noqa: BLE001 - una fuente caída no rompe el chat
         logger.warning("euribor tool: BCE no responde", exc_info=True)
         return None
-    if not three or not twelve:
+    if not all(results):
+        # Una serie sin datos es la fuente incompleta: ninguna cifra sin
+        # la otra declarada, fail-closed.
         return None
     return [
-        ("3M", three[-1].period, three[-1].value),
-        ("12M", twelve[-1].period, twelve[-1].value),
+        (tenor, result[-1].period, result[-1].value)
+        for (tenor, _, _), result in zip(_SERIES, results, strict=True)
     ]
 
 
@@ -129,12 +148,9 @@ async def answer_euribor_question(question: str) -> ChatResponse | None:
         return None
     english = _english()
 
-    tenors = []
-    if _TENOR_3M_RE.search(text):
-        tenors.append("3M")
-    if _TENOR_12M_RE.search(text):
-        tenors.append("12M")
-    wanted = tenors or ["3M", "12M"]
+    wanted = [tenor for pattern, tenor in _TENOR_RES if pattern.search(text)]
+    if not wanted:
+        wanted = [tenor for _, tenor in _TENOR_RES]
 
     data = await _fetch_euribor()
     if data is None:
@@ -150,17 +166,15 @@ async def answer_euribor_question(question: str) -> ChatResponse | None:
         period, value = by_tenor[tenor]
         mes = _mes(period, english)
         if english:
-            label = "3-month" if tenor == "3M" else "12-month"
-            parts.append(f"{label} Euribor {_fmt(value, english)}% (monthly average for {mes})")
+            parts.append(f"{_LABEL_EN[tenor]} Euribor {_fmt(value, english)}% (monthly average for {mes})")
         else:
-            label = "3 meses" if tenor == "3M" else "12 meses"
-            parts.append(f"euríbor a {label} {_fmt(value, english)}% (media mensual de {mes})")
+            parts.append(f"euríbor a {_LABEL_ES[tenor]} {_fmt(value, english)}% (media mensual de {mes})")
         citations.append(
             {
                 "type": "macro",
                 "id": f"ecb:euribor-{tenor.lower()}",
                 "title": "ECB Data Portal, Euribor (monthly average)",
-                "url": _ECB_PAGE_3M if tenor == "3M" else _ECB_PAGE_12M,
+                "url": _PAGE[tenor],
             }
         )
     if english:
