@@ -25,6 +25,7 @@ from app.llm import LLMRequest, Message, ResponseFormat, create_llm_provider, pa
 from app.llm.model_aliases import is_owner_approved_model
 from app.models import Company, NewsEvent, PeerRelationship
 from app.services.async_bridge import run_from_any_context
+from app.services.graph_retrieval_service import second_order_graph_candidates
 from app.services.llm_output_guard import complete_guarded
 from app.services.prompt_registry import get_prompt
 from app.services.second_order_quota import reserve_llm_call
@@ -466,13 +467,47 @@ def analyze_second_order(db: Session, event: NewsEvent, *, use_llm: bool = False
                 break
         if len(candidates) >= CANDIDATE_LIMIT:
             break
+    # GraphRAG seam: observed 13D/G filings and discovery candidates are kept
+    # distinct from the keyword hypotheses above and from each other. A graph
+    # failure degrades to an explicit status instead of silently dropping the
+    # section or fabricating evidence.
+    graph: dict[str, Any] = {
+        "status": "degraded",
+        "as_of": None,
+        "as_of_date_source": None,
+        "observed_filings": [],
+        "discovery_candidates": [],
+        "notes": ["graph lookup not possible: event not persisted"],
+    }
+    if snap.id is not None:
+        try:
+            graph = second_order_graph_candidates(db, news_event_id=snap.id)
+        except Exception:  # noqa: BLE001 - additive section must never break the endpoint
+            graph = {
+                "status": "error",
+                "as_of": None,
+                "as_of_date_source": None,
+                "observed_filings": [],
+                "discovery_candidates": [],
+                "notes": ["graph traversal failed; hypotheses above are unaffected"],
+            }
+        else:
+            candidates_found = graph.pop("candidates", [])
+            graph["observed_filings"] = [
+                item for item in candidates_found
+                if any(step.get("classification") == "observed_filing" for step in item.get("path", []))
+            ]
+            graph["discovery_candidates"] = [
+                item for item in candidates_found
+                if not any(step.get("classification") == "observed_filing" for step in item.get("path", []))
+            ]
     return {
         "news_event_id": snap.id, "status": "hipótesis_no_verificadas" if candidates else "sin_datos",
         "generated_at": datetime.now(UTC).isoformat(), "mode": mode,
         "source": {"url": snap.url, "published_at": _source_date(snap), "name": snap.source},
         "source_claim": text, "source_verified": False,
         "themes": [theme.model_dump() for theme in extraction.themes],
-        "candidates": candidates, "limited_to": CANDIDATE_LIMIT,
+        "candidates": candidates, "graph": graph, "limited_to": CANDIDATE_LIMIT,
         "per_theme_limit": CANDIDATES_PER_THEME, "note": llm_note,
         "llm_model": llm_model, "llm_quota": llm_quota,
         "warning": "Solo hipótesis. Verificar fuente, cadena causal y exposición antes de usar como conclusión.",
