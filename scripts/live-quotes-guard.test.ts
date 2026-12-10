@@ -80,7 +80,7 @@ test('catalogo: el conteo por grupo esta pineado (una baja silenciosa rompe el g
     // Cualquier alta o baja legitima exige actualizar este mapa en la misma
     // PR, con su verificacion en vivo adjunta.
     const CONTEO_ESPERADO: Record<string, number> = {
-        indice: 38,
+        indice: 39,
         futuro: 8,
         accion: 39,
         materia: 26,
@@ -116,7 +116,7 @@ test('catalogo: no entran simbolos con verificacion fallida o feed roto (10-dic-
     // EURINR=X a ~4 min medido a las 04:12 CET (rompe la nota de divisas).
     // Readmitir uno exige re-verificarlo y tocar este guard.
     const all = new Set(LIVE_QUOTE_GROUPS.flatMap((g) => g.specs.map((s) => s.symbol)));
-    for (const rejected of ['FESX=F', '^PSI20', '^HSI', '^V2TX', '^MERV', '^CASE30', 'USDCNH=X', 'EURCNH=X', 'NI=F', 'SR3=F', 'FGBL=F', '^GD.AT', 'LTOS.MC', '^MCX', 'USDCLP=X', 'USDBRL=X', 'MGC=F', 'ETH=F', '^OBX', '^WIG20', '^BUX', '^BET', '^BEL20', '^NZ50G', '^VN30.HM', 'ZO=F', 'ZR=F', 'GF=F', 'DC=F', 'RS=F', 'MXNJPY=X', 'EURRON=X', 'USDIDR=X', 'EURBRL=X', 'TIO=F', '000300.SS', '^TASI.SR', 'EURTHB=X', 'TRYJPY=X', '^QE30.QA', '^TADAWUL.SR', 'DFMGI.AE', 'EURINR=X']) {
+    for (const rejected of ['FESX=F', '^PSI20', '^HSI', '^V2TX', '^MERV', '^CASE30', 'USDCNH=X', 'EURCNH=X', 'NI=F', 'SR3=F', 'FGBL=F', '^GD.AT', 'LTOS.MC', '^MCX', 'USDCLP=X', 'USDBRL=X', 'MGC=F', 'ETH=F', '^OBX', '^WIG20', '^BUX', '^BET', '^BEL20', '^NZ50G', '^VN30.HM', 'ZO=F', 'ZR=F', 'GF=F', 'DC=F', 'RS=F', 'MXNJPY=X', 'EURRON=X', 'USDIDR=X', 'EURBRL=X', 'TIO=F', '000300.SS', '^TASI.SR', 'EURTHB=X', 'TRYJPY=X', '^QE30.QA', '^BSESN', '^TADAWUL.SR', 'DFMGI.AE', 'EURINR=X']) {
         assert.ok(!all.has(rejected), `${rejected} entro sin re-verificacion`);
     }
     // MGC=F y ETH=F: decision de producto, no de verificacion (duplica al
@@ -125,6 +125,10 @@ test('catalogo: no entran simbolos con verificacion fallida o feed roto (10-dic-
     // barras intradia (18-241) pero el cierre diario de referencia sigue sin
     // existir (1 barra diaria => cambio N/D permanente); USDINR=X marca ~3 min
     // frente a la nota "sin retraso apreciable". Siguen fuera por evidencia.
+    // Re-medido con India abierta (10-dic ~04:47 CET): USDINR=X a 0 min en
+    // sesion pero 14 min pre-apertura (patron EURBRL: sigue fuera); ^BSESN
+    // sin barras intradia con el mercado abierto (precio = cierre anterior,
+    // 04:47-04:48 CET), mientras ^NSEBANK, de la misma plaza, cotiza en vivo.
 });
 
 test('catalogo: el formato del simbolo corresponde a su grupo (Yahoo)', () => {
