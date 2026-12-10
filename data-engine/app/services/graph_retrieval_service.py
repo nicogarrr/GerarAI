@@ -15,6 +15,10 @@ Contract:
   (``source``), date and confidence: peer paths are candidate DISCOVERY
   only and never carry an observed badge — a ``peer_of`` row, even a
   curated/manual one, is not an observed economic relation;
+- ``owns_stake`` paths are observed SEC 13D/G filing evidence of REPORTED
+  beneficial exposure: gated by filing date as-of, selected per securities
+  class, excluding terminated classes and unresolved joint filings; they
+  never assert current ownership or causal benefit from the event;
 - "no_evidence" (graph consulted, nothing found) is always distinct from
   "degraded" (graph not synced for the company, or stale data).
 """
@@ -32,8 +36,12 @@ from app.models import KnowledgeGraphEdge, KnowledgeGraphNode, NewsEvent
 # PeerRelationship rows and is ALWAYS discovery: its "source"
 # (manual/curated/automatic) is record provenance, never an observed badge
 # (audit 10-dic: a curated peer is not an observed economic relation).
-_TRAVERSABLE = ("peer_of",)
+# "owns_stake" comes from SEC SC 13D/G filings: observed filing evidence of
+# REPORTED beneficial exposure as of a filing date, never current ownership
+# and never causal benefit from the news event.
+_TRAVERSABLE = ("peer_of", "owns_stake")
 _DISCOVERY_CLASSIFICATION = "discovery"
+_OBSERVED_FILING_CLASSIFICATION = "observed_filing"
 
 _MAX_DEPTH = 4
 _MAX_LIMIT = 25
@@ -55,6 +63,40 @@ def _evidence_field(edge: KnowledgeGraphEdge, key: str) -> Any:
         if isinstance(item, dict) and item.get(key) is not None:
             return item[key]
     return None
+
+
+def _owns_stake_stakes(edge: KnowledgeGraphEdge, as_of: str | None) -> list[dict]:
+    """Latest non-joint filing per securities class at ``as_of``, open stakes only.
+
+    A disclosure after the event date never backs an as-of claim; an
+    unresolved joint filing never backs an individual stake; a class whose
+    latest filing reports an exit (``reported_exit``) backs nothing. Returns
+    one summary per open class, or [] when the edge has no as-of support.
+    """
+    latest: dict[str, tuple[tuple[str, str], dict]] = {}
+    for entry in edge.evidence or []:
+        if not isinstance(entry, dict) or entry.get("joint_filers"):
+            continue
+        filing_date = str(entry.get("filing_date") or "")
+        if as_of and filing_date and filing_date > as_of:
+            continue  # future disclosure
+        key = str(entry.get("securities_class_title") or "N/D")
+        order = (filing_date, str(entry.get("accession_number") or ""))
+        if key not in latest or order > latest[key][0]:
+            latest[key] = (order, entry)
+    return [
+        {
+            "securities_class_title": entry.get("securities_class_title"),
+            "percent_of_class": entry.get("percent_of_class"),
+            "aggregate_shares": entry.get("aggregate_shares"),
+            "filing_date": entry.get("filing_date"),
+            "report_date": entry.get("report_date"),
+            "accession_number": entry.get("accession_number"),
+            "source_url": entry.get("source_url"),
+        }
+        for _, entry in sorted(latest.values(), key=lambda item: item[0])
+        if entry.get("reported_exit") is False
+    ]
 
 
 def second_order_graph_candidates(
@@ -139,8 +181,22 @@ def second_order_graph_candidates(
             ):
                 if source_id not in frontier or target_id in seen:
                     continue
-                seen[target_id] = seen[source_id] + [
-                    {
+                if edge.edge_type == "owns_stake":
+                    stakes = _owns_stake_stakes(edge, as_of)
+                    if not stakes:
+                        continue  # no open individual stake reported as-of
+                    step: dict[str, Any] = {
+                        "edge_id": edge.id,
+                        "edge_type": edge.edge_type,
+                        "from": source_id,
+                        "to": target_id,
+                        "classification": _OBSERVED_FILING_CLASSIFICATION,
+                        "provenance": edge.provenance,
+                        "stakes": stakes,
+                        "confidence": float(edge.confidence or 0),
+                    }
+                else:
+                    step = {
                         "edge_id": edge.id,
                         "edge_type": edge.edge_type,
                         "from": source_id,
@@ -150,7 +206,7 @@ def second_order_graph_candidates(
                         "date": edge_date,
                         "confidence": float(edge.confidence or 0),
                     }
-                ]
+                seen[target_id] = seen[source_id] + [step]
                 next_frontier.add(target_id)
         if not next_frontier:
             break
