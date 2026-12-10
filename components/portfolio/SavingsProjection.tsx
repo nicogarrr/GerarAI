@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { getPlan, getSavingsProjection, type PlanRecord } from '@/lib/actions/plan.actions';
-import PlanSetupDialog from '@/components/plan/PlanSetupDialog';
+import PlanSetupButton from '@/components/plan/PlanSetupButton';
 import { parseLocalizedNumber, parseLocalizedNumberDetailed } from '@/lib/i18n/parse-number';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import type { SavingsProjection as Projection } from '@/lib/plan/savings-projection';
@@ -147,7 +147,7 @@ export default function SavingsProjection() {
             </div> : null}
             <div className={`${panel} grid gap-3 text-sm`}>
                 <h3 className="font-semibold">{ti('portfolio.savings.planPanelTitle')}</h3>
-                <PlanSetupDialog triggerLabel={plan ? ti('portfolio.savings.editPlan') : ti('portfolio.savings.setupPlan')} initial={plan} onSaved={() => { setLoading(true); setDirty(false); setPlanVersion((v) => v + 1); }} />
+                <PlanSetupButton triggerLabel={plan ? ti('portfolio.savings.editPlan') : ti('portfolio.savings.setupPlan')} initial={plan} onSaved={() => { setLoading(true); setDirty(false); setPlanVersion((v) => v + 1); }} />
                 <Link prefetch={false} className="inline-flex min-h-[44px] items-center text-teal-300" href="/plan">{ti('portfolio.savings.dcaSplitLink')}</Link>
             </div>
         </section>

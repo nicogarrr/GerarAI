@@ -75,6 +75,9 @@ const APP_EXCEPTIONS: Record<string, string> = {};
  * directiva y el detector la siga justificando.
  */
 const JUSTIFIED_USE_CLIENT: Record<string, string> = {
+  'components/portfolio/EditTransactionButton.tsx': 'next-dynamic, jsx-onOpenChange, jsx-onPointerDown, jsx-onFocus, importa cliente: components/ui/dialog.tsx, importa cliente: components/portfolio/EditTransactionDialog.tsx',
+  'components/search/TickerSearchResultsPopover.tsx': 'jsx-onOpenChange, jsx-onOpenAutoFocus, jsx-onCloseAutoFocus, jsx-onInteractOutside, jsx-onPointerDown, jsx-onClick, importa cliente: components/ui/popover.tsx',
+  'components/ui/lazy-toaster.tsx': 'dynamic-ssr-false, importa cliente: components/ui/sonner.tsx',
   'components/tables/ColumnToggle.tsx':
     'useState/useEffect aplican la elección de columnas tras hidratar (sin mismatch SSR), localStorage la persiste y los checkboxes la cambian; no hay equivalente en servidor (B4).',
   'components/errors/ClientErrorListeners.tsx':
@@ -237,6 +240,7 @@ const JUSTIFIED_USE_CLIENT: Record<string, string> = {
   'components/settings/BaseCurrencyForm.tsx': 'useState para la divisa seleccionada y el estado de guardado; onValueChange y onClick para cambiar y persistir la divisa base',
   'components/search/TickerSearchInput.tsx': 'useState, useCallback, useRef, useEffect, browser:fetch, jsx-onChange, jsx-onClick',
   'components/UserDropdown.tsx': 'useRouter, jsx-onClick, importa cliente: components/ui/dropdown-menu.tsx, importa cliente: components/ui/avatar.tsx',
+  'components/UserDropdownMenu.tsx': 'useRouter, useState, jsx-onOpenChange, jsx-onClick, importa cliente: components/ui/dropdown-menu.tsx, importa cliente: components/ui/avatar.tsx',
   'components/alerts/AlertsList.tsx': 'useState/useEffect guardan filtro, buscador, página, filas abiertas y el menú de acciones; jsx-onClick y onChange; useT consume el locale React',
   'components/alerts/AlertsManager.tsx': 'useSearchParams, useState, useEffect, jsx-onOpenChange, jsx-onChange, jsx-onValueChange, jsx-onClick, libreria cliente: sonner, importa cliente: components/ui/confirm-dialog.tsx, importa cliente: components/ui/dialog.tsx, importa cliente: components/ui/select.tsx, importa cliente: components/ui/label.tsx',
   'components/brain/BrainExpertTeam.tsx': 'useT (hook de locale del cliente para traducir el aviso de expertos)',
@@ -277,7 +281,9 @@ const JUSTIFIED_USE_CLIENT: Record<string, string> = {
   'components/plan/DeleteContributionButton.tsx': 'useRouter, useState, jsx-onClick, importa cliente: components/ui/confirm-dialog.tsx',
   'components/plan/PlanContributionDialog.tsx': 'useRouter, useState, jsx-onOpenChange, jsx-onSubmit, jsx-onChange, jsx-onClick, libreria cliente: sonner, importa cliente: components/ui/dialog.tsx, importa cliente: components/ui/label.tsx',
   'components/plan/PlanSetupDialog.tsx': 'useRouter, useState, browser:document, jsx-onOpenChange, jsx-onSubmit, jsx-onChange, jsx-onClick, libreria cliente: sonner, importa cliente: components/ui/dialog.tsx, importa cliente: components/ui/label.tsx',
-  'components/plan/PlanView.tsx': 'importa cliente: components/data/RecordViews.tsx, importa cliente: components/plan/PlanSetupDialog.tsx',
+  'components/plan/PlanContributionButton.tsx': 'next-dynamic, useState, jsx-onPointerEnter, jsx-onFocus, jsx-onClick, importa cliente: components/plan/PlanContributionDialog.tsx',
+  'components/plan/PlanSetupButton.tsx': 'next-dynamic, useState, jsx-onSaved, jsx-onPointerEnter, jsx-onFocus, jsx-onClick, importa cliente: components/plan/PlanSetupDialog.tsx',
+  'components/plan/PlanView.tsx': 'importa cliente: components/data/RecordViews.tsx, importa cliente: components/plan/PlanSetupButton.tsx',
   'components/portfolio/AddTransactionButton.tsx': 'useState, jsx-onOpenChange, jsx-onPointerDown, jsx-onFocus, importa cliente: components/ui/dialog.tsx, dynamic (formulario de alta diferido en AddTransactionDialog)',
   'components/portfolio/AddTransactionDialog.tsx': 'useRouter, useState, jsx-onSubmit, jsx-onChange, jsx-onValueChange, libreria cliente: sonner, importa cliente: components/ui/select.tsx, importa cliente: components/search/TickerSearchInput.tsx (chunk diferido: solo se descarga al abrir el alta)',
   'components/portfolio/EditTransactionDialog.tsx': 'useRouter, useState, jsx-onOpenChange, jsx-onSubmit, jsx-onChange, jsx-onValueChange, jsx-onClick, libreria cliente: sonner, importa cliente: components/ui/dialog.tsx, importa cliente: components/ui/label.tsx, importa cliente: components/ui/select.tsx',

@@ -70,7 +70,10 @@ export function contributionFormError(
 export default function PlanContributionDialog({
     defaultAmount,
     defaultCurrency,
+    initiallyOpen = false,
 }: {
+    /** Abre el diálogo al montarse: lo usa PlanContributionButton al cargar el chunk tras el clic. */
+    initiallyOpen?: boolean;
     defaultAmount?: number | null;
     defaultCurrency?: string | null;
 }) {
@@ -79,7 +82,7 @@ export default function PlanContributionDialog({
     const f = useFormat();
     const locale = useLocale();
     const initialCurrency = (defaultCurrency ?? '').toUpperCase() || 'EUR';
-    const [open, setOpen] = useState(false);
+    const [open, setOpen] = useState(initiallyOpen);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
     // Campo al que pertenece el error de validación (null: error de guardado).

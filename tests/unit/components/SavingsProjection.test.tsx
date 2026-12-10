@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 const getPlan = vi.fn();
 const getSavingsProjection = vi.fn();
@@ -30,6 +30,9 @@ describe('SavingsProjection',()=>{
  it('guardar el plan vuelve a leer el mismo contrato para Cerebro y DCA',async()=>{
   render(<SavingsProjection/>);await screen.findAllByText(/405.804,49/);
   fireEvent.click(screen.getByText('Editar mi plan'));
+  // El primer clic arma PlanSetupButton; el dialogo llega en un chunk diferido.
+  await act(async () => { await vi.dynamicImportSettled(); });
+  fireEvent.click(await screen.findByText('Editar mi plan'));
   await waitFor(()=>expect(getPlan).toHaveBeenCalledTimes(2));
   expect(getSavingsProjection).toHaveBeenCalledTimes(2);
  });

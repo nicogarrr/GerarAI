@@ -6,9 +6,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { EmptyState } from '@/components/ui/empty-state';
 import { RecordDetail, RecordList, type DataRecord } from '@/components/data/RecordViews';
 import { getPlan, getPlanContributions, getPlanDrift } from '@/lib/actions/plan.actions';
-import PlanSetupDialog from '@/components/plan/PlanSetupDialog';
+import PlanSetupButton from '@/components/plan/PlanSetupButton';
 import ContributionSplitCard from '@/components/plan/ContributionSplitCard';
-import PlanContributionDialog from '@/components/plan/PlanContributionDialog';
+import PlanContributionButton from '@/components/plan/PlanContributionButton';
 import DeleteContributionButton from '@/components/plan/DeleteContributionButton';
 import type { ContributionSplit } from '@/lib/plan/contribution-split';
 import { etiquetaSector } from '@/lib/labels';
@@ -305,7 +305,7 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
                 icon={Target}
                 title={t('plan.empty')}
                 description={t('plan.emptyGuide')}
-                action={<PlanSetupDialog initial={{ plan_exists: false, currency_contract_enabled: currencyContractEnabled }} />}
+                action={<PlanSetupButton initial={{ plan_exists: false, currency_contract_enabled: currencyContractEnabled }} />}
             />
         );
     }
@@ -315,7 +315,7 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
         ? initialPlan.monthly_contribution_currency
         : typeof initialPlan.base_currency === 'string' ? initialPlan.base_currency : 'EUR';
     const contributionDialog = (
-        <PlanContributionDialog
+        <PlanContributionButton
             defaultAmount={typeof initialPlan.monthly_contribution === 'number' ? initialPlan.monthly_contribution : null}
             defaultCurrency={planCurrency}
         />
@@ -335,8 +335,8 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
                 formatColumns={{...PLAN_FORMAT, ...DETAIL_FORMAT}}
                 maxKeys={20}
                 emptyMessage={t('plan.empty')}
-                emptyAction={<PlanSetupDialog />}
-                actions={initialPlan?.plan_exists === true ? <PlanSetupDialog triggerLabel={t('plan.setup.edit')} initial={initialPlan} /> : undefined}
+                emptyAction={<PlanSetupButton />}
+                actions={initialPlan?.plan_exists === true ? <PlanSetupButton triggerLabel={t('plan.setup.edit')} initial={initialPlan} /> : undefined}
             />
 
             {initialPlan?.plan_exists === true ? <ContributionSplitCard split={initialSplit} /> : null}
