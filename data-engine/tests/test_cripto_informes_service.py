@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.core.database import Base
 from app.models.cripto_paper import CriptoPaperTrade
 from app.models.cripto_signal import CriptoSignal
-from app.services.cripto_informes_service import informe_paper
+from app.services.cripto_informes_service import MUESTRA_MINIMA_CERRADOS, informe_paper
 from app.services.cripto_paper_service import abrir_desde_senal, cerrar_por_horizonte
 
 TS = datetime(2026, 12, 10, 0, 0, tzinfo=UTC)
@@ -49,28 +49,33 @@ class TestSinDatos:
         assert r.abiertos == 1 and r.cerrados == 0 and r.pnl_total_pct is None
 
 
-class TestConCerrados:
-    def test_agregados_exactos(self, db):
-        # Largo: 100000 -> 101000 = +0,196 % neto (fees 400+404)
+class TestMuestraInsuficiente:
+    def test_umbral_declarado_pineado(self):
+        assert MUESTRA_MINIMA_CERRADOS == 30
+
+    def test_pocos_cerrados_ocultan_rendimientos_con_aviso(self, db):
+        """D5: con < 30 cerrados el win rate/PnL serian ruido (1 acierto = "100 %").
+
+        Los conteos son hechos y se quedan; los rendimientos salen None con aviso."""
         abrir_desde_senal(db, TENANT, _senal(db, "rsi_sobreventa", 0), Decimal("100000"), TS)
-        # Corto: 100000 -> 101000 = -1,804 % neto
         abrir_desde_senal(db, TENANT, _senal(db, "rsi_sobrecompra", 1), Decimal("100000"), TS)
         n = cerrar_por_horizonte(db, TENANT, {"BTC": Decimal("101000")}, TS + timedelta(hours=24))
         assert n == 2
         r = informe_paper(db, TENANT)
         assert r.cerrados == 2 and r.abiertos == 0
-        # total 0,196 - 1,804 = -1,608; medio -0,804; win rate 50 %
-        assert r.pnl_total_pct == Decimal("-1.608000")
-        assert r.pnl_medio_pct == Decimal("-0.804000")
-        assert r.win_rate_pct == Decimal("50.000000")
+        assert r.pnl_total_pct is None and r.pnl_medio_pct is None and r.win_rate_pct is None
+        assert r.aviso == (
+            "Muestra insuficiente: 2 trades cerrados; los rendimientos se muestran a partir de 30."
+        )
         tipos = {t.tipo: t for t in r.por_tipo}
-        assert tipos["rsi_sobreventa"].pnl_medio_pct == Decimal("0.196000")
-        assert tipos["rsi_sobreventa"].win_rate_pct == Decimal("100.000000")
-        assert tipos["rsi_sobrecompra"].pnl_medio_pct == Decimal("-1.804000")
-        assert tipos["rsi_sobrecompra"].aciertos == 0
+        # conteos por tipo se conservan; rendimientos por tipo, ocultos
+        assert tipos["rsi_sobreventa"].cerrados == 1 and tipos["rsi_sobreventa"].aciertos == 1
+        assert tipos["rsi_sobreventa"].pnl_medio_pct is None
+        assert tipos["rsi_sobreventa"].win_rate_pct is None
+        assert tipos["rsi_sobrecompra"].cerrados == 1 and tipos["rsi_sobrecompra"].aciertos == 0
 
-    def test_abiertos_no_inflan_el_denominador(self, db):
-        """M2: 1 abierto + 2 cerrados (1 acierto) -> win 50 %, no 33,333 %."""
+    def test_abiertos_no_cambian_la_regla(self, db):
+        """1 abierto + 2 cerrados: los abiertos no cuentan para la muestra."""
         abrir_desde_senal(db, TENANT, _senal(db, "rsi_sobreventa", 0), Decimal("100000"), TS)
         abrir_desde_senal(db, TENANT, _senal(db, "rsi_sobrecompra", 1), Decimal("100000"), TS)
         # Tercera senal queda ABIERTA (fuera del cierre por horizonte)
@@ -79,9 +84,33 @@ class TestConCerrados:
         assert n == 2
         r = informe_paper(db, TENANT)
         assert r.abiertos == 1 and r.cerrados == 2
-        assert r.win_rate_pct == Decimal("50.000000")
-        assert r.pnl_medio_pct == Decimal("-0.804000")
+        assert r.win_rate_pct is None and r.aviso is not None
 
+
+class TestMuestraSuficiente:
+    def test_con_30_cerrados_los_agregados_exactos_vuelven(self, db):
+        """En el umbral (30 cerrados) los rendimientos se muestran, sin aviso.
+
+        15 largos +0,196 % neto y 15 cortos -1,804 % neto: total -24,120;
+        medio -0,804; win rate 50 % (calculado a mano)."""
+        for i in range(15):
+            abrir_desde_senal(db, TENANT, _senal(db, "rsi_sobreventa", i), Decimal("100000"), TS)
+        for i in range(15, 30):
+            abrir_desde_senal(db, TENANT, _senal(db, "rsi_sobrecompra", i), Decimal("100000"), TS)
+        n = cerrar_por_horizonte(db, TENANT, {"BTC": Decimal("101000")}, TS + timedelta(hours=24))
+        assert n == 30
+        r = informe_paper(db, TENANT)
+        assert r.cerrados == 30 and r.aviso is None
+        assert r.pnl_total_pct == Decimal("-24.120000")
+        assert r.pnl_medio_pct == Decimal("-0.804000")
+        assert r.win_rate_pct == Decimal("50.000000")
+        tipos = {t.tipo: t for t in r.por_tipo}
+        assert tipos["rsi_sobreventa"].pnl_medio_pct == Decimal("0.196000")
+        assert tipos["rsi_sobreventa"].win_rate_pct == Decimal("100.000000")
+        assert tipos["rsi_sobrecompra"].pnl_medio_pct == Decimal("-1.804000")
+
+
+class TestConCerrados:
     def test_aislamiento_tenant(self, db):
         abrir_desde_senal(db, 999, _senal(db, "rsi_sobreventa", 0), Decimal("100000"), TS)
         cerrar_por_horizonte(db, 999, {"BTC": Decimal("101000")}, TS + timedelta(hours=24))

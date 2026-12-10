@@ -9,7 +9,7 @@ import pytest
 from app.services import cripto_scanner as sc
 
 T0 = datetime(2026, 12, 10, 12, 0, tzinfo=UTC)
-K = {"ts_dato": T0, "leido": T0}
+K = {"ts_vela": T0, "ts_funding": T0, "ts_oi": T0, "leido": T0}
 
 
 def ev(simbolo="BTC", **kw):
@@ -60,6 +60,24 @@ def test_varias_reglas_a_la_vez_y_tiempos():
     out = ev("SOL", rsi=25.0, volumen_relativo=3.0, funding_tasa=-0.002, oi_cambio_pct=15.0)
     assert [s.tipo for s in out] == ["rsi_sobreventa", "volumen_anomalo", "funding_extremo", "oi_salto"]
     assert all(s.simbolo == "SOL" and s.ts_dato == T0 and s.leido == T0 for s in out)
+
+
+def test_cada_senal_lleva_el_ts_de_su_fuente_en_bucket_de_vela():
+    """D1+D3: ts por fuente (Kraken vs OKX) y dedup por hora de vela."""
+    tk = datetime(2026, 12, 10, 11, 0, tzinfo=UTC)  # apertura de la ultima vela cerrada
+    tf = datetime(2026, 12, 10, 11, 47, 13, tzinfo=UTC)  # ts que publica OKX (funding)
+    to = datetime(2026, 12, 10, 11, 47, 40, tzinfo=UTC)  # ts que publica OKX (OI)
+    out = sc.evaluar(
+        "BTC", rsi=25.0, volumen_relativo=None, funding_tasa=0.002, oi_cambio_pct=12.0,
+        ts_vela=tk, ts_funding=tf, ts_oi=to, leido=T0,
+    )
+    por_tipo = {s.tipo: s for s in out}
+    assert por_tipo["rsi_sobreventa"].fuente == "Kraken"
+    assert por_tipo["rsi_sobreventa"].ts_dato == tk  # la vela, no el ts de OKX
+    # los ts de OKX caen al bucket de su hora: la dedup no depende del refresco
+    assert por_tipo["funding_extremo"].ts_dato == tk
+    assert por_tipo["oi_salto"].ts_dato == tk
+    assert sc._hora_vela(datetime(2026, 12, 10, 11, 47, 40, tzinfo=UTC)) == tk
 
 
 def _db():
@@ -153,3 +171,124 @@ def test_oi_cambio_pct_bordes_de_ventana_y_sin_referencia():
         db.commit()
         assert sc.oi_cambio_pct_24h(db, 2, "BTC", 1100.0, T0) == pytest.approx(10.0)
         assert sc.oi_cambio_pct_24h(db, 7, "BTC", 1100.0, T0) is None  # otro tenant: sin referencia
+
+
+def _cliente_con_ts_oi(ts_ms: int | None):
+    """Cliente mock como _cliente_mock pero con el ts de OI de OKX variable.
+
+    ts_ms=None reproduce el fixture tal cual (04:41:40 UTC del 2026-12-10)."""
+    import copy
+    import json
+    from pathlib import Path
+
+    import httpx
+
+    from app.services.connectors import cripto_derivados as der
+
+    fx = Path(__file__).parent / "fixtures" / "cripto_derivados_2026_12_10"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        def load(name):
+            return json.loads((fx / name).read_text(encoding="utf-8"))
+
+        if request.url.host == "api.kraken.com":
+            return httpx.Response(200, json=load("kraken_ohlc.json")["BTC"])
+        inst = request.url.params["instId"]
+        if "funding-rate" in request.url.path:
+            return httpx.Response(200, json=load("okx_funding.json")[inst])
+        payload = copy.deepcopy(load("okx_open_interest.json")[inst])
+        if ts_ms is not None:
+            payload["data"][0]["ts"] = str(ts_ms)
+        return httpx.Response(200, json=payload)
+
+    return der.CriptoDerivadosClient(httpx.AsyncClient(transport=httpx.MockTransport(handler)), now=lambda: T0)
+
+
+def test_dedup_por_hora_de_vela_con_ts_de_okx_movil():
+    """D1, caso real del auditor: el ts de OI de OKX se mueve en cada refresco.
+
+    Tres ticks con la MISMA condicion (OI +54 % sobre la referencia) y ts de
+    OKX distintos: 03:41 (fixture), 03:23 (misma vela de 1 h) y 04:05 (vela
+    nueva). Los dos primeros caen en el bucket 03:00 -> UNA senal; el tercero
+    abre la vela de las 04:00 -> una senal NUEVA legitima."""
+    import asyncio
+    from decimal import Decimal
+
+    from sqlalchemy import select
+
+    from app.models.cripto_derivados import CriptoOiSnapshot
+    from app.models.cripto_signal import CriptoSignal
+    from app.services.connectors import cripto_spot as spot
+
+    coins = {c.simbolo: c for c in spot.UNIVERSE}
+    db = _db()
+    with db:
+        db.add(
+            CriptoOiSnapshot(
+                tenant_id=2, simbolo="BTC", contratos=Decimal("1"), usd=Decimal("1000000000"),
+                ts_dato_utc=T0.replace(tzinfo=None) - timedelta(hours=24),
+                leido_utc=T0.replace(tzinfo=None) - timedelta(hours=24),
+            )
+        )
+        db.commit()
+        cuenta = lambda: len(db.execute(select(CriptoSignal)).scalars().all())
+
+        # Tick 1: fixture tal cual (ts 03:41:40 -> bucket 03:00)
+        d1 = asyncio.run(sc.scan_coin(db, 2, coins["BTC"], _cliente_con_ts_oi(None), T0))
+        assert [d.tipo for d in d1] == ["oi_salto"]
+        assert d1[0].ts_dato == datetime(2026, 12, 10, 3, 0, tzinfo=UTC)
+        assert cuenta() == 1
+        # Tick 2: OKX refresca y el ts se mueve a 03:23 dentro de la MISMA vela
+        d2 = asyncio.run(sc.scan_coin(db, 2, coins["BTC"], _cliente_con_ts_oi(1796872980000), T0))
+        assert [d.tipo for d in d2] == ["oi_salto"]  # la regla sigue disparando...
+        assert cuenta() == 1  # ...pero NO duplica la senal (misma hora de vela)
+        # Tick 3: vela nueva (04:05 -> bucket 04:00): senal nueva legitima
+        asyncio.run(sc.scan_coin(db, 2, coins["BTC"], _cliente_con_ts_oi(1796875500000), T0))
+        assert cuenta() == 2
+        ts_guardados = sorted(r.ts_dato_utc for r in db.execute(select(CriptoSignal)).scalars().all())
+        assert ts_guardados == [datetime(2026, 12, 10, 3, 0), datetime(2026, 12, 10, 4, 0)]
+
+
+def test_vela_en_formacion_no_se_persiste_ni_alimenta_el_tick():
+    """D2 a nivel de scan: con now dentro de la hora, la vela abierta queda fuera."""
+    import asyncio
+    import json
+    from pathlib import Path
+
+    import httpx
+    from sqlalchemy import select
+
+    from app.models.cripto_derivados import CriptoVela
+    from app.services.connectors import cripto_derivados as der
+    from app.services.connectors import cripto_spot as spot
+
+    fx = Path(__file__).parent / "fixtures" / "cripto_derivados_2026_12_10"
+    captura = datetime(2026, 12, 10, 4, 41, tzinfo=UTC)  # hora real de la captura
+    vela_abierta = [1796875200, "50200.0", "50250.0", "50180.0", "50210.0", "50220.0", "3.5", 40]  # 04:00
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        def load(name):
+            return json.loads((fx / name).read_text(encoding="utf-8"))
+
+        if request.url.host == "api.kraken.com":
+            payload = load("kraken_ohlc.json")["BTC"]
+            key = next(k for k in payload["result"] if k != "last")
+            rows = [list(r) for r in payload["result"][key]] + [vela_abierta]
+            return httpx.Response(200, json={"error": [], "result": {key: rows, "last": 1796875200}})
+        inst = request.url.params["instId"]
+        if "funding-rate" in request.url.path:
+            return httpx.Response(200, json=load("okx_funding.json")[inst])
+        return httpx.Response(200, json=load("okx_open_interest.json")[inst])
+
+    cliente = der.CriptoDerivadosClient(
+        httpx.AsyncClient(transport=httpx.MockTransport(handler)), now=lambda: captura
+    )
+    coins = {c.simbolo: c for c in spot.UNIVERSE}
+    db = _db()
+    with db:
+        asyncio.run(sc.scan_coin(db, 2, coins["BTC"], cliente, captura))
+        ts_velas = sorted(v.ts_utc for v in db.execute(select(CriptoVela)).scalars().all())
+        # la vela de las 04:00 (abierta a las 04:41) NO se persiste:
+        assert ts_velas == [
+            datetime(2026, 12, 10, 1, 0), datetime(2026, 12, 10, 2, 0), datetime(2026, 12, 10, 3, 0)
+        ]

@@ -27,7 +27,7 @@ import math
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -124,8 +124,17 @@ def _okx_row(payload: Any, inst: str) -> dict[str, Any]:
     return row
 
 
-def parse_kraken_ohlc(payload: Any, coin: Coin) -> list[Candle]:
-    """JSON de OHLC -> velas ordenadas. La clave "last" NO es una vela."""
+# Una vela esta CERRADA cuando ts + intervalo <= now; la ultima que devuelve
+# Kraken suele venir aun en formacion y NO debe alimentar indicadores (spec).
+_INTERVALO_VELA = timedelta(minutes=INTERVALO_VELA_MINUTOS)
+
+
+def parse_kraken_ohlc(payload: Any, coin: Coin, *, now: datetime) -> list[Candle]:
+    """JSON de OHLC -> velas CERRADAS ordenadas. La clave "last" NO es una vela.
+
+    Descarta cualquier vela aun en formacion (ts + intervalo > now): un RSI o
+    un volumen relativo calculado con la hora parcial parpadea dentro de la
+    hora y dispara senales fantasma."""
     if not isinstance(payload, dict):
         raise CriptoSpotError("formato OHLC inesperado")
     if payload.get("error"):
@@ -140,10 +149,13 @@ def parse_kraken_ohlc(payload: Any, coin: Coin) -> list[Candle]:
     for row in rows:
         if not isinstance(row, list) or len(row) < 8:
             raise CriptoSpotError(f"vela invalida para {coin.simbolo}: {row!r}")
+        ts = datetime.fromtimestamp(_numero(row[0], "tiempo", positivo=True), UTC)
+        if ts + _INTERVALO_VELA > now:
+            continue  # vela aun abierta: fuera de indicadores y de la dedup
         velas.append(
             Candle(
                 simbolo=coin.simbolo,
-                ts=datetime.fromtimestamp(_numero(row[0], "tiempo", positivo=True), UTC),
+                ts=ts,
                 apertura=_numero(row[1], "apertura", positivo=True),
                 maximo=_numero(row[2], "maximo", positivo=True),
                 minimo=_numero(row[3], "minimo", positivo=True),
@@ -220,7 +232,7 @@ class CriptoDerivadosClient:
         try:
             response = await self._get(KRAKEN_OHLC_URL, params)
             leido = self.now()
-            velas = parse_kraken_ohlc(response.json(), coin)
+            velas = parse_kraken_ohlc(response.json(), coin, now=leido)
         except UpstreamRateLimited:
             registry.record_failure(KRAKEN_KEY, "HTTP 429: rate limit agotado")
             raise

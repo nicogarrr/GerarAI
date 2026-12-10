@@ -29,6 +29,12 @@ class ResumenTipo:
     win_rate_pct: Decimal | None  # None = sin cerrados
 
 
+# Spec: los rendimientos (PnL, win rate) solo se muestran con >= 30 trades
+# cerrados; con menos, la cifra seria ruido presentado como dato (1 trade
+# ganador saldria como "100 % de acierto"). DECLARADO de diseno.
+MUESTRA_MINIMA_CERRADOS = 30
+
+
 @dataclass(frozen=True)
 class InformeCripto:
     abiertos: int
@@ -37,6 +43,7 @@ class InformeCripto:
     pnl_medio_pct: Decimal | None
     win_rate_pct: Decimal | None
     por_tipo: list[ResumenTipo] = field(default_factory=list)
+    aviso: str | None = None  # muestra insuficiente (< MUESTRA_MINIMA_CERRADOS)
 
 
 def _redondear(x: Decimal) -> Decimal:
@@ -76,7 +83,22 @@ def informe_paper(db: Session, tenant_id: int) -> InformeCripto:
             aciertos=sub_aciertos,
             win_rate_pct=_redondear(Decimal(sub_aciertos) / len(sub) * 100) if sub else None,
         ))
+    aviso = None
+    if len(cerrados_rows) < MUESTRA_MINIMA_CERRADOS:
+        # Los conteos (abiertos/cerrados/aciertos) son hechos y se quedan; los
+        # RENDIMIENTOS se ocultan como N/D hasta llegar a la muestra minima.
+        aviso = (
+            f"Muestra insuficiente: {len(cerrados_rows)} trades cerrados; "
+            f"los rendimientos se muestran a partir de {MUESTRA_MINIMA_CERRADOS}."
+        )
+        total = medio = win = None
+        por_tipo = [
+            ResumenTipo(tipo=r.tipo, cerrados=r.cerrados, pnl_medio_pct=None,
+                        aciertos=r.aciertos, win_rate_pct=None)
+            for r in por_tipo
+        ]
     return InformeCripto(
         abiertos=abiertos, cerrados=len(cerrados_rows),
-        pnl_total_pct=total, pnl_medio_pct=medio, win_rate_pct=win, por_tipo=por_tipo,
+        pnl_total_pct=total, pnl_medio_pct=medio, win_rate_pct=win,
+        por_tipo=por_tipo, aviso=aviso,
     )

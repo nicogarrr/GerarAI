@@ -138,6 +138,7 @@ ACTOR_CLASS: dict[str, str] = {
     "dispatch_queue_watchdog": MANTENIMIENTO,
     "dispatch_tracked_news_alerts": MANTENIMIENTO,
     "evaluate_alert_rules": MANTENIMIENTO,
+    "run_cripto_escaner": MANTENIMIENTO,  # ciclo escaner cripto: 24 llamadas externas, fuera del scheduler (spec D4)
     "reconcile_alert_analyses": MANTENIMIENTO,
     "reconcile_alert_deliveries": MANTENIMIENTO,
 }

@@ -167,28 +167,24 @@ def _register(scheduler: BlockingScheduler, func, trigger: str, *, job_id: str, 
 
 
 def cripto_escaner_job() -> dict:
-    """Tick horario del escaner cripto, apagable por flag sin tocar codigo.
+    """Tick horario del escaner cripto: el scheduler SOLO encola en worker-alerts.
 
-    Mientras el mercado cripto siga cerrado (terminos de las fuentes), el
-    ciclo corre SOLO para el tenant personal del piloto (decision de Nico)."""
+    El ciclo (24 llamadas externas secuenciales) corre en el actor Dramatiq
+    ``run_cripto_escaner`` (cola alerts): medido 2026-12-10, 3,9 s en el
+    camino feliz y minutos con reintentos; en el scheduler (128M) ocuparia un
+    hilo del pool que dispara el resto de jobs. Apagable por flag sin tocar
+    codigo; mientras el mercado cripto siga cerrado, el ciclo corre SOLO para
+    el tenant personal del piloto (decision de Nico)."""
 
     from app.core.config import get_settings
-    from app.core.database import SessionLocal
-    from app.services.connectors.cripto_derivados import CriptoDerivadosClient
-    from app.services.consensus_snapshots import PERSONAL_USE_TENANT_ID
-    from app.services.cripto_activacion_service import ciclo_escaner
 
     settings = get_settings()
     if not settings.cripto_escaner_activo:
         return {"skipped": "flag_off"}
-    # Piloto privado: siempre el tenant personal. Abrir el ciclo a mas
-    # tenants es otra decision (requerira fan-out por tenant), no un flag.
-    tenant_id = PERSONAL_USE_TENANT_ID
-    with SessionLocal() as db:
-        db.info["tenant_id"] = tenant_id
-        from app.services.async_bridge import run_from_any_context
+    from app.workers.dramatiq_app import run_cripto_escaner
 
-        return run_from_any_context(ciclo_escaner(db, tenant_id, CriptoDerivadosClient(), _now_utc()))
+    run_cripto_escaner.send()
+    return {"enqueued": True}
 
 
 def _now_utc():
