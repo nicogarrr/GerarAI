@@ -41,9 +41,9 @@ test('Calendarios: SectionNav se oculta (CalendarTabs es la única barra) con la
     assert.match(sectionNav, /CALENDAR_ROUTES=\['\/calendar','\/macro-calendar','\/corporate-actions'\]/);
     // #7302 (9-dic, decisión del producto): tres pestañas enfocadas y FUERA el
     // tab Cartera. Se fija el orden y la ausencia de /portfolio como pestaña.
-    assert.match(tabs, /\["\/calendar", 'calendar\.tabs\.catalizadores'\],/);
-    assert.match(tabs, /\["\/macro-calendar", 'calendar\.tabs\.macro'\],/);
-    assert.match(tabs, /\["\/calendar\/suscripcion", 'calendar\.tabs\.suscripcion'\],/);
+    // Un solo regex sobre la secuencia completa: reordenar pestañas también
+    // rompe el guard (gap M3 del auditor de #7422).
+    assert.match(tabs, /\["\/calendar", 'calendar\.tabs\.catalizadores'\],\s*\["\/macro-calendar", 'calendar\.tabs\.macro'\],\s*\["\/calendar\/suscripcion", 'calendar\.tabs\.suscripcion'\],/);
     assert.doesNotMatch(tabs, /\/portfolio/);
     assert.equal(esCalendar.tabs.catalizadores, 'Catalizadores');
     assert.equal(esCalendar.tabs.macro, 'Macro y 8-K');
