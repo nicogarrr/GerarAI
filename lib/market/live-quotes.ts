@@ -464,6 +464,8 @@ export const LIVE_INDICES: LiveQuoteSpec[] = [
     { symbol: '^JKSE', name: 'Jakarta Composite', kind: 'indice', unit: 'index', decimals: 2 },
     { symbol: '^TA125.TA', name: 'TA-125 (Tel Aviv)', kind: 'indice', unit: 'index', decimals: 2 },
     { symbol: '^JN0U.JO', name: 'JSE Top 40 (Sudáfrica)', kind: 'indice', unit: 'index', decimals: 2 },
+    // Probe 10-dic ~02:54 CET con Malasia abierta: ~15 min, en la clase Asia.
+    { symbol: '^KLSE', name: 'KLCI (Malasia)', kind: 'indice', unit: 'index', decimals: 2 },
 ];
 
 export const LIVE_FUTURES: LiveQuoteSpec[] = [
@@ -593,6 +595,18 @@ export const LIVE_FX: LiveQuoteSpec[] = [
     { symbol: 'EURCAD=X', name: 'EUR/CAD', kind: 'divisa', unit: 'cruz', decimals: 4 },
     { symbol: 'EURSGD=X', name: 'EUR/SGD', kind: 'divisa', unit: 'cruz', decimals: 4 },
     { symbol: 'USDHKD=X', name: 'USD/HKD', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    // Ampliacion 10-dic-2026 noche (probe en vivo ~02:54 CET; verificados,
+    // sin retraso apreciable: 0 min en los 10, 5 barras diarias).
+    { symbol: 'NZDUSD=X', name: 'NZD/USD', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'USDKRW=X', name: 'USD/KRW', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'USDSGD=X', name: 'USD/SGD', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'USDZAR=X', name: 'USD/ZAR', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'USDTRY=X', name: 'USD/TRY', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'USDPLN=X', name: 'USD/PLN', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'USDNOK=X', name: 'USD/NOK', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'USDSEK=X', name: 'USD/SEK', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'AUDJPY=X', name: 'AUD/JPY', kind: 'divisa', unit: 'cruz', decimals: 3 },
+    { symbol: 'NZDJPY=X', name: 'NZD/JPY', kind: 'divisa', unit: 'cruz', decimals: 3 },
 ];
 
 export const LIVE_QUOTE_GROUPS: { key: LiveQuoteKind; specs: LiveQuoteSpec[] }[] = [
