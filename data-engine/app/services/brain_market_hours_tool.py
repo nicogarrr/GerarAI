@@ -152,7 +152,12 @@ def _question_date(text: str, *, today: date) -> date | None:
         except ValueError:
             return None
         if raw_year is None and candidate < today:
-            candidate = date(year + 1, month, day_num)
+            try:
+                candidate = date(year + 1, month, day_num)
+            except ValueError:
+                # «29 de febrero» en año bisiesto ya pasado: el siguiente no
+                # lo es. Sin fecha válida no se adivina: fail-closed.
+                return None
         return candidate
     for pattern, offset in _RELATIVE_DAYS:
         if pattern.search(text):
