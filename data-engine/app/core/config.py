@@ -302,6 +302,7 @@ class Settings(BaseSettings):
     # CAVAAI_ENABLE_VECTOR_CHAT / CAVAAI_ENABLE_VECTOR_SEARCH. Ver
     # app/services/unified_retrieval.py y docs/knowledge-rag.md.
     knowledge_rag_enabled: bool = False
+    retrieval_diagnostics_enabled: bool = False
     # La coleccion por defecto va con el denso por defecto: v2 es 1024 dims
     # (e5-large); knowledge_rag_v1 era la del piloto a 384 (MiniLM).
     knowledge_rag_collection: str = "knowledge_rag_v2"

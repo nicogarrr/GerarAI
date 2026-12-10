@@ -15,6 +15,7 @@ from app.schemas import ChatRequest, ChatResponse
 from app.services.async_bridge import run_from_any_context
 from app.services.chat_service import ChatService
 from app.services.chat_telemetry import classify_response, fallback_error, record_chat_event
+from app.services.retrieval_diagnostics import log_route_outcome
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -167,4 +168,5 @@ async def chat(payload: ChatRequest, db: Session = Depends(get_db)) -> ChatRespo
         latency_ms=int((time.monotonic() - started) * 1000),
         error=fallback_error(response),
     )
+    log_route_outcome("brain", "sources" if response.sources else "no_sources", len(response.sources))
     return response
