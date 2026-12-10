@@ -2473,6 +2473,21 @@ class ChatService:
         if dividend_answer is not None:
             dividend_answer.context = context_echo
             return dividend_answer
+        # ¿Qué IPOs hay esta semana/este mes? Calendario público de salidas
+        # a bolsa de NASDAQ (mensual, solo EE. UU., declarado) pedido EN
+        # VIVO sin clave; fechas previstas por la fuente, sin corregir ni
+        # estimar; mes sin respuesta o guardado se declara; fail-closed si
+        # NASDAQ no responde ningún mes del rango.
+        from app.services.brain_ipo_tool import answer_ipo_calendar_question
+
+        try:
+            ipo_answer = await answer_ipo_calendar_question(question or "")
+        except Exception:  # noqa: BLE001 - una herramienta rota no rompe el chat
+            logger.warning("brain ipo calendar tool failed", exc_info=True)
+            ipo_answer = None
+        if ipo_answer is not None:
+            ipo_answer.context = context_echo
+            return ipo_answer
         # Régimen de mercado guardado (snapshot FRED + HMM + concentración
         # top-10, el mismo de la página Mercados): determinista, con fecha y
         # cobertura declaradas; fail-closed (sin snapshot lo declara, no lo
