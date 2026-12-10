@@ -29,19 +29,25 @@ test('catalogo: simbolos unicos, nombre y kind/unit coherentes', () => {
     }
 });
 
-test('catalogo: las materias son USD salvo el TTF europeo (EUR), y la nota lo declara', () => {
-    // Si una materia cotiza en otra divisa y la nota no la nombra, la fila
-    // pintaria un precio en la divisa equivocada (el TTF va en EUR/MWh).
+test('catalogo: las materias son USD salvo excepciones declaradas en la nota (TTF en EUR, granos/café/azúcar en centavos)', () => {
+    // Si una materia cotiza en otra divisa/unidad y la nota no la nombra, la
+    // fila pintaria el precio en la unidad equivocada: el TTF va en EUR/MWh y
+    // los granos, el café y el azúcar en CENTAVOS de dólar (como $ serian 100x).
     const materias = LIVE_QUOTE_GROUPS.find((g) => g.key === 'materia')!.specs;
+    const CENTAVOS = new Set(['ZC=F', 'ZW=F', 'ZS=F', 'KC=F', 'SB=F']);
     for (const spec of materias) {
         if (spec.symbol === 'TTF=F') assert.equal(spec.unit, 'EUR', 'TTF=F cotiza en euros (EUR/MWh)');
+        else if (CENTAVOS.has(spec.symbol)) assert.equal(spec.unit, 'USC', `${spec.symbol}: Yahoo lo informa en centavos de dólar`);
         else assert.equal(spec.unit, 'USD', `${spec.symbol}: la nota del grupo dice dólares`);
     }
     const ttf = materias.some((s) => s.symbol === 'TTF=F');
+    const hayCentavos = materias.some((s) => s.unit === 'USC');
     const es = JSON.parse(readFileSync(new URL('../lib/i18n/messages/es/markets.json', import.meta.url), 'utf8'));
     const en = JSON.parse(readFileSync(new URL('../lib/i18n/messages/en/markets.json', import.meta.url), 'utf8'));
     assert.equal(/TTF/.test(es.live.notes.materia), ttf, 'nota es de materias y presencia de TTF=F desincronizadas');
     assert.equal(/TTF/.test(en.live.notes.materia), ttf, 'nota en de materias y presencia de TTF=F desincronizadas');
+    assert.equal(/centavos/.test(es.live.notes.materia), hayCentavos, 'nota es de materias y presencia de materias en centavos desincronizadas');
+    assert.equal(/US cents/.test(en.live.notes.materia), hayCentavos, 'nota en de materias y presencia de materias en centavos desincronizadas');
 });
 
 test('catalogo: no entran simbolos con verificacion fallida o feed congelado (10-dic-2026)', () => {
