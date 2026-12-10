@@ -51,6 +51,16 @@ describe('lote 11.5: bandas medias de momentum (mutantes de umbral)', () => {
         );
         expect(r.categoryScores.momentum).toBe(65);
     });
+    it('12M 20% cae en el tramo (15,30]: 3M 0 (5), 6M 0 (5), 12M (15), 52W 100% (20) = 45 (mata mutante del borde >15)', async () => {
+        const base = Date.UTC(2025, 0, 1) / 1000;
+        const prices = Array.from({ length: 260 }, () => 100);
+        for (let i = 134; i < 260; i++) prices[i] = 120; // 3M y 6M planos en 120, 12M base 100 -> 20%
+        const series = { prices, dates: Array.from({ length: 260 }, (_, i) => base + i * 86_400) };
+        const r = await calculateAdvancedStockScore(
+            { metrics: {}, profile: { finnhubIndustry: 'Technology' }, quote: {} }, series,
+        );
+        expect(r.categoryScores.momentum).toBe(45);
+    });
     it('12M negativo, 6M 25%, 3M negativo: 5+20+5, 52W 100% (20) = 50', async () => {
         const base = Date.UTC(2025, 0, 1) / 1000;
         const prices = Array.from({ length: 260 }, () => 100);
