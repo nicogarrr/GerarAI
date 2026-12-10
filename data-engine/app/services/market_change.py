@@ -6,7 +6,9 @@ distintas (cotizacion en vivo vs cierres de BD)."""
 
 from __future__ import annotations
 
+import logging
 import math
+import threading
 from collections.abc import Collection
 from datetime import date
 from types import SimpleNamespace
@@ -18,6 +20,8 @@ from app.models.entities import Company, MarketPrice
 from app.services import movers_cache
 from app.services.price_units import listing_price
 from app.valuation.currency import listing_currency
+
+logger = logging.getLogger(__name__)
 
 # Unica fuente que cuenta como cierre oficial: barras diarias reales (job
 # market_close_sync). Finnhub/FMP/yahoo intradia son fotos spot de un momento
@@ -48,11 +52,49 @@ def _compute_common_sessions_own_session() -> tuple:
         return _compute_common_sessions(session)
 
 
+def _common_sessions_key() -> str:
+    return f"common_sessions:{date.today().isoformat()}"
+
+
+PREWARM_STATEMENT_TIMEOUT_MS = 20000
+
+
+def prewarm_common_sessions(session_factory=None, *, statement_timeout_ms: int = PREWARM_STATEMENT_TIMEOUT_MS) -> bool:
+    """Calcula common_sessions una vez y la deja en la cache por proceso (la misma
+    clave y semantica que la peticion). Solo BD propia, sin terceros. En Postgres
+    la consulta lleva statement_timeout; cualquier fallo o timeout solo se
+    registra (devuelve False): nunca rompe el arranque."""
+    from sqlalchemy import text
+
+    if session_factory is None:
+        from app.core.database import SessionLocal as session_factory
+    try:
+        with session_factory() as session:
+            if session.get_bind().dialect.name == "postgresql":
+                session.execute(text(f"SET LOCAL statement_timeout = {int(statement_timeout_ms)}"))
+            movers_cache.get_or_compute_keyed(
+                _common_sessions_key(), lambda: _compute_common_sessions(session), nested=True
+            )
+        return True
+    except Exception:  # noqa: BLE001 - precalentado: fail-open
+        logger.warning("common_sessions: precalentado fallido", exc_info=True)
+        return False
+
+
+def start_common_sessions_prewarm(session_factory=None) -> threading.Thread:
+    """Hilo daemon: no bloquea el arranque ni el healthcheck."""
+    thread = threading.Thread(
+        target=prewarm_common_sessions, args=(session_factory,), name="gerarai-common-sessions-prewarm", daemon=True
+    )
+    thread.start()
+    return thread
+
+
 def common_sessions(db: Session) -> tuple:
     """common_sessions cacheada (misma invalidacion que Movers + TTL propio) con
     stale-while-revalidate acotado: ver movers_cache.get_or_compute_keyed_swr."""
     return movers_cache.get_or_compute_keyed_swr(
-        f"common_sessions:{date.today().isoformat()}",
+        _common_sessions_key(),
         lambda: _compute_common_sessions(db),
         _compute_common_sessions_own_session,
         ttl=COMMON_SESSIONS_TTL_SECONDS,
