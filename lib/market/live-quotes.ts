@@ -565,6 +565,13 @@ export const LIVE_COMMODITIES: LiveQuoteSpec[] = [
     { symbol: 'OJ=F', name: 'Zumo de naranja', kind: 'materia', unit: 'USC', decimals: 2 },
     { symbol: 'LBR=F', name: 'Madera (lumber)', kind: 'materia', unit: 'USD', decimals: 2 },
     { symbol: 'ALI=F', name: 'Aluminio', kind: 'materia', unit: 'USD', decimals: 2 },
+    // Probe 10-dic ~02:57 CET: harina de soja (USD), aceite de soja y trigo
+    // KC (USC, centavos) a ~10 min, en la clase materia. Descartados medidos:
+    // ZO=F ~44 min, ZR=F ~29 min, GF=F ~7 h y DC=F ~5 h (rompen la nota del
+    // grupo), RS=F sin datos.
+    { symbol: 'ZM=F', name: 'Harina de soja', kind: 'materia', unit: 'USD', decimals: 2 },
+    { symbol: 'ZL=F', name: 'Aceite de soja', kind: 'materia', unit: 'USC', decimals: 2 },
+    { symbol: 'KE=F', name: 'Trigo KC (HRW)', kind: 'materia', unit: 'USC', decimals: 2 },
 ];
 
 export const LIVE_FX: LiveQuoteSpec[] = [
@@ -607,6 +614,19 @@ export const LIVE_FX: LiveQuoteSpec[] = [
     { symbol: 'USDSEK=X', name: 'USD/SEK', kind: 'divisa', unit: 'cruz', decimals: 4 },
     { symbol: 'AUDJPY=X', name: 'AUD/JPY', kind: 'divisa', unit: 'cruz', decimals: 3 },
     { symbol: 'NZDJPY=X', name: 'NZD/JPY', kind: 'divisa', unit: 'cruz', decimals: 3 },
+    // Probe 10-dic ~02:58 CET: todas sin retraso apreciable (0 min) y con
+    // barras diarias. MXNJPY=X (~5 min) y EURRON=X (meta.currency vacio, el
+    // guard de unidad la dejaria N/D) quedan fuera.
+    { symbol: 'EURDKK=X', name: 'EUR/DKK', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'USDDKK=X', name: 'USD/DKK', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'GBPCHF=X', name: 'GBP/CHF', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'AUDNZD=X', name: 'AUD/NZD', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'GBPAUD=X', name: 'GBP/AUD', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'EURCZK=X', name: 'EUR/CZK', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'USDCZK=X', name: 'USD/CZK', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'CADJPY=X', name: 'CAD/JPY', kind: 'divisa', unit: 'cruz', decimals: 3 },
+    { symbol: 'CHFJPY=X', name: 'CHF/JPY', kind: 'divisa', unit: 'cruz', decimals: 3 },
+    { symbol: 'USDILS=X', name: 'USD/ILS', kind: 'divisa', unit: 'cruz', decimals: 4 },
 ];
 
 export const LIVE_QUOTE_GROUPS: { key: LiveQuoteKind; specs: LiveQuoteSpec[] }[] = [
