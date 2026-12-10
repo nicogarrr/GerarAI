@@ -1,0 +1,56 @@
+import React from 'react';
+import { render } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { LocaleProvider } from '@/lib/i18n/client';
+import TaxHarvestView from '@/components/taxes/TaxHarvestView';
+import type { TaxRecord } from '@/lib/actions/taxes.actions';
+
+// Reserva del auditor en #7338: la vista REAL (sin mock) con el locale activo.
+// Antes eur()/precio usaban formatMoney/formatPrice sin locale y la cosecha
+// fiscal salía en formato en-US (1,234.56) con la UI en castellano.
+const HARVEST = {
+    available: true,
+    as_of: '2026-12-10',
+    disclaimer: 'Simulación orientativa, no es asesoramiento fiscal.',
+    realized: { net_gyp_base: 0 },
+    candidates: [
+        {
+            ticker: 'ACS',
+            quantity: 10,
+            currency: 'EUR',
+            price_native: 1234.56,
+            price_date: '2026-12-09',
+            price_source: 'cotizacion',
+            price_stale: false,
+            proceeds_eur: 1234.56,
+            cost_eur: 2500,
+            latent_loss_eur: -1265.44,
+            blocked_loss_eur: 0,
+            computable_loss_eur: -1265.44,
+        },
+    ],
+} as unknown as TaxRecord;
+
+describe('TaxHarvestView: moneda con el idioma activo', () => {
+    it('en castellano: miles con punto y decimales con coma («1.234,56 €»)', () => {
+        const { container } = render(
+            <LocaleProvider locale="es">
+                <TaxHarvestView harvest={HARVEST} year={2026} force={false} />
+            </LocaleProvider>,
+        );
+        const text = container.textContent ?? '';
+        expect(text).toContain('1.234,56');
+        expect(text).not.toContain('1,234.56');
+    });
+
+    it('en inglés: el mismo dato sale «1,234.56» (formato no incrustado a fuego)', () => {
+        const { container } = render(
+            <LocaleProvider locale="en">
+                <TaxHarvestView harvest={HARVEST} year={2026} force={false} />
+            </LocaleProvider>,
+        );
+        const text = container.textContent ?? '';
+        expect(text).toContain('1,234.56');
+        expect(text).not.toContain('1.234,56');
+    });
+});
