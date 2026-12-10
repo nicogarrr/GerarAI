@@ -102,7 +102,10 @@
     "bannerAria": "Install suggestion",
     "bannerText": "Install GerarAI as an app: the same information, without the browser bar. It needs a connection.",
     "bannerInstall": "Install",
-    "bannerDismiss": "Not now"
+    "bannerDismiss": "Not now",
+    "updateAvailable": "A new version of GerarAI is ready to activate.",
+    "updateAction": "Update",
+    "updateDismiss": "Not now"
   },
   "sectionError": {
     "network": "Could not connect to the service. Try again in a few seconds.",
