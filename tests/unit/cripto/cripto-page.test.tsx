@@ -5,8 +5,10 @@ import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const getCriptoSentiment = vi.fn();
+const getCriptoMarket = vi.fn();
 vi.mock('@/lib/actions/cripto.actions', () => ({
     getCriptoSentiment: (...a: unknown[]) => getCriptoSentiment(...a),
+    getCriptoMarket: (...a: unknown[]) => getCriptoMarket(...a),
 }));
 
 import CriptoPage from '@/app/(root)/cripto/page';
@@ -23,9 +25,26 @@ const fngOk = (over: object = {}) => ({
     }],
 });
 
+const marketOk = () => ({
+    status: 'ok',
+    fuente: 'Kraken', fuente_url: 'https://www.kraken.com/prices',
+    contraste: 'Coinbase Exchange', contraste_url: 'https://exchange.coinbase.com/markets',
+    leido: '2026-12-10T00:00:00+00:00', aviso: null as string | null,
+    items: [
+        { simbolo: 'BTC', nombre: 'Bitcoin', rank: 1 as number | null, precio_usd: 50266.2 as number | null, precio_procedencia: 'OFICIAL',
+          volumen_usd_24h: 427787296.53 as number | null, volumen_procedencia: 'INFERIDO',
+          precio_contraste_usd: 50271.47, divergencia_pct: 0.01, estado: 'ok', aviso: null as string | null },
+        { simbolo: 'ETH', nombre: 'Ethereum', rank: 2 as number | null, precio_usd: 1505.48 as number | null, precio_procedencia: 'OFICIAL',
+          volumen_usd_24h: 95868536.1 as number | null, volumen_procedencia: 'INFERIDO',
+          precio_contraste_usd: 1505.07, divergencia_pct: -0.027, estado: 'ok', aviso: null as string | null },
+    ],
+});
+
 beforeEach(() => {
     getCriptoSentiment.mockReset();
     getCriptoSentiment.mockResolvedValue({ status: 'unavailable', indicators: [] });
+    getCriptoMarket.mockReset();
+    getCriptoMarket.mockResolvedValue({ status: 'unavailable', items: [], leido: null });
 });
 
 describe('/cripto con Fear & Greed', () => {
@@ -49,11 +68,54 @@ describe('/cripto con Fear & Greed', () => {
         render(await CriptoPage());
         expect(screen.getByText(t('markets.cripto.fngUnavailable'))).toBeInTheDocument();
     });
-    it('el bloque de mercado sigue sin datos y sin cifras de mercado', async () => {
+    it('mercado sin datos de Kraken: avisa y no muestra cifras de mercado', async () => {
         getCriptoSentiment.mockResolvedValue(fngOk());
         const { container } = render(await CriptoPage());
-        expect(screen.getByText(t('markets.cripto.unavailableTitle'))).toBeInTheDocument();
-        expect(screen.getByText(t('markets.cripto.unavailableBody'))).toBeInTheDocument();
+        expect(screen.getByText(t('markets.cripto.marketUnavailable'))).toBeInTheDocument();
         expect(container.textContent).not.toMatch(/[$€]\s?\d/);
+    });
+    it('la accion de mercado falla: el sentimiento sigue y el mercado avisa', async () => {
+        getCriptoSentiment.mockResolvedValue(fngOk());
+        getCriptoMarket.mockRejectedValue(new Error('down'));
+        render(await CriptoPage());
+        expect(screen.getByText('7')).toBeInTheDocument();
+        expect(screen.getByText(t('markets.cripto.marketUnavailable'))).toBeInTheDocument();
+    });
+    it('mercado con datos: ranking, fuente, contraste y hora de lectura visibles', async () => {
+        getCriptoMarket.mockResolvedValue(marketOk());
+        const { container } = render(await CriptoPage());
+        expect(screen.getByText('1. Bitcoin (BTC)')).toBeInTheDocument();
+        expect(screen.getByText('2. Ethereum (ETH)')).toBeInTheDocument();
+        expect(container.textContent).toContain('50.266,20');
+        expect(container.textContent).toContain('50.271,47');
+        expect(container.textContent).toContain('Leído el');
+        expect(container.textContent).toContain('(UTC)');
+        expect(container.textContent).toContain('inferido');
+        expect(screen.getByRole('link', { name: 'Fuente: Kraken' })).toHaveAttribute('href', 'https://www.kraken.com/prices');
+        expect(screen.getByRole('link', { name: 'Contraste: Coinbase Exchange' })).toBeInTheDocument();
+        expect(container.textContent).not.toMatch(/coingecko/i);
+    });
+    it('mercado desfasado: lo dice con la hora y no muestra cifras', async () => {
+        getCriptoMarket.mockResolvedValue({ status: 'partial', items: [], leido: '2026-12-10T00:00:00+00:00' });
+        const { container } = render(await CriptoPage());
+        expect(container.textContent).toContain('Dato desfasado: la última lectura es del');
+        expect(container.textContent).not.toMatch(/[$€]\s?\d/);
+    });
+    it('moneda sin dato en Kraken: sin cifra y sin puesto; Coinbase caido avisa', async () => {
+        const m = marketOk();
+        m.items[1] = { ...m.items[1], rank: null, precio_usd: null, volumen_usd_24h: null, estado: 'sin_datos', aviso: 'x' };
+        m.aviso = 'Coinbase no responde: sin precio de contraste.';
+        getCriptoMarket.mockResolvedValue(m);
+        render(await CriptoPage());
+        expect(screen.getByText(t('markets.cripto.marketNoFigure'))).toBeInTheDocument();
+        expect(screen.getByText(t('markets.cripto.marketNoContrastNote'))).toBeInTheDocument();
+        expect(screen.getByText('Ethereum (ETH)')).toBeInTheDocument();
+    });
+    it('divergencia Kraken/Coinbase mayor del 1 %: se avisa en la fila', async () => {
+        const m = marketOk();
+        m.items[0] = { ...m.items[0], aviso: 'difieren' };
+        getCriptoMarket.mockResolvedValue(m);
+        render(await CriptoPage());
+        expect(screen.getByText(t('markets.cripto.marketDivergence'))).toBeInTheDocument();
     });
 });

@@ -213,11 +213,9 @@
   },
   "cripto": {
     "metaTitle": "Crypto",
-    "metaDescription": "Crypto sentiment, once a clearly licensed source allows it.",
+    "metaDescription": "Crypto sentiment and market, every figure with its source and read time.",
     "title": "Crypto",
-    "intro": "Crypto sentiment. Every figure will carry its source and date; if a source does not allow its data to be shown, it is not shown.",
-    "unavailableTitle": "No crypto market data yet",
-    "unavailableBody": "We do not show crypto prices or market caps for now.",
+    "intro": "Crypto sentiment and market. Every figure carries its source and read time; if a source fails or the data is stale, no figure is shown.",
     "fngTitle": "Crypto sentiment (Fear & Greed)",
     "fngNote": "Daily index from alternative.me: 0 is extreme fear, 100 extreme greed. Missing or stale figures are flagged, never filled in.",
     "fngName": "Fear & Greed Index (crypto)",
@@ -233,6 +231,21 @@
     "fngClassNeutral": "Neutral",
     "fngClassGreed": "Greed",
     "fngClassExtremeGreed": "Extreme greed",
-    "marketTitle": "Crypto market"
+    "marketTitle": "Crypto market",
+    "marketNote": "Ranking by 24 h volume on Kraken, with the Coinbase Exchange price as a cross-check.",
+    "marketPrice": "Price (Kraken)",
+    "marketVolume": "24 h volume (inferred)",
+    "marketVolumeHint": "Inferred: the coin's 24 h volume times its 24 h volume-weighted average price (VWAP), both from Kraken.",
+    "marketContrast": "Cross-check (Coinbase)",
+    "marketNoContrast": "no cross-check",
+    "marketRead": "Read on {date} (UTC). Kraken does not publish the data time: this is the read time.",
+    "marketSource": "Source: Kraken",
+    "marketContrastSource": "Cross-check: Coinbase Exchange",
+    "marketDisclaimer": "GerarAI is not Kraken or Coinbase and is not affiliated with them.",
+    "marketNoFigure": "No Kraken data for this coin. No figure is shown.",
+    "marketUnavailable": "No Kraken data right now. No figure is shown.",
+    "marketStale": "Stale data: the latest read is from {date} (UTC). No figure is shown.",
+    "marketNoContrastNote": "Coinbase is not responding: no cross-check price.",
+    "marketDivergence": "Kraken and Coinbase differ by more than 1 % on this coin."
   }
 }

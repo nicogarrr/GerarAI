@@ -1,0 +1,166 @@
+"""Mercado cripto: ranking por volumen de Kraken, con Coinbase como contraste.
+
+Regla de veracidad: cada cifra lleva fuente, procedencia y hora de lectura.
+Sin dato de Kraken, o con dato mas viejo de 2 intervalos, no hay cifra: se
+avisa. Sin CoinGecko (decision de Nico, spec cripto seccion 5).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import UTC, datetime
+from typing import Any
+
+from app.services.connectors.base import UpstreamRateLimited
+from app.services.connectors.cripto_spot import (
+    UNIVERSE,
+    CriptoSpotClient,
+    CriptoSpotError,
+    KrakenQuote,
+)
+
+FUENTE = "Kraken"
+FUENTE_URL = "https://www.kraken.com/prices"
+CONTRASTE = "Coinbase Exchange"
+CONTRASTE_URL = "https://exchange.coinbase.com/markets"
+LICENCIA = (
+    "Términos de visualización de Kraken y Coinbase sin leer todavía "
+    "(pendiente PR 2 del plan cripto); la UI muestra la fuente junto a cada cifra."
+)
+REGISTRY_ID = "kraken_market"
+# Intervalo de refresco DECLARADO (no medido): 60 s, cache incluida. Un dato
+# con mas de 2 intervalos se marca desfasado y no se muestra la cifra.
+CACHE_TTL_SECONDS = 60
+MAX_AGE_SECONDS = 2 * CACHE_TTL_SECONDS
+# Si el ultimo de Coinbase se aleja mas de este % del de Kraken, se avisa.
+DIVERGENCIA_AVISO_PCT = 1.0
+
+_cache: dict[str, tuple[datetime, dict[str, KrakenQuote], dict[str, float] | None]] = {}
+
+
+def clear_cache() -> None:
+    _cache.clear()
+
+
+def _unavailable(aviso: str) -> dict[str, Any]:
+    return {
+        "status": "unavailable",
+        "fuente": FUENTE,
+        "fuente_url": FUENTE_URL,
+        "contraste": CONTRASTE,
+        "contraste_url": CONTRASTE_URL,
+        "leido": None,
+        "aviso": aviso,
+        "items": [],
+    }
+
+
+def build_items(
+    quotes: dict[str, KrakenQuote], contraste: dict[str, float] | None
+) -> list[dict[str, Any]]:
+    """Ranking por volumen USD 24 h (mayor primero); sin dato de Kraken va al final."""
+    con_dato = []
+    sin_dato = []
+    for coin in UNIVERSE:
+        quote = quotes.get(coin.simbolo)
+        base: dict[str, Any] = {
+            "simbolo": coin.simbolo,
+            "nombre": coin.nombre,
+            "rank": None,
+            "precio_usd": None,
+            "precio_procedencia": "SIN_DATOS",
+            "volumen_usd_24h": None,
+            "volumen_procedencia": "SIN_DATOS",
+            "precio_contraste_usd": None,
+            "divergencia_pct": None,
+            "estado": "sin_datos",
+            "aviso": f"Kraken no devuelve {coin.simbolo}. No se muestra ninguna cifra.",
+        }
+        if quote is None:
+            sin_dato.append(base)
+            continue
+        base.update(
+            precio_usd=quote.precio,
+            precio_procedencia="OFICIAL",
+            volumen_usd_24h=quote.volumen_usd_24h,
+            volumen_procedencia="INFERIDO",
+            estado="ok",
+            aviso=None,
+        )
+        other = contraste.get(coin.simbolo) if contraste else None
+        if other is not None:
+            div = (other - quote.precio) / quote.precio * 100
+            base["precio_contraste_usd"] = other
+            base["divergencia_pct"] = round(div, 3)
+            if abs(div) > DIVERGENCIA_AVISO_PCT:
+                base["aviso"] = (
+                    f"Kraken y Coinbase difieren un {abs(div):.2f} % en {coin.simbolo}."
+                )
+        con_dato.append(base)
+    con_dato.sort(key=lambda r: r["volumen_usd_24h"], reverse=True)
+    for i, row in enumerate(con_dato, start=1):
+        row["rank"] = i
+    return con_dato + sin_dato
+
+
+async def get_market(
+    client: CriptoSpotClient | None = None,
+    now: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> dict[str, Any]:
+    client = client or CriptoSpotClient()
+    hit = _cache.get("spot")
+    if hit is None or (now() - hit[0]).total_seconds() >= CACHE_TTL_SECONDS:
+        try:
+            quotes, leido = await client.kraken()
+        except (CriptoSpotError, UpstreamRateLimited):
+            quotes = None
+        if quotes is None:
+            # Kraken falla: se sirve lo ultimo leido solo mientras no este desfasado.
+            if hit is None:
+                return _unavailable("Kraken no responde ahora mismo. No se muestra ninguna cifra.")
+            leido, quotes, contraste = hit
+        else:
+            try:
+                contraste = await client.coinbase()
+            except (CriptoSpotError, UpstreamRateLimited):
+                contraste = None
+            _cache["spot"] = (leido, quotes, contraste)
+    else:
+        leido, quotes, contraste = hit
+    if (now() - leido).total_seconds() > MAX_AGE_SECONDS:
+        out = _unavailable(
+            f"Dato desfasado: la última lectura de Kraken es de las {leido.strftime('%H:%M')} UTC "
+            "y no se muestra ninguna cifra."
+        )
+        out["status"] = "partial"
+        out["leido"] = leido.isoformat()
+        return out
+    items = build_items(quotes, contraste)
+    avisos = []
+    if contraste is None:
+        avisos.append("Coinbase no responde: sin precio de contraste.")
+    ok = all(i["estado"] == "ok" for i in items)
+    return {
+        "status": "ok" if ok and contraste is not None else "partial",
+        "fuente": FUENTE,
+        "fuente_url": FUENTE_URL,
+        "contraste": CONTRASTE,
+        "contraste_url": CONTRASTE_URL,
+        "leido": leido.isoformat(),
+        "aviso": " ".join(avisos) or None,
+        "items": items,
+    }
+
+
+def source_row(result: dict[str, Any]) -> dict[str, Any]:
+    """Fila lista para el registro unico de fuentes (macro_source_registry)."""
+    return {
+        "id": REGISTRY_ID,
+        "nombre": "Kraken (precio y volumen spot cripto)",
+        "fuente": FUENTE,
+        "fuente_url": FUENTE_URL,
+        "licencia": LICENCIA,
+        "periodo": result["leido"],
+        "actualizado": result["leido"],
+        "estado": result["status"],
+    }

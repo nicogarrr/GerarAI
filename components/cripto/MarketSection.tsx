@@ -1,0 +1,93 @@
+import type { CriptoMarketItem, CriptoMarketResult } from '@/lib/actions/cripto.actions';
+import { t, type TranslationKey, type TranslationVars } from '@/lib/i18n/t';
+
+type TiFn = (key: TranslationKey, vars?: TranslationVars) => string;
+const esT: TiFn = t;
+
+type Fmt = {
+    price: (usd: number) => string;
+    volume: (usd: number) => string;
+    dateTime: (iso: string) => string;
+};
+
+function MarketRow({ item, ti, fmt }: { item: CriptoMarketItem; ti: TiFn; fmt: Fmt }) {
+    const hasData = item.estado === 'ok' && item.precio_usd !== null && item.volumen_usd_24h !== null;
+    return (
+        <li className="flex flex-col gap-1 px-4 py-3">
+            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                <span className="flex-1 text-sm font-medium text-gray-100">
+                    {item.rank !== null ? `${item.rank}. ` : ''}{item.nombre} ({item.simbolo})
+                </span>
+                {hasData ? (
+                    <span className="text-lg font-semibold text-gray-100">{fmt.price(item.precio_usd as number)}</span>
+                ) : (
+                    <span className="text-sm text-gray-400">{ti('markets.cripto.marketNoFigure')}</span>
+                )}
+            </div>
+            {hasData ? (
+                <dl className="grid grid-cols-1 gap-1 text-sm text-gray-200 sm:grid-cols-2">
+                    <div>
+                        <dt className="text-xs text-gray-400" title={ti('markets.cripto.marketVolumeHint')}>
+                            {ti('markets.cripto.marketVolume')}
+                        </dt>
+                        <dd>{fmt.volume(item.volumen_usd_24h as number)}</dd>
+                    </div>
+                    <div>
+                        <dt className="text-xs text-gray-400">{ti('markets.cripto.marketContrast')}</dt>
+                        <dd>
+                            {item.precio_contraste_usd !== null
+                                ? fmt.price(item.precio_contraste_usd)
+                                : ti('markets.cripto.marketNoContrast')}
+                        </dd>
+                    </div>
+                </dl>
+            ) : null}
+            {item.aviso && hasData ? (
+                <p role="status" className="text-xs text-amber-300">{ti('markets.cripto.marketDivergence')}</p>
+            ) : null}
+        </li>
+    );
+}
+
+export function MarketSection({ data, ti = esT, fmt }: {
+    data: CriptoMarketResult | null; ti?: TiFn; fmt: Fmt;
+}) {
+    const stale = data !== null && data.status === 'partial' && data.items.length === 0 && data.leido !== null;
+    return (
+        <section aria-labelledby="cripto-mercado-title">
+            <h2 id="cripto-mercado-title" className="text-xl font-semibold text-gray-100">
+                {ti('markets.cripto.marketTitle')}
+            </h2>
+            <p className="mt-1 text-xs text-gray-400">{ti('markets.cripto.marketNote')}</p>
+            {data === null || data.items.length === 0 ? (
+                <p role="status" className="mt-4 text-sm text-gray-400">
+                    {stale
+                        ? ti('markets.cripto.marketStale', { date: fmt.dateTime(data.leido as string) })
+                        : ti('markets.cripto.marketUnavailable')}
+                </p>
+            ) : (
+                <>
+                    <ul className="mt-4 divide-y divide-gray-800 rounded-xl border border-gray-800">
+                        {data.items.map((item) => (
+                            <MarketRow key={item.simbolo} item={item} ti={ti} fmt={fmt} />
+                        ))}
+                    </ul>
+                    {data.leido ? (
+                        <p className="mt-2 text-xs text-gray-400">
+                            {ti('markets.cripto.marketRead', { date: fmt.dateTime(data.leido) })}
+                        </p>
+                    ) : null}
+                    {data.aviso ? (
+                        <p role="status" className="mt-1 text-xs text-amber-300">{ti('markets.cripto.marketNoContrastNote')}</p>
+                    ) : null}
+                    <p className="mt-2 text-sm text-gray-200">
+                        <a className="inline-flex min-h-11 items-center text-teal-300 hover:underline" href={data.fuente_url} target="_blank" rel="noopener noreferrer">{ti('markets.cripto.marketSource')}</a>
+                        {' · '}
+                        <a className="inline-flex min-h-11 items-center text-teal-300 hover:underline" href={data.contraste_url} target="_blank" rel="noopener noreferrer">{ti('markets.cripto.marketContrastSource')}</a>
+                        {' · '}{ti('markets.cripto.marketDisclaimer')}
+                    </p>
+                </>
+            )}
+        </section>
+    );
+}

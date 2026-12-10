@@ -213,11 +213,9 @@
   },
   "cripto": {
     "metaTitle": "Cripto",
-    "metaDescription": "Sentimiento de criptomonedas, cuando una fuente con licencia clara lo permita.",
+    "metaDescription": "Sentimiento y mercado de criptomonedas, cada cifra con su fuente y su hora de lectura.",
     "title": "Cripto",
-    "intro": "Sentimiento de criptomonedas. Cada cifra llevará su fuente y su fecha; si una fuente no permite mostrar sus datos, no se muestran.",
-    "unavailableTitle": "Sin datos de mercado cripto todavía",
-    "unavailableBody": "Por ahora no mostramos precios ni capitalización de cripto.",
+    "intro": "Sentimiento y mercado de criptomonedas. Cada cifra lleva su fuente y su hora de lectura; si una fuente falla o el dato está desfasado, no se muestra ninguna cifra.",
     "fngTitle": "Sentimiento cripto (Fear & Greed)",
     "fngNote": "Índice diario de alternative.me: 0 es miedo extremo y 100 codicia extrema. Si falta el dato o está desfasado, se avisa y no se rellena.",
     "fngName": "Índice Fear & Greed (cripto)",
@@ -233,6 +231,21 @@
     "fngClassNeutral": "Neutral",
     "fngClassGreed": "Codicia",
     "fngClassExtremeGreed": "Codicia extrema",
-    "marketTitle": "Mercado cripto"
+    "marketTitle": "Mercado cripto",
+    "marketNote": "Ranking por volumen de las últimas 24 h en Kraken, con el precio de Coinbase Exchange como contraste.",
+    "marketPrice": "Precio (Kraken)",
+    "marketVolume": "Volumen 24 h (inferido)",
+    "marketVolumeHint": "Inferido: volumen de la moneda en 24 h por su precio medio ponderado (VWAP) de 24 h, ambos de Kraken.",
+    "marketContrast": "Contraste (Coinbase)",
+    "marketNoContrast": "sin contraste",
+    "marketRead": "Leído el {date} (UTC). Kraken no publica la hora del dato: es la hora de la lectura.",
+    "marketSource": "Fuente: Kraken",
+    "marketContrastSource": "Contraste: Coinbase Exchange",
+    "marketDisclaimer": "GerarAI no es Kraken ni Coinbase ni está afiliado a ellos.",
+    "marketNoFigure": "Sin dato de Kraken para esta moneda. No se muestra ninguna cifra.",
+    "marketUnavailable": "Sin datos de Kraken ahora mismo. No se muestra ninguna cifra.",
+    "marketStale": "Dato desfasado: la última lectura es del {date} (UTC). No se muestra ninguna cifra.",
+    "marketNoContrastNote": "Coinbase no responde: sin precio de contraste.",
+    "marketDivergence": "Kraken y Coinbase difieren más de un 1 % en esta moneda."
   }
 }
