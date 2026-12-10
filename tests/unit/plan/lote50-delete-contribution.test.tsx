@@ -37,6 +37,24 @@ describe('DeleteContributionButton (lote 50)', () => {
         expect(screen.queryByRole('alert')).toBeNull();
     });
 
+    it('mientras borra, el boton queda deshabilitado y un segundo click no abre otra confirmacion ni lanza otro DELETE', async () => {
+        // Pin del auditor: sin `disabled={state === 'deleting'}` un doble click
+        // rapido lanzaria dos DELETE del mismo id.
+        let release: (v: { ok: boolean }) => void = () => {};
+        m.del.mockImplementation(() => new Promise((resolve) => { release = resolve; }));
+        openConfirm();
+        fireEvent.click(screen.getByRole('button', { name: /^(Confirmar|Eliminar)$/ }));
+        await waitFor(() => expect(m.del).toHaveBeenCalledTimes(1));
+        const trigger = screen.getByRole('button', { name: 'Eliminar aportación: Aportación de enero' });
+        expect(trigger).toBeDisabled();
+        expect(trigger.textContent).toContain('Eliminando…');
+        fireEvent.click(trigger);
+        expect(screen.queryByText('¿Eliminar la aportación Aportación de enero?')).toBeNull();
+        expect(m.del).toHaveBeenCalledTimes(1);
+        release({ ok: true });
+        await waitFor(() => expect(trigger).not.toBeDisabled());
+    });
+
     it('un fallo del backend muestra el aviso y NO refresca', async () => {
         m.del.mockImplementation(async () => ({ ok: false }));
         openConfirm();
