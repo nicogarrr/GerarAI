@@ -13,7 +13,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { BrainCircuit, ChevronDown, CircleHelp, Download, FlaskConical, LogOut, Settings, ShieldCheck } from "lucide-react";
 import { signOut } from "@/lib/actions/auth.actions";
-import { toast } from "sonner";
+import { lazyToast } from "@/lib/lazy-toast";
 import { runSignOut } from "@/lib/auth/sign-out-flow";
 import { useT } from "@/lib/i18n/client";
 
@@ -25,7 +25,7 @@ const UserDropdown = ({ user }: { user: User }) => {
             signOut,
             push: (path) => router.push(path),
             refresh: () => router.refresh(),
-            notifyError: (title, description) => toast.error(title, { description }),
+            notifyError: (title, description) => lazyToast.error(title, { description }),
         });
     }
 
