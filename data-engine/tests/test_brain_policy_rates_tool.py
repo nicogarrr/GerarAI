@@ -836,3 +836,18 @@ def test_fetch_pboc_fuente_caida(monkeypatch):
 
     monkeypatch.setattr(brain_policy_rates_tool.httpx, "AsyncClient", _Down)
     assert asyncio.run(brain_policy_rates_tool._fetch_pboc()) is None
+
+
+# --- Pregunta conceptual pura: la responde el glosario ------------------------
+
+
+def test_concepto_es_none(live_ok):
+    for pregunta in (
+        "qué es el riesgo de tipo de interés",
+        "qué es el tipo oficial",
+        "qué son los tipos de interés",
+        "qué significa policy rate",
+        "definition of bank rate",
+        "what does policy rate mean",
+    ):
+        assert asyncio.run(answer_policy_rates_question(pregunta)) is None, pregunta

@@ -257,3 +257,30 @@ def test_fetch_fuente_caida(monkeypatch):
 
     monkeypatch.setattr(httpx, "AsyncClient", _Down)
     assert asyncio.run(brain_euribor_tool._fetch_euribor()) is None
+
+
+# --- Pregunta conceptual pura: la responde el glosario ------------------------
+
+
+def test_concepto_es_none(live_ok):
+    for pregunta in (
+        "qué es el euríbor",
+        "qué significa euríbor",
+        "qué es el euríbor a 12 meses",
+        "definition of euribor",
+        "what does euribor mean",
+    ):
+        assert asyncio.run(answer_euribor_question(pregunta)) is None, pregunta
+
+
+def test_what_is_a_secas_sigue_en_vivo(monkeypatch, live_ok):
+    # «what is» a secas es ambiguo en inglés y está pineado como pregunta
+    # de CIFRA (invariante del repo): la guarda no puede interceptarla.
+    monkeypatch.setattr(i18n, "language_enabled", lambda: True)
+    token = i18n.set_language_scope("en")
+    try:
+        answer = asyncio.run(answer_euribor_question("what is the current euribor?"))
+    finally:
+        i18n.reset_language_scope(token)
+    assert answer is not None
+    assert "3-month Euribor 2.79%" in answer.answer

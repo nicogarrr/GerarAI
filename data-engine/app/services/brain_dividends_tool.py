@@ -53,6 +53,18 @@ _MAX_PER_DAY = 5
 
 _DIVIDEND_WORD_RE = re.compile(r"(?i)\b(?:dividendos?|dividends?)\b")
 
+#: Pregunta CONCEPTUAL pura («qué es X»): la responde el glosario, no un
+#: volcado de datos en vivo. Lista exacta: en español «qué es/son» y
+#: formas de definición son inequívocas; en inglés «what is the Fed
+#: rate?» pide la CIFRA (pineado), así que solo «what does ... mean»,
+#: «definition of» y «meaning of» son conceptuales.
+_CONCEPT_RE = re.compile(
+    r"(?i)\b(?:qu[eé]\s+(?:es|son|significa|quiere\s+decir)|"
+    r"cu[aá]l\s+es\s+la\s+definici[oó]n\s+de|definici[oó]n\s+de|significado\s+de|"
+    r"en\s+qu[eé]\s+consiste|a\s+qu[eé]\s+se\s+refiere|"
+    r"what\s+does\s+[a-z][a-z\s-]*?\s+mean|definition\s+of|meaning\s+of)\b"
+)
+
 #: No es de esta herramienta: los dividendos de la cuenta/cartera del
 #: usuario («mis dividendos», «qué me pagan», «qué cobro»).
 _EXCLUDE_RE = re.compile(
@@ -165,7 +177,7 @@ async def answer_dividend_calendar_question(
     normal responde después.
     """
     text = (question or "").strip()
-    if not text or _EXCLUDE_RE.search(text) or not _DIVIDEND_WORD_RE.search(text):
+    if not text or _EXCLUDE_RE.search(text) or _CONCEPT_RE.search(text) or not _DIVIDEND_WORD_RE.search(text):
         return None
     now = today or datetime.now(USER_TIMEZONE).date()
     day_range = _question_range(text, today=now)
@@ -247,6 +259,10 @@ async def answer_dividend_company_question(
     if not text or _EXCLUDE_RE.search(text) or not _DIVIDEND_WORD_RE.search(text):
         return None
     if not _WHEN_RE.search(text):
+        # Las formas conceptuales («qué es el dividendo de…») no llevan
+        # «cuándo»: ya caen aquí; la guarda conceptual vive en la ruta de
+        # calendario, que es la que por defecto vuelca el día de hoy.
+        return None
         return None
     now = today or datetime.now(USER_TIMEZONE).date()
     if _question_range(text, today=now) is not None:

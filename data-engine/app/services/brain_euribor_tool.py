@@ -51,6 +51,18 @@ _SERIES: tuple[tuple[str, str, str], ...] = tuple(
 #: Intención: la palabra «euríbor»/«euribor» es la pregunta entera.
 _ASK_RE = re.compile(r"(?i)\beur[ií]bor\b")
 
+#: Pregunta CONCEPTUAL pura («qué es X»): la responde el glosario, no un
+#: volcado de datos en vivo. Lista exacta: en español «qué es/son» y
+#: formas de definición son inequívocas; en inglés «what is the Fed
+#: rate?» pide la CIFRA (pineado), así que solo «what does ... mean»,
+#: «definition of» y «meaning of» son conceptuales.
+_CONCEPT_RE = re.compile(
+    r"(?i)\b(?:qu[eé]\s+(?:es|son|significa|quiere\s+decir)|"
+    r"cu[aá]l\s+es\s+la\s+definici[oó]n\s+de|definici[oó]n\s+de|significado\s+de|"
+    r"en\s+qu[eé]\s+consiste|a\s+qu[eé]\s+se\s+refiere|"
+    r"what\s+does\s+[a-z][a-z\s-]*?\s+mean|definition\s+of|meaning\s+of)\b"
+)
+
 #: Lo que NO es la media oficial: producto contratado del usuario
 #: (su hipoteca, su préstamo) o una previsión (nunca se inventa).
 _EXCLUDE_RE = re.compile(
@@ -142,7 +154,7 @@ async def _fetch_euribor() -> list[tuple[str, str, float]] | None:
 async def answer_euribor_question(question: str) -> ChatResponse | None:
     """Respuesta determinista del euríbor, o None si no es la pregunta."""
     text = (question or "").strip()
-    if not text or not _ASK_RE.search(text) or _EXCLUDE_RE.search(text):
+    if not text or not _ASK_RE.search(text) or _EXCLUDE_RE.search(text) or _CONCEPT_RE.search(text):
         return None
     if not _live_calls_allowed():
         return None
