@@ -1,7 +1,14 @@
 """Tasas base medidas en SEC: grupo más fino con muestra suficiente y relajación en orden fijo."""
 from __future__ import annotations
 
-from app.services.estimate_base_rates import MIN_N, for_annual_revenue, lookup, sector_of_cik, table
+from app.services.estimate_base_rates import (
+    MIN_N,
+    for_annual_revenue,
+    lookup,
+    sector_of_cik,
+    share_reaching,
+    table,
+)
 
 
 def _item(p50: float, n: int) -> dict:
@@ -34,6 +41,14 @@ def test_small_groups_relax_to_prior_growth_then_all() -> None:
 def test_company_group_from_its_annual_revenue() -> None:
     r = for_annual_revenue({2022: 1.5e9, 2025: 1.5e9 * 1.07 ** 3}, sector="manufactura", data=DATA)
     assert r is not None and r.p50 == 0.06 and r.source.startswith("prueba")
+
+
+def test_non_finite_prior_or_growth_is_unknown_never_inf() -> None:
+    # Ingresos extremos (1e-300 -> 1e308) desbordan el TCAC a infinito: el
+    # prior se desconoce y share_reaching no reporta un crecimiento inf.
+    r = for_annual_revenue({2022: 1e-300, 2025: 1e308}, sector=None, horizon=1, data=DATA)
+    assert r is not None and r.group.startswith("todas")
+    assert share_reaching(r, float("inf")) is None
 
 
 def test_shipped_table_is_measured_on_sec_data() -> None:
