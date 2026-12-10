@@ -25,6 +25,11 @@ describe('market/spanish-search', () => {
         expect(san.some((r) => r.symbol === 'SAN.MC')).toBe(true);
         // Tope de 15 resultados.
         expect(searchSpanishListings('SA').length).toBeLessThanOrEqual(15);
+        // Mutante muerto: si el umbral de longitud pasara de < 2 a < 3, las
+        // busquedas de 2 caracteres se vaciarian. «SA» y «TE» SIEMPRE dan
+        // resultados (Santander/Sabadell, Telefonica).
+        expect(searchSpanishListings('SA').length).toBeGreaterThan(0);
+        expect(searchSpanishListings('TE').some((r) => r.symbol === 'TEF.MC')).toBe(true);
     });
 
     it('merge: preferidos locales primero, luego remotos, dedup por simbolo y tope 15', () => {
