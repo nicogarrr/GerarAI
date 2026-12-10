@@ -265,3 +265,21 @@ def test_limite_llamadas_en_vivo_no_llama(monkeypatch, live_ok):
     monkeypatch.setattr(brain_ipo_tool, "fetch_ipo_month", _fake)
     assert asyncio.run(answer_ipo_calendar_question("¿qué IPOs hay hoy?", today=HOY)) is None
     assert not called
+
+
+def test_meses_en_paralelo_no_secuencial(monkeypatch, live_ok):
+    """Dos meses lentos a la vez: gather, no la suma de los dos tiempos."""
+    import time
+
+    async def fake_month(month, client=None):
+        await asyncio.sleep(0.3)
+        return _month_ok()
+
+    monkeypatch.setattr(brain_ipo_tool, "fetch_ipo_month", fake_month)
+    t0 = time.monotonic()
+    response = asyncio.run(
+        answer_ipo_calendar_question("¿qué IPOs hay esta semana?", today=date(2026, 12, 30))
+    )
+    elapsed = time.monotonic() - t0
+    assert response is not None
+    assert elapsed < 0.55  # secuencial serían >= 0,6s

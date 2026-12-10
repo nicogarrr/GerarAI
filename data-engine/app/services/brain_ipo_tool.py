@@ -158,13 +158,15 @@ async def answer_ipo_calendar_question(question: str, *, today: date | None = No
     desde, hasta = day_range
     english = _english()
 
-    results: list[tuple[date, dict | None]] = []
-    for month in _months_in(desde, hasta):
+    async def _one_month(month: date) -> tuple[date, dict | None]:
         try:
-            result = await asyncio.wait_for(fetch_ipo_month(month), timeout=_TIMEOUT_SECONDS)
+            return month, await asyncio.wait_for(fetch_ipo_month(month), timeout=_TIMEOUT_SECONDS)
         except (TimeoutError, ValueError):
-            result = None
-        results.append((month, result))
+            return month, None
+
+    # Los meses del rango en paralelo (2 como mucho): en secuencial el peor
+    # caso eran 2 x _TIMEOUT_SECONDS.
+    results = list(await asyncio.gather(*(_one_month(m) for m in _months_in(desde, hasta))))
 
     answered = [(m, r) for m, r in results if r is not None and r.get("status") != "unavailable"]
     if not answered:
