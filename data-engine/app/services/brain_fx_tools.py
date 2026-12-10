@@ -23,7 +23,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from datetime import date
+from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy.orm import Session
@@ -48,27 +48,64 @@ _ECB_NAME_EN = "ECB (European Central Bank), daily reference rate"
 
 # Divisas que la herramienta reconoce por nombre o código. El BCE publica
 # todas contra el euro; pares cruzados se calculan a través del euro.
+# Códigos que son palabras corrientes (TRY, CAD, AUD, RON, ISK) van SIN
+# (?i): solo casan en mayúsculas, para que «try the...» no enrute a liras.
 _CURRENCIES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(?i)\b(?:euros?|eur)\b"), "EUR"),
     (re.compile(r"(?i)\b(?:d[oó]lar(?:es)?|dollar(?:s)?|usd|bucks?)\b"), "USD"),
     (re.compile(r"(?i)\b(?:libras?(?:\s+esterlinas?)?|pounds?|gbp)\b"), "GBP"),
     (re.compile(r"(?i)\b(?:yen(?:es)?|jpy)\b"), "JPY"),
     (re.compile(r"(?i)\b(?:francos?(?:\s+suizos?)?|swiss\s+francs?|chf)\b"), "CHF"),
+    (re.compile(r"(?i)\b(?:yuan(?:es)?|renminbi)\b"), "CNY"),
+    (re.compile(r"(?i)\b(?:d[oó]lar(?:es)?\s+canadienses?|canadian\s+dollars?)\b"), "CAD"),
+    (re.compile(r"(?i)\b(?:d[oó]lar(?:es)?\s+australianos?|australian\s+dollars?)\b"), "AUD"),
+    (re.compile(r"(?i)\b(?:coronas?\s+suecas?|swedish\s+kron\w*)\b"), "SEK"),
+    (re.compile(r"(?i)\b(?:coronas?\s+noruegas?|norwegian\s+kron\w*)\b"), "NOK"),
+    (re.compile(r"(?i)\b(?:coronas?\s+danesas?|danish\s+kron\w*)\b"), "DKK"),
+    (re.compile(r"(?i)\b(?:real(?:es)?\s+brasile[ñn]os?|brazilian\s+real)\b"), "BRL"),
+    (re.compile(r"(?i)\b(?:pesos?\s+mexicanos?|mexican\s+pesos?)\b"), "MXN"),
+    (re.compile(r"(?i)\b(?:liras?\s+turcas?|turkish\s+liras?)\b"), "TRY"),
+    (re.compile(r"(?i)\b(?:rupias?(?:\s+indias?)?|indian\s+rupees?)\b"), "INR"),
+    (re.compile(r"(?i)\b(?:rands?|south\s+african\s+rands?)\b"), "ZAR"),
+    (re.compile(r"(?i)\b(?:won(?:es)?(?:\s+surcoreanos?)?|south\s+korean\s+wons?)\b"), "KRW"),
+    # Códigos ISO de las divisas sin nombre arriba: SOLO mayúsculas. (?i) en
+    # Python es global al patrón, no por rama: un código en la misma regex
+    # que un nombre casaría también en minúscula («try the...» → TRY).
+    (
+        re.compile(
+            r"\b(?:CNY|CAD|AUD|SEK|NOK|DKK|BRL|MXN|TRY|INR|ZAR|KRW|"
+            r"BGN|CZK|HUF|PLN|RON|ISK|HKD|IDR|ILS|MYR|NZD|PHP|SGD|THB)\b"
+        ),
+        "",
+    ),
 )
 
 #: Intención de tipo de cambio: par explícito, «tipo de cambio», o una
 #: pregunta de valor/cantidad sobre una divisa (sin empresa que cotizar).
+#: Palabras de divisa con intención de tipo (nombres, no códigos sueltos).
+_FX_WORD = r"(?:d[oó]lar|euro|libra|yen|franco|corona|yuan|real|peso|lira|rupia|rand|won)"
+_FX_CODE = (
+    r"(?:eur|usd|gbp|jpy|chf|cny|cad|aud|sek|nok|dkk|brl|mxn|inr|zar|krw|"
+    r"bgn|czk|huf|pln|isk|hkd|idr|ils|myr|nzd|php|sgd|thb)"
+)
+# TRY y RON van fuera de _FX_CODE: «try»/«ron» en minúscula son palabras
+# corrientes; sus pares se piden con el nombre («lira turca») o en
+# mayúsculas por la puerta de _CURRENCIES + «tipo de cambio».
 _FX_ASK_RE = re.compile(
-    r"(?i)\b(?:tipo\s+de\s+cambio|exchange\s+rate|"
-    r"(?:eur|usd|gbp|jpy|chf)\s*[/=-]\s*(?:eur|usd|gbp|jpy|chf)|"
+    r"(?i)\b(?:tipo\s+de\s+cambio|exchange\s+rate|" + _FX_CODE + r"\s*[/=-]\s*" + _FX_CODE + r"|"
     r"euro\s*-?\s*d[oó]lar|eurod[oó]lar|"
     # «a cómo está el dólar / la libra», «cómo va el euro», «how is the
     # dollar doing», «cuánto vale un dólar / el euro», «how much is a euro».
-    r"a\s+c[oó]mo\s+est[aá]n?\s+(?:el|la)\s+(?:d[oó]lar|euro|libra|yen|franco)|"
-    r"c[oó]mo\s+va\s+(?:el|la)\s+(?:d[oó]lar|euro|libra|yen|franco)|"
-    r"how\s+(?:is|does)\s+the\s+(?:dollar|euro|pound|yen|franc)|"
-    r"cu[aá]nto\s+vale\w*\s+(?:un|una|el|la)\s+(?:d[oó]lar|euro|libra|yen|franco)|"
-    r"how\s+much\s+is\s+(?:a|one|the)\s+(?:dollar|euro|pound|yen|franc)|"
+    r"a\s+c[oó]mo\s+(?:est[aá]n?|estaba\w*|estuvo)\s+(?:el|la)\s+(?:\w+\s+){0,2}" + _FX_WORD + r"|"
+    r"what\s+was\s+the\s+\w+\s*(?:to|-)\s*\w+\s+(?:rate|exchange)|"
+    + r"c[oó]mo\s+va\s+(?:el|la)\s+(?:\w+\s+){0,2}"
+    + _FX_WORD
+    + r"|"
+    r"how\s+(?:is|does)\s+the\s+(?:dollar|euro|pound|yen|franc|kron\w*|yuan|peso|lira|rupee|rand|won)|"
+    + r"cu[aá]nto\s+vale\w*\s+(?:un|una|el|la)\s+(?:\w+\s+){0,2}"
+    + _FX_WORD
+    + r"|"
+    r"how\s+much\s+is\s+(?:a|one|the)\s+(?:dollar|euro|pound|yen|franc|kron\w*|yuan|peso|lira|rupee|rand|won)|"
     # Conversión de cantidad: «cuántos euros son 100 dólares», «100 usd a
     # euros», «convert 50 pounds to euros».
     r"cu[aá]ntos?\s+\w+\s+son|"
@@ -107,8 +144,11 @@ def _currencies_in(text: str) -> list[str]:
     hits: list[tuple[int, str]] = []
     for pattern, code in _CURRENCIES:
         match = pattern.search(text)
-        if match is not None and all(code != seen for _, seen in hits):
-            hits.append((match.start(), code))
+        if match is None:
+            continue
+        resolved = code or match.group(0).upper()
+        if all(resolved != seen for _, seen in hits):
+            hits.append((match.start(), resolved))
     return [code for _, code in sorted(hits)]
 
 
@@ -128,6 +168,60 @@ def _pair(text: str) -> tuple[str, str] | None:
             return ("EUR", "USD")
         return (currencies[0], "EUR")
     return (currencies[0], currencies[1])
+
+
+_MONTHS: dict[str, int] = {
+    "enero": 1,
+    "febrero": 2,
+    "marzo": 3,
+    "abril": 4,
+    "mayo": 5,
+    "junio": 6,
+    "julio": 7,
+    "agosto": 8,
+    "septiembre": 9,
+    "setiembre": 9,
+    "octubre": 10,
+    "noviembre": 11,
+    "diciembre": 12,
+    "january": 1,
+    "february": 2,
+    "march": 3,
+    "april": 4,
+    "may": 5,
+    "june": 6,
+    "july": 7,
+    "august": 8,
+    "september": 9,
+    "october": 10,
+    "november": 11,
+    "december": 12,
+}
+_EXPLICIT_DATE_RE = re.compile(
+    r"(?i)\b(?:el\s+)?(?P<day>\d{1,2})\s+de\s+(?P<month>[a-záéíóú]+)(?:\s+de\s+(?P<year>\d{4}))?\b|"
+    r"\b(?P<month2>[a-z]+)\s+(?P<day2>\d{1,2})(?:,?\s+(?P<year2>\d{4}))?\b"
+)
+_YESTERDAY_RE = re.compile(r"(?i)\b(?:ayer|yesterday)\b")
+
+
+def _asked_date(text: str, *, today: date) -> date | None:
+    """Fecha pasada pedida en la pregunta («ayer», «el 1 de enero»), o None."""
+    if _YESTERDAY_RE.search(text):
+        return today - timedelta(days=1)
+    match = _EXPLICIT_DATE_RE.search(text)
+    if match is None:
+        return None
+    month = _MONTHS.get((match.group("month") or match.group("month2") or "").lower())
+    if month is None:
+        return None
+    try:
+        return date(
+            int(match.group("year") or match.group("year2") or today.year),
+            month,
+            int(match.group("day") or match.group("day2")),
+        )
+    except ValueError:
+        return None
 
 
 def _amount_in(text: str) -> tuple[Decimal, str] | None:
@@ -199,11 +293,13 @@ def _answer_with_rate(
     amount: tuple[Decimal, str] | None,
     english: bool,
     live: bool,
+    historical: bool = False,
 ) -> ChatResponse:
     """Compone la respuesta: tipo en ambos sentidos, fecha, fuente y aviso."""
     inverse = Decimal("1") / rate
     age = (date.today() - rate_date).days
-    stale = age > MAX_FX_AGE_DAYS
+    # En una consulta histórica el tipo viejo es lo pedido, no un aviso.
+    stale = not historical and age > MAX_FX_AGE_DAYS
     parts: list[str] = []
     if english:
         parts.append(
@@ -221,10 +317,22 @@ def _answer_with_rate(
         target = to_currency if amount_currency == from_currency else from_currency
         parts.append(f"{_fmt_amount(value)} {amount_currency} = {_fmt_amount(converted)} {target}.")
     if english:
-        origin = "live from the source" if live else "latest stored official rate"
+        origin = (
+            "live from the source"
+            if live
+            else "latest official rate published on or before that date"
+            if historical
+            else "latest stored official rate"
+        )
         parts.append(f"Source: {source} ({origin}).")
     else:
-        origin = "pedido ahora a la fuente" if live else "último tipo oficial guardado"
+        origin = (
+            "pedido ahora a la fuente"
+            if live
+            else "último tipo oficial publicado en o antes de esa fecha"
+            if historical
+            else "último tipo oficial guardado"
+        )
         parts.append(f"Fuente: {source} ({origin}).")
     if stale:
         if english:
@@ -275,9 +383,12 @@ async def answer_fx_question(db: Session, question: str) -> ChatResponse | None:
     from_currency, to_currency = pair
     amount = _amount_in(text)
     english = _english()
+    today = date.today()
+    asked = _asked_date(text, today=today)
+    historical = asked is not None and asked < today
 
     try:
-        if _live_calls_allowed():
+        if _live_calls_allowed() and not historical:
             wanted = {from_currency, to_currency} - {"EUR"}
             live = await _fetch_live(wanted)
             if live is not None:
@@ -298,17 +409,18 @@ async def answer_fx_question(db: Session, question: str) -> ChatResponse | None:
                         english=english,
                         live=True,
                     )
-        # Respaldo: último tipo oficial guardado del tenant (misma fuente).
-        # La fecha y la fuente viajan en la respuesta: avisar en vez de ocultar.
+        # Respaldo (o consulta histórica): último tipo oficial guardado del
+        # tenant (misma fuente). La fecha y la fuente viajan en la respuesta:
+        # avisar en vez de ocultar. En histórica, el último tipo a esa fecha.
         found = PortfolioFXService().rate_with_provenance(
             db,
             quote_currency=from_currency,
             base_currency=to_currency,
-            as_of=date.today(),
+            as_of=asked if (historical and asked is not None) else today,
         )
         if found is None:
             sink = LIVE_FAILURES.get()
-            if sink is not None and _live_calls_allowed():
+            if sink is not None and _live_calls_allowed() and not historical:
                 sink.append("the ECB reference rates" if english else "los tipos de referencia del BCE")
             return None
         if found.get("source") == "ECB":
@@ -327,6 +439,7 @@ async def answer_fx_question(db: Session, question: str) -> ChatResponse | None:
             amount=amount,
             english=english,
             live=False,
+            historical=historical,
         )
     except Exception:  # noqa: BLE001 - una herramienta rota no rompe el chat
         logger.warning("fx tool failed", exc_info=True)

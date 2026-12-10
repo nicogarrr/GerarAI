@@ -64,7 +64,14 @@ class FakeECB:
         assert base_currency == "EUR"
         return FakeSnapshot(
             rate_date=date.today(),
-            rates={"USD": Decimal("0.92"), "GBP": Decimal("0.86"), "JPY": Decimal("0.0066")},
+            rates={currency: Decimal("0.92") for currency in quote_currencies}
+            | {
+                "GBP": Decimal("0.86"),
+                "JPY": Decimal("0.0066"),
+                "CNY": Decimal("0.127"),
+                "SEK": Decimal("0.088"),
+                "TRY": Decimal("0.026"),
+            },
         )
 
 
@@ -254,3 +261,53 @@ def test_cableado_en_chat_service():
 
     source = (Path(__file__).resolve().parents[1] / "app" / "services" / "chat_service.py").read_text()
     assert "answer_fx_question" in source
+
+
+# --- Divisas ampliadas e histórico -------------------------------------------
+
+
+def test_yuan_reconocido(db, live_ok):
+    answer = asyncio.run(answer_fx_question(db, "¿a cómo está el yuan?"))
+    assert answer is not None
+    assert "CNY" in answer.answer
+    assert "EUR" in answer.answer
+
+
+def test_corona_sueca_reconocida(db, live_ok):
+    answer = asyncio.run(answer_fx_question(db, "tipo de cambio de la corona sueca"))
+    assert answer is not None
+    assert "SEK" in answer.answer
+
+
+def test_codigo_solo_mayusculas(db, live_ok):
+    # «try» en minúscula es la palabra inglesa, no la lira turca: no enruta.
+    assert asyncio.run(answer_fx_question(db, "try the exchange rate please")) is None
+    answer = asyncio.run(answer_fx_question(db, "tipo de cambio TRY"))
+    assert answer is not None
+    assert "TRY" in answer.answer
+
+
+def test_historico_usa_tipo_guardado_no_el_vivo(db, live_ok):
+    # Con fecha pasada pedida, la consulta en vivo (que solo tiene hoy) NO
+    # se usa: responde el último tipo oficial a esa fecha, con ella citada.
+    seed_rate(db, rate="0.95", days_ago=40)
+    answer = asyncio.run(answer_fx_question(db, "¿a cómo estaba el euro-dólar el 1 de noviembre?"))
+    assert answer is not None
+    assert answer.llm_trace["path"] == "fx_saved"
+    assert (date.today() - timedelta(days=40)).isoformat() in answer.answer
+    assert "en o antes de esa fecha" in answer.answer
+    # Sin aviso de desfase: el tipo viejo es lo pedido.
+    assert "Ojo:" not in answer.answer
+    assert FakeECB.calls == []
+
+
+def test_ayer_es_historico(db):
+    seed_rate(db, rate="0.91", days_ago=3)
+    answer = asyncio.run(answer_fx_question(db, "¿a cómo estaba el dólar ayer?"))
+    assert answer is not None
+    assert answer.llm_trace["path"] == "fx_saved"
+    assert (date.today() - timedelta(days=3)).isoformat() in answer.answer
+
+
+def test_historico_sin_tipo_no_enruta(db):
+    assert asyncio.run(answer_fx_question(db, "¿a cómo estaba el euro-dólar el 1 de noviembre?")) is None
