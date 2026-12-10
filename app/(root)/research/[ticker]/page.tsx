@@ -921,20 +921,21 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         RESEARCH_RENDER_BUDGET_MS,
       )
     : Promise.resolve<ResearchSettled<Awaited<ReturnType<typeof getResearchNews>>>[]>([]);
-  // Noticias de la vista Noticias: mismo lote con presupuesto que el resto
-  // (guard D2a). Su fallo degrada a aviso en la vista, nunca rompe la página.
+  // Noticias de la ficha (sección #noticias de Fuentes): mismo lote con
+  // presupuesto que el resto (guard D2a). Su fallo degrada a aviso en la
+  // vista, nunca rompe la página.
   const fichaNewsPageNumber = (() => {
     const parsed = Number.parseInt(query.pagina ?? '1', 10);
     return Number.isFinite(parsed) ? Math.min(Math.max(1, parsed), 1000) : 1;
   })();
-  const fichaNewsPromise = activeView === 'overview'
-    ? (fichaNewsPageNumber === 1
-        ? newsPromise.then((entries) => entries.map((entry) => ({ ...entry, key: 'ficha-news' as const })))
-        : settleResearchBatch(
-            [{ key: 'ficha-news', promise: getResearchNews(null, (fichaNewsPageNumber - 1) * NEWS_PAGE_SIZE, NEWS_PAGE_SIZE + 1, ticker) }],
-            RESEARCH_RENDER_BUDGET_MS,
-          ))
-    : Promise.resolve<ResearchSettled<Awaited<ReturnType<typeof getResearchNews>>>[]>([]);
+  const fichaNewsPromise = activeView === 'overview' && fichaNewsPageNumber === 1
+    ? newsPromise.then((entries) => entries.map((entry) => ({ ...entry, key: 'ficha-news' as const })))
+    : activeView === 'overview' || activeView === 'documents'
+      ? settleResearchBatch(
+          [{ key: 'ficha-news', promise: getResearchNews(null, (fichaNewsPageNumber - 1) * NEWS_PAGE_SIZE, NEWS_PAGE_SIZE + 1, ticker) }],
+          RESEARCH_RENDER_BUDGET_MS,
+        )
+      : Promise.resolve<ResearchSettled<Awaited<ReturnType<typeof getResearchNews>>>[]>([]);
   // "Estado seguido" real del usuario. Antes esperaba al snapshot para pedirlo,
   // y no hay NINGÚN motivo: el watchlist es del tenant, no depende del ticker.
   const watchlistPromise = withResearchTelemetry('watchlist', () => getWatchlist()).catch(() => null);
@@ -1289,7 +1290,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           actions={
             <Link
               className="inline-flex min-h-[44px] items-center sm:min-h-0 text-sm text-teal-300 hover:text-teal-200"
-              href="#noticias"
+              href={`/research/${encodeURIComponent(ticker)}?view=fuentes#noticias`}
             >
               {t('research.fichaViewAll')}
             </Link>
@@ -2136,6 +2137,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     sections = [
       await optionalSection('eventos', t('research.fichaSecEventos'), async () => <><CompanyEventsPanel data={await getCompanyEventsHub(ticker)} locale={locale} /><LatestIrResults ticker={ticker} today={new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date())} locale={locale} /></>),
       { id: 'documentos', title: t('research.fichaSecDocumentos'), node: await buildDocumentsContent() },
+      await optionalSection('noticias', t('research.fichaSecNoticias'), buildNoticiasSection),
       await optionalSection('fuentes', t('research.fichaSecFuentes'), buildSourcesSection),
       { id: 'chat', title: t('research.fichaSecChat'), node: await buildChatSection() },
     ];
