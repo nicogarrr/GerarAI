@@ -185,6 +185,32 @@ describe('PushNotifications', () => {
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 
+    it('self-heals a forgotten browser even with ANOTHER device registered (endpoint hash)', async () => {
+        // El caso que el conteo no curaba: el servidor conoce otro
+        // dispositivo (devices: 1) pero no ESTE navegador.
+        const sub: Sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/xyz', getKey: () => new Uint8Array([1, 2, 3, 250]).buffer, unsubscribe: vi.fn(async () => true) };
+        setBrowser({ sub });
+        mocks.status.mockResolvedValue({ ...READY, devices: 1, endpoint_hashes: ['0'.repeat(64)] });
+        render(<PushNotifications />);
+        await waitFor(() => expect(mocks.register).toHaveBeenCalledTimes(1));
+        expect(mocks.register).toHaveBeenCalledWith(expect.objectContaining({ endpoint: 'https://fcm.googleapis.com/fcm/send/xyz' }));
+    });
+
+    it('does not re-register when THIS endpoint hash is already on the server', async () => {
+        // Hash calculado con node:crypto (implementación independiente de la
+        // del componente) para que un fallo en una no tape al otro.
+        const { createHash } = await import('node:crypto');
+        const digest = createHash('sha256').update('https://fcm.googleapis.com/fcm/send/xyz').digest('hex');
+        const sub: Sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/xyz', getKey: () => new ArrayBuffer(0), unsubscribe: vi.fn(async () => true) };
+        setBrowser({ sub });
+        mocks.status.mockResolvedValue({ ...READY, devices: 1, endpoint_hashes: [digest] });
+        render(<PushNotifications />);
+        expect(await screen.findByRole('button', { name: 'Desactivar en este dispositivo' })).toBeInTheDocument();
+        await waitFor(() => expect(mocks.status).toHaveBeenCalled());
+        await new Promise((r) => setTimeout(r, 20));
+        expect(mocks.register).not.toHaveBeenCalled();
+    });
+
     it('does not re-register when the server still knows a device', async () => {
         const sub: Sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/xyz', getKey: () => new ArrayBuffer(0), unsubscribe: vi.fn(async () => true) };
         setBrowser({ sub });
