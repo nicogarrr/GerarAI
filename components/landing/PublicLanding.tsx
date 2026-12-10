@@ -1,9 +1,9 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
-import { ArrowRight, BellRing, Briefcase, Compass, FileSearch, Library, ShieldCheck, Target } from 'lucide-react';
+import { ArrowRight, BellRing, Briefcase, Compass, FileSearch, Library, Target } from 'lucide-react';
 
 import LandingMockup from '@/components/landing/LandingMockup';
-import { Button } from '@/components/ui/button';
+import { GlassBadge, GlassButton, GlassCard } from '@/components/liquid-glass';
 import { isPublicSignUpOpen } from '@/lib/config/product';
 import { getLocale, getT } from '@/lib/i18n/server';
 
@@ -32,6 +32,14 @@ export async function generateMetadata(): Promise<Metadata> {
     };
 }
 
+/**
+ * Acentos Liquid Glass (piloto, dic-2026): el cristal vive solo en los
+ * controles y las tarjetas de esta landing pública — CTAs (GlassButton),
+ * tarjetas de características y de transparencia (GlassCard) y las
+ * etiquetas cortas OFICIAL/INFERIDO/SIN_DATOS (GlassBadge). Los archivos de
+ * `components/liquid-glass/` son verbatim del registro (MIT): se tocan solo
+ * props y className. Sin WebGL2 todo cae a CSS plano, que es el diseño base.
+ */
 export default async function PublicLanding() {
     const t = await getT();
     const signUpOpen = isPublicSignUpOpen();
@@ -42,6 +50,12 @@ export default async function PublicLanding() {
         { icon: BellRing, title: t('landing.product.features.alerts.title'), body: t('landing.product.features.alerts.body') },
         { icon: Compass, title: t('landing.product.features.discovery.title'), body: t('landing.product.features.discovery.body') },
         { icon: Library, title: t('landing.product.features.library.title'), body: t('landing.product.features.library.body') },
+    ];
+    const ctaLabel = signUpOpen ? t('landing.hero.ctaStart') : t('landing.hero.ctaAccess');
+    const transparency = [
+        { tag: 'OFICIAL', badgeClass: 'bg-teal-400 text-gray-950', body: t('landing.product.transparency.official') },
+        { tag: 'INFERIDO', badgeClass: 'bg-amber-400 text-gray-950', body: t('landing.product.transparency.inferred') },
+        { tag: 'SIN_DATOS', badgeClass: 'bg-gray-600 text-gray-100', body: t('landing.product.transparency.missing') },
     ];
 
     return (
@@ -57,24 +71,12 @@ export default async function PublicLanding() {
                     {t('landing.hero.subtitle')}
                 </p>
                 <div className="mt-7 flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-center">
-                    {signUpOpen ? (
-                        <Button asChild size="lg">
-                            <Link href="/sign-up">
-                                {t('landing.hero.ctaStart')}
-                                <ArrowRight aria-hidden="true" />
-                            </Link>
-                        </Button>
-                    ) : (
-                        <Button asChild size="lg">
-                            <Link href="/sign-up">
-                                {t('landing.hero.ctaAccess')}
-                                <ArrowRight aria-hidden="true" />
-                            </Link>
-                        </Button>
-                    )}
-                    <Button asChild size="lg" variant="outline">
+                    <GlassButton asChild className="bg-primary text-primary-foreground hover:bg-primary/90" icon={<ArrowRight aria-hidden="true" />} material="tinted" size="lg">
+                        <Link href="/sign-up">{ctaLabel}</Link>
+                    </GlassButton>
+                    <GlassButton asChild material="clear" size="lg">
                         <Link href="/metodologia">{t('landing.hero.ctaMethodology')}</Link>
-                    </Button>
+                    </GlassButton>
                 </div>
 
                 <LandingMockup />
@@ -93,13 +95,13 @@ export default async function PublicLanding() {
                     <p className="mt-4 max-w-2xl text-base leading-7 text-gray-400">{t('landing.product.subtitle')}</p>
                     <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                         {features.map(({ icon: Icon, title, body }) => (
-                            <article className="rounded-2xl border border-gray-800 bg-black/20 p-5" key={title}>
+                            <GlassCard className="rounded-2xl p-5" key={title}>
                                 <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-teal-400/20 bg-teal-400/10 text-teal-300">
                                     <Icon aria-hidden="true" className="h-5 w-5" />
                                 </span>
                                 <h3 className="mt-4 text-lg font-semibold text-gray-100">{title}</h3>
                                 <p className="mt-2 text-sm leading-6 text-gray-400">{body}</p>
-                            </article>
+                            </GlassCard>
                         ))}
                     </div>
                 </div>
@@ -115,19 +117,13 @@ export default async function PublicLanding() {
                             {t('landing.product.transparency.cta')} <ArrowRight aria-hidden="true" className="h-4 w-4" />
                         </Link>
                     </div>
-                    <div className="grid gap-3">
-                        <div className="rounded-2xl border border-gray-800 bg-black/20 p-5">
-                            <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-teal-300"><ShieldCheck aria-hidden="true" className="h-4 w-4" />OFICIAL</span>
-                            <p className="mt-2 text-sm leading-6 text-gray-400">{t('landing.product.transparency.official')}</p>
-                        </div>
-                        <div className="rounded-2xl border border-gray-800 bg-black/20 p-5">
-                            <span className="text-xs font-semibold uppercase tracking-[0.14em] text-amber-300">INFERIDO</span>
-                            <p className="mt-2 text-sm leading-6 text-gray-400">{t('landing.product.transparency.inferred')}</p>
-                        </div>
-                        <div className="rounded-2xl border border-gray-800 bg-black/20 p-5">
-                            <span className="text-xs font-semibold uppercase tracking-[0.14em] text-gray-400">SIN_DATOS</span>
-                            <p className="mt-2 text-sm leading-6 text-gray-400">{t('landing.product.transparency.missing')}</p>
-                        </div>
+                    <div className="grid gap-4 pt-2">
+                        {transparency.map(({ tag, badgeClass, body }) => (
+                            <GlassCard className="relative rounded-2xl p-5" key={tag}>
+                                <GlassBadge className={`absolute -top-2.5 right-4 w-24 ${badgeClass}`}>{tag}</GlassBadge>
+                                <p className="mt-2 text-sm leading-6 text-gray-400">{body}</p>
+                            </GlassCard>
+                        ))}
                     </div>
                 </div>
             </section>
@@ -138,12 +134,12 @@ export default async function PublicLanding() {
                     <h2 className="mx-auto mt-3 max-w-2xl text-balance text-3xl font-semibold tracking-tight text-gray-100 sm:text-4xl">{t('landing.product.access.title')}</h2>
                     <p className="mx-auto mt-4 max-w-2xl text-base leading-7 text-gray-400">{t('landing.product.access.body')}</p>
                     <div className="mt-7 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-                        <Button asChild size="lg">
-                            <Link href="/sign-up">{signUpOpen ? t('landing.hero.ctaStart') : t('landing.hero.ctaAccess')}<ArrowRight aria-hidden="true" /></Link>
-                        </Button>
-                        <Button asChild size="lg" variant="outline">
+                        <GlassButton asChild className="bg-primary text-primary-foreground hover:bg-primary/90" icon={<ArrowRight aria-hidden="true" />} material="tinted" size="lg">
+                            <Link href="/sign-up">{ctaLabel}</Link>
+                        </GlassButton>
+                        <GlassButton asChild material="clear" size="lg">
                             <Link href="/metodologia">{t('landing.product.access.methodology')}</Link>
-                        </Button>
+                        </GlassButton>
                     </div>
                     <p className="mx-auto mt-5 max-w-2xl text-xs leading-5 text-gray-500">{t('landing.product.access.note')}</p>
                 </div>
