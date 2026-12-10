@@ -47,6 +47,8 @@ const root = join(here, '..');
  * PortfolioTabs / ProPicksTabs / TaxesView.
  */
 const COMPONENTS_EXCEPTIONS: Record<string, string> = {
+  'components/liquid-glass/controls/Icon.tsx':
+    'Copia verbatim del registro Liquid Glass (MIT): solo la importan Checkbox/RangeSlider/Switch, que ya son cliente, asi que la directiva es redundante por herencia y quitarla romperia la regla de no editar el kit.',
 };
 
 /**
@@ -394,6 +396,56 @@ const JUSTIFIED_USE_CLIENT: Record<string, string> = {
   'components/work-products/WorkProductDialog.tsx': 'useState, jsx-onValueChange, jsx-onChange, jsx-onClick, libreria cliente: sonner, importa cliente: components/ui/label.tsx, importa cliente: components/ui/select.tsx, importa cliente: components/search/TickerSearchInput.tsx (chunk diferido: solo se descarga al abrir el diálogo)',
   'hooks/useOnlineStatus.ts': 'useSyncExternalStore, browser:window, browser:navigator',
   'lib/utils/scroll-anchor.ts': 'browser:window, browser:cancelAnimationFrame, browser:requestAnimationFrame, browser:document',
+  'components/liquid-glass/controls/Checkbox.tsx':
+    'useRef, jsx-onCheckedChange, jsx-onPointerDown, jsx-onPointerUp, jsx-onPointerLeave, jsx-onPointerCancel, importa cliente: components/liquid-glass/controls/glass/useGlassCanvas.ts, importa cliente: components/liquid-glass/controls/shared.ts (kit Liquid Glass, copia verbatim MIT)',
+  'components/liquid-glass/controls/RangeSlider.tsx':
+    'useRef, jsx-onValueChange, jsx-onPointerDown, jsx-onPointerMove, jsx-onPointerUp, jsx-onPointerCancel, importa cliente: components/liquid-glass/controls/glass/useGlassCanvas.ts, importa cliente: components/liquid-glass/controls/Icon.tsx, importa cliente: components/liquid-glass/controls/shared.ts (kit Liquid Glass, copia verbatim MIT)',
+  'components/liquid-glass/controls/Switch.tsx':
+    'useRef, jsx-onCheckedChange, jsx-onPointerDown, jsx-onPointerMove, jsx-onPointerUp, jsx-onPointerCancel, importa cliente: components/liquid-glass/controls/glass/useGlassCanvas.ts, importa cliente: components/liquid-glass/controls/shared.ts (kit Liquid Glass, copia verbatim MIT)',
+  'components/liquid-glass/controls/glass/useGlassCanvas.ts':
+    'useRef, useEffect (kit Liquid Glass, copia verbatim MIT)',
+  'components/liquid-glass/controls/shared.ts':
+    'useState, useEffect, browser:HTMLElement, useRef, browser:new ResizeObserver, browser:ResizeObserver (kit Liquid Glass, copia verbatim MIT)',
+  'components/liquid-glass/glass-accordion.tsx':
+    'createContext, browser:requestAnimationFrame, browser:cancelAnimationFrame, browser:HTMLElement, browser:window, browser:document, useRef, useState, useEffect, jsx-onKeyDown, jsx-spread, useContext, jsx-onClick, importa cliente: components/liquid-glass/glass-button.tsx, importa cliente: components/liquid-glass/glass-layer.tsx (kit Liquid Glass, copia verbatim MIT)',
+  'components/liquid-glass/glass-action-button.tsx':
+    'jsx-spread, useState, useRef, useEffect, browser:new ResizeObserver, browser:ResizeObserver, jsx-onClick, importa cliente: components/liquid-glass/glass-layer.tsx (kit Liquid Glass, copia verbatim MIT)',
+  'components/liquid-glass/glass-badge.tsx':
+    'useRef, useEffect, browser:document, browser:getComputedStyle, browser:new IntersectionObserver, browser:IntersectionObserver, browser:new ResizeObserver, browser:ResizeObserver, importa cliente: components/liquid-glass/glass-layer.tsx (kit Liquid Glass, copia verbatim MIT)',
+  'components/liquid-glass/glass-button-group.tsx':
+    'createContext, useContext, jsx-spread, useState, useRef, useEffect, browser:window, importa cliente: components/liquid-glass/glass-layer.tsx, importa cliente: components/liquid-glass/glass-popup.tsx (kit Liquid Glass, copia verbatim MIT)',
+  'components/liquid-glass/glass-button.tsx':
+    'jsx-spread, importa cliente: components/liquid-glass/glass-layer.tsx (kit Liquid Glass, copia verbatim MIT)',
+  'components/liquid-glass/glass-card.tsx':
+    'jsx-spread, importa cliente: components/liquid-glass/glass-layer.tsx (kit Liquid Glass, copia verbatim MIT)',
+  'components/liquid-glass/glass-date-reel.tsx':
+    'browser:document, browser:HTMLElement, browser:window, browser:requestAnimationFrame, browser:cancelAnimationFrame, useSyncExternalStore, browser:navigator, useState, useRef, useEffect, browser:new IntersectionObserver, browser:IntersectionObserver, jsx-spread, useLayoutEffect, jsx-onPointerDown, jsx-onPointerMove, jsx-onPointerUp, jsx-onPointerCancel, jsx-onKeyDownCapture, jsx-onBlur (kit Liquid Glass, copia verbatim MIT)',
+  'components/liquid-glass/glass-dialog.tsx':
+    'createContext, jsx-spread, useContext, jsx-onKeyDown, importa cliente: components/liquid-glass/glass-button.tsx, importa cliente: components/liquid-glass/glass-card.tsx, importa cliente: components/liquid-glass/glass-layer.tsx (kit Liquid Glass, copia verbatim MIT)',
+  'components/liquid-glass/glass-dropdown-menu.tsx':
+    'createContext, jsx-spread, useContext, importa cliente: components/liquid-glass/glass-popup.tsx (kit Liquid Glass, copia verbatim MIT)',
+  'components/liquid-glass/glass-input.tsx':
+    'browser:matchMedia, browser:document, useState, useRef, useEffect, browser:HTMLElement, jsx-onValueChange, jsx-spread, jsx-onClick, useLayoutEffect, jsx-onGone, importa cliente: components/liquid-glass/glass-layer.tsx (kit Liquid Glass, copia verbatim MIT)',
+  'components/liquid-glass/glass-layer.tsx':
+    'browser:window, useSyncExternalStore, useState, useRef, useLayoutEffect, browser:getComputedStyle, browser:new ResizeObserver, browser:ResizeObserver, useEffect, browser:document, browser:HTMLElement, browser:new IntersectionObserver, browser:IntersectionObserver (kit Liquid Glass, copia verbatim MIT)',
+  'components/liquid-glass/glass-lens.tsx':
+    'browser:getComputedStyle, browser:HTMLElement, browser:document, useRef, useEffect, browser:window, browser:new IntersectionObserver, browser:IntersectionObserver, browser:new ResizeObserver, browser:ResizeObserver, importa cliente: components/liquid-glass/glass-layer.tsx (kit Liquid Glass, copia verbatim MIT)',
+  'components/liquid-glass/glass-menu.tsx':
+    'jsx-spread, useContext, importa cliente: components/liquid-glass/glass-card.tsx, importa cliente: components/liquid-glass/glass-popup.tsx (kit Liquid Glass, copia verbatim MIT)',
+  'components/liquid-glass/glass-popover.tsx':
+    'jsx-spread, useContext, importa cliente: components/liquid-glass/glass-popup.tsx (kit Liquid Glass, copia verbatim MIT)',
+  'components/liquid-glass/glass-popup.tsx':
+    'browser:window, browser:document, browser:HTMLElement, browser:getComputedStyle, browser:new IntersectionObserver, browser:IntersectionObserver, browser:new ResizeObserver, browser:ResizeObserver, createContext, useRef, useEffect, importa cliente: components/liquid-glass/glass-layer.tsx (kit Liquid Glass, copia verbatim MIT)',
+  'components/liquid-glass/glass-search.tsx':
+    'jsx-spread, useState, useRef, useEffect, browser:HTMLElement, browser:new ResizeObserver, browser:ResizeObserver, browser:matchMedia, browser:requestAnimationFrame, browser:cancelAnimationFrame, jsx-onQueryChange, jsx-onAction, jsx-onFocus, jsx-onBlur, jsx-onPointerEnter, jsx-onPointerLeave, jsx-onPointerDown, jsx-onClick, jsx-onKeyDown, importa cliente: components/liquid-glass/glass-layer.tsx (kit Liquid Glass, copia verbatim MIT)',
+  'components/liquid-glass/glass-select.tsx':
+    'jsx-spread, jsx-onValueChange, importa cliente: components/liquid-glass/glass-popup.tsx (kit Liquid Glass, copia verbatim MIT)',
+  'components/liquid-glass/glass-slide-to-confirm.tsx':
+    'jsx-spread, useState, useRef, useEffect, browser:HTMLElement, browser:window, browser:document, browser:getComputedStyle, browser:requestAnimationFrame, browser:new IntersectionObserver, browser:IntersectionObserver, browser:new ResizeObserver, browser:ResizeObserver, browser:cancelAnimationFrame, importa cliente: components/liquid-glass/glass-layer.tsx (kit Liquid Glass, copia verbatim MIT)',
+  'components/liquid-glass/glass-tabs.tsx':
+    'jsx-onValueChange, importa cliente: components/liquid-glass/glass-lens.tsx (kit Liquid Glass, copia verbatim MIT)',
+  'components/liquid-glass/glass-toast.tsx':
+    'browser:HTMLElement, createContext, useRef, useEffect, useState, browser:window, jsx-onPointerDown, jsx-onClick, jsx-onFocus, jsx-spread, jsx-onLess, jsx-onClear, useContext, useLayoutEffect, browser:document, jsx-onPointerEnter, jsx-onPointerLeave, jsx-onBlur, browser:requestAnimationFrame, browser:cancelAnimationFrame, importa cliente: components/liquid-glass/glass-button.tsx, importa cliente: components/liquid-glass/glass-layer.tsx (kit Liquid Glass, copia verbatim MIT)',
   'components/brain/HeaderBrainButton.tsx': 'jsx-onClick, importa cliente: lib/i18n/client.tsx',
   'components/knowledge/KnowledgeHubTabs.tsx': 'usePathname, importa cliente: lib/i18n/client.tsx',
   'components/market/MarketsHubTabs.tsx': 'usePathname, importa cliente: lib/i18n/client.tsx',
