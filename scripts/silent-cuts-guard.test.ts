@@ -11,10 +11,14 @@ import { readFileSync } from 'node:fs';
 const tickerPage = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
 const sourcesPage = readFileSync('app/(root)/research/sources/page.tsx', 'utf8');
 const panels = readFileSync('components/research/FundamentalModelPanels.tsx', 'utf8');
+const insidersSection = readFileSync('components/research/InsidersSection.tsx', 'utf8');
 
 describe('cortes de lista declarados', () => {
-    it('operaciones insider de un Form 4: 6 de N declarado', () => {
-        assert.match(tickerPage, /research\.fichaTxShown', \{ total: (?:fmt\.)?formatNumber\(filing\.transactions\.length/);
+    it('operaciones insider: lista truncada con N de M declarado (InsidersSection)', () => {
+        // #7304 movio el Form 4 de la pagina a InsidersSection (insidersV2):
+        // la proteccion se ancla al componente que trunca de verdad.
+        assert.match(insidersSection, /slice\(0, MAX_ROWS\)/);
+        assert.match(insidersSection, /research\.insidersV2\.showing', \{ shown: rows\.length, total: summary\.transactions_total/);
     });
     it('auditorías por empresa: última visible, historial plegado y 100 de N declarado', () => {
         assert.match(tickerPage, /research\.fichaAuditsShown', \{ total: (?:fmt\.)?formatNumber\(audits\.length/);
