@@ -523,7 +523,14 @@
       "more": "y {count} más",
       "graphObserved": "Participaciones declaradas en filings 13D/G (SEC)",
       "graphDiscovery": "Candidatos por relación de grafo (descubrimiento, no evidencia)",
-      "graphUnknown": "Empresa del grafo"
+      "graphUnknown": "Empresa del grafo",
+      "graphTitle": "Posibles relacionadas por el grafo",
+      "graphCaveat": "Descubrimiento por grafo: posibilidades, no beneficiarios confirmados. Relación no causal: no acredita impacto económico.",
+      "graphPeerManual": "Comparable seleccionado manualmente",
+      "graphPeerInferred": "Relación inferida automáticamente",
+      "graphPeerOther": "Relación de grafo",
+      "graphNoEvidence": "Sin relaciones de grafo conocidas para esta empresa.",
+      "graphDegraded": "Relaciones de grafo no disponibles ahora; no significa que no existan."
     }
   },
   "ficha": {

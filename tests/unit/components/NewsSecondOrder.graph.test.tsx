@@ -46,9 +46,20 @@ describe('NewsSecondOrder: sección de grafo (observado vs descubrimiento)', () 
     await waitFor(() => screen.getByText(/Participaciones declaradas en filings 13D\/G/));
     expect(screen.getByText(/Participaciones declaradas en filings 13D\/G \(SEC\) \(1\)/)).toBeInTheDocument();
     expect(screen.getByText(/Candidatos por relación de grafo \(descubrimiento, no evidencia\) \(1\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Descubrimiento por grafo: posibilidades, no beneficiarios confirmados/)).toBeInTheDocument();
+    expect(screen.getByText(/Relación de grafo/)).toBeInTheDocument();
     expect(screen.getByText('CANADA PENSION PLAN INVESTMENT BOARD')).toBeInTheDocument();
     expect(screen.getByText(/2\.9% · Class A Common Stock · filing 2026-11-16 · 0001193125-26-463404/)).toBeInTheDocument();
     expect(screen.getByText('PEER CO')).toBeInTheDocument();
+  });
+
+  it('muestra la línea no_evidence cuando el grafo no conoce relaciones', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ status: 'sin_datos', mode: 'determinista', candidates: [], graph: { status: 'no_evidence', observed_filings: [], discovery_candidates: [] } }) })));
+    render(<NewsSecondOrder eventId={3} summary="Segundo orden">{null}</NewsSecondOrder>);
+    const d = document.querySelector('details')!;
+    d.open = true;
+    fireEvent(d, new Event('toggle'));
+    await waitFor(() => screen.getByText(/Sin relaciones de grafo conocidas/));
   });
 
   it('sin sección de grafo cuando el payload no la trae', async () => {

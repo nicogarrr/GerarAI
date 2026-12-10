@@ -523,7 +523,14 @@
       "more": "and {count} more",
       "graphObserved": "Reported stakes from 13D/G filings (SEC)",
       "graphDiscovery": "Graph-relationship candidates (discovery, not evidence)",
-      "graphUnknown": "Graph company"
+      "graphUnknown": "Graph company",
+      "graphTitle": "Possibly related via the graph",
+      "graphCaveat": "Graph discovery: possibilities, not confirmed beneficiaries. Non-causal relation: it does not prove economic impact.",
+      "graphPeerManual": "Manually selected peer",
+      "graphPeerInferred": "Automatically inferred relation",
+      "graphPeerOther": "Graph relation",
+      "graphNoEvidence": "No known graph relations for this company.",
+      "graphDegraded": "Graph relations unavailable right now; that does not mean none exist."
     }
   },
   "ficha": {

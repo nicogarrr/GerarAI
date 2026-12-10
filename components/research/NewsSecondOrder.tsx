@@ -25,7 +25,7 @@ type GraphStake = {
   report_date: string | null;
   securities_class_title: string;
 };
-type GraphStep = { edge_type: string; classification: string; stakes?: GraphStake[] };
+type GraphStep = { edge_type: string; classification: string; stakes?: GraphStake[]; provenance?: string | null; date?: string | null };
 type GraphCandidate = { company_id: number | null; node_key?: string; label: string | null; path: GraphStep[] };
 type Graph = { status: string; observed_filings: GraphCandidate[]; discovery_candidates: GraphCandidate[] };
 type Load = { state: 'idle' } | { state: 'loading' } | { state: 'error' } | { state: 'ready'; data: SecondOrder };
@@ -96,7 +96,9 @@ export function NewsSecondOrder({ eventId, summary, subjectTicker, children }: {
         </div>
       ) : null}
       {load.state === 'ready' && load.data.graph && (load.data.graph.observed_filings.length > 0 || load.data.graph.discovery_candidates.length > 0) ? (
-        <div className="mt-1 space-y-3 rounded-md border border-gray-800 p-2">
+        <div className="mt-1 space-y-2 rounded-md border border-dashed border-gray-800 p-2">
+          <p className="font-medium text-gray-300">{t('research.flow.second.graphTitle')}</p>
+          <p className="text-gray-500">{t('research.flow.second.graphCaveat')}</p>
           {load.data.graph.observed_filings.length > 0 ? (
             <div>
               <h4 className="font-semibold text-gray-200">{t('research.flow.second.graphObserved')} ({load.data.graph.observed_filings.length})</h4>
@@ -122,15 +124,34 @@ export function NewsSecondOrder({ eventId, summary, subjectTicker, children }: {
             <div>
               <h4 className="font-semibold text-gray-200">{t('research.flow.second.graphDiscovery')} ({load.data.graph.discovery_candidates.length})</h4>
               <ul className="mt-1 space-y-1">
-                {load.data.graph.discovery_candidates.map((item) => (
-                  <li className="break-words" key={`disc-${item.node_key ?? item.company_id}`}>
-                    <span className="font-semibold text-gray-300">{item.label ?? t('research.flow.second.graphUnknown')}</span>
-                  </li>
-                ))}
+                {load.data.graph.discovery_candidates.map((item) => {
+                  // Procedencia legible salto a salto: un path multi-salto nunca
+                  // se resume con la etiqueta del primero.
+                  const hops = item.path.map((step) =>
+                    step.provenance === 'manual' || step.provenance === 'curated'
+                      ? t('research.flow.second.graphPeerManual')
+                      : step.provenance === 'automatic'
+                        ? t('research.flow.second.graphPeerInferred')
+                        : t('research.flow.second.graphPeerOther'),
+                  );
+                  const date = item.path[0]?.date;
+                  return (
+                    <li className="break-words" key={`disc-${item.node_key ?? item.company_id}`}>
+                      <span className="font-semibold text-gray-300">{item.label ?? t('research.flow.second.graphUnknown')}</span>
+                      <span className="text-gray-500"> · {hops.join(' → ')}{date ? ` · ${date}` : ''}</span>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           ) : null}
         </div>
+      ) : null}
+      {load.state === 'ready' && load.data.graph?.status === 'no_evidence' ? (
+        <p className="mt-1 text-gray-500">{t('research.flow.second.graphNoEvidence')}</p>
+      ) : null}
+      {load.state === 'ready' && (load.data.graph?.status === 'degraded' || load.data.graph?.status === 'error') ? (
+        <p className="mt-1 text-gray-500">{t('research.flow.second.graphDegraded')}</p>
       ) : null}
     </details>
   );
