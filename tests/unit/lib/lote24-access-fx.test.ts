@@ -65,6 +65,20 @@ describe('access-request: el registro esta cerrado; la trampa se responde como s
         expect(text).toContain('nadie entra hasta que tu lo abras');
         expect(text.length).toBeLessThan(1500);
     });
+    it('el tope es de 200 caracteres POR CAMPO (un nombre de 300 queda en 200)', () => {
+        const name = 'A' + 'n'.repeat(299);
+        const { subject, text } = buildNotification({ name, email: 'e@x.io', note: 'nota' }, 1);
+        // Pin exacto del .slice(0, 200): sin el tope, el nombre entraria entero.
+        const cleaned = name.slice(0, 200);
+        expect(subject).toBe(`GerarAI: nueva solicitud de acceso (${cleaned})`);
+        expect(text).toContain(`Nombre: ${cleaned}`);
+        expect(text).not.toContain(name);
+        // La nota NO se acota aqui (clean solo se aplica al nombre):
+        // pin del contrato actual por si el alcance del saneado cambia.
+        const nota = 'x'.repeat(300);
+        const { text: text2 } = buildNotification({ name: 'Ana', email: 'e@x.io', note: nota }, 1);
+        expect(text2).toContain(nota);
+    });
 });
 
 describe('tracked-analysis-status: veredicto en palabras, nunca snake_case crudo', () => {
