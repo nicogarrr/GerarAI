@@ -175,3 +175,15 @@ def test_flag_apagado_timeout_en_espanol(monkeypatch):
         ChatService(_StubProvider()).answer(_db("en"), "hola", "portfolio", None)
     )
     assert response.answer == "La respuesta tardó demasiado; vuelve a intentarlo en un momento."
+
+
+def test_locale_en_buenos_deseos_en_ingles(monkeypatch):
+    _on(monkeypatch)
+    token = i18n.set_language_scope("en")
+    try:
+        assert small_talk_answer("buen provecho") == "Thanks, you too!"
+        assert small_talk_answer("igualmente") == "Thanks, you too!"
+        assert small_talk_answer("te lo agradezco") == "You're welcome."
+        assert small_talk_answer("un saludo") == "See you later."
+    finally:
+        i18n.reset_language_scope(token)
