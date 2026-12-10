@@ -21,6 +21,21 @@ from app.core import i18n
 from app.models import FXRate
 from app.models.entities import Base
 from app.services import brain_fx_tools
+
+_MONTH_NAME_ES = {
+    1: "enero",
+    2: "febrero",
+    3: "marzo",
+    4: "abril",
+    5: "mayo",
+    6: "junio",
+    7: "julio",
+    8: "agosto",
+    9: "septiembre",
+    10: "octubre",
+    11: "noviembre",
+    12: "diciembre",
+}
 from app.services.brain_fx_tools import answer_fx_question
 from app.services.brain_live_tools import LIVE_FAILURES
 
@@ -311,3 +326,62 @@ def test_ayer_es_historico(db):
 
 def test_historico_sin_tipo_no_enruta(db):
     assert asyncio.run(answer_fx_question(db, "¿a cómo estaba el euro-dólar el 1 de noviembre?")) is None
+
+
+# --- Pins del NO-FAV del auditor (2026-12-10) --------------------------------
+
+
+def test_nombre_largo_no_suma_dolar_generico(db, live_ok):
+    # «dólares canadienses/australianos» contiene «dólares»: la divisa es
+    # una, no dos. El genérico USD dentro del nombre largo se descarta.
+    answer = asyncio.run(answer_fx_question(db, "¿cuántos dólares canadienses son 100 euros?"))
+    assert answer is not None
+    assert "CAD" in answer.answer and "EUR" in answer.answer
+    assert "USD" not in answer.answer
+    answer = asyncio.run(answer_fx_question(db, "¿a cómo está el dólar australiano?"))
+    assert answer is not None
+    assert "AUD" in answer.answer and "EUR" in answer.answer
+    assert "USD" not in answer.answer
+
+
+def test_won_verbo_ingles_no_enruta(db, live_ok):
+    # «won» suelto es un verbo corriente en inglés, no el won surcoreano.
+    assert asyncio.run(answer_fx_question(db, "we won the exchange rate dispute")) is None
+    # Con calificador o plural, la divisa sí casa.
+    assert asyncio.run(answer_fx_question(db, "¿a cómo está el won surcoreano?")) is not None
+
+
+def test_fecha_futura_fail_closed(db, live_ok):
+    # El tipo oficial de un día futuro no existe: nunca el de hoy.
+    tomorrow = date.today() + timedelta(days=5)
+    question = f"¿a cómo está el dólar el {tomorrow.day} de {_MONTH_NAME_ES[tomorrow.month]}?"
+    assert asyncio.run(answer_fx_question(db, question)) is None
+
+
+def test_referencia_no_resuelta_fail_closed(db, live_ok):
+    assert asyncio.run(answer_fx_question(db, "¿a cómo estaba el dólar el viernes pasado?")) is None
+    assert asyncio.run(answer_fx_question(db, "¿a cómo estaba el euro la semana pasada?")) is None
+    assert asyncio.run(answer_fx_question(db, "what was the euro rate in 2024?")) is None
+    assert asyncio.run(answer_fx_question(db, "¿a cómo estaba el dólar en noviembre?")) is None
+
+
+def test_fecha_sin_anno_ya_pasada_sin_pasado_verbal(db, live_ok):
+    # «el 3 de enero» dicho en diciembre SIN pasado verbal es el próximo
+    # 3 de enero (futuro) → fail-closed. Con «estaba» es el de este año:
+    # lo cubre test_historico_usa_tipo_guardado_no_el_vivo. El tipo sembrado
+    # tiene más de un año: si el mutante NO rola el año, la fecha cae en
+    # 2026-01-03 y respondería con ese tipo viejo (el mutante moriría aquí).
+    seed_rate(db, rate="0.85", days_ago=400)
+    assert asyncio.run(answer_fx_question(db, "¿a cómo está el dólar el 3 de enero?")) is None
+
+
+def test_historico_exige_ultimo_tipo_a_la_fecha_pedida(db):
+    # Pin del mutante M2 (as_of=hoy): con dos tipos guardados, la histórica
+    # responde el último tipo EN O ANTES de la fecha pedida, no el de hoy.
+    seed_rate(db, rate="0.95", days_ago=40)  # único tipo antes del 20-nov
+    seed_rate(db, rate="0.90", days_ago=5)  # posterior a la fecha pedida
+    answer = asyncio.run(answer_fx_question(db, "¿a cómo estaba el euro-dólar el 20 de noviembre?"))
+    assert answer is not None
+    assert "1 USD = 0.95 EUR" in answer.answer
+    assert (date.today() - timedelta(days=40)).isoformat() in answer.answer
+    assert "0.90" not in answer.answer

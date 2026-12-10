@@ -67,7 +67,10 @@ _CURRENCIES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(?i)\b(?:liras?\s+turcas?|turkish\s+liras?)\b"), "TRY"),
     (re.compile(r"(?i)\b(?:rupias?(?:\s+indias?)?|indian\s+rupees?)\b"), "INR"),
     (re.compile(r"(?i)\b(?:rands?|south\s+african\s+rands?)\b"), "ZAR"),
-    (re.compile(r"(?i)\b(?:won(?:es)?(?:\s+surcoreanos?)?|south\s+korean\s+wons?)\b"), "KRW"),
+    # «won» suelto NO casa: en inglés es un verbo corriente («we won the
+    # exchange rate dispute») y enrutaría a wones coreanos. Con calificador,
+    # plural o código ISO sí.
+    (re.compile(r"(?i)\b(?:wons|wones|won\s+(?:sur)?coreanos?|south\s+korean\s+wons?)\b"), "KRW"),
     # Códigos ISO de las divisas sin nombre arriba: SOLO mayúsculas. (?i) en
     # Python es global al patrón, no por rama: un código en la misma regex
     # que un nombre casaría también en minúscula («try the...» → TRY).
@@ -140,16 +143,28 @@ _AMOUNT_PLACES = Decimal("0.01")
 
 
 def _currencies_in(text: str) -> list[str]:
-    """Divisas mencionadas, sin duplicados y en orden de aparición."""
-    hits: list[tuple[int, str]] = []
+    """Divisas mencionadas, sin duplicados y en orden de aparición.
+
+    Un nombre largo («dólares canadienses») contiene al genérico («dólares»):
+    la divisa es una, no dos, y el match interno se descarta; si no,
+    «cuántos dólares canadienses son 100 euros» saldría como par (CAD, USD).
+    """
+    spans: list[tuple[int, int, str]] = []
     for pattern, code in _CURRENCIES:
         match = pattern.search(text)
         if match is None:
             continue
         resolved = code or match.group(0).upper()
-        if all(resolved != seen for _, seen in hits):
-            hits.append((match.start(), resolved))
-    return [code for _, code in sorted(hits)]
+        spans.append((match.start(), match.end(), resolved))
+    hits: list[tuple[int, str]] = []
+    for start, end, resolved in sorted(spans):
+        contained = any(
+            other_start <= start and end <= other_end and (other_start, other_end) != (start, end)
+            for other_start, other_end, _ in spans
+        )
+        if not contained and all(resolved != seen for _, seen in hits):
+            hits.append((start, resolved))
+    return [code for _, code in hits]
 
 
 def _pair(text: str) -> tuple[str, str] | None:
@@ -203,9 +218,34 @@ _EXPLICIT_DATE_RE = re.compile(
 )
 _YESTERDAY_RE = re.compile(r"(?i)\b(?:ayer|yesterday)\b")
 
+#: Pasado marcado por el verbo o por «ayer»: con él, una fecha sin año ya
+#: pasada es la de ESTE año («¿a cómo estaba el euro el 1 de noviembre?»).
+_PAST_TENSE_RE = re.compile(r"(?i)\b(?:estaba\w*|estuvo|was|were|ayer|yesterday|val[ií]a|ten[ií]a)\b")
+
+#: Referencia temporal que esta herramienta NO resuelve: día de la semana,
+#: «la semana pasada», año o mes a secas, «hace N días». Con ella presente
+#: y sin fecha explícita, responder el tipo de HOY sería inventar la fecha.
+_UNRESOLVED_DATE_RE = re.compile(
+    r"(?i)\b(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|"
+    r"monday|tuesday|wednesday|thursday|friday|saturday|sunday|"
+    r"pasad[ao]s?|last\s+(?:week|month|year)|pr[oó]xim\w*|next|"
+    r"hace\s+\d+|\d+\s+(?:days?|weeks?|months?|years?)\s+ago|"
+    r"en\s+(?:el\s+)?(?:19|20)\d{2}|in\s+(?:19|20)\d{2}|"
+    r"en\s+(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|"
+    r"octubre|noviembre|diciembre)|"
+    r"in\s+(?:january|february|march|april|may|june|july|august|september|october|"
+    r"november|december))\b"
+)
+
 
 def _asked_date(text: str, *, today: date) -> date | None:
-    """Fecha pasada pedida en la pregunta («ayer», «el 1 de enero»), o None."""
+    """Fecha pedida en la pregunta («ayer», «el 1 de enero»), o None.
+
+    Una fecha explícita sin año que ya pasó se entiende del año que viene,
+    salvo que el pasado esté marcado («estaba», «was», «ayer»): «¿a cómo
+    estaba el euro el 1 de noviembre?» en diciembre es el 1-nov de este
+    año; «¿a cómo está el dólar el 3 de enero?» es el próximo 3 de enero.
+    """
     if _YESTERDAY_RE.search(text):
         return today - timedelta(days=1)
     match = _EXPLICIT_DATE_RE.search(text)
@@ -214,14 +254,18 @@ def _asked_date(text: str, *, today: date) -> date | None:
     month = _MONTHS.get((match.group("month") or match.group("month2") or "").lower())
     if month is None:
         return None
+    raw_year = match.group("year") or match.group("year2")
     try:
-        return date(
-            int(match.group("year") or match.group("year2") or today.year),
+        candidate = date(
+            int(raw_year) if raw_year else today.year,
             month,
             int(match.group("day") or match.group("day2")),
         )
     except ValueError:
         return None
+    if raw_year is None and candidate < today and _PAST_TENSE_RE.search(text) is None:
+        candidate = date(candidate.year + 1, candidate.month, candidate.day)
+    return candidate
 
 
 def _amount_in(text: str) -> tuple[Decimal, str] | None:
@@ -385,6 +429,14 @@ async def answer_fx_question(db: Session, question: str) -> ChatResponse | None:
     english = _english()
     today = date.today()
     asked = _asked_date(text, today=today)
+    if asked is not None and asked > today:
+        # Fecha futura: el tipo oficial de ese día no existe todavía; nunca
+        # se responde con el de hoy con aspecto de oficial.
+        return None
+    if asked is None and _UNRESOLVED_DATE_RE.search(text):
+        # «el viernes pasado», «la semana pasada», «en 2024»: referencia no
+        # resuelta. Fail-closed antes que dar el tipo de hoy por ella.
+        return None
     historical = asked is not None and asked < today
 
     try:
