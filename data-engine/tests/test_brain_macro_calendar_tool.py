@@ -180,6 +180,16 @@ def fake_rba_calendar(monkeypatch):
     monkeypatch.setattr(brain_macro_calendar_tool, "_fetch_rba_calendar", fetch)
 
 
+@pytest.fixture
+def fake_pboc_lpr(monkeypatch):
+    """Doble del histórico del LPR: última fijación 20 nov 2026, 3.00/3.50."""
+
+    async def fetch():
+        return (date(2026, 11, 20), "3.00", "3.50")
+
+    monkeypatch.setattr(brain_macro_calendar_tool, "_fetch_pboc_lpr_last", fetch)
+
+
 def test_cpi_question_lists_next_cpi_exact_answer_and_contract(fake_calendar):
     response = asyncio.run(answer_macro_calendar_question("¿Cuándo sale el próximo CPI?"))
     assert response is not None
@@ -1472,3 +1482,126 @@ def test_fetch_rba_calendar_formato_roto_o_caido(monkeypatch):
 
     monkeypatch.setattr(brain_macro_calendar_tool.httpx, "AsyncClient", _Down)
     assert asyncio.run(brain_macro_calendar_tool._fetch_rba_calendar()) is None
+
+
+# --- Rama PBoC: regla oficial de publicación del LPR ---------------------------
+
+
+def test_pboc_lpr_nombrado_responde_regla_y_ultima(fake_pboc_lpr):
+    response = asyncio.run(answer_macro_calendar_question("¿cuándo se publica el próximo LPR?"))
+    assert response is not None
+    # Hoy congelado: 8 dic 2026. El día 20 cae en domingo -> lunes 21 (rodado).
+    assert response.answer == (
+        "El LPR se publica el día 20 de cada mes a las 9:00 (hora de China); si es festivo, "
+        "se aplaza al siguiente día hábil (regla oficial del Centro Nacional de "
+        "Financiación Interbancaria).\n"
+        "- Última fijación: 20 nov 2026 (1 año 3,00%, 5 años 3,50%).\n"
+        "- Siguiendo la regla, la próxima publicación sería el 21 dic 2026 (el día 20 cae en "
+        "fin de semana); un festivo en China podría aplazarla. No hay calendario adelantado publicado."
+    )
+    assert response.sources[0]["url"] == "https://www.chinamoney.com.cn/chinese/bklpr/"
+
+
+def test_pboc_lpr_en_ingles(monkeypatch, fake_pboc_lpr):
+    from app.core import i18n
+
+    monkeypatch.setattr(i18n, "language_enabled", lambda: True)
+    token = i18n.set_language_scope("en")
+    try:
+        response = asyncio.run(answer_macro_calendar_question("when is the next LPR publication?"))
+    finally:
+        i18n.reset_language_scope(token)
+    assert response is not None
+    assert "published on the 20th of each month" in response.answer
+    assert "Latest fixing: Nov 20, 2026 (1-year 3.00%, 5-year 3.50%)." in response.answer
+    assert "would be Dec 21, 2026 (the 20th falls on a weekend)" in response.answer
+    assert "chinamoney.com.cn" in response.sources[0]["url"]
+
+
+def test_pboc_mixta_es_none(fake_pboc_lpr, fake_ecb_calendar, fake_calendar):
+    assert (
+        asyncio.run(answer_macro_calendar_question("¿cuándo se publican el LPR y las decisiones del BCE?"))
+        is None
+    )
+    assert asyncio.run(answer_macro_calendar_question("¿cuándo anuncian tipos el PBoC y la Fed?")) is None
+
+
+def test_pboc_valor_es_none_lo_atiende_la_herramienta_de_tipos(fake_pboc_lpr):
+    assert asyncio.run(answer_macro_calendar_question("¿a cuánto está el LPR?")) is None
+
+
+def test_pboc_caido_fail_closed(monkeypatch, fake_pboc_lpr):
+    async def _down():
+        return None
+
+    monkeypatch.setattr(brain_macro_calendar_tool, "_fetch_pboc_lpr_last", _down)
+    sink: list[str] = []
+    token = LIVE_FAILURES.set(sink)
+    try:
+        assert asyncio.run(answer_macro_calendar_question("¿cuándo se publica el próximo LPR?")) is None
+    finally:
+        LIVE_FAILURES.reset(token)
+    assert sink == ["el histórico oficial del LPR (Centro Nacional de Financiación Interbancaria de China)"]
+
+
+def test_next_lpr_candidate_rodadura():
+    next_candidate = brain_macro_calendar_tool._next_lpr_candidate
+    # 8 dic 2026: el 20 cae en domingo -> lunes 21, rodado.
+    assert next_candidate(date(2026, 12, 8)) == (date(2026, 12, 21), True)
+    # 10 nov 2026: el 20 cae en viernes -> sin rodadura.
+    assert next_candidate(date(2026, 11, 10)) == (date(2026, 11, 20), False)
+    # 21 nov 2026 (día después de la fijación): el siguiente es el de diciembre.
+    assert next_candidate(date(2026, 11, 21)) == (date(2026, 12, 21), True)
+    # 31 dic 2026: el siguiente día 20 es el de enero de 2027 (miércoles).
+    assert next_candidate(date(2026, 12, 31)) == (date(2027, 1, 20), False)
+
+
+def test_fetch_pboc_lpr_last_transporte(monkeypatch):
+    class _Resp:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"records": [{"showDateCN": "2026-11-20", "1Y": "3.00", "5Y": "3.50"}]}
+
+    class _HTTP:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url, params=None):
+            return _Resp()
+
+    monkeypatch.setattr(brain_macro_calendar_tool.httpx, "AsyncClient", _HTTP)
+    assert asyncio.run(brain_macro_calendar_tool._fetch_pboc_lpr_last()) == (
+        date(2026, 11, 20),
+        "3.00",
+        "3.50",
+    )
+
+    class _Down:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            raise RuntimeError("red caída en el test")
+
+        async def __aexit__(self, *args):
+            return False
+
+    monkeypatch.setattr(brain_macro_calendar_tool.httpx, "AsyncClient", _Down)
+    assert asyncio.run(brain_macro_calendar_tool._fetch_pboc_lpr_last()) is None
+
+
+def test_fetch_pboc_lpr_last_ok_y_formato_roto(monkeypatch):
+    payload = {"records": [{"showDateCN": "2026-11-20", "1Y": "3.00", "5Y": "3.50"}]}
+    assert brain_macro_calendar_tool._parse_pboc_lpr_last(payload) == (date(2026, 11, 20), "3.00", "3.50")
+    # Sin filas o con fecha rota: None (la fuente caída no rompe el chat).
+    assert brain_macro_calendar_tool._parse_pboc_lpr_last({"records": []}) is None
+    assert brain_macro_calendar_tool._parse_pboc_lpr_last({"records": [{"showDateCN": "ayer"}]}) is None
+    assert brain_macro_calendar_tool._parse_pboc_lpr_last("no es un dict") is None

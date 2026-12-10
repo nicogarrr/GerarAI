@@ -29,6 +29,13 @@ Reglas:
   Preguntas MIXTAS («el BCE y la Fed», «el BCE y el BoE», «el BoJ y la
   Fed») -> ``None``: responder solo una parte sin decirlo sería mentir.
   El euríbor tiene su propia herramienta.
+- Publicación del LPR (PBoC): no existe calendario adelantado publicado;
+  la regla oficial (página del LPR de chinamoney.com.cn) es «el día 20
+  de cada mes a las 9:00 (hora de China), aplazado si es festivo». La
+  respuesta ancla la ÚLTIMA fijación real del JSON oficial y deriva la
+  siguiente fecha de la regla, diciendo que es una derivación y que un
+  festivo en China puede moverla; nunca se presenta como calendario
+  oficial adelantado.
 - El calendario oficial llega hasta ``covered_until``: si la ventana
   consultada lo supera, la respuesta lo declara (no se puede afirmar que
   no haya más publicaciones). Si la fuente DEL TIPO PEDIDO está caída,
@@ -186,6 +193,19 @@ _RBA_SECTION_RE = re.compile(r"<caption[^>]*>\s*Board meeting schedule (20\d\d)\
 _RBA_ROW_RE = re.compile(r'<th scope="row">[A-Z][a-z]+</th>\s*<td>([^<]*)</td>')
 _RBA_DATES_RE = re.compile(r"(\d{1,2})(?:\s+([A-Z][a-z]+))?\s*[\u2013-]\s*(\d{1,2})\s+([A-Z][a-z]+)")
 _MAX_RBA_MEETINGS = 2
+
+#: PBoC / LPR: sin calendario adelantado; regla oficial en la página del
+#: LPR (chinamoney.com.cn): «el día 20 de cada mes, a las 9:00 (hora de
+#: China); si es festivo, se aplaza al siguiente día hábil». El mismo
+#: JSON oficial del histórico (sin clave) ancla la última fijación real.
+_PBOC_BANK_RE = re.compile(
+    r"(?i)\b(?:lpr\b|pboc\b|banco\s+(?:popular|del\s+pueblo)\s+(?:de\s+)?china|"
+    r"banco\s+central\s+chin[ao]|people'?s\s+bank\s+of\s+china)\b"
+)
+_PBOC_LPR_JSON = "https://www.chinamoney.com.cn/ags/ms/cm-u-bk-currency/LprHis"
+_PBOC_LPR_PAGE = "https://www.chinamoney.com.cn/chinese/bklpr/"
+_PBOC_CAL_NAME = "Centro Nacional de Financiación Interbancaria de China, LPR"
+_PBOC_CAL_NAME_EN = "National Interbank Funding Center of China, LPR"
 
 # Orden: los solapados primero (JOLTS lleva «ofertas de empleo» y ECI
 # «employment cost» dentro; si employment fuera antes se los quedaría).
@@ -740,6 +760,106 @@ async def _answer_rba_calendar(en: bool) -> ChatResponse | None:
     )
 
 
+async def _fetch_pboc_lpr_last() -> tuple[date, str, str] | None:
+    """Última fijación real del LPR: (fecha, 1 año, 5 años); None si caída."""
+    try:
+        async with httpx.AsyncClient(
+            timeout=_CALENDAR_TIMEOUT_SECONDS,
+            headers={"User-Agent": "GerarAI-brain/1.0", "Accept": "application/json"},
+        ) as client:
+            response = await asyncio.wait_for(client.get(_PBOC_LPR_JSON), timeout=_CALENDAR_TIMEOUT_SECONDS)
+            response.raise_for_status()
+            return _parse_pboc_lpr_last(response.json())
+    except Exception:  # noqa: BLE001 - una fuente caída no rompe el chat
+        logger.warning("macro calendar: LPR del PBoC no responde", exc_info=True)
+        return None
+
+
+def _parse_pboc_lpr_last(payload: dict) -> tuple[date, str, str] | None:
+    """Primera fila del histórico oficial; None si formato roto."""
+    records = payload.get("records") if isinstance(payload, dict) else None
+    if not records:
+        return None
+    first = records[0]
+    try:
+        year, month, day = (int(piece) for piece in str(first["showDateCN"]).split("-"))
+        return date(year, month, day), str(first["1Y"]), str(first["5Y"])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def _next_lpr_candidate(today: date) -> tuple[date, bool]:
+    """Siguiente día 20 posterior a hoy, rodado de fin de semana a lunes.
+
+    Devuelve (fecha, rodada_por_fin_de_semana). Los festivos chinos no se
+    pueden derivar: la respuesta lo declara junto a la fecha.
+    """
+    candidate = date(today.year, today.month, 20)
+    if candidate <= today:
+        month = today.month % 12 + 1
+        year = today.year + (1 if today.month == 12 else 0)
+        candidate = date(year, month, 20)
+    rolled = candidate.weekday() >= 5
+    while candidate.weekday() >= 5:  # sábado/domingo -> lunes
+        candidate = date.fromordinal(candidate.toordinal() + 1)
+    return candidate, rolled
+
+
+async def _answer_pboc_lpr_calendar(en: bool) -> ChatResponse | None:
+    """Regla oficial de publicación del LPR + última fijación real, o None."""
+    last = await _fetch_pboc_lpr_last()
+    if last is None:
+        sink = LIVE_FAILURES.get()
+        if sink is not None:
+            sink.append(
+                "the official LPR history (National Interbank Funding Center of China)"
+                if en
+                else "el histórico oficial del LPR (Centro Nacional de Financiación Interbancaria de China)"
+            )
+        return None
+    last_date, lpr_1y, lpr_5y = last
+    candidate, rolled = _next_lpr_candidate(datetime.now(UTC).date())
+    if en:
+        when_last = readable_date(last_date, "en")
+        when_next = readable_date(candidate, "en")
+        parts = [
+            "The LPR is published on the 20th of each month at 9:00 (China time); if that day "
+            "is a holiday it is postponed to the next business day (official rule of the "
+            "National Interbank Funding Center).",
+            f"- Latest fixing: {when_last} (1-year {lpr_1y}%, 5-year {lpr_5y}%).",
+            f"- Following the rule, the next publication would be {when_next}"
+            + (" (the 20th falls on a weekend)" if rolled else "")
+            + "; a public holiday in China could move it. There is no published forward calendar.",
+        ]
+    else:
+        when_last = readable_date(last_date)
+        when_next = readable_date(candidate)
+        parts = [
+            "El LPR se publica el día 20 de cada mes a las 9:00 (hora de China); si es festivo, "
+            "se aplaza al siguiente día hábil (regla oficial del Centro Nacional de "
+            "Financiación Interbancaria).",
+            f"- Última fijación: {when_last} (1 año {lpr_1y.replace('.', ',')}%, 5 años {lpr_5y.replace('.', ',')}%).",
+            f"- Siguiendo la regla, la próxima publicación sería el {when_next}"
+            + (" (el día 20 cae en fin de semana)" if rolled else "")
+            + "; un festivo en China podría aplazarla. No hay calendario adelantado publicado.",
+        ]
+    return ChatResponse(
+        answer="\n".join(parts),
+        sources=[
+            {
+                "type": "macro_calendar",
+                "id": "macro_calendar:pboc-lpr",
+                "title": _PBOC_CAL_NAME_EN if en else _PBOC_CAL_NAME,
+                "url": _PBOC_LPR_PAGE,
+            }
+        ],
+        model="deterministic",
+        prompt_version="brain-macro-calendar-v1",
+        confidence=0.9,
+        llm_trace={"path": "macro_calendar_live", "provider_calls": 0, "generated": False},
+    )
+
+
 async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
     """Próximas fechas oficiales del calendario macro de EE. UU., o ``None``.
 
@@ -758,7 +878,15 @@ async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
     boe_asked = _BOE_BANK_RE.search(text) is not None
     boj_asked = _BOJ_BANK_RE.search(text) is not None
     rba_asked = _RBA_BANK_RE.search(text) is not None
-    if not ecb_asked and not boe_asked and not boj_asked and not rba_asked and not _US_MACRO_RE.search(text):
+    pboc_asked = _PBOC_BANK_RE.search(text) is not None
+    if (
+        not ecb_asked
+        and not boe_asked
+        and not boj_asked
+        and not rba_asked
+        and not pboc_asked
+        and not _US_MACRO_RE.search(text)
+    ):
         return None
     if (
         _CONCEPT_RE.search(text)
@@ -771,13 +899,13 @@ async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
         or (not ecb_asked and _EUROPE_RE.search(text))
     ):
         return None
-    if ecb_asked or boe_asked or boj_asked or rba_asked:
+    if ecb_asked or boe_asked or boj_asked or rba_asked or pboc_asked:
         # Mixta con otro banco o de euríbor: no se responde una parte
         # sin decirlo; la ruta normal contesta después.
         if (
             _US_MACRO_RE.search(text)
             or _EURIBOR_RE.search(text)
-            or (ecb_asked, boe_asked, boj_asked, rba_asked).count(True) > 1
+            or (ecb_asked, boe_asked, boj_asked, rba_asked, pboc_asked).count(True) > 1
         ):
             return None
         if ecb_asked:
@@ -786,7 +914,9 @@ async def answer_macro_calendar_question(question: str) -> ChatResponse | None:
             return await _answer_boe_calendar(_english())
         if boj_asked:
             return await _answer_boj_calendar(_english())
-        return await _answer_rba_calendar(_english())
+        if rba_asked:
+            return await _answer_rba_calendar(_english())
+        return await _answer_pboc_lpr_calendar(_english())
 
     en = _english()
     kinds = _kinds_for(text)
