@@ -35,8 +35,8 @@ describe('CorporateActionsView (lote 42)', () => {
             split({ id: 2, applied: null, applied_at: '2026-10-02T10:00:00Z' }),
             split({ id: 3, applied: false }),
         ]} />);
-        expect(screen.getAllByText('Aplicada').length).toBeGreaterThan(0);
-        // Una sola fila accionable (la vista pinta tabla de escritorio y tarjetas moviles).
+        // Las aplicadas no ofrecen accion: solo queda una fila accionable
+        // (la vista pinta tabla de escritorio y tarjetas moviles, x2 botones).
         expect(screen.getAllByRole('button', { name: /Aplicar/ }).length).toBe(2);
     });
 
@@ -56,7 +56,9 @@ describe('CorporateActionsView (lote 42)', () => {
         fireEvent.click(screen.getAllByRole('button', { name: /Aplicar/ })[0]);
         await waitFor(() => expect(m.apply).toHaveBeenCalledWith(3));
         await waitFor(() => expect(m.success).toHaveBeenCalled());
-        expect((await screen.findAllByText('Aplicada')).length).toBeGreaterThan(0);
+        // Pin no ambiguo del repintado (mata el mutante sin replace(appliedRecord)):
+        // los botones «Aplicar» de ESA fila desaparecen tras aplicar.
+        await waitFor(() => expect(screen.queryAllByRole('button', { name: /Aplicar/ })).toHaveLength(0));
     });
 
     it('un fallo al aplicar ofrece reintento que vuelve a llamar con el mismo id', async () => {
