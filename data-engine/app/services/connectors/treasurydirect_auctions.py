@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
+from urllib.parse import urlencode
 
 import httpx
 
 from app.services.connectors.base import UpstreamRateLimited, get_with_retry
+from app.services.public_fetch import fetch_public_url_async
 
 URL = "https://www.treasurydirect.gov/TA_WS/securities/auctioned"
 WINDOW_DAYS = 7
@@ -101,11 +104,16 @@ class TreasuryAuctionsClient:
         try:
             if self.client is not None:
                 response = await get_with_retry(lambda: self.client.get(URL, params=params))
+                response.raise_for_status()
+                payload = response.json()
             else:
-                async with httpx.AsyncClient(timeout=15) as client:
-                    response = await get_with_retry(lambda: client.get(URL, params=params))
-            response.raise_for_status()
-            payload = response.json()
+                endpoint = f"{URL}?{urlencode(params)}"
+                data, content_type, final_url = await fetch_public_url_async(
+                    endpoint, timeout=15, max_bytes=1_000_000, headers={"Accept": "application/json"},
+                )
+                if final_url != endpoint or not (content_type or "").startswith("application/json"):
+                    raise ValueError("fuente final o tipo de contenido de TreasuryDirect inesperado")
+                payload = json.loads(data)
         except (httpx.HTTPError, ValueError, UpstreamRateLimited) as exc:
             raise TreasuryAuctionError("respuesta de TreasuryDirect no disponible") from exc
         return parse_auctions(payload, today)

@@ -128,3 +128,20 @@ def test_http_route(monkeypatch):
     app.include_router(router, prefix='/api/macro-calendar')
     result = TestClient(app).get('/api/macro-calendar/treasury-auctions')
     assert result.status_code == 200 and result.json()['status'] == 'sin_datos'
+
+
+@pytest.mark.parametrize(('changed_url','mime','error'), [(False,'application/json; charset=utf-8',False),
+                                                           (True,'application/json',True), (False,'text/html',True)])
+def test_default_transport_is_public_fetch_and_pins_final_source(monkeypatch, changed_url, mime, error):
+    from app.services.connectors import treasurydirect_auctions as conn
+
+    async def fake(url, *, timeout, max_bytes, headers):
+        assert url == f'{conn.URL}?format=json&days=7' and timeout == 15 and max_bytes == 1_000_000
+        assert headers['Accept'] == 'application/json'
+        return json.dumps(ROWS).encode(), mime, 'https://other.example.invalid/' if changed_url else url
+    monkeypatch.setattr(conn, 'fetch_public_url_async', fake)
+    if error:
+        with pytest.raises(TreasuryAuctionError, match='no disponible'):
+            asyncio.run(TreasuryAuctionsClient().latest(TODAY))
+    else:
+        assert len(asyncio.run(TreasuryAuctionsClient().latest(TODAY))) == 11
