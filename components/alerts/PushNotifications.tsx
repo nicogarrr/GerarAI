@@ -71,11 +71,12 @@ export default function PushNotifications({ refreshSignal = 0 }: { refreshSignal
     const [error, setError] = useState<string | null>(null);
 
     const refresh = useCallback(async () => {
+        let pushStatus: PushStatus | null = null;
         try {
             // UNA GET compartida con Telegram y correo (las tres lecturas
             // en paralelo en el servidor) en vez de una action de cliente
             // por canal: se ejecutaban EN SERIE (medido en prod, 7-dic-2026).
-            const { pushStatus } = await fetchDeliveryChannels();
+            ({ pushStatus } = await fetchDeliveryChannels());
             if (!pushStatus) throw new Error('push status ausente');
             setStatus(pushStatus);
             setLoadFailed(false);
@@ -90,6 +91,25 @@ export default function PushNotifications({ refreshSignal = 0 }: { refreshSignal
             const registration = await navigator.serviceWorker.getRegistration('/sw.js').catch(() => undefined);
             const subscription = await registration?.pushManager?.getSubscription().catch(() => null);
             setThisDevice(Boolean(subscription));
+            // Autocuración: el navegador sigue suscrito pero el servidor ya
+            // no conoce el dispositivo (restauración de un backup, limpieza).
+            // Sin re-registrarlo los avisos parecen activos y no llegan
+            // nunca. El alta es idempotente (upsert por endpoint) y el fallo
+            // es silencioso: se reintenta en la próxima carga del panel.
+            if (subscription && pushStatus?.enabled === true && pushStatus.public_key && pushStatus.devices === 0) {
+                try {
+                    await registerPushDevice({
+                        endpoint: subscription.endpoint,
+                        keys: {
+                            p256dh: bytesToBase64Url(subscription.getKey('p256dh')),
+                            auth: bytesToBase64Url(subscription.getKey('auth')),
+                        },
+                        user_agent: navigator.userAgent.slice(0, 200),
+                    });
+                } catch {
+                    // Reintento en la próxima carga: no ensuciar la vista.
+                }
+            }
         }
     }, []);
 
