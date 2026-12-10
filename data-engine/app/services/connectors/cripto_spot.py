@@ -1,9 +1,10 @@
 """Mercado spot cripto: Kraken (ranking) y Coinbase Exchange (contraste).
 
-Ambas son APIs publicas sin clave. Los terminos de uso para MOSTRAR sus datos
-NO estan leidos todavia [pendiente: PR 2 del plan cripto]; la UI muestra la
-fuente junto a cada cifra mientras tanto. Sondeadas desde una IP que NO es la
-VM de produccion: el comportamiento desde la VM se verifica en staging/deploy.
+Ambas son APIs publicas sin clave. Sus terminos de uso estan leidos y citados
+en docs/cripto-terminos.md (2026-12-10): uso personal; por eso /cripto mercado
+lo sirve solo al tenant personal (candado en cripto_market_service). Sondeadas
+desde una IP que NO es la VM de produccion: el comportamiento desde la VM se
+verifica en staging/deploy.
 
 Trampas medidas el 2026-12-10 que este conector NO esconde:
 - Kraken devuelve claves "legacy" distintas del par pedido (XBTUSD ->

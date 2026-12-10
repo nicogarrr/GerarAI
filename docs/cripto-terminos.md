@@ -1,6 +1,6 @@
 # Cripto: términos de las fuentes de datos de mercado
 
-Lectura del 2026-12-10 (CET). Resumen: las tres fuentes limitan el uso al
+Lectura del 2026-12-10 (CET). Resumen: las cuatro fuentes limitan el uso al
 propio o personal. Hoy `/cripto` mercado lo sirve solo al tenant personal de
 Nico (`cripto_market_open_to_all = False`, por defecto cerrado). Abrirlo a otros
 usuarios exige permiso escrito de cada fuente o cambiar a fuentes con licencia
@@ -54,11 +54,35 @@ Deribit no está cableado todavía.
 - No se encontró cláusula propia de la API pública de mercado. Queda sin
   verificar si existe un texto más permisivo específico de la API.
 
-## OKX (funding y OI): PENDIENTE
+## OKX (funding y OI): verificado
 
-Los términos de OKX no se han leído. Hay que leerlos ANTES de cablear esa
-fuente (decisión 1 de Nico: funding/OI de OKX permitido, nunca mostrado a
-otros). Hasta entonces no se usa.
+Fuente: https://www.okx.com/en-us/help/okx-api-agreement ("Published on Mar
+26, 2026", "Last Updated: 28 July 2026"). Es el acuerdo de la API y manda
+sobre los ToS generales en lo que toca a la API ("this Agreement controls
+solely with respect to API Services"). "Market Data" (§1.8) incluye "funding
+rate ... open interest, trading volume, or other market information ... made
+available through the API Services or through OKX's publicly accessible
+endpoints, whether accessed with or without authentication".
+
+- §9.4: "You may access and use Market Data solely for your own personal,
+  non-commercial trading and account management purposes."
+- §9.4(a): sin consentimiento escrito no puedes "resell, redistribute,
+  publish, display, or otherwise make Market Data available to any third
+  party, whether for commercial gain or otherwise".
+- §9.4 (Public Endpoint Data): "The restrictions in this Section 9.4 apply
+  equally to Market Data accessed through public endpoints as to Market Data
+  accessed through authenticated endpoints. The fact that Market Data is
+  publicly accessible does not grant any right to redistribute, resell, or
+  commercially exploit that data."
+- §9.4(c): prohíbe usar Market Data para entrenar modelos de ML "intended to
+  be commercialized or made available to third parties".
+- El acceso automatizado no puede superar lo "reasonably necessary for your
+  personal trading use" (encaja con el sondeo con backoff y caché).
+
+Misma conclusión que Kraken y Coinbase: solo el tenant de Nico (decisión 1:
+funding/OI permitido, nunca mostrado a otros). El candado de
+`/cripto` mercado (PR 2) aplica; las señales con funding/OI heredan ese
+candado.
 
 ## Límites de verificación
 
