@@ -20,11 +20,22 @@ from app.models import (
     KnowledgeGraphEdge,
     KnowledgeGraphNode,
     RiskEvent,
+    Schedule13DGFiling,
 )
+from app.services.connectors.form13dg import FORMS_13DG
 
 
 def _slug(value: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", value.strip().lower()).strip("_")[:180]
+
+
+def _cik_key(value: Any) -> str | None:
+    """CIK comparable: entero sin ceros a la izquierda (mismo criterio que
+    schedule13dg_monitor._normalize_cik). None si el valor no es un CIK."""
+    try:
+        return str(int(str(value).strip()))
+    except (TypeError, ValueError):
+        return None
 
 
 class KnowledgeGraphService:
@@ -38,7 +49,8 @@ class KnowledgeGraphService:
             row.status = "stale"
         nodes: dict[str, KnowledgeGraphNode] = {}
 
-        for company in db.scalars(select(Company).order_by(Company.ticker)).all():
+        companies = list(db.scalars(select(Company).order_by(Company.ticker)).all())
+        for company in companies:
             nodes[f"company:{company.id}"] = self._node(
                 db,
                 existing_nodes,
@@ -216,6 +228,7 @@ class KnowledgeGraphService:
             *,
             evidence: list[dict] | None = None,
             confidence: Decimal = Decimal("1"),
+            provenance: str = "deterministic_graph_sync_v1",
         ) -> None:
             source, target = nodes.get(source_key), nodes.get(target_key)
             if source is None or target is None:
@@ -228,6 +241,7 @@ class KnowledgeGraphService:
                 edge_type,
                 evidence=evidence or [],
                 confidence=confidence,
+                provenance=provenance,
             )
             db.flush()
             touched_edges.add(row.id)
@@ -282,13 +296,14 @@ class KnowledgeGraphService:
         for risk in risks:
             if risk.company_id:
                 edge(f"company:{risk.company_id}", f"risk:{risk.id}", "exposed_to")
-        for company in db.scalars(select(Company)).all():
+        for company in companies:
             tags = {tag.lower().replace("-", "_") for tag in company.factor_tags}
             if tags & {"capital_intensive", "space", "pre_revenue"}:
                 edge(f"company:{company.id}", "concept:capital_intensity", "exposed_to")
             if tags & {"space", "pre_revenue", "funding_risk"}:
                 edge(f"company:{company.id}", "concept:funding_risk", "exposed_to")
                 edge(f"company:{company.id}", "concept:dilution", "exposed_to")
+        self._sync_13dg_ownership_edges(db, edge, companies)
         db.commit()
         active_nodes = sum(row.status == "active" for row in existing_nodes.values())
         return {
@@ -341,6 +356,7 @@ class KnowledgeGraphService:
         *,
         evidence: list[dict],
         confidence: Decimal,
+        provenance: str = "deterministic_graph_sync_v1",
     ) -> KnowledgeGraphEdge:
         key = (source.id, target.id, edge_type)
         row = existing.get(key)
@@ -355,10 +371,107 @@ class KnowledgeGraphService:
         row.weight = Decimal("1")
         row.confidence = confidence
         row.evidence = evidence
-        row.provenance = "deterministic_graph_sync_v1"
+        row.provenance = provenance
         row.status = "active"
         row.attributes = {}
         return row
+
+    @staticmethod
+    def _sync_13dg_ownership_edges(db: Session, edge: Any, companies: list[Company]) -> None:
+        """Aristas owns_stake (titular -> emisor) SOLO desde SC 13D/13G de la SEC.
+
+        Un SC 13D/G es una exposicion beneficiosa COMUNICADA a fecha del filing:
+        nunca titularidad actual ni beneficio de una noticia ajena. Reglas duras:
+        - identidades exactas: emisor y titular SOLO por CIK exacto; nunca por
+          ticker ni por nombre (sin tabla revisada de CIKs historicos).
+        - CNMV PS-ES fuera por construccion (no esta en FORMS_13DG): su
+          titular no lleva identificador.
+        - la evidencia conserva TODOS los filings del par (cronologica, con
+          filing_date y report_date por separado y clase de valor): una
+          consulta as-of puede reproducir lo comunicado a cualquier fecha y
+          una enmienda o salida posterior no borra el historial.
+        - clase de valor como dimension propia (``securities_class_title``,
+          "N/D" si el filing no la declara): dos clases nunca colapsan.
+        - salida comunicada: filing con aggregate_shares == 0 marca
+          ``reported_exit`` en su entrada; la arista (historial) sigue activa.
+        - interest siempre "beneficial_reported" (un 13D/G declara titularidad
+          beneficiosa, nunca directa). Grupo conjunto: la participacion NO se
+          atribuye al declarante principal (el parser no identifica a cada
+          miembro por CIK), se declara "joint_filing_group_members_unresolved"
+          con los importes por miembro en N/D.
+        """
+        by_cik = {_cik_key(c.cik): c for c in companies if _cik_key(c.cik)}
+        filings = list(
+            db.scalars(
+                select(Schedule13DGFiling).where(
+                    Schedule13DGFiling.form.in_(sorted(FORMS_13DG)),
+                    *tenant_filters(db, Schedule13DGFiling),
+                )
+            ).all()
+        )
+        pairs: dict[tuple[int, int], list[Schedule13DGFiling]] = {}
+        for filing in filings:
+            issuer = by_cik.get(_cik_key(filing.issuer_cik)) if filing.issuer_cik else None
+            holder = by_cik.get(_cik_key(filing.filer_cik)) if filing.filer_cik else None
+            if issuer is None or holder is None or issuer.id == holder.id:
+                continue
+            pairs.setdefault((holder.id, issuer.id), []).append(filing)
+
+        def _entry(filing: Schedule13DGFiling) -> dict[str, Any]:
+            joint = len(filing.holders or []) > 1
+            entry: dict[str, Any] = {
+                "accession_number": filing.accession_number,
+                "form": filing.form,
+                "is_amendment": filing.is_amendment,
+                "filing_date": filing.filing_date,
+                "report_date": filing.report_date,
+                "securities_class_title": filing.securities_class_title or "N/D",
+                "interest": "beneficial_reported",
+                "joint_filers": joint,
+                "source_url": filing.source_url,
+                "index_url": filing.index_url,
+            }
+            if joint:
+                # Grupo conjunto: el parser no resuelve a cada miembro por CIK
+                # y el agregado de portada es del primer declarante; no se
+                # atribuye participacion a nadie en concreto.
+                entry.update(
+                    {
+                        "stake_attribution": "joint_filing_group_members_unresolved",
+                        "aggregate_shares": None,
+                        "percent_of_class": None,
+                        "sole_voting_power": None,
+                        "shared_voting_power": None,
+                        "sole_dispositive_power": None,
+                        "shared_dispositive_power": None,
+                        "reported_exit": None,
+                    }
+                )
+            else:
+                entry.update(
+                    {
+                        "stake_attribution": "filer_cik_exact",
+                        "aggregate_shares": filing.aggregate_shares,
+                        "percent_of_class": filing.percent_of_class,
+                        "sole_voting_power": filing.sole_voting_power,
+                        "shared_voting_power": filing.shared_voting_power,
+                        "sole_dispositive_power": filing.sole_dispositive_power,
+                        "shared_dispositive_power": filing.shared_dispositive_power,
+                        "reported_exit": filing.aggregate_shares == 0,
+                    }
+                )
+            return entry
+
+        for (holder_id, issuer_id), rows in pairs.items():
+            rows.sort(key=lambda r: (r.filing_date or "", r.accession_number))
+            edge(
+                f"company:{holder_id}",
+                f"company:{issuer_id}",
+                "owns_stake",
+                evidence=[_entry(filing) for filing in rows],
+                confidence=Decimal("1"),
+                provenance="sec_edgar_13dg",
+            )
 
     def graph(
         self,
