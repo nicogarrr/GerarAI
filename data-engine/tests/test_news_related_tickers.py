@@ -192,5 +192,34 @@ def test_verified_aliases_tabla_completa_fijada():
         "indra": "IDR", "grifols": "GRF", "naturgy": "NTGY", "endesa": "ELE",
         "mapfre": "MAP", "redeia": "RED", "spacex": "SPCX",
         "tesla": "TSLA", "netflix": "NFLX",
+        "sacyr": "SCYR", "acerinox": "ACX", "vidrala": "VID", "atresmedia": "A3M",
+        "ohla": "OHL",
     }
     assert "sabadell" not in nrt.VERIFIED_ALIASES
+
+
+def test_verified_aliases_bme_ampliadas(db):
+    # Nuevas marcas BME verificadas contra el mapa CNMV de la app.
+    sacyr = _co(db, "SCYR", "Sacyr, S.A.", exchange="BME", currency="EUR")
+    acerinox = _co(db, "ACX", "Acerinox, S.A.", exchange="BME", currency="EUR")
+    prosegur = _co(db, "PSG", "Prosegur, Compañía de Seguridad, S.A.", exchange="BME", currency="EUR")
+    by_name, by_ticker = build_index([sacyr, acerinox, prosegur])
+    assert {c.ticker for c in mentioned_companies("Sacyr gana un contrato en Chile", by_name, by_ticker)} == {"SCYR"}
+    assert {c.ticker for c in mentioned_companies("Acerinox eleva el dividendo", by_name, by_ticker)} == {"ACX"}
+    # «prosegur» suelta NO es alias: no enlaza (matriz y filial comparten la palabra).
+    assert mentioned_companies("Prosegur crece en efectivo", by_name, by_ticker) == []
+    # Y las excluidas por sustantivo comun no vinculan aunque exista el alias inverso.
+    assert mentioned_companies("El logista repartio el pedido a tiempo", by_name, by_ticker) == []
+
+
+def test_prosegur_cash_enlaza_solo_a_cash(db):
+    # Auditor #7385: «Prosegur Cash gana un 8 % mas» enlazaba a CASH y a PSG.
+    psg = _co(db, "PSG", "Prosegur, Compañía de Seguridad, S.A.", exchange="BME", currency="EUR")
+    cash = _co(db, "CASH", "Prosegur Cash, S.A.", exchange="BME", currency="EUR")
+    by_name, by_ticker = build_index([psg, cash])
+    found = mentioned_companies("Prosegur Cash gana un 8 % mas", by_name, by_ticker)
+    assert {c.ticker for c in found} == {"CASH"}
+    # «ence» suelta (p. ej. fragmento o palabra) no enlaza a ENC.
+    enc = _co(db, "ENC", "Ence Energía y Celulosa, S.A.", exchange="BME", currency="EUR")
+    by_name, by_ticker = build_index([enc])
+    assert mentioned_companies("la ence de la noticia", by_name, by_ticker) == []
