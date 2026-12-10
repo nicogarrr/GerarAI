@@ -103,3 +103,22 @@ def test_peer_rows_paridad_margen_nota_y_fantasma():
     assert rows[2]["note"].startswith("sin datos suficientes")
     fantasma = rows[-1]
     assert fantasma["ticker"] == "GHOST" and fantasma["margin"] is None and fantasma["note"] is None
+
+
+def test_peer_rows_crecimiento_con_revenue_negativo_no_es_complejo(monkeypatch):
+    """Un revenue negativo (reexpresión/dato corrupto) no puede dar CAGR:
+    (neg/pos) ** (1/3) devuelve un numero complejo que romperia el informe.
+    El crecimiento se declara desconocido (None), nunca complejo."""
+    def stub(db, peer, today=None, basis=None):
+        return (
+            SimpleNamespace(margin=0.2, net_debt=10.0, ebitda=5.0),
+            SimpleNamespace(revenue=[-1.0, 2.0, 3.0, 4.0]),
+            None,
+            None,
+        )
+
+    monkeypatch.setattr(sirr, "starting_point", stub)
+    _, rows = _count_and_run(3)
+    assert rows[0]["growth"] is None
+    # los demás campos del peer siguen calculándose
+    assert rows[0]["margin"] == 0.2
