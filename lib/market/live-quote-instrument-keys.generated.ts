@@ -53,7 +53,9 @@ export type LiveQuoteInstrumentKey =
     | 'dxynyb'
     | 'ebromc'
     | 'elemc'
+    | 'enelmi'
     | 'engmc'
+    | 'enimi'
     | 'esf'
     | 'euraudx'
     | 'eurcadx'
@@ -88,6 +90,7 @@ export type LiveQuoteInstrumentKey =
     | 'gbpzarx'
     | 'gcf'
     | 'gdaxi'
+    | 'gmi'
     | 'grfmc'
     | 'gskl'
     | 'gspc'
@@ -102,6 +105,7 @@ export type LiveQuoteInstrumentKey =
     | 'ibex'
     | 'idrmc'
     | 'iseq'
+    | 'ispmi'
     | 'itxmc'
     | 'ixic'
     | 'jkse'
@@ -138,6 +142,7 @@ export type LiveQuoteInstrumentKey =
     | 'paf'
     | 'plf'
     | 'puigmc'
+    | 'racemi'
     | 'rbf'
     | 'redmc'
     | 'repmc'
@@ -157,13 +162,16 @@ export type LiveQuoteInstrumentKey =
     | 'sif'
     | 'ssmi'
     | 'sti'
+    | 'stlammi'
     | 'stoxx'
     | 'stoxx50e'
     | 'ta125ta'
     | 'tefmc'
+    | 'titmi'
     | 'ttepa'
     | 'ttff'
     | 'twii'
+    | 'ucgmi'
     | 'unimc'
     | 'usdcadx'
     | 'usdchfx'
@@ -241,7 +249,9 @@ export const LIVE_QUOTE_INSTRUMENT_KEYS: Record<LiveQuoteInstrumentKey, Translat
     'dxynyb': 'markets.live.instruments.dxynyb',
     'ebromc': 'markets.live.instruments.ebromc',
     'elemc': 'markets.live.instruments.elemc',
+    'enelmi': 'markets.live.instruments.enelmi',
     'engmc': 'markets.live.instruments.engmc',
+    'enimi': 'markets.live.instruments.enimi',
     'esf': 'markets.live.instruments.esf',
     'euraudx': 'markets.live.instruments.euraudx',
     'eurcadx': 'markets.live.instruments.eurcadx',
@@ -276,6 +286,7 @@ export const LIVE_QUOTE_INSTRUMENT_KEYS: Record<LiveQuoteInstrumentKey, Translat
     'gbpzarx': 'markets.live.instruments.gbpzarx',
     'gcf': 'markets.live.instruments.gcf',
     'gdaxi': 'markets.live.instruments.gdaxi',
+    'gmi': 'markets.live.instruments.gmi',
     'grfmc': 'markets.live.instruments.grfmc',
     'gskl': 'markets.live.instruments.gskl',
     'gspc': 'markets.live.instruments.gspc',
@@ -290,6 +301,7 @@ export const LIVE_QUOTE_INSTRUMENT_KEYS: Record<LiveQuoteInstrumentKey, Translat
     'ibex': 'markets.live.instruments.ibex',
     'idrmc': 'markets.live.instruments.idrmc',
     'iseq': 'markets.live.instruments.iseq',
+    'ispmi': 'markets.live.instruments.ispmi',
     'itxmc': 'markets.live.instruments.itxmc',
     'ixic': 'markets.live.instruments.ixic',
     'jkse': 'markets.live.instruments.jkse',
@@ -326,6 +338,7 @@ export const LIVE_QUOTE_INSTRUMENT_KEYS: Record<LiveQuoteInstrumentKey, Translat
     'paf': 'markets.live.instruments.paf',
     'plf': 'markets.live.instruments.plf',
     'puigmc': 'markets.live.instruments.puigmc',
+    'racemi': 'markets.live.instruments.racemi',
     'rbf': 'markets.live.instruments.rbf',
     'redmc': 'markets.live.instruments.redmc',
     'repmc': 'markets.live.instruments.repmc',
@@ -345,13 +358,16 @@ export const LIVE_QUOTE_INSTRUMENT_KEYS: Record<LiveQuoteInstrumentKey, Translat
     'sif': 'markets.live.instruments.sif',
     'ssmi': 'markets.live.instruments.ssmi',
     'sti': 'markets.live.instruments.sti',
+    'stlammi': 'markets.live.instruments.stlammi',
     'stoxx': 'markets.live.instruments.stoxx',
     'stoxx50e': 'markets.live.instruments.stoxx50e',
     'ta125ta': 'markets.live.instruments.ta125ta',
     'tefmc': 'markets.live.instruments.tefmc',
+    'titmi': 'markets.live.instruments.titmi',
     'ttepa': 'markets.live.instruments.ttepa',
     'ttff': 'markets.live.instruments.ttff',
     'twii': 'markets.live.instruments.twii',
+    'ucgmi': 'markets.live.instruments.ucgmi',
     'unimc': 'markets.live.instruments.unimc',
     'usdcadx': 'markets.live.instruments.usdcadx',
     'usdchfx': 'markets.live.instruments.usdchfx',
