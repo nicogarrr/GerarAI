@@ -18,9 +18,11 @@ Contract:
 - ``owns_stake`` paths are observed SEC 13D/G filing evidence of REPORTED
   beneficial exposure: canonical holder/issuer endpoints travel in every
   step (path ``from``/``to`` only encode traversal order); a path exists
-  only with BOTH a known event cutoff and a valid public filing date, per
-  securities class, excluding terminated classes and unresolved joint
-  filings; they never assert current ownership or causal benefit;
+  only with BOTH a publisher-verified event date (``date_source ==
+  "source"`` — never an ingestion fallback or GDELT first-seen) and a
+  valid public filing date, per securities class, excluding terminated
+  classes and unresolved joint filings; they never assert current
+  ownership or causal benefit;
 - "no_evidence" (graph consulted, nothing found) is always distinct from
   "degraded" (graph not synced for the company, or stale data).
 """
@@ -33,6 +35,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.models import KnowledgeGraphEdge, KnowledgeGraphNode, NewsEvent
+from app.services.news_rag import date_source_of
 
 # Edge types usable for candidate discovery. "peer_of" comes from
 # PeerRelationship rows and is ALWAYS discovery: its "source"
@@ -131,13 +134,19 @@ def second_order_graph_candidates(
     )
     if event is None:
         raise GraphRetrievalError("news event not found")
-    as_of = event.date.date().isoformat() if event.date else None
+    event_date = event.date.date().isoformat() if event.date else None
+    # SEC as-of claims need the publisher's VERIFIED publication date: an
+    # ingestion fallback or a GDELT first-seen timestamp never powers
+    # owns_stake support (same source-only rule as the public publication
+    # labels; first-seen may still back separately labeled discovery).
+    as_of = event_date if date_source_of(event) == "source" else None
 
     result: dict[str, Any] = {
         "status": "no_evidence",
         "news_event_id": event.id,
         "company_id": event.company_id,
-        "as_of": as_of,
+        "as_of": event_date,
+        "as_of_date_source": date_source_of(event),
         "discovery_only": True,
         "candidates": [],
         "notes": [],
@@ -181,7 +190,7 @@ def second_order_graph_candidates(
         next_frontier: set[int] = set()
         for edge in rows:
             edge_date = _evidence_field(edge, "date")
-            if as_of and edge_date and str(edge_date) > as_of:
+            if event_date and edge_date and str(edge_date) > event_date:
                 continue  # future evidence never backs an as-of claim
             for source_id, target_id in (
                 (edge.from_node_id, edge.to_node_id),

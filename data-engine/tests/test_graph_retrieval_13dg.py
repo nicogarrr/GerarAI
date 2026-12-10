@@ -62,13 +62,14 @@ def _company(db, ticker, name, cik):
     return company
 
 
-def _event(db, company_id, date):
+def _event(db, company_id, date, date_source="source"):
     event = NewsEvent(
         company_id=company_id,
         date=date,
         title="Noticia",
         source="manual",
         summary="",
+        metadata_={"date_source": date_source},
     )
     db.add(event)
     db.commit()
@@ -326,6 +327,32 @@ def test_sin_corte_de_evento_no_hay_soporte_sec(db):
     assert edge is not None
     assert _owns_stake_stakes(edge, None) == []
     assert _owns_stake_stakes(edge, "") == []
+
+
+def test_fecha_de_ingesta_fallback_no_respalda_caminos_sec(db):
+    issuer, holder = _pair(db)
+    _filing(db, "A11", issuer_cik="1750", filer_cik="1067983", filing_date="2026-01-10")
+    KnowledgeGraphService().sync(db)
+    event = _event(db, issuer.id, datetime(2026, 2, 1, tzinfo=UTC), date_source="ingested_at_fallback")
+    result = second_order_graph_candidates(db, news_event_id=event.id)
+    assert result["status"] == "no_evidence"
+    assert result["as_of_date_source"] == "ingested_at_fallback"
+
+
+def test_gdelt_first_seen_no_respalda_sec_pero_si_descubrimiento_peer(db):
+    issuer, holder = _pair(db)
+    peer = _company(db, "PER", "Peer Co", "3333")
+    _filing(db, "A12", issuer_cik="1750", filer_cik="1067983", filing_date="2026-01-10")
+    _peer(db, issuer.id, peer.id)
+    KnowledgeGraphService().sync(db)
+    event = _event(db, issuer.id, datetime(2027, 1, 1, tzinfo=UTC), date_source="gdelt_first_seen")
+    result = second_order_graph_candidates(db, news_event_id=event.id)
+    assert result["status"] == "ok"
+    assert result["as_of_date_source"] == "gdelt_first_seen"
+    assert [c["company_id"] for c in result["candidates"]] == [peer.id]
+    step = result["candidates"][0]["path"][0]
+    assert step["edge_type"] == "peer_of"
+    assert step["classification"] == "discovery"
 
 
 def test_camino_mixto_peer_y_sec_con_su_clasificacion(db):
