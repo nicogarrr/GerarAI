@@ -10,9 +10,11 @@ import { TickerSearchInput } from '@/components/search/TickerSearchInput';
 
 const stock = (symbol: string, name: string) => ({ symbol, name, exchange: 'NASDAQ', type: 'Common Stock', isInWatchlist: false });
 
-/** Resuelve las promesas pendientes (respuesta del proveedor simulado). */
+/** Resuelve las promesas pendientes (respuesta del proveedor simulado y el
+ *  chunk diferido del desplegable). */
 async function flush() {
     await act(async () => {
+        await vi.dynamicImportSettled();
         await vi.advanceTimersByTimeAsync(0);
     });
 }
