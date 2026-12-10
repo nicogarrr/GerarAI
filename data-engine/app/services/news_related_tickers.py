@@ -59,6 +59,13 @@ VERIFIED_ALIASES = {
     # (uso corriente minoritario): mismo criterio anti-sustantivo.
     "sacyr": "SCYR", "acerinox": "ACX", "vidrala": "VID", "atresmedia": "A3M",
     "ohla": "OHL",
+    # Tanda 3 (10-dic-2026): marcas acunadas, cada una con su ticker en
+    # cnmv_mapping. Fuera las de ticker compartido con EE.UU. (HOME, SOL, UNI,
+    # APPS, VOC, MVC...) y las de palabra comun (ebro, colonial, merlin, puig).
+    "enagas": "ENG", "viscofan": "VIS", "bankinter": "BKT", "fluidra": "FDR",
+    "almirall": "ALM", "talgo": "TLGO", "deoleo": "OLE", "gestamp": "GEST",
+    "elecnor": "ENO", "tubacex": "TUB", "alantra": "ALNT", "azkoyen": "AZK",
+    "ercros": "ECR", "iberpapel": "IBG",
 }
 
 
