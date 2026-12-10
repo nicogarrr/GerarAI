@@ -86,3 +86,15 @@ describe('FxTicket: errores de validación accesibles', () => {
         expect(ui.amount).not.toHaveAttribute('aria-describedby');
     });
 });
+
+describe('FxTicket: duplicado de un rechazo', () => {
+    it('muestra el motivo del rechazo previo en el aviso de duplicado', async () => {
+        const ui = setup();
+        ui.submitFx.mockResolvedValue({ ok: true, outcome: 'duplicate', reason: 'Sin saldo suficiente en EUR: necesitas 100,00 y hay 50,00.', state: {} as never });
+        fireEvent.change(ui.amount, { target: { value: '100' } });
+        fireEvent.change(ui.rate, { target: { value: '1.1' } });
+        fireEvent.change(ui.executed, { target: { value: '2026-06-15T12:00' } });
+        await ui.send();
+        expect(screen.getByText(/Ya consta como rechazada con ese identificador/)).toBeTruthy();
+    });
+});
