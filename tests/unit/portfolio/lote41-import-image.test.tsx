@@ -36,6 +36,11 @@ async function openWithImage() {
     await screen.findByText('Leído: ASTS 12 USD');
 }
 
+const TWO_ROWS = [
+    { raw: 'ASTS 12 USD', identity: 'ASTS', quantity: '12', currency: 'USD', warning: 'Revisa' },
+    { raw: 'NVDA 5 USD', identity: 'NVDA', quantity: '5', currency: 'USD', warning: 'Revisa' },
+];
+
 describe('ImportImageButton (lote 41)', () => {
     it('un tipo de imagen no soportado se rechaza en linea sin llamar al preview', async () => {
         render(<ImportImageButton />);
@@ -115,5 +120,31 @@ describe('ImportImageButton (lote 41)', () => {
         await waitFor(() => expect(m.confirm).toHaveBeenCalledWith(1));
         expect(m.success).toHaveBeenCalled();
         expect(m.refresh).toHaveBeenCalled();
+    });
+
+    it('descartar una fila de varias deja las demas intactas (pin del filtro i !== index)', async () => {
+        m.preview.mockImplementation(async () => ({ ok: true, data: { image_hash: 'a'.repeat(64), rows: TWO_ROWS, message: 'Revisa las filas' } }));
+        await openWithImage();
+        await screen.findByText('Leído: ASTS 12 USD');
+        await screen.findByText('Leído: NVDA 5 USD');
+        fireEvent.click(screen.getAllByRole('button', { name: /descartar|saltar|omitir/i })[1]);
+        await waitFor(() => expect(screen.queryByText('Leído: NVDA 5 USD')).toBeNull());
+        // El borrador superviviente es ASTS: pineamos su valor, no solo el texto crudo
+        // (con el mutante i === index quedaria NVDA mostrando el raw de ASTS).
+        expect(screen.getByLabelText('Instrumento')).toHaveValue('ASTS');
+        expect(screen.getAllByRole('button', { name: /descartar|saltar|omitir/i })).toHaveLength(1);
+    });
+
+    it('el toast de ya-importada lleva el mensaje propio, no el de recuento (pin del ternario alreadySaved)', async () => {
+        m.confirm.mockImplementation(async () => ({ ok: true, data: { status: 'already_imported', positions_imported: 0 } }));
+        await openWithImage();
+        fireEvent.click(screen.getByRole('button', { name: 'Buscar instrumento' }));
+        fireEvent.click(await screen.findByRole('button', { name: /ASTS · AST SpaceMobile/ }));
+        fireEvent.click(screen.getByRole('checkbox'));
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Consultar precios y revisar' })).toBeEnabled());
+        fireEvent.click(screen.getByRole('button', { name: 'Consultar precios y revisar' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Confirmar y guardar posiciones' }));
+        await waitFor(() => expect(m.success).toHaveBeenCalled());
+        expect(m.success).toHaveBeenCalledWith('Esta importación ya estaba guardada');
     });
 });
