@@ -24,6 +24,8 @@
 // de Next resuelven ambas formas.
 // @ts-expect-error -- TS5097: extension .ts exigida por node strip-types
 import { parseYahooQuote, quoteAgeSeconds, formatQuoteAge, type LiveQuoteKind, type LiveQuoteSpec, type YahooBars, type YahooChartMeta } from './live-quotes.ts';
+// @ts-expect-error -- TS5097: extension .ts exigida por node strip-types
+import { translateMessage } from '../i18n/translate.ts';
 
 export type VerifyStatus =
     /** Precio utilizable devuelto por el proveedor. */
@@ -70,7 +72,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 export function buildVerifyRow(spec: LiveQuoteSpec, response: VerifyResponse, nowMs: number): VerifyRow {
     const base: VerifyRow = {
         symbol: spec.symbol,
-        name: spec.name,
+        name: translateMessage('es', `markets.live.instruments.${spec.nameKey}`),
         kind: spec.kind,
         status: 'ok',
         price: null,

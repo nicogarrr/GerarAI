@@ -12,13 +12,22 @@ import { readFileSync } from 'node:fs';
 // @ts-expect-error -- node --test (--experimental-strip-types) exige la extension .ts
 // en runtime; tsc la prohibe (TS5097). El supresor vive solo en este test.
 import { LIVE_QUOTE_GROUPS, formatQuoteAge, formatQuoteChangePercent, parseYahooQuote, resolveGroupRows, yahooChartRequest } from '../lib/market/live-quotes.ts';
+import { LIVE_QUOTE_INSTRUMENT_KEYS } from '../lib/market/live-quote-instrument-keys.generated.ts';
 
 test('catalogo: simbolos unicos, nombre y kind/unit coherentes', () => {
     const seen = new Set<string>();
     for (const group of LIVE_QUOTE_GROUPS) {
         assert.ok(group.specs.length > 0, `grupo ${group.key} vacio`);
         for (const spec of group.specs) {
-            assert.ok(spec.symbol.length > 0 && spec.name.trim().length > 0, `spec incompleto: ${JSON.stringify(spec)}`);
+            assert.ok(spec.symbol.length > 0 && spec.nameKey.trim().length > 0, `spec incompleto: ${JSON.stringify(spec)}`);
+            // El nombre visible vive en el diccionario (es/en), no en el modulo,
+            // y el mapa generado apunta a SU clave (mutante swap gspc<->ixic muerto).
+            assert.equal(LIVE_QUOTE_INSTRUMENT_KEYS[spec.nameKey], `markets.live.instruments.${spec.nameKey}`, `${spec.symbol}: mapa de clave desviado`);
+            for (const lang of ['es', 'en']) {
+                const messages = JSON.parse(readFileSync(new URL(`../lib/i18n/messages/${lang}/markets.json`, import.meta.url), 'utf8'));
+                const nombre = messages.live.instruments[spec.nameKey];
+                assert.ok(typeof nombre === 'string' && nombre.trim().length > 0, `${spec.symbol}: sin nombre ${lang} en markets.live.instruments.${spec.nameKey}`);
+            }
             assert.equal(spec.kind, group.key, `${spec.symbol} en grupo equivocado`);
             assert.ok(!seen.has(spec.symbol), `simbolo repetido: ${spec.symbol}`);
             seen.add(spec.symbol);
@@ -199,7 +208,7 @@ test('resolveGroupRows: una fila N/D conserva la identidad del instrumento', () 
     const specs = LIVE_QUOTE_GROUPS.find((g) => g.key === 'indice')!.specs;
     assert.equal(rows.length, specs.length);
     assert.equal(rows[0].spec.symbol, '^GSPC');
-    assert.equal(rows[0].spec.name, 'S&P 500');
+    assert.equal(rows[0].spec.nameKey, 'gspc');
     assert.equal(rows[0].quote, null);
     assert.equal(rows[1].spec.symbol, '^IXIC');
 });
@@ -214,7 +223,7 @@ test('resolveGroupRows: empareja por simbolo aunque el array llegue reordenado',
     assert.equal(rows[0].quote?.symbol, 'EURUSD=X');
     assert.equal(rows[1].quote?.symbol, 'EURGBP=X');
     assert.equal(rows[2].quote, null);
-    assert.equal(rows[2].spec.name, 'GBP/USD');
+    assert.equal(rows[2].spec.nameKey, 'gbpusdx');
     // Cotizacion de un simbolo que no esta en el catalogo: no cuela.
     const intruso = parseYahooQuote({ ...specs[0], symbol: 'XXXX=X' }, meta)!;
     const rows2 = resolveGroupRows('divisa', [intruso]);
