@@ -159,3 +159,34 @@ def test_invalidation_text_percentages_are_a_declared_limit():
     from app.models.entities import ThesisVersion
     texts = " ".join(str(t.invalidation_criteria) for t in anonymized_session().scalars(select(ThesisVersion)).all())
     assert "60 %" in texts and "28 %" in texts
+
+
+def test_new_columns_land_in_their_exact_bucket():
+    """Pin del mutante del auditor: no basta con que cada columna este en ALGUN
+    bucket («usd» de VALUE a KEEP sobrevivia): cada una va en el suyo."""
+    from tests.cerebro_seed_anon import _kind
+
+    esperado = {
+        ("strategy_lab_verdicts", "sr_periodo"): "keep",
+        ("strategy_lab_verdicts", "sr0_periodo"): "keep",
+        ("strategy_lab_verdicts", "dsr"): "keep",
+        ("cripto_velas", "apertura"): "price",
+        ("cripto_velas", "maximo"): "price",
+        ("cripto_velas", "minimo"): "price",
+        ("cripto_velas", "cierre"): "price",
+        ("cripto_velas", "volumen"): "keep",
+        ("cripto_oi_snapshots", "contratos"): "qty",
+        ("cripto_oi_snapshots", "usd"): "value",
+        ("cripto_funding", "tasa"): "keep",
+        ("cripto_funding", "proxima_tasa"): "keep",
+        ("crypto_signals", "valor"): "keep",
+        ("crypto_signals", "umbral"): "keep",
+        ("crypto_paper_trades", "entrada_precio"): "price",
+        ("crypto_paper_trades", "salida_precio"): "price",
+        ("crypto_paper_trades", "fee_entrada"): "value",
+        ("crypto_paper_trades", "fee_salida"): "value",
+        ("crypto_paper_trades", "pnl_pct_neto"): "keep",
+        ("crypto_paper_trades", "cantidad"): "qty",
+    }
+    for (tabla, columna), kind in esperado.items():
+        assert _kind(tabla, columna) == kind, f"{tabla}.{columna}"
