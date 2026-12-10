@@ -286,3 +286,18 @@ def test_build_and_attach_never_raises(db, company):
     result = {"status": "ok", "trace": {}}
     out = build_and_attach_news_evidence(db, company, result, as_of=TODAY)
     assert out["news_evidence"]["status"] == "no_news"
+
+
+def test_decay_weight_solo_para_fechas_no_futuras(db, company):
+    """age >= 0: un evento posterior al as_of no recibe peso; el mismo dia pesa 1,0."""
+    _event(db, company, title="Hoy", days_ago=0)
+    _event(db, company, title="Hace 30 dias", days_ago=30)
+    pack = build_news_evidence_pack(db, company, as_of=TODAY)
+    by_title = {i["title"]: i["decay_weight"] for i in pack["items"]}
+    assert by_title["Hoy"] == 1.0  # age 0 cuenta (>= y no >)
+    assert by_title["Hace 30 dias"] == 0.5  # una half-life exacta
+
+    # as_of anterior a la publicacion (evento futuro respecto al as_of): sin peso.
+    past = build_news_evidence_pack(db, company, as_of=TODAY - timedelta(days=1))
+    hoy = [i for i in past["items"] if i["title"] == "Hoy"]
+    assert hoy and hoy[0]["decay_weight"] is None
