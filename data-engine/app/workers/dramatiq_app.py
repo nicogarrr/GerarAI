@@ -3275,7 +3275,7 @@ def ingest_benchmark_etfs(
         db.close()
 
 
-@dramatiq.actor(max_retries=1, min_backoff=60_000, time_limit=3_600_000, queue_name=EXTERNA_QUEUE_NAME)
+@dramatiq.actor(max_retries=2, min_backoff=60_000, time_limit=3_600_000, queue_name=EXTERNA_QUEUE_NAME)
 def ingest_twelvedata_fx(
     tenant_id: int | None = None,
     user_id: str | None = None,

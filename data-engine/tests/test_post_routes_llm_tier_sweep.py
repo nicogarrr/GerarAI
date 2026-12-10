@@ -80,6 +80,7 @@ NO_LLM_REVIEWED = frozenset(
         "/api/news/translate-headline",
         "/api/news/{event_id}/translation",
         "/api/news/{event_id}/translation/summary",
+        "/api/options/monte-carlo",  # revisada: simulacion GBM local, sin red ni LLM (options_mc.py)
         "/api/ownership/managers/sync-async",
         "/api/paper-trading/proposals",
         "/api/paper-trading/proposals/{proposal_id}/close",
