@@ -361,7 +361,7 @@ export function yahooChartRequest(symbol: string): { url: string; init: RequestI
  * 38/38 OK, ver scripts/verify-live-markets.mjs). Anadir uno nuevo exige la
  * misma verificacion y actualizar el guard live-quotes-guard.test.ts.
  *
- * Ampliacion 10-dic-2026 (38 -> 93 simbolos; mismo flujo de verificacion,
+ * Ampliacion 10-dic-2026 (38 -> 103 simbolos; mismo flujo de verificacion,
  * probe en vivo a las ~01:45 CET): 61/63 candidatos OK. Descartados:
  * - FESX=F y ^PSI20: la chart API responde error (sin precio utilizable).
  * - ^HSI: feed CONGELADO (ultimo tick 9-dic 08:09 UTC, ~16 h de edad con el
@@ -369,6 +369,13 @@ export function yahooChartRequest(symbol: string): { url: string; init: RequestI
  * - Granos/cafe/azucar (ZC/ZW/ZS/KC/SB): Yahoo los informa en CENTAVOS de
  *   dolar (currency USX), no en USD; entran con unidad 'USC' (sufijo ¢),
  *   nunca como $ (seria un error de 100x; pin: live-quotes-guard.test.ts).
+ * Probe 2 (misma noche, ~01:56 CET): 15/16 OK. Descartados: ^V2TX (error
+ * HTTP), ^MERV (feed muerto: ultimo tick de hace ~54 dias, sin barras),
+ * ^CASE30/USDCNH=X/EURCNH=X (una sola barra: el cambio saldria N/D siempre)
+ * y USDINR=X (26 min de antigüedad nocturna; a re-medir en sesion europea
+ * antes de decidir). Entran ^NSEI, ^TWII, ^STI, ^JKSE, ^TA125.TA, ^JN0U.JO
+ * (sesiones cerradas a esa hora: retraso de apertura heredado de su clase)
+ * y EURSEK/EURNOK/EURPLN/EURHUF (0-14 s, sin retraso apreciable).
  * Retrasos medidos en esa ventana (sesion asiatica abierta, resto cerrado):
  * - ^KS11 y ^AXJO: ~20 min en sesion; ^N225: ~15 min; DX-Y.NYB: ~100 min
  *   fuera de la hora principal (el dolar indice apenas negocia de noche).
@@ -419,6 +426,13 @@ export const LIVE_INDICES: LiveQuoteSpec[] = [
     { symbol: '^MXX', name: 'IPC (México)', kind: 'indice', unit: 'index', decimals: 2 },
     { symbol: '^BVSP', name: 'Bovespa (Brasil)', kind: 'indice', unit: 'index', decimals: 2 },
     { symbol: 'DX-Y.NYB', name: 'Índice dólar (DXY)', kind: 'indice', unit: 'index', decimals: 3 },
+    // Ampliacion 10-dic-2026 noche (probe 2 en vivo ~01:56 CET; verificada):
+    { symbol: '^NSEI', name: 'Nifty 50 (India)', kind: 'indice', unit: 'index', decimals: 2 },
+    { symbol: '^TWII', name: 'Taiwan Weighted', kind: 'indice', unit: 'index', decimals: 2 },
+    { symbol: '^STI', name: 'STI (Singapur)', kind: 'indice', unit: 'index', decimals: 2 },
+    { symbol: '^JKSE', name: 'Jakarta Composite', kind: 'indice', unit: 'index', decimals: 2 },
+    { symbol: '^TA125.TA', name: 'TA-125 (Tel Aviv)', kind: 'indice', unit: 'index', decimals: 2 },
+    { symbol: '^JN0U.JO', name: 'JSE Top 40 (Sudáfrica)', kind: 'indice', unit: 'index', decimals: 2 },
 ];
 
 export const LIVE_FUTURES: LiveQuoteSpec[] = [
@@ -514,6 +528,12 @@ export const LIVE_FX: LiveQuoteSpec[] = [
     { symbol: 'EURMXN=X', name: 'EUR/MXN', kind: 'divisa', unit: 'cruz', decimals: 4 },
     { symbol: 'USDMXN=X', name: 'USD/MXN', kind: 'divisa', unit: 'cruz', decimals: 4 },
     { symbol: 'EURBRL=X', name: 'EUR/BRL', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    // Ampliacion 10-dic-2026 noche (probe 2 en vivo ~01:56 CET; verificada,
+    // sin retraso apreciable: 0-14 s).
+    { symbol: 'EURSEK=X', name: 'EUR/SEK', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'EURNOK=X', name: 'EUR/NOK', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'EURPLN=X', name: 'EUR/PLN', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'EURHUF=X', name: 'EUR/HUF', kind: 'divisa', unit: 'cruz', decimals: 4 },
 ];
 
 export const LIVE_QUOTE_GROUPS: { key: LiveQuoteKind; specs: LiveQuoteSpec[] }[] = [
