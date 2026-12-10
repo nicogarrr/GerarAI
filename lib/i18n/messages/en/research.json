@@ -1,7 +1,6 @@
 {
   "fichaTerminalEmpty": "No financial terminal data yet: it loads with the company's financials.",
   "fichaDirectivaEmpty": "No management commitments recorded yet.",
-  "fichaSecNoticias": "News",
   "fichaSecFinancieros": "Financials",
   "fichaSecTerminal": "Financial terminal",
   "fichaSecDilucion": "Dilution and buybacks",
@@ -113,15 +112,6 @@
   "fichaNoManagerDeclares": "No reviewed manager declares it in their latest 13F.",
   "fichaManagersSummary": "{withData} managers with data · {withoutData} without data",
   "fichaManagersPartialSuffix": " · {count} partial",
-  "fichaInsidersPanel": "Insiders (Form 4 · SEC EDGAR)",
-  "fichaForeignIssuerDesc": "Foreign private issuers are exempt from Section 16 of the SEC: they do not file Form 4. Their insiders report to their country's registry (e.g. SEDI in Canada, NSM/FCA in the UK), not to EDGAR.",
-  "fichaForeignIssuerTitle": "No Form 4: foreign issuer",
-  "fichaNoInsiderTrades": "No insider trades persisted for this ticker.",
-  "fichaAmendmentSuffix": " (amendment)",
-  "fichaOriginalForm4": "Original Form 4",
-  "fichaTxSharesSuffix": " · {count} shares",
-  "fichaTxNoCurrencySuffix": " · currency not reported",
-  "fichaTxShown": "Showing 6 of {total} transactions from this form.",
   "fichaRiskPartialValuation": "The valuation is partial or blocked: it is not a final fair value.",
   "fichaRiskMissingInputs": "{count} model inputs are missing (see «Datos pendientes»).",
   "fichaRiskRedTeam": "The red team scores {score}/100.",
@@ -652,7 +642,6 @@
       "colCategories": "Evaluated categories",
       "colStructure": "Market structure",
       "colPolicy": "Policy",
-      "stalePolicy": "old policy",
       "empty": "No persisted moat runs yet.",
       "csv": "Download CSV"
     }
