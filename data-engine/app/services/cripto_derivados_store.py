@@ -16,12 +16,14 @@ from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session
 
 from app.models.cripto_derivados import CriptoFunding, CriptoOiSnapshot, CriptoVela
+from app.models.cripto_signal import CriptoSignal
 from app.services.connectors.cripto_derivados import (
     INTERVALO_VELA_MINUTOS,
     Candle,
     FundingRate,
     OpenInterest,
 )
+from app.services.cripto_scanner import SignalDraft
 
 # Retencion DECLARADA: 1 vela/h x 120 dias cubre indicadores de medio plazo;
 # funding ~3/dia x 120 dias; OI ~1 snapshot/h x 30 dias. Valores de diseno.
@@ -155,3 +157,38 @@ def purge_retencion(db: Session, now: datetime) -> dict[str, int]:
     }
     db.commit()
     return borradas
+
+
+def save_signals(db: Session, tenant_id: int, senales: list[SignalDraft]) -> int:
+    """Graba senales del escaner; la clave unica hace la grabacion idempotente."""
+    if not senales:
+        return 0
+    existentes = {
+        (simbolo, tipo, ts)
+        for simbolo, tipo, ts in db.execute(
+            select(CriptoSignal.simbolo, CriptoSignal.tipo, CriptoSignal.ts_dato_utc).where(
+                CriptoSignal.tenant_id == tenant_id
+            )
+        ).all()
+    }
+    insertadas = 0
+    for s in senales:
+        clave = (s.simbolo, s.tipo, _naive_utc(s.ts_dato))
+        if clave in existentes:
+            continue
+        db.add(
+            CriptoSignal(
+                tenant_id=tenant_id,
+                simbolo=s.simbolo,
+                tipo=s.tipo,
+                valor=_dec(s.valor),
+                umbral=_dec(s.umbral),
+                fuente=s.fuente,
+                ts_dato_utc=_naive_utc(s.ts_dato),
+                leido_utc=_naive_utc(s.leido),
+            )
+        )
+        existentes.add(clave)
+        insertadas += 1
+    db.commit()
+    return insertadas
