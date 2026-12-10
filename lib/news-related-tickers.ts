@@ -78,6 +78,10 @@ export function relatedTickerView(item: RelatedTicker, locale: 'es' | 'en' = 'es
         const m = item.date ? /^\d{4}-(\d{2})-(\d{2})/.exec(item.date) : null;
         const dateText = hasPrice && !hasChange && m ? (en ? `${m[1]}/${m[2]}` : `${m[2]}/${m[1]}`) : '';
         const closeDay = hasPrice && item.date ? (en ? ` · close ${item.date}` : ` · cierre ${item.date}`) : '';
+        // Precio oculto por cierre antiguo: la fecha del ultimo cierre
+        // conocido sigue visible en el title (veracidad: nada de precios
+        // sin fecha, y ausencia de precio tambien se explica).
+        const staleDay = !hasPrice && item.date ? (en ? ` · last known close ${item.date}, too old to show` : ` · ultimo cierre conocido ${item.date}, demasiado antiguo para mostrar`) : '';
         // El chip enlaza a la pagina oficial de holdings del emisor (nunca a
         // una URL que no venga del backend con https): fuente verificable.
         const href = item.holdings_page && /^https:\/\//.test(item.holdings_page) ? item.holdings_page : '';
@@ -91,7 +95,7 @@ export function relatedTickerView(item: RelatedTicker, locale: 'es' | 'en' = 'es
             isEtf: true,
             title: (en
                 ? `ETF ${item.name ?? item.ticker} · ticker weight per official holdings${item.holdings_as_of ? ` as of ${item.holdings_as_of}` : ''}`
-                : `ETF ${item.name ?? item.ticker} · peso del ticker segun holdings oficiales${item.holdings_as_of ? ` al ${item.holdings_as_of}` : ''}`) + closeDay,
+                : `ETF ${item.name ?? item.ticker} · peso del ticker segun holdings oficiales${item.holdings_as_of ? ` al ${item.holdings_as_of}` : ''}`) + closeDay + staleDay,
         };
     }
     const hasPrice = typeof item.price === 'number' && Number.isFinite(item.price);
