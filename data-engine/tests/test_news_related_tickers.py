@@ -273,3 +273,21 @@ def test_session_change_misma_unidad_y_bordes():
     assert nrt._session_change(None, (0, None, "USD"), (100, None, "USD")) is None
     # Unidades distintas y sin empresa para convertir: sin variacion.
     assert nrt._session_change(None, (110, None, "USD"), (100, None, "EUR")) is None
+
+
+def test_name_key_multipalabra_con_clave_corta_no_vincula():
+    # Dos palabras pero clave de 5 letras («xy zw»): demasiado generica.
+    assert nrt._name_key("Xy Zw Inc.") is None
+    # Dos palabras con clave >= 7: vincula.
+    assert nrt._name_key("Xy Cdefg Inc.") == "xy cdefg"
+
+
+def test_session_change_divisas_principales_distintas_da_none():
+    from types import SimpleNamespace
+
+    shel = SimpleNamespace(ticker="SHEL", currency="USD")
+    # Mismo ticker, una sesion en USD y la otra en GBp: no se comparan (sin FX).
+    mixed = nrt._session_change(shel, (110, None, "USD"), (10000, None, "GBp"))
+    assert mixed is None
+    # Control: ambas sesiones en la misma divisa si dan variacion.
+    assert nrt._session_change(shel, (110, None, "USD"), (100, None, "USD")) == 10.0
