@@ -325,3 +325,11 @@ def test_fetch_boe_vacio_o_malo(monkeypatch):
         brain_policy_rates_tool.httpx, "AsyncClient", lambda **kw: _FakeHTTP({}, "08 Dec 2026,no-es-numero")
     )
     assert asyncio.run(brain_policy_rates_tool._fetch_boe()) is None
+
+
+def test_abreviatura_boe_sola_enruta_a_boe(live_ok):
+    # Residual de #7483: «BOE» a secas caía en la genérica con los tres.
+    answer = asyncio.run(answer_policy_rates_question("¿a cuánto está el tipo del BOE?"))
+    assert answer is not None
+    assert "Banco de Inglaterra" in answer.answer
+    assert "BCE" not in answer.answer and "Fed" not in answer.answer

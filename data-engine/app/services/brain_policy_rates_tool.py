@@ -82,7 +82,7 @@ _BANKS: tuple[tuple[re.Pattern[str], str], ...] = (
     ),
     (
         re.compile(
-            r"(?i)\b(?:banco\s+de\s+inglaterra|bank\s+of\s+england|"
+            r"(?i)\b(?:banco\s+de\s+inglaterra|bank\s+of\s+england|\bboe\b|"
             r"reino\s+unido|united\s+kingdom|bank\s+rate)\b"
         ),
         "BOE",

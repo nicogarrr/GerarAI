@@ -86,7 +86,12 @@ _CURRENCIES: tuple[tuple[re.Pattern[str], str], ...] = (
 #: Intención de tipo de cambio: par explícito, «tipo de cambio», o una
 #: pregunta de valor/cantidad sobre una divisa (sin empresa que cotizar).
 #: Palabras de divisa con intención de tipo (nombres, no códigos sueltos).
-_FX_WORD = r"(?:d[oó]lar|euro|libra|yen|franco|corona|yuan|real|peso|lira|rupia|rand|won)"
+#: Palabras de divisa con intención de tipo (nombres, no códigos sueltos).
+#: Plurales incluidos: «wones», «dólares», «libras»...
+_FX_WORD = (
+    r"(?:d[oó]lar(?:es)?|euros?|libras?|yen(?:es)?|francos?|coronas?|yuan(?:es)?|"
+    r"real(?:es)?|pesos?|liras?|rupias?|rands?|wons?)"
+)
 _FX_CODE = (
     r"(?:eur|usd|gbp|jpy|chf|cny|cad|aud|sek|nok|dkk|brl|mxn|inr|zar|krw|"
     r"bgn|czk|huf|pln|isk|hkd|idr|ils|myr|nzd|php|sgd|thb)"
@@ -99,9 +104,10 @@ _FX_ASK_RE = re.compile(
     r"euro\s*-?\s*d[oó]lar|eurod[oó]lar|"
     # «a cómo está el dólar / la libra», «cómo va el euro», «how is the
     # dollar doing», «cuánto vale un dólar / el euro», «how much is a euro».
-    r"a\s+c[oó]mo\s+(?:est[aá]n?|estaba\w*|estuvo)\s+(?:el|la)\s+(?:\w+\s+){0,2}" + _FX_WORD + r"|"
+    # Plurales incluidos: «¿a cómo están LOS wons surcoreanos?».
+    r"a\s+c[oó]mo\s+(?:est[aá]n?|estaba\w*|estuvo)\s+(?:el|la|los|las)\s+(?:\w+\s+){0,2}" + _FX_WORD + r"|"
     r"what\s+was\s+the\s+\w+\s*(?:to|-)\s*\w+\s+(?:rate|exchange)|"
-    + r"c[oó]mo\s+va\s+(?:el|la)\s+(?:\w+\s+){0,2}"
+    + r"c[oó]mo\s+va\s+(?:el|la|los|las)\s+(?:\w+\s+){0,2}"
     + _FX_WORD
     + r"|"
     r"how\s+(?:is|does)\s+the\s+(?:dollar|euro|pound|yen|franc|kron\w*|yuan|peso|lira|rupee|rand|won)|"
