@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
+import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -149,3 +150,32 @@ def test_es_momento_de_comprar_con_tildes():
     assert is_promotional_noise(headline="Sería un buen momento de vender", text="...") == "es_momento_de_comprar"
     # Sin clickbait: una frase informativa no se marca.
     assert is_promotional_noise(headline="Será la primera empresa en publicar resultados", text="...") is None
+
+
+@pytest.mark.parametrize("headline,reason", [
+    ("Compra estas 3 acciones antes de que sea tarde", "compra_estas_acciones_es"),
+    ("Por qué deberías comprar Inditex ahora", "por_que_deberias_es"),
+    ("¿Debería comprar acciones de Repsol?", "por_que_deberias_es"),
+    ("La acción que podría multiplicar por 10 tu dinero", "multiplicar_dinero_es"),
+    ("Esta acción de dividendos te dará una renta de por vida", "multiplicar_dinero_es"),
+    ("El secreto de los millonarios para invertir", "multiplicar_dinero_es"),
+    ("Why You Should Buy Nvidia Stock Now", "buy_stock_question_en"),
+    ("Should You Buy Tesla Stock?", "buy_stock_question_en"),
+    ("1 Dividend Stock to Buy and Hold Forever", "buy_stock_question_en"),
+])
+def test_clickbait_es_en_ampliado(headline, reason):
+    assert is_promotional_noise(headline=headline, text="...") == reason
+
+
+@pytest.mark.parametrize("headline", [
+    "Repsol eleva su dividendo un 5 % tras presentar resultados",
+    "Inditex gana 5.000 millones en el ejercicio",
+    "Nvidia supera previsiones del tercer trimestre",
+    "El BCE mantiene los tipos de interés",
+    "Telefónica vende su filial en Chile por 1.000 millones",
+    "BlackRock compra estas acciones del Ibex por mandato",
+    "El fondo compra estos valores de Repsol tras la opa",
+    "El fondo vende estas acciones de Repsol tras la opa",  # noticia real de operacion: no es clickbait
+])
+def test_titulares_informativos_no_se_marcan(headline):
+    assert is_promotional_noise(headline=headline, text="...") is None
