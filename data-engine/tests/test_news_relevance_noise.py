@@ -67,6 +67,18 @@ def test_is_promotional_noise_ignores_spanish_fundamental_reporting():
         assert is_promotional_noise(headline=headline, text="Crónica de mercado.", source="Expansión") is None
 
 
+def test_clickbait_es_sin_falsos_positivos_en_cronica_normal():
+    # Pines de los 4 FP del auditor (v1): regulador, analisis, educativo, 3a persona.
+    for headline in (
+        "La inversión sin riesgo no existe, advierte la CNMV",
+        "Acciones baratas tras la corrección, según el consenso",
+        "Ganar dinero con acciones exige disciplina, dice el manual",
+        "El fondo multiplica la inversión del plan",
+        "El Tesoro coloca 5.000 millones en letras a 12 meses",
+    ):
+        assert is_promotional_noise(headline=headline, text="Crónica de mercado.", source="Reuters") is None
+
+
 def test_is_promotional_noise_ignores_fundamental_reporting():
     assert is_promotional_noise(
         headline="Apple reports Q4 FY2025 revenue of $94.9B, up 6% YoY",
