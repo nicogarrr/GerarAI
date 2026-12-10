@@ -1,6 +1,7 @@
 /**
  * Guarda del estado compartido de los gatillos de diálogo diferido:
- * AddTransactionButton, WatchlistAddButton y WorkProductButton usan el MISMO
+ * AddTransactionButton, EditTransactionButton, WatchlistAddButton y
+ * WorkProductButton usan el MISMO
  * hook (useLazyDialog) para open/openedOnce/onOpenChange en vez de tres
  * copias; la regla «la primera apertura deja el diálogo montado» vive una
  * sola vez.
@@ -14,12 +15,13 @@ import { readFileSync } from 'node:fs';
 const hook = readFileSync('hooks/useLazyDialog.ts', 'utf8');
 const buttons = [
     ['AddTransactionButton', readFileSync('components/portfolio/AddTransactionButton.tsx', 'utf8')],
+    ['EditTransactionButton', readFileSync('components/portfolio/EditTransactionButton.tsx', 'utf8')],
     ['WatchlistAddButton', readFileSync('components/watchlist/WatchlistAddButton.tsx', 'utf8')],
     ['WorkProductButton', readFileSync('components/work-products/WorkProductButton.tsx', 'utf8')],
 ] as const;
 
 describe('gatillos de diálogo diferido: estado compartido', () => {
-    it('los tres botones usan useLazyDialog', () => {
+    it('los cuatro botones usan useLazyDialog', () => {
         for (const [name, source] of buttons) {
             assert.match(source, /useLazyDialog/, `${name} usa el hook compartido`);
             assert.match(source, /openedOnce/, `${name} sigue montando el diálogo tras la primera apertura`);

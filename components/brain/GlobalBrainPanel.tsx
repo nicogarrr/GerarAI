@@ -615,7 +615,7 @@ function BrainAnswerMeta({ message: m, onPanelAction }: {
                                         </button>
                                     ) : (
                                         <span className="text-xs text-slate-400">
-                                            {action.label} <span className="text-slate-500">({t('brain.panel.noDirectAction')})</span>
+                                            {action.label} <span className="text-slate-400">({t('brain.panel.noDirectAction')})</span>
                                         </span>
                                     )}
                                 </li>

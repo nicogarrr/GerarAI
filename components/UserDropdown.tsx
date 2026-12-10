@@ -1,136 +1,59 @@
 'use client';
 
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuLabel,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+import { useState } from "react";
+import dynamic from "next/dynamic";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
-import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { BrainCircuit, ChevronDown, CircleHelp, Download, FlaskConical, LogOut, Settings, ShieldCheck } from "lucide-react";
-import { signOut } from "@/lib/actions/auth.actions";
-import { toast } from "sonner";
-import { runSignOut } from "@/lib/auth/sign-out-flow";
+import { ChevronDown } from "lucide-react";
 import { useT } from "@/lib/i18n/client";
 
-const UserDropdown = ({ user }: { user: User }) => {
-    const router = useRouter();
-    const t = useT();
-    const handleSignOut = async () => {
-        await runSignOut({
-            signOut,
-            push: (path) => router.push(path),
-            refresh: () => router.refresh(),
-            notifyError: (title, description) => toast.error(title, { description }),
-        });
-    }
+// El menú de usuario completo (radix-menu + floating-ui, ~30-40 KB min) se
+// carga a demanda: no forma parte del JS de primera carga del shell
+// autenticado. Hasta la primera interacción el trigger es un botón plano con
+// el mismo marcado y atributos; el chunk se precarga en hover/focus para que
+// el primer open no tenga retardo perceptible.
+const preloadMenu = () => import("@/components/UserDropdownMenu");
+const UserDropdownMenu = dynamic(preloadMenu);
 
+const UserDropdown = ({ user }: { user: User }) => {
+    const t = useT();
+    const [armed, setArmed] = useState(false);
+    if (armed) {
+        return <UserDropdownMenu user={user} initiallyOpen />;
+    }
     return (
-        <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-                {/* Sin aria-label: el nombre accesible sale del texto (WCAG 2.5.3,
-                    label-in-name). El nombre visible va aria-hidden y la etiqueta
-                    completa se interpola en UN solo span sr-only: con dos spans
-                    hermanos Chromium metia un espacio al calcular el nombre y
-                    quedaba "…borrable , menú de usuario" (espacio antes de la
-                    coma). En móvil el nombre se oculta a la vista pero no al
-                    lector… salvo que ahora el lector usa el span interpolado. */}
-                <Button className="flex h-9 max-sm:min-h-11 items-center gap-2 rounded-lg border border-transparent bg-transparent px-2 text-gray-300 shadow-none hover:border-gray-700/70 hover:bg-surface-2/80">
-                    <Avatar aria-hidden="true" className="h-7 w-7 ring-1 ring-teal-400/30">
-                        <AvatarFallback className="bg-teal-500 text-gray-900 text-xs font-bold">
-                            {user.name[0]}
-                        </AvatarFallback>
-                    </Avatar>
-                    {/* max-w + truncate: un nombre largo (p. ej. cuentas de
-                        prueba) se comía el hueco del buscador a 768-1024px y
-                        rompía su caja; el nombre completo sigue en el menú. */}
-                    {/* md:whitespace-nowrap + md:overflow-hidden: not-sr-only
-                        resetea white-space y overflow a normal/visible y se
-                        cargaba el truncate (el nombre envolvía a 3 líneas). */}
-                    <span aria-hidden="true" className="sr-only max-w-36 truncate text-sm font-medium text-gray-300 md:not-sr-only md:inline md:overflow-hidden md:whitespace-nowrap lg:max-w-60">{user.name}</span>
-                    <span className="sr-only">{t('shell.user.menuLabel', { name: user.name })}</span>
-                    <ChevronDown aria-hidden="true" className="hidden h-4 w-4 text-gray-500 md:inline" />
-                </Button>
-            </DropdownMenuTrigger>
-            {/* `align="end" + sideOffset` sustituye al `relative right-5` con el
-                que se corrigia a mano la alineacion del menu. El tope de ancho
-                evita que un nombre o email largo desborde la pantalla en
-                movil (390px): el texto se trunca, el menu no empuja el layout. */}
-            <DropdownMenuContent align="end" sideOffset={8} className="surface-elevated max-w-[calc(100vw-1rem)] border-gray-700/70 bg-surface-1/95 text-gray-300 backdrop-blur-xl">
-                <DropdownMenuLabel>
-                    <div className="flex items-center gap-3 py-2">
-                        <Avatar className="h-10 w-10 shrink-0">
-                            <AvatarFallback className="bg-teal-500 text-gray-900 text-sm font-bold">
-                                {user.name[0]}
-                            </AvatarFallback>
-                        </Avatar>
-                        <div className="flex min-w-0 flex-col">
-                            <span className='truncate text-base font-medium text-gray-400'>
-                                {user.name}
-                            </span>
-                            <span className="truncate text-sm text-gray-500">{user.email}</span>
-                        </div>
-                    </div>
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator className="bg-gray-700/50" />
-                <DropdownMenuItem
-                    onClick={() => router.push("/help")}
-                    className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-gray-100 transition-colors focus:text-teal-300"
-                >
-                    <CircleHelp aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
-                    {t('nav.items.ayuda')}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator className="bg-gray-700/50" />
-                <DropdownMenuItem
-                    onClick={() => router.push("/settings#llm")}
-                    className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-gray-100 transition-colors focus:text-teal-300"
-                >
-                    <BrainCircuit aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
-                    {t('shell.user.aiModel')}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                    onClick={() => router.push("/export")}
-                    className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-gray-100 transition-colors focus:text-teal-300"
-                >
-                    <Download aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
-                    {t('nav.items.export')}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator className="bg-gray-700/50" />
-                <DropdownMenuItem
-                    onClick={() => router.push("/paper-trading")}
-                    className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-gray-100 transition-colors focus:text-teal-300"
-                >
-                    <FlaskConical aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
-                    {t('nav.items.cuentaDemo')}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator className="bg-gray-700/50" />
-                <DropdownMenuItem
-                    onClick={() => router.push("/settings")}
-                    className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-gray-100 transition-colors focus:text-teal-300"
-                >
-                    <Settings aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
-                    {t('shell.user.settings')}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                    onClick={() => router.push("/security")}
-                    className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-gray-100 transition-colors focus:text-teal-300"
-                >
-                    <ShieldCheck aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
-                    {t('shell.user.security')}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                    onClick={handleSignOut}
-                    className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-gray-100 transition-colors focus:text-teal-300"
-                >
-                    <LogOut aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
-                    {t('shell.user.signOut')}
-                </DropdownMenuItem>
-            </DropdownMenuContent>
-        </DropdownMenu>
+        /* Mismo marcado que el trigger del menú cargado (ver
+           UserDropdownMenu). aria-haspopup/aria-expanded/data-state replican
+           los que radix pone en su DropdownMenuTrigger cerrado. */
+        <Button
+            aria-haspopup="menu"
+            aria-expanded={false}
+            data-state="closed"
+            className="flex h-9 max-sm:min-h-11 items-center gap-2 rounded-lg border border-transparent bg-transparent px-2 text-gray-300 shadow-none hover:border-gray-700/70 hover:bg-surface-2/80"
+            onPointerEnter={() => { void preloadMenu(); }}
+            onFocus={() => { void preloadMenu(); }}
+            onClick={() => setArmed(true)}
+            onKeyDown={(event) => {
+                // Enter/Espacio disparan click en navegador; ArrowDown/ArrowUp
+                // abren el menú según el patrón ARIA de menu button.
+                if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown' || event.key === 'ArrowUp') setArmed(true);
+            }}
+        >
+            <Avatar aria-hidden="true" className="h-7 w-7 ring-1 ring-teal-400/30">
+                <AvatarFallback className="bg-teal-500 text-gray-900 text-xs font-bold">
+                    {user.name[0]}
+                </AvatarFallback>
+            </Avatar>
+            {/* max-w + truncate: un nombre largo (p. ej. cuentas de
+                prueba) se comía el hueco del buscador a 768-1024px y
+                rompía su caja; el nombre completo sigue en el menú. */}
+            {/* md:whitespace-nowrap + md:overflow-hidden: not-sr-only
+                resetea white-space y overflow a normal/visible y se
+                cargaba el truncate (el nombre envolvía a 3 líneas). */}
+            <span aria-hidden="true" className="sr-only max-w-36 truncate text-sm font-medium text-gray-300 md:not-sr-only md:inline md:overflow-hidden md:whitespace-nowrap lg:max-w-60">{user.name}</span>
+            <span className="sr-only">{t('shell.user.menuLabel', { name: user.name })}</span>
+            <ChevronDown aria-hidden="true" className="hidden h-4 w-4 text-gray-500 md:inline" />
+        </Button>
     )
 }
 export default UserDropdown

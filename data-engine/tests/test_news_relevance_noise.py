@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
+import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -12,6 +13,7 @@ from sqlalchemy.pool import StaticPool
 from app.models.entities import Base, Company, NewsEvent, Tenant
 from app.services.news_relevance import (
     PROMOTIONAL_NOISE_MAX_MATERIALITY,
+    company_is_central,
     is_promotional_noise,
 )
 from app.services.news_service import NewsService
@@ -29,6 +31,63 @@ def test_is_promotional_noise_detects_listicles_and_advertorials():
         == "advertorial_or_sponsored"
     )
     assert is_promotional_noise(headline="Mejores acciones para comprar en diciembre", text="...") == "advertorial_or_sponsored"
+
+
+def test_is_promotional_noise_detects_spanish_clickbait():
+    assert is_promotional_noise(headline="Las 5 mejores acciones para 2027", text="...") == "listicle_acciones_es"
+    assert is_promotional_noise(headline="Los 3 peores valores del IBEX de la semana", text="...") == "listicle_acciones_es"
+    assert is_promotional_noise(headline="¿Es momento de comprar Telefónica?", text="...") == "es_momento_de_comprar"
+    assert is_promotional_noise(headline="Sigue siendo un buen momento para vender bonos", text="...") == "es_momento_de_comprar"
+    assert is_promotional_noise(headline="Si hubieras invertido 1.000 € en Inditex hace diez años", text="...") == "si_hubieras_invertido"
+    assert is_promotional_noise(headline="Esta acción te hará millonario", text="...") == "hazte_rico_hype"
+    assert is_promotional_noise(headline="Multiplica por 10 tu inversión con esta acción", text="...") == "multiplicar_dinero_es"
+    assert is_promotional_noise(headline="5 acciones baratas para comprar ya", text="...") == "acciones_baratas_oferta_es"
+    assert is_promotional_noise(headline="Las acciones que están de oferta este mes", text="...") == "acciones_baratas_oferta_es"
+    assert is_promotional_noise(headline="Cómo ganar dinero con acciones sin riesgo", text="...") == "ganar_dinero_sin_riesgo_es"
+    assert is_promotional_noise(headline="Puedes ganar dinero sin riesgo con esta estrategia", text="...") == "ganar_dinero_sin_riesgo_es"
+    assert is_promotional_noise(headline="Sin riesgo: así puedes ganar dinero en bolsa", text="...") == "ganar_dinero_sin_riesgo_es"
+
+
+def test_is_promotional_noise_ignores_spanish_fundamental_reporting():
+    assert is_promotional_noise(
+        headline="Telefónica eleva el dividendo un 3 % tras mejorar el beneficio",
+        text="La operadora ha presentado resultados del tercer trimestre.",
+        source="Expansión",
+    ) is None
+    assert is_promotional_noise(
+        headline="Las mejores cotizadas del año lideran la subida del IBEX",
+        text="Resumen de mercado de la sesión.",
+        source="Reuters",
+    ) is None
+    # Barrido de borde: «barata» en lenguaje analítico y «riesgo» informativo no son clickbait.
+    for headline in (
+        "El BCE mantiene los tipos y avisa del riesgo inflacionista",
+        "Las acciones europeas caen un 1,2 % tras el dato de PMI",
+        "Repsol compra el 25 % restante de su joint venture eólica",
+        "Iberdrola cierra la venta de su filial en México por 4.200 millones",
+    ):
+        assert is_promotional_noise(headline=headline, text="Crónica de mercado.", source="Expansión") is None
+
+
+def test_clickbait_es_sin_falsos_positivos_en_cronica_normal():
+    # Pines de los 4 FP del auditor (v1): regulador, analisis, educativo, 3a persona.
+    for headline in (
+        "La inversión sin riesgo no existe, advierte la CNMV",
+        "Acciones baratas tras la corrección, según el consenso",
+        "Ganar dinero con acciones exige disciplina, dice el manual",
+        "El fondo multiplica la inversión del plan",
+        "El Tesoro coloca 5.000 millones en letras a 12 meses",
+        # Negaciones/avisos informativos (FP de v2): negar la promesa no es clickbait.
+        "No se puede ganar dinero sin riesgo, recuerda el supervisor",
+        "Ganar dinero sin riesgo es imposible, según los expertos",
+        "Quien promete ganar dinero sin riesgo miente, advierte la CNMV",
+        # Modal negado: «no puedes»/«nunca podrás» es aviso, no promesa.
+        "No puedes ganar dinero sin riesgo, avisa el regulador",
+        "Nunca podrás ganar dinero sin riesgo en bolsa",
+        "Sin riesgo no puedes ganar dinero, avisa el regulador",
+        "Sin riesgo, nunca podrás ganar dinero en bolsa",
+    ):
+        assert is_promotional_noise(headline=headline, text="Crónica de mercado.", source="Reuters") is None
 
 
 def test_is_promotional_noise_ignores_fundamental_reporting():
@@ -119,3 +178,58 @@ def test_news_service_caps_promotional_noise_for_rss_but_not_sec(monkeypatch):
 
     db.close()
     engine.dispose()
+
+
+def test_es_momento_de_comprar_con_tildes():
+    # Observacion del auditor (#7333): la forma con tilde escapaba.
+    assert is_promotional_noise(headline="Será un buen momento para comprar", text="...") == "es_momento_de_comprar"
+    assert is_promotional_noise(headline="Sería un buen momento de vender", text="...") == "es_momento_de_comprar"
+    # Sin clickbait: una frase informativa no se marca.
+    assert is_promotional_noise(headline="Será la primera empresa en publicar resultados", text="...") is None
+
+
+@pytest.mark.parametrize("headline,reason", [
+    ("Compra estas 3 acciones antes de que sea tarde", "compra_estas_acciones_es"),
+    ("Por qué deberías comprar Inditex ahora", "por_que_deberias_es"),
+    ("¿Debería comprar acciones de Repsol?", "por_que_deberias_es"),
+    ("La acción que podría multiplicar por 10 tu dinero", "multiplicar_dinero_es"),
+    ("Esta acción de dividendos te dará una renta de por vida", "multiplicar_dinero_es"),
+    ("El secreto de los millonarios para invertir", "multiplicar_dinero_es"),
+    ("Why You Should Buy Nvidia Stock Now", "buy_stock_question_en"),
+    ("Should You Buy Tesla Stock?", "buy_stock_question_en"),
+    ("1 Dividend Stock to Buy and Hold Forever", "buy_stock_question_en"),
+])
+def test_clickbait_es_en_ampliado(headline, reason):
+    assert is_promotional_noise(headline=headline, text="...") == reason
+
+
+@pytest.mark.parametrize("headline", [
+    "Repsol eleva su dividendo un 5 % tras presentar resultados",
+    "Inditex gana 5.000 millones en el ejercicio",
+    "Nvidia supera previsiones del tercer trimestre",
+    "El BCE mantiene los tipos de interés",
+    "Telefónica vende su filial en Chile por 1.000 millones",
+    "BlackRock compra estas acciones del Ibex por mandato",
+    "El fondo compra estos valores de Repsol tras la opa",
+    "El fondo vende estas acciones de Repsol tras la opa",  # noticia real de operacion: no es clickbait
+])
+def test_titulares_informativos_no_se_marcan(headline):
+    assert is_promotional_noise(headline=headline, text="...") is None
+
+
+def test_company_is_central_bordes():
+    # Sin ticker ni nombre no hay terminos: nunca central.
+    assert company_is_central(None, None, headline="Mercados al alza", text="...") is False
+    assert company_is_central("", "", headline="Mercados al alza", text="...") is False
+    # En el titular basta una mencion.
+    assert company_is_central("AAPL", "Apple Inc.", headline="Apple sube un 3 %", text="...") is True
+    # El prefijo «AAPL:» que anade el feed no cuenta como evidencia.
+    assert company_is_central("AAPL", "Apple Inc.", headline="AAPL: el sector tecnológico repunta", text="...") is False
+    # En el cuerpo hace falta el minimo de menciones.
+    assert company_is_central("AAPL", "Apple Inc.", headline="Resultados del trimestre", text="Apple presentó hoy sus cifras.") is False
+    assert company_is_central("AAPL", "Apple Inc.", headline="Resultados del trimestre", text="Apple presentó sus cifras, Apple batió estimaciones y Apple guió al alza.") is True
+
+
+def test_is_promotional_noise_sin_contenido_devuelve_none():
+    assert is_promotional_noise(headline=None, text="", source=None) is None
+    assert is_promotional_noise(headline="  ", text="") is None

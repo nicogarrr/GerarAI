@@ -5,7 +5,7 @@ import { getLiveMarkets } from '@/lib/actions/live-quotes.actions';
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: vi.fn(async () => ({ id: 'fixture' })) }));
 vi.mock('@/lib/market/live-quotes', async (importOriginal) => ({
     ...await importOriginal<typeof import('@/lib/market/live-quotes')>(),
-    LIVE_QUOTE_GROUPS: [{ key: 'indice', specs: [{ symbol: 'LOCAL', name: 'Local fixture', kind: 'indice', unit: 'index', decimals: 2 }] }],
+    LIVE_QUOTE_GROUPS: [{ key: 'indice', specs: [{ symbol: 'LOCAL', nameKey: 'gspc', kind: 'indice', unit: 'index', decimals: 2 }] }],
     yahooChartRequest: () => ({ url: 'https://fixture.invalid/quote', init: {} }),
 }));
 

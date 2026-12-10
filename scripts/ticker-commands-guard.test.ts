@@ -17,7 +17,8 @@ describe('comandos de ficha tipo terminal (ASTS FA)', () => {
         assert.equal(TICKER_COMMANDS.find((c) => c.code === 'HDS')!.href('ASTS'), '/research/ASTS?view=holders');
         assert.equal(TICKER_COMMANDS.find((c) => c.code === 'N')!.href('ASTS'), '/research/news?ticker=ASTS');
         assert.equal(TICKER_COMMANDS.find((c) => c.code === 'GP')!.href('ASTS'), '/research/ASTS#grafico');
-        assert.equal(TICKER_COMMANDS.find((c) => c.code === 'TESIS')!.href('ASTS'), '/research/ASTS/tesis');
+        // #7304: la tesis vive como vista de la ficha (?view=tesis), no como subruta.
+        assert.equal(TICKER_COMMANDS.find((c) => c.code === 'TESIS')!.href('ASTS'), '/research/ASTS?view=tesis');
         assert.equal(TICKER_COMMANDS.find((c) => c.code === 'ALERT')!.href('ASTS'), '/alerts?symbol=ASTS');
     });
     it('el ticker se escapa en la ruta (BRK.B y tickers con mercado)', () => {

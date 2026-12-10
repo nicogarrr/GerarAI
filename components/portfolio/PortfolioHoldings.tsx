@@ -28,7 +28,7 @@ import { DcaLevelChip, FairValueLine, useHoldingSignals } from '@/components/por
 import ImportIBKRButton from '@/components/portfolio/ImportIBKRButton';
 import ImportImageButton from '@/components/portfolio/ImportImageButton';
 import { cn } from '@/lib/utils';
-import { toast } from 'sonner';
+import { lazyToast as toast } from '@/lib/lazy-toast';
 import { showErrorToast } from '@/lib/toast';
 
 /** Cartera sin posiciones: estado tranquilo, no un fallo del motor. */

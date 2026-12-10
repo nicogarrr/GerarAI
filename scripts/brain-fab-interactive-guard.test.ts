@@ -24,13 +24,13 @@ test('mobile access is in its reserved navigation row, not over page controls', 
   assert.ok(!brain.includes('group-focus-within:pointer-events-auto'), 'decorative hint must not capture focus clicks');
   assert.ok(!brain.includes('fabHidden'));
   assert.ok(!brain.includes('translate-y-24'));
-  // #1805: el Cerebro es una celda más de la rejilla (6 columnas), ya no una
-  // franja apilada encima de la barra; sigue en la fila de navegación.
+  // #1805: el Cerebro era una celda mas de la rejilla; #7298 lo mueve a boton
+  // propio en la cabecera movil (HeaderBrainButton), siempre visible, sin franja.
   assert.equal(JSON.parse(readFileSync('lib/i18n/messages/es/brain.json', 'utf8')).name, 'Cerebro');
-  assert.ok(nav.includes('grid-cols-6'));
-  assert.ok(nav.includes("{t('brain.name')}"));
-  assert.ok(nav.indexOf('<ul') < nav.indexOf("{t('brain.name')}"));
-  assert.ok(nav.includes("onClick={() => openBrain()}"));
-  assert.ok(nav.includes("from '@/lib/brain/open-brain'"));
+  const headerBrain = readFileSync('components/brain/HeaderBrainButton.tsx', 'utf8');
+  assert.ok(nav.includes('grid-cols-5'));
+  assert.ok(headerBrain.includes('BrainGlassesIcon'));
+  assert.ok(headerBrain.includes("onClick={() => openBrain()}"));
+  assert.ok(headerBrain.includes("from '@/lib/brain/open-brain'"));
   assert.ok(!nav.includes('dispatchEvent'));
 });

@@ -191,7 +191,7 @@ export function MoatClassificationPanel({ moat, ti = esT, locale = DEFAULT_LOCAL
       </li>)}
     </ul>
     <details className="text-xs text-gray-400"><summary className="min-h-11 cursor-pointer py-2 sm:min-h-10">{ti('research.moat.types.mapping')}</summary>
-      <ul className="mt-2 space-y-1">{Object.entries(moat.nico_mapping.mapping).map(([source, target]) => <li key={source}>{moatLabel(source, locale)}: {moat.nico_mapping?.types[target]}</li>)}{moat.nico_mapping.unclassified.map(source => <li key={source}>{moatLabel(source, locale)}: {ti('research.moat.types.unclassified')}</li>)}</ul>
+      <ul className="mt-2 space-y-1">{Object.entries(moat.nico_mapping.mapping).map(([source, target]) => <li key={source}>{moatLabel(source, ti)}: {moat.nico_mapping?.types[target]}</li>)}{moat.nico_mapping.unclassified.map(source => <li key={source}>{moatLabel(source, ti)}: {ti('research.moat.types.unclassified')}</li>)}</ul>
       <p className="mt-2">{ti('research.moat.types.note')}</p>
     </details>
   </section>;
@@ -223,7 +223,7 @@ export function MoatMethodPanel({ moat, ti = esT, locale = DEFAULT_LOCALE }: { m
         <h3 className="text-xs font-medium text-gray-300">{ti('research.moat.method.unevaluatedTitle')}</h3>
         <ul className="mt-1 space-y-1 text-xs text-gray-400">
           {aggregate.excluded_categories.map((item) => <li key={item.type}>
-            <span className="text-gray-300">{moatLabel(item.type, locale)}</span>{': '}{reasonByType.get(item.type) ?? item.status}
+            <span className="text-gray-300">{moatLabel(item.type, ti)}</span>{': '}{reasonByType.get(item.type) ?? item.status}
           </li>)}
         </ul>
       </div> : null}

@@ -1,0 +1,147 @@
+{
+  "dcf": {
+    "term": "DCF (flujo de caja descontado)",
+    "short": "Valora una empresa descontando el flujo de caja libre que espera generar en el futuro hasta hoy, con una tasa que refleja su riesgo. Es el motor central de la valoración: cambia con tus supuestos de crecimiento, margen y WACC, no es un precio objetivo fijo. Úsalo como rango de escenarios, nunca como cifra exacta."
+  },
+  "wacc": {
+    "term": "WACC (coste medio ponderado de capital)",
+    "short": "La tasa de descuento: lo que exigen conjuntamente accionistas y prestamistas por financiar la empresa, ponderado por su estructura de capital. A mayor riesgo o deuda más cara, mayor WACC y menor valor presente. En horizontes largos, un punto de WACC mueve el valor de forma notable."
+  },
+  "reverse_dcf": {
+    "term": "Reverse DCF",
+    "short": "Da la vuelta al DCF: en vez de estimar el valor, parte del precio actual y calcula qué crecimiento o margen está descontando ya el mercado. Si lo que exige el precio es inverosímil frente a tu escenario base, la acción está cara (o barata). Es la forma más honesta de contrastar tus supuestos contra el precio."
+  },
+  "moat": {
+    "term": "Moat (foso competitivo)",
+    "short": "La ventaja que protege los beneficios de la competencia durante años, clasificable en tipos (efectos de red, costes de cambio, marca…). Hay que justificarlo con evidencia concreta, no de oídas. Sin moat sostenible, un ROIC alto atrae rivales y se erosiona."
+  },
+  "margen_seguridad": {
+    "term": "Margen de seguridad",
+    "short": "La diferencia entre lo que pagas y tu estimación de valor intrínseco, en %: el colchón para cuando te equivoques. A mayor incertidumbre del negocio, exige más margen (30%+ en casos duros). No evita pérdidas, limita el daño si la tesis falla."
+  },
+  "look_ahead": {
+    "term": "Look-ahead bias (sesgo de mirar al futuro)",
+    "short": "Error de usar información que aún no existía en la fecha analizada, como resultados publicados después o datos retroactivamente revisados. Infla artificialmente cualquier backtest y cualquier tesis. GerarAI solo usa datos disponibles en cada fecha simulada para evitarlo."
+  },
+  "owner_earnings": {
+    "term": "Owner earnings",
+    "short": "Lo que el dueño puede sacar realmente del negocio: beneficio neto + amortizaciones − capex de mantenimiento − variación de capital circulante (definición de Buffett). Más honesto que el beneficio contable porque descuenta lo que hay que reinvertir para no perder posición."
+  },
+  "tam": {
+    "term": "TAM (Total Addressable Market)",
+    "short": "El mercado total: la demanda máxima si tuvieses el 100% del mercado global. Es el techo teórico y por sí solo dice poco; piénsalo siempre junto con SAM y SOM."
+  },
+  "sam": {
+    "term": "SAM (Serviceable Addressable Market)",
+    "short": "El mercado alcanzable: la parte del TAM a la que tu producto y tus geografías pueden llegar realmente. Es el mercado sobre el que tiene sentido planificar a medio plazo."
+  },
+  "som": {
+    "term": "SOM (Serviceable Obtainable Market)",
+    "short": "El mercado obtenible: la porción del SAM que puedes capturar en unos años con tu capacidad real (ventas, canales, competencia). Es el número que de verdad importa para valorar la empresa."
+  },
+  "bear": {
+    "term": "Escenario Bear (pesimista)",
+    "short": "El caso adverso: ejecución por debajo, márgenes bajo presión y capital más caro. No es un cataclismo arbitrario: el precio corriendo con una prima de riesgo. Úsalo para medir cuánto puedes perder si la tesis se tuerce."
+  },
+  "base": {
+    "term": "Escenario base (central)",
+    "short": "El caso más probable con supuestos normalizados: crecimiento y margen en línea con lo histórico de la compañía. Es el ancla de la valoración, pero no «el» valor: la realidad casi nunca coincide al punto."
+  },
+  "bull": {
+    "term": "Escenario Bull (optimista)",
+    "short": "El caso favorable: ejecución por encima, expansión de margen y capital más barato. Exige que cada punto extra esté justificado, soñar no es un supuesto. Sirve para ver cuánto pagas hoy por el optimismo."
+  },
+  "roic": {
+    "term": "ROIC (retorno del capital invertido)",
+    "short": "Beneficio operativo después de impuestos sobre el capital invertido en el negocio. Compáralo con el WACC: si ROIC > WACC la empresa crea valor; si es menor, lo destruye aunque crezca. Es la mejor radiografía de la calidad del crecimiento."
+  },
+  "var": {
+    "term": "VaR (Value at Risk)",
+    "short": "Pérdida máxima esperada en un horizonte dado con un nivel de confianza (p. ej. un 5% de probabilidad de perder más de X en un mes). No cubre el peor caso, solo un umbral estadístico. Requiere historia y supuestos de distribución: es una estimación, no una promesa."
+  },
+  "drawdown": {
+    "term": "Drawdown (caída máxima)",
+    "short": "La peor caída desde un máximo histórico hasta el siguiente mínimo, en %. Mide el dolor real que habría soportado el inversor, no solo la volatilidad. Un −40% exige un +67% para volver al punto de partida."
+  },
+  "sharpe": {
+    "term": "Ratio de Sharpe",
+    "short": "Rentabilidad por encima del tipo libre de riesgo dividida por la volatilidad: cuánto retorno ganas por cada unidad de riesgo. Cuanto mayor, mejor compensado está el riesgo. Depende de la ventana elegida: dos periodos distintos dan ranking distinto."
+  },
+  "moat_network_effects": {
+    "term": "Moat: efectos de red",
+    "short": "El producto gana valor con cada usuario nuevo (pagos, marketplaces, redes sociales). Una vez alcanzada la masa crítica es difícil de desplazar, pero ojo: la red puede migrar si pierde utilidad.",
+    "advantages": "Cada usuario nuevo hace más costoso salirse para todos los demás; a escala, el líder se refuerza solo.",
+    "disadvantages": "Es frágil si la red pierde utilidad o migra a otra plataforma, y no protege fuera de la propia red.",
+    "example": "Un marketplace donde cada vendedor nuevo atrae compradores y cada comprador atrae más vendedores."
+  },
+  "moat_switching_costs": {
+    "term": "Moat: costes de cambio",
+    "short": "Cambiar a un competidor cuesta al cliente tiempo, dinero o riesgo operativo (integraciones, datos acumulados, reentrenamiento). La fidelidad no es amor: es fricción. Mide cuánto tardaría un cliente real en irse.",
+    "advantages": "La retención es alta y previsible: el cliente actual se parece a ingresos recurrentes.",
+    "disadvantages": "No atrae clientes nuevos por sí solo, y si el cambio se abarata (estándares, migradores) se desvanece.",
+    "example": "Un software contable con años de datos e integraciones cuya migración costaría meses."
+  },
+  "moat_cost_advantage": {
+    "term": "Moat: ventaja de coste",
+    "short": "Produce lo mismo a un coste unitario menor de forma sostenida (procesos, materias primas, localización). Permite ganar cuota o margen con precios iguales. Solo es moat si el rival no puede replicarla con capex.",
+    "advantages": "Permite cobrar igual con más margen, o menos con margen sano: gana cuota en guerras de precio.",
+    "disadvantages": "Si la ventaja nace de un insumo o planta replicables, un rival con capex acaba copiándola.",
+    "example": "Una mina de bajo coste que gana dinero incluso cuando cae el precio de la materia prima."
+  },
+  "moat_scale_economies": {
+    "term": "Moat: economías de escala",
+    "short": "Al ser mayor, reparte costes fijos sobre más unidades y baja el coste medio. Funciona sobre todo donde los costes fijos son altos (industria, software). El pequeño puede ganar si el mercado se fragmenta.",
+    "advantages": "El coste medio baja con el tamaño: más margen o más precio competitivo cuanto mayor es la empresa.",
+    "disadvantages": "Poco útil en mercados fragmentados o de demanda cambiante, y el tamaño añade burocracia.",
+    "example": "Una cadena que reparte almacenes, logística y compras entre miles de tiendas."
+  },
+  "moat_distribution": {
+    "term": "Moat: distribución",
+    "short": "Llega al cliente donde los rivales no llegan: acuerdos de canal, red propia o base instalada. Una gran idea sin canal no vende. Especialmente valiosa en consumidor y retail.",
+    "advantages": "El rival con mejor producto no vende si no tiene canal: el foso está en el lineal.",
+    "disadvantages": "Los canales se renegocian, y depender de un distribuidor fuerte puede girarse en contra.",
+    "example": "Una bebida presente en cada lineal, bar y máquina expendedora del país."
+  },
+  "moat_brand": {
+    "term": "Moat: marca e intangibles",
+    "short": "El cliente paga más o elige primero por confianza, patentes o licencias. Aunque copien el producto, no copian la percepción. Se mantiene con consistencia durante años y se pierde con un solo escándalo.",
+    "advantages": "Prima de precio y elección por defecto sin comparar; la confianza abarata cada venta.",
+    "disadvantages": "Se construye en años y se rompe en días: una percepción dañada mata la prima.",
+    "example": "Un fabricante que cobra el doble por un producto funcionalmente similar al de la competencia."
+  },
+  "moat_regulation": {
+    "term": "Moat: barreras regulatorias",
+    "short": "Licencias, concesiones o normas que limitan quién puede competir (banca, seguros, espectro, farmacia). Protege mucho, pero depende del regulador: un cambio de norma puede volar el foso de la noche a la mañana.",
+    "advantages": "La ley limita quién puede competir: pocos actores y cuota previsible.",
+    "disadvantages": "El foso lo regala y lo retira el regulador; el riesgo político es permanente.",
+    "example": "Una concesión de autopista o una licencia bancaria."
+  },
+  "moat_data": {
+    "term": "Moat: ventaja de datos",
+    "short": "Datos exclusivos y masivos mejoran el producto, y el producto mejor atrae más datos: un bucle virtuoso difícil de replicar. Vigila la privacidad, la regulación puede cortar el bucle.",
+    "advantages": "El bucle dato-producto-dato compone con el tiempo y es difícil de copiar sin escala.",
+    "disadvantages": "La regulación de privacidad o una fuga pueden cerrar el grifo, y los datos envejecen.",
+    "example": "Un recomendador que acierta más porque ha observado millones de elecciones previas."
+  },
+  "moat_ecosystem": {
+    "term": "Moat: ecosistema",
+    "short": "Familia de productos y servicios que se refuerzan entre sí (hardware + software + servicios). Cambiar de un producto arrastra a los demás. Más fuerte que un producto suelto, pero exige integración constante.",
+    "advantages": "Cuantos más complementos (apps, accesorios, servicios), más valor sin construirlo todo en casa.",
+    "disadvantages": "Depende de terceros: si el ecosistema migra o la plataforma abusa de él, se resiente.",
+    "example": "Un sistema operativo con miles de aplicaciones desarrolladas por terceros."
+  },
+  "moat_capital_barrier": {
+    "term": "Moat: barrera de capital",
+    "short": "Competir exige una inversión inicial tan grande que pocos pueden permitírsela (fábricas, flotas, constelaciones satelitales). No protege si el capital llega barato: vigila el ciclo crediticio.",
+    "advantages": "Pocos pueden juntar el capital y los permisos para entrar; el incumbente compite con casi nadie.",
+    "disadvantages": "No salva de una mala operación, y la deuda del capex amplifica los ciclos a la baja.",
+    "example": "Una red de fibra nacional o una planta de semiconductores de miles de millones."
+  },
+  "moat_process_advantage": {
+    "term": "Moat: ventaja de proceso",
+    "short": "Un método propio de fabricación o entrega mejor y difícil de imitar (el toyotismo, la litografía de semiconductores). No es un secreto puntual: es una organización que ejecuta mejor cada año.",
+    "advantages": "La mejora vive en la organización, no en una patente: difícil de ver y de copiar desde fuera.",
+    "disadvantages": "Se diluye si se marchan las personas clave o la empresa crece desordenada.",
+    "example": "Una fábrica que produce con la mitad de defectos que la media de su sector."
+  }
+}

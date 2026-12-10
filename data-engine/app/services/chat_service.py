@@ -2,6 +2,7 @@ import asyncio
 import logging
 import os
 import re
+import unicodedata
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -2084,8 +2085,13 @@ class ChatService:
             # El plazo total vencio a media generacion (p. ej. todos los
             # proveedores caidos): fallback determinista rotulado en vez de
             # propagar TimeoutError/CancelledError sin capturar.
+            timeout_answer = (
+                "The answer took too long; please try again in a moment."
+                if _english()
+                else "La respuesta tardó demasiado; vuelve a intentarlo en un momento."
+            )
             return ChatResponse(
-                answer="La respuesta tardó demasiado; vuelve a intentarlo en un momento.",
+                answer=timeout_answer,
                 sources=[],
                 model="deterministic",
                 confidence=0,
@@ -2127,6 +2133,28 @@ class ChatService:
                 prompt_version="small-talk-v1",
                 confidence=0.9,
                 llm_trace={"path": "small_talk"},
+                context=context_echo,
+            )
+        # Mensaje sin ninguna letra ni cifra ("", "??", "..."): no hay nada
+        # que enrutar ni que preguntar al modelo; una llamada al LLM aquí es
+        # coste puro y devuelve ruido. Respuesta fija en castellano, sin LLM.
+        # Letras de CUALQUIER alfabeto cuentan como contenido (categoría
+        # Unicode L*/N*): «你好» o «Привет» no son un mensaje vacío.
+        if not any(unicodedata.category(c)[0] in "LN" for c in (question or "")):
+            empty_answer = (
+                "How can I help you? I can answer any topic and walk you "
+                "through your portfolio, your theses and your research."
+                if _english()
+                else "¿En qué te puedo ayudar? Puedo responder a cualquier tema "
+                "y enseñarte tu cartera, tus tesis y tu research."
+            )
+            return ChatResponse(
+                answer=empty_answer,
+                sources=[],
+                model="small-talk",
+                prompt_version="small-talk-v1",
+                confidence=0.9,
+                llm_trace={"path": "small_talk", "empty": True},
                 context=context_echo,
             )
         # "¿Qué página estoy viendo?": la identidad de la página ya está
@@ -2322,6 +2350,15 @@ class ChatService:
         if live_answer is not None:
             live_answer.context = context_echo
             return live_answer
+        # Niveles de los grandes índices en vivo (IBEX, EuroStoxx, S&P 500,
+        # Nasdaq...): no son empresas del catálogo, así que la ruta de
+        # cotización en vivo no los cubre. Fail-closed a la ruta guardada.
+        from app.services.brain_index_tools import answer_index_question
+
+        index_answer = await answer_index_question(question or "")
+        if index_answer is not None:
+            index_answer.context = context_echo
+            return index_answer
         # Lectura técnica del gráfico (medias, RSI, MACD, rango, volumen) con
         # los cierres diarios guardados: determinista, sin APIs nuevas,
         # fail-closed (sin empresa o sin serie sigue la ruta normal).
@@ -2358,6 +2395,140 @@ class ChatService:
         if macro_calendar_answer is not None:
             macro_calendar_answer.context = context_echo
             return macro_calendar_answer
+        # Tipo de cambio oficial del BCE en vivo, con respaldo del último
+        # tipo guardado (fuente y fecha siempre citadas); fail-closed a la
+        # ruta guardada si el BCE no responde y no hay tipo guardado del par.
+        from app.services.brain_fx_tools import answer_fx_question
+
+        fx_answer = await answer_fx_question(db, question or "")
+        if fx_answer is not None:
+            fx_answer.context = context_echo
+            return fx_answer
+        # ¿Abre la bolsa tal día? Calendarios oficiales de Madrid, Nueva
+        # York y Londres (los del refresco); determinista y offline,
+        # fail-closed si la fecha cae fuera del calendario.
+        from app.services.brain_market_hours_tool import answer_market_hours_question
+
+        try:
+            market_hours_answer = answer_market_hours_question(question or "")
+        except Exception:  # noqa: BLE001 - una herramienta rota no rompe el chat
+            logger.warning("brain market hours tool failed", exc_info=True)
+            market_hours_answer = None
+        if market_hours_answer is not None:
+            market_hours_answer.context = context_echo
+            return market_hours_answer
+        # ¿A cuánto están los tipos oficiales? BCE (tipo principal y
+        # facilidad de depósito, SDW) y Fed (rango objetivo + EFFR, Fed de
+        # Nueva York), pedidos EN VIVO sin clave; determinista, con fecha y
+        # fuente; fuente caída declarada, fail-closed si ninguna responde.
+        from app.services.brain_policy_rates_tool import answer_policy_rates_question
+
+        try:
+            policy_rates_answer = await answer_policy_rates_question(question or "")
+        except Exception:  # noqa: BLE001 - una herramienta rota no rompe el chat
+            logger.warning("brain policy rates tool failed", exc_info=True)
+            policy_rates_answer = None
+        if policy_rates_answer is not None:
+            policy_rates_answer.context = context_echo
+            return policy_rates_answer
+        # ¿Qué resultados se publican hoy/mañana/esta semana? Calendario
+        # público de NASDAQ pedido EN VIVO sin clave; determinista, día a
+        # día con fecha y fuente; días sin respuesta o copias guardadas se
+        # declaran, fail-closed si NASDAQ no responde ningún día.
+        from app.services.brain_earnings_tool import answer_earnings_calendar_question
+
+        try:
+            earnings_answer = await answer_earnings_calendar_question(question or "")
+        except Exception:  # noqa: BLE001 - una herramienta rota no rompe el chat
+            logger.warning("brain earnings calendar tool failed", exc_info=True)
+            earnings_answer = None
+        if earnings_answer is not None:
+            earnings_answer.context = context_echo
+            return earnings_answer
+        # «¿Cuándo presenta resultados <empresa>?»: misma fuente en vivo,
+        # empresa resuelta por el maestro; sin fecha se declara, nunca se
+        # inventa; varias empresas o ninguna siguen la ruta normal.
+        from app.services.brain_earnings_tool import answer_earnings_company_question
+
+        try:
+            earnings_company_answer = await answer_earnings_company_question(db, question or "")
+        except Exception:  # noqa: BLE001 - una herramienta rota no rompe el chat
+            logger.warning("brain earnings company tool failed", exc_info=True)
+            earnings_company_answer = None
+        if earnings_company_answer is not None:
+            earnings_company_answer.context = context_echo
+            return earnings_company_answer
+        # ¿Qué dividendos hay hoy/esta semana? Calendario público de
+        # dividendos de NASDAQ (fechas ex-dividendo) pedido EN VIVO sin
+        # clave; importe y fecha de pago con su fecha ex; días sin
+        # respuesta o copias guardadas se declaran; fail-closed si NASDAQ
+        # no responde ningún día.
+        from app.services.brain_dividends_tool import answer_dividend_calendar_question
+
+        try:
+            dividend_answer = await answer_dividend_calendar_question(question or "")
+        except Exception:  # noqa: BLE001 - una herramienta rota no rompe el chat
+            logger.warning("brain dividends tool failed", exc_info=True)
+            dividend_answer = None
+        if dividend_answer is not None:
+            dividend_answer.context = context_echo
+            return dividend_answer
+        # «¿Cuándo paga dividendo <empresa>?»: misma fuente en vivo, empresa
+        # resuelta por el maestro; sin fecha se declara, nunca se inventa;
+        # varias empresas o ninguna siguen la ruta normal.
+        from app.services.brain_dividends_tool import answer_dividend_company_question
+
+        try:
+            dividend_company_answer = await answer_dividend_company_question(db, question or "")
+        except Exception:  # noqa: BLE001 - una herramienta rota no rompe el chat
+            logger.warning("brain dividend company tool failed", exc_info=True)
+            dividend_company_answer = None
+        if dividend_company_answer is not None:
+            dividend_company_answer.context = context_echo
+            return dividend_company_answer
+        # «¿A cuánto está el euríbor?»: media mensual oficial (3M y 12M)
+        # del BCE pedida EN VIVO sin clave, declarada como media del mes,
+        # nunca dato del día; producto del usuario (su hipoteca) y
+        # previsiones excluidos; fail-closed si el BCE no responde.
+        from app.services.brain_euribor_tool import answer_euribor_question
+
+        try:
+            euribor_answer = await answer_euribor_question(question or "")
+        except Exception:  # noqa: BLE001 - una herramienta rota no rompe el chat
+            logger.warning("brain euribor tool failed", exc_info=True)
+            euribor_answer = None
+        if euribor_answer is not None:
+            euribor_answer.context = context_echo
+            return euribor_answer
+        # ¿Qué IPOs hay esta semana/este mes? Calendario público de salidas
+        # a bolsa de NASDAQ (mensual, solo EE. UU., declarado) pedido EN
+        # VIVO sin clave; fechas previstas por la fuente, sin corregir ni
+        # estimar; mes sin respuesta o guardado se declara; fail-closed si
+        # NASDAQ no responde ningún mes del rango.
+        from app.services.brain_ipo_tool import answer_ipo_calendar_question
+
+        try:
+            ipo_answer = await answer_ipo_calendar_question(question or "")
+        except Exception:  # noqa: BLE001 - una herramienta rota no rompe el chat
+            logger.warning("brain ipo calendar tool failed", exc_info=True)
+            ipo_answer = None
+        if ipo_answer is not None:
+            ipo_answer.context = context_echo
+            return ipo_answer
+        # ¿A cuánto está el oro / el petróleo / las materias primas?
+        # Futuros de referencia (COMEX/NYMEX) pedidos EN VIVO a Yahoo sin
+        # clave; cada precio con fecha y hora, el viejo como «último
+        # registrado»; fuente caída declarada, fail-closed si ninguna.
+        from app.services.brain_commodities_tool import answer_commodities_question
+
+        try:
+            commodities_answer = await answer_commodities_question(question or "")
+        except Exception:  # noqa: BLE001 - una herramienta rota no rompe el chat
+            logger.warning("brain commodities tool failed", exc_info=True)
+            commodities_answer = None
+        if commodities_answer is not None:
+            commodities_answer.context = context_echo
+            return commodities_answer
         # Régimen de mercado guardado (snapshot FRED + HMM + concentración
         # top-10, el mismo de la página Mercados): determinista, con fecha y
         # cobertura declaradas; fail-closed (sin snapshot lo declara, no lo

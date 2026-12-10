@@ -56,10 +56,73 @@ def _allow_live(monkeypatch):
     monkeypatch.setattr(brain_macro_tools, "_live_calls_allowed", lambda: True)
 
 
+TREASURY_OK = {
+    "status": "ok",
+    "indicators": [
+        {
+            "id": "treasury_10y",
+            "nombre": "Bono del Tesoro de EE. UU. a 10 años",
+            "unidad": "% anual (tipo nominal)",
+            "fuente": "US Department of the Treasury",
+            "fuente_url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve",
+            "valor": 4.21,
+            "periodo": "2026-12-09",
+            "estado": "ok",
+            "aviso": None,
+        }
+    ],
+}
+
+BLS_OK = {
+    "status": "ok",
+    "indicators": [
+        {
+            "id": "bls_paro",
+            "nombre": "Tasa de paro, EE. UU.",
+            "unidad": "% de la población activa",
+            "fuente": "Bureau of Labor Statistics",
+            "fuente_url": "https://www.bls.gov",
+            "valor": 4.4,
+            "periodo": "2026-11",
+            "estado": "ok",
+            "aviso": None,
+        }
+    ],
+}
+
+
+# Relleno mínimo para el resto de fuentes del panorama general.
+def _one_indicator(source_id: str, nombre: str) -> dict:
+    return {
+        "status": "ok",
+        "indicators": [
+            {
+                "id": f"{source_id}_1",
+                "nombre": nombre,
+                "unidad": "%",
+                "fuente": nombre,
+                "fuente_url": "https://example.test/source",
+                "valor": 1.0,
+                "periodo": "2026-11",
+                "estado": "ok",
+                "aviso": None,
+            }
+        ],
+    }
+
+
 @pytest.fixture
 def fake_fetchers(monkeypatch):
     """Dobles por fuente; un test puede sustituir uno por una excepción."""
-    payloads = {"eurostat": EUROSTAT_OK, "ecb": ECB_OK}
+    payloads = {
+        "eurostat": EUROSTAT_OK,
+        "ecb": ECB_OK,
+        "treasury": TREASURY_OK,
+        "bls": BLS_OK,
+        "nyfed": _one_indicator("nyfed", "SOFR"),
+        "bea": _one_indicator("bea", "BEA"),
+        "oecd": _one_indicator("oecd", "OCDE"),
+    }
 
     def resolve(spec):
         async def fetch():
@@ -95,10 +158,40 @@ def test_eurostat_question_uses_eurostat_only(fake_fetchers):
     assert "BCE" not in response.answer
 
 
-def test_general_macro_question_uses_every_registered_source(fake_fetchers):
+def test_eu_panorama_question_uses_only_european_sources(fake_fetchers):
     response = asyncio.run(answer_macro_question("Dame el contexto macro europeo"))
     assert "BCE" in response.answer
     assert "Eurostat" in response.answer
+    assert "Treasury" not in response.answer
+
+
+def test_general_panorama_question_uses_every_panorama_source(fake_fetchers):
+    response = asyncio.run(answer_macro_question("Dame el contexto macro"))
+    assert "BCE" in response.answer
+    assert "Eurostat" in response.answer
+    assert "Treasury" in response.answer
+    assert "Bureau of Labor Statistics" in response.answer
+
+
+def test_treasury_question_cites_figure_period_source_and_url(fake_fetchers):
+    response = asyncio.run(answer_macro_question("¿A cómo está el bono del Tesoro de EE. UU. a 10 años?"))
+    assert response is not None
+    assert "4.21" in response.answer
+    assert "2026-12-09" in response.answer
+    assert "US Department of the Treasury" in response.answer
+    assert response.sources[0]["url"].startswith("https://home.treasury.gov/")
+    assert response.llm_trace["path"] == "macro_live"
+    assert response.llm_trace["provider_calls"] == 0
+    # Una pregunta del Tesoro no arrastra al BCE.
+    assert "BCE" not in response.answer
+
+
+def test_us_unemployment_question_uses_bls_only(fake_fetchers):
+    response = asyncio.run(answer_macro_question("¿Cómo está el paro en Estados Unidos?"))
+    assert response is not None
+    assert "4.4" in response.answer
+    assert "Bureau of Labor Statistics" in response.answer
+    assert "Eurostat" not in response.answer
 
 
 def test_stale_figure_keeps_warning_visible(fake_fetchers):
@@ -162,7 +255,10 @@ def test_one_source_down_is_declared_in_mixed_answer(fake_fetchers):
 
 def test_non_macro_question_is_none(fake_fetchers):
     assert asyncio.run(answer_macro_question("precio de AAPL")) is None
+    # El tipo oficial de la Fed no tiene fuente registrada: ruta normal.
     assert asyncio.run(answer_macro_question("¿qué hará la Fed?")) is None
+    # «cotización» NO es el informe COT (frontera de palabra pineada).
+    assert asyncio.run(answer_macro_question("¿cuál es la cotización de ASTS?")) is None
 
 
 def test_guard_off_is_none(monkeypatch, fake_fetchers):
@@ -185,4 +281,27 @@ def test_chat_service_routes_macro_questions(monkeypatch, fake_fetchers):
         db.info["tenant_id"] = 1
         response = asyncio.run(ChatService().answer(db, "¿A cuánto está el tipo del BCE?", "portfolio", None))
     assert "2.15" in response.answer
+    assert response.llm_trace["path"] == "macro_live"
+
+
+def test_chat_service_routes_us_treasury_question_to_live_source(monkeypatch, fake_fetchers):
+    # Cableado de una fuente USA nueva: la pregunta llega al chat y vuelve
+    # con cifra, periodo y fuente oficial, sin LLM.
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    from app.models.entities import Base
+    from app.services.chat_service import ChatService
+
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        db.info["tenant_id"] = 1
+        response = asyncio.run(
+            ChatService().answer(
+                db, "¿A cómo está el bono del Tesoro de EE. UU. a 10 años?", "portfolio", None
+            )
+        )
+    assert "4.21" in response.answer
+    assert "US Department of the Treasury" in response.answer
     assert response.llm_trace["path"] == "macro_live"

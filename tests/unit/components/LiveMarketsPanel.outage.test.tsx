@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, cleanup } from '@testing-library/react';
 import { LiveMarketsPanel } from '@/components/markets/LiveMarketsPanel';
+import esMarkets from '@/lib/i18n/messages/es/markets.json';
 import { LIVE_QUOTE_GROUPS, type LiveMarketsResult, type LiveQuote } from '@/lib/market/live-quotes';
 
 const { read } = vi.hoisted(() => ({ read: vi.fn() }));
@@ -35,7 +36,7 @@ describe('LiveMarketsPanel total outage', () => {
         await screen.findByText(/la última actualización falló/);
         expect(screen.getByText(/Actualizado a las 10:00:00/)).toBeInTheDocument();
         expect(screen.queryByText(/Actualizado a las 11:00:00/)).not.toBeInTheDocument();
-        expect(screen.getByText(first.name)).toBeInTheDocument();
+        expect(screen.getByText(esMarkets.live.instruments[first.nameKey as keyof typeof esMarkets.live.instruments])).toBeInTheDocument();
         expect(screen.getByText('16.000,00')).toBeInTheDocument();
     });
 

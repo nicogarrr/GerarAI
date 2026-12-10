@@ -8,7 +8,11 @@ import { describe, expect, it, vi } from 'vitest';
 // etiquetas sueltas. En castellano no cambia nada.
 const mocks = vi.hoisted(() => ({ locale: 'en' }));
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: mocks.locale }) }) }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
+vi.mock('next/navigation', () => ({
+    useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+    // #7307: MarketsHubTabs marca la pestaña activa con usePathname.
+    usePathname: () => '/mercados',
+}));
 vi.mock('@/lib/actions/live-quotes.actions', () => ({ getLiveMarkets: async () => null }));
 vi.mock('@/components/markets/LiveMarketsPanel', () => ({ LiveMarketsPanel: () => null }));
 

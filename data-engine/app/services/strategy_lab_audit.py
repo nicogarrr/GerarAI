@@ -97,8 +97,13 @@ def regimenes(rets: Series, spy: Series, a: int) -> dict[str, Any]:
 
 
 def mercado(spy: Series, a: int, fin: int) -> dict[str, Any]:
-    """SPY comprado y mantenido en [a, fin): metricas y drawdown."""
-    rets = [spy[t] / spy[t - 1] - 1 for t in range(a, fin)]
+    """SPY comprado y mantenido en [a, fin): metricas y drawdown.
+
+    El retorno de la sesion ``t`` usa el cierre de ``t - 1``; con ``a == 0`` no hay
+    cierre previo, asi que la primera sesion se omite (sin ella el bucle leeria
+    ``spy[-1]``: el ultimo cierre como base de la primera sesion).
+    """
+    rets = [spy[t] / spy[t - 1] - 1 for t in range(max(a, 1), fin)]
     return {"nombre": MERCADO_NOMBRE, **_met(rets), **dd_detalle(rets)}
 
 

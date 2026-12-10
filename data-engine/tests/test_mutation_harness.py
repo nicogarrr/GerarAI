@@ -30,7 +30,8 @@ def test_ficheros_de_test_de_targets_existen(harness):
     for name, (src, tests) in harness.TARGETS.items():
         assert (root / src).is_file(), name
         for test in tests:
-            assert (root / test).is_file(), f"{name}: {test}"
+            test_file = test.split("::", 1)[0]
+            assert (root / test_file).is_file(), f"{name}: {test}"
 
 
 SAMPLE = """\

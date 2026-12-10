@@ -38,9 +38,11 @@ describe('Related ticker strip presentation', () => {
         render(<RelatedTickersStrip items={[item({ ticker: 'ETF', kind: 'etf', name: 'Fund', weight_pct: 12.5, holdings_as_of: '2026-01-30' }),
             item({ ticker: 'UNKNOWN', kind: 'etf', weight_pct: null })]} />);
         expect(screen.queryByRole('link')).not.toBeInTheDocument();
-        expect(screen.getByText('12,5 % del ETF')).toBeVisible();
-        expect(screen.getByText('ETF').closest('li')).toHaveAttribute('title', 'ETF Fund · peso del ticker segun holdings oficiales al 2026-01-30');
+        expect(screen.getByText(/12,5 % del ETF · 100,00/)).toBeVisible();
+        expect(screen.getByText('ETF').closest('li')).toHaveAttribute('title', 'ETF Fund · peso del ticker segun holdings oficiales al 2026-01-30 · cierre 2026-01-31');
         expect(screen.getByText('UNKNOWN').closest('li')).toHaveTextContent('N/D');
-        expect(screen.queryByText('+2,50 %')).not.toBeInTheDocument();
+        // Con variacion medible se muestra y la fecha corta del cierre tambien.
+        expect(screen.getAllByText(/\+2,50\s?%/).length).toBeGreaterThan(0);
+        expect(screen.getByText('ETF').closest('li')).toHaveTextContent('cierre 31/01');
     });
 });

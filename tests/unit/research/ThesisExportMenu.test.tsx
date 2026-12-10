@@ -33,7 +33,7 @@ describe('Thesis export published and draft boundaries', () => {
         const menu = await screen.findByRole('menu');
         expect(trigger).toHaveAttribute('aria-expanded', 'true');
         const read = within(menu).getByRole('menuitem', { name: 'Leer la tesis' });
-        expect(read).toHaveAttribute('href', '/research/A%2FB%20%26%20C/tesis');
+        expect(read).toHaveAttribute('href', '/research/A%2FB%20%26%20C?view=tesis'); // #7304: la tesis vive en la vista tesis de la ficha unificada
         expect(read).not.toHaveAttribute('download');
         const menuPdf = within(menu).getByRole('menuitem', { name: 'Descargar PDF' });
         expect(menuPdf).toHaveAttribute('href', '/api/thesis/A%2FB%20%26%20C/pdf');

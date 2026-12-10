@@ -1,0 +1,202 @@
+{
+ "BTC-USDT-SWAP": {
+  "code": "0",
+  "data": [
+   {
+    "formulaType": "withRate",
+    "fundingRate": "-0.0000336664599349",
+    "fundingTime": "1796889600000",
+    "impactValue": "20000.0000000000000000",
+    "instId": "BTC-USDT-SWAP",
+    "instType": "SWAP",
+    "interestRate": "0.0001000000000000",
+    "maxFundingRate": "0.00375",
+    "method": "current_period",
+    "minFundingRate": "-0.00375",
+    "nextFundingRate": "",
+    "nextFundingTime": "1796918400000",
+    "premium": "-0.0004056133628201",
+    "prevFundingTime": "1796860800000",
+    "settFundingRate": "-0.0000364206087707",
+    "settState": "settled",
+    "ts": "1796874080643"
+   }
+  ],
+  "msg": ""
+ },
+ "ETH-USDT-SWAP": {
+  "code": "0",
+  "data": [
+   {
+    "formulaType": "withRate",
+    "fundingRate": "-0.0000224126893661",
+    "fundingTime": "1796889600000",
+    "impactValue": "20000.0000000000000000",
+    "instId": "ETH-USDT-SWAP",
+    "instType": "SWAP",
+    "interestRate": "0.0001000000000000",
+    "maxFundingRate": "0.0075",
+    "method": "current_period",
+    "minFundingRate": "-0.0075",
+    "nextFundingRate": "",
+    "nextFundingTime": "1796918400000",
+    "premium": "-0.0004512361851011",
+    "prevFundingTime": "1796860800000",
+    "settFundingRate": "-0.0000474356975555",
+    "settState": "settled",
+    "ts": "1796874080692"
+   }
+  ],
+  "msg": ""
+ },
+ "SOL-USDT-SWAP": {
+  "code": "0",
+  "data": [
+   {
+    "formulaType": "withRate",
+    "fundingRate": "0.0001000000000000",
+    "fundingTime": "1796889600000",
+    "impactValue": "20000.0000000000000000",
+    "instId": "SOL-USDT-SWAP",
+    "instType": "SWAP",
+    "interestRate": "0.0001000000000000",
+    "maxFundingRate": "0.0075",
+    "method": "current_period",
+    "minFundingRate": "-0.0075",
+    "nextFundingRate": "",
+    "nextFundingTime": "1796918400000",
+    "premium": "-0.0001639344262295",
+    "prevFundingTime": "1796860800000",
+    "settFundingRate": "-0.0000235679101555",
+    "settState": "settled",
+    "ts": "1796874080743"
+   }
+  ],
+  "msg": ""
+ },
+ "XRP-USDT-SWAP": {
+  "code": "0",
+  "data": [
+   {
+    "formulaType": "withRate",
+    "fundingRate": "0.0000390121059885",
+    "fundingTime": "1796889600000",
+    "impactValue": "20000.0000000000000000",
+    "instId": "XRP-USDT-SWAP",
+    "instType": "SWAP",
+    "interestRate": "0.0001000000000000",
+    "maxFundingRate": "0.0075",
+    "method": "current_period",
+    "minFundingRate": "-0.0075",
+    "nextFundingRate": "",
+    "nextFundingTime": "1796918400000",
+    "premium": "-0.0004183310384542",
+    "prevFundingTime": "1796860800000",
+    "settFundingRate": "0.0000095438627423",
+    "settState": "settled",
+    "ts": "1796874080881"
+   }
+  ],
+  "msg": ""
+ },
+ "DOGE-USDT-SWAP": {
+  "code": "0",
+  "data": [
+   {
+    "formulaType": "withRate",
+    "fundingRate": "0.0000267008073434",
+    "fundingTime": "1796889600000",
+    "impactValue": "10000.0000000000000000",
+    "instId": "DOGE-USDT-SWAP",
+    "instType": "SWAP",
+    "interestRate": "0.0001000000000000",
+    "maxFundingRate": "0.0075",
+    "method": "current_period",
+    "minFundingRate": "-0.0075",
+    "nextFundingRate": "",
+    "nextFundingTime": "1796918400000",
+    "premium": "-0.0004108463434675",
+    "prevFundingTime": "1796860800000",
+    "settFundingRate": "-0.0000031655357849",
+    "settState": "settled",
+    "ts": "1796874080381"
+   }
+  ],
+  "msg": ""
+ },
+ "ADA-USDT-SWAP": {
+  "code": "0",
+  "data": [
+   {
+    "formulaType": "withRate",
+    "fundingRate": "-0.0000064298993457",
+    "fundingTime": "1796889600000",
+    "impactValue": "10000.0000000000000000",
+    "instId": "ADA-USDT-SWAP",
+    "instType": "SWAP",
+    "interestRate": "0.0001000000000000",
+    "maxFundingRate": "0.0075",
+    "method": "current_period",
+    "minFundingRate": "-0.0075",
+    "nextFundingRate": "",
+    "nextFundingTime": "1796918400000",
+    "premium": "0.0000000000000000",
+    "prevFundingTime": "1796860800000",
+    "settFundingRate": "-0.0000028421834259",
+    "settState": "settled",
+    "ts": "1796874080163"
+   }
+  ],
+  "msg": ""
+ },
+ "AVAX-USDT-SWAP": {
+  "code": "0",
+  "data": [
+   {
+    "formulaType": "withRate",
+    "fundingRate": "-0.0001497728185577",
+    "fundingTime": "1796889600000",
+    "impactValue": "10000.0000000000000000",
+    "instId": "AVAX-USDT-SWAP",
+    "instType": "SWAP",
+    "interestRate": "0.0001000000000000",
+    "maxFundingRate": "0.01",
+    "method": "current_period",
+    "minFundingRate": "-0.01",
+    "nextFundingRate": "",
+    "nextFundingTime": "1796918400000",
+    "premium": "-0.0008988739021007",
+    "prevFundingTime": "1796860800000",
+    "settFundingRate": "-0.0001474473159629",
+    "settState": "settled",
+    "ts": "1796874080271"
+   }
+  ],
+  "msg": ""
+ },
+ "LINK-USDT-SWAP": {
+  "code": "0",
+  "data": [
+   {
+    "formulaType": "withRate",
+    "fundingRate": "0.0000682062936146",
+    "fundingTime": "1796889600000",
+    "impactValue": "10000.0000000000000000",
+    "instId": "LINK-USDT-SWAP",
+    "instType": "SWAP",
+    "interestRate": "0.0001000000000000",
+    "maxFundingRate": "0.0075",
+    "method": "current_period",
+    "minFundingRate": "-0.0075",
+    "nextFundingRate": "",
+    "nextFundingTime": "1796918400000",
+    "premium": "-0.0004202710876497",
+    "prevFundingTime": "1796860800000",
+    "settFundingRate": "-0.0000555319924047",
+    "settState": "settled",
+    "ts": "1796874080641"
+   }
+  ],
+  "msg": ""
+ }
+}

@@ -5,6 +5,7 @@ import { RefreshCcw } from 'lucide-react';
 
 import { getLiveMarkets } from '@/lib/actions/live-quotes.actions';
 import { changeToneClass } from '@/lib/format';
+import { LIVE_QUOTE_INSTRUMENT_KEYS } from '@/lib/market/live-quote-instrument-keys.generated';
 import {
     formatQuoteAge,
     hasLiveQuotes,
@@ -12,6 +13,7 @@ import {
     formatQuoteChangePercent,
     localizeInstrumentType,
     quoteAgeSeconds,
+    quoteUnitSuffix,
     resolveGroupRows,
     type LiveMarketsResult,
     type LiveQuote,
@@ -36,8 +38,12 @@ const TABS = [
 
 const priceFormatter = (unit: LiveQuote['unit'], decimals: number, locale: Locale) =>
     new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-ES', {
-        style: unit === 'index' || unit === 'cruz' ? 'decimal' : 'currency',
-        currency: unit === 'index' || unit === 'cruz' ? undefined : unit,
+        // 'USC' (centavos de dolar) va en decimal con sufijo ¢: no es una
+        // divisa ISO y pintarlo como $ multiplicaria el precio por 100.
+        // 'GBp' (peniques) igual: Intl lo trataria como GBP (£) y pintaria
+        // 100x el precio real con sufijo p.
+        style: unit === 'index' || unit === 'cruz' || unit === 'USC' || unit === 'GBp' ? 'decimal' : 'currency',
+        currency: unit === 'index' || unit === 'cruz' || unit === 'USC' || unit === 'GBp' ? undefined : unit,
         minimumFractionDigits: decimals,
         maximumFractionDigits: decimals,
     });
@@ -51,7 +57,7 @@ const timeFormatter = (locale: Locale) => new Intl.DateTimeFormat(locale === 'en
 });
 
 function formatPrice(quote: LiveQuote, locale: Locale): string {
-    return priceFormatter(quote.unit, quote.decimals, locale).format(quote.price);
+    return priceFormatter(quote.unit, quote.decimals, locale).format(quote.price) + quoteUnitSuffix(quote.unit);
 }
 
 function sessionLabel(session: LiveQuote['session'], t: TranslateFn): string | null {
@@ -78,7 +84,7 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
         return (
             <tr className="border-b border-gray-800/60 transition-colors hover:bg-surface-2/30">
                 <td className="py-2.5 pr-2">
-                    <div className="text-gray-100">{spec.name}</div>
+                    <div className="text-gray-100">{t(LIVE_QUOTE_INSTRUMENT_KEYS[spec.nameKey])}</div>
                     <div className="text-xs text-gray-500">{spec.symbol}</div>
                 </td>
                 <td className="py-2.5 px-2 text-right tabular-nums text-gray-500 whitespace-nowrap" colSpan={2}>{na}</td>
@@ -95,7 +101,7 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
     return (
         <tr className="border-b border-gray-800/60 transition-colors hover:bg-surface-2/30">
             <td className="py-2.5 pr-2">
-                <div className="text-gray-100">{quote.name}</div>
+                <div className="text-gray-100">{t(LIVE_QUOTE_INSTRUMENT_KEYS[quote.nameKey])}</div>
                 <div className="text-xs text-gray-500">{identityLine(quote, locale)}</div>
                 <div className="text-xs tabular-nums text-gray-500">
                     {quote.timestamp ? timeFormatter(locale).format(new Date(quote.timestamp * 1000)) : t('markets.live.noTime')}

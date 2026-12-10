@@ -28,6 +28,8 @@ KNOWN = ["TSLA", "UBER", "KKR", "CGEO.L", "BN"]
         ("¿cómo va mi cartera en EUR y USD?", []),
         ("QUÉ OPINAS DE TSLAA", []),  # todo en mayúsculas: no se adivina
         ("¿qué es el DCF y el WACC?", []),
+        ("¿qué es el ISIN?", []),
+        ("diferencia entre ISIN y ticker", []),
         ("tesis de CGEO.L", []),
     ],
 )
@@ -136,3 +138,25 @@ def test_chat_ticker_inexistente_no_pasa_por_el_llm(db):
     assert "No tengo «TSLAA»" in response.answer
     assert "preferentes" not in response.answer
     assert response.llm_trace and response.llm_trace.get("path") == "unknown_ticker"
+
+
+def test_chat_isin_es_concepto_del_glosario_no_ticker_desconocido(db):
+    # Regresion oleada-3 (10-dic-2026): «ISIN» (4 letras, no estaba en las
+    # siglas) caia en la ruta de ticker desconocido («No tengo «ISIN»») en
+    # vez de en la definicion local del glosario.
+    service = ChatService(provider=_BoomProvider())  # type: ignore[arg-type]
+    response = asyncio.run(service._answer_impl(db, "¿qué es el ISIN?", "portfolio", None))
+    assert response.model == "local-educational"
+    assert "código internacional" in response.answer
+    assert "No tengo" not in response.answer
+
+
+@pytest.mark.parametrize("question", [
+    "¿qué es una SPAC?", "¿qué es un REIT?", "¿qué es una SOCIMI?", "¿qué es el CAPE?",
+])
+def test_siglas_de_glosario_no_son_ticker_desconocido(db, question):
+    # Regresion oleada-6: estas siglas respondian «No tengo «SPAC»…».
+    service = ChatService(provider=_BoomProvider())  # type: ignore[arg-type]
+    response = asyncio.run(service._answer_impl(db, question, "portfolio", None))
+    assert response.model == "local-educational"
+    assert "No tengo" not in response.answer

@@ -133,5 +133,29 @@
     "periods": "Periodos 13F: {periods}"
   },
   "amountMissing": "N/D ({n} sin importe)",
-  "netAmountMissing": "Saldo neto no estimable: faltan importes"
+  "netAmountMissing": "Saldo neto no estimable: faltan importes",
+  "signals": {
+    "noComparison": "sin comparación",
+    "noInsiderData": "Sin datos de insiders.",
+    "noHoldersData": "Sin datos 13F.",
+    "insiderNounOne": "insiders",
+    "insiderNounMany": "insiders",
+    "plannedSuffix": " ({planned} con plan 10b5-1)",
+    "lastTradeSuffix": " · última operación {date}",
+    "insiderBuys": "Compras: {trades} de {insiders} {insiderNoun} por {amount}.",
+    "insiderSells": "Ventas: {trades} de {insiders} {insiderNoun} por {amount}{planned}.",
+    "insiderNet": "Saldo neto: {money}{lastTrade}.",
+    "holdersReportSuffix": " (13F de {date})",
+    "holdersWorthSuffix": " por {amount}",
+    "holdersSummary": "{count} de {total} gestores revisados lo declaran{report}{worth}.",
+    "holdersChanges": "Frente al trimestre anterior: {new} nuevas, {increased} aumentan, {decreased} reducen, {closed} salen.",
+    "holdersExited": "Salen: {names}.",
+    "change": {
+      "new": "nueva posición",
+      "increased": "aumenta",
+      "decreased": "reduce",
+      "unchanged": "mantiene",
+      "closed": "sale"
+    }
+  }
 }

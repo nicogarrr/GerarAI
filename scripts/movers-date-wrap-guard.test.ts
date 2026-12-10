@@ -8,6 +8,10 @@ test('movers: la fecha/hora del precio puede partirse en dos lineas y no ensanch
     // E2E prod a 1280px: "del 2026-09-28 · 16:21" en una sola linea empujaba la
     // columna Cambio fuera de la tarjeta (solo se veia "+"). Solo el precio va nowrap
     // (con divisa valida formatPrice, sin ella el numero a pelo - nunca USD).
-    assert.match(page, /<span className="whitespace-nowrap">\{isValidCurrencyCode\(row\.currency\) \? formatPrice\(/);
+    // 33281d909 añadió la rama N/D para precio ausente delante del ternario de
+    // divisa: la protección (nowrap + divisa válida → formatPrice, si no número
+    // a pelo, nunca USD) se mantiene anclada a la estructura actual.
+    assert.match(page, /<span className="whitespace-nowrap">\{row\.price == null \? NA : isValidCurrencyCode\(row\.currency\) \? formatPrice\(/);
+    assert.match(page, /: formatNumber\(row\.price\)\}<\/span>/);
     assert.match(page, /max-w-\[7\.5rem\] text-xs text-gray-500/);
 });

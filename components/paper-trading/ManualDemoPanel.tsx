@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -8,17 +9,31 @@ import { paginateItems } from '@/lib/ux/pagination';
 import { Panel } from '@/components/ui/panel';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AccountSummary } from './AccountSummary';
-import { FxTicket } from './FxTicket';
-import { SplitTicket } from './SplitTicket';
-import { LedgerTable } from './LedgerTable';
 import { OrderTicket } from './OrderTicket';
-import { PositionsTable } from './PositionsTable';
 import { formatCountEs } from '@/lib/format';
 import { useT, useLocale, useFormat } from '@/lib/i18n/client';
 import { paperTradingMessage } from '@/lib/paper-trading/messages-en';
 import { valuationMatches, type DemoValuation } from '@/lib/market/demo-valuation';
 import type { DemoStateView, HistoryPageResult, HistoryRow, SubmitFill, SubmitFx, SubmitSplit } from './submit';
 import type { DemoOptionChainResult } from '@/lib/paper-trading/option-chain-view';
+
+// Pestañas que no son la inicial (Operar): su contenido solo se monta al
+// activarlas (Radix desmonta las inactivas), así que viaja en chunks
+// diferidos en vez de en el bundle inicial de /paper-trading.
+// Loaders con nombre: el mismo import() alimenta next/dynamic y la precarga
+// en hover/focus de la pestaña, así el primer clic nunca ve un panel vacío.
+const loadFxTicket = () => import('./FxTicket').then((m) => m.FxTicket);
+const loadSplitTicket = () => import('./SplitTicket').then((m) => m.SplitTicket);
+const loadPositionsTable = () => import('./PositionsTable').then((m) => m.PositionsTable);
+const loadLedgerTable = () => import('./LedgerTable').then((m) => m.LedgerTable);
+const FxTicket = dynamic(loadFxTicket, { loading: () => null });
+const SplitTicket = dynamic(loadSplitTicket, { loading: () => null });
+const PositionsTable = dynamic(loadPositionsTable, { loading: () => null });
+const LedgerTable = dynamic(loadLedgerTable, { loading: () => null });
+// La pestaña Divisas monta dos chunks (ticket FX y ticket de split).
+const preloadDivisas = () => { void loadFxTicket(); void loadSplitTicket(); };
+const preloadPosiciones = () => { void loadPositionsTable(); };
+const preloadHistorial = () => { void loadLedgerTable(); };
 
 export type ManualDemoPanelProps = {
     /** Vista de la cuenta devuelta por la acción; null mientras no está conectada. */
@@ -274,9 +289,9 @@ export function ManualDemoPanel({ account, ledger, submitFill, submitFx, submitS
             <Tabs defaultValue="operar">
                 <TabsList className="h-auto min-h-[50px] w-full flex-wrap">
                     <TabsTrigger className="min-h-11" value="operar">{ti('paperTrading.panel.tabTrade')}</TabsTrigger>
-                    <TabsTrigger className="min-h-11" value="divisas">{ti('paperTrading.panel.tabFx')}</TabsTrigger>
-                    <TabsTrigger className="min-h-11" value="posiciones">{ti('paperTrading.panel.tabPositions')}</TabsTrigger>
-                    <TabsTrigger className="min-h-11" value="historial">{ti('paperTrading.panel.tabHistory')}</TabsTrigger>
+                    <TabsTrigger className="min-h-11" value="divisas" onPointerEnter={preloadDivisas} onFocus={preloadDivisas}>{ti('paperTrading.panel.tabFx')}</TabsTrigger>
+                    <TabsTrigger className="min-h-11" value="posiciones" onPointerEnter={preloadPosiciones} onFocus={preloadPosiciones}>{ti('paperTrading.panel.tabPositions')}</TabsTrigger>
+                    <TabsTrigger className="min-h-11" value="historial" onPointerEnter={preloadHistorial} onFocus={preloadHistorial}>{ti('paperTrading.panel.tabHistory')}</TabsTrigger>
                 </TabsList>
                 <TabsContent value="operar" className="mt-4">
                     <Panel title={ti('paperTrading.panel.tradePanel')}>

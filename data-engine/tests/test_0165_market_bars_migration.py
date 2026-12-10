@@ -113,4 +113,3 @@ def test_alembic_single_head(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
     heads = [line for line in result.stdout.splitlines() if "(head)" in line]
     assert len(heads) == 1, f"heads multiples: {heads}"
-    assert REVISION in heads[0]

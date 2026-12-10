@@ -1,8 +1,10 @@
-"""Herramienta macro del Cerebro: fuentes oficiales europeas en vivo.
+"""Herramienta macro del Cerebro: fuentes oficiales en vivo, con cita.
 
-Responde preguntas de contexto macro europeo (tipos del BCE, Euríbor, paro
-y PIB del área euro...) pidiendo los datos a las fuentes registradas en
-``macro_source_registry`` EN EL MOMENTO de la pregunta. Composición
+Responde preguntas de contexto macro (tipos del BCE, Euríbor, paro y PIB
+del área euro, curva del Tesoro USA, SOFR, paro/CPI/empleo del BLS, PIB
+del BEA, paro OCDE, censo USA, posicionamiento COT, Banco Mundial...)
+pidiendo los datos a las fuentes registradas en ``macro_source_registry``
+EN EL MOMENTO de la pregunta. Composición
 DETERMINISTA (sin LLM): una línea por indicador con valor, unidad, periodo
 y fuente; un estado degradado (``desfasado``/``sin_datos``/``no_disponible``)
 se declara con el aviso literal de la fuente. Nunca se inventa una cifra.
@@ -16,9 +18,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 
 from app.core.i18n import current_language_is_english as _english
 from app.schemas import ChatResponse
+from app.services.brain_concept_guard import is_conceptual
 from app.services.brain_live_tools import LIVE_FAILURES, _live_calls_allowed
 from app.services.macro_source_registry import (
     MacroSourceSpec,
@@ -30,6 +34,7 @@ from app.services.macro_source_registry import (
 logger = logging.getLogger(__name__)
 
 _MACRO_TIMEOUT_SECONDS = 8.0
+_LETRA_RE = re.compile(r"(?i)\bletras?\s+del\s+tesoro\b")
 
 
 async def _fetch(spec: MacroSourceSpec) -> dict | None:
@@ -50,6 +55,10 @@ async def answer_macro_question(question: str) -> ChatResponse | None:
     """
     text = (question or "").strip()
     if not text or not _live_calls_allowed():
+        return None
+    if is_conceptual(text) and not _LETRA_RE.search(text):
+        # «Qué es el BCE / la curva invertida»: la define el glosario, no una
+        # cifra. La letra del Tesoro sigue en vivo por diseño (pineado).
         return None
     sources = sources_for_question(text)
     if not sources:
@@ -89,7 +98,7 @@ async def answer_macro_question(question: str) -> ChatResponse | None:
         answer="\n".join(parts),
         sources=citations,
         model="deterministic",
-        prompt_version="brain-macro-v1",
+        prompt_version="brain-macro-v2",
         confidence=0.9,
         llm_trace={"path": "macro_live", "provider_calls": 0, "generated": False},
     )

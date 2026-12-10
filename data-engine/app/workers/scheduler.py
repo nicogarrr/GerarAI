@@ -42,6 +42,7 @@ from app.workers.dramatiq_app import (
     ingest_cnmv_ps_daily,
     ingest_corporate_splits,
     ingest_house_ptr,
+    ingest_news_strip_etfs_daily,
     ingest_sec_bottleneck_filings,
     ingest_spy_daily,
     ingest_uk_pdmr_filings,
@@ -165,6 +166,37 @@ def _register(scheduler: BlockingScheduler, func, trigger: str, *, job_id: str, 
     )
 
 
+def cripto_escaner_job() -> dict:
+    """Tick horario del escaner cripto, apagable por flag sin tocar codigo.
+
+    Mientras el mercado cripto siga cerrado (terminos de las fuentes), el
+    ciclo corre SOLO para el tenant personal del piloto (decision de Nico)."""
+
+    from app.core.config import get_settings
+    from app.core.database import SessionLocal
+    from app.services.connectors.cripto_derivados import CriptoDerivadosClient
+    from app.services.consensus_snapshots import PERSONAL_USE_TENANT_ID
+    from app.services.cripto_activacion_service import ciclo_escaner
+
+    settings = get_settings()
+    if not settings.cripto_escaner_activo:
+        return {"skipped": "flag_off"}
+    # Piloto privado: siempre el tenant personal. Abrir el ciclo a mas
+    # tenants es otra decision (requerira fan-out por tenant), no un flag.
+    tenant_id = PERSONAL_USE_TENANT_ID
+    with SessionLocal() as db:
+        db.info["tenant_id"] = tenant_id
+        from app.services.async_bridge import run_from_any_context
+
+        return run_from_any_context(ciclo_escaner(db, tenant_id, CriptoDerivadosClient(), _now_utc()))
+
+
+def _now_utc():
+    from datetime import UTC, datetime
+
+    return datetime.now(UTC)
+
+
 def _refresh_instrument_references() -> dict:
     """Wrapper con import perezoso: scripts/ no es paquete de la app."""
     from scripts.sync_instruments import refresh_weekly
@@ -267,6 +299,12 @@ def build_scheduler(*, background: bool = False) -> BlockingScheduler | Backgrou
     _register(scheduler, reconcile_thesis_dispatches, "interval",
               job_id="thesis_dispatch_recovery", minutes=1)
 
+    # Ciclo del escaner cripto (PR 11): cada hora (velas de 1 h), SOLO si el
+    # flag cripto_escaner_activo esta encendido; el propio job ademas lo
+    # limita al tenant personal mientras el mercado siga cerrado.
+    _register(scheduler, cripto_escaner_job, "interval",
+              job_id="cripto_escaner", minutes=60)
+
     # Precios a dos velocidades, mismo criterio que news (decision
     # 2026-09-25): cartera+watchlist cada hora; universo completo cada 6 h en
     # background. El screener sirve quotes en vivo por su propia via de
@@ -303,6 +341,17 @@ def build_scheduler(*, background: bool = False) -> BlockingScheduler | Backgrou
     _register(scheduler, partial(coalesced_send, refresh_macro_context), "cron", job_id="macro_context_refresh", hour=23, minute=10)
     # Holdings oficiales de ETFs tematicos (UFO, NASA, JEDI): 1 descarga por ETF y semana.
     _register(scheduler, refresh_etf_holdings, "cron", job_id="etf_holdings_refresh", day_of_week="mon", hour=7, minute=20)
+    # Cierres diarios de esos mismos ETFs para la tira de noticias (precio y
+    # variacion del chip): dato global, tras el cierre de EE.UU. y de Xetra.
+    _register(
+        scheduler,
+        partial(enqueue_once, ingest_news_strip_etfs_daily),
+        "cron",
+        job_id="news_strip_etfs_daily",
+        day_of_week="mon-fri",
+        hour=22,
+        minute=45,
+    )
     # Institucionales de todo el 13F (Form 13F Data Sets de la SEC, trimestral):
     # mira la página una vez por semana y solo descarga si hay ZIP nuevo.
     _register(scheduler, refresh_institutional_holders, "cron", job_id="institutional_holders_refresh",

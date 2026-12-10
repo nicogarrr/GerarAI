@@ -8,7 +8,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 const h = vi.hoisted(() => ({ edit: vi.fn(), logo: vi.fn(), refresh: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: h.refresh }) }));
 vi.mock('@/lib/actions/portfolio.actions', () => ({ deleteTransaction: vi.fn() }));
-vi.mock('@/components/portfolio/EditTransactionDialog', () => ({ default: ({ transaction }: any) => { h.edit(transaction._id); return null; } }));
+vi.mock('@/components/portfolio/EditTransactionButton', () => ({ default: ({ transaction }: any) => { h.edit(transaction._id); return null; } }));
 vi.mock('@/components/portfolio/ImportIBKRButton', () => ({ default: () => null }));
 vi.mock('@/components/portfolio/AddTransactionButton', () => ({ default: () => null }));
 vi.mock('@/components/calendar/CompanyLogo', () => ({ CompanyLogo: ({ ticker }: { ticker: string }) => { h.logo(ticker); return null; } }));

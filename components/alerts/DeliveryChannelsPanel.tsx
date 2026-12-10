@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
-import { toast } from 'sonner';
+import { lazyToast as toast } from '@/lib/lazy-toast';
 import EmailNotifications from '@/components/alerts/EmailNotifications';
 import PushNotifications from '@/components/alerts/PushNotifications';
 import { Button } from '@/components/ui/button';

@@ -17,6 +17,7 @@ import discover__es from './es/discover.json' with { type: 'json' };
 import emails__es from './es/emails.json' with { type: 'json' };
 import errors__es from './es/errors.json' with { type: 'json' };
 import export__es from './es/export.json' with { type: 'json' };
+import glossary__es from './es/glossary.json' with { type: 'json' };
 import help__es from './es/help.json' with { type: 'json' };
 import home__es from './es/home.json' with { type: 'json' };
 import insider__es from './es/insider.json' with { type: 'json' };
@@ -65,6 +66,7 @@ export const bundledSpanish = {
     emails: emails__es,
     errors: errors__es,
     export: export__es,
+    glossary: glossary__es,
     help: help__es,
     home: home__es,
     insider: insider__es,

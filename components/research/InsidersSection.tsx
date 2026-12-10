@@ -1,5 +1,6 @@
 import Link from 'next/link';
 
+import { safeHttpUrl } from '@/components/research/ClaimEvidenceList';
 import { Badge } from '@/components/ui/badge';
 import { DEFAULT_LOCALE, intlLocale, type Locale } from '@/lib/i18n/locale';
 import type { TranslationKey } from '@/lib/i18n/t';
@@ -42,6 +43,8 @@ function RowCard({ row, locale }: { row: InsiderRow; locale: Locale }) {
   const t = createTranslator(locale);
   const price = row.form === "PDMR" ? null : row.price;
   const value = row.form === "PDMR" ? null : row.value;
+  // source_url viene persistido de la ingesta: solo se enlaza http(s) absoluta.
+  const filingHref = safeHttpUrl(row.source_url);
   return (
     <li className="rounded-lg border border-gray-800 p-3">
       <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -64,7 +67,7 @@ function RowCard({ row, locale }: { row: InsiderRow; locale: Locale }) {
         {row.late
           ? t('research.insidersV2.filedLate', { date: fmtDate(row.filing_date, locale), days: row.days_late ?? 0 })
           : t('research.insidersV2.filedOnTime', { date: fmtDate(row.filing_date, locale) })}
-        {row.source_url ? <>{' · '}<a className="relative whitespace-nowrap text-teal-300 underline underline-offset-2 before:absolute before:-inset-x-2 before:-inset-y-4 before:content-['']" href={row.source_url} rel="noreferrer" target="_blank">{t('research.insidersV2.filing', { form: `Form ${row.form}` })}</a></> : null}
+        {filingHref ? <>{' · '}<a className="relative whitespace-nowrap text-teal-300 underline underline-offset-2 before:absolute before:-inset-x-2 before:-inset-y-4 before:content-['']" href={filingHref} rel="noreferrer" target="_blank">{t('research.insidersV2.filing', { form: `Form ${row.form}` })}</a></> : null}
       </p>
     </li>
   );

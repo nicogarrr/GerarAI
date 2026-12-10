@@ -63,7 +63,7 @@ describe('production mobile follow-up touch controls', () => {
         const shortExpected: Array<[string, number]> = [
             ['components/research/InsidersSection.tsx', 2],
             ['components/research/PoliticiansSection.tsx', 1],
-            ['app/(root)/research/[ticker]/page.tsx', 2],
+            ['app/(root)/research/[ticker]/page.tsx', 1], // #7505: el bloque Form 4 vive en InsidersSection (insidersV2); en la pagina queda el 13F original
         ];
         for (const [path, count] of shortExpected) {
             expect(src(path).match(SHORT) ?? []).toHaveLength(count);

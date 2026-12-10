@@ -11,6 +11,7 @@ import {
     type PushStatus,
 } from '@/lib/actions/push.actions';
 import { fetchDeliveryChannels } from '@/lib/alerts/delivery-channels-fetch';
+import { endpointHashHex } from '@/lib/pwa/endpoint-hash';
 import { isIos, isStandalone } from '@/lib/pwa/platform';
 
 // Etiquetas es enlazadas al diccionario: export de compatibilidad para los
@@ -71,11 +72,12 @@ export default function PushNotifications({ refreshSignal = 0 }: { refreshSignal
     const [error, setError] = useState<string | null>(null);
 
     const refresh = useCallback(async () => {
+        let pushStatus: PushStatus | null = null;
         try {
             // UNA GET compartida con Telegram y correo (las tres lecturas
             // en paralelo en el servidor) en vez de una action de cliente
             // por canal: se ejecutaban EN SERIE (medido en prod, 7-dic-2026).
-            const { pushStatus } = await fetchDeliveryChannels();
+            ({ pushStatus } = await fetchDeliveryChannels());
             if (!pushStatus) throw new Error('push status ausente');
             setStatus(pushStatus);
             setLoadFailed(false);
@@ -90,6 +92,30 @@ export default function PushNotifications({ refreshSignal = 0 }: { refreshSignal
             const registration = await navigator.serviceWorker.getRegistration('/sw.js').catch(() => undefined);
             const subscription = await registration?.pushManager?.getSubscription().catch(() => null);
             setThisDevice(Boolean(subscription));
+            // Autocuración fina: no basta el conteo de dispositivos —un
+            // navegador olvidado con OTRO dispositivo vivo no se curaba—
+            // sino si ESTE endpoint consta en el servidor (hash contra
+            // hash). Con un servidor viejo sin endpoint_hashes, el conteo.
+            if (subscription && pushStatus?.enabled === true && pushStatus.public_key) {
+                const known = pushStatus.endpoint_hashes
+                    ? pushStatus.endpoint_hashes.includes(await endpointHashHex(subscription.endpoint))
+                    : pushStatus.devices > 0;
+                if (known) return;
+                // El navegador sigue suscrito pero el servidor no conoce
+                // ESTE dispositivo (restauración de backup, limpieza).
+                try {
+                    await registerPushDevice({
+                        endpoint: subscription.endpoint,
+                        keys: {
+                            p256dh: bytesToBase64Url(subscription.getKey('p256dh')),
+                            auth: bytesToBase64Url(subscription.getKey('auth')),
+                        },
+                        user_agent: navigator.userAgent.slice(0, 200),
+                    });
+                } catch {
+                    // Reintento en la próxima carga: no ensuciar la vista.
+                }
+            }
         }
     }, []);
 

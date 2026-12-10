@@ -260,7 +260,10 @@ def test_push_status(monkeypatch):
     from app.services import outbound_alerts, web_push
 
     monkeypatch.setattr(web_push, "is_configured", lambda settings: True)
-    monkeypatch.setattr(web_push, "devices_for", lambda db, t, u: ["dev1", "dev2"])
+    monkeypatch.setattr(
+        web_push, "devices_for",
+        lambda db, t, u: [SimpleNamespace(endpoint_hash="h1"), SimpleNamespace(endpoint_hash="h2")],
+    )
     monkeypatch.setattr(a, "get_settings", _settings)
     db = _db()
     db.scalars.return_value = iter([
@@ -268,6 +271,7 @@ def test_push_status(monkeypatch):
     ])
     result = a.push_status(db=db)
     assert result["devices"] == 2
+    assert result["endpoint_hashes"] == ["h1", "h2"]
     assert result["preferences"][0]["enabled"] is True
     assert all(not p["enabled"] for p in result["preferences"][1:])
 

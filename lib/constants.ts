@@ -13,6 +13,7 @@ import {
   Download,
   FileSearch,
   Flag,
+  FlaskConical,
   Filter,
   CalendarDays,
   Gauge,
@@ -29,6 +30,7 @@ import {
   Star,
   Target,
   Landmark,
+  Wallet,
     Users,
     UsersRound,
 } from 'lucide-react';
@@ -125,6 +127,12 @@ export const ROUTE_CATALOG: NavSection[] = [
       { href: '/corporate-actions', labelKey: 'nav.items.accionesCorp', icon: Building2, hub: '/portfolio' },
       { href: '/calendar', labelKey: 'nav.items.calendario', icon: CalendarDays, hub: '/portfolio' },
       { href: '/portfolio/stress', labelKey: 'nav.items.estresHistorico', icon: LineChart, hub: '/portfolio' },
+      // Pestaña what-if de PortfolioRiskTabs (components/portfolio/PortfolioRiskTabs.tsx:11):
+      // catalogada como sus 3 hermanas para buscador y migas nombradas.
+      { href: '/portfolio/what-if', labelKey: 'nav.items.whatIf', icon: FlaskConical, hub: '/portfolio' },
+      // Cuenta demo manual: existía solo desde el menú de usuario y un enlace
+      // en ProPicks; sin entrada aquí no tenía migas ni subnav (guards rojos).
+      { href: '/paper-trading', labelKey: 'nav.items.cuentaDemo', icon: Wallet, hub: '/portfolio' },
     ],
   },
   {
@@ -190,6 +198,9 @@ export const ROUTE_CATALOG: NavSection[] = [
       },
       { href: '/alerts', labelKey: 'nav.items.alertas', icon: Bell, hub: '/watchlist' },
       { href: '/propicks', labelKey: 'nav.items.propicks', icon: Lightbulb, hub: '/discover', descriptionKey: 'nav.descriptions.propicks' },
+      // Auditoría de estrategias del laboratorio (page propia desde 2ef3152):
+      // registrada para migas, buscador y subnav, como /portfolio/what-if.
+      { href: '/propicks/estrategias', labelKey: 'nav.items.estrategias', icon: FlaskConical, hub: '/discover' },
       { href: '/temas', labelKey: 'nav.items.temas', icon: LineChart, hub: '/discover', descriptionKey: 'nav.descriptions.temas' },
       { href: '/cuellos', labelKey: 'nav.items.cuellos', icon: Gauge, hub: '/discover', descriptionKey: 'nav.descriptions.cuellos' },
       { href: '/macro-calendar', labelKey: 'nav.items.calendarioMacro', icon: CalendarDays, hub: '/discover', descriptionKey: 'nav.descriptions.calendarioMacro' },

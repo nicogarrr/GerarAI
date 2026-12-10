@@ -14,8 +14,8 @@
   "BABA": {
     "2026-11-19": {
       "kind": "webcast",
-      "url": "https://www.alibabagroup.com/en/ir/earnings",
-      "source": "https://home.alibabagroup.com/en-US/document-2054756418245885952"
+      "url": "https://edge.media-server.com/mmc/p/uaadh2wu",
+      "source": "https://www.alibabagroup.com/en/ir/earnings"
     }
   },
   "BN": {
@@ -23,6 +23,34 @@
       "kind": "webcast",
       "url": "https://edge.media-server.com/mmc/p/a5qsvhzs",
       "source": "https://bn.brookfield.com/events-news/events-financial-calendar"
+    }
+  },
+  "BR": {
+    "2026-11-03": {
+      "kind": "webcast",
+      "url": "https://edge.media-server.com/mmc/p/xvbm2uv3",
+      "source": "https://www.broadridge-ir.com/events/events-presentations/default.aspx"
+    }
+  },
+  "BWMX": {
+    "2026-10-22": {
+      "kind": "webcast",
+      "url": "https://viavid.webcasts.com/starthere.jsp?ei=1777966&tp_key=38b58322dd",
+      "source": "https://www.befra.com/news-events/press-releases/detail/108/befra-reports-third-quarter-2026-results"
+    }
+  },
+  "CB": {
+    "2026-10-20": {
+      "kind": "webcast",
+      "url": "https://events.q4inc.com/attendee/223782092",
+      "source": "https://investors.chubb.com/News--Events/news-presentations/default.aspx"
+    }
+  },
+  "CSL": {
+    "2026-10-28": {
+      "kind": "webcast",
+      "url": "https://events.q4inc.com/attendee/173987325",
+      "source": "https://www.carlisle.com/investors/events-and-presentations/event-details/2026/Carlisle-Companies-3Q26-Earnings-Conference-Call/default.aspx"
     }
   },
   "FRPH": {
@@ -53,6 +81,13 @@
       "source": "https://corporate.magnumicecream.com/en/investors/results-and-presentations.html"
     }
   },
+  "NFLX": {
+    "2026-10-20": {
+      "kind": "webcast",
+      "url": "https://www.youtube.com/live/KdTsDbysC_k",
+      "source": "https://ir.netflix.net/investor-news-and-events/investor-events/event-details/2026/Netflix-Third-Quarter-2026-Earnings-Interview-2026-XLx2EEzwii/default.aspx"
+    }
+  },
   "NVDA": {
     "2026-11-17": {
       "kind": "webcast",
@@ -67,11 +102,32 @@
       "source": "https://ir.ondas.com/ir-calendar/detail/4846/third-quarter-2026-earnings-conference-call"
     }
   },
+  "POOL": {
+    "2026-10-22": {
+      "kind": "webcast",
+      "url": "https://viavid.webcasts.com/starthere.jsp?ei=1752203&tp_key=8a609f81af",
+      "source": "https://ir.poolcorp.com/presentations/"
+    }
+  },
   "REXR": {
     "2026-10-22": {
       "kind": "webcast",
       "url": "https://events.q4inc.com/attendee/238759897/guest",
       "source": "https://ir.rexfordindustrial.com/news-events/events-webcasts/detail/20261023-third-quarter-2026-earnings-conference-call"
+    }
+  },
+  "RKLB": {
+    "2026-11-09": {
+      "kind": "webcast",
+      "url": "https://edge.media-server.com/mmc/p/8ejctso4",
+      "source": "https://investors.rocketlabcorp.com/events/event-details/third-quarter-2026-financial-results-update-and-conference-call"
+    }
+  },
+  "SCHW": {
+    "2026-10-15": {
+      "kind": "webcast",
+      "url": "https://event.on24.com/wcc/r/5164246/0D6AA32088888E5FD34FC931C531A782",
+      "source": "https://www.aboutschwab.com/investor-relations"
     }
   },
   "SKYH": {
@@ -81,6 +137,13 @@
       "source": "https://ir.skyharbour.group/events-and-presentations/events/default.aspx"
     }
   },
+  "SPGI": {
+    "2026-10-27": {
+      "kind": "webcast",
+      "url": "https://investor.spglobal.com/Quarterly-Earnings",
+      "source": "https://investor.spglobal.com/news-releases/news-details/2026/SP-Global-Reports-Third-Quarter-Results-Announces-Strategic-Review-for-Capital-IQ-and-Associated-Data-Businesses/default.aspx"
+    }
+  },
   "TSLA": {
     "2026-10-21": {
       "kind": "webcast",
@@ -88,11 +151,30 @@
       "source": "https://ir.tesla.com/"
     }
   },
+  "UBER": {
+    "2026-11-04": {
+      "kind": "webcast",
+      "url": "https://events.q4inc.com/attendee/801602670",
+      "source": "https://investor.uber.com/news-events/events-and-presentations/event-details/2026/Uber-Q3-2026-Earnings-Conference-Call/default.aspx"
+    }
+  },
   "WOSG.L": {
     "2026-11-10": {
       "kind": "webcast",
       "url": "https://stream.brrmedia.co.uk/broadcast/6ad77ddbe50bec7a2a7d1d40",
       "source": "https://www.thewosgroupplc.com/investors/results-centre/"
+    },
+    "2026-12-10": {
+      "kind": "webcast",
+      "url": "https://brrmedia.news/WOSG_H1_FY27",
+      "source": "https://www.thewosgroupplc.com/media/dkdjnsup/wosg-h1-fy27.pdf"
+    }
+  },
+  "ZETA": {
+    "2026-11-09": {
+      "kind": "webcast",
+      "url": "https://event.webcasts.com/starthere.jsp?ei=1779523&tp_key=5977256e41",
+      "source": "https://www.investors.zetaglobal.com/events-and-presentations/event-details/2026/Zeta-Q3-2026-Earnings-Call-2026-bhoMhuFrO0/default.aspx"
     }
   }
 }

@@ -4,8 +4,11 @@
  * Clasifica la causa del error (motor caído, duplicado, validación...) con
  * `classifyError` y traduce el mensaje con `getFriendlyErrorMessage`; cuando
  * el fallo es recuperable añade la acción "Reintentar" al toast.
+ *
+ * Pasa por `lazyToast` (sonner diferido): quien muestra solo errores no mete
+ * sonner en su chunk de primera carga.
  */
-import { toast } from 'sonner';
+import { lazyToast } from '@/lib/lazy-toast';
 import {
   classifyError,
   getFriendlyErrorMessage,
@@ -35,12 +38,12 @@ export function showErrorToast(error: unknown, options: ErrorToastOptions = {}):
   });
 
   if (cause === 'duplicate') {
-    toast.info(message);
+    lazyToast.info(message);
     return cause;
   }
 
   if (cause === 'stale') {
-    toast.error(message, {
+    lazyToast.error(message, {
       action: {
         label: t('errors.friendly.reload'),
         onClick: () => window.location.reload(),
@@ -57,7 +60,7 @@ export function showErrorToast(error: unknown, options: ErrorToastOptions = {}):
             void Promise.resolve()
               .then(() => options.onRetry?.())
               .then(() => {
-                if (options.successMessage) toast.success(options.successMessage);
+                if (options.successMessage) lazyToast.success(options.successMessage);
               })
               .catch((error: unknown) => {
                 showErrorToast(error, options);
@@ -66,6 +69,6 @@ export function showErrorToast(error: unknown, options: ErrorToastOptions = {}):
         }
       : undefined;
 
-  toast.error(message, retry ? { action: retry } : undefined);
+  lazyToast.error(message, retry ? { action: retry } : undefined);
   return cause;
 }

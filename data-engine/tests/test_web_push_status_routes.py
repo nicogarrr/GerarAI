@@ -78,6 +78,22 @@ def test_status_lists_every_event_type_off_by_default(db, configured):
     assert {r["event_type"]: r["enabled"] for r in status["preferences"]}["daily_digest"] is True
 
 
+def test_status_exposes_endpoint_hashes_never_raw_endpoints(db, configured):
+    # El cliente compara el hash de SU suscripción para autocurarse aunque
+    # haya otros dispositivos registrados. Solo hashes: el endpoint en crudo
+    # es una URL privada del navegador y no sale por esta ruta.
+    assert routes.push_status(db)["endpoint_hashes"] == []
+    add_device(db)
+    add_device(db, endpoint="https://fcm.googleapis.com/fcm/send/otro-dispositivo")
+    status = routes.push_status(db)
+    assert status["devices"] == 2
+    assert status["endpoint_hashes"] == [
+        web_push.endpoint_hash(FCM),
+        web_push.endpoint_hash("https://fcm.googleapis.com/fcm/send/otro-dispositivo"),
+    ]
+    assert FCM not in str(status)
+
+
 
 def test_status_requires_verified_identity(db, configured):
     db.info.pop("tenant_id")

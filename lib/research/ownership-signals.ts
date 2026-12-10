@@ -1,5 +1,6 @@
 // @ts-expect-error TS5097: node --experimental-strip-types requires the extension.
 import { createTranslator } from '../i18n/translate.ts';
+import type { TranslationKey } from '@/lib/i18n/t';
 
 /**
  * Insiders (Form 4) y fondos 13F de un ticker para la ficha (conexión 10b).
@@ -46,21 +47,14 @@ export type OwnershipSignals = { ticker: string; insider: InsiderOwnershipBlock;
 
 export type OwnershipTone = 'positivo' | 'negativo' | 'neutro';
 
-const CHANGE_LABELS: Record<HolderChange, string> = {
-  new: 'nueva posición',
-  increased: 'aumenta',
-  decreased: 'reduce',
-  unchanged: 'mantiene',
-  closed: 'sale',
-};
-
-// Mismas etiquetas en inglés (Ajustes → Idioma).
-const CHANGE_LABELS_EN: Record<HolderChange, string> = {
-  new: 'new position',
-  increased: 'adds',
-  decreased: 'trims',
-  unchanged: 'holds',
-  closed: 'exits',
+// Etiquetas de cambio 13F: viven en lib/i18n/messages/{es,en}/ownership.json
+// (ownership.signals.change.*); aquí solo el mapa enum -> clave tipada.
+const CHANGE_KEYS: Record<HolderChange, TranslationKey> = {
+  new: 'ownership.signals.change.new',
+  increased: 'ownership.signals.change.increased',
+  decreased: 'ownership.signals.change.decreased',
+  unchanged: 'ownership.signals.change.unchanged',
+  closed: 'ownership.signals.change.closed',
 };
 
 /** Idioma de las líneas: «es» (por defecto) o «en». */
@@ -76,8 +70,9 @@ export function ownershipMoney(value: number | null | undefined, locale: Ownersh
 }
 
 export function holderChangeLabel(change: HolderChange | null | undefined, locale: OwnershipLocale = 'es'): string {
-  if (locale === 'en') return change ? CHANGE_LABELS_EN[change] : 'no comparison';
-  return change ? CHANGE_LABELS[change] : 'sin comparación';
+  const t = createTranslator(locale);
+  if (!change || !Object.hasOwn(CHANGE_KEYS, change)) return t('ownership.signals.noComparison');
+  return t(CHANGE_KEYS[change]);
 }
 
 /** Tono del bloque insider: compras en grupo o netas = positivo; ventas netas = negativo. */
@@ -140,44 +135,36 @@ export function ownershipText(text: string, locale: OwnershipLocale = 'es'): str
 
 /** Líneas legibles del bloque insider (o su motivo si no hay datos). */
 export function insiderLines(block: InsiderOwnershipBlock, locale: OwnershipLocale = 'es'): string[] {
-  if (block.status !== 'ok') return [block.detail ? ownershipText(block.detail, locale) : (locale === 'en' ? 'No insider data.' : 'Sin datos de insiders.')];
+  const t = createTranslator(locale);
+  if (block.status !== 'ok') return [block.detail ? ownershipText(block.detail, locale) : t('ownership.signals.noInsiderData')];
   const amount = (side: InsiderSide) => {
     const missing = side.value_missing ?? 0;
-    if (missing > 0 || side.value == null) return missing > 0 ? createTranslator(locale)('ownership.amountMissing', { n: missing }) : 'N/D';
+    if (missing > 0 || side.value == null) return missing > 0 ? t('ownership.amountMissing', { n: missing }) : 'N/D';
     return ownershipMoney(side.value, locale);
   };
   const planned = block.sells.planned_10b5_1 ?? 0;
-  if (locale === 'en') {
-    const money = (value: number | null) => ownershipMoney(value, 'en');
-    return [
-      `Buys: ${block.buys.trades} by ${block.buys.insiders} ${block.buys.insiders === 1 ? 'insider' : 'insiders'} for ${amount(block.buys)}.`,
-      `Sells: ${block.sells.trades} by ${block.sells.insiders} ${block.sells.insiders === 1 ? 'insider' : 'insiders'} for ${amount(block.sells)}${planned ? ` (${planned} under a 10b5-1 plan)` : ''}.`,
-      `Net: ${money(block.net_value)}${block.last_date ? ` · last trade ${block.last_date}` : ''}.`,
-    ];
-  }
+  const plannedSuffix = planned ? t('ownership.signals.plannedSuffix', { planned }) : '';
+  const lastTrade = block.last_date ? t('ownership.signals.lastTradeSuffix', { date: block.last_date }) : '';
+  const buysNoun = t(block.buys.insiders === 1 ? 'ownership.signals.insiderNounOne' : 'ownership.signals.insiderNounMany');
+  const sellsNoun = t(block.sells.insiders === 1 ? 'ownership.signals.insiderNounOne' : 'ownership.signals.insiderNounMany');
   return [
-    `Compras: ${block.buys.trades} de ${block.buys.insiders} insiders por ${amount(block.buys)}.`,
-    `Ventas: ${block.sells.trades} de ${block.sells.insiders} insiders por ${amount(block.sells)}${planned ? ` (${planned} con plan 10b5-1)` : ''}.`,
-    `Saldo neto: ${ownershipMoney(block.net_value)}${block.last_date ? ` · última operación ${block.last_date}` : ''}.`,
+    t('ownership.signals.insiderBuys', { trades: block.buys.trades, insiders: block.buys.insiders, insiderNoun: buysNoun, amount: amount(block.buys) }),
+    t('ownership.signals.insiderSells', { trades: block.sells.trades, insiders: block.sells.insiders, insiderNoun: sellsNoun, amount: amount(block.sells), planned: plannedSuffix }),
+    t('ownership.signals.insiderNet', { money: ownershipMoney(block.net_value, locale), lastTrade }),
   ];
 }
 
 /** Líneas legibles del bloque 13F (o su motivo si no hay datos). */
 export function holdersLines(block: HoldersOwnershipBlock, locale: OwnershipLocale = 'es'): string[] {
-  if (block.status !== 'ok') return [block.detail ? ownershipText(block.detail, locale) : (locale === 'en' ? 'No 13F data.' : 'Sin datos 13F.')];
+  const t = createTranslator(locale);
+  if (block.status !== 'ok') return [block.detail ? ownershipText(block.detail, locale) : t('ownership.signals.noHoldersData')];
   const { changes } = block;
-  if (locale === 'en') {
-    const lines = [
-      `${block.holders_count} of ${block.managers_with_data} managers reviewed report it${block.report_date ? ` (13F for ${block.report_date})` : ''}${block.total_value_usd ? ` worth ${ownershipMoney(block.total_value_usd, 'en')}` : ''}.`,
-      `Versus the previous quarter: ${changes.new} new, ${changes.increased} adding, ${changes.decreased} trimming, ${changes.closed} exiting.`,
-    ];
-    if (block.exited.length) lines.push(`Exiting: ${block.exited.join(', ')}.`);
-    return lines;
-  }
+  const report = block.report_date ? t('ownership.signals.holdersReportSuffix', { date: block.report_date }) : '';
+  const worth = block.total_value_usd ? t('ownership.signals.holdersWorthSuffix', { amount: ownershipMoney(block.total_value_usd, locale) }) : '';
   const lines = [
-    `${block.holders_count} de ${block.managers_with_data} gestores revisados lo declaran${block.report_date ? ` (13F de ${block.report_date})` : ''}${block.total_value_usd ? ` por ${ownershipMoney(block.total_value_usd)}` : ''}.`,
-    `Frente al trimestre anterior: ${changes.new} nuevas, ${changes.increased} aumentan, ${changes.decreased} reducen, ${changes.closed} salen.`,
+    t('ownership.signals.holdersSummary', { count: block.holders_count, total: block.managers_with_data, report, worth }),
+    t('ownership.signals.holdersChanges', { new: changes.new, increased: changes.increased, decreased: changes.decreased, closed: changes.closed }),
   ];
-  if (block.exited.length) lines.push(`Salen: ${block.exited.join(', ')}.`);
+  if (block.exited.length) lines.push(t('ownership.signals.holdersExited', { names: block.exited.join(', ') }));
   return lines;
 }

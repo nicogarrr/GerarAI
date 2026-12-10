@@ -273,16 +273,16 @@ async def test_real_general_flow_accepts_clean_groq_spanish():
     limpia en castellano del respaldo Groq se ACEPTA (fontaneria bien)."""
     from app.services.chat_synthesis_service import ChatSynthesisService
 
-    clean = ("El margen operativo es la parte de los ingresos que queda tras "
-             "pagar los costes de operar el negocio. Sirve para comparar la "
-             "eficiencia de empresas de un mismo sector.")
+    clean = ("El método Monte Carlo simula muchos escenarios aleatorios para "
+             "estimar el rango de resultados posibles de una cartera. Sirve "
+             "para ver la dispersión, no para predecir un valor concreto.")
     primary = Fake(ProviderHTTPError("opencode-go", 429))
     groq = Fake(response(clean, model=GROQ_MODEL, provider="groq"), name="groq")
     provider = ChatFallbackProvider(primary, groq, total=2, delay=.05)
     result = await ChatSynthesisService(provider).synthesize_general(
-        question="qué es el margen operativo", baseline=_general_baseline())
+        question="qué es el método Monte Carlo", baseline=_general_baseline())
     assert result.model == GROQ_MODEL
-    assert "margen operativo" in result.answer
+    assert "Monte Carlo" in result.answer
 
 
 @run_async
@@ -290,17 +290,33 @@ async def test_real_general_flow_rejects_cjk_leak_and_uses_gemini():
     """La firma conocida de gpt-oss (fuga CJK) se rechaza y cae a Gemini."""
     from app.services.chat_synthesis_service import ChatSynthesisService
 
-    leaked = ("El margen operativo es la parte de los ingresos que queda tras "
-              "pagar los costes del negocio。Mide la eficiencia.")
-    clean = ("El margen operativo es la parte de los ingresos que queda tras "
-             "pagar los costes de operar el negocio.")
+    leaked = ("El método Monte Carlo simula muchos escenarios aleatorios para "
+              "estimar resultados posibles。Mide la dispersión.")
+    clean = ("El método Monte Carlo simula muchos escenarios aleatorios para "
+             "estimar el rango de resultados posibles de una cartera.")
     primary = Fake(ProviderHTTPError("opencode-go", 429))
     groq = Fake(response(leaked, model=GROQ_MODEL, provider="groq"), name="groq")
     gemini = Fake(response(clean, model=GEMINI_MODEL, provider="gemini"), name="gemini")
     provider = ChatFallbackProvider(primary, groq, total=2, delay=.05, backup2=gemini)
     result = await ChatSynthesisService(provider).synthesize_general(
-        question="qué es el margen operativo", baseline=_general_baseline())
+        question="qué es el método Monte Carlo", baseline=_general_baseline())
     assert result.model == GEMINI_MODEL
+
+
+@run_async
+async def test_real_general_flow_answers_glossary_concept_locally():
+    """«qué es el margen operativo» ya está en el glosario revisado: se
+    responde local, sin llamar a ningún proveedor (ruta correcta por diseño)."""
+    from app.services.chat_synthesis_service import ChatSynthesisService
+
+    primary = Fake(ProviderHTTPError("opencode-go", 429))
+    groq = Fake(response("no debe usarse", model=GROQ_MODEL, provider="groq"), name="groq")
+    provider = ChatFallbackProvider(primary, groq, total=2, delay=.05)
+    result = await ChatSynthesisService(provider).synthesize_general(
+        question="qué es el margen operativo", baseline=_general_baseline())
+    assert result.model == "local-educational"
+    assert result.answer.startswith("Un margen expresa un resultado")
+    assert result.llm_trace["provider_calls"] == 0
 
 
 class FlakyFake(Fake):

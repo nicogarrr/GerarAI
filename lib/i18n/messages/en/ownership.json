@@ -133,5 +133,29 @@
     "periods": "13F periods: {periods}"
   },
   "amountMissing": "N/D ({n} amount missing)",
-  "netAmountMissing": "Net flow unavailable: amounts are missing"
+  "netAmountMissing": "Net flow unavailable: amounts are missing",
+  "signals": {
+    "noComparison": "no comparison",
+    "noInsiderData": "No insider data.",
+    "noHoldersData": "No 13F data.",
+    "insiderNounOne": "insider",
+    "insiderNounMany": "insiders",
+    "plannedSuffix": " ({planned} under a 10b5-1 plan)",
+    "lastTradeSuffix": " · last trade {date}",
+    "insiderBuys": "Buys: {trades} by {insiders} {insiderNoun} for {amount}.",
+    "insiderSells": "Sells: {trades} by {insiders} {insiderNoun} for {amount}{planned}.",
+    "insiderNet": "Net: {money}{lastTrade}.",
+    "holdersReportSuffix": " (13F for {date})",
+    "holdersWorthSuffix": " worth {amount}",
+    "holdersSummary": "{count} of {total} managers reviewed report it{report}{worth}.",
+    "holdersChanges": "Versus the previous quarter: {new} new, {increased} adding, {decreased} trimming, {closed} exiting.",
+    "holdersExited": "Exiting: {names}.",
+    "change": {
+      "new": "new position",
+      "increased": "adds",
+      "decreased": "trims",
+      "unchanged": "holds",
+      "closed": "exits"
+    }
+  }
 }
