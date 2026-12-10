@@ -27,6 +27,15 @@ def test_sma_exacta_y_borde():
     assert ind.sma([], 1) is None and ind.sma([1, 2], 0) is None
 
 
+def test_rsi_bucle_suavizado_wilder_pineado():
+    """M1: el bucle posterior a la semilla cambia el resultado y debe quedar pineado.
+
+    [0,3,1,5], periodos=2: semilla gan=1,5 per=1; bucle con diff=4 ->
+    gan=2,75 per=0,5; RS=5,5 -> 100-100/6,5 = 84,6154. Un mutante que ignora
+    los diffs posteriores a la semilla daria 60,0."""
+    assert ind.rsi([0, 3, 1, 5], periodos=2) == pytest.approx(100 - 100 / 6.5)
+
+
 def test_ema_semilla_sma_y_un_paso_exacto():
     # n=2, valores 2 y 4: semilla SMA = 3; un valor mas (8): EMA = 8*(2/3) + 3*(1/3) = 6.333...
     assert ind.ema([2, 4, 8], 2) == pytest.approx(8 * (2 / 3) + 3 * (1 / 3))
