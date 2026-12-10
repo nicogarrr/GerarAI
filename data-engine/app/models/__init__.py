@@ -362,10 +362,10 @@ from app.models.thesis_argument_check import ThesisArgumentCheck as ThesisArgume
 __all__.append("ThesisArgumentCheck")
 
 from app.models.cripto_derivados import CriptoFunding as CriptoFunding  # noqa: E402
-from app.models.cripto_paper import CriptoPaperTrade as CriptoPaperTrade  # noqa: E402
-from app.models.cripto_signal import CriptoSignal as CriptoSignal  # noqa: E402
 from app.models.cripto_derivados import CriptoOiSnapshot as CriptoOiSnapshot  # noqa: E402
 from app.models.cripto_derivados import CriptoVela as CriptoVela  # noqa: E402
+from app.models.cripto_paper import CriptoPaperTrade as CriptoPaperTrade  # noqa: E402
+from app.models.cripto_signal import CriptoSignal as CriptoSignal  # noqa: E402
 from app.models.market_bar import MarketBar as MarketBar  # noqa: E402
 from app.models.market_bar import MarketGap as MarketGap  # noqa: E402
 

@@ -28,7 +28,7 @@ def db():
 def _senal(db, tenant_id, simbolo, tipo, valor, ts_dato=TS):
     s = CriptoSignal(
         tenant_id=tenant_id, simbolo=simbolo, tipo=tipo, valor=Decimal(valor),
-        umbral=Decimal("30"), detalle=None, fuente="kraken", ts_dato_utc=ts_dato.replace(tzinfo=None),
+        umbral=Decimal("30"), fuente="kraken", ts_dato_utc=ts_dato.replace(tzinfo=None),
         leido_utc=TS.replace(tzinfo=None),
     )
     db.add(s)
@@ -39,12 +39,14 @@ def _senal(db, tenant_id, simbolo, tipo, valor, ts_dato=TS):
 
 class TestDireccionDeclarada:
     def test_mapa_y_contrarian(self, db):
-        assert direccion_de(_senal(db, TENANT, "BTC", "rsi_sobreventa", "29")) == "long"
-        assert direccion_de(_senal(db, TENANT, "BTC", "rsi_sobrecompra", "71")) == "short"
-        assert direccion_de(_senal(db, TENANT, "BTC", "funding_extremo", "-0.5")) == "long"
-        assert direccion_de(_senal(db, TENANT, "BTC", "funding_extremo", "0.5")) == "short"
-        assert direccion_de(_senal(db, TENANT, "BTC", "volumen_anomalo", "3")) is None
-        assert direccion_de(_senal(db, TENANT, "BTC", "oi_salto", "12")) is None
+        # ts distinto por fila: crypto_signals es unica por (tenant, simbolo, tipo, ts)
+        for i, (tipo, valor, esperado) in enumerate([
+            ("rsi_sobreventa", "29", "long"), ("rsi_sobrecompra", "71", "short"),
+            ("funding_extremo", "-0.5", "long"), ("funding_extremo", "0.5", "short"),
+            ("volumen_anomalo", "3", None), ("oi_salto", "12", None),
+        ]):
+            s = _senal(db, TENANT, "BTC", tipo, valor, ts_dato=TS + timedelta(hours=i))
+            assert direccion_de(s) == esperado
 
     def test_senal_sin_direccion_no_abre(self, db):
         s = _senal(db, TENANT, "ETH", "volumen_anomalo", "3")

@@ -107,12 +107,13 @@ def cerrar_por_horizonte(
         precio = precios.get(tr.simbolo)
         if precio is None or precio <= 0:
             continue
+        fee_salida = _fee(precio, tr.cantidad)
         tr.salida_precio = precio
         tr.salida_ts_utc = t
         tr.salida_motivo = "horizonte_24h"
-        tr.fee_salida = _fee(precio, tr.cantidad)
+        tr.fee_salida = fee_salida
         bruto = (precio - tr.entrada_precio) if tr.direccion == "long" else (tr.entrada_precio - precio)
-        neto = bruto * tr.cantidad - tr.fee_entrada - tr.fee_salida
+        neto = bruto * tr.cantidad - tr.fee_entrada - fee_salida
         tr.pnl_pct_neto = (neto / (tr.entrada_precio * tr.cantidad) * 100).quantize(Decimal("0.000001"))
         tr.status = "closed"
         cerrados += 1
