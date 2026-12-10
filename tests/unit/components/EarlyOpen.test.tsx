@@ -3,6 +3,7 @@ import { renderToString } from 'react-dom/server';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import MobileNav from '@/components/MobileNav';
 import BottomNav from '@/components/layout/BottomNav';
+import HeaderBrainButton from '@/components/brain/HeaderBrainButton';
 import { LibraryChat } from '@/app/(root)/inversores/_components/LibraryChat';
 import { ThemeBrainButton } from '@/app/(root)/temas/_components/ThemeBrainButton';
 import BrainAskForm from '@/components/research/BrainAskForm';
@@ -52,16 +53,16 @@ describe('initial HTML clicks before React hydration', () => {
         expect(consumeEarlyNavOpen()).toBe(false);
     });
     it('retains a real SSR brain click when GlobalBrain is not listening yet', () => {
-        const html = ssr(<BottomNav />);
-        fireEvent.click(html.querySelector('button img')!);
+        const html = ssr(<HeaderBrainButton />);
+        fireEvent.click(html.querySelector('button')!);
         expect(sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY)).toBe('null');
         html.remove();
     });
-    it('dispatches once when GlobalBrain is ready but BottomNav is not hydrated', () => {
+    it('dispatches once when GlobalBrain is ready but HeaderBrainButton is not hydrated', () => {
         markBrainReady(true);
         const listener = vi.fn();
         window.addEventListener('gerarai:open-brain', listener);
-        const html = ssr(<BottomNav />);
+        const html = ssr(<HeaderBrainButton />);
         fireEvent.click(html.querySelector('button')!);
         expect(listener).toHaveBeenCalledOnce();
         expect(sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY)).toBeNull();
@@ -74,16 +75,16 @@ describe('initial HTML clicks before React hydration', () => {
         expect(await screen.findByRole('dialog', { name: 'Menú de navegación' })).toBeVisible();
         expect(sessionStorage.getItem(EARLY_OPEN_NAV_KEY)).toBeNull();
     });
-    it('hydrated BottomNav still retains the intent if GlobalBrain mounts later', () => {
-        render(<BottomNav />);
+    it('hydrated HeaderBrainButton still retains the intent if GlobalBrain mounts later', () => {
+        render(<HeaderBrainButton />);
         fireEvent.click(screen.getByRole('button', { name: 'Abrir el cerebro' }));
         expect(sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY)).toBe('null');
     });
-    it('hydrated BottomNav dispatches only once when the listener is ready', () => {
+    it('hydrated HeaderBrainButton dispatches only once when the listener is ready', () => {
         markBrainReady(true);
         const listener = vi.fn();
         window.addEventListener('gerarai:open-brain', listener);
-        render(<BottomNav />);
+        render(<HeaderBrainButton />);
         fireEvent.click(screen.getByRole('button', { name: 'Abrir el cerebro' }));
         expect(listener).toHaveBeenCalledOnce();
         expect(sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY)).toBeNull();
