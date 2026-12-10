@@ -8,6 +8,7 @@ VIVO a la fuente, sin clave:
   de la facilidad de depósito (DFR), API SDMX del BCE (conector ecb_data).
 - Fed (Reserva Federal): rango objetivo de los fondos federales y tipo
   efectivo (EFFR), API pública de la Fed de Nueva York.
+- Banco de Inglaterra: Bank Rate oficial diario (CSV público, sin clave).
 
 Composición DETERMINISTA (sin LLM): cada tipo con su fecha de vigencia y su
 fuente; nunca una cifra sin fecha. Si una fuente no responde, se responde
@@ -26,6 +27,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+from datetime import date, timedelta
 
 import httpx
 
@@ -47,6 +49,14 @@ _ECB_URL = (
 )
 _ECB_NAME = "BCE (Banco Central Europeo), tipos oficiales"
 _ECB_NAME_EN = "ECB (European Central Bank), official key rates"
+
+#: Banco de Inglaterra: Bank Rate diario (IUDBEDR), CSV público sin clave.
+#: El endpoint exige Datefrom/Dateto explícitos; sin ellos responde un
+#: «Object moved» a la página de error (verificado en vivo 2026-12-10).
+_BOE_URL = "https://www.bankofengland.co.uk/boeapps/database/_iadb-fromshowcolumns.asp"
+_BOE_PAGE = "https://www.bankofengland.co.uk/boeapps/database/Bank-Rate.asp"
+_BOE_NAME = "Banco de Inglaterra, Bank Rate oficial"
+_BOE_NAME_EN = "Bank of England, official Bank Rate"
 
 #: API pública de la Fed de Nueva York: EFFR con el rango objetivo vigente.
 _FED_URL = "https://markets.newyorkfed.org/api/rates/unsecured/effr/last/1.json"
@@ -70,6 +80,13 @@ _BANKS: tuple[tuple[re.Pattern[str], str], ...] = (
         ),
         "FED",
     ),
+    (
+        re.compile(
+            r"(?i)\b(?:banco\s+de\s+inglaterra|bank\s+of\s+england|"
+            r"reino\s+unido|united\s+kingdom|bank\s+rate)\b"
+        ),
+        "BOE",
+    ),
 )
 
 #: Intención de tipo oficial: «tipos de interés», «tipo del BCE»,
@@ -89,7 +106,6 @@ _RATE_WORD_RE = re.compile(r"(?i)\b(?:tipos?|rates?)\b")
 #: el tipo de otro banco por el suyo.
 _UNCOVERED_BANK_RE = re.compile(
     r"(?i)\b(?:banco\s+de\s+jap[oó]n|bank\s+of\s+japan|\bboj\b|"
-    r"banco\s+de\s+inglaterra|bank\s+of\s+england|\bboe\b|"
     r"banco\s+de\s+canad[aá]|bank\s+of\s+canada|banxico|banco\s+de\s+m[eé]xico|"
     r"banco\s+de\s+australia|reserve\s+bank\s+of\s+australia|\brba\b|"
     r"banco\s+popular\s+de\s+china|people's\s+bank\s+of\s+china|\bpboc\b)\b"
@@ -170,10 +186,42 @@ def _fmt(value: float) -> str:
     return f"{value:.2f}".rstrip("0").rstrip(".")
 
 
+async def _fetch_boe() -> tuple[str, float] | None:
+    """(fecha, Bank Rate) del Banco de Inglaterra, o None si no responde."""
+    today = date.today()
+    params = {
+        "csv.x": "yes",
+        "Datefrom": (today - timedelta(days=10)).strftime("%d/%b/%Y"),
+        "Dateto": today.strftime("%d/%b/%Y"),
+        "SeriesCodes": "IUDBEDR",
+        "UsingCodes": "Y",
+        "VPD": "Y",
+    }
+    try:
+        async with httpx.AsyncClient(
+            timeout=_TIMEOUT_SECONDS,
+            headers={"User-Agent": "GerarAI-brain/1.0", "Accept": "text/csv"},
+        ) as client:
+            response = await asyncio.wait_for(client.get(_BOE_URL, params=params), timeout=_TIMEOUT_SECONDS)
+            response.raise_for_status()
+            rows = [line for line in response.text.splitlines() if "," in line]
+    except Exception:  # noqa: BLE001 - una fuente caída no rompe el chat
+        logger.warning("policy rates tool: BoE no responde", exc_info=True)
+        return None
+    if not rows:
+        return None
+    last = rows[-1].rsplit(",", 1)
+    try:
+        return (rows[-1].split(",", 1)[0].strip(), float(last[1]))
+    except (IndexError, ValueError):
+        return None
+
+
 def answer_lines(
     bank: str,
     ecb: list[tuple[str, str, float]] | None,
     fed: tuple[str, float, float, float] | None,
+    boe: tuple[str, float] | None = None,
     *,
     english: bool,
 ) -> tuple[list[str], list[dict], list[str]]:
@@ -204,6 +252,24 @@ def answer_lines(
                 "id": "ecb:key-rates",
                 "title": _ECB_NAME_EN if english else _ECB_NAME,
                 "url": _ECB_URL,
+            }
+        )
+        return lines, citations, missing
+    if bank == "BOE":
+        if boe is None:
+            missing.append("el Banco de Inglaterra" if not english else "the Bank of England")
+            return lines, citations, missing
+        boe_date, boe_rate = boe
+        if english:
+            lines.append(f"**Bank of England**: Bank Rate {_fmt(boe_rate)}% as of {boe_date}.")
+        else:
+            lines.append(f"**Banco de Inglaterra**: Bank Rate oficial {_fmt(boe_rate)}% al {boe_date}.")
+        citations.append(
+            {
+                "type": "policy_rate",
+                "id": "boe:bank-rate",
+                "title": _BOE_NAME_EN if english else _BOE_NAME,
+                "url": _BOE_PAGE,
             }
         )
         return lines, citations, missing
@@ -250,21 +316,24 @@ async def answer_policy_rates_question(question: str) -> ChatResponse | None:
         return None
     if not _live_calls_allowed():
         return None
-    banks = banks or ["ECB", "FED"]
+    banks = banks or ["ECB", "FED", "BOE"]
     english = _english()
 
     ecb: list[tuple[str, str, float]] | None = None
     fed: tuple[str, float, float, float] | None = None
+    boe: tuple[str, float] | None = None
     if "ECB" in banks:
         ecb = await _fetch_ecb()
     if "FED" in banks:
         fed = await _fetch_fed()
+    if "BOE" in banks:
+        boe = await _fetch_boe()
 
     lines: list[str] = []
     citations: list[dict] = []
     missing: list[str] = []
     for bank in banks:
-        bank_lines, bank_citations, bank_missing = answer_lines(bank, ecb, fed, english=english)
+        bank_lines, bank_citations, bank_missing = answer_lines(bank, ecb, fed, boe, english=english)
         lines.extend(bank_lines)
         citations.extend(bank_citations)
         missing.extend(bank_missing)
@@ -281,11 +350,11 @@ async def answer_policy_rates_question(question: str) -> ChatResponse | None:
     if uncovered is not None:
         if english:
             lines.append(
-                f"I cover the ECB and the Fed for now; {uncovered.group(0)} has no live source here yet."
+                f"I cover the ECB, the Fed and the Bank of England for now; {uncovered.group(0)} has no live source here yet."
             )
         else:
             lines.append(
-                f"De momento cubro el BCE y la Fed; {uncovered.group(0)} aún no tiene fuente en vivo aquí."
+                f"De momento cubro el BCE, la Fed y el Banco de Inglaterra; {uncovered.group(0)} aún no tiene fuente en vivo aquí."
             )
     if missing:
         if english:
