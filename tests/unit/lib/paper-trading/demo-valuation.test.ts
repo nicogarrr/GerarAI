@@ -290,3 +290,108 @@ it('simbolo de la clave y parseo del listado de Finnhub', () => {
     expect([...map]).toEqual([['ASTS', 'USD']]);;
     expect(v.parseListingCurrencies({ error: 'x' }).size).toBe(0);;
 });
+
+describe('ramas defensivas y huecos honestos', () => {
+    it('resolveQuoteCurrency: fuente de listado sin divisa declarada lo dice (nunca la infiere)', () => {
+        const r = v.resolveQuoteCurrency({ source: 'Finnhub', currency: null, c: 60, t: null, kind: 'live' });
+        expect(r).toEqual({
+            currency: null,
+            basis: null,
+            reason: 'Divisa de la cotización no verificada en el listado: N/D (no se infiere del símbolo).',
+        });;
+        const backend = v.resolveQuoteCurrency({ source: 'Yahoo Finance', currency: null, c: 5, t: null, kind: 'close' });
+        expect(backend).toEqual({
+            currency: null,
+            basis: null,
+            reason: 'Divisa no declarada por la fuente de cotización: N/D (no se infiere del símbolo).',
+        });;
+    });
+
+    it('fechas civiles de Nueva York: instante no finito es null, nunca una fecha inventada', () => {
+        expect(v.nyCivilDate(Number.NaN)).toBe(null);;
+        expect(v.nyCivilDate(Number.POSITIVE_INFINITY)).toBe(null);;
+        expect(v.nyCivilDateTime(Number.NaN)).toBe(null);;
+        expect(v.nyCivilDateTime(Number.NEGATIVE_INFINITY)).toBe(null);;
+    });
+
+    it('businessDaysSinceTrade: formato no civil, fecha inexistente o invertida es null', () => {
+        expect(v.businessDaysSinceTrade('16/01/2026', '2026-01-17')).toBe(null);;
+        expect(v.businessDaysSinceTrade('2026-01-16', '17-01-2026')).toBe(null);;
+        expect(v.businessDaysSinceTrade('2026-99-99', '2026-12-01')).toBe(null);;
+        expect(v.businessDaysSinceTrade('2026-01-17', '2026-01-16')).toBe(null);;
+    });
+
+    it('optionQuoteLabel: fecha con forma pero inexistente cae al texto crudo, nunca rompe la valoración', () => {
+        expect(v.optionQuoteLabel('2026-99-99T10:15')).toBe('última operación 2026-99-99, 10:15 (hora de Nueva York) · diferida');;
+        expect(v.optionQuoteLabel('no-es-fecha')).toBe('última operación no-es-fecha,  (hora de Nueva York) · diferida');;
+        expect(v.optionQuoteLabel('2026-11-17T15:47:43', 'en')).toBe('last trade Nov 17, 15:47 (New York time) · delayed');;
+    });
+
+    it('isValidNaiveDateTime: texto libre, minuto 75 y segundo 75 se rechazan', () => {
+        expect(v.isValidNaiveDateTime('no-es-fecha')).toBe(false);;
+        expect(v.isValidNaiveDateTime('2026-01-16T10:75')).toBe(false);;
+        expect(v.isValidNaiveDateTime('2026-01-16T10:15:75')).toBe(false);;
+        expect(v.isValidNaiveDateTime('2026-01-16T10:15:30')).toBe(true);;
+    });
+
+    it('opciones: instrumentKey irreconocible es N/D con motivo propio', () => {
+        const option: ValuationPosition = { instrumentKey: 'X:LOCO', name: 'Rara', kind: 'opcion', currency: 'USD', quantity: 1, avgCost: 2 };
+        const row = valuePositions([option], {}, {
+            optionPremiums: new Map([['X:LOCO', { quote: { lastTradePrice: 2.3, lastTradeTime: '2026-11-17T15:47:43' }, fetchFailed: false }]]),
+        }).rows[0];
+        expect(row.status).toBe('sin-cotizacion');;
+        expect(row.note).toBe('Instrumento sin símbolo reconocible.');;
+    });
+
+    it('opciones: hora sin segundos (16 chars) también se compara como fecha-hora futura', () => {
+        const option: ValuationPosition = { instrumentKey: 'O:ASTS:2026-12-18:call:50:100', name: 'ASTS Call', kind: 'opcion', currency: 'USD', quantity: 1, avgCost: 2 };
+        const row = valuePositions([option], {}, {
+            optionPremiums: new Map([[option.instrumentKey, { quote: { lastTradePrice: 2.3, lastTradeTime: '2026-11-17T15:47' }, fetchFailed: false }]]),
+            // 2026-11-16T20:00Z = lunes 16 nov, 15:00 en Nueva York: la operación es del día SIGUIENTE.
+            optionPremiumNowMs: Date.parse('2026-11-16T20:00:00Z'),
+        }).rows[0];
+        expect(row.status).toBe('sin-cotizacion');;
+        expect(row.note).toBe('La fuente publica una operación con fecha futura: dato inválido, N/D.');;
+    });
+
+    it('opciones: reloj no finito no rompe el aviso de prima envejecida (sin reloj no se juzga)', () => {
+        const option: ValuationPosition = { instrumentKey: 'O:ASTS:2026-12-18:call:50:100', name: 'ASTS Call', kind: 'opcion', currency: 'USD', quantity: 2, avgCost: 1.5 };
+        const row = valuePositions([option], {}, {
+            optionPremiums: new Map([[option.instrumentKey, { quote: { lastTradePrice: 2.3, lastTradeTime: '2026-11-10T10:05:00' }, fetchFailed: false }]]),
+            optionPremiumNowMs: Number.NaN,
+        }).rows[0];
+        expect(row.status).toBe('valorada');;
+        expect(row.marketValue).toBe(460);;
+        expect(row.note).toBe(null);;
+    });
+
+    it('opciones: coste medio 0 da PyG porcentual null (nunca división por cero)', () => {
+        const option: ValuationPosition = { instrumentKey: 'O:ASTS:2026-12-18:call:50:100', name: 'ASTS Call', kind: 'opcion', currency: 'USD', quantity: 1, avgCost: 0 };
+        const row = valuePositions([option], {}, {
+            optionPremiums: new Map([[option.instrumentKey, { quote: { lastTradePrice: 2.3, lastTradeTime: '2026-11-17T15:47:43' }, fetchFailed: false }]]),
+        }).rows[0];
+        expect(row.status).toBe('valorada');;
+        expect(row.unrealizedPnl).toBe(230);;
+        expect(row.unrealizedPct).toBe(null);;
+    });
+
+    it('acciones: instrumentKey sin prefijo A: es N/D con motivo propio', () => {
+        const row = valuePositions([{ instrumentKey: 'X:ABC', name: 'Rara', kind: 'accion', currency: 'USD', quantity: 1, avgCost: 10 }], { ABC: live }).rows[0];
+        expect(row.status).toBe('sin-cotizacion');;
+        expect(row.note).toBe('Instrumento sin símbolo reconocible.');;
+    });
+
+    it('acciones: divisa no verificable (listado caído) es N/D con su motivo, nunca inventada', () => {
+        const row = valuePositions([asts], {}, { currencyUnverified: new Set(['ASTS']) }).rows[0];
+        expect(row.status).toBe('divisa-no-coincide');;
+        expect(row.marketValue).toBe(null);;
+        expect(row.note).toBe('No se pudo verificar la divisa de la cotización.');;
+    });
+
+    it('acciones: coste medio 0 da PyG porcentual null (nunca división por cero)', () => {
+        const row = valuePositions([{ ...asts, avgCost: 0 }], { ASTS: live }).rows[0];
+        expect(row.status).toBe('valorada');;
+        expect(row.unrealizedPnl).toBe(300);;
+        expect(row.unrealizedPct).toBe(null);;
+    });
+});
