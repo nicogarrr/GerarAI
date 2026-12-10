@@ -162,4 +162,16 @@ describe('TickerSearchInput', () => {
         expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ symbol: 'AMZN' }));
         expect(onEnter).not.toHaveBeenCalled();
     });
+
+    it('click en una sugerencia del desplegable diferido elige esa opcion (costura onChoose)', async () => {
+        const onSelect = vi.fn();
+        searchStocksWithStatus.mockResolvedValue({ status: 'ok', stocks: [stock('AMZN', 'Amazon.com Inc'), stock('AMD', 'Advanced Micro Devices')] });
+        render(<TickerSearchInput onSelect={onSelect} />);
+        const input = screen.getByRole('combobox');
+        await typeAndSettle(input, 'am');
+        fireEvent.click(screen.getByRole('option', { name: /AMD/ }));
+        expect(onSelect).toHaveBeenCalledTimes(1);
+        expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ symbol: 'AMD' }));
+        expect(input).toHaveValue('AMD');
+    });
 });
