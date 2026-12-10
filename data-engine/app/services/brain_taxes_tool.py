@@ -46,10 +46,17 @@ _CONCEPT_RE = re.compile(
 _YEAR_RE = re.compile(r"\b(20\d\d)\b")
 
 
+def _es_number(text: str) -> str:
+    """«1,250.75» -> «1.250,75»: separadores de miles y decimales al español."""
+    return text.replace(",", "\0").replace(".", ",").replace("\0", ".")
+
+
 def _fmt_money(value, currency: str | None, en: bool) -> str:
     if value is None:
         return "N/D"
     text = f"{float(value):,.2f}".rstrip("0").rstrip(".")
+    if not en:
+        text = _es_number(text)
     if not currency:
         return f"{text} (currency N/D)" if en else f"{text} (divisa N/D)"
     return f"{text} {currency}"
