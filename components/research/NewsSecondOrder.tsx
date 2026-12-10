@@ -110,13 +110,15 @@ export function NewsSecondOrder({ eventId, summary, subjectTicker, children }: {
           <p className="text-gray-500">{t('research.flow.second.graphCaveat')}</p>
           <ul className="space-y-1">
             {load.data.graph.candidates.slice(0, PER_GROUP).map((item) => {
-              const provenance = item.path[0]?.provenance;
-              const via =
-                provenance === 'manual' || provenance === 'curated'
+              // Procedencia legible salto a salto: un path multi-salto nunca se
+              // resume con la etiqueta del primero.
+              const hops = item.path.map((step) =>
+                step.provenance === 'manual' || step.provenance === 'curated'
                   ? t('research.flow.second.graphPeerManual')
-                  : provenance === 'automatic'
+                  : step.provenance === 'automatic'
                     ? t('research.flow.second.graphPeerInferred')
-                    : t('research.flow.second.graphPeerOther');
+                    : t('research.flow.second.graphPeerOther'),
+              );
               const date = item.path[0]?.date;
               return (
                 <li className="break-words" key={`graph-${item.company_id}`}>
@@ -126,12 +128,19 @@ export function NewsSecondOrder({ eventId, summary, subjectTicker, children }: {
                     <span className="font-semibold text-gray-200">{item.label}</span>
                   )}
                   {item.ticker && item.label ? ` · ${item.label}` : ''}
-                  <span className="text-gray-500"> · {via}{date ? ` · ${date}` : ''}</span>
+                  <span className="text-gray-500"> · {hops.join(' → ')}{date ? ` · ${date}` : ''}</span>
                 </li>
               );
             })}
           </ul>
         </div>
+      ) : null}
+      {load.state === 'ready' && load.data.graph?.status === 'no_evidence' ? (
+        <p className="mt-1 text-gray-500">{t('research.flow.second.graphNoEvidence')}</p>
+      ) : null}
+      {load.state === 'ready' && load.data.graph?.status === 'degraded' ? (
+        // NUNCA redactar como ausencia de relaciones: puede ser una caida.
+        <p className="mt-1 text-gray-500">{t('research.flow.second.graphDegraded')}</p>
       ) : null}
     </details>
   );
