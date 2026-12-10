@@ -398,10 +398,17 @@ class DataSourceHealthRegistry:
     def record_success(self, source_key: str, elapsed_ms: float = 0.0) -> None:
         if source_key in self.sources:
             self.sources[source_key].record_success(elapsed_ms)
+        else:
+            # Clave no catalogada: antes era un no-op silencioso y el olvido
+            # de catalogar una fuente nueva quedaba invisible (la salud de esa
+            # fuente nunca se registraba). Se deja constancia, sin romper al caller.
+            logger.warning("data_source_health: record_success de clave no catalogada: %r", source_key)
 
     def record_failure(self, source_key: str, error: str) -> None:
         if source_key in self.sources:
             self.sources[source_key].record_failure(error)
+        else:
+            logger.warning("data_source_health: record_failure de clave no catalogada: %r", source_key)
 
     def should_use_fallback(self, source_key: str) -> tuple[bool, str | None]:
         """Indica si el circuit breaker está abierto y cuál es la fuente de contingencia."""
