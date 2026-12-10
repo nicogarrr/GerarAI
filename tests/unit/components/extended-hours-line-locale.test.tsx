@@ -49,3 +49,31 @@ describe('ExtendedHoursLine: idioma activo', () => {
         expect(text).toMatch(/\+1,25\s?%/);
     });
 });
+
+// Barra real 23/5 (dom 6-dic-2026 21:30 ET): la fila muestra la etiqueta
+// nocturna fechada en vez de ocultar la línea como antes.
+const OVERNIGHT_QUOTE = {
+    symbol: 'AAPL', price: 346.5, currency: 'USD', change_percent: null,
+    price_session: 'overnight', session: 'cerrado', source: 'yahoo', status: 'ok',
+    timestamp: 1_796_610_600, regular_close_timestamp: 1_780_000_000,
+} as const;
+
+describe('ExtendedHoursLine: negociación nocturna 23/5', () => {
+    it('en castellano: «Negociación nocturna» con fecha y precio', async () => {
+        mocked.mockImplementation(async (keys: string[]) => Object.fromEntries(keys.map((k) => [k, OVERNIGHT_QUOTE])) as never);
+        const { container } = render(
+            <LocaleProvider locale="es"><ExtendedHoursLine symbol="AAPL" currency="USD" /></LocaleProvider>,
+        );
+        await waitFor(() => expect(screen.getByText(/Negociación nocturna/)).toBeVisible());
+        expect(container.textContent ?? '').toMatch(/346,50\s?US\$/);
+    });
+
+    it('en inglés: «Overnight»', async () => {
+        mocked.mockImplementation(async (keys: string[]) => Object.fromEntries(keys.map((k) => [k, OVERNIGHT_QUOTE])) as never);
+        const { container } = render(
+            <LocaleProvider locale="en"><ExtendedHoursLine symbol="AAPL" currency="USD" /></LocaleProvider>,
+        );
+        await waitFor(() => expect(screen.getByText(/Overnight/)).toBeVisible());
+        expect(container.textContent ?? '').toContain('$346.50');
+    });
+});

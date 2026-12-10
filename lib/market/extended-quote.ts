@@ -42,7 +42,7 @@ export function extendedQuoteLabel(quote: ExtendedQuote | null, locale: QuoteLoc
     const priceSession = quote.price_session;
     if (!priceSession || priceSession === 'cerrado') return na(locale);
     const l = LABELS[locale];
-    // Overnight (20:00-04:00 ET) solo existe con barras reales y siempre es un dato fechado:
+    // Overnight: union sin evidencia de sede (dom 21:00 - vie 04:00 ET; Nasdaq cierra 03:55 y Arca 04:00), solo con barras reales y siempre fechado:
     // nunca se confunde con el cierre regular ni se presenta como precio en vivo.
     if (priceSession === 'overnight') {
         const overnight = `${l.overnight} · ${time}`;
