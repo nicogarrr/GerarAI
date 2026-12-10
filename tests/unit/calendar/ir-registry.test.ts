@@ -277,7 +277,7 @@ describe('irLinksFor', () => {
     it('SKYH enlaza su evento y webcast del T3 2026 solo ese dia', () => {
         const exact = irLinksFor('SKYH', '2026-11-10');
         expect(exact?.eventPage?.period).toBe('T3 2026');
-        expect(exact?.eventPage?.assets.map((a) => a.kind)).toEqual(['webcast']);
+        expect(exact?.eventPage?.assets.map((a) => a.kind)).toEqual(['webcast', 'grabacion']);
         expect(irLinksFor('SKYH', '2026-11-11')?.eventPage).toBeNull();
     });
 

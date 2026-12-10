@@ -784,6 +784,9 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 url: 'https://ir.skyharbour.group/events-and-presentations/events/event-details/2026/Sky-Harbour-2026-Third-Quarter-Earnings-Call-and-Webinar/default.aspx',
                 assets: [
                     { kind: 'webcast', url: 'https://events.q4inc.com/attendee/316822008', source: 'https://ir.skyharbour.group/events-and-presentations/events/default.aspx' },
+                    // El anuncio oficial: "A replay of the webcast will be available on the
+                    // Company's website following the event." (mismo enlace q4inc del webcast).
+                    { kind: 'grabacion', url: 'https://events.q4inc.com/attendee/316822008', source: 'https://www.businesswire.com/news/home/20261102283073/en/Sky-Harbour-to-Report-Third-Quarter-2026-Financial-Results-and-Host-Webcast-Investor-Call-on-November-10-2026' },
                 ],
             },
         ],
