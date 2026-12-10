@@ -48,9 +48,20 @@ export default function ServiceWorkerRegister() {
 
         let disposed = false;
         let watched: ServiceWorkerRegistration | null = null;
-        let watchedWorker: ServiceWorker | null = null;
         let onUpdateFound: (() => void) | null = null;
-        let onStateChange: (() => void) | null = null;
+        // Cada worker con su handler: si en la vida del efecto hay varios
+        // updatefound, TODOS se desenganchan en la limpieza, no solo el último.
+        const stateListeners = new Map<ServiceWorker, () => void>();
+        const attachWorker = (worker: ServiceWorker, registration: ServiceWorkerRegistration) => {
+            if (stateListeners.has(worker)) return;
+            const onStateChange = () => {
+                if (worker.state === 'installed' && swc.controller) {
+                    promptUpdate(registration);
+                }
+            };
+            stateListeners.set(worker, onStateChange);
+            worker.addEventListener('statechange', onStateChange);
+        };
 
         const promptUpdate = (registration: ServiceWorkerRegistration) => {
             toast(t('ui.pwa.updateAvailable'), {
@@ -79,16 +90,14 @@ export default function ServiceWorkerRegister() {
             if (registration.waiting && swc.controller) {
                 promptUpdate(registration);
             }
+            // Un worker ya instalándose al (re)ejecutarse el efecto —p.ej.
+            // cambio de locale durante la descarga— también necesita su
+            // statechange: su updatefound ya se disparó y no se repetirá.
+            if (registration.installing) attachWorker(registration.installing, registration);
             onUpdateFound = () => {
                 const worker = registration.installing;
                 if (!worker) return;
-                watchedWorker = worker;
-                onStateChange = () => {
-                    if (worker.state === 'installed' && swc.controller) {
-                        promptUpdate(registration);
-                    }
-                };
-                worker.addEventListener('statechange', onStateChange);
+                attachWorker(worker, registration);
             };
             registration.addEventListener?.('updatefound', onUpdateFound);
         };
@@ -103,7 +112,10 @@ export default function ServiceWorkerRegister() {
             disposed = true;
             swc.removeEventListener?.('controllerchange', onControllerChange);
             if (watched && onUpdateFound) watched.removeEventListener?.('updatefound', onUpdateFound);
-            if (watchedWorker && onStateChange) watchedWorker.removeEventListener?.('statechange', onStateChange);
+            for (const [worker, handler] of stateListeners) {
+                worker.removeEventListener?.('statechange', handler);
+            }
+            stateListeners.clear();
         };
     }, [t]);
     return null;

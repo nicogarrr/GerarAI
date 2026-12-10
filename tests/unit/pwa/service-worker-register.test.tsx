@@ -221,6 +221,42 @@ describe('ServiceWorkerRegister', () => {
         expect(ids).toEqual(['sw-update-available', 'sw-update-available']);
     });
 
+    it('un cambio de locale durante la instalación NO pierde el aviso de nueva versión', async () => {
+        // Regresión reproducida por el auditor: el efecto se reejecuta (cambia
+        // t) con un worker "installing" cuyo updatefound ya se disparó. La
+        // limpieza quita su statechange; si la nueva pasada solo mira
+        // updatefound, el aviso de «nueva versión» se pierde hasta recargar.
+        const sw = swWithController();
+        const stateHandlers: Array<() => void> = [];
+        const worker = {
+            state: 'installing',
+            addEventListener: vi.fn((type: string, handler: () => void) => {
+                if (type === 'statechange') stateHandlers.push(handler);
+            }),
+            removeEventListener: vi.fn((type: string, handler: () => void) => {
+                const index = stateHandlers.indexOf(handler);
+                if (index >= 0) stateHandlers.splice(index, 1);
+            }),
+        };
+        const registration = {
+            waiting: null,
+            installing: worker, // updatefound ya ocurrió antes de montar
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+        };
+        sw.register.mockResolvedValue(registration);
+        const { rerender } = render(<ServiceWorkerRegister />);
+        await new Promise((r) => setTimeout(r, 0));
+        // Cambio de locale: limpieza + reejecución con el worker aún instalando.
+        rerender(<ServiceWorkerRegister />);
+        await new Promise((r) => setTimeout(r, 0));
+        worker.state = 'installed';
+        // Sin el fix no queda ningún listener vivo tras la reejecución.
+        expect(stateHandlers.length).toBeGreaterThan(0);
+        for (const handler of [...stateHandlers]) handler();
+        expect(toast).toHaveBeenCalledOnce();
+    });
+
     it('al desmontar también quita los listeners del worker en instalación', async () => {
         const sw = swWithController();
         const worker = {
