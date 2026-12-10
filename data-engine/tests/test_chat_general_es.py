@@ -213,3 +213,16 @@ def test_degradado_pregunta_wh_conserva_negativa_de_datos():
         )
     )
     assert result.answer.startswith("Te digo solo lo que tiene fuente. N/D: falta ")
+
+
+def test_alfabeto_no_latino_no_es_mensaje_vacio():
+    # «你好» o «Привет» tienen letras (categoría Unicode L): no son el
+    # mensaje vacío; siguen su ruta normal con el modelo (auditor PR #7351).
+    db = _db()
+    provider = StubProvider()
+    for question in ("你好", "Привет", "こんにちは"):
+        response = asyncio.run(
+            ChatService(provider).answer(db, question, "portfolio", None)
+        )
+        assert response.model != "small-talk", question
+    assert len(provider.requests) == 3, "una letra no latina SÍ debe llegar al LLM"
