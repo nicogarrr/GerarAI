@@ -350,6 +350,21 @@ export function yahooChartRequest(symbol: string): { url: string; init: RequestI
  * 38/38 OK, ver scripts/verify-live-markets.mjs). Anadir uno nuevo exige la
  * misma verificacion y actualizar el guard live-quotes-guard.test.ts.
  *
+ * Ampliacion 10-dic-2026 (38 -> 88 simbolos; mismo flujo de verificacion,
+ * probe en vivo a las ~01:45 CET): 56/58 candidatos OK. Descartados:
+ * - FESX=F y ^PSI20: la chart API responde error (sin precio utilizable).
+ * - ^HSI: feed CONGELADO (ultimo tick 9-dic 08:09 UTC, ~16 h de edad con el
+ *   mercado de Hong Kong abierto). Se reintenta en otra ventana.
+ * - Granos/cafe/azucar (ZC/ZW/ZS/KC/SB): Yahoo los informa en CENTAVOS de
+ *   dolar (currency USX), no en USD; pintarlos como $ seria un error de 100x.
+ *   Esperan un tratamiento de unidad propio antes de entrar.
+ * Retrasos medidos en esa ventana (sesion asiatica abierta, resto cerrado):
+ * - ^KS11 y ^AXJO: ~20 min en sesion; ^N225: ~15 min; DX-Y.NYB: ~100 min
+ *   fuera de la hora principal (el dolar indice apenas negocia de noche).
+ * - ZN=F/ZB=F (deuda USA) y PL/PA/RB/HO: ~10 min, como el resto de CME/NYM.
+ * - .MC nuevas e indices europeos nuevos: fuera de sesion; heredan la clase
+ *   medida el 18-nov (misma fuente y familia de feed), a re-medir en sesion.
+ *
  * Retraso del feed gratuito MEDIDO 18-nov-2026 (scripts/verify-live-markets.mjs;
  * lo afirman las notas de cada grupo, pin: live-markets-delay-notes-guard.test.ts):
  * - Futuros USA (ES/NQ/YM/RTY) y materias (GC/SI/HG/CL/BZ/NG): ~10 min,
@@ -363,7 +378,7 @@ export function yahooChartRequest(symbol: string): { url: string; init: RequestI
  *   cerrada en ambas ventanas de medicion (no medido en sesion).
  * - Divisas: sin retraso apreciable (1-36 s a las 08:05; 11 s a las 15:36).
  * Decimales por instrumento (21-oct-2026): cruces sin JPY a 4 (un pip),
- * cruces con JPY a 3; resto a 2.
+ * cruces con JPY a 3; resto a 2 (DX-Y.NYB a 3, se mueve en milesimas).
  * ------------------------------------------------------------------ */
 
 export const LIVE_INDICES: LiveQuoteSpec[] = [
@@ -378,6 +393,21 @@ export const LIVE_INDICES: LiveQuoteSpec[] = [
     { symbol: '^FCHI', name: 'CAC 40', kind: 'indice', unit: 'index', decimals: 2 },
     { symbol: '^N225', name: 'Nikkei 225', kind: 'indice', unit: 'index', decimals: 2 },
     { symbol: '^VIX', name: 'VIX (volatilidad S&P 500)', kind: 'indice', unit: 'index', decimals: 2 },
+    // Ampliacion 10-dic-2026 (verificada en vivo; Europa continental/UK):
+    { symbol: '^STOXX', name: 'STOXX Europe 600', kind: 'indice', unit: 'index', decimals: 2 },
+    { symbol: 'FTSEMIB.MI', name: 'FTSE MIB (Italia)', kind: 'indice', unit: 'index', decimals: 2 },
+    { symbol: '^AEX', name: 'AEX (Ámsterdam)', kind: 'indice', unit: 'index', decimals: 2 },
+    { symbol: '^SSMI', name: 'SMI (Suiza)', kind: 'indice', unit: 'index', decimals: 2 },
+    { symbol: '^OMX', name: 'OMX Estocolmo 30', kind: 'indice', unit: 'index', decimals: 2 },
+    { symbol: '^BFX', name: 'BEL 20 (Bruselas)', kind: 'indice', unit: 'index', decimals: 2 },
+    { symbol: '^FTMC', name: 'FTSE 250 (Reino Unido)', kind: 'indice', unit: 'index', decimals: 2 },
+    // Asia-Pacifico y America:
+    { symbol: '^KS11', name: 'KOSPI (Corea del Sur)', kind: 'indice', unit: 'index', decimals: 2 },
+    { symbol: '000001.SS', name: 'Shanghai Composite', kind: 'indice', unit: 'index', decimals: 2 },
+    { symbol: '^AXJO', name: 'ASX 200 (Australia)', kind: 'indice', unit: 'index', decimals: 2 },
+    { symbol: '^MXX', name: 'IPC (México)', kind: 'indice', unit: 'index', decimals: 2 },
+    { symbol: '^BVSP', name: 'Bovespa (Brasil)', kind: 'indice', unit: 'index', decimals: 2 },
+    { symbol: 'DX-Y.NYB', name: 'Índice dólar (DXY)', kind: 'indice', unit: 'index', decimals: 3 },
 ];
 
 export const LIVE_FUTURES: LiveQuoteSpec[] = [
@@ -385,6 +415,9 @@ export const LIVE_FUTURES: LiveQuoteSpec[] = [
     { symbol: 'NQ=F', name: 'Futuro Nasdaq 100 (E-mini)', kind: 'futuro', unit: 'index', decimals: 2 },
     { symbol: 'YM=F', name: 'Futuro Dow Jones (mini)', kind: 'futuro', unit: 'index', decimals: 2 },
     { symbol: 'RTY=F', name: 'Futuro Russell 2000 (E-mini)', kind: 'futuro', unit: 'index', decimals: 2 },
+    // Deuda del Tesoro USA (CBOT): en puntos, no en dolares (10-dic-2026).
+    { symbol: 'ZN=F', name: 'Futuro nota Tesoro USA 10 años', kind: 'futuro', unit: 'index', decimals: 2 },
+    { symbol: 'ZB=F', name: 'Futuro bono Tesoro USA 30 años', kind: 'futuro', unit: 'index', decimals: 2 },
 ];
 
 /**
@@ -405,6 +438,29 @@ export const LIVE_STOCKS_ES: LiveQuoteSpec[] = [
     { symbol: 'AENA.MC', name: 'Aena', kind: 'accion', unit: 'EUR', decimals: 2 },
     { symbol: 'ELE.MC', name: 'Endesa', kind: 'accion', unit: 'EUR', decimals: 2 },
     { symbol: 'FER.MC', name: 'Ferrovial', kind: 'accion', unit: 'EUR', decimals: 2 },
+    // Ampliacion 10-dic-2026 (21 valores mas del IBEX 35, verificados en vivo;
+    // sigue sin ser un ranking ni el indice completo: es una seleccion fija).
+    { symbol: 'ANA.MC', name: 'Acciona', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'ANE.MC', name: 'Acciona Energía', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'ACX.MC', name: 'Acerinox', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'ACS.MC', name: 'ACS', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'MTS.MC', name: 'ArcelorMittal', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'SAB.MC', name: 'Banco Sabadell', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'BKT.MC', name: 'Bankinter', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'CLNX.MC', name: 'Cellnex', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'ENG.MC', name: 'Enagás', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'FDR.MC', name: 'Fluidra', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'GRF.MC', name: 'Grifols', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'IAG.MC', name: 'IAG', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'COL.MC', name: 'Inmobiliaria Colonial', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'LOG.MC', name: 'Logista', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'MAP.MC', name: 'Mapfre', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'MRL.MC', name: 'Merlin Properties', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'NTGY.MC', name: 'Naturgy', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'RED.MC', name: 'Redeia', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'ROVI.MC', name: 'Rovi', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'UNI.MC', name: 'Unicaja', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'VIS.MC', name: 'Viscofan', kind: 'accion', unit: 'EUR', decimals: 2 },
 ];
 
 export const LIVE_COMMODITIES: LiveQuoteSpec[] = [
@@ -414,6 +470,15 @@ export const LIVE_COMMODITIES: LiveQuoteSpec[] = [
     { symbol: 'CL=F', name: 'Petróleo WTI', kind: 'materia', unit: 'USD', decimals: 2 },
     { symbol: 'BZ=F', name: 'Petróleo Brent', kind: 'materia', unit: 'USD', decimals: 2 },
     { symbol: 'NG=F', name: 'Gas natural', kind: 'materia', unit: 'USD', decimals: 3 },
+    // Ampliacion 10-dic-2026, en USD como las anteriores (verificada en vivo).
+    { symbol: 'PL=F', name: 'Platino', kind: 'materia', unit: 'USD', decimals: 2 },
+    { symbol: 'PA=F', name: 'Paladio', kind: 'materia', unit: 'USD', decimals: 2 },
+    { symbol: 'CC=F', name: 'Cacao', kind: 'materia', unit: 'USD', decimals: 2 },
+    { symbol: 'RB=F', name: 'Gasolina RBOB', kind: 'materia', unit: 'USD', decimals: 4 },
+    { symbol: 'HO=F', name: 'Gasóleo de calefacción', kind: 'materia', unit: 'USD', decimals: 4 },
+    // Excepcion de divisa: el TTF europeo cotiza en euros (EUR/MWh); la nota
+    // del grupo lo declara (pin: live-quotes-guard.test.ts).
+    { symbol: 'TTF=F', name: 'Gas natural TTF (Europa)', kind: 'materia', unit: 'EUR', decimals: 2 },
 ];
 
 export const LIVE_FX: LiveQuoteSpec[] = [
@@ -422,6 +487,15 @@ export const LIVE_FX: LiveQuoteSpec[] = [
     { symbol: 'GBPUSD=X', name: 'GBP/USD', kind: 'divisa', unit: 'cruz', decimals: 4 },
     { symbol: 'USDJPY=X', name: 'USD/JPY', kind: 'divisa', unit: 'cruz', decimals: 3 },
     { symbol: 'EURJPY=X', name: 'EUR/JPY', kind: 'divisa', unit: 'cruz', decimals: 3 },
+    // Ampliacion 10-dic-2026 (verificada en vivo, sin retraso apreciable).
+    { symbol: 'USDCHF=X', name: 'USD/CHF', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'EURCHF=X', name: 'EUR/CHF', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'AUDUSD=X', name: 'AUD/USD', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'USDCAD=X', name: 'USD/CAD', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'GBPJPY=X', name: 'GBP/JPY', kind: 'divisa', unit: 'cruz', decimals: 3 },
+    { symbol: 'EURMXN=X', name: 'EUR/MXN', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'USDMXN=X', name: 'USD/MXN', kind: 'divisa', unit: 'cruz', decimals: 4 },
+    { symbol: 'EURBRL=X', name: 'EUR/BRL', kind: 'divisa', unit: 'cruz', decimals: 4 },
 ];
 
 export const LIVE_QUOTE_GROUPS: { key: LiveQuoteKind; specs: LiveQuoteSpec[] }[] = [
