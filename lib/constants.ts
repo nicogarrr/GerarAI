@@ -198,6 +198,9 @@ export const ROUTE_CATALOG: NavSection[] = [
       },
       { href: '/alerts', labelKey: 'nav.items.alertas', icon: Bell, hub: '/watchlist' },
       { href: '/propicks', labelKey: 'nav.items.propicks', icon: Lightbulb, hub: '/discover', descriptionKey: 'nav.descriptions.propicks' },
+      // Auditoría de estrategias del laboratorio (page propia desde 2ef3152):
+      // registrada para migas, buscador y subnav, como /portfolio/what-if.
+      { href: '/propicks/estrategias', labelKey: 'nav.items.estrategias', icon: FlaskConical, hub: '/discover' },
       { href: '/temas', labelKey: 'nav.items.temas', icon: LineChart, hub: '/discover', descriptionKey: 'nav.descriptions.temas' },
       { href: '/cuellos', labelKey: 'nav.items.cuellos', icon: Gauge, hub: '/discover', descriptionKey: 'nav.descriptions.cuellos' },
       { href: '/macro-calendar', labelKey: 'nav.items.calendarioMacro', icon: CalendarDays, hub: '/discover', descriptionKey: 'nav.descriptions.calendarioMacro' },
