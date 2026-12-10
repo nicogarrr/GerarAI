@@ -32,12 +32,16 @@ vi.mock('@/lib/actions/telegram.actions', () => ({
     getTelegramSubscriptions: api.getTelegramSubscriptions,
     setTelegramSubscription: api.setTelegramSubscription,
 }));
+const flags = vi.hoisted(() => ({ throwFetch: false }));
 vi.mock('@/lib/alerts/delivery-channels-fetch', () => ({
-    fetchDeliveryChannels: async () => ({
+    fetchDeliveryChannels: async () => {
+        if (flags.throwFetch) throw new Error('red caída');
+        return {
         telegramSubs: await api.getTelegramSubscriptions().catch(() => null),
         emailStatus: await api.getEmailAlertStatus().catch(() => null),
         pushStatus: await api.getPushStatus().catch(() => null),
-    }),
+        };
+    },
 }));
 vi.mock('@/lib/pwa/platform', () => ({
     isIos: () => false,
@@ -49,6 +53,7 @@ import DeliveryChannelsPanel from '@/components/alerts/DeliveryChannelsPanel';
 
 beforeEach(() => {
     vi.clearAllMocks();
+    flags.throwFetch = false;
     api.getPushStatus.mockResolvedValue({
         enabled: false,
         public_key: null,
@@ -244,5 +249,15 @@ describe('DeliveryChannelsPanel', () => {
         );
         await waitFor(() => expect(api.setTelegramSubscription).toHaveBeenCalledTimes(3));
         expect(api.setTelegramSubscription).toHaveBeenCalledWith('price_alert', true, '987654');
+    });
+});
+
+describe('DeliveryChannelsPanel (GET compartida rota)', () => {
+    it('si la GET compartida rechaza entera muestra el alert de Telegram y termina de cargar', async () => {
+        flags.throwFetch = true;
+        render(<DeliveryChannelsPanel />);
+        // El catch de loadTelegram (no el else de "sin datos"): error y carga terminada.
+        const telegramSection = screen.getByTestId('telegram-notifications');
+        expect(await within(telegramSection).findByRole('alert')).toHaveTextContent(/Telegram/);
     });
 });
