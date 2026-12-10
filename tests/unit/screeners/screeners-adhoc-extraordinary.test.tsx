@@ -21,6 +21,7 @@ vi.mock('next/headers', () => ({
 }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: mocks.refresh, replace: mocks.replace }),
+  usePathname: () => '/screener', // ScreenerTabs (#7304) lee usePathname: sin el, el mock falla
 }));
 vi.mock('react-dom', async (original) => ({ ...(await original<typeof import('react-dom')>()), useFormStatus: () => ({ pending: false }) }));
 vi.mock('@/lib/actions/research-tools.actions', () => ({
