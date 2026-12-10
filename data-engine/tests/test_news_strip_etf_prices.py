@@ -249,3 +249,18 @@ def test_etfs_for_tickers_without_matches_reads_no_quotes(db, monkeypatch):
     monkeypatch.setattr(nsp, "strip_etf_quotes", lambda *a, **k: called.append(1) or {})
     assert eh.etfs_for_tickers(db, {"AAPL"}, today=TODAY) == {}
     assert called == []
+
+
+def test_ingest_sin_fetcher_usa_yfinance_y_pide_los_simbolos_del_strip(db, monkeypatch):
+    from app.services import propicks_price_service as pps
+
+    calls = []
+
+    def _fake(symbols, *, period="1y"):
+        calls.append((sorted(symbols), period))
+        return {}
+
+    monkeypatch.setattr(pps, "fetch_history_yfinance", _fake)
+    out = nsp.ingest_strip_etf_prices(db, today=TODAY)
+    assert calls == [(sorted(nsp._strip_symbols().values()), "5d")]
+    assert set(out) == set(nsp._strip_symbols())
