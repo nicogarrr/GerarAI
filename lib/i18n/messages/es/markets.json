@@ -11,7 +11,7 @@
       "indice": "Nivel del índice en puntos. S&P 500, Nasdaq y Dow Jones sin retraso apreciable en sesión; el VIX y los índices europeos llegan con unos 15 minutos de retraso (al abrir la sesión europea, los primeros minutos aún muestran el cierre anterior); los demás índices, como el Russell 2000, pueden llegar con retraso.",
       "futuro": "Futuros sobre índices USA y deuda del Tesoro de EE. UU., en puntos. Llegan con unos 10 minutos de retraso.",
       "accion": "Selección de valores del IBEX 35; no es un ranking por volumen. Llegan con unos 15 minutos de retraso (al abrir la sesión, los primeros minutos aún muestran el cierre anterior).",
-      "materia": "Futuros de referencia en dólares (el gas TTF europeo, en euros; los granos, el café y el azúcar, en centavos de dólar). Llegan con unos 10 minutos de retraso.",
+      "materia": "Futuros de referencia en dólares (el gas TTF europeo, en euros; los agrícolas y el ganado, en centavos de dólar). Llegan con unos 10 minutos de retraso.",
       "divisa": "Tipo de cambio entre divisas, sin retraso apreciable."
     },
     "premarket": "premercado",

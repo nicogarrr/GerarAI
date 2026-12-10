@@ -34,7 +34,7 @@ test('catalogo: las materias son USD salvo excepciones declaradas en la nota (TT
     // fila pintaria el precio en la unidad equivocada: el TTF va en EUR/MWh y
     // los granos, el café y el azúcar en CENTAVOS de dólar (como $ serian 100x).
     const materias = LIVE_QUOTE_GROUPS.find((g) => g.key === 'materia')!.specs;
-    const CENTAVOS = new Set(['ZC=F', 'ZW=F', 'ZS=F', 'KC=F', 'SB=F']);
+    const CENTAVOS = new Set(['ZC=F', 'ZW=F', 'ZS=F', 'KC=F', 'SB=F', 'CT=F', 'LE=F', 'HE=F', 'OJ=F']);
     for (const spec of materias) {
         if (spec.symbol === 'TTF=F') assert.equal(spec.unit, 'EUR', 'TTF=F cotiza en euros (EUR/MWh)');
         else if (CENTAVOS.has(spec.symbol)) assert.equal(spec.unit, 'USC', `${spec.symbol}: Yahoo lo informa en centavos de dólar`);
@@ -57,7 +57,7 @@ test('catalogo: no entran simbolos con verificacion fallida o feed roto (10-dic-
     // EURCNH=X devuelven una sola barra (el cambio saldria N/D siempre).
     // Readmitir uno exige re-verificarlo y tocar este guard.
     const all = new Set(LIVE_QUOTE_GROUPS.flatMap((g) => g.specs.map((s) => s.symbol)));
-    for (const rejected of ['FESX=F', '^PSI20', '^HSI', '^V2TX', '^MERV', '^CASE30', 'USDCNH=X', 'EURCNH=X']) {
+    for (const rejected of ['FESX=F', '^PSI20', '^HSI', '^V2TX', '^MERV', '^CASE30', 'USDCNH=X', 'EURCNH=X', 'NI=F', 'SR3=F']) {
         assert.ok(!all.has(rejected), `${rejected} entro sin re-verificacion`);
     }
 });

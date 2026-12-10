@@ -11,7 +11,7 @@
       "indice": "Index level in points. S&P 500, Nasdaq and Dow Jones with no appreciable delay in session; the VIX and European indices arrive about 15 minutes delayed (in the first minutes of the European session rows still show the previous close); other indices, such as the Russell 2000, may arrive delayed.",
       "futuro": "Futures on US indices and US Treasury debt, in points. They arrive about 10 minutes delayed.",
       "accion": "A selection of IBEX 35 stocks; it is not a volume ranking. They arrive about 15 minutes delayed (in the first minutes of the session rows still show the previous close).",
-      "materia": "Benchmark futures in dollars (European TTF gas, in euros; grains, coffee and sugar, in US cents). They arrive about 10 minutes delayed.",
+      "materia": "Benchmark futures in dollars (European TTF gas, in euros; agriculturals and livestock, in US cents). They arrive about 10 minutes delayed.",
       "divisa": "Exchange rate between currencies, with no appreciable delay."
     },
     "premarket": "pre-market",
