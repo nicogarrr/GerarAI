@@ -81,7 +81,7 @@ export function relatedTickerView(item: RelatedTicker, locale: 'es' | 'en' = 'es
         // Precio oculto por cierre antiguo: la fecha del ultimo cierre
         // conocido sigue visible en el title (veracidad: nada de precios
         // sin fecha, y ausencia de precio tambien se explica).
-        const staleDay = !hasPrice && item.date ? (en ? ` · last known close ${item.date}, too old to show` : ` · ultimo cierre conocido ${item.date}, demasiado antiguo para mostrar`) : '';
+        const staleDay = !hasPrice && item.date ? (en ? ` · last known close ${item.date}, no displayable price` : ` · ultimo cierre conocido ${item.date}, sin precio mostrable`) : '';
         // El chip enlaza a la pagina oficial de holdings del emisor (nunca a
         // una URL que no venga del backend con https): fuente verificable.
         const href = item.holdings_page && /^https:\/\//.test(item.holdings_page) ? item.holdings_page : '';
