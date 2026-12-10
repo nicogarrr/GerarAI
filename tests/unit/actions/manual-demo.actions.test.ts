@@ -1193,6 +1193,30 @@ describe('callback real de Finnhub (finnhubOnlyQuote) y listado US caído', () =
         expect(row).toMatchObject({ marketValue: null });
         vi.unstubAllGlobals();
     });
+
+    it('el listado US caduca a las 6 h: servido dentro del TTL, re-descargado al superarlo', async () => {
+        state = stateWith(100000, 0, [applePosition]);
+        process.env.FINNHUB_API_KEY = 'key';
+        // Reloj controlado (Date.now es spy del beforeEach): sin avanzar el
+        // tiempo el TTL nunca caducaría y este test no pinearía nada.
+        let clock = NOW + 60_000;
+        vi.mocked(Date.now).mockImplementation(() => clock);
+        const fetchMock = finnhubFetch(async () => ({ ok: true, json: async () => ({ c: 150, pc: 149, t: 1700000000, kind: 'live', source: 'Finnhub' }) } as Response));
+        realQuoteCallback(true);
+        const listingCalls = () => fetchMock.mock.calls.filter((c) => String(c[0]).includes('stock/symbol')).length;
+        const m = await load();
+        expect(await m.getManualDemoValuation()).toMatchObject({ ok: true });
+        expect(listingCalls()).toBe(1);
+        // Dentro del TTL (6 h) no hay re-descarga...
+        clock += 6 * 3_600_000 - 1_000;
+        expect(await m.getManualDemoValuation()).toMatchObject({ ok: true });
+        expect(listingCalls()).toBe(1);
+        // ...y al superarlo el listado se vuelve a pedir a Finnhub.
+        clock += 2_000;
+        expect(await m.getManualDemoValuation()).toMatchObject({ ok: true });
+        expect(listingCalls()).toBe(2);
+        vi.unstubAllGlobals();
+    });
 });
 
 describe('getManualDemoValuation: bordes de agregación', () => {
