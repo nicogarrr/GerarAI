@@ -1,13 +1,19 @@
 import type { Metadata } from 'next';
 
 import {
+    getCriptoInforme,
     getCriptoMarket,
+    getCriptoSenales,
     getCriptoSentiment,
+    type CriptoInformeResult,
     type CriptoMarketResult,
+    type CriptoSenalesResult,
     type CriptoSentimentResult,
 } from '@/lib/actions/cripto.actions';
 import { FearGreedSection } from '@/components/cripto/FearGreedSection';
+import { InformeSection } from '@/components/cripto/InformeSection';
 import { MarketSection } from '@/components/cripto/MarketSection';
+import { SenalesSection } from '@/components/cripto/SenalesSection';
 import { getFormat, getT } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
 
@@ -27,10 +33,16 @@ export default async function CriptoPage() {
     const [t, f] = await Promise.all([getT(), getFormat()]);
     let sentiment: CriptoSentimentResult | null = null;
     let market: CriptoMarketResult | null = null;
-    const [sentimentRes, marketRes] = await Promise.allSettled([getCriptoSentiment(), getCriptoMarket()]);
+    let senales: CriptoSenalesResult | null = null;
+    let informe: CriptoInformeResult | null = null;
+    const [sentimentRes, marketRes, senalesRes, informeRes] = await Promise.allSettled([
+        getCriptoSentiment(), getCriptoMarket(), getCriptoSenales(), getCriptoInforme(),
+    ]);
     // backend caído: cada sección declara no_disponible por separado
     if (sentimentRes.status === 'fulfilled') sentiment = sentimentRes.value;
     if (marketRes.status === 'fulfilled') market = marketRes.value;
+    if (senalesRes.status === 'fulfilled') senales = senalesRes.value;
+    if (informeRes.status === 'fulfilled') informe = informeRes.value;
     return (
         <main className="mx-auto w-full max-w-3xl px-4 py-6">
             <h1 className="text-2xl font-semibold text-gray-100">{t('markets.cripto.title')}</h1>
@@ -53,6 +65,17 @@ export default async function CriptoPage() {
                         }),
                     }}
                 />
+                <SenalesSection
+                    data={senales}
+                    ti={t}
+                    fmt={{
+                        dateTime: (iso) => f.formatDateTime(iso, {
+                            day: 'numeric', month: 'short', year: 'numeric',
+                            hour: '2-digit', minute: '2-digit', timeZone: 'UTC',
+                        }),
+                    }}
+                />
+                <InformeSection data={informe} ti={t} />
             </div>
         </main>
     );

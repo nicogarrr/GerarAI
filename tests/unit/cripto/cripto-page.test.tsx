@@ -6,9 +6,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const getCriptoSentiment = vi.fn();
 const getCriptoMarket = vi.fn();
+const getCriptoSenales = vi.fn();
+const getCriptoInforme = vi.fn();
 vi.mock('@/lib/actions/cripto.actions', () => ({
     getCriptoSentiment: (...a: unknown[]) => getCriptoSentiment(...a),
     getCriptoMarket: (...a: unknown[]) => getCriptoMarket(...a),
+    getCriptoSenales: (...a: unknown[]) => getCriptoSenales(...a),
+    getCriptoInforme: (...a: unknown[]) => getCriptoInforme(...a),
 }));
 
 import CriptoPage from '@/app/(root)/cripto/page';
@@ -45,6 +49,10 @@ beforeEach(() => {
     getCriptoSentiment.mockResolvedValue({ status: 'unavailable', indicators: [] });
     getCriptoMarket.mockReset();
     getCriptoMarket.mockResolvedValue({ status: 'unavailable', items: [], leido: null });
+    getCriptoSenales.mockReset();
+    getCriptoSenales.mockResolvedValue({ senales: [], limite: 50, devueltas: 0 });
+    getCriptoInforme.mockReset();
+    getCriptoInforme.mockResolvedValue({ abiertos: 0, cerrados: 0, pnl_total_pct: null, pnl_medio_pct: null, win_rate_pct: null, por_tipo: [] });
 });
 
 describe('/cripto con Fear & Greed', () => {
@@ -132,5 +140,67 @@ describe('/cripto con Fear & Greed', () => {
         getCriptoMarket.mockResolvedValue(m);
         render(await CriptoPage());
         expect(screen.getByText(t('markets.cripto.marketDivergence'))).toBeInTheDocument();
+    });
+});
+
+describe('/cripto con senales e informe (paper trading)', () => {
+    it('senal vigente: valor, umbral declarado, fuente y hora del dato visibles', async () => {
+        getCriptoSenales.mockResolvedValue({
+            senales: [{
+                simbolo: 'BTC', tipo: 'rsi_sobreventa', estado: 'vigente',
+                valor: '29,995', umbral: '30', fuente: 'kraken',
+                ts_dato_utc: '2026-12-10T14:00:00', leido_utc: '2026-12-10T14:00:05',
+            }],
+            limite: 50, devueltas: 1,
+        });
+        render(await CriptoPage());
+        expect(screen.getByText('Señales del escáner')).toBeInTheDocument();
+        expect(screen.getByText('29,995')).toBeInTheDocument();
+        expect(screen.getByText('Umbral declarado: 30')).toBeInTheDocument();
+        expect(screen.getByText(/kraken/)).toBeInTheDocument();
+    });
+
+    it('senal desfasada: lo dice y NO muestra la cifra', async () => {
+        getCriptoSenales.mockResolvedValue({
+            senales: [{
+                simbolo: 'BTC', tipo: 'rsi_sobreventa', estado: 'desfasado',
+                valor: null, umbral: null, fuente: 'kraken',
+                ts_dato_utc: '2026-12-10T08:00:00', leido_utc: '2026-12-10T08:00:05',
+            }],
+            limite: 50, devueltas: 1,
+        });
+        const { container } = render(await CriptoPage());
+        expect(screen.getByText('Desfasado: no se muestra ninguna cifra.')).toBeInTheDocument();
+        expect(container.textContent).not.toContain('29,995');
+    });
+
+    it('senales restringidas: lo dice y no muestra cifras', async () => {
+        getCriptoSenales.mockResolvedValue({ status: 'restricted' });
+        render(await CriptoPage());
+        expect(screen.getByText(/Las señales cripto son de uso personal/)).toBeInTheDocument();
+    });
+
+    it('informe sin cerrados: contadores a cero y N/D, nunca un cero inventado', async () => {
+        render(await CriptoPage());
+        expect(screen.getByText('Paper trading (simulado)')).toBeInTheDocument();
+        expect(screen.getAllByText('N/D').length).toBeGreaterThanOrEqual(2);
+    });
+
+    it('informe con cerrados: PnL medio y aciertos visibles', async () => {
+        getCriptoInforme.mockResolvedValue({
+            abiertos: 1, cerrados: 2, pnl_total_pct: '-1,608', pnl_medio_pct: '-0,804',
+            win_rate_pct: '50', por_tipo: [],
+        });
+        render(await CriptoPage());
+        expect(screen.getByText('-0,804 %')).toBeInTheDocument();
+        expect(screen.getByText('50 %')).toBeInTheDocument();
+    });
+
+    it('las acciones fallan (backend caido): las secciones avisan sin cifra', async () => {
+        getCriptoSenales.mockRejectedValue(new Error('backend caido'));
+        getCriptoInforme.mockRejectedValue(new Error('backend caido'));
+        render(await CriptoPage());
+        expect(screen.getByText('Todavía no hay señales registradas.')).toBeInTheDocument();
+        expect(screen.getByText('Todavía no hay operaciones simuladas.')).toBeInTheDocument();
     });
 });
