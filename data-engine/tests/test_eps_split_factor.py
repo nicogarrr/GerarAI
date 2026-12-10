@@ -238,3 +238,19 @@ def test_serie_de_acciones_del_modelo_largo_plazo_no_reajusta_reexpresadas():
     out = _adjust_share_facts([old, restated], [split])
     assert Decimal(out[0].value) == Decimal("22e9")
     assert Decimal(out[1].value) == Decimal("17.5e9")
+
+
+def test_corrupt_split_ratios_are_not_events(db):
+    """Un ratio <= 0 o no finito persistido (dato corrupto) no es un split: el
+    lector lo descarta, asi ningun consumidor divide por 0 o por NaN/inf."""
+    from app.services.split_adjustment import split_events_by_company
+
+    company = _company(db)
+    _split(db, company, date(2026, 6, 1), "0")
+    _split(db, company, date(2026, 6, 2), "Infinity")
+    _split(db, company, date(2026, 6, 3), "2")
+    db.commit()
+
+    events = split_events_by_company(db, [company.id])
+
+    assert events[company.id] == [(date(2026, 6, 3), Decimal("2"))]
