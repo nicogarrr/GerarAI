@@ -281,3 +281,42 @@ def test_cortesias_naturales_cuarta_oleada():
         assert small_talk_answer(question) == "Hasta luego.", question
     for question in deseos:
         assert small_talk_answer(question) == "¡Gracias, igualmente!", question
+
+
+def test_cortesias_naturales_quinta_oleada():
+    # Quinta oleada: cierres, disculpas por tardanza, reciprocidad y
+    # reencuentros. Cada grupo fija su respuesta; «a ti por ayudarme» y
+    # «ya volví» siguen con el modelo (ambiguos), igual que las festividades.
+    cierres = ("eso es todo", "eso era todo", "nada mas", "solo era eso",
+               "era solo eso", "por supuesto", "sin problema",
+               "no hay problema", "tranquilo", "tranquila")
+    gracias = ("gracias a ti", "gracias por todo", "mil gracias por todo",
+               "gracias por tu paciencia", "muchas gracias por tu ayuda")
+    despedidas = ("hasta la proxima", "hasta la próxima", "chau")
+    deseos = ("un placer", "encantado", "encantada", "lo mismo digo",
+              "lo mismo te deseo", "igual para ti")
+    disculpas = ("perdona la tardanza", "perdona el retraso",
+                 "disculpa las molestias")
+    reencuentros = ("hola de nuevo", "hola otra vez")
+    for question in (cierres + gracias + despedidas + deseos + disculpas
+                     + reencuentros):
+        assert SMALL_TALK_RE.match(question), question
+    for question in cierres:
+        assert small_talk_answer(question) == "De acuerdo.", question
+    for question in gracias:
+        assert small_talk_answer(question) == "De nada.", question
+    for question in despedidas:
+        assert small_talk_answer(question) == "Hasta luego.", question
+    for question in deseos:
+        assert small_talk_answer(question) == "¡Gracias, igualmente!", question
+    for question in disculpas:
+        assert small_talk_answer(question) == "No pasa nada.", question
+    for question in reencuentros:
+        assert "Cerebro de GerarAI" in small_talk_answer(question), question
+    # Ambiguas: no son cortesía fija.
+    for question in ("a ti por ayudarme", "ya volvi", "estoy de vuelta"):
+        assert not SMALL_TALK_RE.match(question), question
+    # Con pregunta real detrás no es small talk.
+    for question in ("sin problema, que es el PER", "por supuesto cuanto vale AAPL",
+                     "un placer, resume mi cartera"):
+        assert not SMALL_TALK_RE.match(question), question

@@ -49,6 +49,12 @@ _COURTESY_TOKEN = (
     r"un\s+(?:fuerte\s+)?abrazo|besos|me\s+voy(?:\s+a\s+dormir)?|"
     r"que\s+est[eé]s\s+bien|cu[ií]date|(?:buena\s+)?suerte|descansa|a\s+dormir|"
     r"(?:ja|je|ji){2,}|x+d+|gerar(?:ai)?|cerebro|"
+    r"eso\s+(?:es|era)\s+todo|nada\s+m[aá]s|(?:solo\s+era|era\s+solo)\s+eso|"
+    r"por\s+supuesto|sin\s+problema|no\s+hay\s+problema|no\s+pasa\s+nada|tranquil[oa]|"
+    r"un\s+placer|encantad[oa]|lo\s+mismo\s+(?:digo|te\s+deseo)|igual\s+para\s+ti|"
+    r"gracias\s+a\s+ti|hasta\s+la\s+pr[oó]xima|chau|hola\s+(?:de\s+nuevo|otra\s+vez)|"
+    r"perd[oó]na?\s+(?:la\s+tardanza|el\s+retraso)|disculpa\s+las\s+molestias|"
+    r"(?:mil\s+|muchas\s+)?gracias\s+por\s+(?:todo|tu\s+paciencia|tu\s+ayuda|la\s+ayuda)|"
     r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+"
 )
 # Los tokens son excluyentes entre sí (ningún texto casa con dos): si no, el grupo repetido
@@ -87,19 +93,21 @@ _THANKS_RE = re.compile(
     r"thx|de nada)\b"
 )
 _BYE_RE = re.compile(
-    r"\b(?:adios|hasta (?:luego|manana|pronto)|nos\s+vemos|un\s+saludo|"
+    r"\b(?:adios|hasta (?:luego|manana|pronto)|hasta\s+la\s+proxima|chau|nos\s+vemos|un\s+saludo|"
     r"un\s+(?:fuerte\s+)?abrazo|besos|me\s+voy|bye|chao|ciao)\b"
 )
 _ACK_RE = re.compile(
     r"\b(?:oka*|vale+|perfecto|genial|estupendo|fenomenal|guay|entendido|recibido|"
     r"de acuerdo|bueno|ah|venga|pues|exacto|correcto|claro(?:\s+que\s+si)?|"
-    r"eso\s+es|ya\s+esta|listo|nada)\b"
+    r"eso\s+es|ya\s+esta|listo|nada|por\s+supuesto|sin\s+problema|no\s+hay\s+problema|"
+    r"eso\s+era\s+todo|solo\s+era\s+eso|era\s+solo\s+eso|tranquil[oa])\b"
 )
 # Buenos deseos («buen provecho», «que pases buen día», «igualmente»): la
 # cortesía breve los devuelve; no hay nada que buscar ni que presentar.
 _WISH_RE = re.compile(
     r"\b(?:buen\s+provecho|que\s+pases\s+buen\s+dia|igualmente|"
-    r"que\s+estes\s+bien|cuidate|(?:buena\s+)?suerte|descansa|a\s+dormir)\b"
+    r"que\s+estes\s+bien|cuidate|(?:buena\s+)?suerte|descansa|a\s+dormir|"
+    r"un\s+placer|encantad[oa]|lo\s+mismo\s+(?:digo|te\s+deseo)|igual\s+para\s+ti)\b"
 )
 # Disculpa sola («lo siento», «perdona», «disculpa»): cortesía breve que
 # quita hierro; como prefijo de una pregunta no casa la regex completa.
