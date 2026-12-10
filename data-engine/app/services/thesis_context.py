@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Company, Document, DocumentChunk
 from app.services.library_context import retrieve_library_context
-from app.services.rag import RAGIndex, redact_secrets
+from app.services.rag import RAGIndex
 
 logger = logging.getLogger(__name__)
 
@@ -20,13 +20,15 @@ def retrieve_thesis_context(db: Session, company: Company) -> list[dict]:
         hits = RAGIndex().search(
             f"{company.ticker} business risks financial results regulatory filings",
             ticker=company.ticker, limit=5, tenant_id=tenant_id,
+            raise_on_error=True,  # que la caida se distinga de "sin evidencia"
         )
     except Exception as exc:
-        # Una caida de Qdrant NO es "sin evidencia": se registra la causa
-        # (sin secretos) para distinguirla de una busqueda sin resultados.
+        # Una caida de Qdrant NO es "sin evidencia": se registra el tipo de
+        # la causa (codigo estable, sin texto del downstream) para
+        # distinguirla de una busqueda sin resultados.
         logger.warning(
-            "RAG legacy de tesis no disponible (%s: %s); contexto solo de biblioteca",
-            type(exc).__name__, redact_secrets(str(exc)),
+            "RAG legacy de tesis no disponible (%s); contexto solo de biblioteca",
+            type(exc).__name__,
         )
         return []
     # Hidratacion en lote: una consulta para todos los chunks citados, no

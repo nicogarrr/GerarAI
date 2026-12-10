@@ -107,18 +107,40 @@ def test_min_score_aplica_en_fallback_denso_del_hibrido(monkeypatch):
 def test_rerank_floor_exige_score_finito_sobre_el_umbral(monkeypatch):
     idx = _index(
         monkeypatch,
-        [_hit("p1", 0.9), _hit("p2", 0.8), _hit("p3", 0.7)],
+        [_hit("p1", 0.9), _hit("p2", 0.8)],
         rag_reranker_model="fake-model",
         rag_min_rerank_score=0.5,
     )
     rows = [
         {"point_id": "p1", "score": 0.9, "scores": {"rerank": 0.9}},
         {"point_id": "p2", "score": 0.1, "scores": {"rerank": 0.1}},
-        {"point_id": "p3", "score": 0.7},  # sin rerank: fuera con umbral activo
     ]
     monkeypatch.setattr(idx, "_rerank", lambda query, r: rows)
     out = idx.search("consulta", tenant_id=99, hybrid=False)
     assert [r["point_id"] for r in out] == ["p1"]
+
+
+def test_rerank_floor_no_descarta_candidato_nunca_rerankeado(monkeypatch):
+    """Un solo candidato no pasa por el reranker (atajo de ``_rerank``): el
+    umbral no lo descarta en silencio por no tener score de rerank."""
+    idx = _index(
+        monkeypatch,
+        [_hit("p1", 0.9)],
+        rag_reranker_model="fake-model",
+        rag_min_rerank_score=0.5,
+    )
+    out = idx.search("consulta", tenant_id=99, hybrid=False)
+    assert [r["point_id"] for r in out] == ["p1"]
+
+
+def test_min_score_rechaza_scores_no_finitos(monkeypatch):
+    idx = _index(
+        monkeypatch,
+        [_hit("p1", float("nan")), _hit("p2", float("inf")), _hit("p3", 0.9)],
+        rag_min_score=0.12,
+    )
+    rows = idx.search("consulta", tenant_id=99, hybrid=False)
+    assert [r["point_id"] for r in rows] == ["p3"]
 
 
 def test_rerank_sin_umbral_no_descarta(monkeypatch):
@@ -126,6 +148,93 @@ def test_rerank_sin_umbral_no_descarta(monkeypatch):
     monkeypatch.setattr(idx, "_rerank", lambda query, rows: rows)
     out = idx.search("consulta", tenant_id=99, hybrid=False)
     assert [r["point_id"] for r in out] == ["p1"]
+
+
+def test_min_score_corta_el_fallback_denso_del_hibrido(monkeypatch):
+    """La rama sparse falla -> fallback denso: el umbral tambien aplica ahi."""
+    idx = _index(
+        monkeypatch,
+        [_hit("p1", 0.05), _hit("p2", 0.9)],
+        rag_min_score=0.12,
+    )
+    monkeypatch.setattr(idx, "_sparse_embeddings", lambda texts: [object()])
+
+    def _boom(*a, **k):
+        raise RuntimeError("sparse caido")
+
+    monkeypatch.setattr("app.services.hybrid_retrieval.sparse_search_points", _boom)
+    rows = idx.search("consulta", tenant_id=99, hybrid=True)
+    assert [r["point_id"] for r in rows] == ["p2"]
+
+
+def test_min_score_corta_hits_fusionados_por_componente_denso(monkeypatch):
+    """La fusion RRF no se corta (otra escala); si su componente denso."""
+    idx = _index(
+        monkeypatch,
+        [_hit("p1", 0.05), _hit("p2", 0.9)],
+        rag_min_score=0.12,
+    )
+    monkeypatch.setattr(idx, "_sparse_embeddings", lambda texts: [object()])
+    monkeypatch.setattr("app.services.hybrid_retrieval.to_qdrant_sparse", lambda v: v)
+    # p1 llega tambien por la rama sparse; p3 solo por sparse.
+    sparse_hits = [_hit("p1", 10.0), _hit("p3", 9.0)]
+    monkeypatch.setattr(
+        "app.services.hybrid_retrieval.sparse_search_points", lambda *a, **k: sparse_hits
+    )
+    rows = idx.search("consulta", tenant_id=99, hybrid=True)
+    assert [r["point_id"] for r in rows] == ["p2"]
+
+
+def test_error_de_qdrant_devuelve_vacio_por_defecto(monkeypatch, caplog):
+    class _FailClient:
+        def query_points(self, **_kwargs):
+            raise RuntimeError("qdrant caido")
+
+    idx = RAGIndex()
+    monkeypatch.setattr(idx, "_dense_vectors", lambda texts: [[0.1] * 384])
+    monkeypatch.setattr(idx, "client", lambda: _FailClient())
+    monkeypatch.setattr(idx, "_ensure_collection", lambda client: None)
+    monkeypatch.setattr(idx, "_query_filter", lambda *a, **k: None)
+    with caplog.at_level(logging.WARNING, logger="app.services.rag"):
+        assert idx.search("consulta", tenant_id=99, hybrid=False) == []
+    assert any("RAG search failed" in r.getMessage() for r in caplog.records)
+
+
+def test_error_de_qdrant_propaga_con_raise_on_error(monkeypatch):
+    class _FailClient:
+        def query_points(self, **_kwargs):
+            raise RuntimeError("qdrant caido")
+
+    idx = RAGIndex()
+    monkeypatch.setattr(idx, "_dense_vectors", lambda texts: [[0.1] * 384])
+    monkeypatch.setattr(idx, "client", lambda: _FailClient())
+    monkeypatch.setattr(idx, "_ensure_collection", lambda client: None)
+    monkeypatch.setattr(idx, "_query_filter", lambda *a, **k: None)
+    with pytest.raises(RuntimeError, match="qdrant caido"):
+        idx.search("consulta", tenant_id=99, hybrid=False, raise_on_error=True)
+
+
+def test_unified_marca_degraded_cuando_qdrant_cae_de_verdad(monkeypatch):
+    """Error sintetico realista en la interfaz Qdrant (no doble inyectado en
+    la frontera): la excepcion atraviesa ``_default_legacy_search`` y la pata
+    queda marcada como degradada."""
+
+    class _FailClient:
+        def query_points(self, **_kwargs):
+            raise RuntimeError("qdrant caido")
+
+    idx = RAGIndex()
+    monkeypatch.setattr(idx, "_dense_vectors", lambda texts: [[0.1] * 384])
+    monkeypatch.setattr(idx, "client", lambda: _FailClient())
+    monkeypatch.setattr(idx, "_ensure_collection", lambda client: None)
+    monkeypatch.setattr(idx, "_query_filter", lambda *a, **k: None)
+    monkeypatch.setattr("app.services.rag.RAGIndex", lambda: idx)
+
+    result = unified_retrieval.retrieve_unified(
+        "pregunta", tenant_id=1, db=None, include_lexical=False
+    )
+    assert result.degraded == ["legacy_vector"]
+    assert result.abstain is True
 
 
 def _session():
@@ -197,12 +306,17 @@ def test_to_library_row_mapea_published_date_a_year():
         origin="knowledge_rag_v2", text="t", published_date="2023-05-01"
     )
     assert unified_retrieval.to_library_row(passage)["year"] == 2023
+    passage = unified_retrieval.RetrievedPassage(
+        origin="knowledge_rag_v2", text="t", published_date="2023-05"
+    )
+    assert unified_retrieval.to_library_row(passage)["year"] == 2023
 
 
-def test_to_library_row_year_none_sin_fecha():
+def test_to_library_row_year_none_sin_fecha_iso():
     passage = unified_retrieval.RetrievedPassage(origin="legacy_vector", text="t")
     assert unified_retrieval.to_library_row(passage)["year"] is None
-    passage = unified_retrieval.RetrievedPassage(
-        origin="knowledge_rag_v2", text="t", published_date="s/f"
-    )
-    assert unified_retrieval.to_library_row(passage)["year"] is None
+    for invalida in ("s/f", "2023", "2023x", "0000-01-01", "9999-12-31"):
+        passage = unified_retrieval.RetrievedPassage(
+            origin="knowledge_rag_v2", text="t", published_date=invalida
+        )
+        assert unified_retrieval.to_library_row(passage)["year"] is None

@@ -414,6 +414,7 @@ def _default_legacy_search(
         entity_type=entity_type,
         limit=limit,
         include_public=not bool(ticker),
+        raise_on_error=True,  # la frontera unificada marca la pata degradada
     )
     passages = []
     for hit in hits:
@@ -565,15 +566,20 @@ def retrieve_unified(
 
 
 def _year_of(published_date: str | None) -> int | None:
-    """Ano de una fecha ISO (``YYYY[-MM-DD]``); None si no la hay o no lo es.
+    """Ano de una fecha ISO estricta (``YYYY-MM[-DD]``); None si no lo es.
 
     La frescura de la pata v2 llega aqui via ``published_date`` de la cita;
     la de la pata legacy la rellena el llamante al rehidratar desde Postgres
-    (``library_context`` ya pone ``document.publication_date.year``).
+    (``library_context`` ya pone ``document.publication_date.year``). Un
+    texto que no es fecha ISO no produce ano inventado.
     """
-    if not published_date or len(published_date) < 4 or not published_date[:4].isdigit():
+    if not published_date:
         return None
-    return int(published_date[:4])
+    text = published_date.strip()
+    if len(text) < 7 or not text[:4].isdigit() or text[4] != "-" or not text[5:7].isdigit():
+        return None
+    year = int(text[:4])
+    return year if 1900 <= year <= 2100 else None
 
 
 def to_library_row(passage: RetrievedPassage) -> dict:
