@@ -1,0 +1,129 @@
+"""Small talk con locale EN: la cortesía fija sale en inglés, no en español.
+
+Medido 2026-12-10 sobre main (e780eb7): con I18N_GENERATION_ENABLED=true y
+scope EN, 9 de 12 respuestas fijas del small talk llegaban en español
+(«De nada.», «Hasta luego.», la presentación del Cerebro) a una UI en inglés.
+Con el flag apagado todo sigue en español, byte a byte como antes.
+"""
+
+from __future__ import annotations
+
+import asyncio
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from app.core import i18n
+from app.core.config import get_settings
+from app.llm import LLMResponse, Message, Usage
+from app.models.entities import Base
+from app.services.brain_service import small_talk_answer
+from app.services.chat_service import ChatService
+
+
+@pytest.fixture(autouse=True)
+def _flag(monkeypatch):
+    monkeypatch.delenv("I18N_GENERATION_ENABLED", raising=False)
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+def _on(monkeypatch):
+    monkeypatch.setenv("I18N_GENERATION_ENABLED", "true")
+    get_settings.cache_clear()
+
+
+class _StubProvider:
+    name = "stub"
+
+    def __init__(self):
+        self.requests = []
+
+    async def complete(self, request):
+        self.requests.append(request)
+        return LLMResponse(
+            message=Message("assistant", "Natural answer."),
+            usage=Usage(input_tokens=1, output_tokens=1, total_tokens=2),
+            model="stub-model", provider="stub", request_id="req-1",
+        )
+
+
+def _db(language: str | None = None):
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    session = Session(engine)
+    session.info["tenant_id"] = "tenant-test"
+    if language is not None:
+        # Como get_db en la petición real: el idioma llega por la cabecera
+        # firmada y answer() fija el scope del hilo worker desde db.info.
+        session.info["language"] = language
+    return session
+
+
+def test_flag_apagado_siempre_espanol():
+    # Regla de oro i18n: sin flag, byte a byte como antes, aunque el scope diga EN.
+    token = i18n.set_language_scope("en")
+    try:
+        assert small_talk_answer("gracias") == "De nada."
+        assert small_talk_answer("adios") == "Hasta luego."
+        assert small_talk_answer("hola").startswith("¡Hola! Soy el Cerebro de GerarAI.")
+    finally:
+        i18n.reset_language_scope(token)
+
+
+def test_locale_en_cortesias_en_ingles(monkeypatch):
+    _on(monkeypatch)
+    token = i18n.set_language_scope("en")
+    try:
+        assert small_talk_answer("gracias") == "You're welcome."
+        assert small_talk_answer("thanks") == "You're welcome."
+        assert small_talk_answer("adios") == "See you later."
+        assert small_talk_answer("bye") == "See you later."
+        assert small_talk_answer("ok") == "Got it."
+        intro = small_talk_answer("hola")
+        assert intro.startswith("Hi! I'm GerarAI's Brain.")
+        assert "¡" not in intro and "¿" not in intro
+    finally:
+        i18n.reset_language_scope(token)
+
+
+def test_locale_en_chat_completo_sin_llm(monkeypatch):
+    _on(monkeypatch)
+    provider = _StubProvider()
+    token = i18n.set_language_scope("en")
+    try:
+        response = asyncio.run(
+            ChatService(provider).answer(_db("en"), "gracias", "portfolio", None)
+        )
+        assert response.model == "small-talk"
+        assert response.answer == "You're welcome."
+    finally:
+        i18n.reset_language_scope(token)
+    assert provider.requests == [], "el small talk NO debe llamar al LLM"
+
+
+def test_locale_en_mensaje_vacio_en_ingles(monkeypatch):
+    # Sin letras ni cifras ("", "??"): respuesta fija, pero en el idioma de
+    # la peticion. Tras el merge de #7351 el texto era siempre castellano.
+    _on(monkeypatch)
+    provider = _StubProvider()
+    for question in ("", "??"):
+        response = asyncio.run(
+            ChatService(provider).answer(_db("en"), question, "portfolio", None)
+        )
+        assert response.model == "small-talk"
+        assert response.answer.startswith("How can I help you?"), question
+        assert "¿" not in response.answer
+    assert provider.requests == []
+
+
+def test_locale_es_mensaje_vacio_en_espanol(monkeypatch):
+    _on(monkeypatch)
+    provider = _StubProvider()
+    response = asyncio.run(
+        ChatService(provider).answer(_db("es"), "", "portfolio", None)
+    )
+    assert response.answer.startswith("¿En qué te puedo ayudar?")
+    assert provider.requests == []

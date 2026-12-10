@@ -2136,11 +2136,15 @@ class ChatService:
         # Letras de CUALQUIER alfabeto cuentan como contenido (categoría
         # Unicode L*/N*): «你好» o «Привет» no son un mensaje vacío.
         if not any(unicodedata.category(c)[0] in "LN" for c in (question or "")):
+            empty_answer = (
+                "How can I help you? I can answer any topic and walk you "
+                "through your portfolio, your theses and your research."
+                if _english()
+                else "¿En qué te puedo ayudar? Puedo responder a cualquier tema "
+                "y enseñarte tu cartera, tus tesis y tu research."
+            )
             return ChatResponse(
-                answer=(
-                    "¿En qué te puedo ayudar? Puedo responder a cualquier tema "
-                    "y enseñarte tu cartera, tus tesis y tu research."
-                ),
+                answer=empty_answer,
                 sources=[],
                 model="small-talk",
                 prompt_version="small-talk-v1",
