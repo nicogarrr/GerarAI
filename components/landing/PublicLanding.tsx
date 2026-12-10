@@ -53,9 +53,9 @@ export default async function PublicLanding() {
     ];
     const ctaLabel = signUpOpen ? t('landing.hero.ctaStart') : t('landing.hero.ctaAccess');
     const transparency = [
-        { tag: 'OFICIAL', badgeClass: 'bg-teal-400 text-gray-950', body: t('landing.product.transparency.official') },
-        { tag: 'INFERIDO', badgeClass: 'bg-amber-400 text-gray-950', body: t('landing.product.transparency.inferred') },
-        { tag: 'SIN_DATOS', badgeClass: 'bg-gray-600 text-gray-100', body: t('landing.product.transparency.missing') },
+        { tag: 'OFICIAL', badgeClass: 'text-teal-300', body: t('landing.product.transparency.official') },
+        { tag: 'INFERIDO', badgeClass: 'text-amber-300', body: t('landing.product.transparency.inferred') },
+        { tag: 'SIN_DATOS', badgeClass: 'text-gray-400', body: t('landing.product.transparency.missing') },
     ];
 
     return (
@@ -95,7 +95,7 @@ export default async function PublicLanding() {
                     <p className="mt-4 max-w-2xl text-base leading-7 text-gray-400">{t('landing.product.subtitle')}</p>
                     <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                         {features.map(({ icon: Icon, title, body }) => (
-                            <GlassCard className="rounded-2xl p-5" key={title}>
+                            <GlassCard className="rounded-2xl border-gray-800 bg-black/20 p-5" key={title} material="tinted">
                                 <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-teal-400/20 bg-teal-400/10 text-teal-300">
                                     <Icon aria-hidden="true" className="h-5 w-5" />
                                 </span>
@@ -119,8 +119,8 @@ export default async function PublicLanding() {
                     </div>
                     <div className="grid gap-4 pt-2">
                         {transparency.map(({ tag, badgeClass, body }) => (
-                            <GlassCard className="relative rounded-2xl p-5" key={tag}>
-                                <GlassBadge className={`absolute -top-2.5 right-4 w-24 ${badgeClass}`}>{tag}</GlassBadge>
+                            <GlassCard className="relative rounded-2xl border-gray-800 bg-black/20 p-5" key={tag} material="tinted">
+                                <GlassBadge className={`absolute -top-2.5 right-4 w-24 bg-transparent ${badgeClass}`}>{tag}</GlassBadge>
                                 <p className="mt-2 text-sm leading-6 text-gray-400">{body}</p>
                             </GlassCard>
                         ))}
