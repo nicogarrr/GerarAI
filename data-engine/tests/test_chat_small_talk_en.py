@@ -127,3 +127,26 @@ def test_locale_es_mensaje_vacio_en_espanol(monkeypatch):
     )
     assert response.answer.startswith("¿En qué te puedo ayudar?")
     assert provider.requests == []
+
+
+def test_locale_en_emoji_negativo_en_ingles(monkeypatch):
+    # Auditor (#7371 residual): la rama de emoji negativo no tenia
+    # condicional de idioma; con flag ON + scope EN llegaba "Lo siento...".
+    _on(monkeypatch)
+    token = i18n.set_language_scope("en")
+    try:
+        assert small_talk_answer("😢") == "Sorry. What happened?"
+        assert small_talk_answer("😡") == "Sorry. What happened?"
+        assert small_talk_answer("👎") == "Sorry. What happened?"
+        assert small_talk_answer("👍") == "👍"
+    finally:
+        i18n.reset_language_scope(token)
+
+
+def test_flag_apagado_emoji_negativo_en_espanol():
+    # Regla de oro i18n: sin flag, byte a byte como antes, aunque el scope diga EN.
+    token = i18n.set_language_scope("en")
+    try:
+        assert small_talk_answer("😢") == "Lo siento. ¿Qué ha pasado?"
+    finally:
+        i18n.reset_language_scope(token)

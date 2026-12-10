@@ -104,7 +104,7 @@ def small_talk_answer(question: str) -> str:
         return "😄"
     if normalized and not re.search(r"[0-9a-z]", normalized) and _EMOJI_CHAR_RE.search(normalized):
         if _NEGATIVE_EMOJI_RE.search(normalized):
-            return "Lo siento. ¿Qué ha pasado?"
+            return "Sorry. What happened?" if en else "Lo siento. ¿Qué ha pasado?"
         return "👍"
     if _THANKS_RE.search(normalized):
         return "You're welcome." if en else "De nada."
