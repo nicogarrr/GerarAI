@@ -218,6 +218,11 @@ class DataSourceHealthRegistry:
                 is_primary=False,
                 fallback_source=None,
             ),
+            "okx_derivados": DataSourceStatus(
+                name="OKX (funding y open interest de perpetuos cripto)",
+                is_primary=False,
+                fallback_source=None,
+            ),
             "treasury": DataSourceStatus(
                 name="Curva de tipos del Tesoro de EE. UU. (CSV diario)",
                 is_primary=True,
