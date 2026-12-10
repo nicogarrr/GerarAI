@@ -194,7 +194,9 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 ],
             },
         ],
-        verifiedOn: '2026-11-15',
+        // Pagina de webcast del T3 reverificada el 2026-12-10: HTTP 200, titulo
+        // "Tesla, Inc. Q3 2026 Financial Results and Q&A Webcast".
+        verifiedOn: '2026-12-10',
     },
     ASTS: {
         name: 'AST SpaceMobile',
@@ -254,16 +256,19 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
             // La empresa anuncia fecha y webcast del T3 2026 en su nota oficial del 5-nov
             // (no hay pagina de evento dedicada; la nota lleva el enlace de registro).
             {
+                // La nota de resultados del 24-nov confirma la llamada y declara la grabacion:
+                // "A recording will also be made available following the call" (en el mismo enlace de webcast).
                 date: '2026-11-24',
                 period: 'T3 2026',
-                url: 'https://www.krakenrobotics.com/news-releases/kraken-robotics-announces-102-million-in-new-orders/',
+                url: 'https://www.krakenrobotics.com/news-releases/kraken-robotics-reports-first-combined-quarter-strong-order-activity-and-demand-across-defence-and-offshore-energy/',
                 call: { date: '2026-11-24', time: '08:30', tz: 'America/New_York', quote: 'Kraken will release its third quarter 2026 financial results prior to the opening of markets on Tuesday, November 24, 2026. Kraken’s management will hold a conference call at 8:30 a.m. ET the same day', source: 'https://www.krakenrobotics.com/news-releases/kraken-robotics-announces-102-million-in-new-orders/' },
                 assets: [
                     { kind: 'webcast', url: 'https://event.choruscall.com/mediaframe/webcast.html?webcastid=BIq8txT9', source: 'https://www.krakenrobotics.com/news-releases/kraken-robotics-announces-102-million-in-new-orders/' },
+                    { kind: 'grabacion', url: 'https://event.choruscall.com/mediaframe/webcast.html?webcastid=BIq8txT9', source: 'https://www.krakenrobotics.com/news-releases/kraken-robotics-reports-first-combined-quarter-strong-order-activity-and-demand-across-defence-and-offshore-energy/' },
                 ],
             },
         ],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     BABA: {
         name: 'Alibaba Group',
@@ -275,13 +280,17 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 period: 'T3 2026',
                 url: 'https://home.alibabagroup.com/en-US/document-2054756418245885952',
                 assets: [
-                    // El propio anuncio: "a live webcast of the earnings conference call can be
-                    // accessed at https://www.alibabagroup.com/en/ir/earnings" (grabacion despues en el mismo enlace).
-                    { kind: 'webcast', url: 'https://www.alibabagroup.com/en/ir/earnings', source: 'https://home.alibabagroup.com/en-US/document-2054756418245885952' },
+                    // La pagina oficial de resultados (alibabagroup.com/en/ir/earnings) enlaza por trimestre
+                    // webcast, presentacion y transcripcion; verificados por contenido el 2026-12-10:
+                    // la presentacion abre con "September Quarter 2026 Results, November 19, 2026" y la
+                    // transcripcion con "September Quarter 2026 Results Conference Call Transcript, Thursday, 19 November 2026".
+                    { kind: 'webcast', url: 'https://edge.media-server.com/mmc/p/uaadh2wu', source: 'https://www.alibabagroup.com/en/ir/earnings' },
+                    { kind: 'presentacion', url: 'https://data.alibabagroup.com/ecms-files/1567773279/72cd036e-23ef-47fe-a49a-12053cfb7ec1/September%20Quarter%202026%20Results.pdf', source: 'https://www.alibabagroup.com/en/ir/earnings' },
+                    { kind: 'transcripcion', url: 'https://data.alibabagroup.com/ecms-files/1508695866/87d58f6a-5e0e-4114-a706-92716642156a/EN%20Sep%202026%20Q%20-%20Alibaba%20Earnings%20Call.pdf', source: 'https://www.alibabagroup.com/en/ir/earnings' },
                 ],
             },
         ],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     BWMX: {
         name: 'Betterware de México',
@@ -336,9 +345,14 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         name: 'Uber Technologies',
         section: { url: 'https://investor.uber.com/news-events/', labelKey: 'eventsAndPresentations' },
         events: [
-            { date: '2026-11-04', period: 'T3 2026', url: 'https://investor.uber.com/news-events/news/press-release-details/2026/Uber-Announces-Results-for-Third-Quarter-2026/default.aspx' },
+            {
+                date: '2026-11-04',
+                period: 'T3 2026',
+                url: 'https://investor.uber.com/news-events/news/press-release-details/2026/Uber-Announces-Results-for-Third-Quarter-2026/default.aspx',
+                call: { date: '2026-11-04', time: '08:00', tz: 'America/New_York', quote: 'A live audio webcast of our third quarter ended September 30, 2026 earnings release call will be available at https://investor.uber.com/, along with the earnings press release and slide presentation. The call begins on November 4, 2026 at 5:00 AM (PT) / 8:00 AM (ET).', source: 'https://investor.uber.com/news-events/news/press-release-details/2026/Uber-Announces-Results-for-Third-Quarter-2026/default.aspx' },
+            },
         ],
-        verifiedOn: '2026-11-09',
+        verifiedOn: '2026-12-10',
     },
     RKLB: {
         name: 'Rocket Lab',

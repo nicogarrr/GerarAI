@@ -286,7 +286,9 @@ describe('irLinksFor', () => {
         // "Ver directo oficial" ni el aviso del dia llevaban el enlace.
         const live = irLiveAssetFor('BABA', '2026-11-19');
         expect(live?.asset.kind).toBe('webcast');
-        expect(live?.asset.url).toBe('https://www.alibabagroup.com/en/ir/earnings');
+        // 2026-12-10: la pagina oficial de resultados enlaza el webcast concreto del trimestre
+        // (media-server); antes se enlazaba la pagina general /en/ir/earnings.
+        expect(live?.asset.url).toBe('https://edge.media-server.com/mmc/p/uaadh2wu');
         expect(irLiveAssetFor('BABA', '2026-11-20')).toBeNull();
     });
 
@@ -382,9 +384,9 @@ describe('call: hora de la llamada declarada por la fuente oficial', () => {
     );
     const mk = (over: Partial<IrCall>): IrCall => ({ date: '2026-08-10', time: '17:00', tz: 'America/New_York', quote: 'q', source: 'https://x.test', ...over });
 
-    it('hay 12 llamadas con hora declarada y ninguna de BWMX/JOE (hora de publicacion, no de llamada)', () => {
-        expect(calls).toHaveLength(12);
-        expect(calls.map((c) => c.ticker).sort()).toEqual(['AMRZ', 'ASTS', 'ASTS', 'BN', 'BN', 'FFH.TO', 'FRPH', 'KKR', 'KRKNF', 'ONDS', 'REXR', 'RKLB']);
+    it('hay 13 llamadas con hora declarada y ninguna de BWMX/JOE (hora de publicacion, no de llamada)', () => {
+        expect(calls).toHaveLength(13);
+        expect(calls.map((c) => c.ticker).sort()).toEqual(['AMRZ', 'ASTS', 'ASTS', 'BN', 'BN', 'FFH.TO', 'FRPH', 'KKR', 'KRKNF', 'ONDS', 'REXR', 'RKLB', 'UBER']);
         expect(IR_REGISTRY.BWMX.events.some((e) => e.call)).toBe(false);
         expect(IR_REGISTRY.JOE.events.some((e) => e.call)).toBe(false);
     });
@@ -395,10 +397,18 @@ describe('call: hora de la llamada declarada por la fuente oficial', () => {
             expect(call.source, id).toMatch(/^https:\/\//);
             const quote = call.quote;
             const [hh, mm] = call.time.split(':').map(Number);
-            const m12 = /(\d{1,2})(?::(\d{2}))?\s?([ap])\.?m/i.exec(quote);
+            // Cita con varias horas (p. ej. "5:00 AM (PT) / 8:00 AM (ET)"): vale la que va pegada a
+            // ET/Eastern; con una sola hora, esa. La hora de call.time es siempre la de call.tz.
+            const m12all = [...quote.matchAll(/(\d{1,2})(?::(\d{2}))?\s?([ap])\.?m/gi)].map((m) => ({
+                h: (Number(m[1]) % 12) + (m[3].toLowerCase() === 'p' ? 12 : 0),
+                m: Number(m[2] ?? 0),
+                tail: quote.slice(m.index + m[0].length, m.index + m[0].length + 14),
+            }));
+            const et = m12all.filter((c) => /\b(ET|Eastern)\b/.test(c.tail));
+            const m12 = et.length > 0 ? et[0] : m12all[0];
             const m24 = /\b([01]\d|2[0-3]):([0-5]\d)\b/.exec(quote);
             const quoted = m12
-                ? { h: (Number(m12[1]) % 12) + (m12[3].toLowerCase() === 'p' ? 12 : 0), m: Number(m12[2] ?? 0) }
+                ? { h: m12.h, m: m12.m }
                 : m24 ? { h: Number(m24[1]), m: Number(m24[2]) } : null;
             expect(quoted, `${id}: hora en la cita`).toEqual({ h: hh, m: mm });
             const day = Number(call.date.slice(8));
@@ -406,6 +416,13 @@ describe('call: hora de la llamada declarada por la fuente oficial', () => {
             expect(/\b(ET|EST|EDT|Eastern|Central)\b/.test(quote), `${id}: zona en la cita`).toBe(true);
             expect(quote.includes('Central') ? call.tz === 'America/Chicago' : call.tz === 'America/New_York', id).toBe(true);
         }
+    });
+    it('cita con dos zonas (PT/ET): se lee la pata ET, que es la de call.tz', () => {
+        const uber = calls.find((c) => c.ticker === 'UBER')!;
+        expect(uber.call.tz).toBe('America/New_York');
+        expect(uber.call.time).toBe('08:00');
+        expect(uber.call.quote).toContain('5:00 AM (PT) / 8:00 AM (ET)');
+        expect(callInstantUtc(uber.call)).toBe('2026-11-04T13:00:00.000Z');
     });
     it('DST: ASTS 10-ago es EDT (21:00Z) y 9-nov es EST (22:00Z); REXR 23-oct EDT; AMRZ 29-oct CDT', () => {
         const at = (t: string, d: string) => callInstantUtc(calls.find((c) => c.ticker === t && c.call.date === d)!.call);
