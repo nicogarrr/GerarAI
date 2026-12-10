@@ -822,6 +822,11 @@ function launchTabData(
   switch (activeView) {
     case 'thesis':
       tasks.push({ key: 'thesis', promise: withResearchTelemetry('thesis-workspace', () => getThesisWithScenarios(ticker)) });
+      // Oportunidad de mercado, comparables y foso son secciones de Tesis
+      // (mapa research-views.ts, #7299): sus lecturas se lanzan aquí.
+      tasks.push({ key: 'model', promise: withResearchTelemetry('long-term-model', () => getResearchLongTermModel(ticker)) });
+      tasks.push({ key: 'moat', promise: withResearchTelemetry('moat-workspace', () => getResearchMoatWorkspace(ticker)) });
+      tasks.push({ key: 'peers', promise: withResearchTelemetry('peers-workspace', () => getResearchPeersWorkspace(ticker)) });
       break;
     case 'financials':
       tasks.push({ key: 'financials', promise: withResearchTelemetry('financials-workspace', () => getResearchFinancialsWorkspace(ticker)) });
@@ -830,10 +835,7 @@ function launchTabData(
       break;
     case 'valuation':
       tasks.push({ key: 'valuation', promise: withResearchTelemetry('valuation-workspace', () => getResearchValuationWorkspace(ticker)) });
-      // Modelo y oportunidad de mercado leen el mismo workspace: una lectura.
       tasks.push({ key: 'model', promise: withResearchTelemetry('long-term-model', () => getResearchLongTermModel(ticker)) });
-      tasks.push({ key: 'moat', promise: withResearchTelemetry('moat-workspace', () => getResearchMoatWorkspace(ticker)) });
-      tasks.push({ key: 'peers', promise: withResearchTelemetry('peers-workspace', () => getResearchPeersWorkspace(ticker)) });
       tasks.push({ key: 'supuestos', promise: withResearchTelemetry('driver-assumptions', () => getDriverAssumptions(ticker)) });
       break;
     case 'changes':
@@ -1387,7 +1389,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           actions={moatScore ? (
             <Link
               className="inline-flex min-h-11 min-w-11 items-center text-sm text-teal-300 hover:text-teal-200"
-              href={`/research/${encodeURIComponent(ticker)}?view=valoracion#foso`}
+              href={`/research/${encodeURIComponent(ticker)}?view=tesis#foso`}
             >
               {t('research.fichaViewMoatEval')}
             </Link>
@@ -1413,8 +1415,8 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
             {[
               [t('research.fichaNextModel'), 'valoracion#modelo'],
-              [t('research.fichaNextOpportunity'), 'valoracion#oportunidad'],
-              [t('research.fichaNextPeers'), 'valoracion#comparables'],
+              [t('research.fichaNextOpportunity'), 'tesis#oportunidad'],
+              [t('research.fichaNextPeers'), 'tesis#comparables'],
               [t('research.fichaNextDocs'), 'fuentes#documentos'],
             ].map(([nextLabel, nextView]) => (
               <NextStepLink href={`/research/${encodeURIComponent(ticker)}?view=${nextView}`} key={nextView}>
@@ -2101,7 +2103,12 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
       { node: <DeferredResearchSection build={buildOverviewContent} /> },
     ];
   } else if (activeView === 'thesis') {
-    sections = [{ node: await buildThesisContent() }];
+    sections = [
+      { node: await buildThesisContent() },
+      await optionalSection('oportunidad', t('research.fichaSecOportunidad'), buildMarketOpportunitySection),
+      await optionalSection('comparables', t('research.fichaSecComparables'), buildPeersSection),
+      await optionalSection('foso', t('research.fichaSecFoso'), buildMoatSection),
+    ];
   } else if (activeView === 'financials') {
     sections = [
       { id: 'financieros', title: t('research.fichaSecFinancieros'), node: await buildFinancialsContent() },
@@ -2113,9 +2120,6 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
       { id: 'valoracion', title: t('research.fichaSecValoracion'), node: await buildValuationContent() },
       await optionalSection('modelo', t('research.fichaSecModelo'), buildModelSection),
       await optionalSection('supuestos', t('research.fichaSecSupuestos'), buildSupuestosSection),
-      await optionalSection('oportunidad', t('research.fichaSecOportunidad'), buildMarketOpportunitySection),
-      await optionalSection('comparables', t('research.fichaSecComparables'), buildPeersSection),
-      await optionalSection('foso', t('research.fichaSecFoso'), buildMoatSection),
     ];
   } else if (activeView === 'changes') {
     sections = [

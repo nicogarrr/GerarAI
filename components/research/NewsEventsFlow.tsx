@@ -304,7 +304,7 @@ export async function NewsEventsFlow({
   portfolioTickers: string[];
   watchlistTickers: string[];
   /** true dentro de la ficha de empresa: sin filtro de carriles (es una sola
-   *  empresa) y la paginación apunta a ?view=noticias, no a /research/news. */
+   *  empresa) y la paginación apunta a ?view=fuentes#noticias, no a /research/news. */
   inFicha?: boolean;
 }) {
   const t = await getT();
