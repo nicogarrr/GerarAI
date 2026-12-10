@@ -241,3 +241,35 @@ def test_verified_aliases_tanda3_vinculan_y_las_excluidas_no(db):
         assert {c.ticker for c in mentioned_companies(head, by_name, by_ticker)} == {tkr}
     # Palabra comun/toponimo: «Ebro» (rio) suelto no vincula a EBRO.
     assert mentioned_companies("El Ebro baja con fuerza tras las lluvias", by_name, by_ticker) == []
+
+
+# ---- Bordes de funciones puras (10-dic-2026) ----
+
+def test_name_key_bordes():
+    assert nrt._name_key(None) is None
+    assert nrt._name_key("") is None
+    assert nrt._name_key("Inc.") is None  # solo sufijo legal
+    assert nrt._name_key("Orange S.A.") is None  # una palabra < 7 letras
+    assert nrt._name_key("Telefonica") == "telefonica"  # una palabra >= 7
+    assert nrt._name_key("Banco Pastor") == "banco pastor"
+
+
+def test_positive_close_y_listed_bordes():
+    assert nrt._positive_close(None) is None
+    assert nrt._positive_close(0) is None
+    assert nrt._positive_close(-3) is None
+    assert nrt._positive_close("abc") is None
+    assert nrt._listed(None, "USD", object()) is None
+    assert nrt._listed(10, "USD", None) is None
+
+
+def test_session_change_misma_unidad_y_bordes():
+    # Misma unidad: variacion simple.
+    assert nrt._session_change(None, (110, None, "USD"), (100, None, "USD")) == 10.0
+    # Cierres ajustados presentes en ambas filas mandan (split 4:1).
+    assert nrt._session_change(None, (100, 100, "USD"), (400, 100, "USD")) == 0.0
+    # Cierre previo no positivo: sin variacion.
+    assert nrt._session_change(None, (110, None, "USD"), (0, None, "USD")) is None
+    assert nrt._session_change(None, (0, None, "USD"), (100, None, "USD")) is None
+    # Unidades distintas y sin empresa para convertir: sin variacion.
+    assert nrt._session_change(None, (110, None, "USD"), (100, None, "EUR")) is None
