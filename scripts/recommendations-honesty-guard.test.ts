@@ -40,12 +40,14 @@ void test('el aviso vive junto a la decisión publicada (vista mínima retirada 
 });
 
 void test('los textos es/en llevan el aviso y la aclaración de no-orden', () => {
-  const es = JSON.parse(source('lib/i18n/messages/es/recommendations.json'));
-  const en = JSON.parse(source('lib/i18n/messages/en/recommendations.json'));
-  assert.ok(es.disclaimer.includes('Not financial advice'), 'ES conserva el aviso');
-  assert.ok(en.disclaimer.includes('Not financial advice'), 'EN conserva el aviso');
-  assert.ok(es.notAnOrder.includes('no es una orden'), 'ES conserva la aclaración');
-  assert.ok(en.notAnOrder.includes('not a buy or sell order'), 'EN conserva la aclaración');
+  // #7300 retiró la vista de recomendaciones: la aclaración de no-orden vive
+  // en el disclaimer del documento de tesis, donde se publica la decisión.
+  const es = JSON.parse(source('lib/i18n/messages/es/research.json'));
+  const en = JSON.parse(source('lib/i18n/messages/en/research.json'));
+  assert.ok(es.thesisDoc.disclaimer.includes('No es asesoramiento financiero'), 'ES conserva el aviso');
+  assert.ok(en.thesisDoc.disclaimer.includes("isn't financial advice"), 'EN conserva el aviso');
+  assert.ok(es.thesisDoc.disclaimer.includes('recomendación de compra o venta'), 'ES conserva la aclaración de no-orden');
+  assert.ok(en.thesisDoc.disclaimer.includes('recommendation to buy or sell'), 'EN conserva la aclaración de no-orden');
 });
 
 void test('las fuentes apagadas viajan en el payload de la API', () => {
@@ -53,8 +55,6 @@ void test('las fuentes apagadas viajan en el payload de la API', () => {
   // o no cableadas queda en el contrato de la API: to_dict las serializa.
   const engine = source('data-engine/app/services/recommendation_engine.py');
   assert.ok(engine.includes('"disabled_sources": self.disabled_sources'), 'to_dict serializa disabled_sources');
-  const es = JSON.parse(source('lib/i18n/messages/es/recommendations.json'));
-  assert.ok(es.sections.disabled.includes('apagadas'), 'ES conserva el literal');
 });
 
 void test('la API solo lee: la comprobación de conducta está en pytest', () => {
