@@ -46,6 +46,12 @@ export default function ServiceWorkerRegister() {
         };
         swc.addEventListener?.('controllerchange', onControllerChange);
 
+        let disposed = false;
+        let watched: ServiceWorkerRegistration | null = null;
+        let watchedWorker: ServiceWorker | null = null;
+        let onUpdateFound: (() => void) | null = null;
+        let onStateChange: (() => void) | null = null;
+
         const promptUpdate = (registration: ServiceWorkerRegistration) => {
             toast(t('ui.pwa.updateAvailable'), {
                 id: UPDATE_TOAST_ID,
@@ -67,26 +73,37 @@ export default function ServiceWorkerRegister() {
         };
 
         const watch = (registration: ServiceWorkerRegistration) => {
+            if (disposed) return;
+            watched = registration;
             // Actualización ya descargada y en espera al abrir la app.
             if (registration.waiting && swc.controller) {
                 promptUpdate(registration);
             }
-            registration.addEventListener?.('updatefound', () => {
+            onUpdateFound = () => {
                 const worker = registration.installing;
                 if (!worker) return;
-                worker.addEventListener('statechange', () => {
+                watchedWorker = worker;
+                onStateChange = () => {
                     if (worker.state === 'installed' && swc.controller) {
                         promptUpdate(registration);
                     }
-                });
-            });
+                };
+                worker.addEventListener('statechange', onStateChange);
+            };
+            registration.addEventListener?.('updatefound', onUpdateFound);
         };
 
         swc.register('/sw.js')
             .then(watch)
             .catch(() => {});
         return () => {
+            // El efecto se reejecuta si cambia el locale (t): sin quitar los
+            // listeners del registro y del worker, cada cambio apilaba una
+            // copia y el aviso (y el recuento de listeners) crecía solo.
+            disposed = true;
             swc.removeEventListener?.('controllerchange', onControllerChange);
+            if (watched && onUpdateFound) watched.removeEventListener?.('updatefound', onUpdateFound);
+            if (watchedWorker && onStateChange) watchedWorker.removeEventListener?.('statechange', onStateChange);
         };
     }, [t]);
     return null;

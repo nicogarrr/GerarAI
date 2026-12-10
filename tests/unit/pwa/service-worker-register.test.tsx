@@ -163,14 +163,14 @@ describe('ServiceWorkerRegister', () => {
     it('«Actualizar» sin SW en espera no hace nada', async () => {
         const sw = swWithController();
         // Forzamos el aviso como si hubiera habido uno en espera antes.
-        const registration = {
+        const registration: { waiting: { postMessage: ReturnType<typeof vi.fn> } | null; addEventListener: ReturnType<typeof vi.fn> } = {
             waiting: { postMessage: vi.fn() },
             addEventListener: vi.fn(),
         };
         sw.register.mockResolvedValue(registration);
         render(<ServiceWorkerRegister />);
         await new Promise((r) => setTimeout(r, 0));
-        registration.waiting = null as unknown as { postMessage: ReturnType<typeof vi.fn> };
+        registration.waiting = null;
         const options = toast.mock.calls[0][1] as { action: { onClick: () => void } };
         expect(() => options.action.onClick()).not.toThrow();
     });
@@ -180,5 +180,67 @@ describe('ServiceWorkerRegister', () => {
         const { unmount } = render(<ServiceWorkerRegister />);
         unmount();
         expect(sw.removeEventListener).toHaveBeenCalledWith('controllerchange', expect.any(Function));
+    });
+
+    it('al reejecutarse el efecto (cambio de locale) no apila listeners', async () => {
+        const sw = swWithController();
+        const registration = {
+            waiting: null,
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+        };
+        sw.register.mockResolvedValue(registration);
+        const { rerender } = render(<ServiceWorkerRegister />);
+        await new Promise((r) => setTimeout(r, 0));
+        expect(registration.addEventListener.mock.calls.filter((c) => c[0] === 'updatefound')).toHaveLength(1);
+        // t cambia de identidad en cada render (mock): fuerza la reejecución.
+        rerender(<ServiceWorkerRegister />);
+        await new Promise((r) => setTimeout(r, 0));
+        const added = registration.addEventListener.mock.calls.filter((c) => c[0] === 'updatefound');
+        const removed = registration.removeEventListener.mock.calls.filter((c) => c[0] === 'updatefound');
+        // Dos pasadas, pero cada una quitó lo suyo: nunca hay dos activos.
+        expect(added).toHaveLength(2);
+        expect(removed).toHaveLength(1);
+        expect(removed[0][1]).toBe(added[0][1]);
+    });
+
+    it('la reejecución con SW en espera no duplica el aviso (mismo id de toast)', async () => {
+        const sw = swWithController();
+        const registration = {
+            waiting: { postMessage: vi.fn() },
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+        };
+        sw.register.mockResolvedValue(registration);
+        const { rerender } = render(<ServiceWorkerRegister />);
+        await new Promise((r) => setTimeout(r, 0));
+        rerender(<ServiceWorkerRegister />);
+        await new Promise((r) => setTimeout(r, 0));
+        expect(toast).toHaveBeenCalledTimes(2);
+        const ids = toast.mock.calls.map((c) => (c[1] as { id: string }).id);
+        expect(ids).toEqual(['sw-update-available', 'sw-update-available']);
+    });
+
+    it('al desmontar también quita los listeners del worker en instalación', async () => {
+        const sw = swWithController();
+        const worker = {
+            state: 'installing',
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+        };
+        const registration = {
+            waiting: null,
+            installing: worker,
+            addEventListener: vi.fn((type: string, handler: () => void) => {
+                if (type === 'updatefound') handler();
+            }),
+            removeEventListener: vi.fn(),
+        };
+        sw.register.mockResolvedValue(registration);
+        const { unmount } = render(<ServiceWorkerRegister />);
+        await new Promise((r) => setTimeout(r, 0));
+        unmount();
+        expect(worker.removeEventListener).toHaveBeenCalledWith('statechange', expect.any(Function));
+        expect(registration.removeEventListener).toHaveBeenCalledWith('updatefound', expect.any(Function));
     });
 });
