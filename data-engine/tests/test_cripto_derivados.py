@@ -95,6 +95,24 @@ def test_parse_okx_code_distinto_de_cero_o_sin_data_es_fallo():
         der.parse_okx_funding({"code": "0", "data": [{"instId": "ETH-USDT-SWAP"}]}, "BTC", T0)
 
 
+def test_parse_okx_inst_id_de_otra_moneda_con_fila_completa_es_fallo():
+    """M1: una fila COMPLETA de otro instId nunca se sirve como la moneda pedida.
+
+    La fila degenerada anterior moria en la guarda numerica; esta muere solo
+    si la guarda de instId existe (veracidad: funding de ETH no es de BTC)."""
+    row_funding = {
+        "instId": "ETH-USDT-SWAP", "fundingRate": "0.001", "nextFundingRate": "0.0005",
+        "fundingTime": "1796870400000", "ts": "1796870400000",
+    }
+    with pytest.raises(CriptoSpotError):
+        der.parse_okx_funding({"code": "0", "data": [row_funding]}, "BTC", T0)
+    row_oi = {
+        "instId": "ETH-USDT-SWAP", "oi": "1000", "oiUsd": "3500000", "ts": "1796870400000",
+    }
+    with pytest.raises(CriptoSpotError):
+        der.parse_okx_oi({"code": "0", "data": [row_oi]}, "BTC", T0)
+
+
 def test_parse_oi_fixture_real_valores_exactos():
     o = der.parse_okx_oi(load("okx_open_interest.json")["BTC-USDT-SWAP"], "BTC", T0)
     assert o.contratos == 3143959.27000001062
