@@ -80,3 +80,44 @@ def test_alias_nuevos_tanda_2026_12_10():
     for question, concept in esperado.items():
         assert canonical_concept(question) == concept, question
         assert local_definition(question) == DEFINITIONS[concept], question
+
+
+def test_alias_tanda_2_2026_12_10():
+    esperado = {
+        "que es el PEG": "PEG",
+        "que es el NAV": "valor liquidativo",
+        "que es una OPV": "OPV",
+        "que es una IPO": "OPV",
+        "que es un ADR": "ADR",
+        "que es una accion preferente": "acción preferente",
+        "que es la plusvalia": "plusvalía",
+        "que es la minusvalia": "minusvalía",
+        "que es un dividendo a cuenta": "dividendo a cuenta",
+        "que es el scrip dividend": "scrip dividend",
+        "que es un ETF sintetico": "ETF sintético",
+        "que es la replica fisica": "réplica física",
+        "que es el tracking error": "tracking error",
+        "que es el TER de un fondo": "TER",
+        "que es un fondo indexado": "fondo indexado",
+        "que es la gestion pasiva": "fondo indexado",
+        "que es la gestion activa": "gestión activa",
+        "que es el punto basico": "punto básico",
+        "que es la duration de un bono": "duration",
+        "que es el cupon de un bono": "cupón",
+        "que es la TIR de un bono": "TIR",
+        "que es un bono basura": "bono basura",
+        "que es el rating crediticio": "rating crediticio",
+        "que es un default": "default",
+        "que es la quiebra": "quiebra",
+    }
+    for question, concept in esperado.items():
+        assert canonical_concept(question) == concept, question
+        assert local_definition(question) == DEFINITIONS[concept], question
+
+
+def test_alias_short_pineado():
+    # Decision (auditor #7484): "short" se mantiene como venta en corto. Es
+    # un asistente financiero, la prenda no encaja en ninguna ruta y la
+    # respuesta es una definicion del glosario, nunca un dato inventado.
+    assert canonical_concept("que es un short") == "venta en corto"
+    assert local_definition("que es un short") == DEFINITIONS["venta en corto"]
