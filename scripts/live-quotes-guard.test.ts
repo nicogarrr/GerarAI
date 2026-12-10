@@ -70,7 +70,18 @@ test('catalogo: el formato del simbolo corresponde a su grupo (Yahoo)', () => {
     // Un simbolo bien formado en la lista equivocada no lo detecta el chequeo
     // de unicidad: una divisa sin sufijo =X o una accion sin .MC fallaria en
     // silencio contra la chart API y pintaria una fila vacia.
-    const EXCEPCIONES_INDICE = new Set(['FTSEMIB.MI', 'DX-Y.NYB', '000001.SS']);
+    // Excepciones de indice sin ^, cada una con motivo exigido (auditor
+    // 10-dic-2026): ampliar esta lista sin justificar el motivo falla.
+    const EXCEPCIONES_INDICE = new Map([
+        ['FTSEMIB.MI', 'Borsa Italiana no usa prefijo ^ en Yahoo'],
+        ['DX-Y.NYB', 'el indice dolar usa el formato propietario DX-Y.NYB'],
+        ['000001.SS', 'Shanghai Composite usa codigo numerico .SS'],
+    ]);
+    const indices = LIVE_QUOTE_GROUPS.find((g) => g.key === 'indice')!.specs;
+    for (const [simbolo, motivo] of EXCEPCIONES_INDICE) {
+        assert.ok(motivo.trim().length > 0, `${simbolo}: excepcion sin motivo`);
+        assert.ok(indices.some((s) => s.symbol === simbolo), `${simbolo}: excepcion muerta, ya no esta en el catalogo`);
+    }
     for (const group of LIVE_QUOTE_GROUPS) {
         for (const spec of group.specs) {
             switch (group.key) {
@@ -85,8 +96,10 @@ test('catalogo: el formato del simbolo corresponde a su grupo (Yahoo)', () => {
                     assert.match(spec.symbol, /=F$/, `${spec.symbol}: materias y futuros son =F`);
                     break;
                 case 'indice':
-                    assert.ok(spec.symbol.startsWith('^') || EXCEPCIONES_INDICE.has(spec.symbol), `${spec.symbol}: indice sin ^ ni excepcion registrada`);
+                    assert.ok(spec.symbol.startsWith('^') || EXCEPCIONES_INDICE.has(spec.symbol), `${spec.symbol}: indice sin ^ ni excepcion registrada con motivo`);
                     break;
+                default:
+                    assert.fail(`grupo nuevo sin chequeo de formato: ${group.key}`);
             }
         }
     }
