@@ -375,7 +375,7 @@ _ALIASES.update({
     "market timing": "market timing", "cronometrar el mercado": "market timing",
     "confirmation bias": "sesgo de confirmación", "efecto rebano": "efecto manada", "herd behavior": "efecto manada",
     "aportaciones periodicas": "aportación periódica", "aportacion mensual": "aportación periódica",
-    "interes real": "interés real", "tipo de interes real": "interés real",
+    "interes real": "interés real",
     "fondos de fondos": "fondo de fondos", "fondos monetarios": "fondo monetario",
     "fondos de renta fija": "fondo de renta fija",
     # Tanda 2026-12-10 (oleada 5)
@@ -445,7 +445,7 @@ _ALIASES.update({
     "puntos basicos": "punto básico", "pb": "punto básico",
     "duration de un bono": "duration", "cupon de un bono": "cupón",
     "cupones": "cupón", "tir de un bono": "TIR",
-    "high yield": "bono basura", "bonos basura": "bono basura",
+    "bonos basura": "bono basura",
     "rating": "rating crediticio", "rating de credito": "rating crediticio",
     "impago": "default", "suspension de pagos": "quiebra", "bancarrota": "quiebra",
     "interes nominal": "tipo de interés", "tipo real": "tipo de interés",
