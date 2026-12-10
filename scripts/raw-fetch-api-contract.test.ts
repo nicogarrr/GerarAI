@@ -186,6 +186,12 @@ function rawFetchCalls(file: string): { calls: Call[]; dynamic: number } {
  *    de emisores de la SEC, dominio externo fijo); ninguna toca '/api/'.
  *  - report-client-error (2026-12-07): fetch(CLIENT_ERRORS_ENDPOINT, ...) usa la constante literal
  *    '/api/client-errors' (existe app/api/client-errors/route.ts, POST); es el respaldo de sendBeacon.
+ *  - app/api/moat/ranking (2026-12-10): proxy same-origin al data-engine; fetch(upstream) con
+ *    upstream = BACKEND_URL + path literal '/api/moat/ranking' (solo se interpolan searchParams);
+ *    es backend EXTERNO firmado con researchIdentityHeaders, nunca una ruta Next interna.
+ *  - DeferredAnalystPanels (2026-12-10): readSection(url) recibe la URL, pero los unicos valores
+ *    posibles son los 2 literales de sus llamadas (`/api/companies/${symbol}/analyst-targets` y
+ *    `.../analyst-history`), que casan con app/api/companies/[ticker]/{analyst-targets,analyst-history}/route.ts.
  */
 const DYNAMIC_KNOWN: Record<string, number> = {
     'lib/research/zip-proxy.ts': 1,
@@ -202,6 +208,8 @@ const DYNAMIC_KNOWN: Record<string, number> = {
     'components/PersonalizedOverview.tsx': 1,
     'lib/market/sec-universe-search.ts': 1,
     'lib/report-client-error.ts': 1,
+    'app/api/moat/ranking/route.ts': 1,
+    'components/research/DeferredAnalystPanels.tsx': 1,
 };
 
 test('contrato: todo fetch() crudo a /api/ apunta a una ruta que existe', () => {
