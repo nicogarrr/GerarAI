@@ -117,6 +117,27 @@ _FX_ASK_RE = re.compile(
     r"convert\s+\d+(?:[.,]\d+)?\s*\w*\s*(?:to|into)\b)\b"
 )
 
+#: Divisa en otra divisa sin cantidad («a canadian dollar in euros», «un
+#: dólar canadiense en euros», «pounds to dollars»). SOLO nombres que
+#: _CURRENCIES resuelve de forma inequívoca: «won», «real» o «peso» sueltos
+#: no son divisas soportadas y convertían frases ajenas («we won the game
+#: in dollars», «the real estate market in euros») en un par inventado.
+#: Además esta puerta exige el par completo resuelto (ver answer_fx_question).
+_FX_PAIR_WORD = (
+    r"d[oó]lar(?:es)?(?:\s+(?:canadienses?|australianos?))?|euros?|"
+    r"libras?(?:\s+esterlinas?)?|yen(?:es)?|francos?(?:\s+suizos?)?|yuan(?:es)?|"
+    r"pesos?\s+mexicanos?|liras?\s+turcas?|rupias?(?:\s+indias?)?|"
+    r"real(?:es)?\s+brasile[ñn]os?|coronas?\s+(?:suecas?|noruegas?|danesas?)|"
+    r"won(?:es)?\s+(?:sur)?coreanos?|rands?|"
+    r"dollars?|pounds?|swiss\s+francs?|canadian\s+dollars?|australian\s+dollars?|"
+    r"mexican\s+pesos?|turkish\s+liras?|indian\s+rupees?|brazilian\s+real|"
+    r"swedish\s+kron\w*|norwegian\s+kron\w*|danish\s+kron\w*|south\s+korean\s+wons?"
+)
+_FX_PAIR_ASK_RE = re.compile(
+    r"(?i)\b(?:" + _FX_PAIR_WORD + r")\s+(?:\w+\s+){0,2}"
+    r"(?:a|en|in|to)\s+(?:\w+\s+){0,2}(?:" + _FX_PAIR_WORD + r")\b"
+)
+
 #: Lo que NO es una consulta de tipo de cambio sino de la cuenta: el tipo
 #: aplicado a operaciones o valoraciones del tenant. Esas preguntas las
 #: responden las rutas de cuenta con el tipo guardado de cada fecha.
@@ -213,7 +234,8 @@ _MONTHS: dict[str, int] = {
     "december": 12,
 }
 _EXPLICIT_DATE_RE = re.compile(
-    r"(?i)\b(?:el\s+)?(?P<day>\d{1,2})\s+de\s+(?P<month>[a-záéíóú]+)(?:\s+de\s+(?P<year>\d{4}))?\b|"
+    # El año final admite «de 2026» y «2026» a secas («el 3 de enero 2026»).
+    r"(?i)\b(?:el\s+)?(?P<day>\d{1,2})\s+de\s+(?P<month>[a-záéíóú]+)(?:\s+(?:de\s+)?(?P<year>\d{4}))?\b|"
     r"\b(?P<month2>[a-z]+)\s+(?P<day2>\d{1,2})(?:,?\s+(?P<year2>\d{4}))?\b"
 )
 _YESTERDAY_RE = re.compile(r"(?i)\b(?:ayer|yesterday)\b")
@@ -422,7 +444,14 @@ async def answer_fx_question(db: Session, question: str) -> ChatResponse | None:
     pair = _pair(text)
     if pair is None:
         return None
-    if not _FX_ASK_RE.search(text) and _AMOUNT_RE.search(text) is None:
+    # La puerta divisa-en-divisa sin cantidad (_FX_PAIR_ASK_RE) solo
+    # contiene nombres que _CURRENCIES resuelve, así que si casa, el par ya
+    # resuelto arriba es el pedido; sin ella hace falta intención o cifra.
+    if (
+        _FX_PAIR_ASK_RE.search(text) is None
+        and not _FX_ASK_RE.search(text)
+        and _AMOUNT_RE.search(text) is None
+    ):
         return None
     from_currency, to_currency = pair
     amount = _amount_in(text)
