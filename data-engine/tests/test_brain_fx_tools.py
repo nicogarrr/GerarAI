@@ -1,0 +1,256 @@
+"""Herramienta de divisas del Cerebro: tipo de cambio oficial del BCE.
+
+Se verifica el enrutado (preguntas de tipo de cambio con una o dos divisas,
+conversiones de cantidad, exclusiones de cuenta), la respuesta en vivo con
+fuente y fecha citadas, el respaldo del último tipo guardado con aviso de
+desfase y el fail-closed: sin tipo en vivo ni guardado, nada inventado.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from dataclasses import dataclass
+from datetime import date, timedelta
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from app.core import i18n
+from app.models import FXRate
+from app.models.entities import Base
+from app.services import brain_fx_tools
+from app.services.brain_fx_tools import answer_fx_question
+from app.services.brain_live_tools import LIVE_FAILURES
+
+
+@pytest.fixture
+def db():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        session.info["tenant_id"] = 1
+        yield session
+
+
+def seed_rate(db, *, base="EUR", quote="USD", rate="0.92", days_ago=1, source="ECB"):
+    row = FXRate(
+        tenant_id=1,
+        base_currency=base,
+        quote_currency=quote,
+        rate=Decimal(rate),
+        rate_date=date.today() - timedelta(days=days_ago),
+        source=source,
+    )
+    db.add(row)
+    db.flush()
+    return row
+
+
+@dataclass(frozen=True)
+class FakeSnapshot:
+    rate_date: date
+    rates: dict[str, Decimal]
+
+
+class FakeECB:
+    """Sustituto del cliente BCE: tipos fijos sin red."""
+
+    calls: list[set[str]] = []
+
+    async def conversion_rates(self, *, base_currency: str, quote_currencies: set[str]) -> FakeSnapshot:
+        FakeECB.calls.append(set(quote_currencies))
+        assert base_currency == "EUR"
+        return FakeSnapshot(
+            rate_date=date.today(),
+            rates={"USD": Decimal("0.92"), "GBP": Decimal("0.86"), "JPY": Decimal("0.0066")},
+        )
+
+
+class FailingECB:
+    async def conversion_rates(self, *, base_currency: str, quote_currencies: set[str]) -> FakeSnapshot:
+        raise RuntimeError("BCE caído en el test")
+
+
+@pytest.fixture
+def live_ok(monkeypatch):
+    monkeypatch.setattr(brain_fx_tools, "_live_calls_allowed", lambda: True)
+    monkeypatch.setattr(brain_fx_tools, "ECBClient", FakeECB)
+    FakeECB.calls = []
+
+
+@pytest.fixture
+def live_fail(monkeypatch):
+    monkeypatch.setattr(brain_fx_tools, "_live_calls_allowed", lambda: True)
+    monkeypatch.setattr(brain_fx_tools, "ECBClient", FailingECB)
+
+
+# --- Enrutado ---------------------------------------------------------------
+
+
+def test_pregunta_sin_divisa_no_enruta(db):
+    assert asyncio.run(answer_fx_question(db, "¿cómo está el mercado hoy?")) is None
+
+
+def test_solo_euro_no_enruta_a_nada_raro(db):
+    # Con «euro» a secas el par de referencia es EUR/USD: hay respuesta.
+    seed_rate(db)
+    answer = asyncio.run(answer_fx_question(db, "¿cuánto vale un euro?"))
+    assert answer is not None
+    assert "EUR" in answer.answer and "USD" in answer.answer
+
+
+def test_pregunta_de_cuenta_excluida(db):
+    # El tipo aplicado a operaciones del tenant lo responde la ruta de
+    # cuenta, no esta. Preguntas CON divisa y tipo guardado disponible: si
+    # la guarda de exclusión cae (mutante M1), enrutarían y darían cifra.
+    seed_rate(db)
+    assert (
+        asyncio.run(answer_fx_question(db, "¿qué tipo de cambio me aplicaste en mis compras de dólares?"))
+        is None
+    )
+    assert asyncio.run(answer_fx_question(db, "¿qué tipo de cambio usaste en mi cartera en euros?")) is None
+    assert (
+        asyncio.run(answer_fx_question(db, "what exchange rate did you apply in my dollar purchases?"))
+        is None
+    )
+
+
+def test_divisa_sin_intencion_fx_no_enruta(db):
+    # Divisa mencionada sin pedir tipo ni conversión: si la guarda de
+    # intención cae (mutante M2), enrutaría con el tipo guardado.
+    seed_rate(db)
+    assert asyncio.run(answer_fx_question(db, "¿qué empresas pagan dividendos en dólares?")) is None
+
+
+def test_sin_tipo_guardado_y_sin_vivo_no_enruta(db):
+    # En APP_ENV=test la consulta en vivo no corre y no hay tipo guardado:
+    # fail-closed, la ruta normal sigue.
+    assert asyncio.run(answer_fx_question(db, "¿a cómo está el dólar?")) is None
+
+
+# --- Respaldo guardado (sin salir a red) ------------------------------------
+
+
+def test_tipo_guardado_euro_dolar(db):
+    seed_rate(db)
+    answer = asyncio.run(answer_fx_question(db, "¿a cómo está el euro-dólar?"))
+    assert answer is not None
+    assert answer.model == "deterministic"
+    assert answer.prompt_version == "brain-fx-v1"
+    assert answer.llm_trace["path"] == "fx_saved"
+    # 1 EUR = 1/0.92 USD = 1.087 USD; 1 USD = 0.92 EUR.
+    assert "1 EUR = 1.087 USD" in answer.answer
+    assert "1 USD = 0.92 EUR" in answer.answer
+    assert (date.today() - timedelta(days=1)).isoformat() in answer.answer
+    assert "BCE" in answer.answer
+    assert answer.sources and "eurofxref" in answer.sources[0]["url"]
+
+
+def test_tipo_guardado_desfasado_se_declara(db):
+    seed_rate(db, days_ago=30)
+    answer = asyncio.run(answer_fx_question(db, "¿a cómo está el dólar?"))
+    assert answer is not None
+    assert "30 días" in answer.answer
+    assert "festivos TARGET" in answer.answer
+
+
+def test_conversion_de_cantidad(db):
+    seed_rate(db)
+    answer = asyncio.run(answer_fx_question(db, "¿cuántos euros son 100 dólares?"))
+    assert answer is not None
+    assert "100.00 USD = 92.00 EUR" in answer.answer
+
+
+def test_fuente_no_bce_se_cita_sin_url(db):
+    seed_rate(db, source="manual")
+    answer = asyncio.run(answer_fx_question(db, "¿a cómo está el dólar?"))
+    assert answer is not None
+    assert "manual" in answer.answer
+    assert answer.sources == []
+
+
+# --- Consulta en vivo al BCE -------------------------------------------------
+
+
+def test_en_vivo_euro_dolar(db, live_ok):
+    seed_rate(db, rate="0.50", days_ago=1)  # el tipo guardado NO debe usarse habiendo vivo
+    answer = asyncio.run(answer_fx_question(db, "¿a cómo está el euro dólar?"))
+    assert answer is not None
+    assert answer.llm_trace["path"] == "fx_live"
+    # En vivo: 1 EUR = 1/0.92 USD; el guardado (0.50) no se muestra.
+    assert "1 EUR = 1.087 USD" in answer.answer
+    assert "0.5" not in answer.answer
+    assert "pedido ahora a la fuente" in answer.answer
+    assert answer.sources and "eurofxref" in answer.sources[0]["url"]
+    assert FakeECB.calls == [{"USD"}]
+
+
+def test_en_vivo_cruce_sin_euro(db, live_ok):
+    answer = asyncio.run(answer_fx_question(db, "cómo está el USD/JPY"))
+    assert answer is not None
+    # 1 USD = 0.92 EUR; 1 JPY = 0.0066 EUR → 1 USD = 0.92/0.0066 JPY = 139.3939 JPY.
+    assert "1 USD = 139.3939 JPY" in answer.answer
+    assert FakeECB.calls == [{"USD", "JPY"}]
+
+
+def test_en_vivo_libra(db, live_ok):
+    answer = asyncio.run(answer_fx_question(db, "¿cómo va la libra?"))
+    assert answer is not None
+    assert "1 GBP = 0.86 EUR" in answer.answer
+
+
+def test_en_vivo_falla_y_cae_al_guardado(db, live_fail):
+    seed_rate(db)
+    answer = asyncio.run(answer_fx_question(db, "¿a cómo está el dólar?"))
+    assert answer is not None
+    assert answer.llm_trace["path"] == "fx_saved"
+    assert "último tipo oficial guardado" in answer.answer
+
+
+def test_en_vivo_falla_y_sin_guardado_fail_closed(db, live_fail):
+    failures: list[str] = []
+    token = LIVE_FAILURES.set(failures)
+    try:
+        assert asyncio.run(answer_fx_question(db, "¿a cómo está el dólar?")) is None
+    finally:
+        LIVE_FAILURES.reset(token)
+    assert failures == ["los tipos de referencia del BCE"]
+
+
+# --- Inglés ------------------------------------------------------------------
+
+
+def test_respuesta_en_ingles(db, live_ok, monkeypatch):
+    monkeypatch.setattr(i18n, "language_enabled", lambda: True)
+    token = i18n.set_language_scope("en")
+    try:
+        answer = asyncio.run(answer_fx_question(db, "how much is a euro in dollars?"))
+    finally:
+        i18n.reset_language_scope(token)
+    assert answer is not None
+    assert "official rate of" in answer.answer
+    assert "Source: ECB" in answer.answer
+
+
+def test_aviso_desfase_en_ingles(db, monkeypatch):
+    seed_rate(db, days_ago=30)
+    monkeypatch.setattr(i18n, "language_enabled", lambda: True)
+    token = i18n.set_language_scope("en")
+    try:
+        answer = asyncio.run(answer_fx_question(db, "how is the dollar doing?"))
+    finally:
+        i18n.reset_language_scope(token)
+    assert answer is not None
+    assert "30 days old" in answer.answer
+
+
+# --- Cableado en el chat ------------------------------------------------------
+
+
+def test_cableado_en_chat_service():
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[1] / "app" / "services" / "chat_service.py").read_text()
+    assert "answer_fx_question" in source

@@ -2381,6 +2381,15 @@ class ChatService:
         if macro_calendar_answer is not None:
             macro_calendar_answer.context = context_echo
             return macro_calendar_answer
+        # Tipo de cambio oficial del BCE en vivo, con respaldo del último
+        # tipo guardado (fuente y fecha siempre citadas); fail-closed a la
+        # ruta guardada si el BCE no responde y no hay tipo guardado del par.
+        from app.services.brain_fx_tools import answer_fx_question
+
+        fx_answer = await answer_fx_question(db, question or "")
+        if fx_answer is not None:
+            fx_answer.context = context_echo
+            return fx_answer
         # Régimen de mercado guardado (snapshot FRED + HMM + concentración
         # top-10, el mismo de la página Mercados): determinista, con fecha y
         # cobertura declaradas; fail-closed (sin snapshot lo declara, no lo
