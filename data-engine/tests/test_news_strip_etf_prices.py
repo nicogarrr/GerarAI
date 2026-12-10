@@ -231,3 +231,21 @@ def test_quotes_non_positive_close_means_no_price_and_no_change(db):
     quote = nsp.strip_etf_quotes(db, today=TODAY)["UFO"]
     assert quote["price"] is None
     assert quote["change_pct"] is None
+
+
+def test_quotes_etfs_param_only_reads_requested(db):
+    db.add_all([
+        BenchmarkPrice(symbol="UFO", date=TODAY, close=Decimal("11"), adj_close=Decimal("11"), source="yfinance"),
+        BenchmarkPrice(symbol="NASA", date=TODAY, close=Decimal("30"), adj_close=Decimal("30"), source="yfinance"),
+    ])
+    db.commit()
+    assert set(nsp.strip_etf_quotes(db, today=TODAY, etfs={"UFO"})) == {"UFO"}
+    assert nsp.strip_etf_quotes(db, today=TODAY, etfs=set()) == {}
+    assert set(nsp.strip_etf_quotes(db, today=TODAY)) == {"UFO", "NASA"}
+
+
+def test_etfs_for_tickers_without_matches_reads_no_quotes(db, monkeypatch):
+    called = []
+    monkeypatch.setattr(nsp, "strip_etf_quotes", lambda *a, **k: called.append(1) or {})
+    assert eh.etfs_for_tickers(db, {"AAPL"}, today=TODAY) == {}
+    assert called == []
