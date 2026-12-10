@@ -40,6 +40,18 @@ def test_recovery_during_crisis_year():
     assert result['recovery_date'] == '2020-03-03'
 
 
+def test_return_overflow_is_none_not_inf():
+    # Cierres finitos extremos: la razon desborda a infinito; el retorno del
+    # periodo sale como None (no computable), nunca inf. El drawdown si lo es.
+    prices = series()
+    # Dia base (ultimo laborable antes del año) y ultimo dia de la ventana.
+    prices[date(2019, 12, 31)] = 1e-300
+    prices[date(2020, 12, 31)] = 1e308
+    result = stress.calculate_window(prices, 2020)
+    assert result['status'] == 'calculated'
+    assert result['return'] is None
+
+
 def test_no_drawdown_is_zero_not_missing():
     result = stress.calculate_window(series(), 2020)
     assert result['max_drawdown'] == 0
