@@ -99,7 +99,11 @@ const CEILINGS: Array<{ name: string; entries: string[]; pinned: number }> = [
     // 1bd8e8b (fix i18n quema_de_caja a claves es/en) importa esT en
     // lib/research/thesis-code-label.ts (cadena: (root)/layout -> GlobalBrainPanel ->
     // BrainLibraryAnswer -> ThesisMarkdown -> thesis-text -> thesis-code-label -> i18n/t).
-    { name: 'shell (app + (root) layout)', entries: SHELL, pinned: 98 },
+    // 98 -> 99 (2026-12-08, medido con el propio caminante, diff de listados del shell entre
+    // main 480ecd9f (98) y main 041027d7 (99)): +1 módulo cliente, lib/brain/proposed-actions.ts,
+    // que entra en el grafo del shell con #7194 (W-G6, acciones propuestas clicables y
+    // confianza visible en el panel del Cerebro). Sin otros añadidos ni bajas.
+    { name: 'shell (app + (root) layout)', entries: SHELL, pinned: 99 },
     { name: '/inicio', entries: [...SHELL, 'app/(root)/inicio/page.tsx'], pinned: 121 },
     { name: '/research/[ticker]', entries: [...SHELL, 'app/(root)/research/[ticker]/page.tsx'], pinned: 182 },
     { name: '/screeners', entries: [...SHELL, 'app/(root)/screeners/page.tsx'], pinned: 96 },

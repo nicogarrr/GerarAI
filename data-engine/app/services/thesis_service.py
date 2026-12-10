@@ -1531,6 +1531,14 @@ class ThesisService:
         thesis_markdown += self._consensus_markdown(consensus_check)
         thesis_markdown += self._value_drivers_markdown(value_drivers_check)
         thesis_markdown += self._expert_inputs_markdown(expert_inputs)
+        # Contexto macro oficial (fuentes registradas): sección determinista
+        # y de solo lectura, con fuente y periodo por cifra; ningún número
+        # del modelo la lee. Fail-closed (macro_section_markdown_safe): sin
+        # fuentes disponibles la sección lo declara en una línea, no se omite
+        # en silencio, y una excepción nunca rompe la tesis.
+        from app.services.macro_evidence import macro_section_markdown_safe
+
+        thesis_markdown += macro_section_markdown_safe()
         thesis_markdown += salvedad_tail
 
         def _dec(value) -> Decimal | None:

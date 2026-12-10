@@ -65,7 +65,9 @@ def build_snapshot(db: Session, as_of: date, generated_at: datetime | None = Non
     # (S&P DJI) con su propio vintage. Si no hay snapshot, o si su `as_of` es
     # posterior a la fecha del snapshot, responde "sin datos" con motivo: no hay
     # ningun camino que rellene el hueco con el presente ni con un cero. Sin
-    # trafico a proveedor: el GET de /market/regime solo lee lo persistido aqui.
+    # trafico a proveedor en esta metrica: solo lee lo persistido en disco.
+    # (El GET de /market/regime ademas compone macro_context en vivo, cacheado,
+    # en la lectura: ver api/routes/market_context.py.)
     metrics["top_ten_sp500"] = sp500_top_ten_concentration(as_of)
     # La beta de cartera NO va en el snapshot global: el builder corre con
     # sesión sin tenant y portfolio_beta mezclaría posiciones de todos los
