@@ -119,11 +119,16 @@ def test_search_signature_only_adds_optional_hybrid():
     assert list(params)[:6] == ["self", "query", "ticker", "limit", "tenant_id", "hybrid"]
     # Anadidos posteriores deliberados: filtro opcional por tipo (keyword) y
     # corpus publico compartido de #6330 (keyword, default cerrado).
-    assert list(params)[6:] == ["entity_type", "include_public"]
+    # ``raise_on_error`` (keyword, default fail-open): la frontera unificada y
+    # el contexto de tesis lo activan para marcar degradacion en vez de
+    # confundir una caida de Qdrant con "sin evidencia".
+    assert list(params)[6:] == ["entity_type", "include_public", "raise_on_error"]
     assert params["entity_type"].kind is inspect.Parameter.KEYWORD_ONLY
     assert params["entity_type"].default is None
     assert params["include_public"].kind is inspect.Parameter.KEYWORD_ONLY
     assert params["include_public"].default is False
+    assert params["raise_on_error"].kind is inspect.Parameter.KEYWORD_ONLY
+    assert params["raise_on_error"].default is False
     assert params["hybrid"].default is None
     assert params["query"].default is inspect.Parameter.empty
     assert params["ticker"].default is None

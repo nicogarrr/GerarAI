@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from math import isfinite
 from typing import TYPE_CHECKING, Any
 
 from app.core.config import get_settings
@@ -745,6 +746,7 @@ class RAGIndex:
         *,
         entity_type: str | None = None,
         include_public: bool = False,
+        raise_on_error: bool = False,
     ) -> list[dict]:
         """Busqueda semantica densa (default, contrato intacto) o hibrida RRF.
 
@@ -759,6 +761,12 @@ class RAGIndex:
         ``rag_reranker_candidates`` filas y el cross-encoder las reordena;
         ``score`` pasa a ser el del reranker y ``scores`` suma ``rerank``.
         Sin reranker, el camino y el contrato son los de siempre.
+
+        ``raise_on_error=False`` (default, contrato historico): cualquier
+        fallo devuelve [] con warning. Con ``True`` la excepcion propaga tras
+        el warning para que el llamante pueda marcar degradacion (p. ej. la
+        frontera unificada o el contexto de tesis): una caida de Qdrant no
+        debe ser indistinguible de "sin evidencia".
         """
         if tenant_id is None and not include_public:
             return []
@@ -783,19 +791,67 @@ class RAGIndex:
                     limit=take,
                     with_payload=True,
                 ).points
-                rows = [self._row(r, r.score) for r in results]
+                rows = [self._row(r, r.score) for r in results if self._meets_min_score(r.score)]
             else:
                 rows = self._hybrid_search(
                     client, query, vector, query_filter, take, fetch=take if reranker else None
                 )
             if reranker:
-                rows = self._rerank(query, rows)[:limit]
+                rows = self._apply_rerank_floor(self._rerank(query, rows))[:limit]
             return rows
         except Exception as exc:
             # Fallar en silencio ocultaba que la busqueda semantica no
             # funcionaba (embedder o Qdrant caidos): se registra la causa.
             logger.warning("RAG search failed: %s: %s", type(exc).__name__, redact_secrets(str(exc)))
+            if raise_on_error:
+                raise
             return []
+
+    def _meets_min_score(self, score) -> bool:
+        """Corte opcional del score denso (``rag_min_score``, 0.0 = desactivado).
+
+        Se aplica a todo score denso (coseno Qdrant): path denso, fallback
+        denso del hibrido y componente denso de la fusion RRF. La propia
+        puntuacion fusionada RRF nunca se corta (escala ~1/(k+rank),
+        incomparable). Con umbral activo se exige una puntuacion finita por
+        encima del minimo; un hit sin componente denso no pasa.
+        """
+        minimum = float(self._setting("rag_min_score", 0.0) or 0.0)
+        if minimum <= 0.0:
+            return True
+        try:
+            numeric = float(score)
+        except (TypeError, ValueError):
+            return False
+        return isfinite(numeric) and numeric >= minimum
+
+    def _apply_rerank_floor(self, rows: list[dict]) -> list[dict]:
+        """Corte por score del reranker (``rag_min_rerank_score``, None = off).
+
+        Misma regla que el gate de knowledge_rag (``meets_rerank_threshold``):
+        con umbral configurado se exige una puntuacion finita por encima del
+        minimo; sin umbral el reranker opcional no descarta nada. Fallback:
+        si el reranker falla, ``_rerank`` es fail-open y las filas no llevan
+        score de rerank; un candidato nunca rerankeado (fallback o atajo de
+        un solo candidato) NO se descarta en silencio: el umbral solo se
+        aplica a filas efectivamente puntuadas.
+        """
+        minimum = self._setting("rag_min_rerank_score", None)
+        if minimum is None:
+            return rows
+        from app.services.knowledge_rag.retrieval import meets_rerank_threshold
+
+        kept = []
+        for row in rows:
+            scores = row.get("scores") or {}
+            if "rerank" not in scores:
+                # Candidato nunca rerankeado (p. ej. el atajo de un solo
+                # candidato de ``_rerank``): el umbral no lo descarta en
+                # silencio, simplemente no se aplica a lo que no se puntuo.
+                kept.append(row)
+            elif meets_rerank_threshold(scores.get("rerank"), float(minimum)):
+                kept.append(row)
+        return kept
 
     def _hybrid_search(self, client, query: str, dense_vector: list[float], query_filter, limit: int, fetch: int | None = None) -> list[dict]:
         """Denso + BM25 con fusion RRF (lado cliente). Degrada a denso-only.
@@ -816,7 +872,7 @@ class RAGIndex:
                 limit=limit,
                 with_payload=True,
             ).points
-            return [self._row(r, r.score) for r in results]
+            return [self._row(r, r.score) for r in results if self._meets_min_score(r.score)]
 
         per_branch = _hybrid.prefetch_limit(limit) if fetch is None else max(int(fetch), 1)
         dense_hits = client.query_points(
@@ -845,7 +901,7 @@ class RAGIndex:
                 type(exc).__name__,
                 redact_secrets(str(exc)),
             )
-            return [self._row(r, r.score) for r in dense_hits[:limit]]
+            return [self._row(r, r.score) for r in dense_hits[:limit] if self._meets_min_score(r.score)]
 
         payloads: dict[str, object] = {}
         for point in list(dense_hits) + list(sparse_hits):
@@ -858,13 +914,24 @@ class RAGIndex:
             sparse_weight=float(self._setting("rag_sparse_weight", 1.0)),
         )
         rows = []
-        for hit in fused[:limit]:
+        # El corte denso se aplica al componente denso del hit ANTES del
+        # recorte final a ``limit`` (la fusion RRF tiene otra escala y nunca
+        # se corta): con umbral activo, un hit sin parte densa (solo BM25)
+        # tampoco pasa, misma regla que el gate v2. Cortar despues de
+        # truncar dejaria huecos: un hit valido fuera del top-limit no
+        # entraria nunca. Con el umbral apagado (0.0) nada se filtra y los
+        # hits solo-BM25 se conservan.
+        for hit in fused:
+            if not self._meets_min_score(hit.dense_score):
+                continue
             point = payloads[hit.point_id]
             rows.append(self._row(
                 point,
                 hit.fused_score,
                 {"dense": hit.dense_score, "sparse": hit.sparse_score, "rrf": hit.fused_score},
             ))
+            if len(rows) >= limit:
+                break
         return rows
 
     def status(self) -> dict:
