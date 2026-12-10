@@ -171,13 +171,21 @@ describe('upstream/finnhub: la frontera lanza errores tipados y NUNCA filtra la 
         fetchMock.mockReset();
     });
     it('429 -> RateLimitError con la URL redactada (sin ?token=)', async () => {
+        // Pin directo del guard redactUrl: la PRIMERA llamada es la del 429 y
+        // su rechazo no puede contener el token. (Version anterior afirmaba
+        // sobre una segunda llamada que caia en TypeError: el pin no se
+        // ejercitaba. Mutante del auditor FAV.)
+        fetchMock.mockResolvedValueOnce(new Response(null, { status: 429 }));
+        const err = await fetchJSON('https://finnhub.io/api/v1/quote?token=SECRETO&symbol=AAPL')
+            .catch((e: Error) => e);
+        expect(err).toBeInstanceOf(Error);
+        expect(err.name).toBe('RateLimitError');
+        expect(err.message).not.toContain('SECRETO');
+        expect(err.message).toContain('token=REDACTED');
+        // Y en la segunda llamada (reintento) igual: redaccion en cada llamada.
         fetchMock.mockResolvedValueOnce(new Response(null, { status: 429 }));
         await expect(fetchJSON('https://finnhub.io/api/v1/quote?token=SECRETO&symbol=AAPL'))
             .rejects.toMatchObject({ name: 'RateLimitError' });
-        await fetchJSON('https://finnhub.io/api/v1/quote?token=SECRETO&symbol=AAPL').catch((e: Error) => {
-            expect(e.message).not.toContain('SECRETO');
-        });
-        expect(fetchMock.mock.calls.length).toBeGreaterThan(0);
     });
     it('5xx y otros estados -> ExternalAPIError de finnhub', async () => {
         fetchMock.mockResolvedValueOnce(new Response(null, { status: 502, statusText: 'Bad Gateway' }));
