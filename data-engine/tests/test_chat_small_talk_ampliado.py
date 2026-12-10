@@ -194,3 +194,46 @@ def test_emoji_negativo_no_recibe_pulgar():
     assert small_talk_answer("😭") == "Lo siento. ¿Qué ha pasado?"
     assert small_talk_answer("👎") == "Lo siento. ¿Qué ha pasado?"
     assert small_talk_answer("👍") == "👍"
+
+
+def test_cortesias_naturales_son_small_talk():
+    # Cobertura de cortesias habituales que caian al LLM (benchmark: 12
+    # llamadas indebidas). Todas casan y responden cortesia fija, sin LLM.
+    saludos = ("holi", "muy buenas")
+    gracias = ("gracias de antemano", "muchísimas gracias", "mil gracias", "te lo agradezco")
+    despedidas = ("nos vemos luego", "un saludo")
+    deseos = ("buen provecho", "que pases buen dia", "igualmente")
+    for question in saludos + gracias + despedidas + deseos + ("recibido",):
+        assert SMALL_TALK_RE.match(question), question
+    for question in gracias:
+        assert small_talk_answer(question) == "De nada.", question
+    for question in despedidas:
+        assert small_talk_answer(question) == "Hasta luego.", question
+    for question in deseos:
+        assert small_talk_answer(question) == "¡Gracias, igualmente!", question
+    assert small_talk_answer("recibido") == "De acuerdo."
+
+
+def test_cortesias_naturales_segunda_oleada():
+    # Segunda oleada (benchmark: 20 llamadas indebidas mas): muletillas de
+    # reconocimiento, disculpas solas y risa "xd" son small talk sin LLM.
+    acks = ("bueno", "bueno vale", "ah vale", "ah ok", "venga", "exacto",
+            "correcto", "claro", "claro que si", "eso es", "ya esta", "listo")
+    gracias = ("muchas gracias de antemano", "pues gracias", "venga gracias")
+    disculpas = ("lo siento", "perdona", "perdón", "disculpa")
+    for question in acks + gracias + disculpas + ("xd", "XD"):
+        assert SMALL_TALK_RE.match(question), question
+    for question in acks:
+        assert small_talk_answer(question) == "De acuerdo.", question
+    for question in gracias:
+        assert small_talk_answer(question) == "De nada.", question
+    for question in disculpas:
+        assert small_talk_answer(question) == "No pasa nada.", question
+    assert small_talk_answer("xd") == "😄"
+    assert small_talk_answer("XD") == "😄"
+
+
+def test_bueno_es_ack_no_saludo():
+    # «bueno» es muletilla de reconocimiento; «buenas» sigue siendo saludo.
+    assert small_talk_answer("bueno") == "De acuerdo."
+    assert small_talk_answer("buenas").startswith("¡Hola!")
