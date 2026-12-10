@@ -99,3 +99,11 @@ def test_compuestos_oleada_3_2026_12_10():
     assert par == f"{DEFINITIONS['orden limitada']}\n\n{DEFINITIONS['orden de mercado']}"
     par = compound_definition("diferencia entre split y ampliacion de capital")
     assert par == f"{DEFINITIONS['split']}\n\n{DEFINITIONS['ampliación de capital']}"
+def test_compuestos_oleada_4_2026_12_10():
+    # Oleada 4: estructura de mercado y deuda; las dos mitades revisadas.
+    par = compound_definition("diferencia entre mercado primario y secundario")
+    assert par == f"{DEFINITIONS['mercado primario']}\n\n{DEFINITIONS['mercado secundario']}"
+    par = compound_definition("diferencia entre deuda senior y subordinada")
+    assert par == f"{DEFINITIONS['deuda senior']}\n\n{DEFINITIONS['deuda subordinada']}"
+    par = compound_definition("diferencia entre bono cupon cero y bono con cupon")
+    assert par == f"{DEFINITIONS['bono cupón cero']}\n\n{DEFINITIONS['bono']}"

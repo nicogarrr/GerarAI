@@ -169,3 +169,54 @@ def test_alias_tanda_3_2026_12_10():
     for question, concept in esperado.items():
         assert canonical_concept(question) == concept, question
         assert local_definition(question) == DEFINITIONS[concept], question
+
+
+def test_alias_tanda_4_2026_12_10():
+    # Oleada 4: comisiones y custodia de fondos, subastas y liquidacion,
+    # deuda (cupon corrido, senior/subordinada, repo, cedulas) y analisis
+    # (consenso, precio objetivo, estilos value/growth, smart beta).
+    esperado = {
+        "que es la comision de suscripcion": "comisión de suscripción",
+        "que es la comision de reembolso": "comisión de reembolso",
+        "que es la comision de custodia": "comisión de custodia",
+        "que es el canon de bolsa": "canon de bolsa",
+        "que es la custodia de valores": "custodia",
+        "que es una cuenta de valores": "cuenta de valores",
+        "que es la volatilidad historica": "volatilidad",
+        "que es la correlacion entre activos": "correlación",
+        "que es una cobertura": "cobertura",
+        "que es un hedge": "cobertura",
+        "que es el colateral": "colateral",
+        "que es el mercado primario": "mercado primario",
+        "que es el mercado secundario": "mercado secundario",
+        "que es una salida a bolsa": "OPV",
+        "que es un market maker": "market maker",
+        "que es la subasta de apertura": "subasta de apertura",
+        "que es la subasta de cierre": "subasta de cierre",
+        "que es la liquidacion de una operacion": "liquidación",
+        "que es el cupon corrido": "cupón corrido",
+        "que es un bono cupon cero": "bono cupón cero",
+        "que es un bono convertible": "bono convertible",
+        "que es un pagare de empresa": "pagaré",
+        "que es un repo": "repo",
+        "que es una cedula hipotecaria": "cédula hipotecaria",
+        "que es la deuda subordinada": "deuda subordinada",
+        "que es la deuda senior": "deuda senior",
+        "que es el derecho de suscripcion preferente": "derecho de suscripción preferente",
+        "que es un contra split": "contra split",
+        "que es una consolidacion de acciones": "contra split",
+        "que es un reverse split": "contra split",
+        "que es el free float": "free float",
+        "que es el guidance de una empresa": "guidance",
+        "que es el consenso de analistas": "consenso de analistas",
+        "que es el precio objetivo": "precio objetivo",
+        "que es una recomendacion de analista": "recomendación de analista",
+        "que es el momentum": "momentum",
+        "que es el estilo value": "estilo value",
+        "que es el estilo growth": "estilo growth",
+        "que es el smart beta": "smart beta",
+        "que es el rebalanceo de un indice": "rebalanceo de índice",
+    }
+    for question, concept in esperado.items():
+        assert canonical_concept(question) == concept, question
+        assert local_definition(question) == DEFINITIONS[concept], question
