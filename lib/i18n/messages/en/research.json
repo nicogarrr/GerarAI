@@ -520,7 +520,10 @@
       "hypotheses": "Unverified hypotheses",
       "modeModel": "model",
       "modeRules": "rules",
-      "more": "and {count} more"
+      "more": "and {count} more",
+      "graphObserved": "Reported stakes from 13D/G filings (SEC)",
+      "graphDiscovery": "Graph-relationship candidates (discovery, not evidence)",
+      "graphUnknown": "Graph company"
     }
   },
   "ficha": {

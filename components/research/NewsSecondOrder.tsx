@@ -15,7 +15,19 @@ type SecondOrder = {
   status: 'hipótesis_no_verificadas' | 'sin_datos';
   mode: 'determinista' | 'llm';
   candidates: Candidate[];
+  graph?: Graph;
 };
+type GraphStake = {
+  accession_number: string;
+  percent_of_class: number | null;
+  aggregate_shares: number | null;
+  filing_date: string | null;
+  report_date: string | null;
+  securities_class_title: string;
+};
+type GraphStep = { edge_type: string; classification: string; stakes?: GraphStake[] };
+type GraphCandidate = { company_id: number | null; node_key?: string; label: string | null; path: GraphStep[] };
+type Graph = { status: string; observed_filings: GraphCandidate[]; discovery_candidates: GraphCandidate[] };
 type Load = { state: 'idle' } | { state: 'loading' } | { state: 'error' } | { state: 'ready'; data: SecondOrder };
 
 const GROUPS = [
@@ -81,6 +93,43 @@ export function NewsSecondOrder({ eventId, summary, subjectTicker, children }: {
               </div>
             );
           })}
+        </div>
+      ) : null}
+      {load.state === 'ready' && load.data.graph && (load.data.graph.observed_filings.length > 0 || load.data.graph.discovery_candidates.length > 0) ? (
+        <div className="mt-1 space-y-3 rounded-md border border-gray-800 p-2">
+          {load.data.graph.observed_filings.length > 0 ? (
+            <div>
+              <h4 className="font-semibold text-gray-200">{t('research.flow.second.graphObserved')} ({load.data.graph.observed_filings.length})</h4>
+              <ul className="mt-1 space-y-1">
+                {load.data.graph.observed_filings.map((item) => (
+                  <li className="break-words" key={`obs-${item.node_key ?? item.company_id}`}>
+                    <span className="font-semibold text-teal-300">{item.label ?? t('research.flow.second.graphUnknown')}</span>
+                    {item.path.flatMap((step) => step.stakes ?? []).map((stake) => (
+                      <span className="block text-gray-500" key={stake.accession_number}>
+                        {stake.percent_of_class != null ? `${stake.percent_of_class}%` : 'N/D'}
+                        {stake.securities_class_title ? ` · ${stake.securities_class_title}` : ''}
+                        {stake.filing_date ? ` · filing ${stake.filing_date}` : ''}
+                        {stake.report_date ? ` · report ${stake.report_date}` : ''}
+                        {` · ${stake.accession_number}`}
+                      </span>
+                    ))}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {load.data.graph.discovery_candidates.length > 0 ? (
+            <div>
+              <h4 className="font-semibold text-gray-200">{t('research.flow.second.graphDiscovery')} ({load.data.graph.discovery_candidates.length})</h4>
+              <ul className="mt-1 space-y-1">
+                {load.data.graph.discovery_candidates.map((item) => (
+                  <li className="break-words" key={`disc-${item.node_key ?? item.company_id}`}>
+                    <span className="font-semibold text-gray-300">{item.label ?? t('research.flow.second.graphUnknown')}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </details>

@@ -520,7 +520,10 @@
       "hypotheses": "Hipótesis no verificadas",
       "modeModel": "modelo",
       "modeRules": "reglas",
-      "more": "y {count} más"
+      "more": "y {count} más",
+      "graphObserved": "Participaciones declaradas en filings 13D/G (SEC)",
+      "graphDiscovery": "Candidatos por relación de grafo (descubrimiento, no evidencia)",
+      "graphUnknown": "Empresa del grafo"
     }
   },
   "ficha": {
