@@ -49,10 +49,12 @@ test('resultados seguidos: la pestaña activa solo se desplaza si no es visible 
   assert.match(tabs, /right > nav\.scrollLeft \+ nav\.clientWidth/);
 });
 
-test('resultados seguidos: pestaña propia y activa solo la más específica', () => {
-  assert.match(tabs, /\[["\']\/calendar\/resultados["\'], ["\']calendar\.tabs\.resultados["\']\]/);
-  assert.equal(esCalendar.tabs.resultados, 'Resultados');
-  assert.match(tabs, /activeHref/);
+test('la pestaña activa es solo la más específica (href más largo que encaja)', () => {
+  // #7302 (9-dic) dejó 3 pestañas (catalizadores, macro, suscripcion) y sacó
+  // el tab Resultados. La protección que queda: /calendar/resultados no debe
+  // encender también /calendar (gana el href más largo).
+  assert.match(tabs, /\.sort\(\(a, b\) => b\.length - a\.length\)\[0\]/);
+  assert.match(tabs, /href === activeHref/);
 });
 
 test('resultados seguidos: la fuente es visible (title) y el enlace es externo seguro', () => {
