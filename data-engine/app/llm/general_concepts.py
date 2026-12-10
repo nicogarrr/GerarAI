@@ -60,6 +60,11 @@ DEFINITIONS: dict[str, str] = {
     "asignación de capital": "La asignación de capital es la decisión de qué hacer con la caja que genera una empresa: reinvertir, reducir deuda, repartir dividendos, recomprar acciones o comprar otras empresas. A largo plazo es una de las decisiones que más explican la rentabilidad para el accionista. Se juzga comparando la rentabilidad de cada euro destinado con sus alternativas, no por el tamaño de las operaciones. Una adquisición cara puede destruir años de buen negocio.",
     "poder de precios": "El poder de precios es la capacidad de una empresa de aumentar sus precios sin perder suficiente demanda como para perjudicar la rentabilidad. Puede apoyarse en diferenciación, costes de cambio u otras barreras y no es ilimitado. Conviene comprobar precios, volúmenes, competencia y márgenes conjuntamente. Trasladar una subida de costes a clientes puede mostrarlo, pero una subida de precios por sí sola no lo demuestra.",
     "segundas derivadas": "Pensar en segundas derivadas (efectos de segundo orden) es preguntarse no solo qué provoca un acontecimiento, sino qué provocan esas primeras consecuencias. Una subida de tipos encarece la deuda; de segundo orden, puede reducir recompras, presionar el sector inmobiliario o cambiar el gasto público. El mercado suele descontar la primera derivada rápido; la ventaja analítica está en mapear las siguientes sin inventar certezas sobre su magnitud.",
+    "interés simple": "El interés simple calcula el rendimiento solo sobre el capital inicial: interés del periodo = capital inicial por tasa. No acumula rendimientos sobre rendimientos anteriores como el interés compuesto, así que a igual tasa y plazo produce un capital final menor. Es el modelo habitual de algunos préstamos y descuentos a corto plazo; conviene comprobar la base de cálculo del periodo antes de comparar.",
+    "TIR": "La TIR (tasa interna de retorno) es la tasa de descuento que iguala el valor actual de los cobros y pagos esperados de una inversión. Resumir una corriente de flujos en una sola tasa pierde información: con cambios de signo en los flujos puede haber varias TIR o ninguna, y reinvertir a la propia TIR es una hipótesis, no un hecho. Compararla exige los mismos flujos y fechas.",
+    "prima de riesgo": "La prima de riesgo es el rendimiento adicional que se pide a un activo por asumir más riesgo que la alternativa considerada segura. En deuda soberana suele medirse como diferencia de rendimiento frente a un bono de referencia. No es una probabilidad medida de impago: mezcla riesgo, liquidez y condiciones del mercado, y cambia con ellas.",
+    "recompra de acciones": "Una recompra de acciones (buyback) es la adquisición por la empresa de sus propias acciones, que reduce las acciones en circulación o las mantiene como autocartera. Con el mismo beneficio, menos acciones elevan el beneficio por acción, lo que no equivale a crear valor: depende del precio pagado y del uso alternativo de esa caja. Financiarla con deuda añade riesgo.",
+    "coste de oportunidad": "El coste de oportunidad es el rendimiento de la mejor alternativa a la que se renuncia al elegir una opción. No aparece en la contabilidad: comparar una inversión con su coste de oportunidad exige definir esa alternativa y sus supuestos. Una rentabilidad positiva puede ser insuficiente si la alternativa comparable ofrecía más.",
     "efecto Ricardo": "El efecto Ricardo relaciona el coste relativo del trabajo y del capital con la elección entre métodos más intensivos en trabajo o en maquinaria: si el trabajo se encarece relativamente, puede convenir sustituirlo por capital, y a la inversa. La interpretación del mecanismo dentro de la teoría austríaca del ciclo es discutida. No debe confundirse con la equivalencia ricardiana sobre impuestos y deuda pública.",
 }
 
@@ -92,6 +97,12 @@ _ALIASES.update({
     "capital allocation": "asignación de capital", "pricing power": "poder de precios",
     "efectos de segundo orden": "segundas derivadas",
     "second order thinking": "segundas derivadas",
+    "interes compuesto vs simple": "interés simple",
+    "tasa interna de retorno": "TIR", "tasa interna de rentabilidad": "TIR", "irr": "TIR",
+    "risk premium": "prima de riesgo", "prima de riesgo pais": "prima de riesgo",
+    "buyback": "recompra de acciones", "buybacks": "recompra de acciones",
+    "recompras de acciones": "recompra de acciones", "autocartera": "recompra de acciones",
+    "opportunity cost": "coste de oportunidad",
 })
 _PREFIX = r"(?:que es|que son|que significa|como funciona|como se calcula|explicame que es|explicame que son|explica|explicame|define|what is|how does) "
 
@@ -106,6 +117,30 @@ def canonical_concept(question: str) -> str | None:
 def local_definition(question: str) -> str | None:
     concept = canonical_concept(question)
     return DEFINITIONS.get(concept) if concept else None
+
+
+# «diferencia entre acción y bono»: dos definiciones revisadas, sin LLM y sin
+# comparación inventada — el texto se limita a las entradas del glosario.
+_DIFFERENCE_RE = re.compile(
+    r"(?:diferencia|diferencias|comparaci[oó]n) entre (?:el |la |los |las |un |una )?(.+?) (?:e|y) (?:el |la |los |las |un |una )?(.+?)"
+)
+
+
+def compound_definition(question: str) -> str | None:
+    """Pregunta compuesta «diferencia entre X e Y»: ambas entradas del glosario.
+
+    Solo si las DOS partes son conceptos revisados; si una falta, la pregunta
+    sigue su ruta original (modelo general), que puede explicar la relación.
+    """
+    value = re.sub(r"^[¿¡\s]+|[?!.\s]+$", "", _normalize(question))
+    match = re.fullmatch(_DIFFERENCE_RE, value)
+    if not match:
+        return None
+    first = DEFINITIONS.get(_ALIASES.get(match.group(1)) or "")
+    second = DEFINITIONS.get(_ALIASES.get(match.group(2)) or "")
+    if first is None or second is None:
+        return None
+    return f"{first}\n\n{second}"
 
 
 _FOLLOWUP_RE = re.compile(r"(?:y|entonces) (?:(?:el|la|los|las|un|una|the) )?(.+?)")
