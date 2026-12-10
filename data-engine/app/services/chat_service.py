@@ -2345,6 +2345,15 @@ class ChatService:
         if live_answer is not None:
             live_answer.context = context_echo
             return live_answer
+        # Niveles de los grandes índices en vivo (IBEX, EuroStoxx, S&P 500,
+        # Nasdaq...): no son empresas del catálogo, así que la ruta de
+        # cotización en vivo no los cubre. Fail-closed a la ruta guardada.
+        from app.services.brain_index_tools import answer_index_question
+
+        index_answer = await answer_index_question(question or "")
+        if index_answer is not None:
+            index_answer.context = context_echo
+            return index_answer
         # Lectura técnica del gráfico (medias, RSI, MACD, rango, volumen) con
         # los cierres diarios guardados: determinista, sin APIs nuevas,
         # fail-closed (sin empresa o sin serie sigue la ruta normal).
