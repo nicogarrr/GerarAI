@@ -19,8 +19,7 @@ import { fairValueGapPercent, fairValueLabelText } from '@/lib/portfolio/holding
 import type { PortfolioHolding, PortfolioSummary } from '@/lib/actions/portfolio.actions';
 import { readCachedPortfolio, writeCachedPortfolio } from '@/lib/home/portfolio-cache';
 import { getHomeOpportunities, type HomeOpportunity, type HomeWatchlistPreview } from '@/lib/actions/home-overview.actions';
-import type { Alert } from '@/lib/actions/alerts.actions';
-import { isAlertsSection, isPortfolioSection, isThesisSection, isWatchlistSection, readHomeSection, safeSectionError, type HomeAlerts, type HomeSectionError } from '@/lib/home/read-section';
+import { isAlertsSection, isPortfolioSection, isThesisSection, isWatchlistSection, readHomeSection, safeSectionError, type HomeAlertRule, type HomeAlerts, type HomeSectionError } from '@/lib/home/read-section';
 import { useHomeSection } from '@/hooks/useHomeSection';
 import { holdingDisplayMode } from '@/lib/portfolio/holding-display';
 import { alertCardDestination, alertThesisHref } from '@/lib/alerts/card-destination';
@@ -429,19 +428,30 @@ function alertHeading(heading: string, dateSuffix: string | null, createdAt: str
 }
 
 /** Una regla de alerta en una línea legible: "AAPL: precio por encima de 200". */
-function alertRuleLabel(alert: Alert, tr: TranslateFn, locale: Locale): string {
-    const labels: Record<Alert['type'], string> = {
+function alertRuleLabel(alert: HomeAlertRule, tr: TranslateFn, locale: Locale): string {
+    const labels = {
         price_above: tr('alerts.types.priceAbove'),
         price_below: tr('alerts.types.priceBelow'),
         price_change: tr('alerts.types.priceChange'),
         news: tr('alerts.types.news'),
         earnings: tr('alerts.types.earnings'),
     };
-    if (alert.type === 'news' || alert.type === 'earnings') return `${alert.symbol}: ${labels[alert.type]}`;
-    const value = typeof alert.condition.value === 'number'
-        ? formatNumberFor(alert.condition.value, { maximumFractionDigits: 2 }, undefined, locale)
-        : String(alert.condition.value);
-    return `${alert.symbol}: ${labels[alert.type]} ${value}`;
+    const prefix = alert.symbol ? `${alert.symbol}: ` : '';
+    if (alert.type === 'thesis_invalidation') {
+        const name = alert.name?.trim();
+        return name ? (name.startsWith(prefix) ? name : prefix + name) : prefix + tr('alerts.view.filterThesis');
+    }
+    if (!Object.hasOwn(labels, alert.type)) {
+        const name = alert.name?.trim();
+        return name ? (name.startsWith(prefix) ? name : prefix + name) : alert.symbol || tr('home.alerts.title');
+    }
+    const label = labels[alert.type as keyof typeof labels];
+    if (alert.type === 'news' || alert.type === 'earnings') return `${prefix}${label}`;
+    const raw = alert.condition.value;
+    const value = typeof raw === 'number' && Number.isFinite(raw)
+        ? formatNumberFor(raw, { maximumFractionDigits: 2 }, undefined, locale)
+        : typeof raw === 'string' ? raw.trim() : '';
+    return value ? `${prefix}${label} ${value}` : `${prefix}${label}`;
 }
 
 /** Envuelve una lectura para que un fallo aislado no tumbe la sección: el

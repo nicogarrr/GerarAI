@@ -130,6 +130,23 @@ describe('PersonalizedOverview primera carga', () => {
         eventDate: null, eventDateSource: null, eventForm: '8-K', createdAt: '2026-10-27T10:00:00Z',
     };
 
+    it('conserva reglas de tesis y reglas antiguas sin confundirlas con un fallo de alertas', async () => {
+        render(<PersonalizedOverview userId="u1" />);
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+        respond('/api/home/alerts', {
+            data: { rules: [
+                { ...alertRule('1', 'AAPL'), type: 'thesis_invalidation', ruleType: 'thesis_invalidation', name: 'Margen de la tesis', condition: { operator: '<', value: 12 } },
+                { ...alertRule('2', ''), type: 'constructor', condition: {} },
+                alertRule('3', 'MSFT'),
+            ], total: 7, triggered: [] }, error: null,
+        });
+        expect(await screen.findByText('AAPL: Margen de la tesis')).toBeInTheDocument();
+        expect(screen.getByText(/^7 reglas activas/)).toBeInTheDocument();
+        expect(screen.getByText(/MSFT:/)).toBeInTheDocument();
+        const card = screen.getByRole('heading', { name: 'Alertas' }).closest('div[class*="rounded"]') as HTMLElement;
+        expect(within(card).queryByRole('button', { name: 'Reintentar' })).toBeNull();
+    });
+
     it('alertas con disparadas: el pie «N reglas activas» usa el total, no las 3 recibidas', async () => {
         render(<PersonalizedOverview userId="u1" />);
         await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));

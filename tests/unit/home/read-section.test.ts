@@ -74,7 +74,8 @@ describe('home section HTTP boundary', () => {
         const summary = { totalValue: 10, totalCost: 10, totalGain: 0, totalGainPercent: 0, equityValue: 10, cash: 0 };
         expect(isPortfolioSection({ ...summary, holdings: [] })).toBe(true);
         expect(isPortfolioSection({ ...summary, holdings: [null] })).toBe(false);
-        expect(isAlertsSection({ rules: [{ _id: '1', symbol: 'AAPL', type: 'constructor', condition: { value: 1 } }], total: 1, triggered: [] })).toBe(false);
+        expect(isAlertsSection({ rules: [{ _id: '1', symbol: 'AAPL', type: 'constructor', condition: {} }], total: 1, triggered: [] })).toBe(true);
+        expect(isAlertsSection({ rules: [{ _id: '1', symbol: 'AAPL', type: 'news', condition: null }], total: 1, triggered: [] })).toBe(false);
         expect(isAlertsSection({ rules: [], total: -1, triggered: [] })).toBe(false);
         const triggered = { id: 1, title: 'Title', message: 'Body', severity: 'high', alert_type: 'filing', createdAt: '2026-01-01' };
         expect(isAlertsSection({ rules: [], triggered: [{ ...triggered, sourceUrl: 'https://example.com' }] })).toBe(true);

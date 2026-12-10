@@ -1,4 +1,4 @@
-import type { Alert, TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
+import type { TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
 import type { HomeWatchlistPreview } from '@/lib/actions/home-overview.actions';
 import type { PortfolioSummary } from '@/lib/actions/portfolio.actions';
 import { sectionErrorKey } from '@/lib/section-error';
@@ -44,12 +44,14 @@ export const isPortfolioSection = (value: unknown): value is PortfolioSummary =>
         && (h.quoteMissing === undefined || typeof h.quoteMissing === 'boolean') && optionalText(h.costReviewMessage)
         && (h.valuationHold == null || (record(h.valuationHold) && text(h.valuationHold.reason) && nullableText(h.valuationHold.effectiveDate))));
 
-export type HomeAlerts = { rules: Alert[]; total?: number; triggered: TriggeredAlertDelivery[] };
+// AlertRuleOut.rule_type is an open string. It includes thesis rules and legacy
+// rows; only the renderer decides whether a price-specific label makes sense.
+export type HomeAlertRule = { _id: string; symbol: string; type: string; name?: string | null; condition: { value?: unknown } };
+export type HomeAlerts = { rules: HomeAlertRule[]; total?: number; triggered: TriggeredAlertDelivery[] };
 export const isAlertsSection = (value: unknown): value is HomeAlerts => record(value)
     && Array.isArray(value.rules) && (value.total === undefined || (count(value.total) && value.total >= value.rules.length))
-    && value.rules.every((rule: unknown) => record(rule) && text(rule._id) && symbol(rule.symbol)
-        && text(rule.type) && ['price_above', 'price_below', 'price_change', 'news', 'earnings'].includes(rule.type)
-        && record(rule.condition) && (finite(rule.condition.value) || text(rule.condition.value)))
+    && value.rules.every((rule: unknown) => record(rule) && symbol(rule._id) && text(rule.symbol) && symbol(rule.type)
+        && optionalText(rule.name) && record(rule.condition))
     && Array.isArray(value.triggered) && value.triggered.every((item: unknown) => record(item)
         && count(item.id) && [item.title, item.message, item.severity, item.alert_type, item.createdAt].every(text)
         && [item.ticker, item.companyName, item.eventDate, item.eventDateSource, item.eventForm, item.eventHeadline].every(optionalText) && (item.sourceUrl == null || httpUrl(item.sourceUrl)));
