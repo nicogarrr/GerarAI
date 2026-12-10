@@ -33,7 +33,7 @@ test('catalogo: simbolos unicos, nombre y kind/unit coherentes', () => {
             seen.add(spec.symbol);
             if (spec.kind === 'indice' || spec.kind === 'futuro') assert.equal(spec.unit, 'index', `${spec.symbol}: un indice/futuro son puntos`);
             // LSE en peniques (GBp), resto de acciones en EUR (pin propio abajo).
-            if (spec.kind === 'accion') assert.ok(spec.unit === 'EUR' || spec.unit === 'GBp', `${spec.symbol}: acciones en EUR o GBp (LSE)`);
+            if (spec.kind === 'accion') assert.ok(['EUR', 'GBp', 'SEK', 'DKK'].includes(spec.unit), `${spec.symbol}: acciones en EUR o GBp (LSE)`);
             if (spec.kind === 'divisa') assert.equal(spec.unit, 'cruz', `${spec.symbol}: cruz de divisas sin unidad monetaria`);
         }
     }
@@ -83,7 +83,7 @@ test('catalogo: el conteo por grupo esta pineado (una baja silenciosa rompe el g
     const CONTEO_ESPERADO: Record<string, number> = {
         indice: 40,
         futuro: 8,
-        accion: 67,
+        accion: 85,
         materia: 26,
         divisa: 58,
     };
@@ -121,7 +121,7 @@ test('catalogo: no entran simbolos con verificacion fallida o feed roto (10-dic-
     // (rompen la nota de divisas, como MXNJPY=X).
     // Readmitir uno exige re-verificarlo y tocar este guard.
     const all = new Set(LIVE_QUOTE_GROUPS.flatMap((g) => g.specs.map((s) => s.symbol)));
-    for (const rejected of ['FESX=F', '^PSI20', '^HSI', '^V2TX', '^MERV', '^CASE30', 'USDCNH=X', 'EURCNH=X', 'NI=F', 'SR3=F', 'FGBL=F', '^GD.AT', 'LTOS.MC', '^MCX', 'USDCLP=X', 'USDBRL=X', 'MGC=F', 'ETH=F', '^OBX', '^WIG20', '^BUX', '^BET', '^BEL20', '^NZ50G', '^VN30.HM', 'ZO=F', 'ZR=F', 'GF=F', 'DC=F', 'RS=F', 'MXNJPY=X', 'EURRON=X', 'USDIDR=X', 'EURBRL=X', 'TIO=F', '000300.SS', '^TASI.SR', 'EURTHB=X', 'TRYJPY=X', '^QE30.QA', '^BSESN', 'USDINR=X', '^TADAWUL.SR', 'DFMGI.AE', 'EURINR=X', '^SPIPSA', '^SPCLXIPSA', '^COLCAP', '^SPBLPGPT', '^IGBVL', 'KRWJPY=X', 'SGDHKD=X']) {
+    for (const rejected of ['FESX=F', '^PSI20', '^HSI', '^V2TX', '^MERV', '^CASE30', 'USDCNH=X', 'EURCNH=X', 'NI=F', 'SR3=F', 'FGBL=F', '^GD.AT', 'LTOS.MC', '^MCX', 'USDCLP=X', 'USDBRL=X', 'MGC=F', 'ETH=F', '^OBX', '^WIG20', '^BUX', '^BET', '^BEL20', '^NZ50G', '^VN30.HM', 'ZO=F', 'ZR=F', 'GF=F', 'DC=F', 'RS=F', 'MXNJPY=X', 'EURRON=X', 'USDIDR=X', 'EURBRL=X', 'TIO=F', '000300.SS', '^TASI.SR', 'EURTHB=X', 'TRYJPY=X', '^QE30.QA', '^BSESN', 'USDINR=X', '^TADAWUL.SR', 'DFMGI.AE', 'EURINR=X', '^SPIPSA', '^SPCLXIPSA', '^COLCAP', '^SPBLPGPT', '^IGBVL', 'KRWJPY=X', 'SGDHKD=X', 'NESN.SW', 'NOVN.SW', 'UBSG.SW', 'ABBN.SW', 'ROG.SW', 'EQNR.OL']) {
         assert.ok(!all.has(rejected), `${rejected} entro sin re-verificacion`);
     }
     // MGC=F y ETH=F: decision de producto, no de verificacion (duplica al
@@ -166,7 +166,7 @@ test('catalogo: el formato del simbolo corresponde a su grupo (Yahoo)', () => {
                     // .MC (continuo espanol), .PA/.AS/.LS (Euronext), .DE
                     // (Xetra), .L (LSE, en peniques) y .MI (Borsa Italiana):
                     // las plazas que la nota nombra.
-                    assert.match(spec.symbol, /^[A-Z0-9]+\.(MC|PA|DE|AS|L|MI|LS)$/, `${spec.symbol}: accion fuera de las plazas declaradas en la nota`);
+                    assert.match(spec.symbol, /^[A-Z0-9-]+\.(MC|PA|DE|AS|L|MI|LS|HE|ST|CO)$/, `${spec.symbol}: accion fuera de las plazas declaradas en la nota`);
                     break;
                 case 'materia':
                 case 'futuro':
@@ -325,4 +325,20 @@ test('catalogo: las acciones de la LSE van en peniques (GBp), nunca en libras', 
     const en = JSON.parse(readFileSync(new URL('../lib/i18n/messages/en/markets.json', import.meta.url), 'utf8'));
     assert.match(es.live.notes.accion as string, /peniques/, 'nota es de acciones sin la excepción GBp');
     assert.match(en.live.notes.accion as string, /pence/, 'nota en de acciones sin la excepción GBp');
+});
+
+
+test('catalogo: las acciones nordicas llevan la divisa de su plaza (SEK .ST, DKK .CO, EUR .HE)', () => {
+    // Una .ST en EUR o una .CO en SEK pintaria el precio con la divisa
+    // equivocada; el guard de runtime compara con lo que declara Yahoo.
+    const acciones = LIVE_QUOTE_GROUPS.find((g) => g.key === 'accion')!.specs;
+    for (const spec of acciones) {
+        if (spec.symbol.endsWith('.ST')) assert.equal(spec.unit, 'SEK', `${spec.symbol}: Estocolmo cotiza en SEK`);
+        if (spec.symbol.endsWith('.CO')) assert.equal(spec.unit, 'DKK', `${spec.symbol}: Copenhague cotiza en DKK`);
+        if (spec.symbol.endsWith('.HE')) assert.equal(spec.unit, 'EUR', `${spec.symbol}: Helsinki cotiza en EUR`);
+    }
+    const es = JSON.parse(readFileSync(new URL('../lib/i18n/messages/es/markets.json', import.meta.url), 'utf8'));
+    const en = JSON.parse(readFileSync(new URL('../lib/i18n/messages/en/markets.json', import.meta.url), 'utf8'));
+    assert.match(es.live.notes.accion as string, /coronas suecas.*coronas danesas/, 'nota es sin las coronas');
+    assert.match(en.live.notes.accion as string, /Swedish krona.*Danish krone/, 'nota en sin las coronas');
 });

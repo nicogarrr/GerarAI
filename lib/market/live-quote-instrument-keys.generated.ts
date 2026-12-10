@@ -24,6 +24,7 @@ export type LiveQuoteInstrumentKey =
     | 'anamc'
     | 'anemc'
     | 'asmlas'
+    | 'atcoast'
     | 'atx'
     | 'audcadx'
     | 'audchfx'
@@ -41,6 +42,7 @@ export type LiveQuoteInstrumentKey =
     | 'bzf'
     | 'cabkmc'
     | 'cadjpyx'
+    | 'carlbco'
     | 'ccf'
     | 'chfjpyx'
     | 'ciemc'
@@ -48,9 +50,11 @@ export type LiveQuoteInstrumentKey =
     | 'clnxmc'
     | 'colmc'
     | 'ctf'
+    | 'danskeco'
     | 'dgel'
     | 'dji'
     | 'dommc'
+    | 'dsvco'
     | 'dxynyb'
     | 'ebromc'
     | 'edpls'
@@ -58,6 +62,7 @@ export type LiveQuoteInstrumentKey =
     | 'enelmi'
     | 'engmc'
     | 'enimi'
+    | 'ericbst'
     | 'esf'
     | 'euraudx'
     | 'eurcadx'
@@ -79,6 +84,7 @@ export type LiveQuoteInstrumentKey =
     | 'fchi'
     | 'fdrmc'
     | 'fermc'
+    | 'fortumhe'
     | 'ftmc'
     | 'ftse'
     | 'ftsemibmi'
@@ -100,6 +106,7 @@ export type LiveQuoteInstrumentKey =
     | 'hef'
     | 'hgf'
     | 'hkdjpyx'
+    | 'hmbst'
     | 'hof'
     | 'hsbal'
     | 'hsce'
@@ -107,6 +114,7 @@ export type LiveQuoteInstrumentKey =
     | 'ibemc'
     | 'ibex'
     | 'idrmc'
+    | 'invebst'
     | 'iseq'
     | 'ispmi'
     | 'itxmc'
@@ -122,14 +130,18 @@ export type LiveQuoteInstrumentKey =
     | 'lbrf'
     | 'lef'
     | 'logmc'
+    | 'maerskbco'
     | 'mapmc'
     | 'mcpa'
     | 'mrlmc'
     | 'mtsmc'
     | 'mxx'
     | 'n225'
+    | 'nestehe'
     | 'ngf'
+    | 'nokiahe'
     | 'noksekx'
+    | 'novobco'
     | 'nqf'
     | 'nsebank'
     | 'nsei'
@@ -155,11 +167,14 @@ export type LiveQuoteInstrumentKey =
     | 'rtyf'
     | 'rut'
     | 'sabmc'
+    | 'sampohe'
+    | 'sandst'
     | 'sanmc'
     | 'sanpa'
     | 'sapde'
     | 'sbf'
     | 'scyrmc'
+    | 'sebast'
     | 'sgdjpyx'
     | 'shell'
     | 'siede'
@@ -178,6 +193,7 @@ export type LiveQuoteInstrumentKey =
     | 'twii'
     | 'ucgmi'
     | 'unimc'
+    | 'upmhe'
     | 'usdcadx'
     | 'usdchfx'
     | 'usdczkx'
@@ -197,6 +213,8 @@ export type LiveQuoteInstrumentKey =
     | 'usdzarx'
     | 'vismc'
     | 'vix'
+    | 'volvbst'
+    | 'vwsco'
     | 'xu100is'
     | 'ymf'
     | 'zarjpyx'
@@ -226,6 +244,7 @@ export const LIVE_QUOTE_INSTRUMENT_KEYS: Record<LiveQuoteInstrumentKey, Translat
     'anamc': 'markets.live.instruments.anamc',
     'anemc': 'markets.live.instruments.anemc',
     'asmlas': 'markets.live.instruments.asmlas',
+    'atcoast': 'markets.live.instruments.atcoast',
     'atx': 'markets.live.instruments.atx',
     'audcadx': 'markets.live.instruments.audcadx',
     'audchfx': 'markets.live.instruments.audchfx',
@@ -243,6 +262,7 @@ export const LIVE_QUOTE_INSTRUMENT_KEYS: Record<LiveQuoteInstrumentKey, Translat
     'bzf': 'markets.live.instruments.bzf',
     'cabkmc': 'markets.live.instruments.cabkmc',
     'cadjpyx': 'markets.live.instruments.cadjpyx',
+    'carlbco': 'markets.live.instruments.carlbco',
     'ccf': 'markets.live.instruments.ccf',
     'chfjpyx': 'markets.live.instruments.chfjpyx',
     'ciemc': 'markets.live.instruments.ciemc',
@@ -250,9 +270,11 @@ export const LIVE_QUOTE_INSTRUMENT_KEYS: Record<LiveQuoteInstrumentKey, Translat
     'clnxmc': 'markets.live.instruments.clnxmc',
     'colmc': 'markets.live.instruments.colmc',
     'ctf': 'markets.live.instruments.ctf',
+    'danskeco': 'markets.live.instruments.danskeco',
     'dgel': 'markets.live.instruments.dgel',
     'dji': 'markets.live.instruments.dji',
     'dommc': 'markets.live.instruments.dommc',
+    'dsvco': 'markets.live.instruments.dsvco',
     'dxynyb': 'markets.live.instruments.dxynyb',
     'ebromc': 'markets.live.instruments.ebromc',
     'edpls': 'markets.live.instruments.edpls',
@@ -260,6 +282,7 @@ export const LIVE_QUOTE_INSTRUMENT_KEYS: Record<LiveQuoteInstrumentKey, Translat
     'enelmi': 'markets.live.instruments.enelmi',
     'engmc': 'markets.live.instruments.engmc',
     'enimi': 'markets.live.instruments.enimi',
+    'ericbst': 'markets.live.instruments.ericbst',
     'esf': 'markets.live.instruments.esf',
     'euraudx': 'markets.live.instruments.euraudx',
     'eurcadx': 'markets.live.instruments.eurcadx',
@@ -281,6 +304,7 @@ export const LIVE_QUOTE_INSTRUMENT_KEYS: Record<LiveQuoteInstrumentKey, Translat
     'fchi': 'markets.live.instruments.fchi',
     'fdrmc': 'markets.live.instruments.fdrmc',
     'fermc': 'markets.live.instruments.fermc',
+    'fortumhe': 'markets.live.instruments.fortumhe',
     'ftmc': 'markets.live.instruments.ftmc',
     'ftse': 'markets.live.instruments.ftse',
     'ftsemibmi': 'markets.live.instruments.ftsemibmi',
@@ -302,6 +326,7 @@ export const LIVE_QUOTE_INSTRUMENT_KEYS: Record<LiveQuoteInstrumentKey, Translat
     'hef': 'markets.live.instruments.hef',
     'hgf': 'markets.live.instruments.hgf',
     'hkdjpyx': 'markets.live.instruments.hkdjpyx',
+    'hmbst': 'markets.live.instruments.hmbst',
     'hof': 'markets.live.instruments.hof',
     'hsbal': 'markets.live.instruments.hsbal',
     'hsce': 'markets.live.instruments.hsce',
@@ -309,6 +334,7 @@ export const LIVE_QUOTE_INSTRUMENT_KEYS: Record<LiveQuoteInstrumentKey, Translat
     'ibemc': 'markets.live.instruments.ibemc',
     'ibex': 'markets.live.instruments.ibex',
     'idrmc': 'markets.live.instruments.idrmc',
+    'invebst': 'markets.live.instruments.invebst',
     'iseq': 'markets.live.instruments.iseq',
     'ispmi': 'markets.live.instruments.ispmi',
     'itxmc': 'markets.live.instruments.itxmc',
@@ -324,14 +350,18 @@ export const LIVE_QUOTE_INSTRUMENT_KEYS: Record<LiveQuoteInstrumentKey, Translat
     'lbrf': 'markets.live.instruments.lbrf',
     'lef': 'markets.live.instruments.lef',
     'logmc': 'markets.live.instruments.logmc',
+    'maerskbco': 'markets.live.instruments.maerskbco',
     'mapmc': 'markets.live.instruments.mapmc',
     'mcpa': 'markets.live.instruments.mcpa',
     'mrlmc': 'markets.live.instruments.mrlmc',
     'mtsmc': 'markets.live.instruments.mtsmc',
     'mxx': 'markets.live.instruments.mxx',
     'n225': 'markets.live.instruments.n225',
+    'nestehe': 'markets.live.instruments.nestehe',
     'ngf': 'markets.live.instruments.ngf',
+    'nokiahe': 'markets.live.instruments.nokiahe',
     'noksekx': 'markets.live.instruments.noksekx',
+    'novobco': 'markets.live.instruments.novobco',
     'nqf': 'markets.live.instruments.nqf',
     'nsebank': 'markets.live.instruments.nsebank',
     'nsei': 'markets.live.instruments.nsei',
@@ -357,11 +387,14 @@ export const LIVE_QUOTE_INSTRUMENT_KEYS: Record<LiveQuoteInstrumentKey, Translat
     'rtyf': 'markets.live.instruments.rtyf',
     'rut': 'markets.live.instruments.rut',
     'sabmc': 'markets.live.instruments.sabmc',
+    'sampohe': 'markets.live.instruments.sampohe',
+    'sandst': 'markets.live.instruments.sandst',
     'sanmc': 'markets.live.instruments.sanmc',
     'sanpa': 'markets.live.instruments.sanpa',
     'sapde': 'markets.live.instruments.sapde',
     'sbf': 'markets.live.instruments.sbf',
     'scyrmc': 'markets.live.instruments.scyrmc',
+    'sebast': 'markets.live.instruments.sebast',
     'sgdjpyx': 'markets.live.instruments.sgdjpyx',
     'shell': 'markets.live.instruments.shell',
     'siede': 'markets.live.instruments.siede',
@@ -380,6 +413,7 @@ export const LIVE_QUOTE_INSTRUMENT_KEYS: Record<LiveQuoteInstrumentKey, Translat
     'twii': 'markets.live.instruments.twii',
     'ucgmi': 'markets.live.instruments.ucgmi',
     'unimc': 'markets.live.instruments.unimc',
+    'upmhe': 'markets.live.instruments.upmhe',
     'usdcadx': 'markets.live.instruments.usdcadx',
     'usdchfx': 'markets.live.instruments.usdchfx',
     'usdczkx': 'markets.live.instruments.usdczkx',
@@ -399,6 +433,8 @@ export const LIVE_QUOTE_INSTRUMENT_KEYS: Record<LiveQuoteInstrumentKey, Translat
     'usdzarx': 'markets.live.instruments.usdzarx',
     'vismc': 'markets.live.instruments.vismc',
     'vix': 'markets.live.instruments.vix',
+    'volvbst': 'markets.live.instruments.volvbst',
+    'vwsco': 'markets.live.instruments.vwsco',
     'xu100is': 'markets.live.instruments.xu100is',
     'ymf': 'markets.live.instruments.ymf',
     'zarjpyx': 'markets.live.instruments.zarjpyx',
