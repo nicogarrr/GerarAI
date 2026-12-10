@@ -41,6 +41,16 @@ def test_beta_ignores_extreme_closes_and_never_reports_nan():
     assert paired_beta(extreme, market, 252)["status"] == "sin datos"
 
 
+def test_top_ten_never_reports_nan_fraction_with_extreme_caps():
+    day = date(2026, 9, 25)
+    constituents = {f"T{i}" for i in range(11)}
+    # Capitalizaciones finitas pero enormes: la suma desborda a infinito y la
+    # fraccion no es computable; sale como 'sin datos', nunca NaN ni 0.
+    caps = dict.fromkeys(constituents, (1.5e308, "vendor citation", day))
+    out = top_ten_concentration(constituents, caps, day)
+    assert out["status"] == "sin datos"
+
+
 def test_top_ten_needs_complete_same_day_caps():
     day = date(2026, 9, 25)
     constituents = {f"T{i}" for i in range(11)}
