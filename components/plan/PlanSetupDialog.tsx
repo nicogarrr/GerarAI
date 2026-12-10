@@ -21,7 +21,7 @@ import { parseLocalizedNumber } from '@/lib/i18n/parse-number';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import { overallocatedDimension } from '@/lib/plan/target-totals';
 import { showErrorToast } from '@/lib/toast';
-import { toast } from 'sonner';
+import { lazyToast as toast } from '@/lib/lazy-toast';
 
 type AllocationRow = { kind: PlanTargetInput['kind']; label: string; target_pct: string; band_pct: string };
 
