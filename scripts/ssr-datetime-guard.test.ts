@@ -64,13 +64,24 @@ describe('F50: ningún callsite visible usa ya la zona implícita', () => {
     // Excepcion justificada (decision 2026-12-10): app/(root)/cripto/page.tsx usa
     // f.formatDateTime de next-intl con timeZone: 'UTC' EXPLICITO — cripto es
     // mercado global 24/7 y UTC es la referencia honesta; la zona no es implicita.
+    // La excepcion se autoverifica: solo aplica si el fichero mantiene el
+    // timeZone: 'UTC' explicito en cada llamada (quitarlo rompe el pin).
     const ALLOWED_UTC = new Set(['app/(root)/cripto/page.tsx']);
     const offenders: string[] = [];
     for (const scope of ['app', 'components']) {
       for (const file of walk(join(root, scope))) {
         const src = readFileSync(file, 'utf8');
         // llamadas reales, no la subcadena dentro de formatUserDateTime
-        if (/[^A-Za-z]formatDateTime\(/.test(src) && !ALLOWED_UTC.has(file.slice(root.length + 1))) offenders.push(file.slice(root.length + 1));
+        if (!/[^A-Za-z]formatDateTime\(/.test(src)) continue;
+        const rel = file.slice(root.length + 1);
+        // En el fichero exceptuado, TODA llamada formatDateTime lleva su
+        // timeZone: 'UTC' explicito (una por llamada); si falta alguna, cuenta.
+        if (ALLOWED_UTC.has(rel)) {
+          const calls = (src.match(/[^A-Za-z]formatDateTime\(/g) ?? []).length;
+          const utcZones = (src.match(/timeZone:\s*'UTC'/g) ?? []).length;
+          if (utcZones >= calls) continue;
+        }
+        offenders.push(rel);
       }
     }
     assert.deepEqual(offenders, [], 'callsites con zona implícita: ' + offenders.join(', '));
