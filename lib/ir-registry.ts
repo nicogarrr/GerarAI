@@ -211,6 +211,8 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 call: { date: '2026-11-09', time: '17:00', tz: 'America/New_York', quote: 'Third Quarter 2026 Results Mon Nov 09 17:00:00 EST 2026', source: 'https://event.choruscall.com/mediaframe/webcast.html?webcastid=QKToBNQI' },
                 assets: [
                     { kind: 'webcast', url: 'https://event.choruscall.com/mediaframe/webcast.html?webcastid=QKToBNQI', source: 'https://investors.ast-science.com/events' },
+                    // La nota oficial: "An archive of the webcast will be available shortly after the call."
+                    { kind: 'grabacion', url: 'https://event.choruscall.com/mediaframe/webcast.html?webcastid=QKToBNQI', source: 'https://www.businesswire.com/news/home/20261109330752/en/AST-SpaceMobile-Provides-Business-Update-and-Third-Quarter-2026-Results' },
                 ],
             },
             {
@@ -221,10 +223,12 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 assets: [
                     { kind: 'webcast', url: 'https://event.choruscall.com/mediaframe/webcast.html?webcastid=LzBpQrob', source: 'https://investors.ast-science.com/events' },
                     { kind: 'presentacion', url: 'https://irp.cdn-website.com/bbb776b9/files/uploaded/AST+SpaceMobile+Q2+2026+Business+Update_vF.pdf', source: 'https://investors.ast-science.com/events' },
+                    // Misma declaracion en la nota oficial del T2: "An archive of the webcast will be available shortly after the call."
+                    { kind: 'grabacion', url: 'https://event.choruscall.com/mediaframe/webcast.html?webcastid=LzBpQrob', source: 'https://www.businesswire.com/news/home/20260810780163/en/AST-SpaceMobile-Provides-Business-Update-and-Second-Quarter-2026-Results' },
                 ],
             },
         ],
-        verifiedOn: '2026-11-09',
+        verifiedOn: '2026-12-10',
     },
     ZETA: {
         name: 'Zeta Global',
@@ -377,10 +381,12 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 assets: [
                     { kind: 'presentacion', url: 'https://d1io3yog0oux5.cloudfront.net/_bfade721c20366831ed364c6d248d42e/ondas/db/603/4845/conference_call_presentation/Q3_2026_ER_Presentation_ONDS.pdf', source: 'https://ir.ondas.com/ir-calendar/detail/4846/third-quarter-2026-earnings-conference-call' },
                     { kind: 'webcast', url: 'https://event.choruscall.com/mediaframe/webcast.html?webcastid=p2HHvXFF', source: 'https://ir.ondas.com/ir-calendar/detail/4846/third-quarter-2026-earnings-conference-call' },
+                    // La nota oficial: "The conference call will also be broadcast live and available for replay here..."
+                    { kind: 'grabacion', url: 'https://event.choruscall.com/mediaframe/webcast.html?webcastid=p2HHvXFF', source: 'https://ir.ondas.com/press-releases/detail/341/ondas-posts-record-q3-2026-revenue-of-167-5-million-on' },
                 ],
             },
         ],
-        verifiedOn: '2026-11-18',
+        verifiedOn: '2026-12-10',
     },
     NVDA: {
         name: 'NVIDIA',
@@ -563,10 +569,12 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 assets: [
                     { kind: 'presentacion', url: 'https://d1io3yog0oux5.cloudfront.net/_aedb72fc8626441a86045b167edcc762/rexfordindustrial/db/944/9733/earnings_presentation/Earnings+Deck+Q3+2026+vF.pdf', source: 'https://ir.rexfordindustrial.com/news-events/events-webcasts/detail/20261023-third-quarter-2026-earnings-conference-call' },
                     { kind: 'webcast', url: 'https://events.q4inc.com/attendee/238759897/guest', source: 'https://ir.rexfordindustrial.com/news-events/events-webcasts/detail/20261023-third-quarter-2026-earnings-conference-call' },
+                    // La nota oficial: "A live webcast and replay of the conference call will also be available at ir.rexfordindustrial.com."
+                    { kind: 'grabacion', url: 'https://events.q4inc.com/attendee/238759897/guest', source: 'https://ir.rexfordindustrial.com/news-events/press-releases/detail/381/rexford-industrial-announces-third-quarter-2026-financial-results' },
                 ],
             },
         ],
-        verifiedOn: '2026-11-15',
+        verifiedOn: '2026-12-10',
     },
     JOE: {
         name: 'St. Joe',
