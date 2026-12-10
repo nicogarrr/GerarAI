@@ -42,7 +42,7 @@ export type LiveQuoteKind = 'indice' | 'futuro' | 'accion' | 'materia' | 'divisa
  * "3.820,5" son peniques; como GBP seria un error de 100x, medido
  * 10-dic-2026).
  */
-export type LiveQuoteUnit = 'index' | 'EUR' | 'USD' | 'cruz' | 'USC' | 'GBp';
+export type LiveQuoteUnit = 'index' | 'EUR' | 'USD' | 'cruz' | 'USC' | 'GBp' | 'SEK' | 'DKK';
 
 /** Sufijo visible del precio para unidades sin divisa ISO propia ('USC' -> ' ¢', 'GBp' -> ' p'). */
 export function quoteUnitSuffix(unit: LiveQuoteUnit): string {
@@ -125,6 +125,8 @@ const EXPECTED_CURRENCY_BY_UNIT: Partial<Record<LiveQuoteUnit, string>> = {
     EUR: 'EUR',
     USC: 'USX',
     GBp: 'GBp',
+    SEK: 'SEK',
+    DKK: 'DKK',
 };
 
 function currencyMatchesSpec(spec: LiveQuoteSpec, meta: YahooChartMeta): boolean {
@@ -603,6 +605,29 @@ export const LIVE_STOCKS_ES: LiveQuoteSpec[] = [
     { symbol: 'JMT.LS', nameKey: 'jmtls', kind: 'accion', unit: 'EUR', decimals: 2 },
     { symbol: 'BCP.LS', nameKey: 'bcpls', kind: 'accion', unit: 'EUR', decimals: 3 },
     { symbol: 'SON.LS', nameKey: 'sonls', kind: 'accion', unit: 'EUR', decimals: 3 },
+    // Ampliacion 10-dic-2026: blue chips nordicas (Helsinki en EUR,
+    // Estocolmo en SEK, Copenhague en DKK: divisas ISO, sin factor de
+    // subunidad). Probe 09:05-09:06 CET con las plazas recien abiertas:
+    // barra de 5m a 0-1 min y 5 diarias. Suizas (.SW) y EQNR.OL fuera: sin
+    // barras intradia (935-998 min, 0 barras); ROG.SW 404.
+    { symbol: 'NOKIA.HE', nameKey: 'nokiahe', kind: 'accion', unit: 'EUR', decimals: 3 },
+    { symbol: 'ERIC-B.ST', nameKey: 'ericbst', kind: 'accion', unit: 'SEK', decimals: 2 },
+    { symbol: 'VOLV-B.ST', nameKey: 'volvbst', kind: 'accion', unit: 'SEK', decimals: 2 },
+    { symbol: 'HM-B.ST', nameKey: 'hmbst', kind: 'accion', unit: 'SEK', decimals: 2 },
+    { symbol: 'SEB-A.ST', nameKey: 'sebast', kind: 'accion', unit: 'SEK', decimals: 2 },
+    { symbol: 'ATCO-A.ST', nameKey: 'atcoast', kind: 'accion', unit: 'SEK', decimals: 2 },
+    { symbol: 'INVE-B.ST', nameKey: 'invebst', kind: 'accion', unit: 'SEK', decimals: 2 },
+    { symbol: 'SAND.ST', nameKey: 'sandst', kind: 'accion', unit: 'SEK', decimals: 2 },
+    { symbol: 'NOVO-B.CO', nameKey: 'novobco', kind: 'accion', unit: 'DKK', decimals: 2 },
+    { symbol: 'DANSKE.CO', nameKey: 'danskeco', kind: 'accion', unit: 'DKK', decimals: 2 },
+    { symbol: 'MAERSK-B.CO', nameKey: 'maerskbco', kind: 'accion', unit: 'DKK', decimals: 2 },
+    { symbol: 'CARL-B.CO', nameKey: 'carlbco', kind: 'accion', unit: 'DKK', decimals: 2 },
+    { symbol: 'VWS.CO', nameKey: 'vwsco', kind: 'accion', unit: 'DKK', decimals: 2 },
+    { symbol: 'DSV.CO', nameKey: 'dsvco', kind: 'accion', unit: 'DKK', decimals: 2 },
+    { symbol: 'NESTE.HE', nameKey: 'nestehe', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'UPM.HE', nameKey: 'upmhe', kind: 'accion', unit: 'EUR', decimals: 2 },
+    { symbol: 'SAMPO.HE', nameKey: 'sampohe', kind: 'accion', unit: 'EUR', decimals: 3 },
+    { symbol: 'FORTUM.HE', nameKey: 'fortumhe', kind: 'accion', unit: 'EUR', decimals: 2 },
 ];
 
 export const LIVE_COMMODITIES: LiveQuoteSpec[] = [
