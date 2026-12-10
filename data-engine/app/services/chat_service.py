@@ -2458,6 +2458,21 @@ class ChatService:
         if earnings_company_answer is not None:
             earnings_company_answer.context = context_echo
             return earnings_company_answer
+        # ¿Qué dividendos hay hoy/esta semana? Calendario público de
+        # dividendos de NASDAQ (fechas ex-dividendo) pedido EN VIVO sin
+        # clave; importe y fecha de pago con su fecha ex; días sin
+        # respuesta o copias guardadas se declaran; fail-closed si NASDAQ
+        # no responde ningún día.
+        from app.services.brain_dividends_tool import answer_dividend_calendar_question
+
+        try:
+            dividend_answer = await answer_dividend_calendar_question(question or "")
+        except Exception:  # noqa: BLE001 - una herramienta rota no rompe el chat
+            logger.warning("brain dividends tool failed", exc_info=True)
+            dividend_answer = None
+        if dividend_answer is not None:
+            dividend_answer.context = context_echo
+            return dividend_answer
         # Régimen de mercado guardado (snapshot FRED + HMM + concentración
         # top-10, el mismo de la página Mercados): determinista, con fecha y
         # cobertura declaradas; fail-closed (sin snapshot lo declara, no lo
