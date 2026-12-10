@@ -64,6 +64,14 @@ describe('WhatIfSimulator (lote 38)', () => {
         expect(simulate).not.toHaveBeenCalled();
     });
 
+    it.each(['0', '-3'])('cantidad numerica %s (cero o negativa) -> error inline sin llamar al simulador', (value) => {
+        const { qty, button } = renderSimulator();
+        fireEvent.change(qty, { target: { value } });
+        fireEvent.click(button);
+        expect(screen.getByRole('alert')).toBeTruthy();
+        expect(simulate).not.toHaveBeenCalled();
+    });
+
     it('precio negativo -> error inline sin llamar al simulador', () => {
         const { qty, price, button } = renderSimulator();
         fireEvent.change(qty, { target: { value: '5' } });
