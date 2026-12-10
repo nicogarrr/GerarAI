@@ -3,6 +3,7 @@
 import io
 import zipfile
 from decimal import Decimal
+from xml.sax.saxutils import escape
 
 import httpx
 import pytest
@@ -232,3 +233,41 @@ def test_indice_compartido_igual_a_len_es_valueerror_no_indexerror():
         eh._xlsx_rows(_xlsx(sheet, shared), 2)
     ok = _sheet('<row r="1"><c r="A1" t="s"><v>0</v></c></row>')
     assert eh._xlsx_rows(_xlsx(ok, shared), 2) == [["NVDA", ""]]
+
+
+def _vaneck_us_book(date_text: str, rows: list[list[str]]) -> bytes:
+    def cell(col: int, row: int, text: str) -> str:
+        return f'<c r="{chr(65 + col)}{row}" t="inlineStr"><is><t>{escape(text)}</t></is></c>'
+
+    def line(n: int, cells: list[str]) -> str:
+        return f'<row r="{n}">' + "".join(cell(i, n, c) for i, c in enumerate(cells) if c != "") + "</row>"
+
+    xml = [line(1, [f"Daily Holdings (%) {date_text}"]), line(2, ["x"]), line(3, eh._VANECK_US_COLUMNS)]
+    xml += [line(4 + i, r) for i, r in enumerate(rows)]
+    return _xlsx(_sheet("".join(xml)))
+
+
+def _us_row(ticker: str, kind: str = "Stock", pct: str = "5.5") -> list[str]:
+    return ["1", ticker, "Name", "BBG000", "10", kind, "100", "100", pct]
+
+
+def test_parse_vaneck_us_fecha_imposible_es_valueerror():
+    # Casa con la regex de cabecera pero no es una fecha real (mes 13).
+    with pytest.raises(ValueError, match="invalid equity date"):
+        eh.parse_vaneck_us(_vaneck_us_book("13/45/2026", [_us_row("NVDA")]))
+
+
+def test_parse_vaneck_us_filtra_no_stock_y_tickers_invalidos():
+    book = _vaneck_us_book(
+        "12/09/2026",
+        [
+            _us_row("NVDA"),
+            _us_row("CASH", kind="Cash & Other"),
+            _us_row("9412 JP"),  # ticker no EE.UU.: se salta sin error
+        ],
+    )
+    as_of, rows = eh.parse_vaneck_us(book)
+    assert as_of.isoformat() == "2026-12-09"
+    assert rows == [("NVDA", Decimal("5.5"))]
+    with pytest.raises(ValueError, match="invalid equity weight"):
+        eh.parse_vaneck_us(_vaneck_us_book("12/09/2026", [_us_row("NVDA", pct="abc")]))
