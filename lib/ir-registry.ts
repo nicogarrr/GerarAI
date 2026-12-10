@@ -574,7 +574,16 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
         name: 'GFL Environmental',
         section: { url: 'https://investors.gflenv.com/', labelKey: 'investorRelations' },
         events: [
-            { date: '2026-10-28', period: 'T3 2026', url: 'https://investors.gflenv.com/English/news/news-details/2026/GFL-Environmental-Reports-Third-Quarter-2026-Results-and-Raises-Full-Year-2026-Guidance/default.aspx' },
+            {
+                date: '2026-10-28',
+                period: 'T3 2026',
+                url: 'https://investors.gflenv.com/English/news/news-details/2026/GFL-Environmental-Reports-Third-Quarter-2026-Results-and-Raises-Full-Year-2026-Guidance/default.aspx',
+                assets: [
+                    // La nota oficial: "an audio replay of the call will be available by using
+                    // the following link: https://events.q4inc.com/attendee/356828588".
+                    { kind: 'grabacion', url: 'https://events.q4inc.com/attendee/356828588', source: 'https://investors.gflenv.com/English/news/news-details/2026/GFL-Environmental-Reports-Third-Quarter-2026-Results-and-Raises-Full-Year-2026-Guidance/default.aspx' },
+                ],
+            },
         ],
         verifiedOn: '2026-12-10',
     },
