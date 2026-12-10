@@ -37,12 +37,17 @@ async def _fake_boe():
     return ("08 Dec 2026", 4.0)
 
 
+async def _fake_boj():
+    return ("2026-09-24", 1.5)
+
+
 @pytest.fixture
 def live_ok(monkeypatch):
     monkeypatch.setattr(brain_policy_rates_tool, "_live_calls_allowed", lambda: True)
     monkeypatch.setattr(brain_policy_rates_tool, "_fetch_ecb", _fake_ecb)
     monkeypatch.setattr(brain_policy_rates_tool, "_fetch_fed", _fake_fed)
     monkeypatch.setattr(brain_policy_rates_tool, "_fetch_boe", _fake_boe)
+    monkeypatch.setattr(brain_policy_rates_tool, "_fetch_boj", _fake_boj)
 
 
 # --- Enrutado ---------------------------------------------------------------
@@ -94,11 +99,14 @@ def test_generica_responde_los_dos_bancos(live_ok):
     assert "3.75-4%" in answer.answer and "3.89%" in answer.answer and "2026-12-08" in answer.answer
     # BoE: Bank Rate con su fecha.
     assert "Bank Rate oficial 4% al 08 Dec 2026" in answer.answer
+    # BoJ: tipo básico de descuento con su fecha de vigencia.
+    assert "tipo básico de descuento oficial 1.5% en vigor desde 2026-09-24" in answer.answer
     # Fuentes citadas con URL pública.
     urls = {s["url"] for s in answer.sources}
     assert any("ecb.europa.eu" in u for u in urls)
     assert any("newyorkfed.org" in u for u in urls)
     assert any("bankofengland.co.uk" in u for u in urls)
+    assert any("boj.or.jp" in u for u in urls)
 
 
 def test_bce_nombrado_responde_solo_bce(live_ok):
@@ -141,6 +149,56 @@ def test_boe_nombrado_responde_solo_boe(live_ok):
     assert "bankofengland.co.uk" in answer.sources[0]["url"]
 
 
+def test_boj_nombrado_responde_solo_boj(live_ok):
+    answer = asyncio.run(answer_policy_rates_question("¿a cuánto está el tipo del Banco de Japón?"))
+    assert answer is not None
+    assert "tipo básico de descuento oficial 1.5% en vigor desde 2026-09-24" in answer.answer
+    assert "BCE" not in answer.answer and "Fed" not in answer.answer
+    assert "Banco de Inglaterra" not in answer.answer
+    assert "aún no tiene fuente" not in answer.answer
+    assert "boj.or.jp" in answer.sources[0]["url"]
+    # Pineado a nivel de regex: el BoJ YA está cubierto, no puede volver
+    # a la lista de bancos sin fuente.
+    assert not brain_policy_rates_tool._UNCOVERED_BANK_RE.search("Banco de Japón")
+    assert not brain_policy_rates_tool._UNCOVERED_BANK_RE.search("BOJ")
+    assert brain_policy_rates_tool._UNCOVERED_BANK_RE.search("Banxico")
+
+
+def test_japon_a_secas_enruta_a_boj(live_ok):
+    answer = asyncio.run(answer_policy_rates_question("¿cuál es el tipo de Japón?"))
+    assert answer is not None
+    assert "Banco de Japón" in answer.answer
+    assert "BCE" not in answer.answer and "Fed" not in answer.answer
+
+
+def test_abreviatura_boj_sola_enruta_a_boj(live_ok):
+    answer = asyncio.run(answer_policy_rates_question("¿a cuánto está el tipo del BOJ?"))
+    assert answer is not None
+    assert "Banco de Japón" in answer.answer
+    assert "BCE" not in answer.answer and "Fed" not in answer.answer
+
+
+def test_boj_en_ingles(monkeypatch, live_ok):
+    monkeypatch.setattr(i18n, "language_enabled", lambda: True)
+    token = i18n.set_language_scope("en")
+    try:
+        answer = asyncio.run(answer_policy_rates_question("what is the Bank of Japan rate?"))
+    finally:
+        i18n.reset_language_scope(token)
+    assert answer is not None
+    assert "official Basic Discount Rate 1.5% in force since 2026-09-24" in answer.answer
+    assert "boj.or.jp" in answer.sources[0]["url"]
+
+
+def test_boj_caido_se_declara(monkeypatch, live_ok):
+    monkeypatch.setattr(brain_policy_rates_tool, "_fetch_boj", _down)
+    answer = asyncio.run(answer_policy_rates_question("¿a cuánto están los tipos de interés?"))
+    assert answer is not None
+    assert "BCE" in answer.answer and "Fed" in answer.answer
+    assert "Banco de Japón**:" not in answer.answer
+    assert "el Banco de Japón no responde" in answer.answer
+
+
 def test_boe_caido_se_declara(monkeypatch, live_ok):
     monkeypatch.setattr(brain_policy_rates_tool, "_fetch_boe", _down)
     answer = asyncio.run(answer_policy_rates_question("¿a cuánto están los tipos de interés?"))
@@ -154,6 +212,7 @@ def test_todas_caidas_fail_closed(monkeypatch, live_ok):
     monkeypatch.setattr(brain_policy_rates_tool, "_fetch_ecb", _down)
     monkeypatch.setattr(brain_policy_rates_tool, "_fetch_fed", _down)
     monkeypatch.setattr(brain_policy_rates_tool, "_fetch_boe", _down)
+    monkeypatch.setattr(brain_policy_rates_tool, "_fetch_boj", _down)
     sink: list[str] = []
     token = LIVE_FAILURES.set(sink)
     try:
@@ -189,6 +248,10 @@ class _FakeResp:
 
     def json(self):
         return self._payload
+
+    @property
+    def content(self):
+        return self.text.encode("cp932", errors="ignore")
 
 
 class _FakeHTTP:
@@ -302,11 +365,23 @@ def test_producto_del_usuario_excluido_por_alternativa(live_ok):
 
 
 def test_banco_no_cubierto_declara_la_cobertura(live_ok):
-    answer = asyncio.run(answer_policy_rates_question("¿a cuánto están los tipos del Banco de Japón?"))
+    answer = asyncio.run(answer_policy_rates_question("¿a cuánto están los tipos de Banxico?"))
     assert answer is not None
     assert "BCE" in answer.answer and "Fed" in answer.answer
-    assert "cubro el BCE, la Fed y el Banco de Inglaterra" in answer.answer
-    assert "Banco de Japón" in answer.answer
+    assert "cubro el BCE, la Fed, el Banco de Inglaterra y el Banco de Japón" in answer.answer
+    assert "Banxico" in answer.answer
+
+
+def test_banco_no_cubierto_declara_la_cobertura_en_ingles(monkeypatch, live_ok):
+    monkeypatch.setattr(i18n, "language_enabled", lambda: True)
+    token = i18n.set_language_scope("en")
+    try:
+        answer = asyncio.run(answer_policy_rates_question("what is the Banxico rate?"))
+    finally:
+        i18n.reset_language_scope(token)
+    assert answer is not None
+    assert "I cover the ECB, the Fed, the Bank of England and the Bank of Japan" in answer.answer
+    assert "Banxico" in answer.answer
 
 
 def test_fetch_boe_ok(monkeypatch):
@@ -325,6 +400,36 @@ def test_fetch_boe_vacio_o_malo(monkeypatch):
         brain_policy_rates_tool.httpx, "AsyncClient", lambda **kw: _FakeHTTP({}, "08 Dec 2026,no-es-numero")
     )
     assert asyncio.run(brain_policy_rates_tool._fetch_boe()) is None
+
+
+def test_fetch_boj_ok(monkeypatch):
+    csv = "基準割引率および基準貸付利率\nEffective Date\n2026.06.17,1.25\n2026.09.24,1.5\n2026,9.9\n"
+    monkeypatch.setattr(brain_policy_rates_tool.httpx, "AsyncClient", lambda **kw: _FakeHTTP({}, csv))
+    assert asyncio.run(brain_policy_rates_tool._fetch_boj()) == ("2026-09-24", 1.5)
+
+
+def test_fetch_boj_vacio_o_malo(monkeypatch):
+    monkeypatch.setattr(brain_policy_rates_tool.httpx, "AsyncClient", lambda **kw: _FakeHTTP({}, ""))
+    assert asyncio.run(brain_policy_rates_tool._fetch_boj()) is None
+    monkeypatch.setattr(
+        brain_policy_rates_tool.httpx, "AsyncClient", lambda **kw: _FakeHTTP({}, "2026.09.24,no-es-numero")
+    )
+    assert asyncio.run(brain_policy_rates_tool._fetch_boj()) is None
+
+
+def test_fetch_boj_fuente_caida(monkeypatch):
+    class _Down:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            raise RuntimeError("red caída en el test")
+
+        async def __aexit__(self, *args):
+            return False
+
+    monkeypatch.setattr(brain_policy_rates_tool.httpx, "AsyncClient", _Down)
+    assert asyncio.run(brain_policy_rates_tool._fetch_boj()) is None
 
 
 def test_abreviatura_boe_sola_enruta_a_boe(live_ok):

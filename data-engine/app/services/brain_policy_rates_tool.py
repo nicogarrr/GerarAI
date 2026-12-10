@@ -9,6 +9,8 @@ VIVO a la fuente, sin clave:
 - Fed (Reserva Federal): rango objetivo de los fondos federales y tipo
   efectivo (EFFR), API pública de la Fed de Nueva York.
 - Banco de Inglaterra: Bank Rate oficial diario (CSV público, sin clave).
+- Banco de Japón: tipo básico de descuento y préstamo oficial (Basic
+  Discount Rate), CSV público del BoJ (sin clave).
 
 Composición DETERMINISTA (sin LLM): cada tipo con su fecha de vigencia y su
 fuente; nunca una cifra sin fecha. Si una fuente no responde, se responde
@@ -58,6 +60,16 @@ _BOE_PAGE = "https://www.bankofengland.co.uk/boeapps/database/Bank-Rate.asp"
 _BOE_NAME = "Banco de Inglaterra, Bank Rate oficial"
 _BOE_NAME_EN = "Bank of England, official Bank Rate"
 
+#: Banco de Japón: CSV público del tipo básico de descuento y préstamo
+#: (Basic Discount Rate), codificado en CP932, una fila por cambio.
+_BOJ_URL = "https://www.boj.or.jp/en/statistics/boj/other/discount/cdab0101.csv"
+_BOJ_PAGE = "https://www.boj.or.jp/en/statistics/boj/other/discount/index.htm"
+_BOJ_NAME = "Banco de Japón, tipo básico de descuento oficial"
+_BOJ_NAME_EN = "Bank of Japan, official Basic Discount Rate"
+
+#: Una fila de dato del CSV del BoJ: «2026.09.24,1.5».
+_BOJ_ROW_RE = re.compile(r"^\d{4}\.\d{2}\.\d{2},")
+
 #: API pública de la Fed de Nueva York: EFFR con el rango objetivo vigente.
 _FED_URL = "https://markets.newyorkfed.org/api/rates/unsecured/effr/last/1.json"
 _FED_PAGE = "https://www.newyorkfed.org/markets/reference-rates/effr"
@@ -87,6 +99,10 @@ _BANKS: tuple[tuple[re.Pattern[str], str], ...] = (
         ),
         "BOE",
     ),
+    (
+        re.compile(r"(?i)\b(?:banco\s+de\s+jap[oó]n|bank\s+of\s+japan|\bboj\b|jap[oó]n|japan)\b"),
+        "BOJ",
+    ),
 )
 
 #: Intención de tipo oficial: «tipos de interés», «tipo del BCE»,
@@ -105,8 +121,7 @@ _RATE_WORD_RE = re.compile(r"(?i)\b(?:tipos?|rates?)\b")
 #: se responden BCE y Fed y se declara la cobertura, nunca se hace pasar
 #: el tipo de otro banco por el suyo.
 _UNCOVERED_BANK_RE = re.compile(
-    r"(?i)\b(?:banco\s+de\s+jap[oó]n|bank\s+of\s+japan|\bboj\b|"
-    r"banco\s+de\s+canad[aá]|bank\s+of\s+canada|banxico|banco\s+de\s+m[eé]xico|"
+    r"(?i)\b(?:banco\s+de\s+canad[aá]|bank\s+of\s+canada|banxico|banco\s+de\s+m[eé]xico|"
     r"banco\s+de\s+australia|reserve\s+bank\s+of\s+australia|\brba\b|"
     r"banco\s+popular\s+de\s+china|people's\s+bank\s+of\s+china|\bpboc\b)\b"
 )
@@ -217,11 +232,34 @@ async def _fetch_boe() -> tuple[str, float] | None:
         return None
 
 
+async def _fetch_boj() -> tuple[str, float] | None:
+    """(fecha ISO, Basic Discount Rate) del Banco de Japón, o None si no responde."""
+    try:
+        async with httpx.AsyncClient(
+            timeout=_TIMEOUT_SECONDS,
+            headers={"User-Agent": "GerarAI-brain/1.0", "Accept": "text/csv"},
+        ) as client:
+            response = await asyncio.wait_for(client.get(_BOJ_URL), timeout=_TIMEOUT_SECONDS)
+            response.raise_for_status()
+            rows = [line for line in response.content.decode("cp932").splitlines() if _BOJ_ROW_RE.match(line)]
+    except Exception:  # noqa: BLE001 - una fuente caída no rompe el chat
+        logger.warning("policy rates tool: BoJ no responde", exc_info=True)
+        return None
+    if not rows:
+        return None
+    day, rate = rows[-1].split(",", 1)
+    try:
+        return (day.replace(".", "-"), float(rate))
+    except ValueError:
+        return None
+
+
 def answer_lines(
     bank: str,
     ecb: list[tuple[str, str, float]] | None,
     fed: tuple[str, float, float, float] | None,
     boe: tuple[str, float] | None = None,
+    boj: tuple[str, float] | None = None,
     *,
     english: bool,
 ) -> tuple[list[str], list[dict], list[str]]:
@@ -273,6 +311,28 @@ def answer_lines(
             }
         )
         return lines, citations, missing
+    if bank == "BOJ":
+        if boj is None:
+            missing.append("el Banco de Japón" if not english else "the Bank of Japan")
+            return lines, citations, missing
+        boj_date, boj_rate = boj
+        if english:
+            lines.append(
+                f"**Bank of Japan**: official Basic Discount Rate {_fmt(boj_rate)}% in force since {boj_date}."
+            )
+        else:
+            lines.append(
+                f"**Banco de Japón**: tipo básico de descuento oficial {_fmt(boj_rate)}% en vigor desde {boj_date}."
+            )
+        citations.append(
+            {
+                "type": "policy_rate",
+                "id": "boj:discount-rate",
+                "title": _BOJ_NAME_EN if english else _BOJ_NAME,
+                "url": _BOJ_PAGE,
+            }
+        )
+        return lines, citations, missing
     if fed is None:
         missing.append("la Fed" if not english else "the Fed")
         return lines, citations, missing
@@ -311,29 +371,32 @@ async def answer_policy_rates_question(question: str) -> ChatResponse | None:
     banks = _banks_in(text)
     uncovered = _UNCOVERED_BANK_RE.search(text) if not banks else None
     # «tipo del BCE» / «the Fed rate» casan por banco nombrado + «tipo»/
-    # «rate»; un banco aún no cubierto («tipos del Banco de Japón») también.
+    # «rate»; un banco aún no cubierto («tipos de Banxico») también.
     if not _ASK_RE.search(text) and not ((banks or uncovered) and _RATE_WORD_RE.search(text)):
         return None
     if not _live_calls_allowed():
         return None
-    banks = banks or ["ECB", "FED", "BOE"]
+    banks = banks or ["ECB", "FED", "BOE", "BOJ"]
     english = _english()
 
     ecb: list[tuple[str, str, float]] | None = None
     fed: tuple[str, float, float, float] | None = None
     boe: tuple[str, float] | None = None
+    boj: tuple[str, float] | None = None
     if "ECB" in banks:
         ecb = await _fetch_ecb()
     if "FED" in banks:
         fed = await _fetch_fed()
     if "BOE" in banks:
         boe = await _fetch_boe()
+    if "BOJ" in banks:
+        boj = await _fetch_boj()
 
     lines: list[str] = []
     citations: list[dict] = []
     missing: list[str] = []
     for bank in banks:
-        bank_lines, bank_citations, bank_missing = answer_lines(bank, ecb, fed, boe, english=english)
+        bank_lines, bank_citations, bank_missing = answer_lines(bank, ecb, fed, boe, boj=boj, english=english)
         lines.extend(bank_lines)
         citations.extend(bank_citations)
         missing.extend(bank_missing)
@@ -350,11 +413,11 @@ async def answer_policy_rates_question(question: str) -> ChatResponse | None:
     if uncovered is not None:
         if english:
             lines.append(
-                f"I cover the ECB, the Fed and the Bank of England for now; {uncovered.group(0)} has no live source here yet."
+                f"I cover the ECB, the Fed, the Bank of England and the Bank of Japan for now; {uncovered.group(0)} has no live source here yet."
             )
         else:
             lines.append(
-                f"De momento cubro el BCE, la Fed y el Banco de Inglaterra; {uncovered.group(0)} aún no tiene fuente en vivo aquí."
+                f"De momento cubro el BCE, la Fed, el Banco de Inglaterra y el Banco de Japón; {uncovered.group(0)} aún no tiene fuente en vivo aquí."
             )
     if missing:
         if english:
