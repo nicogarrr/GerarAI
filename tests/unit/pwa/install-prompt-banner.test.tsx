@@ -119,4 +119,22 @@ describe('InstallPromptBanner', () => {
         expect(container).toBeEmptyDOMElement();
         spy.mockRestore();
     });
+
+    it('un valor corrupto en localStorage no silencia el banner para siempre', () => {
+        window.localStorage.setItem('pwa-install-dismissed-at', 'abc');
+        const { queryByRole } = render(<InstallPromptBanner />);
+        dispatchInstallPrompt();
+        expect(queryByRole('region')).not.toBeNull();
+    });
+
+    it('si no se puede guardar el descarte, el banner se oculta igual en esta sesión', () => {
+        const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+            throw new Error('lleno');
+        });
+        const { queryByRole, getByRole } = render(<InstallPromptBanner />);
+        dispatchInstallPrompt();
+        fireEvent.click(getByRole('button', { name: 'ui.pwa.bannerDismiss' }));
+        expect(queryByRole('region')).toBeNull();
+        spy.mockRestore();
+    });
 });
