@@ -34,8 +34,6 @@ opt-in y no es de este modulo.
 
 from __future__ import annotations
 
-import asyncio
-import concurrent.futures
 import logging
 import re
 from collections.abc import Callable, Sequence
@@ -232,18 +230,13 @@ def _translate_query(question: str, settings: Any) -> list[str]:
     async def _run() -> tuple[str | None, str | None]:
         return await query_translation.english_variant(question, settings=settings)
 
+    # Por el puente compartido: asyncio.run() crudo lanzaria RuntimeError con un
+    # loop activo en el hilo (y el except de abajo se lo comeria en silencio).
+    from app.services.async_bridge import run_from_any_context
+
+    timeout = float(getattr(settings, "knowledge_rag_query_translation_timeout_s", 12.0)) + 1.0
     try:
-        try:
-            asyncio.get_running_loop()
-            in_loop = True
-        except RuntimeError:
-            in_loop = False
-        if not in_loop:
-            variant, _note = asyncio.run(_run())
-        else:
-            timeout = float(getattr(settings, "knowledge_rag_query_translation_timeout_s", 12.0)) + 1.0
-            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-                variant, _note = pool.submit(asyncio.run, _run()).result(timeout=timeout)
+        variant, _note = run_from_any_context(_run(), timeout=timeout)
     except Exception:  # noqa: BLE001 - la traduccion es expansion opcional, nunca rompe
         logger.debug("unified retrieval query translation skipped", exc_info=True)
         return []
