@@ -1,18 +1,14 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import {
-    Dialog,
     DialogContent,
     DialogDescription,
     DialogHeader,
     DialogTitle,
-    DialogTrigger,
 } from '@/components/ui/dialog';
 import { TickerSearchInput } from '@/components/search/TickerSearchInput';
-import { Pencil } from 'lucide-react';
 import { updateTransaction, type PortfolioTransaction } from '@/lib/actions/portfolio.actions';
 import { useRouter } from 'next/navigation';
 import { lazyToast as toast } from '@/lib/lazy-toast';
@@ -28,6 +24,10 @@ import type { Formatters } from '@/lib/format';
 type Props = {
     transaction: PortfolioTransaction;
     userId: string;
+    // El estado open vive en el gatillo (EditTransactionButton, eager); este
+    // componente es solo el contenido y llega por chunk diferido al abrir.
+    open: boolean;
+    onOpenChange: (next: boolean) => void;
 };
 
 function initialForm(transaction: PortfolioTransaction, f: Formatters) {
@@ -46,12 +46,11 @@ function initialForm(transaction: PortfolioTransaction, f: Formatters) {
     };
 }
 
-export default function EditTransactionDialog({ transaction, userId }: Props) {
+export default function EditTransactionDialog({ transaction, userId, open, onOpenChange }: Props) {
     const ti = useT();
     const locale = useLocale();
     const f = useFormat();
     const router = useRouter();
-    const [open, setOpen] = useState(false);
     const [loading, setLoading] = useState(false);
     const [fieldErrors, setFieldErrors] = useState<TransactionFormErrors>({});
     // Rechazo del ledger: se queda a la vista, un toast desaparece antes de poder corregir.
@@ -68,15 +67,18 @@ export default function EditTransactionDialog({ transaction, userId }: Props) {
     const [formData, setFormData] = useState(() => initialForm(transaction, f));
     // Cada apertura parte de lo guardado: antes, cancelar tras tocar campos
     // dejaba esos cambios sin guardar en el formulario y al reabrirlo parecían
-    // los datos reales del movimiento.
-    const handleOpenChange = (next: boolean) => {
-        if (next) {
+    // los datos reales del movimiento. El componente queda montado tras la
+    // primera apertura, así que el reseteo va por transición cerrado->abierto
+    // (el ref evita resets espurios si cambian otras dependencias).
+    const wasOpenRef = useRef(false);
+    useEffect(() => {
+        if (open && !wasOpenRef.current) {
             setFormData(initialForm(transaction, f));
             setFieldErrors({});
             setSubmitError(null);
         }
-        setOpen(next);
-    };
+        wasOpenRef.current = open;
+    }, [open, transaction, f]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -107,7 +109,7 @@ export default function EditTransactionDialog({ transaction, userId }: Props) {
                 setSubmitError(result.error ?? ti('portfolio.editTransaction.toastError'));
                 return;
             }
-            setOpen(false);
+            onOpenChange(false);
             toast.success(ti('portfolio.editTransaction.toastSuccess'));
             router.refresh();
         } catch (error) {
@@ -120,28 +122,15 @@ export default function EditTransactionDialog({ transaction, userId }: Props) {
     };
 
     return (
-        <Dialog open={open} onOpenChange={handleOpenChange}>
-            <DialogTrigger asChild>
-                <Button
-                    variant="ghost"
-                    size="icon"
-                    className="text-blue-400 hover:text-blue-300 hover:bg-blue-950/20"
-                    // Boton solo-icono: sin nombre accesible el boton es
-                    // announces como "boton" y no se sabe que edita (WCAG 4.1.2).
-                    aria-label={ti('portfolio.editTransaction.titleWithSymbol', { symbol: transaction.symbol })}
-                >
-                    <Pencil aria-hidden="true" className="h-4 w-4" />
-                </Button>
-            </DialogTrigger>
-            {/* Sin autofoco al abrir: Radix enfoca el primer campo (Símbolo) y
-                TickerSearchInput lanza una búsqueda con el ticker precargado,
-                abriendo el desplegable encima de Moneda/Tipo/Cantidad/Precio,
-                que son los campos que sí se editan. El foco queda en el diálogo
-                y el primer Tab entra al formulario. */}
-            <DialogContent
-                className="bg-gray-900 border-gray-700 max-w-md max-h-[90dvh] overflow-y-auto"
-                onOpenAutoFocus={(event) => event.preventDefault()}
-            >
+        // Sin autofoco al abrir: Radix enfoca el primer campo (Símbolo) y
+        // TickerSearchInput lanza una búsqueda con el ticker precargado,
+        // abriendo el desplegable encima de Moneda/Tipo/Cantidad/Precio,
+        // que son los campos que sí se editan. El foco queda en el diálogo
+        // y el primer Tab entra al formulario.
+        <DialogContent
+            className="bg-gray-900 border-gray-700 max-w-md max-h-[90dvh] overflow-y-auto"
+            onOpenAutoFocus={(event) => event.preventDefault()}
+        >
                 <DialogHeader>
                     <DialogTitle className="text-gray-100">{ti('portfolio.editTransaction.title')}</DialogTitle>
                     <DialogDescription className="text-gray-400">
@@ -172,14 +161,13 @@ export default function EditTransactionDialog({ transaction, userId }: Props) {
                         fieldErrors={fieldErrors}
                         currencyId="edit-currency"
                         feesId="edit-fees"
-                        onCancel={() => setOpen(false)}
+                        onCancel={() => onOpenChange(false)}
                         saveLabel={ti('portfolio.editTransaction.save')}
                         loading={loading}
                         busy
                     />
                     {submitError ? <p ref={submitErrorRef} tabIndex={-1} role="alert" className="text-sm text-red-400 outline-none">{submitError}</p> : null}
                 </form>
-            </DialogContent>
-        </Dialog>
+        </DialogContent>
     );
 }

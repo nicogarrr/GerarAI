@@ -17,7 +17,7 @@ import { Trash2 } from 'lucide-react';
 import { deleteTransaction } from '@/lib/actions/portfolio.actions';
 import type { PortfolioTransaction } from '@/lib/actions/portfolio.actions';
 import { useRouter } from 'next/navigation';
-import EditTransactionDialog from './EditTransactionDialog';
+import EditTransactionButton from './EditTransactionButton';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import ImportIBKRButton from './ImportIBKRButton';
 import AddTransactionButton from './AddTransactionButton';
@@ -156,7 +156,7 @@ const TransactionRow = memo(function TransactionRow({ tx, userId, deleting, setC
 
       {/* Acciones siempre visibles en táctil, solo hover en escritorio */}
       <div className="flex justify-end gap-2 mt-2 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 transition-opacity">
-        <EditTransactionDialog transaction={tx} userId={userId} />
+        <EditTransactionButton transaction={tx} userId={userId} />
         <Button
           variant="ghost"
           size="sm"
