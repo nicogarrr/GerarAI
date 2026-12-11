@@ -56,11 +56,11 @@ export default async function SettingsAiPage() {
         title={t('settings.llm.title')}
         description={llm?.source === 'tenant' ? t('settings.llm.descriptionTenant') : t('settings.llm.descriptionPlatform')}
       >
-        {llm ? <LlmSettingsForm initial={llm} /> : <SectionRetry />}
+        {llm ? <div id="llm"><LlmSettingsForm initial={llm} /></div> : <SectionRetry />}
         {llmUsage ? <div className="mt-4"><LlmUsagePanel usage={llmUsage} /></div> : null}
         {/* Preferencia local del navegador: no depende de la config LLM del
             servidor, por eso se muestra siempre (producto, 17-nov-2026). */}
-        <div className="mt-4 border-t border-gray-800 pt-4"><BrainChatModelForm serverModel={llm?.model} /></div>
+        <div className="mt-4 border-t border-gray-800 pt-4"><BrainChatModelForm serverModel={llm?.model} llmAvailable={llm !== null} /></div>
       </Panel>
     </main>
   );

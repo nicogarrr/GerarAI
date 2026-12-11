@@ -9,7 +9,7 @@ import { getAuth } from '@/lib/better-auth/auth';
 import { GerarAIWordmark } from '@/components/GerarAIWordmark';
 import PublicShell from '@/components/layout/PublicShell';
 import { Button } from '@/components/ui/button';
-import { SUPPORT_EMAIL } from '@/lib/config/brand';
+import { SUPPORT_EMAIL_DISPLAY } from '@/lib/config/brand';
 import PublicMobileNav from '@/components/PublicMobileNav';
 import { isPricingPageEnabled } from '@/lib/config/pricing';
 import { isPublicSignUpOpen } from '@/lib/config/product';
@@ -144,9 +144,9 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
                         >
                             {t('landing.footer.sourceCode')}
                         </a>
-                        {SUPPORT_EMAIL && (
-                            <a href={`mailto:${SUPPORT_EMAIL}`} className="inline-flex min-h-11 items-center public-footer-link">
-                                {SUPPORT_EMAIL}
+                        {SUPPORT_EMAIL_DISPLAY && (
+                            <a href={`mailto:${SUPPORT_EMAIL_DISPLAY}`} className="inline-flex min-h-11 items-center public-footer-link">
+                                {SUPPORT_EMAIL_DISPLAY}
                             </a>
                         )}
                     </nav>

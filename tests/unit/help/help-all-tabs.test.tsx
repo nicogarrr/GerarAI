@@ -1,12 +1,12 @@
 import {fireEvent, render, screen} from '@testing-library/react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
-const support=vi.hoisted(()=>({email:'help@example.invalid'}));
-vi.mock('@/lib/config/brand',()=>({get SUPPORT_EMAIL(){return support.email;}}));
+const support=vi.hoisted(()=>({email:'personal@example.invalid', displayEmail:'help@example.invalid'}));
+vi.mock('@/lib/config/brand',()=>({get SUPPORT_EMAIL(){return support.email;}, get SUPPORT_EMAIL_DISPLAY(){return support.displayEmail;}}));
 import HelpTabs from '@/components/help/HelpTabs';
 import {LocaleProvider} from '@/lib/i18n/client';
 
 const activate=(name:string)=>fireEvent.mouseDown(screen.getByRole('tab',{name}),{button:0,ctrlKey:false});
-beforeEach(()=>{support.email='help@example.invalid';});
+beforeEach(()=>{support.email='personal@example.invalid'; support.displayEmail='help@example.invalid';});
 describe('HelpTabs: todos los paneles usan el locale',()=>{
  it.each(['es','en'] as const)('documentación y contacto en %s',(locale)=>{
   const en=locale==='en';
@@ -26,10 +26,13 @@ describe('HelpTabs: todos los paneles usan el locale',()=>{
   expect(screen.getByRole('link',{name:new RegExp('help@example.invalid')})).toHaveAttribute('href','mailto:help@example.invalid');
  });
  it.each(['es','en'] as const)('sin dirección de contacto en %s',(locale)=>{
-  support.email='';
+  // El correo personal interno (SUPPORT_EMAIL) existe pero NO se muestra:
+  // Ayuda solo usa la dirección de soporte pública (SUPPORT_EMAIL_DISPLAY).
+  support.displayEmail='';
   render(<LocaleProvider locale={locale}><HelpTabs/></LocaleProvider>);
   activate(locale==='en'?'Contact':'Contacto');
   expect(screen.getByText(locale==='en'?'Questions or suggestions? The contact channel will be published here.':'¿Tienes preguntas o sugerencias? El canal de contacto se publicará aquí.')).toBeInTheDocument();
   expect(screen.queryByRole('link',{name:/Send an email to|Enviar email a/})).not.toBeInTheDocument();
+  expect(screen.queryByText(/personal@example.invalid/)).not.toBeInTheDocument();
  });
 });

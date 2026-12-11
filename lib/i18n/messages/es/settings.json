@@ -264,7 +264,8 @@
     "chatModelServer": "Modelo del servidor: {model}",
     "chatModelHy4": "Hy4 Flash (gratuito)",
     "chatModelHint": "El modelo del servidor se elige en «Modelo de IA».",
-    "chatModelManage": "Configurar proveedor y modelo"
+    "chatModelManage": "Configurar proveedor y modelo",
+    "chatModelManageUnavailable": "La configuración de proveedor y modelo no está disponible ahora mismo: no se pudo cargar la sección de IA."
   },
   "tax": {
     "title": "Datos fiscales del declarante",

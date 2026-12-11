@@ -7,8 +7,11 @@ import { readBrainChatModel, writeBrainChatModel, type BrainChatModel } from '@/
 /**
  * Preferencia "Modelo del chat general" del Cerebro (Ajustes > LLM).
  * Local del navegador: el panel la lee al abrirse (lib/brain/chat-model).
+ * `llmAvailable` dice si la sección de proveedor y modelo cargó: sin ella el
+ * enlace «Configurar proveedor y modelo» era un callejón sin salida (ancla
+ * #llm sin destino) y se muestra el motivo en vez del enlace.
  */
-export default function BrainChatModelForm({ serverModel = null }: { serverModel?: string | null }) {
+export default function BrainChatModelForm({ serverModel = null, llmAvailable = true }: { serverModel?: string | null; llmAvailable?: boolean }) {
     const t = useT();
     const [model, setModel] = useState<BrainChatModel>(() => readBrainChatModel(globalThis.localStorage));
     const choose = (value: string) => {
@@ -32,9 +35,13 @@ export default function BrainChatModelForm({ serverModel = null }: { serverModel
             </label>
             <p className="max-w-md text-xs leading-5 text-gray-500">
                 {t('settings.llm.chatModelHint')}{' '}
-                <a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#llm">
-                    {t('settings.llm.chatModelManage')}
-                </a>
+                {llmAvailable ? (
+                    <a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#llm">
+                        {t('settings.llm.chatModelManage')}
+                    </a>
+                ) : (
+                    <span>{t('settings.llm.chatModelManageUnavailable')}</span>
+                )}
             </p>
         </div>
     );
