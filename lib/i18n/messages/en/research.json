@@ -585,6 +585,10 @@
     "dcfReconciliationRangeUnavailable": "A complete range is unavailable because at least one scenario has no publishable value.",
     "dcfReconciliationSame": "The probability-weighted value matches the base scenario.",
     "dcfReconciliationWeighted": "The model weights scenarios by probability. The base scenario is only one of them.",
+    "dcfReconciliationSameDisplayed": "The weighted value and base scenario show the same amount after rounding.",
+    "dcfReconciliationAbove": "The weighted value is {amount} above the base scenario.",
+    "dcfReconciliationBelow": "The weighted value is {amount} below the base scenario.",
+    "dcfReconciliationBreakdown": "Approximate breakdown (rounded for display): bear {bear}; base {base}; bull {bull}.",
     "metricsHistorySummary": "View historical observations ({count})"
   },
   "identity": {

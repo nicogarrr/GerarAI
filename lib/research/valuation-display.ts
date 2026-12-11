@@ -185,6 +185,8 @@ export type DcfReconciliationView = {
   shareBasis: 'ordinary_share' | 'adr';
   range: readonly [number, number] | null;
   baseRelation: 'same' | 'different' | 'unavailable';
+  verifiedBase: number | null;
+  weights: Record<ScenarioKey, { value: number; weight: number }> | null;
 };
 
 const finitePositive = (value: unknown): value is number =>
@@ -201,8 +203,30 @@ export function dcfReconciliationView(reconciliation: unknown): DcfReconciliatio
   const range = Array.isArray(rawRange) && rawRange.length === 2 &&
     finitePositive(rawRange[0]) && finitePositive(rawRange[1]) && rawRange[0] <= rawRange[1]
     ? [rawRange[0], rawRange[1]] as const : null;
+  const projection = display as Record<string, unknown>;
+  const equivalent = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
+  const suppliedDifference = projection.difference_from_base;
+  const verifiedBase = finitePositive(base) && typeof suppliedDifference === 'number' && Number.isFinite(suppliedDifference) &&
+    equivalent(suppliedDifference, official - base) ? base : null;
+  const rawWeights = projection.weighted_scenarios;
+  let weights: DcfReconciliationView['weights'] = null;
+  if (rawWeights && typeof rawWeights === 'object') {
+    const source = rawWeights as Record<string, unknown>;
+    const entries = (['bear', 'base', 'bull'] as const).map((key) => {
+      const data = source[key] as { value?: unknown; weight?: unknown } | null | undefined;
+      const value = data?.value, weight = data?.weight;
+      return finitePositive(value) && typeof weight === 'number' && Number.isFinite(weight) && weight >= 0 && weight <= 1
+        ? { value, weight } : null;
+    });
+    const [bear, baseScenario, bull] = entries;
+    if (bear && baseScenario && bull && finitePositive(base) && equivalent(baseScenario.value, base) &&
+        equivalent(bear.weight + baseScenario.weight + bull.weight, 1) &&
+        equivalent(bear.value * bear.weight + baseScenario.value * baseScenario.weight + bull.value * bull.weight, official)) {
+      weights = { bear, base: baseScenario, bull };
+    }
+  }
   return {
-    official, currency, shareBasis, range,
-    baseRelation: !finitePositive(base) ? 'unavailable' : Math.abs(official - base) < 0.005 ? 'same' : 'different',
+    official, currency, shareBasis, range, verifiedBase, weights,
+    baseRelation: !finitePositive(base) ? 'unavailable' : official === base ? 'same' : 'different',
   };
 }

@@ -135,7 +135,7 @@ describe('DCF reconciliation on the producer wire contract', () => {
   const display = { official_fair_value: 137.14, base_value: 120, scenario_range: [80, 190], currency: 'USD', share_basis: 'adr' };
   const wire = { engine: 'standard_dcf', official_fair_value: 120, scenario_range: [60, 170], display };
   it('reads only converted, verified display fields, not raw numbers or old range shapes', () => {
-    expect(dcfReconciliationView(wire)).toEqual({ official: 137.14, currency: 'USD', shareBasis: 'adr', range: [80,190], baseRelation: 'different' });
+    expect(dcfReconciliationView(wire)).toEqual({ official: 137.14, currency: 'USD', shareBasis: 'adr', range: [80,190], baseRelation: 'different', verifiedBase: null, weights: null });
   });
   it('rejects partial, missing or ambiguous valuation units and other engines', () => {
     for (const data of [null, {}, { ...wire, display: null }, { ...wire, engine: 'shareholder_irr' },

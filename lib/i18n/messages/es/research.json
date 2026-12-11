@@ -585,6 +585,10 @@
     "dcfReconciliationRangeUnavailable": "No se muestra un rango completo porque falta al menos un escenario publicable.",
     "dcfReconciliationSame": "El valor ponderado por escenarios coincide con el escenario base.",
     "dcfReconciliationWeighted": "El modelo pondera los escenarios por su probabilidad. El escenario base es solo uno de ellos.",
+    "dcfReconciliationSameDisplayed": "El valor ponderado y el escenario base muestran el mismo importe al redondear.",
+    "dcfReconciliationAbove": "El valor ponderado supera al escenario base en {amount}.",
+    "dcfReconciliationBelow": "El valor ponderado queda {amount} por debajo del escenario base.",
+    "dcfReconciliationBreakdown": "Desglose aproximado (cifras redondeadas): bajista {bear}; base {base}; alcista {bull}.",
     "metricsHistorySummary": "Ver histórico de observaciones ({count})"
   },
   "identity": {

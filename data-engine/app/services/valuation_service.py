@@ -817,10 +817,24 @@ def _attach_reconciliation_display(result: dict, company: Company) -> None:
     if not dcf or result.get("status") != "ok" or result.get("publishable") is not True or result.get("publication_blockers") or values["expected"] is None:
         return
     scenarios = [values[key] for key in ("bear", "base", "bull") if values[key] is not None]
+    base, expected = values["base"], values["expected"]
+    probabilities = reconciliation.get("scenario_probabilities")
+    keys = ("bear", "base", "bull")
+    weights = {key: probabilities.get(key) for key in keys} if isinstance(probabilities, dict) else {}
+    weighted_scenarios = None
+    if len(scenarios) == 3 and len(weights) == 3 and all(
+        type(value) in (int, float) and math.isfinite(value) and 0 <= value <= 1
+        for value in weights.values()
+    ) and math.isclose(sum(weights.values()), 1.0, rel_tol=0, abs_tol=1e-9):
+        reconstructed = sum(weights[key] * values[key] for key in keys)
+        if math.isclose(reconstructed, expected, rel_tol=1e-9, abs_tol=1e-9):
+            weighted_scenarios = {key: {"value": values[key], "weight": weights[key]} for key in keys}
     reconciliation["display"] = {
         **trace["valuation_units"],
         "official_fair_value": values["expected"],
-        "base_value": values["base"],
+        "base_value": base,
+        "difference_from_base": expected - base if base is not None else None,
+        "weighted_scenarios": weighted_scenarios,
         "scenario_range": [min(scenarios), max(scenarios)] if len(scenarios) == 3 else None,
     }
 

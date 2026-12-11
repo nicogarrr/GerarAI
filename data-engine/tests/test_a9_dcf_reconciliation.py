@@ -193,6 +193,7 @@ def test_canonical_display_uses_only_service_verified_units_after_fx():
     assert wire["trace"]["reconciliation"]["official_fair_value"] == 110  # audit-only, not FX-scaled
     assert wire["trace"]["reconciliation"]["display"] == {
         "official_fair_value": 110, "base_value": 100, "scenario_range": [60, 160],
+        "difference_from_base": 10, "weighted_scenarios": None,
         "currency": "USD", "share_basis": "adr",
         "scenarios": {"bear": 60, "base": 100, "bull": 160},
     }
@@ -230,6 +231,7 @@ def test_incomplete_scenario_range_is_not_a_complete_range():
     _attach_reconciliation_display(result, company)
     assert result["trace"]["reconciliation"]["display"] == {
         "official_fair_value": 110, "base_value": 100, "scenario_range": None,
+        "difference_from_base": 10, "weighted_scenarios": None,
         "currency": "EUR", "share_basis": "ordinary_share",
         "scenarios": {"bear": None, "base": 100, "bull": 160},
     }
@@ -262,3 +264,25 @@ def test_service_attaches_sourced_dcf_without_mutating_engine_values():
     assert reconciliation["official_fair_value"] == result["expected_value"] == 120
     assert reconciliation["scenario_probabilities"] == PROBS
     assert reconciliation["scenario_range"] == [70, 190]
+
+
+@pytest.mark.parametrize("weights,expected,breakdown", [
+    ({"bear": 0.25, "base": 0.50, "bull": 0.25}, 105, True),
+    ({"bear": 0.25, "base": 0.50, "bull": 0.25}, 110, False),
+    ({"bear": 0.25, "base": 0.50, "bull": None}, 105, False),
+    ({"bear": 0.25, "base": 0.50, "bull": 0.5}, 105, False),
+])
+def test_detail_uses_same_units_and_only_explains_reconciled_weights(weights, expected, breakdown):
+    from types import SimpleNamespace
+    from app.services.valuation_service import _attach_reconciliation_display
+
+    company = SimpleNamespace(ticker="MOCK", factor_tags=["adr:8"])
+    result = {"status": "ok", "publishable": True, "value_currency": "USD", "value_per_share_basis": "ordinary_share",
+              "adr_ratio": 8, "listed_share_values": {"bear": 60, "base": 100, "bull": 160, "expected": expected},
+              "trace": {"reconciliation": _rec(probabilities=weights)}}
+    _attach_reconciliation_display(result, company)
+    display = result["trace"]["reconciliation"]["display"]
+    assert display["difference_from_base"] == expected - 100
+    assert bool(display["weighted_scenarios"]) == breakdown
+    if breakdown:
+        assert display["weighted_scenarios"]["bull"] == {"value": 160, "weight": 0.25}

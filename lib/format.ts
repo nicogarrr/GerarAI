@@ -226,6 +226,16 @@ function formatCurrencyParts(value: number, currency: string, options: Intl.Numb
     .join('');
 }
 
+const MONEY_MAX_FRACTION_DIGITS = 2;
+const moneyPrecisionFormatter = new Intl.NumberFormat('en-US', {
+  useGrouping: false, maximumFractionDigits: MONEY_MAX_FRACTION_DIGITS,
+});
+
+/** Numeric value at the default precision shown by formatMoney. */
+export function roundForMoneyDisplay(value: number): number {
+  return Number(moneyPrecisionFormatter.format(value));
+}
+
 /**
  * Importe monetario en es-ES para TODAS las divisas: 1.234,56 € · 1.234,56 US$.
  *
@@ -243,7 +253,7 @@ export function formatMoney(
   const parsed = toFinite(value);
   if (parsed === null) return fallback ?? naFor(locale);
   return formatCurrencyParts(parsed, currency, {
-    maximumFractionDigits: 2,
+    maximumFractionDigits: MONEY_MAX_FRACTION_DIGITS,
     useGrouping: 'always',
     ...options,
   }, locale);
