@@ -28,6 +28,24 @@ const OUT = join(ROOT, 'lib/i18n/route-areas.generated.ts');
 /** Áreas que van siempre en el chunk común del navegador (las usa el shell). */
 export const CORE_AREAS = ['common', 'errors', 'nav', 'search', 'shell', 'ui'];
 
+/**
+ * Áreas que NUNCA se precargan por ruta (auditoría 3, hueco P1 n.º 5).
+ *
+ * `home` y `settings` las arrastraba el layout compartido a TODAS las rutas
+ * (el GuidedTour —home.tour.*— vive en el layout autenticado, que también
+ * monta el 404; `settings` llegaba por la misma vía) y engordaban BASE_AREAS
+ * ~25 KB por ruta. Ninguna de las dos es texto de primer pintado en la
+ * mayoría de rutas: el tour solo se muestra la primera vez y los ajustes
+ * solo en /settings. Por eso no entran ni en BASE_AREAS ni en los extras de
+ * cada ruta: se descargan bajo demanda con la red de seguridad de
+ * lib/i18n/messages/index.ts (recoverSpanishArea) o en segundo plano cuando
+ * el navegador está ocioso (LocaleProvider precarga todas las áreas en idle).
+ * NO se mueven claves entre áreas: en.compact.json es posicional y no se
+ * toca. Si una ruta vuelve a necesitarlas en primer pintado, basta con
+ * quitar el área de esta lista y regenerar.
+ */
+export const LAZY_AREAS = ['home', 'settings'];
+
 const EXTS = ['.tsx', '.ts', '.jsx', '.js', '.mjs'];
 const SPECIAL = ['layout', 'template', 'loading', 'error', 'not-found', 'forbidden', 'unauthorized', 'default'];
 const ASSET = /\.(css|scss|svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf|md|txt|json)$/;
@@ -177,11 +195,12 @@ export function computeRouteAreas() {
 export function renderGenerated({ routes, notFound }) {
   // Las rutas comparten casi todas las mismas áreas: se factoriza la
   // intersección en BASE_AREAS para no repetirla ~40 veces (~3 KB min en el
-  // chunk común del navegador). El valor exportado por ruta no cambia.
+  // chunk común del navegador). El valor exportado por ruta no cambia, salvo
+  // LAZY_AREAS, que nunca se precargan (ver arriba): ni en BASE ni en extras.
   const lists = Object.values(routes);
-  const base = lists.length ? lists[0].filter((a) => lists.every((l) => l.includes(a))) : [];
+  const base = lists.length ? lists[0].filter((a) => !LAZY_AREAS.includes(a) && lists.every((l) => l.includes(a))) : [];
   const fmt = (list) => {
-    const extra = list.filter((a) => !base.includes(a));
+    const extra = list.filter((a) => !LAZY_AREAS.includes(a) && !base.includes(a));
     return extra.length
       ? `[...BASE_AREAS, ${extra.map((a) => JSON.stringify(a)).join(', ')}]`
       : '[...BASE_AREAS]';

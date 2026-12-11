@@ -3,7 +3,7 @@ import path from 'node:path';
 import { Suspense } from 'react';
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CORE_AREAS as SCRIPT_CORE, computeRouteAreas, listAreas, renderGenerated } from '../../../scripts/i18n-route-areas.mjs';
+import { CORE_AREAS as SCRIPT_CORE, LAZY_AREAS as SCRIPT_LAZY, computeRouteAreas, listAreas, renderGenerated } from '../../../scripts/i18n-route-areas.mjs';
 import { CORE_AREAS, NOT_FOUND_AREAS, ROUTE_AREAS } from '@/lib/i18n/route-areas.generated';
 import { routePatternRegex, spanishAreasForPath } from '@/lib/i18n/route-areas';
 
@@ -16,9 +16,13 @@ describe('castellano por área según la ruta: el mapa cubre cada página', () =
     const missing: string[] = [];
     for (const [route, areas] of Object.entries(computed.routes)) {
       const loaded = new Set([...(ROUTE_AREAS[route] ?? []), ...CORE_AREAS]);
-      for (const area of areas) if (!loaded.has(area)) missing.push(`${route}: ${area}`);
+      // LAZY_AREAS no se precargan por ruta a propósito (auditoría 3, P1 n.º 5):
+      // las cubre la red de seguridad (se descargan al pedir una de sus claves)
+      // y la precarga en idle de LocaleProvider, así que no son «missing».
+      const lazy = new Set(SCRIPT_LAZY as readonly string[]);
+      for (const area of areas) if (!loaded.has(area) && !lazy.has(area)) missing.push(`${route}: ${area}`);
     }
-    for (const area of computed.notFound) if (!NOT_FOUND_AREAS.includes(area) && !(CORE_AREAS as readonly string[]).includes(area)) missing.push(`404: ${area}`);
+    for (const area of computed.notFound) if (!NOT_FOUND_AREAS.includes(area) && !(CORE_AREAS as readonly string[]).includes(area) && !(SCRIPT_LAZY as readonly string[]).includes(area)) missing.push(`404: ${area}`);
     // Si falla: `node scripts/i18n-route-areas.mjs` y commitear route-areas.generated.ts.
     expect(missing).toEqual([]);
     expect(Object.keys(ROUTE_AREAS).sort()).toEqual(Object.keys(computed.routes).sort());
@@ -52,7 +56,11 @@ describe('castellano por área según la ruta: el mapa cubre cada página', () =
 
   it('una página como /inicio no necesita las áreas de otras secciones', () => {
     const inicio = ROUTE_AREAS['/inicio'];
-    expect(inicio).toContain('home');
+    // 'home' y 'settings' ya no se precargan por ruta (LAZY_AREAS, auditoría 3
+    // P1 n.º 5): el tour (home.tour.*) y los ajustes se descargan bajo demanda
+    // (red de seguridad) o en idle; /inicio no los necesita en primer pintado.
+    expect(inicio).not.toContain('home');
+    expect(inicio).not.toContain('settings');
     expect(inicio).toContain('portfolio');
     expect(inicio).toContain('researchShared');
     // /inicio muestra el valor justo canónico (CanonicalFairValueInline), pero sus
@@ -70,6 +78,16 @@ describe('castellano por área según la ruta: el mapa cubre cada página', () =
     expect(inicio).not.toContain('taxes');
     expect(inicio).not.toContain('landing');
     expect(ROUTE_AREAS['/']).toContain('landing');
+  });
+
+  it('ninguna ruta precarga home ni settings (ahorro de BASE_AREAS)', () => {
+    expect([...SCRIPT_LAZY].sort()).toEqual(['home', 'settings']);
+    for (const [route, areas] of Object.entries(ROUTE_AREAS)) {
+      expect(areas, route).not.toContain('home');
+      expect(areas, route).not.toContain('settings');
+    }
+    expect(NOT_FOUND_AREAS).not.toContain('home');
+    expect(NOT_FOUND_AREAS).not.toContain('settings');
   });
 
   it('las etiquetas del catálogo de navegación usan solo áreas básicas (si no, toda ruta descarga esa área)', () => {
@@ -140,10 +158,11 @@ describe('LocaleProvider en producción (navegador): carga por área', () => {
 
   it('en /inicio espera a sus áreas antes de pintar y no pide las de otras secciones', async () => {
     const { LocaleProvider, useT, hasSpanishAreas, loads } = await setup('/inicio');
-    // La sonda usa portfolio: home ya viene precargada al evaluar el módulo
-    // del navegador, porque el 404 de la app (que cualquier ruta puede
-    // servir) monta el layout autenticado con el GuidedTour (#6328), cuyos
-    // textos home.tour.* hacen que 'home' sea área de cada ruta.
+    // La sonda usa portfolio: 'home' ya NO viene precargada (LAZY_AREAS,
+    // auditoría 3 P1 n.º 5). Antes sí, porque el 404 de la app (que cualquier
+    // ruta puede servir) monta el layout autenticado con el GuidedTour (#6328),
+    // cuyos textos home.tour.* hacían que 'home' fuese área de cada ruta; ahora
+    // el tour se descarga bajo demanda o en idle.
     expect(hasSpanishAreas(['portfolio'])).toBe(false);
     expect(hasSpanishAreas(['common'])).toBe(true);
     function Probe() {
