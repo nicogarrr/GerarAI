@@ -851,30 +851,154 @@ def _company_consensus_answer(db: Session, question: str, tenant: int) -> ChatRe
     return _response(lines, src, "company_consensus")
 
 
-_ESTIMATES_ASK_RE = re.compile(
-    r"(?i)\b(?:estimaciones?|previsi[oó]n|previsiones|proyecci[oó]n|proyecciones|consenso|objetivo)\b.*\banalistas\b"
-    r"|\banalistas\b.*\b(?:estimaciones?|previsi[oó]n|previsiones|proyecci[oó]n|proyecciones|objetivo|BPA|EPS|ingresos|beneficio)\b"
-    r"|\banalysts?\b.*\b(?:estimates?|forecasts?|price\s+targets?|EPS|revenue|earnings)\b"
-    r"|\b(?:estimates?|forecasts?|price\s+targets?|consensus)\b.*\banalysts?\b"
-    r"|\bconsensus\s+(?:eps|revenue|estimates?|price\s+target)\b|\bprice\s+targets?\s+consensus\b"
+_ESTIMATE_METRICS = {
+    "eps": (re.compile(r"(?i)\b(?:EPS|BPA|earnings per share|beneficio por acci[oó]n)\b"), "EPS", "BPA"),
+    "revenue": (re.compile(r"(?i)\b(?:revenues?|sales|ingresos|ventas)\b"), "revenue", "ingresos"),
+    "target": (re.compile(r"(?i)\b(?:precios?\s+objetivos?|price\s+targets?|targets?\s+prices?)\b"), "price target", "precio objetivo"),
+}
+_ESTIMATE_CONTEXT_RE = re.compile(
+    r"(?i)\b(?:analysts?|analistas|consenso|consensus|estimat\w*|estimaci[oó]n|estimaciones|"
+    r"forecast\w*|previsi[oó]n|previsiones|proyecci[oó]n|proyecciones|expect\w*|esperan?)\b"
+)
+_ANALYST_RE = re.compile(r"(?i)\b(?:analysts?|analistas)\b")
+_EXPLICIT_FORECAST_RE = re.compile(
+    r"(?i)\b(?:estimat\w*|estimaci[oó]n|estimaciones|forecasts?|previsi[oó]n|previsiones|proyecci[oó]n|proyecciones)\b"
 )
 
 
-def _company_estimates_answer(db: Session, question: str) -> ChatResponse | None:
-    """Estimaciones de BPA/ingresos y precio objetivo de analistas: sin fuente oficial guardada, se dice y no se inventa."""
-    if not _ESTIMATES_ASK_RE.search(question or ""):
+_ANALYST_NOTES_INTENT_RE = re.compile(
+    r"(?i)\b(?:notas?|notes?|historial|history|cambios?|changes?)\b"
+)
+_EXPLICIT_NUMERIC_RE = re.compile(r"(?i)\b(?:cu[aá]nt[oa]s?|qu[eé]\s+cifras?|how much|what number|what figures?)\b")
+_EXPLICIT_YEAR_RE = re.compile(r"(?i)(?<![\w])(?:FY\s*)?(\d{4})(?![\w])")
+
+
+def _estimate_intent(question: str) -> list[str]:
+    metrics = [key for key, (pattern, _, _) in _ESTIMATE_METRICS.items() if pattern.search(question)]
+    if not _ESTIMATE_CONTEXT_RE.search(question):
+        return []
+    # Asking to see notes or their history is not asking for a standalone
+    # numeric estimate, even when the notes are about a particular metric.
+    if _ANALYST_NOTES_INTENT_RE.search(question) and not _EXPLICIT_NUMERIC_RE.search(question):
+        return []
+    if metrics:
+        if metrics == ["target"] and re.search(r"(?i)\b(?:tesis|thesis|DCF)\b", question) and not _ANALYST_RE.search(question):
+            return []
+        if metrics == ["target"] and re.search(
+            r"(?i)\b(?:subi[oó]|baj[oó]|changed?|raised?|lowered?|upgrade[ds]?|downgrade[ds]?)\b", question,
+        ):
+            return []
+        return metrics
+    if _ANALYST_RE.search(question) and _EXPLICIT_FORECAST_RE.search(question):
+        return list(_ESTIMATE_METRICS)
+    return []
+
+
+def _estimate_source_url(url: str | None) -> str | None:
+    from urllib.parse import urlsplit
+
+    try:
+        parsed = urlsplit(url or "")
+        return url if parsed.scheme == "https" and parsed.hostname and not parsed.username and not parsed.password else None
+    except ValueError:
+        return None
+
+
+def _estimate_unit(unit: str | None) -> bool:
+    return bool(unit and re.fullmatch(r"[A-Z]{3}", unit))
+
+
+def answer_company_estimates(db: Session, question: str) -> ChatResponse | None:
+    """Return dated, attributed saved estimates, never scores or live prices."""
+    from datetime import UTC
+
+    from app.models.analyst_note import AnalystNote
+    from app.models.declared_input_value import DeclaredInputValue
+    from app.models.public_market_data import PublicAnalystTargets, PublicSourceDocument
+
+    tenant = db.info.get("tenant_id")
+    if type(tenant) is not int or tenant <= 0:
+        return None
+    metrics = _estimate_intent(question or "")
+    if not metrics:
         return None
     company = _company_in_question(db, question)
     if company is None:
         return None
-    head = f"**{company.ticker} · {company.name}**"
-    if _english():
-        text = ("I don't have analyst EPS/revenue estimates or price targets from an official or licensed source saved "
-                "for it, so I won't give figures. I haven't checked a provider live.")
-    else:
-        text = ("No tengo estimaciones de BPA/ingresos ni precio objetivo de analistas de fuente oficial guardadas "
-                "de esta empresa, así que no te doy cifras. No he consultado ningún proveedor en directo.")
-    return _response([head, text], [], "company_estimates_unavailable")
+    english = _english()
+    date_label = _date_en if english else _fecha_es
+    fmt_money = _money_en if english else _money
+    today = local_today()
+    years = {int(year) for year in _EXPLICIT_YEAR_RE.findall(question)}
+    lines = [f"**{company.ticker} · {company.name}**"]
+    sources = []
+    count = 0
+    for metric in metrics:
+        label = _ESTIMATE_METRICS[metric][1 if english else 2]
+        label = label[:1].upper() + label[1:]
+        if metric == "target":
+            now = datetime.now(UTC)
+            public = db.execute(
+                select(PublicAnalystTargets, PublicSourceDocument)
+                .join(PublicSourceDocument, PublicSourceDocument.id == PublicAnalystTargets.source_document_id)
+                .where(PublicSourceDocument.company_id == company.id, PublicSourceDocument.official.is_(True),
+                       PublicAnalystTargets.published_on <= today, PublicAnalystTargets.expires_at > now,
+                       PublicAnalystTargets.value > 0)
+                .order_by(PublicAnalystTargets.published_on.desc(), PublicAnalystTargets.id.desc())
+            ).all()
+            notes = db.scalars(select(AnalystNote).where(
+                AnalystNote.tenant_id == tenant, AnalystNote.company_id == company.id,
+                AnalystNote.note_date <= today, AnalystNote.verification == "verificado",
+                AnalystNote.source_type.in_(("news", "press")), AnalystNote.pt_new > 0,
+            ).order_by(AnalystNote.note_date.desc(), AnalystNote.id.desc())).all()
+            candidates = [
+                (target.published_on, target.firm, target.value, target.unit, doc.source_url, target.id,
+                 "public_analyst_target", doc.provider)
+                for target, doc in public
+            ] + [
+                (note.note_date, note.firm, note.pt_new, note.currency, note.source_url, note.id,
+                 "analyst_note", "reported by the press" if english else "recogido en prensa")
+                for note in notes if note.quote
+            ]
+        else:
+            values = db.scalars(select(DeclaredInputValue).where(
+                DeclaredInputValue.tenant_id == tenant, DeclaredInputValue.company_id == company.id,
+                DeclaredInputValue.method == "analyst", DeclaredInputValue.segment_key == "",
+                DeclaredInputValue.superseded_at.is_(None), DeclaredInputValue.as_of <= today,
+                DeclaredInputValue.input_key.startswith(f"analyst.{metric}."),
+            ).order_by(DeclaredInputValue.as_of.desc(), DeclaredInputValue.id.desc())).all()
+            candidates = []
+            for row in values:
+                metadata = row.metadata_ or {}
+                year = metadata.get("year")
+                if (metadata.get("kind") != "analyst_press" or metadata.get("metric") != metric
+                        or type(year) is not int or (years and year not in years) or not row.source_quote):
+                    continue
+                period = f"FY {year}" if english else f"ejercicio {year}"
+                candidates.append((row.as_of, row.analyst_firm, row.base, row.unit, row.source_url, row.id,
+                                   "analyst_estimate", period))
+        shown = set()
+        for when, firm, value, unit, raw_url, ident, source_kind, detail in sorted(candidates, key=lambda row: row[0], reverse=True):
+            url = _estimate_source_url(raw_url)
+            if not (when and firm and value is not None and value.is_finite() and _estimate_unit(unit) and url):
+                continue
+            key = (firm.casefold(), detail if metric != "target" else "")
+            if key in shown:
+                continue
+            shown.add(key)
+            lines.append(f"{label}: {fmt_money(value, unit)} ({firm}, {detail}, {date_label(when)}).")
+            sources.append(_source(source_kind, ident, f"{label} · {firm} · {date_label(when)}", url))
+            count += 1
+            if len(shown) >= 5:
+                break
+        if not shown:
+            scope = (("official saved targets and verified saved notes", "objetivos oficiales guardados y notas verificadas guardadas")
+                     if metric == "target" else ("saved, attributed press estimates", "estimaciones de prensa guardadas y atribuidas"))
+            lines.append(f"{label}: N/A in the {scope[0]} checked." if english
+                         else f"{label}: N/D en: {scope[1]}.")
+    lines.append("Saved figures only; no live provider was checked. Individual analyst figures are not a consensus." if english
+                 else "Solo datos guardados; no he consultado proveedores en directo. Las cifras por firma no son un consenso.")
+    return _response(lines, sources, "company_estimates" if count else "company_estimates_unavailable")
 
 
 _MY_THESES_EN_RE = re.compile(
@@ -907,9 +1031,6 @@ def answer_data_question(db: Session, question: str) -> ChatResponse | None:
     consensus_answer = _company_consensus_answer(db, question, tenant)
     if consensus_answer is not None:
         return consensus_answer
-    estimates_answer = _company_estimates_answer(db, question)
-    if estimates_answer is not None:
-        return estimates_answer
     news = bool(re.search(r"(?i)\bnoticias?\b", question)) and bool(re.search(r"(?i)\bmis\s+(?:empresas|acciones|posiciones)\b|\bmi\s+cartera\b", question))
     theses = bool(re.search(r"(?i)\btesis\b", question)) and bool(re.search(r"(?i)\b(?:tengo|mis|activas|vigentes)\b", question))
     # «What's the status of my theses?» / «my theses»: antes iban al modelo

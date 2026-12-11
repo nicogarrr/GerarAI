@@ -2246,6 +2246,7 @@ class ChatService:
             account.context = context_echo
             return account
         from app.services.brain_data_tools import (
+            answer_company_estimates,
             answer_data_question,
             dividend_ticker_without_records,
             insider_ticker_without_records,
@@ -2642,6 +2643,12 @@ class ChatService:
         if catalysts_answer is not None:
             catalysts_answer.context = context_echo
             return catalysts_answer
+        # An explicit numeric estimate is distinct from analyst note history or
+        # buy/hold/sell recommendations. This route performs persisted reads only.
+        estimates_answer = answer_company_estimates(db, question)
+        if estimates_answer is not None:
+            estimates_answer.context = context_echo
+            return estimates_answer
         # Notas de analistas guardadas (rating, precio objetivo, cita y
         # verificación): determinista sobre la tabla, sin LLM.
         from app.services.brain_analyst_notes_tool import answer_analyst_notes_question
