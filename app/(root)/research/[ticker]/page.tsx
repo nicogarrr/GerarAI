@@ -856,7 +856,11 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     snapshot = await ssr.measure('snapshot', () => snapshotPromise);
   } catch (error) {
     if (isBackendUnavailableError(error)) {
-      return <BackendOffline feature={t('research.identity.feature', { ticker })} retryHref={`/research/${ticker}`} />;
+      // El reintento conserva la pestaña pedida (?view=valoracion): antes
+      // volvía a la ficha desnuda (Resumen) y el usuario perdía la
+      // valoración que estaba intentando cargar (vivo 2026-12-11, NVDA
+      // 17:50). `viewRetryHref` ya lo hacía en la lectura de la vista (abajo).
+      return <BackendOffline feature={t('research.identity.feature', { ticker })} retryHref={viewRetryHref(ticker, activeView)} />;
     }
     throw error;
   }
@@ -950,7 +954,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
                 </EmptyLink>
                 <a
                   className="inline-flex min-h-11 items-center rounded-md border border-gray-700 px-4 py-2 text-sm font-medium text-gray-300 transition hover:border-gray-500 hover:text-gray-100"
-                  href={`/research/${encodeURIComponent(ticker)}`}
+                  href={viewRetryHref(ticker, activeView)}
                 >
                   Reintentar
                 </a>
