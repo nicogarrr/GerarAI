@@ -239,6 +239,11 @@
     "naMark": "N/A",
     "naNote": "No data to score this category: the weighted score uses a neutral fallback (50), not a measured category score.",
     "dcfExcludedNote": "Valuation (DCF) is not part of this ranking: a high rank does not mean the company is cheap. Check its company page before deciding.",
+    "coverageFull": "Full coverage: all {categories} funnel categories have data for every pick shown ({picks}).",
+    "coverageNone": "No category data for the picks shown.",
+    "coveragePartial": "Coverage gaps among the picks shown: {details}.",
+    "coverageDetail": "{category}: {missing} of {picks} without data ({cause})",
+    "coverageNeutral": "Missing inputs count as a neutral 50 in the overall score, not a measured category score.",
     "confidence": "Confidence:",
     "viewAnalysis": "View full analysis"
   },

@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProPick } from '@/lib/actions/proPicks.actions';
+import { LocaleProvider } from '@/lib/i18n/client';
 
 const { generateEnhancedProPicksWithRun, generateFunnelRunNow, addToWatchlist, toastSuccess, toastError } = vi.hoisted(() => ({
     generateEnhancedProPicksWithRun: vi.fn(),
@@ -105,6 +106,30 @@ describe('EnhancedProPicksContent: lista', () => {
         expect(screen.queryByText('n/d*')).not.toBeInTheDocument();
         expect(screen.getByText(/la puntuación ponderada usa un valor neutro \(50\)/)).toBeInTheDocument();
         expect(screen.getByText(/La valoración \(DCF\) no entra en este ranking/)).toBeInTheDocument();
+    });
+
+    it.each(['es', 'en'] as const)('mide cobertura parcial por categoría sin cambiar el ranking (%s)', (locale) => {
+        render(<LocaleProvider locale={locale}><EnhancedProPicksContent initialPicks={[
+            pick({ facts: { valoracion_neutral_sin_datos: 'si', momentum_neutral_sin_datos: 'si' } }),
+            pick({ symbol: 'MSFT', facts: { momentum_neutral_sin_datos: 'si' } }),
+        ]} generatedAt="2026-10-27" initialPassedCount={19} /></LocaleProvider>);
+        expect(screen.getAllByText(locale === 'es' ? 'N/D' : 'N/A')).toHaveLength(3);
+        const note = screen.getByText(locale === 'es' ? /Faltan datos en las empresas mostradas/ : /Coverage gaps among the picks shown/);
+        expect(note).toHaveTextContent(locale === 'es' ? /Spread CFROI-WACC: 1 de 2 sin datos.*Momentum: 2 de 2 sin datos/ : /CFROI-WACC spread: 1 of 2 without data.*Momentum: 2 of 2 without data/);
+        expect(screen.queryByText(/Cobertura completa|Full coverage/)).not.toBeInTheDocument();
+        expect(screen.getAllByRole('link').slice(0, 2).map((link) => link.getAttribute('href'))).toEqual(['/research/AAPL', '/research/MSFT']);
+    });
+
+    it.each(['es', 'en'] as const)('no afirma cobertura si falta todo (%s)', (locale) => {
+        const facts = { valoracion_neutral_sin_datos: 'si', moat_neutral_sin_datos: 'si', crecimiento_neutral_sin_datos: 'si', fcf_neutral_sin_datos: 'si', momentum_neutral_sin_datos: 'si', deuda_neutral_banco: 'si' };
+        render(<LocaleProvider locale={locale}><EnhancedProPicksContent initialPicks={[pick({ facts })]} /></LocaleProvider>);
+        expect(screen.getByText(locale === 'es' ? /No hay datos en ninguna categoría/ : /No category data for the picks shown/)).toBeInTheDocument();
+        expect(screen.queryByText(/Cobertura completa|Full coverage/)).not.toBeInTheDocument();
+    });
+
+    it.each(['es', 'en'] as const)('solo afirma cobertura completa con todas las categorías medidas (%s)', (locale) => {
+        render(<LocaleProvider locale={locale}><EnhancedProPicksContent initialPicks={[pick()]} /></LocaleProvider>);
+        expect(screen.getByText(locale === 'es' ? /Cobertura completa: las 6 categorías/ : /Full coverage: all 6 funnel categories/)).toBeInTheDocument();
     });
 
     it('sin categorías neutrales no hay nota de «sin datos», pero la advertencia DCF sigue en cada fila', () => {

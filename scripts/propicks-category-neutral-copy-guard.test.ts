@@ -17,40 +17,34 @@ import { readFileSync } from 'node:fs';
 // @ts-expect-error TS5097: la extensión explícita la exige node --experimental-strip-types.
 import { CATEGORY_KEYS, categoryNeutralNote, CATEGORY_NEUTRAL_CAUSE } from '../components/proPicks/category-display.ts';
 
+import type { TranslateFn } from '../lib/i18n/translate';
+
+const props = JSON.parse(readFileSync('lib/i18n/messages/es/propicks.json', 'utf8')).content as Record<string, string>;
+const t: TranslateFn = (key, vars) => props[key.split('.').at(-1) ?? ''].replace(/\{(\w+)\}/g, (_, token: string) => String(vars?.[token] ?? ''));
+
 const cards = readFileSync('components/proPicks/EnhancedProPicksContent.tsx', 'utf8');
 
-describe('copy de categorías ProPicks derivado del run (no literal)', () => {
+describe('copy de cobertura de la selección visible', () => {
   it('sin picks no se afirma nada', () => {
-    assert.equal(categoryNeutralNote(['value', 'momentum'], 0), null);
+    assert.equal(categoryNeutralNote({}, 0, 'es', t), null);
   });
 
-  it('ninguna categoría neutra: las seis puntúan con datos', () => {
-    const note = categoryNeutralNote([], 12);
+  it('solo con cobertura completa se afirman las seis categorías', () => {
+    const note = categoryNeutralNote({}, 12, 'es', t);
     assert.ok(note);
     assert.equal(note.marker, '✓');
-    assert.equal(note.neutralKeys.length, 0);
-    assert.match(note.text, /6 categorías del embudo tienen datos en los 12 picks de este run/);
+    assert.deepEqual(note.missingKeys, []);
+    assert.match(note.text, /Cobertura completa: las 6 categorías/);
   });
 
-  it('categorías neutras: se nombran, se dice el número de picks y la causa real', () => {
-    const note = categoryNeutralNote(['value', 'momentum'], 20);
+  it('cuenta faltantes por categoría y distingue entradas ausentes de un 50 medido', () => {
+    const note = categoryNeutralNote({ value: 4, momentum: 20 }, 20, 'es', t);
     assert.ok(note);
     assert.equal(note.marker, '~');
-    assert.deepEqual(note.neutralKeys, ['value', 'momentum']);
-    assert.match(note.text, /Spread CFROI-WACC, Momentum: sin datos en los 20 picks de este run/);
-    // La causalidad es la del embudo: CFROI+WACC alimentan el spread de la
-    // categoría value, serie de precios para momentum (no al revés).
-    assert.match(note.text, /sin CFROI y WACC por empresa/);
-    assert.match(note.text, /sin la serie de precios de 12 meses/);
-    // El 50 se declara explícitamente como «sin dato», no como score.
-    assert.match(note.text, /el 50 es «sin dato», no un score/);
-  });
-
-  it('una categoría neutra cualquiera nombra su entrada, sin inventar cobertura', () => {
-    const note = categoryNeutralNote(['debtLiquidity'], 5);
-    assert.ok(note);
-    assert.match(note.text, /Deuda y liquidez: sin datos en los 5 picks/);
-    assert.match(note.text, /no aplica a bancos/);
+    assert.deepEqual(note.missingKeys, ['value', 'momentum']);
+    assert.match(note.text, /Spread CFROI-WACC: 4 de 20 sin datos/);
+    assert.match(note.text, /Momentum: 20 de 20 sin datos/);
+    assert.match(note.text, /50 neutro en el score general, no como una puntuación medida/);
   });
 
   it('las seis causas son las métricas que el embudo lee de verdad', () => {
@@ -58,22 +52,12 @@ describe('copy de categorías ProPicks derivado del run (no literal)', () => {
     for (const key of CATEGORY_KEYS) {
       assert.ok(CATEGORY_NEUTRAL_CAUSE[key].length > 0, `${key} sin causa declarada`);
     }
+    assert.match(categoryNeutralNote({ debtLiquidity: 5 }, 5, 'es', t)?.text ?? '', /no aplica a bancos/);
   });
 
-  it('la caja deriva la frase del run y solo cae al límite conocido sin picks', () => {
-    assert.match(cards, /import \{ CATEGORY_KEYS, categoryNeutralNote \} from '\.\/category-display';/);
-    assert.match(
-      cards,
-      /categoryNeutralNote\(CATEGORY_KEYS\.filter\(\(key\) => allNeutralCategory\(picks, key\)\), picks\.length, locale\)/,
-    );
+  it('la línea medida deriva la cobertura de los marcadores de las tarjetas', () => {
+    assert.match(cards, /picks\.filter\(\(pick\) => categoryDisplay\(pick, key\)\.kind === 'neutral'\)\.length/);
+    assert.match(cards, /categoryNeutralNote\(missingByCategory, picks\.length, locale, t\)/);
     assert.match(cards, /\{neutralNote\.marker\} \{neutralNote\.text\}/);
-    // El bloque «Sobre ProPicks IA» se eliminó: queda solo la línea medida.
-    assert.ok(!cards.includes('Sobre ProPicks IA'));
-    assert.ok(!cards.includes('~ Valoración y momentum: neutras en los picks actuales sin datos'));
-  });
-
-  it('la línea medida sigue declarando el 50 como ausencia de dato', () => {
-    const note = categoryNeutralNote(['value'], 3);
-    assert.ok(note && /el 50 es «sin dato», no un score/.test(note.text));
   });
 });
