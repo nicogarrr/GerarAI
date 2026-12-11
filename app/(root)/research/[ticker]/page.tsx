@@ -117,6 +117,7 @@ import { lookupResearchLabel } from '@/lib/research/label-lookup';
 import { MoatPanel, MoatClassificationPanel, MoatChecklistPanel, MoatMethodPanel } from '@/components/research/MoatPanel';
 import { ThesisScenariosPanel } from '@/components/research/ThesisScenariosPanel';
 import { getThesisWithScenarios } from '@/lib/actions/thesis-scenarios.actions';
+import { resolveOverviewThesis, type OverviewThesisResolution } from '@/lib/research/overview-thesis';
 import {
   DecisionAndRealityPanel,
   LongTermModelPanel,
@@ -416,6 +417,46 @@ async function QuickGlanceWithKeyStats({
   const [keyStats, ttm, headerQuote] = await Promise.all([keyStatsPromise, ttmPromise, headerQuotePromise]);
   const quote = headerPriceOf(headerQuote);
   return <QuickGlancePanel {...props} keyStats={keyStats} liveCurrency={quote?.currency} livePrice={quote?.price ?? null} ttm={ttm} />;
+}
+
+/**
+ * Variante compacta de la tarjeta de decisión para móvil: la misma tesis
+ * verificada contra el workspace que el panel «Última tesis» (nunca el
+ * snapshot sin verificar). Se resuelve en diferido dentro de su <Suspense>:
+ * el primer árbol no espera al workspace y, sin tesis verificada, no se
+ * pinta nada en vez de anunciar una tesis fantasma.
+ */
+async function OverviewThesisMobileCard({
+  read, currency, locale, model, ticker, fairValue, quote, quoteSymbol,
+}: {
+  read: Promise<OverviewThesisResolution>;
+  currency?: string | null;
+  locale: Locale;
+  model: Parameters<typeof ThesisDecisionCard>[0]['model'];
+  ticker: string;
+  fairValue: Parameters<typeof LiveThesisDecisionCard>[0]['fairValue'];
+  quote: Parameters<typeof LiveThesisDecisionCard>[0]['quote'];
+  quoteSymbol: Parameters<typeof LiveThesisDecisionCard>[0]['quoteSymbol'];
+}) {
+  const resolved = await read;
+  if (resolved.state !== 'ok') return null;
+  return (
+    <div className="mt-4 xl:hidden">
+      <Suspense fallback={<ThesisDecisionCard compact currency={currency} locale={locale} model={model} thesis={resolved.thesis} ticker={ticker} />}>
+        <LiveThesisDecisionCard
+          compact
+          currency={currency}
+          fairValue={fairValue}
+          locale={locale}
+          model={model}
+          quote={quote}
+          quoteSymbol={quoteSymbol}
+          thesis={resolved.thesis}
+          ticker={ticker}
+        />
+      </Suspense>
+    </div>
+  );
 }
 
 async function ValuationView({ valuation, ticker }: { valuation: ResearchValuation | null; ticker: string }) {
@@ -736,8 +777,15 @@ function launchTabData(
       tasks.push({ key: 'directiva', promise: withResearchTelemetry('management-credibility', () => getManagementCredibility(ticker)) });
       break;
     default:
-      // 'overview' no tiene workspace (el snapshot lo trae) y sus lecturas
-      // (noticias, panel de vistazo) se lanzan aparte, con su degradación.
+      // 'overview' no tiene workspace de entrada (el snapshot lo trae), con
+      // UNA excepción: la tesis. El Resumen anunciaba la última tesis desde
+      // el snapshot, pero la sección Tesis lee el workspace (GET
+      // /api/thesis/{ticker}/latest) y en vivo divergen (v36 arriba, 0
+      // versiones abajo; A12 vivo, 11-dic-2026). El Resumen se verifica
+      // contra el workspace antes de anunciar nada: la lectura vuela en
+      // paralelo con el resto y degrada a «sin tesis» si falla; nunca tumba
+      // el Resumen ni bloquea el primer árbol (se recoge en diferido).
+      tasks.push({ key: 'thesis', promise: withResearchTelemetry('thesis-workspace', () => getThesisWithScenarios(ticker)) });
       break;
   }
   return tasks;
@@ -1032,6 +1080,24 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   // La decisión usa la precedencia canónica, pero exige unidad y base verificadas.
   // Se comparte esta lectura entre las dos variantes de la tarjeta.
   const canonicalFairValuePromise = snapshot.latest_thesis && activeView === 'overview' ? getDecisionFairValue(ticker) : undefined;
+  // La tesis del Resumen se resuelve UNA sola vez contra el workspace (la
+  // misma fuente que la sección Tesis): crear la promesa no espera nada,
+  // la recogen en diferido el panel «Última tesis» y su variante compacta
+  // de móvil. Si la lectura falla, el estado es 'unknown' (no se sabe si
+  // hay tesis) y el Resumen no anuncia ninguna.
+  const overviewThesisPromise: Promise<OverviewThesisResolution> = (async () => {
+    if (activeView !== 'overview') return { state: 'none' } as const;
+    let workspace: Awaited<ReturnType<typeof getThesisWithScenarios>>;
+    try {
+      workspace = await viewData('thesis');
+    } catch {
+      return { state: 'unknown' } as const;
+    }
+    const history = workspace.historyDetail?.history ?? [];
+    const latestUpdatedAt = history.find((entry) => entry.version === workspace.thesis?.version)?.updated_at
+      ?? history[0]?.updated_at ?? null;
+    return resolveOverviewThesis(snapshot.latest_thesis ?? null, { thesis: workspace.thesis, latestUpdatedAt });
+  })();
   // Constructores de secciones: cada pestaña compone sus módulos como
   // secciones seguidas con título claro («Una fila, no tres menús», 29-oct-2026).
   const buildOverviewContent = async (): Promise<React.ReactNode> => {
@@ -1073,7 +1139,11 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
       overviewAnalystsPromise ?? Promise.resolve(null),
       overviewDividendsPromise ?? Promise.resolve(null),
     ]));
-    const mobileDecisionFirst = Boolean(snapshot.latest_thesis);
+    // La tarjeta «Última tesis» NO anuncia lo que el workspace no
+    // confirma: si el workspace dice que no hay tesis, el Resumen muestra
+    // solo la línea honesta, aunque el snapshot trajera una versión.
+    const overviewThesis = await overviewThesisPromise;
+    const mobileDecisionFirst = overviewThesis.state === 'ok';
     return (
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]">
         <div className={`min-w-0 ${mobileDecisionFirst ? 'order-2' : 'order-1'} xl:order-2`}>
@@ -1095,24 +1165,34 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         <div className={`min-w-0 space-y-6 ${mobileDecisionFirst ? 'order-1' : 'order-2'} xl:order-1`}>
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
           <Panel density="compact" title={t('research.fichaLatestThesis')}>
-            {snapshot.latest_thesis ? (
+            {overviewThesis.state === 'ok' ? (
               <>
                 <div className="flex flex-wrap gap-2">
-                  {thesisIsPublic(snapshot.latest_thesis.status) && visibleThesisRating(snapshot.latest_thesis.rating, snapshot) ? <Badge>{label(snapshot.latest_thesis.rating, t, locale)}</Badge> : null}
-                  {snapshot.latest_thesis.shared ? <Badge variant="outline">{t('research.fichaSharedThesis')}</Badge> : null}
-                  <Badge variant="outline">v{snapshot.latest_thesis.version}</Badge>
-                  {label(snapshot.latest_thesis.status, t, locale) !== label(snapshot.latest_thesis.rating, t, locale) ? (
-                    <Badge variant="outline">{label(snapshot.latest_thesis.status, t, locale)}</Badge>
+                  {/*
+                      El badge de valoración lee la valorabilidad del
+                      snapshot, que es la tesis que el workspace acaba de
+                      desmentir cuando fromWorkspace es true: en ese caso no
+                      se pinta un veredicto que podría ser de otra versión.
+                      Con versiones iguales, el comportamiento no cambia.
+                  */}
+                  {!overviewThesis.fromWorkspace && thesisIsPublic(overviewThesis.thesis.status) && visibleThesisRating(overviewThesis.thesis.rating, snapshot) ? <Badge>{label(overviewThesis.thesis.rating, t, locale)}</Badge> : null}
+                  {overviewThesis.thesis.shared ? <Badge variant="outline">{t('research.fichaSharedThesis')}</Badge> : null}
+                  <Badge variant="outline">v{overviewThesis.thesis.version}</Badge>
+                  {label(overviewThesis.thesis.status, t, locale) !== label(overviewThesis.thesis.rating, t, locale) ? (
+                    <Badge variant="outline">{label(overviewThesis.thesis.status, t, locale)}</Badge>
                   ) : null}
                 </div>
-                {snapshot.latest_thesis.status === 'final' && !snapshot.latest_thesis.shared ? (
+                {overviewThesis.updatedAt ? (
+                  <p className="mt-2 text-xs tabular-nums text-gray-500">{t('research.fichaThesisUpdatedAt', { date: fmt.formatUserDateTime(overviewThesis.updatedAt) })}</p>
+                ) : null}
+                {overviewThesis.thesis.status === 'final' && !overviewThesis.thesis.shared ? (
                   <p role="status" className="mt-3 rounded-lg border border-amber-900/60 bg-amber-950/20 p-3 text-sm leading-6 text-amber-200">
                     {t('research.fichaAuditedDraftNotice')}
                   </p>
                 ) : null}
-                <ThesisSummary thesis={snapshot.latest_thesis} model={snapshot.model_summary} locale={locale} />
-                <Suspense fallback={<ThesisDecisionCard thesis={snapshot.latest_thesis} model={snapshot.model_summary} currency={snapshot.company.currency} locale={locale} />}>
-                  <LiveThesisDecisionCard fairValue={canonicalFairValuePromise} quote={headerQuotePromise} quoteSymbol={decisionQuoteSymbol} ticker={ticker} thesis={snapshot.latest_thesis} model={snapshot.model_summary} currency={snapshot.company.currency} locale={locale} />
+                <ThesisSummary thesis={overviewThesis.thesis} model={snapshot.model_summary} locale={locale} />
+                <Suspense fallback={<ThesisDecisionCard thesis={overviewThesis.thesis} model={snapshot.model_summary} currency={snapshot.company.currency} locale={locale} />}>
+                  <LiveThesisDecisionCard fairValue={canonicalFairValuePromise} quote={headerQuotePromise} quoteSymbol={decisionQuoteSymbol} ticker={ticker} thesis={overviewThesis.thesis} model={snapshot.model_summary} currency={snapshot.company.currency} locale={locale} />
                 </Suspense>
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   {/*
@@ -1128,6 +1208,8 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
                   <ThesisGenerateButton ticker={ticker} label={t('research.fichaRegenerateThesis')} />
                 </div>
               </>
+            ) : overviewThesis.state === 'unknown' ? (
+              <p role="status" className="mt-3 text-sm leading-6 text-gray-400">{t('research.fichaThesisUnknown')}</p>
             ) : (
               <ThesisGenerateButton ticker={ticker} label={t('research.fichaGenerateFirstThesis')} emptyCopy={t('research.fichaNoThesisYet')} />
             )}
@@ -2017,22 +2099,19 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           {/* En móvil la decisión va antes del gráfico: la cabecera de precio
               incluye el gráfico técnico y empujaba la decisión a ~1.900 px.
               La tarjeta completa sigue en su panel de Resumen. */}
-          {activeView === 'overview' && snapshot.latest_thesis ? (
-            <div className="mt-4 xl:hidden">
-              <Suspense fallback={<ThesisDecisionCard compact currency={company.currency} locale={locale} model={snapshot.model_summary} thesis={snapshot.latest_thesis} ticker={ticker} />}>
-                <LiveThesisDecisionCard
-                  compact
-                  currency={company.currency}
-                  fairValue={canonicalFairValuePromise}
-                  locale={locale}
-                  model={snapshot.model_summary}
-                  quote={headerQuotePromise}
-                  quoteSymbol={decisionQuoteSymbol}
-                  thesis={snapshot.latest_thesis}
-                  ticker={ticker}
-                />
-              </Suspense>
-            </div>
+          {activeView === 'overview' ? (
+            <Suspense fallback={null}>
+              <OverviewThesisMobileCard
+                read={overviewThesisPromise}
+                currency={company.currency}
+                locale={locale}
+                model={snapshot.model_summary}
+                ticker={ticker}
+                fairValue={canonicalFairValuePromise}
+                quote={headerQuotePromise}
+                quoteSymbol={decisionQuoteSymbol}
+              />
+            </Suspense>
           ) : null}
           <Suspense fallback={<div id="grafico" className="scroll-mt-6"><CompanyHeaderQuoteSkeleton compact={activeView !== 'overview'} /></div>}><HeaderQuoteBlock compact={activeView !== 'overview'} market={marketPromise} quote={headerQuotePromise} /></Suspense>
           <ChangesSinceVisit ticker={ticker} />
