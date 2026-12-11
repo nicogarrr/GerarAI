@@ -3,11 +3,11 @@
 import { citationKindLabelFor, type PortfolioChatCitation } from '@/lib/chat/citations';
 import { useT } from '@/lib/i18n/client';
 
-export function BrainSources({ citations }: { citations?: PortfolioChatCitation[] }) {
+export function BrainSources({ citations, ariaLabel }: { citations?: PortfolioChatCitation[]; /** Nombre de la región; por defecto el de una respuesta (uso histórico). La conversación usa el suyo. */ ariaLabel?: string }) {
     const t = useT();
     if (!citations?.length) return null;
     return (
-        <section aria-label={t('brain.sources.aria')} className="mt-3 border-t border-slate-600 pt-2 text-xs not-prose">
+        <section aria-label={ariaLabel ?? t('brain.sources.aria')} className="mt-3 border-t border-slate-600 pt-2 text-xs not-prose">
             <h4 className="font-semibold text-slate-200">{t('brain.sources.title')}</h4>
             <ul className="mt-1 space-y-2">
                 {citations.map((citation, index) => {
