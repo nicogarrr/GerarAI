@@ -25,7 +25,8 @@ describe('PortfolioTearsheet con poco historial', () => {
         const { container, getByTestId } = render(<PortfolioTearsheet tearsheet={make(2)} />);
         expect(container.textContent).not.toContain('-5,55');
         expect(container.textContent).not.toContain('-1,25');
-        expect(container.textContent?.match(/Historial insuficiente/g)?.length).toBe(2);
+        // Sharpe, caída máxima y ratio de acierto ocultos: tres marcas.
+        expect(container.textContent?.match(/Historial insuficiente/g)?.length).toBe(3);
         const note = getByTestId('tearsheet-insufficient-history').textContent ?? '';
         expect(note).toContain('30 sesiones');
         expect(note).toContain('ahora hay 2');

@@ -5,7 +5,7 @@ import { createSsrTimer, MW_START_HEADER, type SsrTimer } from '@/lib/home/ssr-t
 import { redirectToSignIn } from '@/lib/auth/sign-in-redirect';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { parseTransactionFilters } from '@/lib/portfolio/transaction-filters';
-import { getPortfolioSummary, getPortfolioTransactionPage, getPortfolioScores, getPortfolioForecast, getPortfolioTearsheet, getPortfolioDividendProjection } from '@/lib/actions/portfolio.actions';
+import { getPortfolioSummary, getPortfolioTransactionPage, getPortfolioScores, getPortfolioForecast, getPortfolioTearsheetStrict, getPortfolioDividendProjection } from '@/lib/actions/portfolio.actions';
 import PortfolioTabs from '@/components/portfolio/PortfolioTabs';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import BackendOffline from '@/components/system/BackendOffline';
@@ -84,7 +84,9 @@ async function PortfolioPageContent({ searchParams }: PortfolioPageProps, ssr: S
     // desconocidos, y la UI los pinta como "no disponible" en vez de
     // "0,00", que es lo que se veia cuando el backend no respondia.
     const scoresPromise = getPortfolioScores(userId).then((value) => ({ value, error: null as string | null })).catch((error) => ({ value: { quality: null, growth: null, value: null, dividend: null, cagr3y: null }, error: error instanceof Error ? backendMessage(error.message, locale) : ti('portfolio.page.loadScoresFailed') }));
-    const tearsheetPromise = getPortfolioTearsheet(userId).then((value) => ({ value, error: null as string | null })).catch((error) => ({ value: null, error: error instanceof Error ? backendMessage(error.message, locale) : ti('portfolio.page.loadTearsheetFailed') }));
+    // Estricta a propósito: un fallo del backend llega como error visible;
+    // el «sin historial» es una respuesta 200 con métricas null, no un throw.
+    const tearsheetPromise = getPortfolioTearsheetStrict(userId).then((value) => ({ value, error: null as string | null })).catch((error) => ({ value: null, error: error instanceof Error ? backendMessage(error.message, locale) : ti('portfolio.page.loadTearsheetFailed') }));
     // La previsión es lectura tolerante: un fallo deja la pestaña con aviso, nunca rompe la página.
     const forecastPromise = getPortfolioForecast().then((value) => ({ value, error: null as string | null })).catch((error) => ({ value: null, error: error instanceof Error ? backendMessage(error.message, locale) : ti('portfolio.page.loadForecastFailed') }));
     // La proyección de dividendos también es lectura tolerante: un fallo

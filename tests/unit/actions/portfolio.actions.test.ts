@@ -27,6 +27,7 @@ import {
     importIBKRXml,
     importIBKRCsv,
     getPortfolioTearsheet,
+    getPortfolioTearsheetStrict,
     getPortfolioForecast,
     getPortfolioDividendProjection,
     getPortfolioDataQuality,
@@ -415,6 +416,17 @@ describe('lecturas simples', () => {
         researchRequest.mockRejectedValue(new Error('500'));
         expect(await getPortfolioTearsheet('tenant-one')).toBeNull();
         expect(await getPortfolioDataQuality('tenant-one')).toBeNull();
+    });
+
+    it('tearsheet estricto: un 500 del backend PROPAGA (la página lo muestra como error)', async () => {
+        researchRequest.mockRejectedValue(new Error('500'));
+        await expect(getPortfolioTearsheetStrict('tenant-one')).rejects.toThrow('500');
+    });
+
+    it('tearsheet estricto: historial insuficiente es respuesta 200 con métricas null, NO error', async () => {
+        researchRequest.mockResolvedValue({ status: 'ok', metrics: null, exposure: null });
+        const value = await getPortfolioTearsheetStrict('tenant-one');
+        expect(value).toEqual({ status: 'ok', metrics: null, exposure: null });
     });
 
     it('forecast y proyección de dividendos van sin caché', async () => {

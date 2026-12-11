@@ -962,20 +962,31 @@ export type PortfolioTearsheet = components['schemas']['PortfolioTearsheetOut'];
 
 /**
  * Tearsheet del portfolio (Sharpe, drawdown, win rate) desde los snapshots persistidos.
- * Degrada a null sin historial; nunca lanza por falta de datos.
+ * Variante tolerante para consumidores que prefieren null a fallar (PDF, scores):
+ * degrada a null cuando el backend falla. El historial insuficiente NO pasa por
+ * aquí como error: el endpoint responde 200 con métricas a null.
  */
 export async function getPortfolioTearsheet(userId: string): Promise<PortfolioTearsheet | null> {
-    const canonicalUserId = await resolveUserId(userId);
     try {
-        return await cachedFetch(
-            `portfolio:${canonicalUserId}:tearsheet`,
-            () => researchRequest<PortfolioTearsheet>('/api/portfolio/tearsheet', { fast: true }),
-            15,
-        );
+        return await getPortfolioTearsheetStrict(userId);
     } catch (error) {
         console.error('Error getting portfolio tearsheet:', error);
         return null;
     }
+}
+
+/**
+ * Variante estricta para la página de cartera: propaga el fallo del backend
+ * para que la página lo distinga del «sin historial» (que es una respuesta
+ * 200 con métricas null) y lo muestre como error de carga real.
+ */
+export async function getPortfolioTearsheetStrict(userId: string): Promise<PortfolioTearsheet | null> {
+    const canonicalUserId = await resolveUserId(userId);
+    return cachedFetch(
+        `portfolio:${canonicalUserId}:tearsheet`,
+        () => researchRequest<PortfolioTearsheet>('/api/portfolio/tearsheet', { fast: true }),
+        15,
+    );
 }
 
 // Tipos + fetcher para lib/actions/portfolio.actions.ts
