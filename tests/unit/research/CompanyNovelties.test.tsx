@@ -30,7 +30,8 @@ describe('CompanyNovelties', () => {
             ['reportado', 'reportado (2 o más identificadores de medio)'],
             ['solo_reportado', 'reportado (1 identificador de medio)'],
         ]);
-        expect(screen.getAllByRole('link')).toHaveLength(2);
+        expect(screen.getAllByRole('link').filter(link => link.getAttribute('target') === '_blank')).toHaveLength(2);
+        expect(screen.getByRole('link', { name: 'Ver el archivo de noticias' })).toHaveAttribute('href', '/research/BRK%2FB?view=fuentes#noticias');
         expect(screen.getAllByRole('listitem')[1].textContent).toContain('Titular dos reportado');
         expect(screen.getByText(/sin enlace de fuente disponible/)).toBeTruthy();
     });
@@ -52,7 +53,7 @@ describe('CompanyNovelties', () => {
         ] }));
         render(<CompanyNovelties ticker="AST" />);
         await screen.findByText('Titular uno');
-        expect(screen.queryAllByRole('link')).toHaveLength(0);
+        expect(screen.queryAllByRole('link').filter(link => link.getAttribute('target') === '_blank')).toHaveLength(0);
         expect(screen.getAllByText(/sin enlace de fuente disponible/)).toHaveLength(2);
     });
 

@@ -224,11 +224,7 @@
   "fichaModel": "Modelo",
   "fichaModelPublishable": "publicable",
   "fichaModelBlocked": "bloqueado",
-  "fichaViewAll": "Ver todas",
-  "fichaLatestNewsDesc": "Las 5 noticias de mayor materialidad entre las 25 más recientes de esta empresa, con fuente y fecha.",
-  "fichaLatestNews": "Últimas noticias",
   "fichaNewsLoadError": "No se pudieron cargar las noticias. Reintenta en unos segundos.",
-  "fichaNoRecentNews": "Sin noticias recientes de esta empresa.",
   "fichaNewsPreparing": "Preparando las noticias de esta empresa: se están buscando en segundo plano y aparecerán aquí en unos minutos.",
   "fichaViewAllChanges": "Ver todos los cambios",
   "fichaLatestChanges": "Últimos cambios",
@@ -501,6 +497,7 @@
     "macroChip": "macro",
     "governmentChip": "gobierno · oficial",
     "dateIngested": "fecha de ingesta · la fuente no da fecha",
+    "dateUnverified": "Fecha no verificada",
     "dateGdelt": "vía GDELT",
     "dateGdeltTitle": "Fecha de primera detección en GDELT, no de publicación",
     "ctxType": "Tipo: ",
@@ -543,9 +540,6 @@
     }
   },
   "ficha": {
-    "dateDetected": "Detectada el {date}",
-    "dateIngested": "Incorporada el {date}",
-    "dateUnverified": "Fecha no verificada ({date})",
     "unknownValue": "desconocido",
     "unknownFem": "desconocida",
     "metricsEmptyDescription": "Las métricas se derivan de los hechos financieros: si todavía no hay hechos, no hay métricas que mostrar.",
@@ -2851,6 +2845,7 @@
     "footerDisclaimer": "GerarAI — documento informativo, no es asesoramiento financiero"
   },
   "companyNovelties": {
+    "archive": "Ver el archivo de noticias",
     "title": "Novedades de las últimas 2 semanas",
     "unavailable": "Novedades no disponibles ahora. Eso no significa que no las haya.",
     "none": "N/D: no hay noticias guardadas en los últimos {days} días. Eso no confirma que no haya pasado nada.",

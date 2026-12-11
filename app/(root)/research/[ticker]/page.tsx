@@ -184,16 +184,15 @@ import { impliedGrowthText, sbcAdjustmentText, trackRecordText, valuationMethodV
 import { scenarioNoteText } from '@/lib/research/scenario-notes-text';
 import ThesisExportMenu from '@/components/research/ThesisExportMenu';
 import TranscriptPdfButton from '@/components/research/TranscriptPdfButton';
-import { NewsHeadline } from '@/components/research/NewsHeadline';
-import { ImpactBadge, NewsEventsFlow } from '@/components/research/NewsEventsFlow';
+import { NewsEventsFlow } from '@/components/research/NewsEventsFlow';
 import { NEWS_PAGE_SIZE } from '@/lib/news-paging';
 import { getTickerContext } from '@/lib/actions/ticker-context.actions';
 import { SourceAuditDetail } from '@/components/research/SourceAuditDetail';
-import { dedupeNewsEvents, newsDisplayTitle } from '@/lib/news-display';
+import { dedupeNewsEvents } from '@/lib/news-display';
 import ThesisApproveButton from '@/components/research/ThesisApproveButton';
 import FollowButton from '@/components/screener/FollowButton';
 import ThesisGenerateButton from '@/components/research/ThesisGenerateButton';
-import { createFormatters, formatMarketDate, formatUserDate, isValidCurrencyCode, naFor } from '@/lib/format';
+import { createFormatters, formatMarketDate, isValidCurrencyCode, naFor } from '@/lib/format';
 import { getInsiderFilings, getInsiderSummary, getOwnershipSignals } from '@/lib/actions/insider.actions';
 import { getPoliticianTickerTrades } from '@/lib/actions/politicians.actions';
 import { InsidersSection } from '@/components/research/InsidersSection';
@@ -233,19 +232,6 @@ type PageProps = {
   searchParams: Promise<{ view?: string; chat?: string; pagina?: string; ia_status?: string; ia_page?: string; metrics?: string; years?: string; periodicity?: string; sotp?: string }>;
 };
 
-
-/** Fecha de la noticia con su provenance: nunca afirmar fecha de publicacion
- *  cuando es el fallback de ingesta o no hay metadato. */
-function newsDateLabel(event: { date: string; date_source?: string | null }, t: TranslateFn, locale: Locale): string {
-  // es-ES («16 oct 2026»), no ISO crudo: el resto de la app ya pinta así.
-  const day = formatUserDate(event.date, undefined, undefined, locale);
-  // Mismo criterio que NewsEventsFlow y ResearchAssistant: solo 'source' es
-  // fecha de publicacion verificada; el resto se etiqueta, nunca se afirma.
-  if (event.date_source === 'source') return day;
-  if (event.date_source === 'gdelt_first_seen') return t('research.ficha.dateDetected', { date: day });
-  if (event.date_source === 'ingested_at_fallback') return t('research.ficha.dateIngested', { date: day });
-  return t('research.ficha.dateUnverified', { date: day });
-}
 
 function number(value: number | string | null | undefined): number | null {
   if (value === null || value === undefined) return null;
@@ -812,14 +798,6 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   const marketPromise = withResearchTelemetry('market-snapshot', () => getCompanyMarketSnapshot(ticker));
   // MOAT V2: solo lectura del score persistido; su fallo degrada a omitir el panel.
   const moatPromise = activeView === 'overview' ? withResearchTelemetry('moat-score', () => getMoatQualityScore(ticker)) : undefined;
-  // Noticias del resumen: mismo lote con presupuesto que el resto de lecturas
-  // (guard D2a). Su fallo degrada a aviso en el panel, nunca rompe la pagina.
-  const newsPromise = activeView === 'overview'
-    ? settleResearchBatch(
-        [{ key: 'overview-news', promise: getResearchNews(null, 0, 25, ticker) }],
-        RESEARCH_RENDER_BUDGET_MS,
-      )
-    : Promise.resolve<ResearchSettled<Awaited<ReturnType<typeof getResearchNews>>>[]>([]);
   // Noticias de la ficha (sección #noticias de Fuentes): mismo lote con
   // presupuesto que el resto (guard D2a). Su fallo degrada a aviso en la
   // vista, nunca rompe la página.
@@ -827,14 +805,12 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     const parsed = Number.parseInt(query.pagina ?? '1', 10);
     return Number.isFinite(parsed) ? Math.min(Math.max(1, parsed), 1000) : 1;
   })();
-  const fichaNewsPromise = activeView === 'overview' && fichaNewsPageNumber === 1
-    ? newsPromise.then((entries) => entries.map((entry) => ({ ...entry, key: 'ficha-news' as const })))
-    : activeView === 'overview' || activeView === 'documents'
-      ? settleResearchBatch(
-          [{ key: 'ficha-news', promise: getResearchNews(null, (fichaNewsPageNumber - 1) * NEWS_PAGE_SIZE, NEWS_PAGE_SIZE + 1, ticker) }],
-          RESEARCH_RENDER_BUDGET_MS,
-        )
-      : Promise.resolve<ResearchSettled<Awaited<ReturnType<typeof getResearchNews>>>[]>([]);
+  const fichaNewsPromise = activeView === 'documents'
+    ? settleResearchBatch(
+        [{ key: 'ficha-news', promise: getResearchNews(null, (fichaNewsPageNumber - 1) * NEWS_PAGE_SIZE, NEWS_PAGE_SIZE + 1, ticker) }],
+        RESEARCH_RENDER_BUDGET_MS,
+      )
+    : Promise.resolve<ResearchSettled<Awaited<ReturnType<typeof getResearchNews>>>[]>([]);
   // "Estado seguido" real del usuario. Antes esperaba al snapshot para pedirlo,
   // y no hay NINGÚN motivo: el watchlist es del tenant, no depende del ticker.
   const watchlistPromise = withResearchTelemetry('watchlist', () => getWatchlist()).catch(() => null);
@@ -872,7 +848,6 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   // no cambia (el catch devuelve una promesa nueva que se descarta).
   drainRejection(marketPromise);
   drainRejection(moatPromise);
-  drainRejection(newsPromise);
   drainRejection(fichaNewsPromise);
   drainRejection(viewPromise);
   drainRejection(viewRestPromise);
@@ -1081,28 +1056,6 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     // versión vigente, en versión corta, con salida explícita al documento
     // entero. Dos copias del mismo memo en dos URLs era lo que hacía que las
     // dos pestañas parecieran la misma.
-    // Al entrar en una accion lo primero es precio (header, ya en todas
-    // las vistas) y las noticias importantes: las 5 de mayor materialidad
-    // entre las 25 mas recientes de la empresa, pintadas por fecha.
-    const newsEntry = (await ssr.measure('news', () => newsPromise)).find((entry) => entry.key === 'overview-news');
-    const overviewNewsError = !newsEntry || !newsEntry.ok;
-    const overviewNews: Awaited<ReturnType<typeof getResearchNews>> = newsEntry && newsEntry.ok
-      ? dedupeNewsEvents(
-          newsEntry.value
-            .slice()
-            .sort((a, b) => (b.materiality_score ?? 0) - (a.materiality_score ?? 0))
-            // Dedupe por el titular que se PINTA: dos ingestas del mismo
-            // titular (sufijo de fuente o prefijo de ticker distinto en el
-            // texto guardado) normalizan a claves distintas y salían
-            // duplicadas seguidas (QA ASTS «Launch Delays…» x2).
-            .map((event) => ({
-              ...event,
-              title: newsDisplayTitle(event.title, event.ticker, event.headline_from_source, event.original_headline),
-            })),
-        )
-          .slice(0, 5)
-          .sort((a, b) => b.date.localeCompare(a.date))
-      : [];
     // Conexión 10b: insiders + 13F en paralelo con el PER; si falla, el panel lo dice.
     // La posición real solo se pide si la empresa está en cartera (misma lectura que Cartera).
     const [per, ownershipSignals, holdingContext] = await ssr.measure('overview', () => Promise.all([
@@ -1199,46 +1152,6 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             quotePromise={headerQuotePromise}
           />
         </Suspense>
-        <Panel collapsible="mobile"
-          actions={
-            <Link
-              className="inline-flex min-h-[44px] items-center sm:min-h-0 text-sm text-teal-300 hover:text-teal-200"
-              href={`/research/${encodeURIComponent(ticker)}?view=fuentes#noticias`}
-            >
-              {t('research.fichaViewAll')}
-            </Link>
-          }
-          description={t('research.fichaLatestNewsDesc')}
-          title={t('research.fichaLatestNews')}
-        >
-          {overviewNewsError ? (
-            <p className="rounded-lg border border-amber-900/70 bg-amber-950/20 p-3 text-sm text-amber-200" role="status">
-              {t('research.fichaNewsLoadError')}
-            </p>
-          ) : overviewNews.length === 0 ? (
-            <NewsPreparingNotice
-              fallback={
-                <EmptyState
-                  action={<EmptyLink href="/research/news">{t('research.fichaAnalyzeLatestNews')}</EmptyLink>}
-                  title={t('research.fichaNoRecentNews')}
-                />
-              }
-              ticker={ticker}
-            />
-          ) : (
-            <ul className="space-y-3">
-              {overviewNews.map((event) => (
-                <li className="text-sm" key={event.id}>
-                  <NewsHeadline event={event} />
-                  <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-500">
-                    <ImpactBadge direction={event.impact_direction} />
-                    <span>{event.source} · {newsDateLabel(event, t, locale)}</span>
-                  </p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
         {/*
             Los cambios recientes vienen en el snapshot y no se pintaban en
             ninguna vista: son la respuesta a "¿esto sigue valiendo lo que
@@ -2123,7 +2036,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           ) : null}
           <Suspense fallback={<div id="grafico" className="scroll-mt-6"><CompanyHeaderQuoteSkeleton compact={activeView !== 'overview'} /></div>}><HeaderQuoteBlock compact={activeView !== 'overview'} market={marketPromise} quote={headerQuotePromise} /></Suspense>
           <ChangesSinceVisit ticker={ticker} />
-          <CompanyNovelties ticker={ticker} />
+          {activeView === 'overview' ? <CompanyNovelties ticker={ticker} /> : null}
           {/* Analistas/historial/DCA solo en Resumen y Finanzas: en el resto
               de pestañas empujaban el contenido propio ~1588px abajo (medido
               por Piloto en Tesis, móvil). La puerta vive en

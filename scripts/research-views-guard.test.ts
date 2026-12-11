@@ -142,7 +142,7 @@ describe('ficha en una fila de tres pestañas: mapeo de vistas', () => {
 
     it('los paneles del resumen van plegados por defecto en móvil (feedback Nico)', () => {
         const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
-        const expectedTitles = { fichaLatestNews: 'Últimas noticias', fichaFinancialQuality: 'Calidad financiera según la empresa', fichaLatestChanges: 'Últimos cambios', fichaWhereNext: 'Por dónde seguir' };
+        const expectedTitles = { fichaFinancialQuality: 'Calidad financiera según la empresa', fichaLatestChanges: 'Últimos cambios', fichaWhereNext: 'Por dónde seguir' };
         const ES = JSON.parse(readFileSync('lib/i18n/messages/es/research.json', 'utf8'));
         for (const [key, title] of Object.entries(expectedTitles)) {
             assert.equal(ES[key], title, `clave ${key} conserva el título visible`);
