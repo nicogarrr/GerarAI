@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from datetime import date
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import and_, desc, func, select
@@ -13,6 +14,7 @@ from app.core.tenancy import tenant_filters
 from app.models import CalculatedMetric, Company, Document, FinancialFact
 from app.services.financial_ingestion_service import SOURCE_PRIORITY, _is_bank_like
 from app.services.metric_calculation_service import METRIC_DEFINITIONS
+from app.services.split_adjustment import fact_split_factor, split_events_by_company
 from app.services.shared_public_fundamentals import (
     PRIVATE_DOCUMENT_SOURCE_TYPES,
     _filter_private_calculated_metrics,
@@ -68,6 +70,57 @@ def _year_window(column, earliest_year: int):
     return (column.is_(None)) | (column >= earliest_year)
 
 
+# Alias canónico de BPA (auditoría 6, hallazgo 14): los hechos guardan el BPA
+# diluido como «eps_diluted» (lo que usan el TTM y el modelo) y el terminal
+# pide «eps». Sin el alias la serie de BPA salía vacía («faltante»,
+# 0 periodos) aunque los hechos canónicos sí tienen BPA.
+def _canonical_terminal_metric(metric: str) -> str:
+    return "eps" if metric in {"eps", "eps_diluted"} else metric
+
+
+# Recuentos de acciones y cifras por acción en base actual (auditoría 6,
+# hallazgo 14): un hecho anterior a un split sigue en la base vieja y la
+# TACC de acciones salía +49,7 %/año sin ajustar los splits, lo contrario
+# que la dilución neta de Seguimiento. Se aplica la regla única
+# fact_split_factor (la misma del TTM): un 10-K publicado tras el split ya
+# viene reexpresado y no se toca dos veces; sin splits en BD, factor 1.
+_SPLIT_MULTIPLY_METRICS = frozenset({"shares_diluted", "shares_outstanding"})
+_SPLIT_DIVIDE_METRICS = frozenset({"eps", "eps_diluted", "fcf_per_share"})
+
+
+def _dedupe_annual_points(points: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Una fila por (métrica, ejercicio, segmento) anual.
+
+    Dos periodos distintos que nombran el mismo FY (p. ej. «2026-01-25:FY»
+    del filing y «FY2026» de una métrica calculada) pasaban la deduplicación
+    por periodo y duplicaban el ejercicio 2026 en las tablas de margen bruto,
+    operativo y neto (auditoría 6, hallazgo 14). Gana el hecho publicado; a
+    empate, la fila más reciente. Los trimestres no se tocan y las filas sin
+    ejercicio tampoco.
+    """
+    annual = [
+        row
+        for row in points
+        if row.get("frequency") == "annual" and row.get("fiscal_year")
+    ]
+    if len(annual) <= 1:
+        return points
+    keep: dict[tuple[int, str], dict[str, Any]] = {}
+    for row in annual:
+        key = (row["fiscal_year"], row["segment"])
+        current = keep.get(key)
+        if current is None or row["_precedence"] < current["_precedence"]:
+            keep[key] = row
+    keep_rows = {id(row) for row in keep.values()}
+    return [
+        row
+        for row in points
+        if row.get("frequency") != "annual"
+        or not row.get("fiscal_year")
+        or id(row) in keep_rows
+    ]
+
+
 class FinancialTerminalService:
     def build(
         self,
@@ -82,6 +135,11 @@ class FinancialTerminalService:
         years = max(1, min(years, 20))
         if periodicity not in {"all", "annual", "quarterly"}:
             raise ValueError("periodicity must be all, annual or quarterly")
+        # Métricas pedidas + alias de BPA: los hechos de «eps_diluted»
+        # alimentan la serie pedida como «eps» (ver _canonical_terminal_metric).
+        fact_metrics = set(requested)
+        if "eps" in requested or "eps_diluted" in requested:
+            fact_metrics |= {"eps", "eps_diluted"}
         # La ventana de años se acota ANTES de leer las series: dos MAX
         # agregados baratos fijan el ultimo año y cada lectura grande trae
         # solo su ventana (las filas con fiscal_year NULL pasan, igual que
@@ -100,7 +158,7 @@ class FinancialTerminalService:
 
         fact_max_stmt = select(func.max(FinancialFact.fiscal_year)).where(
             FinancialFact.company_id == company.id,
-            FinancialFact.metric.in_(requested),
+            FinancialFact.metric.in_(sorted(fact_metrics)),
         )
         if fact_donor is not None:
             fact_max_stmt = fact_max_stmt.where(
@@ -110,7 +168,7 @@ class FinancialTerminalService:
 
         calc_max_stmt = select(func.max(CalculatedMetric.fiscal_year)).where(
             CalculatedMetric.company_id == company.id,
-            CalculatedMetric.metric.in_(requested),
+            CalculatedMetric.metric.in_(sorted(fact_metrics)),
         )
         if calc_donor is not None:
             calc_max_stmt = calc_max_stmt.where(
@@ -127,7 +185,7 @@ class FinancialTerminalService:
             select(FinancialFact)
             .where(
                 FinancialFact.company_id == company.id,
-                FinancialFact.metric.in_(requested),
+                FinancialFact.metric.in_(sorted(fact_metrics)),
                 _year_window(FinancialFact.fiscal_year, earliest_year),
             )
             .order_by(
@@ -147,7 +205,7 @@ class FinancialTerminalService:
             select(CalculatedMetric)
             .where(
                 CalculatedMetric.company_id == company.id,
-                CalculatedMetric.metric.in_(requested),
+                CalculatedMetric.metric.in_(sorted(fact_metrics)),
                 _year_window(CalculatedMetric.fiscal_year, earliest_year),
             )
             .order_by(
@@ -186,6 +244,12 @@ class FinancialTerminalService:
             documents = {row.id: row for row in db.execute(doc_stmt)}
         else:
             documents = {}
+        # Splits de la empresa (una sola lectura): los recuentos y las cifras
+        # por acción anteriores a un split se llevan a la base actual con la
+        # regla única fact_split_factor (ver _SPLIT_*_METRICS).
+        split_metrics = _SPLIT_MULTIPLY_METRICS | _SPLIT_DIVIDE_METRICS
+        split_events = split_events_by_company(db, [company.id]).get(company.id, []) if fact_metrics & split_metrics else []
+        today = date.today()
         series: dict[str, list[dict[str, Any]]] = defaultdict(list)
         # Deduplicacion con criterio explicito: un (metrica, periodo, segmento)
         # tenia DOS filas cuando convivian el dato del filing (reported) y la
@@ -202,33 +266,57 @@ class FinancialTerminalService:
             frequency = self._frequency(fact.fiscal_quarter, fact.period)
             if periodicity != "all" and frequency != periodicity:
                 continue
+            metric = _canonical_terminal_metric(fact.metric)
+            value: Any = fact.value
+            adjusted = bool(fact.is_adjusted)
+            if (
+                split_events
+                and value is not None
+                and fact.metric in split_metrics
+            ):
+                factor = fact_split_factor(
+                    split_events,
+                    period=fact.period,
+                    filed=getattr(fact, "filed", None),
+                    cutoff=today,
+                )
+                if factor != 1:
+                    amount = Decimal(str(value))
+                    value = (
+                        amount * factor
+                        if fact.metric in _SPLIT_MULTIPLY_METRICS
+                        else amount / factor
+                    )
+                    adjusted = True
             document = documents.get(fact.source_id)
             segment = str(document.segment or "consolidated") if document else "consolidated"
-            key = (fact.metric, fact.period, segment, frequency)
+            key = (metric, fact.period, segment, frequency)
             rank = (
                 SOURCE_PRIORITY.get(fact.source_type or "", 50),
                 -(fact.created_at.timestamp() if fact.created_at else 0.0),
+                -fact.id,
             )
             if key in best_fact and best_fact[key] <= rank:
                 continue
             if key in best_fact:
-                series[fact.metric] = [
-                    row for row in series[fact.metric] if row["id"] != last_fact_id[key]
+                series[metric] = [
+                    row for row in series[metric] if row["id"] != last_fact_id[key]
                 ]
             best_fact[key] = rank
             last_fact_id[key] = fact.id
-            series[fact.metric].append(
+            series[metric].append(
                 {
                     "id": fact.id,
+                    "_precedence": (0, *rank),
                     "period": fact.period,
                     "fiscal_year": fact.fiscal_year,
                     "fiscal_quarter": fact.fiscal_quarter,
                     "frequency": frequency,
                     "segment": segment,
-                    "value": fact.value,
+                    "value": value,
                     "unit": fact.unit,
                     "reported": fact.is_reported,
-                    "adjusted": fact.is_adjusted,
+                    "adjusted": adjusted,
                     "source": {
                         "type": fact.source_type,
                         "document_id": fact.source_id,
@@ -249,13 +337,15 @@ class FinancialTerminalService:
             frequency = self._frequency(metric.fiscal_quarter, metric.period)
             if periodicity != "all" and frequency != periodicity:
                 continue
-            key = (metric.metric, metric.period, "consolidated", "calculated")
+            canonical_metric = _canonical_terminal_metric(metric.metric)
+            key = (canonical_metric, metric.period, "consolidated", "calculated")
             if key in seen:
                 continue
             seen.add(key)
-            series[metric.metric].append(
+            series[canonical_metric].append(
                 {
                     "id": metric.id,
+                    "_precedence": (1, -(metric.created_at.timestamp() if metric.created_at else 0.0), -metric.id),
                     "period": metric.period,
                     "fiscal_year": metric.fiscal_year,
                     "fiscal_quarter": metric.fiscal_quarter,
@@ -293,12 +383,13 @@ class FinancialTerminalService:
                 ocf_stmt = ocf_stmt.where(*tenant_filters(db, FinancialFact))
             ocf_available = bool(db.scalar(ocf_stmt.limit(1)))
         available_metrics = {
-            metric for metric in requested if series.get(metric)
+            metric for metric in requested if series.get(_canonical_terminal_metric(metric))
         }
         metric_payloads = []
         for metric in requested:
+            canonical_metric = _canonical_terminal_metric(metric)
             points = sorted(
-                series.get(metric, []),
+                series.get(canonical_metric, []),
                 key=lambda row: (
                     row["fiscal_year"] or 0,
                     self._quarter_order(row["fiscal_quarter"]),
@@ -314,12 +405,15 @@ class FinancialTerminalService:
             # único valor N/D. Status y periods se derivan de observaciones
             # válidas; la fila de trazabilidad sigue en BD.
             points = [row for row in points if row["value"] is not None]
-            formula_spec = METRIC_DEFINITIONS.get(metric)
+            # Una fila por ejercicio anual y segmento: sin esto, dos periodos que nombran
+            # el mismo FY duplicaban 2026 en las tablas de márgenes.
+            points = [{k: v for k, v in row.items() if k != "_precedence"} for row in _dedupe_annual_points(points)]
+            formula_spec = METRIC_DEFINITIONS.get(canonical_metric)
             metric_payloads.append(
                 {
                     "metric": metric,
                     "definition": METRIC_DEFINITIONS_TEXT.get(
-                        metric, metric.replace("_", " ").title()
+                        canonical_metric, metric.replace("_", " ").title()
                     ),
                     "canonical_formula": formula_spec[1] if formula_spec else None,
                     "definition_version": formula_spec[0] if formula_spec else None,

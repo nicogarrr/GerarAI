@@ -1577,7 +1577,8 @@
       "partial": "partial",
       "missing": "missing",
       "unavailable": "no data",
-      "blocked": "blocked"
+      "blocked": "blocked",
+      "ok": "ok"
     },
     "summaryCagr": "CAGR {from}–{to}: {pct} a year",
     "summaryCagrRatio": "CAGR: not applicable to ratios or margins",

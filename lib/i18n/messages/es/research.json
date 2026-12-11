@@ -1577,7 +1577,8 @@
       "partial": "parcial",
       "missing": "faltante",
       "unavailable": "sin datos",
-      "blocked": "bloqueada"
+      "blocked": "bloqueada",
+      "ok": "correcto"
     },
     "summaryCagr": "Crecimiento anual compuesto {from}–{to}: {pct} al año (TACC)",
     "summaryCagrRatio": "Crecimiento anual compuesto (TACC): no aplica a ratios ni márgenes",
