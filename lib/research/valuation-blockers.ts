@@ -7,6 +7,7 @@
 import type { TranslationKey } from '@/lib/i18n/t';
 
 export const VALUATION_BLOCKER_KEYS: Record<string, TranslationKey> = {
+  valuation_currency_unverified: 'research.model.valuationBlocker.currencyUnverified',
   forecast_missing: 'research.model.valuationBlocker.forecastMissing',
   current_net_debt_missing: 'research.model.valuationBlocker.currentNetDebtMissing',
   terminal_shares_missing: 'research.model.valuationBlocker.terminalSharesMissing',

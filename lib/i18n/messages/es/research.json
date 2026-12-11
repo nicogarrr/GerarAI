@@ -818,6 +818,7 @@
     "noValuationTag": " · valor/acción no calculable: {causes}",
     "pendingInputs": "Datos operativos pendientes: {items}.",
     "valuationBlocker": {
+      "currencyUnverified": "los datos de valoración usan divisas distintas o sin verificar",
       "forecastMissing": "falta la proyección de drivers",
       "currentNetDebtMissing": "falta la deuda neta actual",
       "terminalSharesMissing": "falta el número de acciones diluidas",
@@ -825,7 +826,10 @@
       "terminalFcfNotPositive": "el FCF terminal no es positivo"
     },
     "marginOutOfRange": "N/D: margen fuera de rango interpretable (más del ±100 % de los ingresos); con ingresos casi nulos el porcentaje no es una proporción usable.",
-    "fcfOutOfRange": "N/D: FCF derivado de un margen fuera de rango interpretable; la cifra no es usable."
+    "fcfOutOfRange": "N/D: FCF derivado de un margen fuera de rango interpretable; la cifra no es usable.",
+    "scenarioProbability": "Peso del modelo",
+    "weightedValue": "Valor ponderado: {value} (Σ peso del modelo × valor/acción)",
+    "weightedValueIncomplete": "Valor ponderado: N/D. Requiere los tres valores por acción en una divisa conocida y pesos del modelo válidos que sumen 100 %."
   },
   "journal": {
     "title": "Diario de decisiones",

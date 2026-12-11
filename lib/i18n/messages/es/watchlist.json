@@ -62,8 +62,8 @@
       "searchCta": "Ir a buscar acciones"
     },
     "thesisCoverage": "Tesis de tus valores: {covered} de {evaluated} cubiertos ({pct}%)",
-      "thesisCoverageGenerating": " · {count} generándose ahora",
-      "pagesNav": "Páginas de watchlist",
+    "thesisCoverageGenerating": " · {count} generándose ahora",
+    "pagesNav": "Páginas de watchlist",
     "sortBy": "Ordenar",
     "prev": "Anterior",
     "next": "Siguiente",
@@ -276,7 +276,7 @@
     "afterOther": "más arriba a {count} meses",
     "casesOne": "sobre 1 caso",
     "casesOther": "sobre {count} casos",
-    "takeaway": "Lectura: a {horizon} m, más arriba el {pct} de las veces · {cases}",
+    "takeaway": "Lectura: a {horizon} m, más arriba el {pct} de las veces · {cases} de {signals} meses con señal",
     "extremeNote": "Las medias extremas pueden ser sensibles a la muestra y a ventanas solapadas; revisa el número de casos. No son una promesa de rentabilidad.",
     "footer": "Solo meses confirmados; mide el precio, no la rentabilidad de una cartera.",
     "zone": {

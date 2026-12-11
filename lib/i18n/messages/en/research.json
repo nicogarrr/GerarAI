@@ -818,6 +818,7 @@
     "noValuationTag": " · value per share not computable: {causes}",
     "pendingInputs": "Operating inputs pending: {items}.",
     "valuationBlocker": {
+      "currencyUnverified": "valuation inputs use mixed or unverified currencies",
       "forecastMissing": "driver forecast missing",
       "currentNetDebtMissing": "current net debt missing",
       "terminalSharesMissing": "diluted share count missing",
@@ -825,7 +826,10 @@
       "terminalFcfNotPositive": "terminal FCF is not positive"
     },
     "marginOutOfRange": "N/A: margin outside the interpretable range (over ±100% of revenue); with near-zero revenue the percentage is not a usable proportion.",
-    "fcfOutOfRange": "N/A: FCF derived from a margin outside the interpretable range; the figure is not usable."
+    "fcfOutOfRange": "N/A: FCF derived from a margin outside the interpretable range; the figure is not usable.",
+    "scenarioProbability": "Model weight",
+    "weightedValue": "Weighted value: {value} (Σ model weight × value/share)",
+    "weightedValueIncomplete": "Weighted value: N/A. It requires bear, base and bull values in a known currency, with valid model weights totaling 100%."
   },
   "journal": {
     "title": "Decision journal",

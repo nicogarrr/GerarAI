@@ -161,3 +161,16 @@ def test_shares_cagr_degrades_to_none_when_split_missing():
         assert cagr is not None and cagr < 0
     finally:
         db.close()
+
+
+def test_forecast_share_base_does_not_fall_back_to_another_year_or_unverified_units():
+    service = LongTermModelService()
+    def row(year, unit="shares", amount="10", quarter="FY"):
+        return FinancialFact(metric="shares_diluted", unit=unit, value=Decimal(amount),
+            period=f"{year}-09-30:{quarter}", fiscal_year=year, fiscal_quarter=quarter)
+    assert service._forecast_share_base([row(2024), row(2026)], 2025) is None
+    assert service._forecast_share_base([row(2025, unit="USD")], 2025) is None
+    assert service._forecast_share_base([row(2025, amount="0")], 2025) is None
+    assert service._forecast_share_base([row(2025, quarter="Q3")], 2025) is None
+    valid = row(2025)
+    assert service._forecast_share_base([valid], 2025) is valid
