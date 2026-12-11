@@ -589,7 +589,7 @@
     "bindingConstraint": "binding constraint: {value}",
     "bottomUpTitle": "Bottom-up formulas",
     "missingInputsShort": "Missing inputs: {list}",
-    "impliedGrowthTitle": "Implied growth",
+    "impliedGrowthTitle": "Implied growth (long-term model)",
     "impliedGrowthPerpetual": "At this price, the market is discounting perpetual cash-flow growth of {value} (WACC − FCF / enterprise value).",
     "impliedGrowthSplitTitle": "Where the value you pay today comes from",
     "impliedGrowthGridLabel": "Growth required if WACC or the margin changes",
@@ -2270,7 +2270,7 @@
     "stockNoDay": "no close available"
   },
   "valuationText": {
-    "reverseOk": "The model price requires annual revenue growth of {growth}{basis}; it is not a forecast, it is what the price already discounts.",
+    "reverseOk": "Under the standard DCF, the price requires annual revenue growth of {growth}{basis}; it is not a forecast, it is what the price already discounts.",
     "reverseBasis": " (with an FCF margin of {margin} and a WACC of {wacc})",
     "reverseOutOfBounds": "Reverse DCF out of range: with the base assumptions there is no annual revenue growth between −25 % and +75 % that makes the model worth the current price, so no «required growth» is published.",
     "reverseNotApplicable": "Reverse DCF not applicable: with an FCF margin ≤ 0, growing does not add value (more revenue burns more cash), so there is no required growth.",
