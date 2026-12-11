@@ -12,8 +12,10 @@ import { markEarlyOpenHydrated } from '@/lib/early-open';
  * se anclan a una pregunta del Cerebro (modo guía, solo lectura) y las
  * noticias atribuidas se listan con su fecha y su provenance. Antes vivía en
  * el lateral de /research/assistant; la página se unificó en el Cerebro.
+ * `hideNews` oculta el bloque de noticias cuando la página ya las enseña en
+ * otra lista (la ficha las deduplica contra el flujo de noticias).
  */
-export function GuideContextPanel({ ticker, context, hideReviews = false }: { ticker: string; context: GuideContext | null; hideReviews?: boolean }) {
+export function GuideContextPanel({ ticker, context, hideReviews = false, hideNews = false }: { ticker: string; context: GuideContext | null; hideReviews?: boolean; hideNews?: boolean }) {
     const t = useT();
     const { formatUserDateTime } = useFormat();
     function askWithReview(reviewId: number) {
@@ -53,7 +55,7 @@ export function GuideContextPanel({ ticker, context, hideReviews = false }: { ti
                         <p className="mt-2 text-gray-500">{t('research.guideContext.noReviews')}</p>
                     )}
                 </div>}
-                <div>
+                {hideNews ? null : <div>
                     <h3 className="font-semibold text-gray-200">{t('research.guideContext.latestNews')}</h3>
                     {context.latest_news.length ? (
                         <ul className="mt-2 space-y-2">
@@ -68,7 +70,7 @@ export function GuideContextPanel({ ticker, context, hideReviews = false }: { ti
                     ) : (
                         <p className="mt-2 text-gray-500">{t('research.guideContext.noNews')}</p>
                     )}
-                </div>
+                </div>}
                 {context.missing_data.length ? (
                     <div>
                         <h3 className="font-semibold text-gray-200">{t('research.guideContext.missingData')}</h3>

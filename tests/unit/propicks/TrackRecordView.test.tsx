@@ -26,6 +26,8 @@ describe('ProPicks track record display',()=>{
    pick({ticker:'STALE',current_stale:true,current_price_date:'2026-02-03',pct_since_entry:null,spy_pct_since_entry:null,entry_price:null}),
   ]));render(<TrackRecordView/>);
   const table=await screen.findByRole('table');expect(table).toHaveAccessibleName(/Track record de selecciones ProPicks/);
+  // La tabla vive colapsada por defecto (#7971): abrirla antes de afirmar visibilidad.
+  fireEvent.click(await screen.findByText(/Ver tabla completa/));
   const row=within(table).getByRole('row',{name:/^TEST/});expect(row).toHaveTextContent('activo');expect(row).toHaveTextContent('+10,0 %');expect(row).toHaveTextContent('SPY +2,0 %');expect(row).toHaveTextContent('pendiente');
   expect(within(table).getByRole('row',{name:/^EXIT/})).toHaveTextContent('-20,0 %');expect(within(table).getByRole('row',{name:/^STALE/})).toHaveTextContent('sin dato actual');
   expect(screen.getByText(/SPY \(local-fixture\)/)).toBeVisible();expect(screen.getByText(/Histórico corto/)).toBeVisible();
@@ -35,6 +37,8 @@ describe('ProPicks track record display',()=>{
    pick({ticker:'EXIT',status:'salio',currency:null,entry_price:null,exit_price:null,exit_pct:null,horizon_date:null}),
    pick({ticker:'ZERO',current_price:null,pct_since_entry:0,horizon_date:null}),
   ],{spy:{available:false,source:'',latest_date:null}}));render(<TrackRecordView/>);
+  // La tabla vive colapsada por defecto (#7971): abrirla antes de afirmar visibilidad.
+  fireEvent.click(await screen.findByText(/Ver tabla completa/));
   expect(await screen.findByText('sin precio de salida')).toBeVisible();expect(screen.getByText(/Serie de SPY sin datos todavía/)).toBeVisible();
   expect(screen.queryByText(/pendiente \(/)).not.toBeInTheDocument();expect(within(screen.getByRole('row',{name:/^ZERO/})).getByText('0,0 %')).toBeVisible();
  });
