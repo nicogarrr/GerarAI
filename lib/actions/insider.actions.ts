@@ -12,6 +12,7 @@ export interface InsiderSignalsResult extends Record<string, unknown> {
     ticker: string;
     cik?: string | null;
     status: string;
+    source?: 'persisted' | 'live';
     filings_scanned?: number;
     filings_parsed?: number;
     filings_failed?: number;

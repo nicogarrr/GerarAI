@@ -278,7 +278,7 @@ def test_insider_signals_endpoint_with_mocked_edgar(monkeypatch):
     )
 
     client = TestClient(main.app, raise_server_exceptions=False)
-    response = client.get("/api/insider/signals?ticker=ACME")
+    response = client.get("/api/insider/signals?ticker=ACME&live=true")
     assert response.status_code == 200
     payload = response.json()
     assert payload["ticker"] == "ACME"
@@ -317,7 +317,7 @@ def test_insider_signals_endpoint_survives_persistence_integrity_error(monkeypat
 
     monkeypatch.setattr(insider_persistence, "persist_filing", boom)
     client = TestClient(main.app, raise_server_exceptions=False)
-    response = client.get("/api/insider/signals?ticker=ACME")
+    response = client.get("/api/insider/signals?ticker=ACME&live=true")
 
     assert response.status_code == 200
     payload = response.json()
@@ -335,7 +335,7 @@ def test_insider_signals_endpoint_degrades_without_network(monkeypatch):
 
     monkeypatch.setattr(insider_service, "_cik_for_ticker", boom)
     client = TestClient(main.app, raise_server_exceptions=False)
-    response = client.get("/api/insider/signals?ticker=ACME")
+    response = client.get("/api/insider/signals?ticker=OFFLINE&live=true")
     assert response.status_code == 200
     assert response.json()["signals"] == []
 

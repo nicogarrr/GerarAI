@@ -440,7 +440,7 @@ def test_ruta_insider_pasa_identidad_de_la_ficha(db, engine, monkeypatch):
     _company(db, ticker="PRM", name="PRIM, S.A.", exchange="BME")
     calls = {}
 
-    def spy(ticker, *, cik, entity_name, exchange, limit, db, tenant_id):
+    def spy(ticker, *, cik, entity_name, exchange, limit, db, tenant_id, live_scan):
         calls.update(cik=cik, entity_name=entity_name, exchange=exchange)
         return {"ticker": ticker, "signals": []}
 
@@ -459,7 +459,7 @@ def test_ruta_insider_fail_open_si_la_ficha_no_se_puede_leer(db, engine, monkeyp
     contraste), nunca 500: el contraste es un extra."""
     calls = {}
 
-    def spy(ticker, *, cik, entity_name, exchange, limit, db, tenant_id):
+    def spy(ticker, *, cik, entity_name, exchange, limit, db, tenant_id, live_scan):
         calls.update(entity_name=entity_name, exchange=exchange)
         return {"ticker": ticker, "signals": []}
 

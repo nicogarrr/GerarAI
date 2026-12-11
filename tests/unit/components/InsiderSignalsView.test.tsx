@@ -252,3 +252,17 @@ it('declares persisted counts instead of presenting saved filings as live reads'
  render(<InsiderSignalsView initialTicker="ASTS" initialResult={signals({filings_from_persisted: 2,latest_persisted_filing_date:'2026-10-01'} as Partial<InsiderSignalsResult>)} initialFilings={filings([filing(1)])}/>);
  expect(screen.getByText(/2 de 10 Form 4 desde filings persistidos/)).toBeInTheDocument();
 });
+
+
+it('explica la cobertura no comprobada de la muestra guardada', () => {
+    render(<InsiderSignalsView initialTicker="ASTS" initialResult={signals({ source: 'persisted', status: 'partial', signals: [] })} initialFilings={filings([])} />);
+    expect(screen.getByText(/cobertura completa no está verificada/i)).toBeInTheDocument();
+    expect(screen.getByText(/no se detectaron señales de compra en la muestra disponible/i)).toBeInTheDocument();
+    expect(screen.queryByText(/últimos filings/i)).not.toBeInTheDocument();
+});
+
+it('un emisor sin filas guardadas no se rotula como no registrado en SEC', () => {
+    render(<InsiderSignalsView initialTicker="ASTS" initialResult={signals({ source: 'persisted', status: 'unavailable', reason: 'no_persisted_data', signals: [] })} initialFilings={filings([])} />);
+    expect(screen.getByText(/no hay transacciones guardadas disponibles/i)).toBeInTheDocument();
+    expect(screen.queryByText(/no_persisted_data/)).not.toBeInTheDocument();
+});

@@ -5,6 +5,10 @@
   "date": "Fecha",
   "value": "Valor",
   "detail": "Detalle",
+  "savedSignalsUnavailable": "No hay transacciones guardadas disponibles para este emisor. No se hizo una consulta en vivo.",
+  "savedSignalsReadFailed": "No se pudieron leer las señales guardadas. No se hizo una consulta en vivo.",
+  "savedSignalsSample": "Señales basadas en una muestra de transacciones guardadas. La cobertura completa no está verificada y no se hizo una consulta en vivo.",
+  "noSavedSignals": "No se detectaron señales de compra en la muestra disponible.",
   "noSignals": "sin señales de compra insider en los últimos filings",
   "meta": {
     "title": "Señales insider",
@@ -215,7 +219,7 @@
     "degradedGeneric": "{ticker}: no se pudieron consultar o leer las señales Form 4 de SEC EDGAR.",
     "readableOfScanned": "{parsed} legibles de {scanned} escaneados",
     "analyzed": "{count} analizados",
-    "durableReadFailed": "No se ha podido leer el histórico de filings guardados por el monitor, así que su número es desconocido y no cero: es un fallo de esa lectura, no una ausencia de Form 4. Las señales de arriba se leen de SEC EDGAR directamente y no dependen de ese histórico.",
+    "durableReadFailed": "No se ha podido leer el histórico de filings guardados por el monitor, así que su número es desconocido y no cero: es un fallo de esa lectura, no una ausencia de Form 4.",
     "noDate": "s/d",
     "persistedOf": "{ticker}: {count} de {scanned} Form 4 desde filings persistidos (último filing: {latest}); la lectura en vivo de SEC EDGAR falló. Los datos son los de esos filings, no de hoy.",
     "persisted": "{ticker}: {count} Form 4 desde filings persistidos (último filing: {latest}); la lectura en vivo de SEC EDGAR falló. Los datos son los de esos filings, no de hoy."

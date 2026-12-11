@@ -57,7 +57,9 @@ def insider_signals(
     ticker: str = Query(min_length=1, max_length=20),
     # [0-9], no \d: \d acepta digitos Unicode (fullwidth 123 llegaba al servicio).
     cik: str | None = Query(default=None, max_length=10, pattern=r"^[0-9]{1,10}$"),
+    # Retain the original public cap. Live scans independently cap at 20 filings.
     limit: int = Query(default=20, ge=1, le=50),
+    live: Annotated[bool, Query()] = False,
     notify: bool = Query(default=False),
     db: Session = Depends(get_db),
 ) -> dict:
@@ -87,6 +89,7 @@ def insider_signals(
         limit=limit,
         db=db,
         tenant_id=db.info.get("tenant_id"),
+        live_scan=live,
     )
     if notify:
         # Enganche minimo Telegram: detras de INSIDER_ALERTS_ENABLED, nunca rompe.

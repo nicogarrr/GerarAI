@@ -184,7 +184,7 @@ def _signals_with_cache(monkeypatch, stamps):
     monkeypatch.setattr(
         insider_service, "_cached_filing_xml",
         lambda filing, client=None: (_XML, stamps[int(filing["document_url"].split("/f")[1].split(".")[0])]))
-    return insider_service.get_signals_for_ticker("ACME", db=None)
+    return insider_service.get_signals_for_ticker("ACME", db=None, client=object())
 
 
 def test_xml_cacheado_conserva_su_fecha_no_finge_descarga(monkeypatch):
@@ -211,6 +211,6 @@ def test_sin_ningun_filing_legible_no_hay_fecha(monkeypatch):
         {"form": "4", "accession_number": "a", "filing_date": "2024-03-16", "document_url": "https://sec.gov/x.xml"}])
     monkeypatch.setattr(insider_service, "_cached_filing_xml",
                         lambda filing, client=None: (_ for _ in ()).throw(RuntimeError("sec caido")))
-    result = insider_service.get_signals_for_ticker("ACME", db=None)
+    result = insider_service.get_signals_for_ticker("ACME", db=None, client=object())
     assert result["fetched_at"] is None
     assert result["provenance"]["fetched_at"] is None

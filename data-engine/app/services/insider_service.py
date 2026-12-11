@@ -17,7 +17,11 @@ import logging
 import math
 import re
 import time
+from collections import OrderedDict
 from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
+from copy import deepcopy
+from threading import BoundedSemaphore, Lock
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -26,6 +30,7 @@ from app.core.errors import redact_secrets
 from app.services.connectors import form4 as form4_connector
 from app.services.pdmr_monetary_quality import transaction_money
 from app.services.provenance import Coverage, SourceKind, provenance
+from app.services.tx_release import release_read_transaction
 
 CLUSTER_MIN_INSIDERS = 3
 CLUSTER_WINDOW_DAYS = 30
@@ -37,6 +42,18 @@ FILING_FETCH_TIMEOUT_SECONDS = 15.0
 #: TTL del XML por accession (los filings SEC son inmutables; la caché solo
 #: evita re-descargas en re-evaluaciones).
 FILING_XML_CACHE_TTL_SECONDS = 3600
+#: Tope de filings que un escaneo live descarga (antes sin tope efectivo en
+#: la ruta: limit <= 50 -> hasta ~15 s por filing, ~12 min de peticion).
+MAX_LIVE_SCAN_FILINGS = 20
+# A hard waiter budget for the whole network phase, including issuer lookup and
+# listing. Synchronous provider calls can outlive a waiter; at most two workers
+# exist and an over-budget worker starts no further provider operations.
+LIVE_SCAN_BUDGET_SECONDS = 20.0
+LIVE_SCAN_WORKERS = 2
+LIVE_SCAN_NEGATIVE_TTL_SECONDS = 60.0
+LIVE_SCAN_SUCCESS_TTL_SECONDS = 15.0
+LIVE_SCAN_CACHE_LIMIT = 64
+PERSISTED_TX_LIMIT = 500
 
 logger = logging.getLogger(__name__)
 
@@ -293,6 +310,85 @@ def detect_signals(transactions: list[dict]) -> list[dict]:
     return signals
 
 
+def _persisted_row_to_tx(row, record, ticker: str, accession: str, line_index: int) -> dict:
+    """Fila persistida -> dict de transaccion (misma forma que el parser live).
+
+    Compartido por el fallback por filing y por la lectura persistida por
+    ticker: detect_signals/open_market_buys ven exactamente la misma forma.
+    """
+    return {
+        "ticker": row.issuer_ticker or ticker,
+        "insider": row.insider,
+        "insider_cik": row.insider_cik,
+        "role": row.role,
+        "officer_title": row.officer_title,
+        "multi_reporter": bool(row.multi_reporter),
+        "attribution": row.attribution,
+        "type": row.code,
+        "acquired_disposed": row.acquired_disposed,
+        "shares": row.shares,
+        **transaction_money(row, row.form or record.form),
+        "date": row.tx_date or record.filing_date,
+        "is_derivative": bool(row.is_derivative),
+        "accession_number": accession,
+        "tx_line": line_index,
+        "filing_date": record.filing_date,
+        "source_url": row.source_url or record.source_url,
+        "form": row.form or record.form,
+        "from_persisted": True,
+    }
+
+
+def _persisted_ticker_transactions(
+    db, tenant_id: int | None, ticker: str, limit: int = PERSISTED_TX_LIMIT, *, cik: str | None = None
+) -> tuple[list[dict], str | None, int]:
+    """Read a bounded persisted sample, never represented as complete coverage."""
+    if db is None or not ticker:
+        return [], None, 0
+    tenant_id = tenant_id if tenant_id is not None else db.info.get("tenant_id")
+    from sqlalchemy import func, select
+
+    from app.models.entities import InsiderFiling, InsiderTransaction
+
+    def _tenant_filters(column) -> list:
+        return [] if tenant_id is None else [column == tenant_id]
+
+    stmt = (
+        select(InsiderTransaction, InsiderFiling)
+        .join(InsiderFiling, InsiderTransaction.filing_id == InsiderFiling.id)
+        .where(
+            *_tenant_filters(InsiderTransaction.tenant_id),
+            *_tenant_filters(InsiderFiling.tenant_id),
+            InsiderTransaction.issuer_ticker == ticker,
+            InsiderFiling.status == "parsed",
+            InsiderFiling.form.in_(form4_connector.FORM4_FAMILY),
+        )
+        .order_by(InsiderFiling.filing_date.desc().nullslast(), InsiderFiling.id.desc(), InsiderTransaction.id)
+        .limit(max(1, limit))
+    )
+    if cik is not None:
+        bare = cik.lstrip("0") or "0"
+        # SEC CIKs can be stored with or without left padding. Keep the
+        # predicate portable and don't cast unknown issuer strings.
+        accepted = [bare.zfill(n) for n in range(len(bare), 11)]
+        stmt = stmt.where(func.trim(InsiderFiling.issuer_cik).in_(accepted))
+    rows = db.execute(stmt).all()
+    transactions: list[dict] = []
+    accessions: set[str] = set()
+    latest: str | None = None
+    for line_index, (row, record) in enumerate(rows):
+        accession = str(row.accession_number or "")
+        transactions.append(
+            _persisted_row_to_tx(row, record, ticker, accession, line_index)
+        )
+        if accession:
+            accessions.add(accession)
+        filing_date = str(record.filing_date) if record.filing_date else None
+        if filing_date and (latest is None or filing_date > latest):
+            latest = filing_date
+    return transactions, latest, len(accessions)
+
+
 def _persisted_filing_transactions(
     db, accession: str, tenant_id: int | None, ticker: str, filing: dict
 ) -> tuple[list[dict], str | None] | None:
@@ -331,55 +427,116 @@ def _persisted_filing_transactions(
             )
             .order_by(InsiderTransaction.id)
         ).all()
-        transactions: list[dict] = []
-        for line_index, row in enumerate(rows):
-            transactions.append(
-                {
-                    "ticker": row.issuer_ticker or ticker,
-                    "insider": row.insider,
-                    "insider_cik": row.insider_cik,
-                    "role": row.role,
-                    "officer_title": row.officer_title,
-                    "multi_reporter": bool(row.multi_reporter),
-                    "attribution": row.attribution,
-                    "type": row.code,
-                    "acquired_disposed": row.acquired_disposed,
-                    "shares": row.shares,
-                    **transaction_money(row, row.form or record.form),
-                    "date": row.tx_date or record.filing_date,
-                    "is_derivative": bool(row.is_derivative),
-                    "accession_number": accession,
-                    "tx_line": line_index,
-                    "filing_date": record.filing_date,
-                    "source_url": row.source_url or record.source_url,
-                    "form": row.form or record.form,
-                    "from_persisted": True,
-                }
-            )
+        transactions: list[dict] = [
+            _persisted_row_to_tx(row, record, ticker, accession, line_index)
+            for line_index, row in enumerate(rows)
+        ]
         return transactions, (str(record.filing_date) if record.filing_date else None)
     except Exception:  # noqa: BLE001 - el fallback nunca rompe la lectura
         return None
 
 
-def _release_session_connection(db) -> None:
-    """Devuelve al pool la conexion de la transaccion que el caller dejo abierta.
+_live_pool = ThreadPoolExecutor(max_workers=LIVE_SCAN_WORKERS, thread_name_prefix="insider-live")
+_live_slots = BoundedSemaphore(LIVE_SCAN_WORKERS)
+_live_lock = Lock()
+_live_inflight: dict[tuple, Future] = {}
+_live_cache: OrderedDict[tuple, tuple[float, tuple | Exception]] = OrderedDict()
 
-    get_db consulta el Tenant y hace yield sin cerrar esa transaccion de lectura,
-    asi que la conexion seguia retenida durante las descargas de sec.gov. commit()
-    (no rollback) conserva cualquier escritura pendiente del caller; la sesion y
-    db.info (tenant scope) siguen siendo validos y la siguiente consulta abre una
-    transaccion nueva. Best-effort: nunca rompe la lectura.
-    """
-    if db is None or not hasattr(db, "in_transaction"):
-        return
-    try:
-        if db.in_transaction():
-            db.commit()
-    except Exception:  # noqa: BLE001
+
+def _collect_live_filings(wanted, cik, entity_name, exchange, limit, client, fetcher, deadline):
+    if time.monotonic() >= deadline:
+        raise TimeoutError("live_scan_budget")
+    resolved_cik = cik or (
+        _cik_for_ticker(wanted, client, entity_name=entity_name, exchange=exchange)
+        if entity_name else _cik_for_ticker(wanted, client)
+    )
+    if not resolved_cik:
+        return None, [], False
+    if time.monotonic() >= deadline:
+        raise TimeoutError("live_scan_budget")
+    filings = form4_connector.recent_form4_filings(resolved_cik, limit=limit, client=client)[:limit]
+    fetched = []
+    budget_exceeded = False
+    for filing in filings:
+        if time.monotonic() >= deadline:
+            budget_exceeded = True
+            fetched.append((filing, None, None, TimeoutError("live_scan_budget"), None))
+            continue
         try:
-            db.rollback()
-        except Exception:  # noqa: BLE001
-            pass
+            if fetcher is not None:
+                xml_text = fetcher(filing)
+                source_at = datetime.now(UTC)
+            else:
+                xml_text, cached_at = _cached_filing_xml(filing, client=client)
+                source_at = datetime.fromisoformat(cached_at) if cached_at else datetime.now(UTC)
+            if time.monotonic() >= deadline:
+                raise TimeoutError("live_scan_budget")
+            parsed = form4_connector.parse_form4_xml(xml_text)
+            fetched.append((filing, xml_text, parsed, None, source_at))
+        except Exception as exc:  # noqa: BLE001 - best-effort por filing
+            budget_exceeded |= isinstance(exc, TimeoutError) and str(exc) == "live_scan_budget"
+            fetched.append((filing, None, None, exc, None))
+    return resolved_cik, fetched, budget_exceeded
+
+
+def _forget_live_scan(key, future):
+    try:
+        outcome = future.result()
+        cik, fetched, expired = outcome
+        negative = not cik or not fetched or expired or any(item[3] is not None for item in fetched)
+    except Exception as exc:  # noqa: BLE001 - represent failed public reads in the cache
+        outcome = exc
+        negative = True
+    ttl = LIVE_SCAN_NEGATIVE_TTL_SECONDS if negative else LIVE_SCAN_SUCCESS_TTL_SECONDS
+    with _live_lock:
+        _live_cache[key] = (time.monotonic() + ttl, outcome)
+        _live_cache.move_to_end(key)
+        while len(_live_cache) > LIVE_SCAN_CACHE_LIMIT:
+            _live_cache.popitem(last=False)
+        _live_inflight.pop(key, None)
+        _live_slots.release()
+
+
+def _read_live_filings(wanted, cik, entity_name, exchange, limit, client, fetcher):
+    deadline = time.monotonic() + LIVE_SCAN_BUDGET_SECONDS
+    # Injection is test/worker-only. Bound waiters but do not cache injected
+    # results or let one caller override the real provider for another.
+    cacheable = client is None and fetcher is None
+    key = (wanted, cik, entity_name, exchange, limit)
+    if not cacheable:
+        key += (object(),)
+    started = False
+    with _live_lock:
+        cached = _live_cache.get(key) if cacheable else None
+        if cached and cached[0] > time.monotonic():
+            outcome = cached[1]
+            if isinstance(outcome, Exception):
+                raise outcome
+            return deepcopy(outcome)
+        future = _live_inflight.get(key)
+        if future is None:
+            if not _live_slots.acquire(blocking=False):
+                raise TimeoutError("live_scan_busy")
+            try:
+                future = _live_pool.submit(_collect_live_filings, wanted, cik, entity_name, exchange, limit, client, fetcher, deadline)
+            except BaseException:
+                _live_slots.release()
+                raise
+            _live_inflight[key] = future
+            started = True
+    if started:
+        def finish(done):
+            if cacheable:
+                _forget_live_scan(key, done)
+            else:
+                with _live_lock:
+                    _live_inflight.pop(key, None)
+                    _live_slots.release()
+        future.add_done_callback(finish)
+    # Timeout covers CIK resolution, filing inventory and all documents, even
+    # a provider call that fails to honor its transport timeout. Session state
+    # is never submitted to the shared worker or cached with its results.
+    return deepcopy(future.result(timeout=max(0, deadline - time.monotonic())))
 
 
 def get_signals_for_ticker(
@@ -393,57 +550,50 @@ def get_signals_for_ticker(
     fetcher: Callable[..., list[dict]] | None = None,
     db=None,
     tenant_id: int | None = None,
+    live_scan: bool = True,
 ) -> dict:
-    """Pipeline ticker -> filings Form 4 -> parse XML -> senales. Best-effort.
-
-    `fetcher(accession...)` es inyectable para tests hermeticos. Cualquier
-    fallo de red/parse degrada a status != ok con signals=[] (nunca excepcion).
-    """
+    """Read the saved sample for public requests unless live scanning is requested."""
     wanted = ticker.strip().upper()
+    if cik:
+        cik = cik.strip()
+        if cik.isascii() and cik.isdecimal():
+            cik = cik.zfill(10)
+    limit = max(1, min(int(limit), MAX_LIVE_SCAN_FILINGS))
     try:
-        _release_session_connection(db)
-        if not cik:
-            resolved_cik = (
-                _cik_for_ticker(wanted, client, entity_name=entity_name, exchange=exchange)
-                if entity_name else _cik_for_ticker(wanted, client)
-            )
-        else:
-            resolved_cik = cik
+        if db is not None and hasattr(db, "in_transaction"):
+            release_read_transaction(db)
+        if not live_scan:
+            try:
+                persisted_txs, latest_filing_date, filings_count = _persisted_ticker_transactions(db, tenant_id, wanted, cik=cik)
+            finally:
+                if db is not None and hasattr(db, "in_transaction"):
+                    release_read_transaction(db)
+            if not persisted_txs:
+                return {"ticker": wanted, "cik": cik, "status": "unavailable", "source": "persisted",
+                        "reason": "no_persisted_data", "coverage_ratio": None, "signals": []}
+            return {
+                "ticker": wanted, "cik": cik, "status": "partial", "source": "persisted",
+                "coverage_ratio": None,
+                "buy_count": len(open_market_buys(persisted_txs)),
+                "signals": detect_signals(persisted_txs), "fetched_at": None,
+                "sample_filings": filings_count, "sample_transactions": len(persisted_txs),
+                "latest_persisted_filing_date": latest_filing_date,
+                "provenance": provenance(
+                    "SEC EDGAR", SourceKind.OFFICIAL, coverage=Coverage.PARTIAL,
+                    note="Muestra de transacciones guardadas; cobertura completa no verificada. Sin descarga en vivo.",
+                ),
+            }
+        source = "live"
+        resolved_cik, fetched, budget_exceeded = _read_live_filings(wanted, cik, entity_name, exchange, limit, client, fetcher)
         if not resolved_cik:
             return {"ticker": wanted, "status": "unavailable",
                     "reason": "not a US SEC filer", "signals": []}
-        filings = form4_connector.recent_form4_filings(
-            resolved_cik, limit=limit, client=client
-        )
         transactions: list[dict] = []
         errors: list[str] = []
         persist_errors: list[str] = []
         failure_reasons: list[str] = []
         persisted_dates: list[str] = []
         persisted_count = 0
-        # Fase 1: SOLO red y parseo, sin tocar la sesion de BD. Antes cada filing
-        # se persistia justo despues de descargarse, asi que la primera escritura
-        # abria una transaccion que seguia retenida (conexion del pool fuera,
-        # "idle in transaction") durante las descargas lentas de EDGAR de los
-        # demas filings. Con varias peticiones a la vez eso agotaba el pool (5+10)
-        # y todo el backend devolvia 503.
-        fetched: list[tuple[dict, str | None, dict | None, Exception | None, datetime | None]] = []
-        for filing in filings[:limit]:
-            try:
-                if fetcher is not None:
-                    xml_text = fetcher(filing)
-                    source_at = datetime.now(UTC)  # el fetcher ES la descarga
-                else:
-                    xml_text, _cached_at = _cached_filing_xml(filing, client=client)
-                    # Descarga fresca -> ahora; XML cacheado -> SU fecha real de
-                    # descarga, nunca ahora (frescura fabricada: el Auditor la
-                    # reprodujo sirviendo cache con fetched_at=now).
-                    source_at = (datetime.fromisoformat(_cached_at) if _cached_at
-                                 else datetime.now(UTC))
-                parsed = form4_connector.parse_form4_xml(xml_text)
-                fetched.append((filing, xml_text, parsed, None, source_at))
-            except Exception as exc:  # noqa: BLE001 - best-effort por filing
-                fetched.append((filing, None, None, exc, None))
         # Fase 2: BD (persistencia y copia persistida), sin red.
         for filing, xml_text, parsed, fetch_exc, _source_at in fetched:
             try:
@@ -522,7 +672,7 @@ def get_signals_for_ticker(
         source_times = [s for (_f, x, _p, e, s) in fetched if e is None and x is not None and s is not None]
         fetch_time = min(source_times) if source_times else None
         parse_error_count = len(errors)
-        scanned = len(filings[:limit])
+        scanned = len(fetched)
         parsed_ok = scanned - parse_error_count
         # `status` is what the endpoint's consumers read, and it was hardcoded
         # to "ok": with 20 filings all failing to fetch, the response said "ok"
@@ -539,6 +689,8 @@ def get_signals_for_ticker(
             "ticker": wanted,
             "cik": resolved_cik,
             "status": status,
+            "source": source,
+            "live_scan_budget_exceeded": budget_exceeded,
             "filings_scanned": scanned,
             "filings_parsed": parsed_ok,
             "filings_failed": parse_error_count,
@@ -556,7 +708,7 @@ def get_signals_for_ticker(
                 note=(
                     "Form 4 XML; codigo P = mercado abierto o privado. "
                     f"{parse_error_count} filing(s) con error de red/parse de "
-                    f"{len(filings[:limit])} escaneados."
+                    f"{scanned} escaneados."
                 ),
             ),
         }
@@ -605,6 +757,8 @@ def get_signals_for_ticker(
             wanted, type(exc).__name__, redact_secrets(str(exc))[:200], reason,
         )
         return {"ticker": wanted, "status": "degraded",
+                "source": "live" if live_scan else "persisted", "coverage_ratio": None,
+                "live_scan_budget_exceeded": live_scan and isinstance(exc, TimeoutError),
                 "reason": reason, "signals": []}
 
 

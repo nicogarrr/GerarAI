@@ -65647,6 +65647,16 @@
           },
           {
             "in": "query",
+            "name": "live",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Live",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
             "name": "notify",
             "required": false,
             "schema": {
