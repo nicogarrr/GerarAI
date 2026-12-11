@@ -317,7 +317,8 @@
     "groupFiredMany": "{count} triggered",
     "groupSnoozedOne": "{count} snoozed",
     "groupSnoozedMany": "{count} snoozed",
-    "filterThesis": "Thesis invalidation"
+    "filterThesis": "Thesis invalidation",
+   "duplicateCount": "×{count} identical"
   },
   "retryAll": "Retry everything"
 }
