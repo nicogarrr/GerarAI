@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { isNextRedirectError } from '@/lib/types/errors';
@@ -10,6 +11,10 @@ import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale';
 import { createTranslator, type TranslateFn } from '@/lib/i18n/translate';
 
 const numberFor = (t: TranslateFn, locale: Locale) => (value: string | number | null) => value === null ? t('propicks.paper.noData') : Number(value).toLocaleString(locale === 'en' ? 'en-US' : 'es-ES', { maximumFractionDigits: 2 });
+
+/** Presupuesto de la carga de la cartera simulada: dos lecturas en
+    paralelo, cada una acotada a ~24 s (15 s + reintento de 8 s). */
+const PAPER_LOAD_TIMEOUT_MS = 35_000;
 const horizon = (value: string, t: TranslateFn) => t(value === 'five_years' ? 'propicks.paper.horizonFive' : 'propicks.paper.horizonShort');
 
 
@@ -99,7 +104,32 @@ export default function PaperTradingView({ locale = DEFAULT_LOCALE }: { locale?:
     const [data, setData] = useState<PaperState | null>(null);
     const [closingId, setClosingId] = useState<number | null>(null);
     const [closeError, setCloseError] = useState<string | null>(null);
-    useEffect(() => { let alive = true; getPaperTrading().then(result => { if (alive) setData(result); }).catch(() => { if (alive) setData({ trades: [], score: { groups: [] }, error: createTranslator(locale)('propicks.paper.loadError') }); }); return () => { alive = false; }; }, [locale]);
+    // Sin presupuesto propio, «Cargando cartera simulada…» quedaba para
+    // siempre si la acción se atascaba (en vivo, 2026-12-11: más de 30 s
+    // sin resolver ni error). 35 s cubre el camino feliz y acota el atasco.
+    const [loadTimedOut, setLoadTimedOut] = useState(false);
+    const [reloadCycle, setReloadCycle] = useState(0);
+    const reload = () => { setData(null); setLoadTimedOut(false); setReloadCycle((c) => c + 1); };
+    useEffect(() => {
+        let alive = true;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const timeout = new Promise<null>((resolve) => {
+            timer = setTimeout(() => resolve(null), PAPER_LOAD_TIMEOUT_MS);
+        });
+        Promise.race([getPaperTrading(), timeout])
+            .then((result) => {
+                if (!alive) return;
+                if (result === null) {
+                    setLoadTimedOut(true);
+                    setData({ trades: [], score: { groups: [] }, error: createTranslator(locale)('propicks.paper.loadError') });
+                } else {
+                    setData(result);
+                }
+            })
+            .catch(() => { if (alive) setData({ trades: [], score: { groups: [] }, error: createTranslator(locale)('propicks.paper.loadError') }); })
+            .finally(() => clearTimeout(timer));
+        return () => { alive = false; clearTimeout(timer); };
+    }, [locale, reloadCycle]);
     const closeLock = useRef(false);
     const [confirmId, setConfirmId] = useState<number | null>(null);
     const [scoreStale, setScoreStale] = useState(false);
@@ -143,12 +173,27 @@ export default function PaperTradingView({ locale = DEFAULT_LOCALE }: { locale?:
             setClosingId(null);
         }
     };
-    return data ? <>
+    if (!data) return <p role="status" className="text-gray-400">{t('propicks.paper.loading')}</p>;
+    if (data.error) {
+        // Error declarado con reintento real (nueva petición). Antes la
+        // rama de error solo pintaba el texto, sin forma de reintentar
+        // sin salir de la pestaña.
+        return (
+            <div className="space-y-3">
+                <p role="alert" className="text-red-300">{t(loadTimedOut ? 'propicks.paper.timeout' : 'propicks.paper.loadError')}</p>
+                <Button onClick={reload} variant="outline" className="min-h-11 gap-2">
+                    <RefreshCw aria-hidden="true" className="h-4 w-4" />
+                    {t('common.actions.retry')}
+                </Button>
+            </div>
+        );
+    }
+    return <>
         <PaperTradingContent data={data} locale={locale} onClose={(id) => { if (!closeLock.current) setConfirmId(id); }} closingId={closingId} closeError={closeError} scoreStale={scoreStale} />
         {selected ? <ConfirmDialog open onOpenChange={(open) => { if (!open) setConfirmId(null); }}
             title={t('propicks.paper.closeConfirmTitle', { ticker: selected.ticker })}
             description={t('propicks.paper.closeConfirmBody')}
             confirmLabel={t('propicks.paper.closeAction')} cancelLabel={t('common.actions.cancel')}
             onConfirm={() => { void handleClose(selected.id); }} /> : null}
-    </> : <p role="status" className="text-gray-400">{t('propicks.paper.loading')}</p>;
+    </>;
 }
