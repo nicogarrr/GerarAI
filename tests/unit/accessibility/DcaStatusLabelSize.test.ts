@@ -34,7 +34,7 @@ describe('etiquetas de estado DCA a 12 px (text-xs), no 10 px', () => {
 
     it('el volumen móvil de MoversTable', () => {
         const s = src('components/market/MoversTable.tsx');
-        expect(s).toContain('className="mt-1 text-xs text-gray-500 sm:hidden"');
+        expect(s).toContain('className="mt-1 text-xs text-gray-500 md:hidden"');
         expect(s).not.toContain('text-[10px]');
     });
 });
