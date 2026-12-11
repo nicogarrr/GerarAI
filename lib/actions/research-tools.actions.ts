@@ -293,7 +293,6 @@ async function fetchPrinciplesPage({ principleOffset, status }: { principleOffse
 export async function getKnowledgeLibrary(options: { documentOffset?: number; principleOffset?: number; status?: string; q?: string } = {}) {
   const documentOffset = Number.isSafeInteger(options.documentOffset) && options.documentOffset! >= 0 ? options.documentOffset! : 0;
   const principleOffset = Number.isSafeInteger(options.principleOffset) && options.principleOffset! >= 0 ? options.principleOffset! : 0;
-  const status = options.status ? `&status=${encodeURIComponent(options.status)}` : '';
   // Búsqueda por título/autor/ticker/texto de los fragmentos en el backend (por tenant y paginada);
   // la página normal sigue dando el total y los recuentos por colección.
   // Límite 20: la Biblioteca pagina de 20 en 20 (auditoría 5 §7).
