@@ -38,7 +38,11 @@ function BlockSkeleton() {
 export default async function Discover() {
   const t = await getT();
   return (
-    <main id="content" className="mx-auto max-w-6xl">
+    {/* Ancho de escritorio (W17): en main el tope era max-w-6xl (1152 px) y
+        dejaba ~300-500 px negros a la derecha a 1920 px. Por debajo de xl se
+        mantiene; a partir de xl el tope es 1600 px, el mismo que `.container`
+        y que el esqueleto de la ficha de research. */}
+    <main id="content" className="mx-auto max-w-6xl xl:max-w-[1600px]">
       <header className="mb-8 border-b border-gray-700/50 pb-6">
         <p className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-teal-400">{t('discover.kicker')}</p>
         <h1 className="text-3xl font-bold tracking-tight text-gray-100">{t('discover.title')}</h1>
@@ -59,7 +63,7 @@ export default async function Discover() {
 
       <section aria-labelledby="discover-tools-title">
         <h2 id="discover-tools-title" className="mb-3 text-lg font-semibold text-gray-100">{t('discover.tools.title')}</h2>
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {tools.map(({ href, labelKey, descriptionKey, icon: Icon }) => (
             <Link key={href} href={href} className="surface-card group rounded-xl border border-gray-700/60 bg-surface-1 p-5 transition-all hover:border-teal-500/40 hover:bg-surface-2/60">
               <div className="mb-4 flex items-center justify-between">

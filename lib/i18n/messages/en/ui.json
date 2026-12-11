@@ -119,7 +119,8 @@
     "backendDown": "The data engine isn't available right now. If the backend is starting up, wait a few seconds and press Retry.",
     "unexpected": "Something unexpected went wrong. Please try again.",
     "reference": "Reference: {digest}",
-    "retry": "Retry"
+    "retry": "Retry",
+    "goHome": "Back to home"
   },
   "thesisTrackRecord": {
     "title": "Our track record",

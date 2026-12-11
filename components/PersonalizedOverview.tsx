@@ -334,7 +334,12 @@ function OnboardingSteps({
                     <p className="mt-1 text-xs text-gray-400">{t('home.steps.allDoneBody')}</p>
                 </div>
             )}
-            <ol className="mt-4 space-y-2">
+            {/* Ancho de escritorio (W17): «Primeros pasos» era una sola
+                columna de filas de ~100 px con el enlace a la derecha. A
+                partir de xl (el inicio ya es max-w-full) los cuatro pasos
+                fluyen en 2 columnas reales; en móvil y tablet no cambia
+                nada. Solo disposición: el contenido de /inicio no se toca. */}
+            <ol className="mt-4 space-y-2 xl:grid xl:grid-cols-2 xl:gap-3 xl:space-y-0">
                 {steps.map((step) => (
                     <li className={stepClass} data-status={step.status} key={step.key}>
                         {step.status === 'done'
