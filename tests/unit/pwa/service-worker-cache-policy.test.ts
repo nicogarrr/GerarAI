@@ -321,3 +321,12 @@ describe('service worker: Web Push', () => {
         expect(sw.selfMock.clients.openWindow).toHaveBeenCalledWith(`${ORIGIN}/alerts`);
     });
 });
+
+
+it('answers the version message with this worker’s version and does not activate', () => {
+    const sw = makeSw();
+    const postMessage = vi.fn();
+    sw.handlers.message({ data: { type: 'GET_SW_VERSION' }, ports: [{ postMessage }] } as never);
+    expect(postMessage).toHaveBeenCalledWith({ type: 'SW_VERSION', version: SW_VERSION });
+    expect(sw.selfMock.skipWaiting).not.toHaveBeenCalled();
+});

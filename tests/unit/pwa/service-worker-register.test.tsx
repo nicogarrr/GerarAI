@@ -5,7 +5,8 @@ import ServiceWorkerRegister from '@/components/pwa/ServiceWorkerRegister';
 
 vi.mock('@/lib/i18n/client', () => ({ useT: () => (key: string) => key }));
 
-const toast = vi.fn();
+const { toast, reload } = vi.hoisted(() => ({ toast: vi.fn(), reload: vi.fn() }));
+vi.mock('@/lib/pwa/reload-updated-page', () => ({ reloadUpdatedPage: reload }));
 vi.mock('sonner', () => ({ toast: (...args: unknown[]) => toast(...args) }));
 
 // Con lazyToast el primer toast pasa por un import() dinámico: un solo tick
@@ -45,10 +46,13 @@ function swWithController(): SwMock & { handlers: Record<string, () => void> } {
 }
 
 beforeEach(() => {
+    vi.stubGlobal('MessageChannel', undefined);
     toast.mockClear();
+    reload.mockClear();
 });
 
 afterEach(() => {
+    vi.unstubAllGlobals();
     if (originalSw) Object.defineProperty(navigator, 'serviceWorker', originalSw);
     else delete (navigator as unknown as Record<string, unknown>).serviceWorker;
 });
@@ -140,17 +144,13 @@ describe('ServiceWorkerRegister', () => {
         await flush();
         expect(toast).not.toHaveBeenCalled(); // aún instalando
         worker.state = 'installed';
+        Object.assign(registration, { waiting: worker });
         listeners.statechange();
         await flush();
         expect(toast).toHaveBeenCalledOnce();
     });
 
     it('recarga solo la pestaña que pulsó «Actualizar» cuando el SW nuevo toma el control', async () => {
-        const reload = vi.fn();
-        Object.defineProperty(window, 'location', {
-            configurable: true,
-            value: { ...window.location, reload },
-        });
         const waiting = { postMessage: vi.fn() };
         const sw = swWithController();
         sw.register.mockResolvedValue({ waiting, addEventListener: vi.fn() });
@@ -162,6 +162,7 @@ describe('ServiceWorkerRegister', () => {
         // Tras aceptar aquí sí.
         const options = toast.mock.calls[0][1] as { action: { onClick: () => void } };
         options.action.onClick();
+        sw.controller = waiting;
         sw.handlers.controllerchange();
         expect(reload).toHaveBeenCalledOnce();
         // Y solo una vez aunque el evento se repita.
@@ -260,6 +261,7 @@ describe('ServiceWorkerRegister', () => {
         rerender(<ServiceWorkerRegister />);
         await flush();
         worker.state = 'installed';
+        Object.assign(registration, { waiting: worker });
         // Sin el fix no queda ningún listener vivo tras la reejecución.
         expect(stateHandlers.length).toBeGreaterThan(0);
         for (const handler of [...stateHandlers]) handler();

@@ -9,6 +9,7 @@ import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { redirectToSignIn } from '@/lib/auth/sign-in-redirect';
 import SettingsLegacyHashRedirect from '@/components/settings/SettingsLegacyHashRedirect';
 import SettingsNav from '@/components/settings/SettingsNav';
+import { APP_VERSION } from '@/lib/config/brand';
 import { dcaActiveValuesText } from '@/lib/settings/dca-active-values';
 import { ibkrSyncStatus } from '@/lib/settings/ibkr-sync-status';
 import { llmQuotaAlert } from '@/lib/settings/llm-quota-status';
@@ -151,6 +152,9 @@ export default async function SettingsPage() {
         description={t('settings.pages.tax.description')}
         status={taxStatus}
       />
+      {APP_VERSION ? (
+        <p className="text-center text-xs text-gray-500">GerarAI · v{APP_VERSION}</p>
+      ) : null}
     </main>
   );
 }

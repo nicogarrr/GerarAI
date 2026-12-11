@@ -22,7 +22,7 @@
  * sueltan al recargar). Para reactivarlo, despliega otra versión con false:
  * ServiceWorkerRegister lo vuelve a registrar en cada carga.
  */
-const SW_VERSION = '2026-12-10.1';
+const SW_VERSION = '2026-12-11.1';
 const KILL_SWITCH = false;
 const CACHE = `cavaai-static-${SW_VERSION}`;
 const OFFLINE_HTML =
@@ -50,6 +50,10 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('message', (event) => {
+  if (event.data?.type === 'GET_SW_VERSION') {
+    event.ports?.[0]?.postMessage({ type: 'SW_VERSION', version: SW_VERSION });
+    return;
+  }
   // Activación deliberada desde la página (p. ej. un aviso «hay nueva
   // versión»): solo la página decide cuándo salta el SW en espera.
   if (event.data && event.data.type === 'SKIP_WAITING' && !KILL_SWITCH) {
