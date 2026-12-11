@@ -1861,9 +1861,20 @@
     "queued": "En cola",
     "generated": "Tesis v{version} generada",
     "view": "Ver tesis v{version}",
-    "failed": "La generación falló{errorClass}. Puedes reintentar.",
+    "failed": "La generación falló.",
     "addEvidence": "Aportar evidencia",
-    "evidenceHint": "Sin documentos de apoyo, la tesis puede salir con datos insuficientes. Subir documentos mejora la trazabilidad."
+    "evidenceHint": "Sin documentos de apoyo, la tesis puede salir con datos insuficientes. Subir documentos mejora la trazabilidad.",
+    "failedCause": {
+      "unavailable": "La vía de IA configurada no está disponible. El servidor no indicó si era un problema de cuota o del proveedor.",
+      "quota": "Se agotó la cuota o el saldo de IA: no se enviarán nuevos intentos hasta que se reponga.",
+      "provider": "Se recibió un error del proveedor de IA o una respuesta que no se pudo procesar.",
+      "server": "El servidor devolvió un error interno.",
+      "timeout": "El servicio de IA tardó demasiado en responder o no se pudo contactar con él.",
+      "queue": "No se pudo enviar el trabajo a la cola tras varios intentos. Reintenta más tarde.",
+      "stale": "El trabajo anterior quedó en un estado inconsistente. Reintenta para lanzar una generación nueva.",
+      "access": "El servidor indicó un problema de acceso a la cuenta.",
+      "unknown": "El servidor no indicó la causa."
+    }
   },
   "companyMenu": {
     "moreActions": "Más acciones",

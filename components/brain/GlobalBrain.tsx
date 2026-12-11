@@ -9,6 +9,7 @@ import { BrainGlassesIcon } from '@/components/brain/BrainGlassesIcon';
 import { brainStorageKey, restoreConversation, serializeConversation, type StoredBrainMessage } from '@/lib/brain/conversation';
 import { BRAIN_LIBRARY_CONTEXT_ID, markBrainReady, OPEN_BRAIN_PENDING_KEY, type OpenBrainDetail, knowledgeHandoff, readLibraryContext, type KnowledgeBrainContext } from '@/lib/brain/open-brain';
 import type { BrainMessage } from './GlobalBrainPanel';
+import type { AiAvailabilityBlocks } from '@/components/ai/AiAvailabilityNotice';
 
 // El panel del cerebro (chat, guía, biblioteca: ~16 KB gz con sus dependencias)
 // solo hace falta al abrirlo. Importado estático viajaba en el layout
@@ -50,6 +51,8 @@ export function GlobalBrain({ userId }: GlobalBrainProps) {
     const t = useT();
     const pathname = usePathname();
     const [isOpen, setIsOpen] = useState(false);
+    const [availabilityMemory, setAvailabilityMemory] = useState(() => ({ userId, blocks: new Map() as AiAvailabilityBlocks }));
+    if (availabilityMemory.userId !== userId) setAvailabilityMemory({ userId, blocks: new Map() });
     // Pista de apertura: la etiqueta "Pregunta al Cerebro" se ve unos
     // segundos al cargar y se pliega sola (vuelve con hover/foco). Sin ella
     // el botón flotante era un cerebro suelto que nadie tocaba (Tester Nico).
@@ -170,6 +173,7 @@ export function GlobalBrain({ userId }: GlobalBrainProps) {
             <Suspense fallback={<BrainPanelLoading />}>
                 <GlobalBrainPanel
                     userId={userId}
+                    availabilityBlocks={availabilityMemory.blocks}
                     knowledge={knowledge}
                     openDetail={openDetail}
                     messages={messages}

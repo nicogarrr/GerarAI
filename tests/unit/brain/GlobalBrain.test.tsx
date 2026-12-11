@@ -1,7 +1,7 @@
 const availability = vi.hoisted(() => ({ refresh: vi.fn(), canStart: true }));
 // Preflight behavior is covered in ai/AiAvailabilityNotice.test.tsx.
 vi.mock('@/components/ai/AiAvailabilityNotice', () => ({
-    useAiAvailability: () => ({ canStart: availability.canStart, refresh: availability.refresh }),
+    useAiAvailability: () => ({ canStart: availability.canStart, refresh: availability.refresh, refreshStatus: async () => ({ kind: await availability.refresh() ? 'unreachable' : 'superseded' }) }),
     AiAvailabilityNotice: () => null,
 }));
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -157,6 +157,7 @@ describe('GlobalBrain: botón y apertura', () => {
         // Auditoría 6, hallazgo 2: la sugerencia ENVÍA (antes solo rellenaba
         // el input y pulsarla parecía no hacer nada si el envío estaba
         // bloqueado). Tras el envío el borrador queda limpio.
+        await waitFor(() => expect(chatWithPortfolio).toHaveBeenCalled());
         expect(chatWithPortfolio.mock.calls[0][0]).toBe('¿Qué riesgos tiene mi cartera?');
         expect(box()).toHaveValue('');
     });

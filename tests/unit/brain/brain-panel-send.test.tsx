@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { AiAvailability } from '@/lib/actions/ai-availability.actions';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Envío del Cerebro (auditoría 6, hallazgo 2): la sugerencia envía al
@@ -11,7 +12,8 @@ const avail = vi.hoisted(() => ({
     current: {
         canStart: true,
         refresh: async () => true,
-        status: null as { state: string } | null,
+        status: null as AiAvailability | null,
+        refreshStatus: undefined as undefined | (() => Promise<{ kind: 'unreachable'; lastBlock: AiAvailability | null } | { kind: 'superseded' } | { kind: 'known'; status: AiAvailability }>),
         failed: false,
         checking: false,
     },
@@ -49,7 +51,7 @@ beforeEach(() => {
     window.localStorage.clear();
     chatWithPortfolio.mockReset();
     chatWithPortfolio.mockResolvedValue({ success: true, message: 'respuesta' });
-    avail.current = { canStart: true, refresh: async () => true, status: null, failed: false, checking: false };
+    avail.current = { canStart: true, refresh: async () => true, refreshStatus: undefined, status: null, failed: false, checking: false };
 });
 
 describe('GlobalBrainPanel: envío de preguntas', () => {
@@ -83,8 +85,40 @@ describe('GlobalBrainPanel: envío de preguntas', () => {
         expect(chatWithPortfolio).not.toHaveBeenCalled();
     });
 
+    it('trata el fallo de consulta como tal y el fallo de envío como respuesta, con un intento de cada', async () => {
+        const fresh = vi.fn().mockResolvedValue({ kind: 'unreachable', lastBlock: null });
+        const legacy = vi.fn();
+        avail.current = { ...avail.current, canStart: false, failed: true, refreshStatus: fresh, refresh: legacy };
+        chatWithPortfolio.mockRejectedValue(new Error('offline after send'));
+        render(<GlobalBrain userId="u1" />);
+        await openPanel();
+        const box = screen.getByLabelText('Pregunta al cerebro');
+        fireEvent.change(box, { target: { value: '¿Qué riesgos tiene mi cartera?' } });
+        expect(screen.getByRole('button', { name: 'Enviar pregunta' })).not.toBeDisabled();
+        expect(screen.getByTestId('ai-notice')).toHaveTextContent('unknown');
+        fireEvent.keyDown(box, { key: 'Enter' });
+        fireEvent.keyDown(box, { key: 'Enter' });
+        expect(await screen.findByText(/No se pudo completar la respuesta/)).toBeInTheDocument();
+        expect(chatWithPortfolio).toHaveBeenCalledTimes(1);
+        expect(fresh).toHaveBeenCalledTimes(1);
+        expect(legacy).not.toHaveBeenCalled();
+    });
+
+    it.each(['known', 'superseded', 'unreachable'] as const)('no envía tras preflight %s y conserva el borrador', async kind => {
+        const block = { feature: 'chat', can_start: false, state: 'paused', reason: 'origin', retry_after_seconds: 60 };
+        avail.current.refreshStatus = vi.fn().mockResolvedValue({ kind, status: block, lastBlock: block });
+        render(<GlobalBrain userId="u1" />);
+        await openPanel();
+        const box = screen.getByLabelText('Pregunta al cerebro');
+        fireEvent.change(box, { target: { value: 'Borrador de prueba' } });
+        await act(async () => { fireEvent.keyDown(box, { key: 'Enter' }); });
+        if (kind !== 'superseded') expect(screen.getByText('El proveedor de IA no responde ahora mismo.')).toBeInTheDocument();
+        expect(chatWithPortfolio).not.toHaveBeenCalled();
+        expect(box).toHaveValue('Borrador de prueba');
+    });
+
     it('sin disponibilidad el intento de envío explica el motivo en vez de morir en silencio', async () => {
-        avail.current = { canStart: false, refresh: async () => false, status: null, failed: true, checking: false };
+        avail.current = { canStart: false, refresh: async () => false, refreshStatus: undefined, status: null, failed: true, checking: false };
         render(<GlobalBrain userId="u1" />);
         await openPanel();
         await act(async () => {
@@ -106,14 +140,15 @@ describe('GlobalBrainPanel: botón de envío deshabilitado', () => {
         expect(send.getAttribute('aria-label')).toContain('Escribe una pregunta para enviarla.');
     });
 
-    it('sin disponibilidad se ve deshabilitado, dice por qué y el panel muestra el aviso', async () => {
-        avail.current = { canStart: false, refresh: async () => false, status: null, failed: true, checking: false };
+    it('un bloqueo conocido deshabilita Enviar y explica la causa', async () => {
+        avail.current = { ...avail.current, canStart: false, status: { feature: 'chat', can_start: false, state: 'paused', reason: 'origin', retry_after_seconds: 60 } };
+
         render(<GlobalBrain userId="u1" />);
         await openPanel();
         const send = screen.getByRole('button', { name: /Enviar pregunta/ });
         expect(send).toBeDisabled();
         expect(send.className).toContain('disabled:bg-slate-700');
-        expect(send.getAttribute('aria-label')).toContain('No se ha podido comprobar la IA.');
+        expect(send.getAttribute('aria-label')).toContain('El proveedor de IA no responde');
         expect(screen.getByTestId('ai-notice')).toBeInTheDocument();
     });
 

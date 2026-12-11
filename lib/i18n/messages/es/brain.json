@@ -241,9 +241,9 @@
   },
   "aiAvailability": {
     "checking": "Comprobando disponibilidad de IA…",
-    "unknown": "No se ha podido comprobar la IA. No se ha enviado ninguna consulta.",
+    "unknown": "No se ha podido comprobar la IA.",
     "off": "IA desactivada para esta función. Puedes seguir viendo los datos guardados.",
-    "paused": "IA en pausa por saldo, cuota o caída del proveedor. No se enviarán nuevos intentos mientras siga el bloqueo.",
+    "paused": "La IA está en pausa. No se enviarán nuevos intentos mientras siga el bloqueo.",
     "degraded": "IA limitada: se usará un respaldo disponible. La respuesta puede quedar incompleta.",
     "unverified": "IA configurada. Si el proveedor no responde, verás datos con fuente o secciones N/D, no un análisis completo.",
     "wait": "El bloqueo conocido se revisará al actualizar el estado. Espera al menos {seconds} s.",
@@ -252,6 +252,14 @@
     "waitHour": "El bloqueo conocido se revisará al actualizar el estado. Espera al menos 1 hora.",
     "waitHours": "El bloqueo conocido se revisará al actualizar el estado. Espera al menos {hours} horas.",
     "localOnly": "Estado local de esta función, sin consultar ni gastar en modelos. No confirma cuota ni disponibilidad del proveedor.",
-    "refresh": "Actualizar estado"
+    "refresh": "Actualizar estado",
+    "sendCheckBlocked": "No se ha podido comprobar la IA. No se ha enviado ninguna consulta.",
+    "reasonQuota": "Cuota o saldo del proveedor de IA agotado: no se enviarán nuevos intentos hasta que se reponga.",
+    "reasonPayment": "Problema de pago o de saldo del proveedor de IA.",
+    "reasonOrigin": "El proveedor de IA no responde ahora mismo.",
+    "reasonDisabled": "La IA está desactivada para esta función.",
+    "reasonFallback": "Se usará un respaldo disponible; la respuesta puede quedar incompleta.",
+    "refreshFailedBlocked": "No se ha podido actualizar el estado. Se mantiene el último bloqueo confirmado.",
+    "checkFailedHint": "Pulsa «Actualizar estado» para volver a comprobar la disponibilidad."
   }
 }

@@ -84,7 +84,7 @@ describe('thesis job lifecycle without any model call', () => {
         m.latest.mockResolvedValue(job('succeeded', { result: { version: 8 } })); await mount(); expect(screen.queryByRole('link', { name: /View thesis/i })).not.toBeInTheDocument(); expect(screen.getByRole('link', { name: 'Add evidence' })).toHaveAttribute('href', '/knowledge?tab=subir'); expect(screen.getByRole('button')).toBeEnabled(); expect(m.poll).not.toHaveBeenCalled(); expect(m.refresh).not.toHaveBeenCalled(); expect(m.scroll).not.toHaveBeenCalled();
     });
     it('reports failure and stops polling without refreshing or silently restarting', async () => {
-        m.latest.mockResolvedValue(job('queued')); m.poll.mockResolvedValue(job('failed', { error_class: 'provider_unavailable' })); await mount(); expect(screen.getByText(/provider_unavailable/)).toBeInTheDocument(); await advance(10000); expect(m.poll).toHaveBeenCalledOnce(); expect(m.start).not.toHaveBeenCalled(); expect(m.refresh).not.toHaveBeenCalled();
+        m.latest.mockResolvedValue(job('queued')); m.poll.mockResolvedValue(job('failed', { error_class: 'provider_unavailable' })); await mount(); expect(screen.getByRole('alert')).toHaveTextContent('Generation failed. The configured AI route is unavailable.'); expect(screen.queryByText(/provider_unavailable/)).not.toBeInTheDocument(); await advance(10000); expect(m.poll).toHaveBeenCalledOnce(); expect(m.start).not.toHaveBeenCalled(); expect(m.refresh).not.toHaveBeenCalled();
     });
     it('does not relabel an old successful job as fresh when submission fails', async () => {
         m.latest.mockResolvedValue(job('succeeded', { result: { version: 8 } }));

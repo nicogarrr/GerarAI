@@ -4,10 +4,10 @@ import { createTranslator } from '@/lib/i18n/translate';
 const m = vi.hoisted(() => ({ get: vi.fn(), generate: vi.fn() }));
 vi.mock('@/lib/ai/ai-availability-fetch', () => ({ fetchAiAvailability: m.get }));
 vi.mock('@/lib/i18n/client', () => ({ useT: () => createTranslator('es') }));
-import { AiAvailabilityNotice, useAiAvailability } from '@/components/ai/AiAvailabilityNotice';
+import { AiAvailabilityNotice, useAiAvailability, type AiAvailabilityBlocks } from '@/components/ai/AiAvailabilityNotice';
 
-function Demo() {
-    const availability = useAiAvailability('chat');
+function Demo({ blocks }: { blocks?: AiAvailabilityBlocks }) {
+    const availability = useAiAvailability('chat', blocks);
     return <><AiAvailabilityNotice availability={availability} /><button disabled={!availability.canStart} onClick={async () => { if (await availability.refresh()) m.generate(); }}>Generate</button></>;
 }
 const ready = { feature: 'chat', state: 'unverified', can_start: true, reason: 'not_probed', retry_after_seconds: null };
@@ -27,7 +27,7 @@ describe('AI readiness before the user sends anything', () => {
         // El backend devuelve segundos crudos: «espera al menos 70.682 s» (~19,6 h).
         m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, retry_after_seconds: 70682 });
         render(<Demo />);
-        expect(await screen.findByText(/IA en pausa/)).toBeInTheDocument();
+        expect(await screen.findByText(/IA está en pausa/)).toBeInTheDocument();
         expect(screen.getByText(/20 horas/)).toBeInTheDocument();
         expect(screen.queryByText(/70682/)).not.toBeInTheDocument();
     });
@@ -48,7 +48,7 @@ describe('AI readiness before the user sends anything', () => {
     it('does not offer retry or send while breaker is active; refresh never generates', async () => {
         m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, retry_after_seconds: 60 });
         render(<Demo />);
-        expect(await screen.findByText(/IA en pausa/)).toBeInTheDocument();
+        expect(await screen.findByText(/IA está en pausa/)).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Generate' })).toBeDisabled();
         fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
         fireEvent.click(screen.getByRole('button', { name: 'Actualizar estado' }));
@@ -60,7 +60,7 @@ describe('AI readiness before the user sends anything', () => {
         render(<Demo />);
         await screen.findByText(/IA configurada/);
         fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
-        await screen.findByText(/IA en pausa/);
+        await screen.findByText(/IA está en pausa/);
         expect(m.generate).not.toHaveBeenCalled();
     });
     it('unknown status fails closed, with a status refresh rather than an AI retry', async () => {
@@ -88,4 +88,50 @@ it('ignores out-of-order replies and does not start from an obsolete preflight',
     expect(result.current.canStart).toBe(false);
     expect(result.current.status?.state).toBe('paused');
     unmount();
+});
+
+
+it('separates an unreachable read from a superseded request', async () => {
+    const { renderHook } = await import('@testing-library/react');
+    m.get.mockResolvedValueOnce(ready);
+    let rejectOld!: (error: Error) => void;
+    m.get.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectOld = reject; }));
+    m.get.mockRejectedValueOnce(new Error('network'));
+    const { result } = renderHook(() => useAiAvailability('chat'));
+    await waitFor(() => expect(result.current.canStart).toBe(true));
+    await act(async () => {
+        const old = result.current.refreshStatus();
+        expect(await result.current.refreshStatus()).toEqual({ kind: 'unreachable', lastBlock: null });
+        rejectOld(new Error('old network error'));
+        expect(await old).toEqual({ kind: 'superseded' });
+    });
+});
+
+
+it('retains a confirmed block after a failed refresh, after the wait, and across reopening until a fresh allow', async () => {
+    m.get.mockResolvedValueOnce({ ...ready, state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: 1 });
+    m.get.mockRejectedValueOnce(new Error('refresh offline')).mockRejectedValueOnce(new Error('reopen offline'));
+    m.get.mockResolvedValue(ready);
+    const blocks: AiAvailabilityBlocks = new Map();
+    const { unmount } = render(<Demo blocks={blocks} />);
+    await screen.findByText(/Cuota o saldo del proveedor/);
+    await screen.findByText(/1 s\./);
+    const time = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 2000);
+    try {
+        fireEvent.click(screen.getByRole('button', { name: 'Actualizar estado' }));
+        await screen.findByText(/Se mantiene el último bloqueo confirmado/);
+        expect(screen.getByRole('button', { name: 'Generate' })).toBeDisabled();
+        expect(screen.queryByText(/1 s\./)).not.toBeInTheDocument();
+        expect(screen.getByText(/Cuota o saldo del proveedor/)).toBeInTheDocument();
+        unmount();
+        render(<Demo blocks={blocks} />);
+        await screen.findByText(/Se mantiene el último bloqueo confirmado/);
+        expect(screen.getByRole('button', { name: 'Generate' })).toBeDisabled();
+        expect(m.generate).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: 'Actualizar estado' }));
+        await screen.findByText(/IA configurada/);
+        expect(screen.getByRole('button', { name: 'Generate' })).toBeEnabled();
+        expect(blocks.has('chat')).toBe(false);
+        expect(m.generate).not.toHaveBeenCalled();
+    } finally { time.mockRestore(); }
 });

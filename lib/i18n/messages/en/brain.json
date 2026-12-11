@@ -241,9 +241,9 @@
   },
   "aiAvailability": {
     "checking": "Checking AI availability…",
-    "unknown": "AI status could not be checked. No question was sent.",
+    "unknown": "AI status could not be checked.",
     "off": "AI is disabled for this function. Saved data is still available.",
-    "paused": "AI is paused due to credit, quota or a provider outage. New attempts will not be sent while blocked.",
+    "paused": "AI is paused. No new attempts will be sent while it is blocked.",
     "degraded": "AI is limited: an available backup will be used. The answer may be incomplete.",
     "unverified": "AI is configured. If the provider fails, you will see sourced data or N/D sections, not a complete analysis.",
     "wait": "Refresh to check the known block. Wait at least {seconds} s.",
@@ -252,6 +252,14 @@
     "waitHour": "Refresh to check the known block. Wait at least 1 hour.",
     "waitHours": "Refresh to check the known block. Wait at least {hours} hours.",
     "localOnly": "Local status for this function, with no model calls or spending. It does not confirm provider quota or availability.",
-    "refresh": "Refresh status"
+    "refresh": "Refresh status",
+    "sendCheckBlocked": "AI status could not be checked. No question was sent.",
+    "reasonQuota": "AI provider quota or credit exhausted: no new attempts will be sent until it is restored.",
+    "reasonPayment": "Payment or credit problem with the AI provider.",
+    "reasonOrigin": "The AI provider is not responding right now.",
+    "reasonDisabled": "AI is disabled for this function.",
+    "reasonFallback": "An available backup will be used; the answer may be incomplete.",
+    "refreshFailedBlocked": "AI status could not be refreshed. The last confirmed block still applies.",
+    "checkFailedHint": "Select “Refresh status” to check availability again."
   }
 }

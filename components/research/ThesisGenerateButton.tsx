@@ -9,6 +9,7 @@ import { BrainCircuit, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { getThesisJobStatus, startThesisJob, type ThesisJobStatus } from '@/lib/actions/thesis-jobs.actions';
 import { fetchLatestThesisJob } from '@/lib/research/thesis-jobs-fetch';
+import { thesisFailureCauseKey } from '@/lib/research/thesis-error-cause';
 import { thesisPhaseLabel, thesisProgressText } from '@/lib/research/thesis-progress';
 import { useLocale, useT } from '@/lib/i18n/client';
 
@@ -269,8 +270,8 @@ export default function ThesisGenerateButton({ ticker, label, emptyCopy }: { tic
                 </p>
             ) : null}
             {job?.status === 'failed' ? (
-                <p className="text-sm text-red-300">
-                    {t('research.thesisGenerate.failed', { errorClass: job.error_class ? ` (${job.error_class})` : '' })}
+                <p className="text-sm text-red-300" role="alert">
+                    {t('research.thesisGenerate.failed')}{' '}{t(thesisFailureCauseKey(job.error_class))}
                 </p>
             ) : null}
             {error ? <p className="text-sm text-red-300">{error}</p> : null}

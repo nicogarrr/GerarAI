@@ -3,32 +3,65 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchAiAvailability } from '@/lib/ai/ai-availability-fetch';
 import type { AiAvailability, AiFeature } from '@/lib/actions/ai-availability.actions';
 import { useT } from '@/lib/i18n/client';
+import { aiAvailabilityReasonKey } from '@/lib/ai/availability-reason';
 import type { TranslateFn } from '@/lib/i18n/translate';
 
-export function useAiAvailability(feature: AiFeature) {
-    const [status, setStatus] = useState<AiAvailability | null>(null);
-    const [failed, setFailed] = useState(false);
-    const [checking, setChecking] = useState(true);
+export type AiAvailabilityBlocks = Map<AiFeature, AiAvailability>;
+
+type AvailabilityCheck =
+    | { kind: 'known'; status: AiAvailability }
+    | { kind: 'unreachable'; lastBlock: AiAvailability | null }
+    | { kind: 'superseded' };
+
+type AvailabilitySnapshot = {
+    feature: AiFeature;
+    status: AiAvailability | null;
+    failed: boolean;
+    checking: boolean;
+};
+
+export function useAiAvailability(feature: AiFeature, sharedBlocks?: AiAvailabilityBlocks) {
+    const [snapshot, setSnapshot] = useState<AvailabilitySnapshot | null>(null);
+    const localBlocks = useRef<AiAvailabilityBlocks>(new Map());
     const request = useRef(0);
-    const refresh = useCallback(async () => {
+    const refreshStatus = useCallback(async (): Promise<AvailabilityCheck> => {
         const seq = ++request.current;
-        setChecking(true);
+        const blocks = sharedBlocks ?? localBlocks.current;
+        const retained = blocks.get(feature) ?? null;
+        const isCurrent = () => seq === request.current;
+        setSnapshot(previous => ({
+            feature, status: previous?.feature === feature ? previous.status : retained,
+            checking: true, failed: false,
+        }));
         try {
             const next = await fetchAiAvailability(feature);
-            if (seq === request.current) { setStatus(next); setFailed(false); }
-            return seq === request.current && next.can_start;
+            if (!isCurrent()) return { kind: 'superseded' };
+            if (next.can_start) blocks.delete(feature);
+            else blocks.set(feature, next);
+            setSnapshot({ feature, status: next, failed: false, checking: false });
+            return { kind: 'known', status: next };
         } catch {
-            if (seq === request.current) { setStatus(null); setFailed(true); }
-            return false;
-        } finally {
-            if (seq === request.current) setChecking(false);
+            if (!isCurrent()) return { kind: 'superseded' };
+            // Una lectura fallida nunca levanta un bloqueo confirmado. El
+            // tiempo sugerido no es autorización; solo lo es otra lectura.
+            const lastBlock = blocks.get(feature) ?? null;
+            setSnapshot({ feature, status: lastBlock, failed: true, checking: false });
+            return { kind: 'unreachable', lastBlock };
         }
-    }, [feature]);
+    }, [feature, sharedBlocks]);
+    const refresh = useCallback(async () => {
+        const check = await refreshStatus();
+        return check.kind === 'known' && check.status.can_start;
+    }, [refreshStatus]);
     useEffect(() => {
         void refresh();
         return () => { request.current += 1; };
     }, [refresh]);
-    return { status, failed, checking, canStart: !checking && status?.can_start === true, refresh };
+    const current = snapshot?.feature === feature ? snapshot : null;
+    const status = current?.status ?? null;
+    const failed = current?.failed ?? false;
+    const checking = current?.checking ?? true;
+    return { status, failed, checking, canStart: !checking && status?.can_start === true, refresh, refreshStatus };
 }
 
 /**
@@ -57,10 +90,15 @@ export function AiAvailabilityNotice({ availability }: { availability: ReturnTyp
         off: 'brain.aiAvailability.off', paused: 'brain.aiAvailability.paused',
         degraded: 'brain.aiAvailability.degraded', unverified: 'brain.aiAvailability.unverified',
     } as const;
-    const key = checking ? 'checking' : failed ? 'unknown' : status?.state ?? 'unknown';
+    const key = checking ? 'checking' : status?.state ?? 'unknown';
+    const reasonKey = !checking && status ? aiAvailabilityReasonKey(status) : null;
     return <div className="w-full rounded-md border border-amber-800/50 bg-amber-950/20 px-3 py-2 text-xs leading-5 text-amber-100">
-        <p role="status" aria-live="polite">{t(labels[key])}</p>
-        {status?.state === 'paused' && status.retry_after_seconds ? <p>{aiWaitCopy(t, status.retry_after_seconds)}</p> : null}
+        <div role="status" aria-live="polite">
+            <p>{t(labels[key])}{reasonKey ? ` ${t(reasonKey)}` : null}</p>
+            {failed && !checking && status ? <p>{t('brain.aiAvailability.refreshFailedBlocked')}</p> : null}
+        </div>
+        {failed && !checking ? <p>{t('brain.aiAvailability.checkFailedHint')}</p> : null}
+        {!checking && !failed && status?.state === 'paused' && status.retry_after_seconds ? <p>{aiWaitCopy(t, status.retry_after_seconds)}</p> : null}
         <p className="mt-1 text-amber-100/70">{t('brain.aiAvailability.localOnly')}</p>
         <button type="button" disabled={checking} className="relative mt-1 inline-flex min-h-11 min-w-11 items-center underline underline-offset-2 before:absolute before:-inset-3 before:content-[''] disabled:opacity-50 sm:min-h-9" onClick={() => { void refresh(); }}>{t('brain.aiAvailability.refresh')}</button>
     </div>;

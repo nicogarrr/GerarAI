@@ -107,6 +107,14 @@ describe('ThesisGenerateButton: feedback honesto', () => {
         expect(m.router.refresh).not.toHaveBeenCalled();
     }, 20000);
 
+    it('muestra el fallo de un trabajo conocido en lenguaje claro, sin la clase cruda', async () => {
+        m.latest.mockResolvedValue({ ...runningJob(), status: 'failed', error_class: 'FreeLLMUnavailable' });
+        render(<ThesisGenerateButton ticker="TEST" />);
+        expect(await screen.findByRole('alert')).toHaveTextContent('La generación falló. La vía de IA configurada no está disponible.');
+        expect(screen.queryByText(/FreeLLMUnavailable|cuota agotada/)).not.toBeInTheDocument();
+        expect(m.start).not.toHaveBeenCalled();
+    });
+
     it('el aviso de recuperación cambia de idioma si el locale cambia con el componente montado', async () => {
         m.latest.mockRejectedValue(new Error('offline'));
         const { rerender } = render(
