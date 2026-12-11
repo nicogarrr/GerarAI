@@ -689,6 +689,22 @@
     "weight": "Weight",
     "pnl": "P&L"
   },
+  "moves": {
+    "title": "Market moves by session",
+    "asOf": "Session dated {date} (UTC digest)",
+    "statusStale": "Outdated digest. These are not current moves.",
+    "emptyPositions": "No long positions in this digest.",
+    "emptyDigest": "No portfolio moves digest has been generated.",
+    "coverageComplete": "Full coverage: two verified consecutive adjusted closes for each included position.",
+    "coveragePartial": "Partial coverage: some positions lack two verified consecutive adjusted closes.",
+    "coverageUnknown": "Price coverage could not be verified.",
+    "statusNoData": "No verified move",
+    "statusGap": "No move: missing trading session",
+    "adjustedCloses": "Adjusted closes: {previousDate} ({previous}) to {date} ({close}). No currency supplied.",
+    "missingSessions": "Missing trading dates: {dates}. No one-session return was calculated.",
+    "relatedNews": "Related news on the digest date",
+    "provenance": "The digest covers long positions held when it was generated, not historical holdings. Changes are based on adjusted closes, not position profit or loss. Related news does not establish a cause."
+  },
   "page": {
     "metaTitle": "Your portfolio",
     "metaDescription": "Positions, movements, quality factors and tearsheet of your portfolio, with cost basis and per-transaction exchange rates.",
@@ -698,6 +714,7 @@
     "loadTearsheetFailed": "Could not load the history",
     "loadForecastFailed": "Could not load the forecast",
     "loadDividendsFailed": "Could not load the dividend projection",
+    "loadMovesFailed": "Could not load the moves digest",
     "partialPrefix": "Some sections did not respond: {errors}",
     "featureName": "Your portfolio"
   },

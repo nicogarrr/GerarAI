@@ -68,7 +68,7 @@ async function renderTabs(over: Record<string, unknown> = {}) {
     let utils!: RenderResult;
     await act(async () => {
         utils = render(<PortfolioTabs summary={summary()} transactions={stream({ items: [], total: 0, offset: 0 })} scores={stream({} as ScoresValue)}
-            tearsheet={stream(null)} forecast={stream(null)} dividends={stream(null)} userId="u" {...(wrapped as Partial<TabsProps>)} />);
+            tearsheet={stream(null)} forecast={stream(null)} moves={stream(null)} dividends={stream(null)} userId="u" {...(wrapped as Partial<TabsProps>)} />);
     });
     await act(async () => {});
     return utils;
@@ -110,7 +110,7 @@ describe('PortfolioTabs pestana desde la URL', () => {
         const { rerender } = await renderTabs();
         expect(selected()).toBe('Resumen');
         nav.params = new URLSearchParams({ tab: 'posiciones' });
-        rerender(<PortfolioTabs summary={summary()} transactions={stream({ items: [], total: 0, offset: 0 })} scores={stream({} as ScoresValue)} tearsheet={stream(null)} forecast={stream(null)} dividends={stream(null)} userId="u" />);
+        rerender(<PortfolioTabs summary={summary()} transactions={stream({ items: [], total: 0, offset: 0 })} scores={stream({} as ScoresValue)} tearsheet={stream(null)} forecast={stream(null)} moves={stream(null)} dividends={stream(null)} userId="u" />);
         await flushDynamic();
         expect(selected()).toBe('Posiciones');
     });

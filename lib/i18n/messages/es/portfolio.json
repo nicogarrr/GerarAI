@@ -689,6 +689,22 @@
     "weight": "Peso",
     "pnl": "G/P"
   },
+  "moves": {
+    "title": "Movimientos de mercado por sesión",
+    "asOf": "Sesión del {date} (resumen en UTC)",
+    "statusStale": "Resumen desactualizado. Estos movimientos no son actuales.",
+    "emptyPositions": "No había posiciones largas en este resumen.",
+    "emptyDigest": "Aún no se ha generado un resumen de movimientos de cartera.",
+    "coverageComplete": "Cobertura completa: dos cierres ajustados consecutivos y verificados para cada posición incluida.",
+    "coveragePartial": "Cobertura parcial: faltan dos cierres ajustados consecutivos y verificados en algunas posiciones.",
+    "coverageUnknown": "No se pudo verificar la cobertura de precios.",
+    "statusNoData": "Sin variación verificada",
+    "statusGap": "Sin variación: falta una sesión de mercado",
+    "adjustedCloses": "Cierres ajustados: {previousDate} ({previous}) a {date} ({close}). Divisa no facilitada.",
+    "missingSessions": "Fechas de mercado que faltan: {dates}. No se calculó la variación de una sesión.",
+    "relatedNews": "Noticias relacionadas en la fecha del resumen",
+    "provenance": "El resumen incluye las posiciones largas al generarlo, no la cartera histórica. Las variaciones usan cierres ajustados y no representan ganancias ni pérdidas de la posición. Las noticias relacionadas no prueban la causa."
+  },
   "page": {
     "metaTitle": "Tu cartera",
     "metaDescription": "Posiciones, movimientos, factores de calidad y tearsheet de tu cartera, con base de coste y tipos de cambio por transacción.",
@@ -698,6 +714,7 @@
     "loadTearsheetFailed": "No se pudo cargar el historial",
     "loadForecastFailed": "No se pudo cargar la previsión",
     "loadDividendsFailed": "No se pudo cargar la proyección de dividendos",
+    "loadMovesFailed": "No se pudo cargar el digest de movimientos",
     "partialPrefix": "Algunas secciones no respondieron: {errors}",
     "featureName": "Tu cartera"
   },

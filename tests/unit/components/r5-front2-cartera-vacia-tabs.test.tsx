@@ -57,7 +57,7 @@ async function renderTabs(over: Record<string, unknown> = {}) {
     let utils!: RenderResult;
     await act(async () => {
         utils = render(<PortfolioTabs summary={summary()} transactions={stream({ items: [], total: 0, offset: 0 })} scores={stream({} as ScoresValue)}
-            tearsheet={stream(null)} forecast={stream(null)} dividends={stream(null)} userId="u" {...(over as Partial<TabsProps>)} />);
+            tearsheet={stream(null)} forecast={stream(null)} moves={stream(null)} dividends={stream(null)} userId="u" {...(over as Partial<TabsProps>)} />);
     });
     await act(async () => {});
     return utils;

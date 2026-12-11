@@ -70,9 +70,10 @@ const PortfolioScores = dynamic(() => import('@/components/portfolio/PortfolioSc
 const SavingsProjection = dynamic(() => import('@/components/portfolio/SavingsProjection'), { loading: TabFallback });
 const PortfolioForecast = dynamic(() => import('@/components/portfolio/PortfolioForecast'), { loading: TabFallback });
 const PortfolioDividends = dynamic(() => import('@/components/portfolio/PortfolioDividends'), { loading: TabFallback });
+const PortfolioMoves = dynamic(() => import('@/components/portfolio/PortfolioMoves'), { loading: TabFallback });
 
 import { Wallet, LayoutDashboard, Briefcase, TrendingUp, TrendingDown, History, Brain, Gauge, Activity, Coins, FlaskConical, LineChart } from 'lucide-react';
-import type { PortfolioForecast as PortfolioForecastType, PortfolioPerformanceHistory, PortfolioSummary as PortfolioSummaryType, PortfolioTearsheet as PortfolioTearsheetType, PortfolioDividendProjection } from '@/lib/actions/portfolio.actions';
+import type { PortfolioForecast as PortfolioForecastType, PortfolioMovesDigest, PortfolioPerformanceHistory, PortfolioSummary as PortfolioSummaryType, PortfolioTearsheet as PortfolioTearsheetType, PortfolioDividendProjection } from '@/lib/actions/portfolio.actions';
 import type { PortfolioTransaction } from '@/lib/actions/portfolio.actions';
 import type { TransactionFilters } from '@/lib/portfolio/transaction-filters';
 
@@ -95,6 +96,7 @@ type Props = {
     tearsheet: PortfolioStream<PortfolioTearsheetType | null>;
     forecast: PortfolioStream<PortfolioForecastType | null>;
     dividends: PortfolioStream<PortfolioDividendProjection | null>;
+    moves: PortfolioStream<PortfolioMovesDigest | null>;
     userId: string;
     partialMessage?: Promise<string | null>;
 };
@@ -236,7 +238,7 @@ function normalizeTab(value: string | null): PortfolioTab {
     return (VALID_TABS as readonly string[]).includes(value ?? '') ? (value as PortfolioTab) : 'resumen';
 }
 
-export default function PortfolioTabs({ summary, transactions, scores, tearsheet, forecast, dividends, userId, partialMessage }: Props) {
+export default function PortfolioTabs({ summary, transactions, scores, tearsheet, forecast, dividends, moves, userId, partialMessage }: Props) {
     const ti = useT();
     const f = useFormat();
     const searchParams = useSearchParams();
@@ -522,6 +524,11 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                 {/* Tab: Movimientos */}
                 <TabsContent value="movimientos" className="mt-0">
                     <div className="max-w-4xl">
+                        <Suspense fallback={<TimedTabFallback skeleton={<TabFallback />} />}>
+                            <Stream promise={moves} render={(result) => (
+                                <PortfolioMoves digest={result.value} error={result.error} />
+                            )} />
+                        </Suspense>
                         <Suspense fallback={<TimedTabFallback skeleton={<TabFallback />} />}>
                             <Stream promise={transactions} render={(result) => (
                                 <PortfolioTransactions transactions={result.value.items} userId={userId}

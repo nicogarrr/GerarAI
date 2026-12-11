@@ -52,7 +52,7 @@ describe('a11y: titulares sin saltos de nivel (heading-order)', () => {
         await act(async () => {
             ({ container } = render(
                 <PortfolioTabs summary={summary as never} transactions={stream({ items: [], total: 0, offset: 0 })} scores={stream({} as never)} tearsheet={stream(null)}
-                    forecast={stream(null)} dividends={stream(null)} userId="u" />,
+                    forecast={stream(null)} moves={stream(null)} dividends={stream(null)} userId="u" />,
             ));
         });
         await act(async () => {});
