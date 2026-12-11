@@ -173,14 +173,15 @@ export const ROUTE_CATALOG: NavSection[] = [
         ],
       },
       {
-        href: '/screeners',
-        labelKey: 'nav.screeners',
-        icon: Filter,
+        // Un solo destino (A13-F2b): /screeners redirige a
+        // /screener?tab=filtros y ScreenerTabs presenta Explorar / Mis
+        // filtros / Fosos como pestañas de un solo producto. La ruta
+        // /screeners/[id] (detalle de un filtro guardado) sigue existiendo.
+        href: '/screener',
+        labelKey: 'nav.screener',
+        icon: LineChart,
         hub: '/discover',
-        // /screeners (filtros guardados) y /screener (explorar acciones) son
-        // destinos distintos: ambos tienen tarjeta en /discover y migas propias.
-        descriptionKey: 'nav.descriptions.screeners',
-        children: [{ href: '/screener', labelKey: 'nav.screener', icon: LineChart, hub: '/discover', descriptionKey: 'nav.descriptions.screener' }],
+        descriptionKey: 'nav.descriptions.screener',
       },
       {
         href: '/mercados',
