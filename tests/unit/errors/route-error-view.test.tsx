@@ -2,7 +2,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { RouteErrorView } from '@/components/errors/RouteErrorView';
-const report = vi.hoisted(() => vi.fn());
+const { report, reload } = vi.hoisted(() => ({ report: vi.fn(), reload: vi.fn() }));
+vi.mock('@/lib/reload-page', () => ({ reloadPage: reload }));
 vi.mock('@/lib/report-client-error', () => ({ reportClientError: report }));
 
 import { LocaleProvider } from '@/lib/i18n/client';
@@ -11,7 +12,7 @@ const view = (error: Error & { digest?: string }, reset = vi.fn()) =>
     render(<LocaleProvider locale="en"><RouteErrorView error={error} reset={reset} /></LocaleProvider>);
 
 let spy: ReturnType<typeof vi.spyOn>;
-beforeEach(() => { report.mockReset(); spy = vi.spyOn(console, 'error').mockImplementation(() => {}); });
+beforeEach(() => { report.mockReset(); reload.mockReset(); spy = vi.spyOn(console, 'error').mockImplementation(() => {}); });
 afterEach(() => spy.mockRestore());
 
 describe('RouteErrorView', () => {
@@ -59,5 +60,14 @@ describe('RouteErrorView', () => {
         view(new Error('x'), reset);
         fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
         expect(reset).toHaveBeenCalledOnce();
+    });
+
+    it('Reintentar recarga la página además de resetear el boundary (auditoría 7: reset solo no re-disparaba la carga)', () => {
+        const reset = vi.fn();
+        view(new Error('x'), reset);
+        fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+        expect(reset).toHaveBeenCalledOnce();
+        expect(reload).toHaveBeenCalledOnce();
+
     });
 });

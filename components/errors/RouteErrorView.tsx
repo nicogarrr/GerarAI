@@ -6,6 +6,7 @@ import { AlertTriangle, Home, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useT } from '@/lib/i18n/client';
 import { reportClientError } from '@/lib/report-client-error';
+import { reloadPage } from '@/lib/reload-page';
 
 const BACKEND_UNAVAILABLE_RE =
   /fetch failed|econnrefused|backend_unavailable|external_api_error|networkerror|failed to fetch|etimedout/;
@@ -36,6 +37,16 @@ export function RouteErrorView({
     reportClientError(error, 'boundary');
   }, [error]);
 
+  // Auditoría 7 (escritorio): reset() solo no re-disparaba la carga — la
+  // ficha volvía a pintar el mismo error sin re-ejecutar la lectura del
+  // servidor y el botón parecía muerto. La recarga completa sí re-ejecuta
+  // el render del servidor; reset() se sigue llamando para que el boundary
+  // se limpie antes de recargar.
+  const handleRetry = () => {
+    reset();
+    reloadPage();
+  };
+
   // Ancho de escritorio (W17): la página de error era un texto centrado
   // con toda la pantalla negra vacía debajo. Ahora ocupa el alto visible
   // (centrada de verdad) y ofrece acciones útiles: reintentar o volver a
@@ -54,7 +65,7 @@ export function RouteErrorView({
             </p>
             {error.digest ? <p className="mt-2 text-xs text-gray-500">{t('ui.rootError.reference', { digest: error.digest })}</p> : null}
             <div className="mt-4 flex flex-wrap gap-2">
-              <Button className="min-h-11" onClick={reset} type="button" variant="outline">
+              <Button className="min-h-11" onClick={handleRetry} type="button" variant="outline">
                 <RotateCcw aria-hidden="true" className="h-4 w-4" />
                 {t('ui.rootError.retry')}
               </Button>

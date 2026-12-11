@@ -4,14 +4,13 @@ import { splitSettleByEntry, type ResearchSettled } from '@/lib/research/paralle
 /**
  * Workspace de la seccion de ENTRADA de cada pestana: solo su caida reconocida
  * del motor degrada la pagina entera a BackendOffline; el resto de secciones
- * muestran un aviso inline. Overview no tiene entrada (todo va a `rest`).
+ * muestran un aviso inline. Resumen y Fuentes no tienen entrada (todo va a `rest`).
  */
 export const ENTRY_WORKSPACE: Partial<Record<View, string>> = {
   thesis: 'thesis',
   financials: 'financials',
   valuation: 'valuation',
   changes: 'changes',
-  documents: 'documents',
 };
 
 /** Parte las lecturas de la vista activa: solo la de ENTRADA bloquea el primer arbol. */
