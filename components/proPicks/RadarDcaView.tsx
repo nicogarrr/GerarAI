@@ -120,23 +120,32 @@ export default function RadarDcaView() {
     const [sector, setSector] = useState('');
     const [outsideTracked, setOutsideTracked] = useState(false);
     const [qualityClear, setQualityClear] = useState(false);
-    const [result, setResult] = useState<RadarDcaResult | null>(null);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
+    const [knownSectors, setKnownSectors] = useState<string[]>([]);
+    const [retryCycle, setRetryCycle] = useState(0);
+    const queryKey = JSON.stringify([page, level, sector, outsideTracked, qualityClear, retryCycle]);
+    const [settled, setSettled] = useState<{
+        key: string;
+    } & ({ kind: 'result'; data: RadarDcaResult } | { kind: 'error' }) | null>(null);
+    const active = settled?.key === queryKey ? settled : null;
+    const result = active?.kind === 'result' ? active.data : null;
+    const sectorOptions = sector && !knownSectors.includes(sector) ? [...knownSectors, sector] : knownSectors;
+    const loading = active === null;
+    const error = active?.kind === 'error' ? t('propicks.radarDca.unavailable') : null;
 
     useEffect(() => {
         let cancelled = false;
-        setLoading(true);
-        setError(null);
+        setSettled(null);
         getRadarDcaOpportunities({ page, level, sector: sector || null, outsideTracked, qualityClear })
-            .then((data) => { if (!cancelled) setResult(data); })
-            .catch(() => {
-                // Sin oportunidades inventadas ni cacheadas: error honesto.
-                if (!cancelled) setError(t('propicks.radarDca.unavailable'));
+            .then((data) => {
+                if (cancelled) return;
+                setSettled({ key: queryKey, kind: 'result', data });
+                // Keep the selector usable during a request; these are choices,
+                // not the coverage or results of the selected filter.
+                if (!sector) setKnownSectors(data.sectors);
             })
-            .finally(() => { if (!cancelled) setLoading(false); });
+            .catch(() => { if (!cancelled) setSettled({ key: queryKey, kind: 'error' }); });
         return () => { cancelled = true; };
-    }, [page, level, sector, outsideTracked, qualityClear, t]);
+    }, [page, level, sector, outsideTracked, qualityClear, queryKey]);
 
     return (
         <section aria-label={t('propicks.radarDca.ariaLabel')} className="space-y-4">
@@ -164,7 +173,7 @@ export default function RadarDcaView() {
                     onChange={(e) => { setPage(1); setSector(e.target.value); }}
                 >
                     <option value="">{t('propicks.radarDca.allSectors')}</option>
-                    {(result?.sectors ?? []).map((s) => (
+                    {sectorOptions.map((s) => (
                         <option key={s} value={s}>{s}</option>
                     ))}
                 </select>
@@ -208,9 +217,14 @@ export default function RadarDcaView() {
             )}
 
             {!loading && error && (
-                <Card className="flex items-center gap-3 rounded-lg border border-amber-700/50 bg-amber-900/20 p-4 text-amber-200">
-                    <AlertTriangle aria-hidden="true" className="h-5 w-5 flex-none" />
-                    <span className="text-sm">{error}</span>
+                <Card className="flex flex-col items-start gap-3 rounded-lg border border-amber-700/50 bg-amber-900/20 p-4 text-amber-200">
+                    <span className="flex items-center gap-3 text-sm" role="alert">
+                        <AlertTriangle aria-hidden="true" className="h-5 w-5 flex-none" />
+                        {error}
+                    </span>
+                    <Button className="min-h-[44px]" variant="outline" onClick={() => setRetryCycle((c) => c + 1)}>
+                        {t('common.actions.retry')}
+                    </Button>
                 </Card>
             )}
 

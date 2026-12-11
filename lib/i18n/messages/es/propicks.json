@@ -244,7 +244,8 @@
     "coveragePartial": "Faltan datos en las empresas mostradas: {details}.",
     "coverageDetail": "{category}: {missing} de {picks} sin datos ({cause})",
     "coverageNeutral": "Los datos ausentes entran como 50 neutro en el score general, no como una puntuación medida de la categoría.",
-    "confidence": "Confianza:",
+    "confidence": "Fuerza de la señal (heurística):",
+    "confidenceNote": "No es una probabilidad. N/D si falta información en alguna de las seis categorías.",
     "viewAnalysis": "Ver análisis completo"
   },
   "walkForward": {
@@ -380,7 +381,8 @@
     "reviewSplitBasis": "Falta verificar la base de acciones y fechas del ajuste por split del P/B.",
     "reviewPbStatus": "El P/B no tiene una base verificada para puntuar.",
     "noRanked": "No hay candidatos con datos aptos para puntuar.",
-    "reviewNonRecurring": "La fuente clasifica al menos una distribución como especial, liquidativa o devolución de capital; no es un dividendo recurrente."
+    "reviewNonRecurring": "La fuente clasifica al menos una distribución como especial, liquidativa o devolución de capital; no es un dividendo recurrente.",
+    "title": "Valor profundo"
   },
   "radar": {
     "regionGlobal": "Global",
@@ -388,7 +390,7 @@
     "regionAsia": "Asia",
     "regionUs": "EE. UU.",
     "na": "N/D",
-    "unavailable": "Radar de mercado no disponible ahora mismo; no se han generado candidatos.",
+    "unavailable": "No se pudo cargar el radar de mercado. El servidor no respondió o devolvió un error; reintenta en unos segundos.",
     "unverified": "Candidatos sin verificar; conviene cotejo oficial antes de usarlos.",
     "search": "Buscar candidatos",
     "liveNote": "Consulta en vivo al pulsar el botón; puede tardar unos segundos.",
@@ -411,7 +413,7 @@
     "close": "Cierre {price}",
     "signal": "señal {date}",
     "cutFallback": "RECORTE",
-    "unavailable": "Radar DCA no disponible ahora mismo; no se han generado oportunidades.",
+    "unavailable": "No se pudo cargar el radar DCA. El servidor no respondió o devolvió un error; reintenta en unos segundos.",
     "ariaLabel": "Oportunidades DCA",
     "intro": "Señales de precio nico-v1 sobre el universo escaneado (hasta 1.000 empresas). Es una zona de precio, no un veredicto de calidad de negocio.",
     "levelAria": "Nivel",

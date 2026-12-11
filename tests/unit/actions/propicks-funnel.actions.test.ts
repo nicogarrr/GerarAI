@@ -140,18 +140,25 @@ describe('funnelCandidateToProPick: escalas deterministas documentadas', () => {
         expect(p.priceAsOf).toBeUndefined();
     });
 
-    it('grade y confianza por bandas; motivos limitados a 3', async () => {
-        const all = await getPick({ ...fullMetrics, fcf_margin_5y: 0.3 });
-        expect(all.confidenceReasons.length).toBeLessThanOrEqual(3);
-        const low = await getPick({ quality_moat_score_v2: 1 });
-        expect(low.grade).toBeDefined();
-        expect(['Alta', 'Media', 'Baja']).toContain(low.confidenceLevel);
-        // score bajo -> banda 45 -> Baja
-        const p50 = await getPick({});
-        expect(p50.score).toBe(50);
-        expect(p50.grade).toBe('D');
-        expect(p50.confidence).toBe(45);
-        expect(p50.confidenceLevel).toBe('Baja');
+    it('solo calcula la señal heurística con datos válidos en todas las categorías', async () => {
+        const strong = await getPick({ ...fullMetrics, fcf_margin_5y: 0.3 });
+        const weak = await getPick({ ...fullMetrics, fcf_margin_5y: -0.1 });
+        expect(strong.confidenceReasons.length).toBeLessThanOrEqual(3);
+        expect(strong.confidence).toBeGreaterThan(weak.confidence!);
+        for (const partial of [{}, { ...fullMetrics, momentum_12m: null }]) {
+            const p = await getPick(partial);
+            expect(p.confidence).toBeNull();
+            expect(p.confidenceLevel).toBeNull();
+        }
+    });
+
+    it('no convierte cifras NaN, infinitas, mal tipadas o fuera de dominio en evidencia', async () => {
+        const p = await getPick({ ...fullMetrics, wacc: Infinity, roic: Number.MAX_VALUE, net_debt_to_ebitda: NaN, momentum_12m: -1.01, quality_moat_score_v2: 9, revenue_cagr: '0.12' });
+        for (const key of ['wacc', 'roic', 'net_debt_to_ebitda', 'momentum_12m', 'quality_moat_score_v2', 'revenue_cagr']) {
+            expect(p.facts).not.toHaveProperty(key);
+        }
+        expect(Number.isFinite(p.score)).toBe(true);
+        expect(p.confidence).toBeNull();
     });
 });
 

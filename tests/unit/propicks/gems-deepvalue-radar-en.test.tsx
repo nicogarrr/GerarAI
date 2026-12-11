@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 const { getGems, reviewGems, getDeepValue, getRadarCandidates } = vi.hoisted(() => ({
@@ -67,6 +67,39 @@ describe('Pro Picks en inglés: joyas, deep value y radar global', () => {
         fireEvent.click(screen.getByRole('button', { name: /Find candidates/ }));
         await waitFor(() => expect(screen.getByText('The query returned no candidates with these filters.')).toBeTruthy());
         expect(document.body.textContent).toContain('Regions: global');
+    });
+
+    it('el error del radar global distingue el fallo del vacío y ofrece reintentar', async () => {
+        getRadarCandidates
+            .mockRejectedValueOnce(new Error('down'))
+            .mockResolvedValueOnce({ generado_en: '2026-10-30T10:00:00Z', regiones: [], candidatos: [] });
+        en(<RadarGlobalView />);
+        fireEvent.click(screen.getByRole('button', { name: /Find candidates/ }));
+        await waitFor(() => expect(screen.getByText(/Could not load the market radar/)).toBeTruthy());
+        expect(screen.queryByText('The query returned no candidates with these filters.')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+        await waitFor(() => expect(screen.getByText('The query returned no candidates with these filters.')).toBeTruthy());
+    });
+
+    it('una región nueva y su error descartan el vacío anterior y la respuesta tardía de otra región', async () => {
+        const empty = { generado_en: '2026-10-30T10:00:00Z', regiones: [], candidatos: [] };
+        let finishOld!: (value: typeof empty) => void;
+        getRadarCandidates.mockReset().mockResolvedValueOnce(empty)
+            .mockReturnValueOnce(new Promise<typeof empty>((resolve) => { finishOld = resolve; }))
+            .mockRejectedValueOnce(new Error('down'));
+        en(<RadarGlobalView />);
+        const search = screen.getByRole('button', { name: /Find candidates/ });
+        const emptyLabel = 'The query returned no candidates with these filters.';
+        fireEvent.click(search);
+        await screen.findByText(emptyLabel);
+        fireEvent.click(search);
+        expect(screen.queryByText(emptyLabel)).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Europe' }));
+        fireEvent.click(search);
+        expect(await screen.findByRole('alert')).toHaveTextContent(/Could not load the market radar/);
+        await act(async () => finishOld(empty));
+        expect(screen.queryByText(emptyLabel)).not.toBeInTheDocument();
+        expect(screen.getByRole('alert')).toBeInTheDocument();
     });
 
     it('los motivos de las joyas, en inglés y en español igual', () => {

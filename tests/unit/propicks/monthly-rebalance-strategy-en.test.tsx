@@ -29,7 +29,7 @@ describe('Pro Picks en inglés: rebalanceo mensual y selector de estrategia', ()
         expect(screen.getByText(/AI Adaptive Selection · 1 current stocks · without a previous-month comparison/)).toBeTruthy();
         expect(screen.getByText('Current selection · September 2026')).toBeTruthy();
         expect(screen.getByText(/doesn't keep a month-by-month history/)).toBeTruthy();
-        expect(screen.getByText('Score 75/100 with medium confidence')).toBeTruthy();
+        expect(screen.getByText('Score 75/100')).toBeTruthy();
         expect(screen.getByRole('button', { name: /Download JSON snapshot/ })).toBeTruthy();
         expect(screen.getByRole('button', { name: /Load previous snapshot/ })).toBeTruthy();
         expect(document.body.textContent).not.toMatch(/Rebalanceo|vigente|Descargar|confianza/);

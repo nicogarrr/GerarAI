@@ -69,7 +69,7 @@ export default function DeepValueView() {
     return (
         <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-                <h3 className="text-lg font-bold text-gray-100">Deep value</h3>
+                <h3 className="text-lg font-bold text-gray-100">{t('propicks.deepValue.title')}</h3>
                 <Button onClick={load} disabled={loading} variant="outline" className="h-11 gap-2">
                     {loading ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <RefreshCw aria-hidden="true" className="h-4 w-4" />}
                     {t('propicks.deepValue.refresh')}

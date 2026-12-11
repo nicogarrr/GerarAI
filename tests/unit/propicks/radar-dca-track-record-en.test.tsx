@@ -62,7 +62,7 @@ describe('Pro Picks en inglés: radar DCA y track record', () => {
     it('el error del radar DCA sale en inglés', async () => {
         getRadarDcaOpportunities.mockRejectedValue(new Error('boom'));
         en(<RadarDcaView />);
-        await waitFor(() => expect(screen.getByText(/The DCA radar is unavailable right now/)).toBeTruthy());
+        await waitFor(() => expect(screen.getByText(/Could not load the DCA radar/)).toBeTruthy());
     });
 
     it('el track record sale en inglés con números y fechas en inglés', async () => {

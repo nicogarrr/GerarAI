@@ -46,10 +46,10 @@ export interface ProPick {
    * y aparece en `text` (validado por lib/utils/propicksValidation.ts).
    */
   confidenceReasons: ConfidenceReason[];
-  /** 0-100. Fórmula: base por banda de score + bonus reales (bandas originales del path viejo; hoy la confianza la persiste el embudo F1). */
-  confidence: number;
-  /** Alta (>=80) · Media (>=65) · Baja (<65). */
-  confidenceLevel: 'Alta' | 'Media' | 'Baja';
+  /** Legacy field name: heuristic signal strength on a 0–100 scale, not a probability. Null without full scoring coverage. */
+  confidence: number | null;
+  /** Internal band for the heuristic, null when the heuristic is unavailable. */
+  confidenceLevel: 'Alta' | 'Media' | 'Baja' | null;
   /** Corte temporal ISO: ningún dato posterior a asOf entra al cálculo. */
   asOf: string;
   /** Foto de métricas reales tras el pick (precio, objetivo, categorías...). */
@@ -180,8 +180,8 @@ export async function attachSignalOverlays(picks: ProPick[], asOf?: string): Pro
         if (!metric || (typeof value !== 'number' && typeof value !== 'string')) continue;
         facts[overlayFactsKey(metric)] = value;
       }
-      const confidence = Math.max(5, Math.min(97, Math.round(pick.confidence + overlayConfidenceDelta(overlays))));
-      const confidenceLevel: ProPick['confidenceLevel'] = confidence >= 80 ? 'Alta' : confidence >= 65 ? 'Media' : 'Baja';
+      const confidence = pick.confidence === null ? null : Math.max(5, Math.min(97, Math.round(pick.confidence + overlayConfidenceDelta(overlays))));
+      const confidenceLevel: ProPick['confidenceLevel'] = confidence === null ? null : confidence >= 80 ? 'Alta' : confidence >= 65 ? 'Media' : 'Baja';
       return { ...pick, overlays, facts, confidence, confidenceLevel };
     });
   }, finalists, 4_000);

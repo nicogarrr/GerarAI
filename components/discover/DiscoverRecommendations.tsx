@@ -16,7 +16,7 @@ const CONFIDENCE_KEYS = {
     Alta: 'discover.recommendations.confidence.high',
     Media: 'discover.recommendations.confidence.medium',
     Baja: 'discover.recommendations.confidence.low',
-} as const satisfies Record<ProPick['confidenceLevel'], string>;
+} as const satisfies Record<NonNullable<ProPick['confidenceLevel']>, string>;
 
 export default async function DiscoverRecommendations() {
     const [t, fmt, locale] = await Promise.all([getT(), getFormat(), getLocale()]);
@@ -69,6 +69,9 @@ export default async function DiscoverRecommendations() {
                 <ol className="divide-y divide-gray-700/40">
                     {picks.map((pick, index) => {
                         const why = pick.confidenceReasons[0];
+                        const confidence = pick.confidence === null || pick.confidenceLevel === null
+                            ? t('common.na')
+                            : `${t(CONFIDENCE_KEYS[pick.confidenceLevel])} (${fmt.formatNumber(pick.confidence, { maximumFractionDigits: 0 })}/100)`;
                         return (
                             <li key={pick.symbol} className="py-2.5">
                                 <Link href={`/research/${encodeURIComponent(pick.symbol)}`} className="group flex items-start justify-between gap-3">
@@ -81,7 +84,7 @@ export default async function DiscoverRecommendations() {
                                                 <span className="mt-0.5 block whitespace-normal wrap-anywhere text-xs text-gray-400">{reasonDisplayText(why.text, locale)}</span>
                                             ) : null}
                                             <span className="mt-0.5 block text-xs text-gray-500">
-                                                {t('propicks.content.confidence')} {t(CONFIDENCE_KEYS[pick.confidenceLevel])} ({fmt.formatNumber(pick.confidence, { maximumFractionDigits: 0 })}/100)
+                                                {t('propicks.content.confidence')} {confidence}
                                                 {' · '}
                                                 {t('signals.asOf', { date: fmt.formatUserDate(pick.asOf) })}
                                             </span>

@@ -244,7 +244,8 @@
     "coveragePartial": "Coverage gaps among the picks shown: {details}.",
     "coverageDetail": "{category}: {missing} of {picks} without data ({cause})",
     "coverageNeutral": "Missing inputs count as a neutral 50 in the overall score, not a measured category score.",
-    "confidence": "Confidence:",
+    "confidence": "Signal strength (heuristic):",
+    "confidenceNote": "Not a probability. N/A unless all six scoring categories have data.",
     "viewAnalysis": "View full analysis"
   },
   "walkForward": {
@@ -380,7 +381,8 @@
     "reviewSplitBasis": "The share basis and dates of the P/B split adjustment need verification.",
     "reviewPbStatus": "The P/B does not have a verified basis for scoring.",
     "noRanked": "No candidates have data suitable for scoring.",
-    "reviewNonRecurring": "The source classifies at least one distribution as special, liquidating or a return of capital; it is not a recurring dividend."
+    "reviewNonRecurring": "The source classifies at least one distribution as special, liquidating or a return of capital; it is not a recurring dividend.",
+    "title": "Deep value"
   },
   "radar": {
     "regionGlobal": "Global",
@@ -388,7 +390,7 @@
     "regionAsia": "Asia",
     "regionUs": "US",
     "na": "n/a",
-    "unavailable": "Market radar isn't available right now; no candidates were generated.",
+    "unavailable": "Could not load the market radar. The server didn't respond or returned an error; try again in a few seconds.",
     "unverified": "Unverified candidates; check them against official sources before using them.",
     "search": "Find candidates",
     "liveNote": "Live query when you press the button; it may take a few seconds.",
@@ -411,7 +413,7 @@
     "close": "Close {price}",
     "signal": "signal {date}",
     "cutFallback": "PULLBACK",
-    "unavailable": "The DCA radar is unavailable right now, so it hasn't generated any opportunities.",
+    "unavailable": "Could not load the DCA radar. The server didn't respond or returned an error; try again in a few seconds.",
     "ariaLabel": "DCA opportunities",
     "intro": "nico-v1 price signals across the scanned universe (up to 1,000 companies). It's a price zone, not a verdict on business quality.",
     "levelAria": "Level",
