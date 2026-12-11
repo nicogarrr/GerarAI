@@ -63,6 +63,32 @@ function UserBrain({ userId }: GlobalBrainProps) {
     // el botón flotante era un cerebro suelto que nadie tocaba (Tester Nico).
     const [showHint, setShowHint] = useState(true);
     const [knowledge, setKnowledge] = useState<KnowledgeBrainContext | null>(null);
+    // A11 (vivo): el flotante es fijo abajo a la derecha y tapa lo que se
+    // desplaza bajo él («Niveles de retroceso (1M)» en /research/NVDA, el
+    // botón «Extraer» en /knowledge). Al bajar se pliega solo y vuelve al
+    // subir o al llegar arriba: el contenido deja de quedar detrás del
+    // botón sin renunciar al acceso rápido al Cerebro.
+    const [fabHidden, setFabHidden] = useState(false);
+    const lastScrollYRef = useRef(0);
+
+    useEffect(() => {
+        const onScroll = () => {
+            const y = window.scrollY;
+            const lastY = lastScrollYRef.current;
+            lastScrollYRef.current = y;
+            // Umbral de 120 px: el vaivén cerca de arriba no esconde el
+            // botón; al bajar más de 8 px seguidos se pliega, al subir
+            // vuelve (también al volver arriba del todo).
+            setFabHidden((wasHidden) => {
+                if (y <= 120) return false;
+                if (y > lastY + 8) return true;
+                if (y < lastY - 8) return false;
+                return wasHidden;
+            });
+        };
+        window.addEventListener('scroll', onScroll, { passive: true });
+        return () => window.removeEventListener('scroll', onScroll);
+    }, []);
     // La conversación se conserva al navegar y al cerrar el panel: se restaura
     // al montar (solo cliente, así el SSR siempre pinta el saludo y no hay
     // desajuste de hidratación) y se guarda recortada tras cada cambio.
@@ -199,7 +225,11 @@ function UserBrain({ userId }: GlobalBrainProps) {
     // propio contenedor tapaban el CTA «Nueva alerta» de /alerts (y cualquier
     // botón que cayera bajo la pastilla en otras páginas).
     return (
-        <div className="group pointer-events-none fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom))] right-[calc(1.5rem+env(safe-area-inset-right))] z-50 hidden items-center gap-2 md:flex">
+        <div
+            data-testid="brain-fab"
+            aria-hidden={fabHidden || undefined}
+            className={`group pointer-events-none fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom))] right-[calc(1.5rem+env(safe-area-inset-right))] z-50 hidden items-center gap-2 transition-all duration-300 motion-reduce:transition-none md:flex ${fabHidden ? 'translate-y-24 opacity-0' : 'translate-y-0 opacity-100'}`}
+        >
             <span
                 aria-hidden="true"
                 className={`whitespace-nowrap rounded-full border border-indigo-500/30 bg-slate-950/90 px-3 py-1 text-xs text-indigo-200 shadow-lg motion-safe:transition-all motion-safe:duration-500 ${showHint
@@ -215,7 +245,8 @@ function UserBrain({ userId }: GlobalBrainProps) {
                 onFocus={() => void loadBrainPanel()}
                 aria-label={t('brain.openAria')}
                 title={hint}
-                className="pointer-events-auto h-14 w-14 p-0 rounded-none shadow-none bg-transparent hover:bg-transparent text-white"
+                tabIndex={fabHidden ? -1 : undefined}
+                className={`pointer-events-auto h-14 w-14 p-0 rounded-none shadow-none bg-transparent hover:bg-transparent text-white ${fabHidden ? 'pointer-events-none' : ''}`}
             >
                 <BrainGlassesIcon className={`h-14 w-14 shrink-0 object-contain ${showHint ? 'brain-breathe' : ''}`} />
             </Button>
