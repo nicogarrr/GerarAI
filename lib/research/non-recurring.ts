@@ -6,6 +6,8 @@
  * fuente y fecha; lo no etiquetado no aparece y no significa que no exista.
  * El fact_id interno no se pinta en la UI.
  */
+import { naFor } from '@/lib/format';
+
 export type NonRecurringDirection = 'cargo' | 'plusvalia' | 'minusvalia' | 'signo_inesperado' | 'nulo';
 
 export type NonRecurringItem = {
@@ -65,11 +67,11 @@ export function nonRecurringDirectionKey(direction: NonRecurringDirection): stri
 }
 
 export function formatPct(value: number | null | undefined, locale: 'es' | 'en'): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return locale === 'en' ? 'N/A' : 'N/D';
+  if (value === null || value === undefined || !Number.isFinite(value)) return naFor(locale);
   return `${new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)} %`;
 }
 
 export function formatPlain(value: number | null | undefined, locale: 'es' | 'en', digits = 2): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return locale === 'en' ? 'N/A' : 'N/D';
+  if (value === null || value === undefined || !Number.isFinite(value)) return naFor(locale);
   return new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-ES', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
 }
