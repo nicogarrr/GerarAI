@@ -53,6 +53,14 @@ def _client(
     )
     monkeypatch.setattr(route_module, "get_settings", lambda: settings)
     monkeypatch.setattr("app.services.knowledge_rag.runtime.get_settings", lambda: settings)
+    # This fixture verifies route parameters, not infrastructure startup.
+    # Do not contact Qdrant or load a reranking or embedding model.
+    monkeypatch.setattr("app.services.knowledge_rag.runtime.make_store", lambda _: object())
+    monkeypatch.setattr("app.services.knowledge_rag.runtime.make_embedder", lambda _: object())
+    monkeypatch.setattr(
+        "app.services.knowledge_rag.runtime.make_postprocessors",
+        lambda cfg, _top_n: [object()] if cfg.knowledge_rag_reranker_model else [],
+    )
     captured: dict = {}
 
     def fake_search(query, **kwargs):
@@ -98,6 +106,7 @@ def test_route_passes_configured_abstention_thresholds(db, monkeypatch, tmp_path
     assert res.status_code == 200
     assert captured["min_dense_score"] == 0.55
     assert captured["min_rerank_score"] == 0.25
+    assert len(captured["postprocessors"]) == 1
 
 
 def test_route_skips_rerank_gate_without_model(db, monkeypatch, tmp_path) -> None:
