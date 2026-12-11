@@ -264,7 +264,8 @@
     "chatModelServer": "Server model: {model}",
     "chatModelHy4": "Hy4 Flash (free)",
     "chatModelHint": "The server model is selected in “AI model”.",
-    "chatModelManage": "Configure provider and model"
+    "chatModelManage": "Configure provider and model",
+    "chatModelManageUnavailable": "Provider and model settings aren't available right now: the AI section couldn't be loaded."
   },
   "tax": {
     "title": "Declarant tax details",

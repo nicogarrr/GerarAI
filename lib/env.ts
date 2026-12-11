@@ -54,6 +54,7 @@ const envSchema = z.object({
   E2E_AUTH_SECRET: z.string().optional(),
   APP_ENV: z.enum(['local', 'test', 'production']).optional(),
   NEXT_PUBLIC_SUPPORT_EMAIL: z.string().email().optional(),
+  NEXT_PUBLIC_SUPPORT_EMAIL_DISPLAY: z.string().email().optional(),
   NEXT_PUBLIC_SITE_URL: z.string().url().optional(),
 });
 

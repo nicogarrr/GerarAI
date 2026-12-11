@@ -6,7 +6,7 @@ import BrainChatModelForm from '@/components/settings/BrainChatModelForm';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/settings' }));
 
-const show = (serverModel?: string | null) => render(<LocaleProvider locale="es"><BrainChatModelForm serverModel={serverModel} /></LocaleProvider>);
+const show = (serverModel?: string | null, llmAvailable?: boolean) => render(<LocaleProvider locale="es"><BrainChatModelForm serverModel={serverModel} llmAvailable={llmAvailable} /></LocaleProvider>);
 
 beforeEach(() => {
     window.localStorage.clear();
@@ -44,5 +44,11 @@ describe('Ajustes > LLM: preferencia "Modelo del chat general"', () => {
         expect(screen.getByRole('combobox', { name: 'Modelo del chat general' }))
             .toHaveDisplayValue('Modelo del servidor: deepseek-v4.1-flash');
         expect(screen.getByRole('link', { name: 'Configurar proveedor y modelo' })).toHaveAttribute('href', '#llm');
+    });
+
+    it('sin sección de IA: sin enlace a #llm y con el motivo visible (a9-ux P3)', () => {
+        show(undefined, false);
+        expect(screen.queryByRole('link', { name: 'Configurar proveedor y modelo' })).not.toBeInTheDocument();
+        expect(screen.getByText(/no está disponible ahora mismo/)).toBeInTheDocument();
     });
 });

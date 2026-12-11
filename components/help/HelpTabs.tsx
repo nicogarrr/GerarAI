@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { SUPPORT_EMAIL } from '@/lib/config/brand';
+import { SUPPORT_EMAIL_DISPLAY } from '@/lib/config/brand';
 import { useT } from '@/lib/i18n/client';
 
 
@@ -190,17 +190,17 @@ export default function HelpTabs() {
           <section className="bg-gradient-to-r from-blue-900/50 to-purple-900/50 rounded-lg p-8 text-center">
             <h2 className="text-2xl font-bold text-gray-100 mb-4">{t('help.contactTitle')}</h2>
             <p className="text-gray-300 mb-6">
-              {SUPPORT_EMAIL
+              {SUPPORT_EMAIL_DISPLAY
                 ? t('help.contactWithEmail')
                 : t('help.contactNoEmail')}
             </p>
-            {SUPPORT_EMAIL && (
+            {SUPPORT_EMAIL_DISPLAY && (
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
                 <a
-                    href={`mailto:${SUPPORT_EMAIL}`}
+                    href={`mailto:${SUPPORT_EMAIL_DISPLAY}`}
                     className="bg-gray-800 text-gray-200 px-6 py-3 rounded-lg hover:bg-gray-700 transition-colors text-center inline-block"
                 >
-                    {t('help.emailTo')} {SUPPORT_EMAIL}
+                    {t('help.emailTo')} {SUPPORT_EMAIL_DISPLAY}
                 </a>
             </div>
             )}
