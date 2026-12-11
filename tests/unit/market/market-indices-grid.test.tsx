@@ -6,6 +6,7 @@ vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined })
 
 import { MarketIndicesGrid } from '@/components/market/MarketIndicesGrid';
 import { getFormat, getT } from '@/lib/i18n/server';
+import { createTranslator } from '@/lib/i18n/translate';
 import type { MarketIndex } from '@/lib/actions/market.actions';
 
 const index = (symbol: string, over: Partial<MarketIndex> = {}): MarketIndex => ({
@@ -89,9 +90,28 @@ describe('MarketIndicesGrid', () => {
                 index('VIEJO', { priceAsOf: 1_763_913_600 }),
             ],
         });
-        expect(screen.getByText('Sesión del 24 nov')).toBeInTheDocument();
+        expect(screen.getAllByTestId('market-reference-session')).toHaveLength(1);
+        expect(screen.getByTestId('market-reference-session')).toHaveTextContent('Sesión de referencia: 24 nov. Las tarjetas de otras sesiones');
         expect(screen.getByText('Actualizado 11:00')).toBeInTheDocument();
         expect(screen.getByText('Sesión del 23 nov · 11:00')).toBeInTheDocument();
+    });
+
+    it('shows one English reference and treats an invalid timestamp as unknown', async () => {
+        await grid({ locale: 'en', t: createTranslator('en'), indices: [index('SPX'),
+            index('OLD', { priceAsOf: 1_763_913_600 }), index('UNKNOWN', { priceAsOf: Infinity })] });
+        expect(screen.getAllByTestId('market-reference-session')).toHaveLength(1);
+        expect(screen.getByTestId('market-reference-session')).toHaveTextContent(/Reference session: .*Cards from other sessions/);
+        expect(screen.getByText('Date N/A')).toBeInTheDocument();
+    });
+
+    it('preserves the full date and clock across years without truncating the freshness row', async () => {
+        await grid({ indices: [index('NEW', { priceAsOf: Date.UTC(2026, 0, 2, 16) / 1000 }),
+            index('OLD', { priceAsOf: Date.UTC(2025, 11, 31, 16) / 1000 })] });
+        expect(screen.getByTestId('market-reference-session')).toHaveTextContent('2026');
+        const old = screen.getByTestId('market-reference-session').parentElement?.querySelectorAll('[data-testid="market-row-freshness"]')[1];
+        expect(old).toHaveTextContent(/2025.*11:00/);
+        expect(old).toHaveClass('break-words');
+        expect(old).not.toHaveClass('truncate');
     });
 
     it('la cifra y la unidad van con espacio normal, siempre (sin espacio duro pegado)', async () => {

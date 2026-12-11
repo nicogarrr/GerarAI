@@ -11,6 +11,7 @@
     "empty": "No index data at the moment.",
     "changeMissing": "Change N/A",
     "session": "Session {date}",
+    "mixedSessions": "Reference session: {date}. Cards from other sessions show their own date.",
     "sessionUpdated": "Session {date} · {time}",
     "updatedAt": "Updated {time}",
     "dateMissing": "Date N/A"
