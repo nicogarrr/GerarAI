@@ -145,7 +145,14 @@ def _latest_fcf_and_shares(
         FinancialFact.fiscal_year.label("fy"), FinancialFact.value.label("value"),
         FinancialFact.period.label("period"),
         func.row_number().over(
-            partition_by=(FinancialFact.company_id, FinancialFact.metric),
+            # Orden de claves de particion = orden del indice 0171
+            # (tenant_id, metric, company_id, fiscal_year DESC, created_at
+            # DESC): las particiones son conjuntos (el orden de sus claves
+            # no cambia que filas caen en cada una ni el ORDER BY interno),
+            # pero con este orden Postgres sirve la ventana ya ordenada y
+            # con la condicion rn = 1 corta cada particion sin ordenar el
+            # slice entero de la metrica (43 s en el incidente A11).
+            partition_by=(FinancialFact.metric, FinancialFact.company_id),
             order_by=(FinancialFact.fiscal_year.desc(), FinancialFact.created_at.desc()),
         ).label("rn"),
     ).where(

@@ -411,14 +411,29 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
             label: t('knowledge.stats.pendingApproval'),
             value: library.proposedTotal,
             caption: library.scope === 'shared' ? t('knowledge.stats.ownScopeCaption') : null,
+            // Callejón sin salida (A12): la cifra de pendientes pedía actuar
+            // pero no llevaba a ningún sitio; los principios propuestos se
+            // revisan en la pestaña Principios con el filtro «proposed».
+            href: '/knowledge?tab=principios&status=proposed',
           },
-        ].map((stat) => (
-          <div className="surface-card min-w-0 rounded-xl border border-gray-700/60 bg-surface-1 p-3 sm:p-4" key={stat.label}>
-            <div className="text-xs font-semibold uppercase leading-tight tracking-wide text-gray-500">{stat.label}</div>
-            <div className="mt-1 text-xl font-semibold tabular-nums text-gray-100 sm:mt-2 sm:text-2xl">{formatNumber(Number(stat.value), { maximumFractionDigits: 0 }, undefined, locale)}</div>
-            {stat.caption ? <div className="mt-1 text-xs text-gray-500">{stat.caption}</div> : null}
-          </div>
-        ))}
+        ].map((stat) => {
+          const body = (
+            <>
+              <div className="text-xs font-semibold uppercase leading-tight tracking-wide text-gray-500">{stat.label}</div>
+              <div className="mt-1 text-xl font-semibold tabular-nums text-gray-100 sm:mt-2 sm:text-2xl">{formatNumber(Number(stat.value), { maximumFractionDigits: 0 }, undefined, locale)}</div>
+              {stat.caption ? <div className="mt-1 text-xs text-gray-500">{stat.caption}</div> : null}
+            </>
+          );
+          return 'href' in stat && stat.href ? (
+            <Link href={stat.href} className="surface-card block min-w-0 rounded-xl border border-gray-700/60 bg-surface-1 p-3 transition-colors hover:border-teal-500/50 sm:p-4" key={stat.label}>
+              {body}
+            </Link>
+          ) : (
+            <div className="surface-card min-w-0 rounded-xl border border-gray-700/60 bg-surface-1 p-3 sm:p-4" key={stat.label}>
+              {body}
+            </div>
+          );
+        })}
       </section>
 
       {activeJobs.length ? (

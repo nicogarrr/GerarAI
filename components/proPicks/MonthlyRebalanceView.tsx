@@ -30,6 +30,20 @@ interface MonthlyRebalanceViewProps {
     month?: string;
 }
 
+/** Una sorpresa negativa de beneficios no puede presentarse como razon
+    de compra sin decirlo (vivo A12: REPX -36,9 % y HALO -21,7 % como
+    «vigentes» con su sorpresa negativa como unico motivo). El motivo llega
+    en espanol (plantilla «Sorpresa media de beneficios X % ...») con
+    metrica `ov_revisiones` (lib/utils/propicksSignals.ts); se mira el
+    valor numerico cuando lo hay y, si no, el texto. */
+function isNegativeSurprise(reason: { text: string; metric?: string; value?: unknown }): boolean {
+    if (reason.metric === 'ov_revisiones' && typeof reason.value === 'number') return reason.value < 0;
+    const match = /^Sorpresa media de beneficios (-?[\d.,]+) %/.exec(reason.text);
+    if (!match) return false;
+    const parsed = Number(match[1].replace(/\./g, '').replace(',', '.'));
+    return Number.isFinite(parsed) && parsed < 0;
+}
+
 function MoveList({
     moves,
     tone,
@@ -77,6 +91,9 @@ function MoveList({
                     </div>
                     <p className="mt-1 text-xs text-gray-500">{move.company}</p>
                     <p className="mt-2 text-sm leading-6 text-gray-300">{reasonDisplayText(move.reason.text, locale)}</p>
+                    {isNegativeSurprise(move.reason) && (
+                        <p className="mt-1 text-xs leading-5 text-amber-300">{t('propicks.rebalance.negativeSurpriseNote')}</p>
+                    )}
                     {move.reason.metric !== undefined && move.reason.value !== undefined && (
                         <p className="mt-1 text-xs text-gray-500" title={t('propicks.rebalance.verifiedTitle')}>
                             {t('propicks.rebalance.source', { metric: metricLabel(move.reason.metric, locale), value: String(move.reason.value) })}
@@ -249,6 +266,13 @@ export default function MonthlyRebalanceView({
                     </div>
                     <p className="mb-3 text-xs leading-5 text-gray-500">
                         {t('propicks.rebalance.currentReasonsNote')}
+                    </p>
+                    {/* 10 frente a 20 (vivo A12): la seleccion vigente es el
+                        Top 10 de la seleccion de 20 (generateProPicksForStrategy
+                        usa limit = 10); sin esta linea el recuento parece un
+                        recorte sin explicar. */}
+                    <p className="mb-3 text-xs leading-5 text-gray-400">
+                        {t('propicks.rebalance.top10Note')}
                     </p>
                     <MoveList
                         moves={diff.entered}

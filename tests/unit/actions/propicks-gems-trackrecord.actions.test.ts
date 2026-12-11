@@ -20,7 +20,7 @@ describe('getGems / reviewGems', () => {
 
     it('gems caído -> { error } sin lanzar', async () => {
         researchRequest.mockRejectedValue(new Error('500'));
-        expect(await getGems()).toEqual({ error: 'No se pudieron cargar las joyas.' });
+        expect(await getGems()).toEqual({ error: 'No se pudieron cargar las joyas.', cause: 'server' });
     });
 
     it('review: POST con timeout largo (cadena gratuita LLM)', async () => {
@@ -31,7 +31,7 @@ describe('getGems / reviewGems', () => {
 
     it('review caído -> { error }', async () => {
         researchRequest.mockRejectedValue(new Error('timeout'));
-        expect(await reviewGems()).toEqual({ error: 'No se pudo completar la revisión.' });
+        expect(await reviewGems()).toEqual({ error: 'No se pudo completar la revisión.', cause: 'server' });
     });
 });
 

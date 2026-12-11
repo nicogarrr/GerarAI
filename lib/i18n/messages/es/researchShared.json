@@ -171,7 +171,11 @@
     "capex": "Inversión de capital",
     "revenueGrowth3y": "Crecimiento de ingresos (3 años)",
     "segmentOperatingMetric": "Métrica operativa del segmento {segment}",
-    "segmentValuationMultiple": "Múltiplo de valoración del segmento {segment}"
+    "segmentValuationMultiple": "Múltiplo de valoración del segmento {segment}",
+    "ovRevisiones": "sorpresa media de beneficios (revisiones)",
+    "ovInsider": "compras netas de insiders",
+    "ovShortInterest": "interés en corto (FINRA)",
+    "ovVix": "VIX (régimen)"
   },
   "canonicalFairValue": {
     "statusPublishable": "Publicable",

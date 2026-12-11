@@ -195,10 +195,16 @@ def metric_label(metric: str) -> str:
     return METRIC_LABELS.get(metric, metric)
 
 
-def _threshold_decimals(value: Any) -> int:
+def _threshold_decimals(value: Any, metric: str = "") -> int:
     """Decimales para mostrar un umbral tal cual: 2 como minimo y los que haga
     falta hasta 8. Con 2 fijos, «ROIC < 0,075» salia «< 0,08» y dos criterios
-    (0,075 y 0,08) daban el mismo nombre de regla: solo se vigilaba uno."""
+    (0,075 y 0,08) daban el mismo nombre de regla: solo se vigilaba uno.
+    Excepcion: un umbral de PRECIO se muestra siempre con 2 decimales, la
+    precision del activo («precio > 3,19591436» se veia en /alerts sin
+    redondear; verificado en vivo 2026-12-11). El evaluador sigue usando el
+    numero guardado sin redondear; solo cambia la etiqueta."""
+    if metric == PRICE:
+        return 2
     try:
         number = Decimal(str(value)).quantize(Decimal("1e-8")).normalize()
     except (InvalidOperation, ValueError):
@@ -222,7 +228,7 @@ def describe_rule(rule: dict[str, Any]) -> str:
     percent = metric in PERCENT_METRICS
     return (
         f"{metric_label(metric)} {_OPERATOR_TEXT.get(str(rule.get('operator')), rule.get('operator'))} "
-        f"{format_es(rule.get('threshold'), percent=percent, decimals=_threshold_decimals(rule.get('threshold')))}"
+        f"{format_es(rule.get('threshold'), percent=percent, decimals=_threshold_decimals(rule.get('threshold'), metric))}"
     )
 
 
@@ -717,5 +723,5 @@ def _describe_rule_en(rule: dict[str, Any]) -> str:
     label = _METRIC_LABELS_EN.get(metric) or metric_label(metric)
     return (
         f"{label} {_OPERATOR_TEXT.get(str(rule.get('operator')), rule.get('operator'))} "
-        f"{_format_en(rule.get('threshold'), percent=metric in PERCENT_METRICS, decimals=_threshold_decimals(rule.get('threshold')))}"
+        f"{_format_en(rule.get('threshold'), percent=metric in PERCENT_METRICS, decimals=_threshold_decimals(rule.get('threshold'), metric))}"
     )
