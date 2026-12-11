@@ -1251,8 +1251,52 @@ def company_ttm(ticker: str, db: Session = Depends(get_db)) -> dict:
     return build_company_ttm(db, company)
 
 
-@router.get("/{ticker}/splits", response_model=None)
-def list_company_splits(ticker: str, db: Session = Depends(get_db)) -> dict:
+class CompanySplitEventOut(BaseModel):
+    """Un split registrado (`CorporateAction`): misma forma que `CompanySplitEvent` del frontend."""
+
+    id: int
+    action_type: str
+    effective_date: str | None = None
+    ratio: float | None = None
+    description: str
+    applied: bool
+    source: str
+
+
+class CompanySplitsOut(BaseModel):
+    """Forma de GET /api/companies/{ticker}/splits.
+
+    Sin `response_model` el esquema OpenAPI no llevaba cuerpo de respuesta
+    y el contrato frontend-backend (contract-drift) marcaba cada campo que
+    el frontend tipa a mano en `CompanySplitsData`.
+    """
+
+    ticker: str
+    as_of: str
+    count: int
+    events: list[CompanySplitEventOut]
+    source: str
+
+
+class CompanySplitsRefreshOut(BaseModel):
+    """Resultado de POST .../splits/refresh (`SplitIngestionService.sync_company`).
+
+    `source`, `skipped` y `fetched_at` solo llegan con `status` "ok";
+    `error` solo con `no_safe_symbol` / `unavailable`.
+    """
+
+    ticker: str
+    status: str
+    source: str | None = None
+    error: str | None = None
+    inserted: int
+    existing: int
+    skipped: dict[str, int] | None = None
+    fetched_at: str | None = None
+
+
+@router.get("/{ticker}/splits", response_model=CompanySplitsOut)
+def list_company_splits(ticker: str, db: Session = Depends(get_db)) -> CompanySplitsOut:
     """Splits (y reverse splits) registrados de la empresa.
 
     Lee las `CorporateAction` persistidas, la misma fuente que usa el
@@ -1294,8 +1338,8 @@ def list_company_splits(ticker: str, db: Session = Depends(get_db)) -> dict:
     }
 
 
-@router.post("/{ticker}/splits/refresh", response_model=None)
-async def refresh_company_splits(ticker: str, db: Session = Depends(get_db)) -> dict:
+@router.post("/{ticker}/splits/refresh", response_model=CompanySplitsRefreshOut)
+async def refresh_company_splits(ticker: str, db: Session = Depends(get_db)) -> CompanySplitsRefreshOut:
     """Ingiere los splits declarados de la empresa (Yahoo, fallback FMP).
 
     Reusa `SplitIngestionService.sync_company`, el mismo servicio que el
