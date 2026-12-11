@@ -412,6 +412,7 @@
     "regionUs": "EE. UU.",
     "na": "N/D",
     "unavailable": "No se pudo cargar el radar de mercado. El servidor no respondió o devolvió un error; reintenta en unos segundos.",
+    "timeout": "El radar de mercado no respondió en 30 segundos. Puede ser un fallo temporal; reintenta.",
     "unverified": "Candidatos sin verificar; conviene cotejo oficial antes de usarlos.",
     "search": "Buscar candidatos",
     "liveNote": "Consulta en vivo al pulsar el botón; puede tardar unos segundos.",
