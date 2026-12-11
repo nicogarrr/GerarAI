@@ -281,7 +281,7 @@ async def _live_quote_answer(companies: list[Company]) -> ChatResponse | None:
         sources=sources,
         model="deterministic",
         prompt_version="brain-live-v1",
-        confidence=0.9,
+        confidence=0,
         llm_trace={"path": "live_quote", "provider_calls": 0, "generated": False},
     )
 
@@ -367,7 +367,7 @@ async def _live_news_answer(company: Company) -> ChatResponse | None:
         sources=sources,
         model="deterministic",
         prompt_version="brain-live-v1",
-        confidence=0.9,
+        confidence=0,
         llm_trace={"path": "live_news", "provider_calls": 0, "generated": False},
     )
 
@@ -424,6 +424,6 @@ async def answer_live_question(
         sources=sources,
         model="deterministic",
         prompt_version="brain-live-v1",
-        confidence=0.9,
+        confidence=0,
         llm_trace={"path": "+".join(paths), "provider_calls": 0, "generated": False},
     )

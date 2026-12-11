@@ -276,7 +276,7 @@ def answer_regime_question(db: Session, question: str) -> ChatResponse | None:
             sources=[],
             model="deterministic",
             prompt_version="brain-regime-v1",
-            confidence=0.85,
+            confidence=0,
             insufficient_data=True,
             llm_trace={"path": "regime", "provider_calls": 0, "generated": False},
         )
@@ -307,6 +307,6 @@ def answer_regime_question(db: Session, question: str) -> ChatResponse | None:
         sources=sources,
         model="deterministic",
         prompt_version="brain-regime-v1",
-        confidence=0.85,
+        confidence=0,
         llm_trace={"path": "regime", "provider_calls": 0, "generated": False},
     )

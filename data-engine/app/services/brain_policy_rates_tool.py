@@ -673,6 +673,6 @@ async def answer_policy_rates_question(question: str) -> ChatResponse | None:
         sources=citations,
         model="deterministic",
         prompt_version="brain-policy-rates-v1",
-        confidence=0.9,
+        confidence=0,
         llm_trace={"path": "policy_rates_live", "provider_calls": 0, "generated": False},
     )

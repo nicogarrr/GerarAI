@@ -113,7 +113,7 @@ def _english() -> bool:
 def _response(lines: list[str], sources: list[dict], **trace: Any) -> ChatResponse:
     return ChatResponse(
         answer="\n".join(lines), sources=sources, model="deterministic", prompt_version="brain-13f-v1",
-        confidence=0.9, llm_trace={"path": "investor_13f", "provider_calls": 0, "generated": False, **trace},
+        confidence=0, llm_trace={"path": "investor_13f", "provider_calls": 0, "generated": False, **trace},
     )
 
 

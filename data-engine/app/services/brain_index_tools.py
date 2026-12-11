@@ -190,6 +190,6 @@ async def answer_index_question(question: str) -> ChatResponse | None:
         sources=sources,
         model="deterministic",
         prompt_version="brain-index-v1",
-        confidence=0.9,
+        confidence=0,
         llm_trace={"path": "index_live", "provider_calls": 0, "generated": False},
     )

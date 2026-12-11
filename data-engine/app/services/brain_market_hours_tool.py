@@ -218,6 +218,6 @@ def answer_market_hours_question(question: str, *, today: date | None = None) ->
         sources=sources,
         model="deterministic",
         prompt_version="brain-market-hours-v1",
-        confidence=0.9,
+        confidence=0,
         llm_trace={"path": "market_hours", "provider_calls": 0, "generated": False},
     )

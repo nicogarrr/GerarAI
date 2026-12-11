@@ -86,7 +86,7 @@ def test_concepto_devuelve_none(db):
 def test_resumen_con_cifras_y_fecha(db):
     _report(db)
     resp = answer_taxes_question(db, "¿cómo va mi renta 2025?")
-    assert resp is not None and resp.confidence == 0.85
+    assert resp is not None and resp.confidence == 0
     assert "Renta 2025" in resp.answer
     assert "120,5 EUR" in resp.answer
     assert "18,07 EUR" in resp.answer

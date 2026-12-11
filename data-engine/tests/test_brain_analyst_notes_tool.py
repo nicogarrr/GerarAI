@@ -138,7 +138,7 @@ def test_con_datos(db):
         in resp.answer
     )
     assert "precio objetivo 45 USD -> 60 USD" in resp.answer
-    assert resp.confidence == 0.85
+    assert resp.confidence == 0
     assert not resp.insufficient_data
     assert resp.sources and resp.sources[0]["url"] == "https://example.com/nota"
 
@@ -206,7 +206,7 @@ def test_verificado_sin_etiqueta(db):
 def test_sin_datos_hueco_declarado(db):
     resp = answer_analyst_notes_question(db, "¿qué dicen los analistas de ASTS?")
     assert "No tengo ninguna nota de analista guardada de ASTS" in resp.answer
-    assert resp.confidence == 0.2
+    assert resp.confidence == 0
     assert resp.insufficient_data
 
 

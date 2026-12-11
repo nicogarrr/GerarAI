@@ -57,7 +57,7 @@ def _response(lines: list[str], tag: str) -> ChatResponse:
         sources=[],
         model="deterministic",
         prompt_version="options-chat-v1",
-        confidence=0.9,
+        confidence=0,
         llm_trace={"path": tag, "provider_calls": 0, "generated": False},
     )
 

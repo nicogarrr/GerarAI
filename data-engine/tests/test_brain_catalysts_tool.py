@@ -109,7 +109,7 @@ def test_con_datos(db):
     resp = answer_catalysts_question(db, "¿qué catalizadores tiene ASTS?")
     assert "Catalizadores abiertos guardados" in resp.answer
     assert "Resultados T4 2026 (earnings), fecha 15/02/2027, materialidad 8/10." in resp.answer
-    assert resp.confidence == 0.85
+    assert resp.confidence == 0
     assert not resp.insufficient_data
 
 
@@ -135,7 +135,7 @@ def test_solo_abiertos(db):
 def test_sin_datos_hueco_declarado(db):
     resp = answer_catalysts_question(db, "¿qué catalizadores tiene ASTS?")
     assert "No tengo ningún catalizador abierto guardado de ASTS" in resp.answer
-    assert resp.confidence == 0.2
+    assert resp.confidence == 0
     assert resp.insufficient_data
 
 

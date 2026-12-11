@@ -58,7 +58,7 @@ _DECISION_ES = {
 
 def _response(lines: list[str], sources: list[dict], path: str) -> ChatResponse:
     return ChatResponse(answer="\n\n".join(lines), sources=sources, model="deterministic",
-                        prompt_version="brain-context-v1", confidence=0.9,
+                        prompt_version="brain-context-v1", confidence=0,
                         llm_trace={"path": path, "provider_calls": 0, "generated": False})
 
 

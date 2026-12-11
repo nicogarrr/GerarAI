@@ -97,7 +97,7 @@ def answer_fcc_filings_question(
         )
         return ChatResponse(
             answer="\n".join(lines),
-            confidence=0.2,
+            confidence=0,
             insufficient_data=True,
             llm_trace={"path": "fcc_filings", "provider_calls": 0, "generated": False},
             sources=sources,
@@ -142,7 +142,7 @@ def answer_fcc_filings_question(
         )
         return ChatResponse(
             answer="\n".join(lines),
-            confidence=0.2,
+            confidence=0,
             insufficient_data=True,
             llm_trace={"path": "fcc_filings", "provider_calls": 0, "generated": False},
             sources=sources,
@@ -159,7 +159,7 @@ def answer_fcc_filings_question(
     )
     return ChatResponse(
         answer="\n".join(lines),
-        confidence=0.85,
+        confidence=0,
         insufficient_data=False,
         llm_trace={
             "path": "fcc_filings",

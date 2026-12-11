@@ -1221,7 +1221,7 @@ class ChatSynthesisService:
                             "Puedes añadir su carta o documento a la biblioteca; también puedo explicar "
                             "el concepto sin atribuírselo ni presentarlo como una cita."),
                     sources=[], model="deterministic", prompt_version="author-source-missing-v1",
-                    confidence=0.9, llm_trace={"path": "author_source_missing", "provider_calls": 0},
+                    confidence=0, llm_trace={"path": "author_source_missing", "provider_calls": 0},
                 )
         retrieval_ids = [
             f"{source.get('type')}:{source.get('id')}"
@@ -1469,7 +1469,7 @@ class ChatSynthesisService:
         if definition is not None:
             return ChatResponse(
                 answer=definition, sources=[], proposed_actions=[],
-                model="local-educational", prompt_version="local-glossary-v1", confidence=0.8,
+                model="local-educational", prompt_version="local-glossary-v1", confidence=0,
                 llm_trace={"path": "local_educational", "generated": False, "provider_calls": 0},
             )
         scope = _general_scope(question)
@@ -1549,7 +1549,7 @@ class ChatSynthesisService:
                         "Puedes añadir su carta o documento a la biblioteca; también puedo explicar "
                         "el concepto sin atribuírselo ni presentarlo como una cita."),
                 sources=[], model="deterministic", prompt_version="author-source-missing-v1",
-                confidence=0.9, llm_trace={"path": "author_source_missing", "provider_calls": 0},
+                confidence=0, llm_trace={"path": "author_source_missing", "provider_calls": 0},
             )
         doctrine_sources = doctrine_sources[:3]
         portfolio_rows = list(portfolio_context or []) if mixed_portfolio else []
@@ -1731,7 +1731,7 @@ class ChatSynthesisService:
             proposed_actions=[],
             model=guarded.response.model,
             prompt_version=GENERAL_PROMPT_VERSION,
-            confidence=0.5 if doctrine else (0.35 if baseline.sources else 0.0),
+            confidence=0,
             llm_trace={
                 "path": "general",
                 "provider": guarded.response.provider,
@@ -1795,7 +1795,7 @@ class ChatSynthesisService:
                 proposed_action_targets=baseline.proposed_action_targets,
                 model="deterministic",
                 prompt_version=GENERAL_PROMPT_VERSION,
-                confidence=0.3,
+                confidence=0,
                 llm_trace=trace,
             )
         # Cortesía o petición social corta ("cuéntame un chiste", "feliz

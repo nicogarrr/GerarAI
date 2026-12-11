@@ -226,7 +226,7 @@ async def answer_candles_question(
             sources=[],
             model="deterministic",
             prompt_version="brain-candles-v1",
-            confidence=0.2,
+            confidence=0,
             llm_trace={"path": "candles", "provider_calls": 0, "generated": False},
         )
 
@@ -287,6 +287,6 @@ async def answer_candles_question(
         sources=src,
         model="deterministic",
         prompt_version="brain-candles-v1",
-        confidence=0.85 if live else 0.6,
+        confidence=0,
         llm_trace={"path": "candles", "provider_calls": 0, "generated": False},
     )

@@ -143,7 +143,7 @@ def answer_propicks_track_question(db: Session, question: str) -> ChatResponse |
                 if en
                 else "Todavía no hay snapshots mensuales de ProPicks guardados, así que no hay historial que contar."
             ),
-            confidence=0.2,
+            confidence=0,
             insufficient_data=True,
             llm_trace={"path": "propicks_track", "provider_calls": 0, "generated": False},
             sources=sources,
@@ -205,7 +205,7 @@ def answer_propicks_track_question(db: Session, question: str) -> ChatResponse |
     )
     return ChatResponse(
         answer="\n".join(lines),
-        confidence=0.85,
+        confidence=0,
         insufficient_data=False,
         llm_trace={"path": "propicks_track", "provider_calls": 0, "generated": False},
         sources=sources,

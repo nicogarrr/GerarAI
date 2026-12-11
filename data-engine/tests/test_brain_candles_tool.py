@@ -179,7 +179,7 @@ def test_respuesta_en_vivo_con_fecha_y_patrones(db, monkeypatch):
     assert "Última vela: 2026-12-05" in resp.answer
     assert "envolvente alcista (2026-12-03)" in resp.answer
     assert "doji (2026-12-05)" in resp.answer
-    assert resp.confidence == 0.85
+    assert resp.confidence == 0
     assert resp.llm_trace["path"] == "candles" and resp.llm_trace["provider_calls"] == 0
     mark = db.scalar(
         __import__("sqlalchemy")
@@ -197,7 +197,7 @@ def test_cooldown_sirve_snapshot_declarado(db, monkeypatch):
     assert calls == ["ASTS"]  # sin segunda descarga
     assert "snapshot guardado el" in resp.answer
     assert "no he vuelto a descargar (cooldown)" in resp.answer
-    assert resp.confidence == 0.6
+    assert resp.confidence == 0
 
 
 def test_cooldown_con_marca_tz_aware(db, monkeypatch):
@@ -249,7 +249,7 @@ def test_error_sin_snapshot_hueco_declarado(db, monkeypatch):
     assert "No pude obtener las velas reales" in resp.answer
     assert "sin red" in resp.answer
     assert "doji" not in resp.answer
-    assert resp.confidence == 0.2
+    assert resp.confidence == 0
     mark = db.scalar(
         __import__("sqlalchemy")
         .select(ConnectorState)

@@ -434,7 +434,7 @@ def answer_propicks_why_question(
 
     return ChatResponse(
         answer="\n".join(lines),
-        confidence=0.85 if run is not None else 0.2,
+        confidence=0,
         insufficient_data=run is None,
         llm_trace={"path": "propicks_why", "provider_calls": 0, "generated": False},
         sources=sources,

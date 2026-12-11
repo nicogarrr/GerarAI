@@ -122,7 +122,7 @@ def test_respuesta_normal_tiene_datos(db):
     _seed(db)
     r = _ask(db)
     assert r.insufficient_data is False
-    assert r.confidence == 0.85
+    assert r.confidence == 0
 
 
 def test_pick_por_debajo_de_spy_no_cuenta(db):

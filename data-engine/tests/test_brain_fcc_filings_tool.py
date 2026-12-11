@@ -122,7 +122,7 @@ def test_sin_palabra_fcc_devuelve_none(db):
 def test_presentacion_no_es_aprobacion(db):
     _filing(db)
     resp = answer_fcc_filings_question(db, "filings de la FCC de ASTS")
-    assert resp is not None and resp.confidence == 0.85
+    assert resp is not None and resp.confidence == 0
     assert "presentación, no aprobación" in resp.answer
     assert "aprobado" not in resp.answer
     assert "25-306" in resp.answer
@@ -186,14 +186,14 @@ def test_maximo_cinco_filas(db):
 def test_sin_filas_hueco_declarado(db):
     resp = answer_fcc_filings_question(db, "filings de la FCC de ASTS")
     assert resp is not None
-    assert resp.insufficient_data is True and resp.confidence == 0.2
+    assert resp.insufficient_data is True and resp.confidence == 0
     assert "hueco declarado" in resp.answer
 
 
 def test_ticker_sin_mapeo_hueco_declarado(db):
     resp = answer_fcc_filings_question(db, "filings de la FCC de MSFT")
     assert resp is not None
-    assert resp.insufficient_data is True and resp.confidence == 0.2
+    assert resp.insufficient_data is True and resp.confidence == 0
     assert "no lo adivino" in resp.answer
 
 

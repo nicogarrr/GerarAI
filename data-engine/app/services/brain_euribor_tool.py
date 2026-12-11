@@ -198,6 +198,6 @@ async def answer_euribor_question(question: str) -> ChatResponse | None:
         sources=citations,
         model="deterministic",
         prompt_version="brain-euribor-v1",
-        confidence=0.9,
+        confidence=0,
         llm_trace={"path": "euribor_live", "provider_calls": 0, "generated": False},
     )

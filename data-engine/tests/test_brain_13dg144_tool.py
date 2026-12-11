@@ -194,7 +194,7 @@ def test_13dg_con_datos(db):
         in resp.answer
     )
     assert "Fondo Uno: 7,25 % de la clase" in resp.answer
-    assert resp.confidence == 0.85
+    assert resp.confidence == 0
     assert resp.sources and resp.sources[0]["type"] == "schedule_13dg"
     assert resp.llm_trace["path"] == "13dg144" and resp.llm_trace["provider_calls"] == 0
 
@@ -204,7 +204,7 @@ def test_13dg_sin_datos_hueco_declarado(db):
     assert resp is not None
     assert "No tengo ningún 13D/G guardado de ASTS" in resp.answer
     assert "Fondo" not in resp.answer
-    assert resp.confidence == 0.2
+    assert resp.confidence == 0
     assert resp.sources == []
 
 
@@ -244,7 +244,7 @@ def test_144_con_datos_siempre_propuesta(db):
     assert "nunca suman a los totales de venta" in resp.answer
     assert "Abel Avellan (Officer, Director): aviso de venta de 100.000 acciones" in resp.answer
     assert "fecha declarada por el filer: 2026-12-15" in resp.answer
-    assert resp.confidence == 0.85
+    assert resp.confidence == 0
     assert resp.sources[0]["type"] == "form144"
 
 
@@ -257,7 +257,7 @@ def test_144_campos_ausentes_nd(db):
 def test_144_sin_datos_hueco_declarado(db):
     resp = answer_13dg144_question(db, "¿qué Form 144 hay de ASTS?")
     assert "No tengo ningún Form 144 guardado de ASTS" in resp.answer
-    assert resp.confidence == 0.2
+    assert resp.confidence == 0
 
 
 def test_144_solo_el_emisor_pedido(db):

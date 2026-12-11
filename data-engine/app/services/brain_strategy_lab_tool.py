@@ -174,7 +174,7 @@ def answer_strategy_lab_question(db: Session, question: str) -> ChatResponse | N
             )
         return ChatResponse(
             answer=msg,
-            confidence=0.2,
+            confidence=0,
             insufficient_data=True,
             llm_trace={"path": "strategy_lab", "provider_calls": 0, "generated": False},
             sources=[],
@@ -208,7 +208,7 @@ def answer_strategy_lab_question(db: Session, question: str) -> ChatResponse | N
         lines.extend(f"- {a}" for a in row.avisos)
     return ChatResponse(
         answer="\n".join(lines),
-        confidence=0.85,
+        confidence=0,
         insufficient_data=False,
         llm_trace={"path": "strategy_lab", "provider_calls": 0, "generated": False},
         sources=[
