@@ -1900,6 +1900,21 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     const t = await getT();
     const fmt = await getFormat();
     const audits = await viewData('sources');
+    // Cifra canónica de deuda neta para conciliar en lectura las
+    // afirmaciones de deuda de la tesis (ronda A11, datos-coherencia):
+    // «NVDA: deuda neta de −54,09 mil M USD (2026-01-25:FY)» frente a
+    // −2,14 OFICIAL para el mismo cierre. Solo con estado OFICIAL y cifra
+    // finita; si esta lectura falla, no hay conciliación, pero la sección
+    // no cae por ello.
+    let canonicalNetDebt: { value: number; unit: string; date: string | null } | null = null;
+    try {
+      const debtLeases = await getResearchDebtLeases(ticker);
+      if (debtLeases && debtLeases.status === 'OFICIAL' && typeof debtLeases.net_debt_ex_operating_leases === 'number' && Number.isFinite(debtLeases.net_debt_ex_operating_leases)) {
+        canonicalNetDebt = { value: debtLeases.net_debt_ex_operating_leases, unit: debtLeases.unit, date: debtLeases.date ?? null };
+      }
+    } catch {
+      canonicalNetDebt = null;
+    }
     const visibleAudits = sortAuditsRecentFirst(audits).slice(0, 100);
     return (
       <Panel title={t('research.fichaSourceAudits')}>
@@ -1914,7 +1929,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
                 repetía una vez por versión (auditoría 5). */}
             {(() => {
               const ordered = visibleAudits;
-              const renderAudit = (audit: (typeof ordered)[number], showReconciliation: boolean) => <div className="rounded-lg border border-gray-800 p-4" key={audit.id}><div className="flex flex-wrap gap-2"><Badge>{auditStatusLabel(audit.passed, locale)}</Badge><Badge variant="outline">{auditScoreText(audit.passed, audit.source_coverage_score, String, locale)}</Badge><Badge variant="outline">{audit.thesis_version != null ? t('research.fichaThesisVersionShort', { version: audit.thesis_version }) : t('research.fichaThesisVersionMissing')}</Badge></div><SourceAuditDetail audit={audit} ticker={ticker} locale={locale} showReconciliation={showReconciliation} /></div>;
+              const renderAudit = (audit: (typeof ordered)[number], showReconciliation: boolean) => <div className="rounded-lg border border-gray-800 p-4" key={audit.id}><div className="flex flex-wrap gap-2"><Badge>{auditStatusLabel(audit.passed, locale)}</Badge><Badge variant="outline">{auditScoreText(audit.passed, audit.source_coverage_score, String, locale)}</Badge><Badge variant="outline">{audit.thesis_version != null ? t('research.fichaThesisVersionShort', { version: audit.thesis_version }) : t('research.fichaThesisVersionMissing')}</Badge></div><SourceAuditDetail audit={audit} ticker={ticker} locale={locale} showReconciliation={showReconciliation} canonicalNetDebt={canonicalNetDebt} /></div>;
               const previous = ordered.slice(1, 100);
               return <>
                 {renderAudit(ordered[0], true)}
