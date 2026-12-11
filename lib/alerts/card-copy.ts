@@ -61,6 +61,28 @@ export function alertSummaryIsSourceHeadline(alert: Pick<TriggeredAlertDelivery,
     return alert.alert_type === 'tracked_news' || (alert.alert_type.includes('news') && Boolean(alert.eventHeadline?.trim()));
 }
 
+/**
+ * Una alerta de noticias no se publica sin titular verificable ni enlace
+ * (caso real: «Noticia sobre VOYAGER…» sin titular ni fuente).
+ * El titular verificable es el de la noticia de origen (eventHeadline) o,
+ * en tracked_news, el que viaja tras «Noticia sobre TICKER:» en el título;
+ * la frase genérica de reserva («Noticia sobre X.») no cuenta como titular.
+ * Las alertas que no son de noticias publican su propio texto (regla,
+ * posiciones, cribado): el contenido es la alerta misma, no un titular
+ * ajeno, así que no se filtran aquí.
+ */
+export function alertCardIsPublishable(alert: Pick<TriggeredAlertDelivery, 'alert_type' | 'title' | 'eventHeadline' | 'sourceUrl'>): boolean {
+    const isNews = alert.alert_type === 'tracked_news' || alert.alert_type.includes('news');
+    if (!isNews) return true;
+    if (alert.sourceUrl?.trim()) return true;
+    if (alert.eventHeadline?.trim()) return true;
+    if (alert.alert_type === 'tracked_news') {
+        const headline = alert.title.replace(/^Noticia sobre [^:]+:\s*/i, '').trim();
+        return headline.length > 0 && headline !== alert.title.trim();
+    }
+    return false;
+}
+
 /** El titular de la noticia viaja en el título de la alerta ("Noticia sobre TICKER: titular",
  *  tracked_news_alerts.py): se muestra tal cual viene de la fuente (el prefijo es dato del
  *  backend, no copy de UI). Si la alerta es antigua y no trae titular, se mantiene la frase

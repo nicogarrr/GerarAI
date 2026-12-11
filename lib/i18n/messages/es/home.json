@@ -79,8 +79,8 @@
     "company": "empresa",
     "companies": "empresas",
     "view": "Ver",
-    "add": "Añadir",
-    "watchlistSr": " empresas a la watchlist",
+    "add": "Añadir empresas",
+    "watchlistSr": " a la watchlist",
     "briefTitle": "Mira el brief con fuentes de una empresa",
     "briefDone": "Hecho: abriste la ficha de {symbol} en este navegador.",
     "briefTodo": "Abre el resumen de una empresa y revisa sus fuentes. Solo podemos comprobar las fichas abiertas en este navegador.",
@@ -131,6 +131,8 @@
     "weightsNote": "Pesos sobre el valor bruto de las posiciones.",
     "empty": "Todavía no tienes posiciones. Añade tu primera inversión para ver aquí qué ha cambiado desde la compra.",
     "noCostBasis": "Todavía no tenemos la base de coste de tus posiciones. Cuando esté cargada, aquí verás cómo va tu cartera desde la compra.",
+    "noCostBasisAction": "Registrar el coste en tu cartera",
+    "holdingDetail": "{quantity} títulos · {price} por acción",
     "noQuote": "Todavía no hay cotización de tus posiciones. Cuando la haya, aquí verás cómo va tu cartera desde la compra.",
     "partial": "Entre las posiciones con base de coste: la ganancia/pérdida no incluye las demás.",
     "reviewMover": "Revisar {symbol} (mayor variación desde la compra)",
@@ -160,7 +162,11 @@
     "totalCount": "{total} en total",
     "empty": "Aún no sigues ninguna empresa.",
     "addCompanies": "Añadir empresas",
-    "seeFullList": "ver la lista completa"
+    "seeFullList": "ver la lista completa",
+    "cachedAt": "Guardado de {time}"
+  },
+  "sections": {
+    "retrying": "Reintentando…"
   },
   "opportunities": {
     "title": "Oportunidades por valor intrínseco (DCF)",

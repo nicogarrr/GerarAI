@@ -43,9 +43,11 @@ interface HomeOpportunitiesSectionProps {
     error: string | null;
     minMarketCap: number;
     onRetry: () => void;
+    /** Reintento manual en curso: el botón se ve reintentando. */
+    retrying?: boolean;
 }
 
-export default function HomeOpportunitiesSection({ opportunities, dcfScope, loading, error, minMarketCap, onRetry }: HomeOpportunitiesSectionProps) {
+export default function HomeOpportunitiesSection({ opportunities, dcfScope, loading, error, minMarketCap, onRetry, retrying = false }: HomeOpportunitiesSectionProps) {
     const t = useT();
     const { formatCompact, formatNumber, formatPercent, formatPrice, na: NA } = useFormat();
     const locale = useLocale();
@@ -57,7 +59,7 @@ export default function HomeOpportunitiesSection({ opportunities, dcfScope, load
     if (loading) {
         content = <SectionSkeleton rows={2} />;
     } else if (error) {
-        content = <InlineSectionError message={error} onRetry={onRetry} />;
+        content = <InlineSectionError message={error} onRetry={onRetry} retrying={retrying} details={{ href: '/screener', label: t('home.opportunities.refine') }} />;
     } else if (opportunities.length > 0) {
         content = (
             <>

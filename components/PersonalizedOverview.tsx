@@ -16,7 +16,7 @@ import { type TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
 import type { HomeAlertRule } from '@/lib/home/read-section';
 import { holdingDisplayMode } from '@/lib/portfolio/holding-display';
 import { alertCardDestination, alertThesisHref } from '@/lib/alerts/card-destination';
-import { alertCardCopy, alertSummaryIsSourceHeadline } from '@/lib/alerts/card-copy';
+import { alertCardCopy, alertCardIsPublishable, alertSummaryIsSourceHeadline } from '@/lib/alerts/card-copy';
 import { ExternalNewsHeadline } from '@/components/research/ExternalNewsHeadline';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import type { Locale } from '@/lib/i18n/locale';
@@ -597,11 +597,12 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
     const {
         portfolio: { summary: portfolioSummary, loading: portfolioLoading, error: portfolioError, staleAt: portfolioStaleAt },
         alerts: { rules: alerts, total: alertsTotal, triggered: triggeredAlerts, loading: alertsLoading, error: alertsError },
-        watchlist: { items: watchlist, total: watchlistTotal, loading: watchlistLoading, error: watchlistError },
+        watchlist: { items: watchlist, total: watchlistTotal, loading: watchlistLoading, error: watchlistError, staleAt: watchlistStaleAt },
         opportunities: { items: opportunities, dcfScope, loading: opportunitiesLoading, error: opportunitiesError },
         thesisTickers,
         visited,
         retrySection,
+        retrying,
     } = useHomeSections(userId);
 
     // Reintento de «Primeros pasos»: solo las lecturas que fallaron. La
@@ -649,6 +650,10 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
     // Mismo recorte que pinta HomeOpportunitiesSection (OPPORTUNITY_TILE_LIMIT=3,
     // local a ese chunk): la tarjeta de prioridad mira solo las visibles.
     const visibleOpportunities = opportunities.slice(0, 3);
+    /** Alertas disparadas que se pueden publicar: una alerta de noticias sin
+     *  titular verificable ni enlace no se pinta. Si ninguna disparada es
+     *  publicable, la tarjeta cae al listado de reglas. */
+    const publishableTriggered = triggeredAlerts.filter(alertCardIsPublishable);
 
     const portfolioIsEmpty = !portfolioLoading && !portfolioError && !(portfolioSummary && portfolioSummary.holdings.length > 0);
 
@@ -701,14 +706,14 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                     )}
                 </CardHeader>
                 <CardContent className="pt-4">
-                    {!portfolioLoading && portfolioSummary && portfolioError ? <InlineSectionError message={portfolioError} onRetry={() => retrySection('portfolio')} /> : null}
+                    {!portfolioLoading && portfolioSummary && portfolioError ? <InlineSectionError message={portfolioError} onRetry={() => retrySection('portfolio')} retrying={retrying.portfolio} details={{ href: '/portfolio', label: t('home.portfolio.details') }} /> : null}
                     {!portfolioLoading && portfolioSummary && portfolioStaleAt ? <p className="mb-3 text-xs text-gray-500" role="status">{t('home.portfolio.cachedAt', { time: formatUserDateTime(portfolioStaleAt) })}</p> : null}
                     {portfolioLoading ? (
                         // Misma estructura que la tarjeta con posiciones: el hueco
                         // reservado crece igual por breakpoint (CLS móvil).
                         <PortfolioCardSkeleton />
                     ) : portfolioError && !portfolioSummary ? (
-                        <InlineSectionError message={portfolioError} onRetry={() => retrySection('portfolio')} />
+                        <InlineSectionError message={portfolioError} onRetry={() => retrySection('portfolio')} retrying={retrying.portfolio} details={{ href: '/portfolio', label: t('home.portfolio.details') }} />
                     ) : portfolioSummary && portfolioSummary.holdings.length > 0 ? (
                         <div className="space-y-5">
                             <PortfolioValueBreakdown summary={portfolioSummary} />
@@ -731,6 +736,16 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                                         : t('home.portfolio.noCostBasis')}
                                 </p>
                             )}
+                            {insight.kind === 'no-cost-basis' && !portfolioSummary.holdings.every((h) => h.quoteMissing && h.cost > 0) ? (
+                                // Qué dato falta y cómo completarlo: la base de coste se
+                                // registra en Cartera; sin ella la G/P seguirá en N/D
+                                // aunque las posiciones tengan valor.
+                                <p className="mt-1 text-xs">
+                                    <IntentLink href="/portfolio?anadir=1" className="inline-flex min-h-[44px] items-center text-teal-300 underline underline-offset-2 hover:text-teal-200">
+                                        {t('home.portfolio.noCostBasisAction')}
+                                    </IntentLink>
+                                </p>
+                            ) : null}
                             {insight.kind === 'movement' && insight.partial && (
                                 <p className="text-xs text-gray-400">{t('home.portfolio.partial')}</p>
                             )}
@@ -767,10 +782,27 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                                                         <span className="font-mono text-gray-500">{NA}</span>
                                                     )}
                                                 </span>
-                                                <span className="flex flex-wrap items-center gap-1">
-                                                    <DcaLevelChip symbol={h.symbol} signals={holdingSignals.signals} failed={holdingSignals.dcaFailed} />
-                                                    <HomeFairValueHint holding={h} signals={holdingSignals.signals} failed={holdingSignals.fairValuesFailed} />
+                                                {/* Acciones y precio por acción, siempre del dato que ya
+                                                    trae el resumen. Cantidad con la misma regla que en
+                                                    Cartera (entera sin decimales, fraccionaria con hasta
+                                                    4); sin cotización, N/D. */}
+                                                <span className="text-xs text-gray-400 tabular-nums">
+                                                    {t('home.portfolio.holdingDetail', {
+                                                        quantity: formatNumber(h.quantity, { maximumFractionDigits: 4 }),
+                                                        price: h.currentPrice !== null && isValidCurrencyCode(h.nativeCurrency)
+                                                            ? formatPrice(h.currentPrice, h.nativeCurrency)
+                                                            : NA,
+                                                    })}
                                                 </span>
+                                                {/* La línea de señales solo se pinta cuando las señales han
+                                                    llegado: mientras cargaban, el chip DCA pintaba un «…»
+                                                    solo y la línea se veía vacía. */}
+                                                {holdingSignals.signals !== null ? (
+                                                    <span className="flex flex-wrap items-center gap-1">
+                                                        <DcaLevelChip symbol={h.symbol} signals={holdingSignals.signals} failed={holdingSignals.dcaFailed} />
+                                                        <HomeFairValueHint holding={h} signals={holdingSignals.signals} failed={holdingSignals.fairValuesFailed} />
+                                                    </span>
+                                                ) : null}
                                             </span>
                                         </IntentLink>
                                     ))}
@@ -834,10 +866,10 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                     {alertsLoading ? (
                         <SectionSkeleton rows={2} />
                     ) : alertsError ? (
-                        <InlineSectionError message={alertsError} onRetry={() => retrySection('alerts')} />
-                    ) : triggeredAlerts.length > 0 ? (
+                        <InlineSectionError message={alertsError} onRetry={() => retrySection('alerts')} retrying={retrying.alerts} details={{ href: '/alerts', label: t('home.alerts.manage') }} />
+                    ) : publishableTriggered.length > 0 ? (
                         <div className="space-y-3">
-                            {triggeredAlerts.map((item) => {
+                            {publishableTriggered.map((item) => {
                                 // F300-extensión: la tarjeta entera navega con el patrón
                                 // de enlace estirado (el CTA principal lleva
                                 // after:absolute after:inset-0 sobre la tarjeta
@@ -936,10 +968,12 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                 <CardContent className="pt-4">
                     {watchlistLoading ? (
                         <SectionSkeleton rows={3} />
-                    ) : watchlistError ? (
-                        <InlineSectionError message={watchlistError} onRetry={() => retrySection('watchlist')} />
+                    ) : watchlistError && watchlist.length === 0 ? (
+                        <InlineSectionError message={watchlistError} onRetry={() => retrySection('watchlist')} retrying={retrying.watchlist} details={{ href: '/watchlist', label: t('home.watchlist.viewAll') }} />
                     ) : watchlist.length > 0 ? (
                         <div className="space-y-3">
+                            {watchlistError ? <InlineSectionError message={watchlistError} onRetry={() => retrySection('watchlist')} retrying={retrying.watchlist} details={{ href: '/watchlist', label: t('home.watchlist.viewAll') }} /> : null}
+                            {watchlistStaleAt ? <p className="text-xs text-gray-500" role="status">{t('home.watchlist.cachedAt', { time: formatUserDateTime(watchlistStaleAt) })}</p> : null}
                             <div className="space-y-1">
                                 {watchlist.map((stock) => (
                                     <IntentLink
@@ -1007,6 +1041,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                     error={opportunitiesError}
                     minMarketCap={MIN_MARKET_CAP}
                     onRetry={() => retrySection('opportunities')}
+                    retrying={retrying.opportunities}
                 />
             )}
         </div>

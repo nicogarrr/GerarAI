@@ -1,0 +1,8 @@
+import {afterEach,beforeEach,expect,it,vi} from 'vitest';
+import {readCachedWatchlist,writeCachedWatchlist} from '@/lib/home/watchlist-cache';
+import type {HomeWatchlistPreview} from '@/lib/actions/home-overview.actions';
+const preview={unavailable:false,total:2,items:[{symbol:'AAPL',name:'Apple',price:100,currency:'USD',changePercent:1.5,priceKind:'live',priceAsOf:null},{symbol:'MSFT',name:'Microsoft',price:null,currency:'USD',changePercent:null,priceKind:'live',priceAsOf:null}]} as HomeWatchlistPreview;
+beforeEach(()=>localStorage.clear());afterEach(()=>vi.restoreAllMocks());
+it('scopes reads and writes by account',()=>{writeCachedWatchlist('one',preview);expect(readCachedWatchlist('one')?.preview).toEqual(preview);expect(readCachedWatchlist('two')).toBeNull()});
+it.each([null,'bad','{}','null',JSON.stringify({preview,fetchedAt:'not-a-date'}),JSON.stringify({preview:{...preview,total:'bad'},fetchedAt:'2026-11-01'}),JSON.stringify({preview:{...preview,items:[null]},fetchedAt:'2026-11-01'}),JSON.stringify({preview:{...preview,items:[{...preview.items[0],symbol:''}]},fetchedAt:'2026-11-01'}),JSON.stringify({preview:{...preview,items:[{...preview.items[0],price:'bad'}]},fetchedAt:'2026-11-01'})])('rejects malformed storage entry %s',raw=>{if(raw!==null)localStorage.setItem('gerarai:home-watchlist:one',raw);expect(readCachedWatchlist('one')).toBeNull()});
+it('denied storage does not block reading or writing',()=>{vi.spyOn(Storage.prototype,'getItem').mockImplementation(()=>{throw new Error('denied')});expect(readCachedWatchlist('one')).toBeNull();vi.spyOn(Storage.prototype,'setItem').mockImplementation(()=>{throw new Error('full')});expect(()=>writeCachedWatchlist('one',preview)).not.toThrow()});

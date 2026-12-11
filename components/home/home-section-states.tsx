@@ -1,4 +1,5 @@
 'use client';
+import IntentLink from '@/components/layout/IntentLink';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useT } from '@/lib/i18n/client';
 
@@ -31,13 +32,35 @@ export function SectionSkeleton({ rows = 3, className }: { rows?: number; classN
     );
 }
 
-export function InlineSectionError({ message, onRetry }: { message: string; onRetry: () => void }) {
+/**
+ * Error de una sección con su reintento. El reintento se VE: mientras la
+ * lectura está en curso el botón lleva spinner y «Reintentando…» y queda
+ * deshabilitado; antes, pulsar «Reintentar» con dato en caché no producía
+ * ningún cambio visible. El error no es solo texto: lleva además la acción
+ * útil de la sección (details).
+ */
+export function InlineSectionError({ message, onRetry, retrying = false, details }: {
+    message: string;
+    onRetry: () => void;
+    retrying?: boolean;
+    details?: { href: string; label: string };
+}) {
     const t = useT();
     const text = message.startsWith('ui.sectionError.') ? t(message as Parameters<typeof t>[0]) : message;
     return (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-900/60 bg-amber-950/20 p-3 text-sm text-amber-200" role="status">
             <span>{text}</span>
-            <button type="button" onClick={onRetry} className="inline-flex min-h-11 min-w-11 items-center justify-center underline hover:text-amber-100">{t('common.actions.retry')}</button>
+            <button
+                type="button"
+                onClick={onRetry}
+                disabled={retrying}
+                aria-busy={retrying || undefined}
+                className="inline-flex min-h-11 min-w-11 items-center justify-center underline hover:text-amber-100 disabled:opacity-60 disabled:no-underline"
+            >
+                {retrying ? <span aria-hidden="true" className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : null}
+                {retrying ? t('home.sections.retrying') : t('common.actions.retry')}
+            </button>
+            {details ? <IntentLink href={details.href} className="inline-flex min-h-11 items-center underline hover:text-amber-100">{details.label}</IntentLink> : null}
         </div>
     );
 }

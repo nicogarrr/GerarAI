@@ -77,10 +77,10 @@ export function MarketIndicesGrid({
                 // F152: la divisa se deriva de la unidad declarada por el
                 // backend (marketIndexCurrency); un índice va como número plano.
                 const currency = marketIndexCurrency(index.unit);
-                const value = currency
+                const rawValue = currency
                     ? fmt.formatPrice(index.price, currency)
                     : `${fmt.formatNumber(index.price, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${t('screener.indexPoints')}`;
-                // Hora de última actualización de ESTA cifra:
+// Hora de última actualización de ESTA cifra:
                 // sin ella, dos cargas con la misma fecha de
                 // sesión y valores distintos parecían un error. Si la vela
                 // de la cifra es de otro día que la sesión unificada, se
@@ -93,6 +93,13 @@ export function MarketIndicesGrid({
                     : ownDay === sessionDay
                         ? t('home.market.updatedAt', { time: ownTime as string })
                         : t('home.market.sessionUpdated', { date: ownDay as string, time: ownTime as string });
+                // Espacio normal antes de la unidad, siempre: Intl es-ES separa
+                // la divisa con un espacio duro («47.054,06 US$») y en la captura
+                // real se leía pegado («47.054,06US$»), mientras los puntos ya
+                // llevaban espacio normal («7.046,57 ptos.»). La celda es
+                // `truncate` (una línea), así que el espacio normal no parte
+                // la cifra.
+                const value = rawValue.replace(/[\u00a0\u202f]/g, ' ');
                 return (
                     <li key={index.symbol} className="surface-card min-w-0 rounded-xl border border-gray-700/60 bg-surface-1 p-3.5 max-sm:px-2 transition-colors hover:border-gray-600/80">
                         <p className="truncate text-xs font-medium text-gray-400" title={marketIndexName(index, locale)}>
