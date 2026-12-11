@@ -28,7 +28,10 @@ describe('Paper trading read-only loading and local mocked feed', () => {
         mocks.load.mockRejectedValue(new Error('offline'));
         render(<PaperTradingView />);
         expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo cargar la cartera simulada.');
-        expect(screen.queryByRole('button')).not.toBeInTheDocument();
+        expect(screen.queryByText(/Sin propuestas del modelo/)).not.toBeInTheDocument();
+        // Reintentar sí (nueva petición, A11); generar propuestas, no.
+        expect(screen.getByRole('button', { name: 'Reintentar' })).toBeEnabled();
+        expect(screen.queryByRole('button', { name: 'Generar propuestas simuladas' })).not.toBeInTheDocument();
     });
     it('respects an explicit action error and does not interpret it as an empty portfolio', async () => {
         mocks.load.mockResolvedValue({ ...empty(), error: 'No se pudo cargar la cartera simulada.' });
