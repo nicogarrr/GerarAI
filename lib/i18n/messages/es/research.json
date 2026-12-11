@@ -2102,6 +2102,22 @@
     "quarterCumulativeInferred": "{date} (acumulado restado, inferido)",
     "sumOf": "Suma de: {quarters}"
   },
+  "debtLeases": {
+    "formula": "Deuda declarada menos caja e inversiones a corto del mismo cierre fiscal. Los arrendamientos operativos solo se suman si se declaran por separado.",
+    "title": "Deuda neta · cierre único",
+    "headlineEx": "Deuda neta (sin arrendamientos operativos)",
+    "headlineWith": "Deuda neta (con arrendamientos operativos)",
+    "partTotalDebt": "Deuda total",
+    "partCash": "Caja y equivalentes",
+    "partShortTermInvestments": "Inversiones a corto plazo",
+    "partOperatingLeases": "Arrendamientos operativos",
+    "closeDate": "Cierre {date}",
+    "noData": "Sin datos de deuda neta canónica.",
+    "reasonNoTotalDebt": "Sin deuda total reportada en ningún cierre oficial.",
+    "reasonNoCashSameClose": "Hay deuda reportada, pero no caja del mismo cierre.",
+    "leasesPartialNote": "El pasivo por arrendamientos puede ser parcial: la ingesta no distingue si el emisor declaró solo la parte no corriente.",
+    "noShortTermInvestments": "Sin inversiones a corto plazo declaradas en este cierre: no se resta nada por ese concepto."
+  },
   "thesisWithheld": {
     "dated": "Texto archivado de v{version}, generada el {date}: resumen y cifras retenidos porque {reason}. No se presentan como análisis actual; el original se conserva guardado.",
     "undated": "Texto archivado de v{version}, sin fecha de generación verificada: resumen y cifras retenidos porque {reason}. No se presentan como análisis actual; el original se conserva guardado.",

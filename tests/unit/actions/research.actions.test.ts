@@ -22,6 +22,7 @@ import {
     getResearchThesisWorkspace,
     getResearchChangesWorkspace,
     getResearchFinancialsWorkspace,
+    getResearchDebtLeases,
     getResearchLongTermModel,
     getResearchMoatWorkspace,
     getResearchPeersWorkspace,
@@ -201,6 +202,16 @@ describe('workspaces de empresa', () => {
         expect(ws.facts).toEqual([{ id: 1 }]);
         expect(ws.calculatedMetrics).toEqual([{ metric: 'x' }]);
         expect(ws.ttm).toBeNull();
+        expect(researchRequest.mock.calls.map(([path]) => path)).not.toContain('/api/companies/AAPL/debt-leases');
+    });
+
+    it('reads canonical debt independently and distinguishes no resource from a failed read', async () => {
+        const debtLeases = { ticker: 'AAPL', unit: 'USD', status: 'OFICIAL', date: '2025-09-27', net_debt_ex_operating_leases: -1 };
+        researchRequest.mockResolvedValueOnce(debtLeases).mockRejectedValueOnce(notFound()).mockRejectedValueOnce(serverError());
+        await expect(getResearchDebtLeases('aapl')).resolves.toEqual(debtLeases);
+        expect(researchRequest).toHaveBeenCalledWith('/api/companies/AAPL/debt-leases', { cache: 'no-store' });
+        await expect(getResearchDebtLeases('AAPL')).resolves.toBeNull();
+        await expect(getResearchDebtLeases('AAPL')).rejects.toThrow('boom');
     });
 
     it('modelo/moat/peers/valoración: 404 -> null, nunca fabricado', async () => {

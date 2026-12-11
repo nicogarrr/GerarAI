@@ -12,6 +12,7 @@ import { paginateAll } from '@/lib/paginate-all';
 import type { components } from '@/lib/research/openapi.generated';
 import type { JournalFairValue, JournalTrade } from '@/lib/research/journal-trade';
 import type { ResearchTtm } from '@/lib/research/ttm-display';
+import type { DebtLeasesResponse } from '@/lib/research/debt-leases';
 import type { TrackRecordLike, ValuationMethodLike } from '@/lib/research/valuation-method';
 
 
@@ -940,6 +941,10 @@ export async function getResearchChangesWorkspace(ticker: string) {
 
 export async function getResearchTtm(ticker: string) {
   return getJson<ResearchTtm | null>(`/api/companies/${encodeURIComponent(ticker.toUpperCase())}/ttm`, null);
+}
+
+export async function getResearchDebtLeases(ticker: string) {
+  return getJson<DebtLeasesResponse | null>(`/api/companies/${encodeURIComponent(ticker.toUpperCase())}/debt-leases`, null);
 }
 
 export async function getResearchFinancialsWorkspace(ticker: string) {
