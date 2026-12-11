@@ -441,7 +441,8 @@
     "colHorizon": "A {days} días",
     "spyThrough": "SPY ({source}) con datos hasta {date}.",
     "spyMissing": "Serie de SPY sin datos todavía: las columnas vs SPY saldrán cuando se ingiera.",
-    "loadError": "No se pudo cargar el histórico de selecciones."
+    "loadError": "No se pudo cargar el histórico de selecciones.",
+    "measurementLimits": "Límites de medición"
   },
   "rebalance": {
     "emptyGroup": "Ningún valor en este grupo.",
