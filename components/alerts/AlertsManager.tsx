@@ -843,8 +843,11 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
         const value = alert.condition.value;
         // La regla guarda operador y umbral, no la divisa: el motor lo compara
         // con el último cierre, llevado a la unidad de la empresa cuando
-        // procede. Esta lista muestra el número guardado sin símbolo.
-        const threshold = f.formatNumber(value, { maximumFractionDigits: 4 });
+        // procede. Esta lista muestra el número guardado sin símbolo, con 2
+        // decimales como mucho: un umbral de precio es un precio («precio >
+        // 3,19591436» se veía sin redondear en /alerts; verificado en vivo
+        // 2026-12-11). El evaluador usa el número guardado sin redondear.
+        const threshold = f.formatNumber(value, { maximumFractionDigits: 2 });
 
         if (type === 'price_above' || type === 'price_below') {
             return ti('alerts.labels.price', { symbol, type: alertTypeLabels[type], threshold });
@@ -869,12 +872,32 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
             date: alert.lastCloseDate ? f.formatUserDate(alert.lastCloseDate) : null,
         });
         // Una invalidación de tesis no compara un precio: se muestra su umbral en
-        // vez de «Precio actual: N/D».
+        // vez de «Precio actual: N/D». Los decimales dependen de la métrica:
+        // un precio va a 2 decimales («precio > 3,19591436» se veía sin
+        // redondear en /alerts; verificado en vivo 2026-12-11); una métrica
+        // financiera conserva hasta 8 («ROIC < 0,075» no se puede redondear
+        // a 2 sin mentir); sin métrica conocida se mantiene el tope de 4.
+        // El valor puede llegar como cadena: se coerciona a número antes de
+        // formatear, en vez de pintar la cadena tal cual.
         const isPriceRule = alert.ruleType !== 'thesis_invalidation';
         const thresholdValue = alert.condition.value;
+        const thresholdNumber =
+            typeof thresholdValue === 'number'
+                ? thresholdValue
+                : Number(String(thresholdValue ?? '').trim().replace(',', '.'));
+        const thresholdMaxDigits =
+            alert.targetMetric === 'precio'
+                ? 2
+                : alert.targetMetric?.startsWith('metrica:')
+                  ? 8
+                  : 4;
         const thresholdText =
             alert.ruleType === 'thesis_invalidation' && thresholdValue !== '' && thresholdValue != null
-                ? `${alert.condition.operator} ${typeof thresholdValue === 'number' ? f.formatNumber(thresholdValue, { maximumFractionDigits: 4 }) : thresholdValue}`
+                ? `${alert.condition.operator} ${
+                      Number.isFinite(thresholdNumber)
+                          ? f.formatNumber(thresholdNumber, { maximumFractionDigits: thresholdMaxDigits })
+                          : thresholdValue
+                  }`
                 : null;
         return (
             <div className="min-w-0">
