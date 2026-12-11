@@ -79,6 +79,9 @@ import { analysisLabels, analysisToText, isSubmitShortcut } from '@/lib/knowledg
 
 /** Preguntas sugeridas en el idioma elegido (en español, las de BRAIN_SUGGESTED_QUESTIONS / SUGGESTED_QUESTIONS). */
 const BRAIN_SUGGESTION_KEYS = ['brain.suggested.general.q1', 'brain.suggested.general.q2', 'brain.suggested.general.q3', 'brain.suggested.general.q4'] as const;
+// En la ficha de una empresa las sugerencias hablan de esa empresa (en
+// vivo, 11-dic-2026, la ficha no mostraba ninguna sugerencia contextual).
+const COMPANY_SUGGESTION_KEYS = ['brain.suggested.company.q1', 'brain.suggested.company.q2', 'brain.suggested.company.q3'] as const;
 const COMPANY_TAB_LABELS = {
     resumen: 'brain.panel.companyTabs.resumen',
     tesis: 'brain.panel.companyTabs.tesis',
@@ -382,14 +385,6 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
     const availabilityReason = availability.checking ? t('brain.aiAvailability.checking')
         : availability.status ? blockedCopy(availability.status) : t('brain.aiAvailability.unknown');
 
-    // La burbuja de bloqueo lleva motivo + espera humanizada, igual que el
-    // aviso del pie: solo el motivo ("cuota agotada") no dice cuándo volver.
-    const blockedMessage = (status: NonNullable<typeof availability.status>) => {
-        const reason = blockedCopy(status);
-        return status.state === 'paused' && status.retry_after_seconds
-            ? `${reason} ${aiWaitCopy(t, status.retry_after_seconds)}`
-            : reason;
-    };
     // 429 con el chat ya lanzado: la acción propaga motivo y espera; la
     // burbuja los compone aquí con el mismo formateador del pie.
     const rateLimitedMessage = (result: { quotaExhausted?: boolean; retryAfterSeconds?: number | null }) => {
@@ -435,8 +430,12 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
         const rawAtSend = question ?? input;
         const text = rawAtSend.trim();
         if (!text || loading || preflightPending.current) return;
+        // En pausa no se añade ninguna burbuja: el aviso del pie (la única
+        // fuente) ya dice el motivo y la espera. Antes se añadía una burbuja
+        // por intento y el mensaje salía TRES veces a la vez (burbuja, aviso
+        // del pie y motivo dentro del aviso), y al maximizar la burbuja se
+        // duplicaba (auditoría en vivo, 11-dic-2026).
         if (availabilityBlocksSend) {
-            setMessages(prev => [...prev, { role: 'assistant', content: availability.status ? blockedMessage(availability.status) : availabilityReason }]);
             return;
         }
         preflightPending.current = true;
@@ -446,7 +445,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                 if ((handoffSeq !== undefined && latestOpenSeq.current !== handoffSeq) || check.kind === 'superseded') return;
                 const block = check.kind === 'known' ? (!check.status.can_start ? check.status : null) : check.lastBlock;
                 if (block) {
-                    setMessages(prev => [...prev, { role: 'assistant', content: blockedMessage(block) }]);
+                    // El aviso del pie ya dice el motivo; no se añade burbuja.
                     return;
                 }
                 // Si no se pudo leer el estado, el endpoint normal decide si
@@ -455,7 +454,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                 const canStart = await availability.refresh();
                 if (handoffSeq !== undefined && latestOpenSeq.current !== handoffSeq) return;
                 if (!canStart) {
-                    setMessages(prev => [...prev, { role: 'assistant', content: t('brain.aiAvailability.sendCheckBlocked') }]);
+                    // El aviso del pie ya dice el motivo; no se añade burbuja.
                     return;
                 }
             }
@@ -705,11 +704,21 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                     {messages.length === 1 && !loading && (
                         <>
                         <div className="flex flex-wrap gap-2" aria-label={t('brain.panel.suggestedAria')}>
-                            {(knowledge ? LIBRARY_SUGGESTION_KEYS : BRAIN_SUGGESTION_KEYS).map((key) => t(key)).map((text) => (
+                            {/*
+                                En pausa las sugerencias se desactivan con el
+                                motivo (antes rellenaban el cuadro pero Enviar
+                                seguía desactivado: prometían una acción
+                                imposible). Al no añadirse burbuja de pausa,
+                                messages sigue en 1 y las sugerencias sobreviven
+                                al maximizar. En la ficha de una empresa, las
+                                sugerencias son de esa empresa.
+                            */}
+                            {(knowledge ? LIBRARY_SUGGESTION_KEYS : view?.kind === 'company' && page?.ticker ? COMPANY_SUGGESTION_KEYS : BRAIN_SUGGESTION_KEYS).map((key) => ({ key, text: t(key, view?.kind === 'company' && page?.ticker ? { ticker: page.ticker.toUpperCase() } : undefined) })).map(({ key, text }) => (
                                 <button
-                                    key={text}
+                                    key={key}
                                     type="button"
-                                    disabled={loading}
+                                    disabled={loading || availabilityBlocksSend}
+                                    title={availabilityBlocksSend ? availabilityReason : undefined}
                                     onClick={() => { setInput(text); void handleSend(text); inputRef.current?.focus(); }}
                                     className="inline-flex min-h-11 items-center rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-300 hover:border-indigo-400 hover:text-indigo-200 disabled:opacity-50"
                                 >
