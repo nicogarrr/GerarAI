@@ -25,6 +25,29 @@ describe('fetchHomeAttention', () => {
         expect(fetchMock).toHaveBeenCalledWith('/api/home/attention', expect.objectContaining({ cache: 'no-store' }));
     });
 
+    it('aplica un plazo de 20 s y aborta un GET de Atención que no responde', async () => {
+        vi.useFakeTimers();
+        const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+            const controller = new AbortController();
+            setTimeout(() => controller.abort(new DOMException('timeout', 'TimeoutError')), ms);
+            return controller.signal;
+        });
+        fetchMock.mockImplementationOnce((_input: string, { signal }: { signal: AbortSignal }) => new Promise((_, reject) => {
+            signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        })).mockResolvedValue(jsonResponse({}));
+        try {
+            const request = fetchHomeAttention();
+            const rejected = expect(request).rejects.toMatchObject({ name: 'TimeoutError' });
+            expect(timeout).toHaveBeenCalledExactlyOnceWith(20_000);
+            await vi.advanceTimersByTimeAsync(19_999);
+            expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(false);
+            await vi.advanceTimersByTimeAsync(1);
+            await rejected;
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('error de sección o HTTP lanza (la tarjeta degrada a no-disponible con reintento)', async () => {
         fetchMock.mockResolvedValueOnce(jsonResponse({ data: null, error: 'ui.sectionError.network' }));
         await expect(fetchHomeAttention()).rejects.toThrow();
