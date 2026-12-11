@@ -20,6 +20,8 @@ export type OpenBrainDetail = {
     knowledge?: KnowledgeBrainContext;
     ticker?: string;
     question?: string;
+    /** Only the explicitly labeled send buttons opt in. Old links remain drafts. */
+    send?: true;
     review_id?: number;
 };
 
@@ -75,7 +77,7 @@ export function normalizeBrainOpen(value: unknown): OpenBrainDetail | null | und
     const knowledge = knowledgeHandoff(detail);
     const question = typeof detail.question === 'string' ? detail.question.slice(0, 2000) : undefined;
     return { ...(ticker ? { ticker } : {}), ...(reviewId ? { review_id: reviewId } : {}),
-        ...(knowledge ? { knowledge } : {}), ...(question ? { question } : {}) };
+        ...(knowledge ? { knowledge } : {}), ...(question ? { question } : {}), ...(question?.trim() && detail.send === true ? { send: true as const } : {}) };
 }
 
 /** GlobalBrain marca el documento cuando ya escucha el evento. */
