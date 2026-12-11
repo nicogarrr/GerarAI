@@ -15,7 +15,20 @@ type SecondOrder = {
   status: 'hipótesis_no_verificadas' | 'sin_datos';
   mode: 'determinista' | 'llm';
   candidates: Candidate[];
+  graph?: Graph;
 };
+type GraphStake = {
+  accession_number: string;
+  percent_of_class: number | null;
+  aggregate_shares: number | null;
+  filing_date: string | null;
+  report_date: string | null;
+  securities_class_title: string;
+  source_url?: string | null;
+};
+type GraphStep = { edge_type: string; classification: string; stakes?: GraphStake[]; provenance?: string | null; date?: string | null };
+type GraphCandidate = { company_id: number | null; node_key?: string; label: string | null; path: GraphStep[] };
+type Graph = { status: string; observed_filings: GraphCandidate[]; discovery_candidates: GraphCandidate[] };
 type Load = { state: 'idle' } | { state: 'loading' } | { state: 'error' } | { state: 'ready'; data: SecondOrder };
 
 const GROUPS = [
@@ -32,18 +45,54 @@ const PER_GROUP = 8;
 export function NewsSecondOrder({ eventId, summary, subjectTicker, children }: { eventId: number; summary: string; subjectTicker?: string | null; children?: ReactNode }) {
   const t = useT();
   const [load, setLoad] = useState<Load>({ state: 'idle' });
+  const [llmState, setLlmState] = useState<'idle' | 'loading' | 'error'>('idle');
+
+  const parse = async (res: Response) => {
+    const data = res.ok ? ((await res.json()) as SecondOrder) : null;
+    return data && Array.isArray(data.candidates) ? data : null;
+  };
 
   async function fetchOnce() {
     if (load.state !== 'idle' && load.state !== 'error') return;
     setLoad({ state: 'loading' });
     try {
-      const res = await fetch(`/api/news/${eventId}/second-order`, { signal: AbortSignal.timeout(58_000) });
-      const data = res.ok ? ((await res.json()) as SecondOrder) : null;
-      setLoad(data && Array.isArray(data.candidates) ? { state: 'ready', data } : { state: 'error' });
+      // Abrir el desplegable solo pide el camino determinista (coste cero, sin
+      // llamada al modelo): grafo observado, descubrimiento y reglas.
+      const deterministic = await parse(await fetch(`/api/news/${eventId}/second-order?llm=0`, { signal: AbortSignal.timeout(58_000) }));
+      setLoad(deterministic ? { state: 'ready', data: deterministic } : { state: 'error' });
     } catch {
       setLoad({ state: 'error' });
     }
   }
+
+  async function fetchLlm() {
+    if (llmState === 'loading') return;
+    setLlmState('loading');
+    try {
+      // Acción explícita del usuario: única vía que consume cuota de modelo.
+      // Si falla, el panel determinista ya renderizado no se oculta.
+      const llm = await parse(await fetch(`/api/news/${eventId}/second-order`, { signal: AbortSignal.timeout(58_000) }));
+      if (llm) {
+        setLoad({ state: 'ready', data: llm });
+        setLlmState('idle');
+      } else {
+        setLlmState('error');
+      }
+    } catch {
+      setLlmState('error');
+    }
+  }
+
+  const llmButton = load.state === 'ready' && load.data.mode !== 'llm' ? (
+    <button type="button" className="ml-2 min-h-11 text-teal-300 underline hover:text-teal-200" disabled={llmState === 'loading'} onClick={() => void fetchLlm()}>
+      {llmState === 'loading' ? t('research.flow.second.loading') : t('research.flow.second.llmAction')}
+    </button>
+  ) : null;
+  // Fallo del modelo (acción opcional y medida): copia propia, NUNCA la de
+  // reabrir — cerrar y abrir no repite la llamada con cuota; solo el botón lo
+  // reintenta, como acción explícita. La copia de reabrir (`error`) queda
+  // reservada al fallo de la ruta inicial, donde reabrir sí reintenta.
+  const llmError = llmState === 'error' ? <span className="ml-2 text-gray-500">{t('research.flow.second.errorModel')}</span> : null;
 
   return (
     <details className="mt-2 text-xs text-gray-400" onToggle={(event) => { if ((event.currentTarget as HTMLDetailsElement).open) void fetchOnce(); }}>
@@ -56,11 +105,17 @@ export function NewsSecondOrder({ eventId, summary, subjectTicker, children }: {
           {subjectTicker
             ? t('research.flow.second.noneWithSubject', { ticker: subjectTicker })
             : t('research.flow.second.none')}
+          {llmButton}
+          {llmError}
         </p>
       ) : null}
       {load.state === 'ready' && load.data.status !== 'sin_datos' ? (
         <div className="mt-1 space-y-3 rounded-md border border-gray-800 p-2">
-          <p className="font-medium text-gray-300">{t('research.flow.second.hypotheses')} · {load.data.mode === 'llm' ? t('research.flow.second.modeModel') : t('research.flow.second.modeRules')}</p>
+          <p className="font-medium text-gray-300">
+            {t('research.flow.second.hypotheses')} · {load.data.mode === 'llm' ? t('research.flow.second.modeModel') : t('research.flow.second.modeRules')}
+            {llmButton}
+            {llmError}
+          </p>
           {GROUPS.map((group) => {
             const items = load.data.candidates.filter((item) => item.direction === group.key);
             if (!items.length) return null;
@@ -82,6 +137,69 @@ export function NewsSecondOrder({ eventId, summary, subjectTicker, children }: {
             );
           })}
         </div>
+      ) : null}
+      {load.state === 'ready' && load.data.graph && (load.data.graph.observed_filings.length > 0 || load.data.graph.discovery_candidates.length > 0) ? (
+        <div className="mt-1 space-y-2 rounded-md border border-dashed border-gray-800 p-2">
+          <p className="font-medium text-gray-300">{t('research.flow.second.graphTitle')}</p>
+          <p className="text-gray-500">{t('research.flow.second.graphCaveat')}</p>
+          {load.data.graph.observed_filings.length > 0 ? (
+            <div>
+              <h4 className="font-semibold text-gray-200">{t('research.flow.second.graphObserved')} ({load.data.graph.observed_filings.length})</h4>
+              <p className="text-gray-500">{t('research.flow.second.graphObservedAsOf')}</p>
+              <ul className="mt-1 space-y-1">
+                {load.data.graph.observed_filings.map((item) => (
+                  <li className="break-words" key={`obs-${item.node_key ?? item.company_id}`}>
+                    <span className="font-semibold text-teal-300">{item.label ?? t('research.flow.second.graphUnknown')}</span>
+                    {item.path.flatMap((step) => step.stakes ?? []).map((stake) => (
+                      <span className="block text-gray-500" key={stake.accession_number}>
+                        {stake.percent_of_class != null ? `${stake.percent_of_class}%` : 'N/D'}
+                        {stake.securities_class_title ? ` · ${stake.securities_class_title}` : ''}
+                        {stake.filing_date ? ` · filing ${stake.filing_date}` : ''}
+                        {stake.report_date ? ` · report ${stake.report_date}` : ''}
+                        {' · '}
+                        {stake.source_url
+                          ? <a className="underline hover:text-gray-300" href={stake.source_url} target="_blank" rel="noreferrer">{stake.accession_number}</a>
+                          : stake.accession_number}
+                      </span>
+                    ))}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {load.data.graph.discovery_candidates.length > 0 ? (
+            <div>
+              <h4 className="font-semibold text-gray-200">{t('research.flow.second.graphDiscovery')} ({load.data.graph.discovery_candidates.length})</h4>
+              <ul className="mt-1 space-y-1">
+                {load.data.graph.discovery_candidates.map((item) => {
+                  // Procedencia y fecha legibles salto a salto: un path
+                  // multi-salto nunca se resume con la etiqueta ni la fecha
+                  // del primero; un salto sin fecha no la inventa.
+                  const hops = item.path.map((step) => {
+                    const label = step.provenance === 'manual' || step.provenance === 'curated'
+                      ? t('research.flow.second.graphPeerManual')
+                      : step.provenance === 'automatic'
+                        ? t('research.flow.second.graphPeerInferred')
+                        : t('research.flow.second.graphPeerOther');
+                    return step.date ? `${label} · ${step.date}` : label;
+                  });
+                  return (
+                    <li className="break-words" key={`disc-${item.node_key ?? item.company_id}`}>
+                      <span className="font-semibold text-gray-300">{item.label ?? t('research.flow.second.graphUnknown')}</span>
+                      <span className="text-gray-500"> · {hops.join(' → ')}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      {load.state === 'ready' && load.data.graph?.status === 'no_evidence' ? (
+        <p className="mt-1 text-gray-500">{t('research.flow.second.graphNoEvidence')}</p>
+      ) : null}
+      {load.state === 'ready' && (load.data.graph?.status === 'degraded' || load.data.graph?.status === 'error') ? (
+        <p className="mt-1 text-gray-500">{t('research.flow.second.graphDegraded')}</p>
       ) : null}
     </details>
   );

@@ -33,11 +33,12 @@ describe('News second order lazy loading with mocked HTTP', () => {
         await act(async () => finish(reply(empty)));
         expect(screen.getByText(/excluye a propósito a la propia TEST/)).toBeVisible();
         await toggle(details, false); await toggle(details, true); expect(fetchMock).toHaveBeenCalledOnce();
-        expect(fetchMock.mock.calls[0][0]).toBe('/api/news/42/second-order');
+        // La apertura solo pide el camino determinista explícito (coste cero).
+        expect(fetchMock.mock.calls[0][0]).toBe('/api/news/42/second-order?llm=0');
     });
     it('does not imply a primary ticker when no subject was supplied', async () => {
         fetchMock.mockResolvedValue(reply(empty)); const details = mount(); await toggle(details, true);
-        expect(await screen.findByText('Sin empresas del universo expuestas a esta noticia.')).toBeVisible();
+        expect(await screen.findByText('Sin hipótesis por reglas para esta noticia.')).toBeVisible();
     });
     it.each(['http', 'schema', 'rejected'])('reports %s failure and retries on reopen', async mode => {
         if (mode === 'rejected') fetchMock.mockRejectedValueOnce(new Error('offline'));
@@ -45,7 +46,7 @@ describe('News second order lazy loading with mocked HTTP', () => {
         fetchMock.mockResolvedValueOnce(reply(empty)); const details = mount(); await toggle(details, true);
         expect(await screen.findByText(/No disponible ahora/)).toBeVisible();
         await toggle(details, false); await toggle(details, true);
-        expect(await screen.findByText('Sin empresas del universo expuestas a esta noticia.')).toBeVisible();
+        expect(await screen.findByText('Sin hipótesis por reglas para esta noticia.')).toBeVisible();
         expect(fetchMock).toHaveBeenCalledTimes(2);
     });
     it.each(['llm', 'determinista'])('groups unverified %s hypotheses and caps visible candidates', async mode => {
@@ -68,5 +69,29 @@ describe('News second order lazy loading with mocked HTTP', () => {
         expect(screen.getByText('y 2 más')).toBeVisible();
         expect(screen.getByText('Causa local → Efecto local')).toBeVisible();
         expect(screen.getByText(/Synthetic company/)).toBeVisible();
+    });
+    it('AI failure uses its own copy, reopen makes no request, only the button retries the metered call', async () => {
+        fetchMock.mockResolvedValueOnce(reply(empty));
+        const details = mount('TEST');
+        await toggle(details, true);
+        expect(await screen.findByText(/excluye a propósito a la propia TEST/)).toBeVisible();
+        const button = screen.getByRole('button', { name: /Análisis con IA/ });
+        // El fallo del modelo no oculta el resultado determinista ya pintado.
+        fetchMock.mockResolvedValueOnce(reply({}, false));
+        await act(async () => { button.click(); });
+        expect(await screen.findByText(/El análisis con IA ha fallado/)).toBeVisible();
+        expect(screen.queryByText(/Vuelve a abrir para reintentar/)).not.toBeInTheDocument();
+        expect(screen.getByText(/excluye a propósito a la propia TEST/)).toBeVisible();
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(fetchMock.mock.calls[1][0]).toBe('/api/news/42/second-order');
+        // Cerrar y reabrir NO repite la llamada con cuota.
+        await toggle(details, false); await toggle(details, true);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        // El botón sí reintenta, como acción explícita, y actualiza el panel.
+        fetchMock.mockResolvedValueOnce(reply({ status: 'hipótesis_no_verificadas', mode: 'llm', candidates: [{ ticker: 'UP1', direction: 'beneficiada', company_name: null, exposure: { field: 'sector', value: 'Local exposure' }, causal_chain: [] }] }));
+        await act(async () => { screen.getByRole('button', { name: /Análisis con IA/ }).click(); });
+        expect(await screen.findByText('Hipótesis no verificadas · modelo')).toBeVisible();
+        expect(fetchMock).toHaveBeenCalledTimes(3);
+        expect(fetchMock.mock.calls[2][0]).toBe('/api/news/42/second-order');
     });
 });
