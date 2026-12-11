@@ -414,13 +414,14 @@
     "unavailable": "No se pudo cargar el radar de mercado. El servidor no respondió o devolvió un error; reintenta en unos segundos.",
     "unverified": "Candidatos sin verificar; conviene cotejo oficial antes de usarlos.",
     "search": "Buscar candidatos",
-    "liveNote": "Consulta en vivo al pulsar el botón; puede tardar unos segundos.",
+    "liveNote": "Consulta en vivo al pulsar el botón; puede tardar hasta unos 50 segundos.",
     "generated": "Generado: {date} · Regiones: {regions}",
     "empty": "La consulta no devolvió candidatos con estos filtros.",
     "inUniverse": "Ya en nuestro universo",
     "dividend": "Dividendo",
     "yieldExtreme": "Yield muy alto: revisar si es un dividendo especial",
-    "checkHkex": "Cotejar en HKEXnews (fuente oficial)"
+    "checkHkex": "Cotejar en HKEXnews (fuente oficial)",
+    "emptyHint": "No hay otro filtro que cambiar: solo la región. Si esperabas candidatos, prueba otra región."
   },
   "radarDca": {
     "forming": "En formación",
@@ -435,7 +436,6 @@
     "signal": "señal {date}",
     "cutFallback": "RECORTE",
     "unavailable": "No se pudo cargar el radar DCA. El servidor no respondió o devolvió un error; reintenta en unos segundos.",
-    "timeout": "El radar DCA no respondió en 35 segundos. Puede ser un fallo temporal; reintenta.",
     "ariaLabel": "Oportunidades DCA",
     "intro": "Señales de precio de la fórmula propia de descuento sobre el universo escaneado (hasta 1.000 empresas). Es una zona de precio, no un veredicto de calidad de negocio.",
     "levelAria": "Nivel",
@@ -449,7 +449,8 @@
     "empty": "Sin oportunidades vigentes con estos filtros.",
     "previous": "Anterior",
     "next": "Siguiente",
-    "pageInfo": "Página {page} · {size} por página · {total} en total"
+    "pageInfo": "Página {page} · {size} por página · {total} en total",
+    "levelExplained": "Nivel = veces el descuento objetivo: 4X es la caída más profunda (4 veces el descuento objetivo) y 1X la más leve."
   },
   "trackRecord": {
     "noExitPrice": "sin precio de salida",
