@@ -838,7 +838,7 @@ export async function getResearchCompanySnapshots(
     `/api/companies/snapshots?tickers=${query}`,
     // Sin reintento de timeout: reenviar el lote pesado duplica trabajo en un backend ya saturado
     // (15 s + 1 s + 8 s = 24 s por oleada). El indice degrada la tarjeta a "no legible", sin datos fingidos.
-    { fast: true, cache: 'no-store', retryOnTimeout: false },
+    { fast: true, cache: 'no-store', retryOnTimeout: false, retryOnRateLimit: false },
   );
 }
 
@@ -865,7 +865,7 @@ export async function getResearchCompanySnapshotsLean(
   return researchRequest<ResearchCompanySnapshotsLeanBatch>(
     `/api/companies/snapshots/lean?tickers=${query}`,
     // Mismas reglas que el lote completo: sin reintento de timeout, degrada a "no legible".
-    { fast: true, cache: 'no-store', retryOnTimeout: false },
+    { fast: true, cache: 'no-store', retryOnTimeout: false, retryOnRateLimit: false },
   );
 }
 

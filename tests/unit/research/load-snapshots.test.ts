@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { mergeSnapshotBatches } from '@/lib/research/load-snapshots';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { mergeSnapshotBatches, readSnapshotBatches, recoverVisibleSnapshots, VISIBLE_FALLBACK_BUDGET_MS } from '@/lib/research/load-snapshots';
+
+import { fetchInBatches } from '@/lib/research/snapshots';
 
 const norm = (ticker: string) => ticker.trim().toUpperCase();
 
@@ -30,4 +32,95 @@ describe('mergeSnapshotBatches', () => {
     it('sin tickers: nada', () => {
         expect(mergeSnapshotBatches([], 5, [], norm)).toEqual({ snapshots: {}, unreadable: new Set() });
     });
+});
+
+const full = (ticker: string) => ({ company: { ticker } });
+const failed = (tickers: string[]) => ({ snapshots: { OK: full('OK') }, unreadable: new Set(tickers) });
+afterEach(() => vi.useRealTimers());
+
+describe('visible snapshot fallback', () => {
+    it('only restores readable matching tickers; off-page, failures, null and wrong identities remain unreadable', async () => {
+        const initial = failed(['A', 'B', 'C', 'D', 'OFF']);
+        const read = vi.fn(async (ticker: string) => {
+            if (ticker === 'A') return full(' a ');
+            if (ticker === 'B') throw new Error('offline');
+            return ticker === 'C' ? null : full('OTHER');
+        });
+        const result = await recoverVisibleSnapshots(initial, ['OK', 'a', 'A', 'B', 'C', 'D'], read);
+        expect(read.mock.calls.map(([ticker]) => ticker)).toEqual(['A', 'B', 'C', 'D']);
+        expect(result.snapshots).toEqual({ OK: full('OK'), A: full(' a ') });
+        expect([...result.unreadable]).toEqual(['B', 'C', 'D', 'OFF']);
+        expect(initial.snapshots).toEqual({ OK: full('OK') });
+        expect(initial.unreadable.has('A')).toBe(true);
+    });
+
+    it('makes at most four reads, at most two concurrently, under one budget', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+        let active = 0, maximum = 0;
+        const read = vi.fn(async (ticker: string, _signal: AbortSignal, remaining: number) => {
+            expect(remaining).toBeLessThanOrEqual(VISIBLE_FALLBACK_BUDGET_MS);
+            maximum = Math.max(maximum, ++active);
+            await new Promise(resolve => setTimeout(resolve, 100));
+            active--;
+            return full(ticker);
+        });
+        const tickers = ['A', 'B', 'C', 'D', 'E', 'F'];
+        const run = recoverVisibleSnapshots(failed(tickers), tickers, read);
+        expect(read).toHaveBeenCalledTimes(2);
+        await vi.advanceTimersByTimeAsync(200);
+        expect([...(await run).unreadable]).toEqual(['E', 'F']);
+        expect(maximum).toBe(2);
+        expect(read).toHaveBeenCalledTimes(4);
+        expect(read.mock.calls[2]?.[2]).toBeLessThan(read.mock.calls[0]![2]);
+    });
+
+    it('stops dispatching on 429 without discarding an in-flight success', async () => {
+        let finish: (snapshot: ReturnType<typeof full>) => void = () => {};
+        const read = vi.fn(async (ticker: string) => {
+            if (ticker === 'A') throw { statusCode: 429 };
+            return new Promise<ReturnType<typeof full>>(resolve => { finish = resolve; });
+        });
+        const tickers = ['A', 'B', 'C', 'D'];
+        const run = recoverVisibleSnapshots(failed(tickers), tickers, read);
+        await Promise.resolve();
+        finish(full('B'));
+        expect([...(await run).unreadable]).toEqual(['A', 'C', 'D']);
+        expect(read.mock.calls.map(([ticker]) => ticker)).toEqual(['A', 'B']);
+    });
+
+    it('aborts at the global deadline, does not wait for a stalled read, and ignores late success', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+        let finish: (value: ReturnType<typeof full>) => void = () => {};
+        const read = vi.fn((_ticker: string, _signal: AbortSignal) => new Promise<ReturnType<typeof full>>(resolve => { finish = resolve; }));
+        const tickers = ['A', 'B', 'C'];
+        const run = recoverVisibleSnapshots(failed(tickers), tickers, read);
+        const signal = read.mock.calls[0]![1];
+        expect(read.mock.calls[1]![1]).toBe(signal);
+        await vi.advanceTimersByTimeAsync(VISIBLE_FALLBACK_BUDGET_MS);
+        const result = await run;
+        expect(signal.aborted).toBe(true);
+        expect(read).toHaveBeenCalledTimes(2);
+        finish(full('B'));
+        await Promise.resolve();
+        expect([...result.unreadable]).toEqual(tickers);
+        expect(result.snapshots).toEqual({ OK: full('OK') });
+    });
+});
+
+it('preserves successes from already-dispatched batches but does not start queued batches after saturation', async () => {
+    const tickers = ['A', 'B', 'C', 'D', 'E', 'F'];
+    let finishB: (r: { snapshots: { B: number } }) => void = () => {};
+    let finishC: (r: { snapshots: { C: number } }) => void = () => {};
+    const load = vi.fn(async ([ticker]: string[]): Promise<{ snapshots: Record<string, number> }> => {
+        if (ticker === 'A') throw { statusCode: 503, cause: { retryAfterSeconds: 2 } };
+        if (ticker === 'B') return new Promise(resolve => { finishB = resolve; });
+        if (ticker === 'C') return new Promise(resolve => { finishC = resolve; });
+        throw new Error('unexpected extra read');
+    });
+    const result = readSnapshotBatches(tickers, 1, fetchInBatches, load, norm);
+    await Promise.resolve();
+    finishB({ snapshots: { B: 2 } });
+    finishC({ snapshots: { C: 3 } });
+    expect(await result).toEqual({ snapshots: { B: 2, C: 3 }, unreadable: new Set(['A', 'D', 'E', 'F']), pressure: { status: 503, retryAfter: null, retryAfterSeconds: 2 } });
+    expect(load.mock.calls).toEqual([[['A']], [['B']], [['C']]]);
 });

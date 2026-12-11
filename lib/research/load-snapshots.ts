@@ -41,3 +41,91 @@ export function mergeSnapshotBatches<S>(
     });
     return { snapshots, unreadable };
 }
+
+export type SnapshotPressure = { status: 429 | 503; retryAfter: string | null; retryAfterSeconds: number | null };
+
+export type SnapshotRead<S> = { snapshots: Record<string, S>; unreadable: Set<string>; pressure: SnapshotPressure | null };
+
+export function snapshotPressure(error: unknown): SnapshotPressure | null {
+    if (!error || typeof error !== 'object' || !('statusCode' in error)) return null;
+    const status = error.statusCode;
+    const cause = 'cause' in error ? error.cause : null;
+    const retryAfter = cause && typeof cause === 'object' && 'retryAfterSeconds' in cause ? cause.retryAfterSeconds : null;
+    const retryAfterSeconds = typeof retryAfter === 'number' && Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null;
+    const raw = cause && typeof cause === 'object' && 'retryAfter' in cause ? cause.retryAfter : null;
+    return status === 429 || (status === 503 && retryAfterSeconds !== null)
+        ? { status, retryAfter: typeof raw === 'string' ? raw : null, retryAfterSeconds } : null;
+}
+
+/** Leave already-dispatched batches alone, but never dispatch queued ones after pressure. */
+export async function readSnapshotBatches<S>(
+    tickers: readonly string[], batchSize: number,
+    fetchBatches: (tickers: readonly string[], batchSize: number, load: (batch: string[]) => Promise<SnapshotBatch<S> | null>) => Promise<Array<SnapshotBatch<S> | null>>,
+    load: (batch: string[]) => Promise<SnapshotBatch<S>>,
+    normalize: (ticker: string) => string,
+): Promise<SnapshotRead<S>> {
+    let pressure: SnapshotPressure | null = null;
+    const batches = await fetchBatches(tickers, batchSize, async (batch) => {
+        if (pressure) return null;
+        try {
+            return await load(batch);
+        } catch (error) {
+            pressure ??= snapshotPressure(error);
+            return null;
+        }
+    });
+    return { ...mergeSnapshotBatches(tickers, batchSize, batches, normalize), pressure };
+}
+
+export const VISIBLE_FALLBACK_BUDGET_MS = 2_500;
+export const VISIBLE_FALLBACK_CONCURRENCY = 2;
+export const VISIBLE_FALLBACK_MAX_READS = 4;
+
+/** Recover only failed, visible tickers. The whole fallback shares one deadline. */
+export async function recoverVisibleSnapshots<S extends { company: { ticker: string } }>(
+    initial: { snapshots: Record<string, S>; unreadable: ReadonlySet<string>; pressure?: SnapshotPressure | null },
+    visibleTickers: readonly string[],
+    read: (ticker: string, signal: AbortSignal, timeoutMs: number) => Promise<S | null>,
+): Promise<SnapshotRead<S>> {
+    const normalize = (ticker: string) => ticker.trim().toUpperCase();
+    const snapshots = { ...initial.snapshots };
+    const unreadable = new Set(initial.unreadable);
+    const candidates = [...new Set(visibleTickers.map(normalize))]
+        .filter((ticker) => ticker && unreadable.has(ticker)).slice(0, VISIBLE_FALLBACK_MAX_READS);
+    let pressure = initial.pressure ?? null;
+    if (pressure || !candidates.length) return { snapshots, unreadable, pressure };
+
+    const controller = new AbortController();
+    const { signal } = controller;
+    const deadline = performance.now() + VISIBLE_FALLBACK_BUDGET_MS;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const budget = new Promise<void>((resolve) => {
+        timer = setTimeout(() => { controller.abort(); resolve(); }, VISIBLE_FALLBACK_BUDGET_MS);
+    });
+    let next = 0;
+    const worker = async () => {
+        while (next < candidates.length && !signal.aborted && !pressure) {
+            const remaining = Math.floor(deadline - performance.now());
+            if (remaining < 1) break;
+            const ticker = candidates[next++]!;
+            try {
+                const snapshot = await read(ticker, signal, remaining);
+                if (!signal.aborted && performance.now() < deadline && snapshot &&
+                    typeof snapshot.company?.ticker === 'string' && normalize(snapshot.company.ticker) === ticker) {
+                    snapshots[ticker] = snapshot;
+                    unreadable.delete(ticker);
+                }
+            } catch (error) {
+                // Pressure stops new reads without discarding successes already in flight.
+                pressure ??= snapshotPressure(error);
+                // A failure is local to this card. The original unreadable state stays.
+            }
+        }
+    };
+    try {
+        await Promise.race([budget, Promise.all(Array.from({ length: VISIBLE_FALLBACK_CONCURRENCY }, () => worker()))]);
+    } finally {
+        clearTimeout(timer);
+    }
+    return { snapshots, unreadable, pressure };
+}

@@ -14,7 +14,7 @@ test('la página no espera datos: el índice va en una sección async hija', () 
   const section = src.slice(src.indexOf('async function ResearchIndexSection'));
   assert.match(section, /await ssr\.measure\('dashboard', \(\) => getResearchDashboard\(\)\)/);
   assert.match(section, /await ssr\.measure\('snapshots-(classify|visible)', \(\) => loadSnapshots\(/);
-  assert.match(src.slice(src.indexOf('async function loadSnapshots')), /await fetchInBatches\(/);
+  assert.match(src.slice(src.indexOf('async function loadSnapshots')), /readSnapshotBatches\(unique, SNAPSHOT_BATCH_SIZE, fetchInBatches,/);
 });
 
 test('cabecera y Panel fuera de Suspense con skeleton de tarjetas', () => {

@@ -246,6 +246,8 @@
   "indexMetaDescription": "Index of the companies with research in GerarAI: coverage of their research, rating of the latest thesis and date of the latest version.",
   "noRating": "No rating",
   "unreadable": "Its research could not be read",
+  "visibleSnapshotsPartial": "Research details could not be loaded for every company on this page. Open a company page to try again.",
+  "visibleSnapshotsBusy": "The research service is busy. Some details on this page could not be loaded. Try again later.",
   "noResearch": "No research generated",
   "layersTitle": "Measures which layers exist (documents, facts, thesis, model), not whether the company can be valued or the reliability of the data.",
   "layersAvailable": "Layers available {score}/100",

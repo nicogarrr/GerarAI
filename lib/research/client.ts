@@ -67,6 +67,8 @@ export type ResearchRequestInit = RequestInit & {
    * timeoutMs + 1 s + min(timeoutMs, 8 s).
    */
   retryOnTimeout?: boolean;
+  /** false = no automatic retry after a rate-limit response. */
+  retryOnRateLimit?: boolean;
 };
 
 const SCREENER_RUN_PATH = /^\/api\/screeners\/(run|screens\/\d+\/run)$/;
@@ -133,10 +135,12 @@ async function responseError(response: Response, path: string): Promise<never> {
   } catch {
     // Preserve the HTTP status when the backend did not return JSON.
   }
+  const retryAfter = response.headers.get('Retry-After');
   throw new AppError(detail, 'RESEARCH_API_ERROR', response.status, {
     path,
     ...(validationFields.length ? { validationFields } : {}),
-    ...(response.status === 429 ? { retryAfterSeconds: researchRetryAfterSeconds(response.headers.get('Retry-After')) } : {}),
+    ...(response.status === 429 || (response.status === 503 && retryAfter !== null)
+      ? { retryAfter, retryAfterSeconds: researchRetryAfterSeconds(retryAfter) } : {}),
   });
 }
 
@@ -144,7 +148,7 @@ export async function researchRequest<T>(
   path: string,
   init: ResearchRequestInit = {},
 ): Promise<T> {
-  const { timeoutMs: _timeoutMs, fast: _fast, retryOnTimeout: _retryOnTimeout, ...requestInit } = init;
+  const { timeoutMs: _timeoutMs, fast: _fast, retryOnTimeout: _retryOnTimeout, retryOnRateLimit: _retryOnRateLimit, ...requestInit } = init;
   const method = (requestInit.method ?? 'GET').toUpperCase();
   const timeoutMs = researchTimeoutFor(path, method, init);
   const normalized = await normalizeResearchBody(requestInit.body ?? null);
@@ -223,7 +227,7 @@ export async function researchRequest<T>(
     // invalid, zero and negative values use a safe 60s fallback. If the wait
     // does not fit the caller's existing deadline, surface 429 immediately.
     // Never turn a 60s lockout into repeated 5s retries.
-    if (response.status === 429 && (method === 'GET' || method === 'HEAD')) {
+    if (response.status === 429 && init.retryOnRateLimit !== false && (method === 'GET' || method === 'HEAD')) {
       const raw = response.headers.get('Retry-After');
       const numeric = raw?.trim() ? Number(raw) : NaN;
       const seconds = Number.isFinite(numeric) ? numeric : raw ? (Date.parse(raw) - Date.now()) / 1000 : NaN;
