@@ -35,6 +35,12 @@ _FREE_TIER_ORIGIN_MARKERS = (
     "abusive traffic from this ip",
 )
 _FREE_TIER_BREAKER_SECONDS = 120.0
+# Cuota agotada sin Retry-After (OpenCode Go manda ~24 h en su reset
+# semanal): un cupo semanal/diario no vuelve en 120 s, y prometer "2
+# minutos" en el panel es mentira. El tope coincide con
+# MAX_RETRY_AFTER_SECONDS de opencode_usage (mas de 24 h = "no vuelvas
+# hoy"); al expirar, la siguiente llamada es una sonda real.
+_QUOTA_BREAKER_SECONDS = 86_400.0
 # Existing origin breaker (all flows). After expiry the next call is a real probe.
 _free_tier_breaker: dict[tuple[str, str], float] = {}
 _free_tier_breaker_status: dict[tuple[str, str], int] = {}
@@ -329,13 +335,18 @@ class LLMProvider(ABC):
             if interactive_quota and response.status_code == 429:
                 # Cuota agotada: sin reintentos hasta el reset/ventana. El
                 # Retry-After del proveedor (OpenCode Go manda ~24 h en su
-                # reset semanal) fija el cooldown; sin cabecera, el corto
-                # historico de 120 s y una sonda real al expirar.
-                cooldown = parse_retry_after(response.headers.get("retry-after")) or _FREE_TIER_BREAKER_SECONDS
+                # reset semanal) fija el cooldown; sin cabecera, el fallback
+                # largo de cuota (24 h) y una sonda real al expirar. Un 429
+                # plano de rate limit conserva el corto de 120 s: no es un
+                # cupo agotado y no debe bloquear el chat un dia entero.
+                quota = _is_quota_exhausted_429(response)
+                cooldown = parse_retry_after(response.headers.get("retry-after")) or (
+                    _QUOTA_BREAKER_SECONDS if quota else _FREE_TIER_BREAKER_SECONDS
+                )
                 _set_breaker(_interactive_quota_breaker, _interactive_quota_breaker_until, breaker_key, cooldown)
                 raise ProviderHTTPError(self.name, 429)
             if _is_quota_exhausted_429(response):
-                cooldown = parse_retry_after(response.headers.get("retry-after")) or _FREE_TIER_BREAKER_SECONDS
+                cooldown = parse_retry_after(response.headers.get("retry-after")) or _QUOTA_BREAKER_SECONDS
                 _set_breaker(_free_quota_breaker, _free_quota_breaker_until, quota_key, cooldown)
                 raise ProviderHTTPError(self.name, 429)
             if _is_free_tier_origin_error(response):

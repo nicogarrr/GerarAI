@@ -483,6 +483,7 @@ def history_rows(cites: Mapping[str, Any], basis: str, points: Mapping[str, Mapp
         years = sorted(int(y) for y in (annual.get("net_income") or {}))
     rows: list[dict] = []
     prev_rev = None
+    prev_invested = None
     for y in years:
         rev = v("revenue", y)
         oi, da = v("operating_income", y), v("depreciation_amortization", y)
@@ -500,12 +501,31 @@ def history_rows(cites: Mapping[str, Any], basis: str, points: Mapping[str, Mapp
         eq = (points.get("total_equity") or {}).get(y)
         debt = (points.get("total_debt") or {}).get(y)
         cash = (points.get("cash_and_equivalents") or {}).get(y)
+        sti = (points.get("short_term_investments") or {}).get(y)
+        leases = (points.get("operating_lease_liabilities") or {}).get(y)
+        # Deuda neta canónica, la misma del punto de partida (StartingPoint.net_debt
+        # = deuda + arrendamientos − (caja + inversiones a corto)): el kill switch
+        # de apalancamiento compara el ejercicio actual (canónico) con el umbral
+        # del ejercicio anterior, y con (deuda − caja) el umbral salía sistemáticamente
+        # más alto. Sin alguna pieza en ese ejercicio: N/D (no se supone cero).
+        net_debt = ((debt + leases - (cash + sti)) if (debt is not None and leases is not None
+                                                       and cash is not None and sti is not None) else None)
         tax = 0.25
-        # Capital invertido = patrimonio + deuda − caja; si falta una pieza, el ROIC es N/D con el motivo
+        # ROIC canónico (lib/research/canonical-metrics.ts: NOPAT / capital
+        # invertido medio): la misma definición que el terminal
+        # (ROIC_STANDARD_V2 en metric_calculation_service): media del capital
+        # invertido del ejercicio y del anterior; sin ejercicio anterior
+        # coherente, el capital del ejercicio (mismo fallback del terminal).
+        # Antes la tesis usaba solo el capital de cierre y daba un ROIC
+        # distinto al del terminal para el mismo ejercicio.
+        # Si falta una pieza del ejercicio, el ROIC es N/D con el motivo
         # (nada de deuda o caja 0 inventadas).
         roic_missing = [label for label, x in (("patrimonio", eq), ("deuda", debt), ("caja", cash), ("resultado operativo", oi))
                         if x is None]
-        invested = (eq + debt - cash) if (eq is not None and debt is not None and cash is not None) else None
+        invested_now = (eq + debt - cash) if (eq is not None and debt is not None and cash is not None) else None
+        invested = invested_now
+        if invested is not None and prev_invested is not None:
+            invested = (invested + prev_invested) / 2
         roic = (oi * (1 - tax) / invested) if (oi is not None and invested and invested > 0) else None
         rows.append({
             "year": y, "revenue": rev, "growth": (rev / prev_rev - 1) if rev and prev_rev else None,
@@ -520,11 +540,12 @@ def history_rows(cites: Mapping[str, Any], basis: str, points: Mapping[str, Mapp
             "buybacks": _abs_or_none(v("common_stock_repurchased", y)),
             "acquisitions": _abs_or_none(v("acquisitions", y)), "roic": roic,
             "roic_missing": roic_missing,
-            # Sin caja no hay deuda neta: N/D (no deuda − 0).
-            "net_debt_to_ebitda": ((debt - cash) / ebitda) if (debt is not None and cash is not None and ebitda
-                                                               and ebitda > 0) else None,
+            # Sin alguna pieza no hay deuda neta: N/D (no deuda − 0).
+            "net_debt_to_ebitda": (net_debt / ebitda) if (net_debt is not None and ebitda
+                                                       and ebitda > 0) else None,
         })
         prev_rev = rev
+        prev_invested = invested_now
     return rows
 
 
@@ -1058,7 +1079,8 @@ def build_context(db: Session, company: Company, *, today: date, tenant_id: int 
     name = display_name(company.name or company.ticker)
     if val.get("status") not in ("ok", "not_meaningful"):
         return ThesisContext(company.ticker, name, val, [], [], [], None, [])
-    points = _point_by_year(db, company, ("total_equity", "total_debt", "cash_and_equivalents"))
+    points = _point_by_year(db, company, ("total_equity", "total_debt", "cash_and_equivalents",
+                                        "short_term_investments", "operating_lease_liabilities"))
     hist = history_rows(val["citations"], val["starting_point"]["basis"], points,
                         val["starting_point"].get("earnings_label") or "")
     peers = peer_rows(db, company, val, today)

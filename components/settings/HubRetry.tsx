@@ -1,0 +1,26 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { useT } from '@/lib/i18n/client';
+
+/**
+ * Reintento del índice de Ajustes: cuando alguna lectura del índice falla,
+ * sus tarjetas muestran «No disponible ahora» pero el índice no tenía
+ * ningún botón para volver a pedir los datos (solo «Recarga la página»).
+ * router.refresh() vuelve a pedir solo los datos del índice, sin recargar
+ * toda la app. Las páginas de cada sección ya tienen su propio
+ * SectionRetry; esto es solo el del índice.
+ */
+export default function HubRetry() {
+  const t = useT();
+  const router = useRouter();
+  return (
+    <button
+      type="button"
+      onClick={() => router.refresh()}
+      className="min-h-11 self-start rounded border border-teal-600 px-4 text-sm text-teal-300"
+    >
+      {t('settings.common.retry')}
+    </button>
+  );
+}

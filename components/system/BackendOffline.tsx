@@ -1,7 +1,7 @@
 import { RefreshCcw } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
-import { BackendOfflineAutoRetry } from '@/components/system/BackendOfflineAutoRetry';
+import { BackendOfflineAutoRetry, ScopedBackendOfflineRetry } from '@/components/system/BackendOfflineAutoRetry';
 import { getLocale, getT } from '@/lib/i18n/server';
 
 type Props = {
@@ -15,6 +15,7 @@ type Props = {
    * landmark anidaría dos `<main>`.
    */
   as?: 'main' | 'section';
+  scopedRetry?: boolean;
 };
 
 /**
@@ -22,7 +23,7 @@ type Props = {
  * consulta falla. Sustituye al crash de Server Components (error #441) por una
  * explicación accionable. Mismo patrón que el empty state de /screener.
  */
-export default async function BackendOffline({ feature, retryHref, as = 'main' }: Props) {
+export default async function BackendOffline({ feature, retryHref, as = 'main', scopedRetry = false }: Props) {
   const t = await getT();
   const locale = await getLocale();
   // Hora del fallo: el estado de error la muestra
@@ -61,7 +62,7 @@ export default async function BackendOffline({ feature, retryHref, as = 'main' }
           {t('common.actions.retry')}
         </a>
       </Button>
-      <BackendOfflineAutoRetry />
+      {scopedRetry ? <ScopedBackendOfflineRetry /> : <BackendOfflineAutoRetry />}
       <p className="text-xs text-gray-500">
         {t('ui.system.failedDetail')}
       </p>

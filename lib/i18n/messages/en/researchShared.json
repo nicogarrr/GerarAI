@@ -25,6 +25,9 @@
     "notEvaluable": "Not assessable",
     "margin": "Margin of safety",
     "marginHelp": "(Fair value − price) / fair value. Same currency and publishable value only.",
+   "verdictBelow": "Undervalued vs fair value: the price ({price}) is {pct} below fair value ({fair}).",
+   "verdictAbove": "Overvalued vs fair value: the price ({price}) is {pct} above fair value ({fair}).",
+   "verdictAt": "At fair value: the price ({price}) matches fair value ({fair}).",
     "reverseDcf": "Reverse DCF: required growth",
     "perYear": "{pct} a year",
     "modelPrice": " · market price used {price}",
@@ -171,7 +174,11 @@
     "capex": "Capital expenditure",
     "revenueGrowth3y": "Revenue growth (3 years)",
     "segmentOperatingMetric": "Segment {segment} operating metric",
-    "segmentValuationMultiple": "Segment {segment} valuation multiple"
+    "segmentValuationMultiple": "Segment {segment} valuation multiple",
+    "ovRevisiones": "average earnings surprise (revisions)",
+    "ovInsider": "net insider buying",
+    "ovShortInterest": "short interest (FINRA)",
+    "ovVix": "VIX (regime)"
   },
   "canonicalFairValue": {
     "statusPublishable": "Publishable",

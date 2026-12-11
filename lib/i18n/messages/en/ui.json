@@ -186,7 +186,8 @@
   "rateLimit": {
     "title": "Too many requests",
     "message": "Wait for the countdown to finish before trying again. Your data has not changed.",
-    "wait": "Retry in {seconds} s"
+    "wait": "Retry in {seconds} s",
+    "retrying": "Retrying…"
   },
   "thesisModeration": {
     "title": "Comment moderation",

@@ -57,12 +57,12 @@ def implied_growth_vs_history(result: dict[str, Any]) -> dict[str, Any] | None:
         "gap": gap,
         "years": STAGE1_YEARS,
         "message_es": (
-            f"Crecimiento que descuenta el precio: {_pct_es(implied)} anual de ingresos durante "
+            f"Crecimiento que descuenta el precio (DCF estándar): {_pct_es(implied)} anual de ingresos durante "
             f"{STAGE1_YEARS} años; en los últimos 3 ejercicios ha crecido un {_pct_es(historical)} anual"
             f"{span}. Dato informativo: no cambia la señal."
         ),
         "message_en": (
-            f"Growth priced in: {implied * 100:.1f}% a year in revenue for {STAGE1_YEARS} years; over the "
+            f"Growth priced in (standard DCF): {implied * 100:.1f}% a year in revenue for {STAGE1_YEARS} years; over the "
             f"last 3 fiscal years it grew {historical * 100:.1f}% a year{span_en}. For information only: "
             "it does not change the signal."
         ),

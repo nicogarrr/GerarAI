@@ -111,7 +111,10 @@
   "fichaUploadFormAria": "Subir una fuente primaria",
   "fichaImportUrlFormAria": "Importar documento desde una URL",
   "brainAskForm": {
-    "formAria": "Preguntar al Cerebro sobre {ticker}"
+    "formAria": "Preguntar al Cerebro sobre {ticker}",
+    "placeholder": "Pregunta sobre {ticker} al Cerebro",
+    "submit": "Preguntar",
+    "askAria": "Pregunta sobre {ticker}"
   },
   "chatIntents": {
     "sendHint": "Al pulsar, la pregunta se envía directamente al Cerebro."
@@ -224,6 +227,7 @@
   "fichaGenerateFirstThesis": "Genera la primera tesis",
   "fichaNoThesisYet": "Sin tesis todavía.",
   "fichaPerTtm": "PER (TTM)",
+  "fichaPerCanonicalNote": "Precio vivo / BPA (TTM) hasta {date}",
   "fichaModel": "Modelo",
   "fichaModelPublishable": "publicable",
   "fichaModelBlocked": "bloqueado",
@@ -372,6 +376,11 @@
     "exDividendNext": "Próximo ex-dividendo",
     "exDividendLast": "Último ex-dividendo",
     "range52wLabel": "Rango 52 semanas",
+    "range52wDates": "Mín. {low} · máx. {high}",
+    "range52wToday": "hoy",
+    "range52wExtended": "ampliado por el precio vivo",
+    "roicLabel": "ROIC / WACC (modelo)",
+    "roicNote": "Escenario base · {period}",
     "betaLabel": "Beta",
     "betaNote": "Volatilidad frente al mercado, 5 años (no oficial)",
     "marketCapLabel": "Capitalización",
@@ -442,6 +451,7 @@
     "emptyHistory": "No hay dividendos guardados para esta empresa. La ficha solo muestra lo ingerido: puede que la empresa pague dividendos que aún no estén en la base.",
     "loadError": "No se pudo cargar el historial de dividendos. Las cifras de arriba salen de la ficha; el historial queda sin mostrar.",
     "uncertain": "Importe incierto en {dates}: la fuente guarda varios importes para la misma fecha y se excluyen del historial.",
+    "jumpNotice": "El dividendo por acción cambió de {from} ({fromDate}) a {to} ({toDate}): cambio brusco sin aviso en el historial; comprueba si hubo un split o un cambio en la política de dividendos.",
     "sourceYahoo": "Yahoo Finance (no oficial)",
     "sourceFmp": "FMP (no oficial)",
     "provenance": "Historial ingerido para tu espacio desde Yahoo Finance y FMP (no oficiales). Yahoo ajusta los importes por splits posteriores; no se descuentan retenciones.",
@@ -579,7 +589,7 @@
     "bindingConstraint": "restricción ligante: {value}",
     "bottomUpTitle": "Fórmulas bottom-up",
     "missingInputsShort": "Faltan entradas: {list}",
-    "impliedGrowthTitle": "Crecimiento implícito",
+    "impliedGrowthTitle": "Crecimiento implícito (modelo a largo plazo)",
     "impliedGrowthPerpetual": "A este precio, el mercado descuenta un crecimiento perpetuo del flujo de caja de {value} (WACC − FCF / valor empresa).",
     "impliedGrowthSplitTitle": "De dónde sale el valor que pagas hoy",
     "impliedGrowthGridLabel": "Crecimiento exigido si cambian el WACC o el margen",
@@ -1389,7 +1399,8 @@
     "dataConflicts": "Datos en conflicto",
     "lowConfidence": "Baja confianza",
     "reconciliation": "Conciliación SEC/FMP",
-    "reconciliationMissing": "Falta conciliar con SEC/FMP las cifras financieras reportadas."
+    "reconciliationMissing": "Falta conciliar con SEC/FMP las cifras financieras reportadas.",
+    "netDebtMismatch": "La afirmación «{claim}» no concuerda con la cifra canónica OFICIAL para el mismo cierre ({date}): {canonical}. La afirmación sigue sin verificar."
   },
   "cashBurn": {
     "ariaLabel": "Veredicto: sin valoración por quema de caja",
@@ -2130,7 +2141,7 @@
     "fuentes": "Datos y fuentes"
   },
   "ttm": {
-    "empty": "Sin trimestres ni ejercicios guardados para calcular el TTM.",
+    "empty": "Sin trimestres ni ejercicios guardados para calcular el TTM. El BPA y el PER del Resumen vienen de las estadísticas del proveedor, no de este cálculo.",
     "basisTtm": "TTM (últimos 4 trimestres)",
     "basisFy": "FY (último ejercicio)",
     "basisQ": "Último trimestre",
@@ -2158,6 +2169,32 @@
     "reasonNoCashSameClose": "Hay deuda reportada, pero no caja del mismo cierre.",
     "leasesPartialNote": "El pasivo por arrendamientos puede ser parcial: la ingesta no distingue si el emisor declaró solo la parte no corriente.",
     "noShortTermInvestments": "Sin inversiones a corto plazo declaradas en este cierre: no se resta nada por ese concepto."
+  },
+  "nonRecurring": {
+    "title": "Partidas no recurrentes",
+    "noData": "Sin partidas no recurrentes etiquetadas por el emisor en los últimos 10 ejercicios.",
+    "pctOfNet": "{pct} del beneficio neto",
+    "restructuring": "Reestructuración",
+    "goodwill": "Deterioro de fondo de comercio",
+    "asset": "Deterioro de activos",
+    "saleBusiness": "Venta de un negocio",
+    "other": "Partida no recurrente",
+    "directionCharge": "Cargo",
+    "directionGain": "Plusvalía",
+    "directionLoss": "Minusvalía",
+    "directionUnexpected": "Signo inesperado",
+    "directionZero": "Nulo"
+  },
+  "marginTrend": {
+    "title": "Evolución de márgenes",
+    "noData": "Sin márgenes calculables: faltan ingresos y beneficio del mismo cierre en la misma divisa.",
+    "close": "Cierre",
+    "gross": "Margen bruto",
+    "operating": "Margen operativo",
+    "net": "Margen neto",
+    "change": "Δ vs anterior",
+    "priorClose": "Anterior: {date}",
+    "noPrior": "Sin ejercicio anterior consecutivo"
   },
   "thesisWithheld": {
     "dated": "Texto archivado de v{version}, generada el {date}: resumen y cifras retenidos porque {reason}. No se presentan como análisis actual; el original se conserva guardado.",
@@ -2233,7 +2270,7 @@
     "stockNoDay": "sin cierre disponible"
   },
   "valuationText": {
-    "reverseOk": "El precio del modelo exige un crecimiento de ingresos del {growth} anual{basis}; no es una previsión, es lo que el precio ya descuenta.",
+    "reverseOk": "El precio exige, según el DCF estándar, un crecimiento de ingresos del {growth} anual{basis}; no es una previsión, es lo que el precio ya descuenta.",
     "reverseBasis": " (con margen FCF {margin} y WACC {wacc})",
     "reverseOutOfBounds": "DCF inverso fuera de rango: con los supuestos base no existe un crecimiento de ingresos entre el −25 % y el +75 % anual que haga el modelo valer el precio actual, así que no se publica un «crecimiento exigido».",
     "reverseNotApplicable": "DCF inverso no aplicable: con margen FCF ≤ 0 crecer no aumenta el valor (más ingresos queman más caja), así que no hay crecimiento exigido.",
@@ -2865,7 +2902,6 @@
     "footer": "La etiqueta de fuente usa dominios guardados de SEC/FCC/ITU o un identificador de presentación SEC. Las demás noticias se agrupan por dominio o nombre del medio. Las copias pueden contar varias veces; la etiqueta no verifica el titular."
   },
   "companyEvents": {
-    "title": "Eventos y resultados",
     "intro": "Fechas de resultados, últimos trimestres y filings de la SEC con su enlace. Lo que no hay se dice, no se rellena.",
     "nextTitle": "Próximos resultados",
     "calendarUnavailable": "Calendario de resultados no disponible ahora. Eso no significa que no haya fecha.",

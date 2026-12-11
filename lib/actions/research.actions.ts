@@ -13,6 +13,8 @@ import type { components } from '@/lib/research/openapi.generated';
 import type { JournalFairValue, JournalTrade } from '@/lib/research/journal-trade';
 import type { ResearchTtm } from '@/lib/research/ttm-display';
 import type { DebtLeasesResponse } from '@/lib/research/debt-leases';
+import type { NonRecurringResponse } from '@/lib/research/non-recurring';
+import type { MarginTrendResponse } from '@/lib/research/margin-trend';
 import type { TrackRecordLike, ValuationMethodLike } from '@/lib/research/valuation-method';
 
 
@@ -945,6 +947,14 @@ export async function getResearchTtm(ticker: string) {
 
 export async function getResearchDebtLeases(ticker: string) {
   return getJson<DebtLeasesResponse | null>(`/api/companies/${encodeURIComponent(ticker.toUpperCase())}/debt-leases`, null);
+}
+
+export async function getResearchNonRecurring(ticker: string) {
+  return getJson<NonRecurringResponse | null>(`/api/companies/${encodeURIComponent(ticker.toUpperCase())}/non-recurring`, null);
+}
+
+export async function getResearchMarginTrend(ticker: string) {
+  return getJson<MarginTrendResponse | null>(`/api/companies/${encodeURIComponent(ticker.toUpperCase())}/margin-trend`, null);
 }
 
 export async function getResearchFinancialsWorkspace(ticker: string) {
