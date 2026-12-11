@@ -9,7 +9,8 @@ import {
   type ThesisArgumentsResult,
 } from '@/lib/actions/thesis-arguments.actions';
 import { Button } from '@/components/ui/button';
-import { useT } from '@/lib/i18n/client';
+import { useLocale, useT } from '@/lib/i18n/client';
+import { intlLocale } from '@/lib/i18n/locale';
 import {
   ARGUMENT_STATUSES,
   toInput,
@@ -42,6 +43,7 @@ const STATUS_TONE: Record<ArgumentStatus, string> = {
  */
 export default function ThesisArgumentChecks({ ticker }: { ticker: string }) {
   const t = useT();
+  const nativeLang = intlLocale(useLocale());
   const [items, setItems] = useState<ThesisArgument[] | null>(null);
   const [form, setForm] = useState(EMPTY);
   const [pending, setPending] = useState(false);
@@ -253,11 +255,11 @@ export default function ThesisArgumentChecks({ ticker }: { ticker: string }) {
           <label className="col-span-2 text-xs text-gray-300">{t('research.thesisArguments.sourceUrl')}
             <input value={form.source_url} onChange={set('source_url')} maxLength={500} inputMode="url" placeholder="https://" className={inputClass} />
           </label>
-          <label className="text-xs text-gray-300">{t('research.thesisArguments.sourceDate')}
-            <input type="date" value={form.source_date} onChange={set('source_date')} className={inputClass} />
+          <label className="text-xs text-gray-300">{t('research.thesisArguments.sourceDate')} ({t('research.thesisArguments.dateHint')})
+            <input type="date" lang={nativeLang} value={form.source_date} onChange={set('source_date')} className={inputClass} />
           </label>
-          <label className="text-xs text-gray-300">{t('research.thesisArguments.nextCheck')}
-            <input type="date" value={form.next_check_date} onChange={set('next_check_date')} className={inputClass} />
+          <label className="text-xs text-gray-300">{t('research.thesisArguments.nextCheck')} ({t('research.thesisArguments.dateHint')})
+            <input type="date" lang={nativeLang} value={form.next_check_date} onChange={set('next_check_date')} className={inputClass} />
           </label>
           <label className="col-span-2 text-xs text-gray-300">{t('research.thesisArguments.watch')}
             <input value={form.what_to_watch} onChange={set('what_to_watch')} maxLength={1000} className={inputClass} />

@@ -28,6 +28,7 @@ describe('Backtest DCA en inglés', () => {
         render(<LocaleProvider locale="en"><DcaBacktestPanel /></LocaleProvider>);
         expect(screen.getByText('DCA backtest: flat vs tiered')).toBeTruthy();
         expect(screen.getByLabelText('Base contribution')).toBeTruthy();
+        expect(document.querySelectorAll('input[type="month"][lang="en-US"]')).toHaveLength(2);
         fireEvent.submit(screen.getByRole('button', { name: /^Run$/ }).closest('form')!);
         await waitFor(() => expect(screen.getByText('Money contributed')).toBeTruthy());
         expect(screen.getAllByText('$12,000.00').length).toBe(3);

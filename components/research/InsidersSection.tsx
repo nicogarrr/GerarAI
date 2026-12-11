@@ -5,7 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { DEFAULT_LOCALE, intlLocale, type Locale } from '@/lib/i18n/locale';
 import type { TranslationKey } from '@/lib/i18n/t';
 import { createTranslator } from '@/lib/i18n/translate';
-import { compactUsd, type InsiderNature, type InsiderRow, type InsiderSummary, type InsiderWindow } from '@/lib/research/insiders-politicians';
+import { compactUsd, displayInsiderName, type InsiderNature, type InsiderRow, type InsiderSummary, type InsiderWindow } from '@/lib/research/insiders-politicians';
 
 const MAX_ROWS = 15;
 
@@ -48,7 +48,7 @@ function RowCard({ row, locale }: { row: InsiderRow; locale: Locale }) {
   return (
     <li className="rounded-lg border border-gray-800 p-3">
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="font-medium text-gray-100">{row.insider ?? '—'}</span>
+        <span className="font-medium text-gray-100">{displayInsiderName(row.insider)}</span>
         <Badge className={NATURE_TONE[row.nature] ?? 'border-gray-700 text-gray-300'} variant="outline">{t(NATURE_KEYS[row.nature] ?? NATURE_KEYS.otra)}</Badge>
         {row.rule_10b5_1 ? <Badge className="border-amber-900 text-amber-300" variant="outline">{t('research.insidersV2.plan')}</Badge> : null}
         {row.is_derivative ? <Badge className="border-gray-700 text-gray-400" variant="outline">{t('research.insidersV2.derivative')}</Badge> : null}
@@ -144,7 +144,7 @@ export function InsidersSection({ ticker, summary, locale = DEFAULT_LOCALE }: { 
             {clusters.map((c) => (
               <li key={c.start}>
                 {t('research.insidersV2.cluster', { start: fmtDate(c.start, locale), end: fmtDate(c.end, locale), insiders: c.insiders, value: compactUsd(c.value, locale) })}
-                <span className="block text-xs text-gray-500">{c.names.join(', ')}</span>
+                <span className="block text-xs text-gray-500">{c.names.map((name) => displayInsiderName(name)).join(', ')}</span>
               </li>
             ))}
           </ul>
@@ -156,7 +156,7 @@ export function InsidersSection({ ticker, summary, locale = DEFAULT_LOCALE }: { 
           <ul className="space-y-1 text-sm text-gray-300">
             {summary.first_buys.slice(0, 5).map((f) => (
               <li key={`${f.insider}-${f.tx_date}`}>
-                {t(f.kind === 'desde_compra_previa' ? 'research.insidersV2.firstBuy' : 'research.insidersV2.firstBuyNoPrior', { insider: f.insider ?? '—', years: fmtNumber(f.years ?? 0, locale, 1), date: fmtDate(f.tx_date, locale) })}
+                {t(f.kind === 'desde_compra_previa' ? 'research.insidersV2.firstBuy' : 'research.insidersV2.firstBuyNoPrior', { insider: displayInsiderName(f.insider), years: fmtNumber(f.years ?? 0, locale, 1), date: fmtDate(f.tx_date, locale) })}
               </li>
             ))}
           </ul>

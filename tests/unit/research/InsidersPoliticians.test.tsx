@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import { InsidersSection } from '@/components/research/InsidersSection';
 import { PoliticiansSection } from '@/components/research/PoliticiansSection';
 import { PoliticianCardView } from '@/components/research/PoliticianCard';
-import { amountRange } from '@/lib/research/insiders-politicians';
+import { amountRange, displayInsiderName } from '@/lib/research/insiders-politicians';
 import type { InsiderSummary, PoliticianTickerTrades } from '@/lib/research/insiders-politicians';
 
 const side = (trades: number, value: number, planned = 0) => ({ trades, insiders: trades ? 1 : 0, shares: 0, value, value_missing: 0, planned_10b5_1: planned });
@@ -167,4 +167,13 @@ it('insiders shows inconsistent PDMR warnings with missing coverage and preserve
  expect(container.textContent).toContain('5');
  expect(container.textContent).not.toContain('495');
  expect(example.windows[0].buys.value).toBe(7673698);
+});
+
+it('insider names drop SEC honorific tokens (Mr) but keep suffixes', () => {
+  expect(displayInsiderName('John J Mr McGuire III')).toBe('John J McGuire III');
+  expect(displayInsiderName('MCGUIRE JOHN J MR III')).toBe('MCGUIRE JOHN J III');
+  expect(displayInsiderName('Ana Dr García')).toBe('Ana García');
+  expect(displayInsiderName('PEREZ DE LA MESA MANUEL J')).toBe('PEREZ DE LA MESA MANUEL J');
+  expect(displayInsiderName(null)).toBe('—');
+  expect(displayInsiderName('Mr')).toBe('Mr');
 });
