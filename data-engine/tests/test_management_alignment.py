@@ -166,14 +166,14 @@ def test_unknown_plan_not_discretionary_legacy_false_and_missing_value_not_zero(
 
 
 def test_window_edges_calendar_months_missing_dates_bad_links_amendments_and_invalid_amounts():
-    rows = [(tx("P", tx_date="2026-05-11"), None), (tx(tx_date="2026-05-10"), None),
-            (tx(tx_date="2025-11-11"), None), (tx(tx_date="2025-11-10"), None),
+    rows = [(tx("P", tx_date="2026-05-12"), None), (tx(tx_date="2026-05-11"), None),
+            (tx(tx_date="2025-11-12"), None), (tx(tx_date="2025-11-11"), None),
             (tx(tx_date="2026-11-12"), None), (tx(tx_date=None), "2026-11-11"), (tx(tx_date="bad"), None)]
     six, twelve = m.insider_windows(rows, TODAY)
     assert len(six["groups"]["buys"]) == 1 and len(six["groups"]["unknown_sales"]) == 1
     assert len(twelve["groups"]["unknown_sales"]) == 3
     assert six["warnings"]
-    assert m._months_before(date(2026, 8, 31), 6) == date(2026, 2, 28)
+    assert m.months_before(date(2026, 8, 31), 6) == date(2026, 2, 28)
     for mutation in [{"source_url": None}, {"form": "4/A"}, {"form": "5/A"}]:
         w = m.insider_windows([(tx(**mutation), None)], TODAY)[0]
         assert w["status"] == "sin_datos" and w["net_value"] is None and w["warnings"]

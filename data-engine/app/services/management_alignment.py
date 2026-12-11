@@ -1,7 +1,6 @@
 """Research-only, precomputed alignment evidence. No network or thesis inputs."""
 from __future__ import annotations
 
-import calendar
 from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from urllib.parse import urlsplit
@@ -20,9 +19,17 @@ from app.models.entities import (
     InsiderTransaction,
     ManagementAlignmentSnapshot,
 )
-from app.services.pdmr_monetary_quality import transaction_value
+from app.services.insider_summary import (
+    OPEN_MARKET,
+    dedupe_transactions,
+    effective_trade_day,
+    insider_row,
+    load_insider_pairs,
+    months_before,
+    published_insider_rows,
+)
 
-VERSION = 1
+VERSION = 2
 METRICS = {
     "shares_outstanding", "shares_diluted", "stock_based_compensation",
     "common_stock_repurchased", "common_stock_issued", "revenue",
@@ -203,39 +210,36 @@ def dilution_years(facts: list[FinancialFact], company: Company, splits: list[Co
     return result[-5:]
 
 
-def _months_before(today: date, months: int) -> date:
-    year, month0 = divmod(today.year * 12 + today.month - 1 - months, 12)
-    return date(year, month0 + 1, min(today.day, calendar.monthrange(year, month0 + 1)[1]))
-
-
-def insider_windows(rows: list[tuple[InsiderTransaction, str | None]], today: date) -> list[dict]:
+def insider_windows(rows: list[tuple[InsiderTransaction, InsiderFiling | str | None]], today: date) -> list[dict]:
+    """Use the same persisted rows and eligibility as the Insiders table."""
+    published = published_insider_rows([insider_row(tx, filing) for tx, filing in rows], today)
+    eligible, _ = dedupe_transactions(published)
     windows = []
     for months in (6, 12):
         trades = []
         warnings = []
-        for tx, filing_date in rows:
-            effective = _date(tx.tx_date) or _date(filing_date)
-            if tx.code not in {"P", "S"} or tx.is_derivative:
+        cutoff = months_before(today, months)
+        for row in eligible:
+            if row["nature"] not in OPEN_MARKET:
                 continue
+            effective = effective_trade_day(row)
             if effective is None:
                 warnings.append("Operación P/S sin fecha; no se asigna a una ventana.")
                 continue
-            if not _months_before(today, months) <= effective <= today:
+            if not (cutoff < effective <= today):
                 continue
-            # Legacy False means unknown until explicit XML evidence is persisted.
-            plan = (tx.data_quality or {}).get("alignment_10b5_1")
-            plan = plan if type(plan) is bool else None
-            value = transaction_value(tx)
-            if tx.form == "PDMR":
+            value = row["value"]
+            if row["form"] == "PDMR":
                 warnings.append("Precio e importe PDMR sin verificar; no se suman al flujo.")
             reported_value = None
             if value is not None and (not Decimal(str(value)).is_finite() or value < 0):
                 warnings.append("Importe P/S inválido; se conserva la operación sin sumarlo al flujo.")
                 reported_value = str(value)
                 value = None
-            trades.append({"code": tx.code, "plan": plan, "value": value,
-                           "reported_value": reported_value, "date": effective.isoformat(), "url": tx.source_url if _url(tx.source_url) else None,
-                           "accession": tx.accession_number, "form": tx.form})
+            source = row["source_url"]
+            trades.append({"code": row["code"], "plan": row["_plan"], "value": value,
+                           "reported_value": reported_value, "date": effective.isoformat(), "url": source if _url(source) else None,
+                           "accession": row["accession_number"], "form": row["form"]})
         if any(not t["url"] for t in trades):
             warnings.append("Hay operaciones sin enlace de origen; el agregado no se publica como cifra verificable.")
         if any(t["form"] in {"4/A", "5/A"} for t in trades):
@@ -253,7 +257,7 @@ def insider_windows(rows: list[tuple[InsiderTransaction, str | None]], today: da
             net = sum(t["value"] * (1 if t["code"] == "P" else -1) for t in trades)
             if not groups["unknown_sales"]:
                 discretionary = sum(t["value"] for t in groups["buys"]) - sum(t["value"] for t in groups["unplanned_sales"])
-        windows.append({"months": months, "from": _months_before(today, months).isoformat(),
+        windows.append({"months": months, "from": cutoff.isoformat(),
                         "to": today.isoformat(), "groups": groups, "net_value": net,
                         "discretionary_net_value": discretionary, "warnings": list(dict.fromkeys(warnings)),
                         "status": "ok" if traceable and not amended else "sin_datos",
@@ -267,10 +271,7 @@ def recompute_alignment(db: Session, company: Company, *, today: date | None = N
         FinancialFact.company_id == company.id, FinancialFact.metric.in_(METRICS), *tenant_filters(db, FinancialFact))))
     splits = list(db.scalars(select(CorporateAction).where(CorporateAction.company_id == company.id,
         CorporateAction.action_type.in_(("split", "reverse_split")), *tenant_filters(db, CorporateAction))))
-    rows = list(db.execute(select(InsiderTransaction, InsiderFiling.filing_date).join(
-        InsiderFiling, InsiderTransaction.filing_id == InsiderFiling.id).where(
-        InsiderTransaction.issuer_ticker == company.ticker, InsiderTransaction.code.in_(("P", "S")),
-        InsiderTransaction.is_derivative.is_(False), *tenant_filters(db, InsiderTransaction, InsiderFiling))))
+    rows = load_insider_pairs(db, company.ticker.strip().upper())
     years = dilution_years(facts, company, splits, today)
     payload = {"ticker": company.ticker, "computed_at": datetime.now(UTC).isoformat(), "as_of": today.isoformat(),
                "years": years, "insiders": insider_windows(rows, today),

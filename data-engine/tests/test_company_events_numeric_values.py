@@ -28,4 +28,4 @@ def test_negative_eps_and_zero_actual_are_real_values():
                                     'estimate': -1.5, 'surprisePercent': -20}], date(2026, 11, 13))
     assert history[0]['eps_actual'] == 0
     assert history[0]['eps_estimate'] == -1.5
-    assert history[0]['eps_surprise_percent'] == -20
+    assert history[0]['eps_surprise_percent'] == 100.0

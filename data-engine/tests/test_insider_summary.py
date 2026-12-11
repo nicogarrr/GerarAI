@@ -326,3 +326,28 @@ def test_as_of_before_only_filing_has_no_data():
         assert insider_summary.insider_summary(db, 'TSTX', as_of=date(2026, 11, 8))['status'] == 'sin_datos'
     finally:
         db.close()
+
+
+def test_summary_and_alignment_share_the_same_calendar_boundary_and_plan():
+    from app.services.management_alignment import insider_windows
+
+    db = _db()
+    try:
+        for seq, day in enumerate(("2026-02-28", "2026-03-01", "2026-08-25"), start=1):
+            _store(db, f"0000000004-26-{seq:06d}", day, _xml(
+                owner_cik="1", name="ANA", code="S", ad="D", shares=100,
+                price=10, day=day, after=1000 + seq,
+            ))
+        pairs = insider_summary.load_insider_pairs(db, "TSTX")
+        for tx, _ in pairs:
+            tx.data_quality = {**tx.data_quality, "alignment_10b5_1": True}
+        db.flush()
+        today = date(2026, 8, 31)
+        summary = insider_summary.insider_summary(db, "TSTX", as_of=today)
+        directivos = insider_windows(pairs, today)
+        for key, expected, window in zip((180, 365), (2, 3), directivos, strict=True):
+            sells = next(w for w in summary["windows"] if w["days"] == key)["sells"]
+            assert sells["trades"] == sells["planned_10b5_1"] == len(window["groups"]["planned_sales"]) == expected
+            assert sells["value"] == -window["net_value"]
+    finally:
+        db.close()
