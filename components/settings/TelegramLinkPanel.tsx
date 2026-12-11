@@ -126,7 +126,9 @@ export default function TelegramLinkPanel() {
     }, [link, phase, t]);
 
     const botUsername = status?.bot_username?.trim().replace(/^@/, '') ?? '';
-    const telegramUrl = botUsername ? `https://t.me/${encodeURIComponent(botUsername)}` : 'https://t.me/';
+    // Sin nombre de bot no hay enlace que pintar: `https://t.me/` a secas
+    // no lleva a ningún bot. Se muestra «bot no configurado» con reintento.
+    const telegramUrl = botUsername ? `https://t.me/${encodeURIComponent(botUsername)}` : null;
 
     function retryStatus() {
         setStatus(null);
@@ -278,23 +280,33 @@ export default function TelegramLinkPanel() {
                         >
                             {copied ? t('settings.telegram.copied') : t('settings.telegram.copy')}
                         </button>
-                        <a
-                            className="inline-flex min-h-11 items-center rounded border border-gray-600 px-4 text-sm text-teal-300 hover:underline"
-                            href={telegramUrl}
-                            rel="noopener noreferrer"
-                            target="_blank"
-                        >
-                            {t('settings.telegram.openTelegram')}
-                        </a>
+                        {telegramUrl ? (
+                            <a
+                                className="inline-flex min-h-11 items-center rounded border border-gray-600 px-4 text-sm text-teal-300 hover:underline"
+                                href={telegramUrl}
+                                rel="noopener noreferrer"
+                                target="_blank"
+                            >
+                                {t('settings.telegram.openTelegram')}
+                            </a>
+                        ) : (
+                            <span className="inline-flex min-h-11 flex-col justify-center gap-1">
+                                <span className="text-sm text-amber-300" role="status">{t('settings.telegram.botUnset')}</span>
+                                <button
+                                    className="min-h-11 self-start rounded border border-gray-600 px-4 text-sm text-teal-300"
+                                    onClick={retryStatus}
+                                    type="button"
+                                >
+                                    {t('settings.telegram.retry')}
+                                </button>
+                            </span>
+                        )}
                     </div>
                     <p className="text-xs text-gray-400">
                         {t('settings.telegram.expiresAt', {
                             time: fmt.formatUserDateTime(link.expires_at, { hour: '2-digit', minute: '2-digit' }),
                         })}
                     </p>
-                    {!botUsername ? (
-                        <p className="text-xs text-gray-400">{t('settings.telegram.botUnset')}</p>
-                    ) : null}
                     {phase === 'waiting' ? (
                         <p className="text-sm text-gray-300" role="status">{t('settings.telegram.waiting')}</p>
                     ) : (
