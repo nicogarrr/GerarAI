@@ -70,7 +70,9 @@
     "updated": "Alerta actualizada",
     "deleted": "Alerta eliminada",
     "snoozed": "Alerta silenciada hasta {date}",
-    "reactivated": "Alerta reactivada"
+    "reactivated": "Alerta reactivada",
+    "bulkSnoozed": "{count} alertas silenciadas hasta {date}",
+    "bulkDeleted": "{count} alertas eliminadas"
   },
   "telegram": {
     "configured": "Canal Telegram configurado en el servidor",
@@ -153,7 +155,9 @@
   },
   "confirm": {
     "title": "Eliminar alerta",
-    "description": "¿Eliminar {label}? Esta acción no se puede deshacer."
+    "description": "¿Eliminar {label}? Esta acción no se puede deshacer.",
+    "bulkDeleteTitle": "Eliminar alertas",
+    "bulkDeleteDescription": "¿Eliminar {count} alertas? Esta acción no se puede deshacer."
   },
   "push": {
     "errorLoad": "No se pudo consultar el estado de los avisos. Los datos mostrados pueden estar desactualizados.",
@@ -318,7 +322,16 @@
     "groupSnoozedOne": "{count} silenciada",
     "groupSnoozedMany": "{count} silenciadas",
     "filterThesis": "Invalidación de tesis",
-   "duplicateCount": "×{count} idénticas"
+    "duplicateCount": "×{count} idénticas",
+    "filterNeverFired": "Sin disparar nunca",
+    "selectRowAria": "Seleccionar alerta: {label}",
+    "selectGroupAria": "Seleccionar las {count} alertas de {symbol}",
+    "selectPage": "Seleccionar esta página",
+    "selectPageAria": "Seleccionar las alertas de esta página",
+    "selectedCount": "Seleccionadas: {count}",
+    "bulkSnooze": "Pausar seleccionadas",
+    "bulkDelete": "Eliminar seleccionadas",
+    "clearSelection": "Quitar selección"
   },
   "retryAll": "Reintentar todo"
 }
