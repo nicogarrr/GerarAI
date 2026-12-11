@@ -152,9 +152,13 @@ falla con "docling extracted no text" en vez de indexar vacio.
 `_MIN_FREE_GB` (3: la ingesta se niega si queda menos),
 `_CHILD_MAX_TOKENS` (200), `_CHILD_OVERLAP_TOKENS` (50),
 `_PARENT_MAX_TOKENS` (900), `_DOCLING_OCR`, `_DOCLING_TABLE_MODE`,
-`_RERANKER_MODEL` (en prod, `BAAI/bge-reranker-v2-m3-int8`), `_CANDIDATES`
-(100), `_MIN_DENSE_SCORE` (0.12), `_MIN_RERANK_SCORE` (None por defecto;
-umbral medido en el piloto de doctrina), `_QUERY_TRANSLATION` (true) y
+`_RERANKER_MODEL` (vacio por defecto en el repo; en la VM,
+`BAAI/bge-reranker-v2-m3-int8` segun `.env`), `_CANDIDATES`
+(100), `_MIN_DENSE_SCORE` (0.12 por defecto en codigo; `-0.12` en
+`docker-compose.prod.yml`, donde el corte denso no aplica porque solo se
+aplica si el valor es mayor que 0), `_MIN_RERANK_SCORE` (None por defecto;
+`-0.0` en el compose de prod; solo aplica cuando hay modelo de reranker, ver
+la guarda en `POST /query`), `_QUERY_TRANSLATION` (true) y
 `_QUERY_TRANSLATION_TIMEOUT_S` (12).
 
 ## API (`/api/knowledge-rag`)
@@ -169,12 +173,16 @@ umbral medido en el piloto de doctrina), `_QUERY_TRANSLATION` (true) y
    (worker dedicado, 1 proceso / 1 hilo: Docling es pesado en RAM; 12 GB de VM). El inbox
    (`./knowledge-inbox`) se monta `:ro` en backend y worker-knowledge; los pesos Docling/HF van
    al volumen `duckdb_data` (`DOCLING_ARTIFACTS_PATH` / `HF_HOME`).
-3. El encendido ya no es un paso manual: `KNOWLEDGE_RAG_ENABLED` es `true`
-   por defecto en codigo y en `docker-compose.prod.yml` (recrear backend +
-   worker-knowledge tras el despliegue). Para apagarlo, `KNOWLEDGE_RAG_ENABLED=0`
-   en `.env.production` (kill-switch). Antes de confiar en el v2 en prod,
+3. El encendido es un paso manual: `KNOWLEDGE_RAG_ENABLED` es `false` por
+   defecto en codigo (`config.py`) y `0` en `docker-compose.prod.yml`
+   (`${KNOWLEDGE_RAG_ENABLED:-0}`). Para encenderlo,
+   `KNOWLEDGE_RAG_ENABLED=1` en `.env.production` (y recrear backend +
+   worker-knowledge tras el despliegue); para apagarlo,
+   `KNOWLEDGE_RAG_ENABLED=0` (kill-switch). Antes de confiar en el v2 en prod,
    verificar que `knowledge_rag_v2` tiene puntos (`GET /api/knowledge-rag/status`
-   no lo dice: mirar el recuento en Qdrant) y que el piloto de doctrina esta
+   no lo dice: mirar el recuento en Qdrant), que los umbrales efectivos son
+   los esperados (`GET /api/knowledge-rag/status` expone `min_dense_score`,
+   `min_rerank_score` y `reranker`) y que el piloto de doctrina esta
    decidido (ver "Plan de piloto").
 4. Regenerar `openapi.json` / `openapi.generated.ts` si cambia la API (sin cambios desde #924).
 
