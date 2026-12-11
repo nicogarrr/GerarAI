@@ -378,6 +378,9 @@
     "invalidation": "What would invalidate it: {text}",
     "notReviewed": "No AI review",
     "loadError": "Couldn't load the hidden gems.",
+    "timeout": "The hidden gems didn't respond within 30 seconds. This may be a temporary failure; try again.",
+    "reviewTimeout": "The AI review didn't respond within 60 seconds. The list is still the deterministic selection; try again.",
+    "reviewError": "The review could not be completed.",
     "reviewDisabledHint": "No gems loaded yet: the AI review activates once the list has at least one gem."
   },
   "deepValue": {
