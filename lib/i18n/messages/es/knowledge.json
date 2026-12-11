@@ -131,6 +131,8 @@
   "exceptionsPlaceholder": "Excepciones, separadas por comas",
   "createRevision": "Crear revisión",
   "noPrincipleMatch": "Ningún principio coincide con este filtro.",
+  "principlesFilterFailed": "No se pudo aplicar el filtro «{filter}»: se muestran todos los principios.",
+  "principlesLoadFailed": "No se pudo cargar la lista de principios. El resto de la Biblioteca sigue disponible.",
   "viewAll": "Ver todos",
   "extracting": "Extracción en curso: los principios aparecen aquí al terminar.",
   "goToLibrary": "Ir a la Biblioteca",
