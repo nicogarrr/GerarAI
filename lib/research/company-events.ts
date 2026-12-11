@@ -28,7 +28,41 @@ export type ResultsMaterialItem = {
   period_label: string | null; partial?: boolean; documents: ResultsMaterialDoc[];
 };
 export type CompanyResultsMaterials = { ticker: string; as_of: string; status: string; items: ResultsMaterialItem[]; source: string };
-export type CompanyEventsHub = { events: CompanyEventsData | null; filings: CompanyFilingsData | null; materials: CompanyResultsMaterials | null };
+
+/** Un split registrado (`CorporateAction`) de GET /api/companies/{t}/splits. */
+export type CompanySplitEvent = {
+  id: number;
+  action_type: string;
+  effective_date: string | null;
+  ratio: number | null;
+  description: string;
+  applied: boolean;
+  source: string;
+};
+
+/** Forma de GET /api/companies/{t}/splits: sin filas, events vacío (nunca un split inventado). */
+export type CompanySplitsData = {
+  ticker: string;
+  as_of: string;
+  count: number;
+  events: CompanySplitEvent[];
+  source: string;
+};
+
+/**
+ * Ratio legible de un split: `10:1` (split) o `1:10` (reverse de 0,1). Sin ratio
+ * válido, null (el panel pinta N/D, nunca un ratio supuesto).
+ */
+export function splitRatioLabel(ratio: number | null, actionType: string): string | null {
+  if (typeof ratio !== 'number' || !Number.isFinite(ratio) || ratio <= 0) return null;
+  if (actionType === 'reverse_split') {
+    const inv = 1 / ratio;
+    return Number.isInteger(inv) ? `1:${inv}` : `1:${inv.toFixed(2)}`;
+  }
+  return Number.isInteger(ratio) ? `${ratio}:1` : `${ratio}:1`;
+}
+
+export type CompanyEventsHub = { events: CompanyEventsData | null; filings: CompanyFilingsData | null; materials: CompanyResultsMaterials | null; splits: CompanySplitsData | null };
 
 /** Tipo de anexo que sabe pintar la ficha; cualquier otro valor del motor cae en documento genérico. */
 export const materialKind = (kind: string): 'nota_prensa' | 'presentacion' | 'documento' =>

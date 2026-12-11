@@ -2422,6 +2422,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/companies/{ticker}/splits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Company Splits
+         * @description Splits (y reverse splits) registrados de la empresa.
+         *
+         *     Lee las `CorporateAction` persistidas, la misma fuente que usa el
+         *     ajuste por splits de PER y TTM. Sin filas, `events` sale vacío y
+         *     `count` 0: un split que no está registrado no se adivina. La ingesta
+         *     es `POST .../splits/refresh`.
+         */
+        get: operations["list_company_splits_api_companies__ticker__splits_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{ticker}/splits/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh Company Splits
+         * @description Ingiere los splits declarados de la empresa (Yahoo, fallback FMP).
+         *
+         *     Reusa `SplitIngestionService.sync_company`, el mismo servicio que el
+         *     sync de cartera (`POST /corporate-actions/splits/sync`) pero para un
+         *     solo ticker. Las filas llegan SIN APLICAR, con procedencia; aplicarlas
+         *     es explícito vía `/corporate-actions/{id}/apply` tras verificar contra
+         *     el aviso del emisor. Sin símbolo seguro o sin respuesta del proveedor
+         *     el resultado trae `status` (`no_safe_symbol` / `unavailable`) e
+         *     `inserted: 0`, nunca un 500.
+         */
+        post: operations["refresh_company_splits_api_companies__ticker__splits_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/companies/{ticker}/thesis-5y": {
         parameters: {
             query?: never;
@@ -9889,6 +9942,73 @@ export interface components {
             snapshots: {
                 [key: string]: components["schemas"]["CompanySnapshotLeanOut"];
             };
+        };
+        /**
+         * CompanySplitEventOut
+         * @description Un split registrado (`CorporateAction`): misma forma que `CompanySplitEvent` del frontend.
+         */
+        CompanySplitEventOut: {
+            /** Action Type */
+            action_type: string;
+            /** Applied */
+            applied: boolean;
+            /** Description */
+            description: string;
+            /** Effective Date */
+            effective_date?: string | null;
+            /** Id */
+            id: number;
+            /** Ratio */
+            ratio?: number | null;
+            /** Source */
+            source: string;
+        };
+        /**
+         * CompanySplitsOut
+         * @description Forma de GET /api/companies/{ticker}/splits.
+         *
+         *     Sin `response_model` el esquema OpenAPI no llevaba cuerpo de respuesta
+         *     y el contrato frontend-backend (contract-drift) marcaba cada campo que
+         *     el frontend tipa a mano en `CompanySplitsData`.
+         */
+        CompanySplitsOut: {
+            /** As Of */
+            as_of: string;
+            /** Count */
+            count: number;
+            /** Events */
+            events: components["schemas"]["CompanySplitEventOut"][];
+            /** Source */
+            source: string;
+            /** Ticker */
+            ticker: string;
+        };
+        /**
+         * CompanySplitsRefreshOut
+         * @description Resultado de POST .../splits/refresh (`SplitIngestionService.sync_company`).
+         *
+         *     `source`, `skipped` y `fetched_at` solo llegan con `status` "ok";
+         *     `error` solo con `no_safe_symbol` / `unavailable`.
+         */
+        CompanySplitsRefreshOut: {
+            /** Error */
+            error?: string | null;
+            /** Existing */
+            existing: number;
+            /** Fetched At */
+            fetched_at?: string | null;
+            /** Inserted */
+            inserted: number;
+            /** Skipped */
+            skipped?: {
+                [key: string]: number;
+            } | null;
+            /** Source */
+            source?: string | null;
+            /** Status */
+            status: string;
+            /** Ticker */
+            ticker: string;
         };
         /** CompanyTimelineEventsOut */
         CompanyTimelineEventsOut: {
@@ -23685,6 +23805,94 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompanySnapshotOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_company_splits_api_companies__ticker__splits_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path: {
+                ticker: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanySplitsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refresh_company_splits_api_companies__ticker__splits_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path: {
+                ticker: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanySplitsRefreshOut"];
                 };
             };
             /** @description Validation Error */

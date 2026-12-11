@@ -1,8 +1,10 @@
+import { MutationForm } from '@/components/forms/MutationForm';
+import { Button } from '@/components/ui/button';
 import { Panel } from '@/components/ui/panel';
 import { naFor } from '@/lib/format';
 import type { Locale } from '@/lib/i18n/locale';
 import { createTranslator } from '@/lib/i18n/translate';
-import { eventFilings, eventFilingUrl, filingLabel, knownHour, materialKind, meetingFilings, type CompanyEventsHub } from '@/lib/research/company-events';
+import { eventFilings, eventFilingUrl, filingLabel, knownHour, materialKind, meetingFilings, splitRatioLabel, type CompanyEventsHub } from '@/lib/research/company-events';
 
 const num = (v: number | null | undefined, locale: Locale, digits = 2): string | null =>
   typeof v === 'number' && Number.isFinite(v) ? new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-ES', { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(v) : null;
@@ -14,10 +16,16 @@ const num = (v: number | null | undefined, locale: Locale, digits = 2): string |
  * Sin título propio: la ficha ya pinta «Eventos y resultados» como h2 de la
  * sección (auditoría A10: el título salía dos veces en Datos y fuentes).
  */
-export function CompanyEventsPanel({ data, locale = 'es' }: { data: CompanyEventsHub; locale?: Locale }) {
+export function CompanyEventsPanel({ data, locale = 'es', ticker, refreshSplitsAction }: {
+  data: CompanyEventsHub;
+  locale?: Locale;
+  ticker?: string;
+  /** Acción de servidor que ingiere splits; sin ella no se pinta el botón de refresco. */
+  refreshSplitsAction?: (formData: FormData) => Promise<unknown>;
+}) {
   const t = createTranslator(locale);
   const na = naFor(locale);
-  const { events, filings, materials } = data;
+  const { events, filings, materials, splits } = data;
   const next = events?.next_event ?? null;
   const hour = knownHour(next?.hour ?? null);
   const list = eventFilings(filings);
@@ -48,6 +56,20 @@ export function CompanyEventsPanel({ data, locale = 'es' }: { data: CompanyEvent
             <span className="ml-2 text-xs text-gray-500">{h.source}</span>
           </li>)}</ul>}
       {events?.eps_history_status === 'partial' && events.history.length > 0 ? <p className="mt-1 text-xs text-amber-300">{t('research.companyEvents.historyPartial')}</p> : null}
+    </section>
+    <section className="mb-4" aria-label={t('research.companyEvents.splitsTitle')}>
+      <h3 className="text-sm font-medium text-gray-200">{t('research.companyEvents.splitsTitle')}</h3>
+      {splits === null
+        ? <p className="mt-1 text-sm text-amber-300">{t('research.companyEvents.splitsUnavailable')}</p>
+        : splits.count === 0
+          ? <p className="mt-1 text-sm text-gray-400">{t('research.companyEvents.splitsNone', { ticker: splits.ticker })}</p>
+          : <ul className="mt-1 space-y-1 text-sm text-gray-300">{splits.events.map((s) => <li key={s.id}>
+              {splitRatioLabel(s.ratio, s.action_type) ?? na}{' · '}{s.effective_date ?? na}
+              {s.action_type === 'reverse_split' ? ` · ${t('research.companyEvents.splitsReverse')}` : ''}
+              <span className="ml-2 text-xs text-gray-500">{s.source}</span>
+            </li>)}</ul>}
+      {splits !== null ? <p className="mt-1 text-xs text-gray-500">{t('research.companyEvents.splitsNote')}</p> : null}
+      {refreshSplitsAction && ticker ? <MutationForm aria-label={t('research.companyEvents.splitsRefreshFormAria')} action={refreshSplitsAction} successMessage={t('research.companyEvents.splitsRefreshed')}><Button type="submit" variant="outline" className="mt-2">{t('research.companyEvents.splitsRefresh')}</Button></MutationForm> : null}
     </section>
     <section className="mb-4" aria-label={t('research.companyEvents.materialsTitle')}>
       <h3 className="text-sm font-medium text-gray-200">{t('research.companyEvents.materialsTitle')}</h3>
