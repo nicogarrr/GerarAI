@@ -21,14 +21,16 @@ test('cabecera de ficha: aviso de cierre SIN etiqueta de fuente', () => {
     assert.match(header, /research\.headerQuote\.liveUnavailable/);
 });
 
-test('vistazo: sin etiqueta de fuente; las notas de calidad no nombran proveedor', () => {
+test('vistazo: solo el rendimiento de respaldo muestra Yahoo; las notas de calidad no nombran proveedor', () => {
     assert.equal(esResearch.glance.sourceYahoo, undefined, 'la etiqueta de fuente se elimina, no se renombra');
     assert.equal(enResearch.glance.sourceYahoo, undefined);
     assert.doesNotMatch(esResearch.glance.betaNote, /Yahoo|Finnhub|FMP|fuente de mercado/i);
     assert.match(esResearch.glance.betaNote, /no oficial/i, 'se conserva el aviso de calidad');
     assert.doesNotMatch(enResearch.glance.betaNote, /Yahoo|Finnhub|FMP|market source/i);
     const panel = readFileSync('components/research/QuickGlancePanel.tsx', 'utf8');
-    assert.doesNotMatch(panel, /sourceYahoo/);
+    assert.equal((panel.match(/sourceYahoo/g) ?? []).length, 1);
+    assert.match(panel, /const dividendNote = dividendYield\.kind === 'provider'\s+\? \[t\('research\.dividends\.sourceYahoo'\), payoutOrRate\]/);
+    assert.match(panel, /const payoutOrRate = dividendYield\.kind === 'provider' && payout != null/);
 });
 
 test('notas visibles del backend (analistas y key stats) sin nombre de proveedor', () => {

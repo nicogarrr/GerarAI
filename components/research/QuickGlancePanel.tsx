@@ -9,8 +9,12 @@ import type { ManagementCredibility } from '@/components/research/sections/Manag
 import { getFormat, getLocale, getT } from '@/lib/i18n/server';
 import { isModelCurrency } from '@/lib/research/model-valuation-currency';
 import { sameTargetUnit } from '@/lib/analyst-target-currency';
+import { chartPriceUnit } from '@/lib/market/chart-price-units';
 import { FairValueCard } from '@/components/research/FairValueCard';
 import { getCanonicalFairValue } from '@/lib/research/fair-value';
+import type { ResearchTtm } from '@/lib/research/ttm-display';
+import { canonical52WeekRange, canonicalAnalystTarget, canonicalEpsTtm, canonicalPer } from '@/lib/research/canonical-metrics';
+import { dividendYieldReading } from '@/lib/research/canonical-dividend';
 
 const GRADE_KEYS = {
   high: 'research.credibility.grade.high',
@@ -61,12 +65,14 @@ function Row({ href, label, value, note }: { href?: string; label: string; value
  * «venta fuerte» (descartado explícitamente). Una fila sin dato real no se
  * pinta: nada de relleno.
  */
-export async function QuickGlancePanel({ ticker, currency, model, analysts, livePrice, shareCapital, credibility, moatScore, keyStats = null }: {
+export async function QuickGlancePanel({ ticker, currency, model, analysts, livePrice, liveCurrency, ttm, shareCapital, credibility, moatScore, keyStats = null }: {
   ticker: string;
   currency: string | null | undefined;
   model: ResearchLongTermModel | null;
   analysts: AnalystTargets | null;
   livePrice: number | null;
+  liveCurrency?: string | null;
+  ttm?: ResearchTtm | null;
   shareCapital: ShareCapital | null;
   credibility: ManagementCredibility | null;
   moatScore: MoatScoreMetric | null;
@@ -96,23 +102,23 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
     );
   }
 
-  // Consenso de analistas (agregado de Yahoo, ya presente en la cabecera):
-  // mediana y recorrido contra el precio en vivo de la cabecera.
-  const median = analysts?.status === 'available' ? analysts.consensus?.median ?? null : null;
-  if (median !== null && Number.isFinite(median)) {
-    const sameUnit = analysts?.currency && currency
-      ? sameTargetUnit(analysts.currency, currency)
-      : false;
-    const recorrido = sameUnit && livePrice !== null && livePrice > 0
-      ? (median - livePrice) / livePrice
+  // UN solo objetivo en toda la ficha: la MEDIA del consenso
+  // (canonicalAnalystTarget). Antes Vistazo mostraba la mediana (230,00 US$)
+  // mientras Valoración mostraba la media (245,24 US$): dos «objetivos»
+  // distintos para la misma empresa (auditoría 6, hallazgo 5).
+  const analystTarget = canonicalAnalystTarget(analysts);
+  if (analystTarget !== null) {
+    const sameUnit = sameTargetUnit(analystTarget.currency, liveCurrency);
+    const recorrido = sameUnit && livePrice !== null && Number.isFinite(livePrice) && livePrice > 0
+      ? (analystTarget.value - livePrice) / livePrice
       : null;
     rows.push(
       <Row
         href={`/research/${tk}?view=valoracion#analistas`}
         key="analistas"
         label={t('research.glance.analystsLabel')}
-        note={recorrido !== null ? t('research.glance.medianUpside', { pct: formatPercent(recorrido, { digits: 1, signDisplay: 'always' }) }) : undefined}
-        value={t('research.glance.medianValue', { price: analysts?.currency ? formatPrice(median, analysts.currency) : formatNumber(median) })}
+        note={recorrido !== null ? t('research.glance.meanUpside', { pct: formatPercent(recorrido, { digits: 1, signDisplay: 'always' }) }) : undefined}
+        value={t('research.glance.meanValue', { price: formatPrice(analystTarget.value, analystTarget.currency) })}
       />,
     );
   }
@@ -136,15 +142,20 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
       />,
     );
   }
-  const range = keyStats?.range_52w ?? null;
-  const rangeCurrency = keyStats?.currency ?? currency ?? null;
-  if (range) {
-    const fmt = (value: number) => (rangeCurrency ? formatPrice(value, rangeCurrency) : formatNumber(value));
+  // Rango de 52 semanas canónico: el rango guardado ampliado con el precio
+  // vivo (canonical52WeekRange). Antes un precio vivo por debajo del mínimo
+  // declarado (125,15 US$ frente a un mínimo de 125,53 US$) quedaba fuera
+  // del rango que la propia ficha declaraba (auditoría 6, hallazgo 5).
+  const storedRange = keyStats?.range_52w ?? null;
+  const rangeCurrency = keyStats?.currency;
+  const range = canonical52WeekRange(storedRange, livePrice, rangeCurrency, liveCurrency);
+  if (range && storedRange && rangeCurrency && chartPriceUnit(rangeCurrency)) {
+    const fmt = (value: number) => formatPrice(value, rangeCurrency);
     rows.push(
       <Row
         key="rango52"
         label={t('research.glance.range52wLabel')}
-        note={range.source.startsWith('Yahoo') ? undefined : t('research.glance.sourceOwnCloses')}
+        note={storedRange.source.startsWith('Yahoo') ? undefined : t('research.glance.sourceOwnCloses')}
         value={`${fmt(range.low)} – ${fmt(range.high)}`}
       />,
     );
@@ -173,36 +184,51 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
       />,
     );
   }
-  if (keyStats?.pe_ratio != null) {
+  // PER canónico = precio vivo / BPA TTM (canonicalPer). Antes se pintaba
+  // el PER que trae Yahoo (13,2x) mientras la tesis calculaba 14,1x con
+  // otro precio y otro BPA (auditoría 6, hallazgo 5). Sin precio vivo o sin
+  // BPA TTM positivo no hay PER: la fila no se pinta, nunca se rellena con
+  // el PER de otra fecha.
+  const eps = canonicalEpsTtm(ttm);
+  const quote = livePrice !== null && liveCurrency ? { price: livePrice, currency: liveCurrency } : null;
+  const canonicalPe = canonicalPer(quote, eps);
+  if (canonicalPe !== null) {
     rows.push(
       <Row
         key="per"
         label={t('research.glance.peLabel')}
-        value={`${formatNumber(keyStats.pe_ratio, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}x`}
+        value={`${formatNumber(canonicalPe, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}x`}
       />,
     );
   }
-  if (keyStats?.eps_ttm != null) {
+  if (eps) {
     rows.push(
       <Row
         key="bpa"
         label={t('research.glance.epsLabel')}
-        value={statCurrency ? formatPrice(keyStats.eps_ttm, statCurrency) : formatNumber(keyStats.eps_ttm)}
+        value={formatPrice(eps.value, eps.currency)}
       />,
     );
   }
-  if (keyStats?.dividend_yield != null && keyStats.dividend_yield > 0) {
-    const dividendNote = keyStats.payout_ratio != null
-      ? t('research.glance.payoutNote', { pct: formatPercent(keyStats.payout_ratio, { digits: 1 }) })
-      : keyStats.dividend_rate != null && statCurrency
-        ? t('research.glance.dividendRateNote', { amount: formatPrice(keyStats.dividend_rate, statCurrency) })
+  const dividendYield = dividendYieldReading(keyStats, livePrice, liveCurrency);
+  if (dividendYield) {
+    const payout = keyStats?.payout_ratio;
+    const dividendCurrency = keyStats?.currency;
+    const dividendRate = keyStats?.dividend_rate;
+    const payoutOrRate = dividendYield.kind === 'provider' && payout != null
+      ? t('research.glance.payoutNote', { pct: formatPercent(payout, { digits: 1 }) })
+      : dividendRate != null && dividendCurrency
+        ? t('research.glance.dividendRateNote', { amount: formatPrice(dividendRate, dividendCurrency) })
         : undefined;
+    const dividendNote = dividendYield.kind === 'provider'
+      ? [t('research.dividends.sourceYahoo'), payoutOrRate].filter(Boolean).join(' · ')
+      : payoutOrRate;
     rows.push(
       <Row
         key="dividendyield"
         label={t('research.glance.dividendYieldLabel')}
         note={dividendNote}
-        value={formatPercent(keyStats.dividend_yield, { digits: 2 })}
+        value={formatPercent(dividendYield.value, { digits: 2 })}
       />,
     );
   }

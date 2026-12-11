@@ -99,8 +99,8 @@ describe('ficha: el resumen entrega los key-stats al panel de dividendos', () =>
   const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
 
   it('el overview usa el wrapper con la promesa compartida y no pasa keyStats={null}', () => {
-    const usage = page.match(/<DividendSnapshotWithKeyStats[\s\S]*?\/>/);
-    expect(usage).not.toBeNull();
+    const usage = [...page.matchAll(/<DividendSnapshotWithKeyStats[\s\S]*?\/>/g)].find(([tag]) => tag.includes('overviewKeyStatsPromise'));
+    expect(usage).toBeDefined();
     expect((usage as RegExpMatchArray)[0]).toMatch(/keyStatsPromise=\{overviewKeyStatsPromise \?\? Promise\.resolve\(null\)\}/);
     expect(page).not.toMatch(/<DividendSnapshotPanel[^>]*keyStats=\{null\}/);
     expect(page).not.toMatch(/<DividendSnapshotPanel[\s\S]{0,200}?keyStats=\{null\}/);

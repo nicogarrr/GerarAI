@@ -339,8 +339,6 @@
     "modelValue": "Model base scenario",
     "modelValueWithPeriod": "Model base scenario (data as of {period})",
     "analystsLabel": "Analysts (aggregate, unofficial)",
-    "medianUpside": "Upside to median: {pct}",
-    "medianValue": "Median {price}",
     "buybacksLabel": "Buybacks (SEC filings)",
     "buybackYes": "Yes, in {year}",
     "buybackNone": "No declared buybacks",
@@ -368,7 +366,9 @@
     "volumeLabel": "Volume (session)",
     "volumeAvgNote": "Average {amount} · unofficial",
     "sharesLabel": "Shares outstanding",
-    "sourceOwnCloses": "From stored daily closes"
+    "sourceOwnCloses": "From stored daily closes",
+    "meanValue": "Mean {price}",
+    "meanUpside": "Upside to mean: {pct}"
   },
   "fairValueCard": {
     "title": "Fair value",
@@ -400,6 +400,7 @@
     "exDividendLast": "Last ex-dividend",
     "frequencyLabel": "Frequency",
     "perShare": "Per share",
+    "noVerifiedDps": "No annual dividend per share with a verified currency.",
     "noMarketData": "Yahoo Finance does not publish this figure for the company.",
     "noExDate": "No ex-dividend date published.",
     "frequencyAnnual": "Annual (1 payment in 12 months)",

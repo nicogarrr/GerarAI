@@ -109,3 +109,20 @@ def test_service_propagates_a_positive_trailing_pe(service, monkeypatch):
     )
     stats = asyncio.run(service.get(None, "example"))
     assert stats.pe_ratio == 24.5
+
+
+@pytest.mark.parametrize("raw_currency", [None, "GBp", "ZAc"])
+def test_dps_does_not_assume_an_unsourced_major_unit(raw_currency):
+    result = _norm(currency=raw_currency, dividendRate=1.2, trailingAnnualDividendYield=0.04)
+    assert result["dividend_rate"] is None
+    assert result["dividend_yield"] == 0.04
+
+
+def test_stats_cannot_label_a_yahoo_dps_with_a_different_listing_currency(service, monkeypatch):
+    monkeypatch.setattr(svc, "_fetch_yahoo_info", lambda symbol: {
+        "currency": "EUR", "dividendRate": 1.2, "trailingAnnualDividendYield": 0.04,
+    })
+    stats = asyncio.run(service.get(None, "example"))
+    assert stats.currency == "USD"
+    assert stats.dividend_rate is None
+    assert stats.dividend_yield == 0.04
