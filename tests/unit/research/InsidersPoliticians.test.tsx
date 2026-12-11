@@ -36,6 +36,10 @@ const summary: InsiderSummary = {
 it('insiders: neto por periodo sin ejercicios ni regalos, compras en grupo y cada fila con su filing', () => {
   render(<InsidersSection summary={summary} ticker="POOL" />);
   const table = screen.getByRole('table');
+  const tableScroller = screen.getByRole('region', { name: /compra neta/i });
+  expect(tableScroller).toContainElement(table);
+  expect(tableScroller).toHaveAttribute('tabindex', '0');
+  expect(tableScroller).not.toContainElement(screen.getByText(/Compras en grupo/));
   const rows = within(table).getAllByRole('row');
   expect(rows).toHaveLength(4);
   expect(rows[3]).toHaveTextContent('12 meses');
