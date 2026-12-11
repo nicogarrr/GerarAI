@@ -14,6 +14,7 @@ import { actOnTriggeredAlert, createAlertResult, deleteAlert, getAlertAnalysis, 
 import type { TelegramStatus } from '@/lib/actions/telegram.actions';
 import { fetchAlertsOverview } from '@/lib/alerts/alerts-overview-fetch';
 import { fetchDeliveryChannels, type DeliveryChannelsData } from '@/lib/alerts/delivery-channels-fetch';
+import { dispatchAlertsRetryAll } from '@/lib/alerts/retry-all';
 import { summarizeAlertChannels } from '@/lib/alerts/channel-status';
 import { AlertChannelSummary } from '@/components/alerts/AlertChannelSummary';
 import { readCachedAlertsOverview, writeCachedAlertsOverview, type CachedAlertsOverview } from '@/lib/alerts/alerts-cache';
@@ -549,6 +550,24 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
         }
     };
 
+    // Un solo «Reintentar todo» para toda la página (vivo 2026-12-11: cuatro
+    // botones distintos y pulsar uno no recuperaba el resto). Recarga las
+    // alertas, la lectura de canales del gestor (bump de `channelCheck`) y
+    // avisa al panel de canales con el evento `gerarai:alerts-retry-all`
+    // (Telegram/correo/push). Es el MISMO manejador del banner de datos
+    // obsoletos y del error de carga de la lista: en cada estado de fallo
+    // hay exactamente un botón de reintento, arriba o en el propio error.
+    const retryAll = () => {
+        void loadAlerts();
+        setChannelCheck((check) => check + 1);
+        dispatchAlertsRetryAll();
+    };
+    // El botón de cabecera solo se pinta cuando el fallo NO tiene ya su
+    // propio botón: con error de lista manda `SectionLoadError`, con copia
+    // guardada manda el banner de datos obsoletos; en ambos casos su
+    // `onRetry` es este mismo `retryAll`.
+    const showRetryAllHeader = channelsLoadError && !loadError && !loading && !cachedAt;
+
     useEffect(() => {
         // Carga inicial tras montar: el setState de loadAlerts no es síncrono
         // dentro del efecto.
@@ -943,7 +962,14 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
                     <Bell aria-hidden="true" className="h-5 w-5 shrink-0 text-teal-400" />
                     <h2 className="text-sm font-semibold text-gray-200">{ti('alerts.manager.title')}</h2>
                 </div>
-                <Dialog open={!showingCache && open} onOpenChange={(next) => {
+                <div className="flex items-center gap-2">
+                    {showRetryAllHeader ? (
+                        <Button size="sm" variant="outline" disabled={loading} onClick={retryAll} className="gap-2 min-h-[44px] px-4 text-sm sm:min-h-0 sm:text-xs">
+                            <RefreshCcw aria-hidden="true" className="h-4 w-4" />
+                            {ti('alerts.retryAll')}
+                        </Button>
+                    ) : null}
+                    <Dialog open={!showingCache && open} onOpenChange={(next) => {
                         if (next) openCreateDialog();
                         else { setOpen(false); setCreateError(null); }
                     }}>
@@ -1000,6 +1026,7 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
                         </div>
                     </DialogContent>
                 </Dialog>
+                </div>
 
                 <Dialog open={!showingCache && editing !== null} onOpenChange={(next) => {
                         if (!next) {
@@ -1123,8 +1150,8 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
                 <div className="mb-4">
                     <StaleDataBanner
                         cachedAtText={ti('ui.system.staleData', { time: f.formatUserDateTime(cachedAt) })}
-                        retryLabel={cardT('common.actions.retry')}
-                        onRetry={() => void loadAlerts()}
+                        retryLabel={ti('alerts.retryAll')}
+                        onRetry={retryAll}
                     />
                     <p className="mt-2 text-sm text-gray-400">{ti('ui.system.staleReadOnly')}</p>
                 </div>
@@ -1139,8 +1166,8 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
             ) : loadError && !cachedAt ? (
                 <SectionLoadError
                     message={loadError.message}
-                    onRetry={() => void loadAlerts()}
-                    retryLabel={cardT('common.actions.retry')}
+                    onRetry={retryAll}
+                    retryLabel={ti('alerts.retryAll')}
                     extra={loadError.cause === 'session' ? (
                         <Link href="/sign-in" className="mt-3 inline-flex min-h-[44px] items-center text-sm text-teal-300 hover:underline">
                             {ti('alerts.session.signIn')}
