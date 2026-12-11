@@ -377,6 +377,13 @@ def kill_switches(val: Mapping[str, Any], hist_rows: Sequence[Mapping[str, Any]]
     base = (scen.get("base") or {}).get("drivers") or {}
     last = hist_rows[-1] if hist_rows else {}
     prev = hist_rows[-2] if len(hist_rows) > 1 else {}
+    # A13 H-2: la deuda neta de este kill switch es CON arrendamientos por
+    # construcción (StartingPoint.net_debt = deuda + arrendamientos − caja;
+    # history_rows calcula igual la net_debt), así que el rótulo lo dice y
+    # lleva el ejercicio que mide; sin año no se inventa fecha.
+    lev_year = last.get("year") if isinstance(last, Mapping) else None
+    lev_metric = "Deuda neta (con arrendamientos) / EBITDA" + (
+        f" (ejercicio {lev_year})" if lev_year else "")
     out: list[dict[str, Any]] = []
 
     def add(key, metric, threshold_text, current, broken, action, why):
@@ -415,7 +422,7 @@ def kill_switches(val: Mapping[str, Any], hist_rows: Sequence[Mapping[str, Any]]
             g_now is not None and (prev.get("growth") or 0) < 0 and g_now < 0, "revisar", "el negocio encoge")
         if lev is not None:
             lim = leverage_limit(prev)
-            add("apalancamiento", "Deuda neta / EBITDA", f"> {times(lim)}", times(lev), lev > lim,
+            add("apalancamiento", lev_metric, f"> {times(lim)}", times(lev), lev > lim,
                 "reducir", "el balance pasa a ser un riesgo")
         return out
     add("crecimiento", f"{labels['growth']} anual" + (" por acción" if pb else ""), f"< {pct(thr)} dos ejercicios seguidos",
@@ -441,7 +448,7 @@ def kill_switches(val: Mapping[str, Any], hist_rows: Sequence[Mapping[str, Any]]
     lev = (sp["net_debt"] / sp["ebitda"]) if (sp.get("ebitda") and sp.get("basis") == "ev_ebitda") else None
     lim = leverage_limit(prev)
     if lev is not None:
-        add("apalancamiento", "Deuda neta / EBITDA", f"> {times(lim)}", times(lev), lev > lim,
+        add("apalancamiento", lev_metric, f"> {times(lim)}", times(lev), lev > lim,
             "reducir", "el balance deja de ser una palanca y pasa a ser un riesgo")
     sh_now, sh_prev = last.get("shares"), prev.get("shares")
     growth_sh = (sh_now / sh_prev - 1) if sh_now and sh_prev else None
@@ -1797,8 +1804,10 @@ def tables(ctx: ThesisContext) -> dict[str, dict[str, Any]]:
                               millions(r["buybacks"], ccy), millions(r["acquisitions"], ccy)] for r in ctx.history[-6:]]}
     t["ajustes"] = {"title": "Ajustes y huecos de datos que señala el código", "head": ["Ajuste o hueco", "Efecto"], "rows": [
         [w.split(":", 1)[0].strip(), (w.split(":", 1)[1].strip() if ":" in w else "")] for w in val.get("warnings") or []]}
+    # A13 H-2: el apalancamiento de cada comparable es sp.net_debt / EBITDA,
+    # con arrendamientos por construcción (ver _peer_rows): el rótulo lo dice.
     t["comparables"] = {"title": "Comparables (calculados con la misma fórmula)", "head": [
-        "Empresa", "Múltiplo", "Margen", "Crec. 3 años", "Deuda neta / EBITDA", "Nota"], "rows": [
+        "Empresa", "Múltiplo", "Margen", "Crec. 3 años", "Deuda neta (con arrendamientos) / EBITDA", "Nota"], "rows": [
         [f"{p.get('name') or p['ticker']} ({p['ticker']})", times(p.get("multiple")), pct(p.get("margin")),
          pct(p.get("growth")), times(p.get("leverage")), p.get("note") or ""] for p in ctx.peers]}
     if (val.get("pre_revenue") or {}).get("peers"):
@@ -2334,6 +2343,10 @@ def _payload_for_part(
                 "deuda_neta_sin_alquileres": "{{deuda.neta_sin_alquileres}}",
                 "arrendamientos_operativos": "{{deuda.arrendamientos_op}}" if ctx.debt_leases.get("operating_lease_liabilities") is not None else None,
                 "deuda_neta_con_alquileres": "{{deuda.neta_con_alquileres}}" if ctx.debt_leases.get("net_debt_with_operating_leases") is not None else None,
+                # A13 H-2: si las inversiones a corto no están declaradas en
+                # este cierre, la cifra sin arrendamientos no las resta (no se
+                # suma 0 en silencio): el dato viaja para que la tesis lo diga.
+                "inversiones_corto_plazo_incluidas": ctx.debt_leases.get("short_term_investments_included"),
                 "nota": ctx.debt_leases.get("note"),
             }
         if ctx.institutional:
