@@ -219,6 +219,7 @@
     "queriedNone": "Consulta completada: 0 empresas. El último embudo no seleccionó ninguna con los datos disponibles; no es un fallo de tus filtros.",
     "refreshError": "No se pudo actualizar la selección. Los resultados anteriores se conservan.",
     "generateError": "No se pudo generar la selección. Inténtalo de nuevo.",
+    "generateTimeout": "La generación no respondió en 60 segundos. Puede ser un fallo temporal; inténtalo de nuevo.",
     "generatedOne": "Selección generada: 1 empresa supera el embudo.",
     "generatedOther": "Selección generada: {count} empresas superan el embudo.",
     "generatedNone": "Selección generada: 0 de {universe} empresas del universo superan el embudo con los datos disponibles; ninguna cumple todos los criterios ahora mismo.",
