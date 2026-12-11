@@ -5,7 +5,7 @@ import { AlertTriangle, Loader2, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
-import { getDeepValue, type DeepValueItem, type DeepValueResult } from '@/lib/actions/propicks-deep-value.actions';
+import { getDeepValue, type DeepValueItem, type DeepValueResult, type PropicksLoadCause } from '@/lib/actions/propicks-deep-value.actions';
 
 /** Tope de P/B; la etiqueta («P/B ≤ 1,0» / «P/B ≤ 1.0») sigue el idioma elegido. */
 const PB_OPTIONS = [0.5, 1.0, 1.5, 2.0];
@@ -46,7 +46,10 @@ export default function DeepValueView() {
     const locale = useLocale();
     const { formatNumber, formatPercent } = useFormat();
     const [data, setData] = useState<DeepValueResult | null>(null);
-    const [error, setError] = useState<string | null>(null);
+    // Error con causa: en vivo (2026-12-11) tras ~12 s solo salia
+    // «No se pudo cargar el cribado deep value.» y «Actualizar» repetia el
+    // mismo error sin decir si era limite, servidor o cribado vacio.
+    const [error, setError] = useState<{ message: string; cause?: PropicksLoadCause } | null>(null);
     const [loading, setLoading] = useState(false);
     const [pbMax, setPbMax] = useState(1.0);
     const [yieldMin, setYieldMin] = useState(0);
@@ -55,7 +58,7 @@ export default function DeepValueView() {
         setLoading(true);
         setError(null);
         const result = await getDeepValue(pbMax, yieldMin);
-        if ('error' in result) setError(t('propicks.deepValue.loadError'));
+        if ('error' in result) setError({ message: t('propicks.deepValue.loadError'), cause: result.cause });
         else setData(result);
         setLoading(false);
     }, [pbMax, yieldMin, t]);
@@ -114,7 +117,18 @@ export default function DeepValueView() {
             </div>
 
             {error && (
-                <Card className="rounded-lg border border-red-700 bg-red-900/20 p-4 text-sm text-red-400">{error}</Card>
+                <Card className="rounded-lg border border-red-700 bg-red-900/20 p-4 text-sm text-red-400">
+                    <p>{error.message}</p>
+                    {error.cause && (
+                        <p className="mt-1 text-xs text-red-300/90">
+                            {error.cause === 'rate_limit' ? t('propicks.deepValue.causeRateLimit') : t('propicks.deepValue.causeServer')}
+                        </p>
+                    )}
+                    <Button onClick={load} disabled={loading} variant="outline" className="mt-3 h-11 gap-2">
+                        {loading ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <RefreshCw aria-hidden="true" className="h-4 w-4" />}
+                        {t('propicks.deepValue.refresh')}
+                    </Button>
+                </Card>
             )}
 
             {!error && data && data.resultados.length === 0 && !(data.pendientes_revision?.length) && (
