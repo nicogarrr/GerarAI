@@ -71,7 +71,10 @@
   "fichaUploadFormAria": "Upload a primary source",
   "fichaImportUrlFormAria": "Import document from a URL",
   "brainAskForm": {
-    "formAria": "Ask Brain about {ticker}"
+    "formAria": "Ask Brain about {ticker}",
+    "placeholder": "Ask Brain about {ticker}",
+    "submit": "Ask",
+    "askAria": "Ask about {ticker}"
   },
   "fichaCurrentFundamentals": "Current fundamentals · TTM (last 4 quarters)",
   "fichaTraceableMetrics": "Traceable calculated metrics",
