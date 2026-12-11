@@ -59,7 +59,7 @@ export function CompanyEventsPanel({ data, locale = 'es', ticker, refreshSplitsA
     </section>
     <section className="mb-4" aria-label={t('research.companyEvents.splitsTitle')}>
       <h3 className="text-sm font-medium text-gray-200">{t('research.companyEvents.splitsTitle')}</h3>
-      {splits === null
+      {splits == null
         ? <p className="mt-1 text-sm text-amber-300">{t('research.companyEvents.splitsUnavailable')}</p>
         : splits.count === 0
           ? <p className="mt-1 text-sm text-gray-400">{t('research.companyEvents.splitsNone', { ticker: splits.ticker })}</p>
@@ -68,7 +68,7 @@ export function CompanyEventsPanel({ data, locale = 'es', ticker, refreshSplitsA
               {s.action_type === 'reverse_split' ? ` · ${t('research.companyEvents.splitsReverse')}` : ''}
               <span className="ml-2 text-xs text-gray-500">{s.source}</span>
             </li>)}</ul>}
-      {splits !== null ? <p className="mt-1 text-xs text-gray-500">{t('research.companyEvents.splitsNote')}</p> : null}
+      {splits != null ? <p className="mt-1 text-xs text-gray-500">{t('research.companyEvents.splitsNote')}</p> : null}
       {refreshSplitsAction && ticker ? <MutationForm aria-label={t('research.companyEvents.splitsRefreshFormAria')} action={refreshSplitsAction} successMessage={t('research.companyEvents.splitsRefreshed')}><Button type="submit" variant="outline" className="mt-2">{t('research.companyEvents.splitsRefresh')}</Button></MutationForm> : null}
     </section>
     <section className="mb-4" aria-label={t('research.companyEvents.materialsTitle')}>
