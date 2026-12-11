@@ -26,7 +26,7 @@
       "quotaAlmostOut": "Weekly quota for {label} at {percent}%: almost exhausted. If it runs out, the Brain will move to the next model in the chain."
     },
     "tax": {
-      "title": "Taxes",
+      "title": "Form 720",
       "description": "Declarant and custody details for Form 720."
     }
   },
@@ -269,7 +269,7 @@
   },
   "tax": {
     "title": "Declarant tax details",
-    "description": "Declarant and custody details for Form 720.",
+    "description": "Declarant and custody details for Form 720. This does not file the form: it only collects those details. Filing still needs the amounts (balances at 31 December) and submission on the AEAT website.",
     "fields": {
       "nif": "NIF (Spanish tax ID)",
       "fullName": "Surname(s) and first name",
@@ -299,6 +299,7 @@
     "custodyCountry": "Custody country",
     "custodyCountryOf": "Custody country for {item}",
     "countryPlaceholder": "E.g. ES",
+    "countryFromIsin": "The country of each ISIN item is filled in from the first two letters of the ISIN (CA, US…); correct it if the real custody is in another country.",
     "entityAndDate": "Custodian and date",
     "firstAcquisition": "First acquisition",
     "formAria": "Declarant tax details"
