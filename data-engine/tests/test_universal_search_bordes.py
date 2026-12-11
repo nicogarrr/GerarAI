@@ -326,7 +326,9 @@ def test_search_vector_dedup_filtros_y_huerfanas(db_tenant, monkeypatch: pytest.
     db.flush()
 
     class _RagFalsa:
-        def search(self, query, *, ticker=None, limit=30, tenant_id=None):
+        # raise_on_error: la búsqueda universal llama con fail-closed
+        # (auditoría 3, P1 nº 7); el doble lo acepta y lo ignora.
+        def search(self, query, *, ticker=None, limit=30, tenant_id=None, raise_on_error=False):
             return [
                 # Duplicada del candidato lexico: se omite (known_keys).
                 {"entity_type": "document_chunk", "entity_id": chunk.id, "score": 0.9},
