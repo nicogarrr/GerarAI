@@ -100,6 +100,7 @@ const nextConfig: NextConfig = {
             // /stocks/[symbol] ya redirige a /research/[symbol]; el índice /stocks daba 404.
             // La lista principal de acciones es «Explorar acciones» (/screener).
             { source: '/stocks', destination: '/screener', permanent: true },
+            { source: '/methodology', destination: '/metodologia', permanent: true },
             // Carteras se fusiona en Inversores (decisión de Nico, 2026-10-20): la ruta vieja redirige.
             { source: '/inversores/carteras', destination: '/inversores', permanent: true },
             // /inversores/mas-compradas y /inversores/solape pasan a ser vistas

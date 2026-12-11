@@ -214,16 +214,20 @@ describe('alerts manager load and mutation contracts', () => {
 
     it('preserves source links and distinguishes delivery evidence from absent records', async () => {
         api.getRecentTriggeredAlerts.mockResolvedValueOnce([
-            delivery({ channels: ['email', 'telegram', 'push'], deliveries: {
+            delivery({ channels: ['email', 'telegram', 'push', 'in_app'], deliveries: {
                 email: { status: 'delivered' }, telegram: { status: 'failed', error: 'synthetic failure' },
+                in_app: { status: 'unknown', error: 'dispatch_error' },
             }, ticker: 'AAPL', sourceUrl: 'https://source.example.invalid/document', triggeredAt: '2026-10-02T12:00:00Z' }),
             delivery({ id: 2, title: 'Noticia sobre AAPL: Titular sintético', alert_type: 'tracked_news', ticker: 'AAPL', eventHeadline: 'Titular sintético' }),
             delivery({ id: 3 }),
         ]);
         await load();
         expect(screen.getByText('correo: entregada')).toBeVisible();
-        expect(screen.getByText('Telegram: fallida')).toHaveAttribute('title', 'synthetic failure');
+        expect(screen.getByText('Telegram: fallida')).toHaveAttribute('title', 'canal Telegram: fallida · Motivo de entrega no disponible');
+        expect(document.querySelector('[title*="synthetic failure"]')).toBeNull();
         expect(screen.getByText('notificación: sin registro de entrega')).toBeVisible();
+        expect(screen.getByText('en la app: entrega sin confirmar')).toHaveAttribute('title',
+            'canal en la app: entrega sin confirmar · No se pudo confirmar el resultado del envío');
         expect(screen.getAllByText('sin canales')).toHaveLength(2);
         expect(screen.getByRole('link', { name: 'Abrir fuente del evento' })).toHaveAttribute('href', 'https://source.example.invalid/document');
         expect(screen.getByRole('link', { name: 'Abrir fuente del evento' })).toHaveAttribute('rel', 'noopener noreferrer');

@@ -21,22 +21,25 @@ const ESTADOS_ENTREGA: Record<string, TranslationKey> = {
     delivered: 'alerts.deliveryLabels.status.delivered',
     failed: 'alerts.deliveryLabels.status.failed',
     pending: 'alerts.deliveryLabels.status.pending',
+    sending: 'alerts.deliveryLabels.status.sending',
+    unknown: 'alerts.deliveryLabels.status.unknown',
     skipped: 'alerts.deliveryLabels.status.skipped',
     not_configured: 'alerts.deliveryLabels.status.notConfigured',
     'sin registro': 'alerts.deliveryLabels.status.none',
 };
 
-// Translate known delivery errors; leave unknown backend messages unchanged.
-const ERRORES_ENTREGA: Record<string, TranslationKey> = {
+// The dispatcher and historical records may carry free-form provider output.
+// Only exact, known reasons are shown, never an unknown message or destination.
+const WEBHOOK_ERRORS: Record<string, TranslationKey> = {
     email: 'alerts.deliveryLabels.error.noWebhookEmail',
     push: 'alerts.deliveryLabels.error.noWebhookPush',
 };
 
 export function etiquetaErrorEntrega(value: string | null | undefined, ti: TiFn = esT): string | null {
-    if (!value) return null;
+    if (!value?.trim()) return null;
     const channel = /^No webhook configured for (email|push)$/.exec(value)?.[1];
-    const key = channel ? ERRORES_ENTREGA[channel] : undefined;
-    return key ? ti(key) : value;
+    if (channel) return ti(WEBHOOK_ERRORS[channel]);
+    return ti(value === 'dispatch_error' ? 'alerts.deliveryLabels.error.dispatchFailed' : 'alerts.deliveryLabels.error.unknown');
 }
 
 export function etiquetaCanal(value: string, ti: TiFn = esT): string {

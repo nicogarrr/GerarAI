@@ -134,7 +134,6 @@
     "eventSourceMissing": "This alert has no source link.",
     "openDocument": "Open document",
     "noChannels": "no channels",
-    "noDeliveryRecord": "no record",
     "channelTitle": "channel {channel}: {status}",
     "acknowledge": "Acknowledge",
     "dismiss": "Dismiss",
@@ -236,13 +235,17 @@
       "delivered": "delivered",
       "failed": "failed",
       "pending": "pending",
+      "sending": "sending",
+      "unknown": "delivery unconfirmed",
       "skipped": "skipped",
       "notConfigured": "not configured",
       "none": "no delivery record"
     },
     "error": {
       "noWebhookEmail": "No webhook configured for email",
-      "noWebhookPush": "No webhook configured for push"
+      "noWebhookPush": "No webhook configured for push",
+      "dispatchFailed": "Could not confirm the outcome of the send attempt",
+      "unknown": "Delivery reason unavailable"
     }
   },
   "email": {
