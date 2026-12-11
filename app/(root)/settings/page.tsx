@@ -9,6 +9,8 @@ import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { redirectToSignIn } from '@/lib/auth/sign-in-redirect';
 import SettingsLegacyHashRedirect from '@/components/settings/SettingsLegacyHashRedirect';
 import SettingsNav from '@/components/settings/SettingsNav';
+import HubRetry from '@/components/settings/HubRetry';
+import { withSettingsTimeout } from '@/lib/settings/with-timeout';
 import { APP_VERSION } from '@/lib/config/brand';
 import { dcaActiveValuesText } from '@/lib/settings/dca-active-values';
 import { ibkrSyncStatus } from '@/lib/settings/ibkr-sync-status';
@@ -60,11 +62,14 @@ export default async function SettingsPage() {
   }
   const t: TranslateFn = await getT();
   const fmt = await getFormat();
+  // Techo de 10 s por lectura (lib/settings/with-timeout): sin él, cada
+  // lectura podía tardar hasta ~24 s (15 s + reintento automático) y el
+  // índice se quedaba ~30 s en blanco para acabar en «No disponible».
   const [declarant, llmUsage, ibkr, dca] = await Promise.all([
-    getTaxDeclarant().catch(() => null),
-    getLlmUsage().catch(() => null),
-    getIBKRConnection().catch(() => null),
-    getDcaAlertSettings().catch(() => null),
+    withSettingsTimeout(getTaxDeclarant().catch(() => null)),
+    withSettingsTimeout(getLlmUsage().catch(() => null)),
+    withSettingsTimeout(getIBKRConnection().catch(() => null)),
+    withSettingsTimeout(getDcaAlertSettings().catch(() => null)),
   ]);
   const unavailable: HubStatus = { text: t('settings.unavailable'), tone: 'plain' };
 
@@ -152,6 +157,7 @@ export default async function SettingsPage() {
         description={t('settings.pages.tax.description')}
         status={taxStatus}
       />
+      {declarant === null || llmUsage === null || ibkr === null || dca === null ? <HubRetry /> : null}
       {APP_VERSION ? (
         <p className="text-center text-xs text-gray-500">GerarAI · v{APP_VERSION}</p>
       ) : null}
