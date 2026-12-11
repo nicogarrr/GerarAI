@@ -2172,6 +2172,26 @@
     "leasesPartialNote": "The operating lease liability may be partial: ingestion cannot tell whether the issuer reported only the non-current part.",
     "noShortTermInvestments": "No short-term investments reported at this close: nothing is subtracted for them."
   },
+  "shareholderIrr": {
+    "title": "Shareholder-IRR valuation",
+    "noData": "No IRR valuation for this company.",
+    "notAvailable": "N/A",
+    "weighted": "Probability-weighted value per share",
+    "irr10": "10-year IRR (base)",
+    "discountRate": "Required rate (CAPM) {rate}",
+    "sensitivity": "5-year IRR sensitivity",
+    "growth": "Growth",
+    "multiple": "Exit multiple",
+    "warnings": "Warnings",
+    "method": "Method",
+    "scenarioBear": "Bear",
+    "scenarioBase": "Base",
+    "scenarioBull": "Bull",
+    "probability": "Probability {pct}",
+    "statusInsufficient": "Insufficient data",
+    "statusNotMeaningful": "Not meaningful",
+    "statusNotApplicable": "Not applicable"
+  },
   "thesis5y": {
     "title": "5-year projection",
     "noData": "No computable projection: base fundamentals (revenue, FCF or shares) are missing.",
