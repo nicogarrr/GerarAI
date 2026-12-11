@@ -178,7 +178,8 @@ describe('DeliveryChannelsPanel', () => {
         await waitFor(() => expect(within(telegramSection).getByRole('group')).not.toBeDisabled());
     });
 
-    it('volver a consultar Telegram queda pendiente y no repite ni borra el guardado fallido', async () => {
+    it('«Reintentar todo» vuelve a consultar Telegram sin repetir ni borrar el guardado fallido', async () => {
+        const { ALERTS_RETRY_ALL_EVENT } = await import('@/lib/alerts/retry-all');
         api.setTelegramSubscription.mockRejectedValueOnce(new Error('500'));
         render(<DeliveryChannelsPanel />);
         const telegram = within(screen.getByTestId('telegram-notifications'));
@@ -187,12 +188,10 @@ describe('DeliveryChannelsPanel', () => {
         expect(screen.getByText(/Telegram: Listo/)).toBeVisible();
         let finish!: (data: unknown) => void;
         api.getTelegramSubscriptions.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
-        const retry = telegram.getByRole('button', { name: 'Volver a consultar el estado' });
-        expect(retry).toHaveClass('min-h-11', 'max-w-full', 'whitespace-normal');
-        fireEvent.click(retry);
-        const pending = telegram.getByRole('button', { name: 'Consultando estado…' });
-        expect(pending).toBeDisabled();
-        expect(pending).toHaveAttribute('aria-busy', 'true');
+        // Ya no hay botón propio por canal: la única vía es «Reintentar todo».
+        expect(telegram.queryByRole('button', { name: 'Volver a consultar el estado' })).toBeNull();
+        act(() => { window.dispatchEvent(new Event(ALERTS_RETRY_ALL_EVENT)); });
+        expect(screen.getByText(/Telegram: Consultando estado/)).toBeVisible();
         await act(async () => { finish([{ event_type: 'price_alert', enabled: false, chat_id: '123456' }]); });
         expect(api.setTelegramSubscription).toHaveBeenCalledTimes(1);
         expect(telegram.getByRole('alert')).toHaveTextContent('No se pudo guardar');
