@@ -69,6 +69,16 @@ LEVERAGE_MAX = 3.0
 
 MIN_GROWTH_YEARS = 3  # revenue CAGR needs at least this span of fiscal years
 
+# Ventana fija del CAGR de ingresos: los 5 ejercicios mas recientes
+# (REVENUE_CAGR_YEARS ejercicios, REVENUE_CAGR_YEARS - 1 anos de span cuando
+# los ejercicios son consecutivos). Antes el CAGR abarcaba TODOS los
+# ejercicios disponibles y dos empresas con historias distintas salian con
+# ventanas distintas bajo la misma etiqueta (p. ej. el mismo 16,9 % para
+# AAPL y ABNB con spans diferentes): no comparable. Con menos de 5
+# ejercicios pero al menos MIN_GROWTH_YEARS se usa la ventana disponible
+# y se etiqueta con su rango real (ver _revenue_cagr_with_window).
+REVENUE_CAGR_YEARS = 5
+
 # Composite score weights (renormalized when a component is missing).
 # Spreads dominate: long-run return tracks return on invested capital
 # (Munger/Fundsmith) minus the cost of that capital.
@@ -272,8 +282,10 @@ def _value_fact_inputs(
 def _annual_fact_rows(db: Session, metric: str, *, recent: int | None = None):
     """Latest revision per fiscal year, then only years consumed by the funnel.
 
-    Preserve created_at precedence and FY/empty-quarter policy. No arbitrary
-    fiscal cutoff: revenue still spans the oldest and newest available FY.
+    Preserve created_at precedence and FY/empty-quarter policy. With
+    ``recent`` only the N newest fiscal years are returned: the revenue
+    CAGR caps its window at REVENUE_CAGR_YEARS instead of spanning the
+    oldest and newest available FY.
     """
     revisions = select(
         FinancialFact.company_id.label("cid"), FinancialFact.fiscal_year.label("fy"),
@@ -309,16 +321,25 @@ def _earnings_consistency(db: Session) -> dict[int, tuple[int, int]]:
     return {cid: (sum(v > 0 for v in values), len(values)) for cid, values in by_company.items()}
 
 
-def _revenue_cagr(db: Session) -> dict[int, float]:
-    by_company: dict[int, list[tuple[int, float, int]]] = {}
-    for cid, fy, value, count in _annual_fact_rows(db, "revenue"):
-        by_company.setdefault(cid, []).append((fy, float(value), count))
-    out: dict[int, float] = {}
+def _revenue_cagr_with_window(db: Session) -> dict[int, tuple[float, int, int, int]]:
+    """CAGR de ingresos con su ventana real: company_id -> (cagr, primer FY,
+    ultimo FY, nº de ejercicios usados).
+
+    Ventana fija de REVENUE_CAGR_YEARS ejercicios (los mas recientes): el
+    CAGR nunca abarca mas historia que esa, asi que dos empresas son
+    comparables. Si la empresa tiene menos ejercicios pero al menos
+    MIN_GROWTH_YEARS, se usa la ventana disponible y se devuelve su rango
+    real para etiquetarla honestamente; con menos, no hay CAGR (sin_datos).
+    """
+    by_company: dict[int, list[tuple[int, float]]] = {}
+    for cid, fy, value, _count in _annual_fact_rows(db, "revenue", recent=REVENUE_CAGR_YEARS):
+        by_company.setdefault(cid, []).append((fy, float(value)))
+    out: dict[int, tuple[float, int, int, int]] = {}
     for cid, years in by_company.items():
-        if years[0][2] < MIN_GROWTH_YEARS:
+        if len(years) < MIN_GROWTH_YEARS:
             continue
-        first_fy, first_val, _ = years[0]
-        last_fy, last_val, _ = years[-1]
+        first_fy, first_val = years[0]
+        last_fy, last_val = years[-1]
         span = int(last_fy) - int(first_fy)
         if span < 1 or first_val <= 0 or last_val <= 0:
             continue
@@ -326,8 +347,12 @@ def _revenue_cagr(db: Session) -> dict[int, float]:
         # CAGR no se computa (sin_datos), nunca inf/NaN en el ranking.
         cagr = (last_val / first_val) ** (1.0 / span) - 1.0
         if math.isfinite(cagr):
-            out[cid] = cagr
+            out[cid] = (cagr, int(first_fy), int(last_fy), len(years))
     return out
+
+
+def _revenue_cagr(db: Session) -> dict[int, float]:
+    return {cid: cagr for cid, (cagr, _first, _last, _n) in _revenue_cagr_with_window(db).items()}
 
 
 def _percentile_ranks(values: dict[int, float]) -> dict[int, float]:
@@ -485,7 +510,8 @@ def run_funnel(
     metrics = _latest_metrics(db)
     factor_metrics = _latest_metrics(db, as_of)
     consistency = _earnings_consistency(db)
-    growth = _revenue_cagr(db)
+    growth_windows = _revenue_cagr_with_window(db)
+    growth = {cid: cagr for cid, (cagr, _f, _l, _n) in growth_windows.items()}
 
     # Raw component values per company (None when not applicable/missing).
     raw: dict[int, dict[str, float | None]] = {}
@@ -549,6 +575,16 @@ def run_funnel(
 
         cagr = growth.get(cid)
         coverage["revenue_cagr"] = "ok" if cagr is not None else "missing"
+        # Ventana real del CAGR, para etiquetarla honestamente en la UI: la
+        # fija de 5 ejercicios, o la disponible si la empresa tiene menos
+        # historia (nunca se presenta como "5 años" sin serlo).
+        window = growth_windows.get(cid)
+        if window is not None:
+            _c, first_fy, last_fy, n_years = window
+            coverage["revenue_cagr_window"] = (
+                f"{first_fy}-{last_fy} ({n_years} "
+                f"{'ejercicio' if n_years == 1 else 'ejercicios'})"
+            )
 
         spread_roic = (roic - wacc) if (roic is not None and wacc is not None) else None
         spread_cfroi = (cfroi - wacc) if (cfroi is not None and wacc is not None) else None
