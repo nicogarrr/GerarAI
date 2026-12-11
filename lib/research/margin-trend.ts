@@ -5,6 +5,8 @@
  * y la MISMA divisa; el cambio en puntos solo compara con el ejercicio
  * anterior consecutivo. Sin alguno de los dos no hay margen (nunca cero).
  */
+import { naFor } from '@/lib/format';
+
 export type MarginKey = 'gross_margin' | 'operating_margin' | 'net_margin';
 
 export type MarginEvidence = {
@@ -63,11 +65,11 @@ export function marginLabelKey(key: MarginKey): string {
 }
 
 export function formatPct(value: number | null | undefined, locale: 'es' | 'en'): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return locale === 'en' ? 'N/A' : 'N/D';
+  if (value === null || value === undefined || !Number.isFinite(value)) return naFor(locale);
   return `${new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)} %`;
 }
 
 export function formatPlain(value: number | null | undefined, locale: 'es' | 'en', digits = 2): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return locale === 'en' ? 'N/A' : 'N/D';
+  if (value === null || value === undefined || !Number.isFinite(value)) return naFor(locale);
   return new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-ES', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
 }
