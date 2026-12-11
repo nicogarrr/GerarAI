@@ -8,6 +8,8 @@
   "hintBrain": "Ask the Brain",
   "sources": {
     "aria": "Sources for this answer",
+    "reference": "Source {number}: {document}",
+    "conversationAria": "Sources for this conversation",
     "title": "Sources",
     "page": " · Page {page}",
     "kind": {
@@ -261,6 +263,8 @@
     "reasonDisabled": "AI is disabled for this function.",
     "reasonFallback": "An available backup will be used; the answer may be incomplete.",
     "refreshFailedBlocked": "AI status could not be refreshed. The last confirmed block still applies.",
-    "checkFailedHint": "Select “Refresh status” to check availability again."
+    "checkFailedHint": "Select “Refresh status” to check availability again.",
+    "checkFailedAt": "Could not check status at {time}.",
+    "checkedAt": "Status checked at {time}."
   }
 }
