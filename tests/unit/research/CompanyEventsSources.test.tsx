@@ -7,6 +7,7 @@ const hub: CompanyEventsHub = {
   events: { ticker: 'BN', as_of: '2026-12-07', calendar_status: 'ok', eps_history_status: 'ok', next_event: null, history: [], source: 'Finnhub', note: null },
   filings: { ticker: 'BN', as_of: '2026-12-07', sec_status: 'ok', filings: [], source: 'SEC', note: null },
   materials: { ticker: 'BN', as_of: '2026-12-07', status: 'ok', items: [], source: 'SEC' },
+  splits: null,
 };
 beforeEach(() => { vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} })); });
 const empty = /No verified events in the calendar/;
