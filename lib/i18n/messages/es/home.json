@@ -11,6 +11,8 @@
     "empty": "Sin datos de índices en este momento.",
     "changeMissing": "Variación N/D",
     "session": "Sesión del {date}",
+    "sessionUpdated": "Sesión del {date} · {time}",
+    "updatedAt": "Actualizado {time}",
     "dateMissing": "Fecha N/D"
   },
   "news": {

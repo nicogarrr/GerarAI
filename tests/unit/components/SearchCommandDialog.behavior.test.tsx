@@ -190,7 +190,7 @@ describe('buscador: búsqueda con debounce', () => {
         m.search.mockResolvedValue({ status: 'ok', stocks: [stock('MSFT')] });
         mount({ initialStocks: [] });
         type('MSFT T');
-        const heading = await screen.findByText(/Resultados de búsqueda \(2\)/, { selector: '[cmdk-group-heading]' });
+        const heading = await screen.findByText(/Empresas \(2\)/, { selector: '[cmdk-group-heading]' });
         const group = heading.closest('[cmdk-group]') as HTMLElement;
         expect(within(group).getByText('MSFT Corp')).toBeInTheDocument();
         expect(within(group).getByRole('option', { name: /MSFT TESIS/ })).toBeInTheDocument();

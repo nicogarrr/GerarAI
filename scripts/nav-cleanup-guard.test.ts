@@ -124,9 +124,18 @@ const CATALOG_EXCEPTIONS: Record<string, string> = {
     // queda como URL estable del hub de riesgo y un redirect no se cataloga.
     '/portfolio/riesgo': 'redirect de compatibilidad al hub de riesgo /risk (mismo patrón que /research/assistant)',
     // 2026-12-10, evidencia verificada en código (investigación aprobada por main):
-    '/recomendaciones': 'redirect de compatibilidad a /research (ruta retirada del producto; comentario en la propia página)',
+    // /recomendaciones salió de aquí al entrar en el catálogo (W5):
+    // ya tiene migas, buscador y subnav de Research.
     '/research/moat-ranking': 'pestaña de ScreenerTabs (subnav propio del screener), components/screener/ScreenerTabs.tsx:10',
     '/taxes/cosecha': 'pestaña Cosecha de /taxes (TaxesView.tsx:571); la URL aislada existe para recalcular por parámetro force (TaxHarvestView.tsx:110)',
+    // Subpáginas reales de Ajustes (#7773): las cubre SettingsNav y las migas
+    // propias de la sección; /settings#hash antiguos redirigen aquí
+    // (SettingsLegacyHashRedirect). No son hubs del menú lateral.
+    '/settings/conexiones': 'subpágina de Ajustes (SettingsNav); aloja IBKR, Telegram y canales de entrega',
+    '/settings/dca-alertas': 'subpágina de Ajustes (SettingsNav); aloja los avisos por niveles (DCA)',
+    '/settings/fiscalidad': 'subpágina de Ajustes (SettingsNav); aloja el declarante fiscal',
+    '/settings/ia': 'subpágina de Ajustes (SettingsNav); aloja LLM y cuota',
+    '/settings/perfil': 'subpágina de Ajustes (SettingsNav); aloja idioma, usuario y divisa',
 };
 
 const HUBS = new Set(['/inicio', '/portfolio', '/research', '/discover', '/watchlist', '/knowledge']);

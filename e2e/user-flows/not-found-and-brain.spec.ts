@@ -32,7 +32,7 @@ for (const vp of VIEWPORTS) {
       await trigger.click();
       // Por placeholder: cmdk pone aria-labelledby a su propia etiqueta y
       // eso tapa el aria-label del input para getByLabel.
-      const input = page.getByPlaceholder(/Buscar acciones o comando/);
+      const input = page.getByPlaceholder(/Busca NVDA, AAPL/);
       await expect(input).toBeVisible({ timeout: 60_000 });
       await input.fill("msft");
       await expect(page.getByRole("option", { name: /Abrir la ficha de «MSFT»/ })).toBeVisible({ timeout: 20_000 });

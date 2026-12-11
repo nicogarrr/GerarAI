@@ -65,7 +65,7 @@ export type NavItem = {
   labelKey: TranslationKey;
   icon: LucideIcon;
   /**
-   * Hub primario (una de las 6 entradas de NAV_SECTIONS) al que pertenece la
+   * Hub primario (una de las entradas de NAV_SECTIONS) al que pertenece la
    * ruta: decide el resaltado del menu y el subnav contextual (SectionNav).
    * `null` = sin hub (destinos de apoyo como /help): no se resalta nada.
    */
@@ -109,6 +109,10 @@ export const NAV_SECTIONS: NavSection[] = [{
     { href: '/inicio', labelKey: 'nav.items.inicio', icon: Home },
     { href: '/portfolio', labelKey: 'nav.portfolio', icon: Briefcase },
     { href: '/research', labelKey: 'nav.research', icon: FileSearch },
+    // Recomendaciones del cerebro: la vista
+    // vive en /recomendaciones (página en main desde #7766) y cuelga del hub
+    // Research; sin entrada aquí solo se llegaba por URL o por el buscador.
+    { href: '/recomendaciones', labelKey: 'nav.items.recomendaciones', icon: Lightbulb },
     { href: '/discover', labelKey: 'nav.items.discover', icon: Filter },
     { href: '/watchlist', labelKey: 'nav.items.watchlist', icon: Star },
     { href: '/knowledge', labelKey: 'nav.items.knowledge', icon: BookOpen },
@@ -186,10 +190,10 @@ export const ROUTE_CATALOG: NavSection[] = [
       // mediano y muestra): la prueba de si Research acierta, por eso cuelga
       // de ese hub.
       { href: '/track-record', labelKey: 'nav.items.trackRecord', icon: Target, hub: '/research' },
-      // Ranking de recomendaciones del cerebro (UX-4/UX-5): veredicto,
-      // puntuación, confianza como cobertura y hueco principal por ticker.
-      // En el catálogo (migas, buscador y subnav de Research), sin entrada
-      // en el menú lateral: el hub sigue teniendo 6 destinos.
+      // Ranking de recomendaciones del cerebro (UX-4/UX-5):
+      // veredicto, puntuación, confianza como cobertura y
+      // hueco principal por ticker. En el catálogo (migas, buscador y
+      // subnav de Research) y en el menú lateral, con hub /research.
       { href: '/recomendaciones', labelKey: 'nav.items.recomendaciones', icon: Lightbulb, hub: '/research', descriptionKey: 'nav.descriptions.recomendaciones' },
     ],
   },
@@ -275,7 +279,14 @@ export function flattenNavItems(sections: NavSection[] = ROUTE_CATALOG): NavItem
  */
 export function isNavItemActive(pathname: string, href: string): boolean {
   const family = sectionForRoute(pathname);
-  if (NAV_SECTIONS[0].items.some((item) => item.href === href)) return family === href;
+  if (NAV_SECTIONS[0].items.some((item) => item.href === href)) {
+    // La ruta exacta es un destino del menu lateral: solo ella se enciende,
+    // no su hub (en /propicks se enciende «ProPicks», no «Descubrir»; en
+    // /alerts, «Alertas», no «Watchlist»). Las subrutas siguen encendiendo
+    // el hub (familia), como antes.
+    if (NAV_SECTIONS[0].items.some((item) => item.href === pathname)) return pathname === href;
+    return family === href;
+  }
   if (href === '/') return pathname === '/';
   return pathname === href || pathname.startsWith(`${href}/`);
 }
