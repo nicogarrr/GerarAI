@@ -18,6 +18,12 @@ describe('umbral de invalidación con sus decimales', () => {
     expect(a).not.toBe(b);
   });
 
+  it('un umbral de precio va a 2 decimales (verificado en vivo 2026-12-11: «precio > 3,19591436»)', () => {
+    expect(describeInvalidationRule({ metric: 'precio', operator: '>', threshold: 3.19591436 })).toBe('precio > 3,20');
+    expect(describeInvalidationRule({ metric: 'precio', operator: '>', threshold: 3.19591436 }, 'en')).toBe('price > 3.20');
+    expect(describeInvalidationRule({ metric: 'precio', operator: '<', threshold: 250 })).toBe('precio < 250,00');
+  });
+
   it('mantiene 2 decimales mínimos y como mucho 8', () => {
     expect(formatThresholdEs(-10, true)).toBe('-10,00 %');
     expect(formatThresholdEs(1234.5, false)).toBe('1234,50');
