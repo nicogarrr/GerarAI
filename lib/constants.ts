@@ -213,11 +213,9 @@ export const ROUTE_CATALOG: NavSection[] = [
         // Biblioteca: el subnav contextual alli es el de Conocimiento.
         children: [{ href: '/inversores/canales', labelKey: 'nav.items.canales', icon: Users, hub: '/knowledge' }],
       },
-      // Una sola entrada a Alertas: la campana de la cabecera (Header) ya
-      // enlaza a /alerts en todas las paginas; en el subnav de Watchlist
-      // repetia «Alertas» (auditoria 8, hallazgo 11). subnavHide lo saca
-      // solo del subnav: sigue en el catalogo (migas, buscador, hub).
-      { href: '/alerts', labelKey: 'nav.items.alertas', icon: Bell, hub: '/watchlist', subnavHide: true },
+      // La campana de la cabecera es el acceso fijo. El catálogo conserva
+      // las migas y el buscador, sin repetir Alertas en el menú ni en el subnav.
+      { href: '/alerts', labelKey: 'nav.items.alertas', icon: Bell, hub: '/alerts', subnavHide: true },
       { href: '/propicks', labelKey: 'nav.items.propicks', icon: Lightbulb, hub: '/discover', descriptionKey: 'nav.descriptions.propicks' },
       // Auditoría de estrategias del laboratorio (page propia desde 2ef3152):
       // registrada para migas, buscador y subnav, como /portfolio/what-if.
@@ -293,8 +291,8 @@ export function isNavItemActive(pathname: string, href: string): boolean {
   const family = sectionForRoute(pathname);
   if (NAV_SECTIONS[0].items.some((item) => item.href === href)) {
     // La ruta exacta es un destino del menu lateral: solo ella se enciende,
-    // no su hub (en /propicks se enciende «ProPicks», no «Descubrir»; en
-    // /alerts, «Alertas», no «Watchlist»). Las subrutas siguen encendiendo
+    // no su hub (en /propicks se enciende «ProPicks», no «Descubrir»).
+    // Las subrutas siguen encendiendo
     // el hub (familia), como antes.
     if (NAV_SECTIONS[0].items.some((item) => item.href === pathname)) return pathname === href;
     return family === href;

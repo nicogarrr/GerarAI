@@ -238,6 +238,9 @@ export default function PushNotifications({ refreshSignal = 0 }: { refreshSignal
                     <Button type="button" onClick={enableDevice} disabled={busy || loadFailed || !serverReady} aria-describedby={loadFailed ? 'push-enable-reason' : undefined}>
                         {ti('alerts.push.enable')}
                     </Button>
+                    {loadFailed ? (
+                        <p className="text-xs text-amber-300">{ti('alerts.push.enableDisabledLoad')}</p>
+                    ) : null}
                     {/* Motivo visible del botón deshabilitado: sin estado, el botón nacía deshabilitado
                         sin decir por qué. El aviso y el reintento viven aquí,
                         junto al botón; el bloque de abajo no se pinta en este

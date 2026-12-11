@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const { read, save } = vi.hoisted(() => ({ read: vi.fn(), save: vi.fn() }));
@@ -13,6 +13,7 @@ vi.mock('@/lib/alerts/delivery-channels-fetch', () => ({
         pushStatus: null,
     }),
 }));
+import { LocaleProvider } from '@/lib/i18n/client';
 import EmailNotifications from '@/components/alerts/EmailNotifications';
 
 afterEach(() => cleanup());
@@ -46,4 +47,34 @@ describe('EmailNotifications: fallo de lectura', () => {
         expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo cargar el estado de los avisos por correo');
         expect(screen.queryByTestId('email-loading-space')).not.toBeInTheDocument();
     });
+
+    it.each([
+        ['es', 'No se pudo guardar la preferencia de correo. Volver a consultar no reintenta el guardado que falló.', 'Volver a consultar el estado'],
+        ['en', 'The email preference could not be saved. Reading again does not retry the failed save.', 'Read status again'],
+    ] as const)('separa las frases y permite envolver el botón de consulta (%s)', async (locale, notice, action) => {
+        read.mockResolvedValueOnce({ smtp: true, email: 'qa@example.com', preferences: [{ event_type: 'earnings', enabled: false }] });
+        save.mockRejectedValueOnce(new Error('write failed'));
+        render(<LocaleProvider locale={locale}><EmailNotifications /></LocaleProvider>);
+        fireEvent.click(await screen.findByRole('checkbox'));
+        expect(await screen.findByTestId('email-save-error')).toHaveTextContent(notice);
+        expect(screen.getByRole('button', { name: action })).toHaveClass('min-h-11', 'max-w-full', 'whitespace-normal');
+    });
+
+    it('consultar de nuevo no repite ni borra el guardado fallido', async () => {
+        const old = { smtp: true, email: 'qa@example.com', preferences: [{ event_type: 'earnings', enabled: false }] };
+        save.mockClear().mockRejectedValueOnce(new Error('write failed'));
+        read.mockResolvedValueOnce(old);
+        render(<EmailNotifications />);
+        fireEvent.click(await screen.findByRole('checkbox'));
+        expect(await screen.findByTestId('email-save-error')).toHaveTextContent('no reintenta el guardado que falló');
+        let finish!: (status: typeof old) => void;
+        read.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+        fireEvent.click(screen.getByRole('button', { name: 'Volver a consultar el estado' }));
+        expect(screen.getByRole('button', { name: 'Consultando estado…' })).toBeDisabled();
+        await act(async () => { finish(old); });
+        expect(save).toHaveBeenCalledTimes(1);
+        expect(screen.getByTestId('email-save-error')).toBeVisible();
+        expect(screen.getByRole('checkbox')).not.toBeChecked();
+    });
+
 });

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({
@@ -156,14 +156,14 @@ describe('DeliveryChannelsPanel', () => {
         expect(await screen.findByTestId('telegram-notifications')).toBeInTheDocument();
     });
 
-    it('si la carga de canales falla muestra un alert y Telegram queda como no vinculado', async () => {
+    it('si la carga falla, no afirma que Telegram esté desconectado', async () => {
         api.getTelegramSubscriptions.mockRejectedValue(new Error('red caída'));
         render(<DeliveryChannelsPanel />);
 
         const telegramSection = screen.getByTestId('telegram-notifications');
         expect(await within(telegramSection).findByRole('alert')).toHaveTextContent(/Telegram/);
-        // No se inventan toggles: se ofrece el enlace de conexión.
-        expect(await screen.findByRole('link', { name: 'Conectar Telegram en Ajustes' })).toBeInTheDocument();
+        expect(within(telegramSection).queryByRole('checkbox')).toBeNull();
+        expect(within(telegramSection).queryByRole('link', { name: 'Conectar Telegram en Ajustes' })).toBeNull();
     });
 
     it('si guardar un toggle de Telegram falla muestra un alert y desbloquea el fieldset', async () => {
@@ -176,6 +176,27 @@ describe('DeliveryChannelsPanel', () => {
 
         expect(await within(telegramSection).findByRole('alert')).toBeInTheDocument();
         await waitFor(() => expect(within(telegramSection).getByRole('group')).not.toBeDisabled());
+    });
+
+    it('volver a consultar Telegram queda pendiente y no repite ni borra el guardado fallido', async () => {
+        api.setTelegramSubscription.mockRejectedValueOnce(new Error('500'));
+        render(<DeliveryChannelsPanel />);
+        const telegram = within(screen.getByTestId('telegram-notifications'));
+        fireEvent.click((await telegram.findAllByRole('checkbox'))[0]);
+        expect(await telegram.findByRole('alert')).toHaveTextContent('no reintenta el guardado que falló');
+        expect(screen.getByText(/Telegram: Listo/)).toBeVisible();
+        let finish!: (data: unknown) => void;
+        api.getTelegramSubscriptions.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+        const retry = telegram.getByRole('button', { name: 'Volver a consultar el estado' });
+        expect(retry).toHaveClass('min-h-11', 'max-w-full', 'whitespace-normal');
+        fireEvent.click(retry);
+        const pending = telegram.getByRole('button', { name: 'Consultando estado…' });
+        expect(pending).toBeDisabled();
+        expect(pending).toHaveAttribute('aria-busy', 'true');
+        await act(async () => { finish([{ event_type: 'price_alert', enabled: false, chat_id: '123456' }]); });
+        expect(api.setTelegramSubscription).toHaveBeenCalledTimes(1);
+        expect(telegram.getByRole('alert')).toHaveTextContent('No se pudo guardar');
+        expect(telegram.getByRole('checkbox')).not.toBeChecked();
     });
 
     it('esenciales: con push activado y dispositivos también habilita los 3 tipos push', async () => {
