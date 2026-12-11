@@ -144,6 +144,8 @@
   "fichaPerUnavailable": "The P/E could not be fetched",
   "fichaHoldingLoadError": "Your position in this company could not be loaded.",
   "fichaLatestThesis": "Latest thesis",
+  "fichaThesisUpdatedAt": "Updated {date}",
+  "fichaThesisUnknown": "Could not check whether a thesis exists. Reload the page to try again.",
   "fichaSharedThesis": "Shared",
   "fichaAuditedDraftNotice": "Audited thesis, pending publication. The text is not approved and is not a published recommendation.",
   "labels": {
