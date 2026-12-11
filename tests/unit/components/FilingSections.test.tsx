@@ -195,14 +195,14 @@ describe('FilingSection con datos', () => {
         expect(screen.queryByRole('button', { name: /Copiar 0597/i })).not.toBeInTheDocument();
     });
 
-    it('el enlace de Modelo 720 incompleto apunta a /settings#fiscal', () => {
+    it('el enlace de Modelo 720 incompleto apunta a /settings/fiscalidad', () => {
         render(
             <Modelo720Section
                 thresholds={{ fiscal_year: 2025, categories: { valores: { status: 'desconocido' } } }}
                 file720={{ available: false, reason: 'Faltan datos del declarante' }}
             />,
         );
-        expect(screen.getByRole('link', { name: 'Completar datos fiscales' })).toHaveAttribute('href', '/settings#fiscal');
+        expect(screen.getByRole('link', { name: 'Completar datos fiscales' })).toHaveAttribute('href', '/settings/fiscalidad');
     });
 });
 

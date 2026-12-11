@@ -1,0 +1,59 @@
+import { getT, getFormat } from '@/lib/i18n/server';
+import type { Metadata } from 'next';
+import { getIBKRConnection } from '@/lib/actions/ibkr-settings.actions';
+import { requireAuthenticatedUser } from '@/lib/auth/require-user';
+import { redirectToSignIn } from '@/lib/auth/sign-in-redirect';
+import SettingsNav from '@/components/settings/SettingsNav';
+import SectionRetry from '@/components/settings/SectionRetry';
+import { Panel } from '@/components/ui/panel';
+import IBKRConnectionForm from '@/components/settings/IBKRConnectionForm';
+import TelegramLinkPanel from '@/components/settings/TelegramLinkPanel';
+import { ibkrSyncStatus } from '@/lib/settings/ibkr-sync-status';
+
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t('settings.pages.connections.title') };
+}
+
+export default async function SettingsConnectionsPage() {
+  try {
+    await requireAuthenticatedUser();
+  } catch {
+    return redirectToSignIn();
+  }
+  const t = await getT();
+  const fmt = await getFormat();
+  const ibkr = await getIBKRConnection().catch(() => null);
+  const sync = ibkrSyncStatus(ibkr);
+  // La fecha se pinta en zona Europe/Madrid (formatUserDateTime): la misma
+  // cadena en servidor y cliente, sin el desfase UTC que tenía antes.
+  const lastSyncDate = ibkr?.last_success_at
+    ? fmt.formatUserDateTime(ibkr.last_success_at, { day: 'numeric', month: 'short', year: 'numeric' })
+    : null;
+
+  return (
+    <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-col gap-5">
+      <h1 className="text-3xl font-bold tracking-tight text-gray-100">{t('settings.pages.connections.title')}</h1>
+      <SettingsNav />
+      {sync.kind === 'stale' && lastSyncDate ? (
+        <p role="alert" className="rounded-lg border border-amber-600/50 bg-amber-950/20 p-4 text-sm text-amber-200">
+          {t('settings.pages.connections.stale', { days: sync.days, date: lastSyncDate })}
+        </p>
+      ) : null}
+      {sync.kind === 'never' ? (
+        <p role="alert" className="rounded-lg border border-amber-600/50 bg-amber-950/20 p-4 text-sm text-amber-200">
+          {t('settings.pages.connections.neverSynced')}
+        </p>
+      ) : null}
+      <Panel title={t('settings.ibkr.title')}>
+        {ibkr ? <IBKRConnectionForm initial={ibkr} /> : <SectionRetry />}
+      </Panel>
+      <Panel title={t('settings.telegram.title')}>
+        <TelegramLinkPanel />
+      </Panel>
+    </main>
+  );
+}

@@ -1,15 +1,18 @@
-import { getDcaAlertSettings } from '@/lib/actions/dca-settings.actions';
-import { getT } from '@/lib/i18n/server';
+import { getT, getFormat } from '@/lib/i18n/server';
 import type { Metadata } from 'next';
+import Link from 'next/link';
+import { getDcaAlertSettings } from '@/lib/actions/dca-settings.actions';
 import { getIBKRConnection } from '@/lib/actions/ibkr-settings.actions';
-import SettingsContent from '@/components/settings/SettingsContent';
-import { getLlmSettings, getLlmUsage } from '@/lib/actions/llm-settings.actions';
-import { getPortfolioCurrencySettings } from '@/lib/actions/portfolio-settings.actions';
+import { getLlmUsage } from '@/lib/actions/llm-settings.actions';
 import { getTaxDeclarant } from '@/lib/actions/taxes.actions';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { redirectToSignIn } from '@/lib/auth/sign-in-redirect';
-import { getAuth } from '@/lib/better-auth/auth';
-import { headers as nextHeaders } from 'next/headers';
+import SettingsLegacyHashRedirect from '@/components/settings/SettingsLegacyHashRedirect';
+import SettingsNav from '@/components/settings/SettingsNav';
+import { dcaActiveValuesText } from '@/lib/settings/dca-active-values';
+import { ibkrSyncStatus } from '@/lib/settings/ibkr-sync-status';
+import { llmQuotaAlert } from '@/lib/settings/llm-quota-status';
+import type { TranslateFn } from '@/lib/i18n/translate';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -19,25 +22,135 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t('settings.title') };
 }
 
+type HubStatus = { text: string; tone: 'plain' | 'warn' } | null;
+
+function HubCard({ href, title, description, status }: {
+  href: string;
+  title: string;
+  description: string;
+  status: HubStatus;
+}) {
+  return (
+    <Link
+      href={href}
+      className="block rounded-lg border border-gray-700/70 bg-surface-1/80 p-4 transition-colors hover:border-teal-500/50 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-teal-400"
+    >
+      <span className="block text-base font-medium text-gray-100">{title}</span>
+      <span className="mt-1 block text-sm text-gray-400">{description}</span>
+      {status ? (
+        <span className={`mt-2 block text-sm ${status.tone === 'warn' ? 'text-amber-300' : 'text-gray-300'}`}>
+          {status.text}
+        </span>
+      ) : null}
+    </Link>
+  );
+}
+
+/**
+ * Índice de Ajustes: antes era una página infinita de ~185 controles con 8
+ * anclas; ahora cada ajuste vive en su propia página y aquí solo se ve el
+ * estado real de cada integración.
+ */
 export default async function SettingsPage() {
   try {
     await requireAuthenticatedUser();
   } catch {
     return redirectToSignIn();
   }
-  // Nombre de usuario público (fase 3): viene del documento de sesión;
-  // las cuentas antiguas no lo tienen y el formulario les deja elegirlo.
-  const session = await getAuth().then(async (auth) => auth.api.getSession({ headers: await nextHeaders() })).catch(() => null);
-  const sessionUser = session?.user as { username?: unknown } | undefined;
-  const username = typeof sessionUser?.username === 'string' ? sessionUser.username : null;
-  const [declarant, llm, llmUsage, currency, ibkr, dca] = await Promise.all([
+  const t: TranslateFn = await getT();
+  const fmt = await getFormat();
+  const [declarant, llmUsage, ibkr, dca] = await Promise.all([
     getTaxDeclarant().catch(() => null),
-    getLlmSettings().catch(() => null),
     getLlmUsage().catch(() => null),
-    getPortfolioCurrencySettings().catch(() => null),
     getIBKRConnection().catch(() => null),
     getDcaAlertSettings().catch(() => null),
   ]);
+  const unavailable: HubStatus = { text: t('settings.unavailable'), tone: 'plain' };
 
-  return <SettingsContent declarant={declarant} llm={llm} llmUsage={llmUsage} currency={currency} ibkr={ibkr} dca={dca} username={username} />;
+  const ibkrSync = ibkrSyncStatus(ibkr);
+  const ibkrDate = ibkr?.last_success_at
+    ? fmt.formatUserDateTime(ibkr.last_success_at, { day: 'numeric', month: 'short', year: 'numeric' })
+    : null;
+  const ibkrStatus: HubStatus = ibkr === null
+    ? unavailable
+    : ibkrSync.kind === 'not-connected'
+      ? { text: t('settings.pages.connections.ibkrNotConnected'), tone: 'plain' }
+      : ibkrSync.kind === 'never'
+        ? { text: t('settings.pages.connections.neverSynced'), tone: 'warn' }
+        : ibkrSync.kind === 'stale' && ibkrDate
+          ? { text: t('settings.pages.connections.stale', { days: ibkrSync.days, date: ibkrDate }), tone: 'warn' }
+          : ibkrDate
+            ? {
+              text: t('settings.ibkr.lastSync', {
+                date: ibkrDate,
+                statement: ibkr?.statement_date
+                  ? fmt.formatUserDateTime(ibkr.statement_date, { day: 'numeric', month: 'short', year: 'numeric' })
+                  : t('settings.ibkr.noDate'),
+              }),
+              tone: 'plain',
+            }
+            : null;
+
+  const dcaStatus: HubStatus = dca === null ? unavailable : { text: dcaActiveValuesText(dca, t), tone: 'plain' };
+
+  const quotaAlert = llmQuotaAlert(llmUsage);
+  const aiStatus: HubStatus = llmUsage === null
+    ? unavailable
+    : llmUsage.source === 'tenant'
+      ? { text: t('settings.llm.usage.tenant'), tone: 'plain' }
+      : quotaAlert?.kind === 'exhausted'
+        ? {
+          text: quotaAlert.until
+            ? t('settings.pages.ai.quotaExhausted', { label: quotaAlert.label, date: fmt.formatUserDateTime(quotaAlert.until, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) })
+            : t('settings.pages.ai.quotaExhaustedNoDate', { label: quotaAlert.label }),
+          tone: 'warn',
+        }
+        : quotaAlert?.kind === 'almost'
+          ? { text: t('settings.pages.ai.quotaAlmostOut', { label: quotaAlert.label, percent: quotaAlert.percent }), tone: 'warn' }
+          : null;
+
+  const taxStatus: HubStatus = declarant === null
+    ? unavailable
+    : declarant.nif
+      ? { text: t('settings.tax.saved'), tone: 'plain' }
+      : { text: t('settings.hub.taxMissing'), tone: 'plain' };
+
+  return (
+    <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-col gap-5">
+      <SettingsLegacyHashRedirect />
+      <h1 className="text-3xl font-bold tracking-tight text-gray-100">{t('settings.title')}</h1>
+      <SettingsNav />
+      <p className="text-sm text-gray-400">{t('settings.hub.intro')}</p>
+      <HubCard
+        href="/settings/perfil"
+        title={t('settings.pages.profile.title')}
+        description={t('settings.pages.profile.description')}
+        status={null}
+      />
+      <HubCard
+        href="/settings/conexiones"
+        title={t('settings.pages.connections.title')}
+        description={t('settings.pages.connections.description')}
+        status={ibkrStatus}
+      />
+      <HubCard
+        href="/settings/dca-alertas"
+        title={t('settings.pages.dcaAlerts.title')}
+        description={t('settings.pages.dcaAlerts.description')}
+        status={dcaStatus}
+      />
+      <HubCard
+        href="/settings/ia"
+        title={t('settings.pages.ai.title')}
+        description={t('settings.pages.ai.description')}
+        status={aiStatus}
+      />
+      <HubCard
+        href="/settings/fiscalidad"
+        title={t('settings.pages.tax.title')}
+        description={t('settings.pages.tax.description')}
+        status={taxStatus}
+      />
+    </main>
+  );
 }

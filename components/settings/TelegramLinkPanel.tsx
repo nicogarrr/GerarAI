@@ -19,6 +19,12 @@ import { useFormat, useT } from '@/lib/i18n/client';
 /** El reto caduca a los 10 minutos; sondeamos cada 3 s mientras espera. */
 const POLL_MS = 3_000;
 const MAX_WAIT_MS = 10 * 60 * 1_000;
+/**
+ * «Comprobando…» no puede quedarse para siempre:
+ * si el servidor no responde, a los 15 s se muestra el error con reintento.
+ * Si la respuesta llega después, se pinta el estado real igualmente.
+ */
+const STATUS_TIMEOUT_MS = 15_000;
 
 type Phase = 'idle' | 'waiting' | 'ready' | 'confirmed' | 'expired';
 
@@ -51,6 +57,7 @@ export default function TelegramLinkPanel() {
 
     useEffect(() => {
         let cancelled = false;
+        const timer = setTimeout(() => { if (!cancelled) setStatusError(true); }, STATUS_TIMEOUT_MS);
         // UNA GET (estado + suscripciones en paralelo en el servidor) en vez
         // de las dos actions de cliente, que se ejecutaban EN SERIE (medido
         // en prod, 7-dic-2026). Misma degradación: fetch rechazado = error
@@ -58,6 +65,8 @@ export default function TelegramLinkPanel() {
         fetchTelegramPanel()
             .then(({ status: value, subscriptions: subs }) => {
                 if (cancelled) return;
+                clearTimeout(timer);
+                setStatusError(false);
                 setStatus(value);
                 if (Array.isArray(subs)) {
                     setSubscriptions(subs);
@@ -70,8 +79,8 @@ export default function TelegramLinkPanel() {
                     }
                 }
             })
-            .catch(() => { if (!cancelled) setStatusError(true); });
-        return () => { cancelled = true; };
+            .catch(() => { if (!cancelled) { clearTimeout(timer); setStatusError(true); } });
+        return () => { cancelled = true; clearTimeout(timer); };
     }, [reloadToken]);
 
     useEffect(() => {

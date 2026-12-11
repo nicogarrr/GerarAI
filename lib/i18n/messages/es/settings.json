@@ -2,15 +2,37 @@
   "title": "Ajustes",
   "navAria": "Secciones de ajustes",
   "unavailable": "No disponible ahora. Recarga para volver a intentarlo.",
-  "sections": {
-    "language": "Idioma",
-    "ibkr": "IBKR",
-    "currency": "Divisa",
-    "telegram": "Telegram",
-    "dca": "Avisos por niveles (DCA)",
-    "llm": "IA",
-    "tax": "Fiscalidad",
-    "username": "Usuario"
+  "pages": {
+    "profile": {
+      "title": "Perfil",
+      "description": "Idioma, nombre de usuario y divisa base."
+    },
+    "connections": {
+      "title": "Conexiones",
+      "description": "IBKR y Telegram: qué está conectado y cuándo se sincronizó por última vez.",
+      "ibkrNotConnected": "IBKR sin conectar.",
+      "stale": "IBKR lleva {days} días sin sincronizar (última: {date}). Los datos de cartera pueden estar desactualizados: sincroniza ahora o revisa la consulta Flex en IBKR.",
+      "neverSynced": "IBKR está conectado, pero aún no se ha sincronizado nunca."
+    },
+    "dcaAlerts": {
+      "title": "Avisos por niveles (DCA)",
+      "description": "Avisos por niveles de precio para tu watchlist y cartera."
+    },
+    "ai": {
+      "title": "IA",
+      "description": "Modelo de IA, tu clave propia y el estado de la cuota de la plataforma.",
+      "quotaExhausted": "Cuota agotada en {label}: sin cuota hasta {date}. El Cerebro usará el siguiente modelo de la cadena, o espera a que se renueve.",
+      "quotaExhaustedNoDate": "Cuota agotada en {label}. El Cerebro usará el siguiente modelo de la cadena.",
+      "quotaAlmostOut": "Cuota semanal de {label} al {percent} %: casi agotada. Si se agota, el Cerebro pasará al siguiente modelo de la cadena."
+    },
+    "tax": {
+      "title": "Fiscalidad",
+      "description": "Datos del declarante y custodia para el Modelo 720."
+    }
+  },
+  "hub": {
+    "intro": "Cada ajuste vive en su propia página. El estado de cada integración se ve en su página.",
+    "taxMissing": "Aún no hay datos fiscales."
   },
   "language": {
     "title": "Idioma",
@@ -144,7 +166,9 @@
     "ruleExample": "Ejemplo: con subida desde 3X y bajada hasta 1X, avisa en 2X → 3X, 3X → 4X y 2X → 1X. No avisa en 1X → 2X, 3X → 2X ni 4X → 3X. La primera evaluación no avisa, y tampoco si el nivel no cambia.",
     "trims": "Los recortes tienen su propio control en el servidor y no se modifican aquí.",
     "submit": "Guardar avisos por niveles (DCA)",
-    "formAria": "Avisos por niveles (DCA)"
+    "formAria": "Avisos por niveles (DCA)",
+    "defaultModeTitle": "Modo de avisos por niveles (DCA) por defecto",
+    "defaultModeHint": "Estos dos niveles son el modo por defecto para toda tu watchlist y cartera: el aviso salta cuando el nivel cambia. Cámbialos aquí y pulsa «Guardar avisos por niveles (DCA)»."
   },
   "llm": {
     "title": "Modelo de IA",
@@ -280,13 +304,17 @@
   },
   "common": {
     "saving": "Guardando…",
-    "save": "Guardar"
+    "save": "Guardar",
+    "retry": "Reintentar"
   },
   "username": {
     "title": "Nombre de usuario",
     "description": "Público en tus comentarios de la comunidad. Un cambio cada 30 días.",
     "current": "Tu nombre actual: {username}",
     "missing": "Aún no tienes nombre de usuario: elígelo para comentar con él.",
+    "placeholder": "Elige tu nombre de usuario",
+    "emptyHint": "Escribe un nombre de usuario para poder guardar.",
+    "unchangedHint": "Es el mismo nombre que ya tienes: escribe uno distinto para guardar.",
     "save": "Guardar",
     "saved": "Nombre guardado.",
     "cooldown": "Solo puedes cambiarlo una vez cada 30 días. Próximo cambio: {date}.",

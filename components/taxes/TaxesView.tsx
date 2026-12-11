@@ -547,7 +547,7 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
                         <Link href="/portfolio?anadir=1" className="inline-flex min-h-11 items-center rounded-lg bg-teal-400/10 px-3 font-medium text-teal-300 hover:bg-teal-400/20">
                             {ti('taxes.emptyYear.addInvestment')}
                         </Link>
-                        <Link href="/settings#ibkr" className="inline-flex min-h-11 items-center rounded-lg px-3 font-medium text-gray-300 hover:bg-gray-800 hover:text-gray-100">
+                        <Link href="/settings/conexiones" className="inline-flex min-h-11 items-center rounded-lg px-3 font-medium text-gray-300 hover:bg-gray-800 hover:text-gray-100">
                             {ti('taxes.emptyYear.connectIbkr')}
                         </Link>
                         {userId ? <ImportIBKRButton userId={userId} /> : null}
@@ -728,7 +728,7 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
                                                         : modelo720Ready
                                                             ? ti('taxes.cockpit.checkModelo720NotRequired')
                                                             : null,
-                                                    href: modelo720Ready ? null : '/settings#fiscal',
+                                                    href: modelo720Ready ? null : '/settings/fiscalidad',
                                                 },
                                             ].map((item) => {
                                                 const badgeClass = item.state === 'ok'

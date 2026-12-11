@@ -92,7 +92,7 @@ const UserDropdownMenu = ({ user, initiallyOpen = false }: { user: User; initial
                 </DropdownMenuItem>
                 <DropdownMenuSeparator className="bg-gray-700/50" />
                 <DropdownMenuItem
-                    onClick={() => router.push("/settings#llm")}
+                    onClick={() => router.push("/settings/ia")}
                     className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-gray-100 transition-colors focus:text-teal-300"
                 >
                     <BrainCircuit aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
