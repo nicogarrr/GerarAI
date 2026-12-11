@@ -184,11 +184,11 @@
   "statsAria": "Library summary",
   "search": {
     "label": "Search the library",
-    "placeholder": "Title, author or ticker",
+    "placeholder": "Title, author, ticker or text",
     "submit": "Search",
     "clear": "Clear search",
-    "noMatch": "No document matches “{query}” in title, author or ticker.",
-    "inText": "Search for “{query}” in the full text",
+    "noMatch": "No document matches “{query}” in title, author, ticker or text.",
+    "inUniversalSearch": "Search for “{query}” in universal search",
     "matches": {
       "one": "{count} document matches “{query}”.",
       "other": "{count} documents match “{query}”."
@@ -230,12 +230,12 @@
     "one": "{{count}} chunk",
     "other": "{{count}} chunks"
   },
-  "freshnessIngested": "Ingested: {{date}}",
-  "freshnessRagIndexed": "RAG: {{indexed}}/{{total}} with registered point · {{collection}}",
-  "freshnessRagNoCollection": "RAG: {{indexed}}/{{total}} with registered point",
-  "freshnessRagUnknown": "RAG: no data",
+  "freshnessIngested": "Added on {{date}}",
+  "freshnessRagIndexed": "{{indexed}} of {{total}} searchable chunks",
+  "freshnessRagUnknown": "Searchability: no data",
   "freshnessStale": "Outdated",
   "freshnessStaleTitle": "Content from {{date}}: letters, reports and theses older than 5 years may be outdated",
+  "freshnessStaleReason": "Content from {{date}}: over 5 years old",
   "thesisSyncTitle": "Failed thesis syncs",
   "thesisSyncDescription": "The thesis was approved anyway: the failure only stopped it from being copied to the library. Retry it here.",
   "thesisSyncJob": "Thesis {{ticker}} v{{version}}",

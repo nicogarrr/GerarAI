@@ -43,9 +43,9 @@ export type KnowledgeDocument = {
   ingested_at: string | null;
   /** Nº de fragmentos del documento (null = sin calcular). */
   chunk_count: number | null;
-  /** Fragmentos con punto en el índice RAG legacy (null = sin calcular). */
+  /** Fragmentos con punto en el índice de búsqueda que responde (RAGIndex; null = sin calcular). */
   rag_indexed_chunks: number | null;
-  /** Colección Qdrant del RAG legacy (null = desconocida). */
+  /** Colección Qdrant del índice de búsqueda que responde (null = desconocida). */
   rag_collection: string | null;
   /** Desactualizado: tipo sensible al tiempo con fecha de referencia > 5 años. */
   stale: boolean;
@@ -263,7 +263,7 @@ export async function getKnowledgeLibrary(options: { documentOffset?: number; pr
   const documentOffset = Number.isSafeInteger(options.documentOffset) && options.documentOffset! >= 0 ? options.documentOffset! : 0;
   const principleOffset = Number.isSafeInteger(options.principleOffset) && options.principleOffset! >= 0 ? options.principleOffset! : 0;
   const status = options.status ? `&status=${encodeURIComponent(options.status)}` : '';
-  // Búsqueda por título/autor/ticker en el backend (por tenant y paginada);
+  // Búsqueda por título/autor/ticker/texto de los fragmentos en el backend (por tenant y paginada);
   // la página normal sigue dando el total y los recuentos por colección.
   const q = (options.q ?? '').trim().slice(0, 200);
   const [collections, documentPage, principlePage, jobs, search, thesisSyncFailed] = await Promise.all([
