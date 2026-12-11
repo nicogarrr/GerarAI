@@ -234,7 +234,8 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
         setAnalysis(false);
         setGuideTicker(context.ticker);
         setReviewId(context.reviewId);
-        if (openDetail.detail?.question) setInput(openDetail.detail.question.slice(0, 2000));
+        // No conservar un borrador previo al cambiar explícitamente de contexto.
+        if (openDetail.detail) setInput(openDetail.detail.question ?? '');
     }, [openDetail]);
 
     // Nº de burbujas esperando el chunk de markdown: alimenta la región viva
@@ -651,6 +652,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                         />
                     ))}
                     {messages.length === 1 && !loading && (
+                        <>
                         <div className="flex flex-wrap gap-2" aria-label={t('brain.panel.suggestedAria')}>
                             {(knowledge ? LIBRARY_SUGGESTION_KEYS : BRAIN_SUGGESTION_KEYS).map((key) => t(key)).map((text) => (
                                 <button
@@ -664,6 +666,8 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                                 </button>
                             ))}
                         </div>
+                        {!knowledge && !guideTicker ? <p className="mt-3 text-xs text-slate-400">{t('brain.panel.singleChatNote')}</p> : null}
+                        </>
                     )}
                     {loading && (
                         <div className="flex justify-start">

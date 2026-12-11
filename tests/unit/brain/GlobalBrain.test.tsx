@@ -41,7 +41,7 @@ import { LibraryChat } from '@/app/(root)/inversores/_components/LibraryChat';
 import { renderToString } from 'react-dom/server';
 import { EARLY_OPEN_CAPTURE_JS } from '@/lib/early-open';
 import { GlobalBrain } from '@/components/brain/GlobalBrain';
-import { OPEN_BRAIN_PENDING_KEY, openBrain } from '@/lib/brain/open-brain';
+import { BRAIN_OWNER_ATTR, OPEN_BRAIN_PENDING_KEY, openBrain, queueBrainOpen } from '@/lib/brain/open-brain';
 import { BRAIN_CHAT_MODEL_KEY } from '@/lib/brain/chat-model';
 import { brainStorageKey } from '@/lib/brain/conversation';
 
@@ -61,6 +61,8 @@ beforeEach(() => {
     // jsdom no implementa Element.scrollTo (el panel lo usa para ir al último mensaje).
     Element.prototype.scrollTo = vi.fn() as unknown as typeof Element.prototype.scrollTo;
     pathname = '/portfolio';
+    window.history.replaceState(null, '', pathname);
+    document.body.setAttribute(BRAIN_OWNER_ATTR, 'u1');
     search = '';
     availability.refresh.mockReset().mockResolvedValue(true);
     availability.canStart = true;
@@ -71,6 +73,7 @@ beforeEach(() => {
     window.localStorage.clear();
 });
 afterEach(() => {
+    document.body.removeAttribute(BRAIN_OWNER_ATTR);
     vi.useRealTimers();
 });
 
@@ -80,7 +83,7 @@ describe('GlobalBrain: botón y apertura', () => {
         const nav = render(<HeaderBrainButton />);
         expect(document.documentElement).not.toHaveAttribute('data-brain-ready');
         fireEvent.click(screen.getByRole('button', { name: 'Abrir el cerebro' }));
-        expect(window.sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY)).toBe('null');
+        expect(JSON.parse(window.sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY)!)).toMatchObject({ owner: 'u1', detail: null });
         nav.unmount();
         const brain = render(<><div id="brain-library-context" data-scope="library" /><GlobalBrain userId="u1" /></>);
         expect(await screen.findByRole('dialog', { name: 'Cerebro GerarAI' })).toBeVisible();
@@ -98,7 +101,7 @@ describe('GlobalBrain: botón y apertura', () => {
         document.body.append(html);
         try {
             fireEvent.click(html.querySelector('button')!);
-            expect(sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY)).toBe('null');
+            expect(JSON.parse(sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY)!)).toMatchObject({ owner: 'u1', detail: null });
             render(<GlobalBrain userId="u1" />);
             expect(await screen.findByRole('dialog', { name: 'Cerebro GerarAI' })).toBeVisible();
             // Sin replay: el contexto biblioteca del marcador debe sobrevivir.
@@ -510,7 +513,7 @@ describe('GlobalBrain: apertura desde otras pantallas', () => {
         expect(box()).toHaveAttribute('placeholder', 'Pregunta al cerebro...');
     });
     it('el handoff pendiente en sessionStorage se recoge al montar, una sola vez', async () => {
-        window.sessionStorage.setItem(OPEN_BRAIN_PENDING_KEY, JSON.stringify({ ticker: 'KO', question: 'hola KO' }));
+        queueBrainOpen({ ticker: 'KO', question: 'hola KO' });
         render(<GlobalBrain userId="u1" />);
         // El handoff se aplica en un microtask (no setState síncrono en el efecto).
         expect(await screen.findByRole('dialog')).toBeInTheDocument();
@@ -518,6 +521,37 @@ describe('GlobalBrain: apertura desde otras pantallas', () => {
         expect(window.sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY)).toBeNull();
         expect(box()).toHaveAttribute('placeholder', 'Pregunta sobre KO...');
     });
+    it('retiene la guía mientras está en la ruta de origen y la consume en destino sin enviar el borrador', async () => {
+        pathname = '/research/assistant';
+        window.history.replaceState(null, '', pathname);
+        queueBrainOpen({ ticker: 'MSFT', review_id: 7, question: 'Pendiente para MSFT' }, '/research/MSFT');
+        const shell = render(<GlobalBrain userId="u1" />);
+        await act(async () => {});
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY)).not.toBeNull();
+        pathname = '/research/MSFT';
+        shell.rerender(<GlobalBrain userId="u1" />);
+        await screen.findByRole('dialog');
+        expect(box()).toHaveValue('Pendiente para MSFT');
+        expect(screen.getByText(/Revisión #7/)).toBeInTheDocument();
+        expect(askResearchAssistantAction).not.toHaveBeenCalled();
+        expect(chatWithPortfolio).not.toHaveBeenCalled();
+        expect(sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY)).toBeNull();
+        const panel = screen.getByRole('dialog') as HTMLDialogElement;
+        act(() => panel.close());
+        await open();
+        expect(box()).toHaveValue('');
+        expect(screen.queryByText(/Revisión #7/)).not.toBeInTheDocument();
+    });
+
+    it('descarta un handoff de otra cuenta aunque la ruta sea la misma', async () => {
+        queueBrainOpen({ ticker: 'KO', question: 'Secreto de u1' });
+        render(<GlobalBrain userId="u2" />);
+        await act(async () => {});
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY)).toBeNull();
+    });
+
     it('un handoff corrupto se ignora sin abrir el panel', () => {
         window.sessionStorage.setItem(OPEN_BRAIN_PENDING_KEY, '{no json');
         render(<GlobalBrain userId="u1" />);

@@ -24,6 +24,59 @@ export type OpenBrainDetail = {
 };
 
 const READY_ATTR = 'data-brain-ready';
+export const BRAIN_OWNER_ATTR = 'data-brain-owner';
+export const BRAIN_PENDING_MAX_AGE_MS = 60_000;
+
+function currentBrainOwner(): string | undefined {
+    return document.querySelector(`[${BRAIN_OWNER_ATTR}]`)?.getAttribute(BRAIN_OWNER_ATTR) || undefined;
+}
+
+/** Store one short-lived opening in this tab, never a conversation. */
+export function queueBrainOpen(detail: OpenBrainDetail | null, target?: string): void {
+    if (typeof window === 'undefined') return;
+    const owner = currentBrainOwner();
+    if (!owner) return;
+    try {
+        window.sessionStorage.setItem(OPEN_BRAIN_PENDING_KEY, JSON.stringify({
+            owner, source: window.location.pathname, target: target ?? window.location.pathname, at: Date.now(), detail,
+        }));
+    } catch { /* storage unavailable: the user can retry after navigation */ }
+}
+
+export function clearBrainOpen(): void {
+    try { window.sessionStorage.removeItem(OPEN_BRAIN_PENDING_KEY); } catch { /* storage unavailable */ }
+}
+
+export function takeBrainOpen(owner: string, pathname: string): OpenBrainDetail | null | undefined {
+    try {
+        const raw = window.sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY);
+        if (raw === null) return undefined;
+        let pending: { owner?: unknown; source?: unknown; target?: unknown; at?: unknown; detail?: unknown } | null = null;
+        try { pending = JSON.parse(raw); } catch { /* discard malformed and old unscoped entries */ }
+        const age = typeof pending?.at === 'number' ? Date.now() - pending.at : NaN;
+        if (!pending || pending.owner !== owner || typeof pending.source !== 'string' || typeof pending.target !== 'string'
+            || !Number.isFinite(age) || age < 0 || age > BRAIN_PENDING_MAX_AGE_MS) {
+            window.sessionStorage.removeItem(OPEN_BRAIN_PENDING_KEY);
+            return undefined;
+        }
+        // A redirect can hydrate while the shell still sees the source route.
+        if (pathname !== pending.target && pathname === pending.source) return undefined;
+        window.sessionStorage.removeItem(OPEN_BRAIN_PENDING_KEY);
+        if (pathname !== pending.target) return undefined;
+        return normalizeBrainOpen(pending.detail);
+    } catch { return undefined; }
+}
+
+export function normalizeBrainOpen(value: unknown): OpenBrainDetail | null | undefined {
+    if (value === null || value === undefined) return null;
+    if (typeof value !== 'object' || Array.isArray(value)) return undefined;
+    const detail = value as OpenBrainDetail;
+    const { ticker, reviewId } = brainHandoffContext(detail);
+    const knowledge = knowledgeHandoff(detail);
+    const question = typeof detail.question === 'string' ? detail.question.slice(0, 2000) : undefined;
+    return { ...(ticker ? { ticker } : {}), ...(reviewId ? { review_id: reviewId } : {}),
+        ...(knowledge ? { knowledge } : {}), ...(question ? { question } : {}) };
+}
 
 /** GlobalBrain marca el documento cuando ya escucha el evento. */
 export function markBrainReady(ready: boolean): void {
@@ -43,16 +96,12 @@ export function openBrain(detail?: OpenBrainDetail): void {
         window.dispatchEvent(new CustomEvent<OpenBrainDetail>('gerarai:open-brain', { detail }));
         return;
     }
-    try {
-        window.sessionStorage.setItem(OPEN_BRAIN_PENDING_KEY, JSON.stringify(detail ?? null));
-    } catch {
-        // sessionStorage bloqueado: el usuario abre el Cerebro a mano.
-    }
+    queueBrainOpen(detail ?? null);
 }
 
 /** El contexto de una apertura nunca hereda ticker ni revisión de otra. */
 export function brainHandoffContext(detail?: OpenBrainDetail | null): { ticker: string; reviewId: number | undefined } {
-    const ticker = detail?.ticker && /^[A-Z0-9.\-]{1,20}$/i.test(detail.ticker) ? detail.ticker.toUpperCase() : '';
+    const ticker = typeof detail?.ticker === 'string' && /^[A-Z0-9.\-]{1,20}$/i.test(detail.ticker) ? detail.ticker.toUpperCase() : '';
     const id = detail?.review_id;
     return {
         ticker,

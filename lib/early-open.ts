@@ -4,7 +4,7 @@
  * Se detiene la propagación temprana para evitar la reproducción de React.
  * Los consumidores borran la intención al abrir, nunca en la próxima ruta.
  */
-import { OPEN_BRAIN_PENDING_KEY } from '@/lib/brain/open-brain';
+import { BRAIN_OWNER_ATTR, OPEN_BRAIN_PENDING_KEY } from '@/lib/brain/open-brain';
 
 /** Marca de apertura pendiente del menú móvil (no la consume nadie más). */
 export const EARLY_OPEN_NAV_KEY = 'gerarai:open-nav:pending';
@@ -62,7 +62,11 @@ export const EARLY_OPEN_CAPTURE_JS = `(function(){
             window.dispatchEvent(new CustomEvent('gerarai:open-brain', { detail: parsed }));
             return;
         }
-        try { window.sessionStorage.setItem(${JSON.stringify(OPEN_BRAIN_PENDING_KEY)}, JSON.stringify(parsed)); } catch (err) {}
+        var root = document.querySelector('[${BRAIN_OWNER_ATTR}]');
+        var owner = root && root.getAttribute('${BRAIN_OWNER_ATTR}');
+        if (!owner) return;
+        var path = window.location.pathname;
+        try { window.sessionStorage.setItem(${JSON.stringify(OPEN_BRAIN_PENDING_KEY)}, JSON.stringify({ owner: owner, source: path, target: path, at: Date.now(), detail: parsed })); } catch (err) {}
     }
     document.addEventListener('click', function (event) {
         var target = event.target;

@@ -34,6 +34,7 @@ const KEY = brainStorageKey('u1');
 beforeEach(() => {
     Element.prototype.scrollTo = vi.fn() as unknown as typeof Element.prototype.scrollTo;
     window.sessionStorage.clear();
+    window.localStorage.clear();
 });
 
 describe('GlobalBrain: el historial guardado sobrevive al montaje', () => {
@@ -66,4 +67,23 @@ describe('GlobalBrain: el historial guardado sobrevive al montaje', () => {
         await waitFor(() => expect(window.sessionStorage.getItem(KEY)).toContain('mensaje nuevo'));
         expect(window.sessionStorage.getItem(KEY)).toContain('guardado');
     });
+});
+
+
+it('switching users remounts the shell and does not store the earlier chat under the new user', async () => {
+    const first = JSON.stringify([{ role: 'user', content: 'solo cuenta uno' }]);
+    const second = JSON.stringify([{ role: 'user', content: 'solo cuenta dos' }]);
+    window.sessionStorage.setItem(KEY, first);
+    window.sessionStorage.setItem(brainStorageKey('u2'), second);
+    window.localStorage.setItem(brainStorageKey('u2'), JSON.stringify([{ role: 'user', content: 'ignorar copia persistente' }]));
+    const view = render(<GlobalBrain userId="u1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir el cerebro' }));
+    await screen.findByText('solo cuenta uno');
+    view.rerender(<GlobalBrain userId="u2" />);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(window.sessionStorage.getItem(KEY)).toBe(first);
+    expect(window.sessionStorage.getItem(brainStorageKey('u2'))).toBe(second);
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir el cerebro' }));
+    await screen.findByText('solo cuenta dos');
+    expect(screen.queryByText(/solo cuenta uno|ignorar copia persistente/)).not.toBeInTheDocument();
 });
