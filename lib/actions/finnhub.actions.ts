@@ -5,7 +5,7 @@ import { searchSecUniverse } from '@/lib/market/sec-universe-search';
 import { classifyFichaCoverage, EXCHANGE_LABEL_BY_SUFFIX } from '@/lib/market/search-coverage';
 import { withFetchDeadline } from '@/lib/upstream/fetch-deadline';
 
-import { exactSymbolFirst, marketPriority, onePerIssuer } from '@/lib/market/search-results';
+import { exactSymbolFirst, isShortTickerQuery, marketPriority, onePerIssuer, relevantSearchResults } from '@/lib/market/search-results';
 import { rankSearchResults } from '@/lib/search/rank-search-results';
 import { getFinnhubOnlyNews } from '@/lib/news/finnhub-only-news';
 import { POPULAR_STOCK_SYMBOLS } from '@/lib/constants';
@@ -350,7 +350,13 @@ const searchStocksOrThrow = async (query?: string): Promise<StockWithWatchlistSt
             }
         }
 
-        const ordered = marketPriority(onePerIssuer(exactSymbolFirst(results, trimmed), trimmed), trimmed);
+        // A11 vivo: en consultas de ticker corto el difuso del proveedor
+        // devuelve empresas que no contienen lo tecleado (BBGI/BBG/BAM/BAH
+        // para «AAPL», NVDA primera para «DCA»); se descartan antes de
+        // ordenar. Los rescates de arriba ya añadieron el ticker exacto
+        // cuando existe, así que el filtro nunca lo elimina.
+        const relevant = relevantSearchResults(results, trimmed);
+        const ordered = marketPriority(onePerIssuer(exactSymbolFirst(relevant, trimmed), trimmed), trimmed);
         const mapped: StockWithWatchlistStatus[] = ordered
             .map((r) => {
                 const upper = (r.symbol || '').toUpperCase();
@@ -427,6 +433,30 @@ async function searchMasterCompanies(query: string): Promise<StockWithWatchlistS
     }
 }
 
+/**
+ * El ticker exacto tecleado aparece siempre como resultado de primera clase
+ * (A11 vivo: «AAPL» no aparecía entre los 13 resultados y solo quedaba la
+ * opción transitoria «Abrir la ficha»). Si ninguna fuente lo devolvió — el
+ * master caído, el proveedor con la cuota agotada o su difuso sin el exacto —
+ * se antepone la fila del propio símbolo: la ficha resuelve el nombre real y
+ * la cobertura «unknown» (vía withCoverage) la rotula «sin verificar» en la
+ * UI, sin inventar nombre ni bolsa. Solo consultas con forma de ticker corto;
+ * el texto libre y los comandos de ficha no se tocan. No se aplica en el
+ * camino de error total: ahí el fallo del proveedor debe seguir viéndose.
+ */
+function ensureExactTickerRow(query: string, stocks: StockWithWatchlistStatus[]): StockWithWatchlistStatus[] {
+    if (!isShortTickerQuery(query)) return stocks;
+    const typed = foldSearchQuery(query).toUpperCase();
+    if (stocks.some((stock) => stock.symbol.toUpperCase() === typed)) return stocks;
+    return [{
+        symbol: typed,
+        name: typed,
+        exchange: 'US',
+        type: 'Common Stock',
+        isInWatchlist: false,
+    }, ...stocks].slice(0, 15);
+}
+
 export const searchStocksWithStatus = cache(async (query?: string): Promise<SearchStocksResult> => {
     await requireAuthenticatedUser();
     // Unsupported search input is an empty query result, not provider failure.
@@ -454,19 +484,19 @@ export const searchStocksWithStatus = cache(async (query?: string): Promise<Sear
             // (gratis, sin cuota). Cubre erratas («Antrophic» -> ANT) y
             // emisores tan nuevos que Finnhub aún no indexa (IPO del día).
             const sec = await searchSecUniverse(query ?? '');
-            if (sec.length) return { status: 'ok', stocks: withCoverage(rankSearchResults(query ?? '', sec)) };
+            if (sec.length) return { status: 'ok', stocks: withCoverage(ensureExactTickerRow(query ?? '', rankSearchResults(query ?? '', sec))) };
         }
-        return { status: 'ok', stocks: withCoverage(merged) };
+        return { status: 'ok', stocks: withCoverage(ensureExactTickerRow(query ?? '', merged)) };
     } catch (err) {
         console.error('Error in stock search:', err);
         // Fallback local + master: ambos caminos conservan la anotacion de
         // cobertura de ficha (withCoverage es idempotente).
         const fallback = mergeSpanishListings(query ?? '', withCoverage(local), withCoverage(master));
-        if (fallback.length) return { status: 'ok', stocks: fallback };
+        if (fallback.length) return { status: 'ok', stocks: withCoverage(ensureExactTickerRow(query ?? '', fallback)) };
         // Proveedor caído Y sin nada local: el registro SEC aún puede
         // ofrecer candidatas reales en vez de un error a secas.
         const sec = await searchSecUniverse(query ?? '');
-        if (sec.length) return { status: 'ok', stocks: withCoverage(rankSearchResults(query ?? '', sec)) };
+        if (sec.length) return { status: 'ok', stocks: withCoverage(ensureExactTickerRow(query ?? '', rankSearchResults(query ?? '', sec))) };
         return { status: 'error', stocks: [] };
     }
 });
