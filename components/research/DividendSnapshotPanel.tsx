@@ -7,6 +7,7 @@ import type { TranslationKey } from '@/lib/i18n/t';
 import type { TranslateFn } from '@/lib/i18n/translate';
 import type { CompanyDividends } from '@/lib/research/dividends';
 import type { KeyStats } from '@/lib/research/key-stats';
+import { dividendYieldReading } from '@/lib/research/canonical-dividend';
 
 const FREQUENCY_KEYS: Record<number, TranslationKey> = {
   1: 'research.dividends.frequencyAnnual',
@@ -51,18 +52,31 @@ function sourceText(source: string, ti: TranslateFn): string {
  * como "sin filas guardadas", no como "la empresa no paga".
  */
 export async function DividendSnapshotPanel({
-  currency,
   keyStats,
   dividends,
+  livePrice = null,
+  liveCurrency,
 }: {
   currency: string | null | undefined;
   keyStats: KeyStats | null;
   dividends: CompanyDividends | null;
+  /**
+   * Cotización de la cabecera (misma lectura que Vistazo). Con ella,
+   * el yield es DPS / precio vivo, el mismo valor que en Vistazo
+   * (auditoría 7, hallazgo e). Sin ella, el panel usa el yield de Yahoo
+   * como degradado y lo sigue rotulando igual que antes.
+   */
+  livePrice?: number | null;
+  liveCurrency?: string | null;
 }) {
   const [ti, f] = await Promise.all([getT(), getFormat()]);
-  const statCurrency = keyStats?.currency ?? currency ?? null;
+  const statCurrency = keyStats?.currency;
+  const dividendRate = keyStats?.dividend_rate;
+  const dividendYield = dividendYieldReading(keyStats, livePrice, liveCurrency);
+  const payoutRatio = keyStats?.payout_ratio ?? null;
   const exDividend = keyStats?.ex_dividend ?? null;
   const frequency = frequencyText(dividends, ti, f.na);
+  const missingAnnual = ti('research.dividends.noVerifiedDps');
   const missingMarket = ti('research.dividends.noMarketData');
   const lastFetched = dividends?.last_fetched_at
     ? ti('research.dividends.lastFetched', { date: f.formatMarketDate(dividends.last_fetched_at) })
@@ -70,7 +84,7 @@ export async function DividendSnapshotPanel({
 
   return (
     <Panel
-      className="scroll-mt-6"
+      className="min-w-0 scroll-mt-6"
       actions={
         <Link
           className="inline-flex min-h-11 items-center text-sm text-teal-300 hover:text-teal-200 sm:min-h-0"
@@ -89,28 +103,24 @@ export async function DividendSnapshotPanel({
           <Stat
             label={ti('research.dividends.yieldLabel')}
             size="sm"
-            value={keyStats?.dividend_yield != null ? f.formatPercent(keyStats.dividend_yield, { digits: 2 }) : f.na}
-            hint={keyStats?.dividend_yield == null ? missingMarket : undefined}
+            value={dividendYield ? f.formatPercent(dividendYield.value, { digits: 2 }) : f.na}
+            hint={!dividendYield ? missingMarket : dividendYield.kind === 'provider' ? ti('research.dividends.sourceYahoo') : undefined}
           />
         </div>
         <div>
           <Stat
             label={ti('research.dividends.payoutLabel')}
             size="sm"
-            value={keyStats?.payout_ratio != null ? f.formatPercent(keyStats.payout_ratio, { digits: 1 }) : f.na}
-            hint={keyStats?.payout_ratio == null ? missingMarket : undefined}
+            value={payoutRatio != null ? f.formatPercent(payoutRatio, { digits: 1 }) : f.na}
+            hint={payoutRatio == null ? missingMarket : ti('research.dividends.sourceYahoo')}
           />
         </div>
         <div>
           <Stat
             label={ti('research.dividends.annualLabel')}
             size="sm"
-            value={
-              keyStats?.dividend_rate != null
-                ? (statCurrency ? f.formatPrice(keyStats.dividend_rate, statCurrency) : f.formatNumber(keyStats.dividend_rate, { minimumFractionDigits: 2, maximumFractionDigits: 4 }))
-                : f.na
-            }
-            hint={keyStats?.dividend_rate == null ? missingMarket : ti('research.dividends.perShare')}
+            value={dividendRate != null && statCurrency ? f.formatPrice(dividendRate, statCurrency) : f.na}
+            hint={dividendRate != null && statCurrency ? ti('research.dividends.perShare') : missingAnnual}
           />
         </div>
         <div>
@@ -154,7 +164,7 @@ export async function DividendSnapshotPanel({
             <p className="mt-1">{ti('research.dividends.emptyHistory')}</p>
           </div>
         ) : (
-          <div className="mt-3 max-h-80 overflow-auto rounded-lg border border-gray-800" role="region" aria-label={ti('research.dividends.historyAria')} tabIndex={0}>
+          <div className="mt-3 w-full min-w-0 max-w-full max-h-80 overflow-auto rounded-lg border border-gray-800" role="region" aria-label={ti('research.dividends.historyAria')} tabIndex={0}>
             <table className="w-full min-w-[520px] text-left text-sm">
               <thead className="sticky top-0 bg-surface-1">
                 <tr className="border-b border-gray-800 text-xs uppercase tracking-wide text-gray-500">

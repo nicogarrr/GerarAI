@@ -24,7 +24,7 @@ const model = (over: Record<string, unknown> = {}) =>
 const analysts = (over: Record<string, unknown> = {}) =>
     ({
         status: 'available',
-        consensus: { median: 150 },
+        consensus: { median: 130, mean: 150 },
         currency: 'USD',
         fetched_at: 0,
         rows: [],
@@ -65,6 +65,7 @@ const base = {
     model: model(),
     analysts: analysts(),
     livePrice: 100,
+    liveCurrency: 'USD',
     shareCapital: shareCapital(),
     credibility: credibility(),
     moatScore: moat(7),
@@ -119,15 +120,21 @@ describe('QuickGlancePanel', () => {
         render(await view());
         expect(screen.getByRole('link', { name: /Analistas \(agregado, no oficial\)/ }))
             .toHaveAttribute('href', '/research/TEST?view=valoracion#analistas'); // #7299: analistas movidos a Valoracion (enlace con vista explicita)
-        expect(screen.getByText('Mediana 150,00 US$')).toBeVisible();
-        // Recorrido de la mediana contra el precio en vivo: (150-100)/100 = +50 %.
-        expect(screen.getByText(/Recorrido a la mediana: \+50,0 %/)).toBeVisible();
+        expect(screen.getByText('Media 150,00 US$')).toBeVisible();
+        // Recorrido de la media contra el precio en vivo: (150-100)/100 = +50 %.
+        expect(screen.getByText(/Recorrido a la media: \+50,0 %/)).toBeVisible();
+    });
+
+    it('usa la divisa propia del objetivo, sin comparar unidades distintas', async () => {
+        render(await view({ analysts: analysts({ currency: 'EUR' }) }));
+        expect(screen.getByText('Media 150,00 €')).toBeVisible();
+        expect(screen.queryByText(/Recorrido a la media/)).toBeNull();
     });
 
     it('sin recorrido cuando falta el precio en vivo (nada inventado)', async () => {
         render(await view({ livePrice: null }));
-        expect(screen.getByText('Mediana 150,00 US$')).toBeVisible();
-        expect(screen.queryByText(/Recorrido a la mediana/)).toBeNull();
+        expect(screen.getByText('Media 150,00 US$')).toBeVisible();
+        expect(screen.queryByText(/Recorrido a la media/)).toBeNull();
     });
 
     it('no pinta filas sin dato real', async () => {
@@ -142,7 +149,7 @@ describe('QuickGlancePanel', () => {
         rerender(await view({ analysts: analysts({ status: 'unavailable' }) }));
         expect(screen.queryByText(/Analistas/)).toBeNull();
 
-        rerender(await view({ analysts: analysts({ consensus: { median: null } }) }));
+        rerender(await view({ analysts: analysts({ consensus: { median: 150 } }) }));
         expect(screen.queryByText(/Analistas/)).toBeNull();
 
         rerender(await view({ shareCapital: shareCapital({ status: 'SIN_DATOS' }) }));

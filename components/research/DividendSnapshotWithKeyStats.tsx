@@ -1,3 +1,5 @@
+import { headerPriceOf } from '@/lib/research/analyst-upside';
+import type { ExtendedQuote } from '@/lib/market/extended-quote';
 import { DividendSnapshotPanel } from '@/components/research/DividendSnapshotPanel';
 import type { CompanyDividends } from '@/lib/research/dividends';
 import type { KeyStats } from '@/lib/research/key-stats';
@@ -27,11 +29,14 @@ export async function DividendSnapshotWithKeyStats({
   currency,
   dividends,
   keyStatsPromise,
+  quotePromise,
 }: {
   currency: string | null | undefined;
   dividends: CompanyDividends | null;
   keyStatsPromise: Promise<KeyStats | null>;
+  quotePromise?: Promise<ExtendedQuote | null>;
 }) {
-  const keyStats = await keyStatsPromise;
-  return <DividendSnapshotPanel currency={currency} dividends={dividends} keyStats={keyStats} />;
+  const [keyStats, headerQuote] = await Promise.all([keyStatsPromise, quotePromise]);
+  const quote = headerPriceOf(headerQuote);
+  return <DividendSnapshotPanel currency={currency} dividends={dividends} keyStats={keyStats} liveCurrency={quote?.currency} livePrice={quote?.price} />;
 }

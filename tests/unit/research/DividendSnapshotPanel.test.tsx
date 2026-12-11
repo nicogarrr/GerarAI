@@ -100,6 +100,19 @@ describe('DividendSnapshotPanel', () => {
     expect(linkTokens).toContain('sm:min-h-0');
   });
 
+  it('muestra el yield de la cotización verificada o el fallback de Yahoo rotulado', async () => {
+    const view = render(await DividendSnapshotPanel({ currency: 'EUR', keyStats, dividends, livePrice: 100, liveCurrency: 'USD' }));
+    const yieldStat = () => screen.getByText('Rentabilidad por dividendo').parentElement!;
+    expect(within(yieldStat()).getByText(/1,20\s*%/)).toBeVisible();
+    expect(within(yieldStat()).queryByText(/Yahoo Finance/)).toBeNull();
+    view.rerender(await DividendSnapshotPanel({ currency: 'USD', keyStats, dividends, livePrice: 100, liveCurrency: 'EUR' }));
+    expect(within(yieldStat()).getByText(/2,34\s*%/)).toBeVisible();
+    expect(within(yieldStat()).getByText('Yahoo Finance (no oficial)')).toBeVisible();
+    view.rerender(await DividendSnapshotPanel({ currency: 'USD', keyStats: { ...keyStats, currency: null, dividend_yield: null }, dividends, livePrice: 100, liveCurrency: 'USD' }));
+    expect(within(yieldStat()).getByText('N/D')).toBeVisible();
+    expect(screen.queryByText('1,20 US$')).toBeNull();
+  });
+
   it('sin historial guardado pinta N/D con motivo y no inventa pagos', async () => {
     await show({
       dividends: {
@@ -179,11 +192,9 @@ describe('DividendSnapshotPanel', () => {
       },
     });
 
-    // ex_dividend null: el hint del Stat ya no pinta el mismo string, asi que la
-    // unica fuente posible de 'Yahoo Finance (no oficial)' es la celda de la tabla.
     const table = screen.getByRole('table');
     expect(within(table).getByText('Yahoo Finance (no oficial)')).toBeVisible();
-    expect(screen.getAllByText('Yahoo Finance (no oficial)')).toHaveLength(1);
+    expect(within(table).queryByText('yahoo_finance')).toBeNull();
   });
 
   it('sin datos de mercado pinta N/D con motivo, sin ceros fabricados', async () => {

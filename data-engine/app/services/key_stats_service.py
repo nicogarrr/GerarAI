@@ -31,7 +31,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from app.valuation.currency import normalize_currency
+from app.valuation.currency import is_currency_code, normalize_currency
 
 DB_CLOSES_SOURCE = "Cierres diarios guardados en GerarAI"
 YAHOO_SOURCE = "Yahoo Finance (no oficial)"
@@ -175,7 +175,10 @@ def normalize_yahoo_info(info: dict[str, Any], today: date) -> dict[str, Any]:
         "pe_ratio": pe_ratio if pe_ratio is not None and pe_ratio > 0 else None,
         "eps_ttm": _finite(info.get("trailingEps")),
         "dividend_yield": raw_yield if raw_yield is not None and raw_yield >= 0 else None,
-        "dividend_rate": _positive(info.get("dividendRate")),
+        # Yahoo supplies no separate DPS currency. Accept only an explicit
+        # major-unit metadata currency; on minor-unit listings the quote
+        # currency does not prove which unit the dividendRate field uses.
+        "dividend_rate": _positive(info.get("dividendRate")) if is_currency_code(currency) and divisor == 1 else None,
         "payout_ratio": _finite(info.get("payoutRatio")),
         "volume": _positive(info.get("volume")),
         "avg_volume": _positive(info.get("averageVolume")),
@@ -322,7 +325,7 @@ class KeyStatsService:
             stats.pe_ratio = yahoo.get("pe_ratio")
             stats.eps_ttm = yahoo.get("eps_ttm")
             stats.dividend_yield = yahoo.get("dividend_yield")
-            stats.dividend_rate = yahoo.get("dividend_rate")
+            stats.dividend_rate = yahoo.get("dividend_rate") if same_currency else None
             stats.payout_ratio = yahoo.get("payout_ratio")
             stats.volume = yahoo.get("volume")
             stats.avg_volume = yahoo.get("avg_volume")

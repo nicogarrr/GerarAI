@@ -58,6 +58,6 @@ test('los helpers de la ficha extraidos (#6831/#6836/#6839/#6841) estan importad
     assert.match(from('@/lib/research/header-quote'), /\bheaderQuoteFromMarket\b/);
     assert.match(from('@/lib/research/header-quote'), /\bpriceAsOfFromMarket\b/);
     assert.match(from('@/lib/research/overview-market'), /\breadOverviewMarket\b/);
-    assert.match(from('@/lib/research/overview-market'), /\boverviewLivePrice\b/);
+    assert.match(from('@/lib/research/analyst-upside'), /\bheaderPriceOf\b/);
     assert.match(from('@/components/research/HeaderQuoteBlock'), /\bHeaderQuoteBlock\b/);
 });

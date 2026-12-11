@@ -13,7 +13,7 @@ import type { AnalystTargets } from '@/lib/research/analyst-targets';
 import type { KeyStats } from '@/lib/research/key-stats';
 
 type Props = Parameters<typeof QuickGlancePanel>[0];
-const analysts = { status: 'available', currency: 'USD', consensus: { median: 630 } } as unknown as AnalystTargets;
+const analysts: AnalystTargets = { status: 'available', currency: 'USD', consensus: { mean: 630 }, rows: [], symbol: 'TEST', source: 'Yahoo', fetched_at: 1796976000 };
 const keyStats: KeyStats = {
     symbol: 'TEST',
     fetched_at: 0,
@@ -24,21 +24,21 @@ const keyStats: KeyStats = {
     beta: null,
 } as unknown as KeyStats;
 const props: Props = {
-    ticker: 'TEST', currency: 'USD', model: null, analysts, livePrice: 336.56,
+    ticker: 'TEST', currency: 'USD', model: null, analysts, livePrice: 336.56, liveCurrency: 'USD',
     shareCapital: null, credibility: null, moatScore: null, keyStats,
 };
 
 // E2E local (4-nov-2026, /research/MSFT en inglés): el vistazo rápido salía
-// «Upside to median: +87,2 %», «Median 630,00 US$», «19 nov 2026» y
+// «Upside to mean: +87,2 %», «Mean 630,00 US$», «19 nov 2026» y
 // «406,48 US$ – 512,78 US$»: textos en inglés con cifras y fechas en castellano.
 describe('QuickGlancePanel: cifras y fechas con el idioma activo', () => {
     it('en inglés', async () => {
         cookie.locale = 'en';
         const { container } = render(await QuickGlancePanel(props));
         const text = container.textContent ?? '';
-        expect(screen.getByText('Upside to median: +87.2%')).toBeVisible();
+        expect(screen.getByText('Upside to mean: +87.2%')).toBeVisible();
         expect(text).toContain('$630.00');
-        expect(text).toContain('$406.48 – $512.78');
+        expect(text).toContain('$336.56 – $512.78');
         expect(text).toMatch(/Nov 19, 2026|19 Nov 2026/);
         expect(text).not.toMatch(/US\$|87,2|630,00|nov 2026/);
     });

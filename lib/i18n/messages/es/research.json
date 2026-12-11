@@ -339,8 +339,6 @@
     "modelValue": "Escenario base del modelo",
     "modelValueWithPeriod": "Escenario base del modelo (datos a {period})",
     "analystsLabel": "Analistas (agregado, no oficial)",
-    "medianUpside": "Recorrido a la mediana: {pct}",
-    "medianValue": "Mediana {price}",
     "buybacksLabel": "Recompras (registros SEC)",
     "buybackYes": "Sí, en {year}",
     "buybackNone": "Sin recompras declaradas",
@@ -368,7 +366,9 @@
     "volumeLabel": "Volumen (sesión)",
     "volumeAvgNote": "Media {amount} · no oficial",
     "sharesLabel": "Acciones en circulación",
-    "sourceOwnCloses": "Con los cierres diarios guardados"
+    "sourceOwnCloses": "Con los cierres diarios guardados",
+    "meanValue": "Media {price}",
+    "meanUpside": "Recorrido a la media: {pct}"
   },
   "fairValueCard": {
     "title": "Valor justo",
@@ -400,6 +400,7 @@
     "exDividendLast": "Último ex-dividendo",
     "frequencyLabel": "Frecuencia",
     "perShare": "Por acción",
+    "noVerifiedDps": "No hay dividendo anual por acción con divisa verificada.",
     "noMarketData": "Yahoo Finance no publica este dato para la empresa.",
     "noExDate": "Sin fecha ex-dividendo publicada.",
     "frequencyAnnual": "Anual (1 pago en 12 meses)",

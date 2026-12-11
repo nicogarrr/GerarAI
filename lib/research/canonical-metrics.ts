@@ -1,0 +1,201 @@
+import { sameTargetUnit } from '@/lib/analyst-target-currency';
+import { chartPriceUnit } from '@/lib/market/chart-price-units';
+import type { AnalystTargets } from '@/lib/research/analyst-targets';
+import type { ResearchTtm } from '@/lib/research/ttm-display';
+
+/**
+ * Métricas canónicas de la ficha (auditoría 6, hallazgo 5; auditoría 7,
+ * puntos 7, 8, 10 y 11).
+ *
+ * Problema: la misma métrica se calculaba en varios sitios con entradas
+ * distintas y la ficha mostraba cifras que no cuadraban entre pantallas
+ * (PER 13,2x en Vistazo frente a 14,1x en la tesis; BPA 9,52 US$ frente a
+ * 7,91 US$ TTM; tres objetivos de analistas distintos; tres ROIC distintos;
+ * tres crecimientos implícitos; dos rentabilidades a 1 año; tres deudas
+ * netas; dos recuentos de versiones de tesis; precio vivo por debajo del
+ * mínimo de 52 semanas declarado).
+ *
+ * Regla: UNA sola definición por métrica, en este módulo, y todas las
+ * pantallas (Vistazo/Resumen, Tesis, Finanzas, Valoración, Comparables)
+ * usan estas funciones sobre las MISMAS entradas. Nada de cómputos locales
+ * duplicados que diverjan y nada de valores hard-codeados por símbolo.
+ *
+ * Definiciones canónicas (el contrato; el backend debe cumplirlas donde el
+ * cálculo vive allí):
+ * - PER = precio vivo / BPA TTM. El BPA TTM es el de los hechos canónicos
+ *   de Finanzas; nunca el BPA de otro periodo ni el PER que trae Yahoo.
+ * - BPA TTM = beneficio por acción de los últimos 12 meses (hechos
+ *   canónicos). Un solo valor en toda la ficha.
+ * - Objetivo de analistas = MEDIA del consenso (un solo valor en toda la
+ *   ficha), con divisa y fecha. La mediana, el mínimo y el máximo
+ *   son detalle del panel de analistas, no un segundo «objetivo».
+ * - ROIC = NOPAT / capital invertido medio. Una sola definición; las
+ *   pantallas no recalculan ROIC con otro numerador o denominador.
+ * - Crecimiento implícito = DCF inverso (crecimiento que descuenta el
+ *   precio actual). Un solo método; el DCF estándar y el DCF inverso son
+ *   dos lecturas distintas y se rotulan como tales, nunca se mezclan.
+ * - Rentabilidad a 1 año = (precio hoy / precio hace 365 días) − 1, sobre
+ *   cierres ajustados. Una sola ventana.
+ * - Deuda neta = deuda total − caja y equivalentes − inversiones a corto
+ *   plazo, de UNA sola fuente (la elegida por el backend) y con la etiqueta
+ *   de fuente visible. Una afirmación de deuda neta sin fuente no se
+ *   muestra.
+ * - Versiones de tesis = recuento de `thesis_versions` de la empresa en
+ *   una sola consulta; cabecera e historial leen el mismo número.
+ * - Rango de 52 semanas = mínimo y máximo de los cierres del último año
+ *   incluyendo el precio vivo: un precio vigente por debajo del mínimo
+ *   declarado significa rango desactualizado, nunca un rango que lo excluya.
+ * - Rentabilidad por dividendo = dividendo anual por acción / precio
+ *   vigente, con una sola fuente de DPS. Payout = DPS / BPA TTM con el
+ *   MISMO BPA canónico de este módulo.
+ *
+ * Todas las funciones devuelven `null` cuando falta una entrada: sin dato
+ * no se pinta nada, nunca una cifra inventada ni un 0.
+ */
+
+export type CanonicalSource = {
+  /** Etiqueta de la fuente tal como se muestra (p. ej. «Yahoo Finance (no oficial)», «SEC»). */
+  provider: string;
+  /** Fecha de la lectura, ISO, si se conoce. */
+  asOf?: string | null;
+};
+
+const finite = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value);
+
+/** Entrada válida para un cociente: número finito y estrictamente positivo. */
+function positive(value: unknown): value is number {
+  return finite(value) && (value as number) > 0;
+}
+
+/**
+ * PER canónico = precio vivo / BPA TTM.
+ * `price` es la cotización viva de la cabecera; `epsTtm`, el BPA TTM de
+ * los hechos canónicos. Con BPA <= 0 o sin precio no hay PER (pérdidas o
+ * sin dato), no un PER negativo ni inventado.
+ */
+export function canonicalPer(
+  quote: { price: number; currency: string } | null,
+  epsTtm: { value: number; currency: string } | null,
+): number | null {
+  if (!quote || !epsTtm || !sameTargetUnit(quote.currency, epsTtm.currency)
+    || !positive(quote.price) || !positive(epsTtm.value)) return null;
+  return quote.price / epsTtm.value;
+}
+
+/** Only the canonical diluted trailing fact, without an FY/quarter or unit guess. */
+export function canonicalEpsTtm(ttm: ResearchTtm | null | undefined): { value: number; currency: string } | null {
+  const eps = ttm?.metrics.find((metric) => metric.metric === 'eps_diluted' && metric.basis === 'TTM');
+  if (!eps || eps.provenance === 'SIN_DATOS' || !eps.period_end) return null;
+  const currency = /^([A-Za-z]{3})\/shares?$/.exec(eps.unit?.trim() ?? '')?.[1];
+  const value = typeof eps.value === 'string' && eps.value.trim() ? Number(eps.value) : eps.value;
+  return currency && finite(value) ? { value, currency } : null;
+}
+
+/**
+ * Objetivo de analistas canónico: la MEDIA del consenso, con la divisa y fecha devueltas por el proveedor. Es el único «objetivo» que se muestra como cifra
+ * única en Vistazo, Valoración, Cartera y Watchlist; la mediana y el rango
+ * bajo/alto solo aparecen como detalle dentro del panel de analistas.
+ */
+export function canonicalAnalystTarget(
+  targets: AnalystTargets | null | undefined,
+): { value: number; currency: string; fetchedAt: number } | null {
+  if (targets?.status !== 'available' || !positive(targets.consensus?.mean)
+    || !targets.currency || !chartPriceUnit(targets.currency)) return null;
+  return { value: targets.consensus.mean, currency: targets.currency, fetchedAt: targets.fetched_at };
+}
+
+/** Rango de 52 semanas tal como lo devuelve KeyStats. */
+export type Range52wInput = {
+  low: number;
+  high: number;
+  /** Nº de sesiones de cierre que forman el rango, si se conoce. */
+  sessions?: number | null;
+};
+
+/**
+ * Rango de 52 semanas canónico: el rango guardado ampliado con el precio
+ * vivo. Si el precio vivo está por debajo del mínimo declarado (o por
+ * encima del máximo), el rango lo incluye: el rango describe el año hasta
+ * ahora mismo, no hasta el último cierre guardado. `extended` dice si el
+ * precio vivo movió alguno de los extremos.
+ */
+export function canonical52WeekRange(
+  range: Range52wInput | null | undefined,
+  livePrice: unknown,
+  rangeCurrency: string | null | undefined,
+  quoteCurrency: string | null | undefined,
+): { low: number; high: number; extended: boolean } | null {
+  if (!range || !finite(range.low) || !finite(range.high) || range.low > range.high) return null;
+  if (!positive(livePrice) || !sameTargetUnit(rangeCurrency, quoteCurrency)) {
+    return { low: range.low, high: range.high, extended: false };
+  }
+  const price = livePrice as number;
+  return {
+    low: Math.min(range.low, price),
+    high: Math.max(range.high, price),
+    extended: price < range.low || price > range.high,
+  };
+}
+
+/**
+ * Deuda neta canónica = deuda total − caja y equivalentes − inversiones a
+ * corto plazo. Las TRES partidas deben venir de la MISMA fuente y del
+ * MISMO ejercicio; mezclar SEC con FMP es lo que daba −2,14 mil M US$,
+ * +807 M US$ y −54,09 mil M US$ para el mismo FY2026. Sin fuente, null.
+ */
+export function canonicalNetDebt(input: {
+  totalDebt: unknown;
+  cashAndEquivalents: unknown;
+  shortTermInvestments?: unknown;
+  source?: CanonicalSource | null;
+}): { value: number; source: CanonicalSource } | null {
+  const { totalDebt, cashAndEquivalents, shortTermInvestments, source } = input;
+  if (!source?.provider.trim() || !finite(totalDebt) || !finite(cashAndEquivalents) || !finite(shortTermInvestments)) return null;
+  return {
+    value: totalDebt - cashAndEquivalents - shortTermInvestments,
+    source,
+  };
+}
+
+/**
+ * ROIC canónico = NOPAT / capital invertido medio. Una sola definición:
+ * el numerador es el beneficio operativo después de impuestos y el
+ * denominador el capital invertido medio del periodo, ambos del mismo
+ * ejercicio y de la misma fuente.
+ */
+export function canonicalRoic(nopat: unknown, avgInvestedCapital: unknown): number | null {
+  if (!finite(nopat) || !positive(avgInvestedCapital)) return null;
+  return (nopat as number) / (avgInvestedCapital as number);
+}
+
+/**
+ * Rentabilidad a 1 año canónica = precio hoy / precio hace 365 días − 1,
+ * sobre cierres ajustados por splits y dividendos. Una sola ventana: 365
+ * días naturales, no año natural ni 12 meses de sesiones.
+ */
+export function canonicalOneYearReturn(priceNow: unknown, priceOneYearAgo: unknown): number | null {
+  if (!positive(priceNow) || !positive(priceOneYearAgo)) return null;
+  return (priceNow as number) / (priceOneYearAgo as number) - 1;
+}
+
+/**
+ * Rentabilidad por dividendo canónica = dividendo anual por acción /
+ * precio vigente. Una sola fuente de DPS (el dividendo anual declarado);
+ * el rendimiento que trae Yahoo es un dato de otra fecha y otro precio y
+ * no se mezcla con este.
+ */
+export function canonicalDividendYield(dividendPerShare: unknown, price: unknown): number | null {
+  if (!positive(dividendPerShare) || !positive(price)) return null;
+  return (dividendPerShare as number) / (price as number);
+}
+
+/**
+ * Payout canónico = dividendo anual por acción / BPA TTM, con el MISMO
+ * BPA canónico que alimenta el PER. Un payout que no reconcilia con
+ * ninguno de los dos BPA es síntoma de mezclar BPA de periodos distintos.
+ */
+export function canonicalPayout(dividendPerShare: unknown, epsTtm: unknown): number | null {
+  if (!positive(dividendPerShare) || !finite(epsTtm) || (epsTtm as number) <= 0) return null;
+  return (dividendPerShare as number) / (epsTtm as number);
+}

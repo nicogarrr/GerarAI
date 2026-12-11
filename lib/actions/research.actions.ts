@@ -938,6 +938,10 @@ export async function getResearchChangesWorkspace(ticker: string) {
   return { changes, reviews, alerts, decisions, expectations, trades };
 }
 
+export async function getResearchTtm(ticker: string) {
+  return getJson<ResearchTtm | null>(`/api/companies/${encodeURIComponent(ticker.toUpperCase())}/ttm`, null);
+}
+
 export async function getResearchFinancialsWorkspace(ticker: string) {
   const encoded = encodeURIComponent(ticker.toUpperCase());
   const [facts, metrics, ttm] = await Promise.all([
@@ -947,7 +951,7 @@ export async function getResearchFinancialsWorkspace(ticker: string) {
       { metrics: [] },
     ),
     // Fundamentales actuales en TTM (últimos 4 trimestres) con respaldo FY.
-    getJson<ResearchTtm | null>(`/api/companies/${encoded}/ttm`, null),
+    getResearchTtm(ticker),
   ]);
   return { facts, calculatedMetrics: metrics.metrics, ttm };
 }

@@ -6,6 +6,7 @@ vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined })
 vi.mock('@/lib/research/fair-value', () => ({ getCanonicalFairValue: async () => null }));
 
 import { QuickGlancePanel } from '@/components/research/QuickGlancePanel';
+import type { ResearchTtm } from '@/lib/research/ttm-display';
 import type { KeyStats } from '@/lib/research/key-stats';
 
 type Props = Parameters<typeof QuickGlancePanel>[0];
@@ -18,6 +19,11 @@ const base: Props = {
     shareCapital: null,
     credibility: null,
     moatScore: null,
+};
+
+const ttm: ResearchTtm = {
+    ticker: 'TEST', as_of: '2026-09-30', formula: 'Suma trimestral',
+    metrics: [{ metric: 'eps_diluted', basis: 'TTM', provenance: 'OFICIAL', unit: 'USD/share', value: '10', period_end: '2026-09-30', label: 'BPA' }],
 };
 
 const stats = (over: Partial<KeyStats> = {}): KeyStats => ({
@@ -68,6 +74,9 @@ describe('QuickGlancePanel · datos clave (estilo Stock Analysis)', () => {
     it('añade tamaño, múltiplo, dividendo, volumen y acciones', async () => {
         render(await QuickGlancePanel({
             ...base,
+            ttm,
+            livePrice: 100,
+            liveCurrency: 'USD',
             keyStats: stats({
                 market_cap: 5_200_000_000_000,
                 pe_ratio: 39.4,
@@ -81,11 +90,12 @@ describe('QuickGlancePanel · datos clave (estilo Stock Analysis)', () => {
         }));
         expect(screen.getByText('Capitalización')).toBeVisible();
         expect(screen.getByText('PER (TTM)')).toBeVisible();
-        expect(screen.getByText('39,4x')).toBeVisible();
+        expect(screen.getByText('10,0x')).toBeVisible();
+        expect(screen.queryByText('39,4x')).toBeNull();
         expect(screen.getByText('BPA (TTM)')).toBeVisible();
         expect(screen.getByText('Rentabilidad por dividendo')).toBeVisible();
         expect(screen.getByText(/0,44\s*%/)).toBeVisible();
-        expect(screen.getByText(/Payout 15,6\s*%/)).toBeVisible();
+        expect(screen.getByText(/Yahoo Finance.*Payout 15,6\s*%/)).toBeVisible();
         expect(screen.getByText('Volumen (sesión)')).toBeVisible();
         expect(screen.getByText('Acciones en circulación')).toBeVisible();
     });
@@ -116,24 +126,34 @@ describe('QuickGlancePanel: filas opcionales sin relleno', () => {
         expect(screen.queryByText(/Dividendo anual/)).toBeNull();
     });
 
-    it('sin divisa no crea nota anual y BPA sale sin símbolo monetario', async () => {
-        const view = render(await QuickGlancePanel({ ...base, currency: null, keyStats: only({ currency: null, dividend_yield: .02, payout_ratio: null, dividend_rate: 2.5, eps_ttm: 8.98 }) }));
-        expect(screen.getByText('BPA (TTM)')).toBeVisible();
-        expect(screen.getByText('8,98')).toBeVisible();
-        expect(screen.queryByText(/Dividendo anual/)).toBeNull();
-        expect(view.container.textContent).not.toMatch(/US\$|EUR|USD|€/);
+    it('sin BPA canónico no usa las métricas de Yahoo como sustituto', async () => {
+        render(await QuickGlancePanel({ ...base, livePrice: 100, liveCurrency: 'USD', keyStats: only({ eps_ttm: 8.98, pe_ratio: 39.4 }) }));
+        expect(screen.queryByText('BPA (TTM)')).toBeNull();
+        expect(screen.queryByText('PER (TTM)')).toBeNull();
     });
 
-    it('con divisa BPA usa precio monetario y no un número sin unidad', async () => {
-        render(await QuickGlancePanel({ ...base, currency: 'EUR', keyStats: only({ currency: 'USD', eps_ttm: 8.98 }) }));
-        expect(screen.getByText('8,98 US$')).toBeVisible();
-        expect(screen.queryByText('8,98')).toBeNull();
+    it('con divisas distintas mantiene los datos en sus unidades y omite el PER', async () => {
+        render(await QuickGlancePanel({ ...base, ttm, livePrice: 75, liveCurrency: 'EUR', keyStats: stats() }));
+        expect(screen.getByText('10,00 US$')).toBeVisible();
+        expect(screen.getByText('80,00 US$ – 130,50 US$')).toBeVisible();
+        expect(screen.queryByText('PER (TTM)')).toBeNull();
     });
 
-    it('sin divisa de keyStats usa la de la ficha', async () => {
+    it('sin divisa de keyStats no se inventa unidad para el DPS ni BPA desde Yahoo', async () => {
         render(await QuickGlancePanel({ ...base, currency: 'EUR', keyStats: only({ currency: null, eps_ttm: 8.98, dividend_yield: .02, dividend_rate: 1 }) }));
-        expect(screen.getByText('8,98 €')).toBeVisible();
-        expect(screen.getByText(/Dividendo anual.*1,00.*€/)).toBeVisible();
+        expect(screen.queryByText('BPA (TTM)')).toBeNull();
+        expect(screen.queryByText(/Dividendo anual/)).toBeNull();
+        expect(screen.getByText('Yahoo Finance (no oficial)')).toBeVisible();
+    });
+
+    it('comparte el valor derivado solo con divisa coincidente y conserva un fallback rotulado', async () => {
+        const keyStats = only({ dividend_rate: 1.2, dividend_yield: .0234, payout_ratio: .42 });
+        const view = render(await QuickGlancePanel({ ...base, keyStats, livePrice: 100, liveCurrency: 'USD' }));
+        expect(screen.getByText(/1,20\s*%/)).toBeVisible();
+        expect(screen.queryByText(/Yahoo Finance|Payout/)).toBeNull();
+        view.rerender(await QuickGlancePanel({ ...base, keyStats, livePrice: 100, liveCurrency: 'EUR' }));
+        expect(screen.getByText(/2,34\s*%/)).toBeVisible();
+        expect(screen.getByText(/Yahoo Finance.*Payout 42,0\s*%/)).toBeVisible();
     });
 
     it.each([null, undefined])('sin avg_volume %s no crea nota de media', async (avg_volume) => {
