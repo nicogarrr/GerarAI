@@ -23,7 +23,9 @@
       "description": "AI model, your own key, and the platform quota status.",
       "quotaExhausted": "Quota exhausted on {label}: no quota until {date}. The Brain will use the next model in the chain, or wait for renewal.",
       "quotaExhaustedNoDate": "Quota exhausted on {label}. The Brain will use the next model in the chain.",
-      "quotaAlmostOut": "Weekly quota for {label} at {percent}%: almost exhausted. If it runs out, the Brain will move to the next model in the chain."
+      "quotaAlmostOut": "Weekly quota for {label} at {percent}%: almost exhausted. If it runs out, the Brain will move to the next model in the chain.",
+      "advancedTitle": "Advanced provider and model settings",
+      "advancedHint": "Provider URL, model and reasoning effort. Only change this if you know which provider and model you want: a mistake here leaves the app without AI."
     },
     "tax": {
       "title": "Taxes",

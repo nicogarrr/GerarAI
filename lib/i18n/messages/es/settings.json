@@ -23,7 +23,9 @@
       "description": "Modelo de IA, tu clave propia y el estado de la cuota de la plataforma.",
       "quotaExhausted": "Cuota agotada en {label}: sin cuota hasta {date}. El Cerebro usará el siguiente modelo de la cadena, o espera a que se renueve.",
       "quotaExhaustedNoDate": "Cuota agotada en {label}. El Cerebro usará el siguiente modelo de la cadena.",
-      "quotaAlmostOut": "Cuota semanal de {label} al {percent} %: casi agotada. Si se agota, el Cerebro pasará al siguiente modelo de la cadena."
+      "quotaAlmostOut": "Cuota semanal de {label} al {percent} %: casi agotada. Si se agota, el Cerebro pasará al siguiente modelo de la cadena.",
+      "advancedTitle": "Configuración avanzada del proveedor y del modelo",
+      "advancedHint": "URL del proveedor, modelo y esfuerzo de razonamiento. Solo toca esto si sabes qué proveedor y modelo quieres usar: un error aquí deja sin IA a la app."
     },
     "tax": {
       "title": "Fiscalidad",
