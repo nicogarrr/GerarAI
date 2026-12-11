@@ -48,8 +48,14 @@ describe('MoatRankingTable', () => {
     expect(within(item).getByText(/Sin categorías con evidencia evaluable/)).toBeTruthy();
   });
 
-  it('declara el metodo del ranking', () => {
+  it('preserva el nombre de un método no catalogado sin consultarlo como clave', () => {
+    render(<MoatRankingTable ranking={ranking({ method: 'toString' })} ti={ti} />);
+    expect(screen.getByText(/toString/)).toBeInTheDocument();
+  });
+
+  it('declara el metodo del ranking con etiqueta legible, nunca el identificador interno', () => {
     render(<MoatRankingTable ranking={ranking()} ti={ti} />);
-    expect(screen.getByText(/MOAT_RANKING_V1/)).toBeTruthy();
+    expect(screen.getByText(/Ranking de fosos, versión 1/)).toBeTruthy();
+    expect(screen.queryByText(/MOAT_RANKING_V1/)).toBeNull();
   });
 });

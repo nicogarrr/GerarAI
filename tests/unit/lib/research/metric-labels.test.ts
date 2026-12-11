@@ -51,4 +51,11 @@ describe('metricLabel', () => {
         expect(metricLabel('net_income_minority', 'en')).toBe('Net income attributable to minority interests');
         expect(metricLabel('short_term_investments', 'en')).toBe('Short-term investments');
     });
+
+    it('etiqueta las métricas de segmento del SOTP sin exponer la clave interna', () => {
+        expect(metricLabel('segment_3_operating_metric')).toBe('Métrica operativa del segmento 3');
+        expect(metricLabel('segment_2_valuation_multiple')).toBe('Múltiplo de valoración del segmento 2');
+        expect(metricLabel('segment_1_operating_metric', 'en')).toBe('Segment 1 operating metric');
+        expect(metricLabel('segment_1_valuation_multiple', 'en')).toBe('Segment 1 valuation multiple');
+    });
 });

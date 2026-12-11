@@ -3,8 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { createTranslator } from '@/lib/i18n/translate';
 
+const { settings } = vi.hoisted(() => ({ settings: { locale: 'es' as 'es' | 'en' } }));
+
 vi.mock('@/lib/i18n/server', () => ({
-    getT: async () => createTranslator('es'),
+    getT: async () => createTranslator(settings.locale),
     getFormat: async () => ({
         formatDate: (value: string) => value,
         formatPrice: (value: number) => String(value),
@@ -49,6 +51,32 @@ describe('DecisionDefensibilityPanel: el veredicto se pinta con texto real, no c
         await show({ catalysts: [real] }, false);
         expect(screen.getByText('Débil')).toBeInTheDocument();
         expect(screen.getByText(/no es publicable o no hay catalizadores verificables/)).toBeInTheDocument();
+    });
+
+    it('las fuentes internas de catalizador se muestran con etiqueta legible', async () => {
+        await show({
+            catalysts: [
+                { label: 'Resultados', date: '2027-01-27', source: 'earnings_calendar' },
+                { label: 'Anuncio', date: '2027-02-01', source: 'official_catalyst' },
+                { label: 'Fuente de terceros', date: '2027-02-02', source: 'constructor' },
+            ],
+        }, true);
+        expect(screen.getByText(/calendario de resultados/)).toBeInTheDocument();
+        expect(screen.getByText(/anuncio oficial/)).toBeInTheDocument();
+        expect(screen.queryByText(/earnings_calendar/)).toBeNull();
+        expect(screen.queryByText(/official_catalyst/)).toBeNull();
+        expect(screen.getByText('constructor')).toBeInTheDocument();
+    });
+
+    it('localizes the confirmed state on the English catalyst row', async () => {
+        settings.locale = 'en';
+        try {
+            await show({ catalysts: [{ label: 'Results', date: '2027-01-27', source: 'earnings_calendar', confirmed: true }] }, true);
+            expect(screen.getByText('Results').closest('li')).toHaveTextContent(/earnings calendar.*confirmed/);
+            expect(screen.queryByText(/confirmada/)).not.toBeInTheDocument();
+        } finally {
+            settings.locale = 'es';
+        }
     });
 
     it('las 6 claves del veredicto existen en es y en (se leen por lookup literal)', () => {

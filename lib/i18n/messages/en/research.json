@@ -606,7 +606,9 @@
   "peers": {
     "basisTraceable": "traceable calculated metric",
     "basisEvidence": "claim with linked evidence",
-    "methodology": "Quantitative differences use traceable calculated metrics. Qualitative differences are published only when linked evidence exists."
+    "methodology": "Quantitative differences use traceable calculated metrics. Qualitative differences are published only when linked evidence exists.",
+    "basisMultifactor": "multifactor selection by business model, stage and size",
+    "basisManualMultifactor": "manual selection, then multifactor"
   },
   "moat": {
     "check": {
@@ -696,7 +698,8 @@
       "colStructure": "Market structure",
       "colPolicy": "Policy",
       "empty": "No persisted moat runs yet.",
-      "csv": "Download CSV"
+      "csv": "Download CSV",
+      "methodV1": "Moat ranking, version 1"
     }
   },
   "shareCapital": {
@@ -2818,7 +2821,10 @@
     "inferred": "INFERRED",
     "source": "Source",
     "date": "Date",
-    "note": "An inferred date is not a confirmation. If there is no source and date, the app says so."
+    "note": "An inferred date is not a confirmation. If there is no source and date, the app says so.",
+    "sourceEarningsCalendar": "earnings calendar",
+    "sourceOfficialCatalyst": "official announcement",
+    "confirmed": "confirmed"
   },
   "transcriptsPdf": {
     "noTranscript": "There is no transcript for this ticker yet",

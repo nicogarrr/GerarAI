@@ -1,6 +1,9 @@
 import { Badge } from '@/components/ui/badge';
 import { Panel } from '@/components/ui/panel';
 import { getFormat, getT } from '@/lib/i18n/server';
+import type { TranslationKey } from '@/lib/i18n/t';
+import type { TranslateFn } from '@/lib/i18n/translate';
+import { lookupResearchLabel } from '@/lib/research/label-lookup';
 import {
     isInferredCatalyst,
     summarizeDefensibility,
@@ -30,6 +33,20 @@ export type DefensibilityThesis = {
 
 function asCatalysts(raw: unknown[] | null | undefined): Catalyst[] {
     return (raw ?? []).filter((item): item is Catalyst => Boolean(item) && typeof item === 'object');
+}
+
+// Fuentes de catalizador: el backend emite claves internas
+// («earnings_calendar», «official_catalyst»); en la interfaz se muestran
+// con su etiqueta legible. Fuentes desconocidas se muestran tal cual.
+const CATALYST_SOURCE_KEYS: Record<string, TranslationKey> = {
+    earnings_calendar: 'research.defensibility.sourceEarningsCalendar',
+    official_catalyst: 'research.defensibility.sourceOfficialCatalyst',
+};
+
+function sourceLabel(source: string | null | undefined, t: TranslateFn): string {
+    if (!source) return '—';
+    const key = lookupResearchLabel(CATALYST_SOURCE_KEYS, source);
+    return key ? t(key) : source;
 }
 
 function invalidationText(rule: unknown): string | null {
@@ -109,8 +126,8 @@ export async function DecisionDefensibilityPanel({
                 <p className="text-xs text-gray-400">
                     {t('research.defensibility.date')}: <span className="tabular-nums text-gray-300">{date}</span>
                     {' · '}
-                    {t('research.defensibility.source')}: <span className="text-gray-300">{item.source ?? '—'}</span>
-                    {!inferredItem && item.confirmed === true ? ' · confirmada' : ''}
+                    {t('research.defensibility.source')}: <span className="text-gray-300">{sourceLabel(item.source, t)}</span>
+                    {!inferredItem && item.confirmed === true ? ` · ${t('research.defensibility.confirmed')}` : ''}
                 </p>
             </li>
         );

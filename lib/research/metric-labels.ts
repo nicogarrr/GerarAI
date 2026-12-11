@@ -246,6 +246,17 @@ export function metricLabel(metric: string, locale: 'es' | 'en' = 'es'): string 
     const table = locale === 'en' ? METRIC_LABELS_EN : METRIC_LABELS;
     const known = (Object.hasOwn(table, metric) ? table[metric] : null) ?? (Object.hasOwn(table, metric.toLowerCase()) ? table[metric.toLowerCase()] : null);
     if (known) return known;
+    // «segment_3_operating_metric» / «segment_2_valuation_multiple»
+    // (sotp_methodology_service): métrica operativa y múltiplo de cada
+    // segmento del SOTP. La superficie exacta de la auditoría 7 no quedó
+    // localizada en el frontend; el mapeo cubre el camino compartido
+    // de etiquetas de métricas.
+    const segment = /^segment_(\d+)_(operating_metric|valuation_multiple)$/.exec(metric);
+    if (segment) {
+        return segment[2] === 'operating_metric'
+            ? t('researchShared.missingMetricLabels.segmentOperatingMetric', { segment: segment[1] })
+            : t('researchShared.missingMetricLabels.segmentValuationMultiple', { segment: segment[1] });
+    }
     // «fx_rate:CNY/USD» (valuation_service, DCF inverso): el tipo de cambio
     // que falta entre la divisa de reporte y la del listado.
     const fx = /^fx_rate:([a-z]{3})\/([a-z]{3})$/i.exec(metric);
