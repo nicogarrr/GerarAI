@@ -193,7 +193,7 @@ export async function DividendSnapshotPanel({
           </p>
         ) : null}
 
-        <p className="mt-3 text-xs leading-5 text-gray-500">
+        <p className="mt-3 text-xs leading-5 text-gray-500 [overflow-wrap:anywhere]">
           {ti('research.dividends.provenance')}
           {lastFetched ? ` ${lastFetched}.` : ''}
         </p>

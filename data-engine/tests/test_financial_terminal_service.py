@@ -7,14 +7,14 @@ reported as missing - never fabricated with empty or zero series dressed
 up as data.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.models.entities import Base, CalculatedMetric, Company, FinancialFact
+from app.models.entities import Base, CalculatedMetric, Company, CorporateAction, Document, FinancialFact
 from app.services.financial_terminal_service import FinancialTerminalService
 
 
@@ -220,3 +220,49 @@ def test_valid_calculated_rows_still_count(db):
     assert metric["status"] == "available"
     assert metric["periods"] == 1
     assert len(metric["series"]) == 1
+
+
+def test_annual_dedup_preserves_segment_and_prefers_the_app_fact(db):
+    company = _company(db)
+    segment = Document(company_id=company.id, title="European segment", source_type="SEC", metadata_={"segment": "Europe"})
+    db.add(segment)
+    db.flush()
+    consolidated = _fact(db, company, period="2024-12-31:FY", fiscal_year=2024, value=100)
+    consolidated.source_type = "SEC"
+    vendor = _fact(db, company, period="FY2024", fiscal_year=2024, value=1000)
+    vendor.source_type = "FMP"
+    regional = _fact(db, company, period="2024-12-31:FY", fiscal_year=2024, value=40)
+    regional.source_id = segment.id
+    regional.source_type = "SEC"
+    _calculated(db, company, metric="revenue", period="2024", fiscal_year=2024, value=5000)
+    db.commit()
+    result = FinancialTerminalService().build(db, company, metrics=["revenue"], periodicity="annual")
+    metric = result["metrics"][0]
+    assert metric["periods"] == 2
+    assert {row["segment"]: row["value"] for row in metric["series"]} == {"consolidated": 100, "Europe": 40}
+    assert all("_precedence" not in row for row in metric["series"])
+
+
+def test_endpoint_eps_aliases_share_series_and_adjust_only_pre_split_basis(db):
+    from app.api.routes.companies import financial_terminal
+
+    company = _company(db)
+    old = _fact(db, company, metric="eps_diluted", period="2022-12-31:FY", fiscal_year=2022, value=8)
+    old.unit = "USD/share"
+    old.filed = date(2023, 2, 1)
+    restated = _fact(db, company, metric="eps_diluted", period="2023-12-31:FY", fiscal_year=2023, value=3)
+    restated.unit = "USD/share"
+    restated.filed = date(2024, 3, 1)
+    shares = _fact(db, company, metric="shares_diluted", period="2022-12-31:FY", fiscal_year=2022, value=100)
+    shares.unit = "shares"
+    shares.filed = date(2023, 2, 1)
+    db.add(CorporateAction(company_id=company.id, action_type="split", effective_date=date(2024, 2, 15), ratio=4))
+    db.add(CorporateAction(company_id=company.id, action_type="split", effective_date=date(2099, 1, 1), ratio=5))
+    db.commit()
+    out = financial_terminal("AAA", metrics="eps_diluted,eps,shares_diluted", years=10, periodicity="annual", db=db)
+    diluted, eps, shares = out["metrics"]
+    assert [diluted["metric"], eps["metric"]] == ["eps_diluted", "eps"]
+    assert diluted["series"] == eps["series"]
+    assert [(row["value"], row["unit"], row["adjusted"]) for row in eps["series"]] == [(2, "USD/share", True), (3, "USD/share", False)]
+    assert [(row["value"], row["unit"], row["adjusted"]) for row in shares["series"]] == [(400, "shares", True)]
+    assert out["coverage"]["missing"] == []
