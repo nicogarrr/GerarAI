@@ -7,6 +7,7 @@ import { getAuth } from '@/lib/better-auth/auth';
 import { headers as nextHeaders } from 'next/headers';
 import SettingsNav from '@/components/settings/SettingsNav';
 import SectionRetry from '@/components/settings/SectionRetry';
+import { withSettingsTimeout } from '@/lib/settings/with-timeout';
 import { Panel } from '@/components/ui/panel';
 import BaseCurrencyForm from '@/components/settings/BaseCurrencyForm';
 import LanguageForm from '@/components/settings/LanguageForm';
@@ -32,7 +33,10 @@ export default async function SettingsProfilePage() {
   const sessionUser = session?.user as { username?: unknown } | undefined;
   const username = typeof sessionUser?.username === 'string' ? sessionUser.username : null;
   const t = await getT();
-  const currency = await getPortfolioCurrencySettings().catch(() => null);
+  // Techo de 10 s (lib/settings/with-timeout): sin él la lectura podía
+  // tardar hasta ~24 s (15 s + reintento automático) antes de pintar el
+  // SectionRetry. La sesión (auth local) no lleva techo: no va al backend.
+  const currency = await withSettingsTimeout(getPortfolioCurrencySettings().catch(() => null));
 
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-col gap-5">

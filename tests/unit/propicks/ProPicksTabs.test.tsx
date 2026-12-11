@@ -27,8 +27,8 @@ vi.mock('@/components/proPicks/GemsView', () => ({ default: () => <div>vista-joy
 vi.mock('@/components/proPicks/PaperTradingView', () => ({ default: () => <div>vista-paper</div> }));
 vi.mock('@/components/proPicks/TrackRecordView', () => ({ default: () => <div>vista-track-record</div> }));
 vi.mock('@/components/proPicks/DcaBacktestPanel', () => ({
-    default: ({ requestState, onRequestState, unavailable }: { requestState: string; onRequestState: (state: string) => void; unavailable: boolean }) => (
-        <div>panel-dca <button disabled={unavailable} onClick={() => onRequestState('reload')}>dca:{requestState}</button></div>
+    default: ({ requestState, onRequestState, unavailable, unavailableNote }: { requestState: string; onRequestState: (state: string) => void; unavailable: boolean; unavailableNote?: string }) => (
+        <div>panel-dca <button disabled={unavailable} onClick={() => onRequestState('reload')}>dca:{requestState}</button>{unavailableNote && <p role="note">{unavailableNote}</p>}</div>
     ),
 }));
 vi.mock('@/components/proPicks/WalkForwardResults', () => ({
@@ -152,6 +152,7 @@ describe('ProPicksTabs', () => {
         const busy = await screen.findByRole('button', { name: 'Calculando...' });
         expect(busy).toBeDisabled();
         expect(screen.getByText(/Calculando backtest walk-forward/)).toBeInTheDocument();
+        expect(await screen.findByText(/walk-forward está en curso/)).toBeInTheDocument();
         await act(async () => resolve({ months: 6 }));
         expect(await screen.findByText('walk-forward:6')).toBeInTheDocument();
         runWalkForwardBacktest.mockResolvedValueOnce({ months: 24 });
@@ -207,6 +208,7 @@ describe('ProPicksTabs', () => {
             expect(screen.getByRole('button', { name: calculating })).toBeDisabled();
             await act(() => vi.advanceTimersByTimeAsync(1));
             expect(screen.getByRole('alert')).toHaveTextContent(/60/);
+            expect(screen.getByRole('note', { name: '' })).toHaveTextContent(locale === 'es' ? /recargar la página/ : /reload the page/);
             expect(screen.getByRole('link', { name: reload })).toHaveAttribute('href', '/propicks?tab=backtest');
             expect(screen.getByRole('button', { name: run })).toBeDisabled();
             expect(screen.queryByRole('button', { name: retry })).not.toBeInTheDocument();

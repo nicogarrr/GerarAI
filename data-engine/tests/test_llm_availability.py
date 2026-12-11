@@ -157,3 +157,59 @@ def test_factory_failure_is_off_not_a_promise(monkeypatch):
         raise ValueError('invalid configuration')
     monkeypatch.setattr('app.llm.factory.create_llm_provider', broken)
     assert availability('analysis', cfg())['state'] == 'off'
+
+def _two_feature_quota_setup(monkeypatch):
+    """Chat y tesis con un candidato distinto cada uno, para que el mínimo
+    por función pueda divergir: es lo que pasaba en vivo (9 h en una
+    superficie, 24 h en otra) con breakers fijados en momentos distintos."""
+    import time
+
+    from types import SimpleNamespace
+
+    from app.llm import base
+    chat_provider = SimpleNamespace(name='prov-chat', _api_key='key-chat', marker='chat')
+    thesis_provider = SimpleNamespace(name='prov-thesis', _api_key='key-thesis', marker='thesis')
+
+    def fake_candidates(provider, request):
+        if getattr(provider, 'marker', None) == 'chat':
+            return [(chat_provider, 'model-chat')]
+        return [(thesis_provider, 'model-thesis')]
+
+    monkeypatch.setattr('app.services.llm_availability._candidates', fake_candidates)
+    monkeypatch.setattr('app.llm.chat_provider.create_chat_llm_provider', lambda _: chat_provider)
+    monkeypatch.setattr('app.llm.thesis_go.create_thesis_narrative_provider', lambda _: thesis_provider)
+    return base, time.monotonic()
+
+
+def test_quota_wait_is_the_same_for_every_feature(monkeypatch):
+    """A11: una sola fuente de verdad para la espera de cuota.
+
+    La cuota es de la cuenta del proveedor, no de la función. Con el
+    breaker del chat fijado 15 h antes que el de la tesis, el mínimo por
+    función decía 9 h en el panel global y 24 h en la tesis para el mismo
+    bloqueo; ahora ambas superficies ven el bloqueo más largo.
+    """
+    base, now = _two_feature_quota_setup(monkeypatch)
+    monkeypatch.setitem(base._interactive_quota_breaker, ('prov-chat', 'model-chat'), now + 9 * 3600)
+    monkeypatch.setitem(base._interactive_quota_breaker, ('prov-thesis', 'model-thesis'), now + 24 * 3600)
+    chat = availability('chat', cfg())
+    thesis = availability('thesis', cfg())
+    assert chat['state'] == 'paused' and thesis['state'] == 'paused'
+    assert chat['reason'] == 'quota' and thesis['reason'] == 'quota'
+    assert abs(chat['retry_after_seconds'] - thesis['retry_after_seconds']) <= 1
+    assert 23 * 3600 < chat['retry_after_seconds'] <= 24 * 3600
+
+
+def test_plain_rate_limit_wait_stays_per_feature(monkeypatch):
+    """La unificación es solo para cuota/pago: un rate limit corto
+    (origin) sigue siendo por función y no infla la espera de nadie."""
+    base, now = _two_feature_quota_setup(monkeypatch)
+    monkeypatch.setitem(base._free_tier_breaker, ('prov-chat', 'model-chat'), now + 120)
+    monkeypatch.setitem(base._free_tier_breaker, ('prov-thesis', 'model-thesis'), now + 300)
+    chat = availability('chat', cfg())
+    thesis = availability('thesis', cfg())
+    assert chat['state'] == 'paused' and thesis['state'] == 'paused'
+    assert chat['reason'] == 'origin' and thesis['reason'] == 'origin'
+    assert 0 < chat['retry_after_seconds'] <= 120
+    assert 0 < thesis['retry_after_seconds'] <= 300
+    assert chat['retry_after_seconds'] < thesis['retry_after_seconds']

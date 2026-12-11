@@ -9,6 +9,43 @@ const MAX_ITEMS = 5;
 
 const RECONCILIATION_CLAIM_RE = /^SEC\/FMP reconciliation missing for reported financial facts\.?$/i;
 
+/** Cifra canónica de deuda neta (GET /api/companies/{ticker}/debt-leases, estado OFICIAL). */
+export type CanonicalNetDebt = { value: number; unit: string; date: string | null };
+
+/** Afirmación de deuda neta de la tesis: «NVDA: deuda neta de −54,09 mil M USD (2026-01-25:FY)». */
+const NET_DEBT_CLAIM_RE = /^([A-Z0-9.]+): deuda neta de ([−–-]?\d[\d\s.,]*)\s+(.+?)\s*\((\d{4}-\d{2}-\d{2}):FY\)$/;
+
+function parseNetDebtClaim(claim: string): { ticker: string; value: number; unit: string; date: string } | null {
+  const match = NET_DEBT_CLAIM_RE.exec(claim.trim());
+  if (!match) return null;
+  const raw = match[2].replace(/[−–]/g, '-').replace(/\s/g, '');
+  // Formato español de la plantilla: «−54,09» (coma decimal, punto de miles).
+  const normalized = raw.includes(',') ? raw.replace(/\./g, '').replace(',', '.') : raw;
+  const value = Number(normalized);
+  if (!Number.isFinite(value)) return null;
+  return { ticker: match[1], value, unit: match[3], date: match[4] };
+}
+
+/**
+ * Conciliación en lectura (ronda A11, datos-coherencia): la afirmación de
+ * deuda neta de la tesis se compara con la cifra canónica OFICIAL del
+ * mismo cierre. Si el periodo coincide y las cifras difieren, la
+ * afirmación queda marcada como no verificada junto a la canónica; si
+ * coinciden, no hay nada que decir. Sin canónica o sin fecha, no se
+ * concilia nada. No se afirma la causa de la diferencia (otra definición
+ * del hecho persistido): solo que difiere y sigue sin verificar.
+ */
+export function netDebtMismatch(
+  claim: string,
+  canonical: CanonicalNetDebt | null | undefined,
+): { claim: string; claimValue: number; canonicalValue: number; unit: string; date: string } | null {
+  if (!canonical || !Number.isFinite(canonical.value) || !canonical.date) return null;
+  const parsed = parseNetDebtClaim(claim);
+  if (!parsed || parsed.date !== canonical.date) return null;
+  if (Math.abs(parsed.value - canonical.value) <= 0.01) return null;
+  return { claim, claimValue: parsed.value, canonicalValue: canonical.value, unit: canonical.unit, date: canonical.date };
+}
+
 const WEAK_CLAIM_ES: ReadonlyArray<[RegExp, string]> = [
   [RECONCILIATION_CLAIM_RE, 'Falta conciliar con SEC/FMP las cifras financieras reportadas.'],
 ];
@@ -36,10 +73,18 @@ function ClaimList({ title, items, t }: { title: string; items: string[]; t: Tra
   );
 }
 
-export function SourceAuditDetail({ audit, ticker, locale = 'es', showReconciliation = true }: { audit: ResearchSourceAudit; ticker: string; locale?: Locale; showReconciliation?: boolean }) {
+export function SourceAuditDetail({ audit, ticker, locale = 'es', showReconciliation = true, canonicalNetDebt = null }: { audit: ResearchSourceAudit; ticker: string; locale?: Locale; showReconciliation?: boolean; canonicalNetDebt?: CanonicalNetDebt | null }) {
   const t = createTranslator(locale);
   const date = formatGeneratedDate(audit.created_at, undefined, locale);
   const hasReason = audit.required_fixes.length + audit.unsupported_claims.length + audit.data_conflicts.length > 0;
+  // Conciliación de deuda neta en lectura (ronda A11): cada afirmación de
+  // deuda neta sin fuente se compara con la canónica OFICIAL del mismo
+  // cierre; la que difiere se muestra con la cifra canónica al lado.
+  const netDebtMismatches = canonicalNetDebt
+    ? [...new Set([...audit.unsupported_claims, ...audit.data_conflicts])]
+        .map((claim) => netDebtMismatch(claim, canonicalNetDebt))
+        .filter((mismatch): mismatch is NonNullable<typeof mismatch> => mismatch !== null)
+    : [];
   // La conciliación ausente es UN aviso, no uno por versión: en el historial
   // plegado se oculta (showReconciliation=false) y solo se muestra en la
   // última auditoría (auditoría 5). Las débiles visibles mandan sobre el
@@ -62,6 +107,18 @@ export function SourceAuditDetail({ audit, ticker, locale = 'es', showReconcilia
       {!audit.passed && !hasReason && !onlyWeak && audit.weak_claims.length === 0 ? <p className="mt-3 text-sm text-amber-300">{t('research.auditDetail.blockedNoReason')}</p> : null}
       <ClaimList t={t} title={t('research.auditDetail.unsupportedClaims')} items={audit.unsupported_claims} />
       <ClaimList t={t} title={t('research.auditDetail.dataConflicts')} items={audit.data_conflicts} />
+      {netDebtMismatches.map((mismatch) => {
+        const canonicalNumber = new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(mismatch.canonicalValue);
+        return (
+          <p key={mismatch.claim} role="status" className="mt-3 rounded-lg border border-amber-900/60 bg-amber-950/20 p-3 text-xs text-amber-200">
+            {t('research.auditDetail.netDebtMismatch', {
+              claim: mismatch.claim,
+              canonical: `${canonicalNumber} ${mismatch.unit}`,
+              date: formatGeneratedDate(mismatch.date, undefined, locale) ?? mismatch.date,
+            })}
+          </p>
+        );
+      })}
       {/* La conciliación ausente NO es una afirmación de baja confianza, aunque
           el backend la devuelva en weak_claims: con su propio título el -5 de la
           puntuación se puede explicar con lo que se muestra. */}

@@ -151,7 +151,8 @@
     "rulesActiveOther": "{n} reglas activas",
     "evaluated": "el motor las evalúa cada 5 min.",
     "noneTriggered": "ninguna se ha disparado todavía.",
-    "createFirst": "Crear la primera alerta"
+    "createFirst": "Crear la primera alerta",
+    "cachedAt": "Guardado de {time}"
   },
   "watchlist": {
     "recent": "Últimas añadidas",
