@@ -35,6 +35,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { Panel } from '@/components/ui/panel';
 import { sectorIndustryLine } from '@/lib/labels';
 import { sortCompaniesByRelevance } from '@/lib/research/relevance';
+import { pageNumbers } from '@/lib/knowledge/library-search';
 import { fetchInBatches } from '@/lib/research/snapshots';
 import { mergeSnapshotBatches } from '@/lib/research/load-snapshots';
 import { fetchDatedChanges, type DatedChange } from '@/lib/market/dated-change';
@@ -284,9 +285,11 @@ function CompanyCard({
                                 completo al usuario visual (hover), no solo al lector de pantalla. */}
                             <span className="min-w-0 line-clamp-1 text-sm text-gray-400" title={company.name}>{company.name}</span>
                         </div>
-                        <p className="mt-1 line-clamp-1 text-xs text-gray-500" title={sectorLine}>
-                            {sectorLine}
-                        </p>
+                        {company.sector || company.industry ? (
+                            <p className="mt-1 line-clamp-1 text-xs text-gray-500" title={sectorLine}>
+                                {sectorLine}
+                            </p>
+                        ) : null}
                     </div>
                 </div>
                 <div className="mt-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
@@ -631,6 +634,18 @@ async function ResearchIndexSection({
         visible = snapshotsToRead.length
             ? await ssr.measure('snapshots-visible', () => loadSnapshots(snapshotsToRead))
             : { snapshots: {} as Record<string, CompanySnapshot>, unreadable: new Set<string>() };
+        // Auditoría 5 §7: TODAS las filas decían «No se pudo leer su
+        // research». Un lote fallido marcaba no legibles a todos sus tickers
+        // de una vez; un solo reintento de los que siguen sin leer cubre el
+        // fallo transitorio del endpoint. Lo que sigue sin leerse tras el
+        // reintento se sigue declarando no legible, nunca se inventa.
+        if (visible.unreadable.size) {
+            const retry = await ssr.measure('snapshots-visible-retry', () => loadSnapshots([...visible.unreadable]));
+            visible = {
+                snapshots: { ...visible.snapshots, ...retry.snapshots },
+                unreadable: retry.unreadable,
+            };
+        }
     } finally {
         // Abre la puerta aunque falle: el contador no puede quedar en esqueleto para siempre.
         classifyGate?.open();
@@ -832,6 +847,23 @@ async function ResearchIndexSection({
                                     {t('research.previous')}
                                 </Link>
                             ) : null}
+                            {pageNumbers(slice.page, slice.pages).map((page, index, pages) => (
+                                <span className="contents" key={page}>
+                                    {index > 0 && page - pages[index - 1]! > 1 ? <span aria-hidden="true" className="px-1 text-gray-600">…</span> : null}
+                                    {page === slice.page ? (
+                                        <span aria-current="page" className="inline-flex min-h-[44px] min-w-11 items-center justify-center rounded-lg border border-teal-500/50 bg-teal-500/10 px-2 font-medium text-teal-200 sm:min-h-0">
+                                            {fmt.formatNumber(page)}
+                                        </span>
+                                    ) : (
+                                        <Link prefetch={false}
+                                            className="inline-flex min-h-[44px] min-w-11 items-center justify-center rounded-lg border border-gray-700 px-2 py-1.5 text-gray-200 transition hover:border-teal-700 sm:min-h-0"
+                                            href={researchIndexHref(query, page, scope, sort)}
+                                        >
+                                            {fmt.formatNumber(page)}
+                                        </Link>
+                                    )}
+                                </span>
+                            ))}
                             <span className="text-xs whitespace-nowrap text-gray-500">
                                 {t('researchShared.pageOf', { current: fmt.formatNumber(slice.page), total: fmt.formatNumber(slice.pages) })}
                             </span>
@@ -886,7 +918,7 @@ export default async function ResearchPage({
     return (
         <main id="content" tabIndex={-1} className="mx-auto flex max-w-7xl flex-col gap-6 xl:max-w-[1600px]">
             <PageHeader
-                actions={<WorkProductButton />}
+                actions={<><WorkProductButton /><Link className="inline-flex min-h-[44px] items-center rounded-lg border border-gray-700 px-3 py-1.5 text-sm text-gray-200 transition hover:border-teal-700" href="/knowledge">{t('knowledge.library')}</Link></>}
                 kicker={t('research.kicker')}
                 title={t('research.indexTitle')}
             />

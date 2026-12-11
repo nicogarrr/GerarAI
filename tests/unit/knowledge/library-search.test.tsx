@@ -13,7 +13,7 @@ vi.mock('@/components/knowledge/DeleteCollectionButton', () => ({ DeleteCollecti
 vi.mock('@/app/(root)/inversores/_components/LibraryChat', () => ({ LibraryChat: () => null }));
 vi.mock('@/components/research/ThesisMarkdown', () => ({ markdownComponents: {} }));
 vi.mock('@/lib/actions/research-tools.actions', () => ({
-  getKnowledgeLibrary: library, getKnowledgeDocument: vi.fn(async () => null), getKnowledgeDocumentChunks: vi.fn(async () => []),
+  getKnowledgeLibrary: library, searchResearchLibrary: vi.fn(async () => ({ results: [], total: 0 })), getKnowledgeDocument: vi.fn(async () => null), getKnowledgeDocumentChunks: vi.fn(async () => []),
   // La página importa las variantes *Result de las mutaciones: nombrarlas
   // en el mock o el render falla con «No "..." export is defined».
   createKnowledgeCollectionResult: vi.fn(), decideKnowledgePrinciple: vi.fn(), extractKnowledgePrinciples: vi.fn(), installKnowledgeDefaults: vi.fn(),
@@ -45,7 +45,7 @@ describe('Biblioteca: buscador', () => {
   });
 
   it('con ?q= pide la búsqueda al backend, cuenta resultados y conserva la búsqueda al abrir y paginar', async () => {
-    library.mockResolvedValue({ ...base, documents: Array.from({ length: 50 }, (_, i) => doc(i + 1, `Carta ${i + 1}`)), documentSearch: { query: 'buffett', total: 73 } });
+    library.mockResolvedValue({ ...base, documents: Array.from({ length: 20 }, (_, i) => doc(i + 1, `Carta ${i + 1}`)), documentSearch: { query: 'buffett', total: 73 } });
     render(await Knowledge({ searchParams: Promise.resolve({ q: '  buffett  ' }) }));
     expect(library).toHaveBeenCalledWith(expect.objectContaining({ q: 'buffett' }));
     expect((screen.getByLabelText('Buscar en la biblioteca') as HTMLInputElement).value).toBe('buffett');
@@ -54,8 +54,8 @@ describe('Biblioteca: buscador', () => {
     const reader = screen.getAllByRole('link', { name: 'Carta 1' })[0];
     expect(reader.getAttribute('href')).toBe('/knowledge?document=1&q=buffett#fragmentos');
     const pager = screen.getAllByRole('navigation', { name: 'Páginas de documentos' })[0];
-    expect(within(pager).getByText('1-50 de 73')).toBeTruthy();
-    expect(within(pager).getByRole('link', { name: 'Siguientes' }).getAttribute('href')).toBe('/knowledge?tab=biblioteca&documentOffset=50&q=buffett');
+    expect(within(pager).getByText('1-20 de 73')).toBeTruthy();
+    expect(within(pager).getByRole('link', { name: 'Siguientes' }).getAttribute('href')).toBe('/knowledge?tab=biblioteca&documentOffset=20&q=buffett');
   });
 
   it('sin coincidencias no invita a subir el primer documento y ofrece la búsqueda universal', async () => {

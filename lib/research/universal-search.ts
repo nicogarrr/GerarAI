@@ -27,6 +27,7 @@ export type UniversalSearchScores = {
 export type UniversalSearchResult = {
   entity_type: string;
   entity_id: number;
+  document_id?: number | null;
   title: string;
   text: string;
   ticker: string | null;
@@ -101,8 +102,12 @@ function asResultItem(value: unknown): UniversalSearchResult {
     throw new UniversalSearchContractError('a result item lacks entity_type/entity_id');
   }
   const scores = isRecord(value.scores) ? value.scores : {};
+  const metadata = isRecord(value.metadata) ? value.metadata : {};
+  const documentId = asFiniteNumber(value.entity_type === 'document_chunk' ? metadata.document_id
+    : value.entity_type === 'knowledge_chunk' ? metadata.knowledge_document_id : null);
   return {
     entity_type: value.entity_type,
+    ...(documentId !== null && Number.isSafeInteger(documentId) && documentId > 0 ? { document_id: documentId } : {}),
     entity_id: entityId,
     title: asString(value.title),
     text: asString(value.text),

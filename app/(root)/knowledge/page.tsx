@@ -18,6 +18,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { PageHeader } from '@/components/ui/page-header';
 import {
+  searchResearchLibrary,
   createKnowledgeCollectionResult,
   decideKnowledgePrinciple,
   extractKnowledgePrinciples,
@@ -36,6 +37,9 @@ import { DeleteDocumentButton } from '@/components/knowledge/DeleteDocumentButto
 import { DocumentFreshness } from '@/components/knowledge/DocumentFreshness';
 import { KnowledgeDocumentsFilter } from '@/components/knowledge/KnowledgeDocumentsFilter';
 import { LibrarySearchForm } from '@/components/knowledge/LibrarySearchForm';
+import { GroupedSearchResults } from '@/components/knowledge/GroupedSearchResults';
+import { LibraryPagination } from '@/components/knowledge/LibraryPagination';
+import { LIBRARY_PAGE_SIZE } from '@/lib/knowledge/library-search';
 import { ThesisSyncFailures } from '@/components/knowledge/ThesisSyncFailures';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { formatDate, formatNumber, formatPercent } from '@/lib/format';
@@ -52,7 +56,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t('knowledge.metadataTitle'), description: t('knowledge.metadataDescription') };
 }
 
-const KNOWLEDGE_PAGE_SIZE = 50;
+const KNOWLEDGE_PAGE_SIZE = LIBRARY_PAGE_SIZE;
 
 type PageProps = { searchParams: Promise<{ document?: string; status?: string; tab?: string; documentOffset?: string; principleOffset?: string; q?: string }> };
 
@@ -181,6 +185,18 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
     throw error;
   }
   const { collections, documents, principles, jobs } = library;
+  // Una sola búsqueda: el mismo ?q= busca por título/autor/ticker (arriba,
+  // getKnowledgeLibrary) Y dentro del texto (motor universal, /search). Si el
+  // motor de texto falla, la lista por título sigue pintando: nunca un crash
+  // de página por la segunda búsqueda. La lógica del motor no se toca (UX-9).
+  let textSearch: Awaited<ReturnType<typeof searchResearchLibrary>> | null = null;
+  if (searchQuery) {
+    try {
+      textSearch = await searchResearchLibrary({ query: searchQuery });
+    } catch (error) {
+      console.error('[knowledge] text search failed, title search still shown', error);
+    }
+  }
   const thesisSyncFailed = library.thesisSyncFailed ?? [];
   // Deep links resolve independently of the current page; 404 stays harmless.
   let selectedDocument: Awaited<ReturnType<typeof getKnowledgeDocument>> = null;
@@ -239,6 +255,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
         description={t('knowledge.description')}
         actions={<div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
           <LibraryChat scope="library" label={t('knowledge.askLibrary')} />
+          <Button asChild className="h-11 w-full sm:w-auto" variant="outline"><Link href="/research">{t('research.indexTitle')}</Link></Button>
           <Button asChild className="h-11 w-full sm:w-auto" variant="outline"><Link href="/search"><FileSearch aria-hidden="true" className="h-4 w-4" />{t('knowledge.searchAll')}</Link></Button>
           <Button asChild className="h-11 w-full sm:w-auto" variant="outline"><Link href="/knowledge-graph"><Library aria-hidden="true" className="h-4 w-4" />{t('knowledgeGraph.canvas.feature')}</Link></Button>
         </div>}
@@ -369,7 +386,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
           <div className="mb-2" />
         )}
         <LibrarySearchForm locale={locale} query={searchQuery} t={t} total={library.documentSearch?.total ?? null} />
-        <PageNavigation offset={documentOffset} count={documents.length} total={library.documentSearch?.total ?? library.documentTotal} parameter="documentOffset" tab="biblioteca" q={searchQuery} t={t} />
+        <LibraryPagination offset={documentOffset} count={documents.length} total={library.documentSearch?.total ?? library.documentTotal} pageSize={KNOWLEDGE_PAGE_SIZE} href={(next) => `/knowledge?${new URLSearchParams({ tab: 'biblioteca', ...(next > 0 ? { documentOffset: String(next) } : {}), ...(searchQuery ? { q: searchQuery } : {}) })}`} ariaLabel={t('knowledge.pagesDocuments')} t={t} />
         {!documents.length && !library.documentSearch ? <div className="py-2 text-sm text-gray-500"><p>{t('knowledge.emptyDocuments')}</p><Link className="mt-2 inline-flex min-h-[44px] items-center gap-2 rounded-md border border-teal-800 px-3 py-2 text-xs font-medium text-teal-300 hover:border-teal-600 hover:text-teal-200" href="/knowledge?tab=subir">{t('knowledge.uploadFirst')}</Link></div> : null}
         <KnowledgeDocumentsFilter
           documentsAria={t('knowledge.documentsAria')}
@@ -458,7 +475,10 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
         />
       </section>
 
-      <PageNavigation offset={documentOffset} count={documents.length} total={library.documentSearch?.total ?? library.documentTotal} parameter="documentOffset" tab="biblioteca" q={searchQuery} t={t} />
+      {searchQuery && textSearch?.results.length ? (
+        <GroupedSearchResults locale={locale} query={searchQuery} results={textSearch.results} t={t} total={textSearch.total} />
+      ) : null}
+      <LibraryPagination offset={documentOffset} count={documents.length} total={library.documentSearch?.total ?? library.documentTotal} pageSize={KNOWLEDGE_PAGE_SIZE} href={(next) => `/knowledge?${new URLSearchParams({ tab: 'biblioteca', ...(next > 0 ? { documentOffset: String(next) } : {}), ...(searchQuery ? { q: searchQuery } : {}) })}`} ariaLabel={t('knowledge.pagesDocuments')} t={t} />
 
       <section className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5">
         <h2 className="mb-3 font-semibold tracking-tight text-gray-100">{t('knowledge.stats.collections')}</h2>
@@ -661,14 +681,22 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
   );
 }
 
+// Principios siguen paginando a 50 (así los sirve el backend); los
+// documentos usan LibraryPagination (20, con números). Esta envoltura solo
+// traduce los parámetros de PageNavigation a LibraryPagination.
 function PageNavigation({ offset, count, total, parameter, tab, status, q, t }: {
   offset: number; count: number; total: number; parameter: string; tab: string; status?: string; q?: string; t: TranslateFn;
 }) {
-  const href = (next: number) => `/knowledge?${new URLSearchParams({ tab, [parameter]: String(next), ...(status ? { status } : {}), ...(q ? { q } : {}) })}`;
-  if (offset === 0 && offset + count >= total) return null;
-  return <nav aria-label={tab === 'principios' ? t('knowledge.pagesPrinciples') : t('knowledge.pagesDocuments')} className="my-4 flex flex-wrap items-center gap-3 text-sm text-gray-400">
-    <span>{count ? t('knowledge.pagerRange', { start: offset + 1, end: offset + count, total }) : t('knowledge.pagerRangeZero', { total })}</span>
-    {offset > 0 ? <Button asChild variant="outline" className="min-h-11"><Link href={href(Math.max(0, offset - KNOWLEDGE_PAGE_SIZE))}>{t('knowledge.pagerPrevious')}</Link></Button> : null}
-    {offset + count < total ? <Button asChild variant="outline" className="min-h-11"><Link href={href(offset + KNOWLEDGE_PAGE_SIZE)}>{t('knowledge.pagerNext')}</Link></Button> : null}
-  </nav>;
+  const href = (next: number) => `/knowledge?${new URLSearchParams({ tab, ...(next > 0 ? { [parameter]: String(next) } : {}), ...(status ? { status } : {}), ...(q ? { q } : {}) })}`;
+  return (
+    <LibraryPagination
+      offset={offset}
+      count={count}
+      total={total}
+      pageSize={50}
+      href={href}
+      ariaLabel={tab === 'principios' ? t('knowledge.pagesPrinciples') : t('knowledge.pagesDocuments')}
+      t={t}
+    />
+  );
 }
