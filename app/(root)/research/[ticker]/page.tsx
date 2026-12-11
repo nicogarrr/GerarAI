@@ -43,6 +43,7 @@ import { ResearchDocumentsSection } from '@/components/research/sections/Researc
 import { QuickGlancePanel } from '@/components/research/QuickGlancePanel';
 import { DividendSnapshotWithKeyStats, dividendSkeletonHeightPx, DIVIDEND_SKELETON_CLASS } from '@/components/research/DividendSnapshotWithKeyStats';
 import { getAnalystConsensus } from '@/lib/research/analyst-targets';
+import { getDecisionFairValue } from '@/lib/research/fair-value';
 import { getCompanyDividends } from '@/lib/research/dividends';
 import { getKeyStats } from '@/lib/research/key-stats';
 import { researchValuability, researchValuabilityLabel, visibleThesisRating } from '@/lib/research/coverage-state';
@@ -1028,12 +1029,16 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   // La cotizacion de la cabecera se lanza en cuanto se conoce el listado (market),
   // en paralelo al resto de lecturas de la vista. Nunca rechaza: null = el cliente
   // la pide como antes (mismo efecto que el undefined de antes si market falla).
+  const decisionQuoteSymbol = quoteSymbolFor({ exchange: company.exchange ?? undefined, currency: company.currency ?? undefined }, ticker);
   const headerQuotePromise = headerQuoteFromMarket(marketPromise, (symbol) => (isE2EMarketFixtureEnabled(process.env, ticker)
-    ? Promise.resolve(e2eExtendedQuoteFixture(ticker) as ExtendedQuote)
+    ? Promise.resolve(e2eExtendedQuoteFixture(symbol) as ExtendedQuote)
     : researchRequest<ExtendedQuote>(`/api/companies/${encodeURIComponent(symbol)}/extended-quote`, { timeoutMs: 6000 }).catch(() => null)));
   // Fecha de la cotizacion para el aviso de listado: viaja como promesa (el aviso
   // ya esta en su Suspense). Si market falla, sin fecha (null), como antes.
   const headerPriceAsOfPromise = priceAsOfFromMarket(marketPromise);
+  // La decisión usa la precedencia canónica, pero exige unidad y base verificadas.
+  // Se comparte esta lectura entre las dos variantes de la tarjeta.
+  const canonicalFairValuePromise = snapshot.latest_thesis && activeView === 'overview' ? getDecisionFairValue(ticker) : undefined;
   // Constructores de secciones: cada pestaña compone sus módulos como
   // secciones seguidas con título claro («Una fila, no tres menús», 29-oct-2026).
   const buildOverviewContent = async (): Promise<React.ReactNode> => {
@@ -1136,7 +1141,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
                 ) : null}
                 <ThesisSummary thesis={snapshot.latest_thesis} model={snapshot.model_summary} locale={locale} />
                 <Suspense fallback={<ThesisDecisionCard thesis={snapshot.latest_thesis} model={snapshot.model_summary} currency={snapshot.company.currency} locale={locale} />}>
-                  <LiveThesisDecisionCard quote={headerQuotePromise} thesis={snapshot.latest_thesis} model={snapshot.model_summary} currency={snapshot.company.currency} locale={locale} />
+                  <LiveThesisDecisionCard fairValue={canonicalFairValuePromise} quote={headerQuotePromise} quoteSymbol={decisionQuoteSymbol} ticker={ticker} thesis={snapshot.latest_thesis} model={snapshot.model_summary} currency={snapshot.company.currency} locale={locale} />
                 </Suspense>
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   {/*
@@ -2070,9 +2075,11 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
                 <LiveThesisDecisionCard
                   compact
                   currency={company.currency}
+                  fairValue={canonicalFairValuePromise}
                   locale={locale}
                   model={snapshot.model_summary}
                   quote={headerQuotePromise}
+                  quoteSymbol={decisionQuoteSymbol}
                   thesis={snapshot.latest_thesis}
                   ticker={ticker}
                 />

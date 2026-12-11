@@ -4,17 +4,17 @@ import { isValidCurrencyCode, createFormatters, marginOfSafetyDisplay } from '@/
 import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale';
 import { createTranslator } from '@/lib/i18n/translate';
 import { RATING_KEYS } from '@/lib/research/rating-keys';
+import { chartPriceUnit } from '@/lib/market/chart-price-units';
+import { fairValueLabelText } from '@/lib/portfolio/holding-signals';
+import type { components } from '@/lib/research/openapi.generated';
+import type { CanonicalFairValue } from '@/lib/research/fair-value';
 import { canShowThesisText, type ThesisTextVersion } from '@/components/research/ThesisSummary';
 import CashBurnVerdict from '@/components/research/CashBurnVerdict';
 import { cashBurnEvidenceFromThesis, isCashBurn } from '@/lib/research/cash-burn';
 
 type DecisionThesis = ThesisTextVersion & {
   rating?: string | null;
-  valuation_basis?: unknown;
-  current_price?: string | null;
-  expected_value?: string | null;
-  base_value?: string | null;
-  margin_of_safety?: string | null;
+  decision_valuation?: components['schemas']['SnapshotThesisDecisionValuationOut'] | null;
   catalysts?: unknown[] | null;
   invalidation_criteria?: unknown[] | null;
 };
@@ -46,11 +46,11 @@ function catalystText(value: unknown, estimatedLabel: string, formatDate: (value
 export function ThesisDecisionCard({
   thesis,
   model,
-  currency,
   locale = DEFAULT_LOCALE,
   compact = false,
   ticker,
   livePrice = null,
+  canonicalFairValue = null,
 }: {
   thesis: DecisionThesis;
   model: { publishable: boolean } | null | undefined;
@@ -60,11 +60,18 @@ export function ThesisDecisionCard({
   compact?: boolean;
   ticker?: string;
   /**
-   * Cotización viva de la cabecera (misma lectura). Si llega y su divisa es la
-   * de la ficha, «Precio actual» es esta y el margen se recalcula con ella; si
-   * no, la tarjeta rotula el precio y el margen como de la tesis, con su fecha.
+   * Cotización verificada de la cabecera con su etiqueta de sesión.
+   * El margen requiere también moneda y base comparables.
    */
-  livePrice?: { price: number; currency: string } | null;
+  livePrice?: { price: number; currency: string; label: string } | null;
+  /**
+   * Valor justo canónico (la MISMA lectura que Vistazo: getCanonicalFairValue).
+   * Auditoría 6, hallazgo 8: Vistazo mostraba 198,50 US$ (lectura canónica)
+   * mientras esta caja mostraba 209,01 US$ (expected_value guardado en la
+   * tesis). Con valor canónico publicable, «Valor esperado» es el canónico;
+   * sin él, la caja sigue mostrando el de la tesis con su fecha, sin inventar.
+   */
+  canonicalFairValue?: CanonicalFairValue | null;
 }) {
   if (!canShowThesisText(thesis, model)) return null;
   const t = createTranslator(locale);
@@ -78,38 +85,55 @@ export function ThesisDecisionCard({
     );
   }
   const fmt = createFormatters(locale);
-  const money = (value: string | null | undefined) => {
-    if (value == null || !isValidCurrencyCode(currency)) return fmt.na;
-    return fmt.formatMoney(value, currency);
-  };
-  const expected = money(thesis.expected_value);
-  // `created_at` es la fecha de GENERACIÓN de la versión, no de revisión:
-  // la tarjeta la rotulaba «Última revisión» y contradecía su propia nota
-  // («Al generar la tesis…», misma fecha). Se renombra la clave a `generated`.
+  const money = (value: number | null | undefined, unit: string | null | undefined) => (
+    value != null && Number.isFinite(value) && value > 0 && isValidCurrencyCode(unit) ? fmt.formatMoney(value, unit) : fmt.na
+  );
+  const verifiedBasis = (basis: unknown) => basis === 'ordinary_share' || basis === 'adr';
+  const canonical = canonicalFairValue?.publishable && typeof canonicalFairValue.value === 'number'
+    && Number.isFinite(canonicalFairValue.value) && canonicalFairValue.value > 0 ? canonicalFairValue : null;
+  const snapshot = thesis.decision_valuation;
+  const expectedCurrency = canonical ? canonical.currency : snapshot?.currency;
+  const expectedBasis = canonical ? canonical.share_basis : snapshot?.share_basis;
+  const expectedNumber = verifiedBasis(expectedBasis) ? (canonical ? canonical.value : snapshot?.expected_value) : null;
+  const expected = money(expectedNumber, expectedCurrency);
+  const canonicalNote = canonical ? [
+    canonical.label ? fairValueLabelText(canonical.label, locale) : null,
+    canonical.as_of ? fmt.formatMarketDate(canonical.as_of) : t('researchShared.canonicalFairValue.noDate'),
+    canonical.stale ? t('researchShared.canonicalFairValue.statusStale') : null,
+  ].filter(Boolean).join(' · ') : null;
+
   const generated = thesis.created_at ? fmt.formatMarketDate(thesis.created_at) : null;
-  const live = livePrice && Number.isFinite(livePrice.price) && livePrice.price > 0
-    && isValidCurrencyCode(currency) && livePrice.currency.toUpperCase() === currency.toUpperCase()
-    ? livePrice
-    : null;
-  const expectedNumber = thesis.expected_value != null ? Number(thesis.expected_value) : NaN;
-  const thesisPrice = money(thesis.current_price);
-  const thesisMargin = thesis.margin_of_safety != null
-    ? marginOfSafetyDisplay(thesis.margin_of_safety, thesis.base_value, locale)
-    : fmt.na;
-  // Margen estándar (V - P) / V (misma fórmula que el motor) con el precio vivo.
-  const liveMargin = live && Number.isFinite(expectedNumber) && expectedNumber > 0
-    ? marginOfSafetyDisplay((expectedNumber - live.price) / expectedNumber, expectedNumber, locale)
-    : null;
-  const price = live ? fmt.formatMoney(live.price, live.currency) : thesisPrice;
-  const margin = live ? (liveMargin ?? fmt.na) : thesisMargin;
-  const priceLabel = live
-    ? t('research.thesisDecision.price')
-    : generated ? t('research.thesisDecision.priceAtThesis', { date: generated }) : t('research.thesisDecision.priceThesis');
-  const marginLabel = live || !generated
+  const sameUnit = (left?: string | null, right?: string | null) => {
+    const a = chartPriceUnit(left);
+    const b = chartPriceUnit(right);
+    return Boolean(a && b && a.currency === b.currency && a.divisor === b.divisor);
+  };
+  const live = livePrice && Number.isFinite(livePrice.price) && livePrice.price > 0 && isValidCurrencyCode(livePrice.currency)
+    ? livePrice : null;
+  const snapshotDate = snapshot?.price_as_of ? fmt.formatMarketDate(snapshot.price_as_of) : null;
+  const thesisPrice = snapshotDate ? money(snapshot?.price, snapshot?.price_currency) : fmt.na;
+  const marginAgainst = (value: number | null | undefined, price: number | null | undefined) => (
+    typeof price === 'number' && Number.isFinite(price) && price > 0
+      && typeof value === 'number' && Number.isFinite(value) && value > 0
+      ? marginOfSafetyDisplay((value - price) / value, value, locale) : fmt.na
+  );
+  const thesisMargin = snapshotDate && verifiedBasis(snapshot?.share_basis) && sameUnit(snapshot?.currency, snapshot?.price_currency)
+    ? marginAgainst(snapshot?.expected_value, snapshot?.price) : fmt.na;
+  // Live quotes reach this card only from the validated listing. A missing
+  // basis, a currency mismatch or an unmatched quote must never inherit a
+  // thesis margin. Historical and canonical pairs are kept separate.
+  const liveMargin = live && verifiedBasis(expectedBasis) && sameUnit(live.currency, expectedCurrency)
+    ? marginAgainst(expectedNumber, live.price) : fmt.na;
+  const price = live ? money(live.price, live.currency) : canonical ? fmt.na : thesisPrice;
+  const margin = live || canonical ? liveMargin : thesisMargin;
+  const priceLabel = live?.label ?? (canonical
+    ? t('research.thesisDecision.quotePrice')
+    : snapshotDate ? t('research.thesisDecision.priceAtThesis', { date: snapshotDate }) : t('research.thesisDecision.priceThesis'));
+  const marginLabel = live || canonical || !snapshotDate
     ? t('research.thesisDecision.margin')
-    : t('research.thesisDecision.marginAtThesis', { date: generated });
-  const thesisSnapshotNote = live && generated && thesisPrice !== price
-    ? t('research.thesisDecision.snapshotNote', { date: generated, price: thesisPrice, margin: thesisMargin })
+    : t('research.thesisDecision.marginAtThesis', { date: snapshotDate });
+  const thesisSnapshotNote = (canonical || live) && snapshotDate && thesisPrice !== fmt.na
+    ? t('research.thesisDecision.snapshotNote', { date: snapshotDate, price: thesisPrice, margin: thesisMargin })
     : null;
   const rating = thesis.rating && RATING_KEYS[thesis.rating]
     ? t(RATING_KEYS[thesis.rating])
@@ -130,7 +154,9 @@ export function ThesisDecisionCard({
         <h3 className="text-sm font-semibold tracking-tight text-teal-200">{t('research.thesisDecision.title')}</h3>
         {rating ? (
           <span className="inline-flex items-center rounded-full border border-teal-500/30 bg-teal-500/10 px-2.5 py-0.5 text-xs font-semibold text-teal-200">
-            {rating}
+            {generated
+              ? t('research.thesisDecision.ratingDated', { rating, date: generated })
+              : t('research.thesisDecision.ratingUndated', { rating })}
           </span>
         ) : null}
       </div>
@@ -141,7 +167,7 @@ export function ThesisDecisionCard({
           caben 3 columnas de 128px. */}
       <dl className="mt-3 grid gap-2.5 text-sm sm:[grid-template-columns:repeat(auto-fit,minmax(8rem,1fr))]">
         <div className="rounded-lg border border-gray-700/50 bg-surface-2/50 px-3 py-2.5">
-          <dt className="text-xs font-medium uppercase tracking-wider text-gray-500">{t('research.thesisDecision.expected')}</dt>
+          <dt className="text-xs font-medium uppercase tracking-wider text-gray-500">{canonical ? t('research.thesisDecision.canonicalExpected') : t('research.thesisDecision.expected')}</dt>
           <dd className="mt-1 text-base font-semibold tracking-tight tabular-nums text-gray-100">{expected}</dd>
         </div>
         <div className="rounded-lg border border-gray-700/50 bg-surface-2/50 px-3 py-2.5">
@@ -153,6 +179,9 @@ export function ThesisDecisionCard({
           <dd className="mt-1 text-base font-semibold tracking-tight tabular-nums text-gray-100">{margin}</dd>
         </div>
       </dl>
+      {canonicalNote ? (
+        <p className="mt-2 text-xs text-gray-500" data-testid="thesis-decision-canonical-note">{canonicalNote}</p>
+      ) : null}
       {thesisSnapshotNote ? (
         <p className="mt-2 text-xs text-gray-500" data-testid="thesis-decision-snapshot-note">{thesisSnapshotNote}</p>
       ) : null}

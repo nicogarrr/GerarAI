@@ -245,3 +245,28 @@ def test_enabling_alerts_notifies_the_first_existing_level(db, monkeypatch):
 
     repeat = _run(db, {"UBER": _snap()})
     assert repeat["alerted"] == [] and len(_alerts(db)) == 1  # idempotente el mismo mes
+
+
+def test_decision_unit_projection_does_not_change_legacy_alert_input(db):
+    from app.models import MarketPrice, ValuationModel, ValuationOutput
+    from app.services import fair_value_service as fvs
+    from app.services.valuation_level_service import _default_snapshots
+
+    company = _company(db, 'UNIT', currency='USD')
+    model = ValuationModel(company_id=company.id, model_type='dcf', version=1, status='final', calculation_trace={})
+    db.add(model)
+    db.flush()
+    db.add_all([
+        ValuationOutput(valuation_model_id=model.id, scenario='base', value_per_share=100,
+                        output_payload={'expected_value': 100, 'value_currency': 'EUR', 'value_per_share_basis': 'ordinary_share'}),
+        MarketPrice(company_id=company.id, date=TODAY, close=70, quote_currency='USD', source='yfinance'),
+    ])
+    db.commit()
+    legacy = fvs.resolve_fair_values(db, [company])[company.id]
+    assert legacy['currency'] == 'USD' and 'share_basis' not in legacy
+    decision = fvs.resolve_fair_value(db, company, live=False, decision_units=True)
+    assert decision['currency'] == 'EUR' and decision['share_basis'] == 'ordinary_share'
+    snapshot = _default_snapshots(db, [company], today=TODAY)['UNIT']
+    # Documents existing risk: legacy alert code sees the old USD label and
+    # remains unable to detect this FX mismatch, not a new decision contract.
+    assert (snapshot.fair_value, snapshot.price, snapshot.currency) == (100, 70, 'USD')

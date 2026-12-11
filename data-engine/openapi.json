@@ -8612,6 +8612,17 @@
             ],
             "title": "High"
           },
+          "listing_symbol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Listing Symbol"
+          },
           "low": {
             "anyOf": [
               {
@@ -23262,6 +23273,73 @@
         "title": "SnapshotRecentChangeOut",
         "type": "object"
       },
+      "SnapshotThesisDecisionValuationOut": {
+        "properties": {
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "expected_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Value"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "price_as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price As Of"
+          },
+          "price_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Currency"
+          },
+          "share_basis": {
+            "enum": [
+              "ordinary_share",
+              "adr"
+            ],
+            "title": "Share Basis",
+            "type": "string"
+          }
+        },
+        "required": [
+          "currency",
+          "share_basis"
+        ],
+        "title": "SnapshotThesisDecisionValuationOut",
+        "type": "object"
+      },
       "SnapshotThesisSummaryOut": {
         "properties": {
           "archived_margin_of_safety": {
@@ -23339,6 +23417,16 @@
           "data_confidence_score": {
             "title": "Data Confidence Score",
             "type": "integer"
+          },
+          "decision_valuation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SnapshotThesisDecisionValuationOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "executive_summary": {
             "title": "Executive Summary",
@@ -132977,6 +133065,16 @@
                 }
               ],
               "title": "X-Cavaai-Username-Signature"
+            }
+          },
+          {
+            "in": "query",
+            "name": "decision_units",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Decision Units",
+              "type": "boolean"
             }
           }
         ],

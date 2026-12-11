@@ -9,7 +9,7 @@ from app.services.fair_value_projection import output_reading_statement, reading
 
 FIELDS = (
     "listed_share_values", "adr_ratio", "expected_value", "base_value",
-    "estimated_inputs", "valuation_label", "warnings",
+    "estimated_inputs", "valuation_label", "warnings", "value_currency", "value_per_share_basis",
 )
 
 
@@ -35,7 +35,7 @@ def test_other_dialects_index_the_payload_without_lateral():
 
 
 def test_reading_payload_maps_columns_in_order_and_drops_the_id():
-    row = (7, "lsv", "adr", 1.5, 2.5, ["e"], "label", ["w"])
+    row = (7, "lsv", "adr", 1.5, 2.5, ["e"], "label", ["w"], "EUR", "ordinary_share")
     assert reading_payload(row) == dict(zip(FIELDS, row[1:]))
 
 

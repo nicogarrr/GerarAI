@@ -15,14 +15,14 @@ def output_reading_statement(db, model_ids):
             column("listed_share_values", JSON), column("adr_ratio", JSON),
             column("expected_value", JSON), column("base_value", JSON),
             column("estimated_inputs", JSON), column("valuation_label", JSON),
-            column("warnings", JSON),
+            column("warnings", JSON), column("value_currency", JSON), column("value_per_share_basis", JSON),
         ).render_derived(with_types=True).lateral()
         fields = tuple(inputs.c)
         sources = [inputs]
     else:
         fields = tuple(payload[key] for key in (
             "listed_share_values", "adr_ratio", "expected_value", "base_value",
-            "estimated_inputs", "valuation_label", "warnings",
+            "estimated_inputs", "valuation_label", "warnings", "value_currency", "value_per_share_basis",
         ))
     statement = select(ValuationOutput.valuation_model_id, *fields).where(
         ValuationOutput.valuation_model_id.in_(model_ids),
@@ -35,5 +35,5 @@ def output_reading_statement(db, model_ids):
 def reading_payload(row):
     return dict(zip((
         "listed_share_values", "adr_ratio", "expected_value", "base_value",
-        "estimated_inputs", "valuation_label", "warnings",
+        "estimated_inputs", "valuation_label", "warnings", "value_currency", "value_per_share_basis",
     ), row[1:], strict=True))

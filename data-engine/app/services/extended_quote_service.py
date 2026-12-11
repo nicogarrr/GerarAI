@@ -34,6 +34,7 @@ def _display_currency(value: Any) -> str | None:
 
 class ExtendedQuote(BaseModel):
     ticker: str
+    listing_symbol: str | None = None
     status: Literal["available", "retrasado", "unavailable"] = "unavailable"
     session: SessionName = "cerrado"
     price_session: SessionName | None = None
@@ -150,7 +151,10 @@ def parse_extended_chart(
         return False  # sabado: no hay sesion 23/5
 
     session = session_at(now)
+    symbol = meta.get('symbol')
+    listing_symbol = ticker.strip().upper() if isinstance(symbol, str) and symbol.strip().upper() == yahoo_chart_symbol(ticker) else None
     result = ExtendedQuote(
+        listing_symbol=listing_symbol,
         ticker=ticker, fetched_at=now, session=session, currency=_display_currency(meta.get("currency"))
     )
     quotes = (node.get("indicators") or {}).get("quote") or []

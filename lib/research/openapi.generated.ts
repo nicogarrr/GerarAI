@@ -11264,6 +11264,8 @@ export interface components {
             fetched_at: number;
             /** High */
             high?: number | null;
+            /** Listing Symbol */
+            listing_symbol?: string | null;
             /** Low */
             low?: number | null;
             /** Metrics Session */
@@ -15923,6 +15925,24 @@ export interface components {
                 [key: string]: unknown;
             }[] | null;
         };
+        /** SnapshotThesisDecisionValuationOut */
+        SnapshotThesisDecisionValuationOut: {
+            /** Currency */
+            currency: string;
+            /** Expected Value */
+            expected_value?: number | null;
+            /** Price */
+            price?: number | null;
+            /** Price As Of */
+            price_as_of?: string | null;
+            /** Price Currency */
+            price_currency?: string | null;
+            /**
+             * Share Basis
+             * @enum {string}
+             */
+            share_basis: "ordinary_share" | "adr";
+        };
         /** SnapshotThesisSummaryOut */
         SnapshotThesisSummaryOut: {
             /** Archived Margin Of Safety */
@@ -15944,6 +15964,7 @@ export interface components {
             current_price: string | null;
             /** Data Confidence Score */
             data_confidence_score: number;
+            decision_valuation?: components["schemas"]["SnapshotThesisDecisionValuationOut"] | null;
             /** Executive Summary */
             executive_summary: string;
             /** Expected Value */
@@ -37466,7 +37487,7 @@ export interface operations {
     };
     fair_value_api_valuation__ticker__fair_value_get: {
         parameters: {
-            query?: never;
+            query?: { decision_units?: boolean };
             header?: {
                 "x-cavaai-user"?: string | null;
                 "x-cavaai-tenant"?: string | null;

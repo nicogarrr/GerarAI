@@ -19,6 +19,7 @@ from app.services.fair_value_service import (
     EngineBlock,
     EngineGap,
     _as_date,
+    _candidate_units,
     _engine_block,
     _engine_value,
     _engine_warnings,
@@ -69,7 +70,7 @@ def _legacy_readings(db: Session, company_ids: Iterable[int], *, gaps: dict[int,
             adr = bool(payload.get('adr_ratio')) and (not isinstance(payload.get('listed_share_values'), dict))
             payload_gaps.setdefault(company_id, ENGINE_GAP_ADR if adr else ENGINE_GAP_NON_POSITIVE)
             continue
-        out[company_id] = Candidate(value=value, as_of=_as_date(model.created_at), publishable=model.status == 'final', estimated_inputs=_estimated_inputs(output.output_payload), method_label=_method_label(output.output_payload), warnings=_engine_warnings(output.output_payload))
+        out[company_id] = Candidate(value=value, as_of=_as_date(model.created_at), publishable=model.status == 'final', estimated_inputs=_estimated_inputs(output.output_payload), method_label=_method_label(output.output_payload), warnings=_engine_warnings(output.output_payload), **_candidate_units(output.output_payload))
     if gaps is not None:
         models_by_company = {int(model.company_id): model for model in models}
         for company_id in ids:
@@ -94,7 +95,7 @@ def _compare(session, ids):
 
 @pytest.mark.parametrize('payload', [
     None, [], [1], 'string', 42, True, {},
-    {'expected_value': 150}, {'expected_value': '150'},
+    {'expected_value': 150, 'value_currency': 'EUR', 'value_per_share_basis': 'ordinary_share'}, {'expected_value': '150'},
     {'expected_value': 0, 'base_value': 125},
     {'expected_value': 'Infinity', 'base_value': 125},
     {'adr_ratio': 8, 'expected_value': 150},

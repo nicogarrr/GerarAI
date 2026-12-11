@@ -163,6 +163,15 @@ class CalculatedMetricsResponse(BaseModel):
     metrics: list[CalculatedMetricOut]
 
 
+class SnapshotThesisDecisionValuationOut(BaseModel):
+    expected_value: float | None = None
+    currency: str
+    share_basis: Literal['ordinary_share', 'adr']
+    price: float | None = None
+    price_currency: str | None = None
+    price_as_of: date | None = None
+
+
 class SnapshotThesisSummaryOut(BaseModel):
     id: int
     version: int
@@ -176,6 +185,7 @@ class SnapshotThesisSummaryOut(BaseModel):
     base_value: Decimal | None
     bull_value: Decimal | None
     expected_value: Decimal | None
+    decision_valuation: SnapshotThesisDecisionValuationOut | None = None
     margin_of_safety: Decimal | None
     archived_margin_of_safety: Decimal | None = None
     margin_of_safety_convention: str | None = None

@@ -93,3 +93,25 @@ def test_redis_caido_es_fail_open(monkeypatch):
     reading2 = fvs.resolve_fair_value_cached(_db(2), _company())
     assert reading2 == _reading()
     assert calls == [7, 7], "sin cache se recalcula cada vez, sin lanzar"
+
+
+def test_legacy_and_decision_quotes_never_share_cached_units(monkeypatch):
+    import app.core.cache as core_cache
+
+    client = FakeRedis()
+    monkeypatch.setattr(core_cache, '_redis_client', lambda: client)
+    calls = []
+
+    def resolve(db, company, *, live=True, decision_units=False):
+        calls.append(decision_units)
+        return {'value': 100, 'currency': 'EUR', 'share_basis': 'ordinary_share'} if decision_units else {'value': 100, 'currency': 'USD'}
+
+    monkeypatch.setattr(fvs, 'resolve_fair_value', resolve)
+    db, company = _db(2), _company()
+    legacy = fvs.resolve_fair_value_cached(db, company)
+    explicit = fvs.resolve_fair_value_cached(db, company, decision_units=True)
+    assert explicit['currency'] == 'EUR' and explicit['share_basis'] == 'ordinary_share'
+    assert legacy['currency'] == 'USD' and 'share_basis' not in legacy
+    assert fvs.resolve_fair_value_cached(db, company) == legacy
+    assert fvs.resolve_fair_value_cached(db, company, decision_units=True) == explicit
+    assert calls == [False, True]
