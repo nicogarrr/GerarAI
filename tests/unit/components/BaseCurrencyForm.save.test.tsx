@@ -15,11 +15,16 @@ describe('base currency save control',()=>{
   expect(save).toHaveAccessibleDescription('Elige otra divisa para poder guardar.');
   expect(screen.getByText('Elige otra divisa para poder guardar.')).toBeVisible();
   fireEvent.click(save);expect(mocks.save).not.toHaveBeenCalled();
-  expect(screen.getByText(/Tipos de cambio: BCE, último del/)).toBeVisible();
+  expect(screen.getByText(/Último tipo de cambio registrado: BCE, del/)).toBeVisible();
  });
  it('shows default currency and honest missing FX date',()=>{
   render(<BaseCurrencyForm initial={{id:null,name:'Main',base_currency:'',is_default:true,tax_currency:'EUR',fx_source:{source:null,latest_rate_date:null,base_currency:'EUR'}}}/>);
-  expect(screen.getByRole('combobox')).toHaveTextContent('EUR');expect(screen.getByText(/sin tipos descargados todavía/)).toBeVisible();
+  expect(screen.getByRole('combobox')).toHaveTextContent('EUR');expect(screen.getByText(/No se informa de ningún tipo de cambio registrado/)).toBeVisible();
+ });
+ it.each([{source:'NBG',latest_rate_date:null},{source:null,latest_rate_date:'2026-10-27'}])('does not infer a source or date for partial metadata', fx=>{
+  render(<BaseCurrencyForm initial={{id:1,name:'Main',base_currency:'EUR',is_default:true,tax_currency:'EUR',fx_source:{...fx,base_currency:'EUR'}}}/>);
+  expect(screen.getByText(/No se pudo identificar la fuente y la fecha/)).toBeVisible();
+  expect(screen.getByText(/No se pudo identificar la fuente y la fecha/)).not.toHaveTextContent(/BCE|NBG/);
  });
  it('retains a saved currency outside the menu catalog',async()=>{
   render(<BaseCurrencyForm initial={{id:1,name:'Main',base_currency:'AUD',is_default:true,tax_currency:'EUR',fx_source:{source:'BCE',latest_rate_date:'2026-10-27',base_currency:'AUD'}}}/>);expect(screen.getByRole('combobox')).toHaveTextContent('AUD');

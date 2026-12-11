@@ -105,10 +105,9 @@
     "label": "Divisa base",
     "howTitle": "Cómo se aplica la divisa",
     "howBody": "La cartera y sus totales se muestran en esta divisa, y la G/P se separa en efecto precio y efecto divisa. Cada valor se sigue mostrando en la divisa en que cotiza. Las operaciones se guardan en su divisa original y se convierten al leerlas, así que cambiar la base no reescribe nada. IRPF y Modelo 720 van siempre en EUR al tipo del BCE.",
-    "fxSource": "Tipos de cambio: {source}",
-    "fxLatest": ", último del {date}.",
-    "fxNone": ", sin tipos descargados todavía.",
-    "ecb": "BCE"
+    "fxLatestRecord": "Último tipo de cambio registrado: {source}, del {date}.",
+    "fxMetadataUnavailable": "No se pudo identificar la fuente y la fecha del último tipo de cambio.",
+    "fxNone": "No se informa de ningún tipo de cambio registrado."
   },
   "telegram": {
     "title": "Telegram",

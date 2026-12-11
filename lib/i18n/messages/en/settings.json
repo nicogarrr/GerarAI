@@ -105,10 +105,9 @@
     "label": "Base currency",
     "howTitle": "How the currency is applied",
     "howBody": "The portfolio and its totals are shown in this currency, and gain/loss is split into price effect and currency effect. Each holding is still shown in the currency it trades in. Transactions are stored in their original currency and converted when read, so changing the base rewrites nothing. IRPF (Spanish income tax) and Modelo 720 are always in EUR at the ECB rate.",
-    "fxSource": "Exchange rates: {source}",
-    "fxLatest": ", latest from {date}.",
-    "fxNone": ", no rates downloaded yet.",
-    "ecb": "ECB"
+    "fxLatestRecord": "Latest recorded exchange rate: {source}, dated {date}.",
+    "fxMetadataUnavailable": "The source and date of the latest exchange rate could not be identified.",
+    "fxNone": "No recorded exchange rate was reported."
   },
   "telegram": {
     "title": "Telegram",
