@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { MutationForm } from '@/components/forms/MutationForm';
+
 import { CriterionFields, CustomMetricFields, DirectionToggle, FormulaField, RankingFields } from '@/components/screeners/FilterFields';
 
 describe('MetricPicker obligatorio: validación visible', () => {
@@ -76,5 +78,35 @@ describe('MetricPicker obligatorio: validación visible', () => {
         fireEvent.change(screen.getByLabelText(/Identificador/), { target: { value: 'roic_spread' } });
         fireEvent.change(screen.getByLabelText(/Cálculo/), { target: { value: 'roic - roa' } });
         expect(screen.getByText('Vista previa: roic_spread = roic - roa')).toBeInTheDocument();
+    });
+
+    it('métrica personalizada: el guardado conserva el payload y resetea los campos y su vista previa', async () => {
+        const save = vi.fn(async (_payload: FormData) => ({ ok: true }));
+        render(
+            <MutationForm action={save} resetOnSuccess showSuccessInline successMessage="Guardada">
+                <CustomMetricFields />
+                <button type="submit">Guardar métrica</button>
+            </MutationForm>,
+        );
+        const name = screen.getByLabelText(/Nombre visible/);
+        const key = screen.getByLabelText(/Identificador/);
+        const formula = screen.getByLabelText(/Cálculo/);
+        fireEvent.change(name, { target: { value: 'Diferencial de ROIC' } });
+        fireEvent.change(key, { target: { value: 'roic_spread' } });
+        fireEvent.change(formula, { target: { value: 'roic - roa' } });
+        expect(screen.getByText('Vista previa: roic_spread = roic - roa')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar métrica' }));
+        expect(await screen.findByText('Guardada')).toBeInTheDocument();
+        expect(save).toHaveBeenCalledTimes(1);
+        expect(Object.fromEntries(save.mock.calls[0][0])).toEqual({
+            name: 'Diferencial de ROIC', metric_key: 'roic_spread', formula: 'roic - roa', unit: 'decimal', description: '',
+        });
+        expect(name).toHaveValue('');
+        expect(key).toHaveValue('');
+        expect(formula).toHaveValue('');
+        expect(screen.getByText('Vista previa: identificador = fórmula')).toBeInTheDocument();
+        expect(screen.queryByText('Vista previa: roic_spread = roic - roa')).not.toBeInTheDocument();
+        fireEvent.change(formula, { target: { value: 'roic + roa' } });
+        expect(screen.getByText('Vista previa: identificador = roic + roa')).toBeInTheDocument();
     });
 });

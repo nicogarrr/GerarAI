@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useCommandState } from 'cmdk';
 import { Check, ChevronsUpDown, X } from 'lucide-react';
 
@@ -220,11 +220,25 @@ export function CustomMetricFields() {
   const [key, setKey] = useState('');
   const [formula, setFormula] = useState('');
   const id = useId();
+  const keyInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    // The inputs are uncontrolled, but the preview keeps their last values.
+    // A form reset does not dispatch change events on individual inputs.
+    const form = keyInput.current?.form;
+    if (!form) return;
+    const resetPreview = () => {
+      setKey('');
+      setFormula('');
+    };
+    form.addEventListener('reset', resetPreview);
+    return () => form.removeEventListener('reset', resetPreview);
+  }, []);
+
   return <div className="space-y-3">
     <p className="text-sm text-gray-400">{t('screener.customIntro')}</p>
     <div className="grid gap-3 sm:grid-cols-2">
       <div><label className={fieldLabel} htmlFor={`${id}-name`}>{t('screener.customVisibleName')} *</label><Input className="min-h-11" id={`${id}-name`} name="name" placeholder={t('screener.customVisibleNamePlaceholder')} required /></div>
-      <div><label className={fieldLabel} htmlFor={`${id}-key`}>{t('screener.customIdentifier')} *</label><Input className="min-h-11" id={`${id}-key`} name="metric_key" onChange={(event) => setKey(event.target.value)} pattern="[a-z][a-z0-9_]+" placeholder="roic_spread" required /><p className="mt-1 text-xs text-gray-500">{t('screener.customIdentifierHint')}</p></div>
+      <div><label className={fieldLabel} htmlFor={`${id}-key`}>{t('screener.customIdentifier')} *</label><Input className="min-h-11" id={`${id}-key`} ref={keyInput} name="metric_key" onChange={(event) => setKey(event.target.value)} pattern="[a-z][a-z0-9_]+" placeholder="roic_spread" required /><p className="mt-1 text-xs text-gray-500">{t('screener.customIdentifierHint')}</p></div>
     </div>
     <div><label className={fieldLabel} htmlFor={`${id}-formula`}>{t('screener.customCalc')} *</label><Input className="min-h-11" id={`${id}-formula`} name="formula" onChange={(event) => setFormula(event.target.value)} placeholder="roic - roa" required /><p className="mt-1 text-xs text-gray-500">{t('screener.customCalcHint')}</p></div>
     <p aria-live="polite" className="rounded-md border border-gray-800 bg-surface-2 px-3 py-2 text-sm text-gray-300">{t('screener.customPreview', { key: key || t('screener.customPreviewKeyFallback'), formula: formula || t('screener.customPreviewFormulaFallback') })}</p>
