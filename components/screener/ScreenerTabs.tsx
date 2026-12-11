@@ -4,10 +4,12 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useT } from '@/lib/i18n/client';
 
+export type ScreenerTabKey = 'explorar' | 'filtros' | 'fosos';
+
 const TABS = [
-  { href: '/screener', key: 'screener.tabs.explore' },
-  { href: '/screeners', key: 'screener.tabs.saved' },
-  { href: '/research/moat-ranking', key: 'screener.tabs.moat' },
+  { href: '/screener', key: 'explorar', labelKey: 'screener.tabs.explore' },
+  { href: '/screeners', key: 'filtros', labelKey: 'screener.tabs.saved' },
+  { href: '/research/moat-ranking', key: 'fosos', labelKey: 'screener.tabs.moat' },
 ] as const;
 
 /**
@@ -15,27 +17,38 @@ const TABS = [
  * guardados) y Ranking de fosos (la vista huérfana del motor de moat). Las
  * tres rutas siguen siendo válidas; la barra las presenta como un solo
  * producto y marca la activa también en subrutas de filtros guardados.
+ *
+ * `active` permite corregir la pestaña cuando la ruta no dice lo que el
+ * usuario está haciendo: ejecutar un filtro de un clic en /screeners es
+ * explorar, no gestionar filtros guardados, así que esa página pasa
+ * active="explorar" mientras hay un filtro en la URL. Sin prop, la activa
+ * se deduce de la ruta, como antes.
  */
-export default function ScreenerTabs() {
+export default function ScreenerTabs({ active }: { active?: ScreenerTabKey }) {
   const pathname = usePathname();
   const t = useT();
+  const deduced: ScreenerTabKey =
+    pathname === '/screeners' || pathname.startsWith('/screeners/')
+      ? 'filtros'
+      : pathname === '/research/moat-ranking' || pathname.startsWith('/research/moat-ranking/')
+        ? 'fosos'
+        : 'explorar';
+  const activeKey = active ?? deduced;
   return (
     <nav
       aria-label={t('screener.tabs.aria')}
       className="mb-5 flex flex-nowrap gap-2 overflow-x-auto border-b border-gray-800 pb-3 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       {TABS.map((tab) => {
-        const active = tab.href === '/screeners'
-          ? pathname === '/screeners' || pathname.startsWith('/screeners/')
-          : pathname === tab.href || pathname.startsWith(`${tab.href}/`);
+        const isActive = tab.key === activeKey;
         return (
           <Link
             key={tab.href}
             href={tab.href}
-            aria-current={active ? 'page' : undefined}
-            className={`inline-flex min-h-11 shrink-0 items-center rounded-lg px-3 py-1.5 text-sm transition-colors ${active ? 'bg-surface-2 font-medium text-gray-50 ring-1 ring-inset ring-gray-700/70' : 'text-gray-400 hover:bg-surface-2/60 hover:text-gray-100'}`}
+            aria-current={isActive ? 'page' : undefined}
+            className={`inline-flex min-h-11 shrink-0 items-center rounded-lg px-3 py-1.5 text-sm transition-colors ${isActive ? 'bg-surface-2 font-medium text-gray-50 ring-1 ring-inset ring-gray-700/70' : 'text-gray-400 hover:bg-surface-2/60 hover:text-gray-100'}`}
           >
-            {t(tab.key)}
+            {t(tab.labelKey)}
           </Link>
         );
       })}

@@ -30,7 +30,7 @@ vi.mock('@/lib/actions/research-tools.actions', () => ({
 }));
 
 import ScreenersPage from '@/app/(root)/screeners/page';
-import { SCREENER_PRESETS } from '@/lib/screener-presets';
+import { SCREENER_PRESETS, screenerPresetHref } from '@/lib/screener-presets';
 import type { ScreenResult, ScreenResultRow } from '@/lib/screener-types';
 
 const rowOf = (over: Partial<ScreenResultRow> = {}): ScreenResultRow => ({
@@ -102,20 +102,34 @@ describe('/screeners: «Guardar este filtro»', () => {
     }
   });
 
-  it('(b)(d)(e) cada preset guarda su propio criterio, con aria-label y botón compacto', async () => {
-    const doc = dom(await renderPage({}));
+  it('(b)(d)(e) los presets solo enlazan a su filtro: un único «Guardar este filtro» junto a los resultados', async () => {
+    mocks.runAdHocScreen.mockResolvedValueOnce(resultOf({
+      criteria: [{ left: 'roic', operator: '>=', right: '0.15' }],
+      results: [rowOf()],
+    }));
+    const doc = dom(await renderPage({ left: 'roic', operator: '>=', right: '0.15' }));
     const forms = saveForms(doc);
-    expect(forms).toHaveLength(SCREENER_PRESETS.length);
+    expect(forms).toHaveLength(1);
+    const results = [...doc.querySelectorAll('section')].find((s) => s.textContent?.includes('Resultados del filtro'))!;
+    expect(results.contains(forms[0])).toBe(true);
+    const presetSection = doc.querySelector('section[aria-labelledby="screener-presets-title"]')!;
+    expect(presetSection.querySelectorAll('form')).toHaveLength(0);
+    const hrefs = [...presetSection.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    expect(hrefs).toHaveLength(SCREENER_PRESETS.length);
     SCREENER_PRESETS.forEach((preset, i) => {
-      const f = hidden(forms[i]);
-      expect(f).toEqual({ name: expect.any(String), left: preset.left, operator: preset.operator, right: preset.right, ranking_formula: '', ranking_direction: 'desc' });
-      expect(f.name.length).toBeGreaterThan(5);
-      expect(forms[i].getAttribute('aria-label')).toBe('Guardar este filtro');
-      const cls = forms[i].querySelector('button')!.className;
-      expect(cls).toMatch(/(^|\s)min-h-11(\s|$)/);
-      expect(cls).toContain('rounded-full');
+      expect(hrefs[i]).toBe(screenerPresetHref(preset));
     });
-    expect(new Set(forms.map((f) => hidden(f).left)).size).toBe(SCREENER_PRESETS.length);
+    expect(new Set(hrefs).size).toBe(SCREENER_PRESETS.length);
+    // Auditoría 8, hallazgo 8: al ejecutar el filtro la pestaña activa se
+    // queda en «Explorar», no salta a «Mis filtros».
+    const tabs = [...doc.querySelectorAll('nav[aria-label="Secciones del screener"] a')];
+    const activeTab = tabs.find((a) => a.getAttribute('aria-current') === 'page');
+    expect(activeTab?.textContent).toBe('Explorar');
+  });
+
+  it('(b) sin resultados no hay ningún «Guardar este filtro» en la página', async () => {
+    const doc = dom(await renderPage({}));
+    expect(saveForms(doc)).toHaveLength(0);
   });
 
   it('(c) el catálogo no aparece con cobertura null, [] ni sin coincidencias', async () => {
