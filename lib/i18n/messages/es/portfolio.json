@@ -540,7 +540,21 @@
     "positionMany": "{n} posiciones",
     "summaryLine": "{observations} · Ret. acumulado {cumReturn} · Mejor día {best} · Peor día {worst}",
     "exposurePositions": " · {positions}",
-    "exposureAsOf": " · datos hasta el {date}"
+    "exposureAsOf": " · datos hasta el {date}",
+    "rebuildTitle": "Reconstruir el historial de rentabilidad",
+    "rebuildIntro": "Las instantáneas existen pero casi no tienen retornos diarios guardados, por eso Sharpe, caída máxima y días positivos salen N/D. La reconstrucción recalcula la serie desde el libro de operaciones, los cierres y los tipos de cambio.",
+    "rebuildScope": "Solo posiciones: sin caja, margen ni dividendos. No se inventa ningún retorno.",
+    "rebuildPlanButton": "Ver plan de reconstrucción",
+    "rebuildChecking": "Comprobando el plan de reconstrucción…",
+    "rebuildApplying": "Aplicando la reconstrucción…",
+    "rebuildApplyButton": "Aplicar reconstrucción",
+    "rebuildRange": "{first} a {last} · {rows} fotos nuevas · {returns} retornos enlazados",
+    "rebuildReplace": "Se reemplazarán {n} instantáneas del rango.",
+    "rebuildNotVerified": "No se puede reconstruir: {reason}",
+    "rebuildApplied": "Historial reconstruido: {inserted} fotos nuevas, {deleted} eliminadas. Copia de seguridad guardada.",
+    "rebuildReload": "Recarga la página para ver las métricas.",
+    "rebuildError": "No se pudo reconstruir el historial. Reintenta en unos segundos.",
+    "rebuildRetry": "Reintentar"
   },
   "navChart": {
     "valueLabel": "Valor"
