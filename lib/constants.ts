@@ -87,6 +87,14 @@ export type NavItem = {
    * subnav pintaba el mismo nombre una línea encima (duplicado QA).
    */
   subnavHideSelf?: boolean;
+  /**
+   * Oculta el destino en el subnav contextual aunque su hub coincida: la
+   * entrada YA existe en otro sitio global. /alerts vive en la campana de la
+   * cabecera (visible en todas las paginas); en el subnav de Watchlist
+   * repetia «Alertas» (auditoria 8, hallazgo 11). Sigue en el catalogo:
+   * migas, buscador y resaltado del hub no cambian.
+   */
+  subnavHide?: boolean;
   children?: NavItem[];
 };
 
@@ -201,7 +209,11 @@ export const ROUTE_CATALOG: NavSection[] = [
         // Biblioteca: el subnav contextual alli es el de Conocimiento.
         children: [{ href: '/inversores/canales', labelKey: 'nav.items.canales', icon: Users, hub: '/knowledge' }],
       },
-      { href: '/alerts', labelKey: 'nav.items.alertas', icon: Bell, hub: '/watchlist' },
+      // Una sola entrada a Alertas: la campana de la cabecera (Header) ya
+      // enlaza a /alerts en todas las paginas; en el subnav de Watchlist
+      // repetia «Alertas» (auditoria 8, hallazgo 11). subnavHide lo saca
+      // solo del subnav: sigue en el catalogo (migas, buscador, hub).
+      { href: '/alerts', labelKey: 'nav.items.alertas', icon: Bell, hub: '/watchlist', subnavHide: true },
       { href: '/propicks', labelKey: 'nav.items.propicks', icon: Lightbulb, hub: '/discover', descriptionKey: 'nav.descriptions.propicks' },
       // Auditoría de estrategias del laboratorio (page propia desde 2ef3152):
       // registrada para migas, buscador y subnav, como /portfolio/what-if.

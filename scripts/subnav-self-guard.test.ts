@@ -41,3 +41,15 @@ test('la pista del componente es parametrizable sin romper el texto de tablas', 
         assert.equal(JSON.parse(readFileSync(`lib/i18n/messages/${locale}/ui.json`, 'utf8')).scrollRegion.hintColumns, expected);
     }
 });
+
+test('/alerts no se repite en el subnav de Watchlist: la campana de la cabecera es la unica entrada (auditoria 8, hallazgo 11)', () => {
+    assert.match(nav, /!item\.subnavHide/);
+    assert.match(constants, /subnavHide\?: boolean;/);
+    const catalog = constants.slice(constants.indexOf('export const ROUTE_CATALOG'));
+    const alerts = catalog.slice(catalog.indexOf("href: '/alerts',"), catalog.indexOf("href: '/alerts',") + 200);
+    assert.match(alerts, /subnavHide: true/);
+    // Sigue en el catalogo: migas, buscador y resaltado del hub no cambian.
+    assert.match(alerts, /hub: '\/watchlist'/);
+    // La unica entrada visible a Alertas sigue siendo la campana global.
+    assert.match(readFileSync('components/Header.tsx', 'utf8'), /href="\/alerts"/);
+});
