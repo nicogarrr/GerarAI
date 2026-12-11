@@ -113,6 +113,9 @@
   "brainAskForm": {
     "formAria": "Preguntar al Cerebro sobre {ticker}"
   },
+  "chatIntents": {
+    "sendHint": "Al pulsar, la pregunta se envía directamente al Cerebro."
+  },
   "fichaCurrentFundamentals": "Fundamentales actuales · TTM (últimos 4 trimestres)",
   "fichaTraceableMetrics": "Métricas calculadas trazables",
   "fichaCanonicalFacts": "Hechos financieros canónicos",
