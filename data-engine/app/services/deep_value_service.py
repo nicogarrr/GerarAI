@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
-from sqlalchemy import select
+from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
 from app.core.tenancy import tenant_filters
@@ -72,15 +72,45 @@ class DeepValueRow:
 
 
 def _latest_metrics(db: Session) -> dict[int, dict[str, CalculatedMetric]]:
-    """Ultima metrica valuation-v1 de cada tipo por empresa (period mas reciente)."""
-    rows = db.scalars(
-        select(CalculatedMetric)
+    """Ultima metrica valuation-v1 de cada tipo por empresa (period mas reciente).
+
+    La ventana row_number acota en SQL: solo la fila ganadora por
+    (empresa, metrica) llega a Python. Antes se leian TODAS las filas
+    valuation-v1 (en prod, 112.185 filas por tenant con su
+    calculation_trace) y se descartaban en Python; con varias corridas
+    en paralelo eso saturaba Postgres (4 CPU), retenia conexiones del
+    pool minutos y tumbaba el resto de lecturas (incidente 2026-12-11
+    16:12-16:22 CET: deep-value 82-286 s, 92x503). La ventana usa el
+    indice unico (tenant_id, company_id, metric, period,
+    definition_version): con tenant y metrica fijos, PG hace Index Scan
+    + Incremental Sort y devuelve solo los ~3.600 ids ganadores (medido
+    en prod: 3.608 pares (empresa, metrica)). Equivalente a la lectura
+    anterior: (tenant, company, metric, period, version) es unico, asi
+    que no hay empates y la fila ganadora por period DESC es la misma.
+    row_number() funciona en SQLite y Postgres (mismo patron que
+    screener_service._facts_by_company).
+    """
+    ranked = (
+        select(
+            CalculatedMetric.id.label("id"),
+            func.row_number()
+            .over(
+                partition_by=(CalculatedMetric.company_id, CalculatedMetric.metric),
+                order_by=(CalculatedMetric.period.desc(), desc(CalculatedMetric.id)),
+            )
+            .label("rn"),
+        )
         .where(
             CalculatedMetric.metric.in_([METRIC_PB, METRIC_YIELD]),
             CalculatedMetric.definition_version == METRIC_VERSION,
             *tenant_filters(db, CalculatedMetric),
         )
-        .order_by(CalculatedMetric.period.desc())
+        .subquery("latest_metrics_ranked")
+    )
+    rows = db.scalars(
+        select(CalculatedMetric)
+        .join(ranked, ranked.c.id == CalculatedMetric.id)
+        .where(ranked.c.rn == 1)
     ).all()
     out: dict[int, dict[str, CalculatedMetric]] = {}
     for row in rows:

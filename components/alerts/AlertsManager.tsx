@@ -843,8 +843,11 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
         const value = alert.condition.value;
         // La regla guarda operador y umbral, no la divisa: el motor lo compara
         // con el último cierre, llevado a la unidad de la empresa cuando
-        // procede. Esta lista muestra el número guardado sin símbolo.
-        const threshold = f.formatNumber(value, { maximumFractionDigits: 4 });
+        // procede. Esta lista muestra el número guardado sin símbolo, con 2
+        // decimales como mucho: un umbral de precio es un precio («precio >
+        // 3,19591436» se veía sin redondear en /alerts; verificado en vivo
+        // 2026-12-11). El evaluador usa el número guardado sin redondear.
+        const threshold = f.formatNumber(value, { maximumFractionDigits: 2 });
 
         if (type === 'price_above' || type === 'price_below') {
             return ti('alerts.labels.price', { symbol, type: alertTypeLabels[type], threshold });
@@ -869,12 +872,32 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
             date: alert.lastCloseDate ? f.formatUserDate(alert.lastCloseDate) : null,
         });
         // Una invalidación de tesis no compara un precio: se muestra su umbral en
-        // vez de «Precio actual: N/D».
+        // vez de «Precio actual: N/D». Los decimales dependen de la métrica:
+        // un precio va a 2 decimales («precio > 3,19591436» se veía sin
+        // redondear en /alerts; verificado en vivo 2026-12-11); una métrica
+        // financiera conserva hasta 8 («ROIC < 0,075» no se puede redondear
+        // a 2 sin mentir); sin métrica conocida se mantiene el tope de 4.
+        // El valor puede llegar como cadena: se coerciona a número antes de
+        // formatear, en vez de pintar la cadena tal cual.
         const isPriceRule = alert.ruleType !== 'thesis_invalidation';
         const thresholdValue = alert.condition.value;
+        const thresholdNumber =
+            typeof thresholdValue === 'number'
+                ? thresholdValue
+                : Number(String(thresholdValue ?? '').trim().replace(',', '.'));
+        const thresholdMaxDigits =
+            alert.targetMetric === 'precio'
+                ? 2
+                : alert.targetMetric?.startsWith('metrica:')
+                  ? 8
+                  : 4;
         const thresholdText =
             alert.ruleType === 'thesis_invalidation' && thresholdValue !== '' && thresholdValue != null
-                ? `${alert.condition.operator} ${typeof thresholdValue === 'number' ? f.formatNumber(thresholdValue, { maximumFractionDigits: 4 }) : thresholdValue}`
+                ? `${alert.condition.operator} ${
+                      Number.isFinite(thresholdNumber)
+                          ? f.formatNumber(thresholdNumber, { maximumFractionDigits: thresholdMaxDigits })
+                          : thresholdValue
+                  }`
                 : null;
         return (
             <div className="min-w-0">
@@ -1130,78 +1153,12 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
                 </div>
             ) : null}
 
-            {loading ? (
-                <div className="space-y-3 py-8">
-                    {/* Un único texto de carga accesible; el spinner es decorativo. */}
-                    <div aria-hidden="true" className="mx-auto h-5 w-5 animate-spin rounded-full border-2 border-gray-700 border-t-teal-300" />
-                    <div className="text-center text-sm text-gray-500">{cardT('common.states.loadingAlerts')}</div>
-                </div>
-            ) : loadError && !cachedAt ? (
-                <SectionLoadError
-                    message={loadError.message}
-                    onRetry={() => void loadAlerts()}
-                    retryLabel={cardT('common.actions.retry')}
-                    extra={loadError.cause === 'session' ? (
-                        <Link href="/sign-in" className="mt-3 inline-flex min-h-[44px] items-center text-sm text-teal-300 hover:underline">
-                            {ti('alerts.session.signIn')}
-                        </Link>
-                    ) : undefined}
-                />
-            ) : alerts.length === 0 ? (
-                <div className="text-center py-8 text-gray-500">
-                    <Bell aria-hidden="true" className="h-12 w-12 mx-auto mb-3 text-gray-500" />
-                    <p>{cardT('common.states.noAlerts')}</p>
-                    <p className="text-sm mt-2">{cardT('common.states.noAlertsHint')}</p>
-                    {!showingCache && <Button
-                        size="sm"
-                        variant="outline"
-                        className="mt-4 min-h-[44px] px-4 sm:min-h-0"
-                        onClick={openCreateDialog}
-                    >
-                        <Plus aria-hidden="true" className="h-4 w-4" />
-                        {ti('alerts.empty.createFirst')}
-                    </Button>}
-                </div>
-            ) : (
-                <div className="space-y-3">
-                    <AlertsList
-                        alerts={alerts}
-                        getLabel={getAlertLabel}
-                        typeLabels={alertTypeLabels}
-                        isSnoozed={(alert) => activeSnooze(alert.snoozedUntil) !== null}
-                        renderDetail={renderAlertDetail}
-                        actions={showingCache ? null : {
-                            onEdit: openEdit,
-                            onSnooze: (alert) => {
-                                setSnoozeDate(localDateAfter(7));
-                                setSnoozeTarget(alert);
-                            },
-                            onReactivate: handleReactivate,
-                            onDelete: (alert) => setConfirmAlert(alert),
-                        }}
-                        busy={{ snoozing, deleting }}
-                        channelsNotice={showingCache ? null :
-                            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500" data-testid="alerts-channels-once">
-                                <span>{ti('alerts.channels.label')}: {etiquetaCanal('in_app', ti)}</span>
-                                <Link href="#canales-entrega" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
-                                    {ti('alerts.channels.emailPush')}
-                                </Link>
-                                <Link href="/settings/conexiones" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
-                                    {telegram?.configured
-                                        ? ti('alerts.channels.telegramConfigured')
-                                        : ti('alerts.channels.telegramMissing')}
-                                </Link>
-                            </p>
-                        }
-                    />
-                    <p className="text-xs text-gray-500">
-                        {ti('alerts.list.thresholdNote')}
-                    </p>
-                </div>
-            )}
-
+            {/* Disparadas ANTES de la lista de reglas: en vivo la
+                cabecera dice «8 disparadas» pero la sección vivía al
+                final, tras 793 reglas en 58 páginas; quien entra a ver
+                qué ha saltado no debería bajar toda la lista. Ronda A12. */}
             {!loading && triggered.length > 0 ? (
-                <div className="mt-6">
+                <div className="mb-6" id="disparadas">
                     <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-400">
                         {ti('alerts.triggered.title')}
                     </h3>
@@ -1317,6 +1274,76 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
                     </div>
                 </div>
             ) : null}
+            {loading ? (
+                <div className="space-y-3 py-8">
+                    {/* Un único texto de carga accesible; el spinner es decorativo. */}
+                    <div aria-hidden="true" className="mx-auto h-5 w-5 animate-spin rounded-full border-2 border-gray-700 border-t-teal-300" />
+                    <div className="text-center text-sm text-gray-500">{cardT('common.states.loadingAlerts')}</div>
+                </div>
+            ) : loadError && !cachedAt ? (
+                <SectionLoadError
+                    message={loadError.message}
+                    onRetry={() => void loadAlerts()}
+                    retryLabel={cardT('common.actions.retry')}
+                    extra={loadError.cause === 'session' ? (
+                        <Link href="/sign-in" className="mt-3 inline-flex min-h-[44px] items-center text-sm text-teal-300 hover:underline">
+                            {ti('alerts.session.signIn')}
+                        </Link>
+                    ) : undefined}
+                />
+            ) : alerts.length === 0 ? (
+                <div className="text-center py-8 text-gray-500">
+                    <Bell aria-hidden="true" className="h-12 w-12 mx-auto mb-3 text-gray-500" />
+                    <p>{cardT('common.states.noAlerts')}</p>
+                    <p className="text-sm mt-2">{cardT('common.states.noAlertsHint')}</p>
+                    {!showingCache && <Button
+                        size="sm"
+                        variant="outline"
+                        className="mt-4 min-h-[44px] px-4 sm:min-h-0"
+                        onClick={openCreateDialog}
+                    >
+                        <Plus aria-hidden="true" className="h-4 w-4" />
+                        {ti('alerts.empty.createFirst')}
+                    </Button>}
+                </div>
+            ) : (
+                <div className="space-y-3">
+                    <AlertsList
+                        alerts={alerts}
+                        getLabel={getAlertLabel}
+                        typeLabels={alertTypeLabels}
+                        isSnoozed={(alert) => activeSnooze(alert.snoozedUntil) !== null}
+                        renderDetail={renderAlertDetail}
+                        actions={showingCache ? null : {
+                            onEdit: openEdit,
+                            onSnooze: (alert) => {
+                                setSnoozeDate(localDateAfter(7));
+                                setSnoozeTarget(alert);
+                            },
+                            onReactivate: handleReactivate,
+                            onDelete: (alert) => setConfirmAlert(alert),
+                        }}
+                        busy={{ snoozing, deleting }}
+                        channelsNotice={showingCache ? null :
+                            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500" data-testid="alerts-channels-once">
+                                <span>{ti('alerts.channels.label')}: {etiquetaCanal('in_app', ti)}</span>
+                                <Link href="#canales-entrega" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
+                                    {ti('alerts.channels.emailPush')}
+                                </Link>
+                                <Link href="/settings/conexiones" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
+                                    {telegram?.configured
+                                        ? ti('alerts.channels.telegramConfigured')
+                                        : ti('alerts.channels.telegramMissing')}
+                                </Link>
+                            </p>
+                        }
+                    />
+                    <p className="text-xs text-gray-500">
+                        {ti('alerts.list.thresholdNote')}
+                    </p>
+                </div>
+            )}
+
             <Dialog open={analysisTarget !== null} onOpenChange={(next) => {
                 if (!next) {
                     setAnalysisTarget(null);
