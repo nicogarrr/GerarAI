@@ -15,6 +15,7 @@ import {
     type TelegramSubscription,
 } from '@/lib/actions/telegram.actions';
 import { fetchDeliveryChannels } from '@/lib/alerts/delivery-channels-fetch';
+import { onAlertsRetryAll } from '@/lib/alerts/retry-all';
 import type { PushEventType } from '@/lib/alerts/push-event-types';
 import { PUSH_TYPE_LABEL_KEYS } from '@/lib/alerts/push-type-labels';
 import { useT } from '@/lib/i18n/client';
@@ -58,15 +59,20 @@ export default function DeliveryChannelsPanel() {
         });
     }, [loadTelegram]);
 
-    async function retryTelegramLoad() {
+    // «Reintentar todo» de /alerts (vivo 2026-12-11): el botón único vive en
+    // `AlertsManager` y este panel recarga sus tres canales cuando lo oye —
+    // Telegram aquí y correo/push con el bump de `refreshSignal`, que es el
+    // mismo mecanismo que ya usaba «Activar esenciales». El botón propio de
+    // Telegram («Volver a consultar el estado») se elimina: era uno de los
+    // cuatro reintentos distintos de la página.
+    useEffect(() => onAlertsRetryAll(() => {
         if (telegramReading || telegramBusy) return;
         setTelegramReading(true);
-        try {
-            await loadTelegram();
-        } finally {
+        void loadTelegram().finally(() => {
+            setRefreshSignal((value) => value + 1);
             setTelegramReading(false);
-        }
-    }
+        });
+    }), [loadTelegram, telegramBusy, telegramReading]);
 
     const telegramChatId =
         telegramSubs?.find((item) => typeof item.chat_id === 'string' && item.chat_id.length > 0)
@@ -265,9 +271,7 @@ export default function DeliveryChannelsPanel() {
                             {telegramLoadError ? <p role="alert" className="text-sm text-red-300">{ti('alerts.deliveryChannels.telegramErrorLoad')}</p> : null}
                             {telegramSaveError ? <p role="alert" className="text-sm text-red-300">{ti('alerts.deliveryChannels.telegramErrorSave')} {ti('alerts.deliveryChannels.telegramSaveNotRetried')}</p> : null}
                             {telegramLoadError || telegramSaveError ? (
-                                <Button type="button" variant="outline" className="h-auto min-h-11 min-w-0 max-w-full whitespace-normal wrap-anywhere py-2 text-left" onClick={() => void retryTelegramLoad()} disabled={telegramBusy || telegramReading || presetBusy} aria-busy={telegramReading}>
-                                    {telegramReading ? ti('alerts.deliveryChannels.telegramReading') : ti('alerts.deliveryChannels.telegramRetryLoad')}
-                                </Button>
+                                <p className="text-xs text-gray-500">{ti('alerts.deliveryChannels.retryAllHint')}</p>
                             ) : null}
                         </section>
                     </div>
