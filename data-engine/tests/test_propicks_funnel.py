@@ -498,14 +498,87 @@ def test_revenue_cagr_excludes_nan_values(monkeypatch):
 
     rows = [
         (1, 2021, Decimal("1000"), 5),
+        (1, 2023, Decimal("1500"), 5),
         (1, 2025, Decimal("NaN"), 5),
         (2, 2021, Decimal("1000"), 5),
+        (2, 2023, Decimal("1500"), 5),
         (2, 2025, Decimal("2000"), 5),
     ]
     monkeypatch.setattr(svc, "_annual_fact_rows", lambda db, metric, *, recent=None: rows)
     cagr = svc._revenue_cagr(None)
     assert 1 not in cagr
     assert cagr[2] == pytest.approx(2.0 ** 0.25 - 1)
+
+
+def test_revenue_cagr_uses_fixed_five_year_window():
+    """El CAGR usa solo los 5 ejercicios mas recientes, no toda la historia:
+    una empresa con 10 ejercicios no sale con un span de 9 anos bajo la
+    misma etiqueta que una con 5 (el bug AAPL/ABNB con el mismo 16,9 %)."""
+    import pytest
+
+    from app.services.propicks_funnel_service import (
+        _revenue_cagr,
+        _revenue_cagr_with_window,
+    )
+
+    with _db() as db:
+        company = _company("LONG")
+        db.add(company)
+        db.flush()
+        for year in range(2016, 2021):
+            _fact(db, company, "revenue", "100", year)
+        for year in range(2021, 2026):
+            _fact(db, company, "revenue", str(1000 + (year - 2021) * 100), year)
+        db.commit()
+        windows = _revenue_cagr_with_window(db)
+        assert company.id in windows
+        cagr, first_fy, last_fy, n_years = windows[company.id]
+        assert (first_fy, last_fy, n_years) == (2021, 2025, 5)
+        # Solo 2021->2025 (1.4x en 4 anos), no 2016->2025 (14x en 9 anos).
+        assert cagr == pytest.approx(1.4 ** 0.25 - 1)
+        assert _revenue_cagr(db)[company.id] == pytest.approx(1.4 ** 0.25 - 1)
+
+
+def test_revenue_cagr_short_history_labels_real_window():
+    """Con menos de 5 ejercicios pero al menos 3, el CAGR usa la ventana
+    disponible y run_funnel la etiqueta con su rango real, nunca como
+    5 anos."""
+    import pytest
+
+    from app.services.propicks_funnel_service import _revenue_cagr_with_window
+
+    with _db() as db:
+        company = _company("YOUNG")
+        db.add(company)
+        db.flush()
+        _full_metrics(db, company)
+        for year in range(2021, 2026):
+            _fact(db, company, "net_income", "100", year)
+        for year, value in ((2023, "1000"), (2024, "1100"), (2025, "1210")):
+            _fact(db, company, "revenue", value, year)
+        db.commit()
+        windows = _revenue_cagr_with_window(db)
+        cagr, first_fy, last_fy, n_years = windows[company.id]
+        assert (first_fy, last_fy, n_years) == (2023, 2025, 3)
+        assert cagr == pytest.approx(1.21 ** 0.5 - 1)
+        results, _stats = run_funnel(db)
+        result = next(r for r in results if r.company_id == company.id)
+        assert result.coverage["revenue_cagr"] == "ok"
+        assert result.coverage["revenue_cagr_window"] == "2023-2025 (3 ejercicios)"
+
+
+def test_revenue_cagr_needs_min_growth_years():
+    """Con menos de MIN_GROWTH_YEARS ejercicios no hay CAGR."""
+    from app.services.propicks_funnel_service import _revenue_cagr
+
+    with _db() as db:
+        company = _company("SHORT")
+        db.add(company)
+        db.flush()
+        for year, value in ((2024, "1000"), (2025, "1100")):
+            _fact(db, company, "revenue", value, year)
+        db.commit()
+        assert company.id not in _revenue_cagr(db)
 
 
 def test_noncomparable_quality_diagnostic_is_excluded_from_rank_inputs():

@@ -174,6 +174,8 @@
     "sessionExpired": "Sesión caducada. Vuelve a iniciar sesión.",
     "libraryError": "No se pudo consultar la biblioteca. Inténtalo de nuevo.",
     "questionLength": "La pregunta debe tener entre 3 y 2000 caracteres.",
+    "rateLimited": "Hay demasiadas consultas ahora.",
+    "rateLimitedQuota": "La cuota de IA se agotó mientras se procesaba tu pregunta.",
     "guideEmpty": "Guía de {ticker}: respuesta sin texto.",
     "guideError": "No se pudo obtener la guía. Reintenta; no se ha modificado nada.",
     "unknownError": "Lo siento, hubo un error desconocido.",
@@ -197,6 +199,11 @@
       "q2": "¿Qué es el margen de seguridad?",
       "q3": "¿Cómo piensa Munger sobre la inversión de problemas (invertir al revés)?",
       "q4": "¿Qué dicen las cartas sobre los fosos competitivos?"
+    },
+    "company": {
+      "q1": "¿Qué dice la tesis de {ticker}?",
+      "q2": "¿Está {ticker} cara o barata ahora mismo?",
+      "q3": "¿Qué riesgos tiene {ticker}?"
     }
   },
   "expertTeam": {
@@ -254,8 +261,8 @@
     "waitMinutes": "El bloqueo conocido se revisará al actualizar el estado. Espera al menos {minutes} minutos.",
     "waitHour": "El bloqueo conocido se revisará al actualizar el estado. Espera al menos 1 hora.",
     "waitHours": "El bloqueo conocido se revisará al actualizar el estado. Espera al menos {hours} horas.",
-    "localOnly": "Estado local de esta función, sin consultar ni gastar en modelos. No confirma cuota ni disponibilidad del proveedor.",
-    "refresh": "Actualizar estado",
+    "localOnly": "Vuelve a leer el estado del servidor, sin gastar cuota de modelos y sin preguntar al proveedor.",
+    "refresh": "Volver a comprobar",
     "sendCheckBlocked": "No se ha podido comprobar la IA. No se ha enviado ninguna consulta.",
     "reasonQuota": "Cuota o saldo del proveedor de IA agotado: no se enviarán nuevos intentos hasta que se reponga.",
     "reasonPayment": "Problema de pago o de saldo del proveedor de IA.",
@@ -263,7 +270,7 @@
     "reasonDisabled": "La IA está desactivada para esta función.",
     "reasonFallback": "Se usará un respaldo disponible; la respuesta puede quedar incompleta.",
     "refreshFailedBlocked": "No se ha podido actualizar el estado. Se mantiene el último bloqueo confirmado.",
-    "checkFailedHint": "Pulsa «Actualizar estado» para volver a comprobar la disponibilidad.",
+    "checkFailedHint": "Pulsa «Volver a comprobar» para comprobar de nuevo la disponibilidad.",
     "checkFailedAt": "No se pudo comprobar el estado a las {time}.",
     "checkedAt": "Estado comprobado a las {time}."
   }

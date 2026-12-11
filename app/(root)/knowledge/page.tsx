@@ -261,8 +261,10 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
   // Copia guardada de la biblioteca para cuando el motor no responde: solo
   // los campos que pinta la vista de caché, con la fecha de esta lectura.
   // No se escribe durante una búsqueda ni con el filtro de principios: esa
-  // página no ES la biblioteca. Los fragmentos y los trabajos en curso no
-  // se guardan: son transitorios y el lector necesita el motor.
+  // página no ES la biblioteca. Ni cuando la lista de principios falló: el
+  // snapshot no debe guardar una cifra de pendientes vacía. Los fragmentos
+  // y los trabajos en curso no se guardan: son transitorios y el lector
+  // necesita el motor.
   const cachedSnapshot: CachedKnowledgeLibrary = {
     collections: collections.map((collection) => ({
       id: collection.id,
@@ -287,7 +289,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
     })),
     documentTotal: library.documentTotal,
     documentOffset,
-    proposedTotal: library.proposedTotal,
+    proposedTotal: library.proposedTotal ?? 0, // solo se escribe el snapshot cuando los principios cargaron (el writer no renderiza con principlesError); el 0 es inalcanzable en la práctica.
     principles: principles.map((principle) => ({
       id: principle.id,
       principle: principle.principle,
@@ -310,7 +312,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
   // y que el esqueleto de la ficha de research.
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-7xl flex-col gap-6 overflow-x-clip md:pr-20 xl:max-w-[1600px]">
-      {!searchQuery && !query.status ? <KnowledgeCacheWriter snapshot={cachedSnapshot} userId={userId} /> : null}
+      {!searchQuery && !query.status && !library.principlesError ? <KnowledgeCacheWriter snapshot={cachedSnapshot} userId={userId} /> : null}
       <KnowledgeHubTabs />
       <ExtractionRefresh active={activeJobs.length > 0} />
       <PageHeader
@@ -321,7 +323,6 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
           <LibraryChat scope="library" label={t('knowledge.askLibrary')} />
           <Button asChild className="h-11 w-full sm:w-auto" variant="outline"><Link href="/research">{t('research.indexTitle')}</Link></Button>
           <Button asChild className="h-11 w-full sm:w-auto" variant="outline"><Link href="/search"><FileSearch aria-hidden="true" className="h-4 w-4" />{t('knowledge.searchAll')}</Link></Button>
-          <Button asChild className="h-11 w-full sm:w-auto" variant="outline"><Link href="/knowledge-graph"><Library aria-hidden="true" className="h-4 w-4" />{t('knowledgeGraph.canvas.feature')}</Link></Button>
         </div>}
       />
 
@@ -411,14 +412,29 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
             label: t('knowledge.stats.pendingApproval'),
             value: library.proposedTotal,
             caption: library.scope === 'shared' ? t('knowledge.stats.ownScopeCaption') : null,
+            // Callejón sin salida (A12): la cifra de pendientes pedía actuar
+            // pero no llevaba a ningún sitio; los principios propuestos se
+            // revisan en la pestaña Principios con el filtro «proposed».
+            href: '/knowledge?tab=principios&status=proposed',
           },
-        ].map((stat) => (
-          <div className="surface-card min-w-0 rounded-xl border border-gray-700/60 bg-surface-1 p-3 sm:p-4" key={stat.label}>
-            <div className="text-xs font-semibold uppercase leading-tight tracking-wide text-gray-500">{stat.label}</div>
-            <div className="mt-1 text-xl font-semibold tabular-nums text-gray-100 sm:mt-2 sm:text-2xl">{formatNumber(Number(stat.value), { maximumFractionDigits: 0 }, undefined, locale)}</div>
-            {stat.caption ? <div className="mt-1 text-xs text-gray-500">{stat.caption}</div> : null}
-          </div>
-        ))}
+        ].map((stat) => {
+          const body = (
+            <>
+              <div className="text-xs font-semibold uppercase leading-tight tracking-wide text-gray-500">{stat.label}</div>
+              <div className="mt-1 text-xl font-semibold tabular-nums text-gray-100 sm:mt-2 sm:text-2xl">{stat.value === null ? t('common.na') : formatNumber(Number(stat.value), { maximumFractionDigits: 0 }, undefined, locale)}</div>
+              {stat.caption ? <div className="mt-1 text-xs text-gray-500">{stat.caption}</div> : null}
+            </>
+          );
+          return 'href' in stat && stat.href ? (
+            <Link href={stat.href} className="surface-card block min-w-0 rounded-xl border border-gray-700/60 bg-surface-1 p-3 transition-colors hover:border-teal-500/50 sm:p-4" key={stat.label}>
+              {body}
+            </Link>
+          ) : (
+            <div className="surface-card min-w-0 rounded-xl border border-gray-700/60 bg-surface-1 p-3 sm:p-4" key={stat.label}>
+              {body}
+            </div>
+          );
+        })}
       </section>
 
       {activeJobs.length ? (
@@ -690,7 +706,14 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
         <TabsContent className="mt-2" value={TABS.principios}>
       <section className="min-w-0 rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5">
         <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center"><div className="flex items-center gap-2"><Sparkles aria-hidden="true" className="h-5 w-5 text-teal-300" /><h2 className="text-lg font-semibold text-gray-100">{t('knowledge.principlesTitle')}</h2></div><div className="flex flex-wrap gap-2 md:ml-auto">{['', 'proposed', 'approved', 'rejected', 'merged', 'superseded'].map((status) => <Button asChild className="min-h-[44px]" key={status || 'all'} size="sm" variant={(query.status ?? '') === status ? 'default' : 'outline'}><Link href={status ? `/knowledge?tab=principios&status=${status}` : '/knowledge?tab=principios'} scroll={false}>{Object.hasOwn(PRINCIPLE_STATUS_LABELS, status) ? t(PRINCIPLE_STATUS_LABELS[status]) : status}</Link></Button>)}</div></div>
+        {library.principlesError ? (
+          <p role="alert" className="mb-4 rounded-lg border border-amber-900/60 bg-amber-950/20 p-4 text-sm text-amber-200">{t('knowledge.principlesLoadFailed')}{' '}<Link className="text-teal-300 underline underline-offset-2" href="/knowledge?tab=principios">{t('knowledge.viewAll')}</Link></p>
+        ) : library.principlesFilterFailed ? (
+          <p role="status" className="mb-4 rounded-lg border border-amber-900/60 bg-amber-950/20 p-4 text-sm text-amber-200">{t('knowledge.principlesFilterFailed', { filter: query.status && Object.hasOwn(PRINCIPLE_STATUS_LABELS, query.status) ? t(PRINCIPLE_STATUS_LABELS[query.status]) : (query.status ?? '') })}</p>
+        ) : null}
+        {library.principlesError ? null : (
         <PageNavigation offset={principleOffset} count={principles.length} total={library.principleTotal} parameter="principleOffset" tab="principios" status={query.status} t={t} />
+        )}
         <div className="grid gap-4 xl:grid-cols-2">
           {visiblePrinciples.map((principle) => (
             <article className="min-w-0 rounded-lg border border-gray-700/60 bg-surface-2/50 p-4 break-words" key={principle.id}>
@@ -705,7 +728,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
               {['proposed', 'approved'].includes(principle.status) ? <details className="mt-4 border-t border-gray-800 pt-3"><summary className="cursor-pointer text-xs font-semibold uppercase text-gray-500">{t('knowledge.correctAsNew')}</summary><MutationForm aria-label={t('knowledge.principleReviseFormAria', { principle: principle.principle })} action={reviseKnowledgePrincipleResult.bind(null, principle.id)} className="mt-3 grid grid-cols-1 gap-2" successMessage={t('knowledge.revisionProposed')}><Textarea className="min-h-[88px] w-full text-base md:text-sm" defaultValue={principle.principle} name="principle" required /><Input className="h-11 w-full" defaultValue={principle.category} name="category" required /><Input className="h-11 w-full" defaultValue={principle.application_conditions.join(', ')} name="application_conditions" placeholder={t('knowledge.conditionsPlaceholder')} /><Input className="h-11 w-full" defaultValue={principle.exceptions.join(', ')} name="exceptions" placeholder={t('knowledge.exceptionsPlaceholder')} /><Button className="h-11 w-full sm:w-fit" size="sm" type="submit">{t('knowledge.createRevision')}</Button></MutationForm></details> : null}
             </article>
           ))}
-          {!visiblePrinciples.length ? (
+          {!visiblePrinciples.length && !library.principlesError ? (
             library.principleTotal > 0 || query.status ? (
               <p className="text-sm text-gray-500">
                 {t('knowledge.noPrincipleMatch')}{' '}
@@ -736,7 +759,9 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
             )
           ) : null}
         </div>
+        {library.principlesError ? null : (
         <PageNavigation offset={principleOffset} count={principles.length} total={library.principleTotal} parameter="principleOffset" tab="principios" status={query.status} t={t} />
+        )}
       </section>
         </TabsContent>
         ) : null}

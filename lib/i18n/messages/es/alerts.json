@@ -14,8 +14,8 @@
   },
   "header": {
     "title": "Alertas",
-    "resultsLink": "Resultados",
-    "channelsLink": "Telegram y digest"
+    "resultsLink": "Calendario de resultados",
+    "channelsLink": "Ajustes › Conexiones"
   },
   "manager": {
     "title": "Mis alertas"
@@ -226,10 +226,10 @@
   },
   "deliveryLabels": {
     "channel": {
-      "inApp": "en la app",
-      "email": "correo",
+      "inApp": "En la app",
+      "email": "Correo",
       "telegram": "Telegram",
-      "push": "notificación"
+      "push": "Notificación"
     },
     "status": {
       "delivered": "entregada",
@@ -285,11 +285,14 @@
     "telegramRetryLoad": "Volver a consultar el estado",
     "telegramReading": "Consultando estado…",
     "telegramSaveNotRetried": "Volver a consultar no reintenta el guardado que falló.",
-    "statusError": "Error de carga"
+    "statusError": "Error de carga",
+    "presetNeedsChannels": "Primero tienen que cargar los canales: Telegram no se pudo leer."
   },
   "view": {
     "total": "{total} alertas",
     "totalOne": "1 alerta",
+    "totalGroups": "en {groups} valores",
+    "totalGroupsOne": "en 1 valor",
     "fired": "{fired} disparadas",
     "firedOne": "1 disparada",
     "filterAria": "Filtrar alertas",
@@ -314,6 +317,8 @@
     "groupFiredMany": "{count} disparadas",
     "groupSnoozedOne": "{count} silenciada",
     "groupSnoozedMany": "{count} silenciadas",
-    "filterThesis": "Invalidación de tesis"
-  }
+    "filterThesis": "Invalidación de tesis",
+   "duplicateCount": "×{count} idénticas"
+  },
+  "retryAll": "Reintentar todo"
 }

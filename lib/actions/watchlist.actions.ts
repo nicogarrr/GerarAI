@@ -11,6 +11,7 @@ import { AppError, classifyError, getFriendlyErrorMessage, type ErrorCause } fro
 import { getStockQuote, getStockValuationBasics } from '@/lib/actions/finnhub.actions';
 import { getResearchCompanyBasics, type ResearchCompanyBasics } from '@/lib/actions/market-workspace.actions';
 import { emptyWatchlistEntry } from '@/lib/watchlist/entry-fallback';
+import { isBrokenCompanyName } from '@/lib/research/company-name';
 import { isUsQuoteLine, quoteSymbolFor } from '@/lib/market/quote-symbol';
 import { chartPriceUnit } from '@/lib/market/chart-price-units';
 import { hasPriorClose } from '@/lib/market/session-change';
@@ -94,11 +95,16 @@ export async function getWatchlistThesisCoverage(): Promise<{ coverage: ThesisCo
 export async function addToWatchlist(symbol: string, company?: string): Promise<WatchlistMutationResult> {
     try {
         const userId = await getUserId();
+        // El nombre del master puede venir roto (A12-vivo: «CSL default.aspx.»):
+        // no se persiste como `company` de la entrada; la fila se guarda solo
+        // con el símbolo y el nombre se resuelve al leer (o se marca no
+        // disponible). Un nombre roto guardado se publicaría en cada fila.
+        const safeCompany = company && !isBrokenCompanyName(company) ? company : undefined;
         await researchRequest('/api/watchlist', {
             method: 'POST',
             body: jsonBody({
                 symbol: symbol.toUpperCase(),
-                ...(company ? { company } : {})
+                ...(safeCompany ? { company: safeCompany } : {})
             })
         });
         requestCache.invalidate(`watchlist:${userId}`);

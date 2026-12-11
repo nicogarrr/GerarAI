@@ -124,6 +124,7 @@
     "basisTitle": "Base de medición",
     "basisText": "Acierto = resultado bruto positivo al cerrar. Divisas separadas. El neto descuenta costes modelados (supuesto: comisión fija + spread, persistido por operación) y suma dividendos declarados (fuente no oficial; eventos inciertos excluidos; otra divisa nunca convertida). Splits: posiciones abiertas ajustadas con fuente; una cerrada con split no se reescribe y queda excluida del acierto. Sin financiación de cortos, FX, cash ledger ni capital. Una salida anticipada no valida una tesis a 5 años. Cantidad simulada: supuesto.",
     "loadError": "No se pudo cargar la cartera simulada.",
+    "timeout": "La cartera simulada no respondió en 35 segundos. Puede ser un fallo temporal; reintenta.",
     "loading": "Cargando cartera simulada…",
     "calLabel": "Calibración del LLM",
     "calUnavailable": "Calibración no disponible. No se puede evaluar la convicción con estos datos.",
@@ -145,7 +146,8 @@
     "noGroups": "Sin grupos de resultados para comparar.",
     "base": "Base: {value}",
     "calNoticeInsufficient": "Muestra insuficiente ({closed} cerradas, mínimo {min}): la calibración es orientativa",
-    "binNoticeFew": "menos de {min} cerradas: tasa N/D"
+    "binNoticeFew": "menos de {min} cerradas: tasa N/D",
+    "reasoningDetails": "Razonamiento interno del modelo (borrador, sin verificar)"
   },
   "tabs": {
     "loadingView": "Cargando vista…",
@@ -166,7 +168,7 @@
     "backtestTimeout": "El backtest no respondió en 60 segundos.",
     "backtestReload": "Recargar la página",
     "backtestPriceTimeout": "No se terminaron de cargar los precios históricos en 45 segundos.",
-    "backtestLoading": "Calculando backtest walk-forward con datos históricos... puede tardar unos segundos.",
+    "backtestLoading": "Calculando backtest walk-forward con datos históricos... puede tardar hasta 60 segundos.",
     "backtestEmpty": "Pulsa «Ejecutar backtest» para lanzar la simulación walk-forward point-in-time.",
     "picksView": "Selección actual"
   },
@@ -224,6 +226,8 @@
     "refresh": "Actualizar selección",
     "querying": "Consultando selección...",
     "dataAsOf": "Datos: {date}",
+    "runDateUnavailable": "No se pudo verificar la fecha de esta ejecución.",
+    "universeAsOf": "Universo de esta ejecución: {count} empresas",
     "top": "Top {count}",
     "noSelection": "Sin selección",
     "processing": "Procesando...",
@@ -263,7 +267,10 @@
     "confidenceNote": "No es una probabilidad. N/D si falta información en alguna de las seis categorías.",
     "viewAnalysis": "Ver análisis completo",
     "gradeLegend": "Grados: A (verde) es la mejor nota del embudo, B (verde azulado) buena, y el resto (amarillo) justa. n/d* = sin datos para puntuar esa categoría: entra neutral (50) y no discrimina.",
-    "whyPick": "Por qué este pick"
+    "whyPick": "Por qué este pick",
+    "marginNote": "El margen de seguridad no puntúa en este ranking: el precio puede estar por encima del valor DCF y el valor liderar por momentum y calidad.",
+    "followRemoved": "{symbol} eliminado de la watchlist",
+    "unfollowError": "No se pudo quitar de la watchlist"
   },
   "walkForward": {
     "title": "Backtest walk-forward point-in-time",
@@ -361,7 +368,10 @@
     "levelMonths": "{label}: {months} meses",
     "monthHint": "selector de mes",
     "timeout": "El backtest DCA no respondió en 45 segundos. Recarga la página antes de volver a ejecutarlo.",
-    "unexpectedError": "No se pudo completar el backtest DCA. Vuelve a intentarlo."
+    "unavailableWalkforward": "El backtest walk-forward está en curso: esta simulación se activa cuando termine.",
+    "unavailableReload": "El backtest no respondió y hay que recargar la página para volver a intentarlo.",
+    "unexpectedError": "No se pudo completar el backtest DCA. Vuelve a intentarlo.",
+    "fixedFirstNote": "La primera columna compara con el mismo dinero aportado (presupuesto fijo); la de niveles sin tope aporta más dinero."
   },
   "gems": {
     "reviewDone": "Revisión IA completada: {reviewed} de {total} joyas revisadas.",
@@ -384,7 +394,9 @@
     "reviewTimeoutPrevious": "La revisión IA no respondió en 60 segundos. La lista mantiene los resultados anteriores, no una revisión nueva.",
     "reviewTimeout": "La revisión IA no respondió en 60 segundos. La selección visible no tiene resultados de esta revisión.",
     "reviewError": "No se pudo completar la revisión.",
-    "reviewDisabledHint": "Sin joyas cargadas todavía: la revisión IA se activa cuando la lista tiene al menos una joya."
+    "reviewDisabledHint": "Sin joyas cargadas todavía: la revisión IA se activa cuando la lista tiene al menos una joya.",
+    "causeRateLimit": "Causa probable: límite de peticiones (429). Espera unos 60 segundos y pulsa «Actualizar».",
+    "causeServer": "Causa probable: el servidor no respondió o devolvió un error. Reintenta en unos segundos."
   },
   "deepValue": {
     "na": "N/D",
@@ -401,6 +413,7 @@
     "priceAsOf": "precio al {date}",
     "dividendTtm": "Dividendo TTM",
     "loadError": "No se pudo cargar el cribado deep value.",
+    "timeout": "El cribado deep value no respondió en 30 segundos. Puede ser un fallo temporal; reintenta.",
     "rankedTitle": "Cribado con datos aptos para puntuar",
     "reviewTitle": "Revisión de datos, fuera del ranking",
     "reviewPending": "Pendiente de revisión de datos",
@@ -409,7 +422,9 @@
     "reviewPbStatus": "El P/B no tiene una base verificada para puntuar.",
     "noRanked": "No hay candidatos con datos aptos para puntuar.",
     "reviewNonRecurring": "La fuente clasifica al menos una distribución como especial, liquidativa o devolución de capital; no es un dividendo recurrente.",
-    "title": "Valor profundo"
+    "title": "Valor profundo",
+    "causeRateLimit": "Causa probable: límite de peticiones (429). Espera unos 60 segundos y pulsa «Actualizar».",
+    "causeServer": "Causa probable: el servidor no respondió o devolvió un error. Reintenta en unos segundos; si persiste, el cribado no está disponible ahora mismo."
   },
   "radar": {
     "regionGlobal": "Global",
@@ -418,15 +433,17 @@
     "regionUs": "EE. UU.",
     "na": "N/D",
     "unavailable": "No se pudo cargar el radar de mercado. El servidor no respondió o devolvió un error; reintenta en unos segundos.",
+    "timeout": "El radar de mercado no respondió en 30 segundos. Puede ser un fallo temporal; reintenta.",
     "unverified": "Candidatos sin verificar; conviene cotejo oficial antes de usarlos.",
     "search": "Buscar candidatos",
-    "liveNote": "Consulta en vivo al pulsar el botón; puede tardar unos segundos.",
+    "liveNote": "Consulta en vivo al pulsar el botón; puede tardar hasta unos 50 segundos.",
     "generated": "Generado: {date} · Regiones: {regions}",
     "empty": "La consulta no devolvió candidatos con estos filtros.",
     "inUniverse": "Ya en nuestro universo",
     "dividend": "Dividendo",
     "yieldExtreme": "Yield muy alto: revisar si es un dividendo especial",
-    "checkHkex": "Cotejar en HKEXnews (fuente oficial)"
+    "checkHkex": "Cotejar en HKEXnews (fuente oficial)",
+    "emptyHint": "No hay otro filtro que cambiar: solo la región. Si esperabas candidatos, prueba otra región."
   },
   "radarDca": {
     "forming": "En formación",
@@ -441,7 +458,6 @@
     "signal": "señal {date}",
     "cutFallback": "RECORTE",
     "unavailable": "No se pudo cargar el radar DCA. El servidor no respondió o devolvió un error; reintenta en unos segundos.",
-    "timeout": "El radar DCA no respondió en 35 segundos. Puede ser un fallo temporal; reintenta.",
     "ariaLabel": "Oportunidades DCA",
     "intro": "Señales de precio de la fórmula propia de descuento sobre el universo escaneado (hasta 1.000 empresas). Es una zona de precio, no un veredicto de calidad de negocio.",
     "levelAria": "Nivel",
@@ -455,7 +471,8 @@
     "empty": "Sin oportunidades vigentes con estos filtros.",
     "previous": "Anterior",
     "next": "Siguiente",
-    "pageInfo": "Página {page} · {size} por página · {total} en total"
+    "pageInfo": "Página {page} · {size} por página · {total} en total",
+    "levelExplained": "Nivel = veces el descuento objetivo: 4X es la caída más profunda (4 veces el descuento objetivo) y 1X la más leve."
   },
   "trackRecord": {
     "noExitPrice": "sin precio de salida",
@@ -478,7 +495,9 @@
     "spyThrough": "SPY ({source}) con datos hasta {date}.",
     "spyMissing": "Serie de SPY sin datos todavía: las columnas vs SPY saldrán cuando se ingiera.",
     "loadError": "No se pudo cargar el histórico de selecciones.",
-    "measurementLimits": "Límites de medición"
+    "measurementLimits": "Límites de medición",
+    "showTable": "Ver tabla completa ({count} filas)",
+    "horizonAllPending": "A 90 días: toda la columna está pendiente hasta el {date}; aparecerá cuando haya datos."
   },
   "rebalance": {
     "emptyGroup": "Ningún valor en este grupo.",
@@ -509,7 +528,9 @@
     "rejectOtherStrategy": "Ese snapshot es de otra estrategia: no se puede comparar con la actual.",
     "rejectNotPrevious": "Ese snapshot no es de un mes anterior al actual.",
     "loadPreviousHint": "Carga el JSON que descargaste el mes pasado con «Descargar snapshot JSON».",
-    "loadPreviousLoaded": "Snapshot cargado: comparando con {month}."
+    "loadPreviousLoaded": "Snapshot cargado: comparando con {month}.",
+    "top10Note": "Selección vigente de 10 valores: el rebalanceo mensual sigue solo el Top 10 de la selección de 20.",
+    "negativeSurpriseNote": "Sorpresa negativa: por sí sola no es una razón de compra. El valor se mantiene por el resto de la selección; revisa su ficha antes de decidir."
   },
   "strategies": {
     "adaptive": {

@@ -1,6 +1,16 @@
 'use server';
 
 import { researchRequest } from '@/lib/research/client';
+import { AppError } from '@/lib/types/errors';
+
+/** Causa del fallo, resuelta del error real: 429 = limite de peticiones,
+    resto = servidor/red. La vista la ensena; nunca se inventa un motivo. */
+export type PropicksLoadCause = 'rate_limit' | 'server';
+
+function loadCause(error: unknown): PropicksLoadCause {
+    if (error instanceof AppError && error.statusCode === 429) return 'rate_limit';
+    return 'server';
+}
 
 export interface DeepValueItem {
     ticker: string;
@@ -36,7 +46,7 @@ export interface DeepValueResult {
 export async function getDeepValue(
     pbMax: number = 1.0,
     yieldMin: number = 0,
-): Promise<DeepValueResult | { error: string }> {
+): Promise<DeepValueResult | { error: string; cause: PropicksLoadCause }> {
     try {
         return await researchRequest<DeepValueResult>(
             `/api/propicks/deep-value?pb_max=${pbMax}&yield_min=${yieldMin}&limit=50`,
@@ -44,6 +54,6 @@ export async function getDeepValue(
         );
     } catch (error) {
         console.error('getDeepValue error:', error);
-        return { error: 'No se pudo cargar el cribado deep value.' };
+        return { error: 'No se pudo cargar el cribado deep value.', cause: loadCause(error) };
     }
 }

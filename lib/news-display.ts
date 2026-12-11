@@ -135,6 +135,18 @@ export function dedupeNewsEvents<T extends NewsDedupeEvent>(events: T[]): T[] {
     return out;
 }
 
+/** Noticias de la guía que ya se ven en otra lista de la misma página: la
+ *  guía no las repite en «Últimas noticias atribuidas». En la ficha, el flujo
+ *  de noticias (#noticias) y la guía (#cambios) viven en la misma pestaña
+ *  (Datos y fuentes) y listaban el mismo titular dos veces (auditoría A10:
+ *  la noticia de Nintendo salía en «Flujo de eventos» y en «Últimas noticias
+ *  atribuidas»). Mismo criterio de identidad que dedupeNewsEvents (titular
+ *  normalizado o URL sin parámetros); la guía trae la URL en `source_url`. */
+export function excludeShownGuideNews<T extends { title?: string | null; source_url?: string | null }>(items: T[], shown: NewsDedupeEvent[]): T[] {
+    const shownKeys = new Set(shown.flatMap((event) => newsDedupeKeys(event)));
+    return items.filter((item) => !newsDedupeKeys({ title: item.title, url: item.source_url ?? null }).some((key) => shownKeys.has(key)));
+}
+
 /**
  * Dedup del feed de Inicio (pedido de Nico 1-nov-2026: la app de referencia
  * enseñaba el mismo titular dos veces). Mismo criterio que dedupeNewsEvents

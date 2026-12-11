@@ -1,4 +1,10 @@
-"""Track record vivo de ProPicks ("Ganadores anteriores") desde propick_snapshots.
+"""Track record vivo de ProPicks ("Selecciones anteriores") desde propick_snapshots.
+
+El historial incluye TODAS las selecciones del embudo, no solo las
+ganadoras: un pick con retorno negativo sigue en la tabla y cuenta igual
+que uno positivo. No hay filtro de ganadores en ningun lado de este
+servicio (ni en el endpoint ni en el chat): el titulo honesto es
+"Selecciones anteriores", no "Ganadores anteriores".
 
 Reglas de rotulado honesto (nada inventado, cada cifra con fuente y fecha):
 - Entrada = mes del snapshot; precio de entrada = el congelado en el payload
@@ -309,6 +315,8 @@ AVISOS_PIT = [
     "fundamentales se fechan por cuándo los guardamos, no por su fecha de presentación.",
     "Entrada al último cierre guardado en el snapshot, sin retraso de ejecución. Rentabilidades brutas: "
     "sin costes ni impuestos.",
+    "Incluye todas las selecciones del embudo, no solo las ganadoras: un pick "
+    "con retorno negativo sigue en la tabla y cuenta igual que uno positivo.",
 ]
 # Misma lista para el chat en inglés (mismo orden, mismo contenido).
 AVISOS_PIT_EN = [
@@ -318,6 +326,8 @@ AVISOS_PIT_EN = [
     "fundamentals are dated by when we stored them, not by their filing date.",
     "Entry at the last close stored in the snapshot, with no execution delay. Gross returns: "
     "no costs or taxes.",
+    "It lists every funnel pick, not just the winners: a pick with a negative "
+    "return stays in the table and counts the same as a positive one.",
 ]
 
 def _exit_index(picks_by_month: list[dict[str, dict]], idx: int, ticker: str) -> int | None:
@@ -343,6 +353,7 @@ def build_track_record(
         return {
             "snapshots_count": 0,
             "history_label": "sin snapshots mensuales todavia",
+            "history_scope": "all_picks",
             "months": [],
             "stale_threshold_days": STALE_DAYS,
             "horizon_days": HORIZON_DAYS,
@@ -503,6 +514,7 @@ def build_track_record(
     return {
         "snapshots_count": len(snapshots),
         "history_label": f"{len(snapshots)} {'mes' if len(snapshots) == 1 else 'meses'} de historial",
+        "history_scope": "all_picks",
         "months": months,
         "stale_threshold_days": STALE_DAYS,
         "horizon_days": HORIZON_DAYS,

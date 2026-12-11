@@ -1,6 +1,8 @@
 'use client';
 import { useState } from 'react';
 import type { AnalystFirmScore, AnalystHistory, AnalystHistoryHorizon } from '@/lib/research/analyst-history';
+import { analystPrice, analystUpside } from '@/lib/research/analyst-upside';
+import type { ExtendedQuote } from '@/lib/market/extended-quote';
 import { useFormat, useT } from '@/lib/i18n/client';
 
 type Horizon = AnalystHistoryHorizon['horizon'];
@@ -47,7 +49,7 @@ export function AnalystHistorySkeleton() {
     );
 }
 
-export function AnalystHistoryView({ data }: { data: AnalystHistory | null }) {
+export function AnalystHistoryView({ data, headerQuote }: { data: AnalystHistory | null; headerQuote?: ExtendedQuote | null }) {
     const t = useT();
     const fmt = useFormat();
     const [chosen, setChosen] = useState<Horizon | null>(null);
@@ -55,6 +57,12 @@ export function AnalystHistoryView({ data }: { data: AnalystHistory | null }) {
     const best = data?.best_horizon ?? null;
     const active = horizons.find((h) => h.horizon === (chosen ?? best ?? '12m')) ?? horizons[horizons.length - 1] ?? null;
     const cur = data?.currency?.trim() || null;
+    // Un solo precio: la media simple del historial usa la misma cotización
+    // de la cabecera que el panel de objetivos (vivo 2026-12-11: el historial
+    // decía «frente a 125,28» y el consenso «frente a 126,00/126,30»). Sin
+    // cotización válida, el potencial del backend con su precio de referencia.
+    const basePrice = cur && data?.consensus ? analystPrice(cur, data.consensus.reference_price, headerQuote) : null;
+    const consensusUpside = cur && data?.consensus ? analystUpside(data.consensus.mean, data.consensus.upside_percent, basePrice) : null;
     const money = (value: number) => (cur ? fmt.formatPrice(value, cur) : fmt.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
     const pct = (value: number | null | undefined) =>
         value === null || value === undefined ? fmt.na : fmt.formatPercent(value, { fromRatio: false, digits: 0 });
@@ -126,14 +134,16 @@ export function AnalystHistoryView({ data }: { data: AnalystHistory | null }) {
                             <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">{t('research.analystHistory.consensusLabel')}</p>
                             <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
                                 <span className="text-xl font-semibold tabular-nums text-gray-50" data-testid="analyst-history-consensus-mean">{money(data.consensus.mean)}</span>
-                                {data.consensus.upside_percent !== null && data.consensus.upside_percent !== undefined ? (
-                                    <span className={`text-sm font-semibold tabular-nums ${data.consensus.upside_percent > 0 ? 'text-teal-300' : data.consensus.upside_percent < 0 ? 'text-red-300' : 'text-gray-400'}`}>
-                                        {t('research.analystHistory.consensusUpside', { upside: fmt.formatPercent(data.consensus.upside_percent, { fromRatio: false, signDisplay: 'always' }) })}
+                                {consensusUpside !== null && consensusUpside !== undefined ? (
+                                    <span className={`text-sm font-semibold tabular-nums ${consensusUpside > 0 ? 'text-teal-300' : consensusUpside < 0 ? 'text-red-300' : 'text-gray-400'}`}>
+                                        {t('research.analystHistory.consensusUpside', { upside: fmt.formatPercent(consensusUpside, { fromRatio: false, signDisplay: 'always' }) })}
                                     </span>
                                 ) : null}
                             </div>
                             <p className="mt-1 text-xs leading-4 text-gray-500">
-                                {t('research.analystHistory.consensusDetail', { firms: data.consensus.firms, price: data.consensus.reference_price ? money(data.consensus.reference_price) : fmt.na })}
+                                {basePrice?.basis === 'header'
+                                    ? t('research.analystHistory.consensusDetailHeader', { firms: data.consensus.firms, price: money(basePrice.price) })
+                                    : t('research.analystHistory.consensusDetail', { firms: data.consensus.firms, price: data.consensus.reference_price ? money(data.consensus.reference_price) : fmt.na })}
                             </p>
                             <p className="mt-1 text-xs leading-4 text-gray-500">{t('research.analystHistory.consensusWhy')}</p>
                         </div>

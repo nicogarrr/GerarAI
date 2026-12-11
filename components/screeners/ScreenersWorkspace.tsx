@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { Calculator, ChevronDown, Filter, Play, Save } from 'lucide-react';
 
 import { MutationForm } from '@/components/forms/MutationForm';
-import { ResultsSectionSkeleton, ScreenersBodySkeleton } from '@/components/screeners/ScreenersSkeletons';
+import { ResultsSectionSkeleton, SavedScreensSkeleton, ScreenersBodySkeleton } from '@/components/screeners/ScreenersSkeletons';
 import { DegradedState, DEGRADED_TIMEOUT_SECONDS, TimedFallback } from '@/components/ui/degraded-state';
 import { EmptyLink, EmptyState } from '@/components/ui/empty-state';
 import { Badge } from '@/components/ui/badge';
@@ -15,13 +15,17 @@ import {
   createSavedScreenResult,
   updateSavedScreenResult,
   deleteSavedScreen,
+  getSavedScreens,
   getScreenerMetricCoverage,
-  getScreenerWorkspace,
+  getScreenerMetrics,
   runAdHocScreen,
+  type CustomMetric,
+  type SavedScreen,
   type ScreenCriterion,
   type ScreenResult,
 } from '@/lib/actions/research-tools.actions';
 import BackendOffline from '@/components/system/BackendOffline';
+import { BackendOfflineRetryScope } from '@/components/system/BackendOfflineAutoRetry';
 import { OverflowScrollRegion } from '@/components/ui/overflow-scroll-region';
 import { SubmitButton } from '@/components/screeners/SubmitButton';
 import ExportCsvButton from '@/components/ui/ExportCsvButton';
@@ -130,9 +134,9 @@ type ScreenRun =
   | { kind: 'offline' }
   | { kind: 'error'; error: unknown };
 
-type WorkspacePromise = ReturnType<typeof getScreenerWorkspace>;
+type WorkspacePromise = Promise<CustomMetric[]>;
 
-function startScreenRun(workspace: WorkspacePromise, input: Parameters<typeof runAdHocScreen>[0]): Promise<ScreenRun> {
+function startScreenRun(probe: WorkspacePromise, input: Parameters<typeof runAdHocScreen>[0]): Promise<ScreenRun> {
   const execution = runAdHocScreen(input).then<ScreenRun, ScreenRun>(
     (result) => ({ kind: 'completed', result }),
     (error: unknown) => isBackendUnavailableError(error) ? { kind: 'offline' } : { kind: 'error', error },
@@ -140,7 +144,7 @@ function startScreenRun(workspace: WorkspacePromise, input: Parameters<typeof ru
   // Solo una caída del backend puede adelantar la respuesta de la ejecución.
   // Un fallo de permisos o validación del workspace no es un error del filtro.
   const workspaceOffline = new Promise<ScreenRun>((resolve) => {
-    void workspace.then(undefined, (error: unknown) => {
+    void probe.then(undefined, (error: unknown) => {
       if (isBackendUnavailableError(error)) resolve({ kind: 'offline' });
     });
   });
@@ -154,7 +158,7 @@ async function ResultsSection({ run, requestedPage, resultsPageHref }: {
 }) {
   const [t, fmt, outcome] = await Promise.all([getT(), getFormat(), run]);
   if (outcome.kind === 'offline') {
-    return <BackendOffline as="section" feature="Screeners" retryHref={resultsPageHref(requestedPage)} />;
+    return <BackendOffline scopedRetry as="section" feature={t('screener.screens.runFeature')} retryHref={resultsPageHref(requestedPage)} />;
   }
   const result = outcome.kind === 'completed' ? outcome.result : null;
   let screenError: string | null = null;
@@ -177,18 +181,63 @@ async function ResultsSection({ run, requestedPage, resultsPageHref }: {
   );
 }
 
-async function WorkspaceSections({ query, operator, incompleteRun, workspacePromise, run, retryHref }: {
+async function SavedScreensSection({ savedPromise, retryHref }: {
+  savedPromise: Promise<SavedScreen[]>;
+  retryHref: string;
+}) {
+  const t = await getT();
+  const { formatDate, formatNumber } = await getFormat();
+  let screens: SavedScreen[];
+  try {
+    screens = await savedPromise;
+  } catch (error) {
+    if (!isBackendUnavailableError(error)) {
+      // Igual que el constructor: un fallo que NO es backend caído degrada
+      // en su sitio, con reintento, en vez de sustituir la página entera.
+      return (
+        <DegradedState
+          description={t('ui.sectionError.generic')}
+          retryLabel={t('common.actions.retry')}
+          title={t('screener.screens.savedLoadFailed')}
+        />
+      );
+    }
+    return <BackendOffline scopedRetry as="section" feature={t('screener.screens.savedTitle')} retryHref={retryHref} />;
+  }
+  return (
+    <div className="mt-4 grid gap-3">{screens.map((screen) => <article className="rounded-lg border border-gray-800 bg-black/30 p-4" key={screen.id}><div className="flex items-start gap-3"><div><h3 className="font-semibold text-gray-200">{screen.name}</h3>{screen.new_matches_today > 0 ? <Badge className="mt-1">{screen.new_matches_today === 1 ? t('screener.screens.newMatchesTodayOne', { count: formatNumber(1, { maximumFractionDigits: 0 }) }) : t('screener.screens.newMatchesTodayMany', { count: formatNumber(screen.new_matches_today, { maximumFractionDigits: 0 }) })}</Badge> : null}<p className="mt-1 text-xs text-gray-500">{screen.criteria.length === 1 ? t('screener.screens.criteriaOne', { count: formatNumber(1, { maximumFractionDigits: 0 }) }) : t('screener.screens.criteriaMany', { count: formatNumber(screen.criteria.length, { maximumFractionDigits: 0 }) })} · {screen.alerts_enabled ? t('screener.screens.alertsOn') : t('screener.screens.alertsOff')} · {t('screener.screens.lastRun', { date: formatDate(screen.last_run_at, { day: 'numeric', month: 'short', year: 'numeric' }, t('screener.screens.notRun')) })}</p></div><Button asChild className="ml-auto" size="sm"><Link href={`/screeners/${screen.id}`}><Play aria-hidden="true" className="h-4 w-4" />{t('screener.screens.run')}</Link></Button></div>{screen.description ? <p className="mt-3 text-sm text-gray-400">{screen.description}</p> : null}
+        <details className="mt-3"><summary className="flex min-h-11 cursor-pointer items-center py-2 text-sm text-teal-300">{t('screener.screens.editOrDelete')}</summary>
+          <MutationForm aria-label={t('screener.screens.updateFormAria', { name: screen.name })} action={updateSavedScreenResult} className="mt-3 grid gap-3" showSuccessInline>
+            <input type="hidden" name="screen_id" value={screen.id} />
+            <label className="text-sm">{t('screener.screens.name')}<Input className="min-h-11" name="name" defaultValue={screen.name} required /></label>
+            <label className="text-sm">{t('screener.screens.description')}<Input className="min-h-11" name="description" defaultValue={screen.description} /></label>
+            <label className="text-sm">{t('screener.screens.criteriaJson')}<textarea className="mt-1 w-full rounded border border-gray-700 bg-black p-2 font-mono text-base sm:text-xs" name="criteria_json" defaultValue={JSON.stringify(screen.criteria, null, 2)} rows={6} required /></label>
+            <label className="text-sm">{t('screener.screens.orderBy')}<Input className="min-h-11" name="ranking_formula" defaultValue={screen.ranking_formula ?? ''} /></label>
+            <label className="text-sm">{t('screener.screens.direction')}<select className="ml-3 min-h-11 rounded bg-black p-2" name="ranking_direction" defaultValue={screen.ranking_direction}><option value="desc">{t('screener.screens.desc')}</option><option value="asc">{t('screener.screens.asc')}</option></select></label>
+            <label className="flex min-h-11 items-center gap-2 text-sm"><input className="size-5" type="checkbox" name="alerts_enabled" defaultChecked={screen.alerts_enabled} /> {t('screener.screens.notify')}</label>
+            <Button type="submit" variant="outline">{t('screener.screens.saveChanges')}</Button>
+          </MutationForm>
+          <MutationForm aria-label={t('screener.screens.deleteFormAria', { name: screen.name })} action={deleteSavedScreen} className="mt-5 grid gap-3" showSuccessInline>
+            <input type="hidden" name="screen_id" value={screen.id} />
+            <label className="flex min-h-11 items-center gap-2 text-sm text-gray-400"><input className="size-5" type="checkbox" name="confirm" required /> {t('screener.screens.deleteConfirm')}</label>
+            <Button type="submit" variant="outline">{t('screener.screens.deleteFilter')}</Button>
+          </MutationForm>
+        </details></article>)}{!screens.length ? <p className="text-sm text-gray-500">{t('screener.screens.noSaved')}</p> : null}</div>
+  );
+}
+
+async function WorkspaceSections({ query, operator, incompleteRun, metricsPromise, run, retryHref }: {
   query: { left?: string; operator?: string; right?: string; ranking?: string; direction?: string };
   operator: ScreenCriterion['operator'];
   incompleteRun: boolean;
-  workspacePromise: WorkspacePromise;
+  metricsPromise: WorkspacePromise;
   run: Promise<ScreenRun> | null;
   retryHref: string;
 }) {
   const coveragePromise = getScreenerMetricCoverage();
-  let workspace: Awaited<WorkspacePromise>;
+  let metrics: CustomMetric[];
   try {
-    workspace = await workspacePromise;
+    metrics = await metricsPromise;
   } catch (error) {
     if (!isBackendUnavailableError(error)) {
       // Un fallo que NO es backend caído (p. ej. 4xx o respuesta inválida)
@@ -201,20 +250,20 @@ async function WorkspaceSections({ query, operator, incompleteRun, workspaceProm
         <DegradedState
           description={t('ui.sectionError.generic')}
           retryLabel={t('common.actions.retry')}
-          title={t('screener.screens.workspaceFailed')}
+          title={t('screener.screens.builderLoadFailed')}
         />
       );
     }
     // Solo omitimos este aviso si sabemos que resultados ya muestra el suyo.
     if (run && (await run).kind === 'offline') return null;
-    return <BackendOffline as="section" feature="Screeners" retryHref={retryHref} />;
+    const t = await getT();
+    return <BackendOffline scopedRetry as="section" feature={t('screener.screens.builderFeature')} retryHref={retryHref} />;
   }
-  const { metrics, screens } = workspace;
   // Métricas con datos para sugerir en los datalist; null (engine caído o sin
   // endpoint) mantiene la lista estática completa.
   const metricCoverage = await coveragePromise;
   const t = await getT();
-  const { formatDate, formatNumber, locale } = await getFormat();
+  const { locale } = await getFormat();
   const catalogKeys = visibleCatalogKeys(metricCoverage);
   return (
     <>
@@ -243,25 +292,6 @@ async function WorkspaceSections({ query, operator, incompleteRun, workspaceProm
           </ul>
         </section>
       ) : null}
-
-      <section className="scroll-mt-24 rounded-xl border border-gray-800 bg-surface-1 p-5" id="filtros-guardados"><h2 className="font-semibold text-gray-100">{t('screener.screens.savedTitle')}</h2><p className="mt-1 text-sm text-gray-400">{t('screener.screens.newMatchesHelp')}</p><div className="mt-4 grid gap-3">{screens.map((screen) => <article className="rounded-lg border border-gray-800 bg-black/30 p-4" key={screen.id}><div className="flex items-start gap-3"><div><h3 className="font-semibold text-gray-200">{screen.name}</h3>{screen.new_matches_today > 0 ? <Badge className="mt-1">{screen.new_matches_today === 1 ? t('screener.screens.newMatchesTodayOne', { count: formatNumber(1, { maximumFractionDigits: 0 }) }) : t('screener.screens.newMatchesTodayMany', { count: formatNumber(screen.new_matches_today, { maximumFractionDigits: 0 }) })}</Badge> : null}<p className="mt-1 text-xs text-gray-500">{screen.criteria.length === 1 ? t('screener.screens.criteriaOne', { count: formatNumber(1, { maximumFractionDigits: 0 }) }) : t('screener.screens.criteriaMany', { count: formatNumber(screen.criteria.length, { maximumFractionDigits: 0 }) })} · {screen.alerts_enabled ? t('screener.screens.alertsOn') : t('screener.screens.alertsOff')} · {t('screener.screens.lastRun', { date: formatDate(screen.last_run_at, { day: 'numeric', month: 'short', year: 'numeric' }, t('screener.screens.notRun')) })}</p></div><Button asChild className="ml-auto" size="sm"><Link href={`/screeners/${screen.id}`}><Play aria-hidden="true" className="h-4 w-4" />{t('screener.screens.run')}</Link></Button></div>{screen.description ? <p className="mt-3 text-sm text-gray-400">{screen.description}</p> : null}
-        <details className="mt-3"><summary className="flex min-h-11 cursor-pointer items-center py-2 text-sm text-teal-300">{t('screener.screens.editOrDelete')}</summary>
-          <MutationForm aria-label={t('screener.screens.updateFormAria', { name: screen.name })} action={updateSavedScreenResult} className="mt-3 grid gap-3" showSuccessInline>
-            <input type="hidden" name="screen_id" value={screen.id} />
-            <label className="text-sm">{t('screener.screens.name')}<Input className="min-h-11" name="name" defaultValue={screen.name} required /></label>
-            <label className="text-sm">{t('screener.screens.description')}<Input className="min-h-11" name="description" defaultValue={screen.description} /></label>
-            <label className="text-sm">{t('screener.screens.criteriaJson')}<textarea className="mt-1 w-full rounded border border-gray-700 bg-black p-2 font-mono text-base sm:text-xs" name="criteria_json" defaultValue={JSON.stringify(screen.criteria, null, 2)} rows={6} required /></label>
-            <label className="text-sm">{t('screener.screens.orderBy')}<Input className="min-h-11" name="ranking_formula" defaultValue={screen.ranking_formula ?? ''} /></label>
-            <label className="text-sm">{t('screener.screens.direction')}<select className="ml-3 min-h-11 rounded bg-black p-2" name="ranking_direction" defaultValue={screen.ranking_direction}><option value="desc">{t('screener.screens.desc')}</option><option value="asc">{t('screener.screens.asc')}</option></select></label>
-            <label className="flex min-h-11 items-center gap-2 text-sm"><input className="size-5" type="checkbox" name="alerts_enabled" defaultChecked={screen.alerts_enabled} /> {t('screener.screens.notify')}</label>
-            <Button type="submit" variant="outline">{t('screener.screens.saveChanges')}</Button>
-          </MutationForm>
-          <MutationForm aria-label={t('screener.screens.deleteFormAria', { name: screen.name })} action={deleteSavedScreen} className="mt-5 grid gap-3" showSuccessInline>
-            <input type="hidden" name="screen_id" value={screen.id} />
-            <label className="flex min-h-11 items-center gap-2 text-sm text-gray-400"><input className="size-5" type="checkbox" name="confirm" required /> {t('screener.screens.deleteConfirm')}</label>
-            <Button type="submit" variant="outline">{t('screener.screens.deleteFilter')}</Button>
-          </MutationForm>
-        </details></article>)}{!screens.length ? <p className="text-sm text-gray-500">{t('screener.screens.noSaved')}</p> : null}</div></section>
 
       {/* Los dos formularios de creación son configuración, no consulta: van
           plegados para que no compitan con los resultados ni con la lista. */}
@@ -318,13 +348,18 @@ export async function ScreenersWorkspace({ searchParams }: { searchParams: Promi
   const { attemptedRun, incompleteRun, isPrefill } = deriveScreenRunState(query);
   const blockedRun = duplicateFilter || incompleteRun;
   const filterKey = screenFormKey({ ...query, operator });
-  // Una sola lectura del workspace para las dos secciones en streaming: los
-  // resultados la usan como sonda de desconexión (si el backend está caído,
-  // el error sale sin esperar a la corrida) y el workspace la reutiliza.
+  // Lecturas separadas por sección, en streaming: el constructor y la lista
+  // de guardados resuelven (o declaran vacío/error) cada una por su cuenta;
+  // antes compartían una sola lectura y un motor lento dejaba TODAS las
+  // secciones inferiores en esqueleto (vivo A11, «Mis filtros»). Los
+  // resultados usan la lectura de métricas como sonda de desconexión (si el
+  // backend está caído, el error sale sin esperar a la corrida).
   // Sin dueño si la página termina antes: el rechazo no queda sin manejar.
-  const workspacePromise = getScreenerWorkspace();
-  workspacePromise.catch(() => undefined);
-  const run = attemptedRun && !blockedRun ? startScreenRun(workspacePromise, {
+  const metricsPromise = getScreenerMetrics();
+  metricsPromise.catch(() => undefined);
+  const savedPromise = getSavedScreens();
+  savedPromise.catch(() => undefined);
+  const run = attemptedRun && !blockedRun ? startScreenRun(metricsPromise, {
     left: query.left ?? '',
     operator,
     right: query.right ?? '',
@@ -368,6 +403,34 @@ export async function ScreenersWorkspace({ searchParams }: { searchParams: Promi
         ocupaba 3 líneas): queda un único botón junto a los resultados, en
         <Results>, cuando el resultado es de un criterio.
       */}
+      <BackendOfflineRetryScope>
+      {/*
+        La lista de guardados va en su propio <Suspense> con su propia
+        lectura: el <section id="filtros-guardados"> existe desde el primer
+        pintado, así el salto de la pestaña «Mis filtros» aterriza aunque el
+        motor tarde; la lista resuelve sola (o declara vacío/error con
+        reintento a los 15 s) sin esperar al constructor ni a las métricas.
+        Antes la sección entera vivía dentro del Suspense del workspace y
+        el ancla no existía hasta resolver (vivo A11: esqueleto sin fin y
+        ninguna lista ni mensaje de vacío).
+      */}
+      <section className="scroll-mt-24 rounded-xl border border-gray-800 bg-surface-1 p-5" id="filtros-guardados">
+        <h2 className="font-semibold text-gray-100">{t('screener.screens.savedTitle')}</h2>
+        <p className="mt-1 text-sm text-gray-400">{t('screener.screens.newMatchesHelp')}</p>
+        <Suspense
+          fallback={
+            <TimedFallback
+              description={t('ui.system.timedOutBody', { seconds: DEGRADED_TIMEOUT_SECONDS })}
+              retryLabel={t('common.actions.retry')}
+              skeleton={<SavedScreensSkeleton />}
+              title={t('ui.system.timedOutTitle')}
+            />
+          }
+        >
+          <SavedScreensSection retryHref={resultsPageHref(requestedPage)} savedPromise={savedPromise} />
+        </Suspense>
+      </section>
+
       {run ? (
         <Suspense
           key={filterKey}
@@ -393,8 +456,9 @@ export async function ScreenersWorkspace({ searchParams }: { searchParams: Promi
           />
         }
       >
-        <WorkspaceSections incompleteRun={blockedRun} operator={operator} query={query} retryHref={resultsPageHref(requestedPage)} run={run} workspacePromise={workspacePromise} />
+        <WorkspaceSections incompleteRun={blockedRun} metricsPromise={metricsPromise} operator={operator} query={query} retryHref={resultsPageHref(requestedPage)} run={run} />
       </Suspense>
+      </BackendOfflineRetryScope>
     </main>
   );
 }
