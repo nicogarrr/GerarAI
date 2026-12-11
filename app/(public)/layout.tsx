@@ -75,7 +75,7 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
         <PublicShell className={`public-shell ${publicSans.className} ${publicEditorial.variable}`} signedIn={signedIn}>
             <a href="#content" className="skip-link">{t('landing.shell.skipLink')}</a>
 
-            <header className="sticky top-3 z-50 sm:top-4">
+            <header className="public-header">
                 <div className="container">
                     <div className="public-header-inner rounded-2xl sm:rounded-full border border-gray-700/60 bg-surface-1/80 px-3 min-[360px]:px-4 shadow-lg shadow-black/30 backdrop-blur">
                     <Link href="/" className="flex min-h-11 shrink-0 items-center" aria-label={t('landing.shell.wordmarkAria')}>
