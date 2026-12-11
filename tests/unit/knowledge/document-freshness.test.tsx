@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { DocumentFreshness } from '@/components/knowledge/DocumentFreshness';
+import { createTranslator } from '@/lib/i18n/translate';
 import type { TranslateFn } from '@/lib/i18n/translate';
 
 // Traducciones mínimas de las claves que pinta el componente.
@@ -63,5 +64,35 @@ describe('DocumentFreshness', () => {
     render(<DocumentFreshness {...base} chunkCount={null} ragIndexedChunks={null} />);
     expect(screen.getByText('Buscabilidad: sin datos')).toBeInTheDocument();
     expect(screen.queryByText(/fragmentos?/)).not.toBeInTheDocument();
+  });
+});
+
+// Auditoría 7, hallazgo 16: las claves usaban {{var}} (doble llave) y el
+// interpolador solo sustituye {var}: se pintaba «Ingesta: {9 dic 2026}
+// {998} fragmento» y «RAG: {0}/{998} … · {portfolio_research_documents}».
+// El test de arriba usa un `t` simulado y no lo cazaba: aquí va el real.
+describe('Biblioteca: las claves de frescura sustituyen sus variables', () => {
+  it('español: sin llaves literales', () => {
+    const t = createTranslator('es');
+    expect(t('knowledge.freshnessIngested', { date: '9 dic 2026' })).toBe('Añadido el 9 dic 2026');
+    expect(t('knowledge.freshnessChunks.other', { count: '998' })).toBe('998 fragmentos');
+    expect(t('knowledge.freshnessChunks.one', { count: '1' })).toBe('1 fragmento');
+    expect(t('knowledge.freshnessRagIndexed', { indexed: '0', total: '998' })).toBe(
+      '0 de 998 fragmentos buscables',
+    );
+    expect(t('knowledge.freshnessStaleReason', { date: '9 dic 2026' })).toBe(
+      'Contenido del 9 dic 2026: más de 5 años',
+    );
+  });
+
+  it('inglés: sin llaves literales', () => {
+    const t = createTranslator('en');
+    expect(t('knowledge.freshnessIngested', { date: 'Dec 9, 2026' })).toBe('Added on Dec 9, 2026');
+    expect(t('knowledge.freshnessRagIndexed', { indexed: '0', total: '998' })).toBe(
+      '0 of 998 searchable chunks',
+    );
+    expect(t('knowledge.freshnessStaleReason', { date: 'Dec 9, 2026' })).toBe(
+      'Content from Dec 9, 2026: over 5 years old',
+    );
   });
 });
