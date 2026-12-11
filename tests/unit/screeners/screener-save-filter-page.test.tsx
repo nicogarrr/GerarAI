@@ -128,6 +128,24 @@ describe('/screeners: «Guardar este filtro»', () => {
     expect(activeTab?.textContent).toBe('Explorar');
   });
 
+  it('abrir el preset tras una corrida con ranking ejecuta sin el ranking anterior y muestra otro resultado', async () => {
+    const preset = SCREENER_PRESETS[0];
+    const query = Object.fromEntries(new URL(screenerPresetHref(preset), 'https://example.test').searchParams);
+    const rankedQuery = { ...query, ranking: 'roe', direction: 'asc' };
+    mocks.runAdHocScreen.mockResolvedValueOnce(resultOf({ ranking_formula: 'roe', ranking_direction: 'asc', results: [rowOf({ ticker: 'OLD' })] }));
+    mocks.runAdHocScreen.mockResolvedValueOnce(resultOf({ results: [rowOf({ ticker: 'NEW' })] }));
+    const ranked = dom(await renderPage(rankedQuery));
+    const unranked = dom(await renderPage(query));
+    const ranking = (doc: Document) => doc.querySelector<HTMLInputElement>('form[method="get"] input[name="ranking"]')?.value;
+    expect(ranking(ranked)).toBe('roe');
+    expect(ranking(unranked)).toBe('');
+    expect(mocks.runAdHocScreen).toHaveBeenNthCalledWith(1, { ...query, rankingFormula: 'roe', rankingDirection: 'asc' });
+    expect(mocks.runAdHocScreen).toHaveBeenNthCalledWith(2, { ...query, rankingFormula: undefined, rankingDirection: 'desc' });
+    expect(ranked.querySelector('a[href="/research/OLD"]')).not.toBeNull();
+    expect(unranked.querySelector('a[href="/research/NEW"]')).not.toBeNull();
+    expect(unranked.querySelector('a[href="/research/OLD"]')).toBeNull();
+  });
+
   it('(b) sin resultados no hay ningún «Guardar este filtro» en la página', async () => {
     const doc = dom(await renderPage({}));
     expect(saveForms(doc)).toHaveLength(0);

@@ -35,27 +35,14 @@ describe('SCREENER_PRESETS', () => {
     });
 });
 
-// La página es un RSC no montable en vitest: que el preset se EJECUTE y el
-// formulario lo REFLEJE queda guardado por inspección estructural del código.
-describe('el preset de un clic ejecuta y se refleja en el formulario (auditoría 7)', () => {
-    it('el límite de resultados lleva la clave del filtro ejecutado', () => {
-        const page = readFileSync('app/(root)/screeners/page.tsx', 'utf8');
-        expect(page).toMatch(/const filterKey = \[query\.left \?\? '', operator, query\.right \?\? '', query\.ranking \?\? '', query\.direction \?\? ''\]\.join\('\|'\)/);
-        expect(page).toMatch(/<Suspense fallback=\{<ResultsSectionSkeleton \/>\} key=\{filterKey\}>/);
-    });
-
-    it('el formulario ad hoc remonta con la clave del filtro (sin estado obsoleto)', () => {
-        const page = readFileSync('app/(root)/screeners/page.tsx', 'utf8');
-        expect(page).toMatch(/<CriterionFields[^>]*key=\{\[query\.left \?\? '', operator, query\.right \?\? ''\]\.join\('\|'\)\}/);
-    });
-
+describe('el valor de cada preset coincide con su etiqueta', () => {
     it('cada preset se muestra en el formulario con el mismo valor que ejecuta', () => {
         for (const preset of SCREENER_PRESETS) {
             const shown = fromBackendValue(preset.right, metricUnit(preset.left));
             const label: string = es.screens.presets[preset.key as keyof typeof es.screens.presets];
             const numbers = label.match(/\d+(?:[.,]\d+)?/g) ?? [];
             expect(numbers, `«${label}» debe tener una única cifra`).toHaveLength(1);
-            expect(Number(numbers[0].replace(',', '.')), preset.key).toBeCloseTo(Number(shown.replace(',', '.')), 10);
+            expect(Number((numbers[0] ?? '').replace(',', '.')), preset.key).toBeCloseTo(Number(shown.replace(',', '.')), 10);
         }
     });
 });

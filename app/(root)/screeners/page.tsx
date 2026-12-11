@@ -158,6 +158,10 @@ async function ResultsSection({ run, requestedPage, resultsPageHref }: {
   );
 }
 
+function screenFormKey(query: { left?: string; operator?: string; right?: string; ranking?: string; direction?: string }): string {
+  return JSON.stringify([query.left ?? '', query.operator ?? '', query.right ?? '', query.ranking ?? '', query.direction ?? '']);
+}
+
 async function WorkspaceSections({ query, operator, incompleteRun, workspacePromise, run, retryHref }: {
   query: { left?: string; operator?: string; right?: string; ranking?: string; direction?: string };
   operator: ScreenCriterion['operator'];
@@ -192,13 +196,10 @@ async function WorkspaceSections({ query, operator, incompleteRun, workspaceProm
             {t('screener.screens.incomplete')}
           </p>
         ) : null}
-        <form aria-label={t('screener.screens.adhocFormAria')} className="space-y-4" method="get">
-          {/* Sin clave, el formulario es un componente ya montado y sus
-              useState(initial...) no se re-inicializan al navegar con un
-              preset: seguía mostrando los valores viejos aunque la URL ya
-              llevase el filtro (auditoría 7). Con clave, cada filtro distinto
-              remonta el formulario con los valores del preset. */}
-          <CriterionFields availableMetrics={metricCoverage ?? undefined} customMetrics={metrics} initialLeft={query.left ?? ''} initialOperator={operator} initialRight={query.right ?? ''} key={[query.left ?? '', operator, query.right ?? ''].join('|')} required />
+        {/* React preserves client field state on same-route navigation. Reset
+            both the criterion and ranking fields when the filter changes. */}
+        <form key={screenFormKey({ ...query, operator })} aria-label={t('screener.screens.adhocFormAria')} className="space-y-4" method="get">
+          <CriterionFields availableMetrics={metricCoverage ?? undefined} customMetrics={metrics} initialLeft={query.left ?? ''} initialOperator={operator} initialRight={query.right ?? ''} required />
           <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end"><RankingFields availableMetrics={metricCoverage ?? undefined} customMetrics={metrics} initialDirection={query.direction} initialFormula={query.ranking} /><SubmitButton /></div>
         </form>
       </section>
@@ -293,13 +294,9 @@ export default async function ScreenersPage({ searchParams }: PageProps) {
   // Sin dueño si la página termina antes: el rechazo no queda sin manejar.
   const workspacePromise = getScreenerWorkspace();
   workspacePromise.catch(() => undefined);
-  // Clave del filtro ejecutado: un preset de un clic navega a la MISMA
-  // página con otra query. Sin clave, React reutiliza el árbol montado y la
-  // ejecución no se relanza (auditoría 7: pulsar «Calidad · ROIC ≥ 15 %» no
-  // mostraba resultados, carga ni error). Con clave, cada filtro distinto
-  // remonta su límite y ejecuta su corrida. La paginación (?pagina=N) no
-  // forma parte de la clave: cambiar de página re-renderiza sin remontar.
-  const filterKey = [query.left ?? '', operator, query.right ?? '', query.ranking ?? '', query.direction ?? ''].join('|');
+  // The query starts the run; this key resets the streamed results surface
+  // on filter changes. Pagination alone does not reset it.
+  const filterKey = screenFormKey({ ...query, operator });
   const run = attemptedRun && !incompleteRun ? startScreenRun(workspacePromise, {
     left: query.left ?? '',
     operator,
