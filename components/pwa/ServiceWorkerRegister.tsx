@@ -5,7 +5,7 @@ import { lazyToast as toast } from '@/lib/lazy-toast';
 
 import { useT } from '@/lib/i18n/client';
 import { reloadUpdatedPage } from '@/lib/pwa/reload-updated-page';
-import { dismissSwUpdate, isSwUpdateDismissed, requestWaitingWorkerVersion } from '@/lib/pwa/sw-update-dismissal';
+import { dismissSwUpdate, dismissSwUpdateUnknown, isSwUpdateDismissed, isSwUpdateDismissalUnknownActive, requestWaitingWorkerVersion } from '@/lib/pwa/sw-update-dismissal';
 
 /**
  * Service worker (app shell + fallback offline). Solo en build de producción
@@ -75,7 +75,11 @@ export default function ServiceWorkerRegister() {
             const controller = swc.controller;
             const version = await requestWaitingWorkerVersion(worker);
             if (disposed || registration.waiting !== worker || swc.controller !== controller || prompting !== worker) return;
-            if (version && isSwUpdateDismissed(version)) return;
+            // Sin versión (el worker no contestó en 350 ms) el descarte sin
+            // versión con caducidad corta también suprime el aviso: si no,
+            // «Ahora no» no persistía nada y el aviso reaparecía en la
+            // siguiente carga (re-auditoría A10).
+            if (version ? isSwUpdateDismissed(version) : isSwUpdateDismissalUnknownActive()) return;
             toast.message(t('ui.pwa.updateAvailable'), {
                 id: UPDATE_TOAST_ID,
                 duration: Infinity,
@@ -99,7 +103,12 @@ export default function ServiceWorkerRegister() {
                 },
                 cancel: {
                     label: t('ui.pwa.updateDismiss'),
-                    onClick: () => { if (!disposed && version && registration.waiting === worker && swc.controller === controller) dismissSwUpdate(version); },
+                    onClick: () => {
+                        if (!disposed && registration.waiting === worker && swc.controller === controller) {
+                            if (version) dismissSwUpdate(version);
+                            else dismissSwUpdateUnknown();
+                        }
+                    },
                 },
             });
         };
