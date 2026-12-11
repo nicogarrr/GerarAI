@@ -166,7 +166,7 @@
     "backtestTimeout": "The backtest did not respond within 60 seconds.",
     "backtestReload": "Reload the page",
     "backtestPriceTimeout": "Historical prices did not finish loading within 45 seconds.",
-    "backtestLoading": "Calculating walk-forward backtest with historical data... this may take a few seconds.",
+    "backtestLoading": "Calculating walk-forward backtest with historical data... it can take up to 60 seconds.",
     "backtestEmpty": "Press «Run backtest» to launch the point-in-time walk-forward simulation.",
     "picksView": "Current selection"
   },
@@ -360,6 +360,8 @@
     "levelMonths": "{label}: {months} months",
     "monthHint": "month picker",
     "timeout": "The DCA backtest did not respond within 45 seconds. Reload the page before running it again.",
+    "unavailableWalkforward": "The walk-forward backtest is running: this simulation activates when it finishes.",
+    "unavailableReload": "The backtest didn't respond; reload the page to try again.",
     "unexpectedError": "The DCA backtest could not be completed. Try again."
   },
   "gems": {
