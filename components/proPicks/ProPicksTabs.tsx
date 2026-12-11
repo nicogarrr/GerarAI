@@ -93,25 +93,43 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
     const currentMerged = merged.find((s) => s.id === currentStrategy) ?? merged[0];
     const currentAvailable = currentMerged ? availableIds.has(currentMerged.id) : false;
 
+    const backtestBusy = useRef(false);
+    const responseExpired = useRef(false);
+    const [reloadRequired, setReloadRequired] = useState(false);
     const runBacktest = async () => {
-        // Motor walk-forward point-in-time: agnóstico de estrategia (momentum
-        // 12-1M sobre universo líquido, costes de 15pb por pata, benchmark SPY).
-        // El backtest por estrategia se publicará cuando haya fundamentales
-        // point-in-time; hasta entonces NO se simula nada con datos de hoy.
+        // Wait for the server's 45s prefetch budget first. This fallback bounds
+        // the entire wait; it does not claim that the server stopped working.
+        if (backtestBusy.current || responseExpired.current) return;
+        backtestBusy.current = true;
         setLoading(true);
         setError(null);
+        setWalkForward(null);
+        let timer: ReturnType<typeof setTimeout> | undefined;
         try {
-            const output = await runWalkForwardBacktest();
-            if ('error' in output) {
+            const timeout = new Promise<{ timeout: 'response' }>((resolve) => {
+                timer = setTimeout(() => resolve({ timeout: 'response' }), 60_000);
+            });
+            const output = await Promise.race([runWalkForwardBacktest(), timeout]);
+            if ('timeout' in output) {
+                if (output.timeout === 'response') {
+                    // Next can queue another server action behind an unanswered
+                    // one. A full navigation resets the queue in this document.
+                    responseExpired.current = true;
+                    setReloadRequired(true);
+                }
+                setError(t(output.timeout === 'price_prefetch'
+                    ? 'propicks.tabs.backtestPriceTimeout'
+                    : 'propicks.tabs.backtestTimeout'));
+            } else if ('error' in output) {
                 setError(output.error);
-                setWalkForward(null);
             } else {
                 setWalkForward(output);
             }
-        } catch (caught) {
-            setError(caught instanceof Error ? caught.message : String(caught));
-            setWalkForward(null);
+        } catch {
+            setError(t('propicks.tabs.backtestError'));
         } finally {
+            clearTimeout(timer);
+            backtestBusy.current = false;
             setLoading(false);
         }
     };
@@ -283,7 +301,7 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
                     </p>
                     <Button
                         onClick={() => runBacktest()}
-                        disabled={loading}
+                        disabled={loading || reloadRequired}
                         aria-busy={loading}
                         className="h-11 w-full gap-2 md:w-auto"
                     >
@@ -298,11 +316,13 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
 
                 {error && (
                     <Card className="rounded-lg border border-red-700 bg-red-900/20 p-6 text-center">
-                        <p className="text-red-400">{error}</p>
-                        <p className="text-sm text-gray-400 mt-2">
-                            {t('propicks.tabs.backtestError')}
-                        </p>
-                        <Button
+                        <p className="text-red-400" role="alert">{error}</p>
+                        {reloadRequired ? (
+                            // A plain anchor intentionally leaves the current App Router document.
+                            <Button asChild className="mt-4 min-h-11 w-full whitespace-normal sm:w-auto">
+                                <a href="/propicks?tab=backtest">{t('propicks.tabs.backtestReload')}</a>
+                            </Button>
+                        ) : <Button
                             onClick={() => runBacktest()}
                             disabled={loading}
                             aria-busy={loading}
@@ -314,7 +334,7 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
                                 <Play aria-hidden="true" className="h-4 w-4" />
                             )}
                             {t('common.actions.retry')}
-                        </Button>
+                        </Button>}
                     </Card>
                 )}
 
