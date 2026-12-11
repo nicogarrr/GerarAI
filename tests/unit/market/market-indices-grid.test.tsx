@@ -75,6 +75,24 @@ describe('MarketIndicesGrid', () => {
         expect(screen.getAllByText(/Sesión del /)).toHaveLength(2);
     });
 
+    it('la cifra y la unidad van con espacio normal, siempre (sin espacio duro pegado)', async () => {
+        // Intl es-ES separa la divisa con un espacio duro («47.054,06 US$») y
+        // en la captura de la auditoría 6 se leía pegado («47.054,06US$»),
+        // mientras los puntos ya llevaban espacio normal («7.046,57 ptos.»).
+        // textContent, sin normalizar: el normalizador de Testing Library
+        // convertiría el espacio duro en normal y el test no discriminaría.
+        const { container } = await grid({
+            indices: [
+                index('BTC-USD', { unit: 'usd', price: 47054.06 }),
+                index('SPX', { unit: 'index', price: 7046.57 }),
+            ],
+        });
+        const values = [...container.querySelectorAll('p.font-mono.text-base')].map((el) => el.textContent);
+        expect(values).toContain('47.054,06 US$');
+        expect(values).toContain('7.046,57 ptos.');
+        for (const value of values) expect(value).not.toMatch(/[\u00a0\u202f]/);
+    });
+
     it('el valor cabe en móvil: baja a text-sm solo en <sm y conserva truncate de guarda', async () => {
         const { container } = await grid({ indices: [index('NDX', { price: 24689.01 })] });
         // A 375px la tarjeta útil mide ~136px y «24.689,01 ptos.» a 16px son ~138px

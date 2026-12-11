@@ -18,6 +18,7 @@ import { DcaLevelChip, useHoldingSignals } from '@/components/portfolio/HoldingS
 import { fairValueGapPercent, fairValueLabelText } from '@/lib/portfolio/holding-signals';
 import { getPortfolioSummary, type PortfolioHolding, type PortfolioSummary } from '@/lib/actions/portfolio.actions';
 import { readCachedPortfolio, writeCachedPortfolio } from '@/lib/home/portfolio-cache';
+import { readCachedWatchlist, writeCachedWatchlist } from '@/lib/home/watchlist-cache';
 import {
     getHomeWatchlistPreview,
     getHomeOpportunities,
@@ -34,7 +35,7 @@ import {
 } from '@/lib/actions/alerts.actions';
 import { holdingDisplayMode } from '@/lib/portfolio/holding-display';
 import { alertCardDestination, alertThesisHref } from '@/lib/alerts/card-destination';
-import { alertCardCopy, alertSummaryIsSourceHeadline } from '@/lib/alerts/card-copy';
+import { alertCardCopy, alertCardIsPublishable, alertSummaryIsSourceHeadline } from '@/lib/alerts/card-copy';
 import { ExternalNewsHeadline } from '@/components/research/ExternalNewsHeadline';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import type { Locale } from '@/lib/i18n/locale';
@@ -412,13 +413,35 @@ function PortfolioCardSkeleton() {
     );
 }
 
-function InlineSectionError({ message, onRetry }: { message: string; onRetry: () => void }) {
+/**
+ * Error de una sección con su reintento. El reintento se VE (auditoría 8,
+ * hallazgo 0): mientras la lectura está en curso el botón lleva spinner y
+ * «Reintentando…» y queda deshabilitado; antes, pulsar «Reintentar» con dato
+ * en caché no producía ningún cambio visible. El error no es solo texto
+ * (auditoría 8, hallazgo 10): lleva además la acción útil de la sección.
+ */
+function InlineSectionError({ message, onRetry, retrying = false, details }: {
+    message: string;
+    onRetry: () => void;
+    retrying?: boolean;
+    details?: { href: string; label: string };
+}) {
     const t = useT();
     const text = message.startsWith('ui.sectionError.') ? t(message as Parameters<typeof t>[0]) : message;
     return (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-900/60 bg-amber-950/20 p-3 text-sm text-amber-200" role="status">
             <span>{text}</span>
-            <button type="button" onClick={onRetry} className="inline-flex min-h-11 min-w-11 items-center justify-center underline hover:text-amber-100">{t('common.actions.retry')}</button>
+            <button
+                type="button"
+                onClick={onRetry}
+                disabled={retrying}
+                aria-busy={retrying || undefined}
+                className="inline-flex min-h-11 min-w-11 items-center justify-center underline hover:text-amber-100 disabled:opacity-60 disabled:no-underline"
+            >
+                {retrying ? <span aria-hidden="true" className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : null}
+                {retrying ? t('home.sections.retrying') : t('common.actions.retry')}
+            </button>
+            {details ? <IntentLink href={details.href} className="inline-flex min-h-11 items-center underline hover:text-amber-100">{details.label}</IntentLink> : null}
         </div>
     );
 }
@@ -499,10 +522,22 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
     const { formatCompact, formatUserDateTime, formatMarketDate, formatMoney, formatNumber, formatPercent, formatPrice, na: NA } = useFormat();
     const locale = useLocale();
     const [retryTokens, setRetryTokens] = useState<Record<SectionKey, number>>(EMPTY_RETRY_TOKENS);
+    /** Reintento manual en curso por sección (auditoría 8, hallazgo 0): el botón
+     *  «Reintentar» se ve reintentando (spinner + «Reintentando…») hasta que la
+     *  lectura se resuelve. Se apaga en cada efecto al terminar su carga. */
+    const [retrying, setRetrying] = useState<Record<SectionKey, boolean>>({
+        portfolio: false,
+        alerts: false,
+        watchlist: false,
+        opportunities: false,
+    });
     const [portfolioSummary, setPortfolioSummary] = useState<PortfolioSummary | null>(null);
     const lastGoodPortfolio = useRef<{ summary: PortfolioSummary; fetchedAt: string } | null>(null);
     const [watchlist, setWatchlist] = useState<WatchlistItem[]>([]);
     const [watchlistTotal, setWatchlistTotal] = useState(0);
+    const lastGoodWatchlist = useRef<{ preview: HomeWatchlistPreview; fetchedAt: string } | null>(null);
+    // ISO del dato cacheado que se está mostrando (null = dato fresco del fetch).
+    const [watchlistStaleAt, setWatchlistStaleAt] = useState<string | null>(null);
     const [alerts, setAlerts] = useState<Alert[]>([]);
     // Total de reglas activas: el endpoint del inicio solo manda las 3 que se pintan.
     const [alertsTotal, setAlertsTotal] = useState(0);
@@ -523,8 +558,10 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
     const [thesisTickers, setThesisTickers] = useState<string[] | null | undefined>(undefined);
     const [visited, setVisited] = useState<VisitState>({ status: 'pending', tickers: [] });
 
-    const retrySection = (section: SectionKey) =>
+    const retrySection = (section: SectionKey) => {
+        setRetrying((flags) => ({ ...flags, [section]: true }));
         setRetryTokens((tokens) => ({ ...tokens, [section]: tokens[section] + 1 }));
+    };
 
 
     // Una sección, un disparador: cada «Reintentar» vuelve a pedir solo su
@@ -554,7 +591,11 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                     setPortfolioLoading(true);
                 }
             }
-            setPortfolioError(null);
+            // En el reintento el aviso viejo se queda visible con su botón en
+            // «Reintentando…»: si se borrara al empezar, pulsar Reintentar con
+            // caché no produciría ningún cambio visible (auditoría 8, hallazgo 0).
+            // El éxito lo borra explícitamente en su rama; el fallo lo sustituye.
+            if (retryTokens.portfolio === 0) setPortfolioError(null);
             const result = retryTokens.portfolio === 0
                 ? await fetchHomeSection('/api/home/portfolio', null as PortfolioSummary | null)
                 : await settle(getPortfolioSummary(userId), null as PortfolioSummary | null);
@@ -566,6 +607,9 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                 setPortfolioSummary(result.data);
                 setPortfolioStaleAt(null);
                 writeCachedPortfolio(userId, result.data);
+                // El éxito borra el aviso viejo (en el reintento el aviso se queda
+                // visible con su botón en «Reintentando…» hasta que se resuelve).
+                setPortfolioError(null);
             } else if (!cachedShown) {
                 setPortfolioSummary(result.data);
                 setPortfolioError(result.error);
@@ -575,6 +619,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                 setPortfolioError(result.error);
             }
             setPortfolioLoading(false);
+            setRetrying((flags) => ({ ...flags, portfolio: false }));
         };
 
         void load();
@@ -588,7 +633,10 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
 
         const load = async () => {
             setAlertsLoading(true);
-            setAlertsError(null);
+            // Como en cartera: en el reintento el aviso viejo se queda hasta que
+            // la lectura se resuelve (el éxito lo borra con setAlertsError(null)
+            // al final; el fallo lo sustituye).
+            if (retryTokens.alerts === 0) setAlertsError(null);
             const result = retryTokens.alerts === 0
                 ? await fetchHomeSection('/api/home/alerts', { rules: [] as Alert[], total: 0, triggered: [] as TriggeredAlertDelivery[] })
                 : await settle(
@@ -600,6 +648,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
             setAlertsTotal(result.data.total ?? result.data.rules.length);
             setTriggeredAlerts(result.data.triggered);
             setAlertsLoading(false);
+            setRetrying((flags) => ({ ...flags, alerts: false }));
             setAlertsError(result.error);
         };
 
@@ -646,8 +695,32 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
         let active = true;
 
         const load = async () => {
-            setWatchlistLoading(true);
-            setWatchlistError(null);
+            // Primera carga: pinta la última vista previa buena guardada (con marca
+            // de «Guardado de …») mientras llega el fetch. Si el servidor cae, la
+            // sección sigue enseñando ese dato con su fecha en vez de quedarse
+            // vacía (auditoría 8, hallazgo 0): mismo patrón que la cartera, con
+            // clave por usuario para que otra cuenta no vea esta watchlist.
+            let cachedShown = false;
+            {
+                const cached = retryTokens.watchlist === 0 ? readCachedWatchlist(userId) : lastGoodWatchlist.current;
+                if (cached) {
+                    cachedShown = true;
+                    lastGoodWatchlist.current = cached;
+                    setWatchlistTotal(cached.preview.total);
+                    setWatchlist(cached.preview.items);
+                    setWatchlistStaleAt(cached.fetchedAt);
+                    setWatchlistLoading(false);
+                } else {
+                    setWatchlistTotal(0);
+                    setWatchlist([]);
+                    setWatchlistStaleAt(null);
+                    setWatchlistLoading(true);
+                }
+            }
+            // Como en cartera: en el reintento el aviso viejo se queda visible con
+            // su botón en «Reintentando…» hasta que la lectura se resuelve (el
+            // éxito lo borra explícitamente en su rama; el fallo lo sustituye).
+            if (retryTokens.watchlist === 0) setWatchlistError(null);
             const result = retryTokens.watchlist === 0
                 ? await fetchHomeSection(`/api/home/watchlist?limit=${WATCHLIST_PREVIEW_LIMIT}`, { unavailable: false, total: 0, items: [] as WatchlistItem[] } as HomeWatchlistPreview)
                 : await settle(
@@ -659,17 +732,31 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                 );
             if (!active) return;
             if (result.error) {
-                setWatchlistTotal(0);
-                setWatchlist([]);
+                if (!cachedShown) {
+                    setWatchlistTotal(0);
+                    setWatchlist([]);
+                    setWatchlistError(result.error);
+                } else {
+                    // Con caché visible el aviso de error va sobre el dato guardado,
+                    // que sigue mostrándose con su marca de hora.
+                    setWatchlistError(result.error);
+                }
                 setWatchlistLoading(false);
-                setWatchlistError(result.error);
+                setRetrying((flags) => ({ ...flags, watchlist: false }));
                 return;
             }
             setWatchlistTotal(result.data.total);
             const items = result.data.items;
             if (!active) return;
+            // Solo el dato real y fresco sustituye al cacheado y se guarda;
+            // un fallo nunca pisa el último dato bueno.
+            lastGoodWatchlist.current = { preview: result.data, fetchedAt: new Date().toISOString() };
+            writeCachedWatchlist(userId, result.data);
             setWatchlist(items);
+            setWatchlistStaleAt(null);
+            setWatchlistError(null);
             setWatchlistLoading(false);
+            setRetrying((flags) => ({ ...flags, watchlist: false }));
         };
 
         void load();
@@ -683,7 +770,9 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
 
         const load = async () => {
             setOpportunitiesLoading(true);
-            setOpportunitiesError(null);
+            // Como en cartera: en el reintento el aviso viejo se queda hasta que
+            // la lectura se resuelve (el éxito lo borra explícitamente en su rama).
+            if (retryTokens.opportunities === 0) setOpportunitiesError(null);
             // Siempre lectura propia, también en primera carga: nunca se
             // mezcla con las secciones rápidas del primer pintado.
             const probe = await settle(
@@ -699,6 +788,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                 setOpportunities([]);
                 setDcfScope(null);
                 setOpportunitiesLoading(false);
+                setRetrying((flags) => ({ ...flags, opportunities: false }));
                 setOpportunitiesError(probe.error);
                 return;
             }
@@ -713,7 +803,9 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                 .filter((op): op is UndervaluedStock => op !== null)
                 .sort((a, b) => b.upside - a.upside));
             setDcfScope(summarizeDcfProbe(results));
+            setOpportunitiesError(null);
             setOpportunitiesLoading(false);
+            setRetrying((flags) => ({ ...flags, opportunities: false }));
         };
 
         void load();
@@ -752,6 +844,10 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
     }, [portfolioSummary]);
 
     const visibleOpportunities = opportunities.slice(0, OPPORTUNITY_TILE_LIMIT);
+    /** Alertas disparadas que se pueden publicar (auditoría 6, hallazgo 8):
+     *  una alerta de noticias sin titular verificable ni enlace no se pinta.
+     *  Si ninguna disparada es publicable, la tarjeta cae al listado de reglas. */
+    const publishableTriggered = triggeredAlerts.filter(alertCardIsPublishable);
     const portfolioIsEmpty = !portfolioLoading && !portfolioError && !(portfolioSummary && portfolioSummary.holdings.length > 0);
 
     return (
@@ -785,14 +881,14 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                     )}
                 </CardHeader>
                 <CardContent className="pt-4">
-                    {!portfolioLoading && portfolioSummary && portfolioError ? <InlineSectionError message={portfolioError} onRetry={() => retrySection('portfolio')} /> : null}
+                    {!portfolioLoading && portfolioSummary && portfolioError ? <InlineSectionError message={portfolioError} onRetry={() => retrySection('portfolio')} retrying={retrying.portfolio} details={{ href: '/portfolio', label: t('home.portfolio.details') }} /> : null}
                     {!portfolioLoading && portfolioSummary && portfolioStaleAt ? <p className="mb-3 text-xs text-gray-500" role="status">{t('home.portfolio.cachedAt', { time: formatUserDateTime(portfolioStaleAt) })}</p> : null}
                     {portfolioLoading ? (
                         // Misma estructura que la tarjeta con posiciones: el hueco
                         // reservado crece igual por breakpoint (CLS móvil).
                         <PortfolioCardSkeleton />
                     ) : portfolioError && !portfolioSummary ? (
-                        <InlineSectionError message={portfolioError} onRetry={() => retrySection('portfolio')} />
+                        <InlineSectionError message={portfolioError} onRetry={() => retrySection('portfolio')} retrying={retrying.portfolio} details={{ href: '/portfolio', label: t('home.portfolio.details') }} />
                     ) : portfolioSummary && portfolioSummary.holdings.length > 0 ? (
                         <div className="space-y-5">
                             <PortfolioValueBreakdown summary={portfolioSummary} />
@@ -815,6 +911,16 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                                         : t('home.portfolio.noCostBasis')}
                                 </p>
                             )}
+                            {insight.kind === 'no-cost-basis' && !portfolioSummary.holdings.every((h) => h.quoteMissing && h.cost > 0) ? (
+                                // Qué dato falta y cómo completarlo (auditoría 6, hallazgo 7):
+                                // la base de coste se registra en Cartera; sin ella la G/P
+                                // seguirá en N/D aunque las posiciones tengan valor.
+                                <p className="mt-1 text-xs">
+                                    <IntentLink href="/portfolio?anadir=1" className="inline-flex min-h-[44px] items-center text-teal-300 underline underline-offset-2 hover:text-teal-200">
+                                        {t('home.portfolio.noCostBasisAction')}
+                                    </IntentLink>
+                                </p>
+                            ) : null}
                             {insight.kind === 'movement' && insight.partial && (
                                 <p className="text-xs text-gray-400">{t('home.portfolio.partial')}</p>
                             )}
@@ -851,10 +957,27 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                                                         <span className="font-mono text-gray-500">{NA}</span>
                                                     )}
                                                 </span>
-                                                <span className="flex flex-wrap items-center gap-1">
-                                                    <DcaLevelChip symbol={h.symbol} signals={holdingSignals} />
-                                                    <HomeFairValueHint holding={h} signals={holdingSignals} />
+                                                {/* Acciones y precio por acción, siempre del dato que ya
+                                                    trae el resumen (auditoría 6, hallazgo 7). Cantidad con
+                                                    la misma regla que en Cartera (entera sin decimales,
+                                                    fraccionaria con hasta 4); sin cotización, N/D. */}
+                                                <span className="text-xs text-gray-400 tabular-nums">
+                                                    {t('home.portfolio.holdingDetail', {
+                                                        quantity: formatNumber(h.quantity, { maximumFractionDigits: 4 }),
+                                                        price: h.currentPrice !== null && isValidCurrencyCode(h.nativeCurrency)
+                                                            ? formatPrice(h.currentPrice, h.nativeCurrency)
+                                                            : NA,
+                                                    })}
                                                 </span>
+                                                {/* La línea de señales solo se pinta cuando las señales han
+                                                    llegado: mientras cargaban, el chip DCA pintaba un «…»
+                                                    solo y la línea se veía vacía (auditoría 6, hallazgo 7). */}
+                                                {holdingSignals !== null ? (
+                                                    <span className="flex flex-wrap items-center gap-1">
+                                                        <DcaLevelChip symbol={h.symbol} signals={holdingSignals} />
+                                                        <HomeFairValueHint holding={h} signals={holdingSignals} />
+                                                    </span>
+                                                ) : null}
                                             </span>
                                         </IntentLink>
                                     ))}
@@ -917,10 +1040,10 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                     {alertsLoading ? (
                         <SectionSkeleton rows={2} />
                     ) : alertsError ? (
-                        <InlineSectionError message={alertsError} onRetry={() => retrySection('alerts')} />
-                    ) : triggeredAlerts.length > 0 ? (
+                        <InlineSectionError message={alertsError} onRetry={() => retrySection('alerts')} retrying={retrying.alerts} details={{ href: '/alerts', label: t('home.alerts.manage') }} />
+                    ) : publishableTriggered.length > 0 ? (
                         <div className="space-y-3">
-                            {triggeredAlerts.map((item) => {
+                            {publishableTriggered.map((item) => {
                                 // F300-extensión: la tarjeta entera navega con el patrón
                                 // de enlace estirado (el CTA principal lleva
                                 // after:absolute after:inset-0 sobre la tarjeta
@@ -1019,10 +1142,12 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                 <CardContent className="pt-4">
                     {watchlistLoading ? (
                         <SectionSkeleton rows={3} />
-                    ) : watchlistError ? (
-                        <InlineSectionError message={watchlistError} onRetry={() => retrySection('watchlist')} />
+                    ) : watchlistError && watchlist.length === 0 ? (
+                        <InlineSectionError message={watchlistError} onRetry={() => retrySection('watchlist')} retrying={retrying.watchlist} details={{ href: '/watchlist', label: t('home.watchlist.viewAll') }} />
                     ) : watchlist.length > 0 ? (
                         <div className="space-y-3">
+                            {watchlistError ? <InlineSectionError message={watchlistError} onRetry={() => retrySection('watchlist')} retrying={retrying.watchlist} details={{ href: '/watchlist', label: t('home.watchlist.viewAll') }} /> : null}
+                            {watchlistStaleAt ? <p className="text-xs text-gray-500" role="status">{t('home.watchlist.cachedAt', { time: formatUserDateTime(watchlistStaleAt) })}</p> : null}
                             <div className="space-y-1">
                                 {watchlist.map((stock) => (
                                     <IntentLink
@@ -1097,7 +1222,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                     {opportunitiesLoading ? (
                         <SectionSkeleton rows={2} />
                     ) : opportunitiesError ? (
-                        <InlineSectionError message={opportunitiesError} onRetry={() => retrySection('opportunities')} />
+                        <InlineSectionError message={opportunitiesError} onRetry={() => retrySection('opportunities')} retrying={retrying.opportunities} details={{ href: '/screener', label: t('home.opportunities.refine') }} />
                     ) : opportunities.length > 0 ? (
                         <>
                             <p className="mb-4 text-xs text-gray-500">

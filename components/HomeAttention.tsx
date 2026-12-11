@@ -82,7 +82,11 @@ export default function HomeAttention() {
                         <p className="mt-2 break-words text-sm leading-relaxed text-gray-300">{item.detail}</p>
                         {item.detailNote ? <p className="mt-1 text-xs text-amber-300">{item.detailNote}</p> : null}
                         <p className="mt-2 text-xs text-gray-400">{item.note}</p>
-                        <Link aria-label={`${item.cta} ${t('home.attention.ctaOf')} ${item.symbol}`} href={item.href} className="mt-1 inline-flex min-h-11 items-center gap-1 text-sm text-teal-300 hover:underline">{item.cta}<span className="sr-only">{' '}{t('home.attention.ctaOf')} {item.symbol}</span><ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
+                        {/* El símbolo va VISIBLE en el enlace («Revisar cambio de NVDA»):
+                            antes solo vivía en un span sr-only y en el aria-label, y en
+                            la captura se leía cortado/pegado («· deNVDA», auditoría 6).
+                            Sin aria-label: el nombre del enlace sale de lo que se ve. */}
+                        <Link href={item.href} className="mt-1 inline-flex min-h-11 items-center gap-1 text-sm text-teal-300 hover:underline">{item.cta}{' '}{t('home.attention.ctaOf')}{' '}{item.symbol}<ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
                     </li>)}
                 </ul>
                 {/* La lista mezcla tesis y niveles DCA: el recuento del aviso

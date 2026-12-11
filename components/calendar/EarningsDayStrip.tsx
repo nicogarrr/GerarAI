@@ -91,6 +91,13 @@ export default async function EarningsDayStrip() {
     const byDate = new Map(calendar.days.map((day) => [day.date, day.events]));
     const days = Array.from({ length: DAYS_SHOWN }, (_, index) => addUtcDays(today, index));
 
+    // Sin ningún evento en los 7 días, la tira se omite entera: siete tarjetas
+    // seguidas con «Sin eventos» no informan de nada (auditoría 6, hallazgo 8).
+    // «Esta semana» (DiscoverWeekBlock) ya explica el vacío con una línea;
+    // aquí no hay nada que explicar: no hay resultados que seguir esta semana.
+    const totalEvents = days.reduce((count, isoDate) => count + (byDate.get(isoDate)?.length ?? 0), 0);
+    if (totalEvents === 0) return null;
+
     return (
         <section aria-label={ti('calendar.strip.ariaLabel')} className="flex flex-col gap-2">
             <div className="flex items-baseline justify-between gap-3">

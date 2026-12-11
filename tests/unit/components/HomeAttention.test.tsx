@@ -39,6 +39,12 @@ describe('HomeAttention', () => {
         expect(screen.getByText('Nivel DCA 4X')).toBeInTheDocument();
         expect(screen.getByText(/Mes en formación/)).toBeInTheDocument();
     });
+    it('el CTA muestra el símbolo visible («Revisar cambio de ASTS»), no solo en sr-only', async () => {
+        get.mockResolvedValue({ thesis: { unavailable: false, items: [{ id: 17, symbol: 'ASTS', summary: 'Contrato nuevo', direction: 'negative', createdAt: '2026-10-28' }] }, dca: { unavailable: false, items: [] } });
+        render(<HomeAttention />);
+        const link = await screen.findByRole('link', { name: /Revisar cambio de ASTS/ });
+        expect(link.textContent).toMatch(/Revisar cambio de ASTS/);
+    });
     it('shows the per-company pending count only when it is more than one', async () => {
         // El endpoint agrupa por empresa (#6750): sin el contador, 605 cambios
         // de una empresa parecían uno solo.

@@ -56,9 +56,16 @@ export function MarketIndicesGrid({
                 // F152: la divisa se deriva de la unidad declarada por el
                 // backend (marketIndexCurrency); un índice va como número plano.
                 const currency = marketIndexCurrency(index.unit);
-                const value = currency
+                const rawValue = currency
                     ? fmt.formatPrice(index.price, currency)
                     : `${fmt.formatNumber(index.price, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${t('screener.indexPoints')}`;
+                // Espacio normal antes de la unidad, siempre: Intl es-ES separa
+                // la divisa con un espacio duro («47.054,06 US$») y en la captura
+                // de la auditoría 6 se leía pegado («47.054,06US$»), mientras los
+                // puntos ya llevaban espacio normal («7.046,57 ptos.»). La celda
+                // es `truncate` (una línea), así que el espacio normal no parte
+                // la cifra.
+                const value = rawValue.replace(/[\u00a0\u202f]/g, ' ');
                 const session = typeof index.priceAsOf === 'number' && index.priceAsOf > 0
                     ? fmt.formatMarketDate(index.priceAsOf * 1000, { day: 'numeric', month: 'short' })
                     : null;
