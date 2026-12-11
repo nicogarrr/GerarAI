@@ -387,7 +387,6 @@
     "betaNote": "Volatilidad frente al mercado, 5 años (no oficial)",
     "marketCapLabel": "Capitalización",
     "peLabel": "PER (TTM)",
-    "perSourceNote": "Precio vivo / BPA TTM · cierre {date}",
     "epsLabel": "BPA (TTM)",
     "dividendYieldLabel": "Rentabilidad por dividendo",
     "payoutNote": "Payout {pct}",
@@ -2172,6 +2171,21 @@
     "reasonNoCashSameClose": "Hay deuda reportada, pero no caja del mismo cierre.",
     "leasesPartialNote": "El pasivo por arrendamientos puede ser parcial: la ingesta no distingue si el emisor declaró solo la parte no corriente.",
     "noShortTermInvestments": "Sin inversiones a corto plazo declaradas en este cierre: no se resta nada por ese concepto."
+  },
+  "valuationHistory": {
+    "title": "Historial de valoración",
+    "noData": "Sin historial de múltiplos: faltan precios o fundamentales anuales.",
+    "year": "Ejercicio",
+    "price": "Precio",
+    "eps": "BPA",
+    "fcfPerShare": "FCF/acción",
+    "pe": "PER",
+    "evFcf": "EV/FCF",
+    "evRevenue": "EV/Ventas",
+    "median": "Mediana",
+    "points": "{points} ejercicios · {complete} completos",
+    "definitions": "Definiciones (motor)",
+    "splitNote": "Splits aplicados: {count}"
   },
   "shareholderIrr": {
     "title": "Valoración por TIR del accionista",
