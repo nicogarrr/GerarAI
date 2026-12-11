@@ -37,13 +37,14 @@ export default function PortfolioTearsheet({ tearsheet }: Props) {
 
     // Sharpe null = N/D: sin signo que colorear; jamás verde por defecto.
     const sharpeColor = metrics.sharpe === null ? 'text-gray-400' : metrics.sharpe >= 0 ? 'text-green-400' : 'text-red-400';
-    // Con poco historial Sharpe y caída máxima no significan nada: se ocultan.
+    // Con poco historial Sharpe, caída máxima y ratio de acierto no significan
+    // nada (con 2 sesiones el acierto es 0 % o 100 %): se ocultan los tres.
     const enoughHistory = hasEnoughRiskHistory(metrics.n_observations);
     const insufficient = ti('portfolio.tearsheetExtra.insufficientShort');
     const items = [
         { label: 'Sharpe', value: enoughHistory ? formatMetric(metrics.sharpe) : insufficient, icon: Gauge, color: enoughHistory ? sharpeColor : 'text-gray-500', muted: !enoughHistory },
         { label: ti('portfolio.tearsheet.maxDrawdown'), value: enoughHistory ? formatRatioPercent(metrics.max_drawdown) : insufficient, icon: TrendingDown, color: enoughHistory ? 'text-orange-400' : 'text-gray-500', muted: !enoughHistory },
-        { label: ti('portfolio.tearsheet.winRate'), value: formatRatioPercent(metrics.win_rate), icon: Target, color: 'text-blue-400', muted: false },
+        { label: ti('portfolio.tearsheet.winRate'), value: enoughHistory ? formatRatioPercent(metrics.win_rate) : insufficient, icon: Target, color: enoughHistory ? 'text-blue-400' : 'text-gray-500', muted: !enoughHistory },
     ];
 
     return (

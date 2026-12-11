@@ -83,6 +83,46 @@ function NativePnlLine({ holding, gainKnown, format, ti, f }: { holding: Portfol
   );
 }
 
+/**
+ * Coste medio guardado sin verificar (conciliación IBKR pendiente): se
+ * muestra con la etiqueta, nunca como hecho. Sin él, la celda es N/D.
+ */
+function AvgCostValue({ holding, format, ti }: { holding: PortfolioHolding; format: (value: number, currency: string) => string; ti: TFunction }) {
+    if (holding.avgPrice > 0) return <>{format(holding.avgPrice, holding.nativeCurrency)}</>;
+    const unverified = holding.avgPriceUnverified ?? null;
+    if (unverified !== null && unverified > 0) {
+        return (
+            <>
+                {format(unverified, holding.nativeCurrency)}{' '}
+                <span className="text-xs text-amber-300" title={holding.costReviewMessage ?? undefined}>
+                    ({ti('portfolio.holdings.unverifiedShort')})
+                </span>
+            </>
+        );
+    }
+    return <>{ti('common.na')}</>;
+}
+
+/**
+ * G/P nativa con el coste guardado sin verificar: solo cuando la G/P en base
+ * es desconocida. Es una estimación etiquetada en ámbar, no la G/P verificada.
+ */
+function UnverifiedPnlLine({ holding, gainKnown, format, ti, f }: { holding: PortfolioHolding; gainKnown: boolean; format: (value: number, currency: string) => string; ti: TFunction; f: ReturnType<typeof useFormat> }) {
+    if (gainKnown) return null;
+    const gain = holding.nativeGainUnverified ?? null;
+    const cost = holding.nativeCostUnverified ?? null;
+    if (gain === null || cost === null || cost <= 0) return null;
+    const pct = ` (${f.formatPercent((gain / cost) * 100, { fromRatio: false, digits: 2, signDisplay: 'always' }, ti('common.na'))})`;
+    return (
+        <span
+            className="block text-right text-xs text-amber-300"
+            title={holding.costReviewMessage ?? undefined}
+        >
+            {ti('portfolio.holdings.unverifiedPnlText', { currency: holding.nativeCurrency, amount: format(gain, holding.nativeCurrency), pct })}
+        </span>
+    );
+}
+
 function FxEffectLine({ holding, format, ti }: { holding: PortfolioHolding; format: (value: number, currency: string) => string; ti: TFunction }) {
   // Solo con divisa nativa distinta de la base y con el reparto calculado.
   if (holding.nativeCurrency === holding.baseCurrency) return null;
@@ -194,7 +234,7 @@ const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, d
       {holding.costReviewMessage ? <p role="status" className="mt-2 text-sm text-amber-300">{holding.costReviewMessage}</p> : null}
       <dl className="mt-3 space-y-1.5 text-sm">
         <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colQuantity')}</dt><dd className="text-gray-200">{formatQuantity(holding.quantity)}</dd></div>
-        <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colAverage')}</dt><dd className="text-gray-200">{holding.avgPrice > 0 ? format(holding.avgPrice, holding.nativeCurrency) : ti('common.na')}</dd></div>
+        <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colAverage')}</dt><dd className="text-gray-200"><AvgCostValue holding={holding} format={format} ti={ti} /></dd></div>
         <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colCurrent')}</dt><dd className="font-medium text-gray-200">{holding.currentPrice === null ? ti('common.na') : format(holding.currentPrice, holding.nativeCurrency)}</dd></div>
         <div className="-mt-1 flex justify-end"><ExtendedHoursLine symbol={holding.symbol} currency={holding.nativeCurrency} /></div>
         <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colValue')}</dt><dd className="font-semibold text-gray-100">{holding.valuationHold ? valuationHoldLabel(holding.valuationHold, locale) : holding.costReviewMessage ? (holding.valueMissing ? ti('common.na') : format(holding.value, holding.baseCurrency)) : holding.fxMissing ? ti('portfolio.holdings.valueNoConversion') : format(holding.value, holding.baseCurrency)}</dd></div>
@@ -214,6 +254,7 @@ const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, d
           </dd>
         </div>
         <NativePnlLine holding={holding} gainKnown={gainKnown} format={format} ti={ti} f={f} />
+        <UnverifiedPnlLine holding={holding} gainKnown={gainKnown} format={format} ti={ti} f={f} />
         {holding.pnlBasis === 'last_sell' && holding.markDate ? <p className="text-xs text-amber-300/90">{ti('portfolio.holdings.estimatedGainNote', { date: f.formatMarketDate(holding.markDate) })}</p> : null}
         {gainKnown ? <FxEffectLine holding={holding} format={format} ti={ti} /> : null}
         {/* Dato decisional fiscal reubicado (SERIE 1, auditoría): accesible por fila, nulo honesto. */}
@@ -286,7 +327,7 @@ const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, del
         {formatQuantity(holding.quantity)}
       </TableCell>
       <TableCell className="text-right text-gray-300">
-        {holding.avgPrice > 0 ? format(holding.avgPrice, holding.nativeCurrency) : ti('common.na')}
+        <AvgCostValue holding={holding} format={format} ti={ti} />
         {holding.costReviewMessage ? <p role="status" className="mt-1 max-w-64 text-xs text-amber-300">{holding.costReviewMessage}</p> : null}
       </TableCell>
       <TableCell className="text-right text-gray-300 font-medium">
@@ -309,6 +350,7 @@ const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, del
             {gainKnown ? f.formatPercent(holding.gainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' }, ti('common.na')) : ti('common.na')}
           </Badge>
           <NativePnlLine holding={holding} gainKnown={gainKnown} format={format} ti={ti} f={f} />
+          <UnverifiedPnlLine holding={holding} gainKnown={gainKnown} format={format} ti={ti} f={f} />
           {holding.pnlBasis === 'last_sell' && holding.markDate ? <p className="text-xs text-amber-300/90">{ti('portfolio.holdings.estimatedGainNote', { date: f.formatMarketDate(holding.markDate) })}</p> : null}
       {gainKnown ? <FxEffectLine holding={holding} format={format} ti={ti} /> : null}
         </div>

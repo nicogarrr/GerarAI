@@ -1,0 +1,123 @@
+'use client';
+
+import { Suspense, use, useMemo } from 'react';
+import { useT, useFormat } from '@/lib/i18n/client';
+import { hasCostBasis } from '@/lib/portfolio-insight';
+import { isBlankPortfolio } from '@/lib/portfolio-blank';
+import { buildAllocationSlices } from '@/lib/portfolio-allocation';
+import { hasEnoughRiskHistory } from '@/lib/portfolio/risk-history';
+import type { PortfolioSummary as PortfolioSummaryType, PortfolioTearsheet as PortfolioTearsheetType } from '@/lib/actions/portfolio.actions';
+
+type TearsheetStream = Promise<{ value: PortfolioTearsheetType | null; error: string | null }>;
+
+// Celda de riesgo: lee el tearsheet tolerante dentro de su <Suspense>. Con
+// historial insuficiente la caída máxima no se pinta (con 2 sesiones es
+// 0 % o 100 %): N/D con el motivo, nunca una cifra sin sentido.
+function RiskCell({ promise }: { promise: TearsheetStream }) {
+    const ti = useT();
+    const f = useFormat();
+    const { value: tearsheet, error } = use(promise);
+    const metrics = tearsheet?.metrics ?? null;
+    const enough = metrics !== null && hasEnoughRiskHistory(metrics.n_observations);
+    if (!enough) {
+        return (
+            <>
+                <p className="text-base font-bold text-gray-500 sm:text-lg">{ti('common.na')}</p>
+                <p className="mt-1 text-xs text-gray-500">{ti(error ? 'portfolio.glance.riskUnavailable' : 'portfolio.glance.riskInsufficient')}</p>
+            </>
+        );
+    }
+    return (
+        <>
+            <p className="text-base font-bold text-gray-100 sm:text-lg">
+                {f.formatPercent(metrics.max_drawdown, { fromRatio: true, digits: 2 })}
+            </p>
+            <p className="mt-1 text-xs text-gray-500">
+                {ti('portfolio.tearsheetExtra.sessionMany', { n: metrics.n_observations })}
+            </p>
+        </>
+    );
+}
+
+/**
+ * Resumen fijo de la cartera, encima de las pestañas: valor total,
+ * rentabilidad, mayor peso y riesgo. Se ve igual en todas las pestañas;
+ * el detalle (coste, ganancia, donut, estadísticas) sigue en Resumen.
+ * Sin base de coste verificada la rentabilidad es N/D, no 0 (misma regla
+ * que PortfolioSummary); el mayor peso usa el denominador del donut
+ * (solo posiciones con valor conocido, sin caja).
+ */
+export default function PortfolioAtAGlance({ summary, tearsheet }: { summary: PortfolioSummaryType; tearsheet: TearsheetStream }) {
+    const ti = useT();
+    const f = useFormat();
+    const isEmpty = summary.holdings.length === 0;
+    const costReview = summary.holdings.some((holding) => Boolean(holding.costReviewMessage));
+    const noData = isEmpty || costReview || !hasCostBasis(summary);
+    const nothingYet = isBlankPortfolio(summary);
+    const isPositive = summary.totalGain >= 0;
+    const largest = useMemo(() => {
+        const known = summary.holdings.filter((holding) => !holding.valueMissing && !holding.valuationHold);
+        return buildAllocationSlices(known)[0] ?? null;
+    }, [summary.holdings]);
+    const marginDebt = summary.marginDebt ?? 0;
+    const cashAssets = summary.cashAssets ?? summary.cash;
+    const format = (value: number) => f.formatMoney(value, summary.baseCurrency, {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    });
+
+    return (
+        <section aria-label={ti('portfolio.glance.title')} className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4">
+                <p className="text-gray-500 text-xs uppercase tracking-wider font-medium mb-1">{ti('portfolio.summary.totalValue')}</p>
+                <p className="text-base font-bold text-gray-100 sm:text-lg">
+                    {nothingYet ? ti('common.na') : format(summary.totalValue)}
+                </p>
+                {!nothingYet ? (
+                    <p className="mt-1 text-xs text-gray-500">
+                        {marginDebt > 0
+                            ? ti('portfolio.summary.netWorthWithDebt', {
+                                equity: format(summary.equityValue),
+                                cash: format(cashAssets),
+                                debt: format(marginDebt),
+                            })
+                            : ti('portfolio.summary.netWorth', { equity: format(summary.equityValue), cash: format(summary.cash) })}
+                    </p>
+                ) : null}
+            </div>
+
+            <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4">
+                <p className="text-gray-500 text-xs uppercase tracking-wider font-medium mb-1">{ti('portfolio.summary.returnTitle')}</p>
+                <p className={`text-base font-bold sm:text-lg ${noData ? 'text-gray-500' : isPositive ? 'text-good' : 'text-bad'}`}>
+                    {noData ? ti('common.na') : f.formatPercent(summary.totalGainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
+                </p>
+                {!noData ? (
+                    <p className="mt-1 text-xs text-gray-500">
+                        {f.formatMoney(summary.totalGain, summary.baseCurrency, { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'auto' })}
+                    </p>
+                ) : null}
+            </div>
+
+            <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4">
+                <p className="text-gray-500 text-xs uppercase tracking-wider font-medium mb-1">{ti('portfolio.glance.largestWeight')}</p>
+                {largest ? (
+                    <>
+                        <p className="text-base font-bold text-gray-100 sm:text-lg">
+                            {largest.symbol} · {f.formatPercent(largest.percentage, { fromRatio: false, digits: 1 })}
+                        </p>
+                        <p className="mt-1 text-xs text-gray-500">{format(largest.value)}</p>
+                    </>
+                ) : (
+                    <p className="text-base font-bold text-gray-500 sm:text-lg">{ti('portfolio.glance.empty')}</p>
+                )}
+            </div>
+
+            <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4">
+                <p className="text-gray-500 text-xs uppercase tracking-wider font-medium mb-1">{ti('portfolio.glance.risk')}</p>
+                <Suspense fallback={<p className="text-base font-bold text-gray-500 sm:text-lg">—</p>}>
+                    <RiskCell promise={tearsheet} />
+                </Suspense>
+            </div>
+        </section>
+    );
+}

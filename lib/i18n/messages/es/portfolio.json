@@ -29,6 +29,8 @@
     "sortSymbol": "Símbolo (A-Z)",
     "nativePnlTitle": "La G/P en {currency} usa el tipo de cambio de cada compra",
     "nativePnlText": "En {currency}: {amount}{pct}",
+    "unverifiedShort": "sin verificar",
+    "unverifiedPnlText": "En {currency}: {amount}{pct} · sin verificar",
     "fxEffectTitle": "Efecto precio: lo que se movió la acción en {native}, al tipo de hoy. Efecto divisa: lo que se movió el {native} frente al {base} desde cada compra.",
     "fxEffectText": "Precio {price} · Divisa {fx}",
     "symbolsMore": " y {rest} más",
@@ -149,6 +151,7 @@
     "tabDividends": "Dividendos",
     "tabForecast": "Previsión",
     "tabFactors": "Factores",
+    "tabHistory": "Historial",
     "chartTitle": "Valor de la cartera",
     "chartPeriodAria": "Periodo del gráfico de valor",
     "periodAll": "Todo",
@@ -156,7 +159,7 @@
     "costReview": "Rentabilidad pendiente de revisión: hay costes importados por verificar (detalle en Resumen y Posiciones).",
     "noCostBasis": "Rentabilidad no disponible: falta una base de coste válida. La cifra superior es el valor neto, no el beneficio del periodo.",
     "gainSinceBuy": "G/P desde compra:",
-    "noChart": "Aún no hay una serie continua de valoraciones verificables: las fotos incompletas no se dibujan.",
+    "noChart": "Aún no hay una serie continua de valoraciones verificables: las valoraciones incompletas no se dibujan.",
     "rebuildReset": "Reconstrucción: serie reiniciada el {date}. El rendimiento acumulado (TWR) vuelve a empezar desde 0 en esa fecha; lo anterior era una serie reconstruida solo con posiciones.",
     "riskLinksTitle": "Riesgo y exposiciones, en detalle:",
     "riskLinkIntelligence": "Riesgo y rendimiento",
@@ -164,6 +167,14 @@
     "forecastTitle": "Valoración de la cartera actual",
     "forecastError": "No se pudo cargar la previsión. Reintenta en unos segundos.",
     "dividendsError": "No se pudo cargar la proyección de dividendos. Reintenta en unos segundos."
+  },
+  "glance": {
+    "title": "De un vistazo",
+    "largestWeight": "Mayor peso",
+    "risk": "Riesgo · caída máx.",
+    "riskUnavailable": "No se pudo cargar el riesgo",
+    "riskInsufficient": "Historial insuficiente",
+    "empty": "Sin posiciones"
   },
   "transactionForm": {
     "errSymbol": "Busca y selecciona una acción de la lista.",
@@ -360,7 +371,7 @@
     "emptyTitle": "Distribución de la cartera",
     "emptyHint": "Añade posiciones para ver la distribución",
     "title": "Distribución",
-    "weightsNote": "Pesos sobre el valor bruto de las posiciones",
+    "weightsNote": "Peso entre posiciones, sin caja",
     "noValues": "Distribución N/D: ninguna posición tiene valor disponible",
     "positionsCount": "Posiciones",
     "cash": "Caja",
@@ -513,7 +524,7 @@
     "title": "Estadísticas de rentabilidad",
     "noData": "No hay retornos suficientes para calcular Sharpe, caída máxima o porcentaje de días positivos.",
     "insufficientShort": "Historial insuficiente",
-    "insufficientNote": "Sharpe y caída máxima se muestran desde {min} sesiones de historial; ahora hay {n}. Con menos, la cifra no tiene sentido estadístico.",
+    "insufficientNote": "Sharpe, caída máxima y ratio de acierto se muestran desde {min} sesiones de historial; ahora hay {n}. Con menos, la cifra no tiene sentido estadístico.",
     "sessionOne": "1 sesión",
     "sessionMany": "{n} sesiones",
     "positionOne": "1 posición",
@@ -630,7 +641,7 @@
     "title": "Actualiza las cotizaciones de tus posiciones y relee la cartera. Si el proveedor tarda, se mantienen las últimas guardadas."
   },
   "addButton": {
-    "label": "Añadir inversión"
+    "label": "Añadir posición"
   },
   "syncDividends": {
     "toast": "Dividendos sincronizados",
@@ -651,7 +662,7 @@
     "dateUnavailable": "fecha no disponible",
     "cashLine": "{balances}. Un saldo negativo se conserva como deuda de margen; no se convierte en cero.",
     "noBalances": "Sin saldos registrados",
-    "snapshotsLine": "{snapshots} fotos guardadas, {complete} con cobertura de precios marcada al 100% y {returns} retornos con cálculo completo. La cobertura de precios no acredita por sí sola una conciliación con IBKR. No se reconstruye el pasado con las posiciones de hoy."
+    "snapshotsLine": "{snapshots} valoraciones guardadas, {complete} con cobertura de precios marcada al 100% y {returns} retornos con cálculo completo. La cobertura de precios no acredita por sí sola una conciliación con IBKR. No se reconstruye el pasado con las posiciones de hoy."
   },
   "breakdown": {
     "positionsGross": "Posiciones (bruto)",

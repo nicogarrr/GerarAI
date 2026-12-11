@@ -52,3 +52,22 @@ describe('Posiciones: render por fila', () => {
         expect(h.logo).not.toHaveBeenCalled();
     });
 });
+
+describe('Posiciones: coste guardado sin verificar', () => {
+    it('muestra el coste medio y la G/P nativa etiquetados, no N/D', () => {
+        const unverified = [{
+            symbol: 'BABA', quantity: 6.0572, avgPrice: 0, avgPriceUnverified: 108.4,
+            nativeCostUnverified: 656.58, nativeGainUnverified: 143.42,
+            currentPrice: 132.08, valuationHold: null, value: 800, cost: 0, gain: 0, gainPercent: 0,
+            nativeCurrency: 'USD', baseCurrency: 'EUR', fxMissing: false, nativeGain: null, nativeCost: null,
+            valueMissing: false, firstBuyDate: '2024-01-15', holdingDays: 400, fiscalBucket: 'largo_plazo',
+            costReviewMessage: 'Divisa del coste de IBKR sin verificar.',
+        }] as any[];
+        render(<PortfolioHoldings holdings={unverified} userId="u" />);
+        // Coste medio guardado (tarjeta móvil + fila de escritorio).
+        expect(screen.getAllByText(/108,40/)).toHaveLength(2);
+        // G/P nativa con el coste guardado (tarjeta + fila).
+        expect(screen.getAllByText(/143,42/)).toHaveLength(2);
+        expect(screen.getAllByText(/sin verificar/).length).toBeGreaterThanOrEqual(4);
+    });
+});

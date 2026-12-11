@@ -15579,6 +15579,46 @@
         "title": "PortfolioCostReconciliationOut",
         "type": "object"
       },
+        "PortfolioCostUnverifiedOut": {
+          "description": "Coste guardado que la conciliaci\u00f3n IBKR no pudo verificar.\n\nSolo se rellena si el importe est\u00e1 en revisi\u00f3n y la unidad est\u00e1 verificada: son las\ncifras tal cual est\u00e1n guardadas (coste medio, coste en divisa nativa y\nG/P nativa), para que la cartera pueda mostrarlas etiquetadas como\n\u00absin verificar\u00bb en vez de un N/D mudo. Nunca entran en los totales.",
+          "properties": {
+            "average_cost": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Average Cost"
+            },
+            "cost_basis_native": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cost Basis Native"
+            },
+            "unrealized_pnl_native": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Unrealized Pnl Native"
+            }
+          },
+          "title": "PortfolioCostUnverifiedOut",
+          "type": "object"
+        },
       "PortfolioCoverageOut": {
         "properties": {
           "limitations": {
@@ -17276,6 +17316,16 @@
               }
             ]
           },
+            "cost_unverified": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/PortfolioCostUnverifiedOut"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
           "currency": {
             "title": "Currency",
             "type": "string"
