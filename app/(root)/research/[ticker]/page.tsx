@@ -103,6 +103,7 @@ import { NewsPreparingNotice } from '@/components/research/NewsPreparingNotice';
 import { getNewsPreparing } from '@/lib/research/news-preparing';
 import { TtmPanel } from '@/components/research/TtmPanel';
 import { DebtLeasesPanel } from '@/components/research/DebtLeasesPanel';
+import { NonRecurringPanel } from '@/components/research/NonRecurringPanel';
 import { MarginTrendPanel } from '@/components/research/MarginTrendPanel';
 import { GuideContextPanel } from '@/components/research/GuideContextPanel';
 import { getGuideContext } from '@/lib/research/assistant-client';
@@ -145,6 +146,7 @@ import {
   getResearchDocumentsWorkspace,
   getResearchFinancialsWorkspace,
   getResearchDebtLeases,
+  getResearchNonRecurring,
   getResearchMarginTrend,
   getResearchTtm,
   getResearchLongTermModel,
@@ -841,6 +843,11 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   const debtLeasesRead = activeView === 'valuation' || activeView === 'financials'
     ? settleResearchBatch([
         { key: 'debt-leases', promise: withResearchTelemetry('debt-leases', () => getResearchDebtLeases(ticker)) },
+      ], RESEARCH_RENDER_BUDGET_MS)
+    : undefined;
+  const nonRecurringRead = activeView === 'valuation' || activeView === 'financials'
+    ? settleResearchBatch([
+        { key: 'non-recurring', promise: withResearchTelemetry('non-recurring', () => getResearchNonRecurring(ticker)) },
       ], RESEARCH_RENDER_BUDGET_MS)
     : undefined;
   const marginTrendRead = activeView === 'valuation' || activeView === 'financials'
@@ -1703,6 +1710,16 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
               return <DebtLeasesPanel data={result?.value ?? null} locale={locale} />;
             }}
             onError={() => <SectionLoadError locale={locale} title={t('research.debtLeases.title')} />}
+          />
+        </Panel>
+        <Panel title={t('research.nonRecurring.title')}>
+          <DeferredResearchSection
+            build={async () => {
+              const [result] = await (nonRecurringRead ?? []);
+              if (result && !result.ok) throw result.error ?? new Error(result.reason);
+              return <NonRecurringPanel data={result?.value ?? null} locale={locale} />;
+            }}
+            onError={() => <SectionLoadError locale={locale} title={t('research.nonRecurring.title')} />}
           />
         </Panel>
         <Panel title={t('research.marginTrend.title')}>
