@@ -219,6 +219,7 @@
     "queriedNone": "Query complete: 0 companies. The latest funnel didn't select any with the available data; it isn't a problem with your filters.",
     "refreshError": "Couldn't refresh the selection. The previous results are kept.",
     "generateError": "Couldn't generate the selection. Please try again.",
+    "generateTimeout": "The generation didn't respond within 60 seconds. This may be a temporary failure; try again.",
     "generatedOne": "Selection generated: 1 company passes the funnel.",
     "generatedOther": "Selection generated: {count} companies pass the funnel.",
     "generatedNone": "Selection generated: 0 of {universe} companies in the universe pass the funnel with the available data; none meets every criterion right now.",
