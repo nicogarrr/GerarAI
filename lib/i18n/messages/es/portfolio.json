@@ -384,6 +384,7 @@
     "cash": "Caja",
     "cashMargin": "Caja (margen)",
     "incomplete": "Distribución incompleta: {count} sin valor (fuera del donut)",
+    "concentration": "{symbol} es el {pct} de tu cartera: unos {tenths} de cada 10 euros.",
     "positionOne": "posición",
     "positionMany": "posiciones"
   },

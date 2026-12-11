@@ -67,6 +67,12 @@ export default function PortfolioAllocation({ holdings, cash, baseCurrency }: Pr
     const knownHoldings = holdings.filter((holding) => !holding.valueMissing && !holding.valuationHold);
     const missingCount = holdings.length - knownHoldings.length;
     const chartData: AllocationSlice[] = buildAllocationSlices(knownHoldings);
+    // Mensaje de concentración (A12-vivo): con 7 posiciones, ASTS era el
+    // 58,7 % de la cartera y ningún desglose sector/región lo decía. Si una
+    // sola posición es la mitad o más de la cartera, se dice en llano bajo la
+    // leyenda. La caja no cuenta: no es una posición.
+    const topSlice = chartData.reduce<AllocationSlice | null>((max, slice) => (!max || slice.percentage > max.percentage ? slice : max), null);
+    const concentrationSlice = topSlice && topSlice.symbol !== CASH_SLICE_SYMBOL && topSlice.percentage >= 50 ? topSlice : null;
 
     return (
         <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-5 sm:p-6 h-full flex flex-col">
@@ -139,6 +145,12 @@ export default function PortfolioAllocation({ holdings, cash, baseCurrency }: Pr
                     ))}
                 </div>
             </div>
+
+            {concentrationSlice ? (
+                <p className="mt-3 text-sm text-amber-300">
+                    {ti('portfolio.allocation.concentration', { symbol: concentrationSlice.symbol, pct: f.formatPercent(concentrationSlice.percentage, { fromRatio: false, digits: 1 }), tenths: Math.round(concentrationSlice.percentage / 10) })}
+                </p>
+            ) : null}
 
             {missingCount > 0 && (
                 <p className="mt-3 text-xs text-amber-400">
