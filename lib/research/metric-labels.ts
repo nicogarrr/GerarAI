@@ -184,6 +184,13 @@ export const METRIC_LABELS: Record<string, string> = {
 export function metricLabel(metric: string, locale: 'es' | 'en' = 'es'): string {
     const t = createTranslator(locale);
     switch (metric) {
+        // Overlays de ProPicks (lib/utils/propicksSignals.ts): sin estos
+        // casos, el fallback devolvia la clave cruda («ov revisiones» en la
+        // linea «Fuente:» del rebalanceo, vivo A12).
+        case 'ov_revisiones': return t('researchShared.missingMetricLabels.ovRevisiones');
+        case 'ov_insider': return t('researchShared.missingMetricLabels.ovInsider');
+        case 'ov_shortInterest': return t('researchShared.missingMetricLabels.ovShortInterest');
+        case 'ov_vix': return t('researchShared.missingMetricLabels.ovVix');
         case 'revenue_cagr': return t('researchShared.missingMetricLabels.revenueCagr');
         case 'spread_cfroi_wacc': return t('researchShared.missingMetricLabels.spreadCfroiWacc');
         case 'net_debt_at_target_value': return t('researchShared.missingMetricLabels.netDebtAtTargetValue');

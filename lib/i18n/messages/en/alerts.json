@@ -291,6 +291,8 @@
   "view": {
     "total": "{total} alerts",
     "totalOne": "1 alert",
+    "totalGroups": "in {groups} tickers",
+    "totalGroupsOne": "in 1 ticker",
     "fired": "{fired} triggered",
     "firedOne": "1 triggered",
     "filterAria": "Filter alerts",
