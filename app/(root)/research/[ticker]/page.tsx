@@ -103,6 +103,7 @@ import { NewsPreparingNotice } from '@/components/research/NewsPreparingNotice';
 import { getNewsPreparing } from '@/lib/research/news-preparing';
 import { TtmPanel } from '@/components/research/TtmPanel';
 import { DebtLeasesPanel } from '@/components/research/DebtLeasesPanel';
+import { ThesisProjectionPanel } from '@/components/research/ThesisProjectionPanel';
 import { NonRecurringPanel } from '@/components/research/NonRecurringPanel';
 import { MarginTrendPanel } from '@/components/research/MarginTrendPanel';
 import { GuideContextPanel } from '@/components/research/GuideContextPanel';
@@ -147,6 +148,7 @@ import {
   getResearchDocumentsWorkspace,
   getResearchFinancialsWorkspace,
   getResearchDebtLeases,
+  getResearchThesis5y,
   getResearchNonRecurring,
   getResearchMarginTrend,
   getResearchTtm,
@@ -884,6 +886,11 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   const debtLeasesRead = activeView === 'valuation' || activeView === 'financials'
     ? settleResearchBatch([
         { key: 'debt-leases', promise: withResearchTelemetry('debt-leases', () => getResearchDebtLeases(ticker)) },
+      ], RESEARCH_RENDER_BUDGET_MS)
+    : undefined;
+  const thesis5yRead = activeView === 'valuation' || activeView === 'financials'
+    ? settleResearchBatch([
+        { key: 'thesis-5y', promise: withResearchTelemetry('thesis-5y', () => getResearchThesis5y(ticker)) },
       ], RESEARCH_RENDER_BUDGET_MS)
     : undefined;
   const nonRecurringRead = activeView === 'valuation' || activeView === 'financials'
@@ -1926,6 +1933,16 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         <ValuationView valuation={await viewData('valuation')} ticker={ticker} />
         <div className="scroll-mt-6" id="que-hace-falta-creer"><Suspense fallback={<WhatToBelieveSkeleton />}><WhatToBelieveSection ticker={ticker} /></Suspense></div>
         <div className="scroll-mt-6" id="desglose-partes"><Suspense fallback={<SotpBreakdownSkeleton />}><SotpBreakdownSection ticker={ticker} variant={sotpVariantParam(query.sotp)} /></Suspense></div>
+        <Panel title={t('research.thesis5y.title')}>
+          <DeferredResearchSection
+            build={async () => {
+              const [result] = await (thesis5yRead ?? []);
+              if (result && !result.ok) throw result.error ?? new Error(result.reason);
+              return <ThesisProjectionPanel data={result?.value ?? null} locale={locale} />;
+            }}
+            onError={() => <SectionLoadError locale={locale} title={t('research.thesis5y.title')} />}
+          />
+        </Panel>
         <Link className="inline-flex min-h-[44px] items-center text-sm text-teal-300 sm:min-h-0" data-testid="informe-link" href={`/research/${encodeURIComponent(ticker)}/informe`}>{t('research.informe.link')} →</Link>
       </div>
     );
