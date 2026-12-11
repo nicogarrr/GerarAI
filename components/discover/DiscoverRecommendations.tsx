@@ -1,0 +1,106 @@
+import Link from 'next/link';
+
+import { generateEnhancedProPicksWithRun, type ProPick } from '@/lib/actions/proPicks.actions';
+import { reasonDisplayText } from '@/components/proPicks/monthlyRebalance';
+import { getFormat, getLocale, getT } from '@/lib/i18n/server';
+
+/**
+ * «Recomendaciones»: el Top 20 de ProPicks dentro de Descubrir (auditoría 5
+ * §4). Misma fuente y mismos parámetros que /propicks: la vista no toca la
+ * lógica del ranking, solo la ubica donde el usuario la busca. Cada fila: el
+ * primer motivo de confianza, nivel localizado y fecha del dato.
+ * Si el embudo falla o no hay selección, se declara y se enlaza a /propicks:
+ * nunca un skeleton atascado ni una lista inventada.
+ */
+const CONFIDENCE_KEYS = {
+    Alta: 'discover.recommendations.confidence.high',
+    Media: 'discover.recommendations.confidence.medium',
+    Baja: 'discover.recommendations.confidence.low',
+} as const satisfies Record<ProPick['confidenceLevel'], string>;
+
+export default async function DiscoverRecommendations() {
+    const [t, fmt, locale] = await Promise.all([getT(), getFormat(), getLocale()]);
+    let picks: ProPick[];
+    let runAsOf: string | null;
+    let shared = false;
+    try {
+        const result = await generateEnhancedProPicksWithRun(
+            { timePeriod: 'month', limit: 20, minScore: 70, sector: 'all', sortBy: 'score' },
+            { includeSignalOverlays: false },
+        );
+        picks = result.picks;
+        runAsOf = result.runAsOf;
+        shared = result.shared;
+    } catch {
+        return (
+            <section aria-labelledby="discover-recommendations-title" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5">
+                <h2 id="discover-recommendations-title" className="text-lg font-semibold tracking-tight text-gray-100">{t('propicks.page.title')}</h2>
+                <p className="mt-2 text-sm text-gray-500">
+                    <span>{t('discover.ideas.unavailable')}</span>{' '}
+                    <Link className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-2 hover:text-teal-200" href="/propicks">{t('discover.recommendations.open')}</Link>
+                </p>
+            </section>
+        );
+    }
+
+    return (
+        <section aria-labelledby="discover-recommendations-title" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5">
+            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <div className="min-w-0">
+                    <h2 id="discover-recommendations-title" className="text-lg font-semibold tracking-tight text-gray-100">{t('propicks.page.title')}</h2>
+                    {picks.length > 0 ? (
+                        <p className="mt-1 text-sm text-gray-400">{t('propicks.content.top', { count: fmt.formatNumber(picks.length, { maximumFractionDigits: 0 }) })}</p>
+                    ) : null}
+                </div>
+                <Link className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200" href="/propicks">
+                    {t('discover.recommendations.open')}
+                </Link>
+            </div>
+
+            {shared ? (
+                <p role="status" className="mb-3 rounded-lg border border-amber-900/50 bg-amber-950/20 p-3 text-sm text-amber-200">
+                    {t('propicks.page.sharedSelection')}
+                </p>
+            ) : null}
+
+            {picks.length === 0 ? (
+                <p className="text-sm text-gray-500">{t('discover.ideas.empty')}</p>
+            ) : (
+                <ol className="divide-y divide-gray-700/40">
+                    {picks.map((pick, index) => {
+                        const why = pick.confidenceReasons[0];
+                        return (
+                            <li key={pick.symbol} className="py-2.5">
+                                <Link href={`/research/${encodeURIComponent(pick.symbol)}`} className="group flex items-start justify-between gap-3">
+                                    <span className="flex min-w-0 items-start gap-2">
+                                        <span aria-hidden="true" className="mt-0.5 w-4 shrink-0 text-xs text-gray-500">{index + 1}</span>
+                                        <span className="min-w-0">
+                                            <span className="block text-sm font-semibold text-teal-300 group-hover:text-teal-200">{pick.symbol}</span>
+                                            <span className="block truncate text-xs text-gray-500" title={fmt.formatCompanyName(pick.company)}>{fmt.formatCompanyName(pick.company)}</span>
+                                            {why ? (
+                                                <span className="mt-0.5 block whitespace-normal wrap-anywhere text-xs text-gray-400">{reasonDisplayText(why.text, locale)}</span>
+                                            ) : null}
+                                            <span className="mt-0.5 block text-xs text-gray-500">
+                                                {t('propicks.content.confidence')} {t(CONFIDENCE_KEYS[pick.confidenceLevel])} ({fmt.formatNumber(pick.confidence, { maximumFractionDigits: 0 })}/100)
+                                                {' · '}
+                                                {t('signals.asOf', { date: fmt.formatUserDate(pick.asOf) })}
+                                            </span>
+                                        </span>
+                                    </span>
+                                    <span className="shrink-0 rounded-lg border border-teal-500/20 bg-teal-500/10 px-2.5 py-1 text-right">
+                                        <span className="block text-base font-bold tabular-nums text-teal-300">{fmt.formatNumber(pick.score, { maximumFractionDigits: 1 })}</span>
+                                        <span className="block text-[11px] text-gray-400">{pick.grade}</span>
+                                    </span>
+                                </Link>
+                            </li>
+                        );
+                    })}
+                </ol>
+            )}
+
+            {runAsOf ? (
+                <p className="mt-3 text-xs text-gray-500">{t('discover.ideas.asOf', { date: fmt.formatMarketDate(runAsOf) })}</p>
+            ) : null}
+        </section>
+    );
+}

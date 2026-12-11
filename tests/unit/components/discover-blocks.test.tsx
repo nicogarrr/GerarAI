@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
     unified: null as unknown,
     calendar: null as unknown,
     weekThrows: false,
+    propicks: null as unknown,
+    propicksThrows: false,
 }));
 
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: mocks.locale }) }) }));
@@ -16,6 +18,12 @@ vi.mock('@/lib/actions/market.actions', () => ({
     getMarketMoversResult: async () => mocks.movers,
 }));
 vi.mock('@/lib/actions/propicks-unified.actions', () => ({ getUnifiedProPicks: async () => mocks.unified }));
+vi.mock('@/lib/actions/proPicks.actions', () => ({
+    generateEnhancedProPicksWithRun: async () => {
+        if (mocks.propicksThrows) throw new Error('embudo caído');
+        return mocks.propicks;
+    },
+}));
 vi.mock('@/lib/actions/catalysts.actions', () => ({
     getCatalystCalendar: async () => {
         if (mocks.weekThrows) throw new Error('calendario caído');
@@ -25,9 +33,12 @@ vi.mock('@/lib/actions/catalysts.actions', () => ({
 
 import DiscoverIdeasBlock from '@/components/discover/DiscoverIdeasBlock';
 import DiscoverMarketBlock from '@/components/discover/DiscoverMarketBlock';
+import DiscoverRecommendations from '@/components/discover/DiscoverRecommendations';
 import DiscoverWeekBlock from '@/components/discover/DiscoverWeekBlock';
 import esDiscover from '@/lib/i18n/messages/es/discover.json';
 import enDiscover from '@/lib/i18n/messages/en/discover.json';
+import esPropicks from '@/lib/i18n/messages/es/propicks.json';
+import enPropicks from '@/lib/i18n/messages/en/propicks.json';
 
 function retryLink(name: string): string | null {
     const link = screen.getByRole('link', { name });
@@ -134,6 +145,28 @@ const event = (ticker: string, type: string, title: string, date = '2026-12-01')
     origin: 'cartera',
 });
 
+const topPick = (symbol: string, score: number, confidenceLevel = 'Alta', why = 'Score 96/100 con confianza alta') => ({
+    symbol,
+    company: `${symbol} Corp`,
+    score,
+    grade: 'A+',
+    categoryScores: { value: 80, growth: 80, profitability: 80, cashFlow: 80, momentum: 50, debtLiquidity: 80 },
+    reasons: [],
+    confidenceReasons: [{ text: why, metric: 'score', value: score }],
+    confidence: 90,
+    confidenceLevel,
+    asOf: '2026-12-10',
+    facts: {},
+    currentPrice: 100,
+});
+
+const propicksResult = (picks: unknown[], runAsOf: string | null = '2026-12-10T22:33:00.000Z', shared = false) => ({
+    picks,
+    runAsOf,
+    passedCount: picks.length,
+    shared,
+});
+
 beforeEach(() => {
     mocks.locale = 'es';
     mocks.indices = indicators();
@@ -141,6 +174,8 @@ beforeEach(() => {
     mocks.unified = unified([pick('IDEA1', 0.3, 80), pick('IDEA2', 0.2, 70)]);
     mocks.calendar = calendar([event('ACME', 'earnings', 'Resultados de ACME')]);
     mocks.weekThrows = false;
+    mocks.propicks = propicksResult([topPick('ASTS', 96), topPick('MSFT', 86, 'Media', 'Score 86/100 con confianza media')]);
+    mocks.propicksThrows = false;
 });
 
 describe('DiscoverMarketBlock', () => {
@@ -490,8 +525,71 @@ describe('DiscoverWeekBlock', () => {
     });
 });
 
+describe('DiscoverRecommendations', () => {
+    it('pinta el Top 20 en orden con el porqué, la confianza y la fecha del dato', async () => {
+        render(await DiscoverRecommendations());
+
+        expect(screen.getByText(esPropicks.page.title)).toBeTruthy();
+        expect(screen.getByText('Top 2')).toBeTruthy();
+        const tickers = screen.getAllByText(/^(ASTS|MSFT)$/).map((element) => element.textContent);
+        expect(tickers).toEqual(['ASTS', 'MSFT']);
+        expect(screen.getByText('Score 96/100 con confianza alta')).toBeTruthy();
+        expect(screen.getByText(/Confianza: Alta \(90\/100\)/)).toBeTruthy();
+        expect(screen.getAllByText(/Datos al 10 dic 2026/)).toHaveLength(2);
+        expect(screen.getByText('Corte de datos: 10 dic 2026')).toBeTruthy();
+        const row = screen.getByRole('link', { name: /ASTS Corp/ });
+        expect(row.getAttribute('href')).toBe('/research/ASTS');
+        expect(screen.getByRole('link', { name: esDiscover.recommendations.open }).getAttribute('href')).toBe('/propicks');
+    });
+
+    it('un fallo del embudo se declara con enlace a ProPicks, sin lista inventada', async () => {
+        mocks.propicksThrows = true;
+        render(await DiscoverRecommendations());
+
+        expect(screen.getByText(esDiscover.ideas.unavailable)).toBeTruthy();
+        expect(screen.queryByText('ASTS')).toBeNull();
+        const retry = screen.getByRole('link', { name: esDiscover.recommendations.open });
+        expect(retry.getAttribute('href')).toBe('/propicks');
+        expect(screen.queryByRole('link', { name: esDiscover.ideas.retry })).not.toBeInTheDocument();
+        expect(retry.className).toMatch(/\bmin-h-11\b/);
+    });
+
+    it('sin selección publicada lo dice, sin rellenar con descartadas', async () => {
+        mocks.propicks = propicksResult([], null);
+        render(await DiscoverRecommendations());
+
+        expect(screen.getByText(esDiscover.ideas.empty)).toBeTruthy();
+        expect(screen.queryByText('ASTS')).toBeNull();
+        expect(screen.queryByText(/Corte de datos/)).toBeNull();
+        expect(screen.getByRole('link', { name: esDiscover.recommendations.open })).toHaveAttribute('href', '/propicks');
+    });
+
+    it('una selección compartida avisa de que es de otro workspace', async () => {
+        mocks.propicks = propicksResult([topPick('ASTS', 96)], '2026-12-10T22:33:00.000Z', true);
+        render(await DiscoverRecommendations());
+
+        expect(screen.getByText(esPropicks.page.sharedSelection)).toBeTruthy();
+        expect(screen.getByText('ASTS')).toBeTruthy();
+    });
+
+    it('en inglés traduce título, enlace y motivo', async () => {
+        mocks.locale = 'en';
+        render(await DiscoverRecommendations());
+
+        expect(screen.getByText(enPropicks.page.title)).toBeTruthy();
+        expect(screen.getByText(enDiscover.recommendations.open)).toBeTruthy();
+        const why = screen.getByText('Score 96/100 with high confidence');
+        expect(why).toHaveClass('whitespace-normal', 'wrap-anywhere');
+        expect(why).not.toHaveClass('truncate');
+        expect(screen.getByText(/Confidence: High \(90\/100\)/)).toBeTruthy();
+        expect(screen.getByText(/Confidence: Medium \(90\/100\)/)).toBeTruthy();
+        expect(screen.queryByText(/Confidence: Alta/)).not.toBeInTheDocument();
+        expect(screen.getAllByText(/Data as of Dec 10, 2026/)).toHaveLength(2);
+    });
+});
+
 describe('paridad es/en de los bloques de Discover', () => {
-    it('los tres bloques se traducen al inglés', async () => {
+    it('los bloques de Discover se traducen al inglés', async () => {
         mocks.locale = 'en';
         mocks.calendar = calendar([event('ACME', 'earnings', 'ACME results')]);
         render(await DiscoverMarketBlock());
@@ -499,6 +597,9 @@ describe('paridad es/en de los bloques de Discover', () => {
 
         render(await DiscoverIdeasBlock());
         expect(screen.getByText(enDiscover.ideas.open)).toBeTruthy();
+
+        render(await DiscoverRecommendations());
+        expect(screen.getByText(enPropicks.page.title)).toBeTruthy();
 
         render(await DiscoverWeekBlock());
         expect(screen.getByText(enDiscover.week.title)).toBeTruthy();

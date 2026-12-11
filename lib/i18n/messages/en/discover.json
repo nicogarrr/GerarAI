@@ -27,6 +27,14 @@
     "missing": "Not available",
     "asOf": "Data as of: {date}"
   },
+  "recommendations": {
+    "open": "Open ProPicks",
+    "confidence": {
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low"
+    }
+  },
   "week": {
     "title": "This week",
     "subtitle": "Earnings and dividends from your portfolio and watchlist.",
