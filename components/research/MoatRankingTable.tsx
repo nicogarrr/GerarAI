@@ -24,11 +24,17 @@ function EvaluatedRow({ entry, rank }: { entry: ResearchMoatRankingEntry; rank: 
 }
 
 export function MoatRankingTable({ ranking, ti = esT }: { ranking: ResearchMoatRanking; ti?: TiFn }) {
+  // MOAT_RANKING_V1 es el nombre interno del método; en la interfaz se
+  // muestra su etiqueta legible (otra PR arregla esta tabla, hallazgo 18
+  // de la auditoría 7: aquí solo el cambio de etiqueta mínimo).
+  const methodLabel = ranking.method === 'MOAT_RANKING_V1'
+    ? ti('research.moat.ranking.methodV1')
+    : ranking.method;
   return (
     <section aria-label={ti('research.moat.ranking.title')}>
       <p className="text-sm text-muted-foreground">{ti('research.moat.ranking.intro')}</p>
       <p className="text-xs text-muted-foreground">
-        {ti('research.moat.ranking.method', { method: ranking.method })}
+        {ti('research.moat.ranking.method', { method: methodLabel })}
       </p>
 
       {/* Sin empresas con foso evaluado no se pinta la sección: antes se

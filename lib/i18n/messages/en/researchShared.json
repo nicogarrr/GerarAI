@@ -169,7 +169,9 @@
     "operatingLeverage": "Operating leverage",
     "churn": "Churn",
     "capex": "Capital expenditure",
-    "revenueGrowth3y": "Revenue growth (3 years)"
+    "revenueGrowth3y": "Revenue growth (3 years)",
+    "segmentOperatingMetric": "Segment {segment} operating metric",
+    "segmentValuationMultiple": "Segment {segment} valuation multiple"
   },
   "canonicalFairValue": {
     "statusPublishable": "Publishable",

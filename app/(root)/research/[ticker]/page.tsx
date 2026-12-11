@@ -113,6 +113,7 @@ import { NextStepLink } from '@/components/research/NextStepLink';
 import { missingLayerAction, missingLayerLabel } from '@/lib/research/missing-layer-guidance';
 import { metricLabel } from '@/lib/research/metric-labels';
 import { methodLabel } from '@/lib/research/framework-terms';
+import { lookupResearchLabel } from '@/lib/research/label-lookup';
 import { MoatPanel, MoatClassificationPanel, MoatChecklistPanel, MoatMethodPanel } from '@/components/research/MoatPanel';
 import { ThesisScenariosPanel } from '@/components/research/ThesisScenariosPanel';
 import { getThesisWithScenarios } from '@/lib/actions/thesis-scenarios.actions';
@@ -255,11 +256,19 @@ function number(value: number | string | null | undefined): number | null {
 const PEERS_BASIS_KEYS: Record<string, TranslationKey> = {
   traceable_calculated_metric: 'research.peers.basisTraceable',
   evidence_backed_claim: 'research.peers.basisEvidence',
+  multifactor_business_model_stage_size: 'research.peers.basisMultifactor',
+  manual_then_multifactor: 'research.peers.basisManualMultifactor',
 };
 const PEERS_METHODOLOGY_KEYS: Record<string, TranslationKey> = {
   'Quantitative differences use traceable calculated metrics. Qualitative differences are emitted only when linked evidence exists.':
     'research.peers.methodology',
 };
+
+function peerLabel(t: TranslateFn, labels: Readonly<Record<string, TranslationKey>>, code: string): string {
+  const key = lookupResearchLabel(labels, code);
+  return key ? t(key) : code;
+}
+
 
 /**
  * El título de la ficha. Antes todas las empresas comparten el mismo `<title>`
@@ -1758,7 +1767,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     const peerComparison = peers.comparison;
     return (
       <div className="space-y-6">
-        <Panel title={t('research.fichaPeerSet')}><p className="text-sm text-gray-300">{peers.comparison?.basis ? (PEERS_BASIS_KEYS[peers.comparison.basis] ? t(PEERS_BASIS_KEYS[peers.comparison.basis]) : peers.comparison.basis) : t('research.fichaNoPeerSet')} · {t('research.fichaPeersWithData', { count: peers.comparison?.peer_count ?? 0 })}{(peers.comparison?.peers_without_data ?? []).length > 0 ? t('research.fichaPeersWithoutDataSuffix', { list: (peers.comparison?.peers_without_data ?? []).join(', ') }) : ''}</p><div className="mt-4 flex flex-wrap gap-2">{peers.comparison?.companies.map((peer) => <Badge variant={peer.is_target ? 'default' : 'outline'} key={peer.ticker}>{peer.ticker}</Badge>)}</div></Panel>
+        <Panel title={t('research.fichaPeerSet')}><p className="text-sm text-gray-300">{peers.comparison?.basis ? peerLabel(t, PEERS_BASIS_KEYS, peers.comparison.basis) : t('research.fichaNoPeerSet')} · {t('research.fichaPeersWithData', { count: peers.comparison?.peer_count ?? 0 })}{(peers.comparison?.peers_without_data ?? []).length > 0 ? t('research.fichaPeersWithoutDataSuffix', { list: (peers.comparison?.peers_without_data ?? []).join(', ') }) : ''}</p><div className="mt-4 flex flex-wrap gap-2">{peers.comparison?.companies.map((peer) => <Badge variant={peer.is_target ? 'default' : 'outline'} key={peer.ticker}>{peer.ticker}</Badge>)}</div></Panel>
         {peerComparison && peerComparison.metrics.length > 0 && peerComparison.companies.length > 1 ? (
           <Panel collapsible="mobile" title={t('research.fichaPeerTableTitle')} description={t('research.fichaPeerTableDescription')}>
             <div className="overflow-x-auto" role="region" aria-label={t('research.fichaPeerTableTitle')} tabIndex={0}>
@@ -1791,7 +1800,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           </Panel>
         ) : null}
         <Panel collapsible="mobile" title={t('research.fichaPeerMetrics')}><div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{Object.entries(peers.comparison?.benchmarks ?? {}).map(([metric, value]) => <div className="rounded-lg border border-gray-800 bg-surface-2/40 p-3" key={metric}><div className="text-sm text-gray-200">{metricLabel(metric, locale)}</div><div className="mt-2 text-xs tabular-nums text-gray-500">{t('research.fichaPeerTarget', { value: formatPeerValue(value.target_value, metric, locale, t) })}{value.target_atypical ? t('research.fichaAtypicalSuffix') : ''}{t('research.fichaMedianSuffix', { value: peerMedianText(value, metric, locale, t) })}{t('research.fichaSampleSuffix', { count: value.peer_sample_size })}</div>{(value.excluded_atypical ?? []).length > 0 ? <div className="mt-1 text-xs tabular-nums text-amber-300/80">{t('research.fichaOutsideMedian', { list: (value.excluded_atypical ?? []).map((ex) => `${ex.ticker} ${ex.value ?? t('research.fichaNoDataShort')}`).join(', ') })}</div> : null}</div>)}</div></Panel>
-        <Panel collapsible="mobile" title={t('research.fichaAdvantages')}><p className="text-sm text-gray-400">{peers.analysis?.methodology ? (PEERS_METHODOLOGY_KEYS[peers.analysis.methodology] ? t(PEERS_METHODOLOGY_KEYS[peers.analysis.methodology]) : peers.analysis.methodology) : t('research.fichaNoPeerAnalysis')}</p>{(peers.analysis?.insufficient_data ?? []).length > 0 ? <p className="mt-3 text-xs text-amber-300">{(peers.analysis?.insufficient_data ?? []).map((item) => termLabel(item, locale)).join(', ')}</p> : null}</Panel>
+        <Panel collapsible="mobile" title={t('research.fichaAdvantages')}><p className="text-sm text-gray-400">{peers.analysis?.methodology ? peerLabel(t, PEERS_METHODOLOGY_KEYS, peers.analysis.methodology) : t('research.fichaNoPeerAnalysis')}</p>{(peers.analysis?.insufficient_data ?? []).length > 0 ? <p className="mt-3 text-xs text-amber-300">{(peers.analysis?.insufficient_data ?? []).map((item) => termLabel(item, locale)).join(', ')}</p> : null}</Panel>
       </div>
     );
   };

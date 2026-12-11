@@ -606,7 +606,9 @@
   "peers": {
     "basisTraceable": "métrica calculada trazable",
     "basisEvidence": "afirmación con evidencia enlazada",
-    "methodology": "Las diferencias cuantitativas usan métricas calculadas trazables. Las diferencias cualitativas solo se publican cuando existe evidencia enlazada."
+    "methodology": "Las diferencias cuantitativas usan métricas calculadas trazables. Las diferencias cualitativas solo se publican cuando existe evidencia enlazada.",
+    "basisMultifactor": "selección multifactorial por modelo de negocio, etapa y tamaño",
+    "basisManualMultifactor": "selección manual y luego multifactorial"
   },
   "moat": {
     "check": {
@@ -696,7 +698,8 @@
       "colStructure": "Estructura de mercado",
       "colPolicy": "Política",
       "empty": "Todavía no hay corridas de foso persistidas.",
-      "csv": "Descargar CSV"
+      "csv": "Descargar CSV",
+      "methodV1": "Ranking de fosos, versión 1"
     }
   },
   "shareCapital": {
@@ -2818,7 +2821,10 @@
     "inferred": "INFERIDO",
     "source": "Fuente",
     "date": "Fecha",
-    "note": "Una fecha inferida no es una confirmación. Si no hay fuente y fecha, la app lo dice."
+    "note": "Una fecha inferida no es una confirmación. Si no hay fuente y fecha, la app lo dice.",
+    "sourceEarningsCalendar": "calendario de resultados",
+    "sourceOfficialCatalyst": "anuncio oficial",
+    "confirmed": "confirmada"
   },
   "transcriptsPdf": {
     "noTranscript": "Aún no hay ninguna transcripción de este ticker",

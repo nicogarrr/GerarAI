@@ -169,7 +169,9 @@
     "operatingLeverage": "Apalancamiento operativo",
     "churn": "Tasa de cancelación",
     "capex": "Inversión de capital",
-    "revenueGrowth3y": "Crecimiento de ingresos (3 años)"
+    "revenueGrowth3y": "Crecimiento de ingresos (3 años)",
+    "segmentOperatingMetric": "Métrica operativa del segmento {segment}",
+    "segmentValuationMultiple": "Múltiplo de valoración del segmento {segment}"
   },
   "canonicalFairValue": {
     "statusPublishable": "Publicable",
