@@ -154,6 +154,78 @@ def test_stale_label_sin_fecha_nunca_es_fresco() -> None:
     assert stale_label(None) == "sin fecha"
 
 
+def test_describe_ok_en_vivo_no_es_sin_dato() -> None:
+    # Regresión auditoría 3: OK/live con filas describía «sin dato».
+    outcome = outcome_for_search("qdrant", rows=[{"id": 1}], error=None)
+    assert outcome.describe() == "en vivo"
+
+
+def test_describe_sin_evidencia_no_es_caida() -> None:
+    outcome = outcome_for_search("qdrant", rows=[], error=None)
+    assert outcome.describe() == "sin evidencia"
+    assert "caído" not in outcome.describe()
+
+
+def test_describe_last_good_con_fecha_en_estados_aceptados() -> None:
+    # Un último dato bueno SIEMPRE muestra su fecha, sea cual sea el
+    # estado: sin fecha sería indistinguible de un dato fresco.
+    casos = {
+        ProviderStatus.DEGRADED: "proveedor degradado",
+        ProviderStatus.STALE: "desactualizado",
+        ProviderStatus.UNKNOWN: "estado del proveedor desconocido",
+        ProviderStatus.DOWN: "proveedor caído",
+    }
+    for status, nota in casos.items():
+        outcome = ProviderOutcome(
+            provider_key="p",
+            status=status,
+            served_from="last_good",
+            as_of=datetime(2026, 12, 10, tzinfo=UTC),
+        )
+        texto = outcome.describe()
+        assert "último dato bueno de 2026-12-10" in texto, (status, texto)
+        assert nota in texto, (status, texto)
+        assert "sin dato" not in texto, (status, texto)
+
+
+def test_describe_unknown_no_afirma_caida() -> None:
+    outcome = ProviderOutcome(
+        provider_key="fmp",
+        status=ProviderStatus.UNKNOWN,
+        served_from="none",
+    )
+    assert "proveedor caído" not in outcome.describe()
+    assert "desconocido" in outcome.describe()
+
+
+def test_describe_stale_no_es_en_vivo() -> None:
+    outcome = ProviderOutcome(
+        provider_key="fmp",
+        status=ProviderStatus.STALE,
+        served_from="live",
+        as_of=datetime(2026, 12, 1, tzinfo=UTC),
+    )
+    assert "en vivo" not in outcome.describe()
+    assert "desactualizado" in outcome.describe()
+
+
+def test_describe_no_filtra_excepcion_cruda() -> None:
+    # El detalle diagnóstico (excepción) no se interpola en la línea visible.
+    outcome = outcome_for_search(
+        "qdrant", rows=[], error=("QdrantError", "token=secreto123")
+    )
+    assert "token=secreto123" not in outcome.describe()
+    assert "QdrantError" not in outcome.describe()
+    assert "sin dato (proveedor caído)" in outcome.describe()
+
+
+def test_stale_label_fecha_futura_no_es_hoy() -> None:
+    now = datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
+    assert stale_label(datetime(2026, 12, 20, 9, 0, tzinfo=UTC), now=now) == (
+        "dato de 2026-12-20 (fecha futura)"
+    )
+
+
 def test_stale_label_edad_en_dias() -> None:
     now = datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
     assert stale_label(datetime(2026, 12, 11, 9, 0, tzinfo=UTC), now=now) == "dato de 2026-12-11 (hoy)"

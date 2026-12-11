@@ -66,18 +66,46 @@ class ProviderOutcome:
         return self.status is ProviderStatus.DOWN
 
     def describe(self) -> str:
-        """Línea visible al usuario (ES): qué se sirve y de cuándo es."""
-        if self.served_from == "live" and self.as_of is not None:
-            base = f"dato en vivo de {self.as_of.date().isoformat()}"
-        elif self.served_from == "last_good" and self.as_of is not None:
-            base = f"último dato bueno de {self.as_of.date().isoformat()} (proveedor caído)"
-        elif self.served_from == "none":
-            base = "sin dato (proveedor caído)"
-        else:
-            base = "sin dato"
-        if self.detail:
-            base += f": {self.detail}"
-        return base
+        """Línea visible al usuario (ES): qué se sirve y de cuándo es.
+
+        El texto depende del ESTADO, no solo de ``served_from``: un
+        proveedor desconocido o desactualizado no se presenta como
+        caído ni como dato en vivo. ``detail`` es diagnóstico interno
+        (p. ej. la excepción) y nunca se interpola en la línea visible.
+        """
+        date = self.as_of.date().isoformat() if self.as_of is not None else None
+        if self.status is ProviderStatus.DOWN:
+            if self.served_from == "last_good" and date is not None:
+                return f"último dato bueno de {date} (proveedor caído)"
+            return "sin dato (proveedor caído)"
+        if self.status is ProviderStatus.DEGRADED:
+            if self.served_from == "last_good" and date is not None:
+                return f"último dato bueno de {date} (proveedor degradado)"
+            if self.served_from == "live":
+                return f"dato en vivo de {date} (proveedor degradado)" if date else "dato en vivo (proveedor degradado)"
+            return "sin dato (proveedor degradado)"
+        if self.status is ProviderStatus.STALE:
+            if self.served_from == "last_good" and date is not None:
+                return f"último dato bueno de {date} (desactualizado)"
+            if self.served_from == "live" and date is not None:
+                return f"dato de {date} (desactualizado)"
+            return "sin dato reciente"
+        if self.status is ProviderStatus.UNKNOWN:
+            if self.served_from == "last_good" and date is not None:
+                return f"último dato bueno de {date} (estado del proveedor desconocido)"
+            if self.served_from == "live" and date is not None:
+                return f"dato de {date} (estado del proveedor desconocido)"
+            return "sin dato (estado del proveedor desconocido)"
+        # OK
+        if self.served_from == "live":
+            if date is not None:
+                return f"dato en vivo de {date}"
+            if self.detail == "sin evidencia":
+                return "sin evidencia"
+            return "en vivo"
+        if self.served_from == "last_good" and date is not None:
+            return f"último dato bueno de {date}"
+        return "sin dato"
 
 
 def outcome_for_search(
@@ -125,8 +153,10 @@ def stale_label(as_of: datetime | None, *, now: datetime | None = None) -> str:
     if as_of is None:
         return "sin fecha"
     ref = now or datetime.now(UTC)
-    days = max(0, (ref.date() - as_of.date()).days)
     when = as_of.date().isoformat()
+    if as_of.date() > ref.date():
+        return f"dato de {when} (fecha futura)"
+    days = (ref.date() - as_of.date()).days
     if days == 0:
         return f"dato de {when} (hoy)"
     if days == 1:

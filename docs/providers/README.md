@@ -107,19 +107,22 @@ cuando cambia un esquema, una URL o una serie (pendiente, ver abajo).
 
 | Proveedor | Qué da | Cuota/límite | TTL/cadencia | Fallback | Automático | Si cae |
 |---|---|---|---|---|---|---|
-| `qdrant` | Índices RAG (legacy 384, v2 e5-large, `news_rag_v1`) | sin límite (infra propia) | legacy sin TTL; `news_rag_v1` 90 días | `keyword_search` (`lexical_only`) | **sí** | búsqueda universal en `lexical_only` con `vector_status=unavailable:<tipo>`; frontera unificada marca la pata degradada |
+| `qdrant` | Índices RAG (legacy 384, v2 e5-large, `news_rag_v1`) | sin límite (infra propia) | legacy sin TTL; `news_rag_v1` 90 días | `keyword_search` (`lexical_only`), solo en la búsqueda universal | **sí**, solo búsqueda universal | solo la búsqueda universal responde `lexical_only` con `vector_status=unavailable:<tipo>`; frontera unificada marca la pata degradada; el resto de llamadores del RAG legacy siguen fail-open (ver Pendiente) |
 | `redis` | Caché y colas (Dramatiq) | sin límite (infra propia) | según clave | `in_memory_lru` (declarado, NO automático) | no | fail-open: sin Redis la función se ejecuta sin caché |
 
 ## Degradado explícito: contrato
 
 1. **Nunca una respuesta vacía indistinguible de proveedor caído.**
    `app/providers/degradation.py` (`ProviderOutcome`, `outcome_for_search`)
-   distingue «sin evidencia» (vacío legítimo) de «proveedor caído»
-   (vacío con error). La búsqueda universal ya lo aplica: con Qdrant
-   caído responde `vector_status=unavailable:<tipo>` y modo
-   `lexical_only` (antes: `available` con cero filas). La frontera
-   unificada y el contexto de tesis ya marcaban la pata degradada
-   (`UnifiedResult.degraded`, #7727).
+   es el vocabulario común que distingue «sin evidencia» (vacío
+   legítimo) de «proveedor caído» (vacío con error). Ojo al alcance:
+   la búsqueda universal NO usa `ProviderOutcome`; su fallback es
+   propio y solo cubre la búsqueda total: con Qdrant caído responde
+   `vector_status=unavailable:<tipo>` y modo `lexical_only` (antes:
+   `available` con cero filas). La frontera unificada y el contexto
+   de tesis ya marcaban la pata degradada (`UnifiedResult.degraded`,
+   #7727). Los demás llamadores del RAG legacy siguen fail-open (ver
+   Pendiente).
 2. **Servir último dato bueno solo con su fecha visible.**
    `ProviderOutcome(served_from="last_good")` exige `as_of`: un dato
    bueno sin fecha no se sirve. `stale_label()` produce
