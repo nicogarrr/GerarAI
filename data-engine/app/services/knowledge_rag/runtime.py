@@ -82,6 +82,26 @@ def make_postprocessors(s: Settings, top_n: int) -> list[RerankPostprocessor]:
     return [RerankPostprocessor(reranker=_reranker(s.knowledge_rag_reranker_model), top_n=top_n)]
 
 
+def effective_min_rerank_score(s: Settings) -> tuple[float | None, str | None]:
+    """Umbral de rerank efectivo (misma regla que POST /query, #7887, y la eval).
+
+    Un umbral sin modelo de reranker rechazaria TODOS los candidatos, porque
+    sin modelo make_postprocessors no anade el reranker y ningun nodo recibe
+    rerank_score (meets_rerank_threshold(None, x) es False). En produccion el
+    compose fija KNOWLEDGE_RAG_MIN_RERANK_SCORE=-0.0 con
+    KNOWLEDGE_RAG_RERANKER_MODEL vacio: sin esta guarda, la pata v2 del
+    cerebro abstendria siempre. Se salta el gate y se avisa con la nota; el
+    umbral solo aplica cuando hay reranker.
+    """
+    threshold = getattr(s, "knowledge_rag_min_rerank_score", None)
+    if threshold is not None and not s.knowledge_rag_reranker_model:
+        return None, (
+            "rerank threshold skipped: no reranker model configured "
+            f"(knowledge_rag_min_rerank_score={threshold})"
+        )
+    return threshold, None
+
+
 @lru_cache(maxsize=2)
 def _reranker(model: str) -> FastembedReranker:
     from app.services.knowledge_rag.rerank import FastembedReranker

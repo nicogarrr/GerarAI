@@ -1,6 +1,6 @@
 import { withAuthErrors } from '@/lib/auth/route-auth';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
-import { getAnalystTargets, type AnalystTargets } from '@/lib/research/analyst-targets';
+import { getAnalystConsensus, type AnalystTargets } from '@/lib/research/analyst-targets';
 import { sectionResponse } from '@/lib/home/section-response';
 import { createServerTimer } from '@/lib/home/server-timing';
 
@@ -17,7 +17,7 @@ async function getHandler(_request: Request, { params }: { params: Promise<{ tic
         return Response.json({ data: null, error: 'invalid_ticker' }, { status: 400, headers: { 'Cache-Control': 'no-store' } });
     }
     return sectionResponse(
-        () => getAnalystTargets(ticker).then((value) => {
+        () => getAnalystConsensus(ticker).then((value) => {
             // Mensaje interno (la copia la resuelve el cliente con t() via sectionErrorKey).
             if (!value) throw new Error('analyst targets unavailable');
             return value;

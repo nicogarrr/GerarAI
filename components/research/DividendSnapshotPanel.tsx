@@ -8,6 +8,7 @@ import type { TranslateFn } from '@/lib/i18n/translate';
 import type { CompanyDividends } from '@/lib/research/dividends';
 import type { KeyStats } from '@/lib/research/key-stats';
 import { dividendYieldReading } from '@/lib/research/canonical-dividend';
+import { dividendJumpNotice } from '@/lib/research/dividends';
 
 const FREQUENCY_KEYS: Record<number, TranslationKey> = {
   1: 'research.dividends.frequencyAnnual',
@@ -72,7 +73,11 @@ export async function DividendSnapshotPanel({
   const [ti, f] = await Promise.all([getT(), getFormat()]);
   const statCurrency = keyStats?.currency;
   const dividendRate = keyStats?.dividend_rate;
-  const dividendYield = dividendYieldReading(keyStats, livePrice, liveCurrency);
+  // Una sola rentabilidad canónica (ronda A11): el derivado DPS / precio
+  // vivo, sin fallback al ratio del proveedor (otra definición, de otra
+  // fecha: 0,41 % frente a 0,80 % en NVDA según llegase la cotización).
+  // Sin precio vivo la rentabilidad es N/D con motivo.
+  const dividendYield = dividendYieldReading(keyStats, livePrice, liveCurrency, { providerFallback: false });
   const payoutRatio = keyStats?.payout_ratio ?? null;
   const exDividend = keyStats?.ex_dividend ?? null;
   const frequency = frequencyText(dividends, ti, f.na);
@@ -202,6 +207,24 @@ export async function DividendSnapshotPanel({
             })}
           </p>
         ) : null}
+
+        {(() => {
+          // Salto brusco en el historial (ronda A11): un cambio de 2x o
+          // más entre dos pagos consecutivos se declara con sus fechas e
+          // importes; la tabla sola no lo dice (NVDA: 0,01 → 0,25 US$).
+          const jump = dividends ? dividendJumpNotice(dividends.records) : null;
+          if (!jump) return null;
+          return (
+            <p role="status" className="mt-3 rounded-lg border border-amber-900/60 bg-amber-950/20 p-3 text-xs text-amber-200">
+              {ti('research.dividends.jumpNotice', {
+                from: f.formatPrice(jump.from.amount, jump.from.currency),
+                fromDate: f.formatMarketDate(jump.from.ex_date),
+                to: f.formatPrice(jump.to.amount, jump.to.currency),
+                toDate: f.formatMarketDate(jump.to.ex_date),
+              })}
+            </p>
+          );
+        })()}
 
         <p className="mt-3 text-xs leading-5 text-gray-500 [overflow-wrap:anywhere]">
           {ti('research.dividends.provenance')}

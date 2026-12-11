@@ -127,7 +127,7 @@ def test_quota_breaker_is_per_credential_not_shared_across_keys():
     """La cuota agotada es de UNA clave: no puede bloquear otra clave del mismo proveedor.
 
     Un tenant con su propia clave (billing_scope tenant) agotada no debe
-    dejar 120 s sin LLM a la plataforma ni a otros tenants con el mismo
+    dejar 24 h sin LLM a la plataforma ni a otros tenants con el mismo
     proveedor y modelo, ni al reves.
     """
     exhausted = _KeyedStubProvider("weekly exhausted", api_key="sk-tenant-a-000000")

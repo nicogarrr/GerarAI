@@ -24,11 +24,18 @@ test('cada destino del sidebar aparece una sola vez (árbol + pie)', () => {
     // pero no en NAV_SECTIONS, que es lo que pinta el sidebar.
     const sidebarTree = constants.slice(constants.indexOf('export const NAV_SECTIONS'), constants.indexOf('export const ROUTE_CATALOG'));
     assert.ok(!sidebarTree.includes("href: '/export'"), '/export no debe entrar en el menú lateral');
-    // En el árbol completo (NAV_SECTIONS + ROUTE_CATALOG), cada href una vez.
+    // En el árbol completo (NAV_SECTIONS + ROUTE_CATALOG), cada href una vez,
+    // salvo los destinos que viven en el menú lateral Y en el catálogo (como
+    // /recomendaciones desde #7766): /plan, /screener e /insider entraron en
+    // NAV_SECTIONS en A12-vivo para dejar de ser rutas huérfanas y siguen en
+    // ROUTE_CATALOG para migas, buscador y subnav.
     const tree = constants.slice(constants.indexOf('export const NAV_SECTIONS'), constants.indexOf('export function flattenNavItems'));
-    for (const href of ['/plan', '/help']) {
+    for (const href of ['/help']) {
         const occurrences = tree.split(`href: '${href}'`).length - 1;
         assert.equal(occurrences, 1, `${href} debe aparecer exactamente una vez en el árbol`);
+    }
+    for (const href of ['/plan', '/screener', '/insider']) {
+        assert.ok(sidebarTree.includes(`href: '${href}'`), `${href} debe entrar en el menú lateral (A12-vivo, rutas huérfanas)`);
     }
 });
 

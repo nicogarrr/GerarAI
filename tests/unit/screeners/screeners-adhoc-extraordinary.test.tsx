@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // saved-screen-page-branches.test.tsx.
 const mocks = vi.hoisted(() => ({
   locale: 'es',
-  getScreenerWorkspace: vi.fn(),
+  getScreenerMetrics: vi.fn(),
   getScreenerMetricCoverage: vi.fn(),
   runAdHocScreen: vi.fn(),
   refresh: vi.fn(),
@@ -30,7 +30,8 @@ vi.mock('@/lib/actions/research-tools.actions', () => ({
   updateSavedScreenResult: vi.fn(),
   deleteSavedScreen: vi.fn(),
   getScreenerMetricCoverage: mocks.getScreenerMetricCoverage,
-  getScreenerWorkspace: mocks.getScreenerWorkspace,
+  getScreenerMetrics: mocks.getScreenerMetrics,
+  getSavedScreens: vi.fn(async () => []),
   runAdHocScreen: mocks.runAdHocScreen,
 }));
 
@@ -69,10 +70,10 @@ async function renderPage(search: Record<string, string>) {
 
 beforeEach(() => {
   mocks.locale = 'es';
-  for (const key of ['getScreenerWorkspace', 'getScreenerMetricCoverage', 'runAdHocScreen'] as const) {
+  for (const key of ['getScreenerMetrics', 'getScreenerMetricCoverage', 'runAdHocScreen'] as const) {
     mocks[key].mockClear();
   }
-  mocks.getScreenerWorkspace.mockResolvedValue({ metrics: [], screens: [] });
+  mocks.getScreenerMetrics.mockResolvedValue([]);
   mocks.getScreenerMetricCoverage.mockResolvedValue(null);
 });
 
@@ -104,10 +105,10 @@ describe('/screener?tab=filtros ad-hoc: marca «valor extraordinario»', () => {
 
 
 describe('/screeners: recuperación del workspace', () => {
-  const workspaceFailure = 'No se pudieron cargar el constructor de filtros ni los filtros guardados.';
+  const workspaceFailure = 'No se pudo cargar el constructor de filtros.';
 
   it('sin ejecución no dice que el screener no se pudo ejecutar', async () => {
-    mocks.getScreenerWorkspace.mockRejectedValueOnce(new Error('workspace response invalid'));
+    mocks.getScreenerMetrics.mockRejectedValueOnce(new Error('workspace response invalid'));
     const html = await renderPage({});
     expect(html).toContain(workspaceFailure);
     expect(html).not.toContain('No se pudo ejecutar el screener.');
@@ -115,7 +116,7 @@ describe('/screeners: recuperación del workspace', () => {
   });
 
   it('mantiene los resultados independientes y ofrece reintentar el workspace sin reconstruir la URL', async () => {
-    mocks.getScreenerWorkspace.mockRejectedValueOnce(new Error('workspace response invalid'));
+    mocks.getScreenerMetrics.mockRejectedValueOnce(new Error('workspace response invalid'));
     mocks.runAdHocScreen.mockResolvedValueOnce(resultOf({ results: [rowOf()] }));
     const html = await renderPage({ left: 'net_margin', right: '0.1', pagina: '2', source: 'preset' });
     expect(html).toContain('Alpha');

@@ -620,6 +620,19 @@ export async function getScreenerWorkspace() {
   return { metrics, screens };
 }
 
+// A11 (vivo, «Mis filtros» no cambia de vista): la lista de filtros
+// guardados vivía detrás de la misma lectura que el constructor y las
+// métricas; si el motor tardaba, la sección entera quedaba en esqueleto
+// y el ancla #filtros-guardados ni existía. Lecturas separadas para que
+// cada sección resuelva (o declare vacío/error) por su cuenta.
+export async function getScreenerMetrics(): Promise<CustomMetric[]> {
+  return researchRequest<CustomMetric[]>('/api/screeners/custom-metrics');
+}
+
+export async function getSavedScreens(): Promise<SavedScreen[]> {
+  return researchRequest<SavedScreen[]>('/api/screeners/screens');
+}
+
 export async function createCustomMetric(formData: FormData) {
   await researchRequest('/api/screeners/custom-metrics', {
     method: 'POST',

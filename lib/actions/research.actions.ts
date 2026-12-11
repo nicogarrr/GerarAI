@@ -13,6 +13,14 @@ import type { components } from '@/lib/research/openapi.generated';
 import type { JournalFairValue, JournalTrade } from '@/lib/research/journal-trade';
 import type { ResearchTtm } from '@/lib/research/ttm-display';
 import type { DebtLeasesResponse } from '@/lib/research/debt-leases';
+import type { DataDepthResponse } from '@/lib/research/data-depth';
+import type { ClaimFreshnessResponse } from '@/lib/research/claim-freshness';
+import type { ValuationHistoryResponse } from '@/lib/research/valuation-history';
+import type { ShareholderIrrResponse } from '@/lib/research/shareholder-irr';
+import type { ThesisProjectionResponse } from '@/lib/research/thesis-5y';
+import type { NonRecurringResponse } from '@/lib/research/non-recurring';
+import type { MarginTrendResponse } from '@/lib/research/margin-trend';
+import type { RedFlagsResponse } from '@/lib/research/red-flags';
 import type { TrackRecordLike, ValuationMethodLike } from '@/lib/research/valuation-method';
 
 
@@ -945,6 +953,38 @@ export async function getResearchTtm(ticker: string) {
 
 export async function getResearchDebtLeases(ticker: string) {
   return getJson<DebtLeasesResponse | null>(`/api/companies/${encodeURIComponent(ticker.toUpperCase())}/debt-leases`, null);
+}
+
+export async function getResearchDataDepth(ticker: string) {
+  return getJson<DataDepthResponse | null>(`/api/companies/${encodeURIComponent(ticker.toUpperCase())}/data-depth`, null);
+}
+
+export async function getResearchClaimFreshness(ticker: string) {
+  return getJson<ClaimFreshnessResponse | null>(`/api/companies/${encodeURIComponent(ticker.toUpperCase())}/claim-freshness`, null);
+}
+
+export async function getResearchValuationHistory(ticker: string) {
+  return getJson<ValuationHistoryResponse | null>(`/api/valuation/${encodeURIComponent(ticker.toUpperCase())}/history`, null);
+}
+
+export async function getResearchShareholderIrr(ticker: string) {
+  return getJson<ShareholderIrrResponse | null>(`/api/companies/${encodeURIComponent(ticker.toUpperCase())}/shareholder-irr`, null);
+}
+
+export async function getResearchThesis5y(ticker: string) {
+  return getJson<ThesisProjectionResponse | null>(`/api/companies/${encodeURIComponent(ticker.toUpperCase())}/thesis-5y`, null);
+}
+
+export async function getResearchNonRecurring(ticker: string) {
+  return getJson<NonRecurringResponse | null>(`/api/companies/${encodeURIComponent(ticker.toUpperCase())}/non-recurring`, null);
+}
+
+export async function getResearchMarginTrend(ticker: string) {
+  return getJson<MarginTrendResponse | null>(`/api/companies/${encodeURIComponent(ticker.toUpperCase())}/margin-trend`, null);
+}
+
+export async function getResearchRedFlags(ticker: string) {
+  return getJson<RedFlagsResponse | null>(`/api/companies/${encodeURIComponent(ticker.toUpperCase())}/red-flags`, null);
 }
 
 export async function getResearchFinancialsWorkspace(ticker: string) {
