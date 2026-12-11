@@ -15,3 +15,10 @@ test('movers: la fecha/hora del precio puede partirse en dos lineas y no ensanch
     assert.match(page, /: formatNumber\(row\.price\)\}<\/span>/);
     assert.match(page, /max-w-\[7\.5rem\] text-xs text-gray-500/);
 });
+
+
+test('the mobile cards allow date and recorded time to wrap and keep the table scroll fallback', () => {
+    assert.match(page, /scroll-affordance-x overflow-x-auto \[contain:layout_paint\]/);
+    assert.match(page, /max-md:wrap-anywhere/);
+    assert.match(page, /className="block md:whitespace-nowrap">\{t\('movers\.table\.registered'/);
+});

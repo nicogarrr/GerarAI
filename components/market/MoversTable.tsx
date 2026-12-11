@@ -29,7 +29,7 @@ export async function MoversTable({ rows, caption, tickerSets, showVolume = fals
      * subidas/bajadas/activas eran la única tabla densa del screener con
      * scroll horizontal en móvil (UX-10, auditoría 4 §2.7).
      */
-    <div aria-label={caption} role="region" tabIndex={0}>
+    <div aria-label={caption} className="scroll-affordance-x overflow-x-auto [contain:layout_paint]" role="region" tabIndex={0}>
       <table className="w-full text-left text-xs sm:text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead className="hidden text-xs uppercase text-gray-500 md:table-header-group">
@@ -54,7 +54,7 @@ export async function MoversTable({ rows, caption, tickerSets, showVolume = fals
                   {row.ticker}
                 </Link>
                 {row.name && row.name.trim().toUpperCase() !== row.ticker.trim().toUpperCase() ? (
-                  <div className="ml-auto max-w-20 truncate text-xs text-gray-500 md:ml-0 md:max-w-40" title={row.name}>{row.name}</div>
+                  <div className="ml-auto max-w-20 truncate text-xs text-gray-500 md:ml-0" title={row.name}>{row.name}</div>
                 ) : null}
                 {showVolume ? <div className="mt-1 text-xs text-gray-500 md:hidden">{t('movers.table.volShort')} {row.volume == null ? NA : formatCompact(row.volume, { maximumFractionDigits: 1 })}</div> : null}
                 <TickerContextBadges
@@ -64,7 +64,7 @@ export async function MoversTable({ rows, caption, tickerSets, showVolume = fals
                 />
                 </div>
               </th>
-              <td className="flex items-center justify-between gap-3 py-1 px-0 text-right text-gray-300 md:table-cell md:py-3 md:px-2">
+              <td className="flex items-start justify-between gap-3 py-1 px-0 text-right text-gray-300 md:table-cell md:py-3 md:px-2">
                 <span aria-hidden="true" className="shrink-0 text-xs text-gray-500 md:hidden">{t('movers.table.price')}</span>
                 <div className="min-w-0 text-right">
                 {/* Sin divisa valida el precio se muestra sin simbolo, nunca como USD inventado (regla de lib/format).
@@ -72,9 +72,9 @@ export async function MoversTable({ rows, caption, tickerSets, showVolume = fals
                 <span className="whitespace-nowrap">{row.price == null ? NA : isValidCurrencyCode(row.currency) ? formatPrice(row.price, row.currency) : formatNumber(row.price)}</span>
                 {row.price == null && row.price_note ? <div className="ml-auto max-w-[7.5rem] text-xs text-gray-500">{t('movers.table.currencyUndeclared')}</div> : null}
                 {row.date ? (
-                  <div className="ml-auto max-w-[7.5rem] text-xs text-gray-500">
-                    <span className="whitespace-nowrap">{t('movers.table.dateOf', { date: formatMarketDate(row.date) })}</span>
-                    {row.registered_at ? <span className="block whitespace-nowrap">{t('movers.table.registered', { datetime: formatUserDateTime(row.registered_at, { hour: '2-digit', minute: '2-digit', timeZoneName: 'short' }) })}</span> : null}
+                  <div className="ml-auto max-w-[7.5rem] text-xs text-gray-500 max-md:wrap-anywhere">
+                    <span className="md:whitespace-nowrap">{t('movers.table.dateOf', { date: formatMarketDate(row.date) })}</span>
+                    {row.registered_at ? <span className="block md:whitespace-nowrap">{t('movers.table.registered', { datetime: formatUserDateTime(row.registered_at, { hour: '2-digit', minute: '2-digit', timeZoneName: 'short' }) })}</span> : null}
                   </div>
                 ) : null}
                 </div>
