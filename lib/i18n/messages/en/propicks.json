@@ -124,6 +124,7 @@
     "basisTitle": "How it is measured",
     "basisText": "Win = positive gross result at close. Currencies are kept separate. Net deducts modelled costs (assumption: fixed fee + spread, stored per trade) and adds declared dividends (unofficial source; uncertain events excluded; another currency is never converted). Splits: open positions are adjusted with a source; a closed one with a split is not rewritten and is excluded from the hit rate. No short financing, FX, cash ledger or capital. An early exit does not validate a 5-year thesis. Simulated quantity: assumption.",
     "loadError": "Couldn't load the paper portfolio.",
+    "timeout": "The simulated portfolio didn't respond within 35 seconds. This may be a temporary failure; try again.",
     "loading": "Loading paper portfolio…",
     "calLabel": "LLM calibration",
     "calUnavailable": "Calibration not available. Conviction cannot be evaluated with this data.",
@@ -166,7 +167,7 @@
     "backtestTimeout": "The backtest did not respond within 60 seconds.",
     "backtestReload": "Reload the page",
     "backtestPriceTimeout": "Historical prices did not finish loading within 45 seconds.",
-    "backtestLoading": "Calculating walk-forward backtest with historical data... this may take a few seconds.",
+    "backtestLoading": "Calculating walk-forward backtest with historical data... it can take up to 60 seconds.",
     "backtestEmpty": "Press «Run backtest» to launch the point-in-time walk-forward simulation.",
     "picksView": "Current selection"
   },
@@ -224,6 +225,8 @@
     "refresh": "Refresh selection",
     "querying": "Loading selection...",
     "dataAsOf": "Data: {date}",
+    "runDateUnavailable": "The date of this run could not be verified.",
+    "universeAsOf": "Universe for this run: {count} companies",
     "top": "Top {count}",
     "noSelection": "No selection",
     "processing": "Processing...",
@@ -263,7 +266,10 @@
     "confidenceNote": "Not a probability. N/A unless all six scoring categories have data.",
     "viewAnalysis": "View full analysis",
     "gradeLegend": "Grades: A (green) is the funnel's top mark, B (teal) good, and the rest (yellow) fair. n/d* = no data to score that category: it counts as neutral (50) and doesn't discriminate.",
-    "whyPick": "Why this pick"
+    "whyPick": "Why this pick",
+    "marginNote": "The margin of safety doesn't score in this ranking: the price can sit above the DCF value while the stock leads on momentum and quality.",
+    "followRemoved": "{symbol} removed from the watchlist",
+    "unfollowError": "Couldn't remove from the watchlist"
   },
   "walkForward": {
     "title": "Point-in-time walk-forward backtest",
@@ -360,6 +366,8 @@
     "levelMonths": "{label}: {months} months",
     "monthHint": "month picker",
     "timeout": "The DCA backtest did not respond within 45 seconds. Reload the page before running it again.",
+    "unavailableWalkforward": "The walk-forward backtest is running: this simulation activates when it finishes.",
+    "unavailableReload": "The backtest didn't respond; reload the page to try again.",
     "unexpectedError": "The DCA backtest could not be completed. Try again."
   },
   "gems": {
@@ -378,7 +386,14 @@
     "invalidation": "What would invalidate it: {text}",
     "notReviewed": "No AI review",
     "loadError": "Couldn't load the hidden gems.",
-    "reviewDisabledHint": "No gems loaded yet: the AI review activates once the list has at least one gem."
+    "timeout": "The hidden gems didn't respond within 30 seconds. This may be a temporary failure; try again.",
+    "reviewStillPending": "The previous request is still pending on this screen. Another review will not be sent while it is pending.",
+    "reviewTimeoutPrevious": "The AI review didn't respond within 60 seconds. The list still shows previous results, not a new review.",
+    "reviewTimeout": "The AI review didn't respond within 60 seconds. The visible selection has no results from that review.",
+    "reviewError": "The review could not be completed.",
+    "reviewDisabledHint": "No gems loaded yet: the AI review activates once the list has at least one gem.",
+    "causeRateLimit": "Likely cause: request limit (429). Wait about 60 seconds and press “Refresh”.",
+    "causeServer": "Likely cause: the server didn't respond or returned an error. Try again in a few seconds."
   },
   "deepValue": {
     "na": "n/a",
@@ -395,6 +410,7 @@
     "priceAsOf": "price as of {date}",
     "dividendTtm": "Dividend TTM",
     "loadError": "Couldn't load the deep value screen.",
+    "timeout": "The deep value screen didn't respond within 30 seconds. This may be a temporary failure; try again.",
     "rankedTitle": "Screen with data suitable for scoring",
     "reviewTitle": "Data review, outside the ranking",
     "reviewPending": "Pending data review",
@@ -403,7 +419,9 @@
     "reviewPbStatus": "The P/B does not have a verified basis for scoring.",
     "noRanked": "No candidates have data suitable for scoring.",
     "reviewNonRecurring": "The source classifies at least one distribution as special, liquidating or a return of capital; it is not a recurring dividend.",
-    "title": "Deep value"
+    "title": "Deep value",
+    "causeRateLimit": "Likely cause: request limit (429). Wait about 60 seconds and press “Refresh”.",
+    "causeServer": "Likely cause: the server didn't respond or returned an error. Try again in a few seconds; if it persists, the screen isn't available right now."
   },
   "radar": {
     "regionGlobal": "Global",
@@ -412,15 +430,17 @@
     "regionUs": "US",
     "na": "n/a",
     "unavailable": "Could not load the market radar. The server didn't respond or returned an error; try again in a few seconds.",
+    "timeout": "The market radar didn't respond within 30 seconds. This may be a temporary failure; try again.",
     "unverified": "Unverified candidates; check them against official sources before using them.",
     "search": "Find candidates",
-    "liveNote": "Live query when you press the button; it may take a few seconds.",
+    "liveNote": "Live query when you press the button; it can take up to about 50 seconds.",
     "generated": "Generated: {date} · Regions: {regions}",
     "empty": "The query returned no candidates with these filters.",
     "inUniverse": "Already in our universe",
     "dividend": "Dividend",
     "yieldExtreme": "Very high yield: check whether it's a special dividend",
-    "checkHkex": "Check on HKEXnews (official source)"
+    "checkHkex": "Check on HKEXnews (official source)",
+    "emptyHint": "There is no other filter to change: only the region. If you expected candidates, try another region."
   },
   "radarDca": {
     "forming": "Forming",
@@ -435,7 +455,6 @@
     "signal": "signal {date}",
     "cutFallback": "PULLBACK",
     "unavailable": "Could not load the DCA radar. The server didn't respond or returned an error; try again in a few seconds.",
-    "timeout": "The DCA radar didn't respond within 35 seconds. This may be a temporary failure; try again.",
     "ariaLabel": "DCA opportunities",
     "intro": "Price signals from the in-house discount formula across the scanned universe (up to 1,000 companies). It's a price zone, not a verdict on business quality.",
     "levelAria": "Level",
@@ -449,7 +468,8 @@
     "empty": "There are no current opportunities with these filters.",
     "previous": "Previous",
     "next": "Next",
-    "pageInfo": "Page {page} · {size} per page · {total} in total"
+    "pageInfo": "Page {page} · {size} per page · {total} in total",
+    "levelExplained": "Level = times the target discount: 4X is the deepest drop (4 times the target discount) and 1X the shallowest."
   },
   "trackRecord": {
     "noExitPrice": "exit price missing",
@@ -472,7 +492,9 @@
     "spyThrough": "SPY ({source}) with data through {date}.",
     "spyMissing": "The SPY series has no data yet: the vs-SPY columns will appear once it's ingested.",
     "loadError": "Couldn't load the picks track record.",
-    "measurementLimits": "Measurement limits"
+    "measurementLimits": "Measurement limits",
+    "showTable": "Show full table ({count} rows)",
+    "horizonAllPending": "90-day: the whole column is pending until {date}; it will appear once there is data."
   },
   "rebalance": {
     "emptyGroup": "There are zero stocks in this group.",

@@ -88,24 +88,32 @@ export function invalidationMetricLabel(metric: string, locale: 'es' | 'en' = 'e
  * Decimales del umbral: 2 como mínimo y los que haga falta hasta 8, como la
  * etiqueta del backend. Con 2 fijos, «ROIC < 0,075» se veía «< 0,08», igual
  * que el criterio 0,08.
+ * Excepción: un umbral de PRECIO se muestra siempre con 2 decimales, la
+ * precisión del activo («precio > 3,19591436» se veía en /alerts sin
+ * redondear; verificado en vivo 2026-12-11). Solo cambia la etiqueta: el
+ * evaluador usa el número guardado sin redondear.
  */
 const THRESHOLD_DIGITS = { minimumFractionDigits: 2, maximumFractionDigits: 8 } as const;
+const PRICE_THRESHOLD_DIGITS = { minimumFractionDigits: 2, maximumFractionDigits: 2 } as const;
 
-/** Número en es-ES con 2 a 8 decimales (coma decimal). */
-export function formatThresholdEs(value: number, percent: boolean): string {
-  const text = new Intl.NumberFormat('es-ES', THRESHOLD_DIGITS).format(value);
+/** Número en es-ES con 2 a 8 decimales (coma decimal). `maximumFractionDigits` recorta el tope (2 para precios). */
+export function formatThresholdEs(value: number, percent: boolean, maximumFractionDigits: number = 8): string {
+  const text = new Intl.NumberFormat('es-ES', { ...THRESHOLD_DIGITS, maximumFractionDigits }).format(value);
   return percent ? `${text} %` : text;
 }
 
-/** Número en inglés con 2 a 8 decimales (punto decimal, «%» pegado). */
-function formatThresholdEn(value: number, percent: boolean): string {
-  const text = new Intl.NumberFormat('en-US', { ...THRESHOLD_DIGITS, useGrouping: false }).format(value);
+/** Número en inglés con 2 a 8 decimales (punto decimal, «%» pegado). `maximumFractionDigits` recorta el tope (2 para precios). */
+function formatThresholdEn(value: number, percent: boolean, maximumFractionDigits: number = 8): string {
+  const text = new Intl.NumberFormat('en-US', { ...THRESHOLD_DIGITS, maximumFractionDigits, useGrouping: false }).format(value);
   return percent ? `${text}%` : text;
 }
 
 export function describeInvalidationRule(rule: ThesisInvalidationRule, locale: 'es' | 'en' = 'es'): string {
   const percent = isPercentMetric(rule.metric);
-  const threshold = locale === 'en' ? formatThresholdEn(rule.threshold, percent) : formatThresholdEs(rule.threshold, percent);
+  // Precio: 2 decimales. Porcentaje y métrica financiera: hasta 8 (un
+  // «ROIC < 0,075» o un «-12,345 %» no se pueden redondear a 2 sin mentir).
+  const maxDigits = rule.metric === 'precio' ? PRICE_THRESHOLD_DIGITS.maximumFractionDigits : THRESHOLD_DIGITS.maximumFractionDigits;
+  const threshold = locale === 'en' ? formatThresholdEn(rule.threshold, percent, maxDigits) : formatThresholdEs(rule.threshold, percent, maxDigits);
   return `${invalidationMetricLabel(rule.metric, locale)} ${OPERATOR_TEXT[rule.operator] ?? rule.operator} ${threshold}`;
 }
 

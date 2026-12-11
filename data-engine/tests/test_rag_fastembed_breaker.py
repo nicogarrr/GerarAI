@@ -7,6 +7,8 @@ fallback. Determinista: contadores, sin reloj.
 """
 from __future__ import annotations
 
+import pytest
+
 import app.services.hybrid_retrieval as hr
 from app.services.rag import RAGIndex
 
@@ -75,3 +77,54 @@ def test_backend_sentence_transformers_no_toca_fastembed(monkeypatch):
     rag._dense_vectors(["x"])
     assert st.calls == 1
     assert RAGIndex._fastembed_error is None
+
+
+def test_cached_model_retries_baked_cache_when_configured_cache_is_empty(
+    monkeypatch, tmp_path
+):
+    """A12: la cache de runtime vacia + HF offline no significa modelo
+    ausente: la imagen lo hornea en /opt/hf/fastembed y el compose re-apunta
+    FASTEMBED_CACHE_PATH al volumen persistente. El segundo intento carga
+    desde la copia horneada, solo lectura local, y queda cacheado."""
+    baked = tmp_path / "fastembed"
+    (baked / "models--sentence-transformers--all-MiniLM-L6-v2").mkdir(parents=True)
+    monkeypatch.setattr(hr, "BAKED_FASTEMBED_CACHE_DIR", str(baked))
+    hr.clear_model_cache()
+
+    calls = {"primary": 0, "baked": 0}
+
+    class _FakeDense:
+        def __init__(self, model, cache_dir=None, local_files_only=False):
+            if cache_dir is None:
+                calls["primary"] += 1
+                raise RuntimeError("Could not load model from any source")
+            calls["baked"] += 1
+            assert cache_dir == str(baked)
+            assert local_files_only is True
+
+        def embed(self, texts, batch_size=None):
+            return [[0.1, 0.2] for _ in texts]
+
+    out = hr._cached_model("dense", _FakeDense, hr.DEFAULT_DENSE_MODEL)
+    assert isinstance(out, _FakeDense)
+    assert calls == {"primary": 1, "baked": 1}
+    # La instancia horneada queda cacheada: el segundo uso no reconstruye.
+    assert hr._cached_model("dense", _FakeDense, hr.DEFAULT_DENSE_MODEL) is out
+    assert calls == {"primary": 1, "baked": 1}
+
+
+def test_cached_model_keeps_original_error_without_baked_copy(monkeypatch, tmp_path):
+    """Sin copia horneada no hay segundo intento: el error original se
+    cachea y se relanza igual que antes (una sola construccion)."""
+    monkeypatch.setattr(hr, "BAKED_FASTEMBED_CACHE_DIR", str(tmp_path / "vacia"))
+    hr.clear_model_cache()
+    calls = {"n": 0}
+
+    class _FakeDense:
+        def __init__(self, model, cache_dir=None, local_files_only=False):
+            calls["n"] += 1
+            raise RuntimeError("Could not load model from any source")
+
+    with pytest.raises(RuntimeError, match="Could not load model"):
+        hr._cached_model("dense", _FakeDense, hr.DEFAULT_DENSE_MODEL)
+    assert calls["n"] == 1

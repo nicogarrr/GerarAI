@@ -282,5 +282,10 @@ def status() -> dict:
         "enabled": s.knowledge_rag_enabled,
         "collection": s.knowledge_rag_collection,
         "reranker": s.knowledge_rag_reranker_model or None,
+        # Umbrales efectivos: sin ellos el estado no dice si la config
+        # abstendria siempre (rerank sin modelo) ni si hay corte denso.
+        # Es lo que la A10 pidio verificar en el .env de la VM.
+        "min_dense_score": float(getattr(s, "knowledge_rag_min_dense_score", 0.12)),
+        "min_rerank_score": getattr(s, "knowledge_rag_min_rerank_score", None),
         "child_max_tokens": s.knowledge_rag_child_max_tokens,
     }
