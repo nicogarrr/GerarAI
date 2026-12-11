@@ -417,6 +417,7 @@
     "regionUs": "US",
     "na": "n/a",
     "unavailable": "Could not load the market radar. The server didn't respond or returned an error; try again in a few seconds.",
+    "timeout": "The market radar didn't respond within 30 seconds. This may be a temporary failure; try again.",
     "unverified": "Unverified candidates; check them against official sources before using them.",
     "search": "Find candidates",
     "liveNote": "Live query when you press the button; it may take a few seconds.",

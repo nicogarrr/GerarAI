@@ -81,6 +81,29 @@ describe('Pro Picks en inglés: joyas, deep value y radar global', () => {
         await waitFor(() => expect(screen.getByText('The query returned no candidates with these filters.')).toBeTruthy());
     });
 
+    it('the market radar announces its deadline, permits retry, and ignores the late search', async () => {
+        const result = { generado_en: '2026-10-30T10:00:00Z', regiones: ['eu'], candidatos: [] };
+        let finishOld!: (value: typeof result) => void;
+        getRadarCandidates.mockReset()
+            .mockReturnValueOnce(new Promise<typeof result>((resolve) => { finishOld = resolve; }))
+            .mockResolvedValueOnce(result);
+        en(<RadarGlobalView />);
+        vi.useFakeTimers();
+        try {
+            fireEvent.click(screen.getByRole('button', { name: 'Find candidates' }));
+            await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+            expect(screen.getByRole('alert')).toHaveTextContent("The market radar didn't respond within 30 seconds.");
+            expect(screen.queryByText(/The query returned no candidates/)).not.toBeInTheDocument();
+            fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+            await act(async () => {});
+            expect(screen.getByText('Regions: eu', { exact: false })).toBeInTheDocument();
+            await act(async () => finishOld({ ...result, regiones: ['us'] }));
+            expect(screen.queryByText('Regions: us', { exact: false })).not.toBeInTheDocument();
+            expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+            expect(getRadarCandidates).toHaveBeenCalledTimes(2);
+        } finally { vi.useRealTimers(); }
+    });
+
     it('una región nueva y su error descartan el vacío anterior y la respuesta tardía de otra región', async () => {
         const empty = { generado_en: '2026-10-30T10:00:00Z', regiones: [], candidatos: [] };
         let finishOld!: (value: typeof empty) => void;
