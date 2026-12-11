@@ -8,7 +8,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 let pathname = '/portfolio';
-vi.mock('next/navigation', () => ({ usePathname: () => pathname }));
+let search = '';
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(search), usePathname: () => pathname }));
 
 const askKnowledge = vi.fn();
 vi.mock('@/lib/actions/knowledge-chat.actions', () => ({
@@ -60,6 +61,7 @@ beforeEach(() => {
     // jsdom no implementa Element.scrollTo (el panel lo usa para ir al último mensaje).
     Element.prototype.scrollTo = vi.fn() as unknown as typeof Element.prototype.scrollTo;
     pathname = '/portfolio';
+    search = '';
     availability.refresh.mockReset().mockResolvedValue(true);
     chatWithPortfolio.mockReset();
     askKnowledge.mockReset();
@@ -208,7 +210,7 @@ describe('GlobalBrain: pastilla "Viendo"', () => {
         render(<GlobalBrain userId="u1" />);
         await open();
         const pill = screen.getByTestId('brain-page-context');
-        expect(pill).toHaveTextContent('Viendo Cartera');
+        expect(pill).toHaveTextContent('Página: Cartera');
         expect(pill).toHaveAttribute('href', '/portfolio');
     });
     it('en móvil se abrevian título y pastilla, pero el nombre accesible sigue completo', async () => {
@@ -216,11 +218,48 @@ describe('GlobalBrain: pastilla "Viendo"', () => {
         await open();
         // El diálogo se nombra con el título completo, no con la versión corta.
         expect(screen.getByRole('dialog', { name: 'Cerebro GerarAI' })).toBeInTheDocument();
-        // La pastilla del enlace se anuncia como «Viendo Cartera»: la etiqueta
+        // La pastilla del enlace se anuncia como «Página: Cartera»: la etiqueta
         // corta de móvil va con aria-hidden y no se repite.
-        expect(screen.getByRole('link', { name: 'Viendo Cartera' })).toHaveAttribute('href', '/portfolio');
-        expect(screen.getByTestId('brain-page-context')).toHaveAttribute('title', 'Viendo Cartera');
+        expect(screen.getByRole('link', { name: 'Página: Cartera' })).toHaveAttribute('href', '/portfolio');
+        expect(screen.getByTestId('brain-page-context')).toHaveAttribute('title', 'Página: Cartera');
     });
+    it('un cambio de pestaña de AAPL actualiza el enlace y solo envía el descriptor permitido al chat', async () => {
+        pathname = '/research/AAPL';
+        search = 'view=finanzas&years=4&periodicity=quarterly&metrics=revenue';
+        chatWithPortfolio.mockResolvedValue({ success: true, message: 'ok', citations: [], context: { label: 'AAPL', ticker: 'AAPL', company_name: 'Apple', company_resolved: true } });
+        const { rerender } = render(<GlobalBrain userId="u1" />);
+        await open();
+        const pill = screen.getByTestId('brain-page-context');
+        expect(pill).toHaveAttribute('href', '/research/AAPL?view=finanzas');
+        expect(pill).toHaveTextContent('Página: AAPL · Finanzas');
+        ask('¿Qué datos hay en esta pestaña?');
+        await waitFor(() => expect(chatWithPortfolio).toHaveBeenCalledTimes(1));
+        expect(chatWithPortfolio.mock.calls[0][2]).toEqual({ path: pathname, label: 'AAPL', ticker: 'AAPL', view: { kind: 'company', tab: 'finanzas' } });
+        search = 'view=valoracion';
+        rerender(<GlobalBrain userId="u1" />);
+        expect(pill).toHaveAttribute('href', '/research/AAPL?view=valoracion');
+        expect(pill).toHaveTextContent('Página: AAPL · Valoración');
+        expect(pill).not.toHaveAttribute('title', 'Apple');
+    });
+
+    it.each([
+        [true, 'Esta respuesta usa datos de la vista consultada.'],
+        [false, 'No se pudieron consultar los datos de la vista seleccionada para esta respuesta.'],
+        [undefined, null],
+    ])('no atribuye lectura de datos antes del resultado (%s)', async (view_used, expected) => {
+        pathname = '/portfolio/intelligence';
+        search = 'years=7&atribucion=todas';
+        chatWithPortfolio.mockResolvedValue({ success: true, message: 'Respuesta fixture', citations: [], context: { label: 'Inteligencia', ticker: null, company_name: null, company_resolved: false, view_used } });
+        render(<GlobalBrain userId="u1" />);
+        await open();
+        expect(screen.queryByTestId('brain-answer-view-status')).not.toBeInTheDocument();
+        ask('¿Qué datos hay en esta pestaña?');
+        await screen.findByText('Respuesta fixture');
+        expect(chatWithPortfolio.mock.calls[0][2]).toEqual(expect.objectContaining({ view: { kind: 'portfolio', tab: 'inteligencia', years: 7 } }));
+        if (expected) expect(screen.getByTestId('brain-answer-view-status')).toHaveTextContent(expected);
+        else expect(screen.queryByTestId('brain-answer-view-status')).not.toBeInTheDocument();
+    });
+
     it('en una página no identificable no hay pastilla', async () => {
         pathname = '/pagina-rara';
         render(<GlobalBrain userId="u1" />);
@@ -235,7 +274,7 @@ describe('GlobalBrain: pastilla "Viendo"', () => {
         render(<GlobalBrain userId="u1" />);
         await open();
         ask('¿Cómo va ASTS?');
-        await waitFor(() => expect(screen.getByTestId('brain-page-context')).toHaveTextContent('Viendo ASTS'));
+        await waitFor(() => expect(screen.getByTestId('brain-page-context')).toHaveTextContent('Página: ASTS'));
         expect(screen.getByTestId('brain-page-context')).toHaveAttribute('href', '/research/ASTS');
         expect(screen.getByTestId('brain-page-context')).toHaveAttribute('title', 'AST SpaceMobile');
     });
@@ -247,11 +286,11 @@ describe('GlobalBrain: pastilla "Viendo"', () => {
         const { rerender } = render(<GlobalBrain userId="u1" />);
         await open();
         ask('¿Cómo va mi cartera?');
-        await waitFor(() => expect(screen.getByTestId('brain-page-context')).toHaveTextContent('Viendo Mi cartera'));
+        await waitFor(() => expect(screen.getByTestId('brain-page-context')).toHaveTextContent('Página: Mi cartera'));
         expect(screen.getByTestId('brain-page-context')).toHaveAttribute('href', '/portfolio');
         pathname = '/watchlist';
         rerender(<GlobalBrain userId="u1" />);
-        expect(screen.getByTestId('brain-page-context')).toHaveTextContent('Viendo Seguimiento');
+        expect(screen.getByTestId('brain-page-context')).toHaveTextContent('Página: Seguimiento');
     });
 });
 
@@ -288,10 +327,10 @@ describe('GlobalBrain: chat de cartera', () => {
         expect(screen.getByRole('region', { name: 'Fuentes de esta respuesta' })).toHaveTextContent('Informe 10-K');
         expect(chatWithPortfolio).toHaveBeenCalledWith(
             '¿Cuántas posiciones?', 'u1',
-            { path: '/portfolio', label: 'Cartera', ticker: null },
+            { path: '/portfolio', label: 'Cartera', ticker: null, view: { kind: 'portfolio', tab: 'resumen' } },
             [{ role: 'assistant', content: expect.stringContaining('Soy el cerebro') }],
         );
-        expect(screen.queryByRole('status')).not.toBeInTheDocument();
+        expect(screen.getByRole('status').textContent).toBe(''); // región estable, vacía
     });
     it('conserva el borrador editado mientras se comprueba disponibilidad', async () => {
         let resolve!: (allowed: boolean) => void;
@@ -339,7 +378,7 @@ describe('GlobalBrain: chat de cartera', () => {
         ask('hola que tal');
         expect(await screen.findByText(/No se pudo completar la respuesta/)).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Enviar pregunta' })).toBeDisabled(); // input vacío, no cargando
-        expect(screen.queryByRole('status')).not.toBeInTheDocument();
+        expect(screen.getByRole('status').textContent).toBe(''); // región estable, vacía
     });
     it('Copiar escribe el texto de la respuesta; no aparece en el saludo; si falla informa del error', async () => {
         chatWithPortfolio.mockResolvedValue({ success: true, message: 'Respuesta uno', citations: [] });
@@ -406,7 +445,7 @@ describe('GlobalBrain: modo guía', () => {
         fireEvent.click(screen.getByRole('button', { name: 'elegir ASTS' }));
         ask('¿Y los números?');
         await screen.findByTestId('guide-answer');
-        expect(screen.getByTestId('brain-page-context')).toHaveTextContent('Viendo ASTS');
+        expect(screen.getByTestId('brain-page-context')).toHaveTextContent('Página: ASTS');
         expect(screen.getByRole('button', { name: 'Copiar' })).toBeInTheDocument();
     });
     it('pregunta demasiado corta o larga: se rechaza en cliente sin llamar al servidor', async () => {
@@ -419,7 +458,7 @@ describe('GlobalBrain: modo guía', () => {
         ask('x'.repeat(2001));
         await waitFor(() => expect(screen.getAllByText('La pregunta debe tener entre 3 y 2000 caracteres.')).toHaveLength(2));
         expect(askResearchAssistantAction).not.toHaveBeenCalled();
-        expect(screen.queryByRole('status')).not.toBeInTheDocument();
+        expect(screen.getByRole('status').textContent).toBe(''); // región estable, vacía
     });
     it('fallo del asistente: avisa de que no se modificó nada', async () => {
         askResearchAssistantAction.mockRejectedValue(new Error('x'));
@@ -599,7 +638,7 @@ describe('GlobalBrain: library response variants remain intact', () => {
         act(() => openBrain({ knowledge: { scope: 'library' }, question: 'Pregunta válida' }));
         await screen.findByRole('dialog');
         fireEvent.click(screen.getByRole('button', { name: 'Enviar pregunta' }));
-        await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
+        await waitFor(() => expect(screen.getByRole('status').textContent).toBe('')); // región estable, vacía
         expect(askKnowledge).toHaveBeenCalled();
     });
 });

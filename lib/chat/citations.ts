@@ -20,6 +20,16 @@ export function isInternalSourcePath(url: unknown): url is string {
             || /^\/knowledge\?document=[1-9][0-9]*$/.test(url));
 }
 
+/** Matches only destinations emitted by brain_view_context.py. Unlike legacy
+ * sources, no external URLs, library-document routes or research aliases. */
+function isAuthorizedViewSourcePath(url: unknown): url is string {
+    return typeof url === 'string' && url === url.trim()
+        && (url === '/portfolio'
+            || url === '/risk'
+            || /^\/portfolio\/intelligence\?years=(?:[1-9]|1[0-9]|20)$/.test(url)
+            || /^\/research\/(?!ASSISTANT(?:\?|$)|MOAT-RANKING(?:\?|$)|NEWS(?:\?|$)|SOURCES(?:\?|$))[A-Z0-9][A-Z0-9.-]{0,19}(?:\?view=(?:tesis|finanzas|valoracion|seguimiento|fuentes))?$/.test(url));
+}
+
 export interface ChatSource {
     type: string;
     id: number | string | null;
@@ -115,7 +125,9 @@ export function toPortfolioChatCitations(sources: ChatSource[] | undefined | nul
     return unique.map((source) => {
         const existing = toChatCitations([source])[0];
         let url: string | null = null;
-        if (isInternalSourcePath(source.url)) {
+        if (source.type === 'authorized_view') {
+            if (isAuthorizedViewSourcePath(source.url)) url = source.url;
+        } else if (isInternalSourcePath(source.url)) {
             url = source.url;
         } else if (typeof source.url === 'string') {
             try {
