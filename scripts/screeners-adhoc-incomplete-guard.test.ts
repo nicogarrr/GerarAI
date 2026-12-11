@@ -16,9 +16,10 @@ const PAGE = 'components/screeners/ScreenersWorkspace.tsx';
 
 void test('un envío ad-hoc incompleto muestra un aviso role=alert junto al formulario', () => {
     const page = readFileSync(PAGE, 'utf8') + JSON.stringify(JSON.parse(readFileSync('lib/i18n/messages/es/screener.json', 'utf8')).screens);
-    assert.match(page, /const attemptedRun = query\.left !== undefined \|\| query\.right !== undefined \|\| query\.ranking !== undefined;/, 'detecta el intento de ejecución por los parámetros de la URL');
-    assert.match(page, /const incompleteRun = attemptedRun && \(!query\.left \|\| !query\.right\);/, 'incompleto = intento sin métrica o sin valor');
-    assert.match(page, /const run = attemptedRun && !incompleteRun \? startScreenRun/, 'no consulta al backend con la condición incompleta');
+    assert.match(page, /const \{ attemptedRun, incompleteRun, isPrefill \} = deriveScreenRunState\(query\);/);
+    assert.match(page, /const blockedRun = duplicateFilter \|\| incompleteRun;/);
+    assert.match(page, /const run = attemptedRun && !blockedRun \? startScreenRun/, 'no consulta al backend con la condición incompleta o ambigua');
+    assert.match(page, /<WorkspaceSections incompleteRun=\{blockedRun\}/, 'un envío bloqueado conserva el aviso');
     assert.match(page, /El filtro no se ejecutó: falta la métrica o el valor de la condición\. Complétalos y pulsa Ejecutar\./, 'aviso visible en español');
     assert.match(page, /\{incompleteRun \? \(\s*<p role="alert"/, 'el aviso es un role=alert junto al formulario');
 });

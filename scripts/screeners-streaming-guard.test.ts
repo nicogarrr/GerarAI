@@ -25,7 +25,7 @@ test('los resultados ad-hoc llegan por streaming solo cuando hay ejecución inte
   // CLS medido 0,271 con fallback={null} (rig qa-screeners-run-cls, 390px):
   // la tabla se insertaba encima del cuerpo. El fallback debe ser un skeleton
   // con altura representativa, nunca null.
-  assert.match(src, /\{run \? \(\s*<Suspense\s+fallback=\{[\s\S]*?skeleton=\{<ResultsSectionSkeleton \/>\}/);
+  assert.match(src, /\{run \? \(\s*<Suspense\s+key=\{filterKey\}\s+fallback=\{[\s\S]*?skeleton=\{<ResultsSectionSkeleton \/>\}/);
   assert.doesNotMatch(src, /<Suspense fallback=\{null\}>\s*\n\s*<ResultsSection/);
   assert.match(src, /import \{ ResultsSectionSkeleton, ScreenersBodySkeleton \} from/);
 });

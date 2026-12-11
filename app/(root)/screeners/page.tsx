@@ -17,7 +17,7 @@ export default async function ScreenersRedirectPage({ searchParams }: { searchPa
   for (const key of ['left', 'operator', 'right', 'ranking', 'direction', 'pagina'] as const) {
     const value = query[key];
     for (const item of Array.isArray(value) ? value : [value]) {
-      if (item) params.append(key, item);
+      if (typeof item === 'string') params.append(key, item);
     }
   }
   redirect(`/screener?${params.toString()}`);
