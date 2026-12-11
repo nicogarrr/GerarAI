@@ -52,6 +52,7 @@ const jsdomRef = (globalThis as Record<string, unknown>).jsdom as {
 };
 
 beforeEach(() => {
+    vi.stubGlobal('MessageChannel', undefined);
     vi.clearAllMocks();
     reloads = [];
     // jsdom no recarga de verdad: window.location.reload() emite un jsdomError
@@ -76,6 +77,7 @@ beforeEach(() => {
 afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     delete (navigator as { serviceWorker?: unknown }).serviceWorker;
 });
 
@@ -102,6 +104,7 @@ describe('ServiceWorkerRegister (lote 35)', () => {
         act(() => options.action!.onClick());
         expect(waiting.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
         expect(reloads).toHaveLength(0);
+        swc.controller = waiting;
         act(() => swc.fire('controllerchange'));
         expect(reloads.length).toBeGreaterThan(0);
     });
@@ -128,7 +131,8 @@ describe('ServiceWorkerRegister (lote 35)', () => {
         (reg as { installing: unknown }).installing = installing;
         act(() => reg.fire('updatefound'));
         installing.state = 'installed';
-        act(() => installing.fire('statechange'));
+        reg.waiting = installing;
+        await act(async () => installing.fire('statechange'));
         expect(toastMessage).toHaveBeenCalledTimes(1);
     });
 

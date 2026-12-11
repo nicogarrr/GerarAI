@@ -4,6 +4,8 @@ import { useEffect } from 'react';
 import { lazyToast as toast } from '@/lib/lazy-toast';
 
 import { useT } from '@/lib/i18n/client';
+import { reloadUpdatedPage } from '@/lib/pwa/reload-updated-page';
+import { dismissSwUpdate, isSwUpdateDismissed, requestWaitingWorkerVersion } from '@/lib/pwa/sw-update-dismissal';
 
 /**
  * Service worker (app shell + fallback offline). Solo en build de producción
@@ -38,11 +40,11 @@ export default function ServiceWorkerRegister() {
         const swc = navigator.serviceWorker;
         // Solo true tras pulsar «Actualizar» AQUÍ: una pestaña que no aceptó
         // no se recarga sola (puede tener un formulario a medias).
-        let activateHere = false;
+        let activateHere: ServiceWorker | null = null;
         const onControllerChange = () => {
-            if (!activateHere) return;
-            activateHere = false;
-            window.location.reload();
+            if (!activateHere || swc.controller !== activateHere) return;
+            activateHere = null;
+            reloadUpdatedPage();
         };
         swc.addEventListener?.('controllerchange', onControllerChange);
 
@@ -54,33 +56,50 @@ export default function ServiceWorkerRegister() {
         // Cada worker con su handler: si en la vida del efecto hay varios
         // updatefound, TODOS se desenganchan en la limpieza, no solo el último.
         const stateListeners = new Map<ServiceWorker, () => void>();
+        let prompting: ServiceWorker | null = null;
         const attachWorker = (worker: ServiceWorker, registration: ServiceWorkerRegistration) => {
             if (stateListeners.has(worker)) return;
             const onStateChange = () => {
-                if (worker.state === 'installed' && swc.controller) {
-                    promptUpdate(registration);
+                if (worker.state === 'installed' && registration.waiting === worker && swc.controller) {
+                    void promptUpdate(registration);
                 }
             };
             stateListeners.set(worker, onStateChange);
             worker.addEventListener('statechange', onStateChange);
         };
 
-        const promptUpdate = (registration: ServiceWorkerRegistration) => {
+        const promptUpdate = async (registration: ServiceWorkerRegistration) => {
+            const worker = registration.waiting;
+            if (disposed || !worker || !swc.controller || worker === prompting) return;
+            prompting = worker;
+            const controller = swc.controller;
+            const version = await requestWaitingWorkerVersion(worker);
+            if (disposed || registration.waiting !== worker || swc.controller !== controller || prompting !== worker) return;
+            if (version && isSwUpdateDismissed(version)) return;
             toast.message(t('ui.pwa.updateAvailable'), {
                 id: UPDATE_TOAST_ID,
                 duration: Infinity,
+                // Posición propia, no top-center: arriba en el centro el
+                // aviso tapaba la cabecera y cubría el buscador (auditorías
+                // 9/10/11 y listón 0.7); abajo no tapa ni el buscador ni las
+                // acciones de la cabecera. Solo este toast se mueve: el resto
+                // sigue en top-center (posición global del Toaster). En móvil
+                // la tira inferior queda cubierta mientras el aviso está
+                // visible, pero es descartable y aparece como mucho una vez
+                // por versión del SW. Sonner 2.x admite position por toast
+                // (ExternalToast) y lazyToast la pasa tal cual.
+                position: 'bottom-center',
                 action: {
                     label: t('ui.pwa.updateAction'),
                     onClick: () => {
-                        const waiting = registration.waiting;
-                        if (!waiting) return;
-                        activateHere = true;
-                        waiting.postMessage({ type: 'SKIP_WAITING' });
+                        if (disposed || registration.waiting !== worker || swc.controller !== controller) return;
+                        activateHere = worker;
+                        worker.postMessage({ type: 'SKIP_WAITING' });
                     },
                 },
                 cancel: {
                     label: t('ui.pwa.updateDismiss'),
-                    onClick: () => {},
+                    onClick: () => { if (!disposed && version && registration.waiting === worker && swc.controller === controller) dismissSwUpdate(version); },
                 },
             });
         };
@@ -90,7 +109,7 @@ export default function ServiceWorkerRegister() {
             watched = registration;
             // Actualización ya descargada y en espera al abrir la app.
             if (registration.waiting && swc.controller) {
-                promptUpdate(registration);
+                void promptUpdate(registration);
             }
             // Un worker ya instalándose al (re)ejecutarse el efecto —p.ej.
             // cambio de locale durante la descarga— también necesita su

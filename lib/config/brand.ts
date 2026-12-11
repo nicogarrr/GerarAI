@@ -11,3 +11,6 @@ const approvedPublicSupportEmail = process.env.NEXT_PUBLIC_SUPPORT_EMAIL_DISPLAY
 export const SUPPORT_EMAIL_DISPLAY = approvedPublicSupportEmail.toLowerCase() === LEGACY_SUPPORT_FALLBACK
     ? ''
     : approvedPublicSupportEmail;
+
+// Version del paquete incrustada por Next en el build. Si falta, no se muestra.
+export const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION?.trim() || '';

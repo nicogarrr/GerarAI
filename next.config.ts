@@ -1,4 +1,15 @@
 import type { NextConfig } from "next";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+function readPackageVersion(): string {
+    try {
+        const pkg = JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8")) as { version?: unknown };
+        return typeof pkg.version === "string" ? pkg.version.trim() : "";
+    } catch {
+        return "";
+    }
+}
 
 const nextConfig: NextConfig = {
     distDir: process.env.NEXT_DIST_DIR ?? '.next',
@@ -62,6 +73,8 @@ const nextConfig: NextConfig = {
     // ChunkLoadError de builds viejos comparando con su APP_BUILD_SHA).
     env: {
         NEXT_PUBLIC_BUILD_SHA: (process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.APP_BUILD_SHA ?? '').slice(0, 40),
+        // Fuente única para la versión visible de la aplicación.
+        NEXT_PUBLIC_APP_VERSION: readPackageVersion(),
     },
 
     typescript: {
