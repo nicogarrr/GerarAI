@@ -178,8 +178,9 @@ import { readOverviewMarket, thesisLiveQuote } from '@/lib/research/overview-mar
 import QuickAlertButton from '@/components/research/QuickAlertButton';
 import ThesisMemo from '@/components/research/ThesisMemo';
 import { DcfReconciliationExplanation } from '@/components/research/DcfReconciliationExplanation';
+import { DcfSensitivityTable } from '@/components/research/DcfSensitivityTable';
 import { ValuationPriceScenarioCards } from '@/components/research/ValuationPriceScenarioCards';
-import { baseAssumptionsText, blockerLabel, dcfReconciliationView, readScenarioMoney, reverseDcfText, scenarioNotesList, scenarioWarningLines } from '@/lib/research/valuation-display';
+import { baseAssumptionsText, blockerLabel, dcfReconciliationView, dcfSensitivityView, readScenarioMoney, reverseDcfText, scenarioNotesList, scenarioWarningLines } from '@/lib/research/valuation-display';
 import { impliedGrowthText, sbcAdjustmentText, trackRecordText, valuationMethodView } from '@/lib/research/valuation-method';
 import { scenarioNoteText } from '@/lib/research/scenario-notes-text';
 import ThesisExportMenu from '@/components/research/ThesisExportMenu';
@@ -463,6 +464,12 @@ async function ValuationView({ valuation, ticker }: { valuation: ResearchValuati
   // no la base. Solo en la rama publicable: con la valoración bloqueada no
   // se puede presentar una cifra como oficial.
   const reconciliation = dcfReconciliationView(valuation.trace?.reconciliation);
+  // Tabla de sensibilidad (WACC × crecimiento): el motor ya la calcula y
+  // la ficha no la pintaba (A12 en vivo, 11-dic-2026). Solo en la rama
+  // publicable se presenta como tabla; en la no publicable va como
+  // orientación, igual que las tarjetas de escenarios.
+  const sensitivityView = dcfSensitivityView(valuation.sensitivity);
+  const sensitivityCurrency = verifiedUnits?.currency ?? reconciliation?.currency ?? null;
   const modelLabel = termLabel(valuation.model_type, locale);
   const engineText = engine ? t('research.ficha.engineSuffix', { engine: termLabel(engine, locale) }) : '';
   const resolvedMethod = method && method !== 'unassigned' ? methodLabel(method, locale) : '';
@@ -506,6 +513,7 @@ async function ValuationView({ valuation, ticker }: { valuation: ResearchValuati
       {trackRecord ? <p className="text-xs leading-5 text-gray-500">{trackRecord}</p> : null}
       {sbcLine ? <p className="text-xs leading-5 text-gray-500">{sbcLine}</p> : null}
         {assumptionsText ? <p className="text-xs leading-5 text-gray-500">{assumptionsText}</p> : null}
+        {sensitivityView ? <DcfSensitivityTable view={sensitivityView} currency={sensitivityCurrency} locale={locale} /> : null}
         <p className="text-xs leading-5 text-gray-500">
           {valuationHead}{' '}
           {t('research.ficha.persistedNoteGuidance')}{' '}
@@ -530,6 +538,7 @@ async function ValuationView({ valuation, ticker }: { valuation: ResearchValuati
           <DcfReconciliationExplanation view={reconciliation} locale={locale} />
         </div>
       ) : null}
+      {sensitivityView ? <DcfSensitivityTable view={sensitivityView} currency={sensitivityCurrency} locale={locale} /> : null}
       {scenarioNotes.length ? (
         <ul className="list-disc space-y-1 pl-5 text-xs leading-5 text-amber-300/80">
           {scenarioNotes.map((note) => <li key={note}>{scenarioNoteText(note, locale)}</li>)}
@@ -1635,10 +1644,19 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     const t = await getT();
     const locale = await getLocale();
     const model = await viewData('model');
+    // Con modelo ya generado, el botón primario «Generar modelo» encima del
+    // panel prometía crear lo que ya existe (A12 en vivo, 11-dic-2026): el
+    // panel va primero y regenerar es una acción secundaria debajo.
+    const hasModel = model != null && model.status !== 'not_generated';
     return (
       <div className="space-y-5">
-        <MutationForm aria-label={t('research.fichaGenerateModelFormAria')} action={refreshCompanyResearchModel.bind(null, ticker)} successMessage={t('research.fichaModelGenerated')}><Button type="submit"><RefreshCcw className="mr-2 h-4 w-4" />{t('research.fichaGenerateModel')}</Button></MutationForm>
-        <LongTermModelPanel model={model?.status === 'not_generated' ? null : model} ticker={ticker} t={t} locale={locale} />
+        {!hasModel ? (
+          <MutationForm aria-label={t('research.fichaGenerateModelFormAria')} action={refreshCompanyResearchModel.bind(null, ticker)} successMessage={t('research.fichaModelGenerated')}><Button type="submit"><RefreshCcw className="mr-2 h-4 w-4" />{t('research.fichaGenerateModel')}</Button></MutationForm>
+        ) : null}
+        <LongTermModelPanel model={hasModel ? model : null} ticker={ticker} t={t} locale={locale} />
+        {hasModel ? (
+          <MutationForm aria-label={t('research.fichaGenerateModelFormAria')} action={refreshCompanyResearchModel.bind(null, ticker)} successMessage={t('research.fichaModelGenerated')}><Button type="submit" variant="outline"><RefreshCcw className="mr-2 h-4 w-4" />{t('research.fichaRegenerateModel')}</Button></MutationForm>
+        ) : null}
       </div>
     );
   };
@@ -1977,6 +1995,19 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     ? t('research.fichaInPortfolio')
     : companyTypeLabel(company.company_type === 'portfolio_holding' ? 'research_candidate' : company.company_type, locale);
 
+  // Analistas/historial/DCA: en Valoración van DESPUÉS de las secciones
+  // (el DCF y «Qué hace falta creer» van primero; en vivo, 11-dic-2026, los
+  // bloques de analistas empujaban el contenido propio de la pestaña). En
+  // el resto de pestañas el orden no cambia.
+  const analystBlocks = (
+    <FichaHeaderAnalystBlocks
+      activeView={activeView}
+      analystTargets={<div className="scroll-mt-6" id="analistas"><MobileCollapse deferMount title={t('research.fichaAnalystTargetsTitle')}><DeferredAnalystTargets symbol={quoteSymbolFor({ exchange: company.exchange ?? undefined, currency: company.currency ?? undefined }, ticker) ?? ticker} currency={company.currency} quote={headerQuotePromise} /></MobileCollapse></div>}
+      analystHistory={<div className="scroll-mt-6" id="historial-analistas"><MobileCollapse deferMount title={t('research.fichaAnalystHistoryTitle')}><DeferredAnalystHistory symbol={quoteSymbolFor({ exchange: company.exchange ?? undefined, currency: company.currency ?? undefined }, ticker) ?? ticker} /></MobileCollapse></div>}
+      dca={<MobileCollapse title={t('research.fichaDcaSignalsTitle')}><Suspense fallback={null}><DcaHitRatesSection ticker={ticker} /></Suspense></MobileCollapse>}
+    />
+  );
+
   return (
     <main id="content" tabIndex={-1} className="min-h-screen bg-surface-0 text-gray-100">
       {/* Llegar con ancla (#thesis-change-… desde Inicio, #diario-decisiones):
@@ -2040,13 +2071,9 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           {/* Analistas/historial/DCA solo en Resumen y Finanzas: en el resto
               de pestañas empujaban el contenido propio ~1588px abajo (medido
               por Piloto en Tesis, móvil). La puerta vive en
-              FichaHeaderAnalystBlocks + showAnalystBlocks (testeables). */}
-          <FichaHeaderAnalystBlocks
-            activeView={activeView}
-            analystTargets={<div className="scroll-mt-6" id="analistas"><MobileCollapse deferMount title={t('research.fichaAnalystTargetsTitle')}><DeferredAnalystTargets symbol={quoteSymbolFor({ exchange: company.exchange ?? undefined, currency: company.currency ?? undefined }, ticker) ?? ticker} currency={company.currency} quote={headerQuotePromise} /></MobileCollapse></div>}
-            analystHistory={<div className="scroll-mt-6" id="historial-analistas"><MobileCollapse deferMount title={t('research.fichaAnalystHistoryTitle')}><DeferredAnalystHistory symbol={quoteSymbolFor({ exchange: company.exchange ?? undefined, currency: company.currency ?? undefined }, ticker) ?? ticker} /></MobileCollapse></div>}
-            dca={<MobileCollapse title={t('research.fichaDcaSignalsTitle')}><Suspense fallback={null}><DcaHitRatesSection ticker={ticker} /></Suspense></MobileCollapse>}
-          />
+              FichaHeaderAnalystBlocks + showAnalystBlocks (testeables).
+              En Valoración van tras las secciones (const analystBlocks). */}
+          {activeView !== 'valuation' ? analystBlocks : null}
         </header>
         {sections.filter((section) => section.id && section.title).length > 1 ? (
           // Sumario local de la pestaña (anclas dentro de la página): nunca
@@ -2069,6 +2096,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             <div key={`principal-${index}`}>{section.node}</div>
           )))}
         </div>
+        {activeView === 'valuation' ? analystBlocks : null}
       </div>
     </main>
   );
