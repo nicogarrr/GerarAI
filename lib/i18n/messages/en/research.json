@@ -387,6 +387,7 @@
     "betaNote": "Volatility vs the market, 5 years (unofficial)",
     "marketCapLabel": "Market cap",
     "peLabel": "P/E (TTM)",
+    "perSourceNote": "Live price / TTM EPS · period end {date}",
     "epsLabel": "EPS (TTM)",
     "dividendYieldLabel": "Dividend yield",
     "payoutNote": "Payout {pct}",

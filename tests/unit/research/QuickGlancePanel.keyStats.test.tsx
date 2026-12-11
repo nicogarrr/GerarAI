@@ -91,6 +91,8 @@ describe('QuickGlancePanel · datos clave (estilo Stock Analysis)', () => {
         expect(screen.getByText('Capitalización')).toBeVisible();
         expect(screen.getByText('PER (TTM)')).toBeVisible();
         expect(screen.getByText('10,0x')).toBeVisible();
+        // El PER lleva su fuente y su fecha: precio vivo / BPA TTM a 30 sept 2026.
+        expect(screen.getByText('Precio vivo / BPA TTM · cierre 30 sept 2026')).toBeVisible();
         expect(screen.queryByText('39,4x')).toBeNull();
         expect(screen.getByText('BPA (TTM)')).toBeVisible();
         expect(screen.getByText('Rentabilidad por dividendo')).toBeVisible();
