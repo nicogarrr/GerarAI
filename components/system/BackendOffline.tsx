@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { RefreshCcw } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -51,11 +50,16 @@ export default async function BackendOffline({ feature, retryHref, as = 'main' }
       <p className="max-w-md text-sm leading-6 text-gray-400">
         {t('ui.system.needsServer')}
       </p>
+      {/* Reintento manual con carga COMPLETA de la página (ancla nativa),
+        no con `<Link>` de Next: un Link a la MISMA URL es un no-op del App
+        Router y el botón no hacía nada visible. La recarga NO reinicia el
+        ciclo de reintento automático: su estado persiste en sessionStorage
+        y un ciclo agotado sigue agotado hasta que expira su ventana. */}
       <Button asChild className="min-h-[44px] px-6">
-        <Link href={retryHref}>
+        <a href={retryHref}>
           <RefreshCcw aria-hidden="true" className="h-4 w-4" />
           {t('common.actions.retry')}
-        </Link>
+        </a>
       </Button>
       <BackendOfflineAutoRetry />
       <p className="text-xs text-gray-500">
