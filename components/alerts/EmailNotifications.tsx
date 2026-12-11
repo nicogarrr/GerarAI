@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Button } from '@/components/ui/button';
 import { useT } from '@/lib/i18n/client';
 import {
     setEmailAlertPreference,
@@ -21,7 +20,6 @@ export default function EmailNotifications({ refreshSignal = 0 }: { refreshSigna
     const [busy, setBusy] = useState(false);
     const [loadError, setLoadError] = useState(false);
     const [saveError, setSaveError] = useState<PushEventType | null>(null);
-    const [reading, setReading] = useState(false);
 
     const refresh = useCallback(async () => {
         try {
@@ -45,16 +43,6 @@ export default function EmailNotifications({ refreshSignal = 0 }: { refreshSigna
             void refresh();
         });
     }, [refresh, refreshSignal]);
-
-    async function retryLoad() {
-        if (reading || busy) return;
-        setReading(true);
-        try {
-            await refresh();
-        } finally {
-            setReading(false);
-        }
-    }
 
     async function toggle(eventType: PushEventType, enabled: boolean) {
         setBusy(true);
@@ -90,7 +78,7 @@ export default function EmailNotifications({ refreshSignal = 0 }: { refreshSigna
                     <p className="text-sm text-gray-400" data-testid="email-bound-address">
                         {ti('alerts.email.intro')} <span className="text-gray-200">{status.email}</span>
                     </p>
-                    <fieldset className="grid gap-2 sm:grid-cols-2" disabled={busy || reading}>
+                    <fieldset className="grid gap-2 sm:grid-cols-2" disabled={busy}>
                         <legend className="sr-only">{ti('alerts.email.legend')}</legend>
                         {status.preferences.map((pref) => (
                             <label key={pref.event_type} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-gray-700/50 bg-surface-2/40 px-3 py-2 text-sm text-gray-200 transition-colors hover:border-gray-600/80">
@@ -109,9 +97,7 @@ export default function EmailNotifications({ refreshSignal = 0 }: { refreshSigna
             {loadError ? <p role="alert" className="text-sm text-red-300" data-testid="email-load-error">{ti('alerts.email.errorLoad')}</p> : null}
             {saveError ? <p role="alert" className="text-sm text-red-300" data-testid="email-save-error">{ti('alerts.email.errorSave')} {ti('alerts.email.saveNotRetried')}</p> : null}
             {loadError || saveError ? (
-                <Button type="button" variant="outline" className="h-auto min-h-11 min-w-0 max-w-full whitespace-normal wrap-anywhere py-2 text-left" onClick={() => void retryLoad()} disabled={busy || reading} aria-busy={reading}>
-                    {reading ? ti('alerts.email.reading') : ti('alerts.email.retryLoad')}
-                </Button>
+                <p className="text-xs text-gray-500">{ti('alerts.deliveryChannels.retryAllHint')}</p>
             ) : null}
         </section>
     );
