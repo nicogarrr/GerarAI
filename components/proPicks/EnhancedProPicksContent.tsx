@@ -26,6 +26,17 @@ const SORT_LABEL_KEYS = {
     profitability: 'propicks.content.sort.profitability',
 } as const satisfies Record<ProPicksFilters['sortBy'], string>;
 
+// Date.parse normalizes some impossible dates, so verify the civil day first.
+function isValidRunDate(value: string | null): value is string {
+    if (typeof value !== 'string') return false;
+    const match = /^(\d{4})-(\d{2})-(\d{2})(?:T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d))?$/.exec(value);
+    if (!match || match[0] !== value || !Number.isFinite(Date.parse(value))) return false;
+    const [, year, month, day] = match;
+    const civilDay = `${year}-${month}-${day}`;
+    const utcDay = new Date(`${civilDay}T00:00:00.000Z`);
+    return Number.isFinite(utcDay.getTime()) && utcDay.toISOString().slice(0, 10) === civilDay;
+}
+
 interface EnhancedProPicksContentProps {
     initialPicks: ProPick[];
     generatedAt?: string;
@@ -178,6 +189,7 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
     // selección nueva y la etiqueta tiene que decirlo. Una sola condición
     // gobierna acción y etiqueta: antes el botón decía «Actualizar selección»
     // pero lanzaba el embudo entero (handleGenerateRun).
+    const lastRunLabel = isValidRunDate(lastGenerated) ? formatLastGenerated(lastGenerated) : null;
     const emptyStateNeedsRun = !lastGenerated || passedCount === 0;
 
     const getScoreColor = (score: number) => {
@@ -229,10 +241,10 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                     <p aria-live="polite" role="status" className="mt-3 text-xs text-gray-400">
                         {loading ? t('propicks.content.querying') : refreshStatus}
                     </p>
-                    {lastGenerated && (
+                    {lastRunLabel && (
                         <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500">
                             <Clock aria-hidden="true" className="h-3 w-3" />
-                            <span>{t('propicks.content.dataAsOf', { date: formatLastGenerated(lastGenerated) ?? '' })}</span>
+                            <span>{t('propicks.content.dataAsOf', { date: lastRunLabel })}</span>
                             {typeof universeSize === 'number' && Number.isInteger(universeSize) && universeSize >= 0 ? (
                                 <span>{t('propicks.content.universeAsOf', { count: formatNumber(universeSize, { maximumFractionDigits: 0 }) })}</span>
                             ) : null}

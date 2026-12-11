@@ -258,17 +258,28 @@ describe('EnhancedProPicksContent: actualizar y filtros', () => {
         generateEnhancedProPicksWithRun.mockResolvedValueOnce(result([pick()], { runAsOf: '2026-11-01T10:00:00Z', universeSize: 250 }))
             .mockResolvedValueOnce(result([], { runAsOf: null, universeSize: null }));
         render(<EnhancedProPicksContent initialPicks={[pick()]} generatedAt="2026-10-27T10:00:00Z" initialUniverseSize={180} />);
-        const original = screen.getByText('Universo: 180 empresas');
+        const original = screen.getByText('Universo de esta ejecución: 180 empresas');
         expect(original.parentElement).toHaveTextContent(/Datos:/);
         const originalDate = screen.getByText(/Datos:/).textContent;
         fireEvent.click(screen.getByRole('button', { name: 'Actualizar selección' }));
-        const refreshed = await screen.findByText('Universo: 250 empresas');
+        const refreshed = await screen.findByText('Universo de esta ejecución: 250 empresas');
         expect(refreshed.parentElement).toHaveTextContent(/Datos:/);
         expect(screen.getByText(/Datos:/).textContent).not.toBe(originalDate);
-        expect(screen.queryByText('Universo: 180 empresas')).not.toBeInTheDocument();
+        expect(screen.queryByText('Universo de esta ejecución: 180 empresas')).not.toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Actualizar selección' }));
-        await waitFor(() => expect(screen.queryByText(/Universo:/)).not.toBeInTheDocument());
+        await waitFor(() => expect(screen.queryByText(/Universo de esta ejecución:/)).not.toBeInTheDocument());
         expect(screen.queryByText(/Datos:/)).not.toBeInTheDocument();
+    });
+
+    it.each(['not-a-date', '2026-02-30', '2026-02-29T10:00:00Z', '2026-01-19T24:00:00Z'])('hides the universe for an invalid run date: %s', (generatedAt) => {
+        render(<EnhancedProPicksContent initialPicks={[pick()]} generatedAt={generatedAt} initialUniverseSize={180} />);
+        expect(screen.queryByText(/Universo de esta ejecución/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Datos:/)).not.toBeInTheDocument();
+    });
+
+    it('accepts a leap day and an explicit offset', () => {
+        render(<EnhancedProPicksContent initialPicks={[pick()]} generatedAt="2024-02-29T10:00:00.123456+01:00" initialUniverseSize={180} />);
+        expect(screen.getByText('Universo de esta ejecución: 180 empresas').parentElement).toHaveTextContent(/Datos:/);
     });
 
     it('Actualizar consulta con los filtros por defecto y no avisa si el run no cambia', async () => {
