@@ -24,7 +24,6 @@ import {
   Newspaper,
   Receipt,
   Settings,
-  Share2,
   Shield,
   Sparkles,
   Star,
@@ -184,7 +183,11 @@ export const ROUTE_CATALOG: NavSection[] = [
         icon: BookOpen,
         hub: '/knowledge',
         subnavHideSelf: true,
-        children: [{ href: '/knowledge-graph', labelKey: 'nav.items.grafo', icon: Share2, hub: '/knowledge' }],
+        // Sin hijo /knowledge-graph (A12 en vivo): el Grafo rompe de forma
+        // determinista (dos intentos, siempre el error con referencia
+        // 1174495047) y su enlace se quita del menú, del subnav, de las
+        // migas y del buscador hasta que funcione. La ruta sigue existiendo
+        // por URL directa para diagnosticarla.
       },
       // Resultado real de las tesis publicadas a 6 y 12 meses (acierto, error
       // mediano y muestra): la prueba de si Research acierta, por eso cuelga
