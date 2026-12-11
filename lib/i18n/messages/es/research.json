@@ -376,6 +376,7 @@
     "betaNote": "Volatilidad frente al mercado, 5 años (no oficial)",
     "marketCapLabel": "Capitalización",
     "peLabel": "PER (TTM)",
+    "perSourceNote": "Precio vivo / BPA TTM · cierre {date}",
     "epsLabel": "BPA (TTM)",
     "dividendYieldLabel": "Rentabilidad por dividendo",
     "payoutNote": "Payout {pct}",
