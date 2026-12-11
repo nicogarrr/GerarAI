@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ComponentProps, ComponentType } from 'react';
-import { act, fireEvent, render, screen, type RenderResult } from '@testing-library/react';
+import { act, fireEvent, render, screen, within, type RenderResult } from '@testing-library/react';
 
 type LazyComponent = ComponentType<Record<string, unknown>>;
 
@@ -83,7 +83,7 @@ beforeEach(() => { nav.params = new URLSearchParams(); nav.path = '/portfolio'; 
 describe('PortfolioTabs pestana desde la URL', () => {
     it.each([
         ['', 'Resumen'], ['posiciones', 'Posiciones'], ['movimientos', 'Movimientos'], ['dividendos', 'Dividendos'],
-        ['prevision', 'Previsión'], ['estrategia', 'Factores'], ['factores', 'Factores'], ['inventada', 'Resumen'],
+        ['prevision', 'Previsión'], ['estrategia', 'Factores'], ['factores', 'Factores'], ['historial', 'Historial'], ['inventada', 'Resumen'],
     ])('?tab=%s abre %s', async (tab, label) => {
         if (tab) nav.params = new URLSearchParams({ tab });
         await renderTabs();
@@ -119,7 +119,7 @@ describe('PortfolioTabs pestana desde la URL', () => {
 describe('PortfolioTabs titulo de cabecera', () => {
     it.each([
         ['', 'Resumen'], ['posiciones', 'Posiciones'], ['movimientos', 'Movimientos'],
-        ['dividendos', 'Dividendos'], ['prevision', 'Previsión'], ['estrategia', 'Factores'],
+        ['dividendos', 'Dividendos'], ['prevision', 'Previsión'], ['estrategia', 'Factores'], ['historial', 'Historial'],
     ])('?tab=%s titula la cabecera «%s»', async (tab, title) => {
         if (tab) nav.params = new URLSearchParams({ tab });
         await renderTabs();
@@ -177,14 +177,16 @@ describe('PortfolioTabs contenido', () => {
 
     it('con base de coste: rentabilidad con signo y ganancia en euros', async () => {
         await renderTabs();
-        const line = screen.getByText(/\+25,00\s?%/).closest('p')!;
+        // El resumen fijo de encima de las pestañas repite la cifra: se
+        // aserta la del panel Resumen, no la del vistazo.
+        const line = within(screen.getByRole('tabpanel')).getByText(/\+25,00\s?%/).closest('p')!;
         expect(line.textContent).toMatch(/2\.?000/);
         expect(line.className).toContain('text-green');
     });
 
     it('perdida: en rojo y sin mas', async () => {
         await renderTabs({ summary: summary({ totalGain: -500, totalGainPercent: -5 }) });
-        const line = screen.getByText(/-5,00\s?%|−5,00\s?%/).closest('p')!;
+        const line = within(screen.getByRole('tabpanel')).getByText(/-5,00\s?%|−5,00\s?%/).closest('p')!;
         expect(line.className).toContain('text-red');
     });
 
@@ -218,7 +220,7 @@ describe('PortfolioTabs contenido', () => {
 describe('Cartera: jerarquía y periodos honestos', () => {
     it('ordena las pestañas por uso, sin perder ninguna', async () => {
         await renderTabs();
-        expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Resumen', 'Posiciones', 'Movimientos', 'Dividendos', 'Previsión', 'Factores']);
+        expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Resumen', 'Historial', 'Posiciones', 'Movimientos', 'Dividendos', 'Previsión', 'Factores']);
     });
     it.each([undefined, { dates: ['2026-01-01'], nav: [100] }, { dates: ['2026-01-01', '2026-01-02'], nav: [null, null] }])('sin dos valoraciones no ofrece rangos ni gráfico', async history => {
         await renderTabs({ scores: { history } });

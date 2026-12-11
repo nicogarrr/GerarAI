@@ -29,6 +29,8 @@
     "sortSymbol": "Symbol (A-Z)",
     "nativePnlTitle": "The P/L in {currency} uses the exchange rate of each purchase",
     "nativePnlText": "In {currency}: {amount}{pct}",
+    "unverifiedShort": "unverified",
+    "unverifiedPnlText": "In {currency}: {amount}{pct} · unverified",
     "fxEffectTitle": "Price effect: how much the stock moved in {native}, at today's rate. FX effect: how much the {native} moved against the {base} since each purchase.",
     "fxEffectText": "Price {price} · FX {fx}",
     "symbolsMore": " and {rest} more",
@@ -149,6 +151,7 @@
     "tabDividends": "Dividends",
     "tabForecast": "Forecast",
     "tabFactors": "Factors",
+    "tabHistory": "History",
     "chartTitle": "Portfolio value",
     "chartPeriodAria": "Value chart period",
     "periodAll": "All",
@@ -164,6 +167,14 @@
     "forecastTitle": "Current portfolio valuation",
     "forecastError": "The forecast could not be loaded. Try again in a few seconds.",
     "dividendsError": "The dividend projection could not be loaded. Try again in a few seconds."
+  },
+  "glance": {
+    "title": "At a glance",
+    "largestWeight": "Largest weight",
+    "risk": "Risk · max drawdown",
+    "riskUnavailable": "Risk data could not be loaded",
+    "riskInsufficient": "Insufficient history",
+    "empty": "No positions"
   },
   "transactionForm": {
     "errSymbol": "Search for and select a stock from the list.",
@@ -360,7 +371,7 @@
     "emptyTitle": "Portfolio allocation",
     "emptyHint": "Add positions to see the allocation",
     "title": "Allocation",
-    "weightsNote": "Weights over the gross value of the positions",
+    "weightsNote": "Weight across positions, excluding cash",
     "noValues": "Allocation N/A: no position has a value available",
     "positionsCount": "Positions",
     "cash": "Cash",
@@ -512,8 +523,9 @@
   "tearsheetExtra": {
     "title": "Performance statistics",
     "noData": "There are not enough returns to compute Sharpe, maximum drawdown or the share of positive days.",
+    "loadError": "Performance statistics could not be loaded. Try again in a few seconds.",
     "insufficientShort": "Insufficient history",
-    "insufficientNote": "Sharpe and max drawdown are shown from {min} sessions of history; there are {n} now. With fewer, the figure is not statistically meaningful.",
+    "insufficientNote": "Sharpe, max drawdown and win rate are shown from {min} sessions of history; there are {n} now. With fewer, the figure is not statistically meaningful.",
     "sessionOne": "1 session",
     "sessionMany": "{n} sessions",
     "positionOne": "1 position",
@@ -630,7 +642,7 @@
     "title": "Updates your positions' quotes and re-reads the portfolio. If the provider is slow, the latest stored prices are kept."
   },
   "addButton": {
-    "label": "Add investment"
+    "label": "Add position"
   },
   "syncDividends": {
     "toast": "Dividends synced",

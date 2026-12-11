@@ -1119,7 +1119,7 @@ def positions(
         )
         if company.id in fallback_marks and payloads[-1]["pnl_basis"] != "last_sell":
             payloads[-1].update(dict.fromkeys(_QUOTE_MISSING_PNL_KEYS))
-    items = [mask_cost_under_review(payload, cost_checks.get(position.id))
+    items = [mask_cost_under_review(payload, cost_checks.get(position.id), include_unverified=True)
             for payload, (position, _) in zip(payloads, rows, strict=True)]
     if limit is not None:
         # Con limit/offset la ventana no tiene por que alinearse con paginas

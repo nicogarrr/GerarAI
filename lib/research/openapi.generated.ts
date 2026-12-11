@@ -13465,6 +13465,23 @@ export interface components {
             /** Trade Cost Native */
             trade_cost_native?: number | null;
         };
+        /**
+         * PortfolioCostUnverifiedOut
+         * @description Coste guardado que la conciliación IBKR no pudo verificar.
+         *
+         *     Solo se rellena si el importe está en revisión y la unidad está verificada: son las
+         *     cifras tal cual están guardadas (coste medio, coste en divisa nativa y
+         *     G/P nativa), para que la cartera pueda mostrarlas etiquetadas como
+         *     «sin verificar» en vez de un N/D mudo. Nunca entran en los totales.
+         */
+        PortfolioCostUnverifiedOut: {
+            /** Average Cost */
+            average_cost?: number | null;
+            /** Cost Basis Native */
+            cost_basis_native?: number | null;
+            /** Unrealized Pnl Native */
+            unrealized_pnl_native?: number | null;
+        };
         /** PortfolioCoverageOut */
         PortfolioCoverageOut: {
             /** Limitations */
@@ -13965,6 +13982,7 @@ export interface components {
             /** Cost Basis Native */
             cost_basis_native: number | null;
             cost_reconciliation: components["schemas"]["PortfolioCostReconciliationOut"] | null;
+            cost_unverified?: components["schemas"]["PortfolioCostUnverifiedOut"] | null;
             /** Currency */
             currency: string;
             /** First Buy Date */

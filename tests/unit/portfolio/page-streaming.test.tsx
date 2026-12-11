@@ -15,6 +15,7 @@ vi.mock('@/lib/actions/portfolio.actions', () => ({
     getPortfolioTransactionPage: m.transactions,
     getPortfolioScores: m.scores,
     getPortfolioTearsheet: m.tearsheet,
+    getPortfolioTearsheetStrict: m.tearsheet,
     getPortfolioForecast: m.forecast,
     getPortfolioDividendProjection: m.dividends,
 }));

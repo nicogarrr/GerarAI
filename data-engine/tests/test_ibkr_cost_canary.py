@@ -102,6 +102,24 @@ def test_payload_masks_cost_and_profit_but_preserves_market_value(db):
     assert payload["unrealized_pnl_base"] is None
     assert "revisión" in payload["cost_reconciliation"]["message"]
     assert p.average_cost == Decimal("108.396746")
+    assert "cost_unverified" not in payload  # default contract, including export
+
+
+def test_unverified_amount_only_with_explicitly_verified_unit():
+    from app.services.ibkr_cost_reconciliation import mask_cost_under_review
+
+    amounts = {"average_cost": 100, "cost_basis_native": 200, "unrealized_pnl_native": 30}
+    review = {"status": "review_required"}
+    for unit in ({}, {"cost_unit_verified": False}):
+        row = mask_cost_under_review(dict(amounts), {**review, **unit}, include_unverified=True)
+        assert "cost_unverified" not in row
+        assert all(row[field] is None for field in amounts)
+    known_unit = {**review, "cost_unit_verified": True}
+    positions_row = mask_cost_under_review(dict(amounts), known_unit, include_unverified=True)
+    assert positions_row["cost_unverified"] == amounts
+    assert all(positions_row[field] is None for field in amounts)
+    export_row = mask_cost_under_review(dict(amounts), known_unit)
+    assert "cost_unverified" not in export_row
 
 
 def test_positions_api_hides_conflict_and_shows_review(db):
