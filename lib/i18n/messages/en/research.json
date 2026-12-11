@@ -615,6 +615,7 @@
     "basisManualMultifactor": "manual selection, then multifactor"
   },
   "moat": {
+    "unknownProfileEvaluable": "Profile not classified. {evaluable} of {total} checks have traceable inputs. These are diagnostics, not a ranking or evidence of a moat.",
     "check": {
       "fcfMargin": "FCF margin 5y",
       "netMargin": "Net margin 5y",
@@ -2841,14 +2842,15 @@
     "title": "News from the last 2 weeks",
     "unavailable": "News not available right now. That does not mean there is none.",
     "none": "N/A: no stored news in the last {days} days. That does not confirm nothing happened.",
-    "evidenceConfirmed": "confirmed (primary source)",
-    "evidenceReported": "reported (2+ outlets)",
-    "evidenceSingle": "reported only (1 outlet)",
+    "evidenceConfirmed": "regulatory source",
+    "evidenceReported": "reported (2+ publisher identifiers)",
+    "evidenceUnknown": "source not established",
+    "evidenceSingle": "reported (1 publisher identifier)",
     "open": "Open source",
-    "noLink": "no verified link",
+    "noLink": "no source link available",
     "moreStories": "{count} more stories are stored in the window.",
     "partial": "Partial read: more news is stored than was reviewed.",
-    "footer": "Shows only news already stored. The evidence level comes from the source (SEC, FCC, ITU or issuer domain = confirmed), not from a model. An outlet that copies another can count as two."
+    "footer": "Source labels use stored SEC/FCC/ITU domains or an SEC filing identifier. Other reports are grouped by domain or publisher name. Copied stories can count more than once; these labels do not verify the headline."
   },
   "companyEvents": {
     "title": "Events and results",
@@ -2873,7 +2875,7 @@
     "filingsPartial": "Partial SEC index: filings may be missing.",
     "period": "period {date}",
     "openSec": "Open on SEC",
-    "noLink": "no verified link",
+    "noLink": "no source link available",
     "labelProxy": "meeting proxy",
     "labelVote": "meeting vote results",
     "labelResults": "results (Item 2.02)",

@@ -615,6 +615,7 @@
     "basisManualMultifactor": "selección manual y luego multifactorial"
   },
   "moat": {
+    "unknownProfileEvaluable": "Perfil sin clasificar. {evaluable} de {total} comprobaciones tienen datos de origen trazables. Son diagnósticos, no un ranking ni pruebas de foso.",
     "check": {
       "fcfMargin": "Margen FCF 5 años",
       "netMargin": "Margen neto 5 años",
@@ -2841,14 +2842,15 @@
     "title": "Novedades de las últimas 2 semanas",
     "unavailable": "Novedades no disponibles ahora. Eso no significa que no las haya.",
     "none": "N/D: no hay noticias guardadas en los últimos {days} días. Eso no confirma que no haya pasado nada.",
-    "evidenceConfirmed": "confirmado (fuente primaria)",
-    "evidenceReported": "reportado (2 o más medios)",
-    "evidenceSingle": "solo reportado (1 medio)",
+    "evidenceConfirmed": "fuente regulatoria",
+    "evidenceReported": "reportado (2 o más identificadores de medio)",
+    "evidenceUnknown": "fuente no determinada",
+    "evidenceSingle": "reportado (1 identificador de medio)",
     "open": "Abrir fuente",
-    "noLink": "sin enlace verificado",
+    "noLink": "sin enlace de fuente disponible",
     "moreStories": "Hay {count} historias más guardadas en la ventana.",
     "partial": "Lectura parcial: hay más noticias guardadas de las que se han revisado.",
-    "footer": "Solo muestra noticias ya guardadas. El nivel de evidencia sale de la fuente (SEC, FCC, ITU o dominio del emisor = confirmado), no de un modelo. Un medio que copia a otro puede contar como dos."
+    "footer": "La etiqueta de fuente usa dominios guardados de SEC/FCC/ITU o un identificador de presentación SEC. Las demás noticias se agrupan por dominio o nombre del medio. Las copias pueden contar varias veces; la etiqueta no verifica el titular."
   },
   "companyEvents": {
     "title": "Eventos y resultados",
@@ -2873,7 +2875,7 @@
     "filingsPartial": "Índice SEC parcial: pueden faltar filings.",
     "period": "periodo {date}",
     "openSec": "Abrir en la SEC",
-    "noLink": "sin enlace verificado",
+    "noLink": "sin enlace de fuente disponible",
     "labelProxy": "proxy de la junta",
     "labelVote": "resultado de votaciones de la junta",
     "labelResults": "resultados (Item 2.02)",

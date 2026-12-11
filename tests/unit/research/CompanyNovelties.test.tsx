@@ -7,7 +7,7 @@ afterEach(() => { vi.unstubAllGlobals(); });
 
 const item = (over: Record<string, unknown> = {}) => ({
     id: 1, titulo: 'Titular uno', fecha: '2026-12-04T12:00:00+00:00', evidencia: 'confirmado',
-    fuente: 'SEC', url: 'https://www.sec.gov/Archives/a', n_publicadores: 1, ...over,
+    fuente: 'SEC', fuente_regulatoria: true, url: 'https://www.sec.gov/Archives/a', n_publicadores: 1, ...over,
 });
 
 describe('CompanyNovelties', () => {
@@ -26,12 +26,24 @@ describe('CompanyNovelties', () => {
         expect(screen.getAllByRole('listitem')).toHaveLength(3);
         const tags = Array.from(document.querySelectorAll('[data-evidence]')).map((n) => [n.getAttribute('data-evidence'), n.textContent]);
         expect(tags).toEqual([
-            ['confirmado', 'confirmado (fuente primaria)'],
-            ['reportado', 'reportado (2 o más medios)'],
-            ['solo_reportado', 'solo reportado (1 medio)'],
+            ['confirmado', 'fuente regulatoria'],
+            ['reportado', 'reportado (2 o más identificadores de medio)'],
+            ['solo_reportado', 'reportado (1 identificador de medio)'],
         ]);
         expect(screen.getAllByRole('link')).toHaveLength(2);
-        expect(screen.getByText(/sin enlace verificado/)).toBeTruthy();
+        expect(screen.getAllByRole('listitem')[1].textContent).toContain('Titular dos reportado');
+        expect(screen.getByText(/sin enlace de fuente disponible/)).toBeTruthy();
+    });
+
+    it('does not claim verification or a publisher count without evidence', async () => {
+        fetchMock.mockResolvedValueOnce(json({ dias: 14, total_historias: 3, items: [
+            item({ id: 3, titulo: 'Etiqueta histórica', fuente_regulatoria: undefined }),
+            item({ evidencia: 'solo_reportado', n_publicadores: 0, url: null }),
+            item({ id: 2, evidencia: 'reportado', n_publicadores: 1, url: null }),
+        ] }));
+        render(<CompanyNovelties ticker="AST" />);
+        expect(await screen.findAllByText('fuente no determinada')).toHaveLength(3);
+        expect(screen.getByText(/las copias pueden contar varias veces/i)).toHaveTextContent('la etiqueta no verifica el titular');
     });
 
     it('solo enlaza https y con rel seguro', async () => {
@@ -41,7 +53,7 @@ describe('CompanyNovelties', () => {
         render(<CompanyNovelties ticker="AST" />);
         await screen.findByText('Titular uno');
         expect(screen.queryAllByRole('link')).toHaveLength(0);
-        expect(screen.getAllByText(/sin enlace verificado/)).toHaveLength(2);
+        expect(screen.getAllByText(/sin enlace de fuente disponible/)).toHaveLength(2);
     });
 
     it('enlace https lleva noopener noreferrer', async () => {

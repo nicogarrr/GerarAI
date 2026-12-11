@@ -16,6 +16,7 @@ from app.models import (
 )
 from app.services.propicks_funnel_service import (
     COVERAGE_METRICS,
+    _latest_metrics,
     execute_run,
     run_funnel,
 )
@@ -37,7 +38,7 @@ def _company(ticker: str, sector: str = "Industrials", currency: str = "USD") ->
     )
 
 
-def _metric(db: Session, company: Company, metric: str, value: str) -> None:
+def _metric(db: Session, company: Company, metric: str, value: str, *, comparable: bool = True) -> None:
     db.add(
         CalculatedMetric(
             company_id=company.id,
@@ -50,7 +51,7 @@ def _metric(db: Session, company: Company, metric: str, value: str) -> None:
             definition_version="test-v1",
             formula=metric,
             source_fact_ids=[],
-            calculation_trace={},
+            calculation_trace={"score_comparable": comparable, "profile": "mature" if comparable else "unknown"} if metric == "quality_moat_score_v2" else {},
             confidence=Decimal("0.9"),
         )
     )
@@ -505,3 +506,29 @@ def test_revenue_cagr_excludes_nan_values(monkeypatch):
     cagr = svc._revenue_cagr(None)
     assert 1 not in cagr
     assert cagr[2] == pytest.approx(2.0 ** 0.25 - 1)
+
+
+def test_noncomparable_quality_diagnostic_is_excluded_from_rank_inputs():
+    with _db() as db:
+        comparable, diagnostic = _company("YES"), _company("NO")
+        db.add_all([comparable, diagnostic]); db.flush()
+        _metric(db, comparable, "quality_moat_score_v2", "5")
+        _metric(db, diagnostic, "quality_moat_score_v2", "8", comparable=False)
+        db.flush()
+        values = _latest_metrics(db)
+        assert values[(comparable.id, "quality_moat_score_v2")] == 5
+        assert (diagnostic.id, "quality_moat_score_v2") not in values
+
+
+def test_latest_unrankable_quality_revision_blocks_stale_rankable_revision():
+    with _db() as db:
+        company = _company("REV")
+        db.add(company); db.flush()
+        _metric(db, company, "quality_moat_score_v2", "5")
+        db.flush()
+        first = db.scalar(select(CalculatedMetric).where(CalculatedMetric.company_id == company.id))
+        first.definition_version = "old-v1"
+        db.flush()
+        _metric(db, company, "quality_moat_score_v2", "8", comparable=False)
+        db.flush()
+        assert (company.id, "quality_moat_score_v2") not in _latest_metrics(db)

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useFormat, useT } from '@/lib/i18n/client';
 import type { TranslationKey } from '@/lib/i18n/t';
+import { safeHttpsUrl } from '@/lib/research/thesis-arguments';
 
 export type NoveltyEvidence = 'confirmado' | 'reportado' | 'solo_reportado';
 
@@ -12,6 +13,7 @@ export interface NoveltyItem {
     fecha: string;
     evidencia: NoveltyEvidence;
     fuente: string;
+    fuente_regulatoria?: boolean;
     url: string | null;
     n_publicadores: number;
 }
@@ -63,20 +65,28 @@ export function CompanyNovelties({ ticker }: { ticker: string }) {
             ) : (
                 <>
                     <ol className="mt-2 list-decimal space-y-2 pl-5">
-                        {data.items.map((item) => (
-                            <li key={item.id}>
-                                <span className="text-gray-100">{item.titulo}</span>{' '}
-                                <span className="ml-2 rounded border border-gray-600 px-1.5 py-0.5 text-[11px] text-gray-300" data-evidence={item.evidencia}>
-                                    {t(EVIDENCE_KEYS[item.evidencia])}
-                                </span>
-                                <p className="text-xs text-gray-500">
-                                    {formatDate(item.fecha)} · {item.fuente}
-                                    {item.url && /^https:\/\//.test(item.url) ? (
-                                        <> · <a href={item.url} target="_blank" rel="noopener noreferrer" className="text-teal-400 underline">{t('research.companyNovelties.open')}</a></>
-                                    ) : <> · {t('research.companyNovelties.noLink')}</>}
-                                </p>
-                            </li>
-                        ))}
+                        {data.items.map((item) => {
+                            const link = safeHttpsUrl(item.url);
+                            const evidence = Object.hasOwn(EVIDENCE_KEYS, item.evidencia) &&
+                                (item.evidencia === 'confirmado' ? item.fuente_regulatoria === true :
+                                    Number.isSafeInteger(item.n_publicadores) &&
+                                    (item.evidencia === 'reportado' ? item.n_publicadores >= 2 : item.n_publicadores === 1))
+                                ? item.evidencia : null;
+                            return (
+                                <li key={item.id}>
+                                    <span className="text-gray-100">{item.titulo}</span>{' '}
+                                    <span className="ml-2 rounded border border-gray-600 px-1.5 py-0.5 text-[11px] text-gray-300" data-evidence={evidence ?? undefined}>
+                                        {t(evidence ? EVIDENCE_KEYS[evidence] : 'research.companyNovelties.evidenceUnknown')}
+                                    </span>
+                                    <p className="text-xs text-gray-500">
+                                        {formatDate(item.fecha)} · {item.fuente}
+                                        {link ? (
+                                            <> · <a href={link} target="_blank" rel="noopener noreferrer" className="text-teal-400 underline">{t('research.companyNovelties.open')}</a></>
+                                        ) : <> · {t('research.companyNovelties.noLink')}</>}
+                                    </p>
+                                </li>
+                            );
+                        })}
                     </ol>
                     {data.total_historias > data.items.length ? (
                         <p className="mt-2 text-xs text-gray-500">{t('research.companyNovelties.moreStories', { count: data.total_historias - data.items.length })}</p>
