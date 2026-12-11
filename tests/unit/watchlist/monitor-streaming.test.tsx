@@ -73,7 +73,7 @@ describe('monitor latency is not document latency',()=>{
  });
  it('streams actual summary, rank, low52 and earnings once monitor resolves',async()=>{
   m.basics.mockResolvedValue({ AAPL: { name:'Apple',currency:'USD' } });
-  m.monitor.mockResolvedValue({ items:{ AAPL:{ low_52w:100,low_52w_sessions:130,currency:'USD',next_earnings_date:'2026-12-01',next_earnings_source:'NASDAQ', valuation_rank:{quintile:1,cheaper_than_pct:90,peers:40},fair_value_source:'tesis' } },earningsStatus:'ok' });
+  m.monitor.mockResolvedValue({ items:{ AAPL:{ low_52w:100,high_52w:120,low_52w_sessions:230,change_1y_pct:0,currency:'USD',next_earnings_date:'2026-12-01',next_earnings_source:'NASDAQ', valuation_rank:{quintile:1,cheaper_than_pct:90,peers:40},fair_value_source:'tesis' } },earningsStatus:'ok' });
   const page=await renderPage();
   const rows=find(page,'EntryRowStream');
   const row=await (rows[0].type as (props: unknown) => Promise<unknown>)(rows[0].props);

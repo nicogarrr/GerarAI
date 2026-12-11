@@ -41,7 +41,7 @@ export default function DcaSignalsPanel({ data, unavailable, ti = esT, locale = 
         <details className="group rounded-lg border border-gray-700 bg-gray-800/30" data-testid="dca-signals">
             <summary className="min-h-11 cursor-pointer rounded-lg px-4 py-3 text-sm font-semibold text-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400">
                 {ti('watchlist.dca.panel.title')}{' '}
-                <span className="ml-2 text-xs font-normal text-gray-400">({formatCountEs(data.items.length, ti('watchlist.dca.panel.companyOne'), ti('watchlist.dca.panel.companyOther'), locale)})</span>
+                <span className="ml-2 text-xs font-normal text-gray-400">({formatCountEs(data.items.length, ti('watchlist.dca.panel.companyOne'), ti('watchlist.dca.panel.companyOther'), locale)} · {ti('watchlist.dca.panel.scope')})</span>
             </summary>
             <div className="space-y-3 px-4 pb-4">
                 <Link prefetch={false} href="/settings/dca-alertas" className="inline-flex min-h-11 items-center text-sm text-teal-300 underline">{ti('watchlist.dca.panel.settingsLink')}</Link>

@@ -77,7 +77,8 @@
     },
     "referencePriceSource": {
       "marketAtFetch": "market source, price when the data was fetched"
-    }
+    },
+    "timeout": "The consensus did not arrive in time. Reload to try again."
   },
   "system": {
     "badge": "Analysis engine disconnected",

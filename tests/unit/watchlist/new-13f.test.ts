@@ -35,7 +35,7 @@ describe('rowsWith13fData (auditoría 7, hallazgo 12)', () => {
         expect(rowsWith13fData(rows).map((row) => row.ticker)).toEqual(['BBB', 'CCC']);
     });
 
-    it('vacía la lista cuando todos los tickers están sin datos: la sección se oculta', () => {
+    it('quita las filas cuando todos los tickers están sin datos', () => {
         const rows = [noDataItem('AAA'), noDataItem('BBB')].map((item) => mapNewPositions(item.ticker, item));
         expect(rowsWith13fData(rows)).toHaveLength(0);
     });

@@ -9,18 +9,16 @@ export default async function New13fSection({ promise, t }: {
     t: TranslateFn;
 }) {
     const result = await promise;
-    const rows = rowsWith13fData((result.data ?? []).map(item => mapNewPositions(item.ticker, item)));
-    // Vacía = sin ningún ticker con dato: la sección se oculta entera en vez
-    // de listar «Sin datos» por ticker (auditoría 7, hallazgo 12). Si el
-    // servicio falló, el aviso de no disponible sí se muestra.
-    if (!result.unavailable && rows.length === 0) return null;
-    // Auditoría 5 (11-dic-2026): si TODAS las filas son «Sin datos», la
-    // sección pintaba una fila por ticker sin aportar nada; se oculta entera.
-    // Las filas con dato real (ok o count_only) la mantienen visible.
-    if (!result.unavailable && rows.length > 0 && rows.every((row) => row.status === 'no_data')) return null;
+    const items = result.unavailable ? null : result.data;
+    if (items?.length === 0) return null;
+    const rows = rowsWith13fData((items ?? []).map(item => mapNewPositions(item.ticker, item)));
+    const allNoData = items !== null && rows.length === 0;
     return <section className="rounded-xl border border-gray-700/60 bg-gray-900/60 p-4">
         <h2 className="text-sm font-semibold text-gray-200">{t('watchlist.new13f.title')}</h2>
-        {result.unavailable ? <p role="status" className="mt-2 text-xs text-gray-400">{t('watchlist.new13f.unavailable')}</p> : (
+        {items && !allNoData ? <p className="mt-1 text-xs text-gray-500">{t('watchlist.new13f.scope', { count: items.length })}</p> : null}
+        {!items ? <p role="status" className="mt-2 text-xs text-gray-400">{t('watchlist.new13f.unavailable')}</p> : allNoData ? (
+            <p className="mt-2 text-xs text-gray-400">{t('watchlist.new13f.allNoData', { count: items.length })}</p>
+        ) : (
             <ul className="mt-2 space-y-2">
                 {rows.map(row => <li key={row.ticker} className="flex min-w-0 items-baseline gap-3">
                     {/* Táctil: la fila mide 28 px de paso (texto 20 + hueco 8), así que 44 px

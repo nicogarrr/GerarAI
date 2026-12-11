@@ -50,7 +50,10 @@ describe('AnalystTargetLine: cifras con el idioma activo', () => {
         render(
             <LocaleProvider locale="es"><AnalystTargetLine symbol="MSFT" currency="USD" referencePrice={500} /></LocaleProvider>,
         );
-        expect(await screen.findByText(/633,13\s?US\$/)).toBeInTheDocument();
-        expect(screen.getByText(/\+26,6\s?%/)).toBeInTheDocument();
+        const amount = await screen.findByText(/633,13\s?US\$/);
+        const upside = screen.getByText(/\+26,6\s?%/);
+        expect(amount.parentElement).toHaveClass('flex-wrap', 'max-w-full');
+        expect(amount).toHaveClass('whitespace-nowrap');
+        expect(upside).toHaveClass('whitespace-nowrap');
     });
 });

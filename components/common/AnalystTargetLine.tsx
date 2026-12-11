@@ -34,14 +34,10 @@ import { analystUpsidePct } from '@/lib/watchlist/performance';
  * por símbolo y ventana aunque se pagine o se remonte la lista.
  */
 const ANALYST_TARGETS_TTL_S = 300;
-export default function AnalystTargetLine({
-    symbol,
-    quoteSymbol,
-    currency,
-    referencePrice,
-    fxRates,
-    baseCurrency,
-}: {
+// El transporte aborta a los 15 s. El margen permite al lote terminar dentro
+// de su presupuesto antes de que la UI declare N/D.
+const ANALYST_TARGETS_UI_TIMEOUT_MS = 16_000;
+type AnalystTargetLineProps = {
     symbol: string;
     /** Listado real ya resuelto por la página; omitir para resolverlo aquí. */
     quoteSymbol?: string | null;
@@ -50,7 +46,17 @@ export default function AnalystTargetLine({
     /** Tipos de la cartera (divisa base por unidad de divisa) para convertir el objetivo. */
     fxRates?: readonly TargetFxRate[] | null;
     baseCurrency?: string | null;
-}) {
+};
+
+export default function AnalystTargetLine(props: AnalystTargetLineProps) {
+    // Key the async state by both the instrument and the actual listing.
+    const listingKey = `${props.symbol.toUpperCase()}:${(props.quoteSymbol ?? '').toUpperCase()}`;
+    return <AnalystTargetReading key={listingKey} {...props} listingKey={listingKey} />;
+}
+
+function AnalystTargetReading({
+    symbol, currency, referencePrice, fxRates, baseCurrency, listingKey,
+}: AnalystTargetLineProps & { listingKey: string }) {
     const t = useT();
     const locale = useLocale();
     // Objetivo, % y «N/D»/«N/A» con el idioma activo (antes, en inglés:
@@ -58,14 +64,24 @@ export default function AnalystTargetLine({
     const { formatNumber, formatPercent, formatPrice, na: NA } = useFormat();
     const [settled, setSettled] = useState(false);
     const [data, setData] = useState<ListingAnalystTargets | null>(null);
+    const [timedOut, setTimedOut] = useState(false);
 
     useEffect(() => {
         let cancelled = false;
+        // `finished` (no `settled` del estado): una respuesta tardía no debe
+        // resucitar la línea después de que el timeout ya la cerrara en N/D.
+        let finished = false;
+        const timer = setTimeout(() => {
+            if (finished || cancelled) return;
+            finished = true;
+            setTimedOut(true);
+            setSettled(true);
+        }, ANALYST_TARGETS_UI_TIMEOUT_MS);
         requestCache.get(
-            `analyst-targets:${symbol.toUpperCase()}:${(quoteSymbol ?? '').toUpperCase()}`,
+            `analyst-targets:${listingKey}`,
             () => batchedSymbol(
                 'analyst-targets',
-                `${symbol.toUpperCase()}:${(quoteSymbol ?? '').toUpperCase()}`,
+                listingKey,
                 (keys) =>
                     fetchListingAnalystTargetsBatch(
                         keys.map((key) => {
@@ -77,22 +93,37 @@ export default function AnalystTargetLine({
             ANALYST_TARGETS_TTL_S,
         )
             .then((value) => {
-                if (cancelled) return;
+                if (cancelled || finished) return;
+                finished = true;
+                clearTimeout(timer);
                 setData(value);
                 setSettled(true);
             })
-            .catch(() => {
-                if (!cancelled) setSettled(true);
+            .catch((error: unknown) => {
+                if (cancelled || finished) return;
+                if (error instanceof Error && error.message === 'analyst_targets_timeout') setTimedOut(true);
+                finished = true;
+                clearTimeout(timer);
+                setSettled(true);
             });
         return () => {
             cancelled = true;
+            clearTimeout(timer);
         };
-    }, [symbol, quoteSymbol]);
+    }, [listingKey]);
 
     if (!settled) {
         return (
             <span className="text-gray-500" role="status" aria-label={t('ui.analystTargets.loading', { symbol })}>
                 …
+            </span>
+        );
+    }
+    if (timedOut) {
+        return (
+            <span role="status" className="block min-w-0 text-gray-400">
+                <span className="whitespace-nowrap">{NA}</span>
+                <span className="block wrap-anywhere text-xs leading-snug">{t('ui.analystTargets.timeout')}</span>
             </span>
         );
     }
@@ -132,8 +163,8 @@ export default function AnalystTargetLine({
     // oficial del consenso, el detalle por firma, la hora y la conversion.
     const title = `${t('ui.analystTargets.notOfficial')} · ${firmsNote}${fetchedNote}${mismatchNote}`;
     return (
-        <span title={title}>
-            <span className="font-mono text-gray-200">
+        <span className="inline-flex min-w-0 max-w-full flex-wrap items-baseline gap-x-1 gap-y-0.5 xl:justify-end" title={title}>
+            <span className="font-mono whitespace-nowrap text-gray-200">
                 {converted !== null && rowCurrency
                     ? formatPrice(converted, rowCurrency)
                     : data.currency
@@ -141,12 +172,12 @@ export default function AnalystTargetLine({
                       : formatNumber(data.mean)}
             </span>
             {currencyMismatch && data.currency ? (
-                <span className="ml-1 text-xs text-gray-500">
+                <span className="min-w-0 max-w-full wrap-anywhere text-xs text-gray-500">
                     {converted !== null ? t('ui.analystTargets.convertedFrom', { currency: data.currency }) : unconvertedTargetLabel(data.currency)}
                 </span>
             ) : null}
             {upside !== null ? (
-                <span className={`ml-1 font-mono text-xs ${upside >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                <span className={`font-mono text-xs whitespace-nowrap ${upside >= 0 ? 'text-green-400' : 'text-red-400'}`}>
                     {formatPercent(upside, { fromRatio: false, digits: 1, signDisplay: 'always' })}
                 </span>
             ) : null}

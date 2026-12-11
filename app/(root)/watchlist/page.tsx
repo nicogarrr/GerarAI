@@ -37,7 +37,7 @@ import type { DcaSignalItem } from '@/lib/dca/types';
 import ExtendedHoursLine from '@/components/common/ExtendedHoursLine';
 import AnalystTargetLine from '@/components/common/AnalystTargetLine';
 import QuickAlertButton from '@/components/research/QuickAlertButton';
-import { periodReturnPct, rangeDistances, rangeInPriceUnit } from '@/lib/watchlist/performance';
+import { has52WeekRangeHistory, periodReturnPct, rangeDistances, rangeInPriceUnit } from '@/lib/watchlist/performance';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -335,6 +335,7 @@ export default async function WatchlistPage({
             // Ordena por posición en el rango: 0 = mínimo, 100 = máximo. Los
             // N/D quedan al final en ambas direcciones (sortWatchlistRows).
             case 'range52w': {
+                if (!has52WeekRangeHistory(stock.monitor)) return null;
                 const range = rangeInPriceUnit(stock.monitor?.low_52w, stock.monitor?.high_52w, stock.monitor?.currency, stock.currency);
                 return rangeDistances(stock.price, range.low, range.high).positionPct;
             }
@@ -372,7 +373,7 @@ export default async function WatchlistPage({
         return marketCapGaps.length > 0 ? (
             <div className="space-y-0.5 text-xs leading-relaxed text-gray-500" data-testid="watchlist-marketcap-legend">
                 {marketCapGaps.map((group) => (
-                    <p key={group.reason}>{t('watchlist.page.capLegend', { who: group.symbols.length === stocks.length ? t('watchlist.page.capLegendAll') : group.symbols.join(', '), reason: MARKET_CAP_GAP_TEXT[group.reason] })}</p>
+                    <p key={group.reason} className="break-words">{t('watchlist.page.capLegend', { who: group.symbols.length === stocks.length ? t('watchlist.page.capLegendAll') : group.symbols.join(', '), reason: MARKET_CAP_GAP_TEXT[group.reason] })}</p>
                 ))}
             </div>
         ) : null;
@@ -590,7 +591,7 @@ export default async function WatchlistPage({
                     podía añadir desde la ficha research o el screener). */}
                 <div className="flex flex-wrap items-center gap-2">
                     <WatchlistRefreshButton />
-                    <WatchlistAddButton followedSymbols={watchlistItems.map((item) => item.symbol)} />
+                    {!unavailable ? <WatchlistAddButton followedSymbols={watchlistItems.map((item) => item.symbol)} /> : null}
                 </div>
             </div>
 
@@ -625,13 +626,9 @@ export default async function WatchlistPage({
                 <>
                     {thesisCoverage && thesisCoverage.evaluated > 0 ? (
                         <p className="mb-2 text-xs text-gray-400">
-                            {/* El backend evalúa un subconjunto (`evaluated`): si la
-                                línea usara ese denominador, el conteo no cuadra con
-                                el tamaño de la lista (auditoría 7, hallazgo 12:
-                                «37 de 40» frente a 55). El denominador es la
-                                lista entera y el % es cubiertas/total: un valor
-                                no evaluado no está cubierto. Cero claves nuevas. */}
-                            {t('watchlist.page.thesisCoverage', { covered: thesisCoverage.covered, evaluated: watchlistItems.length, pct: Math.round((thesisCoverage.covered / watchlistItems.length) * 1000) / 10 })}
+                            {/* Pausar un valor lo excluye del denominador activo; el total de la lista se muestra aparte. */}
+                            {t('watchlist.page.thesisCoverage', { covered: thesisCoverage.covered, evaluated: thesisCoverage.evaluated, pct: thesisCoverage.coverage_pct })}
+                            {t('watchlist.page.thesisCoverageTotal', { total: thesisCoverage.followed })}
                             {thesisCoverage.generating > 0 ? t('watchlist.page.thesisCoverageGenerating', { count: thesisCoverage.generating }) : null}
                         </p>
                     ) : null}
@@ -731,9 +728,12 @@ export default async function WatchlistPage({
                                                     {stock.name.trim().toUpperCase() !== stock.symbol.toUpperCase() ? <p className="max-w-[220px] truncate text-xs text-gray-500 xl:max-w-[150px]" title={stock.name}>{stock.name}</p> : null}<TrackedAnalysisStatus analysis={stock.analysis} locale={locale} /><Suspense fallback={null}><DcaBadgeStream promise={dcaPromise} symbol={stock.symbol.trim().toUpperCase()} /></Suspense>{notFoundBadge(stock, 'mt-1 border-amber-800/60 text-amber-300/90', 'mt-1 border-gray-700 text-gray-400')}
                                                     {monitorEl(data => {
                                                         const monitored = stock.monitorSkipped ? stock : {...stock, monitor: data.items[stock.symbol.trim().toUpperCase()] ?? null};
+                                                        const { monitor } = monitored;
+                                                        const range = rangeInPriceUnit(monitor?.low_52w, monitor?.high_52w, monitor?.currency, monitored.currency);
+                                                        const nearLow = rangeDistances(monitored.price, range.low, range.high).fromLowPct;
                                                         return <>{valueRankNote(monitored)}
-                                                    {monitored.monitor && monitored.price !== null && monitored.monitor.low_52w !== null && monitored.monitor.low_52w_sessions >= 120 && monitored.price <= monitored.monitor.low_52w * 1.02 ? (
-                                                        <Badge variant="outline" className="ml-1 border-amber-800/60 font-normal text-amber-300/90" title={t('watchlist.page.low52Title', { price: monitored.monitor.currency ? formatPrice(monitored.monitor.low_52w, monitored.monitor.currency) : formatNumber(monitored.monitor.low_52w), sessions: monitored.monitor.low_52w_sessions })}>
+                                                    {monitor && has52WeekRangeHistory(monitor) && nearLow !== null && nearLow <= 2 && range.low !== null ? (
+                                                        <Badge variant="outline" className="ml-1 border-amber-800/60 font-normal text-amber-300/90" title={t('watchlist.page.low52Title', { price: monitored.currency ? formatPrice(range.low, monitored.currency) : formatNumber(range.low), sessions: monitor.low_52w_sessions })}>
                                                             {t('watchlist.page.low52')}
                                                         </Badge>
                                                     ) : null}</>;
@@ -792,6 +792,8 @@ export default async function WatchlistPage({
                                             // Extremos en la unidad del precio de la fila (GBX -> GBP): sin esto, CGEO.L -99,1 %.
                                             const range = rangeInPriceUnit(monitored.monitor?.low_52w, monitored.monitor?.high_52w, monitored.monitor?.currency, monitored.currency);
                                             const distance = rangeDistances(monitored.price, range.low, range.high);
+                                            const rangeSessions = monitored.monitor?.low_52w_sessions ?? null;
+                                            const rangeTooShort = !has52WeekRangeHistory(monitored.monitor);
                                             const monitorCurrency = monitored.currency;
                                             const rangePrice = (value: number) => monitorCurrency ? formatPrice(value, monitorCurrency) : formatNumber(value);
                                             const rangePart = (label: string, value: number | null, date: string | null) =>
@@ -818,9 +820,9 @@ export default async function WatchlistPage({
                                             return <>
                                                 {periodCell('1m', t('watchlist.page.ret1mLabel'), t('watchlist.page.ret1mTitle'), ret1m)}
                                                 {periodCell('1y', t('watchlist.page.ret1yLabel'), t('watchlist.page.ret1yTitle'), ret1y)}
-                                                <TableCell data-testid="watchlist-range-52w" className="block font-mono text-gray-400 xl:table-cell xl:text-right" title={rangeTitle}>
+                                                <TableCell data-testid="watchlist-range-52w" className="block font-mono text-gray-400 xl:table-cell xl:text-right" title={rangeTooShort && rangeSessions !== null ? t('watchlist.page.range52wShortSessions', { sessions: rangeSessions }) : rangeTitle}>
                                                     <span className="block font-sans text-xs text-gray-500 xl:hidden">{t('watchlist.page.range52wLabel')}</span>
-                                                    {distance.fromHighPct === null && distance.fromLowPct === null ? <span className="text-gray-500">{NA}</span> : (
+                                                    {rangeTooShort || (distance.fromHighPct === null && distance.fromLowPct === null) ? <span className="text-gray-500">{NA}</span> : (
                                                         <span className="block space-y-0.5">
                                                             {distance.fromHighPct !== null ? <span className="block"><span className="font-sans text-xs text-gray-500">{t('watchlist.page.range52wMaxShort')} </span>{formatPercent(distance.fromHighPct, { fromRatio: false, digits: 1, signDisplay: 'always' })}</span> : null}
                                                             {distance.fromLowPct !== null ? <span className="block"><span className="font-sans text-xs text-gray-500">{t('watchlist.page.range52wMinShort')} </span>{formatPercent(distance.fromLowPct, { fromRatio: false, digits: 1, signDisplay: 'always' })}</span> : null}
@@ -861,7 +863,7 @@ export default async function WatchlistPage({
                                                 </span>
                                             )}
                                         </TableCell>
-                                        <TableCell className="block text-sm xl:table-cell xl:text-right">
+                                        <TableCell className="block min-w-0 text-sm xl:table-cell xl:text-right">
                                             <span className="block text-xs text-gray-500 xl:hidden" title={t('watchlist.page.analystTitle')}>{t('watchlist.page.analystTarget')}</span>
                                             <AnalystTargetLine symbol={stock.symbol} quoteSymbol={stock.quoteSymbol} currency={stock.currency} referencePrice={stock.price} fxRates={fxRates} baseCurrency={baseCurrency} />
                                         </TableCell>
@@ -880,8 +882,12 @@ export default async function WatchlistPage({
                                 )))}
                             </TableBody>
                         </Table>
-                        {marketCapLegendEl((legend) => legend ? <div className="border-t border-gray-700 px-4 py-2 max-xl:mt-3 max-xl:rounded-lg max-xl:border">{legend}</div> : null)}
                     </div>
+                    {/* La leyenda va FUERA del contenedor de la tabla
+                        (overflow-hidden): dentro, en móvil, el pie quedaba
+                        cortado a mitad de palabra («la fuente no facil…»,
+                        auditoría 6, hallazgo 11). */}
+                    {marketCapLegendEl((legend) => legend ? <div className="px-1 py-2">{legend}</div> : null)}
                 </>
             )}
 
