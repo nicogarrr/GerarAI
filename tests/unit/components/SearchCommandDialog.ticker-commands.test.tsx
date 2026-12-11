@@ -39,7 +39,7 @@ describe('buscador global: comandos de ficha traducidos', () => {
         const item = await screen.findByRole('option', { name: /ASTS FA/ });
         expect(item).toHaveTextContent('Financieros');
         fireEvent.click(item);
-        expect(push).toHaveBeenCalledWith('/research/ASTS?view=financials');
+        expect(push).toHaveBeenCalledWith('/research/ASTS?view=valoracion#financieros');
     });
 
     it('en castellano el prefijo parcial sugiere el comando con su etiqueta, sin fijarlo', async () => {

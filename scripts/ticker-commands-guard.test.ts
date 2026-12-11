@@ -13,16 +13,16 @@ describe('comandos de ficha tipo terminal (ASTS FA)', () => {
     });
     it('cada comando apunta a una ruta real', () => {
         assert.equal(TICKER_COMMANDS.find((c) => c.code === 'DES')!.href('ASTS'), '/research/ASTS');
-        assert.equal(TICKER_COMMANDS.find((c) => c.code === 'FA')!.href('ASTS'), '/research/ASTS?view=financials');
-        assert.equal(TICKER_COMMANDS.find((c) => c.code === 'HDS')!.href('ASTS'), '/research/ASTS?view=holders');
+        assert.equal(TICKER_COMMANDS.find((c) => c.code === 'FA')!.href('ASTS'), '/research/ASTS?view=valoracion#financieros');
+        assert.equal(TICKER_COMMANDS.find((c) => c.code === 'HDS')!.href('ASTS'), '/research/ASTS?view=fuentes#superinversores');
         assert.equal(TICKER_COMMANDS.find((c) => c.code === 'N')!.href('ASTS'), '/research/news?ticker=ASTS');
         assert.equal(TICKER_COMMANDS.find((c) => c.code === 'GP')!.href('ASTS'), '/research/ASTS#grafico');
-        // #7304: la tesis vive como vista de la ficha (?view=tesis), no como subruta.
-        assert.equal(TICKER_COMMANDS.find((c) => c.code === 'TESIS')!.href('ASTS'), '/research/ASTS?view=tesis');
+        // #7304: la tesis tiene una sola URL canonica (ancla en la ficha).
+        assert.equal(TICKER_COMMANDS.find((c) => c.code === 'TESIS')!.href('ASTS'), '/research/ASTS#tesis-actual');
         assert.equal(TICKER_COMMANDS.find((c) => c.code === 'ALERT')!.href('ASTS'), '/alerts?symbol=ASTS');
     });
     it('el ticker se escapa en la ruta (BRK.B y tickers con mercado)', () => {
-        assert.equal(TICKER_COMMANDS.find((c) => c.code === 'FA')!.href('BRK.B'), '/research/BRK.B?view=financials');
+        assert.equal(TICKER_COMMANDS.find((c) => c.code === 'FA')!.href('BRK.B'), '/research/BRK.B?view=valoracion#financieros');
         assert.equal(TICKER_COMMANDS.find((c) => c.code === 'N')!.href('SAN.MC'), '/research/news?ticker=SAN.MC');
     });
     it('reconoce comando exacto en cualquier capitalización', () => {
@@ -60,7 +60,7 @@ describe('integración en el buscador Ctrl+K', () => {
     const search = readFileSync('components/SearchCommand.tsx', 'utf8') + readFileSync('components/SearchCommandDialog.tsx', 'utf8');
     it('parsea el input y ofrece los comandos', () => {
         assert.ok(search.includes("import { parseTickerCommand } from \"@/lib/research/ticker-commands\""));
-        assert.ok(search.includes('parseTickerCommand(searchTerm)'));
+        assert.ok(search.includes('parseTickerCommand(searchTerm.trim())'));
         assert.ok(search.includes('value={`cmd:${exactCommand.command.code}`}'));
         assert.ok(search.includes('value={`cmd:${cmd.code}`}'));
     });
@@ -77,7 +77,7 @@ describe('integración en el buscador Ctrl+K', () => {
         assert.ok(search.includes('setSelectedValue(result.stocks[0]'));
     });
     it('con comando tecleado no se pinta «Sin resultados» aunque no haya acciones (QA 21-oct: «asts fa»)', () => {
-        assert.ok(search.includes('displayStocks?.length === 0 && !commandQuery'));
+        assert.ok(search.includes('companyCount === 0 && !exactCommand'));
     });
 });
 
