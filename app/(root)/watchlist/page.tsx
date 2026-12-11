@@ -524,14 +524,25 @@ export default async function WatchlistPage({
                     {t('watchlist.page.notFound.label')}
                 </Badge>
             ) : stock.price === null ? (
-                // P2-12: badge corto (N/D) y la espera/causa en el title.
-                <Badge
-                    variant="outline"
-                    className={grayClass}
-                    title={stock.timedOut ? t('watchlist.page.noDataTimedOut') : stock.quoteTimedOut ? t('watchlist.page.noDataQuoteTimedOut') : t('watchlist.page.noData')}
-                >
-                    {NA}
-                </Badge>
+                // P2-12: badge corto (N/D) y la espera/causa en el title. El motivo
+                // además se ve: una fila toda en N/D sin explicación visible no
+                // dice si es timeout, falta de cobertura o dato ausente
+                // (auditoría 7, hallazgo 12). Misma cadena que el title.
+                (() => {
+                    const reason = stock.timedOut ? t('watchlist.page.noDataTimedOut') : stock.quoteTimedOut ? t('watchlist.page.noDataQuoteTimedOut') : t('watchlist.page.noData');
+                    return (
+                        <>
+                            <Badge
+                                variant="outline"
+                                className={grayClass}
+                                title={reason}
+                            >
+                                {NA}
+                            </Badge>
+                            <span className="mt-1 block text-xs text-gray-500 first-letter:uppercase">{reason}</span>
+                        </>
+                    );
+                })()
             ) : null;
         return (
             <Suspense fallback={cluster(false)}>
@@ -614,7 +625,13 @@ export default async function WatchlistPage({
                 <>
                     {thesisCoverage && thesisCoverage.evaluated > 0 ? (
                         <p className="mb-2 text-xs text-gray-400">
-                            {t('watchlist.page.thesisCoverage', { covered: thesisCoverage.covered, evaluated: thesisCoverage.evaluated, pct: thesisCoverage.coverage_pct })}
+                            {/* El backend evalúa un subconjunto (`evaluated`): si la
+                                línea usara ese denominador, el conteo no cuadra con
+                                el tamaño de la lista (auditoría 7, hallazgo 12:
+                                «37 de 40» frente a 55). El denominador es la
+                                lista entera y el % es cubiertas/total: un valor
+                                no evaluado no está cubierto. Cero claves nuevas. */}
+                            {t('watchlist.page.thesisCoverage', { covered: thesisCoverage.covered, evaluated: watchlistItems.length, pct: Math.round((thesisCoverage.covered / watchlistItems.length) * 1000) / 10 })}
                             {thesisCoverage.generating > 0 ? t('watchlist.page.thesisCoverageGenerating', { count: thesisCoverage.generating }) : null}
                         </p>
                     ) : null}
