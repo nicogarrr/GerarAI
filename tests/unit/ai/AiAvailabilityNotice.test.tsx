@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTranslator } from '@/lib/i18n/translate';
 const m = vi.hoisted(() => ({ get: vi.fn(), generate: vi.fn() }));
 vi.mock('@/lib/ai/ai-availability-fetch', () => ({ fetchAiAvailability: m.get }));
-vi.mock('@/lib/i18n/client', () => ({ useT: () => createTranslator('es') }));
+vi.mock('@/lib/i18n/client', () => ({ useT: () => createTranslator('es'), useLocale: () => 'es' }));
 import { AiAvailabilityNotice, useAiAvailability, type AiAvailabilityBlocks } from '@/components/ai/AiAvailabilityNotice';
 
 function Demo({ blocks }: { blocks?: AiAvailabilityBlocks }) {
@@ -44,6 +44,23 @@ describe('AI readiness before the user sends anything', () => {
         m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, retry_after_seconds: seconds });
         render(<Demo />);
         expect(await screen.findByText(copy)).toBeInTheDocument();
+    });
+    it('deja constancia de la hora de la comprobación: pulsar Actualizar estado con el mismo resultado se ve', async () => {
+        m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: 3600 });
+        const now = Date.now();
+        const time = vi.spyOn(Date, 'now');
+        try {
+            time.mockReturnValue(now);
+            render(<Demo />);
+            const first = await screen.findByText(/Estado comprobado a las/);
+            const firstText = first.textContent;
+            expect(firstText).toMatch(/\d{2}:\d{2}:\d{2}/);
+            time.mockReturnValue(now + 65_000);
+            fireEvent.click(screen.getByRole('button', { name: 'Actualizar estado' }));
+            await waitFor(() => expect(screen.getByText(/Estado comprobado a las/).textContent).not.toBe(firstText));
+        } finally {
+            time.mockRestore();
+        }
     });
     it('does not offer retry or send while breaker is active; refresh never generates', async () => {
         m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, retry_after_seconds: 60 });
