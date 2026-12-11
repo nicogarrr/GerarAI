@@ -1,4 +1,8 @@
+import re
 from dataclasses import dataclass, field
+
+
+_PERIOD_DATE = re.compile(r"^(\d{4}-\d{2}-\d{2})")
 
 
 @dataclass
@@ -25,6 +29,26 @@ class SourceAuditor:
     """Hard gate for material claims and valuation traces."""
 
     @staticmethod
+    def _same_period(a: str | None, b: str | None) -> bool:
+        """Mismo cierre aunque la etiqueta del periodo difiera en el sufijo.
+
+        «2025-12-31:FY» y «2025-12-31» son el mismo cierre (el snapshot ya
+        los empareja asi en `_same_balance_instant`); «2024-12-31:FY» no lo
+        es. Sin fecha en la etiqueta solo vale la igualdad exacta: «FY2025»
+        no se empareja con una fecha (el ejercicio fiscal no es el año
+        natural: NVDA FY2026 cierra en enero de 2026).
+        """
+        if a == b:
+            return True
+        if not a or not b:
+            return False
+        ma = _PERIOD_DATE.match(str(a).upper())
+        mb = _PERIOD_DATE.match(str(b).upper())
+        if ma and mb:
+            return ma.group(1) == mb.group(1)
+        return False
+
+    @staticmethod
     def _component_ok(evidence: dict | None, subject: str, period: str) -> bool:
         """Un componente respalda al derivado solo si la evidencia dice que
         existe, es un hecho reportado con fuente propia y pertenece a la
@@ -33,7 +57,9 @@ class SourceAuditor:
             return False
         if not evidence.get("source_id") or not evidence.get("is_reported", True):
             return False
-        return evidence.get("subject") == subject and evidence.get("period") == period
+        return evidence.get("subject") == subject and SourceAuditor._same_period(
+            evidence.get("period"), period
+        )
 
     @staticmethod
     def _is_supported(claim: dict, derived_evidence: dict[int, dict] | None) -> bool:
