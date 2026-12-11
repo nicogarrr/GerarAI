@@ -5,6 +5,7 @@
     "empty": "Aún no sigues ninguna empresa.",
     "emptyHint": "Añade posiciones en tu cartera o empresas a tu watchlist y aquí verás qué estudiar primero.",
     "missingTickers": "Sin recomendación para {tickers}: el motor no conoce esos tickers.",
+    "propicksNote": "Este ranking ordena solo tu cartera y tu watchlist. Para ideas nuevas de todo el mercado, la selección IA del embudo está en",
     "sourcePortfolio": "la cartera",
     "sourceWatchlist": "la watchlist",
     "summaryLow": "no prioritarias",
