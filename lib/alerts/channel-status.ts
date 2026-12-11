@@ -1,0 +1,160 @@
+import type { EmailAlertStatus } from '@/lib/actions/email-alerts.actions';
+import type { PushStatus } from '@/lib/actions/push.actions';
+import type { TelegramStatus, TelegramSubscription } from '@/lib/actions/telegram.actions';
+import type { DeliveryChannelsData } from '@/lib/alerts/delivery-channels-fetch';
+import type { AlertType } from '@/lib/actions/alerts.actions';
+
+/**
+ * Estado REAL de cada canal de entrega para una alerta que se está creando,
+ * leído de los mismos datos que el panel «Canales de entrega» de /alerts
+ * (una sola GET a /api/alerts/delivery-channels + el estado de Telegram de
+ * /api/alerts/overview). Nada se inventa: sin dato, el canal queda
+ * «unknown» y la vista lo dice en vez de prometer una entrega.
+ *
+ * Modelo de entrega (backend, data-engine):
+ * - «en la app» siempre entrega: el disparo queda registrado y visible en
+ *   /alerts. Es el único canal de una regla.
+ * - Telegram es canal de regla: el alta lo añade solo si el servidor está
+ *   configurado, y el envío exige además el chat del usuario vinculado y el
+ *   consentimiento (opt-in) para el tipo de evento.
+ * - Correo y push NO son canales de regla: el motor los añade al disparar
+ *   solo si el usuario tiene el opt-in activo para el tipo de evento
+ *   (price_alert) y el servidor puede enviar (SMTP o webhook para el correo;
+ *   dispositivo registrado para push). Sin fila de preferencia activa no hay
+ *   entrega, y una preferencia activada DESPUÉS de crear la alerta no cubre
+ *   avisos anteriores (alert_after_opt_in).
+ * - Noticias y resultados no tienen tipo de evento externo en el backend
+ *   (outbound_alerts.event_type devuelve None): solo llegan en la app, por
+ *   diseño, no por falta de configuración.
+ */
+
+export type AlertChannelState = 'on' | 'off' | 'unknown';
+
+export type AlertChannelReason =
+    | 'on'
+    | 'unknown'
+    | 'server'
+    | 'unlinked'
+    | 'unbound'
+    | 'devices'
+    | 'disabled'
+    | 'typeOnlyApp';
+
+export type AlertChannelInfo = {
+    state: AlertChannelState;
+    reason: AlertChannelReason;
+    /** Dirección de correo cuando el canal está activo (solo correo). */
+    email?: string | null;
+    /** Dispositivos push registrados (solo push). */
+    devices?: number;
+};
+
+export type AlertChannelSummary = {
+    inApp: AlertChannelInfo;
+    telegram: AlertChannelInfo;
+    email: AlertChannelInfo;
+    push: AlertChannelInfo;
+    /** Al menos un canal externo (Telegram, correo o push) entregaría. */
+    hasActiveOutbound: boolean;
+    /** Los tres canales externos tienen estado conocido (sin «unknown»). */
+    allKnown: boolean;
+    /** El tipo elegido no tiene canal externo por diseño (solo en la app). */
+    typeOnlyApp: boolean;
+};
+
+const OFF = (reason: AlertChannelReason): AlertChannelInfo => ({ state: 'off', reason });
+const UNKNOWN = (reason: AlertChannelReason): AlertChannelInfo => ({ state: 'unknown', reason });
+
+function preferenceEnabled(
+    preferences: { event_type: string; enabled: boolean }[] | undefined,
+    eventType: string,
+): boolean {
+    // Sin fila no hay opt-in: el backend exige una preferencia activa.
+    return preferences?.some((pref) => pref.event_type === eventType && pref.enabled) ?? false;
+}
+
+export function summarizeAlertChannels(
+    telegramStatus: TelegramStatus | null,
+    delivery: DeliveryChannelsData | null,
+    alertType: AlertType,
+): AlertChannelSummary {
+    const inApp: AlertChannelInfo = { state: 'on', reason: 'on' };
+    // Solo las alertas de precio tienen tipo de evento externo (price_alert);
+    // noticias y resultados solo existen en la app.
+    const typeOnlyApp = alertType === 'news' || alertType === 'earnings';
+
+    let telegram: AlertChannelInfo;
+    if (!telegramStatus) {
+        // Sin dato no se afirma nada: el alta no promete un Telegram que no
+        // se ha comprobado.
+        telegram = UNKNOWN('unknown');
+    } else if (!telegramStatus.configured) {
+        telegram = OFF('server');
+    } else if (typeOnlyApp) {
+        telegram = OFF('typeOnlyApp');
+    } else if (delivery?.telegramSubs == null) {
+        // La lectura de suscripciones falló en el servidor: sin dato no se
+        // afirma ni vinculado ni sin vincular.
+        telegram = UNKNOWN('unknown');
+    } else {
+        const subs: TelegramSubscription[] = delivery.telegramSubs;
+        const linked = subs.find(
+            (sub) => typeof sub.chat_id === 'string' && sub.chat_id.length > 0,
+        );
+        if (!linked) {
+            telegram = OFF('unlinked');
+        } else if (
+            !subs.some((sub) => sub.event_type === 'price_alert' && sub.enabled)
+        ) {
+            telegram = OFF('disabled');
+        } else {
+            telegram = { state: 'on', reason: 'on' };
+        }
+    }
+
+    let email: AlertChannelInfo;
+    const emailStatus: EmailAlertStatus | null | undefined = delivery?.emailStatus;
+    if (typeOnlyApp) {
+        email = OFF('typeOnlyApp');
+    } else if (!emailStatus) {
+        email = UNKNOWN('unknown');
+    } else if (!emailStatus.smtp) {
+        email = OFF('server');
+    } else if (!emailStatus.email) {
+        email = OFF('unbound');
+    } else if (!preferenceEnabled(emailStatus.preferences, 'price_alert')) {
+        email = OFF('disabled');
+    } else {
+        email = { state: 'on', reason: 'on', email: emailStatus.email };
+    }
+
+    let push: AlertChannelInfo;
+    const pushStatus: PushStatus | null | undefined = delivery?.pushStatus;
+    if (typeOnlyApp) {
+        push = OFF('typeOnlyApp');
+    } else if (!pushStatus) {
+        push = UNKNOWN('unknown');
+    } else if (!pushStatus.enabled) {
+        push = OFF('server');
+    } else if (pushStatus.devices <= 0) {
+        push = OFF('devices');
+    } else if (!preferenceEnabled(pushStatus.preferences, 'price_alert')) {
+        push = OFF('disabled');
+    } else {
+        push = { state: 'on', reason: 'on', devices: pushStatus.devices };
+    }
+
+    return {
+        inApp,
+        telegram,
+        email,
+        push,
+        hasActiveOutbound:
+            telegram.state === 'on' || email.state === 'on' || push.state === 'on',
+        allKnown:
+            telegram.state !== 'unknown' &&
+            email.state !== 'unknown' &&
+            push.state !== 'unknown',
+        typeOnlyApp,
+    };
+}

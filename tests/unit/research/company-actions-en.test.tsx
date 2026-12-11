@@ -54,10 +54,11 @@ describe('company page actions in English', () => {
 
     it('quick alert: type list, validation and created toast', async () => {
         mocks.create.mockResolvedValue({ ok: true });
-        render(<LocaleProvider locale="en"><QuickAlertPopoverBody ticker="MSFT" currency="USD" /></LocaleProvider>);
+        render(<LocaleProvider locale="en"><QuickAlertPopoverBody ticker="MSFT" /></LocaleProvider>);
         expect(screen.getByRole('combobox', { name: 'Alert type' })).toHaveTextContent('Price above');
-        const input = screen.getByRole('textbox', { name: 'Target price in USD' });
-        expect(input).toHaveAttribute('placeholder', 'Target price $');
+        const input = screen.getByRole('textbox', { name: 'Target price' });
+        expect(input).toHaveAttribute('placeholder', 'Target price');
+        expect(input).toHaveAccessibleDescription(/Only the number is saved, without a currency/);
         expect(screen.getByRole('link', { name: 'View alerts' })).toHaveAttribute('href', '/alerts');
         await waitFor(() => expect(screen.getByRole('button', { name: '+ Alert' })).toBeEnabled());
         fireEvent.click(screen.getByRole('button', { name: '+ Alert' }));
@@ -65,20 +66,20 @@ describe('company page actions in English', () => {
         expect(mocks.error).not.toHaveBeenCalled();
         fireEvent.change(input, { target: { value: '1,234.5' } });
         fireEvent.click(screen.getByRole('button', { name: '+ Alert' }));
-        await waitFor(() => expect(mocks.success).toHaveBeenCalledWith('Alert created: MSFT price above $1,234.50'));
+        await waitFor(() => expect(mocks.success).toHaveBeenCalledWith('Alert created: MSFT price above 1,234.5'));
     });
 
-    function renderQuickAlert(currency = 'USD') {
-        render(<LocaleProvider locale="en"><QuickAlertPopoverBody ticker="MSFT" currency={currency} /></LocaleProvider>);
+    function renderQuickAlert() {
+        render(<LocaleProvider locale="en"><QuickAlertPopoverBody ticker="MSFT" /></LocaleProvider>);
         return {
-            input: screen.getByRole('textbox', { name: `Target price in ${currency}` }),
+            input: screen.getByRole('textbox', { name: 'Target price' }),
             button: screen.getByRole('button', { name: '+ Alert' }),
         };
     }
 
     it.each(['', '0', '-1', 'abc'])('quick alert rejects invalid threshold %j before calling the action', async (value) => {
         mocks.create.mockResolvedValue({ ok: true });
-        const { input, button } = renderQuickAlert('EUR');
+        const { input, button } = renderQuickAlert();
         await waitFor(() => expect(button).toBeEnabled());
         fireEvent.change(input, { target: { value } });
         fireEvent.click(button);
@@ -87,17 +88,25 @@ describe('company page actions in English', () => {
         expect(mocks.create).not.toHaveBeenCalled();
     });
 
-    it('quick alert rejects an invalid percentage threshold without calling the action', async () => {
+    it('quick alert percentage shortcut is explicit rises-only in English', async () => {
         mocks.create.mockResolvedValue({ ok: true });
         render(<LocaleProvider locale="en"><QuickAlertPopoverBody ticker="MSFT" /></LocaleProvider>);
         fireEvent.keyDown(screen.getByRole('combobox', { name: 'Alert type' }), { key: 'ArrowDown' });
-        fireEvent.click(await screen.findByRole('option', { name: 'Price change %' }));
+        fireEvent.click(await screen.findByRole('option', { name: 'Price rise %' }));
+        const input = screen.getByRole('textbox', { name: 'Target rise in percent (rises only)' });
+        expect(input).toHaveAttribute('placeholder', 'Target rise %');
+        expect(input).toHaveAccessibleDescription(/Rises only: it notifies you when the rise exceeds this percentage/);
+        expect(input).toHaveAccessibleDescription(/For drops, create the alert from Alerts/);
         const button = screen.getByRole('button', { name: '+ Alert' });
         await waitFor(() => expect(button).toBeEnabled());
         fireEvent.click(button);
-        expect(screen.getByRole('alert')).toHaveTextContent('Enter a valid target change');
+        expect(screen.getByRole('alert')).toHaveTextContent('Enter a valid target rise');
         expect(mocks.error).not.toHaveBeenCalled();
         expect(mocks.create).not.toHaveBeenCalled();
+        fireEvent.change(input, { target: { value: '5' } });
+        fireEvent.click(button);
+        await waitFor(() => expect(mocks.success).toHaveBeenCalledWith('Alert created: MSFT rises more than 5%'));
+        expect(mocks.create).toHaveBeenCalledWith({ symbol: 'MSFT', type: 'price_change', condition: { operator: '>', value: 5 } });
     });
 
     it('quick alert shows a duplicate as a persistent notice plus an info toast, never a false success', async () => {
@@ -128,13 +137,13 @@ describe('company page actions in English', () => {
         expect(input).toHaveValue('42');
     });
 
-    it('quick alert formats the success toast with the selected currency', async () => {
+    it('quick alert confirms exactly the saved threshold without assigning a currency', async () => {
         mocks.create.mockResolvedValue({ ok: true });
-        const { input, button } = renderQuickAlert('EUR');
+        const { input, button } = renderQuickAlert();
         await waitFor(() => expect(button).toBeEnabled());
         fireEvent.change(input, { target: { value: '12.5' } });
         fireEvent.click(button);
-        await waitFor(() => expect(mocks.success).toHaveBeenCalledWith('Alert created: MSFT price above €12.50'));
+        await waitFor(() => expect(mocks.success).toHaveBeenCalledWith('Alert created: MSFT price above 12.5'));
         expect(mocks.create).toHaveBeenCalledWith({
             symbol: 'MSFT', type: 'price_above', condition: { operator: '>', value: 12.5 },
         });

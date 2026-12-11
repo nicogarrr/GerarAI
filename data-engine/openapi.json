@@ -20987,6 +20987,17 @@
             ],
             "title": "Review Id"
           },
+          "public_source_headline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Public Source Headline"
+          },
           "severity": {
             "title": "Severity",
             "type": "string"

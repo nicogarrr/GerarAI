@@ -599,6 +599,7 @@ export async function createCustomMetric(formData: FormData) {
       description: String(formData.get('description') ?? '').trim(),
     }),
   });
+  revalidatePath('/screener');
   revalidatePath('/screeners');
 }
 
@@ -614,6 +615,7 @@ export async function createSavedScreen(formData: FormData) {
       alerts_enabled: formData.get('alerts_enabled') === 'on',
     }),
   });
+  revalidatePath('/screener');
   revalidatePath('/screeners');
 }
 
@@ -630,6 +632,7 @@ export async function updateSavedScreen(formData: FormData) {
       alerts_enabled: formData.get('alerts_enabled') === 'on',
     }),
   });
+  revalidatePath('/screener');
   revalidatePath('/screeners');
 }
 
@@ -637,6 +640,7 @@ export async function deleteSavedScreen(formData: FormData) {
   if (formData.get('confirm') !== 'on') throw new Error('Confirma que quieres eliminar el filtro.');
   const id = assertPositiveInt(Number(formData.get('screen_id')), 'screen_id');
   await researchRequest(`/api/screeners/screens/${id}`, { method: 'DELETE' });
+  revalidatePath('/screener');
   revalidatePath('/screeners');
 }
 

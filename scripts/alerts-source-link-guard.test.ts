@@ -25,12 +25,14 @@ describe('alerts source link guard (F172)', () => {
     });
 
     it('la tarjeta enlaza al documento fuente en pestaña nueva solo cuando existe', () => {
-        const src = readSource('components/alerts/AlertsManager.tsx');
-        assert.ok(src.includes('href={item.sourceUrl}'), 'enlace directo al documento fuente');
-        // i18n: la etiqueta «Abrir documento» vive en messages/<locale>/alerts.json (triggered.openDocument).
-        assert.ok(src.includes("ti('alerts.triggered.openDocument')"), 'etiqueta del enlace al documento');
+        const manager = readSource('components/alerts/AlertsManager.tsx');
+        assert.ok(manager.includes('<TriggeredAlertEvidence item={item}'));
+        const src = readSource('components/alerts/TriggeredAlertEvidence.tsx');
+        assert.ok(src.includes('safeHttpUrl(item.sourceUrl)'), 'solo se acepta HTTP(S) absoluta');
+        assert.ok(src.includes('href={eventSource}'), 'enlace directo al documento fuente');
+        assert.ok(src.includes("t('alerts.triggered.openEventSource')"), 'etiqueta del enlace al evento');
         assert.ok(src.includes('target="_blank"'), 'documento externo en pestaña nueva');
-        assert.ok(src.includes('item.sourceUrl &&'), 'el enlace solo se muestra con URL conocida');
+        assert.ok(src.includes('eventSource ?'), 'el enlace solo se muestra con URL válida');
         assert.ok(
             src.includes("href={alertThesisHref(item.ticker)}"),
             'el enlace a la investigación se conserva',

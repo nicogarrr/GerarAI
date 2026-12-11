@@ -68,6 +68,15 @@ export default async function DiscoverIdeasBlock() {
                 </Link>
             </div>
 
+            {rows.length > 0 ? (
+                <p className="mb-3 text-xs text-gray-400">
+                    {t('discover.ideas.followHint')}{' '}
+                    <Link href="/watchlist" className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-2">
+                        {t('discover.ideas.openWatchlist')}
+                    </Link>
+                </p>
+            ) : null}
+
             {partial ? <p className="mb-3 text-xs text-warn">{t('discover.ideas.partial')}</p> : null}
 
             {rows.length === 0 ? (

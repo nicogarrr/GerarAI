@@ -23,5 +23,5 @@ export function visibleCatalogKeys(coverage: readonly string[] | null | undefine
 
 /** Enlace que abre el formulario con la métrica ya elegida (sin ejecutar). */
 export function screenerCatalogHref(key: string): string {
-    return `/screeners?${new URLSearchParams({ left: key, operator: '>=' }).toString()}`;
+    return `/screener?tab=filtros&${new URLSearchParams({ left: key, operator: '>=' }).toString()}`;
 }

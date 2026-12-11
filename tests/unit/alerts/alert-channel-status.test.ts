@@ -1,0 +1,184 @@
+import { describe, expect, it } from 'vitest';
+
+import type { EmailAlertStatus } from '@/lib/actions/email-alerts.actions';
+import type { PushStatus } from '@/lib/actions/push.actions';
+import type { TelegramStatus, TelegramSubscription } from '@/lib/actions/telegram.actions';
+import type { DeliveryChannelsData } from '@/lib/alerts/delivery-channels-fetch';
+import { summarizeAlertChannels } from '@/lib/alerts/channel-status';
+
+const telegramConfigured: TelegramStatus = {
+    configured: true,
+    enabled: true,
+    has_bot_token: true,
+    has_chat_id: true,
+    bot_username: 'gerarai_bot',
+};
+
+const telegramOff: TelegramStatus = {
+    configured: false,
+    enabled: false,
+    has_bot_token: false,
+    has_chat_id: false,
+    bot_username: null,
+};
+
+function delivery(overrides: Partial<DeliveryChannelsData>): DeliveryChannelsData {
+    return {
+        telegramSubs: [],
+        emailStatus: null,
+        pushStatus: null,
+        ...overrides,
+    };
+}
+
+function telegramSub(event_type: TelegramSubscription['event_type'], enabled: boolean, chat_id = '123'): TelegramSubscription {
+    return { chat_id, enabled, event_type };
+}
+
+function emailStatus(overrides: Partial<EmailAlertStatus>): EmailAlertStatus {
+    return {
+        email: 'nico@example.com',
+        smtp: true,
+        preferences: [{ event_type: 'price_alert', enabled: true }],
+        ...overrides,
+    };
+}
+
+function pushStatus(overrides: Partial<PushStatus>): PushStatus {
+    return {
+        enabled: true,
+        public_key: 'key',
+        devices: 1,
+        preferences: [{ event_type: 'price_alert', enabled: true }],
+        ...overrides,
+    };
+}
+
+describe('summarizeAlertChannels', () => {
+    it('todo activo: los tres canales externos entregan', () => {
+        const summary = summarizeAlertChannels(
+            telegramConfigured,
+            delivery({
+                telegramSubs: [telegramSub('price_alert', true)],
+                emailStatus: emailStatus({}),
+                pushStatus: pushStatus({}),
+            }),
+            'price_above',
+        );
+        expect(summary.inApp.state).toBe('on');
+        expect(summary.telegram.state).toBe('on');
+        expect(summary.email.state).toBe('on');
+        expect(summary.email.email).toBe('nico@example.com');
+        expect(summary.push.state).toBe('on');
+        expect(summary.hasActiveOutbound).toBe(true);
+        expect(summary.allKnown).toBe(true);
+        expect(summary.typeOnlyApp).toBe(false);
+    });
+
+    it('nada activo: cada canal dice su motivo real y no hay salida', () => {
+        const summary = summarizeAlertChannels(
+            telegramOff,
+            delivery({
+                telegramSubs: [],
+                emailStatus: emailStatus({ smtp: false }),
+                pushStatus: pushStatus({ devices: 0 }),
+            }),
+            'price_below',
+        );
+        expect(summary.telegram).toMatchObject({ state: 'off', reason: 'server' });
+        expect(summary.email).toMatchObject({ state: 'off', reason: 'server' });
+        expect(summary.push).toMatchObject({ state: 'off', reason: 'devices' });
+        expect(summary.hasActiveOutbound).toBe(false);
+        expect(summary.allKnown).toBe(true);
+    });
+
+    it('Telegram sin vincular y opt-ins apagados: motivos distintos por canal', () => {
+        const summary = summarizeAlertChannels(
+            telegramConfigured,
+            delivery({
+                telegramSubs: [],
+                emailStatus: emailStatus({
+                    preferences: [{ event_type: 'price_alert', enabled: false }],
+                }),
+                pushStatus: pushStatus({
+                    preferences: [{ event_type: 'price_alert', enabled: false }],
+                }),
+            }),
+            'price_change',
+        );
+        expect(summary.telegram).toMatchObject({ state: 'off', reason: 'unlinked' });
+        expect(summary.email).toMatchObject({ state: 'off', reason: 'disabled' });
+        expect(summary.push).toMatchObject({ state: 'off', reason: 'disabled' });
+        expect(summary.hasActiveOutbound).toBe(false);
+    });
+
+    it('chat vinculado pero sin consentimiento para price_alert: Telegram apagado', () => {
+        const summary = summarizeAlertChannels(
+            telegramConfigured,
+            delivery({
+                telegramSubs: [telegramSub('daily_digest', true)],
+                emailStatus: emailStatus({}),
+                pushStatus: pushStatus({}),
+            }),
+            'price_above',
+        );
+        expect(summary.telegram).toMatchObject({ state: 'off', reason: 'disabled' });
+        expect(summary.hasActiveOutbound).toBe(true);
+    });
+
+    it('sin datos no se afirma nada: unknown y sin bloqueo por desconocimiento', () => {
+        const summary = summarizeAlertChannels(null, null, 'price_above');
+        expect(summary.telegram.state).toBe('unknown');
+        expect(summary.email.state).toBe('unknown');
+        expect(summary.push.state).toBe('unknown');
+        expect(summary.allKnown).toBe(false);
+        expect(summary.hasActiveOutbound).toBe(false);
+    });
+
+    it('suscripciones de Telegram sin leer: unknown, no «sin vincular»', () => {
+        const summary = summarizeAlertChannels(
+            telegramConfigured,
+            delivery({
+                telegramSubs: null,
+                emailStatus: emailStatus({}),
+                pushStatus: pushStatus({}),
+            }),
+            'price_above',
+        );
+        expect(summary.telegram.state).toBe('unknown');
+        expect(summary.allKnown).toBe(false);
+        expect(summary.hasActiveOutbound).toBe(true);
+    });
+
+    it('noticias y resultados: solo en la app por diseño, nunca por falta de configuración', () => {
+        for (const type of ['news', 'earnings'] as const) {
+            const summary = summarizeAlertChannels(
+                telegramConfigured,
+                delivery({
+                    telegramSubs: [telegramSub('price_alert', true)],
+                    emailStatus: emailStatus({}),
+                    pushStatus: pushStatus({}),
+                }),
+                type,
+            );
+            expect(summary.typeOnlyApp).toBe(true);
+            expect(summary.telegram).toMatchObject({ state: 'off', reason: 'typeOnlyApp' });
+            expect(summary.email).toMatchObject({ state: 'off', reason: 'typeOnlyApp' });
+            expect(summary.push).toMatchObject({ state: 'off', reason: 'typeOnlyApp' });
+            expect(summary.hasActiveOutbound).toBe(false);
+        }
+    });
+
+    it('correo sin dirección vinculada: unbound, no server', () => {
+        const summary = summarizeAlertChannels(
+            telegramConfigured,
+            delivery({
+                telegramSubs: [telegramSub('price_alert', true)],
+                emailStatus: emailStatus({ email: null }),
+                pushStatus: pushStatus({}),
+            }),
+            'price_above',
+        );
+        expect(summary.email).toMatchObject({ state: 'off', reason: 'unbound' });
+    });
+});

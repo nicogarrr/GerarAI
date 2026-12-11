@@ -27,7 +27,7 @@ const QuickAlertPopoverBody = dynamic(loadQuickAlertPopoverBody, { loading: Quic
  * Alerta rápida desde la ficha de research: botón campana que abre un
  * popover con la creación simple y deep-link a /alerts para tipos complejos.
  */
-export default function QuickAlertButton({ ticker, currency = 'USD', compact = false, iconOnly = false }: { ticker: string; currency?: string; compact?: boolean; iconOnly?: boolean }) {
+export default function QuickAlertButton({ ticker, currency, compact = false, iconOnly = false }: { ticker: string; currency?: string | null; compact?: boolean; iconOnly?: boolean }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   // Una vez abierto por primera vez, el cuerpo se queda montado (oculto por
@@ -78,7 +78,7 @@ export default function QuickAlertButton({ ticker, currency = 'USD', compact = f
           el campo de precio quedaba recortado en móvil (auditorías 9/10/11).
           La cabecera con X es el cierre visible que no tenía (Escape ya
           cerraba por Radix). */}
-      <PopoverContent align="end" className="w-[min(92vw,20rem)] border-gray-700 bg-gray-900">
+      <PopoverContent align="end" collisionPadding={12} className="w-[min(92vw,20rem)] max-w-[calc(100vw-24px)] border-gray-700 bg-gray-900">
         <div className="mb-3 flex items-center justify-between gap-2">
           <span className="text-sm font-medium text-gray-200">{t('alerts.quick.button')}</span>
           <button

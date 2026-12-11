@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-const page = readFileSync('app/(root)/screeners/page.tsx', 'utf8');
+const page = readFileSync('components/screeners/ScreenersWorkspace.tsx', 'utf8');
 
 // The generic failures refresh the current route; recreating a URL could
 // drop unknown or repeated query parameters and a same-URL Link can be cached.

@@ -124,7 +124,7 @@ describe('editar una regla', () => {
         fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
 
         // Inline y no toast: el toast caería bajo el modal.
-        await waitFor(() => expect(within(dialog).getByRole('alert')).toHaveTextContent('El operador no coincide con el tipo'));
+        expect(await within(dialog).findByText('El operador no coincide con el tipo')).toBeInTheDocument();
         expect(screen.getByRole('dialog')).toBeVisible();
         expect(toast.success).not.toHaveBeenCalledWith('Alerta actualizada');
     });
@@ -135,14 +135,14 @@ describe('editar una regla', () => {
         fireEvent.click(await menuItem(/^Editar alerta:/));
         let dialog = await screen.findByRole('dialog');
         fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
-        await waitFor(() => expect(within(dialog).getByRole('alert')).toBeInTheDocument());
+        expect(await within(dialog).findByText('fallo del motor')).toBeInTheDocument();
 
         fireEvent.keyDown(dialog, { key: 'Escape', code: 'Escape' });
         await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
         fireEvent.click(await menuItem(/^Editar alerta:/));
         dialog = await screen.findByRole('dialog');
-        expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+        expect(within(dialog).queryByText('fallo del motor')).not.toBeInTheDocument();
     });
 });
 

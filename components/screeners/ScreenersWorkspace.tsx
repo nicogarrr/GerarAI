@@ -1,0 +1,370 @@
+import { Suspense } from 'react';
+import Link from 'next/link';
+import { Calculator, ChevronDown, Filter, Play, Save } from 'lucide-react';
+
+import { MutationForm } from '@/components/forms/MutationForm';
+import { ResultsSectionSkeleton, ScreenersBodySkeleton } from '@/components/screeners/ScreenersSkeletons';
+import { DegradedState, DEGRADED_TIMEOUT_SECONDS, TimedFallback } from '@/components/ui/degraded-state';
+import { EmptyLink, EmptyState } from '@/components/ui/empty-state';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { CriterionFields, CustomMetricFields, FormulaField, RankingFields } from '@/components/screeners/FilterFields';
+import {
+  createCustomMetricResult,
+  createSavedScreenResult,
+  updateSavedScreenResult,
+  deleteSavedScreen,
+  getScreenerMetricCoverage,
+  getScreenerWorkspace,
+  runAdHocScreen,
+  type ScreenCriterion,
+  type ScreenResult,
+} from '@/lib/actions/research-tools.actions';
+import BackendOffline from '@/components/system/BackendOffline';
+import { OverflowScrollRegion } from '@/components/ui/overflow-scroll-region';
+import { SubmitButton } from '@/components/screeners/SubmitButton';
+import { SaveFilterForm } from '@/components/screeners/SaveFilterForm';
+import ScreenerTabs from '@/components/screener/ScreenerTabs';
+import { isBackendUnavailableError } from '@/lib/backend-offline';
+import { getErrorMessage } from '@/lib/types/errors';
+import { backendMessageForRequest } from '@/lib/research/backend-error-locale';
+import type { Formatters } from '@/lib/format';
+import { getFormat, getT } from '@/lib/i18n/server';
+import type { TranslateFn } from '@/lib/i18n/translate';
+import { formatScreenCriterionRight, formatScreenCriterionValue, formatScreenOperator, formatScreenRank, screenCriterionMetricLabel, screenMissingFieldsLabel, screenRankingFormulaLabel } from '@/lib/screener-results';
+import { screenerCatalogHref, visibleCatalogKeys } from '@/lib/screener-catalog';
+import { SCREENER_PRESETS, screenerPresetHref } from '@/lib/screener-presets';
+
+export type ScreenersQuery = { left?: string; operator?: string; right?: string; ranking?: string; direction?: string; pagina?: string };
+
+const operators: ScreenCriterion['operator'][] = ['>', '>=', '<', '<=', '==', '!='];
+
+const RESULTS_PAGE_SIZE = 25;
+
+/** Dirección del ranking en palabras («desc»/«asc» crudos del backend no
+ *  le dicen nada); un valor desconocido se muestra crudo antes que «null». */
+function rankingDirectionLabel(direction: string | null | undefined, t: TranslateFn): string {
+  if (direction === 'desc') return t('screener.screens.desc');
+  if (direction === 'asc') return t('screener.screens.asc');
+  return direction?.trim() ?? '';
+}
+
+function Results({ result, page, pageHref, t, fmt }: { result: ScreenResult; page: number; pageHref: (target: number) => string; t: TranslateFn; fmt: Formatters }) {
+  const { formatDate, formatNumber, formatPercent, na: NA } = fmt;
+  const count = (value: number) => formatNumber(value, { maximumFractionDigits: 0 });
+  const newMatches = new Set(result.new_match_company_ids ?? []);
+  const matchedRows = result.results.filter(row => row.matched);
+  // Paginación (preferencia del usuario) en vez de una tabla sin fin: el
+  // móvil nunca ve una página de 980 px con scroll oculto.
+  const totalPages = Math.max(1, Math.ceil(matchedRows.length / RESULTS_PAGE_SIZE));
+  const currentPage = Math.min(totalPages, Math.max(1, page));
+  const pageRows = matchedRows.slice((currentPage - 1) * RESULTS_PAGE_SIZE, currentPage * RESULTS_PAGE_SIZE);
+  return (
+    <section className="rounded-xl border border-gray-800 bg-surface-1 p-5">
+      <div className="mb-4 flex flex-col gap-2 md:flex-row md:items-center"><div><h2 className="text-lg font-semibold text-gray-100">{t('screener.screens.resultsTitle')}</h2><p className="text-sm text-gray-500">{result.match_count === 1 ? t('screener.screens.matchesOne', { count: count(1) }) : t('screener.screens.matchesMany', { count: count(result.match_count) })} {result.company_count === 1 ? t('screener.screens.inCompaniesOne', { count: count(1) }) : t('screener.screens.inCompaniesMany', { count: count(result.company_count) })}</p></div>{result.criteria.length === 1 ? <div className="md:ml-auto md:text-right"><SaveFilterForm label={t('screener.screens.saveThisFilter')} successMessage={t('screener.screens.savedOk')} values={{ name: `${screenCriterionMetricLabel(result.criteria[0].left, fmt.locale)} ${formatScreenOperator(result.criteria[0].operator)} ${formatScreenCriterionRight(result.criteria[0].right, result.criteria[0].left, fmt.locale)}`, left: result.criteria[0].left, operator: result.criteria[0].operator, right: result.criteria[0].right, rankingFormula: result.ranking_formula, rankingDirection: result.ranking_direction }} /><p className="mt-1 text-xs text-gray-500">{t('screener.screens.saveHelp')}</p></div> : null}{result.ranking_formula ? <Badge className="md:ml-2" variant="outline">{t('screener.rankingBadge', { formula: screenRankingFormulaLabel(result.ranking_formula, fmt.locale), direction: rankingDirectionLabel(result.ranking_direction, t) })}</Badge> : null}</div>
+      {result.metrics_without_data && result.metrics_without_data.length > 0 ? <p className="mb-3 rounded-md border border-amber-800 bg-amber-950/30 p-3 text-sm text-amber-200" role="alert">{t('screener.screens.noDataFor', { fields: screenMissingFieldsLabel(result.metrics_without_data, fmt.locale) })}</p> : null}
+      {/*
+        Misma <table> en el DOM en todos los viewports (accesibilidad): en <md
+        cada fila es una tarjeta apilada con etiquetas por dato; desde md es
+        tabla con scroll horizontal ANUNCIADO (OverflowScrollRegion).
+      */}
+      {pageRows.length === 0 ? (
+        <EmptyState
+          action={<EmptyLink href="/screeners">{t('screener.screens.noMatchesAction')}</EmptyLink>}
+          description={t('screener.screens.noMatchesBody')}
+          title={t('screener.screens.noMatchesTitle')}
+        />
+      ) : (
+      <>
+      <OverflowScrollRegion label={t('screener.screens.resultsTitle')}>
+        <table className="w-full text-left text-sm xl:min-w-[980px]"><caption className="sr-only">{t('screener.screens.caption')}</caption><thead className="hidden text-xs uppercase text-gray-500 xl:table-header-group"><tr><th className="border-b border-gray-800 px-3 py-2 whitespace-nowrap" scope="col">{t('screener.screens.colCompany')}</th><th className="border-b border-gray-800 px-3 py-2 whitespace-nowrap" scope="col">{t('screener.screens.colMatch')}</th><th className="border-b border-gray-800 px-3 py-2 whitespace-nowrap text-right" scope="col">{t('screener.screens.colRanking')}</th><th className="border-b border-gray-800 px-3 py-2 whitespace-nowrap text-right" scope="col">{t('screener.screens.colCoverage')}</th><th className="border-b border-gray-800 px-3 py-2 whitespace-nowrap text-right" scope="col">{t('screener.screens.colConfidence')}</th><th className="border-b border-gray-800 px-3 py-2 whitespace-nowrap" scope="col">{t('screener.screens.colLatest')}</th><th className="border-b border-gray-800 px-3 py-2 whitespace-nowrap" scope="col">{t('screener.screens.colMissing')}</th></tr></thead><tbody className="block space-y-3 xl:table-row-group xl:space-y-0">
+        {pageRows.map((row) => <tr className="block rounded-xl border border-gray-800 bg-gray-900/40 p-4 xl:table-row xl:rounded-none xl:border-0 xl:border-b xl:border-gray-900 xl:bg-transparent xl:p-0" key={row.company_id}><th className="block py-1 text-left text-sm font-normal xl:table-cell xl:px-3 xl:py-3" scope="row"><span className="mb-0.5 block text-xs uppercase text-gray-500 xl:hidden">{t('screener.screens.colCompany')}</span><Link className="font-semibold text-teal-300 hover:text-teal-200" href={`/research/${row.ticker}`}>{row.ticker}</Link><div className="text-xs text-gray-500">{row.name}</div></th><td className="block py-1 text-xs text-gray-300 xl:table-cell xl:px-3 xl:py-3"><span className="mb-0.5 block text-xs uppercase text-gray-500 xl:hidden">{t('screener.screens.colMatch')}</span><ul className="flex flex-col gap-1">{row.criteria.map((criterion, index) => <li key={index}><span className="font-medium text-teal-300">{screenCriterionMetricLabel(criterion.left, fmt.locale)} {formatScreenCriterionValue(criterion.left_value, criterion.left, fmt.locale)}</span>{criterion.extraordinary ? <span className="text-amber-300"> · {t('screener.extraordinaryValue')}</span> : null} <span className="text-gray-500">{formatScreenOperator(criterion.operator)} {formatScreenCriterionRight(criterion.right, criterion.left, fmt.locale)}</span></li>)}</ul>{newMatches.has(row.company_id) ? <Badge className="mt-1">{t('screener.newMatch')}</Badge> : null}</td><td className="block py-1 text-gray-300 xl:table-cell xl:px-3 xl:py-3 xl:text-right"><span className="mb-0.5 block text-xs uppercase text-gray-500 xl:hidden">{t('screener.screens.colRanking')}</span>{formatScreenRank(row.rank_value, result.ranking_formula, fmt.locale)}</td><td className="block py-1 text-gray-300 xl:table-cell xl:px-3 xl:py-3 xl:text-right"><span className="mb-0.5 block text-xs uppercase text-gray-500 xl:hidden">{t('screener.screens.colCoverage')}</span>{formatPercent(row.coverage_percent, { fromRatio: false, digits: 0 })}</td><td className="block py-1 text-gray-300 xl:table-cell xl:px-3 xl:py-3 xl:text-right"><span className="mb-0.5 block text-xs uppercase text-gray-500 xl:hidden">{t('screener.screens.colConfidence')}</span>{formatPercent(Number(row.confidence), { digits: 0 })}</td><td className="block py-1 text-gray-500 xl:table-cell xl:px-3 xl:py-3"><span className="mb-0.5 block text-xs uppercase text-gray-500 xl:hidden">{t('screener.screens.colLatest')}</span>{row.latest_data_at ? formatDate(row.latest_data_at) : NA}</td><td className="block py-1 text-amber-300 xl:table-cell xl:px-3 xl:py-3"><span className="mb-0.5 block text-xs uppercase text-gray-500 xl:hidden">{t('screener.screens.colMissing')}</span>{row.missing_fields.length ? screenMissingFieldsLabel(row.missing_fields, fmt.locale) : NA}</td></tr>)}
+      </tbody></table>
+      </OverflowScrollRegion>
+      {totalPages > 1 ? (
+        <nav aria-label={t('screener.screens.pagingAria')} className="mt-4 flex items-center gap-2 text-sm text-gray-400">
+          {currentPage > 1 ? <Link className="inline-flex min-h-11 items-center rounded-lg px-3 text-sm text-gray-300 hover:bg-gray-800" href={pageHref(currentPage - 1)}>{t('screener.screens.prev')}</Link> : null}
+          <span>{t('screener.screens.pageOf', { page: count(currentPage), total: count(totalPages) })}</span>
+          {currentPage < totalPages ? <Link className="inline-flex min-h-11 items-center rounded-lg px-3 text-sm text-gray-300 hover:bg-gray-800" href={pageHref(currentPage + 1)}>{t('screener.screens.next')}</Link> : null}
+        </nav>
+      ) : null}
+      <p className="mt-3 text-xs text-gray-500">{t('screener.screens.onlyMatches', { count: count(result.company_count - result.match_count) })}</p>
+      </>
+      )}
+    </section>
+  );
+}
+
+
+type ScreenRun =
+  | { kind: 'completed'; result: ScreenResult | null }
+  | { kind: 'offline' }
+  | { kind: 'error'; error: unknown };
+
+type WorkspacePromise = ReturnType<typeof getScreenerWorkspace>;
+
+function startScreenRun(workspace: WorkspacePromise, input: Parameters<typeof runAdHocScreen>[0]): Promise<ScreenRun> {
+  const execution = runAdHocScreen(input).then<ScreenRun, ScreenRun>(
+    (result) => ({ kind: 'completed', result }),
+    (error: unknown) => isBackendUnavailableError(error) ? { kind: 'offline' } : { kind: 'error', error },
+  );
+  // Solo una caída del backend puede adelantar la respuesta de la ejecución.
+  // Un fallo de permisos o validación del workspace no es un error del filtro.
+  const workspaceOffline = new Promise<ScreenRun>((resolve) => {
+    void workspace.then(undefined, (error: unknown) => {
+      if (isBackendUnavailableError(error)) resolve({ kind: 'offline' });
+    });
+  });
+  return Promise.race([execution, workspaceOffline]);
+}
+
+async function ResultsSection({ run, requestedPage, resultsPageHref }: {
+  run: Promise<ScreenRun>;
+  requestedPage: number;
+  resultsPageHref: (target: number) => string;
+}) {
+  const [t, fmt, outcome] = await Promise.all([getT(), getFormat(), run]);
+  if (outcome.kind === 'offline') {
+    return <BackendOffline as="section" feature="Screeners" retryHref={resultsPageHref(requestedPage)} />;
+  }
+  const result = outcome.kind === 'completed' ? outcome.result : null;
+  let screenError: string | null = null;
+  if (outcome.kind === 'error') {
+    const { error } = outcome;
+    screenError = (await backendMessageForRequest(getErrorMessage(error))) || t('screener.screens.formulaInvalid');
+  }
+
+  return (
+    <>
+      {screenError ? (
+        <DegradedState
+          description={screenError}
+          retryLabel={t('common.actions.retry')}
+          title={t('screener.screens.runFailed')}
+        />
+      ) : null}
+      {result ? <Results page={requestedPage} pageHref={resultsPageHref} result={result} t={t} fmt={fmt} /> : null}
+    </>
+  );
+}
+
+async function WorkspaceSections({ query, operator, incompleteRun, workspacePromise, run, retryHref }: {
+  query: { left?: string; operator?: string; right?: string; ranking?: string; direction?: string };
+  operator: ScreenCriterion['operator'];
+  incompleteRun: boolean;
+  workspacePromise: WorkspacePromise;
+  run: Promise<ScreenRun> | null;
+  retryHref: string;
+}) {
+  const coveragePromise = getScreenerMetricCoverage();
+  let workspace: Awaited<WorkspacePromise>;
+  try {
+    workspace = await workspacePromise;
+  } catch (error) {
+    if (!isBackendUnavailableError(error)) {
+      // Un fallo que NO es backend caído (p. ej. 4xx o respuesta inválida)
+      // antes se relanzaba: el boundary de la ruta sustituía la página
+      // entera y el esqueleto del constructor quedaba como único resto
+      // visible mientras debajo ya se veía el error del motor (auditoría 6,
+      // hallazgo 7). La sección degrada en su sitio, con reintento.
+      const t = await getT();
+      return (
+        <DegradedState
+          description={t('ui.sectionError.generic')}
+          retryLabel={t('common.actions.retry')}
+          title={t('screener.screens.workspaceFailed')}
+        />
+      );
+    }
+    // Solo omitimos este aviso si sabemos que resultados ya muestra el suyo.
+    if (run && (await run).kind === 'offline') return null;
+    return <BackendOffline as="section" feature="Screeners" retryHref={retryHref} />;
+  }
+  const { metrics, screens } = workspace;
+  // Métricas con datos para sugerir en los datalist; null (engine caído o sin
+  // endpoint) mantiene la lista estática completa.
+  const metricCoverage = await coveragePromise;
+  const t = await getT();
+  const { formatDate, formatNumber, locale } = await getFormat();
+  const catalogKeys = visibleCatalogKeys(metricCoverage);
+  return (
+    <>
+   <section className="rounded-xl border border-gray-800 bg-surface-1 p-5">
+        <div className="mb-4 flex items-center gap-2"><Filter aria-hidden="true" className="h-5 w-5 text-teal-300" /><h2 className="font-semibold text-gray-100">{t('screener.screens.adhocTitle')}</h2></div>
+        {incompleteRun ? (
+          <p role="alert" className="mb-4 rounded-lg border border-amber-800 bg-amber-950/40 p-3 text-sm text-amber-200">
+            {t('screener.screens.incomplete')}
+          </p>
+        ) : null}
+        <form aria-label={t('screener.screens.adhocFormAria')} className="space-y-4" method="get">
+          <input type="hidden" name="tab" value="filtros" />
+          <CriterionFields availableMetrics={metricCoverage ?? undefined} customMetrics={metrics} initialLeft={query.left ?? ''} initialOperator={operator} initialRight={query.right ?? ''} required />
+          <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end"><RankingFields availableMetrics={metricCoverage ?? undefined} customMetrics={metrics} initialDirection={query.direction} initialFormula={query.ranking} /><SubmitButton /></div>
+        </form>
+      </section>
+
+      {catalogKeys.length > 0 ? (
+        <section aria-labelledby="screener-catalog-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5">
+          <h2 id="screener-catalog-title" className="text-lg font-semibold text-gray-100">{t('screener.screens.catalog.title', { count: catalogKeys.length })}</h2>
+          <p className="mt-1 text-sm text-gray-400">{t('screener.screens.catalog.subtitle')}</p>
+          <ul className="mt-3 flex flex-wrap gap-2">
+            {catalogKeys.map((key) => (
+              <li key={key}><Link className="inline-flex min-h-11 items-center rounded-full border border-gray-700 px-4 text-sm text-gray-200 hover:border-teal-300/50 hover:text-teal-100" href={screenerCatalogHref(key)}>{screenCriterionMetricLabel(key, locale)}</Link></li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      <section className="rounded-xl border border-gray-800 bg-surface-1 p-5"><h2 className="font-semibold text-gray-100">{t('screener.screens.savedTitle')}</h2><p className="mt-1 text-sm text-gray-400">{t('screener.screens.newMatchesHelp')}</p><div className="mt-4 grid gap-3">{screens.map((screen) => <article className="rounded-lg border border-gray-800 bg-black/30 p-4" key={screen.id}><div className="flex items-start gap-3"><div><h3 className="font-semibold text-gray-200">{screen.name}</h3>{screen.new_matches_today > 0 ? <Badge className="mt-1">{screen.new_matches_today === 1 ? t('screener.screens.newMatchesTodayOne', { count: formatNumber(1, { maximumFractionDigits: 0 }) }) : t('screener.screens.newMatchesTodayMany', { count: formatNumber(screen.new_matches_today, { maximumFractionDigits: 0 }) })}</Badge> : null}<p className="mt-1 text-xs text-gray-500">{screen.criteria.length === 1 ? t('screener.screens.criteriaOne', { count: formatNumber(1, { maximumFractionDigits: 0 }) }) : t('screener.screens.criteriaMany', { count: formatNumber(screen.criteria.length, { maximumFractionDigits: 0 }) })} · {screen.alerts_enabled ? t('screener.screens.alertsOn') : t('screener.screens.alertsOff')} · {t('screener.screens.lastRun', { date: formatDate(screen.last_run_at, { day: 'numeric', month: 'short', year: 'numeric' }, t('screener.screens.notRun')) })}</p></div><Button asChild className="ml-auto" size="sm"><Link href={`/screeners/${screen.id}`}><Play aria-hidden="true" className="h-4 w-4" />{t('screener.screens.run')}</Link></Button></div>{screen.description ? <p className="mt-3 text-sm text-gray-400">{screen.description}</p> : null}
+        <details className="mt-3"><summary className="flex min-h-11 cursor-pointer items-center py-2 text-sm text-teal-300">{t('screener.screens.editOrDelete')}</summary>
+          <MutationForm aria-label={t('screener.screens.updateFormAria', { name: screen.name })} action={updateSavedScreenResult} className="mt-3 grid gap-3" showSuccessInline>
+            <input type="hidden" name="screen_id" value={screen.id} />
+            <label className="text-sm">{t('screener.screens.name')}<Input className="min-h-11" name="name" defaultValue={screen.name} required /></label>
+            <label className="text-sm">{t('screener.screens.description')}<Input className="min-h-11" name="description" defaultValue={screen.description} /></label>
+            <label className="text-sm">{t('screener.screens.criteriaJson')}<textarea className="mt-1 w-full rounded border border-gray-700 bg-black p-2 font-mono text-base sm:text-xs" name="criteria_json" defaultValue={JSON.stringify(screen.criteria, null, 2)} rows={6} required /></label>
+            <label className="text-sm">{t('screener.screens.orderBy')}<Input className="min-h-11" name="ranking_formula" defaultValue={screen.ranking_formula ?? ''} /></label>
+            <label className="text-sm">{t('screener.screens.direction')}<select className="ml-3 min-h-11 rounded bg-black p-2" name="ranking_direction" defaultValue={screen.ranking_direction}><option value="desc">{t('screener.screens.desc')}</option><option value="asc">{t('screener.screens.asc')}</option></select></label>
+            <label className="flex min-h-11 items-center gap-2 text-sm"><input className="size-5" type="checkbox" name="alerts_enabled" defaultChecked={screen.alerts_enabled} /> {t('screener.screens.notify')}</label>
+            <Button type="submit" variant="outline">{t('screener.screens.saveChanges')}</Button>
+          </MutationForm>
+          <MutationForm aria-label={t('screener.screens.deleteFormAria', { name: screen.name })} action={deleteSavedScreen} className="mt-5 grid gap-3" showSuccessInline>
+            <input type="hidden" name="screen_id" value={screen.id} />
+            <label className="flex min-h-11 items-center gap-2 text-sm text-gray-400"><input className="size-5" type="checkbox" name="confirm" required /> {t('screener.screens.deleteConfirm')}</label>
+            <Button type="submit" variant="outline">{t('screener.screens.deleteFilter')}</Button>
+          </MutationForm>
+        </details></article>)}{!screens.length ? <p className="text-sm text-gray-500">{t('screener.screens.noSaved')}</p> : null}</div></section>
+
+      {/* Los dos formularios de creación son configuración, no consulta: van
+          plegados para que no compitan con los resultados ni con la lista. */}
+      <details className="rounded-xl border border-gray-800 bg-surface-1 p-5">
+        <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 font-semibold text-gray-100"><Save aria-hidden="true" className="h-5 w-5 text-teal-300" />{t('screener.screens.builder')}<ChevronDown aria-hidden="true" className="ml-auto h-4 w-4 text-gray-500" /></summary>
+        <div className="mt-4">
+          <MutationForm aria-label={t('screener.screens.createFormAria')} action={createSavedScreenResult} resetOnSuccess successMessage={t('screener.screens.savedOk')}>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div><label className="mb-1.5 block text-sm font-medium text-gray-200" htmlFor="screen-name">{t('screener.screens.filterName')}</label><Input className="min-h-11" id="screen-name" name="name" placeholder={t('screener.screens.namePlaceholder')} required /></div>
+              <div><label className="mb-1.5 block text-sm font-medium text-gray-200" htmlFor="screen-desc">{t('screener.screens.lookingFor')}</label><Input className="min-h-11" id="screen-desc" name="description" placeholder={t('screener.screens.descPlaceholder')} /></div>
+            </div>
+            <div className="mt-4 space-y-4">{([['', true], ['_2', false], ['_3', false]] as const).map(([suffix, required], index) => <CriterionFields availableMetrics={metricCoverage ?? undefined} customMetrics={metrics} key={suffix || 'one'} number={index + 1} required={required} suffix={suffix} />)}</div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(150px,190px)]"><FormulaField availableMetrics={metricCoverage ?? undefined} customMetrics={metrics} name="ranking_formula" title={t('screener.screens.rankMetric')} /><div><label className="mb-1.5 block text-sm font-medium text-gray-200" htmlFor="saved-order">{t('screener.screens.orderDirection')}</label><select className="min-h-11 w-full rounded-md border border-gray-700 bg-black px-3 text-base text-gray-200 sm:text-sm" id="saved-order" name="ranking_direction" defaultValue="desc"><option value="desc">{t('screener.screens.desc')}</option><option value="asc">{t('screener.screens.asc')}</option></select></div></div>
+            <label className="mt-4 flex items-center gap-2 text-sm text-gray-300"><input name="alerts_enabled" type="checkbox" />{t('screener.screens.notify')}</label>
+            <p className="mt-1 text-xs text-gray-400">{t('screener.screens.newMatchesHelp')}</p>
+            <Button className="mt-4" type="submit"><Save aria-hidden="true" className="h-4 w-4" />{t('screener.screens.saveFilter')}</Button>
+          </MutationForm>
+        </div>
+      </details>
+
+      <details className="rounded-xl border border-gray-800 bg-surface-1 p-5">
+        <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 font-semibold text-gray-100"><Calculator aria-hidden="true" className="h-5 w-5 text-teal-300" />{t('screener.screens.customMetric')}<ChevronDown aria-hidden="true" className="ml-auto h-4 w-4 text-gray-500" /></summary>
+        <div className="mt-4">
+          <MutationForm aria-label={t('screener.screens.metricFormAria')} action={createCustomMetricResult} resetOnSuccess successMessage={t('screener.screens.metricSaved')}>
+            <CustomMetricFields />
+            <Button className="mt-4" type="submit">{t('screener.screens.saveMetric')}</Button>
+          </MutationForm>
+        </div>
+      </details>
+
+      <section className="rounded-xl border border-gray-800 bg-surface-1 p-5"><h2 className="font-semibold text-gray-100">{t('screener.screens.activeMetrics')}</h2><div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">{metrics.map((metric) => <article className="rounded-lg border border-gray-800 bg-black/30 p-4" key={metric.id}><div className="flex items-center justify-between gap-3"><span className="font-semibold text-gray-200">{metric.name}</span><Badge variant="outline">v{metric.version}</Badge></div><code className="mt-3 block text-sm text-teal-300">{metric.metric_key} = {metric.formula}</code><p className="mt-2 text-xs text-gray-500">{metric.unit} · {metric.description || t('screener.screens.noDescription')}</p></article>)}{!metrics.length ? <p className="text-sm text-gray-500">{t('screener.screens.noMetrics')}</p> : null}</div></section>
+    </>
+  );
+}
+
+
+export async function ScreenersWorkspace({ searchParams }: { searchParams: Promise<ScreenersQuery> }) {
+  const query = await searchParams;
+  const t = await getT();
+  // Página de resultados (?pagina=N); los enlaces conservan el filtro intacto.
+  const parsedPage = Number(query.pagina);
+  const requestedPage = Number.isInteger(parsedPage) && parsedPage >= 1 ? Math.floor(parsedPage) : 1;
+  const resultsPageHref = (target: number) => {
+    const params = new URLSearchParams();
+    for (const key of ['left', 'operator', 'right', 'ranking', 'direction'] as const) {
+      const value = query[key];
+      if (value) params.set(key, value);
+    }
+    if (target > 1) params.set('pagina', String(target));
+    const qs = params.toString();
+    return qs ? `/screener?tab=filtros&${qs}` : '/screener?tab=filtros';
+  };
+  const operator = operators.includes(query.operator as ScreenCriterion['operator']) ? query.operator as ScreenCriterion['operator'] : '>=';
+  const attemptedRun = query.left !== undefined || query.right !== undefined || query.ranking !== undefined;
+  const incompleteRun = attemptedRun && (!query.left || !query.right);
+  // Una sola lectura del workspace para las dos secciones en streaming: los
+  // resultados la usan como sonda de desconexión (si el backend está caído,
+  // el error sale sin esperar a la corrida) y el workspace la reutiliza.
+  // Sin dueño si la página termina antes: el rechazo no queda sin manejar.
+  const workspacePromise = getScreenerWorkspace();
+  workspacePromise.catch(() => undefined);
+  const run = attemptedRun && !incompleteRun ? startScreenRun(workspacePromise, {
+    left: query.left ?? '',
+    operator,
+    right: query.right ?? '',
+    rankingFormula: query.ranking,
+    rankingDirection: query.direction === 'asc' ? 'asc' : 'desc',
+  }) : null;
+
+  // La cabecera y el layout pintan en el primer chunk; los datos del backend
+  // llegan por streaming dentro de sus <Suspense> (antes el primer byte
+  // útil esperaba a workspace + cobertura: LCP medido 15,5 s en prod).
+  return (
+    <main id="content" tabIndex={-1} className="mx-auto flex max-w-7xl flex-col gap-6 pb-28">
+      {/* Ejecutar un filtro es explorar, no gestionar guardados: con un
+          filtro en la URL la pestaña activa se queda en «Explorar»
+          Sin filtro, la deduce la ruta. */}
+      <ScreenerTabs active={attemptedRun ? 'explorar' : 'filtros'} />
+      <header className="border-b border-gray-800 pb-5"><p className="text-sm font-semibold uppercase text-teal-300">{t('screener.screens.eyebrow')}</p><h1 className="mt-1 text-3xl font-bold text-gray-100">{t('nav.screeners')}</h1></header>
+
+      <section aria-labelledby="screener-presets-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5">
+        <h2 id="screener-presets-title" className="text-lg font-semibold text-gray-100">{t('screener.screens.presets.title')}</h2>
+        <p className="mt-1 text-sm text-gray-400">{t('screener.screens.presets.subtitle')}</p>
+        <ul className="mt-3 flex flex-wrap gap-2">
+          {SCREENER_PRESETS.map((preset) => (
+            <li key={preset.key}>
+              <Link
+                className="inline-flex min-h-11 items-center rounded-full border border-teal-400/25 bg-teal-400/5 px-4 text-sm text-teal-200 hover:border-teal-300/50 hover:text-teal-100"
+                href={screenerPresetHref(preset)}
+              >
+                {t(preset.labelKey)}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {/*
+        Orden por lo que el usuario viene a ver: primero los resultados, luego
+        el formulario que los produce. Antes los dos formularios de creación
+        (ad-hoc y métrica) ocupaban la pantalla antes de cualquier resultado.
+        Los presets ya no llevan su propio «Guardar este filtro» (la fila
+        ocupaba 3 líneas): queda un único botón junto a los resultados, en
+        <Results>, cuando el resultado es de un criterio.
+      */}
+      {run ? (
+        <Suspense
+          fallback={
+            <TimedFallback
+              description={t('ui.system.timedOutBody', { seconds: DEGRADED_TIMEOUT_SECONDS })}
+              retryLabel={t('common.actions.retry')}
+              skeleton={<ResultsSectionSkeleton />}
+              title={t('ui.system.timedOutTitle')}
+            />
+          }
+        >
+          <ResultsSection requestedPage={requestedPage} resultsPageHref={resultsPageHref} run={run} />
+        </Suspense>
+      ) : null}
+      <Suspense
+        fallback={
+          <TimedFallback
+            description={t('ui.system.timedOutBody', { seconds: DEGRADED_TIMEOUT_SECONDS })}
+            retryLabel={t('common.actions.retry')}
+            skeleton={<ScreenersBodySkeleton />}
+            title={t('ui.system.timedOutTitle')}
+          />
+        }
+      >
+        <WorkspaceSections incompleteRun={incompleteRun} operator={operator} query={query} retryHref={resultsPageHref(requestedPage)} run={run} workspacePromise={workspacePromise} />
+      </Suspense>
+    </main>
+  );
+}

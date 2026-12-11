@@ -33,7 +33,7 @@ const NAV_ROUTES: { path: string; heading?: string }[] = [
   { path: "/research" },
   { path: "/knowledge" },
   { path: "/search" },
-  { path: "/screeners" },
+  { path: "/screener?tab=filtros", heading: "Screeners" },
   { path: "/screener", heading: "Explorar acciones" },
   { path: "/watchlist", heading: "Watchlist" },
   { path: "/screener?vista=subidas", heading: "Explorar acciones" },

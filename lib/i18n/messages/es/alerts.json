@@ -33,11 +33,30 @@
     "valuePrice": "Precio (divisa de la cotización)",
     "pricePlaceholder": "100,00",
     "percentPlaceholder": "5",
-    "thresholdNote": "La alerta guarda el umbral sin divisa: el motor lo compara con el último cierre del valor en la divisa de su bolsa.",
+    "thresholdNote": "Se guarda solo el número, sin divisa. El motor puede convertir el último cierre a la unidad de la empresa. Si necesita un tipo de cambio y no lo tiene, no evalúa ese cierre.",
     "currentPriceLoading": "Consultando cotización…",
     "currentPriceLabel": "Precio actual: {price}",
     "currentPriceUnavailable": "Precio actual: N/D",
-    "offsetAria": "Fijar umbral {offset} respecto al precio actual"
+    "offsetAria": "Fijar umbral {offset} respecto al precio actual",
+    "channelsTitle": "Dónde te llegará",
+    "channelInAppOn": "En la app: siempre, verás el disparo en Alertas",
+    "channelTelegramOn": "Telegram: te llegará por Telegram",
+    "channelTelegramServerOff": "Telegram sin configurar en el servidor",
+    "channelTelegramUnlinked": "Telegram sin vincular: vincula tu chat en Ajustes para recibirlo también por Telegram",
+    "channelTelegramDisabled": "Telegram vinculado, pero este tipo de alerta está desactivado para Telegram",
+    "channelEmailOn": "Correo: te llegará a {email}",
+    "channelEmailDisabled": "Correo: este tipo de alerta está desactivado para el correo",
+    "channelPushOn": "Push: activado en tus dispositivos",
+    "channelPushNoDevices": "Push: ningún dispositivo registrado",
+    "channelPushDisabled": "Push: este tipo de alerta está desactivado para las notificaciones",
+    "channelTypeOnlyApp": "Este tipo de alerta solo llega en la app: noticias y resultados no tienen canal externo",
+    "channelUnknown": "Sin comprobar: no se pudo consultar el estado de este canal",
+    "channelsLoading": "Consultando tus canales…",
+    "channelsError": "No se pudieron consultar tus canales. Si creas la alerta, no podemos confirmar qué canales externos te avisarán.",
+    "repeatPrice": "Se dispara cada vez que se cumple, como mucho una vez por hora mientras se siga cumpliendo.",
+    "repeatEvent": "Noticias y resultados: una vez por cada evento nuevo.",
+    "noChannel": "Sin canal activo: esta alerta solo quedaría registrada en la app y no te llegaría ningún aviso. Activa al menos un canal en Canales de entrega.",
+    "goToChannels": "Ir a Canales de entrega"
   },
   "errors": {
     "invalidSymbol": "Introduce un símbolo válido (letras, números, punto o guion; máximo 20)",
@@ -55,7 +74,7 @@
   },
   "telegram": {
     "configured": "Canal Telegram configurado en el servidor",
-    "notConfigured": "Telegram sin configurar: las alertas solo llegan en la app"
+    "notConfigured": "Telegram no está configurado. No se enviarán avisos por Telegram."
   },
   "session": {
     "signIn": "Iniciar sesión"
@@ -79,7 +98,7 @@
     "priceCurrent": "Precio actual",
     "closeOf": "cierre de {date}",
     "distance": "distancia al umbral",
-    "thresholdNote": "Cada umbral de precio se compara con el último cierre guardado del valor, sin convertir divisas; la regla no guarda la divisa, por eso se muestra sin símbolo."
+    "thresholdNote": "Se guarda solo el número, sin divisa. El motor puede convertir el último cierre a la unidad de la empresa. Si necesita un tipo de cambio y no lo tiene, no evalúa ese cierre."
   },
   "channels": {
     "label": "Canales",
@@ -109,8 +128,10 @@
     "title": "Últimos disparos y entregas",
     "lastShot": "Último disparo {date}",
     "created": "Creada {date}",
-    "viewOriginal": "Ver aviso original",
     "reviewThesis": "Revisar tesis de {ticker}",
+    "alertDetails": "Ver detalles de la alerta",
+    "openEventSource": "Abrir fuente del evento",
+    "eventSourceMissing": "La alerta no incluye un enlace a la fuente.",
     "openDocument": "Abrir documento",
     "noChannels": "sin canales",
     "noDeliveryRecord": "sin registro",
@@ -188,18 +209,21 @@
     "button": "Alerta de precio",
     "buttonShort": "Alerta",
     "typeLabel": "Tipo de alerta",
+    "priceAria": "Precio objetivo en {currency}",
     "targetPrice": "Precio objetivo",
-    "targetChange": "Variación objetivo %",
-    "invalidChange": "Introduce una variación objetivo válida",
+    "targetChange": "Subida objetivo %",
+    "invalidChange": "Introduce una subida objetivo válida",
     "invalidPrice": "Introduce un precio objetivo válido",
     "createdValue": "Alerta creada: {ticker} {label} {value}",
     "createdSimple": "Alerta creada: {ticker} · {label}",
     "duplicate": "Ya tienes esta alerta configurada.",
-    "changeAria": "Variación objetivo en porcentaje",
-    "priceAria": "Precio objetivo en {currency}",
+    "changeAria": "Subida objetivo en porcentaje (solo subidas)",
     "create": "+ Alerta",
     "viewAlerts": "Ver alertas",
-    "loadingAria": "Cargando el formulario de alerta"
+    "loadingAria": "Cargando el formulario de alerta",
+    "typePriceChange": "Subida de precio %",
+    "changeNote": "Solo subidas: te avisa cuando la subida supere este porcentaje. Para bajadas, crea la alerta desde Alertas.",
+    "createdChange": "Alerta creada: {ticker} sube más de {value}"
   },
   "deliveryLabels": {
     "channel": {
@@ -213,14 +237,19 @@
       "failed": "fallida",
       "pending": "pendiente",
       "skipped": "omitida",
+      "notConfigured": "sin configurar",
       "none": "sin registro de entrega"
+    },
+    "error": {
+      "noWebhookEmail": "Sin webhook configurado para el correo",
+      "noWebhookPush": "Sin webhook configurado para las notificaciones"
     }
   },
   "email": {
     "title": "Avisos por correo",
     "intro": "Los avisos que actives llegan a tu correo:",
     "legend": "Tipos de aviso por correo",
-    "serverOff": "Correo sin configurar en el servidor: los avisos solo llegan en la app",
+    "serverOff": "El correo no está configurado en el servidor. No se enviarán avisos por correo.",
     "noBinding": "Todavía no conocemos el correo de tu sesión: recarga la página",
     "errorSave": "No se pudo guardar la preferencia de correo.",
     "errorLoad": "No se pudo cargar el estado de los avisos por correo. Reintenta en unos segundos.",

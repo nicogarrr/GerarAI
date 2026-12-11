@@ -22,6 +22,8 @@
     "unavailable": "No se pudieron cargar las ideas de ProPicks.",
     "retry": "Reintentar",
     "partial": "ProPicks devolvió datos parciales; se muestran las ideas disponibles.",
+    "followHint": "Para seguir una idea, abre la ficha de la empresa y pulsa Seguir.",
+    "openWatchlist": "Ir a mi watchlist",
     "margin": "Margen {pct}",
     "quality": "Calidad {score}/100",
     "missing": "No disponible",

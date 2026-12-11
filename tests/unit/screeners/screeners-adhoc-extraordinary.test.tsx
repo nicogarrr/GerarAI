@@ -34,7 +34,7 @@ vi.mock('@/lib/actions/research-tools.actions', () => ({
   runAdHocScreen: mocks.runAdHocScreen,
 }));
 
-import ScreenersPage from '@/app/(root)/screeners/page';
+import { ScreenersWorkspace as ScreenersPage } from '@/components/screeners/ScreenersWorkspace';
 import type { ScreenResult, ScreenResultRow } from '@/lib/screener-types';
 
 const rowOf = (over: Partial<ScreenResultRow> = {}): ScreenResultRow => ({
@@ -76,7 +76,7 @@ beforeEach(() => {
   mocks.getScreenerMetricCoverage.mockResolvedValue(null);
 });
 
-describe('/screeners ad-hoc: marca «valor extraordinario»', () => {
+describe('/screener?tab=filtros ad-hoc: marca «valor extraordinario»', () => {
   it('se ve junto al criterio que la trae y solo ahí', async () => {
     mocks.runAdHocScreen.mockResolvedValueOnce(resultOf({
       match_count: 2,
