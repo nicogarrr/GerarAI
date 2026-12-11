@@ -176,6 +176,7 @@ import { headerQuoteFromMarket, priceAsOfFromMarket } from '@/lib/research/heade
 import { readOverviewMarket, thesisLiveQuote } from '@/lib/research/overview-market';
 import QuickAlertButton from '@/components/research/QuickAlertButton';
 import ThesisMemo from '@/components/research/ThesisMemo';
+import { DcfReconciliationExplanation } from '@/components/research/DcfReconciliationExplanation';
 import { ValuationPriceScenarioCards } from '@/components/research/ValuationPriceScenarioCards';
 import { baseAssumptionsText, blockerLabel, dcfReconciliationView, readScenarioMoney, reverseDcfText, scenarioNotesList, scenarioWarningLines } from '@/lib/research/valuation-display';
 import { impliedGrowthText, sbcAdjustmentText, trackRecordText, valuationMethodView } from '@/lib/research/valuation-method';
@@ -539,8 +540,7 @@ async function ValuationView({ valuation, ticker }: { valuation: ResearchValuati
           {reconciliation.range ? (
             <p className="mt-1 text-xs text-gray-400">{t('research.ficha.dcfReconciliationRange', { low: fmt.formatMoney(reconciliation.range[0], reconciliation.currency), high: fmt.formatMoney(reconciliation.range[1], reconciliation.currency) })}</p>
           ) : <p className="mt-1 text-xs text-gray-400">{t('research.ficha.dcfReconciliationRangeUnavailable')}</p>}
-          <p className="mt-1 text-xs leading-5 text-gray-400">{t(reconciliation.baseRelation === 'same'
-            ? 'research.ficha.dcfReconciliationSame' : 'research.ficha.dcfReconciliationWeighted')}</p>
+          <DcfReconciliationExplanation view={reconciliation} locale={locale} />
         </div>
       ) : null}
       {scenarioNotes.length ? (
