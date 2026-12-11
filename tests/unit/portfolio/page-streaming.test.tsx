@@ -7,7 +7,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 // contenido a los 9,6 s cuando la página esperaba a todas a la vez).
 const m = vi.hoisted(() => ({
     summary: vi.fn(), transactions: vi.fn(), scores: vi.fn(),
-    tearsheet: vi.fn(), forecast: vi.fn(), dividends: vi.fn(),
+    tearsheet: vi.fn(), forecast: vi.fn(), dividends: vi.fn(), moves: vi.fn(),
     requireUser: vi.fn(),
 }));
 vi.mock('@/lib/actions/portfolio.actions', () => ({
@@ -18,6 +18,7 @@ vi.mock('@/lib/actions/portfolio.actions', () => ({
     getPortfolioTearsheetStrict: m.tearsheet,
     getPortfolioForecast: m.forecast,
     getPortfolioDividendProjection: m.dividends,
+    getPortfolioMoves: m.moves,
 }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: m.requireUser }));
 vi.mock('@/lib/i18n/server', () => ({
@@ -65,6 +66,7 @@ function mockTolerant(pending: boolean) {
     m.tearsheet.mockReturnValue(pending ? new Promise(() => {}) : Promise.resolve(null));
     m.forecast.mockReturnValue(pending ? new Promise(() => {}) : Promise.resolve(null));
     m.dividends.mockReturnValue(pending ? new Promise(() => {}) : Promise.resolve(null));
+    m.moves.mockReturnValue(pending ? new Promise(() => {}) : Promise.resolve(null));
 }
 
 describe('portfolio: la latencia de los módulos no es la latencia del documento', () => {
@@ -80,7 +82,7 @@ describe('portfolio: la latencia de los módulos no es la latencia del documento
         expect(result).not.toBe('blocked');
         const tabs = find(result, 'PortfolioTabs');
         expect(tabs.length).toBe(1);
-        for (const prop of ['transactions', 'scores', 'tearsheet', 'forecast', 'dividends', 'partialMessage']) {
+        for (const prop of ['transactions', 'scores', 'tearsheet', 'forecast', 'dividends', 'moves', 'partialMessage']) {
             expect(tabs[0].props?.[prop]).toBeInstanceOf(Promise);
         }
         expect(tabs[0].props?.summary).toEqual(summaryValue);
@@ -110,6 +112,17 @@ describe('portfolio: la latencia de los módulos no es la latencia del documento
         const result = await PortfolioPage({ searchParams: Promise.resolve({}) });
         expect(result).toBe('REDIRECT_TO_SIGNIN');
         expect(signInRedirect).toHaveBeenCalled();
+    });
+
+    it('keeps transactions available when only the market moves digest fails', async () => {
+        m.summary.mockResolvedValue(summaryValue);
+        mockTolerant(false);
+        m.moves.mockRejectedValue(new Error('upstream error'));
+        const result = await PortfolioPage({ searchParams: Promise.resolve({}) });
+        const [tabs] = find(result, 'PortfolioTabs');
+        await expect(tabs.props?.moves).resolves.toEqual({ value: null, error: 'portfolio.page.loadMovesFailed' });
+        await expect(tabs.props?.transactions).resolves.toMatchObject({ value: { items: [] }, error: null });
+        await expect(tabs.props?.partialMessage).resolves.toBeNull();
     });
 
     it('sin errores tolerantes el aviso se resuelve a null', async () => {

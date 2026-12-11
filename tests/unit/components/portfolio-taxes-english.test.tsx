@@ -62,7 +62,7 @@ describe('cartera en inglés', () => {
         nav.params = new URLSearchParams({ tab });
         await act(async () => {
             render(<LocaleProvider locale="en"><PortfolioTabs summary={summary} transactions={stream({ items: [], total: 0, offset: 0 })} scores={stream({} as never)}
-                tearsheet={stream(null)} forecast={stream({} as never)} dividends={stream({} as never)} userId="u" /></LocaleProvider>);
+                tearsheet={stream(null)} forecast={stream({} as never)} moves={stream(null)} dividends={stream({} as never)} userId="u" /></LocaleProvider>);
         });
         await act(async () => {});
         expect(await screen.findByText(`${label}:${holdingsEn}`)).toBeInTheDocument();

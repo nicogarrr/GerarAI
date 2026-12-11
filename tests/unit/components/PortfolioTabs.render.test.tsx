@@ -42,7 +42,7 @@ const counts = () => [h.summary, h.notice, h.allocation, h.tearsheet].map((fn) =
 const stream = <T,>(value: T, error: string | null = null) => Promise.resolve({ value, error });
 // Las lecturas tolerantes son promesas desenvueltas con use() en <Suspense>:
 // hay que vaciar la cola de microtareas para asertar los paneles resueltos.
-const base = { transactions: stream({ items: [], total: 0, offset: 0 }), scores: stream(scores), tearsheet: stream(null), forecast: stream(null), dividends: stream(null) };
+const base = { transactions: stream({ items: [], total: 0, offset: 0 }), scores: stream(scores), tearsheet: stream(null), forecast: stream(null), dividends: stream(null), moves: stream(null) };
 
 describe('Resumen: cambiar el periodo del gráfico', () => {
     it('solo repinta el gráfico, no las métricas ni el donut', async () => {
