@@ -372,6 +372,8 @@ describe('GlobalBrain: chat de cartera', () => {
         const firstShared = within(refs[0]).getByRole('link', { name: /Informe 10-K/ });
         const secondShared = within(refs[1]).getByRole('link', { name: /Informe 10-K/ });
         expect(secondShared.getAttribute('href')).toBe(firstShared.getAttribute('href'));
+        for (const link of within(refs[0]).getAllByRole('link')) expect(link).toHaveClass('min-h-11', 'min-w-11');
+        expect(within(refs[0]).getByRole('list')).toHaveClass('flex-wrap');
         expect(within(refs[0]).getByRole('link', { name: /Carta 2021/ })).toBeInTheDocument();
         expect(within(refs[1]).queryByRole('link', { name: /Carta 2021/ })).not.toBeInTheDocument();
         expect(within(refs[1]).getByRole('link', { name: /Nota 2022/ })).toBeInTheDocument();

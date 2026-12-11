@@ -978,10 +978,10 @@ const BrainMessageBubble = memo(function BrainMessageBubble({ message: m, index:
                     {m.role === 'assistant' && sourceRefs ? (
                         <nav aria-label={t('brain.sources.aria')} className="mt-2 text-xs">
                             <span>{t('brain.sources.aria')}</span>
-                            <ul className="flex flex-wrap gap-x-2">
+                            <ul className="flex flex-wrap gap-1">
                                 {sourceRefs.map((source) => (
                                     <li key={source.id} className="min-w-0">
-                                        <a href={`#${source.id}`} aria-label={t('brain.sources.reference', { number: source.number, document: source.label })} className="inline-flex min-h-11 items-center text-indigo-300 underline" onClick={(event) => {
+                                        <a href={`#${source.id}`} aria-label={t('brain.sources.reference', { number: source.number, document: source.label })} className="inline-flex min-h-11 min-w-11 items-center justify-center text-indigo-300 underline" onClick={(event) => {
                                             const target = document.getElementById(source.id);
                                             if (!target) return;
                                             event.preventDefault();
