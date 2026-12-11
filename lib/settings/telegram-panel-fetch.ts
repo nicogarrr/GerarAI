@@ -12,7 +12,10 @@ export type TelegramPanelData = {
  *  sección, HTTP o estado ausente: el panel pinta su error visible con
  *  reintento, igual que cuando la action de estado rechazaba. */
 export async function fetchTelegramPanel(): Promise<TelegramPanelData> {
-    const res = await fetch('/api/settings/telegram', { cache: 'no-store' });
+    // Sin timeout el fetch podía quedarse colgado y el panel en
+    // «Comprobando el estado de Telegram…» para siempre (auditoría 6,
+    // hallazgo 13): a los 15 s el error visible con reintento toma el relevo.
+    const res = await fetch('/api/settings/telegram', { cache: 'no-store', signal: AbortSignal.timeout(15_000) });
     if (!res.ok) throw new Error(`telegram panel http ${res.status}`);
     const body = (await res.json()) as { data?: TelegramPanelData; error?: string | null };
     if (body.error || !body.data || !body.data.status) {
