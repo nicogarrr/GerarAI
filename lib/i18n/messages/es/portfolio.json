@@ -168,6 +168,7 @@
     "riskLinkIntelligence": "Riesgo y rendimiento",
     "riskLinkExposures": "Exposiciones",
     "forecastTitle": "Valoración de la cartera actual",
+    "forecastLowCoverage": "Esta previsión solo cubre el {pct} de tu cartera: el resto no tiene tesis publicada vigente y no entra en el cálculo.",
     "forecastError": "No se pudo cargar la previsión. Reintenta en unos segundos.",
     "dividendsError": "No se pudo cargar la proyección de dividendos. Reintenta en unos segundos.",
     "noChartAction": "Ver posiciones"
