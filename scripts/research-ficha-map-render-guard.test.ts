@@ -19,10 +19,7 @@ const PAGE = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
 function branchSlices(page: string): Record<string, string> {
     const marks: [string, string][] = [
         ['overview', "if (activeView === 'overview')"],
-        ['thesis', "} else if (activeView === 'thesis')"],
-        ['financials', "} else if (activeView === 'financials')"],
         ['valuation', "} else if (activeView === 'valuation')"],
-        ['changes', "} else if (activeView === 'changes')"],
         ['documents', '} else {'],
     ];
     const positions = marks.map(([view, mark]) => {
@@ -45,6 +42,14 @@ describe('ficha: cada vista renderiza las secciones de su pestaña (mapa ↔ ren
     it('el "ver todas" del panel de noticias del Resumen apunta a la sección real en Fuentes', () => {
         assert.ok(PAGE.includes('?view=fuentes#noticias`}'), 'el enlace "ver todas" lleva a ?view=fuentes#noticias');
         assert.ok(!PAGE.includes('href="#noticias"'), 'no queda el href="#noticias" roto');
+    });
+
+    it('los CTA específicos de auditoría y cambios aterrizan en su sección', () => {
+        const sources = readFileSync('app/(root)/research/sources/page.tsx', 'utf8');
+        assert.match(PAGE, /#tesis-actual`\}>\{t\('research\.fichaGenerateThesisForAudit'\)/);
+        assert.match(sources, /#tesis-actual` : '\/research'\}>\s*\{t\('research\.sourcesPage\.generateThesis'\)/);
+        assert.match(PAGE, /\?view=fuentes#cambios`\}\s*>\s*\{t\('research\.fichaViewAllChanges'\)/);
+        assert.match(PAGE, /\?view=fuentes#documentos`\}>\{t\('research\.fichaImportSourcesFirst'\)/);
     });
 
     const slices = branchSlices(PAGE);

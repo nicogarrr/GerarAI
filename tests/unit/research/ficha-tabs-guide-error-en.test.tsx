@@ -1,5 +1,4 @@
-import { render, screen } from '@testing-library/react';
-import { renderToStaticMarkup } from 'react-dom/server';
+import { render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import RootError from '@/app/(root)/error';
@@ -25,13 +24,21 @@ describe('Pestañas de la ficha, guía y pantalla de error en inglés', () => {
         expect(Object.keys(en.tabs)).toEqual(Object.keys(es.tabs));
     });
 
-    it('las seis pestañas de la ficha en inglés, mismas URLs', () => {
-        expect(Object.values(en.tabs)).toEqual(['Overview', 'Thesis', 'Financials', 'Valuation', 'Tracking', 'Sources']);
-        const html = renderToStaticMarkup(<CompanyNavigation activeView="overview" locale="en" ticker="MSFT" />);
-        expect(html).toContain('aria-label="Company sections"');
-        expect(html).toContain('>Valuation<');
-        expect(html).toContain('view=valoracion');
-        expect(html).not.toContain('Valoración');
+    it.each([
+        ['en', 'Company sections', ['Overview', 'Valuation & financials', 'Data & sources']],
+        ['es', 'Secciones de la empresa', ['Resumen', 'Valoración y finanzas', 'Datos y fuentes']],
+    ] as const)('tres pestañas localizadas y destinos canónicos en %s', (locale, aria, names) => {
+        render(<CompanyNavigation activeView="financials" locale={locale} ticker="MSFT" />);
+        const nav = screen.getByRole('navigation', { name: aria });
+        const links = within(nav).getAllByRole('link');
+        expect(links.map((link) => link.textContent)).toEqual(names);
+        expect(links.map((link) => link.getAttribute('href'))).toEqual([
+            '/research/MSFT', '/research/MSFT?view=valoracion', '/research/MSFT?view=fuentes',
+        ]);
+        expect(links.filter((link) => link.getAttribute('aria-current') === 'page')).toEqual([links[1]]);
+        expect(nav).toHaveClass('flex-wrap');
+        expect(nav).not.toHaveClass('overflow-x-auto');
+        for (const link of links) expect(link).toHaveClass('min-h-[44px]');
     });
 
     it('guía de investigación en inglés', () => {
@@ -51,10 +58,7 @@ describe('Pestañas de la ficha, guía y pantalla de error en inglés', () => {
         expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
     });
 
-    it('en español no cambia', () => {
-        const html = renderToStaticMarkup(<CompanyNavigation activeView="overview" ticker="MSFT" />);
-        expect(html).toContain('aria-label="Secciones de la empresa"');
-        expect(html).toContain('>Valoración<');
+    it('pantalla de error en español', () => {
         vi.spyOn(console, 'error').mockImplementation(() => {});
         render(<RootError error={new Error('boom')} reset={vi.fn()} />);
         expect(screen.getByRole('heading', { name: 'No se pudo completar la operación' })).toBeTruthy();

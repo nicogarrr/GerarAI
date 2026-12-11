@@ -42,16 +42,16 @@ describe('Hechos financieros, afirmaciones y escenarios de la ficha en inglés',
     });
 
     it('tabla de hechos en inglés', () => {
-        const html = renderToStaticMarkup(<FactTable facts={[fact]} locale="en" refreshLabel="Refresh" ticker="MSFT" />);
+        const html = renderToStaticMarkup(<FactTable facts={[fact]} locale="en" ticker="MSFT" />);
         expect(html).toContain('Includes unofficial figures, unaudited and not checked against the issuer.');
         expect(html).toContain('>Metric<');
         expect(html).toContain('>Period<');
         expect(html).toContain('>Value<');
         expect(html).toContain('unknown');
         expect(html).not.toMatch(/Métrica|desconocido|Hechos financieros/);
-        const empty = renderToStaticMarkup(<FactTable facts={[]} locale="en" refreshLabel="Refresh" ticker="MSFT" />);
+        const empty = renderToStaticMarkup(<FactTable facts={[]} locale="en" ticker="MSFT" />);
         expect(empty).toContain('There are no stored financial facts yet.');
-        expect(empty).toContain('Press «Refresh» above');
+        expect(empty).toContain('when the financials are updated');
     });
 
     it('cuarentena y aviso de antigüedad en inglés', () => {
@@ -76,7 +76,7 @@ describe('Hechos financieros, afirmaciones y escenarios de la ficha en inglés',
     });
 
     it('en español no cambia', () => {
-        const html = renderToStaticMarkup(<FactTable facts={[fact]} refreshLabel="Actualizar" ticker="MSFT" />);
+        const html = renderToStaticMarkup(<FactTable facts={[fact]} ticker="MSFT" />);
         expect(html).toContain('Incluye cifras no oficiales, sin auditar ni contrastar con el emisor.');
         expect(html).toContain('>Métrica<');
         expect(factDisplayAudit('X', { metric: 'eps', unit: 'USD', period: 'FY', value: '1' })).toBe('BPA pendiente de auditoría: unidad no verificada');

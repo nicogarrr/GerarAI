@@ -169,7 +169,7 @@ describe('view-outage', () => {
     });
     it('reintento conserva la vista activa', () => {
         expect(viewRetryHref('AAPL', 'overview')).toBe('/research/AAPL');
-        expect(viewRetryHref('BRK/B', 'holders')).toBe('/research/BRK%2FB?view=seguimiento#superinversores');
+        expect(viewRetryHref('BRK/B', 'holders')).toBe('/research/BRK%2FB?view=fuentes#superinversores');
     });
 });
 

@@ -44,11 +44,11 @@ describe('todas las rutas de comandos', () => {
     it('cada comando lleva a su pantalla', () => {
         expect(Object.fromEntries(TICKER_COMMANDS.map((c) => [c.code, c.href('X')]))).toEqual({
             DES: '/research/X',
-            FA: '/research/X?view=financials',
-            HDS: '/research/X?view=holders',
+            FA: '/research/X?view=valoracion#financieros',
+            HDS: '/research/X?view=fuentes#superinversores',
             N: '/research/news?ticker=X',
             GP: '/research/X#grafico',
-            TESIS: '/research/X?view=tesis', // #7304: la tesis tiene una sola URL canonica
+            TESIS: '/research/X#tesis-actual', // #7304: la tesis tiene una sola URL canonica
             ALERT: '/alerts?symbol=X',
         });
     });

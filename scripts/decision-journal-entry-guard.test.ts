@@ -16,7 +16,7 @@ describe('entrada al diario de decisiones desde la ficha', () => {
         assert.match(menu, /<DecisionJournalEntryLink className=\{ITEM\} ticker=\{ticker\} \/>/);
         assert.match(journalLink, /data-testid="decision-journal-entry"/);
         assert.match(journalLink, /DECISION_JOURNAL_ANCHOR = 'diario-decisiones'/);
-        assert.match(journalLink, /\?view=seguimiento#\$\{DECISION_JOURNAL_ANCHOR\}/);
+        assert.match(journalLink, /\?view=fuentes#\$\{DECISION_JOURNAL_ANCHOR\}/);
         assert.match(journalLink, /scrollToHashAnchor\(DECISION_JOURNAL_ANCHOR\)/);
         assert.match(journalLink, /Diario de decisiones/);
     });

@@ -39,7 +39,7 @@ describe('estados vacíos con siguiente paso', () => {
         const es = JSON.parse(readFileSync('lib/i18n/messages/es/research.json', 'utf8'));
         assert.equal(es.journal.title, 'Diario de decisiones');
         const empty = section.slice(section.indexOf('!lessons.length'));
-        assert.ok(/<EmptyLink href=\{`\/research\/\$\{encodeURIComponent\(ticker\)\}\?view=seguimiento#diario-decisiones`\}>\{t\('research\.journal\.title'\)\}<\/EmptyLink>/.test(empty), 'CTA al diario con el ancla existente');
+        assert.ok(/<EmptyLink href=\{`\/research\/\$\{encodeURIComponent\(ticker\)\}\?view=fuentes#diario-decisiones`\}>\{t\('research\.journal\.title'\)\}<\/EmptyLink>/.test(empty), 'CTA al diario con el ancla existente');
     });
 
     it('sin noticias recientes: enlaza a /research/news', () => {

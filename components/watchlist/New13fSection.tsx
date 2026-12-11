@@ -11,6 +11,10 @@ export default async function New13fSection({ promise, t }: {
     const result = await promise;
     const rows = (result.data ?? []).map(item => mapNewPositions(item.ticker, item));
     if (!result.unavailable && rows.length === 0) return null;
+    // Auditoría 5 (11-dic-2026): si TODAS las filas son «Sin datos», la
+    // sección pintaba una fila por ticker sin aportar nada; se oculta entera.
+    // Las filas con dato real (ok o count_only) la mantienen visible.
+    if (!result.unavailable && rows.length > 0 && rows.every((row) => row.status === 'no_data')) return null;
     return <section className="rounded-xl border border-gray-700/60 bg-gray-900/60 p-4">
         <h2 className="text-sm font-semibold text-gray-200">{t('watchlist.new13f.title')}</h2>
         {result.unavailable ? <p role="status" className="mt-2 text-xs text-gray-400">{t('watchlist.new13f.unavailable')}</p> : (

@@ -37,12 +37,12 @@ for (const vp of VIEWPORTS) {
 
       // «Diario de decisiones»: vive en el menú de cabecera «Más acciones»
       // (CompanyActionsMenu; antes en un <details>). El enlace lleva al
-      // diario de la pestaña Seguimiento y lo deja a la vista.
+      // diario de la pestaña Datos y fuentes y lo deja a la vista.
       await page.getByRole("button", { name: "Más acciones" }).click();
       const link = page.getByTestId("decision-journal-entry");
       await expect(link).toBeVisible();
       await link.click();
-      await expect(page).toHaveURL(/view=seguimiento#diario-decisiones/);
+      await expect(page).toHaveURL(/view=fuentes#diario-decisiones/);
       const journal = page.locator("#diario-decisiones");
       await expect(journal).toBeVisible({ timeout: 30_000 });
       await expect(journal).toBeInViewport({ timeout: 10_000 });

@@ -22,7 +22,7 @@ import { showAnalystBlocks, TABS, type View } from '@/lib/research/research-view
 // JSX real (región exacta del elemento, no hasta </header>).
 
 const VIEWS_CON_BLOQUES: View[] = ['valuation'];
-const VIEWS_SIN_BLOQUES: View[] = ['overview', 'thesis', 'financials', 'changes', 'documents'];
+const VIEWS_SIN_BLOQUES: View[] = ['overview', 'documents'];
 
 function renderGate(activeView: View) {
     return render(
@@ -46,7 +46,7 @@ describe('showAnalystBlocks: puerta pura por vista', () => {
 
     it('los dos grupos cubren exactamente las pestañas de entrada, sin solape', () => {
         // activeView solo toma el módulo de entrada de cada pestaña: los
-        // grupos con/sin bloques deben particionar esas seis vistas.
+        // grupos con/sin bloques deben particionar esas tres vistas.
         const entrada = TABS.map((tab) => tab.entry).sort();
         const cubiertas = [...VIEWS_CON_BLOQUES, ...VIEWS_SIN_BLOQUES].sort();
         expect(new Set(cubiertas).size).toBe(cubiertas.length);

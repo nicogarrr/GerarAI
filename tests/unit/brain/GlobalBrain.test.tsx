@@ -225,12 +225,12 @@ describe('GlobalBrain: pastilla "Viendo"', () => {
     });
     it('un cambio de pestaña de AAPL actualiza el enlace y solo envía el descriptor permitido al chat', async () => {
         pathname = '/research/AAPL';
-        search = 'view=finanzas&years=4&periodicity=quarterly&metrics=revenue';
+        search = 'view=valoracion&section=financieros&years=4&periodicity=quarterly&metrics=revenue';
         chatWithPortfolio.mockResolvedValue({ success: true, message: 'ok', citations: [], context: { label: 'AAPL', ticker: 'AAPL', company_name: 'Apple', company_resolved: true } });
         const { rerender } = render(<GlobalBrain userId="u1" />);
         await open();
         const pill = screen.getByTestId('brain-page-context');
-        expect(pill).toHaveAttribute('href', '/research/AAPL?view=finanzas');
+        expect(pill).toHaveAttribute('href', '/research/AAPL?view=valoracion&section=financieros');
         expect(pill).toHaveTextContent('Página: AAPL · Finanzas');
         ask('¿Qué datos hay en esta pestaña?');
         await waitFor(() => expect(chatWithPortfolio).toHaveBeenCalledTimes(1));

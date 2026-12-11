@@ -31,11 +31,11 @@ export type TickerCommand = {
 
 export const TICKER_COMMANDS: readonly TickerCommand[] = [
   { code: 'DES', labelKey: 'search.command.labels.des', href: (t) => `/research/${encodeURIComponent(t)}` },
-  { code: 'FA', labelKey: 'search.command.labels.fa', href: (t) => `/research/${encodeURIComponent(t)}?view=financials` },
-  { code: 'HDS', labelKey: 'search.command.labels.hds', href: (t) => `/research/${encodeURIComponent(t)}?view=holders` },
+  { code: 'FA', labelKey: 'search.command.labels.fa', href: (t) => `/research/${encodeURIComponent(t)}?view=valoracion#financieros` },
+  { code: 'HDS', labelKey: 'search.command.labels.hds', href: (t) => `/research/${encodeURIComponent(t)}?view=fuentes#superinversores` },
   { code: 'N', labelKey: 'search.command.labels.n', href: (t) => `/research/news?ticker=${encodeURIComponent(t)}` },
   { code: 'GP', labelKey: 'search.command.labels.gp', href: (t) => `/research/${encodeURIComponent(t)}#grafico` },
-  { code: 'TESIS', labelKey: 'search.command.labels.tesis', href: (t) => `/research/${encodeURIComponent(t)}?view=tesis` },
+  { code: 'TESIS', labelKey: 'search.command.labels.tesis', href: (t) => `/research/${encodeURIComponent(t)}#tesis-actual` },
   { code: 'ALERT', labelKey: 'search.command.labels.alert', href: (t) => `/alerts?symbol=${encodeURIComponent(t)}` },
 ] as const;
 

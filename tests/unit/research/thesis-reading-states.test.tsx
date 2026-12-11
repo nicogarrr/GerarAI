@@ -5,6 +5,7 @@ import { researchRequest } from '@/lib/research/client';
 import ThesisReadingPage from '@/app/(root)/research/[ticker]/tesis/page';
 import { AppError } from '@/lib/types/errors';
 
+vi.mock('next/navigation', () => ({ redirect: (href: string) => { throw new Error(`redirect:${href}`); } }));
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
 vi.mock('@/lib/actions/research.actions', () => ({ getResearchCompanySnapshot: vi.fn(), getResearchThesisWorkspace: vi.fn() }));
 vi.mock('@/lib/research/client', () => ({ researchRequest: vi.fn() }));
@@ -31,6 +32,16 @@ beforeEach(() => {
 });
 
 describe('vista de lectura de la tesis: estados honestos', () => {
+    it('la ruta histórica en producción abre la sección de tesis, no el inicio de la ficha', async () => {
+        vi.stubEnv('NODE_ENV', 'production');
+        try {
+            await expect(ThesisReadingPage({ params: Promise.resolve({ ticker: 'BRK/B' }) }))
+                .rejects.toThrow('redirect:/research/BRK%2FB?section=tesis-actual');
+        } finally {
+            vi.unstubAllEnvs();
+        }
+    });
+
     it('si el workspace falla, dice que no se pudo cargar y no que no haya tesis', async () => {
         vi.mocked(getResearchThesisWorkspace).mockRejectedValue(new Error('500'));
         render(await page());
