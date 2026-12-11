@@ -57,7 +57,7 @@ export const ROUTE_AREAS: Readonly<Record<string, readonly string[]>> = {
   "/privacidad": [...BASE_AREAS],
   "/propicks": [...BASE_AREAS, "propicks", "watchlist"],
   "/propicks/estrategias": [...BASE_AREAS],
-  "/recomendaciones": [...BASE_AREAS],
+  "/recomendaciones": [...BASE_AREAS, "recommendations"],
   "/research": [...BASE_AREAS, "research", "workProducts"],
   "/research/[ticker]": [...BASE_AREAS, "alerts", "calendar", "glossary", "insider", "markets", "ownership", "portfolio", "propicks", "research", "screener", "shorts", "watchlist"],
   "/research/[ticker]/decision-lessons": [...BASE_AREAS],

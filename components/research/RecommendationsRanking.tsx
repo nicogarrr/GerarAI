@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-import { getT } from '@/lib/i18n/server';
+import { getFormat, getT } from '@/lib/i18n/server';
 import type { Recommendation } from '@/lib/research/recommendations';
 
 /** Puntos máximos por bloque (docs/recomendaciones-motor.md): suman 100. */
@@ -67,11 +67,6 @@ function stripMissingTag(entry: string): string {
   return entry.replace(/^(SIN_DATOS|NO_DATA):\s*/, '');
 }
 
-function formatPct(value: number): string {
-  const sign = value >= 0 ? '+' : '';
-  return `${sign}${(value * 100).toFixed(1).replace('.', ',')}%`;
-}
-
 export type RecommendationOrigin = 'portfolio' | 'watchlist' | 'both';
 
 /**
@@ -91,6 +86,8 @@ export async function RecommendationsRanking({
   origins: Record<string, RecommendationOrigin>;
 }) {
   const t = await getT();
+  // Números con las reglas del locale de la request (nunca coma a fuego).
+  const fmt = await getFormat();
   // Claves literales: TranslationKey no admite claves dinámicas.
   const blockLabels: Record<ScoreBlock, string> = {
     valoracion: t('recommendations.scoreBlocks.valoracion'),
@@ -150,7 +147,8 @@ export async function RecommendationsRanking({
               </span>
               {rec.upside_pct !== null ? (
                 <span className="text-sm text-gray-300">
-                  {formatPct(rec.upside_pct)} {t('recommendations.row.vsFairValue')}
+                  {fmt.formatPercent(rec.upside_pct, { digits: 1, signDisplay: 'always' })}{' '}
+                  {t('recommendations.row.vsFairValue')}
                 </span>
               ) : null}
             </div>
@@ -167,7 +165,8 @@ export async function RecommendationsRanking({
                     <>
                       {' · '}
                       {t('recommendations.row.capPrefix')}{' '}
-                      {String(rec.confidence_cap).replace('.', ',')}: {capReason}
+                      {fmt.formatNumber(rec.confidence_cap, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}:{' '}
+                      {capReason}
                     </>
                   ) : null}
                 </>
