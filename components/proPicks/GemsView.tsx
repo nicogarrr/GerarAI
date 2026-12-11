@@ -1,12 +1,34 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Loader2, RefreshCw, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import { getGems, reviewGems, type GemItem } from '@/lib/actions/propicks-gems.actions';
 import { gemReasonLabel, gemReasonValue } from './gemsFormat';
+
+/** Presupuesto de la lectura de joyas: la acción usa la lectura rápida
+    del backend (~17 s en el peor caso: 8 s + reintento de 8 s). */
+const GEMS_LOAD_TIMEOUT_MS = 30_000;
+/** Presupuesto de la revisión IA: la acción fija 55 s en el servidor. */
+const GEMS_REVIEW_TIMEOUT_MS = 60_000;
+
+/**
+ * Acota la espera de una acción de servidor: si la acción se queda colgada
+ * (cola de Next, transporte sin respuesta), la espera termina en error
+ * declarado en vez de dejar la vista en «cargando» para siempre con los
+ * botones deshabilitados. Devuelve null al agotar el presupuesto; la
+ * promesa perdedora sigue su curso sin tocar el estado. Mismo patrón que
+ * DcaBacktestPanel/ProPicksTabs para el backtest.
+ */
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), ms);
+    });
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
 
 export default function GemsView() {
     const t = useT();
@@ -20,31 +42,61 @@ export default function GemsView() {
     // está disponible el botón parecía no hacer nada (cada joya volvía con un
     // discreto «Sin revisión IA» y ya).
     const [reviewStatus, setReviewStatus] = useState<string | null>(null);
+    // Una respuesta tardía de un intento anterior no puede pisar el estado
+    // del intento vigente (reintento tras timeout, doble clic).
+    const requestId = useRef(0);
 
     const load = async () => {
+        const request = ++requestId.current;
         setLoading(true);
         setError(null);
-        const result = await getGems();
-        if ('error' in result) setError(t('propicks.gems.loadError'));
-        else setGems(result);
-        setLoading(false);
+        try {
+            const result = await withTimeout(getGems(), GEMS_LOAD_TIMEOUT_MS);
+            if (request !== requestId.current) return;
+            if (result === null) {
+                // En vivo (2026-12-11) la vista quedó vacía sin mensaje y
+                // con los botones deshabilitados tras 20 s: la acción no
+                // resolvía ni fallaba y no había presupuesto propio.
+                setError(t('propicks.gems.timeout'));
+            } else if ('error' in result) {
+                setError(t('propicks.gems.loadError'));
+            } else {
+                setGems(result);
+            }
+        } catch {
+            // Sin catch, un rechazo dejaba loading en true para siempre.
+            if (request !== requestId.current) return;
+            setError(t('propicks.gems.loadError'));
+        } finally {
+            if (request === requestId.current) setLoading(false);
+        }
     };
 
     const review = async () => {
+        const request = ++requestId.current;
         setReviewing(true);
         setError(null);
         setReviewStatus(null);
-        const result = await reviewGems();
-        if ('error' in result) {
-            setError(result.error);
-        } else {
-            setGems(result);
-            const reviewed = result.filter((gem) => gem.review_status === 'reviewed').length;
-            setReviewStatus(reviewed > 0
-                ? t('propicks.gems.reviewDone', { reviewed, total: result.length })
-                : t('propicks.gems.reviewUnavailable'));
+        try {
+            const result = await withTimeout(reviewGems(), GEMS_REVIEW_TIMEOUT_MS);
+            if (request !== requestId.current) return;
+            if (result === null) {
+                setError(t('propicks.gems.reviewTimeout'));
+            } else if ('error' in result) {
+                setError(t('propicks.gems.reviewError'));
+            } else {
+                setGems(result);
+                const reviewed = result.filter((gem) => gem.review_status === 'reviewed').length;
+                setReviewStatus(reviewed > 0
+                    ? t('propicks.gems.reviewDone', { reviewed, total: result.length })
+                    : t('propicks.gems.reviewUnavailable'));
+            }
+        } catch {
+            if (request !== requestId.current) return;
+            setError(t('propicks.gems.reviewError'));
+        } finally {
+            if (request === requestId.current) setReviewing(false);
         }
-        setReviewing(false);
     };
 
     useEffect(() => {
