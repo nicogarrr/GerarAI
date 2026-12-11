@@ -21,6 +21,7 @@ void test('el estado de error inline se conserva en las dos vías de fallo', () 
     // Vía 1: excepción en la búsqueda; vía 2: fallo al cargar populares.
     // Ambas deben seguir activando el indicador (F215: error != lista vacía).
     const activaciones = source.match(/setSearchError\(true\)/g) ?? [];
+    assert.match(source, /setPopularError\(true\)/);
     assert.ok(activaciones.length >= 2, `setSearchError(true) aparece ${activaciones.length} veces, esperadas >= 2`);
     assert.ok(source.includes("result.status === 'error'"), 'el fallo de proveedor sin excepción también se señala');
 });
