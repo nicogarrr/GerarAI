@@ -13,7 +13,7 @@ import { chartPriceUnit } from '@/lib/market/chart-price-units';
 import { FairValueCard } from '@/components/research/FairValueCard';
 import { getCanonicalFairValue } from '@/lib/research/fair-value';
 import type { ResearchTtm } from '@/lib/research/ttm-display';
-import { canonical52WeekRange, canonicalAnalystTarget, canonicalEpsTtm, canonicalPer } from '@/lib/research/canonical-metrics';
+import { canonical52WeekRange, canonicalAnalystTarget, canonicalEpsTtm, canonicalEpsTtmPeriodEnd, canonicalPer } from '@/lib/research/canonical-metrics';
 import { dividendYieldReading } from '@/lib/research/canonical-dividend';
 
 const GRADE_KEYS = {
@@ -193,10 +193,16 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
   const quote = livePrice !== null && liveCurrency ? { price: livePrice, currency: liveCurrency } : null;
   const canonicalPe = canonicalPer(quote, eps);
   if (canonicalPe !== null) {
+    // Un solo PER con fuente y fecha (vivo 2026-12-11: «15,9x» sin decir de
+    // dónde salía, frente a «14,1x» en la misma ficha). La nota dice que es
+    // precio vivo / BPA TTM y a qué fecha cierra el BPA; sin cierre no hay
+    // PER canónico, así que la nota siempre está cuando la fila se pinta.
+    const epsPeriodEnd = canonicalEpsTtmPeriodEnd(ttm);
     rows.push(
       <Row
         key="per"
         label={t('research.glance.peLabel')}
+        note={epsPeriodEnd ? t('research.glance.perSourceNote', { date: formatMarketDate(epsPeriodEnd) }) : undefined}
         value={`${formatNumber(canonicalPe, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}x`}
       />,
     );
