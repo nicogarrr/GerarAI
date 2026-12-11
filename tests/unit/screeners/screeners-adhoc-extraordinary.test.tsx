@@ -101,3 +101,26 @@ describe('/screeners ad-hoc: marca «valor extraordinario»', () => {
     expect(html).not.toContain('valor extraordinario');
   });
 });
+
+
+describe('/screeners: recuperación del workspace', () => {
+  const workspaceFailure = 'No se pudieron cargar el constructor de filtros ni los filtros guardados.';
+
+  it('sin ejecución no dice que el screener no se pudo ejecutar', async () => {
+    mocks.getScreenerWorkspace.mockRejectedValueOnce(new Error('workspace response invalid'));
+    const html = await renderPage({});
+    expect(html).toContain(workspaceFailure);
+    expect(html).not.toContain('No se pudo ejecutar el screener.');
+    expect(mocks.runAdHocScreen).not.toHaveBeenCalled();
+  });
+
+  it('mantiene los resultados independientes y ofrece reintentar el workspace sin reconstruir la URL', async () => {
+    mocks.getScreenerWorkspace.mockRejectedValueOnce(new Error('workspace response invalid'));
+    mocks.runAdHocScreen.mockResolvedValueOnce(resultOf({ results: [rowOf()] }));
+    const html = await renderPage({ left: 'net_margin', right: '0.1', pagina: '2', source: 'preset' });
+    expect(html).toContain('Alpha');
+    expect(html).toContain(workspaceFailure);
+    expect(html).not.toContain('No se pudo ejecutar el screener.');
+    expect(html).toMatch(/<button[^>]*type="button"[^>]*>(?:(?!<\/button>).)*Reintentar/s);
+  });
+});

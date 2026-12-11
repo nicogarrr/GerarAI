@@ -148,7 +148,6 @@ async function ResultsSection({ run, requestedPage, resultsPageHref }: {
       {screenError ? (
         <DegradedState
           description={screenError}
-          retryHref={resultsPageHref(requestedPage)}
           retryLabel={t('common.actions.retry')}
           title={t('screener.screens.runFailed')}
         />
@@ -171,7 +170,21 @@ async function WorkspaceSections({ query, operator, incompleteRun, workspaceProm
   try {
     workspace = await workspacePromise;
   } catch (error) {
-    if (!isBackendUnavailableError(error)) throw error;
+    if (!isBackendUnavailableError(error)) {
+      // Un fallo que NO es backend caído (p. ej. 4xx o respuesta inválida)
+      // antes se relanzaba: el boundary de la ruta sustituía la página
+      // entera y el esqueleto del constructor quedaba como único resto
+      // visible mientras debajo ya se veía el error del motor (auditoría 6,
+      // hallazgo 7). La sección degrada en su sitio, con reintento.
+      const t = await getT();
+      return (
+        <DegradedState
+          description={t('ui.sectionError.generic')}
+          retryLabel={t('common.actions.retry')}
+          title={t('screener.screens.workspaceFailed')}
+        />
+      );
+    }
     // Solo omitimos este aviso si sabemos que resultados ya muestra el suyo.
     if (run && (await run).kind === 'offline') return null;
     return <BackendOffline as="section" feature="Screeners" retryHref={retryHref} />;

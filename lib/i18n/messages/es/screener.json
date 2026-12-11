@@ -236,6 +236,7 @@
     "onlyMatches": "Solo se muestran coincidencias. {count} empresas no cumplen el filtro.",
     "formulaInvalid": "La fórmula del screener no es válida. Revisa la sintaxis y reintenta.",
     "runFailed": "No se pudo ejecutar el screener.",
+    "workspaceFailed": "No se pudieron cargar el constructor de filtros ni los filtros guardados.",
     "adhocTitle": "Ejecutar un filtro ad-hoc",
     "incomplete": "El filtro no se ejecutó: falta la métrica o el valor de la condición. Complétalos y pulsa Ejecutar.",
     "savedTitle": "Filtros guardados",
