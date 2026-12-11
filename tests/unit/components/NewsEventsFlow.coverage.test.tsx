@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-vi.mock('next/link',()=>({default:({children,...props}:React.AnchorHTMLAttributes<HTMLAnchorElement>)=><a {...props}>{children}</a>}));
+const routing = vi.hoisted(() => ({ pending: false }));
+vi.mock('next/link',()=>({default:({children,...props}:React.AnchorHTMLAttributes<HTMLAnchorElement>)=><a {...props}>{children}</a>, useLinkStatus: () => ({ pending: routing.pending })}));
 vi.mock('next/headers',()=>({cookies:async()=>({get:()=>undefined})}));
 import { NewsEventsFlow, eventDateText } from '@/components/research/NewsEventsFlow';
 
@@ -32,6 +33,21 @@ describe('NewsEventsFlow cobertura de ramas',()=>{
   expect(within(pager!).getByRole('link',{name:/Siguiente/})).toHaveAttribute('href','/research/news?lane=empresa&ticker=ASTS&pagina=3');
   const links=screen.getAllByRole('link').map((a)=>a.getAttribute('href')??'');
   expect(links.some((h)=>h.includes('lane=macro')&&h.includes('ticker=ASTS'))).toBe(true);
+ });
+ it('muestra el aviso durante la transición y lo retira cuando el router vuelve a reposo',async()=>{
+  const layout=await view({events:[event(1)],hasMore:true,lane:'empresa',page:2,ticker:'ASTS',portfolioTickers:[],watchlistTickers:[]});
+  const rendered=render(<div data-test-phase="idle">{layout}</div>);
+  const next=()=>screen.getAllByRole('link',{name:/Siguiente/}).find((link)=>link.getAttribute('rel')==='next')!;
+  expect(within(next()).queryByText(/Cargando/)).toBeNull();
+  try {
+   routing.pending=true;
+   rendered.rerender(<div data-test-phase="pending">{await view({events:[event(1)],hasMore:true,lane:'empresa',page:2,ticker:'ASTS',portfolioTickers:[],watchlistTickers:[]})}</div>);
+   expect(within(next()).getByText(/Cargando/)).toBeInTheDocument();
+   routing.pending=false;
+   rendered.rerender(<div data-test-phase="settled">{await view({events:[event(1)],hasMore:true,lane:'empresa',page:2,ticker:'ASTS',portfolioTickers:[],watchlistTickers:[]})}</div>);
+   expect(within(next()).queryByText(/Cargando/)).toBeNull();
+   expect(next()).toHaveAttribute('href','/research/news?lane=empresa&ticker=ASTS&pagina=3');
+  } finally { routing.pending=false; }
  });
  it('chips de cobertura, gobierno y macro con/sin tema',async()=>{
   render(await view({events:[
