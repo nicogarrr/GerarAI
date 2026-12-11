@@ -103,6 +103,7 @@ import { NewsPreparingNotice } from '@/components/research/NewsPreparingNotice';
 import { getNewsPreparing } from '@/lib/research/news-preparing';
 import { TtmPanel } from '@/components/research/TtmPanel';
 import { DebtLeasesPanel } from '@/components/research/DebtLeasesPanel';
+import { DataDepthPanel } from '@/components/research/DataDepthPanel';
 import { ClaimFreshnessPanel } from '@/components/research/ClaimFreshnessPanel';
 import { ValuationHistoryPanel } from '@/components/research/ValuationHistoryPanel';
 import { ShareholderIrrPanel } from '@/components/research/ShareholderIrrPanel';
@@ -152,6 +153,7 @@ import {
   getResearchDocumentsWorkspace,
   getResearchFinancialsWorkspace,
   getResearchDebtLeases,
+  getResearchDataDepth,
   getResearchClaimFreshness,
   getResearchValuationHistory,
   getResearchShareholderIrr,
@@ -894,6 +896,11 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   const debtLeasesRead = activeView === 'valuation' || activeView === 'financials'
     ? settleResearchBatch([
         { key: 'debt-leases', promise: withResearchTelemetry('debt-leases', () => getResearchDebtLeases(ticker)) },
+      ], RESEARCH_RENDER_BUDGET_MS)
+    : undefined;
+  const dataDepthRead = activeView === 'documents'
+    ? settleResearchBatch([
+        { key: 'data-depth', promise: withResearchTelemetry('data-depth', () => getResearchDataDepth(ticker)) },
       ], RESEARCH_RENDER_BUDGET_MS)
     : undefined;
   const claimFreshnessRead = activeView === 'documents'
@@ -2029,6 +2036,16 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         {/* F249: las fichas enlazan a la fuente primaria cuando el
             documento tiene source_url (filings SEC la traen); sin URL la
             ficha queda como texto, nunca un enlace roto. */}
+        <Panel title={t('research.dataDepth.title')}>
+          <DeferredResearchSection
+            build={async () => {
+              const [result] = await (dataDepthRead ?? []);
+              if (result && !result.ok) throw result.error ?? new Error(result.reason);
+              return <DataDepthPanel data={result?.value ?? null} locale={locale} />;
+            }}
+            onError={() => <SectionLoadError locale={locale} title={t('research.dataDepth.title')} />}
+          />
+        </Panel>
         <Panel title={t('research.claimFreshness.title')}>
           <DeferredResearchSection
             build={async () => {

@@ -2174,6 +2174,18 @@
     "leasesPartialNote": "The operating lease liability may be partial: ingestion cannot tell whether the issuer reported only the non-current part.",
     "noShortTermInvestments": "No short-term investments reported at this close: nothing is subtracted for them."
   },
+  "dataDepth": {
+    "title": "Data depth",
+    "noData": "No data-depth information for this company.",
+    "financials": "Annual fiscal years",
+    "prices": "Prices",
+    "transcripts": "Transcripts",
+    "years": "{count} fiscal years ({first}–{last})",
+    "days": "{count} sessions ({first} – {last})",
+    "count": "{count} transcripts",
+    "statusOk": "Available",
+    "statusMissing": "No data"
+  },
   "claimFreshness": {
     "title": "Claim freshness",
     "noData": "No live claims for this company.",
