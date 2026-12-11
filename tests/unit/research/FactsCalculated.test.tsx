@@ -43,11 +43,11 @@ describe('Hechos derivados conservan la marca «Calculado» (no es etiqueta de f
         expect(html).not.toContain('Calculado');
     });
     it('FactTable: con solo hechos derivados aparece «Calculado» junto al valor (cards y tabla)', () => {
-        const html = renderToStaticMarkup(<FactTable facts={[derivedFact]} refreshLabel="Actualizar" ticker="MSFT" />);
+        const html = renderToStaticMarkup(<FactTable facts={[derivedFact]} ticker="MSFT" />);
         expect(html).toContain('Calculado');
     });
     it('FactTable: con solo hechos reportados no aparece «Calculado»', () => {
-        const html = renderToStaticMarkup(<FactTable facts={[baseFact]} refreshLabel="Actualizar" ticker="MSFT" />);
+        const html = renderToStaticMarkup(<FactTable facts={[baseFact]} ticker="MSFT" />);
         expect(html).not.toContain('Calculado');
     });
 });

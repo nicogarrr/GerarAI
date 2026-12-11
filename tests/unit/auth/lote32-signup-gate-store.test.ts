@@ -10,9 +10,9 @@ const mocks = vi.hoisted(() => ({
     connectToDatabase: vi.fn(async () => undefined as unknown),
     SignupGateSetting: { findOne: vi.fn(), updateOne: vi.fn(async () => ({})) },
     SignupCounter: { findOneAndUpdate: vi.fn(), updateOne: vi.fn(async () => ({})) },
-    SignupFormToken: { create: vi.fn(async () => ({})) },
+    SignupFormToken: { create: vi.fn(async (_doc: { tokenHash: string; token?: string; expireAt: Date }) => ({})) },
     SignupAttempt: { create: vi.fn(), exists: vi.fn(), updateOne: vi.fn(async () => ({})), find: vi.fn() },
-    AccountApproval: { updateOne: vi.fn(async () => ({})) },
+    AccountApproval: { updateOne: vi.fn(async (_filter: unknown, _update: { $set: Record<string, unknown> }) => ({})) },
 }));
 vi.mock('@/database/mongoose', () => ({ connectToDatabase: mocks.connectToDatabase }));
 vi.mock('@/database/models/signup-gate.model', () => ({
@@ -93,7 +93,7 @@ describe('contador atomico: 1..N sin repetir, carrera de upsert reintentada una 
 describe('token de formulario: una sola vez por hash; la auditoria nunca rompe el alta', () => {
     it('crea el hash sha256 del token (no el token crudo); duplicado -> false; otro error propaga', async () => {
         expect(await consumeFormToken('tok-1', 5000, 1000)).toBe(true);
-        const arg = mocks.SignupFormToken.create.mock.calls[0][0];
+        const arg = mocks.SignupFormToken.create.mock.calls[0]![0];
         expect(arg.tokenHash).toBe(createHash('sha256').update('tok-1').digest('hex'));
         expect(arg.tokenHash).not.toContain('tok-1');
         expect(arg.expireAt).toEqual(new Date(6000));
@@ -211,7 +211,7 @@ describe('listAutoApproved / revokeAutoApproved: revocacion idempotente con deci
         users.findOne.mockResolvedValueOnce({ accountStatus: 'approved' });
         expect(await revokeAutoApproved('64b64c2f2f2f2f2f2f2f2f2f', 5000)).toBe('revoked');
         const approvalSets = mocks.AccountApproval.updateOne.mock.calls;
-        expect(approvalSets[0][1].$set).toMatchObject({ decision: 'rejected', appliedAt: null });
+        expect(approvalSets[0]![1].$set).toMatchObject({ decision: 'rejected', appliedAt: null });
         expect(approvalSets[1][1].$set).toEqual({ appliedAt: new Date(5000) });
         expect(users.updateOne).toHaveBeenCalledTimes(1);
         expect(sessionDeleteMany).toHaveBeenCalledTimes(1);

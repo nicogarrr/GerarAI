@@ -95,7 +95,7 @@ describe('imageSide: lado por cabecera sin decodificar', () => {
 });
 
 describe('sniffType via fetchSiteIcon: el tipo se huele por cabecera, no se fia del content-type', () => {
-    const serve = (bytes: Uint8Array, contentType: string) => {
+    const serve = (bytes: BodyInit, contentType: string) => {
         const f = vi.fn(async (url: string) =>
             url === 'https://ejemplo.com/'
                 ? res('<html></html>', { headers: { 'content-type': 'text/html' } })

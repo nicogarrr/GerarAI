@@ -48,7 +48,7 @@ describe('lote 12: constants.ts, funciones de navegacion', () => {
     });
 
     it('showsNavSectionTitle: solo con titleKey y mas de un destino', () => {
-        const seccion: NavSection = { titleKey: 'x', items: [] };
+        const seccion: NavSection = { titleKey: 'nav.sections.principal', items: [] };
         expect(showsNavSectionTitle({ ...seccion, items: ROUTE_CATALOG[1].items })).toBe(true);
         expect(showsNavSectionTitle({ ...seccion, items: ROUTE_CATALOG[1].items.slice(0, 1) })).toBe(false);
         expect(showsNavSectionTitle({ items: ROUTE_CATALOG[1].items })).toBe(false);

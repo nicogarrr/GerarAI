@@ -10,7 +10,7 @@ const SECRET = 's'.repeat(48);
 
 function setCleanEnv(extra: Record<string, string | undefined>) {
     for (const k of Object.keys(process.env)) delete process.env[k];
-    process.env.NODE_ENV = 'test';
+    (process.env as Record<string, string | undefined>).NODE_ENV = 'test';
     Object.assign(process.env, Object.fromEntries(
         Object.entries(extra).filter(([, v]) => v !== undefined)));
 }
@@ -29,7 +29,7 @@ afterEach(() => {
 
 describe('withoutEmptyEnv: declarada pero vacia = no configurada', () => {
     it('filtra "" y undefined, conserva valores reales', () => {
-        expect(withoutEmptyEnv({ A: '', B: undefined, C: 'x', D: '0' }))
+        expect(withoutEmptyEnv({ A: '', B: undefined, C: 'x', D: '0' } as unknown as NodeJS.ProcessEnv))
             .toEqual({ C: 'x', D: '0' });
     });
 });

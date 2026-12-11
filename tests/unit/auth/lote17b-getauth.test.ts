@@ -79,12 +79,12 @@ describe('lote 17b: politica de alta en produccion (importacion fresca con env)'
     beforeEach(() => { saved = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]])); });
     afterEach(() => {
         for (const k of ENV_KEYS) {
-            if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k];
+            if (saved[k] === undefined) delete process.env[k]; else (process.env as Record<string, string | undefined>)[k] = saved[k];
         }
     });
 
     it('produccion con allowlist: avisa en el arranque y el alta de un no invitado es 403 SIGNUP_NOT_INVITED', async () => {
-        process.env.NODE_ENV = 'production';
+        (process.env as Record<string, string | undefined>).NODE_ENV = 'production';
         process.env.ALLOW_PUBLIC_SIGNUP = 'false'; // la allowlist solo manda con el alta publica cerrada
         process.env.SIGNUP_ALLOWLIST = 'invited@example.test';
         process.env.REQUIRE_EMAIL_VERIFICATION = 'true';
