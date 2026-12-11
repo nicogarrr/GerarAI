@@ -2172,9 +2172,9 @@
     "scenarioBase": "Base",
     "scenarioBull": "Bull",
     "probability": "Probability {pct}",
-    "status-insufficient": "Insufficient data",
-    "status-not_meaningful": "Not meaningful",
-    "status-not_applicable": "Not applicable"
+    "statusInsufficient": "Insufficient data",
+    "statusNotMeaningful": "Not meaningful",
+    "statusNotApplicable": "Not applicable"
   },
   "thesisWithheld": {
     "dated": "Archived text from v{version}, generated on {date}: summary and figures withheld because {reason}. They are not presented as current analysis; the original is kept on file.",
