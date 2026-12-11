@@ -84,12 +84,12 @@ describe('shared valuation', () => {
     const verdict = screen.getByTestId('valuation-verdict');
     expect(verdict.textContent).toMatch(/Infravalorado según el valor justo/);
     expect(verdict.textContent).toMatch(/20,0\s?%/);
-    expect(verdict.textContent).toMatch(/80,00 US\$/);
-    expect(verdict.textContent).toMatch(/100,00 US\$/);
+    expect(verdict.textContent).toMatch(/80,00\sUS\$/);
+    expect(verdict.textContent).toMatch(/100,00\sUS\$/);
     unmount();
-    render(<ValuationSummaryCard item={item} quote={{ ...quote, price: 120 }} />);
+    const second = render(<ValuationSummaryCard item={item} quote={{ ...quote, price: 120 }} />);
     expect(screen.getByTestId('valuation-verdict').textContent).toMatch(/Sobrevalorado según el valor justo/);
-    unmount();
+    second.unmount();
     // Sin margen (valor no publicable) no hay veredicto: el % tampoco se pinta.
     render(<ValuationSummaryCard item={{ ...item, fair_value: { ...item.fair_value, publishable: false } }} quote={quote} />);
     expect(screen.queryByTestId('valuation-verdict')).toBeNull();
@@ -155,7 +155,7 @@ describe('shared valuation', () => {
     copy.health.piotroski.evaluated = 7;
     copy.health.piotroski.partial = true;
     render(<ValuationSummaryCard item={copy} quote={quote} />);
-    expect(screen.getByText('6 puntos sobre 7 evaluados (de 9)')).toBeInTheDocument();
+    expect(screen.getByText('6 puntos de 7 criterios evaluados (9 en total)')).toBeInTheDocument();
     expect(screen.getByText(/queda fuera de todo escenario/)).toBeInTheDocument();
     expect(screen.getByText(/no dio cifra/)).toBeInTheDocument();
   });
