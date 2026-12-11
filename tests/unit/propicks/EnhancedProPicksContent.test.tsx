@@ -3,16 +3,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProPick } from '@/lib/actions/proPicks.actions';
 import { LocaleProvider } from '@/lib/i18n/client';
 
-const { generateEnhancedProPicksWithRun, generateFunnelRunNow, addToWatchlist, toastSuccess, toastError } = vi.hoisted(() => ({
+const { generateEnhancedProPicksWithRun, generateFunnelRunNow, addToWatchlist, removeFromWatchlist, toastSuccess, toastError } = vi.hoisted(() => ({
     generateEnhancedProPicksWithRun: vi.fn(),
     generateFunnelRunNow: vi.fn(),
     addToWatchlist: vi.fn(),
+    removeFromWatchlist: vi.fn(),
     toastSuccess: vi.fn(),
     toastError: vi.fn(),
 }));
 vi.mock('@/lib/actions/proPicks.actions', () => ({ generateEnhancedProPicksWithRun }));
 vi.mock('@/lib/actions/propicks-funnel.actions', () => ({ generateFunnelRunNow }));
-vi.mock('@/lib/actions/watchlist.actions', () => ({ addToWatchlist }));
+vi.mock('@/lib/actions/watchlist.actions', () => ({ addToWatchlist, removeFromWatchlist }));
 vi.mock('sonner', () => ({ toast: { success: toastSuccess, error: toastError } }));
 
 import EnhancedProPicksContent from '@/components/proPicks/EnhancedProPicksContent';
@@ -59,7 +60,9 @@ describe('EnhancedProPicksContent: lista', () => {
         );
         expect(screen.getByText('Top 2')).toBeInTheDocument();
         const links = screen.getAllByRole('link');
-        expect(links.map((l) => l.getAttribute('href'))).toEqual(['/research/AAPL', '/research/MSFT']);
+        // Cada tarjeta tiene DOS enlaces a la ficha (#7973: el pie con
+        // «Seguir» salió del <Link> y «Ver análisis completo» es otro <Link>).
+        expect(links.map((l) => l.getAttribute('href'))).toEqual(['/research/AAPL', '/research/AAPL', '/research/MSFT', '/research/MSFT']);
         const first = within(links[0]);
         expect(first.getByText('#1')).toBeInTheDocument();
         expect(first.getByText('AAPL')).toBeInTheDocument();
@@ -67,7 +70,9 @@ describe('EnhancedProPicksContent: lista', () => {
         expect(first.getByText(/82[,.]5/)).toBeInTheDocument();
         expect(first.getByText('78/100')).toBeInTheDocument();
         expect(first.getByText(/Fuerza de la señal \(heurística\)/)).toBeInTheDocument();
-        expect(first.getByText(/No es una probabilidad/)).toBeInTheDocument();
+        // La nota de confianza vive una sola vez en la cabecera (#7973),
+        // no en cada tarjeta: buscarla a nivel de página, no dentro del enlace.
+        expect(screen.getByText(/No es una probabilidad/)).toBeInTheDocument();
         expect(first.getByText('Sube un 12% en 12 meses').parentElement).toHaveAttribute(
             'title',
             'Dato verificado: return12M = 12',
@@ -149,7 +154,8 @@ describe('EnhancedProPicksContent: lista', () => {
         const note = screen.getByText(locale === 'es' ? /Faltan datos en las empresas mostradas/ : /Coverage gaps among the picks shown/);
         expect(note).toHaveTextContent(locale === 'es' ? /Spread CFROI-WACC: 1 de 2 sin datos.*Momentum: 2 de 2 sin datos/ : /CFROI-WACC spread: 1 of 2 without data.*Momentum: 2 of 2 without data/);
         expect(screen.queryByText(/Cobertura completa|Full coverage/)).not.toBeInTheDocument();
-        expect(screen.getAllByRole('link').slice(0, 2).map((link) => link.getAttribute('href'))).toEqual(['/research/AAPL', '/research/MSFT']);
+        // Dos enlaces por tarjeta (#7973): deduplicar antes de comparar.
+        expect([...new Set(screen.getAllByRole('link').map((link) => link.getAttribute('href')))].slice(0, 2)).toEqual(['/research/AAPL', '/research/MSFT']);
     });
 
     it.each(['es', 'en'] as const)('no afirma cobertura si falta todo (%s)', (locale) => {
@@ -228,9 +234,10 @@ describe('EnhancedProPicksContent: estados vacíos', () => {
         generateEnhancedProPicksWithRun.mockResolvedValue(result([pick()], { passedCount: 2 }));
         render(<EnhancedProPicksContent initialPicks={[]} generatedAt="2026-10-27" initialPassedCount={0} />);
         expect(screen.getByText('Sin candidatos aptos')).toBeInTheDocument();
-        // El único «Actualizar selección» es el del panel lateral; el del
-        // estado vacío anuncia la acción real (generar).
-        expect(screen.getAllByRole('button', { name: 'Actualizar selección' })).toHaveLength(1);
+        // El «Actualizar selección» del panel lateral ya no existe (#7973:
+        // «Aplicar filtros» relee la selección); el estado vacío solo
+        // ofrece generar.
+        expect(screen.queryAllByRole('button', { name: 'Actualizar selección' })).toHaveLength(0);
         fireEvent.click(screen.getByRole('button', { name: 'Generar selección ahora' }));
         expect(await screen.findByText('#1')).toBeInTheDocument();
         expect(generateFunnelRunNow).toHaveBeenCalledTimes(1);
@@ -240,14 +247,15 @@ describe('EnhancedProPicksContent: estados vacíos', () => {
     it('run con candidatos pero filtros que excluyen todo sí ofrece «Actualizar» (relee el run)', async () => {
         render(<EnhancedProPicksContent initialPicks={[]} generatedAt="2026-10-27" initialPassedCount={12} />);
         expect(screen.queryByRole('button', { name: 'Generar selección ahora' })).not.toBeInTheDocument();
-        expect(screen.getAllByRole('button', { name: 'Actualizar selección' })).toHaveLength(2);
+        // Solo queda el del estado vacío (#7973 quitó el del panel lateral).
+        expect(screen.getAllByRole('button', { name: 'Actualizar selección' })).toHaveLength(1);
     });
 
     it('con run que seleccionó empresas pero filtros que excluyen todo, lo distingue de un embudo vacío', async () => {
         generateEnhancedProPicksWithRun.mockResolvedValue(result([], { passedCount: 12 }));
         render(<EnhancedProPicksContent initialPicks={[]} generatedAt="2026-10-27" initialPassedCount={12} />);
         expect(screen.getByText(/Ninguna acción de la selección del .* cumple los filtros actuales/)).toBeInTheDocument();
-        fireEvent.click(screen.getAllByRole('button', { name: 'Actualizar selección' })[1]);
+        fireEvent.click(screen.getAllByRole('button', { name: 'Actualizar selección' })[0]);
         expect(await screen.findByText(/Consulta completada: 0 empresas con estos filtros\. El último embudo sí seleccionó 12/)).toBeInTheDocument();
         expect(generateFunnelRunNow).not.toHaveBeenCalled();
     });
@@ -261,12 +269,13 @@ describe('EnhancedProPicksContent: actualizar y filtros', () => {
         const original = screen.getByText('Universo de esta ejecución: 180 empresas');
         expect(original.parentElement).toHaveTextContent(/Datos:/);
         const originalDate = screen.getByText(/Datos:/).textContent;
-        fireEvent.click(screen.getByRole('button', { name: 'Actualizar selección' }));
+        // «Actualizar selección» ya no existe (#7973): la relectura es «Aplicar filtros».
+        fireEvent.click(screen.getByRole('button', { name: /Aplicar filtros/ }));
         const refreshed = await screen.findByText('Universo de esta ejecución: 250 empresas');
         expect(refreshed.parentElement).toHaveTextContent(/Datos:/);
         expect(screen.getByText(/Datos:/).textContent).not.toBe(originalDate);
         expect(screen.queryByText('Universo de esta ejecución: 180 empresas')).not.toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: 'Actualizar selección' }));
+        fireEvent.click(screen.getByRole('button', { name: /Aplicar filtros/ }));
         await waitFor(() => expect(screen.queryByText(/Universo de esta ejecución:/)).not.toBeInTheDocument());
         expect(screen.queryByText(/Datos:/)).not.toBeInTheDocument();
     });
@@ -288,11 +297,11 @@ describe('EnhancedProPicksContent: actualizar y filtros', () => {
         expect(screen.getByText('Universo de esta ejecución: 180 empresas').parentElement).toHaveTextContent(/Datos:/);
     });
 
-    it('Actualizar consulta con los filtros por defecto y no avisa si el run no cambia', async () => {
+    it('Aplicar filtros consulta con los filtros por defecto y no avisa si el run no cambia', async () => {
         generateEnhancedProPicksWithRun.mockResolvedValue(result([pick(), pick({ symbol: 'MSFT' })], { runAsOf: '2026-10-27' }));
         const onRunUpdated = vi.fn();
         render(<EnhancedProPicksContent initialPicks={[pick()]} generatedAt="2026-10-27" onRunUpdated={onRunUpdated} />);
-        fireEvent.click(screen.getByRole('button', { name: 'Actualizar selección' }));
+        fireEvent.click(screen.getByRole('button', { name: /Aplicar filtros/ }));
         expect(await screen.findByText('Top 2')).toBeInTheDocument();
         expect(generateEnhancedProPicksWithRun).toHaveBeenCalledWith({
             timePeriod: 'month',
@@ -308,19 +317,22 @@ describe('EnhancedProPicksContent: actualizar y filtros', () => {
         let resolve!: (v: unknown) => void;
         generateEnhancedProPicksWithRun.mockReturnValue(new Promise((r) => (resolve = r)));
         render(<EnhancedProPicksContent initialPicks={[pick()]} generatedAt="2026-10-27" />);
-        const button = screen.getByRole('button', { name: 'Actualizar selección' });
+        // «Actualizar selección» ya no existe (#7973): la relectura es
+        // «Aplicar filtros», que no se deshabilita en carga pero la consulta
+        // se guarda con el ref requestInFlight (segundo clic no-op).
+        const button = screen.getByRole('button', { name: /Aplicar filtros/ });
         fireEvent.click(button);
         fireEvent.click(button);
         expect(generateEnhancedProPicksWithRun).toHaveBeenCalledTimes(1);
-        expect(screen.getByRole('button', { name: 'Actualizando selección...' })).toBeDisabled();
         await act(async () => resolve(result([pick()])));
-        expect(screen.getByRole('button', { name: 'Actualizar selección' })).toBeEnabled();
+        expect(await screen.findByText(/Selección consultada: 1 empresa/)).toBeInTheDocument();
+        expect(button).toBeEnabled();
     });
 
     it('si la consulta falla conserva los resultados anteriores y permite reintentar', async () => {
         generateEnhancedProPicksWithRun.mockRejectedValueOnce(new Error('timeout'));
         render(<EnhancedProPicksContent initialPicks={[pick()]} generatedAt="2026-10-27" />);
-        fireEvent.click(screen.getByRole('button', { name: 'Actualizar selección' }));
+        fireEvent.click(screen.getByRole('button', { name: /Aplicar filtros/ }));
         expect(await screen.findByText('No se pudo actualizar la selección. Los resultados anteriores se conservan.')).toBeInTheDocument();
         expect(screen.getByText('AAPL')).toBeInTheDocument();
         generateEnhancedProPicksWithRun.mockResolvedValueOnce(result([pick(), pick({ symbol: 'KO' })]));
@@ -339,23 +351,33 @@ describe('EnhancedProPicksContent: actualizar y filtros', () => {
 });
 
 describe('EnhancedProPicksContent: seguir en watchlist', () => {
-    it('añade a la watchlist sin navegar, avisa y deja el botón desactivado', async () => {
+    it('añade a la watchlist sin navegar, avisa y es un toggle: volver a pulsar quita', async () => {
         addToWatchlist.mockResolvedValue({ success: true });
+        removeFromWatchlist.mockResolvedValue({ success: true });
         render(<EnhancedProPicksContent initialPicks={[pick()]} generatedAt="2026-10-27" />);
-        const button = screen.getAllByRole('button').find((b) => b.closest('a')) as HTMLElement;
-        const notPrevented = fireEvent.click(button);
-        expect(notPrevented).toBe(false); // preventDefault: no sigue el enlace de la tarjeta
+        // El botón ya no vive dentro del <Link> de la tarjeta (#7973):
+        // es un toggle fuera del enlace, con aria-pressed.
+        const button = screen.getByRole('button', { name: 'Seguir' });
+        fireEvent.click(button);
         await vi.waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('AAPL añadido a la watchlist'));
         expect(addToWatchlist).toHaveBeenCalledWith('AAPL', 'Apple Inc');
-        expect(button).toBeDisabled();
-        fireEvent.click(button);
-        expect(addToWatchlist).toHaveBeenCalledTimes(1);
+        expect(screen.getByRole('button', { name: 'Siguiendo' })).toBeEnabled();
+        expect(screen.getByRole('button', { name: 'Siguiendo' })).toHaveAttribute('aria-pressed', 'true');
+        fireEvent.click(screen.getByRole('button', { name: 'Siguiendo' }));
+        await vi.waitFor(() => expect(removeFromWatchlist).toHaveBeenCalledWith('AAPL'));
+        await vi.waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('AAPL eliminado de la watchlist'));
+        // findByRole: la actualización de estado del toggle es asíncrona;
+        // esperar a que el botón vuelva a «Seguir» en vez de leerlo en el
+        // mismo tick en que se resolvió el aviso.
+        const unfollowed = await screen.findByRole('button', { name: 'Seguir' });
+        expect(unfollowed).toBeEnabled();
+        expect(unfollowed).toHaveAttribute('aria-pressed', 'false');
     });
 
     it('si el servidor dice que no, o lanza, avisa del error y se puede volver a intentar', async () => {
         addToWatchlist.mockResolvedValueOnce({ success: false });
         render(<EnhancedProPicksContent initialPicks={[pick()]} generatedAt="2026-10-27" />);
-        const button = screen.getAllByRole('button').find((b) => b.closest('a')) as HTMLElement;
+        const button = screen.getByRole('button', { name: 'Seguir' });
         fireEvent.click(button);
         await vi.waitFor(() => expect(toastError).toHaveBeenCalledWith('No se pudo añadir a la watchlist'));
         expect(button).toBeEnabled();
@@ -365,7 +387,7 @@ describe('EnhancedProPicksContent: seguir en watchlist', () => {
         expect(toastSuccess).not.toHaveBeenCalled();
     });
 
-    it('marca de inicio como Siguiendo y deshabilitado cualquier ticker recibido en initialFollowedSymbols', () => {
+    it('marca de inicio como Siguiendo (toggle habilitado) cualquier ticker recibido en initialFollowedSymbols', () => {
         render(
             <EnhancedProPicksContent
                 initialPicks={[pick({ symbol: 'NVDA', company: 'NVIDIA' }), pick({ symbol: 'AAPL', company: 'Apple Inc' })]}
@@ -373,11 +395,13 @@ describe('EnhancedProPicksContent: seguir en watchlist', () => {
                 generatedAt="2026-10-27"
             />,
         );
-        const buttons = screen.getAllByRole('button').filter((b) => b.closest('a'));
-        expect(buttons[0]).toHaveTextContent('Siguiendo');
-        expect(buttons[0]).toBeDisabled();
-        expect(buttons[1]).toHaveTextContent('Seguir');
-        expect(buttons[1]).toBeEnabled();
+        // «Seguir» ya no se deshabilita al seguir (#7973: es un toggle).
+        const following = screen.getByRole('button', { name: 'Siguiendo' });
+        expect(following).toBeEnabled();
+        expect(following).toHaveAttribute('aria-pressed', 'true');
+        const follow = screen.getByRole('button', { name: 'Seguir' });
+        expect(follow).toBeEnabled();
+        expect(follow).toHaveAttribute('aria-pressed', 'false');
     });
 });
 
