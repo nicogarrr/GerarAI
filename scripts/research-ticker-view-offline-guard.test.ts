@@ -33,6 +33,21 @@ test('red/timeout y 5xx degradan', () => {
     assert.ok(findUnavailableViewFailure(fail(new AppError('x', 'RESEARCH_API_ERROR', 503)), isBackendUnavailableError));
 });
 
+test('timeout de presupuesto sin error degrada (la lectura colgada no trae error que clasificar)', () => {
+    // `settleResearchBatch` registra la entrada colgada como
+    // { ok: false, reason: 'timeout' } sin `error`: sin este caso el fallo
+    // se escapaba a viewData, tumbaba el render RSC y la navegación suave
+    // dejaba al usuario en Resumen sin aviso (auditorías 6 §5 y 7 §8).
+    assert.deepEqual(
+        findUnavailableViewFailure([{ key: 'thesis', ok: false as const, reason: 'timeout' }], isBackendUnavailableError),
+        { key: 'thesis', reason: 'timeout' },
+    );
+    assert.deepEqual(
+        findUnavailableViewFailure([{ key: 'financials', ok: false as const, reason: 'abort' }], isBackendUnavailableError),
+        { key: 'financials', reason: 'abort' },
+    );
+});
+
 test('4xx, auth, TypeError y errores sin clase NO degradan (se relanzan en viewData)', () => {
     for (const e of [new AppError('x', 'RESEARCH_API_ERROR', 401), new AppError('x', 'RESEARCH_API_ERROR', 422), new TypeError('bug'), undefined, 'texto']) {
         assert.equal(findUnavailableViewFailure(fail(e), isBackendUnavailableError), null);
