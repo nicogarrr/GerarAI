@@ -2173,6 +2173,21 @@
     "leasesPartialNote": "El pasivo por arrendamientos puede ser parcial: la ingesta no distingue si el emisor declaró solo la parte no corriente.",
     "noShortTermInvestments": "Sin inversiones a corto plazo declaradas en este cierre: no se resta nada por ese concepto."
   },
+  "valuationHistory": {
+    "title": "Historial de valoración",
+    "noData": "Sin historial de múltiplos: faltan precios o fundamentales anuales.",
+    "year": "Ejercicio",
+    "price": "Precio",
+    "eps": "BPA",
+    "fcfPerShare": "FCF/acción",
+    "pe": "PER",
+    "evFcf": "EV/FCF",
+    "evRevenue": "EV/Ventas",
+    "median": "Mediana",
+    "points": "{points} ejercicios · {complete} completos",
+    "definitions": "Definiciones (motor)",
+    "splitNote": "Splits aplicados: {count}"
+  },
   "shareholderIrr": {
     "title": "Valoración por TIR del accionista",
     "noData": "Sin valoración por TIR para esta empresa.",

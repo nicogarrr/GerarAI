@@ -7,6 +7,7 @@ import {
   canonicalAnalystTarget,
   canonicalDividendYield,
   canonicalEpsTtm,
+  canonicalEpsTtmPeriodEnd,
   canonicalNetDebt,
   canonicalOneYearReturn,
   canonicalPayout,
@@ -30,6 +31,11 @@ describe('canonical-metrics (auditoría 6, hallazgo 5)', () => {
     const quote = { price: 125.15, currency: 'USD' };
     const extracted = canonicalEpsTtm(ttm);
     expect(extracted).toEqual({ value: 7.91, currency: 'USD' });
+    // La fecha que fecha el PER: el cierre del mismo hecho canónico.
+    expect(canonicalEpsTtmPeriodEnd(ttm)).toBe('2026-09-30');
+    expect(canonicalEpsTtmPeriodEnd({ ...ttm, metrics: [{ ...eps, basis: 'FY' }] })).toBeNull();
+    expect(canonicalEpsTtmPeriodEnd({ ...ttm, metrics: [{ ...eps, period_end: null }] })).toBeNull();
+    expect(canonicalEpsTtmPeriodEnd(null)).toBeNull();
     expect(canonicalPer(quote, extracted)).toBeCloseTo(15.82, 2);
     expect(canonicalPer(quote, { value: 0, currency: 'USD' })).toBeNull();
     expect(canonicalPer(quote, { value: -3, currency: 'USD' })).toBeNull();

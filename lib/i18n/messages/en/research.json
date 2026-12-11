@@ -2173,6 +2173,21 @@
     "leasesPartialNote": "The operating lease liability may be partial: ingestion cannot tell whether the issuer reported only the non-current part.",
     "noShortTermInvestments": "No short-term investments reported at this close: nothing is subtracted for them."
   },
+  "valuationHistory": {
+    "title": "Valuation history",
+    "noData": "No multiples history: annual prices or fundamentals are missing.",
+    "year": "Year",
+    "price": "Price",
+    "eps": "EPS",
+    "fcfPerShare": "FCF/share",
+    "pe": "P/E",
+    "evFcf": "EV/FCF",
+    "evRevenue": "EV/Sales",
+    "median": "Median",
+    "points": "{points} years · {complete} complete",
+    "definitions": "Definitions (engine)",
+    "splitNote": "Splits applied: {count}"
+  },
   "shareholderIrr": {
     "title": "Shareholder-IRR valuation",
     "noData": "No IRR valuation for this company.",
