@@ -2156,6 +2156,26 @@
     "leasesPartialNote": "The operating lease liability may be partial: ingestion cannot tell whether the issuer reported only the non-current part.",
     "noShortTermInvestments": "No short-term investments reported at this close: nothing is subtracted for them."
   },
+  "thesis5y": {
+    "title": "5-year projection",
+    "noData": "No computable projection: base fundamentals (revenue, FCF or shares) are missing.",
+    "notAvailable": "N/A",
+    "target": "5-year target price",
+    "currentPrice": "Current price {price} ({date})",
+    "mos": "Margin of safety {mos}",
+    "scenarioBear": "Bear",
+    "scenarioBase": "Base",
+    "scenarioBull": "Bull",
+    "year": "Fiscal year",
+    "revenue": "Revenue",
+    "fcf": "FCF",
+    "eps": "EPS",
+    "growth": "Growth",
+    "fcfMargin": "FCF margin",
+    "warning": "Coherence warning",
+    "persisted": "Saved projection v{version} ({date})",
+    "currencyNote": "Figures in the company's reporting currency; the target, in the listing currency."
+  },
   "thesisWithheld": {
     "dated": "Archived text from v{version}, generated on {date}: summary and figures withheld because {reason}. They are not presented as current analysis; the original is kept on file.",
     "undated": "Archived text from v{version}, with no verified generation date: summary and figures withheld because {reason}. They are not presented as current analysis; the original is kept on file.",
