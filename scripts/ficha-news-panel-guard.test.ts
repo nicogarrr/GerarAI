@@ -7,31 +7,18 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-const fichaEs = JSON.parse(readFileSync('lib/i18n/messages/es/research.json', 'utf8')).ficha;
 const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
 const headline = readFileSync('components/research/NewsHeadline.tsx', 'utf8');
+const flow = readFileSync('components/research/NewsEventsFlow.tsx', 'utf8');
 
-test('la fecha de la noticia se pinta es-ES, nunca ISO crudo', () => {
-    const fn = page.slice(page.indexOf('function newsDateLabel'));
-    const body = fn.slice(0, fn.indexOf('\n}'));
-    assert.ok(body.includes('formatUserDate(event.date, undefined, undefined, locale)'), 'newsDateLabel debe usar formatUserDate');
-    assert.ok(!body.includes('.slice(0, 10)'), 'prohibido el ISO crudo YYYY-MM-DD');
-    // La provenance se conserva: solo 'source' afirma fecha de publicación.
-    assert.ok(body.includes("date_source === 'source'"));
-    assert.ok(body.includes("t('research.ficha.dateDetected', { date: day })"));
-    assert.ok(body.includes("t('research.ficha.dateIngested', { date: day })"));
-    assert.equal(fichaEs.dateDetected, 'Detectada el {date}');
-    assert.equal(fichaEs.dateIngested, 'Incorporada el {date}');
-    assert.equal(fichaEs.dateUnverified, 'Fecha no verificada ({date})');
+test('el archivo conserva fecha localizada y procedencia de la fecha', () => {
+    assert.match(flow, /formatUserDate\(day, undefined, undefined, locale\)/);
+    assert.ok(flow.includes("date_source === 'ingested_at_fallback'"));
+    assert.ok(flow.includes("date_source === 'gdelt_first_seen'"));
 });
 
-test('el panel deduplica por el titular que se pinta', () => {
-    const start = page.indexOf("entry.key === 'overview-news'");
-    const block = page.slice(start, page.indexOf('.slice(0, 5)', start));
-    assert.ok(
-        block.includes('newsDisplayTitle(event.title, event.ticker, event.headline_from_source, event.original_headline)'),
-        'dedupeNewsEvents debe recibir el titular de display',
-    );
+test('el archivo deduplica el tramo mostrado', () => {
+    assert.ok(page.includes('dedupeNewsEvents(fetchedNews.slice(0, NEWS_PAGE_SIZE))'));
 });
 
 test('sin relleno de traducción bajo el titular', () => {

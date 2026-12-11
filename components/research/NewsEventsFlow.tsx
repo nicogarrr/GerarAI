@@ -230,6 +230,9 @@ function DateNotes({ event, t, inline = false }: { event: ResearchNewsEvent; t: 
       {event.date_source === 'gdelt_first_seen' ? (
         <Tag className={className} title={t('research.flow.dateGdeltTitle')}>{prefix}{t('research.flow.dateGdelt')}</Tag>
       ) : null}
+      {event.date_source !== 'source' && event.date_source !== 'ingested_at_fallback' && event.date_source !== 'gdelt_first_seen' ? (
+        <Tag className={className}>{prefix}{t('research.flow.dateUnverified')}</Tag>
+      ) : null}
     </>
   );
 }
@@ -411,7 +414,7 @@ export async function NewsEventsFlow({
                   </th>
                   <td className="block min-w-0 text-gray-400 md:table-cell md:min-w-[120px] md:px-3 md:py-2.5">
                     <span className="block text-xs text-gray-500 md:hidden">{t('research.flow.colDate')}</span>
-                    <div>{formatTimeAgo(event.date, Date.now(), locale)}</div>
+                    {event.date_source === 'source' ? <div data-testid="news-relative-date">{formatTimeAgo(event.date, Date.now(), locale)}</div> : null}
                     <div className="mt-0.5 text-xs text-gray-500">{eventDateText(event.date, locale)}</div>
                     <DateNotes event={event} t={t} />
                   </td>

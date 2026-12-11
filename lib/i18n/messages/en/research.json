@@ -222,11 +222,7 @@
   "fichaModel": "Model",
   "fichaModelPublishable": "publishable",
   "fichaModelBlocked": "blocked",
-  "fichaViewAll": "View all",
-  "fichaLatestNewsDesc": "The 5 most material news items among this company's 25 most recent, with source and date.",
-  "fichaLatestNews": "Latest news",
   "fichaNewsLoadError": "The news could not be loaded. Try again in a few seconds.",
-  "fichaNoRecentNews": "No recent news for this company.",
   "fichaNewsPreparing": "Preparing this company's news: they are being fetched in the background and will show up here in a few minutes.",
   "fichaViewAllChanges": "View all changes",
   "fichaLatestChanges": "Latest changes",
@@ -501,6 +497,7 @@
     "macroChip": "macro",
     "governmentChip": "government · official",
     "dateIngested": "ingestion date · the source gives no date",
+    "dateUnverified": "Date not verified",
     "dateGdelt": "via GDELT",
     "dateGdeltTitle": "Date of first detection in GDELT, not of publication",
     "ctxType": "Type: ",
@@ -543,9 +540,6 @@
     }
   },
   "ficha": {
-    "dateDetected": "Detected on {date}",
-    "dateIngested": "Added on {date}",
-    "dateUnverified": "Date not verified ({date})",
     "unknownValue": "unknown",
     "unknownFem": "unknown",
     "metricsEmptyDescription": "Metrics are derived from the financial facts: if there are no facts yet, there are no metrics to show.",
@@ -2851,6 +2845,7 @@
     "footerDisclaimer": "GerarAI — informational document, not financial advice"
   },
   "companyNovelties": {
+    "archive": "View the news archive",
     "title": "News from the last 2 weeks",
     "unavailable": "News not available right now. That does not mean there is none.",
     "none": "N/A: no stored news in the last {days} days. That does not confirm nothing happened.",

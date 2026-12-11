@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useFormat, useT } from '@/lib/i18n/client';
 import type { TranslationKey } from '@/lib/i18n/t';
 import { safeHttpsUrl } from '@/lib/research/thesis-arguments';
@@ -95,6 +96,9 @@ export function CompanyNovelties({ ticker }: { ticker: string }) {
                 </>
             )}
             <p className="mt-2 text-xs text-gray-500">{t('research.companyNovelties.footer')}</p>
+            <Link className="inline-flex min-h-11 items-center text-xs text-teal-300 underline" href={`/research/${encodeURIComponent(ticker)}?view=fuentes#noticias`}>
+                {t('research.companyNovelties.archive')}
+            </Link>
         </section>
     );
 }

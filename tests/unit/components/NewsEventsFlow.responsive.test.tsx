@@ -2,7 +2,12 @@ import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('next/link',()=>({default:({children,...props}:React.AnchorHTMLAttributes<HTMLAnchorElement>)=><a {...props}>{children}</a>}));
 // NewsEventsFlow usa getT(): sin cookie el locale es «es».
-vi.mock('next/headers',()=>({cookies:async()=>({get:()=>undefined})}));
+const { preferences } = vi.hoisted(() => ({ preferences: { locale: 'es' as 'es'|'en' } }));
+vi.mock('@/lib/i18n/server', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/i18n/server')>();
+  const { createTranslator } = await import('@/lib/i18n/translate');
+  return { ...actual, getT: async () => createTranslator(preferences.locale), getLocale: async () => preferences.locale };
+});
 import { NewsEventsFlow } from '@/components/research/NewsEventsFlow';
 
 // El flujo pintaba DOS árboles por evento: tarjetas móvil (<ul> md:hidden) y
@@ -37,6 +42,22 @@ describe('NewsEventsFlow responsivo (una fila por evento)',()=>{
   }
   expect(within(rows[1]).getAllByText('Revisar')).toHaveLength(1);
   expect(within(rows[1]).getByRole('link', { name: 'ASTS' })).toHaveAttribute('href', '/research/ASTS');
+ });
+ it.each([['es','Fecha no verificada'],['en','Date not verified']] as const)('labels absent or unknown date provenance in %s', async (locale, unverified) => {
+  preferences.locale = locale;
+  try {
+   render(await view({events:[event(1,{date_source:'source'}),event(2,{date_source:null}),event(3,{date_source:'unknown_provider'}),event(4,{date_source:'gdelt_first_seen'}),event(5,{date_source:'ingested_at_fallback'})], inFicha:true, ticker:'ASTS', hasMore:false, lane:'empresa', page:1, portfolioTickers:[], watchlistTickers:[]}));
+   const row=(id:number)=>within(screen.getByText(`Titular ${id}`).closest('tr')!);
+   expect(row(1).getByTestId('news-relative-date')).toBeInTheDocument();
+   for (const id of [2,3]) {
+    expect(row(id).getByText(unverified)).toBeInTheDocument();
+    expect(row(id).queryByTestId('news-relative-date')).not.toBeInTheDocument();
+   }
+   for (const id of [4,5]) {
+    expect(row(id).queryByText(unverified)).not.toBeInTheDocument();
+    expect(row(id).queryByTestId('news-relative-date')).not.toBeInTheDocument();
+   }
+  } finally { preferences.locale = 'es'; }
  });
  it('estado vacío una sola vez (sin div móvil aparte)',async()=>{
   render(await view({events:[], hasMore:false, lane:'empresa', page:1, portfolioTickers:[], watchlistTickers:[]}));

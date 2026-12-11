@@ -42,13 +42,10 @@ describe('estados vacíos con siguiente paso', () => {
         assert.ok(/<EmptyLink href=\{`\/research\/\$\{encodeURIComponent\(ticker\)\}\?view=fuentes#diario-decisiones`\}>\{t\('research\.journal\.title'\)\}<\/EmptyLink>/.test(empty), 'CTA al diario con el ancla existente');
     });
 
-    it('sin noticias recientes: enlaza a /research/news', () => {
-        readFileSync('app/(root)/research/news/page.tsx', 'utf8');
-        const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
-        const notice = page.slice(page.indexOf('fichaNoRecentNews') - 400, page.indexOf('fichaNoRecentNews') + 100);
-        assert.ok(notice.includes('<NewsPreparingNotice'), 'el vacío sigue pasando por NewsPreparingNotice');
-        assert.ok(notice.includes('action={<EmptyLink href="/research/news">{t(\'research.fichaAnalyzeLatestNews\')}</EmptyLink>}'), 'reutiliza el EmptyLink y la clave ya existentes');
-        assert.ok(!notice.includes('description='), 'el vacío de noticias sigue siendo solo título + CTA');
+    it('Novedades enlaza al archivo de noticias de la misma empresa', () => {
+        const component = readFileSync('components/research/CompanyNovelties.tsx', 'utf8');
+        assert.match(component, /view=fuentes#noticias/);
+        assert.match(component, /research\.companyNovelties\.archive/);
     });
 
     it('los enlaces a /security de las páginas legales avisan de que requieren sesión', () => {
