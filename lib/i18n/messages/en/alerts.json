@@ -14,8 +14,8 @@
   },
   "header": {
     "title": "Alerts",
-    "resultsLink": "Earnings",
-    "channelsLink": "Telegram & digest"
+    "resultsLink": "Earnings calendar",
+    "channelsLink": "Settings › Connections"
   },
   "manager": {
     "title": "My alerts"
@@ -226,10 +226,10 @@
   },
   "deliveryLabels": {
     "channel": {
-      "inApp": "in the app",
-      "email": "email",
+      "inApp": "In the app",
+      "email": "Email",
       "telegram": "Telegram",
-      "push": "notification"
+      "push": "Notification"
     },
     "status": {
       "delivered": "delivered",
@@ -285,11 +285,14 @@
     "telegramRetryLoad": "Read status again",
     "telegramReading": "Reading status…",
     "telegramSaveNotRetried": "Reading again does not retry the failed save.",
-    "statusError": "Load error"
+    "statusError": "Load error",
+    "presetNeedsChannels": "The channels have to load first: Telegram couldn’t be read."
   },
   "view": {
     "total": "{total} alerts",
     "totalOne": "1 alert",
+    "totalGroups": "in {groups} tickers",
+    "totalGroupsOne": "in 1 ticker",
     "fired": "{fired} triggered",
     "firedOne": "1 triggered",
     "filterAria": "Filter alerts",
@@ -315,5 +318,6 @@
     "groupSnoozedOne": "{count} snoozed",
     "groupSnoozedMany": "{count} snoozed",
     "filterThesis": "Thesis invalidation"
-  }
+  },
+  "retryAll": "Retry everything"
 }

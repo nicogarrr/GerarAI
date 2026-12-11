@@ -54,7 +54,9 @@ void test('el menú de acciones de la ficha tiene scroll propio (10 destinos no 
 
 void test('el hub /knowledge se nombra Biblioteca también en su propia ruta', () => {
     assert.deepEqual(labels('/knowledge'), ['nav.items.inicio', 'nav.items.knowledge']);
-    assert.deepEqual(labels('/knowledge-graph'), ['nav.items.inicio', 'nav.items.knowledge', 'nav.items.grafo']);
+    // Grafo sin entrada en el catálogo (A12 en vivo: roto de forma
+    // determinista, enlace quitado): sin ancla, solo Inicio.
+    assert.deepEqual(labels('/knowledge-graph'), ['nav.items.inicio']);
 });
 
 void test('sin nivel de sección: /portfolio se lee Inicio > Resumen, ambos con href', () => {
