@@ -15,7 +15,7 @@ describe('ficha en inglés: avisos y grupos', () => {
     });
     it('capas que faltan y su acción', () => {
         expect(missingLayerLabel('financial_facts', en)).toBe('financial facts');
-        expect(missingLayerAction('AAPL', 'thesis', en)).toEqual({ href: '/research/AAPL?view=tesis', label: 'Open the thesis to generate it' });
+        expect(missingLayerAction('AAPL', 'thesis', en)).toEqual({ href: '/research/AAPL#tesis-actual', label: 'Open the thesis to generate it' });
         expect(missingLayerLabel('long_term_model')).toBe('modelo a largo plazo');
     });
     it('grupos de afirmaciones por versión de tesis', () => {

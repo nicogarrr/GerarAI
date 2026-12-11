@@ -105,7 +105,7 @@ for (const vp of VIEWPORTS) {
 
     test("Seguir: diario con versiones legibles y operaciones simuladas de la empresa", async ({ page }) => {
       await seedHoldingAndPaper();
-      await visit(page, `/research/${TICKER}?view=changes#diario-decisiones`);
+      await visit(page, `/research/${TICKER}?view=fuentes#diario-decisiones`);
       await expect(page.locator("#diario-decisiones")).toBeVisible({ timeout: 30_000 });
       // 23fb53d: el diario nombra versiones, nunca claves internas (thesis_version_id).
       const label = page.getByText(/^Contra (tesis|sin tesis)/).first();

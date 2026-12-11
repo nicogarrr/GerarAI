@@ -4,7 +4,7 @@ import {
     citationKindLabel, citationKindLabelFor, isInternalSourcePath, toChatCitations,
     toPortfolioChatCitations, type ChatSource,
 } from '@/lib/chat/citations';
-import { asView, canonicalViewUrl, viewAnchor } from '@/lib/research/research-views';
+import { asView, canonicalViewUrl, legacyResearchRedirect, viewAnchor } from '@/lib/research/research-views';
 import { createTranslator } from '@/lib/i18n/translate';
 
 describe('toChatCitations', () => {
@@ -90,13 +90,16 @@ describe('toPortfolioChatCitations', () => {
 
 describe('isInternalSourcePath: las vistas internas abren contenido real', () => {
     it.each([
-        ['financials', 'financials'],
-        ['thesis', 'thesis'],
-        ['seguimiento', 'changes'],
-        ['valoracion', 'valuation'],
-    ])('admite ?view=%s → vista %s (nunca overview a secas)', (view, expected) => {
+        ['financials', 'valuation', '/research/AAPL?view=valoracion&section=financieros'],
+        ['thesis', 'overview', '/research/AAPL?section=tesis-actual'],
+        ['seguimiento', 'documents', '/research/AAPL?view=fuentes&section=cambios'],
+        ['valoracion', 'valuation', null],
+    ])('admite ?view=%s, abre su pestaña y conserva la sección específica', (view, expected, redirect) => {
+        const url = `/research/AAPL?view=${view}`;
         expect(asView(view)).toBe(expected);
-        expect(isInternalSourcePath(`/research/AAPL?view=${view}`)).toBe(true);
+        expect(isInternalSourcePath(url)).toBe(true);
+        expect(legacyResearchRedirect('/research/AAPL', `?view=${view}`)).toBe(redirect);
+        expect(toPortfolioChatCitations([{ type: 'position', id: 1, title: 'AAPL', url }])[0].url).toBe(url);
     });
 
     it('la vista de noticias es `noticias`, no `news` (que cae en overview sin ancla)', () => {

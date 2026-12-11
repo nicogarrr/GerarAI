@@ -47,7 +47,7 @@ function find(node: unknown, name: string, out: El[] = []): El[] {
   if (Array.isArray(node)) node.forEach((n) => find(n, name, out));
   else if (node && typeof node === 'object') {
     const el = node as El;
-    if (typeof el.type === 'function' && (el.type as { name?: string }).name === name) out.push(el);
+    if (el.type === name || (typeof el.type === 'function' && (el.type as { name?: string }).name === name)) out.push(el);
     if (el.props) Object.values(el.props).forEach((v) => find(v, name, out));
   }
   return out;
@@ -239,6 +239,12 @@ describe('/watchlist columnas de seguimiento', () => {
     const alerts = find(tree, 'QuickAlertButton');
     // Una instancia por empresa (no una por vista): el popover se monta una vez.
     expect(alerts.map((a) => a.props?.ticker).sort()).toEqual(['AAA', 'BBB']);
-    expect(alerts.every((a) => a.props?.iconOnly === true)).toBe(true);
+    expect(alerts.every((a) => a.props?.compact === true)).toBe(true);
+    const options = find(tree, 'summary').filter((part) => String(part.props?.['aria-label']).includes('optionsOf'));
+    expect(options).toHaveLength(2);
+    expect(options.every((part) => String(part.props?.className).includes('min-h-11'))).toBe(true);
+    const removals = find(tree, 'WatchlistRemoveButton');
+    expect(removals).toHaveLength(2);
+    expect(removals.every((part) => part.props?.variant === 'menu-item')).toBe(true);
   });
 });

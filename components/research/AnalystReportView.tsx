@@ -126,7 +126,7 @@ export function AnalystReportView({ data, t, fmt, locale }: { data: ReportInputs
             </ul>
           </>
         ) : <p className="text-sm text-gray-400">{t('research.informe.noThesis')}</p>}
-        <Link className="mt-3 inline-flex min-h-[44px] items-center text-sm text-teal-300 print:hidden sm:min-h-0" href={`/research/${enc}?view=tesis#tesis-actual`}>{t('research.informe.editThesis')}</Link>
+        <Link className="mt-3 inline-flex min-h-[44px] items-center text-sm text-teal-300 print:hidden sm:min-h-0" href={`/research/${enc}#tesis-actual`}>{t('research.informe.editThesis')}</Link>
       </section>
 
       <section aria-labelledby="informe-riesgos" className={BOX}>

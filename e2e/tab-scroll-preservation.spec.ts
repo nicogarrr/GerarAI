@@ -62,11 +62,11 @@ test("ficha: las pestañas conservan la posición de scroll (desktop)", async ({
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/research/MSFT");
   await expect(page.getByRole("heading", { name: "MSFT", level: 1 })).toBeVisible();
-  // Una sola fila de seis pestañas (29-oct-2026): ya no hay fila de módulos.
+  // Una sola fila de tres pestañas (auditoría 5, 11-dic-2026): ya no hay fila de módulos.
   await medirSalto(
     page,
-    page.getByRole("navigation", { name: "Secciones de la empresa", exact: true }).getByRole("link", { name: "Tesis", exact: true }),
-    /\/research\/MSFT\?view=tesis/,
+    page.getByRole("navigation", { name: "Secciones de la empresa", exact: true }).getByRole("link", { name: "Valoración y finanzas", exact: true }),
+    /\/research\/MSFT\?view=valoracion/,
     page.getByTestId("company-header-quote"),
   );
 });
@@ -74,13 +74,13 @@ test("ficha: las pestañas conservan la posición de scroll (desktop)", async ({
 test("ficha: las pestañas conservan la posición de scroll (móvil)", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   // Pestaña canónica sin ancla: `?view=moat` es ahora una sección de
-  // Valoración (#foso) y el salto al ancla falseaba la posición de partida.
+  // Resumen (#foso) y el salto al ancla falseaba la posición de partida.
   await page.goto("/research/MSFT?view=valoracion");
   await expect(page.getByRole("heading", { name: "MSFT", level: 1 })).toBeVisible();
   await medirSalto(
     page,
-    page.getByRole("navigation", { name: "Secciones de la empresa", exact: true }).getByRole("link", { name: "Finanzas", exact: true }),
-    /\/research\/MSFT\?view=finanzas/,
+    page.getByRole("navigation", { name: "Secciones de la empresa", exact: true }).getByRole("link", { name: "Datos y fuentes", exact: true }),
+    /\/research\/MSFT\?view=fuentes/,
     page.getByTestId("company-header-quote"),
   );
 });

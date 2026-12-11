@@ -20,7 +20,7 @@ describe('DecisionLessonsSection: estados', () => {
     it('sin lecciones: estado vacío con enlace al diario de la ficha (ticker codificado) y sin artículos', () => {
         const html = render([]);
         expect(html).not.toContain('<article');
-        expect(html).toContain('href="/research/BRK.B?view=seguimiento#diario-decisiones"');
+        expect(html).toContain('href="/research/BRK.B?view=fuentes#diario-decisiones"');
     });
 
     it('con lecciones no hay estado vacío', () => {
@@ -73,7 +73,7 @@ describe('DecisionLessonsSection: estados', () => {
 
     it('el ticker se codifica en el enlace al diario', () => {
         const html = renderToStaticMarkup(<DecisionLessonsSection data={{ lessons: [], taxonomy: [] } as unknown as DecisionLessons} locale="en" ticker="A/B C" />);
-        expect(html).toContain('/research/A%2FB%20C?view=seguimiento#diario-decisiones');
+        expect(html).toContain('/research/A%2FB%20C?view=fuentes#diario-decisiones');
     });
 
     it('estado y taxonomía desconocidos se enseñan legibles, no como clave cruda', () => {

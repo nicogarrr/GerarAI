@@ -14,8 +14,11 @@ import esBrain from '../i18n/messages/es/brain.json' with { type: 'json' };
 import enBrain from '../i18n/messages/en/brain.json' with { type: 'json' };
 import type { TabKey } from '../research/research-views';
 
+// El protocolo de Cerebro conserva tres focos de sección además de las pestañas.
+export type BrainCompanyViewKey = TabKey | 'tesis' | 'finanzas' | 'seguimiento';
+
 export type BrainPageView =
-    | { kind: 'company'; tab: TabKey }
+    | { kind: 'company'; tab: BrainCompanyViewKey }
     | { kind: 'portfolio'; tab: 'resumen' | 'riesgo' }
     | { kind: 'portfolio'; tab: 'inteligencia'; years: number };
 
@@ -131,10 +134,13 @@ export function brainPageContext(pathname: string | null, locale: 'es' | 'en' = 
 // es el contrato de transporte, no todos los aliases ni módulos de Research.
 const COMPANY_CHAT_TABS = {
     resumen: true, tesis: true, finanzas: true, valoracion: true, seguimiento: true, fuentes: true,
-} satisfies Record<TabKey, true>;
+} satisfies Record<BrainCompanyViewKey, true>;
 
-export function brainCompanyViewHref(ticker: string, tab: TabKey) {
+export function brainCompanyViewHref(ticker: string, tab: BrainCompanyViewKey) {
     const url = `/research/${encodeURIComponent(ticker)}`;
+    if (tab === 'tesis') return `${url}?section=tesis-actual`;
+    if (tab === 'finanzas') return `${url}?view=valoracion&section=financieros`;
+    if (tab === 'seguimiento') return `${url}?view=fuentes&section=cambios`;
     return tab === 'resumen' ? url : `${url}?view=${tab}`;
 }
 
@@ -154,8 +160,14 @@ export function brainPageView(page: BrainPageContext | null, search: ViewSearchP
     const { path, ticker } = page;
     if (ticker && TICKER_RE.test(ticker) && path === `/research/${ticker}`) {
         const view = single(search, 'view');
+        // Solo pares canónicos, con destinos conocidos de la migración. No
+        // transmite el fragmento, filtros o contenido arbitrario al backend.
+        const section = single(search, 'section');
+        if (view === undefined && section === 'tesis-actual') return { kind: 'company', tab: 'tesis' };
+        if (view === 'valoracion' && section === 'financieros') return { kind: 'company', tab: 'finanzas' };
+        if (view === 'fuentes' && section === 'cambios') return { kind: 'company', tab: 'seguimiento' };
         if (view === undefined) return { kind: 'company', tab: 'resumen' };
-        return view !== null && Object.hasOwn(COMPANY_CHAT_TABS, view) ? { kind: 'company', tab: view as TabKey } : undefined;
+        return view !== null && Object.hasOwn(COMPANY_CHAT_TABS, view) ? { kind: 'company', tab: view as BrainCompanyViewKey } : undefined;
     }
     if (path === '/portfolio') {
         const tab = single(search, 'tab');

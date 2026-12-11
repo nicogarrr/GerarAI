@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 
+import { legacySectionFallback } from '@/lib/research/research-views';
 import { scrollToHashAnchor } from '@/lib/search/scroll-to-hash';
 
 // La ficha se sirve por Suspense y sus secciones cargan datos asíncronos:
@@ -45,9 +46,10 @@ export function ResearchHashScroll() {
     // efecto se limpia: su getCurrentHash devuelve un hash que no es el
     // suyo ni el destino, y scroll-to-hash se detiene sin tocar el scroll.
     let alive = true;
-    const guardedHash = () => (alive ? window.location.hash : '#__efecto-limpiado__');
+    const fallback = legacySectionFallback(searchParams?.get('section') ?? null);
+    const guardedHash = () => (alive ? window.location.hash || fallback || '' : '#__efecto-limpiado__');
     const scrollToCurrentHash = () => {
-      const hash = currentHashId();
+      const hash = currentHashId() ?? fallback;
       if (!hash) return;
       scrollToHashAnchor(hash, {
         getCurrentHash: guardedHash,

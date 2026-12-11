@@ -86,7 +86,7 @@ describe('historical form URLs retain the redesigned redirects', () => {
    const Management = (await import('@/app/(root)/research/[ticker]/management-credibility/page')).default;
    const params = Promise.resolve({ ticker: 'msft' });
    await expect(Drivers({ params })).rejects.toThrow('redirect:/research/MSFT?view=valoracion#supuestos');
-   await expect(Management({ params })).rejects.toThrow('redirect:/research/MSFT?view=seguimiento#directiva');
+   await expect(Management({ params })).rejects.toThrow('redirect:/research/MSFT?view=fuentes#directiva');
  });
  it('terminal redirect preserves filter controls', async () => {
    const Terminal = (await import('@/app/(root)/research/[ticker]/financial-terminal/page')).default;

@@ -57,12 +57,12 @@ export function FactCard({ fact, ticker, staleness, locale = 'es' }: { fact: Res
   );
 }
 
-export function FactTable({ facts, refreshLabel, ticker, locale = 'es' }: { facts: ResearchFact[]; refreshLabel: string; ticker: string; locale?: Locale }) {
+export function FactTable({ facts, ticker, locale = 'es' }: { facts: ResearchFact[]; ticker: string; locale?: Locale }) {
   const t = createTranslator(locale);
   if (!facts.length) {
     return (
       <EmptyState
-        description={t('research.facts.emptyDescription', { label: refreshLabel })}
+        description={t('research.facts.emptyDescription')}
         title={t('research.facts.emptyTitle')}
       />
     );

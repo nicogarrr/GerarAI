@@ -47,7 +47,7 @@ export default function HomeAttention() {
                 count: null as number | null };
             return { key: `thesis-${item.id}`, symbol: item.symbol,
             title: t(DIRECTION_KEYS[item.direction as keyof typeof DIRECTION_KEYS] ?? 'home.attention.direction.neutral'), detail: changeHeadlineCopy(item.summary, locale).text, detailNote: changeHeadlineCopy(item.summary, locale).note,
-            note: t('home.attention.reviewPending', { date: formatMarketDate(item.createdAt, undefined, undefined, locale) }), href: `/research/${encodeURIComponent(item.symbol)}?view=changes#thesis-change-${item.id}`, cta: t('home.attention.ctaReviewChange'),
+            note: t('home.attention.reviewPending', { date: formatMarketDate(item.createdAt, undefined, undefined, locale) }), href: `/research/${encodeURIComponent(item.symbol)}?view=fuentes#thesis-change-${item.id}`, cta: t('home.attention.ctaReviewChange'),
             // El endpoint agrupa por empresa (#6750): sin el contador visible,
             // 605 cambios de una empresa parecían uno solo.
             count: item.count ?? null as number | null };

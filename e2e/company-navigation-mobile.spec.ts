@@ -12,8 +12,9 @@ test("pestañas ficha 390px: carril deslizable con affordance visible y toque na
   const nav = page.getByTestId("company-navigation");
   await expect(nav).toBeVisible();
 
-  // El carril desborda en 390px (6 pestañas) y muestra el affordance fino de
-  // scroll-affordance-x (contrato visual de #5783), no scrollbar-hide.
+  // El carril desborda en 390px (3 pestañas con etiquetas largas) y muestra
+  // el affordance fino de scroll-affordance-x (contrato visual de #5783),
+  // no scrollbar-hide.
   const metrics = await nav.evaluate((el) => ({
     overflowX: getComputedStyle(el).overflowX,
     scrollbarWidth: getComputedStyle(el).scrollbarWidth,
@@ -42,11 +43,11 @@ test("pestañas ficha 390px: carril deslizable con affordance visible y toque na
   expect(covered).toEqual([]);
 
   // Tocar una pestaña navega a su vista y la activa queda visible entera.
-  await nav.getByRole("link", { name: "Tesis" }).tap();
-  await expect(page).toHaveURL(/view=tesis/);
-  const tesis = nav.getByRole("link", { name: "Tesis" });
-  await expect(tesis).toHaveAttribute("aria-current", "page");
-  const box = await tesis.boundingBox();
+  await nav.getByRole("link", { name: "Valoración y finanzas" }).tap();
+  await expect(page).toHaveURL(/view=valoracion/);
+  const valoracion = nav.getByRole("link", { name: "Valoración y finanzas" });
+  await expect(valoracion).toHaveAttribute("aria-current", "page");
+  const box = await valoracion.boundingBox();
   const navBox = await nav.boundingBox();
   expect(box!.x).toBeGreaterThanOrEqual(navBox!.x - 1);
   expect(box!.x + box!.width).toBeLessThanOrEqual(navBox!.x + navBox!.width + 1);

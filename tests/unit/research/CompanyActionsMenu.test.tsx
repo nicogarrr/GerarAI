@@ -13,14 +13,14 @@ describe('Company secondary actions navigation', () => {
         const nav = await screen.findByRole('navigation', { name: 'Enlaces de la empresa' });
         expect(trigger).toHaveAttribute('aria-expanded', 'true');
         const links = [
-            [changeCount ? 'Qué ha cambiado (3)' : 'Qué ha cambiado', '/research/A%2FB%20%26%20C?view=seguimiento'],
-            ['Diario de decisiones', '/research/A%2FB%20%26%20C?view=seguimiento#diario-decisiones'],
+            [changeCount ? 'Qué ha cambiado (3)' : 'Qué ha cambiado', '/research/A%2FB%20%26%20C?view=fuentes#cambios'],
+            ['Diario de decisiones', '/research/A%2FB%20%26%20C?view=fuentes#diario-decisiones'],
             ['Informe tipo analista', '/research/A%2FB%20%26%20C/informe'],
-            ['Terminal financiero', '/research/A%2FB%20%26%20C?view=finanzas#terminal'],
+            ['Terminal financiero', '/research/A%2FB%20%26%20C?view=valoracion#terminal'],
             ['Supuestos de drivers', '/research/A%2FB%20%26%20C?view=valoracion#supuestos'],
-            ['Lecciones de decisiones', '/research/A%2FB%20%26%20C?view=seguimiento#lecciones'],
-            ['Credibilidad de la directiva', '/research/A%2FB%20%26%20C?view=seguimiento#directiva'],
-            ['Dilución y recompras', '/research/A%2FB%20%26%20C?view=finanzas#dilucion'],
+            ['Lecciones de decisiones', '/research/A%2FB%20%26%20C?view=fuentes#lecciones'],
+            ['Credibilidad de la directiva', '/research/A%2FB%20%26%20C?view=fuentes#directiva'],
+            ['Dilución y recompras', '/research/A%2FB%20%26%20C?view=valoracion#dilucion'],
             ['Cortos públicos', '/research/A%2FB%20%26%20C/shorts'],
             ['Noticias', '/research/news?ticker=A%2FB%20%26%20C'],
             ['Insiders', '/insider?ticker=A%2FB%20%26%20C'],

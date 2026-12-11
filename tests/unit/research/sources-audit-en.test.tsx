@@ -42,6 +42,7 @@ describe('fuentes y auditorías en inglés', () => {
   it('el detalle de la auditoría no deja español con English elegido', () => {
     const html = renderToStaticMarkup(<SourceAuditDetail audit={audit} ticker="AAPL" locale="en" />);
     expect(html).toContain('View thesis');
+    expect(html).toContain('href="/research/AAPL#tesis-actual"');
     expect(html).toContain('Unsourced claims');
     expect(html).toContain('SEC/FMP reconciliation');
     expect(html).toContain('have not been reconciled with SEC/FMP');

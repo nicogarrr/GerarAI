@@ -25,9 +25,9 @@ describe('missing-layer-guidance', () => {
         expect(missingLayerLabel('capa_nueva_x')).toBe('Capa nueva x');
     });
     it('acciones por capa con ticker codificado; capa desconocida sin acción', () => {
-        expect(missingLayerAction('AAPL', 'documents')).toEqual({ href: '/research/AAPL?view=documents', label: 'Importa una fuente primaria' });
-        expect(missingLayerAction('BRK/B', 'thesis')?.href).toBe('/research/BRK%2FB?view=tesis');
-        expect(missingLayerAction('X', 'financial_facts')?.href).toContain('view=financieros');
+        expect(missingLayerAction('AAPL', 'documents')).toEqual({ href: '/research/AAPL?view=fuentes#documentos', label: 'Importa una fuente primaria' });
+        expect(missingLayerAction('BRK/B', 'thesis')?.href).toBe('/research/BRK%2FB#tesis-actual');
+        expect(missingLayerAction('X', 'financial_facts')?.href).toBe('/research/X?view=valoracion#financieros');
         expect(missingLayerAction('X', 'long_term_model')?.label).toBe('Genera el modelo');
         expect(missingLayerAction('X', 'otra')).toBeNull();
     });

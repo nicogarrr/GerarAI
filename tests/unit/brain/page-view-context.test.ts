@@ -13,6 +13,23 @@ describe('typed Brain page view (not permissions or page data)', () => {
         expect(project(tabHref('BRK.B', key))).toEqual({ kind: 'company', tab: key });
     });
 
+    it.each([
+        ['/research/AAPL?section=tesis-actual', 'tesis'],
+        ['/research/AAPL?view=valoracion&section=financieros', 'finanzas'],
+        ['/research/AAPL?view=fuentes&section=cambios', 'seguimiento'],
+    ] as const)('keeps the migrated focus on %s and links to its section', (url, tab) => {
+        expect(project(url)).toEqual({ kind: 'company', tab });
+        const href = brainCompanyViewHref('AAPL', tab);
+        expect(href).toBe(url);
+        expect(project(href)).toEqual({ kind: 'company', tab });
+    });
+
+    it('does not use unknown, mismatched, or duplicate section controls', () => {
+        for (const query of ['section=elsewhere', 'section=cambios', 'section=tesis-actual&section=cambios']) {
+            expect(project(`/research/AAPL?${query}`)).toEqual({ kind: 'company', tab: 'resumen' });
+        }
+    });
+
     it('does not attach company view to static routes, aliases/subroutes, or ambiguous duplicate views', () => {
         for (const href of ['/research/moat-ranking?view=finanzas', '/research/news', '/research/brk.b', '/research/AAPL?view=financials', '/research/AAPL?view=constructor', '/research/AAPL/filings', '/stocks/AAPL', '/research/AAPL?view=tesis&view=finanzas']) {
             expect(project(href), href).toBeUndefined();

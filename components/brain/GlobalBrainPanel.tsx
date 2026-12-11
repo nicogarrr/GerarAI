@@ -17,8 +17,7 @@ import { chatWithPortfolio } from '@/lib/actions/brain.actions';
 import { askResearchAssistantAction } from '@/lib/research/assistant-actions';
 import type { AssistantResponse } from '@/lib/research/assistant-contract';
 import { brainHandoffContext, type OpenBrainDetail, type KnowledgeBrainContext } from '@/lib/brain/open-brain';
-import { brainCompanyViewHref, brainPageContext, brainPageView } from '@/lib/brain/page-context';
-import type { TabKey } from '@/lib/research/research-views';
+import { brainCompanyViewHref, brainPageContext, brainPageView, type BrainCompanyViewKey } from '@/lib/brain/page-context';
 import { BrainGuideAnswer } from './BrainGuideAnswer';
 import dynamic from 'next/dynamic';
 
@@ -86,7 +85,7 @@ const COMPANY_TAB_LABELS = {
     valoracion: 'brain.panel.companyTabs.valoracion',
     seguimiento: 'brain.panel.companyTabs.seguimiento',
     fuentes: 'brain.panel.companyTabs.fuentes',
-} as const satisfies Record<TabKey, string>;
+} as const satisfies Record<BrainCompanyViewKey, string>;
 const LIBRARY_SUGGESTION_KEYS = ['brain.suggested.library.q1', 'brain.suggested.library.q2', 'brain.suggested.library.q3', 'brain.suggested.library.q4'] as const;
 
 const BrainLibraryAnswer = dynamic(() => import('./BrainLibraryAnswer').then(m => m.BrainLibraryAnswer));
