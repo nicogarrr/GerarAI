@@ -73,6 +73,15 @@ export default function DeepValueView() {
     // reintento tras timeout) no puede pisar el estado del intento vigente.
     const requestId = useRef(0);
 
+    const changeFilter = (current: number, next: number, set: (value: number) => void) => {
+        if (current === next) return;
+        ++requestId.current;
+        setData(null);
+        setError(null);
+        setLoading(true);
+        set(next);
+    };
+
     const load = useCallback(async () => {
         const request = ++requestId.current;
         setLoading(true);
@@ -131,7 +140,7 @@ export default function DeepValueView() {
                         variant={pbMax === option.value ? 'default' : 'outline'}
                         className="h-11"
                         aria-pressed={pbMax === option.value}
-                        onClick={() => setPbMax(option.value)}
+                        onClick={() => changeFilter(pbMax, option.value, setPbMax)}
                     >
                         {option.label}
                     </Button>
@@ -145,7 +154,7 @@ export default function DeepValueView() {
                         variant={yieldMin === option.value ? 'default' : 'outline'}
                         className="h-11"
                         aria-pressed={yieldMin === option.value}
-                        onClick={() => setYieldMin(option.value)}
+                        onClick={() => changeFilter(yieldMin, option.value, setYieldMin)}
                     >
                         {option.label}
                     </Button>
@@ -162,7 +171,7 @@ export default function DeepValueView() {
                 </Card>
             )}
 
-            {!error && data && data.resultados.length === 0 && !(data.pendientes_revision?.length) && (
+            {!loading && !error && data && data.resultados.length === 0 && !(data.pendientes_revision?.length) && (
                 <Card className="p-4 text-sm text-gray-400">
                     <p>{t('propicks.deepValue.empty')}</p>
                     {/* El vacío es por filtro: se declara con qué filtro activo,

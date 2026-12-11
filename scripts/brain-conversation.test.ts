@@ -12,7 +12,7 @@ test('round-trip conserva mensajes y cita, y descarta JSON roto', () => {
     const messages = [
         { role: 'assistant' as const, content: '¡Hola!' },
         { role: 'user' as const, content: '¿Cómo va mi cartera?' },
-        { role: 'assistant' as const, content: 'Con subidas.', citations: [{ document: 'Cartera' }] },
+        { role: 'assistant' as const, content: 'Con subidas.', citations: [{ document: 'Cartera', locator: '', source_type: null, chunk_id: null, page: null, url: null }] },
     ];
     const restored = restoreConversation(serializeConversation(messages));
     assert.deepEqual(restored, messages);
@@ -104,4 +104,16 @@ test('el panel restaura, guarda, sugiere y copia', () => {
     assert.ok(panel.includes('proposedActions'));
     assert.ok(panel.includes('brain.panel.suggestedActions'));
     assert.ok(panel.includes('brain.panel.confidence'));
+});
+
+test('restore bounds messages and validates citation titles, fields and link policy', () => {
+    const raw = [null, { document: 1 }, { document: 'Visible', locator: 5, page: '4', url: 'javascript:void(0)' }, { document: 'Vista', locator: 'authorized_view:1', url: '/risk' }, { document: 'Otra', locator: 'authorized_view:2', url: 'https://example.org' }];
+    const restored = restoreConversation(JSON.stringify(Array.from({ length: 32 }, () => ({ role: 'assistant', content: 'x'.repeat(4100), citations: [...raw, ...Array(30).fill({ document: 'Legacy' })] }))));
+    assert.equal(restored?.length, 30);
+    assert.equal(restored?.[0].content.length, 4000);
+    const cites = restored?.[0].citations as Array<{ url: string | null; page: number | null; locator: string }>;
+    assert.equal(cites.length, 22);
+    assert.deepEqual(cites.slice(0, 3).map(c => c.url), [null, '/risk', null]);
+    assert.equal(cites[0].page, null);
+    assert.equal(cites[0].locator, '');
 });
