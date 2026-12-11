@@ -504,12 +504,25 @@
       "uncertain": "Direction uncertain",
       "loading": "Calculating…",
       "error": "Not available right now. Reopen to retry.",
-      "noneWithSubject": "No other company in the universe appears exposed; the analysis deliberately excludes {ticker} itself.",
-      "none": "No companies in the universe are exposed to this news item.",
+      "errorModel": "AI analysis failed. Retry with the button (uses model quota); reopening does not retry it.",
+      "noneWithSubject": "No rules-based hypotheses: no other company in the universe appears exposed; the analysis deliberately excludes {ticker} itself.",
+      "none": "No rules-based hypotheses for this news item.",
       "hypotheses": "Unverified hypotheses",
       "modeModel": "model",
       "modeRules": "rules",
-      "more": "and {count} more"
+      "more": "and {count} more",
+      "graphObserved": "Reported stakes from 13D/G filings (SEC)",
+      "graphDiscovery": "Graph-relationship candidates (discovery, not evidence)",
+      "graphUnknown": "Graph company",
+      "graphTitle": "Possibly related via the graph",
+      "graphCaveat": "Graph discovery: possibilities, not confirmed beneficiaries. Non-causal relation: it does not prove economic impact.",
+      "graphPeerManual": "Manually selected peer",
+      "graphPeerInferred": "Automatically inferred relation",
+      "graphPeerOther": "Graph relation",
+      "graphNoEvidence": "No known graph relations for this company.",
+      "graphDegraded": "Graph relations unavailable right now; that does not mean none exist.",
+      "graphObservedAsOf": "Stake reported as of the filing date shown; not proof of current ownership.",
+      "llmAction": "AI analysis (uses model quota)"
     }
   },
   "ficha": {
