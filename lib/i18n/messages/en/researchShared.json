@@ -46,7 +46,7 @@
     "failed": "Valuation is unavailable right now. Positions and prices are unchanged.",
     "retry": "Retry",
     "empty": "No companies with saved valuation data.",
-    "piotroskiPartialScore": "{score} points out of {count} assessed (of 9)",
+    "piotroskiPartialScore": "{score} points from {count} assessed criteria (9 total)",
     "backendReasons": {
       "missingScore": "Verifiable points are missing; a partial F-score is not published",
       "noVerifiedPoints": "No verifiable point with the available data",
