@@ -1208,6 +1208,65 @@ def _guidance_value(g: Mapping[str, Any], value: float | None) -> str:
 
 # --------------------------------------------------------------------------------------------- marcadores
 
+def _latest_row_with(history: list[dict[str, Any]], key: str) -> dict[str, Any] | None:
+    for row in reversed(history or []):
+        if row.get(key) is not None:
+            return row
+    return None
+
+
+def _canonical_point_markers(m: dict[str, str], ctx: ThesisContext, sp: dict[str, Any], ccy: str) -> None:
+    """Marcadores canónicos de punto 2 (0.7): una sola cifra oficial por métrica.
+
+    La auditoría 9/10/11 (H5) encontró el PER, el ROIC, el dividendo y el
+    crecimiento implícito con varias cifras distintas entre pantallas (y el
+    crecimiento descontado con dos valores en la misma vista). Estos
+    marcadores son la cifra única que la guardia usa para convertir las
+    cifras del LLM en marcadores con fuente en vez de borrarlas o dejarlas
+    sin fuente. Todos salen del mismo punto de partida y del mismo
+    historial que el resto de ``punto.*`` / ``hist.*`` (hechos con fuente,
+    nunca del texto del modelo): el BPA es beneficio atribuible del último
+    ejercicio / acciones diluidas, el ROIC es el de ``history_rows`` (NOPAT
+    / capital invertido medio, impuesto 25 %) y el dividendo usa ese mismo
+    BPA. Sin dato: N/D con ejercicio o motivo, nunca un valor fabricado.
+    """
+    price = sp.get("price")
+    shares = sp.get("shares_diluted")
+    ni_row = _latest_row_with(ctx.history, "net_income")
+    bpa = None
+    if ni_row is not None and ni_row.get("shares"):
+        bpa = ni_row["net_income"] / ni_row["shares"]
+    elif sp.get("net_income") is not None and shares:
+        bpa = sp["net_income"] / shares
+    m["punto.bpa"] = money(bpa, ccy)
+    per = (price / bpa) if (price is not None and bpa is not None and bpa > 0) else None
+    m["punto.per"] = times(per)
+    m["punto.per_ejercicio"] = str(ni_row["year"]) if ni_row else "N/D"
+    roic_row = _latest_row_with(ctx.history, "roic")
+    m["punto.roic"] = pct(roic_row["roic"]) if roic_row else "N/D"
+    m["punto.roic_ejercicio"] = str(roic_row["year"]) if roic_row else "N/D"
+    if roic_row is None:
+        last = ctx.history[-1] if ctx.history else None
+        missing = (last or {}).get("roic_missing") or []
+        m["punto.roic_motivo"] = ("Falta: " + ", ".join(missing)) if missing else "N/D"
+    div_row = _latest_row_with(ctx.history, "dividends")
+    dps = None
+    yld = None
+    payout = None
+    if div_row is not None:
+        if div_row.get("shares"):
+            dps = div_row["dividends"] / div_row["shares"]
+        if dps is not None and price:
+            yld = dps / price
+        ni = div_row.get("net_income")
+        if ni is not None and ni > 0:
+            payout = div_row["dividends"] / ni
+    m["punto.dividendo_accion"] = money(dps, ccy)
+    m["punto.rentabilidad_dividendo"] = pct(yld)
+    m["punto.payout_dividendo"] = pct(payout)
+    m["punto.dividendo_ejercicio"] = str(div_row["year"]) if div_row else "N/D"
+
+
 def thesis_markers(ctx: ThesisContext) -> dict[str, str]:
     val = ctx.valuation
     sp = val["starting_point"]
@@ -1224,6 +1283,7 @@ def thesis_markers(ctx: ThesisContext) -> dict[str, str]:
         "punto.margen": pct(sp["margin"]),
         "tasa.coste_capital": pct(val.get("discount_rate")),
     }
+    _canonical_point_markers(m, ctx, sp, ccy)
     meth = val.get("method") or {}
     lab = basis_labels(sp)
     m |= {"metodo.tipo": KIND_LABELS.get(str(meth.get("kind") or "operating"), "empresa operativa"),
@@ -1270,6 +1330,11 @@ def thesis_markers(ctx: ThesisContext) -> dict[str, str]:
         "pond.valor": money(val.get("weighted_value_per_share"), ccy),
         "base.tir10_multiplo_congelado": pct(val.get("base_frozen_multiple_irr_10")),
         "descuenta.crecimiento": pct(ctx.implied_growth),
+        # Método y fuente del crecimiento implícito (0.7 punto 2): el DCF
+        # inverso da 23,7 % y el modelo a largo plazo 41,9 % / 42,9 % porque
+        # son métodos distintos; la cifra única de la tesis es esta, con su
+        # método declarado, no dos cifras sin contexto.
+        "descuenta.metodo": "TIR base a 10 años = coste del capital (modelo TIR: punto de partida + drivers base)",
         "descuenta.percentil": implied_percentile(
             ctx.implied_growth, ((val.get("trace") or {}).get("crecimiento") or {}).get("tasa_base")) or "N/D",
     }
