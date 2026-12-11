@@ -8,6 +8,7 @@
   "hintBrain": "Pregunta al Cerebro",
   "sources": {
     "aria": "Fuentes de esta respuesta",
+    "conversationAria": "Fuentes de la conversación",
     "title": "Fuentes",
     "page": " · Página {page}",
     "kind": {
