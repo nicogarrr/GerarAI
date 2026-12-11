@@ -233,10 +233,6 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                     )}
                 </Card>
 
-                {/* Una sola línea medida: qué categorías entran sin dato (50 = «sin dato», no un score). */}
-                {neutralNote ? (
-                    <p className="mt-4 text-xs leading-relaxed text-gray-500">{neutralNote.marker} {neutralNote.text}</p>
-                ) : null}
             </div>
 
             {/* Resultados */}
@@ -265,6 +261,14 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                         de las categorías no decían qué significan. */}
                     {picks.length > 0 ? (
                         <p className="mt-2 text-xs leading-5 text-gray-500">{t('propicks.content.gradeLegend')}</p>
+                    ) : null}
+                    {/* Cobertura junto a los picks, no enterrada bajo la
+                        tarjeta de refresco de la barra lateral: en vivo el
+                        «9 de 20 sin datos» es la única explicación de por
+                        qué 9 tarjetas marcan n/d, y se leía en letra pequeña
+                        gris al final de la columna. Ronda A12. */}
+                    {neutralNote ? (
+                        <p className="mt-2 text-xs leading-5 text-gray-500">{neutralNote.marker} {neutralNote.text}</p>
                     ) : null}
                 </div>
 
