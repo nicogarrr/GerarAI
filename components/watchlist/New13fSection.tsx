@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { TranslateFn } from '@/lib/i18n/translate';
 import type { getWatchlistNew13f } from '@/lib/actions/watchlist-new-13f.actions';
-import { mapNewPositions } from '@/lib/watchlist/new-13f';
+import { mapNewPositions, rowsWith13fData } from '@/lib/watchlist/new-13f';
 import New13fSummary from './New13fSummary';
 
 export default async function New13fSection({ promise, t }: {
@@ -9,7 +9,10 @@ export default async function New13fSection({ promise, t }: {
     t: TranslateFn;
 }) {
     const result = await promise;
-    const rows = (result.data ?? []).map(item => mapNewPositions(item.ticker, item));
+    const rows = rowsWith13fData((result.data ?? []).map(item => mapNewPositions(item.ticker, item)));
+    // Vacía = sin ningún ticker con dato: la sección se oculta entera en vez
+    // de listar «Sin datos» por ticker (auditoría 7, hallazgo 12). Si el
+    // servicio falló, el aviso de no disponible sí se muestra.
     if (!result.unavailable && rows.length === 0) return null;
     // Auditoría 5 (11-dic-2026): si TODAS las filas son «Sin datos», la
     // sección pintaba una fila por ticker sin aportar nada; se oculta entera.
