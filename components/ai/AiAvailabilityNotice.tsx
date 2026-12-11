@@ -89,6 +89,19 @@ export function aiWaitCopy(t: TranslateFn, seconds: number): string {
     return t('brain.aiAvailability.wait', { seconds: Math.ceil(seconds) });
 }
 
+/**
+ * Fecha real de renovación de la cuota (A13-H1): «domingo, 13 dic, 01:00».
+ * null si la fecha es ilegible o ya pasó: el aviso cae al fallback de
+ * espera del breaker, nunca inventa una fecha.
+ */
+export function aiResetsAtCopy(t: TranslateFn, locale: string, resetsAt: string | null): string | null {
+    if (!resetsAt) return null;
+    const moment = new Date(resetsAt);
+    if (Number.isNaN(moment.getTime())) return null;
+    const date = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(moment);
+    return t('brain.aiAvailability.resetsAt', { date });
+}
+
 export function AiAvailabilityNotice({ availability }: { availability: ReturnType<typeof useAiAvailability> }) {
     const t = useT();
     const locale = useLocale();
@@ -113,7 +126,11 @@ export function AiAvailabilityNotice({ availability }: { availability: ReturnTyp
             {failed && !checking && status ? <p>{t('brain.aiAvailability.refreshFailedBlocked')}</p> : null}
         </div>
         {failed && !checking ? <p>{t('brain.aiAvailability.checkFailedHint')}</p> : null}
-        {!checking && !failed && status?.state === 'paused' && status.retry_after_seconds ? <p>{aiWaitCopy(t, status.retry_after_seconds)}</p> : null}
+        {!checking && !failed && status?.state === 'paused' && (status.reason === 'quota' || status.reason === 'payment') && status.resets_at
+            ? <p>{aiResetsAtCopy(t, locale, status.resets_at) ?? (status.retry_after_seconds ? aiWaitCopy(t, status.retry_after_seconds) : null)}</p>
+            : !checking && !failed && status?.state === 'paused' && status.retry_after_seconds
+                ? <p>{aiWaitCopy(t, status.retry_after_seconds)}</p>
+                : null}
         <p className="mt-1 text-amber-100/70">{t('brain.aiAvailability.localOnly')}</p>
         <div role="status" aria-live="polite" aria-atomic="true" className="text-amber-100/70">
             {checkedAtText ? <p>{t(completedCheck?.result === 'unreachable' ? 'brain.aiAvailability.checkFailedAt' : 'brain.aiAvailability.checkedAt', { time: checkedAtText })}</p> : null}
