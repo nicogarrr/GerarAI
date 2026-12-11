@@ -19,6 +19,7 @@ import { cuentaPendienteHref } from "@/lib/auth/pending-account";
 import { cookies, headers } from "next/headers";
 import { redirectToSignIn } from "@/lib/auth/sign-in-redirect";
 import React from "react";
+import { PrivateViewCacheScope } from "@/components/PrivateViewCacheScope";
 import { getT } from "@/lib/i18n/server";
 import { createSsrTimer, MW_START_HEADER } from "@/lib/home/ssr-timing";
 import { REQUESTED_PATH_HEADER } from "@/lib/auth/safe-redirect";
@@ -94,7 +95,7 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
                     <Breadcrumbs />
                     <SectionNav />
                     <ErrorBoundary>
-                        {children}
+                        <PrivateViewCacheScope key={user.id} userId={user.id}>{children}</PrivateViewCacheScope>
                     </ErrorBoundary>
                 </div>
             </div>

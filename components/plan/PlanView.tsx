@@ -1,5 +1,8 @@
 'use client';
 
+import { usePrivateViewCache } from '@/components/PrivateViewCacheScope';
+
+import { useEffect } from 'react';
 import Link from 'next/link';
 import { Crosshair, Landmark, PiggyBank, Target } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -10,6 +13,8 @@ import PlanSetupButton from '@/components/plan/PlanSetupButton';
 import ContributionSplitCard from '@/components/plan/ContributionSplitCard';
 import PlanContributionButton from '@/components/plan/PlanContributionButton';
 import DeleteContributionButton from '@/components/plan/DeleteContributionButton';
+import { StaleDataBanner } from '@/components/ui/stale-data-banner';
+import { writeCachedPlan } from '@/lib/plan/plan-cache';
 import type { ContributionSplit } from '@/lib/plan/contribution-split';
 import { etiquetaSector } from '@/lib/labels';
 import { useLocale, useFormat, useT } from '@/lib/i18n/client';
@@ -22,6 +27,14 @@ interface PlanViewProps {
     initialSplit?: ContributionSplit | null;
     /** Capability del backend para el alta: sin plan, getPlan la normaliza a null. */
     currencyContractEnabled?: boolean;
+    /**
+     * Fecha de la copia guardada que se está enseñando (null = dato fresco).
+     * En modo guardado la vista es de solo lectura: sin altas, ediciones ni
+     * borrados, que necesitan el motor.
+     */
+    staleAt?: string | null;
+    /** Usuario dueño de la copia guardada; sin él no se escribe nada. */
+    cacheUserId?: string | null;
 }
 
 const BASE_HIDDEN_PLAN_KEYS = ['id', 'plan_exists', 'currency_contract_enabled', 'monthly_currency_recorded', 'monthly_contribution_currency', 'expected_basis', 'expected_conversion_complete'];
@@ -78,10 +91,33 @@ function extractPlanTickers(drift: DataRecord | null, plan: DataRecord | null): 
     return [...found].filter(Boolean).sort();
 }
 
-export default function PlanView({ initialPlan, initialContributions, initialDrift, initialSplit = null, currencyContractEnabled = false }: PlanViewProps) {
+export default function PlanView({ initialPlan, initialContributions, initialDrift, initialSplit = null, currencyContractEnabled = false, staleAt = null, cacheUserId = null }: PlanViewProps) {
     const t = useT();
     const f = useFormat();
     const locale = useLocale();
+    const readOnly = staleAt != null;
+    // Último dato bueno: solo se guarda el plan FRESCO (props del servidor).
+    // En modo guardado (staleAt) no se escribe: un fallo nunca pisa el
+    // último dato bueno.
+    const cache = usePrivateViewCache();
+    useEffect(() => {
+        if (cacheUserId && !staleAt) {
+            writeCachedPlan(cache, cacheUserId, {
+                plan: initialPlan,
+                contributions: initialContributions,
+                drift: initialDrift,
+                split: initialSplit ?? null,
+                currencyContractEnabled: currencyContractEnabled ?? false,
+                fetchedAt: new Date().toISOString(),
+            });
+        }
+    }, [cache, cacheUserId, staleAt, initialPlan, initialContributions, initialDrift, initialSplit, currencyContractEnabled]);
+    const staleBanner = staleAt ? (
+        <StaleDataBanner
+            cachedAtText={t('ui.system.staleData', { time: f.formatUserDateTime(staleAt) })}
+            retryLabel={t('common.actions.retry')}
+        />
+    ) : null;
     // Los sectores llegan en inglés del backend: en es-ES se traducen con
     // etiquetaSector; en en-US se muestran tal cual (ya llegan en inglés).
     const sector = (name: string): string => (locale === 'en' ? name : etiquetaSector(name));
@@ -301,12 +337,15 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
     // null aquí significa exactamente «todavía no tienes plan».
     if (initialPlan === null) {
         return (
-            <EmptyState
-                icon={Target}
-                title={t('plan.empty')}
-                description={t('plan.emptyGuide')}
-                action={<PlanSetupButton initial={{ plan_exists: false, currency_contract_enabled: currencyContractEnabled }} />}
-            />
+            <div className="grid gap-6">
+                {staleBanner}
+                <EmptyState
+                    icon={Target}
+                    title={t('plan.empty')}
+                    description={t('plan.emptyGuide')}
+                    action={readOnly ? undefined : <PlanSetupButton initial={{ plan_exists: false, currency_contract_enabled: currencyContractEnabled }} />}
+                />
+            </div>
         );
     }
 
@@ -323,20 +362,21 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
 
     return (
         <div className="grid gap-6">
+            {staleBanner}
             <RecordDetail
                 title={t('plan.sections.goalTitle')}
                 titleAs="h2"
                 description={t('plan.sections.goalDescription')}
                 icon={<Target className="h-5 w-5 text-teal-400" />}
                 record={initialPlan}
-                fetchRecord={getPlan}
+                fetchRecord={readOnly ? undefined : getPlan}
                 columnLabels={PLAN_LABELS}
                 hiddenKeys={planHiddenKeys(initialPlan)}
                 formatColumns={{...PLAN_FORMAT, ...DETAIL_FORMAT}}
                 maxKeys={20}
                 emptyMessage={t('plan.empty')}
-                emptyAction={<PlanSetupButton />}
-                actions={initialPlan?.plan_exists === true ? <PlanSetupButton triggerLabel={t('plan.setup.edit')} initial={initialPlan} /> : undefined}
+                emptyAction={readOnly ? undefined : <PlanSetupButton />}
+                actions={!readOnly && initialPlan?.plan_exists === true ? <PlanSetupButton triggerLabel={t('plan.setup.edit')} initial={initialPlan} /> : undefined}
             />
 
             {initialPlan?.plan_exists === true ? <ContributionSplitCard split={initialSplit} /> : null}
@@ -388,7 +428,7 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
                 description={t('plan.sections.driftDescription')}
                 icon={<PiggyBank className="h-5 w-5 text-teal-400" />}
                 record={initialDrift}
-                fetchRecord={getPlanDrift}
+                fetchRecord={readOnly ? undefined : getPlanDrift}
                 columnLabels={DRIFT_LABELS}
                 hiddenKeys={['base_currency', 'next_contribution_currency', 'next_contribution_basis', 'underweight_gaps']}
                 formatColumns={{...PLAN_FORMAT, ...DETAIL_FORMAT}}
@@ -401,13 +441,13 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
             <RecordList
                 // RecordList guarda sus filas en estado local: al alta/baja,
                 // router.refresh() trae props nuevas y la clave fuerza a pintarlas.
-                key={initialContributions.map((row) => String(row.id ?? '')).join(',')}
+                key={`${staleAt ?? 'fresh'}:${initialContributions.map((row) => String(row.id ?? '')).join(',')}`}
                 title={t('plan.sections.contributionsTitle')}
                 titleAs="h2"
                 description={t('plan.sections.contributionsDescription')}
                 icon={<Landmark className="h-5 w-5 text-teal-400" />}
                 records={initialContributions}
-                fetchRecords={getPlanContributions}
+                fetchRecords={readOnly ? undefined : getPlanContributions}
                 columns={['date', 'amount', 'currency', 'note']}
                 columnLabels={CONTRIBUTION_LABELS}
                 formatColumns={{
@@ -417,9 +457,9 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
                         f.formatMoney(value as number | string | null, typeof record.currency === 'string' ? record.currency : 'EUR'),
                 }}
                 emptyMessage={t('plan.sections.contributionsEmpty')}
-                emptyAction={contributionDialog}
-                footer={initialContributions.length > 0 ? <div className="flex justify-end">{contributionDialog}</div> : undefined}
-                rowActions={(record) => typeof record.id === 'number' ? (
+                emptyAction={readOnly ? undefined : contributionDialog}
+                footer={!readOnly && initialContributions.length > 0 ? <div className="flex justify-end">{contributionDialog}</div> : undefined}
+                rowActions={readOnly ? undefined : (record) => typeof record.id === 'number' ? (
                     <DeleteContributionButton
                         contributionId={record.id}
                         label={`${f.formatMarketDate(String(record.date ?? ''))} · ${f.formatMoney(record.amount as number | string | null, typeof record.currency === 'string' && record.currency ? record.currency.toUpperCase() : 'EUR')}`}

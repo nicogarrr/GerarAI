@@ -48,6 +48,10 @@ import type { TranslateFn } from '@/lib/i18n/translate';
 import type { TranslationKey } from '@/lib/i18n/t';
 
 import KnowledgeHubTabs from '@/components/knowledge/KnowledgeHubTabs';
+import { KnowledgeCacheWriter } from '@/components/knowledge/KnowledgeCacheWriter';
+import { KnowledgeCachedView } from '@/components/knowledge/KnowledgeCachedView';
+import type { CachedKnowledgeLibrary } from '@/lib/knowledge/knowledge-cache';
+import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
@@ -168,6 +172,10 @@ function statusTone(status: string) {
 export default async function KnowledgeLibraryPage({ searchParams }: PageProps) {
   const t = await getT();
   const locale = await getLocale();
+  // Clave de la copia guardada (por usuario). Las acciones la resuelven
+  // igual antes de llamar al backend, así que este orden no cambia el
+  // comportamiento sin sesión: el mismo error se lanza, solo antes.
+  const userId = (await requireAuthenticatedUser()).id;
   const query = await searchParams;
   const activeTab = asTab(query.tab);
   const documentId = Number(query.document);
@@ -180,7 +188,16 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
     library = await getKnowledgeLibrary({ documentOffset, principleOffset, status: query.status, q: searchQuery });
   } catch (error) {
     if (isBackendUnavailableError(error)) {
-      return <BackendOffline feature={t('knowledge.library')} retryHref="/knowledge" />;
+      // Motor caído: la biblioteca guardada (con su fecha) antes que el
+      // error a pantalla completa; sin copia, el error honesto de siempre.
+      // El lector de un documento concreto no tiene copia: sus fragmentos
+      // no se guardan y ese fallo sigue en BackendOffline.
+      return (
+        <KnowledgeCachedView
+          userId={userId}
+          fallback={<BackendOffline feature={t('knowledge.library')} retryHref="/knowledge" />}
+        />
+      );
     }
     throw error;
   }
@@ -241,12 +258,59 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
     }
   });
 
+  // Copia guardada de la biblioteca para cuando el motor no responde: solo
+  // los campos que pinta la vista de caché, con la fecha de esta lectura.
+  // No se escribe durante una búsqueda ni con el filtro de principios: esa
+  // página no ES la biblioteca. Los fragmentos y los trabajos en curso no
+  // se guardan: son transitorios y el lector necesita el motor.
+  const cachedSnapshot: CachedKnowledgeLibrary = {
+    collections: collections.map((collection) => ({
+      id: collection.id,
+      name: collection.name,
+      count: library.collectionCounts[String(collection.id)] ?? 0,
+    })),
+    documents: documents.map((document) => ({
+      id: document.id,
+      title: document.title,
+      author: document.author,
+      publication_date: document.publication_date,
+      document_type: document.document_type,
+      status: document.status,
+      collection_name: (document.collection_id ? collectionNames.get(document.collection_id) : null) ?? document.collection_name ?? null,
+      ticker: document.ticker,
+      ingested_at: document.ingested_at,
+      chunk_count: document.chunk_count,
+      rag_indexed_chunks: document.rag_indexed_chunks,
+      stale: document.stale,
+      stale_reference_date: document.stale_reference_date,
+      shared: document.shared ?? false,
+    })),
+    documentTotal: library.documentTotal,
+    documentOffset,
+    proposedTotal: library.proposedTotal,
+    principles: principles.map((principle) => ({
+      id: principle.id,
+      principle: principle.principle,
+      category: principle.category,
+      status: principle.status,
+      confidence: Number.isFinite(Number(principle.confidence)) ? Number(principle.confidence) : null,
+      version: Number.isFinite(Number(principle.version)) ? Number(principle.version) : null,
+      knowledge_document_id: principle.knowledge_document_id,
+      page_number: principle.page_number,
+    })),
+    principleTotal: library.principleTotal,
+    principleOffset,
+    scope: library.scope ?? 'tenant',
+    fetchedAt: new Date().toISOString(),
+  };
+
   // Ancho de escritorio (W17): el tope max-w-7xl (1280 px) dejaba
   // ~300-500 px negros a la derecha a 1920 px. Por debajo de xl se
   // mantiene; a partir de xl el tope es 1600 px, el mismo que `.container`
   // y que el esqueleto de la ficha de research.
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-7xl flex-col gap-6 overflow-x-clip md:pr-20 xl:max-w-[1600px]">
+      {!searchQuery && !query.status ? <KnowledgeCacheWriter snapshot={cachedSnapshot} userId={userId} /> : null}
       <KnowledgeHubTabs />
       <ExtractionRefresh active={activeJobs.length > 0} />
       <PageHeader

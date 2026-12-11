@@ -186,7 +186,7 @@ describe('alerts manager load and mutation contracts', () => {
     it.each([true, false])('reports the returned Telegram configuration without guessing (%s)', async (configured) => {
         api.getTelegramStatus.mockResolvedValueOnce({ configured });
         await load();
-        expect(screen.getByRole('note')).toHaveTextContent(configured ? 'Canal Telegram configurado' : 'Telegram sin configurar');
+        expect(screen.getByRole('note')).toHaveTextContent(configured ? 'Canal Telegram configurado' : 'Telegram no está configurado');
     });
 
     it('shows stale rule evaluation and saved trigger times, not a fresh successful comparison', async () => {

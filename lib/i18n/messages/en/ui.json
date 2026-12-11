@@ -88,7 +88,9 @@
     "autoRetryDone": "Could not restore the connection. Press “Retry”.",
     "maintenanceBanner": "The analysis service is not responding right now. You can keep browsing; data will update on its own.",
     "timedOutTitle": "This section is taking too long to load",
-    "timedOutBody": "The service has not responded in {seconds} seconds. Retry."
+    "timedOutBody": "The service has not responded in {seconds} seconds. Retry.",
+    "staleReadOnly": "Read-only while viewing saved alerts. Retry to make changes.",
+    "staleData": "Data from {time}. The analysis engine is not responding."
   },
   "pwa": {
     "title": "Install GerarAI",

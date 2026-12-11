@@ -20,6 +20,7 @@ import { BrainCircuit, ChevronDown, CircleHelp, Download, FlaskConical, LogOut, 
 import { signOut } from "@/lib/actions/auth.actions";
 import { lazyToast } from "@/lib/lazy-toast";
 import { runSignOut } from "@/lib/auth/sign-out-flow";
+import { clearPrivateViewsOnSignOut } from "@/lib/auth/private-view-cache";
 import { useT } from "@/lib/i18n/client";
 
 const UserDropdownMenu = ({ user, initiallyOpen = false }: { user: User; initiallyOpen?: boolean }) => {
@@ -29,6 +30,7 @@ const UserDropdownMenu = ({ user, initiallyOpen = false }: { user: User; initial
     const handleSignOut = async () => {
         await runSignOut({
             signOut,
+            clearPrivateViews: clearPrivateViewsOnSignOut,
             push: (path) => router.push(path),
             refresh: () => router.refresh(),
             notifyError: (title, description) => lazyToast.error(title, { description }),
