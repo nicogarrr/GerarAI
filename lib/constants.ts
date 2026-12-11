@@ -178,6 +178,11 @@ export const ROUTE_CATALOG: NavSection[] = [
       // mediano y muestra): la prueba de si Research acierta, por eso cuelga
       // de ese hub.
       { href: '/track-record', labelKey: 'nav.items.trackRecord', icon: Target, hub: '/research' },
+      // Ranking de recomendaciones del cerebro (UX-4/UX-5): veredicto,
+      // puntuación, confianza como cobertura y hueco principal por ticker.
+      // En el catálogo (migas, buscador y subnav de Research), sin entrada
+      // en el menú lateral: el hub sigue teniendo 6 destinos.
+      { href: '/recomendaciones', labelKey: 'nav.items.recomendaciones', icon: Lightbulb, hub: '/research', descriptionKey: 'nav.descriptions.recomendaciones' },
     ],
   },
   {

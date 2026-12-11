@@ -25,12 +25,19 @@ void test('el motor incluye el aviso en cada recomendación', () => {
   assert.ok(dict.includes('"disclaimer"'), 'to_dict incluye el disclaimer');
 });
 
-void test('el aviso vive junto a la decisión publicada (vista mínima retirada en #7300)', () => {
-  // #7300: /recomendaciones quedó huérfana (motor antiguo que ya no alimenta
-  // la decisión publicada) y redirige a /research. El «Not financial advice»
-  // se exige ahora donde vive la recomendación: el documento de tesis.
+void test('el aviso vive junto a cada veredicto del ranking (vista recuperada, UX-4/UX-5)', () => {
+  // La vista volvió: /recomendaciones ya no redirige a /research, pinta el
+  // ranking del cerebro (API por lotes) y el aviso junto a cada veredicto.
+  // El «Not financial advice» se sigue exigiendo donde vive la decisión
+  // publicada: el documento de tesis.
   const page = source('app/(root)/recomendaciones/page.tsx');
-  assert.ok(page.includes("redirect('/research')"), 'la vista retirada redirige a /research');
+  assert.ok(!page.includes("redirect('/research')"), 'la vista recuperada no redirige a /research');
+  assert.ok(page.includes('getRecommendations'), 'la vista usa la API por lotes');
+  assert.ok(page.includes('disclaimer'), 'la vista pinta el aviso junto a los veredictos');
+  const ranking = source('components/research/RecommendationsRanking.tsx');
+  assert.ok(ranking.includes('disclaimerShort'), 'cada fila lleva el aviso junto al veredicto');
+  assert.ok(ranking.includes('bloques de datos'), 'la confianza se explica como cobertura de datos');
+  assert.ok(ranking.includes('mainGap'), 'cada fila muestra su hueco principal');
   const thesis = source('app/(root)/research/[ticker]/tesis/page.tsx');
   assert.ok(thesis.includes("t('research.thesisDoc.disclaimer')"), 'el documento de tesis pinta el aviso');
   const es = JSON.parse(source('lib/i18n/messages/es/research.json'));
@@ -39,9 +46,21 @@ void test('el aviso vive junto a la decisión publicada (vista mínima retirada 
   assert.ok(en.thesisDoc.disclaimer.includes("isn't financial advice"), 'EN conserva el aviso en la tesis');
 });
 
+void test('to_dict expone el desglose de puntos y la cobertura de confianza', () => {
+  // Sin estos campos en el payload, la vista no puede pintar la barra de
+  // puntos por bloque ni «N de 10 bloques de datos» con su tope visible.
+  const engine = source('data-engine/app/services/recommendation_engine.py');
+  assert.ok(engine.includes('def to_dict'), 'la recomendación se serializa');
+  const dict = engine.slice(engine.indexOf('def to_dict'));
+  assert.ok(dict.includes('"score_components"'), 'to_dict expone _score_components');
+  assert.ok(dict.includes('"confidence_blocks_present"'), 'to_dict expone los bloques presentes');
+  assert.ok(dict.includes('"confidence_blocks_total"'), 'to_dict expone el total de bloques');
+  assert.ok(dict.includes('"confidence_cap_reason"'), 'to_dict expone el motivo del tope');
+});
+
 void test('los textos es/en llevan el aviso y la aclaración de no-orden', () => {
-  // #7300 retiró la vista de recomendaciones: la aclaración de no-orden vive
-  // en el disclaimer del documento de tesis, donde se publica la decisión.
+  // La aclaración de no-orden vive en el disclaimer del documento de tesis,
+  // donde se publica la decisión (la vista de ranking lleva su propio aviso).
   const es = JSON.parse(source('lib/i18n/messages/es/research.json'));
   const en = JSON.parse(source('lib/i18n/messages/en/research.json'));
   assert.ok(es.thesisDoc.disclaimer.includes('No es asesoramiento financiero'), 'ES conserva el aviso');
@@ -51,8 +70,8 @@ void test('los textos es/en llevan el aviso y la aclaración de no-orden', () =>
 });
 
 void test('las fuentes apagadas viajan en el payload de la API', () => {
-  // La vista mínima se retiró con #7300; la honestidad sobre fuentes apagadas
-  // o no cableadas queda en el contrato de la API: to_dict las serializa.
+  // La honestidad sobre fuentes apagadas o no cableadas queda en el contrato
+  // de la API: to_dict las serializa (la vista de ranking las hereda).
   const engine = source('data-engine/app/services/recommendation_engine.py');
   assert.ok(engine.includes('"disabled_sources": self.disabled_sources'), 'to_dict serializa disabled_sources');
 });

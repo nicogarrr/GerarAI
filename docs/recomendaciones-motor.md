@@ -13,7 +13,8 @@ sostiene cada afirmación, con su fuente.
 |---|---|
 | Motor (puro, determinista, sin LLM) | `data-engine/app/services/recommendation_engine.py` |
 | API (solo lectura) | `data-engine/app/api/routes/recommendations.py` (`GET /api/recommendations/{ticker}`, `GET /api/recommendations?tickers=A,B`) |
-| Vista mínima | `app/(root)/recomendaciones/page.tsx` |
+| Acciones del frontend | `lib/actions/recommendations.actions.ts` (`getRecommendation`, `getRecommendations` por lotes) y `lib/actions/ticker-context.actions.ts` (`getTickerContext`: tickers de cartera + watchlist) |
+| Vista de ranking | `app/(root)/recomendaciones/page.tsx` + `components/research/RecommendationsRanking.tsx` (ranking de cartera + watchlist: veredicto, puntuación, confianza como cobertura, hueco principal; ruta en `ROUTE_CATALOG`, hub `/research`) |
 | Tests | `data-engine/tests/test_recommendation_engine.py`, `data-engine/tests/test_recommendation_engine_bordes.py` (bordes de cada umbral) |
 | Guard de honestidad | `scripts/recommendations-honesty-guard.test.ts` |
 | Textos | `lib/i18n/messages/{es,en}/recommendations.json` |
@@ -67,7 +68,19 @@ determinista y la explicación sale de plantillas.
 
 **Confianza (0–1):** fracción de los 10 bloques de datos presentes, con
 tope 0,6 si el valor justo está desactualizado (`stale`) y 0,5 si no es
-publicable.
+publicable. **No es una probabilidad de acierto**: la vista la presenta como
+«N de 10 bloques de datos» y muestra el tope cuando aplica
+(`confidence_cap` / `confidence_cap_reason` en `to_dict()`).
+
+**Desglose expuesto en `to_dict()`:** `score_components` (puntos por bloque,
+claves `valoracion`, `tesis`, `analistas`, `screener`, `catalizadores`,
+`noticias`, `insider`, `institucional`, `dca`, `cartera`; suman la
+puntuación), `confidence_blocks_present` (bloques presentes, en el orden de
+`DATA_BLOCKS`), `confidence_blocks_total` (10), `confidence_cap` y
+`confidence_cap_reason` (`stale_fair_value` / `not_publishable` / `null`).
+El tope es un techo aplicable, no un recorte: la confianza puede estar por
+debajo sin que el techo «muerda», y el veredicto se capa a `vigilar` siempre
+que el valor justo esté desactualizado o no sea publicable.
 
 **Veredictos** (acciones de investigación, nunca órdenes):
 
@@ -94,6 +107,18 @@ publicable.
 - **Coste 0.** Sin LLM y sin servicios de pago nuevos; reutiliza datos ya
   persistidos o en caché.
 
+## Hecho en 2026-12-11 (UX-4/UX-5, auditoría 4)
+
+- La vista de ranking vuelve: `/recomendaciones` ya no redirige a `/research`
+  y muestra el ranking de cartera + watchlist con veredicto, puntuación,
+  confianza como cobertura de datos y hueco principal por ticker, usando la
+  API por lotes y cableando `getRecommendation`/`getRecommendations`
+  (antes sin llamadores). La ruta está en `ROUTE_CATALOG` (hub `/research`,
+  sin entrada en el menú lateral).
+- `to_dict()` expone `_score_components` y la cobertura de confianza; la
+  confianza se explica como «N de 10 bloques de datos», nunca como
+  probabilidad de acierto, con el tope visible si aplica.
+
 ## Fase 2 (pendiente, fuera de esta PR)
 
 - Consenso de analistas resuelto en el adaptador (hoy solo vía parámetro).
@@ -103,6 +128,5 @@ publicable.
 - Cerrar la cobertura de tesis propias (33 de 48 posiciones sin tesis
   publicada): es el mayor límite real del motor, porque sin tesis ni
   valoración del motor no hay recomendación.
-- Ranking de cartera completa y vista de comparación entre tickers.
 - Historial de recomendaciones (persistir solo como registro de
   investigación, nunca como hecho) y seguimiento de aciertos.

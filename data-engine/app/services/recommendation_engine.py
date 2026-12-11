@@ -239,6 +239,12 @@ class Recommendation:
     disabled_sources: list[str]
     disclaimer: str
     language: str = "es"
+    # Desglose expuesto en to_dict() para la vista de ranking (UX-4/UX-5):
+    # puntos por bloque, bloques de datos presentes y tope de confianza.
+    score_components: dict[str, int] = field(default_factory=dict)
+    confidence_blocks_present: list[str] = field(default_factory=list)
+    confidence_cap: float | None = None
+    confidence_cap_reason: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -248,6 +254,11 @@ class Recommendation:
             "score": self.score,
             "score_max": 100,
             "confidence": self.confidence,
+            "score_components": dict(self.score_components),
+            "confidence_blocks_present": list(self.confidence_blocks_present),
+            "confidence_blocks_total": len(DATA_BLOCKS),
+            "confidence_cap": self.confidence_cap,
+            "confidence_cap_reason": self.confidence_cap_reason,
             "upside_pct": self.upside_pct,
             "fair_value": self.fair_value,
             "price": self.price,
@@ -636,11 +647,21 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
     missing = _missing_data(inp, english=english)
     present = _present_blocks(inp)
     confidence = len(present) / len(DATA_BLOCKS)
+    # Tope de confianza visible en la UI: un valor justo desactualizado o no
+    # publicable limita la confianza (0,6 / 0,5) y el veredicto. Se expone en
+    # to_dict() para que la vista lo explique como cobertura de datos, no
+    # como probabilidad de acierto.
+    confidence_cap: float | None = None
+    confidence_cap_reason: str | None = None
     if fair_value is not None:
         if fair_value["stale"]:
             confidence = min(confidence, 0.6)
+            confidence_cap, confidence_cap_reason = 0.6, "stale_fair_value"
         if not fair_value["publishable"]:
             confidence = min(confidence, 0.5)
+            confidence_cap, confidence_cap_reason = 0.5, "not_publishable"
+    components = _score_components(inp)
+    present_blocks = [b for b in DATA_BLOCKS if b in present]
 
     # Sin valor justo no hay recomendación: fail-closed.
     if fair_value is None:
@@ -668,9 +689,12 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
             disabled_sources=list(inp.disabled_sources),
             disclaimer=disclaimer,
             language=inp.language,
+            score_components=components,
+            confidence_blocks_present=present_blocks,
+            confidence_cap=confidence_cap,
+            confidence_cap_reason=confidence_cap_reason,
         )
 
-    components = _score_components(inp)
     score = int(sum(components.values()))
     score = max(0, min(100, score))
 
@@ -734,6 +758,10 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
         disabled_sources=list(inp.disabled_sources),
         disclaimer=disclaimer,
         language=inp.language,
+        score_components=components,
+        confidence_blocks_present=present_blocks,
+        confidence_cap=confidence_cap,
+        confidence_cap_reason=confidence_cap_reason,
     )
 
 

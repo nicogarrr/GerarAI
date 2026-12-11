@@ -1,1 +1,46 @@
-{}
+{
+  "page": {
+    "description": "Qué estudiar hoy, según el cerebro: veredicto, puntuación y confianza de tu cartera y tu watchlist, con el hueco principal de cada empresa.",
+    "disclaimer": "Not financial advice — Esto es investigación, no asesoramiento financiero.",
+    "empty": "Aún no sigues ninguna empresa.",
+    "emptyHint": "Añade posiciones en tu cartera o empresas a tu watchlist y aquí verás qué estudiar primero.",
+    "missingTickers": "Sin recomendación para {tickers}: el motor no conoce esos tickers.",
+    "sourcePortfolio": "la cartera",
+    "sourceWatchlist": "la watchlist",
+    "summaryLow": "no prioritarias",
+    "summaryNoBase": "sin base",
+    "summaryStudy": "para estudiar",
+    "summaryWatch": "para vigilar",
+    "title": "Recomendaciones",
+    "unavailable": "El motor de recomendaciones no responde ahora mismo. Reintenta en unos segundos: mejor no enseñar ningún ranking que inventar uno.",
+    "universeIncomplete": "La lista puede estar incompleta: no se pudo leer"
+  },
+  "row": {
+    "capNotPublishable": "el valor justo no es publicable",
+    "capPrefix": "Tope",
+    "capStale": "el valor justo está desactualizado",
+    "coverage": "{present} de {total} bloques de datos",
+    "coverageUnavailable": "Cobertura de datos no disponible en esta respuesta",
+    "disclaimerShort": "Investigación, no asesoramiento financiero",
+    "fullCoverage": "Cobertura completa: no falta ningún bloque de datos.",
+    "inPortfolio": "En cartera",
+    "inWatchlist": "En watchlist",
+    "mainGap": "Hueco principal",
+    "noScore": "Sin puntuación",
+    "viewCompany": "Ver ficha",
+    "viewThesis": "Ver tesis",
+    "vsFairValue": "frente al valor justo"
+  },
+  "scoreBlocks": {
+    "analistas": "Analistas",
+    "cartera": "Cartera",
+    "catalizadores": "Catalizadores",
+    "dca": "DCA",
+    "insider": "Insider",
+    "institucional": "Institucional",
+    "noticias": "Noticias",
+    "screener": "Screener",
+    "tesis": "Tesis",
+    "valoracion": "Valoración"
+  }
+}
