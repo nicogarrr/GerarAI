@@ -498,8 +498,10 @@ def test_revenue_cagr_excludes_nan_values(monkeypatch):
 
     rows = [
         (1, 2021, Decimal("1000"), 5),
+        (1, 2023, Decimal("1500"), 5),
         (1, 2025, Decimal("NaN"), 5),
         (2, 2021, Decimal("1000"), 5),
+        (2, 2023, Decimal("1500"), 5),
         (2, 2025, Decimal("2000"), 5),
     ]
     monkeypatch.setattr(svc, "_annual_fact_rows", lambda db, metric, *, recent=None: rows)
