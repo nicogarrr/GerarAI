@@ -749,6 +749,9 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                                 <span className="min-w-0">
                                     {topMover ? t('home.portfolio.reviewMover', { symbol: topMover.symbol }) : t('home.portfolio.reviewAll')}
                                 </span>
+                                {topMover?.gainPercent != null ? (
+                                    <span className="shrink-0 tabular-nums">{formatPercent(topMover.gainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}</span>
+                                ) : null}
                                 <ArrowRight aria-hidden="true" className="w-4 h-4 shrink-0" />
                             </IntentLink>
                         </div>

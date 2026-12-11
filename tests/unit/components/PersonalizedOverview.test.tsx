@@ -400,7 +400,7 @@ describe('PersonalizedOverview', () => {
         expect(screen.getByText('desglose 5000')).toBeInTheDocument();
         expect(screen.getByText(/Pesos sobre el valor bruto/)).toBeInTheDocument();
         const portfolioCard = cardWithHeading('Tu cartera hoy');
-        expect(within(portfolioCard).getByRole('link', { name: 'Revisar ASTS (mayor variación desde la compra)' })).toHaveAttribute('href', '/research/ASTS?view=changes');
+        expect(within(portfolioCard).getByRole('link', { name: /Revisar ASTS \(mayor variación desde la compra\).*?-35,00\s%/ })).toHaveAttribute('href', '/research/ASTS?view=changes');
         const asts = screen.getByRole('link', { name: /^ASTS/ });
         expect(asts).toHaveAttribute('href', '/research/ASTS');
         expect(within(asts).getByText('-35,00 %')).toBeInTheDocument();
@@ -427,7 +427,7 @@ describe('PersonalizedOverview', () => {
         ]) });
         await renderHome();
         const portfolioCard = cardWithHeading('Tu cartera hoy');
-        const review = within(portfolioCard).getByRole('link', { name: 'Revisar KRKNF (mayor variación desde la compra)' });
+        const review = within(portfolioCard).getByRole('link', { name: /Revisar KRKNF \(mayor variación desde la compra\).*?-40,00\s%/ });
         expect(review).toHaveAttribute('href', '/research/KRKNF?view=changes');
         expect(review).not.toHaveClass('whitespace-nowrap');
         expect(review.textContent).not.toMatch(/hoy|diari[oa]|qué ha cambiado|por qué|causa/i);
