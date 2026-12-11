@@ -89,7 +89,10 @@ export default function PortfolioTearsheet({ tearsheet, loadError }: Props) {
                         {ti('portfolio.tearsheetExtra.insufficientNote', { n: metrics.n_observations, min: MIN_SESSIONS_FOR_RISK_STATS })}
                     </p>
                 )}
-                <p className="mt-3 text-xs text-gray-500">
+                {/* La línea de sesiones/fechas es larga y se cortaba a la
+                    derecha («datos hasta el 1…», auditoría 7 §4): que parta
+                    por palabras en vez de depender del ancho del contenedor. */}
+                <p className="mt-3 break-words text-xs text-gray-500">
                     {ti('portfolio.tearsheetExtra.summaryLine', {
                         sessions: metrics.n_observations === 1 ? ti('portfolio.tearsheetExtra.sessionOne') : ti('portfolio.tearsheetExtra.sessionMany', { n: metrics.n_observations }),
                         cumReturn: formatRatioPercent(metrics.cumulative_return),

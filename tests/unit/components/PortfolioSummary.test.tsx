@@ -66,6 +66,28 @@ describe('PortfolioSummary', () => {
         expect(cardValue('Ganancia/Pérdida')).toHaveTextContent('N/D');
         expect(cardValue('Valor total (neto)')).toHaveTextContent(money(1700));
     });
+    it('N/D con motivo: coste, G/P y rendimiento muestran el mensaje real de revisión y enlazan a Ajustes', () => {
+        render(<PortfolioSummary summary={summary({ holdings: [holding({ costReviewMessage: 'Revisión IBKR', fxMissing: true })] })} />);
+        // El motivo es el mensaje del backend, una vez por tarjeta N/D (el
+        // aviso global de arriba dice lo mismo en genérico).
+        expect(screen.getAllByText(/Revisión IBKR/)).toHaveLength(3);
+        const links = screen.getAllByRole('link', { name: 'Revisar en Ajustes →' });
+        expect(links).toHaveLength(4); // aviso global + 3 tarjetas
+        links.forEach((link) => expect(link).toHaveAttribute('href', '/settings'));
+    });
+    it('sin base de coste y sin revisión: motivo genérico con enlace, sin inventar la causa', () => {
+        render(
+            <PortfolioSummary
+                summary={summary({ totalCost: 0, totalGain: 0, totalGainPercent: 0, holdings: [holding({ cost: 0, gain: 0, gainPercent: 0 })] })}
+            />,
+        );
+        expect(screen.getAllByText(/Sin base de coste válida/)).toHaveLength(3);
+        expect(screen.getAllByRole('link', { name: 'Revisar en Ajustes →' })).toHaveLength(3);
+    });
+    it('con datos no hay motivo ni enlace a Ajustes', () => {
+        render(<PortfolioSummary summary={summary()} />);
+        expect(screen.queryByText(/Revisar en Ajustes/)).toBeNull();
+    });
     it('pinta valor neto, coste, G/P y rendimiento en la divisa base con formato es-ES', () => {
         render(<PortfolioSummary summary={summary()} />);
         expect(cardValue('Valor total (neto)')).toHaveTextContent(money(1700));

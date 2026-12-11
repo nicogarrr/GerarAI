@@ -144,6 +144,13 @@ export default function ValuationSummaryGrid({ quotes }: { quotes: SummaryQuote[
     {/* La formula del margen se explica una vez por seccion: antes iba en cada
         tarjeta y se repetia tantas veces como empresas (6+ en cartera). */}
     <p className="text-xs text-gray-500">{t('researchShared.valuationSummary.marginHelp')}</p>
+    {/* Reconciliación (auditoría 8 §3): en la misma tarjeta conviven valor
+        justo, margen de seguridad y DCF inverso con su «precio del modelo».
+        Ese precio NO es una valoración: es el precio de mercado que usó el
+        DCF inverso (backend: reverse_dcf.market_price = current_price del
+        snapshot), por eso se reetiqueta. El margen y el DCF inverso
+        responden preguntas distintas y no se contradicen. */}
+    <p className="text-xs text-gray-500">{t('researchShared.valuationSummary.reconcileNote')}</p>
     {!current ? <p role="status" aria-busy="true" className="flex items-center gap-2 text-sm text-gray-400"><Loader2 aria-hidden="true" className="h-4 w-4 animate-spin text-teal-400" />{t('researchShared.valuationSummary.loading')}</p> : current.failed ? <div className="flex flex-wrap items-center gap-3"><p className="text-sm text-gray-400">{t('researchShared.valuationSummary.failed')}</p><button className="inline-flex min-h-11 items-center rounded-md border border-gray-700 px-4 text-sm font-medium text-teal-300 hover:border-teal-700 hover:text-teal-200" onClick={() => setAttempt(n => n + 1)} type="button">{t('researchShared.valuationSummary.retry')}</button></div> : <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3">{orderedSummaries(current.items, quotes).map(item => <ValuationSummaryCard key={item.ticker} item={item} quote={quotes.find(q => q.symbol.toUpperCase() === item.ticker) ?? { symbol: item.ticker, price: null, currency: null }} />)}{Object.keys(current.items).length === 0 ? <p className="text-sm text-gray-400">{t('researchShared.valuationSummary.empty')}</p> : null}</div>}
   </section>;
 }

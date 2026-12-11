@@ -169,6 +169,19 @@ describe('PortfolioTabs contenido', () => {
         expect(screen.queryByText(/Rentabilidad no disponible/)).not.toBeInTheDocument();
     });
 
+    it('cartera vacia: un solo «Añadir inversión», el de la cabecera', async () => {
+        await renderTabs({ summary: summary({ holdings: [], totalGain: 0, totalValue: 0 }) });
+        expect(screen.getAllByText('add-tx')).toHaveLength(1);
+    });
+
+    it('cartera vacia en la vista Posiciones: el único CTA manual es el de la cabecera, no el estado vacío', async () => {
+        nav.params = new URLSearchParams({ tab: 'posiciones' });
+        await renderTabs({ summary: summary({ holdings: [], totalGain: 0, totalValue: 0 }) });
+        await flushDynamic();
+        expect(screen.getAllByText('add-tx')).toHaveLength(1);
+        expect(within(screen.getByRole('tabpanel')).queryByText('add-tx')).toBeNull();
+    });
+
     it('sin base de coste valida: no presenta el valor neto como beneficio', async () => {
         await renderTabs({ summary: summary({ holdings: [{ symbol: 'A', cost: 0, value: 10000, gain: 10000, gainPercent: 0 }] }) });
         expect(screen.getByText(/Rentabilidad no disponible: falta una base de coste válida/)).toBeInTheDocument();
@@ -194,6 +207,11 @@ describe('PortfolioTabs contenido', () => {
         await renderTabs();
         expect(screen.getByText(/Aún no hay una serie continua/)).toBeInTheDocument();
         expect(screen.queryByTestId('nav-chart')).not.toBeInTheDocument();
+    });
+
+    it('sin serie historica: el estado vacío enlaza a Posiciones', async () => {
+        await renderTabs();
+        expect(screen.getByRole('link', { name: 'Ver posiciones' })).toHaveAttribute('href', '/portfolio?tab=posiciones');
     });
 
     it('con serie: dibuja el grafico y el periodo cambia el numero de puntos', async () => {

@@ -21,7 +21,6 @@ import { memo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Trash2, RefreshCw } from 'lucide-react';
-import AddTransactionButton from '@/components/portfolio/AddTransactionButton';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import AnalystTargetLine from '@/components/common/AnalystTargetLine';
 import { DcaLevelChip, FairValueLine, useHoldingSignals } from '@/components/portfolio/HoldingSignals';
@@ -231,7 +230,8 @@ const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, d
         </Button>
       </div>
       <TrackedAnalysisStatus analysis={holding.analysis} locale={locale} />
-      {holding.costReviewMessage ? <p role="status" className="mt-2 text-sm text-amber-300">{holding.costReviewMessage}</p> : null}
+      {/* El aviso de coste ya no va por fila (auditoría 8 §1: ~120 px por
+          fila con el mismo texto): vive una sola vez arriba de la tabla. */}
       <dl className="mt-3 space-y-1.5 text-sm">
         <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colQuantity')}</dt><dd className="text-gray-200">{formatQuantity(holding.quantity)}</dd></div>
         <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colAverage')}</dt><dd className="text-gray-200"><AvgCostValue holding={holding} format={format} ti={ti} /></dd></div>
@@ -328,7 +328,6 @@ const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, del
       </TableCell>
       <TableCell className="text-right text-gray-300">
         <AvgCostValue holding={holding} format={format} ti={ti} />
-        {holding.costReviewMessage ? <p role="status" className="mt-1 max-w-64 text-xs text-amber-300">{holding.costReviewMessage}</p> : null}
       </TableCell>
       <TableCell className="text-right text-gray-300 font-medium">
         {holding.currentPrice === null ? ti('common.na') : format(holding.currentPrice, holding.nativeCurrency)}
@@ -396,6 +395,7 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
   const [confirmSymbol, setConfirmSymbol] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [sort, setSort] = useState<HoldingSort>('value');
+  const [showSmall, setShowSmall] = useState(false);
   const format = (value: number, currency: string) => f.formatMoney(value, currency, { maximumFractionDigits: 2 });
   const cashCurrency = baseCurrency ?? holdings[0]?.baseCurrency ?? 'EUR';
   const showCash = typeof cash === 'number' && cash !== 0;
@@ -410,6 +410,38 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
   // Nivel DCA de tu fórmula + valor justo único (tesis o motor), una sola petición.
   const signals = useHoldingSignals(currentHoldings.map((holding) => holding.symbol));
   const sortedHoldings = sortHoldings(currentHoldings, sort, locale);
+
+  // Aviso de coste global (auditoría 8 §1): el mismo mensaje en cada fila
+  // inflaba la tabla a ~120 px por fila. Cada mensaje distinto se muestra
+  // una sola vez arriba de la tabla, con las posiciones afectadas contadas.
+  // El texto es el del backend (cost_reconciliation.message), sin reescribir.
+  const reviewGroups = (() => {
+    const counts = new Map<string, number>();
+    for (const holding of currentHoldings) {
+      if (holding.costReviewMessage) counts.set(holding.costReviewMessage, (counts.get(holding.costReviewMessage) ?? 0) + 1);
+    }
+    return [...counts.entries()].map(([message, count]) => ({ message, count }));
+  })();
+
+  // Posiciones diminutas (auditoría 8 §11): una fila de 0,0572 acciones y
+  // 4,49 € con peso 0,0 % ensucia la tabla. Peso < 0,1 % (lo que se pinta
+  // como 0,0 % a un decimal) y valor conocido: se agrupan en una fila
+  // colapsable, sin ocultar el dato (al expandir se ven como las demás).
+  // Sin valor conocido o en suspensión no se agrupan: eso es falta de dato,
+  // no polvo. Si todas fueran diminutas no se agrupa nada.
+  const SMALL_WEIGHT_PCT = 0.1;
+  const isSmallPosition = (holding: PortfolioHolding): boolean => {
+    const pct = weights.get(holding.symbol);
+    return pct !== undefined && pct < SMALL_WEIGHT_PCT && holding.value > 0;
+  };
+  const smallHoldings = sortedHoldings.filter(isSmallPosition);
+  const groupSmall = smallHoldings.length > 0 && smallHoldings.length < sortedHoldings.length;
+  const mainHoldings = groupSmall ? sortedHoldings.filter((h) => !isSmallPosition(h)) : sortedHoldings;
+  const smallTotal = smallHoldings.reduce((sum, h) => sum + (Number.isFinite(h.value) ? h.value : 0), 0);
+  const smallCountLabel = smallHoldings.length === 1 ? ti('portfolio.dataNotice.positionOne') : ti('portfolio.dataNotice.positionMany', { n: smallHoldings.length });
+  const smallToggleLabel = showSmall
+    ? ti('portfolio.holdings.smallPositionsHide')
+    : ti('portfolio.holdings.smallPositionsShow', { count: smallCountLabel, total: format(smallTotal, cashCurrency) });
   const sortLabels = holdingSortLabels(ti);
 
   // Sync props if they change (e.g. from server revalidation): ajuste
@@ -499,7 +531,6 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-        <AddTransactionButton userId={userId} />
         <ImportIBKRButton userId={userId} />
         <ImportImageButton />
         <Button
@@ -516,11 +547,19 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
         </div>
       </CardHeader>
       <CardContent>
+        {reviewGroups.length > 0 ? (
+          <div role="status" className="mb-3 rounded-lg border border-amber-800/70 bg-amber-950/30 p-3 text-sm text-amber-200">
+            {reviewGroups.map(({ message, count }) => (
+              <p key={message} className="mt-1 first:mt-0">
+                {ti('portfolio.holdings.costReviewGlobal', { count: count === 1 ? ti('portfolio.dataNotice.positionOne') : ti('portfolio.dataNotice.positionMany', { n: count }), message })}
+              </p>
+            ))}
+          </div>
+        ) : null}
         {currentHoldings.length === 0 && !showCash ? (
           <div className="text-center py-8">
             <p className="text-gray-400">{ti('portfolio.holdings.empty')}</p>
             <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
-              <AddTransactionButton userId={userId} />
               <ImportIBKRButton userId={userId} />
         <ImportImageButton />
             </div>
@@ -543,7 +582,7 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
             ) : null}
             {/* Móvil: cards sin scroll horizontal */}
             <div className="space-y-3 xl:hidden">
-              {sortedHoldings.map((holding) => (
+              {mainHoldings.map((holding) => (
                   <HoldingCard
                     key={holding.symbol}
                     holding={holding}
@@ -554,6 +593,27 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
                     fxRates={fxRates}
                   />
                 ))}
+              {groupSmall ? (
+                <button
+                  type="button"
+                  onClick={() => setShowSmall((v) => !v)}
+                  aria-expanded={showSmall}
+                  className="flex min-h-11 w-full items-center justify-between rounded-xl border border-dashed border-gray-700 px-4 py-2 text-left text-sm text-gray-300 hover:border-gray-500 hover:text-gray-100"
+                >
+                  {smallToggleLabel}
+                </button>
+              ) : null}
+              {groupSmall && showSmall ? smallHoldings.map((holding) => (
+                  <HoldingCard
+                    key={holding.symbol}
+                    holding={holding}
+                    weightLabel={weight(holding.symbol)}
+                    signals={signals}
+                    deleting={deleting === holding.symbol}
+                    setConfirmSymbol={setConfirmSymbol}
+                    fxRates={fxRates}
+                  />
+                )) : null}
               {showCash && (
                 <div className="rounded-xl border border-gray-700 border-dashed p-4">
                   <div className="flex items-center justify-between gap-2">
@@ -586,7 +646,7 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {sortedHoldings.map((holding) => (
+                {mainHoldings.map((holding) => (
                     <HoldingRow
                       key={holding.symbol}
                       holding={holding}
@@ -597,6 +657,31 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
                       fxRates={fxRates}
                     />
                   ))}
+                {groupSmall ? (
+                  <TableRow className="border-gray-700 hover:bg-gray-800/50">
+                    <TableCell colSpan={9}>
+                      <button
+                        type="button"
+                        onClick={() => setShowSmall((v) => !v)}
+                        aria-expanded={showSmall}
+                        className="flex min-h-11 w-full items-center justify-between rounded-md px-2 py-2 text-left text-sm text-gray-300 hover:text-gray-100"
+                      >
+                        {smallToggleLabel}
+                      </button>
+                    </TableCell>
+                  </TableRow>
+                ) : null}
+                {groupSmall && showSmall ? smallHoldings.map((holding) => (
+                    <HoldingRow
+                      key={holding.symbol}
+                      holding={holding}
+                      weightLabel={weight(holding.symbol)}
+                      signals={signals}
+                      deleting={deleting === holding.symbol}
+                      setConfirmSymbol={setConfirmSymbol}
+                      fxRates={fxRates}
+                    />
+                  )) : null}
                 {showCash && (
                   <TableRow className="border-gray-700 border-dashed hover:bg-gray-800/50">
                     <TableCell>

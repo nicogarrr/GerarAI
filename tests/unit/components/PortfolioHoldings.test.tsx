@@ -32,13 +32,30 @@ function holding(over: Record<string, unknown> = {}) {
 const desktop = () => within(screen.getByRole('table'));
 
 describe('PortfolioHoldings estados y numeros', () => {
-    it('IBKR en revisión muestra aviso, promedio N/D y conserva el valor', () => {
+    it('IBKR en revisión: un solo aviso global, promedio N/D y valor conservado', () => {
         render(<PortfolioHoldings holdings={[holding({ avgPrice: 0, cost: 0, gain: 0, fxMissing: true, costReviewMessage: 'Coste pendiente de revisión: IBKR' })]} userId="u" />);
+        // El aviso ya no se repite en cada fila (~120 px por fila con el
+        // mismo texto): una sola vez arriba de la tabla, con el recuento.
+        expect(screen.getAllByRole('status')).toHaveLength(1);
+        expect(screen.getByRole('status')).toHaveTextContent('Coste en revisión en 1 posición: Coste pendiente de revisión: IBKR');
         const row = desktop().getByText('AAPL').closest('tr')!;
-        expect(row.textContent).toContain('Coste pendiente de revisión');
+        expect(row.textContent).not.toContain('Coste pendiente de revisión');
         expect(row.querySelectorAll('td')[2].textContent).toContain('N/D');
         expect(row.querySelectorAll('td')[4].textContent).toMatch(/1\.?200/);
-        expect(screen.getAllByRole('status').length).toBe(2);
+    });
+
+    it('el mismo mensaje en varias posiciones se muestra una sola vez, con el recuento', () => {
+        render(<PortfolioHoldings holdings={[
+            holding({ symbol: 'AAA', costReviewMessage: 'Mismo motivo' }),
+            holding({ symbol: 'BBB', costReviewMessage: 'Mismo motivo' }),
+        ]} userId="u" />);
+        expect(screen.getAllByText(/Mismo motivo/)).toHaveLength(1);
+        expect(screen.getByRole('status')).toHaveTextContent('Coste en revisión en 2 posiciones: Mismo motivo');
+    });
+
+    it('sin botón «Añadir inversión» dentro de la tarjeta: vive solo en la cabecera de la página', () => {
+        render(<PortfolioHoldings holdings={[holding()]} userId="u" />);
+        expect(screen.queryByText('add-tx')).not.toBeInTheDocument();
     });
     beforeEach(() => vi.clearAllMocks());
 
@@ -132,6 +149,32 @@ describe('PortfolioHoldings estados y numeros', () => {
         expect(w('AAA')).toMatch(/25,0\s?%/);
         expect(w('BBB')).toMatch(/75,0\s?%/);
         expect(w('CCC')).toContain('N/D');
+    });
+});
+
+describe('PortfolioHoldings posiciones diminutas', () => {
+    it('una posición de peso 0,0 % se agrupa colapsada y se expande sin ocultar el dato', () => {
+        render(<PortfolioHoldings holdings={[
+            holding({ symbol: 'BIG', value: 9584 }),
+            holding({ symbol: 'BABA', quantity: 0.0572, value: 4.49, cost: 4, gain: 0.49, gainPercent: 12.25 }),
+        ]} userId="u" />);
+        // Colapsada: BABA no está en la tabla y el botón dice cuántas son y cuánto suman.
+        expect(desktop().queryByText('BABA')).not.toBeInTheDocument();
+        const toggle = desktop().getByRole('button', { name: /Otras posiciones pequeñas \(1 posición\) · 4,49/ });
+        expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        fireEvent.click(toggle);
+        expect(desktop().getByText('BABA')).toBeInTheDocument();
+        expect(toggle).toHaveAttribute('aria-expanded', 'true');
+        expect(toggle).toHaveTextContent('Ocultar posiciones pequeñas');
+    });
+
+    it('sin valor conocido no se agrupa: es falta de dato, no polvo', () => {
+        render(<PortfolioHoldings holdings={[
+            holding({ symbol: 'BIG', value: 9584 }),
+            holding({ symbol: 'TINY', value: 0, valueMissing: true }),
+        ]} userId="u" />);
+        expect(desktop().getByText('TINY')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Otras posiciones pequeñas/ })).not.toBeInTheDocument();
     });
 });
 

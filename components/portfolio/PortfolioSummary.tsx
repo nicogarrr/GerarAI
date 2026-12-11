@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { TrendingUp, TrendingDown, DollarSign, PiggyBank } from 'lucide-react';
 import { useT, useFormat } from '@/lib/i18n/client';
 import { hasCostBasis } from '@/lib/portfolio-insight';
@@ -27,6 +28,34 @@ export default function PortfolioSummary({ summary }: Props) {
   const excluded = summary.totalsExcluded ?? 0;
   const marginDebt = summary.marginDebt ?? 0;
   const cashAssets = summary.cashAssets ?? summary.cash;
+  // Motivo del N/D (W11 / auditoría 8 §3): un «N/D» pelado no dice nada.
+  // Con el coste en revisión el motivo es el mensaje real del backend
+  // (cost_reconciliation.message, el mismo que antes se repetía por fila en
+  // Posiciones), sin inventar fecha ni intentos: la cifra viva —desde
+  // cuándo y cuántos intentos— solo existe en Ajustes, donde se enlaza.
+  // Sin base de coste y sin revisión, el motivo genérico verificado.
+  const reviewMessages = Array.from(
+    new Set(
+      summary.holdings
+        .map((holding) => holding.costReviewMessage)
+        .filter((message): message is string => typeof message === 'string' && message.length > 0),
+    ),
+  );
+  const noDataReason =
+    noData && !isEmpty
+      ? costReview
+        ? (reviewMessages[0] ?? ti('portfolio.summary.costReviewNotice'))
+        : ti('portfolio.summary.noDataMissingCost')
+      : null;
+  const noDataReasonBlock =
+    noDataReason !== null ? (
+      <p className="mt-1 text-xs text-amber-300/90">
+        {noDataReason}{' '}
+        <Link href="/settings" className="font-medium whitespace-nowrap text-amber-200 underline underline-offset-2">
+          {ti('portfolio.summary.reviewInSettings')}
+        </Link>
+      </p>
+    ) : null;
   const format = (value: number) => f.formatMoney(value, summary.baseCurrency, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
@@ -34,7 +63,7 @@ export default function PortfolioSummary({ summary }: Props) {
 
   return (
     <div className="space-y-3">
-      {costReview ? <p role="status" className="rounded-lg border border-amber-800/70 bg-amber-950/30 p-3 text-sm text-amber-200">{ti('portfolio.summary.costReviewNotice')}</p> : null}
+      {costReview ? <p role="status" className="rounded-lg border border-amber-800/70 bg-amber-950/30 p-3 text-sm text-amber-200">{ti('portfolio.summary.costReviewNotice')}{' '}<Link href="/settings" className="font-medium whitespace-nowrap text-amber-200 underline underline-offset-2">{ti('portfolio.summary.reviewInSettings')}</Link></p> : null}
       {summary.valuationHold.length > 0 ? (
         <div className="rounded-lg border border-amber-800/70 bg-amber-950/30 p-3 text-sm text-amber-200">
           {ti(summary.valuationHold.length === 1 ? 'portfolio.valuationHoldNotice.one' : 'portfolio.valuationHoldNotice.other', { n: summary.valuationHold.length, tickers: summary.valuationHold.map((h) => h.ticker).join(', ') })}
@@ -94,7 +123,7 @@ export default function PortfolioSummary({ summary }: Props) {
         <p className="text-base min-[420px]:text-lg sm:text-2xl font-bold text-gray-100 tracking-tight tabular-nums break-words">
           {noData ? ti('common.na') : format(summary.totalCost)}
         </p>
-        {isEmpty ? emptyNote : noData ? null : (
+        {isEmpty ? emptyNote : noData ? noDataReasonBlock : (
           <p className="text-xs text-gray-500 mt-1">
             {ti('portfolio.summary.costNote', { value: format(summary.equityValue) })}
             {excluded > 0
@@ -126,7 +155,7 @@ export default function PortfolioSummary({ summary }: Props) {
                 signDisplay: 'auto',
               })}
         </p>
-        {isEmpty ? emptyNote : null}
+        {isEmpty ? emptyNote : noData ? noDataReasonBlock : null}
       </div>
 
       <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4 sm:p-5 relative overflow-hidden group hover:border-orange-500/40 transition-colors">
@@ -136,7 +165,7 @@ export default function PortfolioSummary({ summary }: Props) {
             {noData ? ti('common.na') : f.formatPercent(summary.totalGainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
           </p>
         </div>
-        {isEmpty ? emptyNote : null}
+        {isEmpty ? emptyNote : noData ? noDataReasonBlock : null}
         {/* Barra de progreso visual */}
         {!noData ? (
           <div className="w-full bg-surface-2 h-1.5 rounded-full mt-3 overflow-hidden">

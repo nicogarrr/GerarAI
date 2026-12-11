@@ -79,7 +79,10 @@
     "options": "Options",
     "optionsAria": "Options for {symbol}",
     "sincePrefix": "Held since: {date}",
-    "emptyRefresh": "No positions to update yet. Record a purchase to get started."
+    "emptyRefresh": "No positions to update yet. Record a purchase to get started.",
+    "costReviewGlobal": "Cost under review in {count}: {message}",
+    "smallPositionsShow": "Other small positions ({count}) · {total}",
+    "smallPositionsHide": "Hide small positions"
   },
   "dividends": {
     "covNoData": "No declared dividends on record",
@@ -166,7 +169,8 @@
     "riskLinkExposures": "Exposures",
     "forecastTitle": "Current portfolio valuation",
     "forecastError": "The forecast could not be loaded. Try again in a few seconds.",
-    "dividendsError": "The dividend projection could not be loaded. Try again in a few seconds."
+    "dividendsError": "The dividend projection could not be loaded. Try again in a few seconds.",
+    "noChartAction": "See positions"
   },
   "glance": {
     "title": "At a glance",
@@ -393,7 +397,9 @@
     "excludedPositionMany": "{n} positions",
     "gainTitle": "Gain/Loss",
     "returnTitle": "Return",
-    "emptyNote": "No positions yet"
+    "emptyNote": "No positions yet",
+    "noDataMissingCost": "No valid cost basis: cost and performance cannot be calculated.",
+    "reviewInSettings": "Review in Settings →"
   },
   "importImage": {
     "cta": "Import screenshot",
