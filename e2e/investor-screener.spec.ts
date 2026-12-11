@@ -41,6 +41,22 @@ test.describe("investor screener flow", () => {
     );
   });
 
+  test("elegir «Salud» cambia el sector en la URL y el título (auditorías 9/10/11)", async ({ page }) => {
+    await page.goto("/screener");
+    // Resolucion acotada: filas o estado final honesto; la carga indefinida falla.
+    await waitForScreenerOutcome(page);
+
+    const sector = page.getByLabel("Filtrar por sector");
+    await expect(sector).toBeVisible();
+    await sector.selectOption({ label: "Salud" });
+    // El título no depende del backend (viene del parámetro): se afirma
+    // aunque las filas fallen; las filas las cubre el test de la tabla.
+    await expect(page).toHaveURL(/sector=Health%20Care/);
+    await expect(
+      page.getByRole("heading", { name: "Oportunidades — Salud", level: 2 }),
+    ).toBeVisible();
+  });
+
   test("propicks cards expose Seguir per pick when picks render", async ({ page }) => {
     await page.goto("/propicks");
 
