@@ -8,8 +8,9 @@ import { getTaxDeclarant } from '@/lib/actions/taxes.actions';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { redirectToSignIn } from '@/lib/auth/sign-in-redirect';
 import SettingsLegacyHashRedirect from '@/components/settings/SettingsLegacyHashRedirect';
-import SettingsNav from '@/components/settings/SettingsNav';
-import { APP_VERSION } from '@/lib/config/brand';
+import HubRetry from '@/components/settings/HubRetry';
+import { withSettingsTimeout } from '@/lib/settings/with-timeout';
+import { APP_BUILD_SHA_SHORT, APP_VERSION } from '@/lib/config/brand';
 import { dcaActiveValuesText } from '@/lib/settings/dca-active-values';
 import { ibkrSyncStatus } from '@/lib/settings/ibkr-sync-status';
 import { llmQuotaAlert } from '@/lib/settings/llm-quota-status';
@@ -60,11 +61,14 @@ export default async function SettingsPage() {
   }
   const t: TranslateFn = await getT();
   const fmt = await getFormat();
+  // Techo de 10 s por lectura (lib/settings/with-timeout): sin él, cada
+  // lectura podía tardar hasta ~24 s (15 s + reintento automático) y el
+  // índice se quedaba ~30 s en blanco para acabar en «No disponible».
   const [declarant, llmUsage, ibkr, dca] = await Promise.all([
-    getTaxDeclarant().catch(() => null),
-    getLlmUsage().catch(() => null),
-    getIBKRConnection().catch(() => null),
-    getDcaAlertSettings().catch(() => null),
+    withSettingsTimeout(getTaxDeclarant().catch(() => null)),
+    withSettingsTimeout(getLlmUsage().catch(() => null)),
+    withSettingsTimeout(getIBKRConnection().catch(() => null)),
+    withSettingsTimeout(getDcaAlertSettings().catch(() => null)),
   ]);
   const unavailable: HubStatus = { text: t('settings.unavailable'), tone: 'plain' };
 
@@ -117,11 +121,14 @@ export default async function SettingsPage() {
       : { text: t('settings.hub.taxMissing'), tone: 'plain' };
 
   return (
-    <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-col gap-5">
+    <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-5xl flex-col gap-5">
       <SettingsLegacyHashRedirect />
       <h1 className="text-3xl font-bold tracking-tight text-gray-100">{t('settings.title')}</h1>
-      <SettingsNav />
+      {/* Sin SettingsNav aquí: las cinco tarjetas de abajo YA son la
+          navegación a las mismas cinco páginas; las pastillas las
+          duplicaban destino por destino. Las subpáginas conservan su nav. */}
       <p className="text-sm text-gray-400">{t('settings.hub.intro')}</p>
+      <div className="grid gap-4 sm:grid-cols-2">
       <HubCard
         href="/settings/perfil"
         title={t('settings.pages.profile.title')}
@@ -152,8 +159,14 @@ export default async function SettingsPage() {
         description={t('settings.pages.tax.description')}
         status={taxStatus}
       />
-      {APP_VERSION ? (
-        <p className="text-center text-xs text-gray-500">GerarAI · v{APP_VERSION}</p>
+      {declarant === null || llmUsage === null || ibkr === null || dca === null ? <HubRetry /> : null}
+      </div>
+      {APP_VERSION || APP_BUILD_SHA_SHORT ? (
+        <p className="text-center text-xs text-gray-500">
+          GerarAI
+          {APP_VERSION ? (<>{' · '}v{APP_VERSION}</>) : null}
+          {APP_BUILD_SHA_SHORT ? (<>{' · '}{APP_BUILD_SHA_SHORT}</>) : null}
+        </p>
       ) : null}
     </main>
   );

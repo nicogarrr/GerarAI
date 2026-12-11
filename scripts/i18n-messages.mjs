@@ -4,8 +4,10 @@
  * Los diccionarios viven repartidos por área en lib/i18n/messages/<locale>/
  * <area>.json (el nombre del archivo es el prefijo de clave). Este cargador
  * los fusiona en un único objeto { <area>: { ...claves } } con la misma forma
- * que tenía el antiguo lib/i18n/es.json, para que los guards no dependan del
- * reparto físico en archivos.
+ * que tenía el antiguo diccionario único lib/i18n/es.json (hoy sin uso:
+ * ningún fichero lo importa; el borrado del fichero queda pendiente porque
+ * el helper de la API no expone borrado), para que los guards no dependan
+ * del reparto físico en archivos.
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';

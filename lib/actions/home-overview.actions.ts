@@ -11,6 +11,7 @@ import { DCF_MIN_UPSIDE_PCT } from '@/lib/overview/dcf-candidates';
 import { fairValueGapPercent } from '@/lib/portfolio/holding-signals';
 import type { ServerTimer } from '@/lib/home/server-timing';
 import { WATCHLIST_ROW_BUDGET_MS, withinBudget } from '@/lib/watchlist/read-budget';
+import { displayCompanyName, isBrokenCompanyName } from '@/lib/research/company-name';
 
 /**
  * Lecturas agregadas del inicio.
@@ -41,6 +42,10 @@ async function mapPool<T, R>(items: T[], size: number, fn: (item: T) => Promise<
 export type HomeWatchlistItem = {
     symbol: string;
     name: string;
+    /** El nombre del master es un fragmento de URL/fichero (A12-vivo:
+     * «CSL default.aspx.»): la fila muestra el símbolo y «Nombre no
+     * disponible» en vez del nombre roto. */
+    nameUnavailable: boolean;
     // null = sin cotizacion disponible: nunca se fabrica un 0.
     price: number | null;
     currency: string | null;
@@ -126,9 +131,11 @@ export async function getHomeWatchlistPreview(limit: number, timer?: ServerTimer
             ? undefined
             : datedChanges[entry?.symbol ?? symbol] ?? datedChanges[item.symbol] ?? datedChanges[symbol];
         if (dated) {
+            const rawName = entry?.name ?? basics?.name ?? symbol;
             return {
                 symbol,
-                name: entry?.name ?? basics?.name ?? symbol,
+                name: displayCompanyName(rawName, symbol),
+                nameUnavailable: isBrokenCompanyName(rawName),
                 price: dated.price,
                 currency: dated.currency,
                 changePercent: dated.changePercent,
@@ -140,7 +147,8 @@ export async function getHomeWatchlistPreview(limit: number, timer?: ServerTimer
         if (entry) {
             return {
                 symbol: entry.symbol,
-                name: entry.name,
+                name: displayCompanyName(entry.name, entry.symbol),
+                nameUnavailable: isBrokenCompanyName(entry.name),
                 price: entry.price,
                 currency: entry.currency,
                 changePercent: entry.changePercent,
@@ -152,7 +160,8 @@ export async function getHomeWatchlistPreview(limit: number, timer?: ServerTimer
         // Presupuesto agotado o proveedor caído sin cierre datado: N/D
         // honesto, pero CON nombre y divisa del master si se resolvió (un
         // cierre en € no sale en $); nunca se fabrica un 0.
-        return { symbol, name: basics?.name ?? symbol, price: null, currency: basics?.currency ?? null, changePercent: null, priceKind: null, priceAsOf: null, noQuoteReason: result.kind === 'read' ? 'missing' : result.kind };
+        const fallbackName = basics?.name ?? symbol;
+        return { symbol, name: displayCompanyName(fallbackName, symbol), nameUnavailable: isBrokenCompanyName(fallbackName), price: null, currency: basics?.currency ?? null, changePercent: null, priceKind: null, priceAsOf: null, noQuoteReason: result.kind === 'read' ? 'missing' : result.kind };
     });
     return { unavailable: false, total: items.length, items: preview };
 }
