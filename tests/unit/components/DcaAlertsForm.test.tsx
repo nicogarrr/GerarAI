@@ -17,8 +17,11 @@ describe('global DCA directional settings', () => {
         expect(screen.getByLabelText('Al bajar, avisar hasta')).toHaveValue('1');
         expect(screen.getByText(/No cambia el veredicto ni realiza órdenes/)).toBeInTheDocument();
         expect(screen.getByText(/no existe un programador de aportaciones periódicas/)).toBeInTheDocument();
-        expect(screen.getByText(/Se aplican sin guardar/)).toBeInTheDocument();
-        expect(screen.getByText(/Ejemplo: con subida desde 3X/)).toBeInTheDocument();
+        // Una sola verdad (A12 en vivo): la frase «Se aplican sin guardar»
+        // contradecía al botón Guardar (el éxito solo llega tras persistir)
+        // y el ejemplo repetía la regla casi literal: ninguno se pinta ya.
+        expect(screen.queryByText(/Se aplican sin guardar/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Ejemplo: con subida desde 3X/)).not.toBeInTheDocument();
         expect(screen.getByText(/Tienes 2 ajustes antiguos por empresa: se conservan, pero ya no se aplican/)).toBeInTheDocument();
     });
     it('saves independent thresholds, reports success only after persistence', async () => {

@@ -8,6 +8,8 @@
   "hintBrain": "Pregunta al Cerebro",
   "sources": {
     "aria": "Fuentes de esta respuesta",
+    "reference": "Fuente {number}: {document}",
+    "conversationAria": "Fuentes de la conversación",
     "title": "Fuentes",
     "page": " · Página {page}",
     "kind": {
@@ -263,6 +265,8 @@
     "reasonDisabled": "La IA está desactivada para esta función.",
     "reasonFallback": "Se usará un respaldo disponible; la respuesta puede quedar incompleta.",
     "refreshFailedBlocked": "No se ha podido actualizar el estado. Se mantiene el último bloqueo confirmado.",
-    "checkFailedHint": "Pulsa «Actualizar estado» para volver a comprobar la disponibilidad."
+    "checkFailedHint": "Pulsa «Actualizar estado» para volver a comprobar la disponibilidad.",
+    "checkFailedAt": "No se pudo comprobar el estado a las {time}.",
+    "checkedAt": "Estado comprobado a las {time}."
   }
 }

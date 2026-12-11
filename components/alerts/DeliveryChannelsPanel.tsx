@@ -188,11 +188,15 @@ export default function DeliveryChannelsPanel() {
             {expanded ? (
                 <div className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-teal-800/40 bg-surface-2 p-3">
+                        {/* Vivo A12: «Activar esenciales» habilitado mientras
+                            todo estaba en error es un riesgo real (activa algo
+                            sin saber por que canal llegara). Sin Telegram
+                            leido no se puede saber que canales existen. */}
                         <Button
                             type="button"
                             variant="outline"
                             onClick={() => void enableEssentials()}
-                            disabled={presetBusy}
+                            disabled={presetBusy || !telegramLoaded || telegramLoadError}
                             aria-busy={presetBusy}
                             className="h-auto min-h-[44px] max-w-full gap-2 whitespace-normal border-teal-700/70 py-2 text-left text-teal-200 hover:text-teal-100"
                         >
@@ -201,6 +205,9 @@ export default function DeliveryChannelsPanel() {
                                 ? ti('alerts.deliveryChannels.presetApplying')
                                 : ti('alerts.deliveryChannels.presetButton')}
                         </Button>
+                        {(!telegramLoaded || telegramLoadError) && !presetBusy ? (
+                            <p className="text-xs text-gray-500">{ti('alerts.deliveryChannels.presetNeedsChannels')}</p>
+                        ) : null}
                     </div>
 
                     <div className="grid gap-4 lg:grid-cols-3">
