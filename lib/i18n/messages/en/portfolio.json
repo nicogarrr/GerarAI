@@ -668,6 +668,7 @@
     "screenshotLine3": " Import the broker file to reconcile before adding buys or sells for those positions.",
     "detailsSummary": "Dates, cash by currency and history",
     "datesLine": "Portfolio data: positions as of {positionDates}; cash as of {cashDates}.",
+    "cashStaleWarning": "Cash is {days} days behind positions (positions as of {positions}; cash as of {cash}). Net worth mixes both dates.",
     "dateUnavailable": "date unavailable",
     "cashLine": "{balances}. A negative balance is kept as margin debt; it is not converted to zero.",
     "noBalances": "No recorded balances",
