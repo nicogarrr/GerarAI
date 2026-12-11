@@ -57,10 +57,12 @@ describe('CompanyEventsPanel', () => {
     expect(screen.getAllByText(/Índice de la SEC no disponible/)).toHaveLength(2);
     rerender(<CompanyEventsPanel data={{ events: { ...events, calendar_status: 'partial', next_event: null, history: [] }, filings: { ...filings, sec_status: 'partial', filings: [] } , materials: null}} locale="es" />);
     expect(screen.getByText(/Calendario parcial/)).toBeInTheDocument();
-    expect(screen.getByText(/Sin próxima fecha en el calendario/)).toBeInTheDocument();
-    expect(screen.getByText(/Sin historial de resultados en la fuente/)).toBeInTheDocument();
-    expect(screen.getByText(/Índice SEC parcial/)).toBeInTheDocument();
-    expect(screen.getByText(/Sin filings 8-K/)).toBeInTheDocument();
+    expect(screen.queryByText(/No se pudo verificar la próxima fecha/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No se pudo verificar el historial de resultados/)).not.toBeInTheDocument();
+    expect(screen.getByText(/El histórico de resultados es parcial/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Índice SEC parcial/)).toHaveLength(2);
+    expect(within(screen.getByRole('region', { name: /Juntas/ })).getByText(/Índice SEC parcial/)).toBeInTheDocument();
+    expect(screen.queryByText(/No se pudieron verificar filings 8-K/)).not.toBeInTheDocument();
   });
   it('inglés', () => {
     render(<CompanyEventsPanel data={{ events, filings , materials: null}} locale="en" />);
@@ -82,7 +84,7 @@ describe('estados con cuerpo presente', () => {
   });
   it('SEC unavailable: sin filings dice no disponible; con filings guardados los lista', () => {
     const { rerender } = render(<CompanyEventsPanel data={{ events, filings: { ...filings, sec_status: 'unavailable', filings: [] } , materials: null}} locale="es" />);
-    expect(screen.getByText(/Índice de la SEC no disponible/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Índice de la SEC no disponible/)).toHaveLength(2);
     rerender(<CompanyEventsPanel data={{ events, filings: { ...filings, sec_status: 'unavailable' } , materials: null}} locale="es" />);
     expect(screen.queryByText(/Índice de la SEC no disponible/)).toBeNull();
     expect(screen.getAllByRole('link', { name: 'Abrir en la SEC' })).toHaveLength(3); // 2 en la lista + 1 DEF 14A en Juntas
@@ -193,7 +195,7 @@ describe('juntas y etiquetas de filing', () => {
     expect(screen.getByText(/resultado de votaciones de la junta/)).toBeInTheDocument();
     rerender(<CompanyEventsPanel data={{ events, filings: { ...filings, filings: [] } , materials: null}} locale="es" />);
     expect(screen.queryAllByTestId('meeting-row')).toHaveLength(0);
-    expect(screen.getByText(/no confirma que no haya habido junta/)).toBeInTheDocument();
+    expect(screen.getByText(/No se pudo verificar un proxy ni resultados de votaciones/)).toBeInTheDocument();
     rerender(<CompanyEventsPanel data={{ events, filings: null , materials: null}} locale="es" />);
     expect(screen.getAllByText(/Índice de la SEC no disponible/)).toHaveLength(2);
   });
@@ -231,7 +233,7 @@ describe('Notas y presentaciones (EDGAR en vivo)', () => {
     expect(screen.getByText(/No se afirma que no haya material/)).toBeInTheDocument();
     expect(screen.queryByText(/Solo se enlaza el anexo cuyo propio texto/)).toBeNull();
     rerender(<CompanyEventsPanel data={hub({ ...MAT, items: [] })} locale="es" />);
-    expect(screen.getByText(/Sin 8-K de resultados \(Item 2\.02\)/)).toBeInTheDocument();
+    expect(screen.getByText(/No se pudo verificar un 8-K de resultados \(Item 2\.02\)/)).toBeInTheDocument();
     rerender(<CompanyEventsPanel data={hub(MAT)} locale="es" />);
     expect(screen.getByText(/Solo se enlaza el anexo cuyo propio texto/)).toBeInTheDocument();
   });

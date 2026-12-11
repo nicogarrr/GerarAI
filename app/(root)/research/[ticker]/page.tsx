@@ -86,8 +86,7 @@ import { CompanyHeaderQuoteSkeleton } from '@/components/research/CompanyHeaderQ
 import { ChangesSinceVisit } from '@/components/research/ChangesSinceVisit';
 import { CompanyNovelties } from '@/components/research/CompanyNovelties';
 import { DocumentsList } from '@/components/research/DocumentsList';
-import { CompanyEventsPanel } from '@/components/research/CompanyEventsPanel';
-import { LatestIrResults } from '@/components/research/LatestIrResults';
+import { CompanyEventsSources } from '@/components/research/CompanyEventsSources';
 import { getCompanyEventsHub } from '@/lib/actions/company-events.actions';
 import { ChangesFeed } from '@/components/research/ChangesFeed';
 import { DeferredResearchSection } from '@/components/research/DeferredResearchSection';
@@ -2001,7 +2000,12 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     ];
   } else {
     sections = [
-      await optionalSection('eventos', t('research.fichaSecEventos'), async () => <><CompanyEventsPanel data={await getCompanyEventsHub(ticker)} locale={locale} /><LatestIrResults ticker={ticker} today={new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date())} locale={locale} /></>),
+      await optionalSection('eventos', t('research.fichaSecEventos'), async () => <CompanyEventsSources
+        hub={await getCompanyEventsHub(ticker)}
+        ticker={ticker}
+        today={new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date())}
+        locale={locale}
+      />),
       { id: 'documentos', title: t('research.fichaSecDocumentos'), node: <ResearchDocumentsSection locale={locale} title={t('research.fichaSecDocumentos')} build={buildDocumentsContent} /> },
       await optionalSection('noticias', t('research.fichaSecNoticias'), buildNoticiasSection),
       await optionalSection('fuentes', t('research.fichaSecFuentes'), buildSourcesSection),
