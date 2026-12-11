@@ -30,8 +30,8 @@ test('la búsqueda anota cobertura en los tres caminos (remoto, fallback local y
     assert.ok(block.includes('withCoverage(merged)'), 'camino remoto anotado');
     assert.ok(block.includes('withCoverage(local)'), 'fallback local anotado');
     // Respaldo oficial SEC (última instancia): también anotado, nunca sin marcar.
-    assert.ok(block.includes('withCoverage(sec)'), 'respaldo SEC anotado');
-    assert.ok(block.match(/withCoverage\(sec\)/g)?.length === 2, 'respaldo SEC anotado en remoto-vacío y en proveedor caído');
+    const annotatedSec = /stocks:\s*withCoverage\((?:sec|rankSearchResults\([^,]+,\s*sec\))\)/g;
+    assert.equal([...block.matchAll(annotatedSec)].length, 2, 'respaldo SEC anotado en remoto-vacío y en proveedor caído');
 });
 
 test('la paleta comunica «no comprobada» sin atribuir plan/bolsa y sin filtrar', () => {

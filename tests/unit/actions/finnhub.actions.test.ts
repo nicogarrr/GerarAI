@@ -209,6 +209,22 @@ describe('searchStocksWithStatus', () => {
         expect(fetchJSON).toHaveBeenCalledTimes(2);
     });
 
+    it('ranking (auditorías 9/10/11): con «NVDA» el ticker exacto va primero aunque Finnhub lo devuelva 5.º', async () => {
+        const { searchStocksWithStatus } = await loadModule('key');
+        fetchJSON.mockResolvedValue({
+            result: [
+                { symbol: 'AAPL', displaySymbol: 'AAPL', description: 'Apple Inc', type: 'Common Stock' },
+                { symbol: 'MSFT', displaySymbol: 'MSFT', description: 'Microsoft Corp', type: 'Common Stock' },
+                { symbol: 'GOOGL', displaySymbol: 'GOOGL', description: 'Alphabet Inc', type: 'Common Stock' },
+                { symbol: 'AMZN', displaySymbol: 'AMZN', description: 'Amazon.com Inc', type: 'Common Stock' },
+                { symbol: 'NVDA', displaySymbol: 'NVDA', description: 'NVIDIA Corp', type: 'Common Stock' },
+            ],
+        });
+        const result = await searchStocksWithStatus('NVDA');
+        expect(result.status).toBe('ok');
+        expect(result.stocks.map((s) => s.symbol)).toEqual(['NVDA', 'AAPL', 'MSFT', 'GOOGL', 'AMZN']);
+    });
+
     it('fallo total del proveedor sin cobertura local -> status error (la UI no miente con "sin resultados")', async () => {
         const { searchStocksWithStatus } = await loadModule('key');
         fetchJSON.mockRejectedValue(new Error('429'));
