@@ -15,7 +15,7 @@
       "loadingAlerts": "Cargando alertas...",
       "alertsLoadError": "No se pudieron cargar tus alertas. Reintenta en unos segundos.",
       "noAlerts": "No tienes alertas configuradas",
-      "noAlertsHint": "Crea tu primera alerta para recibir notificaciones en tiempo real",
+      "noAlertsHint": "Crea tu primera alerta para recibir avisos cada 5 minutos con el último cierre",
       "neverTriggered": "Todavía no se ha disparado",
       "loading": "Cargando...",
       "empty": "Sin datos",

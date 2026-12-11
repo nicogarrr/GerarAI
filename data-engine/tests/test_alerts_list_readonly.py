@@ -310,7 +310,13 @@ def test_list_alerts_over_http_serves_rows_and_sanitizes():
     assert rows["http-bad"]["source_url"] is None
 
 
-def test_filing_card_fields_come_from_linked_source_not_alert_creation(db):
+@pytest.mark.parametrize("public, from_source, same_url, expected", [
+    (True, True, True, "V 8-K filed 2025-10-28"),
+    (False, True, True, None),
+    (True, False, True, None),
+    (True, True, False, None),
+])
+def test_filing_card_fields_come_from_linked_source_not_alert_creation(db, public, from_source, same_url, expected):
     from app.models.entities import NewsEvent
     company = Company(ticker="V", name="Visa", exchange="NYSE", currency="USD",
                       company_type="holding", valuation_model="unassigned")
@@ -318,18 +324,20 @@ def test_filing_card_fields_come_from_linked_source_not_alert_creation(db):
     event = NewsEvent(tenant_id="tenant-test", company_id=company.id,
                       title="8-K presentado ante SEC", source="SEC", url="https://www.sec.gov/x",
                       summary="Documento", date=datetime(2025, 10, 28, tzinfo=UTC),
-                      metadata_={"date_source": "source", "source_headline": "V 8-K filed 2025-10-28"})
+                      metadata_={"date_source": "source", "source_headline": "V 8-K filed 2025-10-28",
+                                 "public": public, "headline_from_source": from_source})
     db.add(event); db.flush()
     db.add(ResearchAlert(company_id=company.id, alert_type="news_material_update",
                          severity="medium", title="Review required: news material update",
                          message="No structural thesis node matched", fingerprint="visa-filing",
-                         channels=["in_app"], status="open", metadata_={"news_event_id": event.id}))
+                         channels=["in_app"], status="open", metadata_={"news_event_id": event.id, **({} if same_url else {"source_url": "https://example.com/other"})}))
     db.commit()
     row = next(a for a in list_alerts(ticker=None, status=None, include_snoozed=True, limit=100, db=db)
                if a.fingerprint == "visa-filing")
     assert row.company_name == "Visa" and row.event_form == "8-K"
     assert row.event_date.date().isoformat() == "2025-10-28"
-    assert row.source_url == "https://www.sec.gov/x"
+    assert row.source_url == ("https://www.sec.gov/x" if same_url else "https://example.com/other")
+    assert row.public_source_headline == expected
 
 
 def test_orphan_insider_identity_comes_from_exact_transaction(db):

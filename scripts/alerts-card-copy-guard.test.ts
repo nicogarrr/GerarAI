@@ -53,11 +53,10 @@ test('macro event reminders show their own title and a source-aware summary', ()
 });
 
 test('source and detail controls exist on both surfaces', () => {
-  for (const path of ['components/PersonalizedOverview.tsx', 'components/alerts/AlertsManager.tsx']) {
+  for (const path of ['components/PersonalizedOverview.tsx', 'components/alerts/TriggeredAlertEvidence.tsx']) {
     const view = readFileSync(path, 'utf8');
     assert.match(view, /alertCardCopy\(item, \w+, \w+\)/);
-    // i18n: AlertsManager usa alerts.triggered.viewOriginal y PersonalizedOverview home.alerts.originalNotice.
-    assert.match(view, /originalNotice|alerts\.triggered\.viewOriginal/, 'el detalle del aviso original existe en ambas superficies');
+    assert.match(view, /originalNotice|alerts\.triggered\.alertDetails/, 'el detalle del aviso original existe en ambas superficies');
     assert.match(view, /item.sourceUrl/);
   }
 });
@@ -90,17 +89,17 @@ test('noticia sin titular verificable: texto honesto, sin la frase de relleno', 
 });
 
 test('una alerta de noticias sin titular verificable ni enlace no es publicable', () => {
-  assert.equal(alertCardIsPublishable({ ...base, alert_type: 'tracked_news', title: 'Noticia sobre VOYAGER', eventForm: null, sourceUrl: null, eventHeadline: null }), false);
-  assert.equal(alertCardIsPublishable({ ...base, alert_type: 'news_material_update', eventForm: null, eventHeadline: null, sourceUrl: null }), false);
+  assert.equal(alertCardIsPublishable({ ...base, alert_type: 'tracked_news', title: 'Noticia sobre VOYAGER', sourceUrl: null, eventHeadline: null }), false);
+  assert.equal(alertCardIsPublishable({ ...base, alert_type: 'news_material_update', eventHeadline: null, sourceUrl: null }), false);
 });
 
 test('la misma alerta sí es publicable con titular o con enlace', () => {
-  assert.equal(alertCardIsPublishable({ ...base, alert_type: 'tracked_news', title: 'Noticia sobre ASML: ASML supera las previsiones', eventForm: null, sourceUrl: null, eventHeadline: null }), true);
-  assert.equal(alertCardIsPublishable({ ...base, alert_type: 'news_material_update', eventForm: null, eventHeadline: null, sourceUrl: 'https://example.com/n' }), true);
-  assert.equal(alertCardIsPublishable({ ...base, alert_type: 'news_material_update', eventForm: null, eventHeadline: 'Titular real', sourceUrl: null }), true);
+  assert.equal(alertCardIsPublishable({ ...base, alert_type: 'tracked_news', title: 'Noticia sobre ASML: ASML supera las previsiones', sourceUrl: null, eventHeadline: null }), true);
+  assert.equal(alertCardIsPublishable({ ...base, alert_type: 'news_material_update', eventHeadline: null, sourceUrl: 'https://example.com/n' }), true);
+  assert.equal(alertCardIsPublishable({ ...base, alert_type: 'news_material_update', eventHeadline: 'Titular real', sourceUrl: null }), true);
 });
 
 test('las alertas que no son de noticias publican su propio texto', () => {
   assert.equal(alertCardIsPublishable({ ...base, alert_type: 'filing', sourceUrl: null }), true);
-  assert.equal(alertCardIsPublishable({ ...base, alert_type: 'daily_digest', ticker: null, companyName: null, sourceUrl: null }), true);
+  assert.equal(alertCardIsPublishable({ ...base, alert_type: 'daily_digest', sourceUrl: null }), true);
 });

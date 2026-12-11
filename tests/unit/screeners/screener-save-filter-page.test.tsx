@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   runAdHocScreen: vi.fn(),
   refresh: vi.fn(),
   replace: vi.fn(),
+  redirect: vi.fn(),
 }));
 
 vi.mock('next/headers', () => ({
@@ -16,6 +17,7 @@ vi.mock('next/headers', () => ({
 }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: mocks.refresh, replace: mocks.replace }),
+  redirect: mocks.redirect,
   usePathname: () => '/screener', // ScreenerTabs (#7304) lee usePathname: sin el, el mock falla
 }));
 vi.mock('react-dom', async (original) => ({ ...(await original<typeof import('react-dom')>()), useFormStatus: () => ({ pending: false }) }));
@@ -29,7 +31,8 @@ vi.mock('@/lib/actions/research-tools.actions', () => ({
   runAdHocScreen: mocks.runAdHocScreen,
 }));
 
-import ScreenersPage from '@/app/(root)/screeners/page';
+import * as LegacyScreenersRoute from '@/app/(root)/screeners/page';
+import { ScreenersWorkspace as ScreenersPage } from '@/components/screeners/ScreenersWorkspace';
 import { SCREENER_PRESETS, screenerPresetHref } from '@/lib/screener-presets';
 import type { ScreenResult, ScreenResultRow } from '@/lib/screener-types';
 import { AppError } from '@/lib/types/errors';
@@ -66,7 +69,7 @@ async function renderPage(search: Record<string, string>) {
 
 
 const dom = (html: string) => new DOMParser().parseFromString(html, 'text/html');
-const hidden = (form: Element) => Object.fromEntries([...form.querySelectorAll('input[type=hidden]')].map((i) => [(i as HTMLInputElement).name, (i as HTMLInputElement).value]));
+const saveButtons = (doc: Document) => [...doc.querySelectorAll('button')].filter((b) => b.textContent?.trim() === 'Guardar este filtro');
 const saveForms = (doc: Document) => [...doc.querySelectorAll('form')].filter((f) => f.getAttribute('aria-label') === 'Guardar este filtro');
 
 beforeEach(() => {
@@ -76,8 +79,8 @@ beforeEach(() => {
   mocks.getScreenerMetricCoverage.mockResolvedValue(null);
 });
 
-describe('/screeners: «Guardar este filtro»', () => {
-  it('(a) desde un resultado de 1 criterio guarda left/operator/right/ranking de ESE criterio', async () => {
+describe('/screener?tab=filtros: «Guardar este filtro»', () => {
+  it('(a) desde un resultado de 1 criterio ofrece confirmar antes de crear el formulario', async () => {
     mocks.runAdHocScreen.mockResolvedValueOnce(resultOf({
       criteria: [{ left: 'gross_margin', operator: '<', right: '0.33' }],
       ranking_formula: 'roic', ranking_direction: 'asc',
@@ -85,11 +88,11 @@ describe('/screeners: «Guardar este filtro»', () => {
     }));
     const doc = dom(await renderPage({ left: 'gross_margin', operator: '<', right: '0.33' }));
     const results = [...doc.querySelectorAll('section')].find((s) => s.textContent?.includes('Resultados del filtro'))!;
-    const forms = saveForms(doc).filter((f) => results.contains(f));
-    expect(forms).toHaveLength(1);
-    expect(hidden(forms[0])).toEqual({ name: expect.stringMatching(/^Margen bruto < 33,00\s%$/), left: 'gross_margin', operator: '<', right: '0.33', ranking_formula: 'roic', ranking_direction: 'asc' });
-    const button = forms[0].querySelector('button')!;
-    expect(button.textContent).toContain('Guardar este filtro');
+    const buttons = saveButtons(doc).filter((b) => results.contains(b));
+    expect(buttons).toHaveLength(1);
+    expect(saveForms(doc)).toHaveLength(0);
+    const [button] = buttons;
+    expect(button.type).toBe('button');
     expect(button.className).toMatch(/(^|\s)min-h-11(\s|$)/);
     expect(button.className).not.toContain('rounded-full');
   });
@@ -99,7 +102,7 @@ describe('/screeners: «Guardar este filtro»', () => {
       mocks.runAdHocScreen.mockResolvedValueOnce(resultOf({ criteria: criteria as ScreenResult['criteria'], results: [rowOf()] }));
       const doc = dom(await renderPage({ left: 'roic', operator: '>', right: '0.1' }));
       const results = [...doc.querySelectorAll('section')].find((s) => s.textContent?.includes('Resultados del filtro'))!;
-      expect(saveForms(doc).filter((f) => results.contains(f))).toHaveLength(0);
+      expect(saveButtons(doc).filter((b) => results.contains(b))).toHaveLength(0);
     }
   });
 
@@ -109,10 +112,11 @@ describe('/screeners: «Guardar este filtro»', () => {
       results: [rowOf()],
     }));
     const doc = dom(await renderPage({ left: 'roic', operator: '>=', right: '0.15' }));
-    const forms = saveForms(doc);
-    expect(forms).toHaveLength(1);
+    const buttons = saveButtons(doc);
+    expect(buttons).toHaveLength(1);
+    expect(saveForms(doc)).toHaveLength(0);
     const results = [...doc.querySelectorAll('section')].find((s) => s.textContent?.includes('Resultados del filtro'))!;
-    expect(results.contains(forms[0])).toBe(true);
+    expect(results.contains(buttons[0])).toBe(true);
     const presetSection = doc.querySelector('section[aria-labelledby="screener-presets-title"]')!;
     expect(presetSection.querySelectorAll('form')).toHaveLength(0);
     const hrefs = [...presetSection.querySelectorAll('a')].map((a) => a.getAttribute('href'));
@@ -130,7 +134,7 @@ describe('/screeners: «Guardar este filtro»', () => {
 
   it('(b) sin resultados no hay ningún «Guardar este filtro» en la página', async () => {
     const doc = dom(await renderPage({}));
-    expect(saveForms(doc)).toHaveLength(0);
+    expect(saveButtons(doc)).toHaveLength(0);
   });
 
   it('(c) el catálogo no aparece con cobertura null, [] ni sin coincidencias', async () => {
@@ -148,14 +152,14 @@ describe('/screeners: «Guardar este filtro»', () => {
     const section = doc.querySelector('section[aria-labelledby="screener-catalog-title"]')!;
     expect(section.querySelector('h2')!.textContent).toBe('Catálogo canónico: 2 métricas con datos');
     const hrefs = [...section.querySelectorAll('a')].map((a) => a.getAttribute('href'));
-    expect(hrefs).toEqual(['/screeners?left=roic&operator=%3E%3D', '/screeners?left=revenue&operator=%3E%3D']);
+    expect(hrefs).toEqual(['/screener?tab=filtros&left=roic&operator=%3E%3D', '/screener?tab=filtros&left=revenue&operator=%3E%3D']);
   });
 });
 
 
 describe('/screeners: ejecución y desconexión', () => {
   const query = { left: 'roic', operator: '>=', right: '0.15', ranking: 'roe', direction: 'asc', pagina: '2' };
-  const retry = '/screeners?left=roic&operator=%3E%3D&right=0.15&ranking=roe&direction=asc&pagina=2';
+  const retry = '/screener?tab=filtros&left=roic&operator=%3E%3D&right=0.15&ranking=roe&direction=asc&pagina=2';
   const offline = () => new AppError('Backend offline', 'RESEARCH_API_ERROR', 503);
   const notices = (doc: Document) => [...doc.querySelectorAll('h1')].filter((h) => h.textContent?.includes('no está disponible'));
   const retries = (doc: Document) => [...doc.querySelectorAll('a')].filter((a) => a.textContent?.includes('Reintentar'));
@@ -188,7 +192,7 @@ describe('/screeners: ejecución y desconexión', () => {
     const doc = dom(await renderPage(query));
     expect(doc.querySelector('[role="alert"]')).not.toBeNull();
     expect(notices(doc)).toHaveLength(1);
-    expect(retries(doc).map((a) => a.getAttribute('href'))).toEqual([retry, retry]);
+    expect(retries(doc).map((a) => a.getAttribute('href'))).toEqual([retry]);
   });
 
   it('no convierte un 403 del workspace en un error del filtro ni en desconexión', async () => {
@@ -197,8 +201,7 @@ describe('/screeners: ejecución y desconexión', () => {
     mocks.runAdHocScreen.mockResolvedValueOnce(resultOf({ results: [rowOf()] }));
     const doc = dom(await renderPage(query));
     expect(doc.querySelector('a[href="/research/AAA"]')).not.toBeNull();
-    expect(doc.querySelector('template[data-msg*="Sin permiso para el workspace"]')).not.toBeNull();
-    expect(doc.querySelector('[role="alert"]')).toBeNull();
+    expect(doc.querySelector('[role="alert"]')?.textContent).toContain('No se pudieron cargar el constructor');
     expect(notices(doc)).toHaveLength(0);
     expect(mocks.runAdHocScreen).toHaveBeenCalledTimes(1);
   });
@@ -212,20 +215,14 @@ describe('/screeners: ejecución y desconexión', () => {
     mocks.getScreenerWorkspace.mockReturnValueOnce(workspace);
     mocks.runAdHocScreen.mockReturnValueOnce(execution);
     const page = await ScreenersPage({ searchParams: Promise.resolve(query) });
-    const seen: unknown[] = [];
-    const rendering = prerender(page, {
-      onError(error) {
-        seen.push(error);
-        // El resultado sigue pendiente hasta que React recibe el error del workspace.
-        if (error === forbidden) finishExecution(resultOf({ results: [rowOf()] }));
-      },
-    });
+    const rendering = prerender(page);
     finishWorkspace(forbidden);
+    await Promise.resolve();
+    finishExecution(resultOf({ results: [rowOf()] }));
     const { prelude } = await rendering;
     const doc = dom(await new Response(prelude).text());
-    expect(seen).toEqual([forbidden]);
     expect(doc.querySelector('a[href="/research/AAA"]')).not.toBeNull();
-    expect(doc.querySelector('[role="alert"]')).toBeNull();
+    expect(doc.querySelector('[role="alert"]')?.textContent).toContain('No se pudieron cargar el constructor');
     expect(notices(doc)).toHaveLength(0);
     expect(retries(doc)).toHaveLength(0);
   });
@@ -234,7 +231,14 @@ describe('/screeners: ejecución y desconexión', () => {
     mocks.getScreenerWorkspace.mockRejectedValueOnce(offline());
     const doc = dom(await renderPage({}));
     expect(notices(doc)).toHaveLength(1);
-    expect(retries(doc).map((a) => a.getAttribute('href'))).toEqual(['/screeners']);
+    expect(retries(doc).map((a) => a.getAttribute('href'))).toEqual(['/screener?tab=filtros']);
     expect(mocks.runAdHocScreen).not.toHaveBeenCalled();
   });
+});
+
+
+it('the legacy route exports only Next page members and preserves recognized query parameters', async () => {
+  expect(Object.keys(LegacyScreenersRoute).sort()).toEqual(['default', 'dynamic', 'generateMetadata', 'revalidate']);
+  await LegacyScreenersRoute.default({ searchParams: Promise.resolve({ left: 'roe', operator: '>=', right: '15', pagina: '2' }) });
+  expect(mocks.redirect).toHaveBeenCalledWith('/screener?tab=filtros&left=roe&operator=%3E%3D&right=15&pagina=2');
 });

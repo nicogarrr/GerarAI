@@ -33,11 +33,30 @@
     "valuePrice": "Price (quote currency)",
     "pricePlaceholder": "100.00",
     "percentPlaceholder": "5",
-    "thresholdNote": "The alert stores the threshold without a currency: the engine compares it with the last close of the security in its exchange currency.",
+    "thresholdNote": "Only the number is saved, without a currency. The engine can convert the last close to the company’s price unit. If a required exchange rate is missing, it does not evaluate that close.",
     "currentPriceLoading": "Checking quote…",
     "currentPriceLabel": "Current price: {price}",
     "currentPriceUnavailable": "Current price: N/A",
-    "offsetAria": "Set threshold {offset} from current price"
+    "offsetAria": "Set threshold {offset} from current price",
+    "channelsTitle": "Where it will reach you",
+    "channelInAppOn": "In the app: always — you'll see the trigger in Alerts",
+    "channelTelegramOn": "Telegram: it will reach you on Telegram",
+    "channelTelegramServerOff": "Telegram is not configured on the server",
+    "channelTelegramUnlinked": "Telegram not linked: link your chat in Settings to also receive it on Telegram",
+    "channelTelegramDisabled": "Telegram is linked, but this alert type is off for Telegram",
+    "channelEmailOn": "Email: it will reach you at {email}",
+    "channelEmailDisabled": "Email: this alert type is off for email",
+    "channelPushOn": "Push: on for your devices",
+    "channelPushNoDevices": "Push: no devices registered",
+    "channelPushDisabled": "Push: this alert type is off for notifications",
+    "channelTypeOnlyApp": "This alert type only arrives in the app: news and earnings have no external channel",
+    "channelUnknown": "Not checked: this channel's status could not be read",
+    "channelsLoading": "Checking your channels…",
+    "channelsError": "We could not check your channels. If you create the alert, we cannot confirm which external channels will notify you.",
+    "repeatPrice": "It fires every time the condition holds, at most once an hour while it keeps holding.",
+    "repeatEvent": "News and earnings: once per new event.",
+    "noChannel": "No active channel: this alert would only be recorded in the app and no notice would reach you. Enable at least one channel in Delivery channels.",
+    "goToChannels": "Go to Delivery channels"
   },
   "errors": {
     "invalidSymbol": "Enter a valid symbol (letters, numbers, dot or dash; maximum 20)",
@@ -55,7 +74,7 @@
   },
   "telegram": {
     "configured": "Telegram channel configured on the server",
-    "notConfigured": "Telegram not configured: alerts only arrive in the app"
+    "notConfigured": "Telegram is not configured. Alerts will not be sent via Telegram."
   },
   "session": {
     "signIn": "Sign in"
@@ -79,7 +98,7 @@
     "priceCurrent": "Current price",
     "closeOf": "close of {date}",
     "distance": "distance to threshold",
-    "thresholdNote": "Each price threshold is compared with the last saved close of the security, without currency conversion; the rule does not store the currency, which is why it is shown without a symbol."
+    "thresholdNote": "Only the number is saved, without a currency. The engine can convert the last close to the company’s price unit. If a required exchange rate is missing, it does not evaluate that close."
   },
   "channels": {
     "label": "Channels",
@@ -109,8 +128,10 @@
     "title": "Recent triggers and deliveries",
     "lastShot": "Last trigger {date}",
     "created": "Created {date}",
-    "viewOriginal": "View original notice",
     "reviewThesis": "Review thesis of {ticker}",
+    "alertDetails": "View alert details",
+    "openEventSource": "Open event source",
+    "eventSourceMissing": "This alert has no source link.",
     "openDocument": "Open document",
     "noChannels": "no channels",
     "noDeliveryRecord": "no record",
@@ -188,18 +209,21 @@
     "button": "Price alert",
     "buttonShort": "Alert",
     "typeLabel": "Alert type",
+    "priceAria": "Target price in {currency}",
     "targetPrice": "Target price",
-    "targetChange": "Target change %",
-    "invalidChange": "Enter a valid target change",
+    "targetChange": "Target rise %",
+    "invalidChange": "Enter a valid target rise",
     "invalidPrice": "Enter a valid target price",
     "createdValue": "Alert created: {ticker} {label} {value}",
     "createdSimple": "Alert created: {ticker} · {label}",
     "duplicate": "You already have this alert set up.",
-    "changeAria": "Target change in percent",
-    "priceAria": "Target price in {currency}",
+    "changeAria": "Target rise in percent (rises only)",
     "create": "+ Alert",
     "viewAlerts": "View alerts",
-    "loadingAria": "Loading the alert form"
+    "loadingAria": "Loading the alert form",
+    "typePriceChange": "Price rise %",
+    "changeNote": "Rises only: it notifies you when the rise exceeds this percentage. For drops, create the alert from Alerts.",
+    "createdChange": "Alert created: {ticker} rises more than {value}"
   },
   "deliveryLabels": {
     "channel": {
@@ -213,14 +237,19 @@
       "failed": "failed",
       "pending": "pending",
       "skipped": "skipped",
+      "notConfigured": "not configured",
       "none": "no delivery record"
+    },
+    "error": {
+      "noWebhookEmail": "No webhook configured for email",
+      "noWebhookPush": "No webhook configured for push"
     }
   },
   "email": {
     "title": "Email alerts",
     "intro": "The alerts you enable are sent to your email:",
     "legend": "Email alert types",
-    "serverOff": "Email is not configured on the server: alerts only arrive in the app",
+    "serverOff": "Email is not configured on the server. Alerts will not be sent by email.",
     "noBinding": "We do not know your session email yet: reload the page",
     "errorSave": "The email preference could not be saved.",
     "errorLoad": "The email alerts status could not be loaded. Try again in a few seconds.",

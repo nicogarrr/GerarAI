@@ -854,6 +854,7 @@ class ResearchAlertOut(BaseModel):
     event_form: str | None = None
     # Titular de la noticia de origen (news_events.title), solo en alertas de noticias.
     event_headline: str | None = None
+    public_source_headline: str | None = None
     acknowledged_at: datetime | None
     acknowledged_by: str | None
     snoozed_until: datetime | None

@@ -268,6 +268,9 @@
     "createFormAria": "Save a new screen",
     "metricFormAria": "Create a custom metric",
     "savedOk": "Filter saved",
+    "savedOkWithAlerts": "Filter saved. Alerts for new matches are on.",
+    "savedOkNoAlerts": "Filter saved. Alerts: off — turn them on under “Edit or delete”.",
+    "saveThisFilterConfirm": "This will save the filter “{name}”.",
     "filterName": "Filter name *",
     "namePlaceholder": "Quality at a reasonable price",
     "lookingFor": "What you're looking for (optional)",
@@ -282,13 +285,14 @@
     "noDescription": "No description",
     "noMetrics": "There are no custom metrics yet.",
     "saveThisFilter": "Save this filter",
+    "saveHelp": "Saves this filter under “Saved filters”, further down this page, where you can run, review and edit it.",
     "catalog": {
       "title": "Canonical catalog: {count} metrics with data",
       "subtitle": "Metrics the engine computes that currently have data for at least one company (live coverage). Not a usage ranking. Pick one to open the filter."
     },
     "newMatchesTodayOne": "{count} new today",
     "newMatchesTodayMany": "{count} new today",
-    "newMatchesHelp": "When a company first enters a saved screen, you get one digest per screen and day (in the app and, if you enable it in Settings → Alerts, on Telegram). Re-entering after leaving notifies again; staying in does not.",
+    "newMatchesHelp": "When alerts are enabled and a company first matches a saved screener, matches are grouped by screener and day. You receive the alert in the app and through any external channels enabled in Delivery channels. If the company stops matching and later matches again, you get another alert. Staying in the results does not trigger one.",
     "noMatchesTitle": "No company matches this filter",
     "noMatchesBody": "Try relaxing the criterion or changing the value: there are no matches with this filter.",
     "noMatchesAction": "Clear the filter"

@@ -322,6 +322,7 @@ export interface TriggeredAlertDelivery {
     eventForm: string | null;
     /** Titular de la noticia de origen; null si no consta. */
     eventHeadline?: string | null;
+    publicSourceHeadline?: string | null;
     createdAt: string;
 }
 
@@ -342,6 +343,7 @@ type ResearchAlertRow = {
     event_date_source?: string | null;
     event_form?: string | null;
     event_headline?: string | null;
+    public_source_headline?: string | null;
     created_at: string;
 };
 
@@ -365,6 +367,7 @@ function toTriggeredAlert(row: ResearchAlertRow): TriggeredAlertDelivery {
         eventDateSource: row.event_date_source ?? null,
         eventForm: row.event_form ?? null,
         eventHeadline: row.event_headline ?? null,
+        publicSourceHeadline: row.public_source_headline ?? null,
         createdAt: row.created_at,
     };
 }

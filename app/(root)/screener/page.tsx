@@ -25,6 +25,7 @@ import FollowButton from '@/components/screener/FollowButton';
 import { getWatchlistState } from '@/lib/actions/watchlist.actions';
 import SectorSelect from '@/components/screener/SectorSelect';
 import ScreenerTabs from '@/components/screener/ScreenerTabs';
+import { ScreenersWorkspace, type ScreenersQuery } from '@/components/screeners/ScreenersWorkspace';
 import { MarketRegimeVista } from '@/components/market/MarketRegime';
 
 export const dynamic = 'force-dynamic';
@@ -156,11 +157,30 @@ async function MoversVista({ vista }: { vista: Exclude<Vista, 'empresas'> }) {
   );
 }
 
-export default async function ScreenerPage({ searchParams }: { searchParams?: Promise<{ sector?: string; vista?: string }> }) {
+export default async function ScreenerPage({ searchParams }: { searchParams?: Promise<ScreenersQuery & { sector?: string; vista?: string; tab?: string }> }) {
   const t = await getT();
   const locale = await getLocale();
   const fmt = await getFormat();
   const params = await searchParams;
+  // A5 (auditoria UX 5, prioridad 4a): /screener es la unica pagina del
+  // screener; ?tab=filtros (o un filtro en la URL) muestra el workspace de
+  // «Mis filtros» que antes vivia en /screeners.
+  const showFiltros =
+    params?.tab === 'filtros' || params?.left !== undefined || params?.right !== undefined || params?.ranking !== undefined;
+  if (showFiltros) {
+    return (
+      <ScreenersWorkspace
+        searchParams={Promise.resolve({
+          left: params?.left,
+          operator: params?.operator,
+          right: params?.right,
+          ranking: params?.ranking,
+          direction: params?.direction,
+          pagina: params?.pagina,
+        })}
+      />
+    );
+  }
   const vista = vistaDe(params?.vista);
   if (vista === 'regimen') {
     return (
@@ -229,7 +249,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
 
   return (
     <main id="content" tabIndex={-1} className="mx-auto w-full max-w-full min-w-0 space-y-6 overflow-x-clip">
-      <ScreenerTabs />
+      <ScreenerTabs active="explorar" />
       <div className="flex min-w-0 items-baseline gap-3">
         <h1 className="text-xl font-semibold break-words text-gray-100 sm:text-2xl">{t('nav.screener')}</h1>
         {universeSize ? (
@@ -240,7 +260,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
       <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-teal-900/50 bg-teal-950/20 p-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm leading-6 text-gray-300">{t('screener.fullMarketCta')}</p>
         <Button asChild className="min-h-11 shrink-0" variant="outline">
-          <Link href="/screeners">{t('screener.fullMarketButton')}</Link>
+          <Link href="/screener?tab=filtros">{t('screener.fullMarketButton')}</Link>
         </Button>
       </div>
 
@@ -447,7 +467,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
               <Badge>{engineScreens.screens.length === 1 ? t('screener.savedFilters.one', { count: 1 }) : t('screener.savedFilters.other', { count: engineScreens.screens.length })}</Badge>
             )}
             <Button asChild variant="outline" size="sm" className="ml-auto">
-              <Link href="/screeners">{t('screener.openScreeners')}</Link>
+              <Link href="/screener?tab=filtros">{t('screener.openScreeners')}</Link>
             </Button>
           </div>
         </CardHeader>
@@ -459,7 +479,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
           ) : engineScreens.screens.length === 0 ? (
             <p className="text-sm text-gray-500">
               {t('screener.noSavedFiltersText')}{' '}
-              <Link href="/screeners" className="text-teal-300 underline underline-offset-2 hover:text-teal-200">
+              <Link href="/screener?tab=filtros" className="text-teal-300 underline underline-offset-2 hover:text-teal-200">
                 {t('screener.createFirstLink')}
               </Link>.
             </p>

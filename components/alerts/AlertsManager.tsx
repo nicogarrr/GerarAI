@@ -1,6 +1,5 @@
 'use client';
 
-import { alertThesisHref } from '@/lib/alerts/card-destination';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -13,6 +12,9 @@ const ALERT_SYMBOL_PATTERN = /^[A-Z0-9.\-]{1,20}$/;
 import { actOnTriggeredAlert, createAlertResult, deleteAlert, getAlertAnalysis, getAlertTickerQuote, setAlertSnooze, updateAlert, type Alert, type AlertAnalysisRead, type AlertsLoadCause, type AlertTickerQuote, type AlertType, type CreateAlertInput, type TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
 import type { TelegramStatus } from '@/lib/actions/telegram.actions';
 import { fetchAlertsOverview } from '@/lib/alerts/alerts-overview-fetch';
+import { fetchDeliveryChannels, type DeliveryChannelsData } from '@/lib/alerts/delivery-channels-fetch';
+import { summarizeAlertChannels } from '@/lib/alerts/channel-status';
+import { AlertChannelSummary } from '@/components/alerts/AlertChannelSummary';
 import { isEnglishLocale, parseLocalizedNumberDetailed } from '@/lib/i18n/parse-number';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
@@ -38,9 +40,9 @@ import { showErrorToast } from '@/lib/toast';
 import SectionLoadError from '@/components/system/SectionLoadError';
 import { classifyError, getFriendlyErrorMessage, isNextRedirectError } from '@/lib/types/errors';
 import { useT, useLocale, useFormat } from '@/lib/i18n/client';
-import { ExternalNewsHeadline } from '@/components/research/ExternalNewsHeadline';
-import { alertCardCopy, alertSummaryIsSourceHeadline } from '@/lib/alerts/card-copy';
-import { etiquetaCanal, etiquetaEstadoEntrega } from '@/lib/alerts/delivery-labels';
+import TriggeredAlertEvidence from '@/components/alerts/TriggeredAlertEvidence';
+import { alertCardCopy } from '@/lib/alerts/card-copy';
+import { etiquetaCanal, etiquetaErrorEntrega, etiquetaEstadoEntrega } from '@/lib/alerts/delivery-labels';
 import { alertSkipNote } from '@/lib/alerts/skip-note';
 import { AlertsList } from '@/components/alerts/AlertsList';
 
@@ -357,7 +359,25 @@ function AlertsManager() {
     const createErrorRef = useRef<HTMLDivElement | null>(null);
     /** Estado de entrega del motor (evaluacion cada 5 min + Telegram). */
     const [telegram, setTelegram] = useState<TelegramStatus | null>(null);
+    const [overviewSettled, setOverviewSettled] = useState(false);
     const [triggered, setTriggered] = useState<TriggeredAlertDelivery[]>([]);
+    /** Estado real de los canales (correo, push, Telegram) para el resumen del
+     *  formulario. Se carga al abrir un diálogo, no al montar: la lista no lo
+     *  necesita y el panel de abajo ya lo pide por su cuenta. */
+    const [channelCheck, setChannelCheck] = useState(0);
+    const [channelResult, setChannelResult] = useState<{
+        check: number;
+        data: DeliveryChannelsData | null;
+    } | null>(null);
+    const [expiredChannelCheck, setExpiredChannelCheck] = useState<number | null>(null);
+    const deliverySettled = channelResult?.check === channelCheck;
+    const channelsData = deliverySettled ? channelResult.data : null;
+    const channelsChecked = (deliverySettled && overviewSettled) || expiredChannelCheck === channelCheck;
+    const channelsLoadError = channelsChecked && (channelsData === null || telegram === null);
+    const openCreateDialog = () => {
+        setChannelCheck(check => check + 1);
+        setOpen(true);
+    };
     const [formData, setFormData] = useState<CreateAlertInput>(() => {
         const symbol = searchParams.get('symbol');
         if (!symbol) {
@@ -418,6 +438,7 @@ function AlertsManager() {
             // Una recarga posterior ya aplicó (o aplicará) su respuesta:
             // esta llegó tarde y no debe pisar la lista.
             if (seq !== loadSeq.current) return;
+            setTelegram(telegramStatus);
             if (!result.ok) {
                 const message = result.cause === 'session'
                     ? cardT('common.states.alertsLoadErrorSession')
@@ -430,17 +451,18 @@ function AlertsManager() {
                 return;
             }
             setAlerts(result.alerts);
-            setTelegram(telegramStatus);
             setTriggered(recent);
         } catch (error) {
             if (isNextRedirectError(error)) throw error;
             if (seq !== loadSeq.current) return;
+            setTelegram(null);
             // El fallo de CARGA queda en el estado inline con Reintentar;
             // un segundo toast con el mismo fallo era ruido duplicado.
             // Los errores de MUTACIÓN (crear/borrar/revisar) sí conservan
             // su toast: no tienen otro feedback visible.
             setLoadError({ message: cardT('common.states.alertsLoadError'), cause: 'unknown' });
         } finally {
+            if (seq === loadSeq.current) setOverviewSettled(true);
             if (!background) setLoading(false);
         }
     };
@@ -462,6 +484,26 @@ function AlertsManager() {
     useEffect(() => {
         if (editError) editErrorRef.current?.focus();
     }, [editError]);
+
+    useEffect(() => {
+        if (!open && editing === null) return;
+        // Every opening observes the current GET, even if it was started by
+        // another dialog. Cleaning up one observer cannot strand the next.
+        let finished = false;
+        const settle = (data: DeliveryChannelsData | null) => {
+            if (finished) return;
+            finished = true;
+            setChannelResult({ check: channelCheck, data });
+        };
+        const timeout = window.setTimeout(() => {
+            // One deadline covers both reads. Either one can still be
+            // pending even after the other delivered its result.
+            settle(null);
+            setExpiredChannelCheck(channelCheck);
+        }, 10_000);
+        void fetchDeliveryChannels().then(settle, () => settle(null));
+        return () => { finished = true; window.clearTimeout(timeout); };
+    }, [open, editing, channelCheck]);
 
     /**
      * Valida y normaliza el formulario, con las mismas reglas que la server
@@ -513,8 +555,16 @@ function AlertsManager() {
         };
     };
 
+    const createChannelSummary = summarizeAlertChannels(telegram, channelsData, formData.type);
+    const createSummary = createChannelSummary.typeOnlyApp || (channelsChecked && channelsData !== null) ? createChannelSummary : null;
+    const createAllOff = !createChannelSummary.typeOnlyApp && channelsData !== null &&
+        createChannelSummary.allKnown && !createChannelSummary.hasActiveOutbound;
+    const createBlocked = createAllOff || (!createChannelSummary.typeOnlyApp && !channelsChecked);
+    const editChannelSummary = editData ? summarizeAlertChannels(telegram, channelsData, editData.type) : null;
+    const editSummary = editChannelSummary && (editChannelSummary.typeOnlyApp || (channelsChecked && channelsData !== null)) ? editChannelSummary : null;
+
     const handleCreateAlert = async () => {
-        if (creating) return;
+        if (creating || createBlocked) return;
         setCreateError(null);
         try {
             const input = buildAlertInput(formData);
@@ -562,6 +612,7 @@ function AlertsManager() {
     const openEdit = (alert: Alert) => {
         setEditError(null);
         setEditData({ symbol: alert.symbol, type: alert.type, condition: { ...alert.condition } });
+        setChannelCheck(check => check + 1);
         setEditing(alert);
     };
 
@@ -695,9 +746,8 @@ function AlertsManager() {
         const operator = alert.condition.operator;
         const value = alert.condition.value;
         // La regla guarda operador y umbral, no la divisa: el motor lo compara
-        // con el último cierre del valor en la divisa de su bolsa. Se pinta el
-        // número sin símbolo (y la nota de debajo lo declara) en vez de anteponer
-        // un «$» que solo es cierto para las líneas en dólares.
+        // con el último cierre, llevado a la unidad de la empresa cuando
+        // procede. Esta lista muestra el número guardado sin símbolo.
         const threshold = f.formatNumber(value, { maximumFractionDigits: 4 });
 
         if (type === 'price_above' || type === 'price_below') {
@@ -781,6 +831,14 @@ function AlertsManager() {
         );
     };
 
+    /** Cierra el diálogo y baja al panel «Canales de entrega» de esta página. */
+    const goToChannels = () => {
+        setOpen(false);
+        setEditing(null);
+        setEditData(null);
+        window.location.hash = 'canales-entrega';
+    };
+
     return (
         <Card className="p-4 sm:p-6">
             <div className="flex items-center justify-between gap-2 mb-4">
@@ -789,8 +847,8 @@ function AlertsManager() {
                     <h2 className="text-sm font-semibold text-gray-200">{ti('alerts.manager.title')}</h2>
                 </div>
                 <Dialog open={open} onOpenChange={(next) => {
-                        setOpen(next);
-                        if (!next) setCreateError(null);
+                        if (next) openCreateDialog();
+                        else { setOpen(false); setCreateError(null); }
                     }}>
                     <DialogTrigger asChild>
                         <Button size="sm" disabled={!ready} className="gap-2 min-h-[44px] px-4 text-sm sm:min-h-0 sm:text-xs">
@@ -811,6 +869,13 @@ function AlertsManager() {
                                 value={formData}
                                 onChange={setFormData}
                             />
+                            <AlertChannelSummary
+                                summary={createSummary}
+                                loadError={channelsLoadError}
+                                alertType={formData.type}
+                                blocking={createAllOff}
+                                onGoToChannels={goToChannels}
+                            />
                             {createError ? (
                                 <div
                                     ref={createErrorRef}
@@ -824,7 +889,7 @@ function AlertsManager() {
                                         size="sm"
                                         variant="outline"
                                         onClick={handleCreateAlert}
-                                        disabled={creating}
+                                        disabled={creating || createBlocked}
                                         className="mt-2 gap-2 border-amber-500/50 text-amber-200 hover:text-amber-100"
                                     >
                                         <RefreshCcw aria-hidden="true" className="h-4 w-4" />
@@ -832,7 +897,7 @@ function AlertsManager() {
                                     </Button>
                                 </div>
                             ) : null}
-                            <Button onClick={handleCreateAlert} disabled={creating} aria-busy={creating} className="w-full min-h-[44px] text-sm sm:text-xs">
+                            <Button onClick={handleCreateAlert} disabled={creating || createBlocked} aria-busy={creating} className="w-full min-h-[44px] text-sm sm:text-xs">
                                 {ti('alerts.create')}
                             </Button>
                         </div>
@@ -859,6 +924,13 @@ function AlertsManager() {
                                     ids={{ symbol: 'edit-symbol', type: 'edit-type', operator: 'edit-operator', value: 'edit-value' }}
                                     value={editData}
                                     onChange={setEditData}
+                                />
+                                <AlertChannelSummary
+                                    summary={editSummary}
+                                    loadError={channelsLoadError}
+                                    alertType={editData.type}
+                                    blocking={false}
+                                    onGoToChannels={goToChannels}
                                 />
                                 {editError ? (
                                     <div
@@ -976,7 +1048,7 @@ function AlertsManager() {
                         size="sm"
                         variant="outline"
                         className="mt-4 min-h-[44px] px-4 sm:min-h-0"
-                        onClick={() => setOpen(true)}
+                        onClick={openCreateDialog}
                     >
                         <Plus aria-hidden="true" className="h-4 w-4" />
                         {ti('alerts.empty.createFirst')}
@@ -1058,30 +1130,7 @@ function AlertsManager() {
                                             : ti('alerts.triggered.created', { date: f.formatUserDateTime(item.createdAt) })}
                                     </time>
                                 </div>
-                                {alertSummaryIsSourceHeadline(item) ? <ExternalNewsHeadline headline={alertCardCopy(item, cardT, cardLocale).summary} url={item.sourceUrl} className="mt-1 text-sm text-gray-300" /> : <p className="mt-1 text-sm text-gray-300">{alertCardCopy(item, cardT, cardLocale).summary}</p>}
-                                <details className="mt-2 text-xs text-gray-400"><summary className="min-h-11 cursor-pointer py-2 text-teal-300 sm:min-h-10">{ti('alerts.triggered.viewOriginal')}</summary><p className="whitespace-pre-wrap break-words">{alertCardCopy(item, cardT, cardLocale).technical}</p></details>
-                                {(item.ticker || item.sourceUrl) && (
-                                    <span className="mt-1 inline-flex flex-wrap gap-x-3">
-                                        {item.ticker && (
-                                            <Link
-                                                className="inline-flex min-h-[44px] items-center text-xs text-teal-400 hover:text-teal-300 hover:underline"
-                                                href={alertThesisHref(item.ticker)}
-                                            >
-                                                {ti('alerts.triggered.reviewThesis', { ticker: item.ticker })}
-                                            </Link>
-                                        )}
-                                        {item.sourceUrl && (
-                                            <a
-                                                className="inline-flex min-h-[44px] items-center text-xs text-teal-400 hover:text-teal-300 hover:underline"
-                                                href={item.sourceUrl}
-                                                rel="noopener noreferrer"
-                                                target="_blank"
-                                            >
-                                                {ti('alerts.triggered.openDocument')}
-                                            </a>
-                                        )}
-                                    </span>
-                                )}
+                                <TriggeredAlertEvidence item={item} t={cardT} locale={cardLocale} />
                                 <div className="mt-2 flex flex-wrap gap-1.5">
                                     {item.channels.length === 0 ? (
                                         <span className="text-xs text-gray-500">{ti('alerts.triggered.noChannels')}</span>
@@ -1102,7 +1151,7 @@ function AlertsManager() {
                                             return (
                                                 <span
                                                     key={channel}
-                                                    title={delivery?.error ?? ti('alerts.triggered.channelTitle', { channel: channelText, status: statusText })}
+                                                    title={etiquetaErrorEntrega(delivery?.error, ti) ?? ti('alerts.triggered.channelTitle', { channel: channelText, status: statusText })}
                                                     className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs ${tone}`}
                                                 >
                                                     {channelText}: {statusText}

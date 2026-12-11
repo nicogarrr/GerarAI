@@ -34,7 +34,7 @@ describe('Screeners en inglés', () => {
     });
 
     it('el error del motor en la corrida ad hoc pasa por la traduccion (429 de concurrencia incluido)', () => {
-        const page = readFileSync('app/(root)/screeners/page.tsx', 'utf8');
+        const page = readFileSync('components/screeners/ScreenersWorkspace.tsx', 'utf8');
         expect(page).toContain('backendMessageForRequest(getErrorMessage(error))');
         expect(page).not.toMatch(/screenError = getErrorMessage\(error\)/);
     });

@@ -135,7 +135,8 @@ describe('alerts manager load and mutation contracts', () => {
     it('keeps an offline create retry reachable inside the modal', async () => {
         api.createAlertResult.mockRejectedValueOnce(new AppError('synthetic outage', 'RESEARCH_API_ERROR', 503));
         await create();
-        const failure = await screen.findByRole('alert');
+        const retry = await screen.findByRole('button', { name: 'Reintentar' });
+        const failure = retry.closest<HTMLElement>('[role=alert]')!;
         // Finding the committed alert does not mean its passive focus effect
         // has run yet (the modal may still have its initial symbol focus).
         await waitFor(() => expect(failure).toHaveFocus());
@@ -224,8 +225,10 @@ describe('alerts manager load and mutation contracts', () => {
         expect(screen.getByText('Telegram: fallida')).toHaveAttribute('title', 'synthetic failure');
         expect(screen.getByText('notificación: sin registro de entrega')).toBeVisible();
         expect(screen.getAllByText('sin canales')).toHaveLength(2);
-        expect(screen.getByRole('link', { name: 'Abrir documento' })).toHaveAttribute('href', 'https://source.example.invalid/document');
-        expect(screen.getByRole('link', { name: 'Abrir documento' })).toHaveAttribute('rel', 'noopener noreferrer');
+        expect(screen.getByRole('link', { name: 'Abrir fuente del evento' })).toHaveAttribute('href', 'https://source.example.invalid/document');
+        expect(screen.getByRole('link', { name: 'Abrir fuente del evento' })).toHaveAttribute('rel', 'noopener noreferrer');
+        expect(screen.getAllByText('La alerta no incluye un enlace a la fuente.')).toHaveLength(2);
+        expect(screen.getAllByText('Ver detalles de la alerta')).toHaveLength(3);
         expect(screen.getByText('Titular sintético')).toBeVisible();
         expect(screen.getByText('Titular sintético')).not.toHaveAttribute('href');
     });
@@ -239,7 +242,9 @@ describe('alerts manager load and mutation contracts', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Seleccionar ticker sintético' }));
         expect(screen.getByLabelText('Símbolo')).toHaveValue('MSFT');
         fireEvent.change(screen.getByLabelText('Precio (divisa de la cotización)'), { target: { value: '152,50' } });
-        fireEvent.click(screen.getByRole('button', { name: 'Crear alerta' }));
+        const submit = screen.getByRole('button', { name: 'Crear alerta' });
+        await waitFor(() => expect(submit).toBeEnabled());
+        fireEvent.click(submit);
         await waitFor(() => expect(api.createAlertResult).toHaveBeenCalledWith({ symbol: 'MSFT', type: 'price_above', condition: { operator: '>', value: 152.5 } }));
     });
 

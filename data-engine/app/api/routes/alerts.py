@@ -517,6 +517,14 @@ def list_alerts(
         if event and alert.alert_type in ("tracked_news", "news_material_update", "news"):
             title = (event.title or "").strip()
             out.event_headline = title or None
+            event_metadata = event.metadata_ or {}
+            source_headline = event_metadata.get("source_headline")
+            source_url = _safe_http_url(event.url)
+            if (event_metadata.get("public") is True
+                    and event_metadata.get("headline_from_source") is not False and source_url
+                    and source_url == out.source_url
+                    and isinstance(source_headline, str) and source_headline.strip()):
+                out.public_source_headline = source_headline.strip()
         if event:
             # Document type only from a specific form token in the source
             # headline, never from an arbitrary model summary or SEC domain.
