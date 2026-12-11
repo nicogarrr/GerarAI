@@ -227,6 +227,7 @@
   "fichaGenerateFirstThesis": "Genera la primera tesis",
   "fichaNoThesisYet": "Sin tesis todavía.",
   "fichaPerTtm": "PER (TTM)",
+  "fichaPerCanonicalNote": "Precio vivo / BPA (TTM) hasta {date}",
   "fichaModel": "Modelo",
   "fichaModelPublishable": "publicable",
   "fichaModelBlocked": "bloqueado",

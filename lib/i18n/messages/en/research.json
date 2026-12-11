@@ -225,6 +225,7 @@
   "fichaGenerateFirstThesis": "Generate the first thesis",
   "fichaNoThesisYet": "No thesis yet.",
   "fichaPerTtm": "P/E (TTM)",
+  "fichaPerCanonicalNote": "Live price / trailing EPS to {date}",
   "fichaModel": "Model",
   "fichaModelPublishable": "publishable",
   "fichaModelBlocked": "blocked",
