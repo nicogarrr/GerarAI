@@ -112,6 +112,12 @@ for (const [message, key] of VALIDATION_MESSAGES) EXACT[message] = validationTex
 // Huecos de tesis (2026-11-14), también desde el diccionario.
 EXACT['expert team is off'] = thesisTexts.expertTeamOff;
 
+// Código pelado («NOT_FOUND», «SIN_DATOS», «NO_INFO»): el motor a veces
+// devuelve solo el código y sin esto llegaba crudo a la UI.
+// `key` ya viene en minúsculas; el resto de códigos cae en el
+// genérico vía `looksEnglish`.
+EXACT['not_found'] = NOT_FOUND_GENERIC;
+
 // Compuerta de admision del motor (429/503): hay otras consultas en curso, no es una caida.
 EXACT['too many concurrent tenant requests'] = admissionTexts.concurrentTenant;
 EXACT['database request capacity busy'] = admissionTexts.capacityBusy;
@@ -158,7 +164,9 @@ export function looksEnglish(message: string): boolean {
   const text = message.trim();
   if (!text || SPANISH_MARKS.test(text)) return false;
   // snake_case de código interno («plan_currency_required_for_amount_change»).
-  if (/^[a-z0-9]+(_[a-z0-9]+)+$/.test(text)) return true;
+  // Insensible a mayúsculas: los códigos llegan en MAYÚSCULAS («SIN_DATOS»,
+  // «NO_INFO») y con la regex sin `i` se colaban como texto visible.
+  if (/^[a-z0-9]+(_[a-z0-9]+)+$/i.test(text)) return true;
   return ENGLISH_WORDS.test(text.replace(/_/g, ' '));
 }
 
@@ -241,7 +249,7 @@ export function backendMessage(
   const status = /^(\d{3})(\s+[A-Za-z' -]*)?$/.exec(text);
   if (status) return englishByStatus(Number(status[1]));
   if (/^research engine unavailable\b/i.test(text)) return EN_ENGINE_DOWN;
-  if (/^[a-z0-9]+(_[a-z0-9]+)+$/.test(text)) return englishFallback;
+  if (/^[a-z0-9]+(_[a-z0-9]+)+$/i.test(text)) return englishFallback;
   const known = knownBackendMessageEn(text);
   if (known) return known;
   if (SPANISH_MARKS.test(text)) return text;

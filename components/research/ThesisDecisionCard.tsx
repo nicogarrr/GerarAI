@@ -67,22 +67,26 @@ export function ThesisDecisionCard({
   livePrice?: { price: number; currency: string } | null;
 }) {
   if (!canShowThesisText(thesis, model)) return null;
+  const t = createTranslator(locale);
   // Quema de caja: veredicto del motor. Aunque la fila traiga valor esperado, margen o rating, no se pintan.
   if (isCashBurn(thesis.status)) {
     return (
       <div className="mt-4" data-testid="thesis-decision-cash-burn">
         <CashBurnVerdict evidence={cashBurnEvidenceFromThesis(thesis)} headingAs="h3" locale={locale} ticker={ticker ?? ''} />
+        <p className="mt-3 text-xs text-gray-500">{t('research.thesisDecision.disclaimerShort')}</p>
       </div>
     );
   }
-  const t = createTranslator(locale);
   const fmt = createFormatters(locale);
   const money = (value: string | null | undefined) => {
     if (value == null || !isValidCurrencyCode(currency)) return fmt.na;
     return fmt.formatMoney(value, currency);
   };
   const expected = money(thesis.expected_value);
-  const reviewed = thesis.created_at ? fmt.formatMarketDate(thesis.created_at) : null;
+  // `created_at` es la fecha de GENERACIÓN de la versión, no de revisión:
+  // la tarjeta la rotulaba «Última revisión» y contradecía su propia nota
+  // («Al generar la tesis…», misma fecha). Se renombra la clave a `generated`.
+  const generated = thesis.created_at ? fmt.formatMarketDate(thesis.created_at) : null;
   const live = livePrice && Number.isFinite(livePrice.price) && livePrice.price > 0
     && isValidCurrencyCode(currency) && livePrice.currency.toUpperCase() === currency.toUpperCase()
     ? livePrice
@@ -100,12 +104,12 @@ export function ThesisDecisionCard({
   const margin = live ? (liveMargin ?? fmt.na) : thesisMargin;
   const priceLabel = live
     ? t('research.thesisDecision.price')
-    : reviewed ? t('research.thesisDecision.priceAtThesis', { date: reviewed }) : t('research.thesisDecision.priceThesis');
-  const marginLabel = live || !reviewed
+    : generated ? t('research.thesisDecision.priceAtThesis', { date: generated }) : t('research.thesisDecision.priceThesis');
+  const marginLabel = live || !generated
     ? t('research.thesisDecision.margin')
-    : t('research.thesisDecision.marginAtThesis', { date: reviewed });
-  const thesisSnapshotNote = live && reviewed && thesisPrice !== price
-    ? t('research.thesisDecision.snapshotNote', { date: reviewed, price: thesisPrice, margin: thesisMargin })
+    : t('research.thesisDecision.marginAtThesis', { date: generated });
+  const thesisSnapshotNote = live && generated && thesisPrice !== price
+    ? t('research.thesisDecision.snapshotNote', { date: generated, price: thesisPrice, margin: thesisMargin })
     : null;
   const rating = thesis.rating && RATING_KEYS[thesis.rating]
     ? t(RATING_KEYS[thesis.rating])
@@ -176,6 +180,11 @@ export function ThesisDecisionCard({
           ) : null}
         </div>
       ) : null}
+      {/* El veredicto es investigación, no asesoramiento: el aviso va junto a
+          la decisión, en la variante completa y en la compacta (la ficha y el
+          ranking ya lo llevan; esta tarjeta, que es donde se lee el veredicto
+          en la ficha, no lo tenía). */}
+      <p className="mt-3 text-xs text-gray-500">{t('research.thesisDecision.disclaimerShort')}</p>
       {compact ? (
         ticker ? (
           <Link
@@ -187,8 +196,8 @@ export function ThesisDecisionCard({
         ) : null
       ) : (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-gray-700/40 pt-3 text-xs">
-          {reviewed ? (
-            <p className="text-gray-500">{t('research.thesisDecision.reviewed', { date: reviewed })}</p>
+          {generated ? (
+            <p className="text-gray-500">{t('research.thesisDecision.generated', { date: generated })}</p>
           ) : (
             <span />
           )}

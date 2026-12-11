@@ -101,4 +101,16 @@ describe('textos de error del motor en español', () => {
     expect(spanishBackendMessage('Database request capacity busy')).toMatch(/muchas consultas a la vez/);
     expect(spanishBackendMessage('Database request capacity busy')).not.toMatch(/no responde/);
   });
+
+  it('un código pelado nunca llega crudo a la UI', () => {
+    // «SIN_DATOS» y «NO_INFO» se colaban: looksEnglish solo reconocía el
+    // snake_case en minúsculas y el texto volvía intacto.
+    expect(spanishBackendMessage('SIN_DATOS')).toBe('No se pudo completar la operación. Inténtalo de nuevo.');
+    expect(spanishBackendMessage('NO_INFO')).toBe('No se pudo completar la operación. Inténtalo de nuevo.');
+    expect(spanishBackendMessage('sin_datos')).toBe('No se pudo completar la operación. Inténtalo de nuevo.');
+    expect(spanishBackendMessage('NOT_FOUND')).toBe('No se encontró lo que buscas (puede que se haya borrado). Recarga la página.');
+    expect(spanishBackendMessage('not_found')).toBe('No se encontró lo que buscas (puede que se haya borrado). Recarga la página.');
+    expect(looksEnglish('SIN_DATOS')).toBe(true);
+    expect(looksEnglish('NO_INFO')).toBe(true);
+  });
 });

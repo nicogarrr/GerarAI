@@ -201,6 +201,12 @@ export default function PushNotifications({ refreshSignal = 0 }: { refreshSignal
 
     const serverReady = status?.enabled === true && Boolean(status.public_key);
 
+    // ¿Se está pintando el botón «Activar avisos en este dispositivo»?
+    // (misma condición que la rama `!thisDevice` de abajo). El motivo del
+    // botón deshabilitado vive junto a él; el aviso genérico de abajo solo
+    // se pinta cuando el botón no está visible, para no duplicar la frase.
+    const enableVisible = support === 'ready' && !statusLoading && !thisDevice && !(status && !serverReady);
+
     return (
         <section data-testid="push-notifications" id="alertas-push" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5 space-y-3">
             <h2 className="text-lg font-semibold tracking-tight text-gray-100">{ti('alerts.push.title')}</h2>
@@ -229,9 +235,23 @@ export default function PushNotifications({ refreshSignal = 0 }: { refreshSignal
                     <p className="text-sm text-gray-400">
                         {ti('alerts.push.intro')}
                     </p>
-                    <Button type="button" onClick={enableDevice} disabled={busy || loadFailed || !serverReady}>
+                    <Button type="button" onClick={enableDevice} disabled={busy || loadFailed || !serverReady} aria-describedby={loadFailed ? 'push-enable-reason' : undefined}>
                         {ti('alerts.push.enable')}
                     </Button>
+                    {/* Motivo visible del botón deshabilitado: sin estado, el botón nacía deshabilitado
+                        sin decir por qué. El aviso y el reintento viven aquí,
+                        junto al botón; el bloque de abajo no se pinta en este
+                        caso para no duplicar la frase. */}
+                    {loadFailed ? (
+                        <div className="space-y-2">
+                            <p id="push-enable-reason" role="alert" className="text-sm text-red-300">{ti('alerts.push.errorLoad')}</p>
+                            <Button type="button" variant="outline" className="min-h-11" onClick={() => void retryStatus()} disabled={busy}>
+                                {ti('alerts.push.retryLoad')}
+                            </Button>
+                        </div>
+                    ) : !serverReady ? (
+                        <p className="text-xs text-gray-500">{ti('alerts.push.serverOff')}</p>
+                    ) : null}
                 </>
             ) : (
                 <>
@@ -254,7 +274,7 @@ export default function PushNotifications({ refreshSignal = 0 }: { refreshSignal
                     </Button>
                 </>
             )}
-            {loadFailed ? (
+            {loadFailed && !enableVisible ? (
                 <div className="space-y-2">
                     <p role="alert" className="text-sm text-red-300">{ti('alerts.push.errorLoad')}</p>
                     <Button type="button" variant="outline" className="min-h-11" onClick={() => void retryStatus()} disabled={busy}>

@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ResearchNewsEvent } from '@/lib/actions/research.actions';
 import { newsDisplayTitle } from '@/lib/news-display';
-import { isTranslatable } from '@/lib/news-language';
+import { headlineLanguage, isTranslatable } from '@/lib/news-language';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { RelatedTickersStrip } from '@/components/research/RelatedTickersStrip';
 
@@ -27,6 +27,10 @@ export function NewsHeadline({ event }: { event: ResearchNewsEvent }) {
   const english = useLocale() === 'en';
   const original = event.original_headline ?? event.title;
   const [translated, setTranslated] = useState<string | null>(english ? null : event.headline_translation?.text ?? null);
+  // El intento de traducción ya resolvió sin texto: el titular que se ve es
+  // el original de la fuente y se etiqueta como tal (antes no se decía nada
+  // y un titular en inglés parecía contenido en español sin traducir).
+  const [translationFailed, setTranslationFailed] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const needsTranslation = !english && event.headline_from_source !== false && isTranslatable(original);
   useEffect(() => {
@@ -35,7 +39,7 @@ export function NewsHeadline({ event }: { event: ResearchNewsEvent }) {
     const observer = new IntersectionObserver(entries => {
       if (!entries.some(entry => entry.isIntersecting)) return;
       observer.disconnect();
-      translate(event.id).then(text => {if (active && text) {setTranslated(text);}});
+      translate(event.id).then(text => {if (active) { if (text) setTranslated(text); else setTranslationFailed(true); }});
     });
     observer.observe(ref.current);
     return () => {active=false;observer.disconnect();};
@@ -43,6 +47,7 @@ export function NewsHeadline({ event }: { event: ResearchNewsEvent }) {
   const title = translated ?? newsDisplayTitle(event.title, event.ticker, event.headline_from_source, event.original_headline);
   return <div ref={ref} className="break-words">
     {event.url ? <a className="inline-flex min-h-11 items-center hover:text-teal-200" href={event.url} rel="noreferrer" target="_blank">{title}</a> : title}
+    {!translated && needsTranslation && translationFailed ? <p className="mt-1 text-xs text-amber-300">{headlineLanguage(original) === 'en' ? <span className="mr-1 rounded border border-amber-700/60 px-1 py-px text-[10px] font-semibold uppercase">EN</span> : null}{t('researchShared.translate.originalHeadline')}</p> : null}
     {translated ? <><span className="mt-1 block text-xs text-gray-500">{t('researchShared.translate.autoLabel')}</span><details className="mt-1 text-xs text-gray-400"><summary className="min-h-11 cursor-pointer py-3">{t('researchShared.translate.viewOriginal')}</summary><p className="mt-1 break-words">{original}</p></details></> : null}
     <RelatedTickersStrip items={event.related_tickers} locale={english ? 'en' : 'es'} />
   </div>;

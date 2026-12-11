@@ -411,7 +411,7 @@ describe('canales reales', () => {
         expect(screen.getByText('Canales: en la app')).toBeVisible();
         const settings = screen.getByRole('link', { name: 'Telegram sin configurar' });
         expect(settings).toHaveAttribute('href', '/settings#telegram');
-        expect(screen.getByRole('link', { name: /^correo y push/ })).toHaveAttribute('href', '#alertas-email');
+        expect(screen.getByRole('link', { name: /^correo y push/ })).toHaveAttribute('href', '#canales-entrega');
     });
 
     it('con Telegram configurado lo dice sin afirmar que esta regla lo entregue', async () => {

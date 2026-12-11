@@ -21,3 +21,14 @@ export function isTranslatable(text: string): boolean {
     TITLE_CASE_WORD.lastIndex = 0;
     return (text.match(TITLE_CASE_WORD) ?? []).length >= 3;
 }
+
+/**
+ * Idioma detectable del titular, para etiquetarlo sin traducirlo:
+ * 'en' cuando hay marcas inglesas claras y ninguna española.
+ * Cualquier otro caso devuelve null: no se inventa un idioma (un titular en
+ * Title Case o en escritura no latina no es necesariamente inglés).
+ */
+export function headlineLanguage(text: string): 'en' | null {
+    if (SPANISH_MARK.test(text)) return null;
+    return ENGLISH_MARK.test(text) ? 'en' : null;
+}

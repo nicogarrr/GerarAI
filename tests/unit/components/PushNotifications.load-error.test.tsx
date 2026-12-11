@@ -77,7 +77,12 @@ describe('PushNotifications · fallos de lectura', () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo consultar');
   if(process.env.PUSH_PREVIEW) writeFileSync('/tmp/push-load-error.html','<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/tmp/push-style.css"></head><body style="background:#080808;color:#ddd;padding:16px">'+document.body.innerHTML+'</body></html>');
   expect(screen.queryByText('backend internal error')).toBeNull();
-  expect(screen.getByRole('button',{name:'Activar avisos en este dispositivo'})).toBeDisabled();
+  const enableButton = screen.getByRole('button',{name:'Activar avisos en este dispositivo'});
+  expect(enableButton).toBeDisabled();
+  // El botón deshabilitado explica el motivo: enlaza con el aviso junto a él
+  // no queda mudo.
+  expect(enableButton).toHaveAttribute('aria-describedby', 'push-enable-reason');
+  expect(screen.getByText('No se pudo consultar el estado de los avisos. Los datos mostrados pueden estar desactualizados.')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button',{name:'Reintentar consulta'}));
   await waitFor(()=>expect(screen.queryByRole('alert')).toBeNull());
   expect(screen.getByRole('button',{name:'Activar avisos en este dispositivo'})).toBeEnabled();

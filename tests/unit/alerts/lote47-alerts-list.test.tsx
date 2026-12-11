@@ -44,7 +44,7 @@ describe('AlertsList (lote 47)', () => {
         expect(within(rows[0]).getByText('ASTS')).toBeTruthy();
         expect(within(rows[0]).getByText('Disparada')).toBeTruthy();
         expect(within(rows[1]).getByText('Activa')).toBeTruthy();
-        expect(screen.getByTestId('alerts-showing').textContent).toBe('Filas 1-2 de 2');
+        expect(screen.getByTestId('alerts-showing').textContent).toBe('Filas 1-2 de 2 valores');
     });
 
     it('chip de disparadas filtra y queda marcado; chip de silenciadas muestra las silenciadas', () => {
