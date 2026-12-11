@@ -44,6 +44,27 @@
     "deviceTablet": "View on tablet",
     "deviceMobile": "View on phone"
   },
+  "publicSearch": {
+    "label": "Search a company",
+    "placeholder": "Ticker or name: AAPL, Apple, SAN…",
+    "hint": "No sign-up needed: you'll see its price and, inside the app, the model's verdict.",
+    "searching": "Searching…",
+    "noResults": "No results for “{q}”. Try the ticker (AAPL) or the name.",
+    "error": "Search is unavailable right now. Try again."
+  },
+  "publicPreview": {
+    "kicker": "Public sheet",
+    "priceLabel": "Latest price",
+    "dayChange": "Day change: {pct}",
+    "priceSource": "Finnhub quote, with the usual market delay. Not real time.",
+    "noQuote": "No public quote available for this ticker.",
+    "noQuoteWhy": "The ticker may not be listed, may be misspelled, or may have no coverage in the public source.",
+    "verdictTitle": "Cheap or expensive?",
+    "verdictTeaser": "The model's verdict — cheap, fairly priced or expensive, with its distance to the estimated value — lives inside the app, next to the full valuation, its assumptions and its sources.",
+    "signIn": "Sign in",
+    "disclaimer": "Research, not financial advice. The estimated value comes from GerarAI's own model, not an analyst consensus.",
+    "backToSearch": "← Back to searching for a company"
+  },
   "product": {
     "kicker": "The full investment loop",
     "title": "From evidence to decision, without jumping across ten sites",

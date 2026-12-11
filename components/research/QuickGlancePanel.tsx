@@ -9,6 +9,7 @@ import type { ManagementCredibility } from '@/components/research/sections/Manag
 import { getFormat, getLocale, getT } from '@/lib/i18n/server';
 import { sameTargetUnit } from '@/lib/analyst-target-currency';
 import { FairValueCard } from '@/components/research/FairValueCard';
+import { ValuationVerdictBanner } from '@/components/research/ValuationVerdictBanner';
 import { getCanonicalFairValue } from '@/lib/research/fair-value';
 
 const GRADE_KEYS = {
@@ -57,7 +58,9 @@ function Row({ href, label, value, note }: { href?: string; label: string; value
  * Panel de vistazo rápido del Resumen (estilo Investing, decisión de Nico
  * del 29-oct-2026): solo datos reales y verificables que ya existen en la
  * ficha, cada fila enlazada a su sección. Sin veredicto técnico tipo
- * «venta fuerte» (descartado explícitamente). Una fila sin dato real no se
+ * «venta fuerte» (descartado explícitamente): el banner superior no es una
+ * señal de compra/venta, solo lee el precio contra el valor estimado del
+ * modelo propio («cara / razonable / barata», UX-3). Una fila sin dato real no se
  * pinta: nada de relleno.
  */
 export async function QuickGlancePanel({ ticker, currency, model, analysts, livePrice, shareCapital, credibility, moatScore, keyStats = null }: {
@@ -287,6 +290,9 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
   return (
     <aside aria-label={t('research.glance.title')} className="surface-card h-fit rounded-xl border border-gray-700/60 bg-surface-1 p-4">
       <h2 className="text-sm font-semibold text-gray-200">{t('research.glance.title')}</h2>
+      <div className="mt-3">
+        <ValuationVerdictBanner currency={currency} locale={locale} price={livePrice} reading={fairValue} ticker={ticker} />
+      </div>
       <FairValueCard compact locale={locale} reading={fairValue} ticker={ticker} />
       {rows.length ? <ul className="mt-1">{rows}</ul> : null}
     </aside>

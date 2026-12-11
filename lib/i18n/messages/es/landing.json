@@ -44,6 +44,27 @@
     "deviceTablet": "Ver en tablet",
     "deviceMobile": "Ver en móvil"
   },
+  "publicSearch": {
+    "label": "Busca una empresa",
+    "placeholder": "Ticker o nombre: AAPL, Apple, SAN…",
+    "hint": "Sin registrarte: verás su precio y, dentro de la app, el veredicto del modelo.",
+    "searching": "Buscando…",
+    "noResults": "Sin resultados para «{q}». Prueba con el ticker (AAPL) o el nombre.",
+    "error": "No pudimos buscar ahora mismo. Inténtalo de nuevo."
+  },
+  "publicPreview": {
+    "kicker": "Ficha pública",
+    "priceLabel": "Último precio",
+    "dayChange": "Variación del día: {pct}",
+    "priceSource": "Cotización de Finnhub, con retraso habitual de mercado. No es tiempo real.",
+    "noQuote": "Sin cotización pública disponible para este ticker.",
+    "noQuoteWhy": "Puede que el ticker no cotice, esté mal escrito o no tenga cobertura en la fuente pública.",
+    "verdictTitle": "¿Cara o barata?",
+    "verdictTeaser": "El veredicto del modelo — cara, razonable o barata, con su distancia al valor estimado — está dentro de la app, junto a la valoración completa, sus supuestos y sus fuentes.",
+    "signIn": "Iniciar sesión",
+    "disclaimer": "Investigación, no asesoramiento financiero. El valor estimado es del modelo propio de GerarAI, no un consenso de analistas.",
+    "backToSearch": "← Volver a buscar una empresa"
+  },
   "product": {
     "kicker": "Todo el ciclo de inversión",
     "title": "De la evidencia a la decisión, sin saltar entre diez webs",

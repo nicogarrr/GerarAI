@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { ArrowRight, BellRing, Briefcase, Compass, FileSearch, Library, Target } from 'lucide-react';
 
 import LandingMockup from '@/components/landing/LandingMockup';
+import { PublicCompanySearch } from '@/components/landing/PublicCompanySearch';
 import { GlassBadge, GlassButton, GlassCard } from '@/components/liquid-glass';
 import { isPublicSignUpOpen } from '@/lib/config/product';
 import { getLocale, getT } from '@/lib/i18n/server';
@@ -78,6 +79,8 @@ export default async function PublicLanding() {
                         <Link href="/metodologia">{t('landing.hero.ctaMethodology')}</Link>
                     </GlassButton>
                 </div>
+
+                <PublicCompanySearch />
 
                 <LandingMockup />
 

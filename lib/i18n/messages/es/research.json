@@ -401,6 +401,19 @@
     "viewValuation": "Ver la valoración y sus escenarios",
     "expectedValueNote": "Valor esperado: media de los escenarios Bear, Base y Bull ponderada por su probabilidad. No es el escenario Base, que es otra cifra."
   },
+  "verdictBanner": {
+    "title": "Veredicto de valoración",
+    "cheap": "Barata",
+    "fair": "Razonable",
+    "expensive": "Cara",
+    "noData": "Sin veredicto",
+    "below": "El precio ({price}) está un {pct} por debajo de su valor estimado ({value}).",
+    "above": "El precio ({price}) está un {pct} por encima de su valor estimado ({value}).",
+    "why": "Valor estimado por el modelo propio de GerarAI ({source}); no es un consenso de analistas.",
+    "disclaimer": "Investigación, no asesoramiento financiero.",
+    "noValueTitle": "Aún no podemos valorar esta empresa con los datos disponibles.",
+    "noPrice": "Sin precio en vivo para comparar con el valor estimado."
+  },
   "dividends": {
     "title": "Dividendos",
     "description": "Retribución al accionista con los datos guardados: importes por acción y fuente de cada fila.",
