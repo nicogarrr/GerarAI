@@ -2141,7 +2141,7 @@
     "fuentes": "Data & sources"
   },
   "ttm": {
-    "empty": "No saved quarters or fiscal years to calculate TTM.",
+    "empty": "No saved quarters or fiscal years to calculate TTM. The EPS and P/E in the overview come from the provider’s statistics, not from this calculation.",
     "basisTtm": "TTM (last 4 quarters)",
     "basisFy": "FY (latest fiscal year)",
     "basisQ": "Latest quarter",

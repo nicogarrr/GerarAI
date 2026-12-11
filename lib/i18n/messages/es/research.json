@@ -2141,7 +2141,7 @@
     "fuentes": "Datos y fuentes"
   },
   "ttm": {
-    "empty": "Sin trimestres ni ejercicios guardados para calcular el TTM.",
+    "empty": "Sin trimestres ni ejercicios guardados para calcular el TTM. El BPA y el PER del Resumen vienen de las estadísticas del proveedor, no de este cálculo.",
     "basisTtm": "TTM (últimos 4 trimestres)",
     "basisFy": "FY (último ejercicio)",
     "basisQ": "Último trimestre",
