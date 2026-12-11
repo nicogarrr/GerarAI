@@ -167,7 +167,11 @@ const SignInForm = ({ passwordResetAvailable, publicSignUpOpen = false, redirect
     return (
         <React.Fragment key="credentials">
             <h1 className="form-title !mb-3">{t('auth.signIn.welcomeTitle')}</h1>
-            <p className="mb-7 text-sm leading-6 text-gray-400">{t('auth.signIn.welcomeSubtitle')}</p>
+            <p className="mb-2 text-sm leading-6 text-gray-400">{t('auth.signIn.welcomeSubtitle')}</p>
+            {/* Estado de acceso explícito: el alta es abierta o bajo solicitud
+                según `isPublicSignUpOpen()` (servidor); el pie ya cambiaba el
+                enlace («Crear cuenta» / «Pedir acceso») pero nada lo decía. */}
+            <p className="mb-7 text-sm leading-6 text-gray-500">{t(publicSignUpOpen ? 'auth.signIn.accessOpen' : 'auth.signIn.accessClosed')}</p>
 
             <form method="post" onSubmit={handleSubmit(onSubmit)} className="space-y-5">
                 <InputField
