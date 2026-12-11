@@ -651,6 +651,10 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                             onPanelAction={handlePanelAction}
                         />
                     ))}
+                    {/* Una sola sección de fuentes por conversación, al final
+                        del historial y deduplicada (antes salía una por
+                        respuesta). Sin citas no se pinta nada. */}
+                    <BrainSources citations={conversationCitations(messages)} ariaLabel={t('brain.sources.conversationAria')} />
                     {messages.length === 1 && !loading && (
                         <>
                         <div className="flex flex-wrap gap-2" aria-label={t('brain.panel.suggestedAria')}>
@@ -861,6 +865,28 @@ function BrainAnswerMeta({ message: m, onPanelAction }: {
 }
 
 /**
+ * Fuentes de TODA la conversación, sin repetir: antes cada respuesta
+ * pintaba su propia sección «Fuentes de esta respuesta» y la lista se
+ * repetía una vez por respuesta (auditoría A10). Una entrada por locator
+ * (el mismo fragmento citado en dos respuestas sale una sola vez); sin
+ * locator, por documento y página.
+ */
+function conversationCitations(messages: BrainMessage[]): PortfolioChatCitation[] {
+    const seen = new Set<string>();
+    const out: PortfolioChatCitation[] = [];
+    for (const m of messages) {
+        if (m.role !== 'assistant') continue;
+        for (const citation of m.citations ?? []) {
+            const key = citation.locator || `${citation.document}::${citation.page ?? ''}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            out.push(citation);
+        }
+    }
+    return out;
+}
+
+/**
  * Un mensaje del chat. Memoizado: teclear en el campo de mensaje cambia el
  * estado del panel en cada pulsación, y antes eso volvía a parsear y pintar
  * el markdown de TODAS las respuestas (30 mensajes ≈ 95 ms por tecla en el
@@ -907,7 +933,6 @@ const BrainMessageBubble = memo(function BrainMessageBubble({ message: m, index:
                                 </p>
                             ) : null}
                             <BrainExpertTeam experts={m.experts} timedOut={m.expertsTimedOut} summary={m.expertSummary} />
-                            <BrainSources citations={m.citations} />
                         </div>
                     ) : (
                         m.content
