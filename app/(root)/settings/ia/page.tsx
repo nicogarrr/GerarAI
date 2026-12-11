@@ -5,6 +5,7 @@ import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { redirectToSignIn } from '@/lib/auth/sign-in-redirect';
 import SettingsNav from '@/components/settings/SettingsNav';
 import SectionRetry from '@/components/settings/SectionRetry';
+import { withSettingsTimeout } from '@/lib/settings/with-timeout';
 import { Panel } from '@/components/ui/panel';
 import BrainChatModelForm from '@/components/settings/BrainChatModelForm';
 import LlmSettingsForm from '@/components/settings/LlmSettingsForm';
@@ -27,9 +28,12 @@ export default async function SettingsAiPage() {
   }
   const t = await getT();
   const fmt = await getFormat();
+  // Techo de 10 s por lectura (lib/settings/with-timeout): sin él cada
+  // lectura podía tardar hasta ~24 s (15 s + reintento automático) antes
+  // de pintar el SectionRetry.
   const [llm, llmUsage] = await Promise.all([
-    getLlmSettings().catch(() => null),
-    getLlmUsage().catch(() => null),
+    withSettingsTimeout(getLlmSettings().catch(() => null)),
+    withSettingsTimeout(getLlmUsage().catch(() => null)),
   ]);
   // La cuota de la plataforma, en lenguaje claro y arriba: el panel detallado
   // ya la muestra por pata, pero «Sesión 9/10» y «cuota agotada» no se
