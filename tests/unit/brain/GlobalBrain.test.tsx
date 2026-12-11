@@ -409,9 +409,12 @@ describe('GlobalBrain: chat de cartera', () => {
         });
         expect(chatWithPortfolio).not.toHaveBeenCalled();
         expect(box()).toHaveValue('pregunta sin disponibilidad');
-        // El bloqueo no es silencioso: el motivo queda como mensaje del
-        // asistente.
-        expect(await screen.findByText(/No se ha podido comprobar la IA/)).toBeInTheDocument();
+        // El bloqueo no es silencioso: el aviso del pie es la única
+        // fuente del motivo (aquí el mock del aviso no pinta nada) y el
+        // botón queda deshabilitado con ese motivo. Antes el motivo se
+        // añadía además como burbuja del asistente; en pausa ya no.
+        expect(screen.getByRole('button', { name: /^Enviar pregunta/ })).toBeDisabled();
+        expect(screen.queryByText(/No se ha podido comprobar la IA/)).toBeNull();
     });
     it('no envía si el texto es solo espacios (botón desactivado)', async () => {
         render(<GlobalBrain userId="u1" />);
