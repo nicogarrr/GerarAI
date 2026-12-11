@@ -68,7 +68,10 @@ export function PaperTradingContent({ data, locale = DEFAULT_LOCALE, onClose, cl
                 <h3 className="font-medium text-teal-300">{horizon(group.horizon, t)} · {group.currency === 'sin_datos' ? t('propicks.paper.noCurrency') : group.currency}</h3>
                 <dl className="mt-3 grid grid-cols-2 gap-2 text-sm text-gray-300">
                     <dt>{t('propicks.paper.winsClosed')}</dt><dd>{group.wins} / {group.closed}</dd>
-                    <dt>{t('propicks.paper.hitRate')}</dt><dd>{group.hit_rate === null ? t('propicks.paper.noData') : `${number(group.hit_rate * 100)}${locale === 'en' ? '%' : ' %'}`}</dd>
+                    {/* Con n=2 no se puede publicar un «50 % de acierto» sin
+                        decir sobre cuantas: el n va junto a cada porcentaje
+                        (vivo A12: 1/2 aciertos, 50 %, neto -158,34 USD). */}
+                    <dt>{t('propicks.paper.hitRate')}</dt><dd>{group.hit_rate === null ? t('propicks.paper.noData') : `${number(group.hit_rate * 100)}${locale === 'en' ? '%' : ' %'} (n=${group.closed})`}</dd>
                     <dt>{t('propicks.paper.lossesFlat')}</dt><dd>{group.losses} / {group.flat}</dd>
                     <dt>{t('propicks.paper.grossClosed')}</dt><dd>{number(group.realized_pnl)}</dd>
                     <dt>{t('propicks.paper.grossOpen')}</dt><dd>{number(group.unrealized_pnl)}</dd>
