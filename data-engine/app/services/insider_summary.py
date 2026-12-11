@@ -25,13 +25,22 @@ Que calcula, y con que reglas (visibles en ``rules`` del resultado):
 - Primera compra en N anos: anos desde la compra P anterior del mismo insider
   en los datos; sin compra anterior, se dice desde cuando hay datos.
 - Las enmiendas (4/A, 5/A) que repiten una fila identica de otro filing no
-  se cuentan dos veces.
+  se cuentan dos veces; tampoco las repeticiones exactas entre filings no
+  marcados como enmienda (misma operacion reingestada: mismo insider, dia,
+  codigo, acciones, precio, derivado y sentido). Las repeticiones quitadas
+  se declaran en ``coverage.duplicates_removed``.
+- Los totales de 12 meses y el recuento de plan 10b5-1 se calculan con las
+  mismas filas que usa la tabla de Directivos (``management_alignment``):
+  una sola fuente para ambas vistas.
 """
 
 from __future__ import annotations
 
+import calendar
 from bisect import bisect_right
+from collections import Counter, defaultdict
 from datetime import date, timedelta
+from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 from typing import Any
 
@@ -43,7 +52,7 @@ from app.models.entities import InsiderFiling, InsiderTransaction
 from app.services.pdmr_monetary_quality import transaction_money, transaction_value
 
 SOURCE = "SEC EDGAR · Form 4/5"
-WINDOWS_DAYS = (90, 180, 365)
+WINDOWS = ((90, 3), (180, 6), (365, 12))  # Legacy keys, calendar-month boundaries.
 CLUSTER_MIN_INSIDERS = 3
 CLUSTER_WINDOW_DAYS = 30
 FORM4_DUE_BUSINESS_DAYS = 2
@@ -142,13 +151,34 @@ def nature_of(code: str | None, acquired_disposed: str | None, is_derivative: bo
 
 
 def _insider_key(tx: InsiderTransaction) -> str:
-    return (tx.insider_cik or tx.insider or "?").strip().upper()
+    return (getattr(tx, "insider_cik", None) or getattr(tx, "insider", None) or "?").strip().upper()
 
 
-def _row(tx: InsiderTransaction, filing: InsiderFiling) -> dict[str, Any]:
+def months_before(today: date, months: int) -> date:
+    year, month0 = divmod(today.year * 12 + today.month - 1 - months, 12)
+    return date(year, month0 + 1, min(today.day, calendar.monthrange(year, month0 + 1)[1]))
+
+
+def plan_10b5_1(tx: InsiderTransaction) -> bool | None:
+    explicit = (tx.data_quality or {}).get("alignment_10b5_1")
+    if getattr(tx, "rule_10b5_1", None) is True or explicit is True:
+        return True
+    return False if explicit is False else None
+
+
+def effective_trade_day(row: dict[str, Any]) -> date | None:
+    return _parse_date(row["tx_date"]) or _parse_date(row["filing_date"])
+
+
+def published_insider_rows(rows: list[dict[str, Any]], today: date) -> list[dict[str, Any]]:
+    return [r for r in rows if (effective_trade_day(r) or today) <= today
+            and (_parse_date(r["filing_date"]) or today) <= today]
+
+
+def insider_row(tx: InsiderTransaction, filing: InsiderFiling | str | None) -> dict[str, Any]:
     tx_day = _parse_date(tx.tx_date)
-    filed = _parse_date(filing.filing_date)
-    form = str(tx.form or filing.form or "").upper()
+    filed = _parse_date(getattr(filing, "filing_date", filing))
+    form = str(tx.form or getattr(filing, "form", None) or "").strip().upper()
     days_late: int | None = None
     late: bool | None = None
     if form.startswith("4") and tx_day and filed:
@@ -157,23 +187,26 @@ def _row(tx: InsiderTransaction, filing: InsiderFiling) -> dict[str, Any]:
         late = bd > FORM4_DUE_BUSINESS_DAYS
     quality = tx.data_quality or {}
     holdings_after = quality.get("holdings_after")
-    nature = nature_of(tx.code, tx.acquired_disposed, bool(tx.is_derivative))
+    code = (tx.code or "").strip().upper()
+    side = getattr(tx, "acquired_disposed", None)
+    nature = nature_of(code, side, bool(tx.is_derivative))
+    plan = plan_10b5_1(tx)
     pct_of_holdings = None
     if nature == "compra_mercado" and holdings_after is not None and tx.shares:
         before = float(holdings_after) - float(tx.shares)
         if before > 0:
             pct_of_holdings = round(float(tx.shares) / before * 100, 2)
     return {
-        "insider": tx.insider,
-        "insider_cik": tx.insider_cik or None,
-        "role": tx.role,
-        "officer_title": tx.officer_title,
+        "insider": getattr(tx, "insider", None),
+        "insider_cik": getattr(tx, "insider_cik", None) or None,
+        "role": getattr(tx, "role", None),
+        "officer_title": getattr(tx, "officer_title", None),
         "form": form,
-        "code": tx.code,
+        "code": code,
         "nature": nature,
-        "acquired_disposed": tx.acquired_disposed,
+        "acquired_disposed": side,
         "is_derivative": bool(tx.is_derivative),
-        "rule_10b5_1": bool(tx.rule_10b5_1),
+        "rule_10b5_1": plan is True,
         "shares": tx.shares,
         **transaction_money(tx, form),
         "value": transaction_value(tx, form),
@@ -186,24 +219,74 @@ def _row(tx: InsiderTransaction, filing: InsiderFiling) -> dict[str, Any]:
         "days_late": days_late,
         "late": late,
         "accession_number": tx.accession_number,
-        "source_url": tx.source_url or filing.source_url or filing.index_url,
-        "index_url": filing.index_url,
+        "source_url": tx.source_url or getattr(filing, "source_url", None) or getattr(filing, "index_url", None),
+        "index_url": getattr(filing, "index_url", None),
         "_key": _insider_key(tx),
+        "_plan": plan,
+        "_fingerprint": getattr(tx, "fingerprint", None),
+        "_filing_hash": getattr(filing, "raw_sha256", None),
+        "_amends": getattr(filing, "amends_accession", None),
+        "_security": quality.get("security_title"),
     }
 
 
-def _dedupe_amendments(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Quita filas de un filing que repiten EXACTAMENTE una fila de otro filing."""
-    seen: dict[tuple, str] = {}
+def _decimal_key(value: object) -> Decimal | None:
+    try:
+        number = Decimal(str(value))
+        return number if number.is_finite() else None
+    except InvalidOperation:
+        return None
+
+
+def _dedupe_key(row: dict[str, Any]) -> tuple | None:
+    amounts = (_decimal_key(row["shares"]), _decimal_key(row["price"]))
+    day = _parse_date(row["tx_date"])
+    if not day or row["_key"] in ("", "?") or None in amounts:
+        return None
+    return (row["_key"], day, (row["code"] or "").strip().upper(), *amounts,
+            row["is_derivative"], (row["acquired_disposed"] or "").strip().upper(),
+            _decimal_key(row.get("holdings_after")), row.get("ownership"),
+            str(row.get("_security") or "").strip().casefold())
+
+
+def dedupe_transactions(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
+    """Match one-to-one across filings, never collapse distinct rows within a filing.
+
+    Require the same filing bytes, a documented amendment link, or corroborating
+    security/ownership/post-trade balance for SEC copies with different accessions.
+    Quantities/date/price alone are not proof of duplicate transactions.
+    """
     out: list[dict[str, Any]] = []
-    for row in sorted(rows, key=lambda r: (r["filing_date"] or "", r["accession_number"] or "")):
-        ident = (row["_key"], row["tx_date"], row["code"], row["shares"], row["price"], row["is_derivative"])
-        first_acc = seen.get(ident)
-        if first_acc is not None and first_acc != row["accession_number"] and str(row["form"]).endswith("/A"):
+    per_filing: dict[tuple, Counter[str]] = defaultdict(Counter)
+    fingerprints: set[tuple[str, str]] = set()
+    hash_origins: dict[str, str] = {}
+    known_positions: Counter[tuple] = Counter()
+    for row in sorted(rows, key=lambda r: (r["filing_date"] or "", r["accession_number"] or "", r.get("_fingerprint") or "")):
+        accession = row["accession_number"]
+        fingerprint = row.get("_fingerprint")
+        if accession and fingerprint:
+            pair = (accession, fingerprint)
+            if pair in fingerprints:
+                continue
+            fingerprints.add(pair)
+        ident = _dedupe_key(row)
+        if not accession or ident is None:
+            out.append(row)
             continue
-        seen.setdefault(ident, row["accession_number"])
-        out.append(row)
-    return out
+        filings = per_filing[ident]
+        filings[accession] += 1
+        ordinal = filings[accession]
+        filing_hash = row.get("_filing_hash")
+        original = row.get("_amends") or (hash_origins.setdefault(filing_hash, accession) if filing_hash else None)
+        linked_duplicate = original and original != accession and filings[original] >= ordinal
+        position_evidence = (row["form"] in {"4", "4/A", "5", "5/A"} and ident[-3] is not None
+                             and ident[-2] in {"D", "I"} and bool(ident[-1]))
+        position_duplicate = position_evidence and known_positions[ident] >= ordinal
+        if position_evidence:
+            known_positions[ident] = max(known_positions[ident], ordinal)
+        if not (linked_duplicate or position_duplicate):
+            out.append(row)
+    return out, len(rows) - len(out)
 
 
 def _side(rows: list[dict[str, Any]]) -> dict[str, Any]:
@@ -255,15 +338,7 @@ def _clusters(buys: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
-def insider_summary(
-    db: Session,
-    ticker: str,
-    *,
-    as_of: date | None = None,
-    max_rows: int = MAX_ROWS,
-) -> dict[str, Any]:
-    normalized = ticker.strip().upper()
-    today = as_of or date.today()
+def load_insider_pairs(db: Session, normalized: str) -> list[tuple[InsiderTransaction, InsiderFiling]]:
     stmt = (
         select(InsiderTransaction, InsiderFiling)
         .join(InsiderFiling, InsiderFiling.id == InsiderTransaction.filing_id)
@@ -276,13 +351,22 @@ def insider_summary(
         # /insider ya mostraba los mismos filings. Lectura compartida de solo
         # lectura: la cartera, watchlist y alertas no se comparten.
         pairs = db.execute(stmt.execution_options(include_all_tenants=True)).all()
-    rows = [_row(tx, filing) for tx, filing in pairs]
-    # The trade date controls its window, but the filing date controls when
-    # it becomes public. Historical summaries must not see later SEC filings.
-    rows = [r for r in rows
-            if (_parse_date(r["tx_date"]) or _parse_date(r["filing_date"]) or today) <= today
-            and (_parse_date(r["filing_date"]) or today) <= today]
-    rows = _dedupe_amendments(rows)
+    return [(tx, filing) for tx, filing in pairs]
+
+
+def insider_summary(
+    db: Session,
+    ticker: str,
+    *,
+    as_of: date | None = None,
+    max_rows: int = MAX_ROWS,
+) -> dict[str, Any]:
+    normalized = ticker.strip().upper()
+    today = as_of or date.today()
+    pairs = load_insider_pairs(db, normalized)
+    rows, duplicates_removed = dedupe_transactions(published_insider_rows(
+        [insider_row(tx, filing) for tx, filing in pairs], today,
+    ))
     base = {
         "ticker": normalized,
         "as_of": today.isoformat(),
@@ -306,16 +390,14 @@ def insider_summary(
         "last_filing": filing_days[-1] if filing_days else None,
         "filings": len({r["accession_number"] for r in rows}),
         "transactions": len(rows),
+        "duplicates_removed": duplicates_removed,
         "with_holdings_after": sum(1 for r in rows if r["holdings_after"] is not None),
     }
 
-    def eff(r: dict[str, Any]) -> date:
-        return _parse_date(r["tx_date"]) or _parse_date(r["filing_date"]) or today
-
     windows = []
-    for days in WINDOWS_DAYS:
-        cutoff = today - timedelta(days=days)
-        inside = [r for r in rows if eff(r) > cutoff]
+    for days, months in WINDOWS:
+        cutoff = months_before(today, months)
+        inside = [r for r in rows if (day := effective_trade_day(r)) is not None and day > cutoff]
         buys = [r for r in inside if r["nature"] == "compra_mercado"]
         sells = [r for r in inside if r["nature"] == "venta_mercado"]
         excluded: dict[str, int] = {}

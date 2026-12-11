@@ -106,7 +106,7 @@ def test_events_next_and_history_with_sources(db):
     row = out["history"][0]
     assert row["eps_actual"] == 1.91
     assert row["revenue_actual"] == 91000000000
-    assert row["eps_surprise_percent"] == 0.52
+    assert row["eps_surprise_percent"] == 0.5
     assert out["note"] is None
 
 

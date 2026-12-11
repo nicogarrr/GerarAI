@@ -196,7 +196,7 @@ def test_history_no_pisa_estimaciones_del_calendario(db):
     row = out[0]
     assert row["eps_estimate"] == 2.0
     assert row["eps_actual"] == 1.9
-    assert row["eps_surprise_percent"] == 5.0
+    assert row["eps_surprise_percent"] == -5.0
 
 
 def test_map_submissions_accession_invalida_omitida(db):

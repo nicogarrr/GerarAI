@@ -24,6 +24,7 @@ import threading
 import time
 from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime, timedelta
+from decimal import ROUND_HALF_UP, Decimal, localcontext
 from typing import Any
 
 from sqlalchemy import func, select
@@ -134,6 +135,24 @@ def _event_number(value: Any) -> float | None:
     except (ValueError, TypeError, OverflowError):
         return None
     return number if math.isfinite(number) else None
+
+
+def _eps_surprise_percent(actual: float | None, estimate: float | None) -> float | None:
+    """Compute from the two-decimal EPS shown in the Events panel (Intl half-expand)."""
+    if actual is None or estimate is None or not math.isfinite(actual) or not math.isfinite(estimate):
+        return None
+    with localcontext() as ctx:
+        ctx.prec = 400  # finite float inputs, including large malformed provider magnitudes
+        cents = Decimal("0.01")
+        actual_eps = Decimal(str(actual)).quantize(cents, rounding=ROUND_HALF_UP)
+        expected_eps = Decimal(str(estimate)).quantize(cents, rounding=ROUND_HALF_UP)
+        if not expected_eps:
+            return None
+        surprise = (actual_eps - expected_eps) / abs(expected_eps) * 100
+        result = float(surprise.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
+        if result == 0:
+            return 0.0
+        return result if math.isfinite(result) else None
 
 
 class CompanyEventsService:
@@ -380,7 +399,13 @@ class CompanyEventsService:
                 entry["eps_estimate"] = _event_number(row.get("estimate"))
             if entry["eps_actual"] is None:
                 entry["eps_actual"] = _event_number(row.get("actual"))
-            entry["eps_surprise_percent"] = _event_number(row.get("surprisePercent"))
+        # La sorpresa se recalcula desde el par mostrado (ver
+        # _eps_surprise_percent): el valor del proveedor no cuadra con las
+        # cifras redondeadas de la propia tabla.
+        for entry in by_period.values():
+            entry["eps_surprise_percent"] = _eps_surprise_percent(
+                entry["eps_actual"], entry["eps_estimate"]
+            )
         return sorted(
             by_period.values(), key=lambda item: item["period"], reverse=True
         )[:8]
