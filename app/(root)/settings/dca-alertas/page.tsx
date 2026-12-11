@@ -5,6 +5,7 @@ import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { redirectToSignIn } from '@/lib/auth/sign-in-redirect';
 import SettingsNav from '@/components/settings/SettingsNav';
 import SectionRetry from '@/components/settings/SectionRetry';
+import { withSettingsTimeout } from '@/lib/settings/with-timeout';
 import { Panel } from '@/components/ui/panel';
 import DcaAlertsForm from '@/components/settings/DcaAlertsForm';
 
@@ -23,7 +24,10 @@ export default async function SettingsDcaAlertsPage() {
     return redirectToSignIn();
   }
   const t = await getT();
-  const dca = await getDcaAlertSettings().catch(() => null);
+  // Techo de 10 s (lib/settings/with-timeout): sin él la lectura podía
+  // tardar hasta ~24 s (15 s + reintento automático) antes de pintar el
+  // SectionRetry.
+  const dca = await withSettingsTimeout(getDcaAlertSettings().catch(() => null));
 
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-col gap-5">

@@ -137,7 +137,7 @@ function onboardingList(): HTMLElement {
 
 /** La tarjeta que contiene un encabezado: acota consultas cuando un texto
  *  se repite en varias tarjetas (la columna de prioridad de arriba repite
- *  el enlace de la alerta, del top mover y de la oportunidad de abajo). */
+ *  el enlace de la alerta y de la oportunidad de abajo). */
 function cardWithHeading(name: string | RegExp): HTMLElement {
     const heading = screen.getByRole('heading', { name });
     const card = heading.closest('div[class*="rounded"]');
@@ -400,7 +400,7 @@ describe('PersonalizedOverview', () => {
         expect(screen.getByText('desglose 5000')).toBeInTheDocument();
         expect(screen.getByText(/Pesos sobre el valor bruto/)).toBeInTheDocument();
         const portfolioCard = cardWithHeading('Tu cartera hoy');
-        expect(within(portfolioCard).getByRole('link', { name: 'Revisar ASTS (mayor variación desde la compra)' })).toHaveAttribute('href', '/research/ASTS?view=changes');
+        expect(within(portfolioCard).getByRole('link', { name: /Revisar ASTS \(mayor variación desde la compra\).*?-35,00\s%/ })).toHaveAttribute('href', '/research/ASTS?view=changes');
         const asts = screen.getByRole('link', { name: /^ASTS/ });
         expect(asts).toHaveAttribute('href', '/research/ASTS');
         expect(within(asts).getByText('-35,00 %')).toBeInTheDocument();
@@ -427,7 +427,7 @@ describe('PersonalizedOverview', () => {
         ]) });
         await renderHome();
         const portfolioCard = cardWithHeading('Tu cartera hoy');
-        const review = within(portfolioCard).getByRole('link', { name: 'Revisar KRKNF (mayor variación desde la compra)' });
+        const review = within(portfolioCard).getByRole('link', { name: /Revisar KRKNF \(mayor variación desde la compra\).*?-40,00\s%/ });
         expect(review).toHaveAttribute('href', '/research/KRKNF?view=changes');
         expect(review).not.toHaveClass('whitespace-nowrap');
         expect(review.textContent).not.toMatch(/hoy|diari[oa]|qué ha cambiado|por qué|causa/i);
@@ -470,6 +470,19 @@ describe('PersonalizedOverview', () => {
         });
         await renderHome();
         await waitFor(() => expect(screen.getByText(/motor orient\./)).toBeInTheDocument());
+    });
+
+    it('señales caídas (DCA y valor justo): un solo mensaje de error por posición, no dos', async () => {
+        // Auditoría A10: en el inicio degradado cada posición repetía dos
+        // veces «No se pudieron cargar el nivel DCA ni el valor justo…»
+        // (el chip DCA y el valor justo pintaban el mismo texto).
+        setup({
+            portfolio: summary([holding('AAA'), holding('BBB')]),
+            signals: { fairValues: {}, dca: null, fairValuesFailed: true, dcaFailed: true },
+        });
+        await renderHome();
+        await waitFor(() => expect(screen.getAllByText('Señales no disponibles')).toHaveLength(2));
+        expect(screen.getAllByTitle('No se pudieron cargar el nivel DCA ni el valor justo. Recarga la página para reintentarlo.')).toHaveLength(2);
     });
 
     it('sin base de coste: valor y peso sin rentabilidad inventada, N/D en la fila sin valor', async () => {
@@ -912,7 +925,7 @@ describe('PersonalizedOverview', () => {
         expect(within(step).getByRole('link', { name: 'Abrir MSFT' })).toHaveAttribute('href', '/research/MSFT');
     });
 
-    it('hoy: una sola columna de prioridad arriba: 1 alerta + 1 dato de cartera + 1 recomendación', async () => {
+    it('hoy: una sola columna de prioridad arriba: 1 alerta + 1 recomendación (la cartera vive en su tarjeta)', async () => {
         setup({
             portfolio: summary([holding('ASTS', { gainPercent: -35 }), holding('META', { gainPercent: 10 })]),
             alerts: [rule('1')],
@@ -926,24 +939,27 @@ describe('PersonalizedOverview', () => {
         expect(priority.compareDocumentPosition(portfolioHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(within(priority).getByRole('heading', { name: 'Tu research hoy' })).toBeInTheDocument();
         const rows = priority.querySelectorAll('ul > li');
-        expect(rows).toHaveLength(3);
+        expect(rows).toHaveLength(2);
         // 1 alerta accionable: la disparada, a su tesis.
         expect(within(priority).getByRole('link', { name: /AST SpaceMobile · 8-K/ })).toHaveAttribute('href', '/research/ASTS?view=thesis');
-        // 1 dato de cartera: la posición que más se mueve, con su G/P.
-        const mover = within(priority).getByRole('link', { name: /Revisar ASTS \(mayor variación desde la compra\)/ });
+        // Sin fila de cartera en la columna: el enlace a la posición que más
+        // se mueve vive UNA sola vez, en la tarjeta de cartera de abajo
+        // (auditoría A10: «Revisar tu cartera» salía dos veces en /inicio).
+        expect(within(priority).queryByRole('link', { name: /Revisar ASTS/ })).not.toBeInTheDocument();
+        const mover = within(cardWithHeading('Tu cartera hoy')).getByRole('link', { name: /Revisar ASTS \(mayor variación desde la compra\)/ });
         expect(mover).toHaveAttribute('href', '/research/ASTS?view=changes');
         expect(mover.textContent).toMatch(/-35,00\s%/); // Intl es-ES separa con espacio duro
-        // Dato fresco: la fila no lleva marca de «Guardado de …».
+        // Dato fresco: la columna no lleva marca de «Guardado de …».
         expect(within(priority).queryByText(/Guardado de/)).not.toBeInTheDocument();
         // 1 recomendación: la de más potencial, a su valoración.
         expect(within(priority).getByRole('link', { name: /TOP · \+80,0\s% potencial/ })).toHaveAttribute('href', '/research/TOP?view=valoracion'); // espacio duro de Intl
         expect(container.querySelectorAll('[data-testid="today-priority"]')).toHaveLength(1);
     });
 
-    it('hoy: la cartera cacheada declara su hora también en la columna de prioridad', async () => {
-        // Regresión (revisión del candidato combinado): la fila de prioridad
-        // pintaba el dato guardado sin marca mientras la tarjeta de abajo sí
-        // la mostraba.
+    it('hoy: la cartera cacheada declara su hora en su tarjeta, no en la columna de prioridad', async () => {
+        // Regresión (revisión del candidato combinado): el dato guardado se
+        // declaraba en la fila de prioridad; esa fila ya no existe (el enlace
+        // a cartera se duplicaba) y la marca vive solo en la tarjeta de abajo.
         window.localStorage.setItem('gerarai:home-portfolio:u1', JSON.stringify({
             summary: summary([holding('ASTS', { gainPercent: -35 })]),
             fetchedAt: '2026-12-10T21:30:00.000Z',
@@ -951,9 +967,11 @@ describe('PersonalizedOverview', () => {
         setup({ portfolio: new Error('cartera caída') });
         await renderHome();
         const priority = await screen.findByTestId('today-priority');
-        const mover = within(priority).getByRole('link', { name: /Revisar ASTS \(mayor variación desde la compra\)/ });
+        expect(within(priority).queryByRole('link', { name: /Revisar ASTS/ })).not.toBeInTheDocument();
+        expect(within(priority).queryByText(/Guardado de/)).not.toBeInTheDocument();
+        const mover = within(cardWithHeading('Tu cartera hoy')).getByRole('link', { name: /Revisar ASTS \(mayor variación desde la compra\)/ });
         expect(mover.textContent).toMatch(/-35,00\s%/);
-        expect(within(priority).getByText(/Guardado de/)).toBeInTheDocument();
+        expect(within(cardWithHeading('Tu cartera hoy')).getByText(/Guardado de/)).toBeInTheDocument();
     });
 
     it('hoy: sin ninguna fila (todo falla) no hay columna de prioridad', async () => {

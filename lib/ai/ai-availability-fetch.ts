@@ -3,7 +3,7 @@ import type { AiAvailability, AiFeature } from '@/lib/actions/ai-availability.ac
 /**
  * Presupuesto de la comprobación de disponibilidad: sin timeout, un
  * /api/ai/availability colgado dejaba «Comprobando disponibilidad de IA…»
- * para siempre y el botón «Actualizar estado» deshabilitado (auditoría 6,
+ * para siempre y el botón «Volver a comprobar» deshabilitado (auditoría 6,
  * hallazgo 9). 10 s bastan: es una lectura de estado, no una generación.
  */
 const AI_AVAILABILITY_TIMEOUT_MS = 10_000;

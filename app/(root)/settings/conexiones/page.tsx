@@ -5,6 +5,7 @@ import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { redirectToSignIn } from '@/lib/auth/sign-in-redirect';
 import SettingsNav from '@/components/settings/SettingsNav';
 import SectionRetry from '@/components/settings/SectionRetry';
+import { withSettingsTimeout } from '@/lib/settings/with-timeout';
 import { Panel } from '@/components/ui/panel';
 import IBKRConnectionForm from '@/components/settings/IBKRConnectionForm';
 import TelegramLinkPanel from '@/components/settings/TelegramLinkPanel';
@@ -26,7 +27,11 @@ export default async function SettingsConnectionsPage() {
   }
   const t = await getT();
   const fmt = await getFormat();
-  const ibkr = await getIBKRConnection().catch(() => null);
+  // Techo de 10 s (lib/settings/with-timeout): sin él la lectura podía
+  // tardar hasta ~24 s (15 s + reintento automático) antes de pintar el
+  // SectionRetry; el estado de Telegram ya tiene su propio timeout de 15 s
+  // en el cliente (TelegramLinkPanel).
+  const ibkr = await withSettingsTimeout(getIBKRConnection().catch(() => null));
   const sync = ibkrSyncStatus(ibkr);
   // La fecha se pinta en zona Europe/Madrid (formatUserDateTime): la misma
   // cadena en servidor y cliente, sin el desfase UTC que tenía antes.
