@@ -52,7 +52,7 @@ function makeSw(options?: { kill?: boolean }) {
         skipWaiting: vi.fn(() => Promise.resolve()),
         clients: {
             claim: vi.fn(() => Promise.resolve()),
-            matchAll: vi.fn(() => Promise.resolve([])),
+            matchAll: vi.fn((): Promise<unknown[]> => Promise.resolve([])),
             openWindow: vi.fn(() => Promise.resolve({})),
         },
         registration: { unregister: vi.fn(() => Promise.resolve(true)), showNotification: vi.fn(() => Promise.resolve()) },

@@ -24,7 +24,7 @@ describe('visible source provenance for financial facts',()=>{
   expect(screen.getByText('Annual report 2025')).toBeVisible();
  });
  it('shows the same source and date in desktop table rows',()=>{
-  render(<FactTable facts={[base]} ticker="TEST" refreshLabel="Actualizar"/>);
+  render(<FactTable facts={[base]} ticker="TEST"/>);
   const table=within(screen.getByRole('table'));
   expect(table.getByText('Annual report 2025')).toBeInTheDocument();
   expect(table.getByText(/Publicado: 15 feb 2026/)).toBeInTheDocument();
@@ -49,13 +49,13 @@ it('rejects malformed and non-web URLs but preserves real document links',async(
  expect(factSourceUrl('http://example.com/report.pdf')).toBe('http://example.com/report.pdf');
 });
 it('handles an empty fact list without inventing a source',()=>{
- render(<FactTable facts={[]} ticker="TEST" refreshLabel="Actualizar"/>);
+ render(<FactTable facts={[]} ticker="TEST"/>);
  expect(screen.getByText('Todavía no hay hechos financieros persistidos.')).toBeVisible();
  expect(screen.queryByText(/Fuente:/)).toBeNull();
 });
 it('retains source provenance on stale balance figures and quarantined desktop values',()=>{
  const facts=[{...base,id:1,metric:'total_debt',fiscal_year:2020,period:'FY2020'}, {...base,id:2}, {...base,id:3,metric:'market_cap',unit:'shares'}];
- render(<FactTable facts={facts} ticker="TEST" refreshLabel="Actualizar"/>);
+ render(<FactTable facts={facts} ticker="TEST"/>);
  const table=within(screen.getByRole('table'));
  expect(table.getByText('Último dato disponible: 2020, sin refresco posterior')).toBeInTheDocument();
  expect(table.getAllByText('Annual report 2025')).toHaveLength(3);
@@ -64,12 +64,12 @@ it('retains source provenance on stale balance figures and quarantined desktop v
 
 
 it.each([null, 'javascript:alert(1)', '/relative', 'not a URL'])('leaves mobile and desktop values unlinked for unsafe or absent URL %s', (source_url) => {
- render(<FactTable facts={[{...base,source_url}]} ticker="TEST" refreshLabel="Actualizar"/>);
+ render(<FactTable facts={[{...base,source_url}]} ticker="TEST"/>);
  expect(screen.queryByRole('link')).toBeNull();
  expect(screen.getAllByText('Annual report 2025')).toHaveLength(2);
 });
 it('links the actual mobile and desktop numbers through the validated document URL and keeps metric labels with provenance',()=>{
- render(<FactTable facts={[base]} ticker="TEST" refreshLabel="Actualizar"/>);
+ render(<FactTable facts={[base]} ticker="TEST"/>);
  // The figure link and the source-title link are separate in each surface.
  const valueLinks=screen.getAllByRole('link').filter(link=>link.textContent!=='Annual report 2025');
  expect(valueLinks).toHaveLength(2);

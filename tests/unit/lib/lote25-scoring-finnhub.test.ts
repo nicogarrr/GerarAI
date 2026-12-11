@@ -176,8 +176,8 @@ describe('upstream/finnhub: la frontera lanza errores tipados y NUNCA filtra la 
         // sobre una segunda llamada que caia en TypeError: el pin no se
         // ejercitaba. Mutante del auditor FAV.)
         fetchMock.mockResolvedValueOnce(new Response(null, { status: 429 }));
-        const err = await fetchJSON('https://finnhub.io/api/v1/quote?token=SECRETO&symbol=AAPL')
-            .catch((e: Error) => e);
+        const err = (await fetchJSON('https://finnhub.io/api/v1/quote?token=SECRETO&symbol=AAPL')
+            .catch((e: unknown) => e)) as Error;
         expect(err).toBeInstanceOf(Error);
         expect(err.name).toBe('RateLimitError');
         expect(err.message).not.toContain('SECRETO');

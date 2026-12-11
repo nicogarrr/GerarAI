@@ -46,7 +46,7 @@ const remote5d = {
 };
 const t = (key: string, vars?: Record<string, string | number>) =>
     key + (vars ? ` ${JSON.stringify(vars)}` : '');
-const fmt2 = { formatNumber: (v: number) => v.toFixed(2) };
+const fmt2: Parameters<typeof targetPriceLine>[3] = { formatNumber: (v) => (v as number).toFixed(2) };
 
 beforeAll(() => {
     if (typeof window.matchMedia !== 'function') {

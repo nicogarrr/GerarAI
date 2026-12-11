@@ -29,7 +29,7 @@ const authApi = {
     enableTwoFactor: vi.fn(async () => ({ totpURI: 'otpauth://x', backupCodes: ['c1', 'c2'] })),
     verifyTOTP: vi.fn(async () => ({})),
     disableTwoFactor: vi.fn(async () => ({})),
-    getSession: vi.fn(async () => ({ user: { twoFactorEnabled: true } })),
+    getSession: vi.fn(async (): Promise<{ user: { twoFactorEnabled?: boolean } }> => ({ user: { twoFactorEnabled: true } })),
     signOut: vi.fn(async () => ({})),
 };
 const SIGNUP = { email: 'a@b.co', password: 'secreto-largo', fullName: 'Ana',

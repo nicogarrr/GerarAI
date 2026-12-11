@@ -9,9 +9,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-// @ts-expect-error -- node --test (--experimental-strip-types) exige la extension .ts
-// en runtime; tsc la prohibe (TS5097). El supresor vive solo en este test.
-import { LIVE_QUOTE_GROUPS, formatQuoteAge, formatQuoteChangePercent, parseYahooQuote, resolveGroupRows, yahooChartRequest } from '../lib/market/live-quotes.ts';
+// node --test (--experimental-strip-types) exige la extension .ts en runtime; tsc la
+// prohibe (TS5097). La directiva solo cubre la primera importacion que la sigue:
+// un supresor por import.
+// @ts-expect-error -- ver la nota superior
+import { LIVE_QUOTE_GROUPS, formatQuoteAge, formatQuoteChangePercent, parseYahooQuote, resolveGroupRows, yahooChartRequest, type LiveQuoteSpec } from '../lib/market/live-quotes.ts';
+// @ts-expect-error -- ver la nota superior
 import { LIVE_QUOTE_INSTRUMENT_KEYS } from '../lib/market/live-quote-instrument-keys.generated.ts';
 
 test('catalogo: simbolos unicos, nombre y kind/unit coherentes', () => {
@@ -183,7 +186,7 @@ test('catalogo: el formato del simbolo corresponde a su grupo (Yahoo)', () => {
 });
 
 test('parse: sin cierre previo el cambio es null, nunca 0 inventado', () => {
-    const spec = { symbol: 'X', name: 'X', kind: 'accion' as const, unit: 'EUR' as const, decimals: 2 };
+    const spec = { symbol: 'X', name: 'X', kind: 'accion' as const, unit: 'EUR' as const, decimals: 2 } as unknown as LiveQuoteSpec;
     const quote = parseYahooQuote(spec, { regularMarketPrice: 10, regularMarketTime: 100 });
     assert.ok(quote);
     assert.equal(quote.change, null);
@@ -191,7 +194,7 @@ test('parse: sin cierre previo el cambio es null, nunca 0 inventado', () => {
 });
 
 test('parse: el cierre de referencia sale de las barras diarias, no del meta', () => {
-    const spec = { symbol: '^X', name: 'X', kind: 'indice' as const, unit: 'index' as const, decimals: 2 };
+    const spec = { symbol: '^X', name: 'X', kind: 'indice' as const, unit: 'index' as const, decimals: 2 } as unknown as LiveQuoteSpec;
     const d1 = 1_700_000_000; // dia 1
     const d2 = d1 + 86_400; // dia 2 (misma zona en el test: UTC por defecto)
     const quote = parseYahooQuote(
@@ -210,7 +213,7 @@ test('parse: el cierre de referencia sale de las barras diarias, no del meta', (
 });
 
 test('parse: precio ausente o roto devuelve null (N/D honesto)', () => {
-    const spec = { symbol: 'X', name: 'X', kind: 'materia' as const, unit: 'USD' as const, decimals: 2 };
+    const spec = { symbol: 'X', name: 'X', kind: 'materia' as const, unit: 'USD' as const, decimals: 2 } as unknown as LiveQuoteSpec;
     assert.equal(parseYahooQuote(spec, null), null);
     assert.equal(parseYahooQuote(spec, {}), null);
     assert.equal(parseYahooQuote(spec, { regularMarketPrice: 0 }), null);
@@ -290,19 +293,19 @@ test('guard de unidad en runtime: divisa declarada distinta => fila descartada (
     // Si Yahoo declara una divisa o subunidad distinta de la esperada por la
     // unidad del catalogo (p.ej. USX centavos donde el catalogo espera USD),
     // pintar la fila seria un error de 100x: se descarta entera.
-    const usd = { symbol: 'X', name: 'X', kind: 'materia' as const, unit: 'USD' as const, decimals: 2 };
+    const usd = { symbol: 'X', name: 'X', kind: 'materia' as const, unit: 'USD' as const, decimals: 2 } as unknown as LiveQuoteSpec;
     assert.equal(parseYahooQuote(usd, { regularMarketPrice: 10, regularMarketTime: 100, currency: 'USX' }), null);
     assert.equal(parseYahooQuote(usd, { regularMarketPrice: 10, regularMarketTime: 100, currency: 'EUR' }), null);
-    const eur = { symbol: 'X', name: 'X', kind: 'accion' as const, unit: 'EUR' as const, decimals: 2 };
+    const eur = { symbol: 'X', name: 'X', kind: 'accion' as const, unit: 'EUR' as const, decimals: 2 } as unknown as LiveQuoteSpec;
     assert.equal(parseYahooQuote(eur, { regularMarketPrice: 10, regularMarketTime: 100, currency: 'USD' }), null);
     // Coincide la esperada (incluso con otro formato): la fila pasa.
-    const centavos = { symbol: 'X', name: 'X', kind: 'materia' as const, unit: 'USC' as const, decimals: 2 };
+    const centavos = { symbol: 'X', name: 'X', kind: 'materia' as const, unit: 'USC' as const, decimals: 2 } as unknown as LiveQuoteSpec;
     assert.ok(parseYahooQuote(centavos, { regularMarketPrice: 550, regularMarketTime: 100, currency: 'USX' }));
     assert.ok(parseYahooQuote(usd, { regularMarketPrice: 10, regularMarketTime: 100, currency: 'usd' }));
     // Unidades sin divisa fija (puntos de indice, cruz de divisas): sin chequeo.
-    const idx = { symbol: 'X', name: 'X', kind: 'indice' as const, unit: 'index' as const, decimals: 2 };
+    const idx = { symbol: 'X', name: 'X', kind: 'indice' as const, unit: 'index' as const, decimals: 2 } as unknown as LiveQuoteSpec;
     assert.ok(parseYahooQuote(idx, { regularMarketPrice: 5000, regularMarketTime: 100, currency: 'JPY' }));
-    const cruz = { symbol: 'X', name: 'X', kind: 'divisa' as const, unit: 'cruz' as const, decimals: 4 };
+    const cruz = { symbol: 'X', name: 'X', kind: 'divisa' as const, unit: 'cruz' as const, decimals: 4 } as unknown as LiveQuoteSpec;
     assert.ok(parseYahooQuote(cruz, { regularMarketPrice: 1.08, regularMarketTime: 100, currency: 'USD' }));
     // Sin divisa declarada no hay conflicto demostrable: no se descarta.
     assert.ok(parseYahooQuote(usd, { regularMarketPrice: 10, regularMarketTime: 100 }));

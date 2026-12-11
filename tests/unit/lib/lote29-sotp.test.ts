@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
     requireAuthenticatedUser: vi.fn(async () => ({ id: 'u1' })),
-    researchRequest: vi.fn(async () => ({ job: null })),
+    researchRequest: vi.fn(async (): Promise<{ job: { id: number; status: string } | null }> => ({ job: null })),
     revalidatePath: vi.fn(),
     sotpModelFromForm: vi.fn(),
     getT: vi.fn(async () => (key: string) => `trad:${key}`),

@@ -76,7 +76,7 @@ describe('hasRenderableUnifiedShape: el view-model solo ve contrato validado', (
     });
     it('campos nullish del contrato: name, passed, periodState, held/watched pueden faltar', () => {
         const r = validResponse();
-        r.items[0].listing.name = undefined;
+        (r.items[0].listing as { name?: unknown }).name = undefined;
         (r.items[0].quality as { passed?: unknown }).passed = undefined;
         (r.items[0].dca as { periodState?: unknown }).periodState = undefined;
         expect(hasRenderableUnifiedShape(r)).toBe(true);

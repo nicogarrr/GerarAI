@@ -12,7 +12,7 @@ vi.mock('@/lib/research/client', () => ({ researchRequest: researchMocks.researc
 
 const emailMocks = vi.hoisted(() => ({
     smtpConfig: vi.fn(),
-    sendMail: vi.fn(async () => ({})),
+    sendMail: vi.fn(async (_mail: { to: string; from: string; subject: string; text: string; html?: string }) => ({})),
     createSmtpTransport: vi.fn(),
     getT: vi.fn(async () => (key: string, vars?: { name?: string }) =>
         vars?.name ? `Hola, ${vars.name}` : `<<${key}>>`),
@@ -90,14 +90,14 @@ describe('auth/email: SMTP opcional, estado honesto cuando no hay correo', () =>
         expect(emailMocks.sendMail).toHaveBeenCalledWith(expect.objectContaining({
             from: 'bot@x.y', to: 'u@v.w', subject: '<<emails.passwordReset.subject>>',
         }));
-        const text = emailMocks.sendMail.mock.calls[0][0].text as string;
+        const text = emailMocks.sendMail.mock.calls[0]![0].text;
         expect(text).toContain('Hola, Ana');
         expect(text).toContain('https://reset/abc');
     });
     it('sin nombre: saludo generico', async () => {
         emailMocks.smtpConfig.mockReturnValue({ from: 'bot@x.y' });
         await sendPasswordResetEmail({ to: 'u@v.w', name: '   ', url: 'https://r' });
-        const text = emailMocks.sendMail.mock.calls[0][0].text as string;
+        const text = emailMocks.sendMail.mock.calls[0]![0].text;
         expect(text).toContain('<<emails.passwordReset.greeting>>');
         expect(text).not.toContain('Hola,');
     });

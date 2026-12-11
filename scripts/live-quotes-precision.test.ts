@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 // @ts-expect-error -- node --test (--experimental-strip-types) exige la extension .ts
 // en runtime; tsc la prohibe (TS5097). El supresor vive solo en este test.
-import { LIVE_FX, LIVE_QUOTE_GROUPS, formatQuoteAge, formatQuoteChange, localizeInstrumentType, parseYahooQuote, quoteAgeSeconds, quoteUnitSuffix } from '../lib/market/live-quotes.ts';
+import { LIVE_FX, LIVE_QUOTE_GROUPS, formatQuoteAge, formatQuoteChange, localizeInstrumentType, parseYahooQuote, quoteAgeSeconds, quoteUnitSuffix, type LiveQuoteSpec } from '../lib/market/live-quotes.ts';
 
 test('unidades: centavos de dólar llevan ¢ y peniques de libra llevan p; el resto va sin sufijo', () => {
     // Un maíz a "455,50" son centavos por bushel y un Shell a "3.820,5"
@@ -55,7 +55,7 @@ test('formato: el cambio FX real ya no redondea a "+0,00"', () => {
 });
 
 test('parse premercado: precio pre mas reciente que el regular, con hora pasada del proveedor', () => {
-    const spec = { symbol: 'ES=F', name: 'Futuro S&P 500 (E-mini)', kind: 'futuro' as const, unit: 'index' as const, decimals: 2 };
+    const spec = { symbol: 'ES=F', name: 'Futuro S&P 500 (E-mini)', kind: 'futuro' as const, unit: 'index' as const, decimals: 2 } as unknown as LiveQuoteSpec;
     const regularTime = 1_700_000_000; // cierre regular de ayer (pasado)
     const quote = parseYahooQuote(spec, {
         regularMarketPrice: 7700,
@@ -72,7 +72,7 @@ test('parse premercado: precio pre mas reciente que el regular, con hora pasada 
 });
 
 test('parse postmercado: post mas reciente que el regular', () => {
-    const spec = { symbol: 'BBVA.MC', name: 'BBVA', kind: 'accion' as const, unit: 'EUR' as const, decimals: 2 };
+    const spec = { symbol: 'BBVA.MC', name: 'BBVA', kind: 'accion' as const, unit: 'EUR' as const, decimals: 2 } as unknown as LiveQuoteSpec;
     const regularTime = 1_700_000_000;
     const quote = parseYahooQuote(spec, {
         regularMarketPrice: 22.9,
@@ -86,7 +86,7 @@ test('parse postmercado: post mas reciente que el regular', () => {
 });
 
 test('parse: en sesion regular el precio regular es el mas reciente', () => {
-    const spec = { symbol: '^GSPC', name: 'S&P 500', kind: 'indice' as const, unit: 'index' as const, decimals: 2 };
+    const spec = { symbol: '^GSPC', name: 'S&P 500', kind: 'indice' as const, unit: 'index' as const, decimals: 2 } as unknown as LiveQuoteSpec;
     const preTime = 1_700_000_000;
     const quote = parseYahooQuote(spec, {
         regularMarketPrice: 7720,
@@ -100,7 +100,7 @@ test('parse: en sesion regular el precio regular es el mas reciente', () => {
 });
 
 test('parse: sin horas fiables gana la sesion regular; sin precios sigue siendo null', () => {
-    const spec = { symbol: 'X', name: 'X', kind: 'accion' as const, unit: 'EUR' as const, decimals: 2 };
+    const spec = { symbol: 'X', name: 'X', kind: 'accion' as const, unit: 'EUR' as const, decimals: 2 } as unknown as LiveQuoteSpec;
     const quote = parseYahooQuote(spec, { regularMarketPrice: 10, preMarketPrice: 11 });
     assert.ok(quote);
     assert.equal(quote.session, 'regular');
@@ -118,7 +118,7 @@ test('antigüedad: segundos reales desde la hora del proveedor, nunca negativa',
 });
 
 test('identidad: exchangeName e instrumentType vienen del meta; ausentes => null', () => {
-    const spec = { symbol: 'ES=F', name: 'Futuro S&P 500 (E-mini)', kind: 'futuro' as const, unit: 'index' as const, decimals: 2 };
+    const spec = { symbol: 'ES=F', name: 'Futuro S&P 500 (E-mini)', kind: 'futuro' as const, unit: 'index' as const, decimals: 2 } as unknown as LiveQuoteSpec;
     const quote = parseYahooQuote(spec, {
         regularMarketPrice: 7700, regularMarketTime: 100,
         exchangeName: 'CME', instrumentType: 'FUTURE',
@@ -142,7 +142,7 @@ test('identidad: exchangeName e instrumentType vienen del meta; ausentes => null
    vez de +18,17. La referencia ahora sale SOLO de las barras diarias. */
 
 test('referencia: el meta con chartPreviousClose erroneo NO se usa; barras mandan', () => {
-    const spec = { symbol: '^GSPC', name: 'S&P 500', kind: 'indice' as const, unit: 'index' as const, decimals: 2 };
+    const spec = { symbol: '^GSPC', name: 'S&P 500', kind: 'indice' as const, unit: 'index' as const, decimals: 2 } as unknown as LiveQuoteSpec;
     const bar1 = Date.UTC(2026, 9, 20, 13, 30) / 1000; // 20-oct 09:30 ET
     const bar2 = Date.UTC(2026, 9, 21, 13, 30) / 1000; // 21-oct 09:30 ET (barra de hoy, en formacion)
     const quoteTime = Date.UTC(2026, 9, 21, 20, 23) / 1000; // 21-oct 16:23 ET
@@ -159,7 +159,7 @@ test('referencia: el meta con chartPreviousClose erroneo NO se usa; barras manda
 });
 
 test('referencia premercado: dia sin barra => cierre de la ultima barra existente', () => {
-    const spec = { symbol: 'ES=F', name: 'Futuro S&P 500 (E-mini)', kind: 'futuro' as const, unit: 'index' as const, decimals: 2 };
+    const spec = { symbol: 'ES=F', name: 'Futuro S&P 500 (E-mini)', kind: 'futuro' as const, unit: 'index' as const, decimals: 2 } as unknown as LiveQuoteSpec;
     const bar1 = Date.UTC(2026, 9, 20, 13, 30) / 1000; // ultima sesion con barra
     const preTime = Date.UTC(2026, 9, 21, 11, 0) / 1000; // 21-oct 07:00 ET, premercado
     const quote = parseYahooQuote(spec, {
@@ -173,7 +173,7 @@ test('referencia premercado: dia sin barra => cierre de la ultima barra existent
 });
 
 test('referencia fin de semana: cotizacion del sabado contra el cierre del viernes', () => {
-    const spec = { symbol: 'EURUSD=X', name: 'EUR/USD', kind: 'divisa' as const, unit: 'cruz' as const, decimals: 4 };
+    const spec = { symbol: 'EURUSD=X', name: 'EUR/USD', kind: 'divisa' as const, unit: 'cruz' as const, decimals: 4 } as unknown as LiveQuoteSpec;
     const friday = Date.UTC(2026, 9, 23, 13, 30) / 1000;
     const saturday = Date.UTC(2026, 9, 24, 14, 0) / 1000;
     const quote = parseYahooQuote(spec, {
@@ -186,7 +186,7 @@ test('referencia fin de semana: cotizacion del sabado contra el cierre del viern
 });
 
 test('referencia: barra con close null se descarta; una sola barra del mismo dia => N/D', () => {
-    const spec = { symbol: 'X', name: 'X', kind: 'accion' as const, unit: 'EUR' as const, decimals: 2 };
+    const spec = { symbol: 'X', name: 'X', kind: 'accion' as const, unit: 'EUR' as const, decimals: 2 } as unknown as LiveQuoteSpec;
     const d1 = Date.UTC(2026, 9, 19, 7, 0) / 1000;
     const d2 = Date.UTC(2026, 9, 20, 7, 0) / 1000;
     // close null en la barra de hoy: solo queda la de ayer; cotizacion de hoy => referencia = ayer.
@@ -205,7 +205,7 @@ test('referencia: barra con close null se descarta; una sola barra del mismo dia
 });
 
 test('referencia: sin zona horaria del mercado o sin hora de cotizacion => N/D', () => {
-    const spec = { symbol: 'X', name: 'X', kind: 'accion' as const, unit: 'EUR' as const, decimals: 2 };
+    const spec = { symbol: 'X', name: 'X', kind: 'accion' as const, unit: 'EUR' as const, decimals: 2 } as unknown as LiveQuoteSpec;
     const d1 = Date.UTC(2026, 9, 19, 7, 0) / 1000;
     const d2 = Date.UTC(2026, 9, 20, 7, 0) / 1000;
     const sinTz = parseYahooQuote(spec, { regularMarketPrice: 105, regularMarketTime: d2 }, { timestamps: [d1], closes: [100] });
@@ -217,7 +217,7 @@ test('referencia: sin zona horaria del mercado o sin hora de cotizacion => N/D',
 });
 
 test('referencia postmercado: contra el cierre regular de HOY probado por barra, nunca el de ayer', () => {
-    const spec = { symbol: 'BBVA.MC', name: 'BBVA', kind: 'accion' as const, unit: 'EUR' as const, decimals: 2 };
+    const spec = { symbol: 'BBVA.MC', name: 'BBVA', kind: 'accion' as const, unit: 'EUR' as const, decimals: 2 } as unknown as LiveQuoteSpec;
     const ayer = Date.UTC(2026, 9, 20, 7, 0) / 1000;
     const hoy = Date.UTC(2026, 9, 21, 7, 0) / 1000;
     const postTime = Date.UTC(2026, 9, 21, 17, 30) / 1000; // hoy, tras el cierre regular
@@ -235,7 +235,7 @@ test('referencia postmercado: contra el cierre regular de HOY probado por barra,
 });
 
 test('referencia postmercado sin barra de hoy => N/D, sin fallback al cierre de ayer', () => {
-    const spec = { symbol: 'BBVA.MC', name: 'BBVA', kind: 'accion' as const, unit: 'EUR' as const, decimals: 2 };
+    const spec = { symbol: 'BBVA.MC', name: 'BBVA', kind: 'accion' as const, unit: 'EUR' as const, decimals: 2 } as unknown as LiveQuoteSpec;
     const ayer = Date.UTC(2026, 9, 20, 7, 0) / 1000;
     const postTime = Date.UTC(2026, 9, 21, 17, 30) / 1000;
     const quote = parseYahooQuote(spec, {
@@ -254,11 +254,11 @@ test('divisa declarada: GBp se distingue de GBP (factor 100); las demas unidades
     // Un Shell a 3.820,5 GBp pintado en libras seria £3.820,50 (error 100x):
     // GBP declarado donde el catalogo espera GBp DESCARTA la fila. El
     // toUpperCase generico las confundiria; por eso GBp compara tal cual.
-    const peniques = { symbol: 'SHEL.L', name: 'Shell', kind: 'accion' as const, unit: 'GBp' as const, decimals: 2 };
+    const peniques = { symbol: 'SHEL.L', name: 'Shell', kind: 'accion' as const, unit: 'GBp' as const, decimals: 2 } as unknown as LiveQuoteSpec;
     const meta = { regularMarketPrice: 3820.5, regularMarketTime: 1796834231, exchangeTimezoneName: 'Europe/London' };
     assert.ok(parseYahooQuote(peniques, { ...meta, currency: 'GBp' }), 'GBp declarado: fila valida');
     assert.equal(parseYahooQuote(peniques, { ...meta, currency: 'GBP' }), null, 'GBP donde se espera GBp: 100x, se descarta');
-    const euros = { symbol: 'MC.PA', name: 'LVMH', kind: 'accion' as const, unit: 'EUR' as const, decimals: 2 };
+    const euros = { symbol: 'MC.PA', name: 'LVMH', kind: 'accion' as const, unit: 'EUR' as const, decimals: 2 } as unknown as LiveQuoteSpec;
     assert.equal(parseYahooQuote(euros, { ...meta, currency: 'USD' }), null, 'USD donde se espera EUR: se descarta');
     assert.ok(parseYahooQuote(euros, { ...meta, currency: 'eur' }), 'EUR en minusculas: misma divisa, fila valida');
 });

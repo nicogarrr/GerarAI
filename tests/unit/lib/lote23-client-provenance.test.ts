@@ -15,7 +15,7 @@ import {
 describe('research/client: presupuestos de timeout por tipo de llamada', () => {
     it('un timeoutMs explicito valido manda (truncado); invalido o <= 0 se ignora', () => {
         expect(researchTimeoutFor('/api/cualquiera', 'GET', { timeoutMs: 12345.9 })).toBe(12345);
-        expect(researchTimeoutFor('/api/cualquiera', 'GET', { timeoutMs: 0 })).toBe(RESEARCH_TIMEOUTS.GET_FAST_MS === 0 ? 0 : RESEARCH_TIMEOUTS.GLOBAL_MS);
+        expect(researchTimeoutFor('/api/cualquiera', 'GET', { timeoutMs: 0 })).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
         expect(researchTimeoutFor('/api/cualquiera', 'GET', { timeoutMs: -5 })).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
         expect(researchTimeoutFor('/api/cualquiera', 'GET', { timeoutMs: Number.NaN })).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
     });
