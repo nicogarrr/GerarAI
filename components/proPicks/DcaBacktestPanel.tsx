@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { dcaEngineText } from '@/lib/dca/engine-text';
 import { Loader2, Play, TrendingUp } from 'lucide-react';
@@ -104,6 +104,7 @@ export default function DcaBacktestPanel({ defaultSymbol = 'UBER', requestState,
     const timedOut = state === 'reload';
     const [unexpectedError, setUnexpectedError] = useState(false);
     const inFlight = useRef(false);
+    const unavailableNoteId = useId();
     const t = useT();
     const locale = useLocale();
     const { pct, pp } = panelFormats(locale);
@@ -189,7 +190,7 @@ export default function DcaBacktestPanel({ defaultSymbol = 'UBER', requestState,
                 </p>
             </div>
             {unavailable && unavailableNote && (
-                <p role="note" className="mb-4 text-xs text-gray-400">{unavailableNote}</p>
+                <p id={unavailableNoteId} role="note" className="mb-4 text-xs text-gray-400">{unavailableNote}</p>
             )}
             <form onSubmit={run} className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
                 <label className="text-xs text-gray-400">
@@ -226,7 +227,7 @@ export default function DcaBacktestPanel({ defaultSymbol = 'UBER', requestState,
                     )}
                 </label>
                 <div className="flex items-end">
-                    <Button type="submit" disabled={pending || timedOut || unavailable || !symbol.trim()} aria-busy={pending} className="w-full min-h-11 bg-teal-600 hover:bg-teal-500">
+                    <Button type="submit" disabled={pending || timedOut || unavailable || !symbol.trim()} aria-busy={pending} aria-describedby={unavailable && unavailableNote ? unavailableNoteId : undefined} className="w-full min-h-11 bg-teal-600 hover:bg-teal-500">
                         {pending ? <Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" /> : <Play aria-hidden="true" className="mr-2 h-4 w-4" />}
                         {pending ? t('propicks.dcaBacktest.running') : t('propicks.dcaBacktest.run')}
                     </Button>

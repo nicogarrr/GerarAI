@@ -73,6 +73,9 @@
   "brainAskForm": {
     "formAria": "Ask Brain about {ticker}"
   },
+  "chatIntents": {
+    "sendHint": "Tapping a question sends it straight to Brain."
+  },
   "fichaCurrentFundamentals": "Current fundamentals · TTM (last 4 quarters)",
   "fichaTraceableMetrics": "Traceable calculated metrics",
   "fichaCanonicalFacts": "Canonical financial facts",
