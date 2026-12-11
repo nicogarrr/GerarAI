@@ -41,12 +41,82 @@ def test_sessions(now, session, price):
     assert q.session == session and q.price == price
     assert q.timestamp is not None and q.source.startswith('Yahoo Finance (no oficial)')
     assert q.trading_date == '2026-10-08'
-    if session == 'cerrado':
-        assert q.change is None and q.change_percent is None
+    if session == 'regular':
+        # Sesión en curso: variación contra el cierre anterior (100).
+        assert q.change == price - 100
+        assert q.regular_close is None  # Current intraday price is not a close.
+    elif session in ('post', 'cerrado'):
+        # Precio post-cierre (en vivo o último con el mercado cerrado):
+        # variación contra el cierre regular de la sesión (102), nunca
+        # contra el cierre anterior (auditoría 6, hallazgo 4).
+        assert q.price_session == 'post'
+        assert q.regular_close == 102
+        assert q.change == pytest.approx(price - 102)
+        assert q.change_percent == pytest.approx((price - 102) / 102 * 100)
     else:
         assert q.change == price - 100
-    if session == 'regular':
-        assert q.regular_close is None  # Current intraday price is not a close.
+
+
+def test_post_change_against_regular_close_like_audit_6():
+    """Caso auditoría 6 (hallazgo 4): NVDA post-cierre 125,15 US$ con cierre
+    regular 132,82 US$ y cierre anterior 122,19 US$: la variación es −7,67
+    US$ · −5,77 %, no la de la sesión (+2,96 US$ · +2,42 %)."""
+    node = chart()
+    node['meta']['previousClose'] = 122.19
+    node['meta']['regularMarketPrice'] = 132.82
+    node['meta']['regularMarketTime'] = START + 23340
+    node['timestamp'] = [START - 60, START, START + 23340, START + 23400]
+    node['indicators']['quote'][0]['close'] = [121, 121, 132.82, 125.15]
+    q = parse_extended_chart('NVDA', node, START + 23430)
+    assert q.session == 'post' and q.price == 125.15
+    assert q.regular_close == 132.82
+    assert q.change == pytest.approx(125.15 - 132.82)
+    assert q.change_percent == pytest.approx((125.15 - 132.82) / 132.82 * 100)
+    # El «Cierre anterior» de la franja sigue siendo el de ayer, con su valor.
+    assert q.previous_close == 122.19
+
+
+def test_post_without_verified_regular_close_has_no_change():
+    """Sin cierre regular verificado de la sesión no hay referencia
+    demostrable: la variación queda N/D, nunca la de la sesión."""
+    node = chart()
+    node['timestamp'] = [START - 60, START, START + 23400]
+    node['indicators']['quote'][0]['close'] = [101, 101, 103]
+    node['meta'].pop('regularMarketPrice')
+    node['meta'].pop('regularMarketTime')
+    q = parse_extended_chart('MSFT', node, START + 23430)
+    assert q.session == 'post' and q.price == 103
+    assert q.regular_close is None
+    assert q.change is None and q.change_percent is None
+
+
+def test_closed_last_post_change_against_regular_close():
+    """Mercado ya cerrado con último precio post-cierre: la variación que
+    acompaña a ese precio (la que pinta ExtendedHoursLine en watchlist) es
+    también contra el cierre regular, no contra el cierre anterior."""
+    q = parse_extended_chart('MSFT', chart(), START + 40000)
+    assert q.session == 'cerrado' and q.price_session == 'post'
+    assert q.price == 103 and q.regular_close == 102
+    assert q.change == pytest.approx(1)
+    assert q.change_percent == pytest.approx(1 / 102 * 100)
+
+
+def test_overnight_change_against_regular_close():
+    """Sesión nocturna 23/5 (viernes 01:00 ET): el precio nocturno se mide
+    contra el último cierre regular completado (jueves), no contra el
+    cierre anterior del meta."""
+    node = chart()
+    overnight_ts = START + 55800  # viernes 2026-10-09 01:00 ET
+    node['timestamp'] = [START - 60, START, START + 23340, START + 23400, overnight_ts]
+    node['indicators']['quote'][0]['close'] = [101, 101, 102, 103, 104]
+    node['indicators']['quote'][0]['open'] = [100, 100, 101, 102, 103]
+    node['indicators']['quote'][0]['high'] = [102, 102, 104, 104, 105]
+    node['indicators']['quote'][0]['low'] = [99, 99, 100, 101, 103]
+    q = parse_extended_chart('MSFT', node, START + 59400)  # viernes 02:00 ET
+    assert q.session == 'cerrado' and q.price_session == 'overnight'
+    assert q.price == 104 and q.regular_close == 102
+    assert q.change == pytest.approx(2)
+    assert q.change_percent == pytest.approx(2 / 102 * 100)
 
 
 def test_stale_boundary_and_future_points():

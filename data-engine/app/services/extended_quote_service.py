@@ -241,7 +241,16 @@ def parse_extended_chart(
     prev_ts = _epoch(meta.get("previousCloseTime"))
     if prev_ts and prev_ts < bounds["regular"][0]:
         result.previous_close_timestamp = prev_ts
-    if session != "cerrado" and result.previous_close is not None:
+    # La variación de la sesión REGULAR (y del premercado, que el bloque
+    # final recalcula contra el cierre verificado) es contra el cierre
+    # anterior. Un precio de POSTMERCADO o nocturno NUNCA se resta contra
+    # el cierre anterior: eso pinta la variación de la sesión como si fuera
+    # la del post-cierre (auditoría 6, hallazgo 4: NVDA 125,15 US$ con
+    # «+2,96 US$ · +2,28 %» cuando el post-cierre real era −5,8 % frente
+    # al cierre regular 132,82 US$). Para esos precios la variación se
+    # calcula al final, contra el cierre regular verificado; sin él queda
+    # N/D, nunca la de la sesión.
+    if session in ("regular", "pre") and result.previous_close is not None:
         result.change = result.price - result.previous_close
         result.change_percent = result.change / result.previous_close * 100
     if regular_indices:
@@ -425,6 +434,26 @@ def parse_extended_chart(
             result.previous_close = result.regular_close
             result.previous_close_timestamp = result.regular_close_timestamp
             result.previous_close_date = result.regular_close_date
+        result.change = result.price - result.regular_close
+        result.change_percent = result.change / result.regular_close * 100
+    # Postmercado, sesión nocturna 23/5 y último post-cierre con el mercado
+    # ya cerrado: la variación que acompaña al precio extendido es el
+    # movimiento DESDE el cierre regular de esa misma sesión (postClose −
+    # cierre, % frente al cierre), nunca contra el cierre anterior, que es
+    # la variación de la sesión. La referencia tiene que ser el cierre
+    # regular de la sesión mostrada (regular_close_date == session_date):
+    # sin él — o si solo hay un cierre de un día anterior — la variación
+    # queda N/D; el «Cierre anterior» de la franja no se toca (sigue siendo
+    # el cierre de la sesión anterior, con su fecha). La sesión «pre» ya la
+    # cubre el bloque anterior (que además corrige previousClose).
+    if (
+        result.price is not None
+        and result.price_session in ("post", "overnight")
+        and result.session in ("post", "overnight", "cerrado")
+        and result.regular_close is not None
+        and result.regular_close > 0
+        and result.regular_close_date == session_date.isoformat()
+    ):
         result.change = result.price - result.regular_close
         result.change_percent = result.change / result.regular_close * 100
     return result
