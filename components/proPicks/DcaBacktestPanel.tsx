@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useRef, useState } from 'react';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { dcaEngineText } from '@/lib/dca/engine-text';
 import { Loader2, Play, TrendingUp } from 'lucide-react';
@@ -78,7 +78,14 @@ function Row({ label, plans, render }: { label: string; plans: DcaBacktestPlan[]
  * sin look-ahead (veredicto con el cierre del mes y compra al primer cierre del
  * mes siguiente). Histórico e hipotético: no es asesoramiento.
  */
-export default function DcaBacktestPanel({ defaultSymbol = 'UBER' }: { defaultSymbol?: string }) {
+export type DcaRequestState = 'idle' | 'pending' | 'reload';
+
+export default function DcaBacktestPanel({ defaultSymbol = 'UBER', requestState, onRequestState, unavailable = false }: {
+    defaultSymbol?: string;
+    requestState?: DcaRequestState;
+    onRequestState?: (state: DcaRequestState) => void;
+    unavailable?: boolean;
+}) {
     const [symbol, setSymbol] = useState(defaultSymbol);
     const [start, setStart] = useState('2016-01');
     const [end, setEnd] = useState(() => currentMonth());
@@ -87,13 +94,20 @@ export default function DcaBacktestPanel({ defaultSymbol = 'UBER' }: { defaultSy
     const [error, setError] = useState<string | null>(null);
     const [baseError, setBaseError] = useState<string | null>(null);
     const [rangeError, setRangeError] = useState<string | null>(null);
-    const [pending, startTransition] = useTransition();
+    const [localRequest, setLocalRequest] = useState<DcaRequestState>('idle');
+    const state = requestState ?? localRequest;
+    const setRequest = onRequestState ?? setLocalRequest;
+    const pending = state === 'pending';
+    const timedOut = state === 'reload';
+    const [unexpectedError, setUnexpectedError] = useState(false);
+    const inFlight = useRef(false);
     const t = useT();
     const locale = useLocale();
     const { pct, pp } = panelFormats(locale);
 
-    const run = (event: React.FormEvent) => {
+    const run = async (event: React.FormEvent) => {
         event.preventDefault();
+        if (inFlight.current || state !== 'idle' || unavailable) return;
         // «YYYY-MM» ordena como texto: un inicio posterior al final no se envía
         // (el backend respondía 422 y la tabla anterior seguía en pantalla).
         if (start && end && start > end) {
@@ -118,16 +132,36 @@ export default function DcaBacktestPanel({ defaultSymbol = 'UBER' }: { defaultSy
         }
         setBaseError(null);
         const baseAmount = parsed.value;
-        startTransition(async () => {
-            const { data, error: err } = await getDcaBacktest({
-                symbol,
-                start: start || undefined,
-                end: end || undefined,
-                base: baseAmount,
+        inFlight.current = true;
+        setRequest('pending');
+        setResult(null);
+        setError(null);
+        setUnexpectedError(false);
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        let needsReload = false;
+        try {
+            const timeout = new Promise<null>((resolve) => {
+                timer = setTimeout(() => resolve(null), 45_000);
             });
-            setResult(data);
-            setError(err);
-        });
+            const outcome = await Promise.race([
+                getDcaBacktest({ symbol, start: start || undefined, end: end || undefined, base: baseAmount }),
+                timeout,
+            ]);
+            if (outcome === null) {
+                // Next queues actions in the document; a plain navigation
+                // leaves that queue without claiming the first action stopped.
+                needsReload = true;
+                return;
+            }
+            setResult(outcome.data);
+            setError(outcome.error);
+        } catch {
+            setUnexpectedError(true);
+        } finally {
+            clearTimeout(timer);
+            inFlight.current = false;
+            setRequest(needsReload ? 'reload' : 'idle');
+        }
     };
 
     // Importes con el formato de la app («12.000,00 US$»), el mismo helper que las vistas DCA de la watchlist.
@@ -156,7 +190,8 @@ export default function DcaBacktestPanel({ defaultSymbol = 'UBER' }: { defaultSy
                     Ticker
                     <input
                         value={symbol}
-                        onChange={(e) => setSymbol(e.target.value.toUpperCase())}
+                        disabled={pending || timedOut}
+                        onChange={(e) => { setResult(null); setSymbol(e.target.value.toUpperCase()); }}
                         className="mt-1 min-h-11 w-full rounded-lg border border-gray-700/80 bg-surface-2 px-2.5 py-1.5 text-base text-gray-100 transition-colors focus:border-teal-400 focus:outline-none sm:min-h-9 sm:text-sm"
                         required
                         maxLength={24}
@@ -164,11 +199,11 @@ export default function DcaBacktestPanel({ defaultSymbol = 'UBER' }: { defaultSy
                 </label>
                 <label className="text-xs text-gray-400">
                     {t('propicks.dcaBacktest.from')} ({t('propicks.dcaBacktest.monthHint')})
-                    <input type="month" lang={intlLocale(locale)} value={start} onChange={(e) => setStart(e.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-gray-700/80 bg-surface-2 px-2.5 py-1.5 text-base tabular-nums text-gray-100 transition-colors focus:border-teal-400 focus:outline-none sm:min-h-9 sm:text-sm" />
+                    <input type="month" lang={intlLocale(locale)} value={start} disabled={pending || timedOut} onChange={(e) => { setResult(null); setStart(e.target.value); }} className="mt-1 min-h-11 w-full rounded-lg border border-gray-700/80 bg-surface-2 px-2.5 py-1.5 text-base tabular-nums text-gray-100 transition-colors focus:border-teal-400 focus:outline-none sm:min-h-9 sm:text-sm" />
                 </label>
                 <label className="text-xs text-gray-400">
                     {t('propicks.dcaBacktest.to')} ({t('propicks.dcaBacktest.monthHint')})
-                    <input type="month" lang={intlLocale(locale)} value={end} min={start || undefined} onChange={(e) => setEnd(e.target.value)} aria-invalid={rangeError !== null} aria-describedby={rangeError ? 'dca-range-error' : undefined} className="mt-1 min-h-11 w-full rounded-lg border border-gray-700/80 bg-surface-2 px-2.5 py-1.5 text-base tabular-nums text-gray-100 transition-colors focus:border-teal-400 focus:outline-none sm:min-h-9 sm:text-sm" />
+                    <input type="month" lang={intlLocale(locale)} value={end} min={start || undefined} disabled={pending || timedOut} onChange={(e) => { setResult(null); setEnd(e.target.value); }} aria-invalid={rangeError !== null} aria-describedby={rangeError ? 'dca-range-error' : undefined} className="mt-1 min-h-11 w-full rounded-lg border border-gray-700/80 bg-surface-2 px-2.5 py-1.5 text-base tabular-nums text-gray-100 transition-colors focus:border-teal-400 focus:outline-none sm:min-h-9 sm:text-sm" />
                     {rangeError && (
                         <span id="dca-range-error" role="alert" className="mt-1 block text-xs text-red-400">
                             {rangeError}
@@ -177,7 +212,7 @@ export default function DcaBacktestPanel({ defaultSymbol = 'UBER' }: { defaultSy
                 </label>
                 <label className="text-xs text-gray-400">
                     {t('propicks.dcaBacktest.base')}
-                    <input type="text" inputMode="decimal" value={base} onChange={(e) => setBase(e.target.value)} aria-invalid={baseError !== null} aria-describedby={baseError ? 'dca-base-error' : undefined} className="mt-1 min-h-11 w-full rounded-lg border border-gray-700/80 bg-surface-2 px-2.5 py-1.5 text-base tabular-nums text-gray-100 transition-colors focus:border-teal-400 focus:outline-none sm:min-h-9 sm:text-sm" />
+                    <input type="text" inputMode="decimal" value={base} disabled={pending || timedOut} onChange={(e) => { setResult(null); setBase(e.target.value); }} aria-invalid={baseError !== null} aria-describedby={baseError ? 'dca-base-error' : undefined} className="mt-1 min-h-11 w-full rounded-lg border border-gray-700/80 bg-surface-2 px-2.5 py-1.5 text-base tabular-nums text-gray-100 transition-colors focus:border-teal-400 focus:outline-none sm:min-h-9 sm:text-sm" />
                     {baseError && (
                         <span id="dca-base-error" role="alert" className="mt-1 block text-xs text-red-400">
                             {baseError}
@@ -185,7 +220,7 @@ export default function DcaBacktestPanel({ defaultSymbol = 'UBER' }: { defaultSy
                     )}
                 </label>
                 <div className="flex items-end">
-                    <Button type="submit" disabled={pending || !symbol.trim()} className="w-full min-h-[38px] bg-teal-600 hover:bg-teal-500">
+                    <Button type="submit" disabled={pending || timedOut || unavailable || !symbol.trim()} aria-busy={pending} className="w-full min-h-11 bg-teal-600 hover:bg-teal-500">
                         {pending ? <Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" /> : <Play aria-hidden="true" className="mr-2 h-4 w-4" />}
                         {pending ? t('propicks.dcaBacktest.running') : t('propicks.dcaBacktest.run')}
                     </Button>
@@ -193,6 +228,15 @@ export default function DcaBacktestPanel({ defaultSymbol = 'UBER' }: { defaultSy
             </form>
 
             {error && <p className="text-sm text-red-400" role="alert">{t('propicks.dcaBacktest.error', { error })}</p>}
+            {unexpectedError && <p className="text-sm text-red-400" role="alert">{t('propicks.dcaBacktest.unexpectedError')}</p>}
+            {timedOut && (
+                <div className="mb-3 space-y-2">
+                    <p className="text-sm text-red-400" role="alert">{t('propicks.dcaBacktest.timeout')}</p>
+                    <Button asChild variant="outline" className="min-h-11 whitespace-normal">
+                        <a href="/propicks?tab=backtest">{t('propicks.tabs.backtestReload')}</a>
+                    </Button>
+                </div>
+            )}
             {result && !result.available && <p className="text-sm text-gray-400">{dcaReasonText(result.reason, locale) ?? t('propicks.dcaBacktest.notEnoughData')}</p>}
 
             {result?.available && (

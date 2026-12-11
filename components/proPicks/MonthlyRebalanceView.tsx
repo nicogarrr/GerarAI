@@ -189,14 +189,22 @@ export default function MonthlyRebalanceView({
                         className="hidden"
                         onChange={(e) => void handleFile(e.target.files?.[0])}
                     />
-                    <Button
-                        variant="outline"
-                        onClick={() => fileRef.current?.click()}
-                        className="h-11 gap-2"
-                    >
-                        <Upload className="h-4 w-4" />
-                        {t('propicks.rebalance.loadPrevious')}
-                    </Button>
+                    <div className="flex flex-col gap-1">
+                        <Button
+                            variant="outline"
+                            onClick={() => fileRef.current?.click()}
+                            className="h-11 gap-2"
+                        >
+                            <Upload className="h-4 w-4" />
+                            {t('propicks.rebalance.loadPrevious')}
+                        </Button>
+                        <p className="text-xs text-gray-500">{t('propicks.rebalance.loadPreviousHint')}</p>
+                        {previous && (
+                            <p aria-live="polite" role="status" className="text-xs text-teal-300">
+                                {t('propicks.rebalance.loadPreviousLoaded', { month: monthLabel(previous.month, locale) })}
+                            </p>
+                        )}
+                    </div>
                     <Button onClick={downloadSnapshot} disabled={picksStatus !== 'ready'} className="h-11 gap-2">
                         <ArrowDownToLine className="h-4 w-4" />
                         {t('propicks.rebalance.download')}

@@ -10,6 +10,7 @@ import { useLocale, useT } from '@/lib/i18n/client';
 import type { ProPicksTab } from '@/lib/propicks/tabs';
 import { createTranslator } from '@/lib/i18n/translate';
 import EnhancedProPicksContent from './EnhancedProPicksContent';
+import type { DcaRequestState } from './DcaBacktestPanel';
 import { STRATEGY_CATALOG, mergeStrategies } from './monthlyRebalance';
 import { localizeStrategy } from './strategy-display';
 import { runWalkForwardBacktest, type WalkForwardBacktestResult } from '@/lib/actions/propicks-backtest.actions';
@@ -62,6 +63,9 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
     // Tres grupos visibles; los antiguos tabs viven como subvistas dentro de
     // su grupo para no perder ningun flujo.
     const topTab = activeTab === 'estrategia' ? 'estrategia' : activeTab === 'backtest' || activeTab === 'paper' ? 'backtest' : 'picks';
+    const [dcaRequest, setDcaRequest] = useState<DcaRequestState>('idle');
+    // Keep the form and the in-flight result together after the first visit.
+    const [dcaVisited, setDcaVisited] = useState(initialTab === 'backtest');
     const [currentStrategy, setCurrentStrategy] = useState<string>(merged[0]?.id ?? 'adaptive');
     const [walkForward, setWalkForward] = useState<WalkForwardBacktestResult | null>(null);
     const [loading, setLoading] = useState(false);
@@ -99,7 +103,7 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
     const runBacktest = async () => {
         // Wait for the server's 45s prefetch budget first. This fallback bounds
         // the entire wait; it does not claim that the server stopped working.
-        if (backtestBusy.current || responseExpired.current) return;
+        if (backtestBusy.current || responseExpired.current || dcaRequest !== 'idle') return;
         backtestBusy.current = true;
         setLoading(true);
         setError(null);
@@ -136,6 +140,7 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
 
     const handleTabChange = (tab: ProPicksTab) => {
         setActiveTab(tab);
+        if (tab === 'backtest') setDcaVisited(true);
         if (typeof window !== 'undefined') {
             const url = new URL(window.location.href);
             if (tab === 'picks') url.searchParams.delete('tab');
@@ -223,7 +228,7 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
                     (auditorías 9/10/11). Son 5 pastillas cortas: envuelven. */}
                 <div role="group" aria-label={t('propicks.tabs.picks')} className="mb-4 flex flex-wrap gap-2 pb-1">
                     {([
-                        ['picks', 'propicks.tabs.picks'],
+                        ['picks', 'propicks.tabs.picksView'],
                         ['joyas', 'propicks.tabs.gems'],
                         ['deepvalue', 'propicks.tabs.deepValue'],
                         ['radar', 'propicks.tabs.radar'],
@@ -281,7 +286,7 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
                 />
             </TabsContent>
 
-            <TabsContent value="backtest" className="mt-6 space-y-4">
+            <TabsContent value="backtest" forceMount hidden={topTab !== 'backtest'} className="mt-6 space-y-4">
                 {/* flex-wrap como la fila de picks: con nowrap la última
                     pastilla quedaba recortada en móvil (auditorías 9/10/11). */}
                 <div role="group" aria-label={t('propicks.tabs.backtest')} className="flex flex-wrap gap-2 pb-1">
@@ -301,7 +306,7 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
                     </p>
                     <Button
                         onClick={() => runBacktest()}
-                        disabled={loading || reloadRequired}
+                        disabled={loading || reloadRequired || dcaRequest !== 'idle'}
                         aria-busy={loading}
                         className="h-11 w-full gap-2 md:w-auto"
                     >
@@ -324,7 +329,7 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
                             </Button>
                         ) : <Button
                             onClick={() => runBacktest()}
-                            disabled={loading}
+                            disabled={loading || dcaRequest !== 'idle'}
                             aria-busy={loading}
                             className="mt-4 h-11 w-full gap-2 sm:w-auto"
                         >
@@ -354,8 +359,12 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
                     </Card>
                 )}
 
-                <DcaBacktestPanel />
                 </>)}
+                {dcaVisited && (
+                    <div hidden={activeTab !== 'backtest'}>
+                        <DcaBacktestPanel requestState={dcaRequest} onRequestState={setDcaRequest} unavailable={loading || reloadRequired} />
+                    </div>
+                )}
                 {activeTab === 'paper' && <PaperTradingView locale={locale} />}
             </TabsContent>
         </Tabs>

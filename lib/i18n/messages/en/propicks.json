@@ -167,7 +167,8 @@
     "backtestReload": "Reload the page",
     "backtestPriceTimeout": "Historical prices did not finish loading within 45 seconds.",
     "backtestLoading": "Calculating walk-forward backtest with historical data... this may take a few seconds.",
-    "backtestEmpty": "Press «Run backtest» to launch the point-in-time walk-forward simulation."
+    "backtestEmpty": "Press «Run backtest» to launch the point-in-time walk-forward simulation.",
+    "picksView": "Current selection"
   },
   "loadError": {
     "session": "Couldn't access the selection with this session.",
@@ -260,7 +261,9 @@
     "coverageNeutral": "Missing inputs count as a neutral 50 in the overall score, not a measured category score.",
     "confidence": "Signal strength (heuristic):",
     "confidenceNote": "Not a probability. N/A unless all six scoring categories have data.",
-    "viewAnalysis": "View full analysis"
+    "viewAnalysis": "View full analysis",
+    "gradeLegend": "Grades: A (green) is the funnel's top mark, B (teal) good, and the rest (yellow) fair. n/d* = no data to score that category: it counts as neutral (50) and doesn't discriminate.",
+    "whyPick": "Why this pick"
   },
   "walkForward": {
     "title": "Point-in-time walk-forward backtest",
@@ -355,7 +358,9 @@
     "levelsNote": "Tiers contributing extra: IRR {irr} vs flat; with the same total money it buys {shares} shares.",
     "fixedNote": "Fixed budget (same money as flat; at 1X it invests half and keeps cash): final value {value} vs flat. Holding cash on a single stock usually ends up BELOW flat DCA (2013–2026: −1.7 IRR points across 491 S&P 500 stocks). With the same money, what wins is splitting the contribution across several stocks (the plan split).",
     "levelMonths": "{label}: {months} months",
-    "monthHint": "month picker"
+    "monthHint": "month picker",
+    "timeout": "The DCA backtest did not respond within 45 seconds. Reload the page before running it again.",
+    "unexpectedError": "The DCA backtest could not be completed. Try again."
   },
   "gems": {
     "reviewDone": "AI review complete: {reviewed} of {total} gems reviewed.",
@@ -372,7 +377,8 @@
     "confidence": "Confidence {value}",
     "invalidation": "What would invalidate it: {text}",
     "notReviewed": "No AI review",
-    "loadError": "Couldn't load the hidden gems."
+    "loadError": "Couldn't load the hidden gems.",
+    "reviewDisabledHint": "No gems loaded yet: the AI review activates once the list has at least one gem."
   },
   "deepValue": {
     "na": "n/a",
@@ -430,7 +436,7 @@
     "cutFallback": "PULLBACK",
     "unavailable": "Could not load the DCA radar. The server didn't respond or returned an error; try again in a few seconds.",
     "ariaLabel": "DCA opportunities",
-    "intro": "nico-v1 price signals across the scanned universe (up to 1,000 companies). It's a price zone, not a verdict on business quality.",
+    "intro": "Price signals from the in-house discount formula across the scanned universe (up to 1,000 companies). It's a price zone, not a verdict on business quality.",
     "levelAria": "Level",
     "allLevels": "All levels",
     "sectorAria": "Sector",
@@ -451,8 +457,8 @@
     "lastDate": "last {date}",
     "active": "active",
     "pending": "pending ({date})",
-    "title": "Past winners",
-    "intro": "Real funnel picks frozen every month (point-in-time snapshots). Every figure carries its date; SPY is the benchmark over the same window. Aggregates stay hidden while the history is short: a few months say nothing.",
+    "title": "Past selections",
+    "intro": "Real funnel picks frozen every month (point-in-time snapshots). Every figure carries its date; SPY is the benchmark over the same window. Aggregates stay hidden while the history is short: a few months say nothing. It lists every funnel pick, not just the winners.",
     "refresh": "Refresh",
     "emptyTitle": "There's no history yet",
     "emptyBody": "The first monthly snapshot is frozen on the 1st of each month after the US close. Once there is at least one, each pick will show up here with its entry price, how it has moved and its 90-day result against SPY.",
@@ -494,7 +500,9 @@
     "exited": "Going out",
     "kept": "{count} stocks stay",
     "rejectOtherStrategy": "That snapshot belongs to another strategy, so it can't be compared with the current one.",
-    "rejectNotPrevious": "That snapshot isn't from a month before the current one."
+    "rejectNotPrevious": "That snapshot isn't from a month before the current one.",
+    "loadPreviousHint": "Load the JSON you downloaded last month with “Download snapshot JSON”.",
+    "loadPreviousLoaded": "Snapshot loaded: comparing against {month}."
   },
   "strategies": {
     "adaptive": {

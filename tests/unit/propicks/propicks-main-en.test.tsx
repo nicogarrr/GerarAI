@@ -66,8 +66,8 @@ describe('Pro Picks en inglés: pestañas, filtros, selección y error de carga'
         expect(screen.getByRole('tablist', { name: 'Pro Picks sections' })).toBeTruthy();
         // 3 pestañas reales; el resto son subvistas (botones aria-pressed).
         expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['AI selection', 'Strategy & rebalancing', 'Backtest']);
-        for (const name of ['AI selection', 'Gems', 'Deep value', 'Global radar', 'DCA opportunities']) {
-            expect(screen.getByRole('button', { name, pressed: name === 'AI selection' })).toBeTruthy();
+        for (const name of ['Current selection', 'Gems', 'Deep value', 'Global radar', 'DCA opportunities']) {
+            expect(screen.getByRole('button', { name, pressed: name === 'Current selection' })).toBeTruthy();
         }
         fireEvent.mouseDown(screen.getByRole('tab', { name: 'Backtest' }));
         for (const name of ['Backtest', 'AI simulated results']) {

@@ -133,3 +133,13 @@ describe('GemsView: estados de carga, error y revision', () => {
         expect(screen.getByText('Solo Nombre').textContent).not.toContain('·');
     });
 });
+
+describe('GemsView: «Revisar con IA» deshabilitado con motivo (a9-ux P1)', () => {
+    it('sin joyas: el botón explica por qué está deshabilitado (title + nota visible)', async () => {
+        getGems.mockResolvedValue([]);
+        render(<GemsView />);
+        await waitFor(() => expect(reviewButton()).toBeDisabled());
+        expect(reviewButton()).toHaveAttribute('title', expect.stringContaining('Sin joyas'));
+        expect(screen.getByText(/Sin joyas cargadas/)).toBeInTheDocument();
+    });
+});

@@ -68,7 +68,7 @@ describe('Pro Picks en inglés: radar DCA y track record', () => {
     it('el track record sale en inglés con números y fechas en inglés', async () => {
         getTrackRecord.mockResolvedValue(track([pick(), pick({ ticker: 'OLD', status: 'salio', exit_month: '2026-03', exit_pct: -0.052, spy_pct_exit: 0.013 })]));
         en(<TrackRecordView />);
-        await waitFor(() => expect(screen.getByText('Past winners')).toBeTruthy());
+        await waitFor(() => expect(screen.getByText('Past selections')).toBeTruthy());
         expect(screen.getByRole('columnheader', { name: 'At 90 days' })).toBeTruthy();
         expect(screen.getByRole('columnheader', { name: 'Exit / current' })).toBeTruthy();
         expect(screen.getByText('active')).toBeTruthy();

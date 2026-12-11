@@ -261,6 +261,11 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                             {t('propicks.content.appliedSummary', { score: appliedFilters.minScore, sort: t(SORT_LABEL_KEYS[appliedFilters.sortBy]) })}
                         </p>
                     ) : null}
+                    {/* Leyenda de grados y de n/d*: el badge (A/B/…) y el «n/d*»
+                        de las categorías no decían qué significan. */}
+                    {picks.length > 0 ? (
+                        <p className="mt-2 text-xs leading-5 text-gray-500">{t('propicks.content.gradeLegend')}</p>
+                    ) : null}
                 </div>
 
                 {error && (
@@ -437,6 +442,7 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
 
                                     {pick.confidenceReasons.length > 0 && (
                                         <div className="space-y-1.5 mb-3">
+                                            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">{t('propicks.content.whyPick')}</p>
                                             {pick.confidenceReasons.slice(0, 3).map((reason, reasonIndex) => (
                                                 <div key={reasonIndex} className="flex min-w-0 items-start gap-2 text-xs text-gray-300" title={`${t('propicks.rebalance.verifiedTitle')}: ${metricLabel(reason.metric, locale)} = ${reason.value}`}>
                                                     <TrendingUp aria-hidden="true" className="h-3 w-3 text-teal-400 flex-shrink-0 mt-0.5" />
