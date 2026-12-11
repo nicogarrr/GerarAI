@@ -13,7 +13,7 @@ import { chartPriceUnit } from '@/lib/market/chart-price-units';
 import { FairValueCard } from '@/components/research/FairValueCard';
 import { getCanonicalFairValue } from '@/lib/research/fair-value';
 import type { ResearchTtm } from '@/lib/research/ttm-display';
-import { canonical52WeekRange, canonicalAnalystTarget, canonicalEpsTtm, canonicalPer } from '@/lib/research/canonical-metrics';
+import { canonical52WeekRange, canonicalAnalystTarget, canonicalEpsTtm, canonicalPayout, canonicalPer } from '@/lib/research/canonical-metrics';
 import { dividendYieldReading } from '@/lib/research/canonical-dividend';
 
 const GRADE_KEYS = {
@@ -102,6 +102,30 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
     );
   }
 
+  // ROIC del modelo a largo plazo (ronda A11, datos-coherencia):
+  // Valoración muestra «ROIC 142,9% / WACC 15,7%» del escenario base
+  // (terminal_year) y el Resumen no lo tenía. Misma fuente, misma cifra,
+  // con el periodo del modelo; solo con modelo publicable, como el valor
+  // del modelo de arriba. No es una cuarta definición de ROIC (#7896
+  // unifica la del historial de la tesis): es la del modelo, ya visible
+  // en Valoración, traída al Resumen.
+  const modelPublishable = model && model.status !== 'not_generated' && model.publishable;
+  const terminalRoic = modelPublishable ? model.scenarios?.base?.terminal_year?.roic ?? null : null;
+  const modelWacc = modelPublishable ? model.assumptions?.wacc?.value ?? null : null;
+  if (terminalRoic !== null && Number.isFinite(terminalRoic)) {
+    rows.push(
+      <Row
+        href={`/research/${tk}?view=valoracion#modelo`}
+        key="roic"
+        label={t('research.glance.roicLabel')}
+        note={model?.as_of_period ? t('research.glance.roicNote', { period: model.as_of_period }) : undefined}
+        value={modelWacc !== null && Number.isFinite(modelWacc)
+          ? `${formatPercent(terminalRoic, { digits: 1 })} / ${formatPercent(modelWacc, { digits: 1 })}`
+          : formatPercent(terminalRoic, { digits: 1 })}
+      />,
+    );
+  }
+
   // UN solo objetivo en toda la ficha: la MEDIA del consenso
   // (canonicalAnalystTarget). Antes Vistazo mostraba la mediana (230,00 US$)
   // mientras Valoración mostraba la media (245,24 US$): dos «objetivos»
@@ -146,16 +170,37 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
   // vivo (canonical52WeekRange). Antes un precio vivo por debajo del mínimo
   // declarado (125,15 US$ frente a un mínimo de 125,53 US$) quedaba fuera
   // del rango que la propia ficha declaraba (auditoría 6, hallazgo 5).
+  // Ronda A11: el mínimo ampliado por el precio vivo SE VE como «el
+  // mínimo es el precio de ahora» dos días seguidos (125,41 y 125,13 US$
+  // en NVDA) y parece un rango roto. La nota dice ahora de qué fecha es
+  // cada extremo y si el vivo lo amplió («hoy»): un mínimo nuevo es un
+  // dato, no un bug. Sin fechas guardadas (rango de Yahoo) no se inventa
+  // ninguna.
   const storedRange = keyStats?.range_52w ?? null;
   const rangeCurrency = keyStats?.currency;
   const range = canonical52WeekRange(storedRange, livePrice, rangeCurrency, liveCurrency);
   if (range && storedRange && rangeCurrency && chartPriceUnit(rangeCurrency)) {
     const fmt = (value: number) => formatPrice(value, rangeCurrency);
+    const lowExtended = range.extended && livePrice !== null && livePrice < storedRange.low;
+    const highExtended = range.extended && livePrice !== null && livePrice > storedRange.high;
+    const lowLabel = lowExtended
+      ? t('research.glance.range52wToday')
+      : storedRange.low_date ? formatMarketDate(storedRange.low_date) : null;
+    const highLabel = highExtended
+      ? t('research.glance.range52wToday')
+      : storedRange.high_date ? formatMarketDate(storedRange.high_date) : null;
+    const rangeNotes = [
+      lowLabel !== null && highLabel !== null
+        ? t('research.glance.range52wDates', { low: lowLabel, high: highLabel })
+        : null,
+      range.extended ? t('research.glance.range52wExtended') : null,
+      storedRange.source.startsWith('Yahoo') ? null : t('research.glance.sourceOwnCloses'),
+    ].filter((note): note is string => note !== null);
     rows.push(
       <Row
         key="rango52"
         label={t('research.glance.range52wLabel')}
-        note={storedRange.source.startsWith('Yahoo') ? undefined : t('research.glance.sourceOwnCloses')}
+        note={rangeNotes.length ? rangeNotes.join(' · ') : undefined}
         value={`${fmt(range.low)} – ${fmt(range.high)}`}
       />,
     );
@@ -210,12 +255,24 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
       />,
     );
   }
-  const dividendYield = dividendYieldReading(keyStats, livePrice, liveCurrency);
+  // Una sola rentabilidad canónica (ronda A11): el derivado DPS / precio
+  // vivo, sin fallback al ratio del proveedor (otra definición, de otra
+  // fecha). Sin precio vivo no se pinta la fila, nunca un 0,41 % de Yahoo
+  // junto a un 0,80 % derivado en otra vista.
+  const dividendYield = dividendYieldReading(keyStats, livePrice, liveCurrency, { providerFallback: false });
   if (dividendYield) {
-    const payout = keyStats?.payout_ratio;
+    // Payout canónico = DPS / BPA TTM canónico (canonicalPayout, mismo BPA
+    // que el PER). Antes se pintaba el payout_ratio de Yahoo junto al
+    // rendimiento derivado y no reconciliaba con ningún BPA de la ficha
+    // (auditoría 7, hallazgo e; re-auditoría a10). Sin DPS, sin BPA TTM
+    // canónico o con divisas distintas no hay payout: cae a la nota de
+    // dividendo anual, nunca al payout de Yahoo.
+    const payout = sameTargetUnit(keyStats?.currency, eps?.currency)
+      ? canonicalPayout(keyStats?.dividend_rate, eps?.value)
+      : null;
     const dividendCurrency = keyStats?.currency;
     const dividendRate = keyStats?.dividend_rate;
-    const payoutOrRate = dividendYield.kind === 'provider' && payout != null
+    const payoutOrRate = payout != null
       ? t('research.glance.payoutNote', { pct: formatPercent(payout, { digits: 1 }) })
       : dividendRate != null && dividendCurrency
         ? t('research.glance.dividendRateNote', { amount: formatPrice(dividendRate, dividendCurrency) })

@@ -1,7 +1,8 @@
 /**
  * Guard de i18n. Fallo rapido y sin dependencias para tres regresiones concretas:
  *
- *  1. Una clave de `t()` que ya no existe en lib/i18n/es.json. En produccion
+ *  1. Una clave de `t()` que ya no existe en los diccionarios de
+ *     lib/i18n/messages/es/. En produccion
  *     `t()` devuelve la propia clave, asi que el usuario veria literalmente
  *     "common.states.empty" en pantalla.
  *  2. Un literal funcional en ingles reintroducido en app/ o components/. La
@@ -252,7 +253,8 @@ const KNOWN_ORPHANS = {
   // Vocabulario canonico del diseno (acciones, estados y etiquetas de tabla)
   // definido en el diccionario comun para que los componentes no reescriban
   // el copy uno a uno. Sin consumidor todavia: si acaba sin adoptarse, la
-  // accion correcta es borrar la clave de lib/i18n/es.json.
+  // accion correcta es borrar la clave del diccionario del area
+  // (lib/i18n/messages/es/<area>.json).
   'common.actions.regenerate': 'verbo canonico de accion del diseno, sin boton que lo consuma hoy',
   'common.actions.export': 'verbo canonico de accion del diseno, sin boton que lo consuma hoy',
   'common.states.empty': 'estado canonico de lista vacia, sin componente que lo consuma hoy',
@@ -390,7 +392,7 @@ if (unique.length > 0) {
 if (newOrphans.length > 0) {
   console.error(`\ni18n: ${newOrphans.length} clave(s) sin uso NUEVA(S) (no estan en KNOWN_ORPHANS):`);
   for (const key of newOrphans) console.error(`  - ${key}`);
-  console.error('  Usa la clave en un t() o, si el copy sobra, borrala de lib/i18n/es.json.');
+  console.error('  Usa la clave en un t() o, si el copy sobra, borrala del diccionario del area en lib/i18n/messages/es/.');
 }
 
 if (staleOrphans.length > 0) {

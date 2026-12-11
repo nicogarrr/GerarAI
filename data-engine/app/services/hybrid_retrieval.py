@@ -25,6 +25,7 @@ funciones de embedding lanzan ``FastembedUnavailable`` y el llamador
 from __future__ import annotations
 
 import logging
+import os
 import threading
 from dataclasses import dataclass, field
 
@@ -76,6 +77,31 @@ _MODEL_FAILURES: dict[tuple, BaseException] = {}
 _MODEL_LOCK = threading.Lock()
 
 
+# La imagen hornea los modelos del carril caliente en /opt/hf/fastembed
+# (data-engine/Dockerfile.prod: ENV FASTEMBED_CACHE_PATH=/opt/hf/fastembed
+# + pre-descarga antes de HF_HUB_OFFLINE=1), pero el compose de produccion
+# re-apunta FASTEMBED_CACHE_PATH al volumen persistente /data/fastembed-cache
+# (para e5-large, no horneado). Con la cache de runtime vacia y HF offline,
+# la carga falla aunque el modelo este horneado en la imagen: _cached_model
+# reintenta contra esta ruta antes de dar el modelo por perdido. El guard
+# scripts/dockerfile-fastembed-models-guard.test.ts fija que esta ruta y la
+# del Dockerfile sean la misma.
+BAKED_FASTEMBED_CACHE_DIR = "/opt/hf/fastembed"
+
+
+def _baked_model_dir(model: str) -> str | None:
+    """Directorio del modelo en la cache horneada, si esta ahi.
+
+    fastembed/HF guardan cada modelo como ``models--<org>--<nombre>`` dentro
+    de la cache. Sin ese directorio no se reintenta: un segundo intento
+    contra una cache vacia solo repetiria la descarga (o el fallo).
+    """
+    candidate = os.path.join(
+        BAKED_FASTEMBED_CACHE_DIR, "models--" + model.replace("/", "--")
+    )
+    return candidate if os.path.isdir(candidate) else None
+
+
 def _cached_model(kind: str, cls: type, model: str):
     key = (kind, cls, model)
     cached = _MODEL_CACHE.get(key)
@@ -94,8 +120,27 @@ def _cached_model(kind: str, cls: type, model: str):
         try:
             cached = cls(model)
         except Exception as exc:
-            _MODEL_FAILURES[key] = exc
-            raise
+            # La cache configurada (FASTEMBED_CACHE_PATH) puede estar vacia
+            # aunque el modelo este horneado en la imagen (A12: el backend
+            # arrancaba con warmup fallido y cada embedding denso caia al
+            # fallback torch). Segundo intento contra la cache horneada, solo
+            # lectura local: con local_files_only no hay intento de red; si
+            # la copia horneada esta incompleta (o la clase no acepta esos
+            # kwargs), se conserva el error ORIGINAL y el fallo se cachea
+            # como antes.
+            if _baked_model_dir(model) is not None:
+                try:
+                    cached = cls(
+                        model,
+                        cache_dir=BAKED_FASTEMBED_CACHE_DIR,
+                        local_files_only=True,
+                    )
+                except Exception:
+                    _MODEL_FAILURES[key] = exc
+                    raise
+            else:
+                _MODEL_FAILURES[key] = exc
+                raise
         _MODEL_CACHE[key] = cached
         return cached
 
