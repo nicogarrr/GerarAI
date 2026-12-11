@@ -2868,7 +2868,6 @@
     "footer": "La etiqueta de fuente usa dominios guardados de SEC/FCC/ITU o un identificador de presentación SEC. Las demás noticias se agrupan por dominio o nombre del medio. Las copias pueden contar varias veces; la etiqueta no verifica el titular."
   },
   "companyEvents": {
-    "title": "Eventos y resultados",
     "intro": "Fechas de resultados, últimos trimestres y filings de la SEC con su enlace. Lo que no hay se dice, no se rellena.",
     "nextTitle": "Próximos resultados",
     "calendarUnavailable": "Calendario de resultados no disponible ahora. Eso no significa que no haya fecha.",

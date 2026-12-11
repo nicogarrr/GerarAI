@@ -188,7 +188,7 @@ import { NewsEventsFlow } from '@/components/research/NewsEventsFlow';
 import { NEWS_PAGE_SIZE } from '@/lib/news-paging';
 import { getTickerContext } from '@/lib/actions/ticker-context.actions';
 import { SourceAuditDetail } from '@/components/research/SourceAuditDetail';
-import { dedupeNewsEvents } from '@/lib/news-display';
+import { dedupeNewsEvents, excludeShownGuideNews } from '@/lib/news-display';
 import ThesisApproveButton from '@/components/research/ThesisApproveButton';
 import FollowButton from '@/components/screener/FollowButton';
 import ThesisGenerateButton from '@/components/research/ThesisGenerateButton';
@@ -1517,6 +1517,14 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
       getGuideContext(ticker).catch(() => null),
       getCompanyPaperTrades(ticker).catch(() => null),
     ]);
+    // La guía no repite las noticias que esta misma pestaña ya enseña en el
+    // flujo (#noticias): el mismo titular salía dos veces en Datos y fuentes
+    // (auditoría A10, Nintendo en NVDA). Si el filtro se lo come todo, el
+    // bloque se oculta en vez de fingir que no hay noticias.
+    const fichaNewsEntry = (await fichaNewsPromise).find((entry) => entry.key === 'ficha-news');
+    const shownNews = fichaNewsEntry && fichaNewsEntry.ok ? dedupeNewsEvents(fichaNewsEntry.value.slice(0, NEWS_PAGE_SIZE)) : [];
+    const guideNews = guideContext ? excludeShownGuideNews(guideContext.latest_news, shownNews) : [];
+    const guideNewsHidden = guideContext !== null && guideContext.latest_news.length > 0 && guideNews.length === 0;
     return (
       <div className="space-y-6">
         {data.changes.length || data.reviews.length || data.alerts.length ? (
@@ -1529,7 +1537,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             />
           </Panel>
         )}
-        <GuideContextPanel ticker={ticker} context={guideContext} hideReviews />
+        <GuideContextPanel ticker={ticker} context={guideContext ? { ...guideContext, latest_news: guideNews } : null} hideReviews hideNews={guideNewsHidden} />
         <DecisionAndRealityPanel ticker={ticker} decisions={data.decisions} reviews={data.expectations} trades={data.trades} t={t} locale={locale} />
         <CompanyPaperTrades locale={locale} state={paperTrades} ticker={ticker} />
       </div>
