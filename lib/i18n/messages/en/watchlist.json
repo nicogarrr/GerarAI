@@ -62,8 +62,8 @@
       "searchCta": "Go to stock search"
     },
     "thesisCoverage": "Theses on your companies: {covered} of {evaluated} covered ({pct}%)",
-      "thesisCoverageGenerating": " · {count} generating now",
-      "pagesNav": "Watchlist pages",
+    "thesisCoverageGenerating": " · {count} generating now",
+    "pagesNav": "Watchlist pages",
     "sortBy": "Sort",
     "prev": "Previous",
     "next": "Next",
@@ -276,7 +276,7 @@
     "afterOther": "higher after {count} months",
     "casesOne": "over 1 case",
     "casesOther": "over {count} cases",
-    "takeaway": "Takeaway: {horizon} mo out, higher {pct} of the time · {cases}",
+    "takeaway": "Takeaway: {horizon} mo out, higher {pct} of the time · {cases} of {signals} signal months",
     "extremeNote": "Extreme averages can be sensitive to the sample and overlapping windows; check the number of cases. They are not a promise of returns.",
     "footer": "Confirmed months only; it measures price, not a portfolio’s return.",
     "zone": {

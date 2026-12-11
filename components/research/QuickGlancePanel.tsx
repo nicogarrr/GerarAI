@@ -7,6 +7,7 @@ import type { ResearchLongTermModel, MoatScoreMetric } from '@/lib/actions/resea
 import type { ShareCapital } from '@/lib/actions/share-capital.actions';
 import type { ManagementCredibility } from '@/components/research/sections/ManagementCredibilitySection';
 import { getFormat, getLocale, getT } from '@/lib/i18n/server';
+import { isModelCurrency } from '@/lib/research/model-valuation-currency';
 import { sameTargetUnit } from '@/lib/analyst-target-currency';
 import { FairValueCard } from '@/components/research/FairValueCard';
 import { getCanonicalFairValue } from '@/lib/research/fair-value';
@@ -82,15 +83,15 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
   // periodo de datos, nunca como el valor justo canónico ni como consenso
   // de mercado (regla de la ficha: el valor justo vive en FairValueCard).
   const baseValuation = model && model.status !== 'not_generated' && model.publishable
-    ? model.scenarios?.base?.valuation?.value_per_share ?? null
+    ? model.scenarios?.base?.valuation ?? null
     : null;
-  if (baseValuation !== null && Number.isFinite(baseValuation)) {
+  if (baseValuation && Number.isFinite(baseValuation.value_per_share) && isModelCurrency(baseValuation.currency)) {
     rows.push(
       <Row
         href={`/research/${tk}?view=valoracion#modelo`}
         key="modelo"
         label={model?.as_of_period ? t('research.glance.modelValueWithPeriod', { period: model.as_of_period }) : t('research.glance.modelValue')}
-        value={currency ? formatPrice(baseValuation, currency) : formatNumber(baseValuation)}
+        value={formatPrice(baseValuation.value_per_share, baseValuation.currency)}
       />,
     );
   }
