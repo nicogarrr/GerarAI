@@ -5,7 +5,7 @@
 export const CORE_AREAS = ["common","errors","nav","search","shell","ui"] as const;
 
 /** Áreas que piden TODAS las rutas (factorizadas: iban repetidas en cada una). */
-const BASE_AREAS = ["auth","brain","labels","researchShared","signals"] as const;
+const BASE_AREAS = ["auth","brain","labels","propicks","researchShared","signals"] as const;
 
 /** Áreas extra de la página de «no encontrado» (rutas que no casan con ninguna). */
 export const NOT_FOUND_AREAS: readonly string[] = [...BASE_AREAS];
@@ -13,7 +13,7 @@ export const NOT_FOUND_AREAS: readonly string[] = [...BASE_AREAS];
 /** Patrón de ruta (como en app/, sin grupos) -> áreas extra que pide. */
 export const ROUTE_AREAS: Readonly<Record<string, readonly string[]>> = {
   "/": [...BASE_AREAS, "landing"],
-  "/alerts": [...BASE_AREAS, "alerts"],
+  "/alerts": [...BASE_AREAS, "alerts", "research"],
   "/calendar": [...BASE_AREAS, "calendar"],
   "/calendar/dividendos": [...BASE_AREAS, "calendar"],
   "/calendar/ipos": [...BASE_AREAS, "calendar"],
@@ -23,6 +23,7 @@ export const ROUTE_AREAS: Readonly<Record<string, readonly string[]>> = {
   "/cripto": [...BASE_AREAS, "markets"],
   "/cuellos": [...BASE_AREAS, "bottlenecks", "themes"],
   "/cuenta-pendiente": [...BASE_AREAS],
+  "/dca": [...BASE_AREAS],
   "/discover": [...BASE_AREAS, "discover"],
   "/export": [...BASE_AREAS, "export"],
   "/forgot-password": [...BASE_AREAS],
@@ -55,11 +56,11 @@ export const ROUTE_AREAS: Readonly<Record<string, readonly string[]>> = {
   "/portfolio/what-if": [...BASE_AREAS, "portfolio"],
   "/precios": [...BASE_AREAS, "landing"],
   "/privacidad": [...BASE_AREAS],
-  "/propicks": [...BASE_AREAS, "propicks", "watchlist"],
+  "/propicks": [...BASE_AREAS, "watchlist"],
   "/propicks/estrategias": [...BASE_AREAS],
   "/recomendaciones": [...BASE_AREAS, "recommendations"],
   "/research": [...BASE_AREAS, "research", "workProducts"],
-  "/research/[ticker]": [...BASE_AREAS, "alerts", "calendar", "glossary", "insider", "markets", "ownership", "portfolio", "propicks", "research", "screener", "shorts", "watchlist"],
+  "/research/[ticker]": [...BASE_AREAS, "alerts", "calendar", "glossary", "insider", "markets", "ownership", "portfolio", "research", "screener", "shorts", "watchlist"],
   "/research/[ticker]/decision-lessons": [...BASE_AREAS],
   "/research/[ticker]/driver-assumptions": [...BASE_AREAS],
   "/research/[ticker]/filings": [...BASE_AREAS, "research"],
@@ -76,7 +77,7 @@ export const ROUTE_AREAS: Readonly<Record<string, readonly string[]>> = {
   "/reset-password": [...BASE_AREAS],
   "/risk": [...BASE_AREAS, "data", "portfolio", "risk"],
   "/screener": [...BASE_AREAS, "movers", "research", "screener"],
-  "/screeners": [...BASE_AREAS, "screener"],
+  "/screeners": [...BASE_AREAS],
   "/screeners/[screenId]": [...BASE_AREAS],
   "/search": [...BASE_AREAS],
   "/security": [...BASE_AREAS, "security"],

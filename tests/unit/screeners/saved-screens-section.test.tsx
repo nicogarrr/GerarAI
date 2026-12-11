@@ -1,3 +1,4 @@
+import { JSDOM } from 'jsdom';
 import { prerender } from 'react-dom/static';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -57,7 +58,13 @@ async function renderWorkspace() {
   const page = await ScreenerPage({ searchParams: Promise.resolve({ tab: 'filtros' }) });
   const { prelude } = await prerender(page);
   const html = await new Response(prelude).text();
-  return new DOMParser().parseFromString(html, 'text/html');
+  // React streams this Suspense segment separately. Execute its inline
+  // insertion scripts against isolated synthetic markup, not just a DOM parse.
+  const rendered = new JSDOM(html, { runScripts: 'dangerously', pretendToBeVisual: true });
+  await new Promise<void>((resolve) => rendered.window.requestAnimationFrame(() => rendered.window.requestAnimationFrame(() => resolve())));
+  const doc = new DOMParser().parseFromString(rendered.serialize(), 'text/html');
+  rendered.window.close();
+  return doc;
 }
 
 beforeEach(() => {
@@ -85,6 +92,13 @@ describe('/screener?tab=filtros: sección «Filtros guardados»', () => {
     expect(section.textContent).toContain('Calidad cara');
     expect(section.textContent).toContain('ROIC alto con margen de seguridad');
     expect(section.querySelector('a[href="/screeners/7"]')).not.toBeNull();
+    expect(section.textContent).not.toContain('Aún no hay filtros guardados.');
+  });
+
+  it('un error de guardados no se presenta como una lista vacía', async () => {
+    mocks.getSavedScreens.mockRejectedValue(new Error('synthetic saved-screen failure'));
+    const section = (await renderWorkspace()).querySelector('section#filtros-guardados')!;
+    expect(section.querySelector('[role="alert"]')).not.toBeNull();
     expect(section.textContent).not.toContain('Aún no hay filtros guardados.');
   });
 
