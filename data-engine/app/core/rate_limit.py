@@ -8,7 +8,13 @@ from spoofable request headers.
 The window is a true sliding window (Redis ZSET of hit timestamps; a local
 timestamp deque as fallback) so a burst cannot straddle a minute boundary and
 double the effective rate. In production the counter never degrades to the
-process-local store: if Redis is down, requests fail closed with 503.
+process-local store — except for safe reads: a GET/HEAD on a non-expensive
+path degrades to the per-process counter (still a bound, just per worker
+instead of global) and logs ``rate_limit_degraded_local``, so a Redis
+outage degrades reads instead of turning every one into a 503. Writes and
+expensive reads (LLM calls, external fan-out, refreshes) keep failing
+closed with 503: without Redis there is no global counter to protect a
+shared quota or a state change.
 """
 
 from __future__ import annotations
@@ -173,6 +179,7 @@ async def _record_hit(
     use_redis: bool,
     redis_url: str,
     degrade_to_local: bool,
+    log_label: str | None = None,
 ) -> tuple[int, int]:
     """Record one hit and return ``(hits_in_window, retry_after_seconds)``."""
     now = _now()
@@ -198,6 +205,17 @@ async def _record_hit(
                 raise RateLimitBackendUnavailable(
                     "rate-limit store unreachable"
                 ) from exc
+            # Degraded to the per-process counter: the limit still bounds
+            # each worker, it is just no longer global. One warning per
+            # degraded request, same cadence as the old 503 log, so an
+            # outage stays visible in the app log (with method/path/tier
+            # when the caller knows them; the key itself is a bare digest
+            # and the log redaction would mask it).
+            logger.warning(
+                "rate_limit_degraded_local %scause=%s",
+                f"{log_label} " if log_label else "",
+                exc_summary(exc),
+            )
 
     with _local_lock:
         hits = _local_hits.setdefault(key, deque())
@@ -232,13 +250,26 @@ async def enforce_rate_limit(
     ).hexdigest()
     key = f"cavaai:rate:{digest}"
     use_redis = not settings.is_local_environment
+    # Fail-open acotado: solo lecturas seguras (GET/HEAD) de tier no
+    # expensive degradan al contador local cuando Redis no responde; una
+    # escritura o una lectura cara (LLM, fan-out externo, refresh) sigue
+    # fallando cerrado con 503, porque sin Redis no hay contador global
+    # que proteja la cuota compartida ni el cambio de estado.
+    tier = _tier_for(request.url.path)
+    degrade_to_local = (not settings.is_production) or (
+        request.method in {"GET", "HEAD"} and tier != "expensive"
+    )
     try:
         count, retry_after = await _record_hit(
             key,
             window_seconds=WINDOW_SECONDS,
             use_redis=use_redis,
             redis_url=settings.redis_url,
-            degrade_to_local=not settings.is_production,
+            degrade_to_local=degrade_to_local,
+            log_label=(
+                f"method={request.method} path={request.url.path} "
+                f"ticker={ticker_from_path(request.url.path) or '-'} tier={tier}"
+            ),
         )
     except RateLimitBackendUnavailable as exc:
         # Sin este log el 503 solo existia en el access log (rafaga AMZN del

@@ -49,6 +49,22 @@ describe('buscador global: comandos de ficha traducidos', () => {
         expect(screen.queryByRole('option', { name: /ASTS FA/ })).toBeNull();
     });
 
+    it('con comando exacto, Enter abre el comando aunque la selección se haya movido con la flecha', async () => {
+        searchStocksWithStatus.mockResolvedValue({
+            status: 'ok',
+            stocks: [{ symbol: 'ASTS', name: 'AST SpaceMobile Inc', exchange: 'NASDAQ', type: 'Common Stock', isInWatchlist: false }],
+        });
+        const input = open('es');
+        fireEvent.change(input, { target: { value: 'ASTS FA' } });
+        await screen.findByRole('option', { name: /ASTS FA/ });
+        await screen.findByRole('option', { name: /AST SpaceMobile/ });
+        // La flecha mueve la selección interna de cmdk al stock…
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        // …pero Enter sigue abriendo el comando exacto (regla #1518, A11 vivo).
+        fireEvent.keyDown(input, { key: 'Enter' });
+        expect(push).toHaveBeenCalledWith('/research/ASTS?view=valoracion#financieros');
+    });
+
     it('con English activado las etiquetas se traducen', async () => {
         fireEvent.change(open('en'), { target: { value: 'ASTS FA' } });
         const item = await screen.findByRole('option', { name: /ASTS FA/ });

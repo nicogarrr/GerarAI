@@ -78,6 +78,28 @@ def _paused(p, model):
     return (max(0, math.ceil(until - now)), reason)
 
 
+def _global_quota_wait_seconds() -> int:
+    """Espera única de cuota para todas las funciones.
+
+    La cuota es de la cuenta del proveedor, no de la función: chat, tesis,
+    análisis y debate comparten el mismo cupo. Pero cada función tiene sus
+    propios candidatos y sus breakers se fijaron en momentos distintos, así
+    que el mínimo por función decía 9 h en una superficie y 24 h en otra
+    para el mismo bloqueo (verificación en vivo 2026-12-11). La espera
+    honesta es la del bloqueo de cuota o pago más largo que queda en el
+    proceso: «al menos» ese tiempo hasta que el cupo pueda volver. Solo
+    cuota/pago: un rate limit corto (origin, 120 s) sigue siendo por
+    función y no infla la espera de nadie.
+    """
+    now = time.monotonic()
+    remaining = [until - now
+                 for store in (base._interactive_quota_breaker,
+                               base._free_quota_breaker,
+                               base._payment_required_breaker)
+                 for until in store.values()]
+    return max(0, math.ceil(max(remaining))) if remaining else 0
+
+
 def availability(feature: Feature, settings=None):
     from app.llm.chat_provider import create_chat_llm_provider
     from app.llm.factory import create_llm_provider
@@ -99,6 +121,12 @@ def availability(feature: Feature, settings=None):
     open_states = [s for s in states if s[0] > 0]
     if len(open_states) == len(states):
         seconds, reason = min(open_states)
+        if reason in ('quota', 'payment'):
+            # Una sola fuente de verdad: todas las superficies (panel
+            # global, ficha por ticker, tesis, debate) ven la misma espera
+            # para el mismo bloqueo de cuota. Sin esto, el mínimo por
+            # función diverge según cuándo se fijó cada breaker.
+            seconds = max(seconds, _global_quota_wait_seconds())
         return {**result, 'state': 'paused', 'reason': reason, 'retry_after_seconds': seconds}
     return {**result, 'state': 'degraded' if open_states else 'unverified',
             'can_start': True, 'reason': 'fallback' if open_states else 'not_probed'}

@@ -1,5 +1,6 @@
 import { getT } from '@/lib/i18n/server';
 import { LoadingShell } from '@/components/ui/loading-shell';
+import { DEGRADED_TIMEOUT_SECONDS, TimedFallback } from '@/components/ui/degraded-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Card } from '@/components/ui/card';
 
@@ -8,10 +9,18 @@ import { Card } from '@/components/ui/card';
  * secciones y noticias. La página ya hace streaming por secciones con sus
  * propios <Suspense>; esto solo cubre la espera del shell (auth + primer
  * byte), que sin loading.tsx propio caía en el genérico de (root).
+ *
+ * A12 (flujos): el esqueleto no tenía plazo — con el motor caído la página
+ * se quedaba en «Cargando…» sin error ni reintento. Mismo TimedFallback de
+ * los <Suspense> del workspace (15 s, error declarado con reintento).
  */
 export default async function Loading() {
   const ti = await getT();
   return (
+    <TimedFallback
+      description={ti('ui.system.timedOutBody', { seconds: DEGRADED_TIMEOUT_SECONDS })}
+      retryLabel={ti('common.actions.retry')}
+      skeleton={
     <LoadingShell label={ti('common.states.loading')} className="flex w-full max-w-full min-w-0 flex-col gap-6 overflow-x-clip sm:gap-8" contentClassName="flex flex-col gap-6 sm:gap-8">
         <Skeleton className="h-28 w-full rounded-lg" />
         <div className="flex flex-col gap-3 border-b border-gray-800 pb-5">
@@ -43,5 +52,8 @@ export default async function Loading() {
           ))}
         </Card>
      </LoadingShell>
+      }
+      title={ti('ui.system.timedOutTitle')}
+    />
   );
 }
