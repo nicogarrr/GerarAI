@@ -5,7 +5,7 @@ import { Loader2, RefreshCw, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
-import { getGems, reviewGems, type GemItem } from '@/lib/actions/propicks-gems.actions';
+import { getGems, reviewGems, type GemItem, type PropicksLoadCause } from '@/lib/actions/propicks-gems.actions';
 import { gemReasonLabel, gemReasonValue } from './gemsFormat';
 
 export default function GemsView() {
@@ -13,7 +13,10 @@ export default function GemsView() {
     const locale = useLocale();
     const { formatCompanyName, formatMarketCapUsd, formatNumber, formatPercent } = useFormat();
     const [gems, setGems] = useState<GemItem[] | null>(null);
-    const [error, setError] = useState<string | null>(null);
+    // Error con causa: en vivo (2026-12-11) la vista quedo vacia 12 s y el
+    // error no decia si era limite de peticiones, servidor o lista vacia.
+    // La causa viene de la accion (429 = limite, resto = servidor).
+    const [error, setError] = useState<{ message: string; cause?: PropicksLoadCause } | null>(null);
     const [loading, setLoading] = useState(false);
     const [reviewing, setReviewing] = useState(false);
     // Resultado honesto de la última revisión: sin él, cuando la cadena LLM no
@@ -25,7 +28,7 @@ export default function GemsView() {
         setLoading(true);
         setError(null);
         const result = await getGems();
-        if ('error' in result) setError(t('propicks.gems.loadError'));
+        if ('error' in result) setError({ message: t('propicks.gems.loadError'), cause: result.cause });
         else setGems(result);
         setLoading(false);
     };
@@ -36,7 +39,9 @@ export default function GemsView() {
         setReviewStatus(null);
         const result = await reviewGems();
         if ('error' in result) {
-            setError(result.error);
+            // La revision con IA pausada/no disponible tambien dice su causa:
+            // sin ella, «Revisar con IA» parecia no hacer nada.
+            setError({ message: result.error, cause: result.cause });
         } else {
             setGems(result);
             const reviewed = result.filter((gem) => gem.review_status === 'reviewed').length;
@@ -71,7 +76,18 @@ export default function GemsView() {
             </div>
 
             {error && (
-                <Card className="rounded-lg border border-red-700 bg-red-900/20 p-4 text-sm text-red-400">{error}</Card>
+                <Card className="rounded-lg border border-red-700 bg-red-900/20 p-4 text-sm text-red-400">
+                    <p>{error.message}</p>
+                    {error.cause && (
+                        <p className="mt-1 text-xs text-red-300/90">
+                            {error.cause === 'rate_limit' ? t('propicks.gems.causeRateLimit') : t('propicks.gems.causeServer')}
+                        </p>
+                    )}
+                    <Button onClick={load} disabled={busy} variant="outline" className="mt-3 h-11 gap-2">
+                        <RefreshCw aria-hidden="true" className="h-4 w-4" />
+                        {t('propicks.gems.refresh')}
+                    </Button>
+                </Card>
             )}
 
             <p aria-live="polite" role="status" className={reviewStatus ? 'text-sm text-amber-300' : 'sr-only'}>
