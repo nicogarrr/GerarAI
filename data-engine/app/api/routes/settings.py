@@ -26,7 +26,7 @@ from app.llm.chat_provider import (
     OPENCODE_FREE_PROVIDER,
 )
 from app.llm.factory import create_llm_provider
-from app.llm.opencode_usage import fetch_go_usage
+from app.llm.opencode_usage import fetch_cached_go_weekly_resets_at, fetch_go_usage, remember_go_quota
 from app.llm.tenant_config import current_tenant_llm_config
 from app.models.entities import BudgetUsage, Tenant
 from app.services.audit_service import record_audit_event
@@ -288,10 +288,26 @@ def _sanitize_go_quota(raw: object) -> dict | None:
 
 @router.get("/llm/availability")
 def get_llm_availability(feature: Literal["chat", "thesis", "analysis", "debate"], db: Session = Depends(get_db)) -> dict:
-    """Only local config/breakers. Never spends tokens or reads another key's quota."""
+    """Only local config/breakers. Never spends tokens or reads another key's quota.
+
+    En pausa por cuota/pago se añade ``resets_at`` (A13-H1): la fecha REAL
+    de renovación semanal de Go (``weekly.resetsAt`` de ``/usage``), que el
+    breaker local no conoce (su tope es 24 h). Es una lectura de uso con
+    caché de 15 min, no una generación: si no hay fecha, el aviso usa la
+    espera del breaker como fallback («al menos N horas»).
+    """
     _require_tenant(db)
     from app.services.llm_availability import availability
-    return availability(feature)
+    result = availability(feature)
+    if result.get("reason") in ("quota", "payment"):
+        app_settings = get_settings()
+        if app_settings.chat_go_subscription_enabled and (app_settings.opencode_go_api_key or "").strip():
+            result = {**result, "resets_at": fetch_cached_go_weekly_resets_at(
+                app_settings.chat_go_subscription_base_url,
+                app_settings.opencode_go_api_key or "",
+                session=app_settings.opencode_go_session,
+            )}
+    return result
 
 
 @router.get("/llm/usage", response_model=LlmUsageResponse)
@@ -336,6 +352,9 @@ async def get_llm_usage(db: Session = Depends(get_db)) -> dict:
             session=app_settings.opencode_go_session,
         )
         quota = _sanitize_go_quota(raw)
+        # Alimenta la caché que lee /llm/availability para la fecha de
+        # renovación de la pausa (A13-H1): sin otra consulta a Go.
+        remember_go_quota(raw)
     go_until = limited_until(GO_SUBSCRIPTION_PROVIDER)
     weekly = (quota or {}).get("weekly") or {}
     go_state = "off"
