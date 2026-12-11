@@ -9,7 +9,7 @@
   "learnTitle": "Learn",
   "learnText": "The Documentation tab explains what each module does today and how to use it, with links to the methodology and sources.",
   "supportTitle": "Support",
-  "supportText": "Support is by email and is handled by the person who maintains the project. Response times are not guaranteed.",
+  "supportText": "There is no published contact channel yet; this page will say so when one exists. Response times are not guaranteed.",
   "sourcedTitle": "Sourced data",
   "sourcedText": "Research figures show their source and date. When verifiable data is missing, the app marks it as not available instead of making it up.",
   "faqTitle": "Frequently asked questions",
@@ -21,7 +21,7 @@
   "contactTitle": "Contact",
   "emailTo": "Send an email to",
   "contactWithEmail": "Questions or suggestions? Email us.",
-  "contactNoEmail": "Questions or suggestions? The contact channel will be published here.",
+  "contactNoEmail": "Questions or suggestions? There is no published contact channel yet. Note down the page and what you expected to see, so you can write in when one opens.",
   "modules": {
     "item0": {
       "title": "Research",
