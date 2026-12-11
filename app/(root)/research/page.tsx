@@ -37,7 +37,8 @@ import { sectorIndustryLine } from '@/lib/labels';
 import { sortCompaniesByRelevance } from '@/lib/research/relevance';
 import { pageNumbers } from '@/lib/knowledge/library-search';
 import { fetchInBatches } from '@/lib/research/snapshots';
-import { mergeSnapshotBatches } from '@/lib/research/load-snapshots';
+import { readSnapshotBatches, recoverVisibleSnapshots, type SnapshotPressure, type SnapshotRead } from '@/lib/research/load-snapshots';
+import { readVisibleSnapshotFallback } from '@/lib/research/snapshot-fallback';
 import { fetchDatedChanges, type DatedChange } from '@/lib/market/dated-change';
 import {
     researchIndexCoverage,
@@ -80,9 +81,8 @@ export async function generateMetadata(): Promise<Metadata> {
  * Presupuesto de carga: el orden por relevancia necesita saber qué empresas
  * tienen tesis (`/api/companies/thesis-tickers`, una query DISTINCT) y el
  * recuento de «Valorables» exige clasificar esas empresas. Se piden SUS
- * snapshots en lotes del tope del endpoint (50), nunca uno por empresa. Las
- * tarjetas visibles reutilizan ese snapshot; solo se pide un lote extra para
- * las visibles sin clasificación (lista de tesis caída o lote fallido).
+ * snapshots en lotes del tope del endpoint (50). Las tarjetas reutilizan el
+ * snapshot completo; los huecos visibles pueden usar un fallback acotado.
  */
 const SNAPSHOT_BATCH_SIZE = 50;
 
@@ -153,13 +153,9 @@ function ratingLabel(value: string | null | undefined, t: TranslateFn): string {
  * conservan su detalle. `missing` (ticker sin company en el registro) también
  * se declara no legible, nunca se fabrica un snapshot vacío.
  */
-async function loadSnapshots(tickers: string[]): Promise<{
-    snapshots: Record<string, CompanySnapshot>;
-    unreadable: Set<string>;
-}> {
+async function loadSnapshots(tickers: string[]): Promise<SnapshotRead<CompanySnapshot>> {
     const unique = [...new Set(tickers.map(normalizeTicker).filter(Boolean))];
-    const batches = await fetchInBatches(unique, SNAPSHOT_BATCH_SIZE, (batch) => getResearchCompanySnapshots(batch));
-    return mergeSnapshotBatches(unique, SNAPSHOT_BATCH_SIZE, batches, normalizeTicker);
+    return readSnapshotBatches(unique, SNAPSHOT_BATCH_SIZE, fetchInBatches, getResearchCompanySnapshots, normalizeTicker);
 }
 
 /**
@@ -167,13 +163,9 @@ async function loadSnapshots(tickers: string[]): Promise<{
  * modelo (clasificar). Sus snapshots NO llevan research_health ni conteos:
  * tienen su propio tipo y nunca se pintan; las tarjetas piden el completo.
  */
-async function loadSnapshotsLean(tickers: string[]): Promise<{
-    snapshots: Record<string, ResearchCompanySnapshotLean>;
-    unreadable: Set<string>;
-}> {
+async function loadSnapshotsLean(tickers: string[]): Promise<SnapshotRead<ResearchCompanySnapshotLean>> {
     const unique = [...new Set(tickers.map(normalizeTicker).filter(Boolean))];
-    const batches = await fetchInBatches(unique, SNAPSHOT_BATCH_SIZE, (batch) => getResearchCompanySnapshotsLean(batch));
-    return mergeSnapshotBatches(unique, SNAPSHOT_BATCH_SIZE, batches, normalizeTicker);
+    return readSnapshotBatches(unique, SNAPSHOT_BATCH_SIZE, fetchInBatches, getResearchCompanySnapshotsLean, normalizeTicker);
 }
 
 function buildRow(
@@ -406,7 +398,7 @@ function CompanyGrid({
     );
 }
 
-type Classification = { snapshots: Record<string, CompanySnapshot | ResearchCompanySnapshotLean>; unreadable: Set<string> };
+type Classification = SnapshotRead<CompanySnapshot | ResearchCompanySnapshotLean>;
 
 function deriveValuable(thesisCompanies: Company[], classification: Classification) {
     const valuableTickers = new Set<string>();
@@ -559,11 +551,14 @@ async function ResearchIndexSection({
     // tesis no se pudo leer, el recuento se declara N/D y el filtro no afirma
     // que no haya valorables.
     const thesisCompanies = thesisSet ? ordered.filter((company) => thesisSet.has(normalizeTicker(company.ticker))) : [];
-    const emptyClassification: Classification = { snapshots: {}, unreadable: new Set<string>() };
+    const emptyClassification: Classification = { snapshots: {}, unreadable: new Set<string>(), pressure: null };
+    let visiblePressure: SnapshotPressure | null = null;
     // Clasificación lean (sin conteos) salvo para ordenar por cobertura.
     const classifyMode = classificationMode(sort);
     const runClassification = (): Promise<Classification> =>
-        thesisCompanies.length
+        visiblePressure
+            ? Promise.resolve({ snapshots: {}, unreadable: new Set(thesisCompanies.map((c) => normalizeTicker(c.ticker))), pressure: visiblePressure })
+            : thesisCompanies.length
             ? ssr.measure('snapshots-classify', async () => {
                   const classifyTickers = thesisCompanies.map((company) => company.ticker);
                   const { id: classifyUserId } = await requireAuthenticatedUser();
@@ -606,9 +601,9 @@ async function ResearchIndexSection({
     const slice = paginateResearchIndex(sorted, requestedPage);
 
     // Snapshots de la página visible que no vinieron de la clasificación:
-    // lista de tesis caída (no se pidió nada) o lote fallido (se reintenta una
-    // vez con el lote pequeño de la página). Las empresas sin tesis no
-    // necesitan snapshot: su motivo ya es «Sin tesis publicada».
+    // el lote visible se pide una vez; los fallos de la clasificación completa
+    // pasan directamente al fallback. Las empresas sin tesis no necesitan
+    // snapshot: su motivo ya es «Sin tesis publicada».
     const sliceTickers = slice.rows.map((row) => row.company.ticker);
     // Un solo lote de precios para las tarjetas visibles. Se lanza AQUÍ, antes
     // de esperar los snapshots de la página: depende solo de los tickers de la
@@ -617,11 +612,16 @@ async function ResearchIndexSection({
     // bloquea la cuadrícula: el <Suspense> pinta las tarjetas con el precio en
     // esqueleto (nunca un N/D que parezca dato ausente) y las repinta al llegar.
     // fetchDatedChanges traga sus errores: la promesa no rechaza sin dueño.
-    const datedPromise: Promise<DatedMap> = sliceTickers.length
+    const datedPromise: Promise<DatedMap> = sliceTickers.length && !classification.pressure
         ? fetchDatedChanges(sliceTickers)
         : Promise.resolve({});
+    const fullClassificationMisses = new Set<string>();
     const snapshotsToRead = sliceTickers.filter((ticker) => {
         const normalized = normalizeTicker(ticker);
+        if (classifyMode === 'full' && classification.unreadable.has(normalized)) {
+            fullClassificationMisses.add(normalized);
+            return false;
+        }
         return visibleNeedsFullSnapshot({
             mode: classifyMode,
             unreadable: classification.unreadable.has(normalized),
@@ -629,22 +629,20 @@ async function ResearchIndexSection({
             hasThesis: thesisSet === null ? null : thesisSet.has(normalized),
         });
     });
-    let visible: { snapshots: Record<string, CompanySnapshot>; unreadable: Set<string> };
+    let visible: SnapshotRead<CompanySnapshot>;
     try {
-        visible = snapshotsToRead.length
+        visible = classification.pressure
+            ? { snapshots: {}, unreadable: new Set(snapshotsToRead.map(normalizeTicker)), pressure: classification.pressure }
+            : snapshotsToRead.length
             ? await ssr.measure('snapshots-visible', () => loadSnapshots(snapshotsToRead))
-            : { snapshots: {} as Record<string, CompanySnapshot>, unreadable: new Set<string>() };
-        // Auditoría 5 §7: TODAS las filas decían «No se pudo leer su
-        // research». Un lote fallido marcaba no legibles a todos sus tickers
-        // de una vez; un solo reintento de los que siguen sin leer cubre el
-        // fallo transitorio del endpoint. Lo que sigue sin leerse tras el
-        // reintento se sigue declarando no legible, nunca se inventa.
-        if (visible.unreadable.size) {
-            const retry = await ssr.measure('snapshots-visible-retry', () => loadSnapshots([...visible.unreadable]));
-            visible = {
-                snapshots: { ...visible.snapshots, ...retry.snapshots },
-                unreadable: retry.unreadable,
-            };
+            : { snapshots: {}, unreadable: new Set<string>(), pressure: null };
+        for (const ticker of fullClassificationMisses) visible.unreadable.add(ticker);
+        visiblePressure = visible.pressure;
+        if (!visiblePressure && visible.unreadable.size) {
+            visible = await ssr.measure('snapshots-visible-fallback', () => recoverVisibleSnapshots(
+                visible, sliceTickers, readVisibleSnapshotFallback,
+            ));
+            visiblePressure = visible.pressure;
         }
     } finally {
         // Abre la puerta aunque falle: el contador no puede quedar en esqueleto para siempre.
@@ -830,6 +828,9 @@ async function ResearchIndexSection({
                                 : t('research.zeroMatches', { query, companies: fmt.formatNumber(ordered.length) })
                             : t('research.showingAll', { from: fmt.formatNumber(slice.from), to: fmt.formatNumber(slice.to), total: fmt.formatNumber(slice.total) })}
                     </p>
+                    {visible.unreadable.size > 0 ? (
+                        <p className="mb-3 text-xs text-warn">{t(visiblePressure ? 'research.visibleSnapshotsBusy' : 'research.visibleSnapshotsPartial')}</p>
+                    ) : null}
                     {rows.length ? (
                         <Suspense fallback={<CompanyGrid dated={null} fmt={fmt} locale={locale} pricePending rows={rows} t={t} />}>
                             <PricedCompanyGrid datedPromise={datedPromise} fmt={fmt} locale={locale} rows={rows} t={t} />

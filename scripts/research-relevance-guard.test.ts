@@ -61,22 +61,24 @@ test('el bucket tesis sale de UNA query DISTINCT, no de un snapshot por empresa'
 test('los snapshots van en lotes acotados y un lote fallido se aísla', () => {
     assert.match(page, /SNAPSHOT_BATCH_SIZE = 50/);
     // La clasificación de «Valorables» solo pide snapshots de empresas con
-    // tesis; la página visible solo pide los que no vinieron de ahí. Nunca
-    // hay una llamada por empresa.
+    // tesis; la página visible solo pide los completos que no vinieron de ahí.
+    // El fallback se limita a los fallos visibles, no repite el lote.
     assert.ok(
         page.indexOf('paginateResearchIndex(sorted') < page.indexOf('loadSnapshots(snapshotsToRead)'),
         'los snapshots visibles se piden tras paginar',
     );
-    // Lotes via fetchInBatches con callback inline (el helper acota y aisla).
-    assert.match(page, /fetchInBatches\(unique, SNAPSHOT_BATCH_SIZE, \(batch\) => getResearchCompanySnapshots\(batch\)\)/);
-    assert.match(page, /fetchInBatches\(unique, SNAPSHOT_BATCH_SIZE, \(batch\) => getResearchCompanySnapshotsLean\(batch\)\)/);
-    // lean solo clasifica: una llamada a su endpoint, dentro del mismo helper de lotes.
-    assert.equal((page.match(/getResearchCompanySnapshotsLean\(/g) ?? []).length, 1);
-    // Una sola llamada al endpoint (dentro del helper de lotes).
-    assert.equal((page.match(/getResearchCompanySnapshots\(/g) ?? []).length, 1);
+    assert.match(page, /readSnapshotBatches\(unique, SNAPSHOT_BATCH_SIZE, fetchInBatches, getResearchCompanySnapshots, normalizeTicker\)/);
+    assert.match(page, /readSnapshotBatches\(unique, SNAPSHOT_BATCH_SIZE, fetchInBatches, getResearchCompanySnapshotsLean, normalizeTicker\)/);
+    assert.match(page, /if \(!visiblePressure && visible\.unreadable\.size\)/);
+    assert.match(page, /const runClassification[\s\S]*?visiblePressure[\s\S]*?Promise\.resolve/);
+    assert.equal((page.match(/loadSnapshots\(snapshotsToRead\)/g) ?? []).length, 1);
+    assert.doesNotMatch(page, /snapshots-visible-retry|loadSnapshots\(\[\.\.\.visible\.unreadable\]/);
+    assert.match(page, /recoverVisibleSnapshots\(\s*visible, sliceTickers, readVisibleSnapshotFallback/);
+    assert.match(page, /visible\.unreadable\.size > 0[\s\S]*research\.visibleSnapshotsPartial/);
     // El lote caído marca sus tarjetas como no leídas, nunca fabrica snapshots
     // (mergeSnapshotBatches, extraido a lib/research/load-snapshots.ts).
     const loadSnapshots = readFileSync('lib/research/load-snapshots.ts', 'utf8');
     assert.match(loadSnapshots, /part === null/);
+    assert.match(loadSnapshots, /mergeSnapshotBatches\(tickers, batchSize, batches, normalize\)/);
     assert.match(loadSnapshots, /unreadable\.add\(ticker\)/);
 });

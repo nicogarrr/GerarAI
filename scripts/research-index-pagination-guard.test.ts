@@ -98,7 +98,8 @@ void test('la página usa el helper y declara el contador honesto de lo visible'
     // marca SUS tickers como no leídos y conserva los demás.
     const mergeHelper = readFileSync('lib/research/load-snapshots.ts', 'utf8');
     assert.match(mergeHelper, /part === null/, 'un lote fallido no borra los demás');
-    assert.match(page, /mergeSnapshotBatches\(/, 'la página usa el helper de merge con aislamiento');
+    assert.match(page, /readSnapshotBatches\(/, 'la página usa el helper de lectura de lotes');
+    assert.match(mergeHelper, /mergeSnapshotBatches\(tickers, batchSize, batches, normalize\)/, 'conserva el merge con aislamiento');
     assert.ok(!page.includes('THESIS_DETAIL_LIMIT'), 'ya no hay recorte de detalle por página');
     assert.ok(!page.includes('pendiente'), 'desaparece el estado «pendiente»: ninguna tarjeta visible sale sin detalle por recorte');
     // Los textos van por t(); el ES verbatim historico se fija contra el dict.

@@ -246,6 +246,8 @@
   "indexMetaDescription": "Índice de las empresas con research en GerarAI: cobertura de su research, rating de la última tesis y fecha de la última versión.",
   "noRating": "Sin rating",
   "unreadable": "No se pudo leer su research",
+  "visibleSnapshotsPartial": "No se pudo cargar el detalle de todas las empresas de esta página. Puedes abrir su ficha para volver a intentarlo.",
+  "visibleSnapshotsBusy": "El servicio de research está ocupado. No se pudo cargar todo el detalle de esta página. Inténtalo más tarde.",
   "noResearch": "Sin research generado",
   "layersTitle": "Mide qué capas existen (documentos, hechos, tesis, modelo), no si la empresa se puede valorar ni la fiabilidad de los datos.",
   "layersAvailable": "Capas disponibles {score}/100",

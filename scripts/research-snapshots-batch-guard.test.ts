@@ -97,4 +97,5 @@ test('getResearchCompanySnapshots no reintenta el timeout del lote pesado', asyn
     const body = source.slice(start, end);
     assert.match(body, /\/api\/companies\/snapshots\?tickers=/);
     assert.match(body, /retryOnTimeout:\s*false/);
+    assert.match(body, /retryOnRateLimit:\s*false/);
 });
