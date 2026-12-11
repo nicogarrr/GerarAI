@@ -210,3 +210,14 @@ describe('MonthlyRebalanceView: descarga y estados de los picks', () => {
         expect(screen.getByRole('heading', { level: 3 })).toBeInTheDocument();
     });
 });
+
+describe('MonthlyRebalanceView: carga del snapshot con feedback (a9-ux P1)', () => {
+    it('la pista explica qué archivo cargar y un snapshot válido confirma la comparación', async () => {
+        const { container } = render(
+            <MonthlyRebalanceView currentPicks={[pick('KEEP'), pick('NEW')]} month="2026-09" strategyId="adaptive" />,
+        );
+        expect(screen.getByText(/Carga el JSON que descargaste el mes pasado/)).toBeInTheDocument();
+        await upload(container, JSON.stringify(snapshot()));
+        await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/Snapshot cargado: comparando con/));
+    });
+});

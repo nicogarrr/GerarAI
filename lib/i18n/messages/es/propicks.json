@@ -167,7 +167,8 @@
     "backtestReload": "Recargar la página",
     "backtestPriceTimeout": "No se terminaron de cargar los precios históricos en 45 segundos.",
     "backtestLoading": "Calculando backtest walk-forward con datos históricos... puede tardar unos segundos.",
-    "backtestEmpty": "Pulsa «Ejecutar backtest» para lanzar la simulación walk-forward point-in-time."
+    "backtestEmpty": "Pulsa «Ejecutar backtest» para lanzar la simulación walk-forward point-in-time.",
+    "picksView": "Selección actual"
   },
   "loadError": {
     "session": "No se pudo acceder a la selección con esta sesión.",
@@ -260,7 +261,9 @@
     "coverageNeutral": "Los datos ausentes entran como 50 neutro en el score general, no como una puntuación medida de la categoría.",
     "confidence": "Fuerza de la señal (heurística):",
     "confidenceNote": "No es una probabilidad. N/D si falta información en alguna de las seis categorías.",
-    "viewAnalysis": "Ver análisis completo"
+    "viewAnalysis": "Ver análisis completo",
+    "gradeLegend": "Grados: A (verde) es la mejor nota del embudo, B (verde azulado) buena, y el resto (amarillo) justa. n/d* = sin datos para puntuar esa categoría: entra neutral (50) y no discrimina.",
+    "whyPick": "Por qué este pick"
   },
   "walkForward": {
     "title": "Backtest walk-forward point-in-time",
@@ -355,7 +358,9 @@
     "levelsNote": "Niveles aportando extra: TIR {irr} vs plano; con el mismo dinero total compra {shares} acciones.",
     "fixedNote": "Presupuesto fijo (mismo dinero que el plano; en 1X invierte la mitad y guarda caja): valor final {value} vs plano. Guardar caja con un solo valor suele quedar POR DEBAJO del DCA plano (2013–2026: −1,7 puntos de TIR en 491 valores del S&P 500). Con el mismo dinero, lo que gana es repartir la aportación entre varios valores (reparto del plan).",
     "levelMonths": "{label}: {months} meses",
-    "monthHint": "selector de mes"
+    "monthHint": "selector de mes",
+    "timeout": "El backtest DCA no respondió en 45 segundos. Recarga la página antes de volver a ejecutarlo.",
+    "unexpectedError": "No se pudo completar el backtest DCA. Vuelve a intentarlo."
   },
   "gems": {
     "reviewDone": "Revisión IA completada: {reviewed} de {total} joyas revisadas.",
@@ -372,7 +377,8 @@
     "confidence": "Confianza {value}",
     "invalidation": "La invalidaría: {text}",
     "notReviewed": "Sin revisión IA",
-    "loadError": "No se pudieron cargar las joyas."
+    "loadError": "No se pudieron cargar las joyas.",
+    "reviewDisabledHint": "Sin joyas cargadas todavía: la revisión IA se activa cuando la lista tiene al menos una joya."
   },
   "deepValue": {
     "na": "N/D",
@@ -430,7 +436,7 @@
     "cutFallback": "RECORTE",
     "unavailable": "No se pudo cargar el radar DCA. El servidor no respondió o devolvió un error; reintenta en unos segundos.",
     "ariaLabel": "Oportunidades DCA",
-    "intro": "Señales de precio nico-v1 sobre el universo escaneado (hasta 1.000 empresas). Es una zona de precio, no un veredicto de calidad de negocio.",
+    "intro": "Señales de precio de la fórmula propia de descuento sobre el universo escaneado (hasta 1.000 empresas). Es una zona de precio, no un veredicto de calidad de negocio.",
     "levelAria": "Nivel",
     "allLevels": "Todos los niveles",
     "sectorAria": "Sector",
@@ -451,8 +457,8 @@
     "lastDate": "último {date}",
     "active": "activo",
     "pending": "pendiente ({date})",
-    "title": "Ganadores anteriores",
-    "intro": "Selecciones reales del embudo congeladas cada mes (snapshots point-in-time). Cada cifra lleva su fecha; SPY es la referencia en la misma ventana. Sin agregados mientras el historial sea corto: unos pocos meses no dicen nada.",
+    "title": "Selecciones anteriores",
+    "intro": "Selecciones reales del embudo congeladas cada mes (snapshots point-in-time). Cada cifra lleva su fecha; SPY es la referencia en la misma ventana. Sin agregados mientras el historial sea corto: unos pocos meses no dicen nada. Incluye todas las selecciones del embudo, no solo las ganadoras.",
     "refresh": "Actualizar",
     "emptyTitle": "Aún no hay histórico",
     "emptyBody": "El primer snapshot mensual se congela el día 1 de cada mes tras el cierre de EE. UU. Cuando exista al menos uno, aquí aparecerá cada selección con su precio de entrada, su evolución y el resultado a 90 días frente a SPY.",
@@ -494,7 +500,9 @@
     "exited": "Salen",
     "kept": "Se mantienen {count} valores",
     "rejectOtherStrategy": "Ese snapshot es de otra estrategia: no se puede comparar con la actual.",
-    "rejectNotPrevious": "Ese snapshot no es de un mes anterior al actual."
+    "rejectNotPrevious": "Ese snapshot no es de un mes anterior al actual.",
+    "loadPreviousHint": "Carga el JSON que descargaste el mes pasado con «Descargar snapshot JSON».",
+    "loadPreviousLoaded": "Snapshot cargado: comparando con {month}."
   },
   "strategies": {
     "adaptive": {

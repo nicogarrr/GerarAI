@@ -26,7 +26,11 @@ vi.mock('@/components/proPicks/RadarDcaView', () => ({ default: () => <div>vista
 vi.mock('@/components/proPicks/GemsView', () => ({ default: () => <div>vista-joyas</div> }));
 vi.mock('@/components/proPicks/PaperTradingView', () => ({ default: () => <div>vista-paper</div> }));
 vi.mock('@/components/proPicks/TrackRecordView', () => ({ default: () => <div>vista-track-record</div> }));
-vi.mock('@/components/proPicks/DcaBacktestPanel', () => ({ default: () => <div>panel-dca</div> }));
+vi.mock('@/components/proPicks/DcaBacktestPanel', () => ({
+    default: ({ requestState, onRequestState, unavailable }: { requestState: string; onRequestState: (state: string) => void; unavailable: boolean }) => (
+        <div>panel-dca <button disabled={unavailable} onClick={() => onRequestState('reload')}>dca:{requestState}</button></div>
+    ),
+}));
 vi.mock('@/components/proPicks/WalkForwardResults', () => ({
     default: ({ result }: { result: { months: number } }) => <div>walk-forward:{result.months}</div>,
 }));
@@ -230,6 +234,16 @@ describe('ProPicksTabs', () => {
         fireEvent.click(screen.getByRole('button', { name: retry }));
         expect(await screen.findByText('walk-forward:7')).toBeVisible();
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('un DCA sin respuesta bloquea acciones de backtest nuevas y conserva su estado al cambiar de pestaña', async () => {
+        render(<ProPicksTabs initialTab="backtest" strategies={strategies} initialPicks={[]} />);
+        fireEvent.click(await screen.findByRole('button', { name: 'dca:idle' }));
+        expect(screen.getByRole('button', { name: 'Ejecutar backtest' })).toBeDisabled();
+        fireEvent.click(screen.getByRole('button', { name: 'Resultados simulados de la IA' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Backtest' }));
+        expect(await screen.findByRole('button', { name: 'dca:reload' })).toBeVisible();
+        expect(runWalkForwardBacktest).not.toHaveBeenCalled();
     });
 
     it('Estrategia: carga los picks de la estrategia activa (no los iniciales) y los pasa al rebalanceo', async () => {

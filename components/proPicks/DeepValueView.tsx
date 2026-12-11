@@ -119,7 +119,11 @@ export default function DeepValueView() {
 
             {!error && data && data.resultados.length === 0 && !(data.pendientes_revision?.length) && (
                 <Card className="p-4 text-sm text-gray-400">
-                    {t('propicks.deepValue.empty')}
+                    <p>{t('propicks.deepValue.empty')}</p>
+                    <Button onClick={load} disabled={loading} variant="outline" className="mt-3 h-11 gap-2">
+                        {loading ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <RefreshCw aria-hidden="true" className="h-4 w-4" />}
+                        {t('propicks.deepValue.refresh')}
+                    </Button>
                 </Card>
             )}
 

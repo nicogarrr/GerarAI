@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { getDcaBacktest } = vi.hoisted(() => ({ getDcaBacktest: vi.fn() }));
@@ -90,5 +90,42 @@ describe('DcaBacktestPanel rango de meses', () => {
         const now = new Date();
         const expected = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
         expect((screen.getByLabelText(/hasta \(mes\)/i) as HTMLInputElement).value).toBe(expected);
+    });
+});
+
+describe('DcaBacktestPanel timeout (a9-ux P1)', () => {
+    it('45 s sin respuesta deja solo navegación completa y descarta el resultado tardío', async () => {
+        vi.useFakeTimers();
+        try {
+            let resolve!: (result: unknown) => void;
+            getDcaBacktest.mockReset().mockReturnValue(new Promise(r => { resolve = r; }));
+            render(<DcaBacktestPanel />);
+            const form = screen.getByRole('button', { name: /ejecutar/i }).closest('form')!;
+            fireEvent.submit(form);
+            await act(() => vi.advanceTimersByTimeAsync(44_999));
+            expect(screen.getByRole('button', { name: /calculando/i })).toBeDisabled();
+            await act(() => vi.advanceTimersByTimeAsync(1));
+            expect(screen.getByRole('alert')).toHaveTextContent('El backtest DCA no respondió en 45 segundos.');
+            expect(screen.getByRole('link', { name: 'Recargar la página' })).toHaveAttribute('href', '/propicks?tab=backtest');
+            expect(screen.getByRole('button', { name: /ejecutar/i })).toBeDisabled();
+            fireEvent.submit(form);
+            await act(async () => resolve({ data: null, error: 'respuesta tardía' }));
+            expect(getDcaBacktest).toHaveBeenCalledTimes(1);
+            expect(screen.queryByText(/respuesta tardía/i)).not.toBeInTheDocument();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('fallo de transporte liberado: permite una nueva ejecución', async () => {
+        getDcaBacktest.mockReset().mockRejectedValueOnce(new Error('fallo de transporte')).mockResolvedValueOnce({ data: null, error: null });
+        render(<DcaBacktestPanel />);
+        const button = screen.getByRole('button', { name: /ejecutar/i });
+        fireEvent.submit(button.closest('form')!);
+        expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo completar el backtest DCA.');
+        expect(button).toBeEnabled();
+        fireEvent.submit(button.closest('form')!);
+        await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+        expect(getDcaBacktest).toHaveBeenCalledTimes(2);
     });
 });

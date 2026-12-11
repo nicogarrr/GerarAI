@@ -63,7 +63,7 @@ export default function GemsView() {
                         {loading ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <RefreshCw aria-hidden="true" className="h-4 w-4" />}
                         {t('propicks.gems.refresh')}
                     </Button>
-                    <Button onClick={review} disabled={busy || !gems?.length} aria-busy={reviewing} className="h-11 gap-2">
+                    <Button onClick={review} disabled={busy || !gems?.length} aria-busy={reviewing} title={!busy && !gems?.length ? t('propicks.gems.reviewDisabledHint') : undefined} className="h-11 gap-2">
                         {reviewing ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <Sparkles aria-hidden="true" className="h-4 w-4" />}
                         {reviewing ? t('propicks.gems.reviewing') : t('propicks.gems.review')}
                     </Button>
@@ -77,6 +77,12 @@ export default function GemsView() {
             <p aria-live="polite" role="status" className={reviewStatus ? 'text-sm text-amber-300' : 'sr-only'}>
                 {reviewStatus}
             </p>
+
+            {/* Motivo visible del «Revisar con IA» deshabilitado: sin joyas
+                cargadas el botón se veía activo pero no hacía nada. */}
+            {!busy && !gems?.length && !error && (
+                <p className="text-xs text-gray-500">{t('propicks.gems.reviewDisabledHint')}</p>
+            )}
 
             {gems !== null && gems.length === 0 && !error && (
                 <Card className="p-6 text-center">

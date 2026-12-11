@@ -367,3 +367,18 @@ describe('EnhancedProPicksContent: probar con puntuación mínima 50', () => {
         expect(screen.queryByRole('button', { name: /Probar con puntuación mínima 50/i })).toBeNull();
     });
 });
+
+describe('EnhancedProPicksContent: leyenda y «por qué» (a9-ux P1)', () => {
+    it('con picks: leyenda de grados y n/d* visible, y cada tarjeta dice por qué es pick', () => {
+        render(
+            <EnhancedProPicksContent
+                initialPicks={[pick()]}
+                generatedAt="2026-10-27T10:00:00Z"
+                initialPassedCount={1}
+            />,
+        );
+        expect(screen.getByText(/Grados: A \(verde\)/)).toBeInTheDocument();
+        expect(screen.getByText(/n\/d\* = sin datos/)).toBeInTheDocument();
+        expect(screen.getByText('Por qué este pick')).toBeInTheDocument();
+    });
+});
