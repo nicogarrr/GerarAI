@@ -1386,7 +1386,8 @@
     "dataConflicts": "Datos en conflicto",
     "lowConfidence": "Baja confianza",
     "reconciliation": "Conciliación SEC/FMP",
-    "reconciliationMissing": "Falta conciliar con SEC/FMP las cifras financieras reportadas."
+    "reconciliationMissing": "Falta conciliar con SEC/FMP las cifras financieras reportadas.",
+    "netDebtMismatch": "La afirmación «{claim}» no concuerda con la cifra canónica OFICIAL para el mismo cierre ({date}): {canonical}. La afirmación sigue sin verificar."
   },
   "cashBurn": {
     "ariaLabel": "Veredicto: sin valoración por quema de caja",
