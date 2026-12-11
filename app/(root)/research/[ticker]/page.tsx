@@ -101,6 +101,7 @@ import { sotpVariantParam } from '@/lib/research/sotp';
 import { NewsPreparingNotice } from '@/components/research/NewsPreparingNotice';
 import { getNewsPreparing } from '@/lib/research/news-preparing';
 import { TtmPanel } from '@/components/research/TtmPanel';
+import { DebtLeasesPanel } from '@/components/research/DebtLeasesPanel';
 import { GuideContextPanel } from '@/components/research/GuideContextPanel';
 import { getGuideContext } from '@/lib/research/assistant-client';
 import { CompanyPaperTrades } from '@/components/research/CompanyPaperTrades';
@@ -139,6 +140,7 @@ import {
   getResearchCompanySnapshot,
   getResearchDocumentsWorkspace,
   getResearchFinancialsWorkspace,
+  getResearchDebtLeases,
   getResearchTtm,
   getResearchLongTermModel,
   getResearchMoatWorkspace,
@@ -834,6 +836,12 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     periodicity: ['all', 'annual', 'quarterly'].includes(query.periodicity ?? '') ? query.periodicity! : 'annual',
   };
   const viewTasks = launchTabData(activeView, ticker, terminalQuery);
+  // This card does not hold the entry or any other financial section open.
+  const debtLeasesRead = activeView === 'valuation' || activeView === 'financials'
+    ? settleResearchBatch([
+        { key: 'debt-leases', promise: withResearchTelemetry('debt-leases', () => getResearchDebtLeases(ticker)) },
+      ], RESEARCH_RENDER_BUDGET_MS)
+    : undefined;
   // Solo la lectura de ENTRADA de la pestaña bloquea el primer arbol; el resto
   // la recoge cada seccion diferida dentro de su <Suspense> (ver viewData).
   const { entryKey: entryWorkspaceKey, entry: viewPromise, rest: viewRestPromise } = splitViewReads(
@@ -1680,6 +1688,16 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             ficha (Refrescar FMP/ESEF/SEC, Recalcular): el refresco es trabajo
             del sistema, no del usuario final. */}
         <Panel title={t('research.fichaCurrentFundamentals')}><TtmPanel ttm={data.ttm} locale={locale} /></Panel>
+        <Panel title={t('research.debtLeases.title')}>
+          <DeferredResearchSection
+            build={async () => {
+              const [result] = await (debtLeasesRead ?? []);
+              if (result && !result.ok) throw result.error ?? new Error(result.reason);
+              return <DebtLeasesPanel data={result?.value ?? null} locale={locale} />;
+            }}
+            onError={() => <SectionLoadError locale={locale} title={t('research.debtLeases.title')} />}
+          />
+        </Panel>
         <Suspense fallback={<div className="h-28 animate-pulse rounded-xl border border-gray-800 bg-surface-1" />}>
           <FinancialsDividendPanel currency={company.currency} ticker={ticker} quotePromise={headerQuotePromise} />
         </Suspense>

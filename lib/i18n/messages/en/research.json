@@ -2102,6 +2102,22 @@
     "quarterCumulativeInferred": "{date} (year-to-date minus prior quarters, inferred)",
     "sumOf": "Sum of: {quarters}"
   },
+  "debtLeases": {
+    "formula": "Reported debt minus cash and any short-term investments from the same fiscal year-end. Operating leases are only added when separately reported.",
+    "title": "Net debt · single close",
+    "headlineEx": "Net debt (excl. operating leases)",
+    "headlineWith": "Net debt (incl. operating leases)",
+    "partTotalDebt": "Total debt",
+    "partCash": "Cash and equivalents",
+    "partShortTermInvestments": "Short-term investments",
+    "partOperatingLeases": "Operating leases",
+    "closeDate": "Close {date}",
+    "noData": "No canonical net debt data.",
+    "reasonNoTotalDebt": "No total debt reported at any official close.",
+    "reasonNoCashSameClose": "Debt is reported, but no cash from the same close.",
+    "leasesPartialNote": "The operating lease liability may be partial: ingestion cannot tell whether the issuer reported only the non-current part.",
+    "noShortTermInvestments": "No short-term investments reported at this close: nothing is subtracted for them."
+  },
   "thesisWithheld": {
     "dated": "Archived text from v{version}, generated on {date}: summary and figures withheld because {reason}. They are not presented as current analysis; the original is kept on file.",
     "undated": "Archived text from v{version}, with no verified generation date: summary and figures withheld because {reason}. They are not presented as current analysis; the original is kept on file.",

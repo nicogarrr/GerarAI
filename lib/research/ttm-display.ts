@@ -106,7 +106,6 @@ export const TTM_PANEL_METRICS = [
   'free_cash_flow',
   'cash_and_equivalents',
   'total_debt',
-  'net_debt',
   'total_equity',
 ] as const;
 
