@@ -1149,9 +1149,15 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
                   </p>
                 ) : null}
                 <ThesisSummary thesis={snapshot.latest_thesis} model={snapshot.model_summary} locale={locale} />
-                <Suspense fallback={<ThesisDecisionCard thesis={snapshot.latest_thesis} model={snapshot.model_summary} currency={snapshot.company.currency} locale={locale} />}>
-                  <LiveThesisDecisionCard fairValue={canonicalFairValuePromise} quote={headerQuotePromise} quoteSymbol={decisionQuoteSymbol} ticker={ticker} thesis={snapshot.latest_thesis} model={snapshot.model_summary} currency={snapshot.company.currency} locale={locale} />
-                </Suspense>
+                {/* La decisión completa solo en escritorio: por debajo de xl la
+                    cabecera ya pinta la tarjeta compacta (xl:hidden) con los
+                    mismos datos; sin este tope el usuario móvil veía la
+                    decisión dos veces en la misma pantalla (A12). */}
+                <div className="hidden xl:block">
+                  <Suspense fallback={<ThesisDecisionCard thesis={snapshot.latest_thesis} model={snapshot.model_summary} currency={snapshot.company.currency} locale={locale} />}>
+                    <LiveThesisDecisionCard fairValue={canonicalFairValuePromise} quote={headerQuotePromise} quoteSymbol={decisionQuoteSymbol} ticker={ticker} thesis={snapshot.latest_thesis} model={snapshot.model_summary} currency={snapshot.company.currency} locale={locale} />
+                  </Suspense>
+                </div>
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   {/*
                       Leer la tesis es la acción principal de una ficha (por eso
