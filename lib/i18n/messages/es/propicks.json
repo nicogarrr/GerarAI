@@ -239,6 +239,11 @@
     "naMark": "N/D",
     "naNote": "Sin datos para puntuar esta categoría: la puntuación ponderada usa un valor neutro (50), no una nota calculada.",
     "dcfExcludedNote": "La valoración (DCF) no entra en este ranking: un puesto alto no significa que la empresa esté barata. Revisa su ficha antes de decidir.",
+    "coverageFull": "Cobertura completa: las {categories} categorías del embudo tienen datos para cada empresa mostrada ({picks}).",
+    "coverageNone": "No hay datos en ninguna categoría para las empresas mostradas.",
+    "coveragePartial": "Faltan datos en las empresas mostradas: {details}.",
+    "coverageDetail": "{category}: {missing} de {picks} sin datos ({cause})",
+    "coverageNeutral": "Los datos ausentes entran como 50 neutro en el score general, no como una puntuación medida de la categoría.",
     "confidence": "Confianza:",
     "viewAnalysis": "Ver análisis completo"
   },

@@ -1,23 +1,5 @@
-/**
- * Copy MEDIDO de las categorías del embudo (caja «Sobre ProPicks IA»).
- *
- * Por qué este módulo: la caja decía antes, en literal, que «valoración y
- * momentum son neutras en los picks actuales sin datos». Eso era una
- * afirmación fija sobre un run concreto: el día que el embudo traiga CFROI/WACC
- * o momentum para todo el universo, la caja seguiría mintiendo, y un «faltan»
- * insinúa una cobertura que nadie va a completar. Aquí la frase se DERIVA de
- * los picks: el componente calcula qué categorías
- * están neutras en el run que está viendo (vía `allNeutralCategory`) y este
- * módulo solo compone el texto y la causa real de cada una.
- *
- * Las causas NO son suposiciones: son exactamente las métricas que consulta el
- * embudo en `lib/actions/propicks-funnel.actions.ts` (funnelCandidateToProPick)
- * para cada categoría. Una categoría sin la suya cae a 50 neutral y se marca
- * n/d en la tarjeta; no es un score malo, es «sin dato».
- *
- * Módulo puro (sin React y sin imports de runtime) para que un guard lo pueda
- * importar con `node --experimental-strip-types` y comprobar el copy.
- */
+/** Copy de cobertura calculado solo sobre las tarjetas de la selección visible. */
+import type { TranslateFn } from '@/lib/i18n/translate';
 import type { CategoryKey } from '@/lib/propicks/category-display';
 
 /** Idioma del texto (el módulo es puro: el componente le pasa el locale activo). */
@@ -50,7 +32,7 @@ export const CATEGORY_LABEL_ES: Record<CategoryKey, string> = {
  * momentum_12m y net_debt_to_ebitda (que no aplica a bancos).
  */
 export const CATEGORY_NEUTRAL_CAUSE: Record<CategoryKey, string> = {
-    value: 'sin CFROI y WACC por empresa',
+    value: 'faltan entradas de CFROI o WACC',
     growth: 'sin la serie de ingresos de 5 años',
     profitability: 'sin el marcador de calidad auditado',
     cashFlow: 'sin el margen de flujo libre de 5 años',
@@ -70,7 +52,7 @@ export const CATEGORY_LABEL_EN: Record<CategoryKey, string> = {
 
 /** La misma causa que `CATEGORY_NEUTRAL_CAUSE`, en inglés. */
 export const CATEGORY_NEUTRAL_CAUSE_EN: Record<CategoryKey, string> = {
-    value: 'missing per-company CFROI and WACC',
+    value: 'missing CFROI or WACC inputs',
     growth: 'missing the 5-year revenue series',
     profitability: 'missing the audited quality score',
     cashFlow: 'missing the 5-year free cash flow margin',
@@ -79,51 +61,39 @@ export const CATEGORY_NEUTRAL_CAUSE_EN: Record<CategoryKey, string> = {
 };
 
 export type CategoryNeutralNote = {
-    /** Marcador del checklist: ✓ todas con datos, ~ alguna neutra. */
     marker: '✓' | '~';
-    /** Frase completa, ya con las causas de cada categoría neutra. */
     text: string;
-    /** Categorías neutras en TODOS los picks del run. */
-    neutralKeys: CategoryKey[];
+    missingKeys: CategoryKey[];
 };
 
-/**
- * Estado de las categorías en el run que se está viendo.
- *
- * - `pickCount <= 0`: sin picks no hay nada que medir y NO se afirma nada
- *   (`null`). El componente cae entonces en el límite conocido del embudo.
- * - Sin ninguna categoría neutra: se dice que las seis puntúan con datos.
- * - Con alguna neutra: se nombran y se dice qué entrada falta de cada una.
- */
+/** Counts use the same neutral flags that cause N/D in the cards. */
 export function categoryNeutralNote(
-    neutralKeys: readonly CategoryKey[],
+    missingByCategory: Readonly<Partial<Record<CategoryKey, number>>>,
     pickCount: number,
-    locale: CategoryNoteLocale = 'es',
+    locale: CategoryNoteLocale,
+    t: TranslateFn,
 ): CategoryNeutralNote | null {
+    if (!pickCount) return null;
     const en = locale === 'en';
-    if (pickCount <= 0) return null;
-    if (neutralKeys.length === 0) {
+    const labels = en ? CATEGORY_LABEL_EN : CATEGORY_LABEL_ES;
+    const causes = en ? CATEGORY_NEUTRAL_CAUSE_EN : CATEGORY_NEUTRAL_CAUSE;
+    const missingKeys = CATEGORY_KEYS.filter((key) => (missingByCategory[key] ?? 0) > 0);
+    if (missingKeys.length === 0) {
         return {
             marker: '✓',
-            neutralKeys: [],
-            text: en
-                ? `All ${CATEGORY_KEYS.length} funnel categories have data for the ${pickCount} picks in this run: ` +
-                  'every one scores for real and every one ranks.'
-                :
-                `Las ${CATEGORY_KEYS.length} categorías del embudo tienen datos en los ` +
-                `${pickCount} picks de este run: todas puntúan de verdad y todas ordenan.`,
+            missingKeys,
+            text: t('propicks.content.coverageFull', { categories: CATEGORY_KEYS.length, picks: pickCount }),
         };
     }
-    const labels = neutralKeys.map((key) => (en ? CATEGORY_LABEL_EN : CATEGORY_LABEL_ES)[key]).join(', ');
-    const causes = neutralKeys.map((key) => (en ? CATEGORY_NEUTRAL_CAUSE_EN : CATEGORY_NEUTRAL_CAUSE)[key]).join('; ');
-    return {
-        marker: '~',
-        neutralKeys: [...neutralKeys],
-        text: en
-            ? `${labels}: data missing for the ${pickCount} picks in this run (${causes}). ` +
-              'The weighted score uses a neutral fallback (50), not a measured category score.'
-            :
-            `${labels}: sin datos en los ${pickCount} picks de este run (${causes}). ` +
-            'La puntuación ponderada usa un valor neutro (50), no una nota calculada para la categoría.',
-    };
+    const noCoverage = missingKeys.length === CATEGORY_KEYS.length && missingKeys.every((key) => missingByCategory[key] === pickCount);
+    const details = missingKeys.map((key) => t('propicks.content.coverageDetail', {
+        category: labels[key],
+        missing: missingByCategory[key] ?? 0,
+        picks: pickCount,
+        cause: causes[key],
+    })).join('; ');
+    const summary = noCoverage
+        ? t('propicks.content.coverageNone')
+        : t('propicks.content.coveragePartial', { details });
+    return { marker: '~', missingKeys, text: `${summary} ${t('propicks.content.coverageNeutral')}` };
 }

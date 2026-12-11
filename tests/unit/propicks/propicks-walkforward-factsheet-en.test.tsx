@@ -1,3 +1,4 @@
+import { createTranslator } from '@/lib/i18n/translate';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { WalkForwardBacktestResult } from '@/lib/actions/propicks-backtest.actions';
@@ -61,10 +62,10 @@ describe('Pro Picks en inglés: walk-forward, ficha de estrategia y nota de cate
     });
 
     it('la nota de categorías neutras sale en inglés y en español igual', () => {
-        expect(categoryNeutralNote(['value', 'momentum'], 20, 'en')?.text).toMatch(
-            /^CFROI-WACC spread, Momentum: data missing for the 20 picks in this run \(missing per-company CFROI and WACC; missing the 12-month price series\)/,
+        expect(categoryNeutralNote({ value: 20, momentum: 7 }, 20, 'en', createTranslator('en'))?.text).toMatch(
+            /CFROI-WACC spread: 20 of 20 without data.*Momentum: 7 of 20 without data/,
         );
-        expect(categoryNeutralNote([], 12, 'en')?.text).toMatch(/All 6 funnel categories have data for the 12 picks/);
-        expect(categoryNeutralNote(['value'], 3)?.text).toMatch(/^Spread CFROI-WACC: sin datos en los 3 picks/);
+        expect(categoryNeutralNote({}, 12, 'en', createTranslator('en'))?.text).toMatch(/Full coverage: all 6 funnel categories/);
+        expect(categoryNeutralNote({ value: 1 }, 3, 'es', createTranslator('es'))?.text).toMatch(/Spread CFROI-WACC: 1 de 3 sin datos/);
     });
 });
