@@ -83,6 +83,10 @@ const JUSTIFIED_USE_CLIENT: Record<string, string> = {
     'esqueletos y errores inline de las secciones del inicio (#7758): componentes cliente compartidos por el shell hidratado.',
   'lib/home/use-home-sections.ts':
     'hook de las lecturas del inicio (#7758): useState/useEffect/useRef con fetch por sección, AbortController y localStorage; no hay equivalente en servidor.',
+  'components/system/ServiceStatusBanner.tsx':
+    'bandera de estado del backend (#7782): sondeo periódico con useEffect/useState desde el cliente; en servidor no hay polling.',
+  'components/ui/degraded-state.tsx':
+    'estado de error con reintento (#7782): useRouter para re-ejecutar la lectura y useState/useEffect para el plazo del esqueleto (TimedFallback).',
   'components/portfolio/EditTransactionButton.tsx': 'next-dynamic, jsx-onOpenChange, jsx-onPointerDown, jsx-onFocus, importa cliente: components/ui/dialog.tsx, importa cliente: components/portfolio/EditTransactionDialog.tsx',
   'components/search/TickerSearchResultsPopover.tsx': 'jsx-onOpenChange, jsx-onOpenAutoFocus, jsx-onCloseAutoFocus, jsx-onInteractOutside, jsx-onPointerDown, jsx-onClick, importa cliente: components/ui/popover.tsx',
   'components/ui/lazy-toaster.tsx': 'dynamic-ssr-false, importa cliente: components/ui/sonner.tsx',

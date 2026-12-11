@@ -18,7 +18,11 @@ vi.mock('@/components/calendar/CompanyLogo', () => ({ CompanyLogo: () => null })
 vi.mock('@/components/common/TrackedAnalysisStatus', () => ({ TrackedAnalysisStatus: () => null }));
 vi.mock('@/components/common/ExtendedHoursLine', () => ({ default: () => null }));
 vi.mock('@/components/common/AnalystTargetLine', () => ({ default: () => null }));
-vi.mock('@/components/portfolio/HoldingSignals', () => ({ DcaLevelChip: () => null, FairValueLine: () => null, useHoldingSignals: () => null }));
+vi.mock('@/components/portfolio/HoldingSignals', () => {
+// Estado estable: las filas memorizan por identidad; un objeto nuevo por
+// render repintaría todas las filas en cada render del padre.
+const hsState = { signals: null, fairValuesFailed: false, dcaFailed: false };
+return { DcaLevelChip: () => null, FairValueLine: () => null, useHoldingSignals: () => null, useHoldingSignalsState: () => hsState };});
 vi.mock('@/components/portfolio/ImportIBKRButton', () => ({ default: () => null }));
 vi.mock('@/components/portfolio/ImportImageButton', () => ({ default: () => null }));
 vi.mock('@/components/portfolio/AddTransactionButton', () => ({ default: () => null }));

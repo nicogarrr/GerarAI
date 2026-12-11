@@ -6,6 +6,7 @@ import { flattenNavItems } from '@/lib/constants';
 import { getT } from '@/lib/i18n/server';
 import { i18nPageTitle } from '@/lib/i18n/metadata';
 import { Skeleton } from '@/components/ui/skeleton';
+import { DEGRADED_TIMEOUT_SECONDS, TimedFallback } from '@/components/ui/degraded-state';
 import DiscoverIdeasBlock from '@/components/discover/DiscoverIdeasBlock';
 import DiscoverMarketBlock from '@/components/discover/DiscoverMarketBlock';
 
@@ -45,16 +46,30 @@ export default async function Discover() {
       </header>
 
       <div className="mb-8 flex flex-col gap-4">
-        <Suspense fallback={<BlockSkeleton />}>
+        <Suspense
+          fallback={
+            <TimedFallback
+              description={t('ui.system.timedOutBody', { seconds: DEGRADED_TIMEOUT_SECONDS })}
+              retryLabel={t('common.actions.retry')}
+              skeleton={<BlockSkeleton />}
+              title={t('ui.system.timedOutTitle')}
+            />
+          }
+        >
           <DiscoverMarketBlock />
         </Suspense>
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <Suspense fallback={<BlockSkeleton />}>
-            <DiscoverIdeasBlock />
-          </Suspense>
-          <Suspense fallback={<BlockSkeleton />}>
-          </Suspense>
-        </div>
+        <Suspense
+          fallback={
+            <TimedFallback
+              description={t('ui.system.timedOutBody', { seconds: DEGRADED_TIMEOUT_SECONDS })}
+              retryLabel={t('common.actions.retry')}
+              skeleton={<BlockSkeleton />}
+              title={t('ui.system.timedOutTitle')}
+            />
+          }
+        >
+          <DiscoverIdeasBlock />
+        </Suspense>
       </div>
 
       <section aria-labelledby="discover-tools-title">

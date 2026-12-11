@@ -8,8 +8,12 @@ vi.mock('@/components/calendar/CompanyLogo', () => ({ CompanyLogo: () => null })
 vi.mock('@/components/common/TrackedAnalysisStatus', () => ({ TrackedAnalysisStatus: () => null }));
 vi.mock('@/components/common/ExtendedHoursLine', () => ({ default: () => null }));
 vi.mock('@/components/common/AnalystTargetLine', () => ({ default: () => null }));
+// useHoldingSignalsState devuelve un objeto ESTABLE (el componente memoiza filas
+// por su resultado): una constante en el mock, no un literal por llamada.
+const hsState = { get: () => ({ values: null, fairValueFailed: false, dcaFailed: false }) };
 vi.mock('@/components/portfolio/HoldingSignals', () => ({
     DcaLevelChip: () => null, FairValueLine: () => null, useHoldingSignals: () => null,
+    useHoldingSignalsState: () => hsState,
 }));
 vi.mock('@/components/portfolio/ImportIBKRButton', () => ({ default: () => <span>import-ibkr</span> }));
 vi.mock('@/components/portfolio/ImportImageButton', () => ({ default: () => <span>import-image</span> }));

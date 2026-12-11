@@ -39,6 +39,14 @@ export type HoldingSignals = {
     dca: Record<string, HoldingDcaLevel> | null;
 };
 
+/** Señales con el fallo de CADA mitad por separado: un 503 del motor de
+ *  valores justos no convierte el nivel DCA en «sin nivel», ni una caída
+ *  del DCA en «sin valor justo». */
+export type HoldingSignalsWithFailures = HoldingSignals & {
+    fairValuesFailed: boolean;
+    dcaFailed: boolean;
+};
+
 export const NO_DCA_LEVEL = 'Sin nivel';
 
 const SOURCES: readonly FairValueSource[] = ['tesis', 'motor', 'motor_orientativo'];

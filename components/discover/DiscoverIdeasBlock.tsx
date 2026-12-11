@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { EmptyLink, EmptyState } from '@/components/ui/empty-state';
 
 import { getUnifiedProPicks } from '@/lib/actions/propicks-unified.actions';
 import { deriveUnifiedViewState, toOpportunityRow, type OpportunityRow } from '@/lib/propicks/unified';
@@ -70,7 +71,11 @@ export default async function DiscoverIdeasBlock() {
             {partial ? <p className="mb-3 text-xs text-warn">{t('discover.ideas.partial')}</p> : null}
 
             {rows.length === 0 ? (
-                <p className="text-sm text-gray-500">{t('discover.ideas.empty')}</p>
+                <EmptyState
+                    action={<EmptyLink href="/propicks">{t('discover.ideas.open')}</EmptyLink>}
+                    description={t('discover.ideas.empty')}
+                    title={t('discover.ideas.title')}
+                />
             ) : (
                 <ol className="divide-y divide-gray-700/40">
                     {rows.map((row, index) => (

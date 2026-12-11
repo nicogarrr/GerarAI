@@ -41,7 +41,8 @@
     "dividendEx": "Ex-dividendo",
     "dividendPayment": "Pago de dividendo",
     "originPortfolio": "cartera",
-    "originWatchlist": "watchlist"
+    "originWatchlist": "watchlist",
+    "partialStale": "Calendario parcial: los días {days} vienen de una copia guardada (actualización pendiente)."
   },
   "tools": {
     "title": "Herramientas"
