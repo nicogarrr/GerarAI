@@ -97,7 +97,10 @@ describe('QuickGlancePanel · datos clave (estilo Stock Analysis)', () => {
         expect(screen.getByText('BPA (TTM)')).toBeVisible();
         expect(screen.getByText('Rentabilidad por dividendo')).toBeVisible();
         expect(screen.getByText(/0,44\s*%/)).toBeVisible();
-        expect(screen.getByText(/Yahoo Finance.*Payout 15,6\s*%/)).toBeVisible();
+        // Sin DPS no hay payout canónico: el payout_ratio de Yahoo se ignora
+        // y la nota queda solo con la fuente del rendimiento.
+        expect(screen.getByText(/Yahoo Finance \(no oficial\)$/)).toBeVisible();
+        expect(screen.queryByText(/Payout/)).toBeNull();
         expect(screen.getByText('Volumen (sesión)')).toBeVisible();
         expect(screen.getByText('Acciones en circulación')).toBeVisible();
     });
@@ -155,7 +158,12 @@ describe('QuickGlancePanel: filas opcionales sin relleno', () => {
         expect(screen.queryByText(/Yahoo Finance|Payout/)).toBeNull();
         view.rerender(await QuickGlancePanel({ ...base, keyStats, livePrice: 100, liveCurrency: 'EUR' }));
         expect(screen.getByText(/2,34\s*%/)).toBeVisible();
-        expect(screen.getByText(/Yahoo Finance.*Payout 42,0\s*%/)).toBeVisible();
+        // Con divisa distinta no hay BPA canónico aplicable ni payout: el
+        // rendimiento es el de Yahoo y la nota es el dividendo anual, nunca
+        // el payout_ratio de Yahoo.
+        expect(screen.getByText(/Yahoo Finance \(no oficial\)/)).toBeVisible();
+        expect(screen.getByText(/Dividendo anual.*1,20.*US\$/)).toBeVisible();
+        expect(screen.queryByText(/Payout/)).toBeNull();
     });
 
     it.each([null, undefined])('sin avg_volume %s no crea nota de media', async (avg_volume) => {

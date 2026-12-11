@@ -69,6 +69,19 @@ export function alertSourceHeadline(alert: Pick<TriggeredAlertDelivery, 'alert_t
     return /^(?:Noticia sobre|News about) [^:]+:\s*(.+)$/i.exec(alert.title.trim())?.[1].trim() || null;
 }
 
+/**
+ * El resumen de la tarjeta ES el titular de la fuente (no relleno): true
+ * cuando alertSourceHeadline devuelve un titular, false en caso contrario.
+ * Es el chequeo booleano que el guard scripts/alerts-card-copy-guard.test.ts
+ * usa para proteger la honestidad de las tarjetas de alerta. La equivalencia
+ * es exacta: en alertCardCopy el resumen es el titular siempre que existe
+ * (con empresa o sin ella) y el texto honesto sin titular en caso contrario;
+ * con formulario SEC el resumen es el del formulario y aquí no hay titular.
+ */
+export function alertSummaryIsSourceHeadline(alert: Pick<TriggeredAlertDelivery, 'alert_type' | 'title' | 'eventHeadline' | 'eventForm'>): boolean {
+    return alertSourceHeadline(alert) !== null;
+}
+
 /** A news alert without either a source link or a source headline is not shown. */
 export function alertCardIsPublishable(alert: Pick<TriggeredAlertDelivery, 'alert_type' | 'title' | 'eventHeadline' | 'eventForm' | 'sourceUrl'>): boolean {
     return !alert.alert_type.includes('news') || Boolean(alert.sourceUrl?.trim() || alertSourceHeadline(alert));

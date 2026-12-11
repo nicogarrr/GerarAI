@@ -119,7 +119,14 @@ export default function RadarGlobalView() {
                         {t('propicks.radar.generated', { date: new Date(result.generado_en).toLocaleString(locale === 'en' ? 'en-US' : 'es-ES'), regions: result.regiones.join(', ') || 'global' })}
                     </p>
                     {result.candidatos.length === 0 ? (
-                        <p className="text-sm text-gray-400">{t('propicks.radar.empty')}</p>
+                        <div className="space-y-1">
+                            <p className="text-sm text-gray-400">{t('propicks.radar.empty')}</p>
+                            {/* Vivo A12: no hay otro filtro que cambiar salvo
+                                la region; culpar a «estos filtros» engana.
+                                Y un 0 candidatos no es un error: el error
+                                tiene su propia tarjeta (ver arriba). */}
+                            <p className="text-xs text-gray-500">{t('propicks.radar.emptyHint')}</p>
+                        </div>
                     ) : (
                         <div className="grid gap-3 sm:grid-cols-2">
                             {result.candidatos.map((c) => (

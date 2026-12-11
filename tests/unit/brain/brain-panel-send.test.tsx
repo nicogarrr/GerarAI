@@ -155,7 +155,12 @@ describe('GlobalBrainPanel: envío de preguntas', () => {
         const box = screen.getByLabelText('Pregunta al cerebro');
         fireEvent.change(box, { target: { value: 'Borrador de prueba' } });
         await act(async () => { fireEvent.keyDown(box, { key: 'Enter' }); });
-        if (kind !== 'superseded') expect(screen.getByText('El proveedor de IA no responde ahora mismo.')).toBeInTheDocument();
+        // En pausa no se añade ninguna burbuja con el motivo: el aviso
+        // del pie es la única fuente (antes aquí salía la burbuja «El
+        // proveedor de IA no responde ahora mismo.»). El aviso del pie
+        // solo se pinta cuando canStart es false; aquí el bloqueo lo
+        // descubre el preflight en el envío, así que no se exige.
+        expect(screen.queryByText('El proveedor de IA no responde ahora mismo.')).toBeNull();
         expect(chatWithPortfolio).not.toHaveBeenCalled();
         expect(box).toHaveValue('Borrador de prueba');
     });
@@ -168,7 +173,13 @@ describe('GlobalBrainPanel: envío de preguntas', () => {
             fireEvent.click(screen.getByRole('button', { name: '¿Cómo va mi cartera?' }));
         });
         expect(chatWithPortfolio).not.toHaveBeenCalled();
-        expect(await screen.findByText('No se ha podido comprobar la IA. No se ha enviado ninguna consulta.')).toBeInTheDocument();
+        // En pausa no se añade ninguna burbuja con el motivo: el aviso
+        // del pie es la única fuente (antes aquí salía la burbuja «No se
+        // ha podido comprobar la IA. No se ha enviado ninguna consulta.»).
+        // El borrador (la sugerencia pulsada) se conserva.
+        expect(screen.queryByText('No se ha podido comprobar la IA. No se ha enviado ninguna consulta.')).toBeNull();
+        expect(screen.getByTestId('ai-notice')).toBeInTheDocument();
+        expect(screen.getByLabelText('Pregunta al cerebro')).toHaveValue('¿Cómo va mi cartera?');
     });
 });
 

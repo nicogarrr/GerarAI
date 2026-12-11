@@ -41,6 +41,10 @@ export interface Alert {
     ruleType?: string;
     /** Descripción del criterio en reglas derivadas de una tesis. */
     targetDescription?: string | null;
+    /** Métrica del criterio en reglas derivadas de una tesis («precio»,
+     *  «margen_seguridad_pct», «metrica:roic»…): decide con cuántos
+     *  decimales se muestra el umbral en /alerts. */
+    targetMetric?: string | null;
 }
 
 export interface CreateAlertInput {
@@ -54,7 +58,7 @@ type ResearchAlertRule = {
     active: boolean;
     name?: string | null;
     rule_type: Alert['type'];
-    target?: { description?: string | null } | null;
+    target?: { description?: string | null; metric?: string | null } | null;
     condition: Alert['condition'];
     channels: string[];
     trigger_count: number;
@@ -98,6 +102,7 @@ function toAlert(alert: ResearchAlertRule): Alert {
         name: alert.name ?? null,
         ruleType: alert.rule_type,
         targetDescription: alert.target?.description ?? null,
+        targetMetric: alert.target?.metric ?? null,
     };
 }
 
