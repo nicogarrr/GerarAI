@@ -263,7 +263,10 @@
     "confidenceNote": "No es una probabilidad. N/D si falta información en alguna de las seis categorías.",
     "viewAnalysis": "Ver análisis completo",
     "gradeLegend": "Grados: A (verde) es la mejor nota del embudo, B (verde azulado) buena, y el resto (amarillo) justa. n/d* = sin datos para puntuar esa categoría: entra neutral (50) y no discrimina.",
-    "whyPick": "Por qué este pick"
+    "whyPick": "Por qué este pick",
+    "marginNote": "El margen de seguridad no puntúa en este ranking: el precio puede estar por encima del valor DCF y el valor liderar por momentum y calidad.",
+    "followRemoved": "{symbol} eliminado de la watchlist",
+    "unfollowError": "No se pudo quitar de la watchlist"
   },
   "walkForward": {
     "title": "Backtest walk-forward point-in-time",
