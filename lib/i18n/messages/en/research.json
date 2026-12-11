@@ -387,6 +387,7 @@
     "betaNote": "Volatility vs the market, 5 years (unofficial)",
     "marketCapLabel": "Market cap",
     "peLabel": "P/E (TTM)",
+    "perSourceNote": "Live price / TTM EPS · period end {date}",
     "epsLabel": "EPS (TTM)",
     "dividendYieldLabel": "Dividend yield",
     "payoutNote": "Payout {pct}",
@@ -2172,6 +2173,19 @@
     "reasonNoCashSameClose": "Debt is reported, but no cash from the same close.",
     "leasesPartialNote": "The operating lease liability may be partial: ingestion cannot tell whether the issuer reported only the non-current part.",
     "noShortTermInvestments": "No short-term investments reported at this close: nothing is subtracted for them."
+  },
+  "claimFreshness": {
+    "title": "Claim freshness",
+    "noData": "No live claims for this company.",
+    "summary": "{fresh} fresh · {stale} stale · {never} never reviewed",
+    "needsReview": "{count} need review",
+    "stateFresh": "Fresh",
+    "stateStale": "Stale",
+    "stateNever": "Never reviewed",
+    "age": "{days} days",
+    "lastReviewed": "Last reviewed {date}",
+    "neverReviewed": "Never reviewed",
+    "ageBasisCreated": "since creation"
   },
   "valuationHistory": {
     "title": "Valuation history",

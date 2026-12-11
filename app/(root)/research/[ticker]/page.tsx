@@ -103,6 +103,7 @@ import { NewsPreparingNotice } from '@/components/research/NewsPreparingNotice';
 import { getNewsPreparing } from '@/lib/research/news-preparing';
 import { TtmPanel } from '@/components/research/TtmPanel';
 import { DebtLeasesPanel } from '@/components/research/DebtLeasesPanel';
+import { ClaimFreshnessPanel } from '@/components/research/ClaimFreshnessPanel';
 import { ValuationHistoryPanel } from '@/components/research/ValuationHistoryPanel';
 import { ShareholderIrrPanel } from '@/components/research/ShareholderIrrPanel';
 import { ThesisProjectionPanel } from '@/components/research/ThesisProjectionPanel';
@@ -151,6 +152,7 @@ import {
   getResearchDocumentsWorkspace,
   getResearchFinancialsWorkspace,
   getResearchDebtLeases,
+  getResearchClaimFreshness,
   getResearchValuationHistory,
   getResearchShareholderIrr,
   getResearchThesis5y,
@@ -892,6 +894,11 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   const debtLeasesRead = activeView === 'valuation' || activeView === 'financials'
     ? settleResearchBatch([
         { key: 'debt-leases', promise: withResearchTelemetry('debt-leases', () => getResearchDebtLeases(ticker)) },
+      ], RESEARCH_RENDER_BUDGET_MS)
+    : undefined;
+  const claimFreshnessRead = activeView === 'documents'
+    ? settleResearchBatch([
+        { key: 'claim-freshness', promise: withResearchTelemetry('claim-freshness', () => getResearchClaimFreshness(ticker)) },
       ], RESEARCH_RENDER_BUDGET_MS)
     : undefined;
   const valuationHistoryRead = activeView === 'valuation' || activeView === 'financials'
@@ -2022,6 +2029,16 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         {/* F249: las fichas enlazan a la fuente primaria cuando el
             documento tiene source_url (filings SEC la traen); sin URL la
             ficha queda como texto, nunca un enlace roto. */}
+        <Panel title={t('research.claimFreshness.title')}>
+          <DeferredResearchSection
+            build={async () => {
+              const [result] = await (claimFreshnessRead ?? []);
+              if (result && !result.ok) throw result.error ?? new Error(result.reason);
+              return <ClaimFreshnessPanel data={result?.value ?? null} locale={locale} />;
+            }}
+            onError={() => <SectionLoadError locale={locale} title={t('research.claimFreshness.title')} />}
+          />
+        </Panel>
         <Panel title={t('research.fichaDocuments')} actions={<Link className="inline-flex min-h-11 items-center text-sm text-teal-300" href={`/research/${encodeURIComponent(ticker)}/filings`}>{t('research.fichaYearOverYearReport')}</Link>}>
           {documents.length ? (
             <DocumentsList
