@@ -72,10 +72,10 @@ describe('SaveFilterForm', () => {
         expect(fields(b.container)).toMatchObject({ ranking_formula: '', ranking_direction: 'desc' });
     });
 
-    it('la página lo monta en resultados (un criterio) y en cada preset, y el catálogo sale de la cobertura', () => {
+    it('la página lo monta solo en resultados (un criterio) y el catálogo sale de la cobertura', () => {
         const page = readFileSync('app/(root)/screeners/page.tsx', 'utf8');
         expect(page).toContain('result.criteria.length === 1');
-        expect(page.match(/<SaveFilterForm/g)).toHaveLength(2);
+        expect(page.match(/<SaveFilterForm/g)).toHaveLength(1);
         expect(page).toContain('visibleCatalogKeys(metricCoverage)');
     });
 });
