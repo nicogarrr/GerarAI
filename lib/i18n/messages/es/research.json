@@ -184,6 +184,8 @@
   "fichaPerUnavailable": "No se pudo consultar el PER",
   "fichaHoldingLoadError": "No se pudo cargar tu posición en esta empresa.",
   "fichaLatestThesis": "Última tesis",
+  "fichaThesisUpdatedAt": "Actualizada el {date}",
+  "fichaThesisUnknown": "No se pudo comprobar si hay una tesis. Recarga la página para volver a intentarlo.",
   "fichaSharedThesis": "Compartida",
   "fichaAuditedDraftNotice": "Tesis auditada, pendiente de publicación. El texto no está aprobado y no es una recomendación publicada.",
   "trackRecordPage": {
