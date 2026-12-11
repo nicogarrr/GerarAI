@@ -24,7 +24,11 @@
     "market": "Mercado ({name}): Sharpe {v}",
     "delay": "Con un día de retraso: Sharpe {delayed} (base {base})",
     "checks": "Comprobaciones",
-    "state": { "pasa": "Pasa", "falla": "Falla", "nd": "N/D" },
+    "state": {
+      "pasa": "Pasa",
+      "falla": "Falla",
+      "nd": "N/D"
+    },
     "notAdvice": "No es consejo de inversión. Umbrales sin calibrar."
   },
   "follow": "Seguir",
@@ -318,7 +322,7 @@
     "basePositive": "Introduce una aportación base mayor que 0.",
     "title": "Backtest DCA: plano vs por niveles",
     "experimental": "Experimental: este backtest simula datos históricos. No predice resultados futuros ni incluye necesariamente todos los costes, impuestos o restricciones de ejecución. No es una recomendación de inversión.",
-    "formula": "Fórmula Nico v1 (1X–4X según la distancia bajo la media de 30 meses ajustada por volatilidad). Cada mes se decide con el cierre de ese mes y se compra al primer cierre del siguiente: sin mirar el futuro.",
+    "formula": "Fórmula propia v1 (1X–4X según la distancia bajo la media de 30 meses ajustada por volatilidad). Cada mes se decide con el cierre de ese mes y se compra al primer cierre del siguiente: sin mirar el futuro.",
     "from": "Desde (mes)",
     "to": "Hasta (mes)",
     "base": "Aportación base",

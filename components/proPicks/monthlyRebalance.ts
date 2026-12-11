@@ -210,6 +210,12 @@ export const PREVIOUS_MONTH_REASON = 'Estaba en la selección del mes anterior';
 export function reasonDisplayText(text: string, locale: Locale = 'es'): string {
     const legacyScore = /^(Score \S+\/100) con confianza .+$/.exec(text);
     if (legacyScore) return legacyScore[1];
+    // Exact known funnel templates only; persisted snapshots aren't rewritten.
+    const revenue = /^(?:Crecimiento anualizado de ingresos: ([+-]?[\d.]+(?:,\d+)?) %|Ingresos creciendo al ([+-]?[\d.]+(?:,\d+)?) % anual \(5 años\))$/.exec(text);
+    if (revenue) {
+        const amount = revenue[1] ?? revenue[2];
+        return locale === 'en' ? `Annualized revenue growth: ${esToEnNumber(amount)}%` : `Crecimiento anualizado de ingresos: ${amount} %`;
+    }
     if (locale !== 'en') return text;
     if (text === PREVIOUS_MONTH_REASON) return "It was in the previous month's selection";
     for (const [pattern, render] of SIGNAL_REASONS_EN) {
@@ -244,7 +250,6 @@ const SIGNAL_REASONS_EN: Array<[RegExp, (m: RegExpExecArray) => string]> = [
         (m) => `Quality framework: ${m[1]}/${m[2]} criteria passed on audited fundamentals`],
     [/^CFROI (\S+) % vs WACC (\S+) %: spread de (\S+) puntos$/,
         (m) => `CFROI ${n(m[1])}% vs WACC ${n(m[2])}%: spread of ${n(m[3])} points`],
-    [/^Ingresos creciendo al (\S+) % anual \(5 años\)$/, (m) => `Revenue growing ${n(m[1])}% a year (5 years)`],
     [/^Margen FCF medio del (\S+) % \(5 años\)$/, (m) => `Average FCF margin of ${n(m[1])}% (5 years)`],
     [/^Sorpresa media de beneficios (\S+) % en (\S+) trimestres? hasta (.+) \(valor (\S+)\)$/,
         (m) => `Average earnings surprise ${n(m[1])}% over ${pluralEn(m[2], 'quarter', 'quarters')} through ${m[3]} (value ${m[4]})`],

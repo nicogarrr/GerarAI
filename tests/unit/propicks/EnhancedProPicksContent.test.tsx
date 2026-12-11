@@ -83,6 +83,30 @@ describe('EnhancedProPicksContent: lista', () => {
         expect(screen.queryByText('50/100')).not.toBeInTheDocument();
     });
 
+    it('el motivo verificable muestra la etiqueta de la métrica, no su clave interna (a9-ux P5)', () => {
+        render(
+            <EnhancedProPicksContent
+                initialPicks={[pick({ confidenceReasons: [{ text: 'Spread de 43,9 puntos', metric: 'spread_cfroi_wacc', value: 43.9 }] })]}
+                generatedAt="2026-10-27T10:00:00Z"
+                initialPassedCount={1}
+            />,
+        );
+        expect(screen.getByText('Spread de 43,9 puntos').parentElement).toHaveAttribute(
+            'title',
+            'Dato verificado: Spread CFROI–WACC = 43.9',
+        );
+    });
+
+    it.each([
+        ['es', 'Crecimiento anualizado de ingresos: 12,3 %'],
+        ['en', 'Annualized revenue growth: 12.3%'],
+    ] as const)('muestra el motivo nuevo en la tarjeta sin un periodo inventado (%s)', (locale, visibleReason) => {
+        render(<LocaleProvider locale={locale}><EnhancedProPicksContent initialPicks={[pick({
+            confidenceReasons: [{ text: 'Crecimiento anualizado de ingresos: 12,3 %', metric: 'revenue_cagr', value: 12.3 }],
+        })]} /></LocaleProvider>);
+        expect(screen.getByText(visibleReason)).toBeInTheDocument();
+    });
+
     it('un pick con potencial >0 enseña el porcentaje con signo; sin precio registrado no inventa precio', () => {
         render(
             <EnhancedProPicksContent

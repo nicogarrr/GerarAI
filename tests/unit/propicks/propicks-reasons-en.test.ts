@@ -8,7 +8,7 @@ describe('Pro Picks en inglés: motivos y detalle de señales', () => {
         ['Marco de calidad 7/9 criterios superados según fundamentales auditados',
             'Quality framework: 7/9 criteria passed on audited fundamentals'],
         ['CFROI 18,4 % vs WACC 8,1 %: spread de 10,3 puntos', 'CFROI 18.4% vs WACC 8.1%: spread of 10.3 points'],
-        ['Ingresos creciendo al 50,2 % anual (5 años)', 'Revenue growing 50.2% a year (5 years)'],
+        ['Crecimiento anualizado de ingresos: 50,2 %', 'Annualized revenue growth: 50.2%'],
         ['Margen FCF medio del 21,7 % (5 años)', 'Average FCF margin of 21.7% (5 years)'],
         ['Sorpresa media de beneficios +4,2 % en 4 trimestres hasta 2026-Q3 (valor 4.2)',
             'Average earnings surprise +4.2% over 4 quarters through 2026-Q3 (value 4.2)'],
@@ -28,6 +28,14 @@ describe('Pro Picks en inglés: motivos y detalle de señales', () => {
     });
     it('en español el motivo queda tal cual', () => {
         for (const [es] of cases) expect(reasonDisplayText(es, 'es')).toBe(es);
+    });
+    it.each([
+        ['es', 'Crecimiento anualizado de ingresos: -5,2 %'],
+        ['en', 'Annualized revenue growth: -5.2%'],
+    ] as const)('normaliza el motivo histórico exacto sin inventar periodo (%s)', (locale, expected) => {
+        expect(reasonDisplayText('Ingresos creciendo al -5,2 % anual (5 años)', locale)).toBe(expected);
+        expect(reasonDisplayText('Ingresos creciendo al -5,2 % anual (5 años) según un documento externo', locale))
+            .toBe('Ingresos creciendo al -5,2 % anual (5 años) según un documento externo');
     });
     it('un motivo desconocido no se toca', () => {
         expect(reasonDisplayText('Algo nuevo del backend', 'en')).toBe('Algo nuevo del backend');

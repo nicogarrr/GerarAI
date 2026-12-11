@@ -33,7 +33,7 @@ export const CATEGORY_LABEL_ES: Record<CategoryKey, string> = {
  */
 export const CATEGORY_NEUTRAL_CAUSE: Record<CategoryKey, string> = {
     value: 'faltan entradas de CFROI o WACC',
-    growth: 'sin la serie de ingresos de 5 años',
+    growth: 'sin historial suficiente para calcular el crecimiento anualizado de ingresos',
     profitability: 'sin el marcador de calidad auditado',
     cashFlow: 'sin el margen de flujo libre de 5 años',
     momentum: 'sin la serie de precios de 12 meses',
@@ -53,7 +53,7 @@ export const CATEGORY_LABEL_EN: Record<CategoryKey, string> = {
 /** La misma causa que `CATEGORY_NEUTRAL_CAUSE`, en inglés. */
 export const CATEGORY_NEUTRAL_CAUSE_EN: Record<CategoryKey, string> = {
     value: 'missing CFROI or WACC inputs',
-    growth: 'missing the 5-year revenue series',
+    growth: 'insufficient revenue history to calculate annualized growth',
     profitability: 'missing the audited quality score',
     cashFlow: 'missing the 5-year free cash flow margin',
     momentum: 'missing the 12-month price series',

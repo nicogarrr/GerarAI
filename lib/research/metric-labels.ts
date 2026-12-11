@@ -184,6 +184,8 @@ export const METRIC_LABELS: Record<string, string> = {
 export function metricLabel(metric: string, locale: 'es' | 'en' = 'es'): string {
     const t = createTranslator(locale);
     switch (metric) {
+        case 'revenue_cagr': return t('researchShared.missingMetricLabels.revenueCagr');
+        case 'spread_cfroi_wacc': return t('researchShared.missingMetricLabels.spreadCfroiWacc');
         case 'net_debt_at_target_value': return t('researchShared.missingMetricLabels.netDebtAtTargetValue');
         case 'total_debt_or_complete_components': return t('researchShared.missingMetricLabels.totalDebtOrCompleteComponents');
         case 'cost_of_debt': return t('researchShared.missingMetricLabels.costOfDebt');

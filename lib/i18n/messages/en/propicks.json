@@ -24,7 +24,11 @@
     "market": "Market ({name}): Sharpe {v}",
     "delay": "With a one-day delay: Sharpe {delayed} (base {base})",
     "checks": "Checks",
-    "state": { "pasa": "Pass", "falla": "Fail", "nd": "N/A" },
+    "state": {
+      "pasa": "Pass",
+      "falla": "Fail",
+      "nd": "N/A"
+    },
     "notAdvice": "Not investment advice. Thresholds uncalibrated."
   },
   "follow": "Follow",
@@ -318,7 +322,7 @@
     "basePositive": "Enter a base contribution greater than 0.",
     "title": "DCA backtest: flat vs tiered",
     "experimental": "Experimental: this backtest simulates historical data. It doesn't predict future results and doesn't necessarily include every cost, tax or execution constraint. It isn't an investment recommendation.",
-    "formula": "Nico Formula v1 (1X–4X depending on the distance below the volatility-adjusted 30-month average). Each month's decision uses that month's close, and the buy happens at the next month's first close: no look-ahead.",
+    "formula": "In-house formula v1 (1X–4X depending on the distance below the volatility-adjusted 30-month average). Each month's decision uses that month's close, and the buy happens at the next month's first close: no look-ahead.",
     "from": "From (month)",
     "to": "To (month)",
     "base": "Base contribution",

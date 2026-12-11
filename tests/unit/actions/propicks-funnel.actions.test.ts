@@ -123,7 +123,7 @@ describe('funnelCandidateToProPick: escalas deterministas documentadas', () => {
         expect(spread?.text).toContain('12,5 % vs WACC 8,5 %');
         expect(spread?.text).toContain('spread de 4 puntos');
         const cagr = p.confidenceReasons.find((r) => r.metric === 'revenue_cagr');
-        expect(cagr?.text).toBe('Ingresos creciendo al 10 % anual (5 años)');
+        expect(cagr?.text).toBe('Crecimiento anualizado de ingresos: 10 %');
     });
 
     it('extremos se acotan a 0-100 (spread +20pp no da 150)', async () => {
