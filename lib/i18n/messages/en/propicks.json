@@ -304,7 +304,8 @@
       "prices": "Provider closing prices without explicit dividends; no taxes or slippage beyond the stated costs.",
       "snapshots": "The ProPicks selection (quality, value, insiders, 13F) is frozen each month in a point-in-time snapshot; that history is the basis for a future backtest without look-ahead bias, and there aren't enough months yet.",
       "disclaimer": "Simulated past results don't guarantee future returns. This is not financial advice."
-    }
+    },
+    "exportCsv": "Export CSV"
   },
   "factsheet": {
     "noData": "No data",

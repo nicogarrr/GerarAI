@@ -5,6 +5,8 @@ import { MethodologyDisclosure } from '@/components/ui/methodology-disclosure';
 import { EmptyState } from '@/components/ui/empty-state';
 import { BarChart3 } from 'lucide-react';
 import { useFormat, useT } from '@/lib/i18n/client';
+import ExportCsvButton from '@/components/ui/ExportCsvButton';
+import { toCsvRow, toCsvTable } from '@/lib/export/download-csv';
 import type { WalkForwardBacktestResult } from '@/lib/actions/propicks-backtest.actions';
 
 interface WalkForwardResultsProps {
@@ -29,6 +31,28 @@ export default function WalkForwardResults({ result }: WalkForwardResultsProps) 
     /** El backtest entrega porcentajes ya multiplicados por 100 (puntos, no ratio). */
     const fmtPct = (v: number, digits = 2) =>
         formatPercent(v, { fromRatio: false, digits, signDisplay: 'always' });
+    // Exportar CSV del backtest ya cargado: resumen + tabla mensual
+    // completa (vivo A12: sin exportar en ninguna superficie de ProPicks).
+    const csv = [
+        toCsvRow([t('propicks.walkForward.title')]),
+        toCsvRow([t('propicks.walkForward.netReturn'), fmtPct(result.retornoNeto)]),
+        toCsvRow([t('propicks.walkForward.grossReturn'), fmtPct(result.retornoBruto)]),
+        toCsvRow([t('propicks.walkForward.spySamePeriod'), fmtPct(result.spy)]),
+        toCsvRow(['Sharpe', formatNumber(result.sharpe, { minimumFractionDigits: 2, maximumFractionDigits: 2 })]),
+        toCsvRow(['Sortino', formatNumber(result.sortino, { minimumFractionDigits: 2, maximumFractionDigits: 2 })]),
+        toCsvRow([t('propicks.walkForward.maxDrawdown'), formatPercent(result.maxDD, { fromRatio: false, digits: 2 })]),
+        '',
+        toCsvTable(
+            [t('propicks.walkForward.colCutoff'), 'Picks', t('propicks.walkForward.colNetMonth'), 'SPY', t('propicks.walkForward.colTurnover')],
+            result.tablaMensual.map((row) => [
+                formatMarketDate(row.asOf),
+                row.picks.join(', '),
+                fmtPct(row.retNeto),
+                fmtPct(row.spy),
+                formatPercent(row.turnover, { fromRatio: false, digits: 0 }),
+            ]),
+        ),
+    ].join('\r\n');
     const months = formatNumber(result.months, { maximumFractionDigits: 0 });
     const picksPerMonth = formatNumber(result.picksPorMes, { maximumFractionDigits: 0 });
     const first = result.tablaMensual[0];
@@ -60,6 +84,9 @@ export default function WalkForwardResults({ result }: WalkForwardResultsProps) 
                 <div className="mb-2 flex items-center gap-3">
                     <BarChart3 aria-hidden="true" className="h-6 w-6 text-teal-400" />
                     <h3 className="text-xl font-bold text-gray-100">{t('propicks.walkForward.title')}</h3>
+                    <div className="ml-auto">
+                        <ExportCsvButton csv={csv} filename="propicks-walk-forward.csv" label={t('propicks.walkForward.exportCsv')} />
+                    </div>
                 </div>
                 <p className="text-sm text-gray-400">
                     {t('propicks.walkForward.summary', { months, picks: picksPerMonth })}

@@ -304,7 +304,8 @@
       "prices": "Precios de cierre del proveedor sin dividendos explícitos; sin impuestos ni deslizamiento más allá de los costes indicados.",
       "snapshots": "La selección de ProPicks (calidad, valor, insiders, 13F) se congela cada mes en un snapshot point-in-time; ese historial es la base de un backtest futuro sin sesgo de anticipación, y todavía no hay meses suficientes.",
       "disclaimer": "Resultados pasados simulados no garantizan rendimientos futuros. Esto no es asesoramiento financiero."
-    }
+    },
+    "exportCsv": "Exportar CSV"
   },
   "factsheet": {
     "noData": "Sin dato",
