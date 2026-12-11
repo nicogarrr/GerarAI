@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   baseAssumptionsText,
   blockerLabel,
+  dcfReconciliationView,
   reverseDcfText,
   scenarioNotesList,
   scenarioWarningLines,
@@ -127,5 +128,25 @@ describe('scenarioWarningLines', () => {
     expect(scenarioWarningLines(null)).toEqual([]);
     expect(scenarioWarningLines({})).toEqual([]);
     expect(scenarioWarningLines({ scenario_set: { scenarios: [{ name: 'a' }] } })).toEqual([]);
+  });
+});
+
+describe('DCF reconciliation on the producer wire contract', () => {
+  const display = { official_fair_value: 137.14, base_value: 120, scenario_range: [80, 190], currency: 'USD', share_basis: 'adr' };
+  const wire = { engine: 'standard_dcf', official_fair_value: 120, scenario_range: [60, 170], display };
+  it('reads only converted, verified display fields, not raw numbers or old range shapes', () => {
+    expect(dcfReconciliationView(wire)).toEqual({ official: 137.14, currency: 'USD', shareBasis: 'adr', range: [80,190], baseRelation: 'different' });
+  });
+  it('rejects partial, missing or ambiguous valuation units and other engines', () => {
+    for (const data of [null, {}, { ...wire, display: null }, { ...wire, engine: 'shareholder_irr' },
+      ...[null, 0, -1, '137.14', NaN].map(value => ({ ...wire, display: { ...display, official_fair_value: value } })),
+      { ...wire, display: { ...display, currency: null } }, { ...wire, display: { ...display, share_basis: null } }]) {
+      expect(dcfReconciliationView(data)).toBeNull();
+    }
+  });
+  it('suppresses incomplete, reversed and method-shaped ranges', () => {
+    for (const bad of [null, [100], [200,100], [0,100], [50,Infinity], { low: 80, high: 190 }]) {
+      expect(dcfReconciliationView({ ...wire, display: { ...display, scenario_range: bad } })?.range).toBeNull();
+    }
   });
 });

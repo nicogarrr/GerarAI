@@ -13,7 +13,9 @@ from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import redact_secrets
+from app.core.local_date import local_today
 from app.models import Company, MarketPrice, Position, ValuationModel, ValuationOutput
+from app.services.decision_valuation_units import listed_basis, positive_value, value_currency as verified_value_currency
 from app.services.price_units import listing_price, price_in_currency
 from app.services.split_adjustment import split_after_price, split_events_by_company
 from app.valuation.call_cache import valuation_call_cache
@@ -49,6 +51,7 @@ from app.valuation.point_in_time import (
     resolve_as_of,
 )
 from app.valuation.pre_revenue_track_record import pre_revenue_track_record
+from app.valuation.scenario_model import build_reconciliation
 from app.valuation.sbc_note import SBC_HISTORY_METRICS, sbc_adjustment
 from app.valuation.track_record import dcf_track_record
 
@@ -141,11 +144,13 @@ class ModelPrice:
     currency_origin: str = "inferred"
 
 
-def resolve_model_price(db: Session, company_id: int, as_of: date | None = None) -> ModelPrice | None:
+def resolve_model_price(
+    db: Session, company_id: int, as_of: date | None = None, today: date | None = None,
+) -> ModelPrice | None:
     """El precio real mas FRESCO del valor, en unidad principal; None si no hay.
 
-    Candidatos: el ultimo cierre de ``MarketPrice`` (``date <= as_of`` con
-    cutoff) y el mark de una posicion ABIERTA (``quantity > 0``), con la fecha
+    Candidatos: el último cierre de ``MarketPrice`` hasta hoy o hasta un
+    ``as_of`` anterior y el mark de una posicion ABIERTA (``quantity > 0``), con la fecha
     ``Position.as_of`` que escriben la reconstruccion, IBKR y el refresco de
     mercado. Gana el mas reciente; a igual fecha, el cierre oficial. Un mark
     sin fecha fiable (fila manual) solo sirve si no hay ningun cierre. Antes se
@@ -163,9 +168,11 @@ def resolve_model_price(db: Session, company_id: int, as_of: date | None = None)
     quote_unit = listing_quote_unit(ticker, company_currency)
 
     close: ModelPrice | None = None
-    price_query = select(MarketPrice).where(MarketPrice.company_id == company_id)
-    if as_of is not None:
-        price_query = price_query.where(MarketPrice.date <= as_of)
+    today = today or local_today()
+    cutoff = min(as_of, today) if as_of is not None else today
+    price_query = select(MarketPrice).where(
+        MarketPrice.company_id == company_id, MarketPrice.date <= cutoff,
+    )
     market_price = db.scalar(price_query.order_by(desc(MarketPrice.date)).limit(1))
     if market_price and market_price.close and float(market_price.close) > 0:
         major, _ = normalize_currency(quote_unit)
@@ -219,6 +226,7 @@ def resolve_model_price(db: Session, company_id: int, as_of: date | None = None)
                 Position.company_id == company_id,
                 Position.quantity > 0,
                 Position.market_price > 0,
+                Position.as_of <= cutoff,
             )
             .order_by(desc(Position.as_of), desc(Position.id))
             .limit(1)
@@ -741,9 +749,23 @@ def _fair_value_range(result: dict, cross: dict) -> dict | None:
     if len(components) < 2:
         return None
     values = [item["value"] for item in components]
+    low_item = min(components, key=lambda item: item["value"])
+    high_item = max(components, key=lambda item: item["value"])
+    # H5 (auditorías 9/10/11): el rango 101,95–366,88 no casaba con el
+    # escenario bajista (165,44) porque este rango NO es de escenarios:
+    # es el contraste entre el DCF y las medianas de múltiplos de
+    # comparables. Ahora cada extremo dice de qué método sale, y el rango
+    # de escenarios viaja al lado para que la UI no los mezcle.
+    scenarios = [positive_value(result.get(f"{name}_value")) for name in ("bear", "base", "bull")]
+    complete = [value for value in scenarios if value is not None]
+    scenario_range = {"low": min(complete), "high": max(complete)} if len(complete) == 3 else None
     return {
         "low": min(values),
         "high": max(values),
+        "kind": "cross_method_contrast",
+        "low_method": low_item["label"],
+        "high_method": high_item["label"],
+        "scenario_range": scenario_range,
         "components": components,
         "currency": cross.get("value_currency"),
         "method": "dcf_plus_peer_multiples",
@@ -751,6 +773,55 @@ def _fair_value_range(result: dict, cross: dict) -> dict | None:
             "Rango entre el valor del DCF y el valor implícito por múltiplos de comparables "
             "(mediana de los peers aplicada a la cifra propia). Contraste, no valor publicado."
         ),
+    }
+
+
+def _attach_dcf_engine_reconciliation(result: dict) -> None:
+    """Attach the raw model audit before FX without changing the engine result contract."""
+    trace = result.get("trace")
+    if not isinstance(trace, dict) or trace.get("engine") != "standard_dcf" or "expected_value" not in result:
+        return
+    definitions = (trace.get("scenarios") or {})
+    probabilities = {key: (definitions.get(key, {}).get("definition") or {}).get("probability")
+                     for key in ("bear", "base", "bull")}
+    reverse = result.get("reverse_dcf") or {}
+    trace["reconciliation"] = build_reconciliation(
+        engine="standard_dcf", official_key="expected_value",
+        values={key: result.get(f"{key}_value") for key in ("bear", "base", "bull")},
+        probabilities=probabilities, expected=result.get("expected_value"),
+        reverse={**reverse, "method": (reverse.get("trace") or {}).get("method")} if reverse else None,
+        expected_note=(result.get("scenario_notes") or {}).get("expected"),
+    )
+
+
+def _attach_reconciliation_display(result: dict, company: Company) -> None:
+    """Expose the final units after FX, ADR selection and publication checks."""
+    trace = result["trace"]
+    reconciliation = trace.get("reconciliation")
+    dcf = isinstance(reconciliation, dict) and reconciliation.get("engine") == "standard_dcf"
+    if dcf:
+        reconciliation["display"] = None
+    trace["valuation_units"] = None
+    currency = verified_value_currency(result.get("value_currency"))
+    listed = result.get("listed_share_values")
+    use_listed = isinstance(listed, dict)
+    basis = listed_basis(company, result.get("value_per_share_basis"), result.get("adr_ratio"), used_listed_value=use_listed)
+    if not currency or not basis:
+        return
+    values = {key: positive_value(listed.get(key) if use_listed else result.get(f"{key}_value"))
+              for key in ("bear", "base", "bull", "expected")}
+    trace["valuation_units"] = {
+        "currency": currency, "share_basis": basis,
+        "scenarios": {key: values[key] for key in ("bear", "base", "bull")},
+    }
+    if not dcf or result.get("status") != "ok" or result.get("publishable") is not True or result.get("publication_blockers") or values["expected"] is None:
+        return
+    scenarios = [values[key] for key in ("bear", "base", "bull") if values[key] is not None]
+    reconciliation["display"] = {
+        **trace["valuation_units"],
+        "official_fair_value": values["expected"],
+        "base_value": values["base"],
+        "scenario_range": [min(scenarios), max(scenarios)] if len(scenarios) == 3 else None,
     }
 
 
@@ -763,9 +834,11 @@ class ValuationService:
             return self._value_company(db, company, as_of=as_of)
 
     def _value_company(self, db: Session, company: Company, *, as_of: date | None = None) -> dict:
+        today = local_today()
+        price_cutoff = min(as_of, today) if as_of is not None else today
         price_error = None
         try:
-            resolved_price = resolve_model_price(db, company.id, as_of)
+            resolved_price = resolve_model_price(db, company.id, as_of, today)
         except Exception as exc:  # noqa: BLE001 - sin precio, la valoracion sigue sin MOS
             price_error = type(exc).__name__
             logger.warning("Model price lookup failed company_id=%s error=%s", company.id, price_error)
@@ -780,7 +853,7 @@ class ValuationService:
         price_basis_unknown = resolved_price is not None and split_after_price(
             split_events_by_company(db, [company.id]).get(company.id, []),
             resolved_price.as_of,
-            as_of or date.today(),
+            price_cutoff,
         )
         if price_basis_unknown:
             current_price = None
@@ -813,7 +886,7 @@ class ValuationService:
         fx_date = (
             resolved_price.as_of
             if resolved_price is not None and resolved_price.as_of is not None
-            else (as_of or date.today())
+            else price_cutoff
         )
         currency_gate = _reconcile_currency(
             db,
@@ -877,6 +950,7 @@ class ValuationService:
                 currency_gate.update(status="blocked", reason="unverified_dcf_monetary_inputs")
                 price_comparable = False
                 value_currency = None
+            _attach_dcf_engine_reconciliation(result)
             to_listing = currency_gate.get("reporting_to_listing") if price_comparable else None
             if to_listing is not None:
                 # Valores por accion de vuelta a la divisa del listado (misma
@@ -1069,6 +1143,7 @@ class ValuationService:
         # de donde sale: el cierre o el mark de la posicion, el mas fresco.
         result["trace"]["price_currency"] = price_currency
         result["trace"]["price_source"] = resolved_price.source if resolved_price is not None else None
+        _attach_reconciliation_display(result, company)
 
         return result
 

@@ -175,8 +175,8 @@ import { headerQuoteFromMarket, priceAsOfFromMarket } from '@/lib/research/heade
 import { readOverviewMarket, thesisLiveQuote } from '@/lib/research/overview-market';
 import QuickAlertButton from '@/components/research/QuickAlertButton';
 import ThesisMemo from '@/components/research/ThesisMemo';
-import { valuationScenarioDisplay } from '@/lib/research/listed-share-values';
-import { baseAssumptionsText, blockerLabel, reverseDcfText, scenarioNotesList, scenarioWarningLines } from '@/lib/research/valuation-display';
+import { ValuationPriceScenarioCards } from '@/components/research/ValuationPriceScenarioCards';
+import { baseAssumptionsText, blockerLabel, dcfReconciliationView, readScenarioMoney, reverseDcfText, scenarioNotesList, scenarioWarningLines } from '@/lib/research/valuation-display';
 import { impliedGrowthText, sbcAdjustmentText, trackRecordText, valuationMethodView } from '@/lib/research/valuation-method';
 import { scenarioNoteText } from '@/lib/research/scenario-notes-text';
 import ThesisExportMenu from '@/components/research/ThesisExportMenu';
@@ -421,7 +421,7 @@ async function QuickGlanceWithKeyStats({
   return <QuickGlancePanel {...props} keyStats={keyStats} liveCurrency={quote?.currency} livePrice={quote?.price ?? null} ttm={ttm} />;
 }
 
-async function ValuationView({ valuation, currency, ticker }: { valuation: ResearchValuation | null; currency: string; ticker: string }) {
+async function ValuationView({ valuation, ticker }: { valuation: ResearchValuation | null; ticker: string }) {
   const t = await getT();
   const fmt = await getFormat();
   const locale = await getLocale();
@@ -456,26 +456,16 @@ async function ValuationView({ valuation, currency, ticker }: { valuation: Resea
   const reverseText = reverseDcfText(valuation.reverse_dcf, locale);
   const impliedGrowth = impliedGrowthText(valuation.implied_growth, locale);
   const methodView = valuationMethodView(valuation);
+  const verifiedUnits = readScenarioMoney(valuation.trace?.valuation_units);
+  const comparableRange = verifiedUnits?.shareBasis === 'ordinary_share' && methodView?.range?.currency === verifiedUnits.currency
+    ? methodView.range : null;
   const trackRecord = trackRecordText(valuation.track_record, locale);
   const sbcLine = sbcAdjustmentText(valuation.sbc_adjustment, locale);
   const assumptionsText = baseAssumptionsText(valuation.trace, locale);
-  // F348: el precio del modelo es un snapshot persistido; el precio canónico
-  // (en vivo) es el de la cabecera. El del modelo se rotula con su fecha,
-  // nunca como precio actual.
-  const scenarios = valuationScenarioDisplay(
-    {
-      bear: valuation.bear_value,
-      base: valuation.base_value,
-      bull: valuation.bull_value,
-      expected: valuation.expected_value,
-    },
-    valuation,
-  );
-  const basisLabel = scenarios.label;
-  const priceAsOf = typeof valuation.trace?.price_as_of === 'string' ? valuation.trace.price_as_of : null;
-  const modelPriceLabel = priceAsOf
-    ? t('research.ficha.modelPriceAt', { date: formatMarketDate(priceAsOf, { day: 'numeric', month: 'short' }, undefined, locale) })
-    : t('research.ficha.modelPriceNoDate');
+  // Reconciliación DCF (#7852): el oficial es el ponderado por escenarios,
+  // no la base. Solo en la rama publicable: con la valoración bloqueada no
+  // se puede presentar una cifra como oficial.
+  const reconciliation = dcfReconciliationView(valuation.trace?.reconciliation);
   const modelLabel = termLabel(valuation.model_type, locale);
   const engineText = engine ? t('research.ficha.engineSuffix', { engine: termLabel(engine, locale) }) : '';
   const resolvedMethod = method && method !== 'unassigned' ? methodLabel(method, locale) : '';
@@ -490,7 +480,7 @@ async function ValuationView({ valuation, currency, ticker }: { valuation: Resea
     return (
       <div className="space-y-3">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <Stat label={modelPriceLabel} value={fmt.formatMoney(valuation.current_price, currency)} />
+          <ValuationPriceScenarioCards price={valuation.current_price} trace={valuation.trace} locale={locale} guidance priceOnly />
         </div>
         <div className="rounded-lg border border-amber-900/70 bg-amber-950/20 p-4 text-sm text-amber-200">
           <p className="font-semibold">{t('research.ficha.engineGuidanceTitle')}</p>
@@ -502,9 +492,7 @@ async function ValuationView({ valuation, currency, ticker }: { valuation: Resea
           {engineNotice ? <p className="mt-2 text-xs text-amber-200/70">{t('research.ficha.engineNote', { note: engineNoticeText(engineNotice, locale) })}</p> : null}
         </div>
         <div className="grid grid-cols-1 gap-4 opacity-60 sm:grid-cols-3">
-          <Stat label={`${t('research.ficha.bearGuidance')}${basisLabel}`} value={fmt.formatMoney(scenarios.values.bear as number | null, currency)} />
-          <Stat label={`${t('research.ficha.baseGuidance')}${basisLabel}`} value={fmt.formatMoney(scenarios.values.base as number | null, currency)} />
-          <Stat label={`${t('research.ficha.bullGuidance')}${basisLabel}`} value={fmt.formatMoney(scenarios.values.bull as number | null, currency)} />
+          <ValuationPriceScenarioCards price={null} trace={valuation.trace} locale={locale} guidance />
         </div>
         {scenarioNotes.length ? (
           <ul className="list-disc space-y-1 pl-5 text-xs leading-5 text-amber-300/80">
@@ -532,11 +520,20 @@ async function ValuationView({ valuation, currency, ticker }: { valuation: Resea
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label={modelPriceLabel} value={fmt.formatMoney(valuation.current_price, currency)} />
-        <Stat label={`${t('research.ficha.bear')}${basisLabel}`} value={fmt.formatMoney(scenarios.values.bear as number | null, currency)} />
-        <Stat label={`${t('research.ficha.base')}${basisLabel}`} value={fmt.formatMoney(scenarios.values.base as number | null, currency)} />
-        <Stat label={`${t('research.ficha.bull')}${basisLabel}`} value={fmt.formatMoney(scenarios.values.bull as number | null, currency)} />
+        <ValuationPriceScenarioCards price={valuation.current_price} trace={valuation.trace} locale={locale} />
       </div>
+      {reconciliation ? (
+        <div className="rounded-lg border border-teal-900/60 bg-teal-950/20 p-3" data-testid="dcf-reconciliation">
+          <p className="text-xs font-semibold uppercase tracking-wider text-teal-200">{t('research.ficha.dcfReconciliationTitle')}</p>
+          <p className="mt-2 text-2xl font-bold tabular-nums text-gray-100">{fmt.formatMoney(reconciliation.official, reconciliation.currency)}</p>
+          <p className="mt-1 text-xs text-gray-400">{t(reconciliation.shareBasis === 'adr' ? 'research.ficha.dcfReconciliationPerAdr' : 'research.ficha.dcfReconciliationPerShare')}</p>
+          {reconciliation.range ? (
+            <p className="mt-1 text-xs text-gray-400">{t('research.ficha.dcfReconciliationRange', { low: fmt.formatMoney(reconciliation.range[0], reconciliation.currency), high: fmt.formatMoney(reconciliation.range[1], reconciliation.currency) })}</p>
+          ) : <p className="mt-1 text-xs text-gray-400">{t('research.ficha.dcfReconciliationRangeUnavailable')}</p>}
+          <p className="mt-1 text-xs leading-5 text-gray-400">{t(reconciliation.baseRelation === 'same'
+            ? 'research.ficha.dcfReconciliationSame' : 'research.ficha.dcfReconciliationWeighted')}</p>
+        </div>
+      ) : null}
       {scenarioNotes.length ? (
         <ul className="list-disc space-y-1 pl-5 text-xs leading-5 text-amber-300/80">
           {scenarioNotes.map((note) => <li key={note}>{scenarioNoteText(note, locale)}</li>)}
@@ -552,10 +549,10 @@ async function ValuationView({ valuation, currency, ticker }: { valuation: Resea
           {methodView.label ? <p className="font-semibold">{t('research.ficha.methodLabel', { label: methodView.label })}</p> : null}
           {methodView.notes.map((note) => <p key={note}>{note}</p>)}
           {methodView.warning ? <p className="text-amber-200">{t('research.ficha.methodWarning', { text: methodView.warning })}</p> : null}
-          {methodView.range ? (
+          {comparableRange?.currency ? (
             <p>
-              {t('research.ficha.methodRange', { low: fmt.formatMoney(methodView.range.low, currency), high: fmt.formatMoney(methodView.range.high, currency) })}{' '}
-              {methodView.range.components.map((item) => `${item.label}: ${fmt.formatMoney(item.value, currency)}`).join(' · ')}
+              {t('research.ficha.methodRange', { low: fmt.formatMoney(comparableRange.low, comparableRange.currency), high: fmt.formatMoney(comparableRange.high, comparableRange.currency) })}{' '}
+              {comparableRange.components.map((item) => `${item.label}: ${fmt.formatMoney(item.value, comparableRange.currency ?? undefined)}`).join(' · ')}
             </p>
           ) : null}
           {methodView.priceImplies ? <p className="text-sky-200/80">{t('research.ficha.methodPriceImplies', { text: methodView.priceImplies })}</p> : null}
@@ -1802,7 +1799,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   const buildValuationContent = async (): Promise<React.ReactNode> => {
     return (
       <div className="space-y-6">
-        <ValuationView valuation={await viewData('valuation')} currency={company.currency} ticker={ticker} />
+        <ValuationView valuation={await viewData('valuation')} ticker={ticker} />
         <div className="scroll-mt-6" id="que-hace-falta-creer"><Suspense fallback={<WhatToBelieveSkeleton />}><WhatToBelieveSection ticker={ticker} /></Suspense></div>
         <div className="scroll-mt-6" id="desglose-partes"><Suspense fallback={<SotpBreakdownSkeleton />}><SotpBreakdownSection ticker={ticker} variant={sotpVariantParam(query.sotp)} /></Suspense></div>
         <Link className="inline-flex min-h-[44px] items-center text-sm text-teal-300 sm:min-h-0" data-testid="informe-link" href={`/research/${encodeURIComponent(ticker)}/informe`}>{t('research.informe.link')} →</Link>

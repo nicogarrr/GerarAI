@@ -254,3 +254,31 @@ def test_origen_divisa_cierre_sin_unidad_proveedor_es_inferida(db: Session) -> N
     resolved = resolve_model_price(db, company.id)
     if resolved is not None:  # si la fila legacy aún da precio, su origen no es declarado
         assert resolved.currency_origin == "inferred"
+
+
+@pytest.mark.parametrize("explicit_cutoff", [None, date(2026, 12, 20)])
+def test_latest_eligible_close_even_if_future_close_and_mark_exist(db, monkeypatch, explicit_cutoff):
+    from app.services import valuation_service
+
+    monkeypatch.setattr(valuation_service, "local_today", lambda: date(2026, 12, 11))
+    company = _company(db)
+    _close(db, company, date(2026, 12, 9), "90")
+    _close(db, company, date(2026, 12, 11), "120")
+    _close(db, company, date(2026, 12, 12), "800")
+    _position(db, company, quantity="10", mark="900", as_of=date(2026, 12, 13))
+    db.commit()
+
+    result = resolve_model_price(db, company.id, explicit_cutoff)
+    assert result is not None
+    assert (result.value, result.as_of, result.source) == (120.0, date(2026, 12, 11), "market_close")
+
+
+def test_only_future_close_and_mark_produce_no_price(db, monkeypatch):
+    from app.services import valuation_service
+
+    monkeypatch.setattr(valuation_service, "local_today", lambda: date(2026, 12, 11))
+    company = _company(db)
+    _close(db, company, date(2026, 12, 12), "800")
+    _position(db, company, quantity="10", mark="900", as_of=date(2026, 12, 13))
+    db.commit()
+    assert resolve_model_price(db, company.id) is None

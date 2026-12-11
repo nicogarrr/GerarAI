@@ -562,3 +562,24 @@ def test_real_dcf_validates_ratio_or_falls_back_to_validated_fcf(
         assert result["margin_of_safety"] is None
         assert "unverified_dcf_monetary_inputs" not in result["trace"]
         assert result["trace"]["scenarios"]["base"]["trace"]["inputs"]["fcf_margin"] == pytest.approx(expected_margin)
+
+
+@pytest.mark.parametrize("has_eligible", [False, True])
+def test_future_close_never_reaches_model_price_mos_or_trace(db, monkeypatch, has_eligible):
+    monkeypatch.setattr(valuation_service, "local_today", lambda: PRICE_DAY)
+    company = _company(db, "CGEO.L")
+    _facts(db, company, currency="GBP", revenue=300_000_000, fcf=45_000_000, shares=30_000_000)
+    db.add(MarketPrice(company_id=company.id, date=date(2026, 10, 24), close=Decimal(999), quote_currency="GBP", source="test"))
+    if has_eligible:
+        _close(db, company, "42.55", quote_currency="GBP")
+    result = _value(db, company)
+    assert result["base_value"] == pytest.approx(22.5)
+    if has_eligible:
+        assert result["current_price"] == pytest.approx(42.55)
+        assert result["margin_of_safety"] == pytest.approx(margin_of_safety(22.5, 42.55))
+        assert result["trace"]["price_as_of"] == PRICE_DAY.isoformat()
+    else:
+        assert result["current_price"] is None and result["margin_of_safety"] is None
+        assert result["trace"]["price_as_of"] is None
+        assert result["trace"]["price_currency"] is None
+        assert result["trace"]["price_status"] == "missing_market_price"
