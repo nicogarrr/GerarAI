@@ -157,10 +157,10 @@ for (const vp of VIEWPORTS) {
       await expectHealthyPage(page, "tesis impresa");
     });
 
-    test("Ajustes → Avisos DCA y watchlist con histórico DCA plegado", async ({ page }) => {
+    test("Ajustes → Avisos por niveles (DCA) y watchlist con histórico DCA plegado", async ({ page }) => {
       await visit(page, "/settings#dca");
       const dca = page.locator("#dca");
-      await expect(dca.getByRole("heading", { name: "Avisos DCA" })).toBeVisible({ timeout: 30_000 });
+      await expect(dca.getByRole("heading", { name: "Avisos por niveles (DCA)" })).toBeVisible({ timeout: 30_000 });
       await expect(dca.getByText(/Al subir, avisar desde/)).toBeVisible();
       await expect(dca.getByText(/Al bajar, avisar hasta/)).toBeVisible();
       await expectHealthyPage(page, "ajustes DCA");
@@ -168,7 +168,7 @@ for (const vp of VIEWPORTS) {
       await visit(page, "/watchlist");
       await expect(page.getByRole("heading", { name: "Watchlist", level: 1 })).toBeVisible();
       // eb98e1e: el histórico por empresa va plegado; nunca veredictos duplicados.
-      const history = page.getByRole("list", { name: "Histórico DCA por empresa" });
+      const history = page.getByRole("list", { name: "Histórico por niveles (DCA) por empresa" });
       if (await history.count()) {
         const items = await history.getByRole("listitem").allInnerTexts();
         expect(new Set(items).size, "veredictos DCA duplicados").toBe(items.length);

@@ -23,16 +23,17 @@ describe('avisos DCA sin repetir el veredicto', () => {
         const { container } = render(<DcaSignalsPanel data={data} unavailable={false} />);
         const details = container.querySelector('details')!;
         expect(details.open).toBe(false);
-        expect(details.querySelector('summary')).toHaveTextContent('Avisos DCA e histórico');
+        expect(details.querySelector('summary')).toHaveTextContent('Avisos por niveles (DCA) e histórico');
         expect(details.querySelector('summary')?.tabIndex).toBe(0);
         expect(screen.getByText(/No cambia el veredicto ni realiza órdenes/)).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: /Configurar avisos DCA en Ajustes/ })).toHaveAttribute('href', '/settings#dca');
+        expect(screen.getByText(/no programan ni ejecutan aportaciones periódicas/)).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /Configurar avisos por niveles \(DCA\) en Ajustes/ })).toHaveAttribute('href', '/settings#dca');
         expect(container.querySelector('[data-testid="dca-level-badge"]')).toBeNull();
         expect(container.textContent).not.toContain('Leyenda de zonas DCA');
     });
     it('solo monta cinco ajustes, conserva histórico y empresas solo en cartera', () => {
         render(<DcaAlertSettingsList items={items} />);
-        const list = screen.getByRole('list', { name: 'Histórico DCA por empresa' });
+        const list = screen.getByRole('list', { name: 'Histórico por niveles (DCA) por empresa' });
         expect(within(list).getAllByRole('listitem')).toHaveLength(5);
         expect(screen.getAllByText('en cartera')).toHaveLength(5);
         expect(screen.getByRole('button', { name: 'Histórico de señales DCA de TEST0' })).toBeInTheDocument();
@@ -57,7 +58,7 @@ describe('avisos DCA sin repetir el veredicto', () => {
     });
     it('una empresa por línea: símbolo, nombre, chips y estado en la misma fila, sin filas vacías', () => {
         render(<DcaAlertSettingsList items={items} />);
-        const list = screen.getByRole('list', { name: 'Histórico DCA por empresa' });
+        const list = screen.getByRole('list', { name: 'Histórico por niveles (DCA) por empresa' });
         const rows = within(list).getAllByRole('listitem');
         // Lista compacta (decisión de diseño, 2026-11-14):
         // cada fila es UNA línea flex con altura de toque, no tres bloques

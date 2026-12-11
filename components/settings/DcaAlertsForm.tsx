@@ -64,6 +64,7 @@ export default function DcaAlertsForm({ initial }: { initial: DcaAlertSettings }
     const options = [0, 1, 2, 3, 4];
     return <form onSubmit={save} className="space-y-4" aria-label={t('settings.dca.formAria')}>
         <p className="text-sm text-gray-300">{t('settings.dca.intro')}</p>
+        <p className="text-sm text-gray-300">{t('settings.dca.noScheduler')}</p>
         <p className="text-xs text-gray-400">{t('settings.dca.activeValues', { up: saved.up_min_level ? t('settings.dca.fromLevel', { level: saved.up_min_level }) : t('settings.dca.disabledLower'), down: saved.down_max_level ? t('settings.dca.toLevel', { level: saved.down_max_level }) : t('settings.dca.disabledLower') })} {saved.configured ? '' : t('settings.dca.defaults')}</p>
         {!saved.alerts_enabled ? <p role="status" className="text-sm text-amber-300">{t('settings.dca.serverOff')}</p> : null}
         <div className="grid gap-4 sm:grid-cols-2">
@@ -79,8 +80,10 @@ export default function DcaAlertsForm({ initial }: { initial: DcaAlertSettings }
             </label>
         </div>
         <p className="text-xs text-gray-400">{t('settings.dca.rule')}</p>
+        <p className="text-xs text-gray-400">{t('settings.dca.ruleExample')}</p>
         <p className="text-xs text-gray-400">{t('settings.dca.trims')}{saved.legacy_override_count > 0 ? ` ${legacyOverridesText(saved.legacy_override_count, t)}` : ''}</p>
         {error ? <p id="dca-alerts-error" role="alert" tabIndex={-1} ref={alertRef} className="text-xs text-amber-300">{error}</p> : null}
+        <p className="text-xs text-gray-400">{t('settings.dca.applyWithoutSaving')}</p>
         <button type="submit" disabled={saving} aria-busy={saving} className="min-h-11 rounded border border-teal-600 px-4 text-sm text-teal-300 disabled:opacity-50">{saving ? t('settings.common.saving') : t('settings.dca.submit')}</button>
     </form>;
 }

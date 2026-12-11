@@ -160,7 +160,7 @@
     },
     "list": {
       "empty": "Añade empresas a la watchlist o a la cartera para consultar su histórico DCA.",
-      "label": "Histórico DCA por empresa",
+      "label": "Histórico por niveles (DCA) por empresa",
       "inPortfolio": "en cartera",
       "notEvaluated": "Sin histórico evaluado",
       "pagination": "Paginación del histórico DCA",
@@ -172,11 +172,12 @@
     "panel": {
       "unavailable": "Señales DCA no disponibles ahora mismo (servicio no disponible).",
       "channelEmail": "correo",
-      "title": "Avisos DCA e histórico",
+      "title": "Avisos por niveles (DCA) e histórico",
       "companyOne": "empresa",
       "companyOther": "empresas",
-      "settingsLink": "Configurar avisos DCA en Ajustes →",
+      "settingsLink": "Configurar avisos por niveles (DCA) en Ajustes →",
       "noOrders": "No cambia el veredicto ni realiza órdenes.",
+      "noScheduler": "GerarAI no ejecuta aportaciones: estos avisos no programan ni ejecutan aportaciones periódicas.",
       "upFrom": "desde {level}X",
       "downTo": "hasta {level}X",
       "off": "desactivada",
@@ -257,7 +258,7 @@
     "confirmCta": "Quitar de la watchlist"
   },
   "hitRates": {
-    "popoverLabel": "Histórico de señales DCA de {symbol}",
+    "popoverLabel": "Histórico de señales por niveles (DCA) de {symbol}",
     "trigger": "Histórico",
     "loading": "Cargando histórico…",
     "unavailable": "Histórico de señales no disponible ahora mismo.",
@@ -291,7 +292,7 @@
       "preparing": "Preparando la señal DCA: se está evaluando en segundo plano y aparecerá aquí en unos minutos.",
       "notEvaluated": "Este ticker aún no tiene señal DCA evaluada. El histórico aparece cuando está en tu watchlist o cartera y se ha evaluado.",
       "unavailable": "Histórico no disponible ahora mismo: no se pudo consultar el servicio. Vuelve a intentarlo más tarde.",
-      "label": "Histórico de señales DCA"
+      "label": "Histórico de señales por niveles (DCA)"
     }
   },
   "lazy": {
@@ -317,11 +318,11 @@
     "missingAssumptions": "supuestos del modelo"
   },
   "dcaCard": {
-    "trigger": "Tarjeta DCA",
+    "trigger": "Tarjeta de niveles (DCA)",
     "loading": "Cargando tarjeta…",
     "unavailable": "Tarjeta DCA no disponible ahora mismo.",
     "notEnough": "Aún no hay historia suficiente para la tarjeta (hacen falta 12 meses).",
-    "label": "Tarjeta DCA de {symbol}",
+    "label": "Tarjeta de niveles (DCA) de {symbol}",
     "timeframes": "Nivel por marco temporal",
     "tf": {
       "week": "Semanal",
