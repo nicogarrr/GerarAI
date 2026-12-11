@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 
-import { exactSymbolFirst, marketPriority, onePerIssuer } from '@/lib/market/search-results';
+import { exactSymbolFirst, isShortTickerQuery, marketPriority, onePerIssuer, relevantSearchResults } from '@/lib/market/search-results';
 
 const r = (symbol: string, description?: string) => ({ symbol, description });
 const syms = (rows: { symbol: string }[]) => rows.map((x) => x.symbol);
@@ -35,5 +35,40 @@ describe('orden de resultados', () => {
         expect(syms(marketPriority(rows, 'cpt.l'))).toEqual(['CPT.L', 'CPT', 'CPT.MC', 'CPT.BK', 'CPT.XX']);
         // sin exacto: US primero y el orden del proveedor se mantiene dentro de cada grupo
         expect(syms(marketPriority([r('A.BK'), r('A.ZZ'), r('A.MC'), r('A')], ''))).toEqual(['A', 'A.MC', 'A.BK', 'A.ZZ']);
+    });
+});
+
+describe('relevantSearchResults (A11 vivo)', () => {
+    it('ticker corto: descarta el difuso que no contiene lo tecleado (BBGI para «AAPL»)', () => {
+        const rows = [r('BBGI', 'Beasley Broadcast Group Inc'), r('BBG', 'Bill Barrett Corp'), r('AAPL', 'Apple Inc')];
+        expect(syms(relevantSearchResults(rows, 'AAPL'))).toEqual(['AAPL']);
+    });
+    it('conserva el símbolo acreditado por displaySymbol aunque el proveedor use otro separador', () => {
+        const row = { ...r('BRK-B', 'Berkshire Hathaway'), displaySymbol: 'BRK.B' };
+        expect(relevantSearchResults([r('BBGI', 'Beasley'), row], 'BRK.B')).toEqual([row]);
+        expect(relevantSearchResults([r('BBGI', 'Beasley'), row], 'BRK.B FA')).toEqual([row]);
+    });
+    it('ticker corto: «DCA» no deja pasar NVDA, que no contiene «DCA»', () => {
+        const rows = [r('NVDA', 'NVIDIA Corp'), r('DCA', 'DCA Corp')];
+        expect(syms(relevantSearchResults(rows, 'DCA'))).toEqual(['DCA']);
+    });
+    it('texto libre: «google» conserva el difuso del proveedor (GOOGL)', () => {
+        const rows = [r('GOOGL', 'Alphabet Inc')];
+        expect(syms(relevantSearchResults(rows, 'google'))).toEqual(['GOOGL']);
+    });
+    it('comando de ficha: «MSFT T» filtra por la parte del ticker', () => {
+        const rows = [r('MSFT', 'Microsoft Corp'), r('TSLA', 'Tesla Inc')];
+        expect(syms(relevantSearchResults(rows, 'MSFT T'))).toEqual(['MSFT']);
+    });
+    it('el nombre que contiene la consulta sobrevive aunque el símbolo no (apple → Apple Inc)', () => {
+        const rows = [r('AAPL', 'Apple Inc')];
+        expect(syms(relevantSearchResults(rows, 'apple'))).toEqual(['AAPL']);
+    });
+    it('isShortTickerQuery: 2–5 caracteres con forma de símbolo; texto libre no', () => {
+        expect(isShortTickerQuery('AAPL')).toBe(true);
+        expect(isShortTickerQuery('BRK.B')).toBe(true);
+        expect(isShortTickerQuery('google')).toBe(false);
+        expect(isShortTickerQuery('banco santander')).toBe(false);
+        expect(isShortTickerQuery('A')).toBe(false);
     });
 });

@@ -14,8 +14,13 @@ import { openBrain } from '@/lib/brain/open-brain';
  * solo al entrar (auditoría 5: competía con «Primeros pasos», el mercado
  * y la cartera por la primera pantalla, y robaba el foco): solo arranca
  * cuando se pide desde Ayuda con ?tour=1, y se repite desde ahí cuando
- * uno quiera. Solo en móvil (md:hidden), que es donde existe la barra de
- * pestañas que guía el recorrido.
+ * uno quiera. Se muestra TAMBIÉN en escritorio: el botón «Repetir el tour
+ * de primera vez» de Ayuda lo promete en cualquier tamaño y en vivo (A12,
+ * Persona 1, escritorio 1920 px, dos lecturas de /inicio?tour=1) no
+ * aparecía nada porque el diálogo era solo móvil. Los pasos
+ * navegan a rutas que existen en escritorio y el paso Cerebro abre el
+ * chat; en escritorio el diálogo es una tarjeta anclada abajo a la
+ * derecha en vez de una barra a todo lo ancho.
  */
 
 // Claves literales (no plantillas): el guard estático de i18n
@@ -104,7 +109,7 @@ export default function GuidedTour({ userId }: { userId: string }) {
     return (
         <div
             aria-label={t('home.tour.dialogAria')}
-            className="fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 rounded-2xl border border-teal-500/50 bg-surface-1 p-4 shadow-2xl md:hidden"
+            className="fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 rounded-2xl border border-teal-500/50 bg-surface-1 p-4 shadow-2xl md:inset-x-auto md:bottom-6 md:right-6 md:w-[26rem]"
             role="dialog"
         >
             <p className="text-xs font-semibold uppercase tracking-wide text-teal-300">

@@ -166,6 +166,11 @@ export default function RadarDcaView() {
                     <option value="2">2X</option>
                     <option value="1">1X</option>
                 </select>
+                {/* El filtro de sector solo se ensena cuando puede filtrar:
+                    en vivo solo tenia una opcion («Todos los sectores») y
+                    fingia ser un filtro. Aparece tras la primera carga si el
+                    radar devuelve mas de un sector. */}
+                {sectorOptions.length > 1 && (
                 <select
                     aria-label={t('propicks.radarDca.sectorAria')}
                     className="min-h-[44px] rounded-md border border-gray-700 bg-gray-800 px-2 text-base text-gray-200 sm:text-sm"
@@ -177,6 +182,7 @@ export default function RadarDcaView() {
                         <option key={s} value={s}>{s}</option>
                     ))}
                 </select>
+                )}
                 <label className="flex min-h-[44px] items-center gap-2 text-sm text-gray-300">
                     <input
                         type="checkbox"
@@ -196,6 +202,12 @@ export default function RadarDcaView() {
                     {t('propicks.radarDca.onlyQualityClear')}
                 </label>
             </div>
+
+            {/* Que es «X» (vivo A12): sin esta frase, 4X/3X/2X/1X no
+                significa nada para un usuario real. */}
+            <p className="text-xs text-gray-500">
+                {t('propicks.radarDca.levelExplained')}
+            </p>
 
             {result && (
                 <p className="text-xs text-gray-500">

@@ -29,7 +29,6 @@
     "noticias": "Noticias",
     "fuentes": "Fuentes",
     "panoramaMercado": "Panorama de mercado",
-    "grafo": "Grafo",
     "insider": "Insider",
     "ownership": "13F",
     "inversores": "Inversores",
@@ -58,7 +57,7 @@
     "inversores": "Carteras declaradas y cambios en los filings.",
     "propicks": "Ranking, reglas de selección y backtest.",
     "temas": "Rentabilidad YTD y 1M de temas de mercado.",
-    "cuellos": "Escasez detectada en las fuentes y candidatos inferidos.",
+    "cuellos": "Datos que escasean y empresas que podrían aportarlos.",
     "calendarioMacro": "FOMC, IPC y empleo, y resúmenes de tus 8‑K.",
     "cripto": "Sentimiento y mercado cripto, cuando una fuente con licencia lo permita.",
     "recomendaciones": "Qué estudiar hoy: veredicto, puntuación y confianza de tu cartera y tu watchlist."
