@@ -120,6 +120,10 @@ export default function CompanyTechnicalChart({ snapshot }: { snapshot: CompanyM
     const targetDistance = target != null ? targetDistancePercent(target, lastClose) : null;
     const spikes = useMemo(() => volumeSpikeFlags(visible), [visible]);
     const [hiddenKinds, setHiddenKinds] = useState<ReadonlySet<PriceEventKind>>(() => new Set());
+    // Burbujas de eventos en el gráfico (auditoría 8, hallazgo 4): se pueden
+    // ocultar del todo desde el panel; por defecto se muestran, ya debajo de
+    // la línea (PriceCanvas) en vez de encima tapándola.
+    const [showMarkers, setShowMarkers] = useState(true);
     const [focusDate, setFocusDate] = useState<string | null>(null);
     const storedEvents = useMemo(() => eventsInRange((eventData?.events ?? []).map((event) => storedEventText(event, fmt.locale)), firstDay, lastDay), [eventData, firstDay, lastDay, fmt.locale]);
     // «¿Por qué se movió?»: los días de movimiento fuerte se listan con lo que pasó alrededor.
@@ -154,7 +158,7 @@ export default function CompanyTechnicalChart({ snapshot }: { snapshot: CompanyM
                         </div>
                         {!candlesAvailable ? <span className="text-xs text-gray-500">{t('research.chart.candlesUnavailable')}</span> : null}
                     </div>
-                    {needsRemote && requestState === 'loading' ? <div className="grid h-[280px] place-items-center text-xs text-gray-500 sm:h-[360px]" role="status">{t('research.chart.loadingRange', { range: t(RANGE_KEYS[range]) })}</div> : needsRemote && requestState === 'error' ? <div className="grid h-[280px] place-items-center text-sm text-gray-500 sm:h-[360px]" role="alert">{t('research.chart.rangeError')}</div> : <PriceCanvas candleMode={chartType === 'candles' && candlesAvailable} bars={visible} levels={chartLevels} currency={visibleCurrency} hourly={hourly} spikes={spikes} markers={markers} priceLines={priceLines} focusDate={focusDate} />}
+                    {needsRemote && requestState === 'loading' ? <div className="grid h-[280px] place-items-center text-xs text-gray-500 sm:h-[360px]" role="status">{t('research.chart.loadingRange', { range: t(RANGE_KEYS[range]) })}</div> : needsRemote && requestState === 'error' ? <div className="grid h-[280px] place-items-center text-sm text-gray-500 sm:h-[360px]" role="alert">{t('research.chart.rangeError')}</div> : <PriceCanvas candleMode={chartType === 'candles' && candlesAvailable} bars={visible} levels={chartLevels} currency={visibleCurrency} hourly={hourly} spikes={spikes} markers={showMarkers ? markers : []} priceLines={priceLines} focusDate={focusDate} />}
                     {eventsNotice ? <p className="mb-3 text-xs text-gray-400" role="status" data-testid="chart-events-notice">{eventsNotice}</p> : null}
                     {holdingNotice ? <p className="mb-3 text-xs text-amber-300/90" role="status" data-testid="chart-holding-notice">{holdingNotice}</p> : null}
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
@@ -172,6 +176,8 @@ export default function CompanyTechnicalChart({ snapshot }: { snapshot: CompanyM
                         events={rangeEvents}
                         hiddenKinds={hiddenKinds}
                         onToggleKind={(kind) => setHiddenKinds((current) => { const next = new Set(current); if (next.has(kind)) next.delete(kind); else next.add(kind); return next; })}
+                        showMarkers={showMarkers}
+                        onToggleMarkers={() => setShowMarkers((current) => !current)}
                         onFocus={setFocusDate}
                         hourly={hourly}
                         t={t}
@@ -237,6 +243,30 @@ export function targetPriceLine(target: number, distance: number | null, t: Tran
     };
 }
 
+/**
+ * Qué líneas de precio rotulan su etiqueta en el eje (auditoría 8, hallazgo 4):
+ * lightweight-charts no desplaza las etiquetas del eje, así que dos niveles
+ * cercanos (R1/R2/S1/S2, separados por 2-3 $ con la escala estirada hasta el
+ * objetivo) se apilan y no se leen. Se rotula un subconjunto con separación
+ * mínima `minGap`, empezando por los precios más cercanos a `reference`
+ * (último cierre): lo más relevante para el lector se mantiene y las líneas
+ * sin etiqueta se siguen dibujando. `>` estricto: dos precios idénticos
+ * nunca rotulan a la vez. Con `minGap` 0 o sin referencia se rotula todo.
+ */
+export function pickAxisLabels(prices: readonly number[], reference: number | null, minGap: number): boolean[] {
+    const order = prices.map((price, index) => ({ price, index }))
+        .sort((a, b) => {
+            const da = reference == null ? 0 : Math.abs(a.price - reference);
+            const db = reference == null ? 0 : Math.abs(b.price - reference);
+            return da - db || a.price - b.price;
+        });
+    const kept = new Set<number>();
+    for (const item of order) {
+        if ([...kept].every((k) => Math.abs(prices[k] - item.price) > minGap)) kept.add(item.index);
+    }
+    return prices.map((_, index) => kept.has(index));
+}
+
 function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = false, spikes = [], markers = [], priceLines = [], focusDate = null }: {
     bars: CompanyChartBar[];
     candleMode?: boolean;
@@ -300,7 +330,11 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
                     // sesiones) el gráfico mostraba en silencio solo los últimos ~2 años
                     // mientras el pie anunciaba el rango completo. Con 0,001 fitContent
                     // encaja todo el historial, como hace TradingView.
-                    timeScale: { borderVisible: false, rightOffset: 6, minBarSpacing: 0.001 },
+                    // rightOffset 2 (antes 6): fitContent dejaba 6 barras vacías a la
+                    // derecha, ~una cuarta parte del ancho en 1M (~22 sesiones); el
+                    // rango visible se ciñe además al tramo con datos tras
+                    // fitContent (auditoría 8, hallazgo 4).
+                    timeScale: { borderVisible: false, rightOffset: 2, minBarSpacing: 0.001 },
                     // Sin priceFormatter global: en lightweight-charts pisa el priceFormat de TODAS las series y
                     // el volumen salía con la moneda («99,10 US$»).
                     localization: { locale: intlLocale(latest.current.fmt.locale) },
@@ -347,16 +381,35 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
         // En tramos muy largos (Máx, >1.500 barras) los marcadores se funden en
         // una banda que tapa el precio: se omiten en el canvas y el detalle
         // queda en la lista «Eventos del período» (markersForBars).
-        const seriesMarkers: SeriesMarker<Time>[] = hourly ? [] : markersForBars(markers, bars.length).filter((marker) => known.has(marker.date)).map((marker) => ({ time: marker.date as Time, position: 'aboveBar', shape: 'circle', color: marker.color, text: marker.text, size: markerSize(marker.count, wide) }));
+        // Burbujas debajo de la vela (auditoría 8, hallazgo 4): encima de la
+        // barra ('aboveBar') los círculos numerados tapaban la línea de
+        // precio; debajo quedan dentro del área sin cubrirla. El toggle del
+        // panel las oculta del todo (markers=[]).
+        const seriesMarkers: SeriesMarker<Time>[] = hourly ? [] : markersForBars(markers, bars.length).filter((marker) => known.has(marker.date)).map((marker) => ({ time: marker.date as Time, position: 'belowBar', shape: 'circle', color: marker.color, text: marker.text, size: markerSize(marker.count, wide) }));
         current.markers.setMarkers(candleMode ? [] : seriesMarkers);
         current.candleMarkers.setMarkers(candleMode ? seriesMarkers : []);
+        // Etiquetas del eje sin solaparse (auditoría 8, hallazgo 4): la escala
+        // se estira hasta el objetivo y los pivotes R1/R2/S1/S2, a 2-3 $ entre
+        // sí, caían a pocos píxeles en el eje y se apilaban en el borde
+        // derecho. Solo se rotula un subconjunto con separación mínima (4 %
+        // del rango visible, objetivo incluido); las líneas se dibujan todas.
+        const labelPrices = [...levels.map((level) => level.price), ...priceLines.map((line) => line.price)];
+        const axisLo = Math.min(...bars.map((bar) => bar.low ?? bar.close), ...labelPrices);
+        const axisHi = Math.max(...bars.map((bar) => bar.high ?? bar.close), ...labelPrices);
+        const axisGap = axisHi > axisLo ? (axisHi - axisLo) * 0.04 : 0;
+        const labelVisible = pickAxisLabels(labelPrices, bars.at(-1)?.close ?? null, axisGap);
         // Las líneas viven en la serie ACTIVA (línea o velas); al alternar de
         // modo hay que retirarlas de ambas (la que no las creó no-op).
         for (const level of current.levels) { current.line.removePriceLine(level); current.candles.removePriceLine(level); }
-        current.levels = levels.map((level) => priceSeries.createPriceLine({ price: level.price, title: level.label, color: level.kind === 'support' ? '#2dd4bf' : level.kind === 'resistance' ? '#fb7185' : '#a78bfa', lineWidth: 1, lineStyle: 2, axisLabelVisible: wide }));
+        current.levels = levels.map((level, index) => priceSeries.createPriceLine({ price: level.price, title: level.label, color: level.kind === 'support' ? '#2dd4bf' : level.kind === 'resistance' ? '#fb7185' : '#a78bfa', lineWidth: 1, lineStyle: 2, axisLabelVisible: wide && labelVisible[index] }));
         for (const dashed of current.dashed) { current.line.removePriceLine(dashed); current.candles.removePriceLine(dashed); }
-        current.dashed = priceLines.map((line) => priceSeries.createPriceLine({ price: line.price, title: narrow && line.narrowLabel !== undefined ? line.narrowLabel : line.label, color: line.color, ...(line.axisLabelColor ? { axisLabelColor: line.axisLabelColor } : {}), lineWidth: 1, lineStyle: current.dashedStyle, axisLabelVisible: true }));
+        current.dashed = priceLines.map((line, index) => priceSeries.createPriceLine({ price: line.price, title: narrow && line.narrowLabel !== undefined ? line.narrowLabel : line.label, color: line.color, ...(line.axisLabelColor ? { axisLabelColor: line.axisLabelColor } : {}), lineWidth: 1, lineStyle: current.dashedStyle, axisLabelVisible: narrow ? true : labelVisible[levels.length + index] }));
         current.chart.timeScale().fitContent();
+        // El eje X se ciñe al tramo con datos: sin esto la escala podía quedar
+        // más ancha que los datos y la línea en una banda central con dos
+        // terceras partes vacías (auditoría 8, hallazgo 4). Media barra de
+        // aire a cada lado para que el primer y el último punto no toquen el borde.
+        if (bars.length > 1) current.chart.timeScale().setVisibleLogicalRange({ from: -0.5, to: bars.length - 0.5 });
     }, [ready, bars, levels, hourly, spikes, markers, priceLines, candleMode, narrow]);
     useEffect(() => {
         const current = engine.current;
