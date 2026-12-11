@@ -93,13 +93,13 @@ describe('BaseCurrencyForm', () => {
     it('sin cambios no se puede guardar y explica de dónde salen los tipos', () => {
         render(<BaseCurrencyForm initial={{ base_currency: 'eur', fx_source: { source: 'BCE', latest_rate_date: '2026-10-27' } } as never} />);
         expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled();
-        expect(screen.getByText(/Tipos de cambio: BCE, último del/)).toBeInTheDocument();
+        expect(screen.getByText(/Último tipo de cambio registrado: BCE, del/)).toBeInTheDocument();
         expect(screen.getByText(/IRPF y Modelo 720 van siempre en EUR/)).toBeInTheDocument();
     });
 
     it('sin tipos descargados lo dice en vez de inventar una fecha', () => {
         render(<BaseCurrencyForm initial={{ base_currency: null, fx_source: null } as never} />);
-        expect(screen.getByText(/sin tipos descargados todavía/)).toBeInTheDocument();
+        expect(screen.getByText(/No se informa de ningún tipo de cambio registrado/)).toBeInTheDocument();
         expect(screen.getByRole('combobox', { name: 'Divisa base' })).toHaveTextContent('EUR');
     });
 

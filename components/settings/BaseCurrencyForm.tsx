@@ -45,6 +45,8 @@ export default function BaseCurrencyForm({ initial }: { initial: PortfolioCurren
     const saveRef = useRef<() => Promise<void>>(async () => {});
     const known = CURRENCIES.some((option) => option.value === currency);
     const fx = initial.fx_source;
+    const fxSource = fx?.source?.trim();
+    const fxDate = fx?.latest_rate_date;
     const t = useT();
     const { formatDate } = useFormat();
 
@@ -110,8 +112,11 @@ export default function BaseCurrencyForm({ initial }: { initial: PortfolioCurren
                 </p>
             </details>
             <p className="text-xs text-gray-500">
-                {t('settings.currency.fxSource', { source: fx?.source ?? t('settings.currency.ecb') })}
-                {fx?.latest_rate_date ? t('settings.currency.fxLatest', { date: formatDate(fx.latest_rate_date) }) : t('settings.currency.fxNone')}
+                {fxSource && fxDate
+                    ? t('settings.currency.fxLatestRecord', { source: fxSource, date: formatDate(fxDate) })
+                    : fxSource || fxDate
+                        ? t('settings.currency.fxMetadataUnavailable')
+                        : t('settings.currency.fxNone')}
             </p>
         </div>
     );
