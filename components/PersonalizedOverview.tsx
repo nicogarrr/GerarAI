@@ -14,7 +14,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { ArrowRight, BellRing, CheckCircle2, Circle, CircleDashed, Eye, Gem, Wallet } from 'lucide-react';
 import { PortfolioValueBreakdown } from '@/components/portfolio/PortfolioValueBreakdown';
 import { CanonicalFairValueInline } from '@/components/research/CanonicalFairValueInline';
-import { DcaLevelChip, useHoldingSignals } from '@/components/portfolio/HoldingSignals';
+import { DcaLevelChip, useHoldingSignalsState } from '@/components/portfolio/HoldingSignals';
 import { fairValueGapPercent, fairValueLabelText } from '@/lib/portfolio/holding-signals';
 import { getPortfolioSummary, type PortfolioHolding, type PortfolioSummary } from '@/lib/actions/portfolio.actions';
 import { readCachedPortfolio, writeCachedPortfolio } from '@/lib/home/portfolio-cache';
@@ -56,10 +56,15 @@ type WatchlistItem = HomeWatchlistItem;
 type UndervaluedStock = HomeOpportunity;
 
 /** Valor justo único de una posición en el inicio: margen frente al precio y su fuente. */
-function HomeFairValueHint({ holding, signals }: { holding: PortfolioHolding; signals: ReturnType<typeof useHoldingSignals> }) {
+function HomeFairValueHint({ holding, signals, failed = false }: { holding: PortfolioHolding; signals: ReturnType<typeof useHoldingSignalsState>['signals']; failed?: boolean }) {
     const t = useT();
     const { formatNumber, formatPercent } = useFormat();
     if (signals === null) return null;
+    // La lectura de señales falló: no es «sin valor justo», es «no se pudo
+    // cargar» (auditoría 8, hallazgo 3: /portfolio sí mostraba el valor
+    // justo de UBER y BN con la misma fuente). Sin este estado, Inicio
+    // negaba un dato que Cartera sí tenía.
+    if (failed) return <span className="text-xs text-gray-500" title={t('portfolio.holdingSignals.signalsUnavailableTitle')}>{t('portfolio.holdingSignals.signalsUnavailable')}</span>;
     const fair = signals.fairValues[holding.symbol.toUpperCase()];
     if (!fair) return <span className="text-xs text-gray-500">{t('home.fair.none')}</span>;
     const gap = fairValueGapPercent(holding.currentPrice, holding.nativeCurrency, fair);
@@ -479,9 +484,17 @@ type HomeSectionResponse<T> = { data: T; error: string | null };
 // route handlers corren EN PARALELO y cada sección pinta en cuanto llega.
 // Oportunidades sigue aparte (sondeo DCF ~7 s, debajo del pliegue) y los
 // «Reintentar» usan la lectura suelta (server action individual).
+// Plazo de una lectura de sección del inicio (auditorías 6 y 7: «Últimas
+// añadidas» se quedaba en «Cargando…» minutos sin error ni reintento).
+// Sin signal, un fetch colgado no resuelve nunca y el esqueleto tampoco.
+const HOME_SECTION_TIMEOUT_MS = 15_000;
+
 async function fetchHomeSection<T>(url: string, fallback: T): Promise<HomeSectionResponse<T>> {
     try {
-        const response = await fetch(url, { headers: { Accept: 'application/json' } });
+        const response = await fetch(url, {
+            headers: { Accept: 'application/json' },
+            signal: AbortSignal.timeout(HOME_SECTION_TIMEOUT_MS),
+        });
         if (!response.ok) return { data: fallback, error: sectionErrorKey(new Error(String(response.status))) };
         return (await response.json()) as HomeSectionResponse<T>;
     } catch (error) {
@@ -640,6 +653,18 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
     }, [userId]);
     /* eslint-enable react-hooks/set-state-in-effect */
 
+    // Fin con timeout para el «Comprobando las fichas abiertas…» (auditoría
+    // 8, hallazgo 6): la lectura es síncrona y el efecto la resuelve al
+    // montar, pero si por cualquier motivo siguiera en 'pending', a los 5 s
+    // se declara no verificable en vez de girar sin fin.
+    useEffect(() => {
+        if (visited.status !== 'pending') return;
+        const timer = setTimeout(() => {
+            setVisited((current) => (current.status === 'pending' ? { status: 'unavailable', tickers: [] } : current));
+        }, 5000);
+        return () => clearTimeout(timer);
+    }, [visited.status]);
+
     // Solo se cotizan las primeras WATCHLIST_PREVIEW_LIMIT entradas: el resto
     // son un contador y un enlace a /watchlist, no filas anónimas.
     useEffect(() => {
@@ -737,7 +762,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
     }, [portfolioSummary]);
 
     // Nivel DCA y valor justo único de las posiciones que se ven en el inicio.
-    const holdingSignals = useHoldingSignals(sortedHoldings.map((h) => h.symbol));
+    const holdingSignals = useHoldingSignalsState(sortedHoldings.map((h) => h.symbol));
 
     /** Frase "tu cartera en una línea": derivada solo del resumen, nunca
      *  del waterfall de oportunidades (F38). */
@@ -852,8 +877,8 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                                                     )}
                                                 </span>
                                                 <span className="flex flex-wrap items-center gap-1">
-                                                    <DcaLevelChip symbol={h.symbol} signals={holdingSignals} />
-                                                    <HomeFairValueHint holding={h} signals={holdingSignals} />
+                                                    <DcaLevelChip symbol={h.symbol} signals={holdingSignals.signals} failed={holdingSignals.failed} />
+                                                    <HomeFairValueHint holding={h} signals={holdingSignals.signals} failed={holdingSignals.failed} />
                                                 </span>
                                             </span>
                                         </IntentLink>

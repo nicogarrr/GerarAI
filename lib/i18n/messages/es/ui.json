@@ -86,7 +86,12 @@
     "unavailable": "{feature} no está disponible ahora mismo",
     "needsServer": "Esta pantalla necesita el servidor de GerarAI.",
     "failedDetail": "El servidor de GerarAI no ha podido completar la consulta. Reintenta en unos segundos.",
-    "autoRetry": "Reintentando automáticamente (intento {attempt} de {total})…"
+    "failedAt": "Fallo detectado a las {time}.",
+    "autoRetryWaiting": "Reintentando automáticamente…",
+    "autoRetryDone": "No se pudo restablecer la conexión. Pulsa «Reintentar».",
+    "maintenanceBanner": "El servicio de análisis no responde ahora mismo. Puedes seguir navegando; los datos se actualizarán solos.",
+    "timedOutTitle": "Esta sección tarda demasiado en cargar",
+    "timedOutBody": "El servicio no ha respondido en {seconds} segundos. Reinténtalo."
   },
   "pwa": {
     "title": "Instalar GerarAI",

@@ -70,6 +70,9 @@ export default async function DiscoverWeekBlock() {
     const visible = events.slice(0, MAX_EVENTS);
     const followed = (calendar.held_count ?? 0) + (calendar.watchlist_count ?? 0);
     const partial = calendar.status !== 'ok' || (calendar.stale_days?.length ?? 0) > 0;
+    // Qué falta exactamente (auditoría 7, hallazgo 13): los días servidos
+    // desde copia guardada, no un «parcial» genérico que no explica nada.
+    const staleDays = calendar.stale_days ?? [];
 
     return (
         <section aria-labelledby="discover-week-title" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5">
@@ -83,7 +86,13 @@ export default async function DiscoverWeekBlock() {
                 </Link>
             </div>
 
-            {partial && visible.length > 0 ? <p className="mb-3 text-xs text-warn">{t('discover.week.partial')}</p> : null}
+            {partial && visible.length > 0 ? (
+                <p className="mb-3 text-xs text-warn">
+                    {staleDays.length > 0
+                        ? t('discover.week.partialStale', { days: staleDays.map((day) => fmt.formatMarketDate(day)).join(', ') })
+                        : t('discover.week.partial')}
+                </p>
+            ) : null}
 
             {followed === 0 ? (
                 <p className="text-sm text-gray-500">{t('discover.week.emptyNoFollow')}</p>

@@ -287,7 +287,10 @@
     },
     "newMatchesTodayOne": "{count} nueva hoy",
     "newMatchesTodayMany": "{count} nuevas hoy",
-    "newMatchesHelp": "Cuando una empresa entra por primera vez en un screener guardado, llega un aviso agregado por screener y día (en la app y, si lo activas en Ajustes → Avisos, por Telegram). Volver a entrar tras salir avisa de nuevo; seguir dentro, no."
+    "newMatchesHelp": "Cuando una empresa entra por primera vez en un screener guardado, llega un aviso agregado por screener y día (en la app y, si lo activas en Ajustes → Avisos, por Telegram). Volver a entrar tras salir avisa de nuevo; seguir dentro, no.",
+    "noMatchesTitle": "Ninguna empresa cumple este filtro",
+    "noMatchesBody": "Prueba a relajar el criterio o cambia el valor: con este filtro no hay ninguna coincidencia.",
+    "noMatchesAction": "Limpiar el filtro"
   },
   "tabs": {
     "aria": "Secciones del screener",

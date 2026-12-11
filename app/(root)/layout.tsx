@@ -9,6 +9,7 @@ import GuidedTour from "@/components/GuidedTour";
 import Sidebar from "@/components/layout/Sidebar";
 import { SIDEBAR_COLLAPSED_COOKIE } from "@/lib/ui/sidebar-preference";
 import OnlineBanner from "@/components/OnlineBanner";
+import { ServiceStatusBanner } from "@/components/system/ServiceStatusBanner";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { requireAuthenticatedUser } from "@/lib/auth/require-user";
 import { redirect } from "next/navigation";
@@ -83,6 +84,7 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
                 DOM en vez de medido por JS. */}
             <div className="shell-sticky sticky top-0 z-50">
                 <OnlineBanner />
+                <ServiceStatusBanner />
                 <Header user={user} />
             </div>
 

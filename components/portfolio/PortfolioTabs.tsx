@@ -15,6 +15,7 @@ import { windowNav } from '@/lib/portfolio-nav';
 import AddTransactionButton from '@/components/portfolio/AddTransactionButton';
 import CashBalanceDialog from '@/components/portfolio/CashBalanceDialog';
 import LazyMount from '@/components/ui/lazy-mount';
+import { DEGRADED_TIMEOUT_SECONDS, TimedFallback } from '@/components/ui/degraded-state';
 import PortfolioAllocation from '@/components/portfolio/PortfolioAllocation';
 const NavChartLoading = () => {
     const ti = useT();
@@ -44,6 +45,23 @@ const TabFallback = () => {
     </div>
     );
 };
+
+/**
+ * Esqueleto de un panel de cartera con plazo: pasado el plazo sin datos, el
+ * panel declara el error con reintento en vez de quedarse en «Cargando…»
+ * (auditorías 5 y 6: «Distribución» atascada, paneles en esqueleto sin fin).
+ */
+function TimedTabFallback({ skeleton }: { skeleton: ReactNode }) {
+    const ti = useT();
+    return (
+        <TimedFallback
+            description={ti('ui.system.timedOutBody', { seconds: DEGRADED_TIMEOUT_SECONDS })}
+            retryLabel={ti('common.actions.retry')}
+            skeleton={skeleton}
+            title={ti('ui.system.timedOutTitle')}
+        />
+    );
+}
 
 const PortfolioHoldings = dynamic(() => import('@/components/portfolio/PortfolioHoldings'), { loading: TabFallback });
 const PortfolioTransactions = dynamic(() => import('@/components/portfolio/PortfolioTransactions'), { loading: TabFallback });
@@ -361,7 +379,7 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                         <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4 sm:p-6">
                             <div className="flex flex-col gap-3 mb-4 sm:flex-row sm:items-center sm:justify-between">
                                 <h2 className="text-gray-400 text-sm font-medium">{ti('portfolio.tabs.chartTitle')}</h2>
-                                <Suspense fallback={<NavPeriodButtonsFallback />}>
+                                <Suspense fallback={<TimedTabFallback skeleton={<NavPeriodButtonsFallback />} />}>
                                     <NavPeriodButtons promise={scores} chartPeriod={chartPeriod} setChartPeriod={setChartPeriod} />
                                 </Suspense>
                             </div>
@@ -401,7 +419,7 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                             </div>
 
                             {/* Gráfico de área + aviso de reconstrucción */}
-                            <Suspense fallback={<div className="h-[200px]"><NavChartLoading /></div>}>
+                            <Suspense fallback={<TimedTabFallback skeleton={<div className="h-[200px]"><NavChartLoading /></div>} />}>
                                 <NavChartBody promise={scores} chartPeriod={chartPeriod} totalGain={summary.totalGain} baseCurrency={summary.baseCurrency} />
                             </Suspense>
                         </div>
@@ -412,7 +430,7 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
 
                     {/* Tearsheet: Sharpe, drawdown, win rate */}
                     <div className="mt-6">
-                        <Suspense fallback={<TabFallback />}>
+                        <Suspense fallback={<TimedTabFallback skeleton={<TabFallback />} />}>
                             <Stream promise={tearsheet} render={(result) => <TearsheetStreamPanel result={result} />} />
                         </Suspense>
                     </div>
@@ -443,7 +461,7 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                 <TabsContent value="prevision" className="mt-0">
                     <SavingsProjection />
                     <h2 className="mb-3 text-lg font-semibold text-gray-100">{ti('portfolio.tabs.forecastTitle')}</h2>
-                    <Suspense fallback={<TabFallback />}>
+                    <Suspense fallback={<TimedTabFallback skeleton={<TabFallback />} />}>
                         <Stream promise={forecast} render={(result) => result.value ? (
                             <PortfolioForecast forecast={result.value} ti={ti} f={f} />
                         ) : (
@@ -455,7 +473,7 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                 </TabsContent>
 
                 <TabsContent value="dividendos" className="mt-0">
-                    <Suspense fallback={<TabFallback />}>
+                    <Suspense fallback={<TimedTabFallback skeleton={<TabFallback />} />}>
                         <Stream promise={dividends} render={(result) => result.value ? (
                             <PortfolioDividends projection={result.value} userId={userId} ti={ti} f={f} />
                         ) : (
@@ -473,7 +491,7 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                 {/* Tab: Movimientos */}
                 <TabsContent value="movimientos" className="mt-0">
                     <div className="max-w-4xl">
-                        <Suspense fallback={<TabFallback />}>
+                        <Suspense fallback={<TimedTabFallback skeleton={<TabFallback />} />}>
                             <Stream promise={transactions} render={(result) => (
                                 <PortfolioTransactions transactions={result.value.items} userId={userId}
                                     page={{ total: result.value.total, offset: result.value.offset, filters: result.value.filters }}
@@ -485,7 +503,7 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
 
                 {/* Tab: factores calculados */}
                 <TabsContent value="estrategia" className="mt-0">
-                    <Suspense fallback={<TabFallback />}>
+                    <Suspense fallback={<TimedTabFallback skeleton={<TabFallback />} />}>
                         <Stream promise={scores} render={(result) => <PortfolioScores scores={result.value} />} />
                     </Suspense>
                 </TabsContent>

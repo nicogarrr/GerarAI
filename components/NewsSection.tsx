@@ -45,6 +45,13 @@ export default async function NewsSection({ symbols }: NewsSectionProps) {
         );
     }
 
+    // Orden por fecha descendente (auditoría 7, hallazgo 13): el agregador
+    // mezcla fuentes y llegaban noticias de ago 2025 entre las frescas sin
+    // orden claro. Sin fecha van al final, nunca entre las recientes.
+    const orderedNews = [...news].sort(
+        (left, right) => (right.datetime ?? 0) - (left.datetime ?? 0),
+    );
+
     return (
             <section aria-label={t('home.news.title')} className="w-full min-w-0 h-full bg-surface-1 rounded-lg border border-gray-800 p-4 sm:p-6 overflow-y-auto">
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3 sm:mb-6">
@@ -66,7 +73,7 @@ export default async function NewsSection({ symbols }: NewsSectionProps) {
                     // logo de la empresa, nombre, titular y antigüedad compacta. Sin
                     // imagen, sin fuente pintada y sin duplicados (dedupeArticles).
                     <ul className="divide-y divide-gray-800">
-                        {dedupeArticles(news).map((article, index) => {
+                        {dedupeArticles(orderedNews).map((article, index) => {
                             // La insignia del ticker se calcula una vez por fila (F149:
                             // mencionada vs. cartera) y el bloque logo+nombre ES la
                             // insignia: enlaza a la ficha con área táctil de 44 px.
@@ -75,7 +82,7 @@ export default async function NewsSection({ symbols }: NewsSectionProps) {
                             const age =
                                 typeof article.datetime === 'number' && Number.isFinite(article.datetime) && article.datetime > 0
                                     ? (formatAgeShort(article.datetime, Date.now(), locale) ??
-                                      formatMarketDate(new Date(article.datetime * 1000), { day: 'numeric', month: 'short' }, undefined, locale))
+                                      formatMarketDate(new Date(article.datetime * 1000), { day: 'numeric', month: 'short', year: 'numeric' }, undefined, locale))
                                     : t('home.news.noDate');
                             return (
                                 <li key={`${article.id}-${index}`} className="flex items-start gap-3 py-3">

@@ -4,6 +4,12 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { useT } from '@/lib/i18n/client';
+import {
+  isBackendRetryExhausted,
+  readBackendRetryState,
+  recordBackendRetryAttempt,
+  type BackendRetryState,
+} from '@/lib/system/backend-retry';
 
 /** Ventana típica de un restart del backend: 10-20 s (observado en prod).
  *  Cuatro reintentos con espera creciente la cruzan sin martillear. */
@@ -15,25 +21,40 @@ const RETRY_DELAYS_MS = [5000, 10000, 20000, 40000];
  * pantalla debe recuperarse sola sin exigir al usuario pulsar Reintentar.
  * `router.refresh()` repite el render en servidor; si el motor ya responde,
  * la página vuelve con datos y este componente se desmonta.
+ *
+ * Sin contador «intento X de 4»: el texto mientras reintenta es neutro y,
+ * cuando se agotan los 4 intentos, aparece el estado final y no se vuelve a
+ * intentar solo. Los intentos se guardan en sessionStorage (ver
+ * lib/system/backend-retry.ts): antes el refresh remontaba el componente con
+ * el contador a cero y el bucle se reiniciaba sin llegar nunca al final.
  */
 export function BackendOfflineAutoRetry() {
   const t = useT();
   const router = useRouter();
-  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState<BackendRetryState>(() => readBackendRetryState());
+
+  const exhausted = isBackendRetryExhausted(state);
 
   useEffect(() => {
-    if (attempt >= RETRY_DELAYS_MS.length) return;
+    if (exhausted) return;
+    const delay = RETRY_DELAYS_MS[Math.min(state.attempts, RETRY_DELAYS_MS.length - 1)];
     const timer = setTimeout(() => {
-      setAttempt((value) => value + 1);
+      setState(recordBackendRetryAttempt());
       router.refresh();
-    }, RETRY_DELAYS_MS[attempt]);
+    }, delay);
     return () => clearTimeout(timer);
-  }, [attempt, router]);
+  }, [state, exhausted, router]);
 
-  if (attempt >= RETRY_DELAYS_MS.length) return null;
+  if (exhausted) {
+    return (
+      <p className="text-xs text-gray-400" role="status">
+        {t('ui.system.autoRetryDone')}
+      </p>
+    );
+  }
   return (
     <p className="text-xs text-teal-300/80" role="status">
-      {t('ui.system.autoRetry', { attempt: attempt + 1, total: RETRY_DELAYS_MS.length })}
+      {t('ui.system.autoRetryWaiting')}
     </p>
   );
 }

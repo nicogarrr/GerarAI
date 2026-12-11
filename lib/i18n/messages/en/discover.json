@@ -41,7 +41,8 @@
     "dividendEx": "Ex-dividend",
     "dividendPayment": "Dividend payment",
     "originPortfolio": "portfolio",
-    "originWatchlist": "watchlist"
+    "originWatchlist": "watchlist",
+    "partialStale": "Partial calendar: {days} come from a saved copy (update pending)."
   },
   "tools": {
     "title": "Tools"

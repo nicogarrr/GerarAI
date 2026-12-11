@@ -24,7 +24,7 @@ import { Trash2, RefreshCw } from 'lucide-react';
 import AddTransactionButton from '@/components/portfolio/AddTransactionButton';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import AnalystTargetLine from '@/components/common/AnalystTargetLine';
-import { DcaLevelChip, FairValueLine, useHoldingSignals } from '@/components/portfolio/HoldingSignals';
+import { DcaLevelChip, FairValueLine, useHoldingSignalsState } from '@/components/portfolio/HoldingSignals';
 import ImportIBKRButton from '@/components/portfolio/ImportIBKRButton';
 import ImportImageButton from '@/components/portfolio/ImportImageButton';
 import { cn } from '@/lib/utils';
@@ -148,7 +148,7 @@ type HoldingItemProps = {
   holding: PortfolioHolding;
   /** Peso ya formateado: un string estable deja a memo saltarse la fila. */
   weightLabel: string;
-  signals: ReturnType<typeof useHoldingSignals>;
+  signals: ReturnType<typeof useHoldingSignalsState>;
   deleting: boolean;
   setConfirmSymbol: (symbol: string) => void;
   fxRates?: PortfolioFxRate[];
@@ -238,8 +238,8 @@ const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, d
           </dd>
         </div>
         <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colSince')}</dt><dd className="text-gray-200">{f.formatDate(holding.firstBuyDate)}</dd></div>
-        <div className="flex items-center justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colDca')}</dt><dd><DcaLevelChip symbol={holding.symbol} signals={signals} /></dd></div>
-        <div className="flex items-start justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colFairValue')}</dt><dd><FairValueLine symbol={holding.symbol} price={holding.currentPrice} priceCurrency={holding.nativeCurrency} signals={signals} /></dd></div>
+        <div className="flex items-center justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colDca')}</dt><dd><DcaLevelChip symbol={holding.symbol} signals={signals.signals} failed={signals.failed} /></dd></div>
+        <div className="flex items-start justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colFairValue')}</dt><dd><FairValueLine symbol={holding.symbol} price={holding.currentPrice} priceCurrency={holding.nativeCurrency} signals={signals.signals} failed={signals.failed} /></dd></div>
         <div className="flex items-center justify-between gap-2"><dt className="text-gray-500" title={ti('portfolio.holdings.analystTitle')}>{ti('portfolio.holdings.colAnalyst')}</dt><dd><AnalystTargetLine symbol={holding.symbol} currency={holding.nativeCurrency} referencePrice={holding.currentPrice !== null && holding.currentPrice > 0 ? holding.currentPrice : null} fxRates={fxRates} baseCurrency={holding.baseCurrency} /></dd></div>
       </dl>
     </div>
@@ -318,8 +318,8 @@ const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, del
       </TableCell>
       <TableCell className="text-right text-sm">
         <div className="flex flex-col items-end gap-1">
-          <DcaLevelChip symbol={holding.symbol} signals={signals} />
-          <FairValueLine symbol={holding.symbol} price={holding.currentPrice} priceCurrency={holding.nativeCurrency} signals={signals} />
+          <DcaLevelChip symbol={holding.symbol} signals={signals.signals} failed={signals.failed} />
+          <FairValueLine symbol={holding.symbol} price={holding.currentPrice} priceCurrency={holding.nativeCurrency} signals={signals.signals} failed={signals.failed} />
         </div>
       </TableCell>
     </TableRow>
@@ -366,7 +366,7 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
   )).map((slice) => [slice.symbol, slice.percentage]));
   const weight = (symbol: string) => f.formatPercent(weights.get(symbol), { fromRatio: false, digits: 1 }, ti('common.na'));
   // Nivel DCA de tu fórmula + valor justo único (tesis o motor), una sola petición.
-  const signals = useHoldingSignals(currentHoldings.map((holding) => holding.symbol));
+  const signals = useHoldingSignalsState(currentHoldings.map((holding) => holding.symbol));
   const sortedHoldings = sortHoldings(currentHoldings, sort, locale);
   const sortLabels = holdingSortLabels(ti);
 
