@@ -420,10 +420,10 @@
     .public-header-inner {
         @apply relative top-3 flex h-[var(--header-h)] min-w-0 flex-nowrap items-center justify-between gap-2 sm:top-4 md:gap-3;
     }
-    /* El breakpoint es md en los dos lados (esta regla y el hamburger de
-     * PublicMobileNav): entre sm y md no puede quedar un hueco sin navegacion. */
+    /* lg coincide con PublicMobileNav: a 844px en horizontal, los insets
+     * laterales pueden quitar 94px a una fila que ya no admite los enlaces. */
     .public-nav {
-        @apply hidden md:flex md:flex-wrap md:items-center md:gap-1;
+        @apply hidden lg:flex lg:flex-nowrap lg:items-center lg:gap-1;
     }
     .public-nav-link {
         @apply inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-gray-400 transition-colors hover:bg-gray-700/30 hover:text-gray-300;
