@@ -16,16 +16,15 @@ export interface PublicNavLinkItem {
 /**
  * Navegacion movil del header PUBLICO. Antes la lista de paginas (Metodologia,
  * Ayuda) ocupaba una segunda fila permanente del header sticky por
- * debajo de md (`public-header-inner` en columna), robando viewport al
+ * debajo de lg (`public-header-inner` en columna), robando viewport al
  * contenido en cada pagina publica. Ahora el header es una sola fila en todos
  * los viewports y esos enlaces viven en un drawer con hamburger (>=44px).
  *
  * Misma disciplina que MobileNav (portal a document.body por el backdrop-blur
  * del header; modal nativo con showModal para aislamiento, foco y Escape,
  * sin trap manual ni cambios en overflow del body), sin buscador ni
- * sesion porque el header publico no tiene ninguno. El breakpoint es `md` en
- * los dos lados (esta clase y `.public-nav`) a proposito: entre sm y md no
- * puede quedar un hueco sin navegacion.
+ * sesion porque el header publico no tiene ninguno. El breakpoint `lg` coincide con `.public-nav` y deja sitio a la
+ * cabecera aun con insets laterales de un telefono en horizontal.
  */
 export default function PublicMobileNav({ links, cta }: { links: PublicNavLinkItem[]; cta?: PublicNavLinkItem }) {
     const t = useT();
@@ -36,7 +35,10 @@ export default function PublicMobileNav({ links, cta }: { links: PublicNavLinkIt
 
     // Native close events sync React state; the shared hook also handles md
     // resize and progressive backdrop dismissal without a body scroll lock.
-    useNativeNavDrawer({ active: open, onClose: () => setOpen(false), dialogRef, closeButtonRef, triggerRef });
+    useNativeNavDrawer({
+        active: open, onClose: () => setOpen(false), dialogRef, closeButtonRef, triggerRef,
+        desktopQuery: '(min-width: 64rem)', // Tailwind lg, como .public-nav.
+    });
 
     const close = () => dialogRef.current?.close();
 
@@ -49,7 +51,7 @@ export default function PublicMobileNav({ links, cta }: { links: PublicNavLinkIt
                 aria-label={t('shell.publicNav.openMenu')}
                 aria-expanded={open}
                 aria-controls="public-mobile-nav-drawer"
-                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-gray-300 transition-colors hover:bg-gray-700/50 hover:text-white md:hidden"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-gray-300 transition-colors hover:bg-gray-700/50 hover:text-white lg:hidden"
             >
                 <Menu className="h-6 w-6" aria-hidden="true" />
             </button>
@@ -63,7 +65,7 @@ export default function PublicMobileNav({ links, cta }: { links: PublicNavLinkIt
                         ref={dialogRef}
                         id="public-mobile-nav-drawer"
                         aria-labelledby="public-mobile-nav-title"
-                        className="fixed left-auto right-0 top-0 z-[60] m-0 open:flex h-full max-h-dvh w-[85vw] max-w-xs flex-col border-l border-gray-700/50 bg-gray-900 p-0 text-gray-300 shadow-2xl md:hidden [&:modal]:overscroll-contain backdrop:bg-black/60 backdrop:backdrop-blur-sm backdrop:overscroll-contain backdrop:overflow-hidden"
+                        className="fixed left-auto right-[var(--safe-right)] top-0 z-[60] m-0 open:flex h-full max-h-dvh w-[85vw] max-w-xs flex-col border-l border-gray-700/50 bg-gray-900 p-0 pt-[var(--safe-top)] text-gray-300 shadow-2xl lg:hidden [&:modal]:overscroll-contain backdrop:bg-black/60 backdrop:backdrop-blur-sm backdrop:overscroll-contain backdrop:overflow-hidden"
                     >
                         <h2 id="public-mobile-nav-title" className="sr-only">{t('shell.publicNav.menuTitle')}</h2>
                         <div className="flex min-h-16 items-center justify-between gap-2 border-b border-gray-700/50 px-4 py-3">

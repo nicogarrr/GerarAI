@@ -7,6 +7,8 @@ type NativeNavDrawerOptions = {
     dialogRef: RefObject<HTMLDialogElement | null>;
     closeButtonRef: RefObject<HTMLButtonElement | null>;
     triggerRef: RefObject<HTMLButtonElement | null>;
+    /** Media query que oculta el disparador de este drawer. */
+    desktopQuery?: string;
 };
 
 /**
@@ -18,7 +20,7 @@ type NativeNavDrawerOptions = {
  *
  * - abrir con showModal() al montar y propagar el cierre nativo a React
  *   (evento 'close' -> onClose, que desmonta el componente);
- * - cerrar al cruzar a md+ (el drawer se oculta con md:hidden y un modal
+ * - cerrar al cruzar el breakpoint de escritorio (un modal
  *   nativo invisible no puede quedar activo);
  * - cierre por fondo donde closedby="any" no existe (Safari, ver guía):
  *   se mide la posición del puntero, no el target - el propio <dialog> es
@@ -31,7 +33,10 @@ type NativeNavDrawerOptions = {
  *
  * Sin directiva 'use client': un hook la hereda del componente que lo usa.
  */
-export function useNativeNavDrawer({ active, onClose, dialogRef, closeButtonRef, triggerRef }: NativeNavDrawerOptions): void {
+export function useNativeNavDrawer({
+    active, onClose, dialogRef, closeButtonRef, triggerRef,
+    desktopQuery = '(min-width: 768px)',
+}: NativeNavDrawerOptions): void {
     // onClose puede cambiar de identidad entre renders del padre; el efecto
     // solo se reejecuta al abrir/cerrar, nunca a mitad de una interacción.
     const onCloseRef = useRef(onClose);
@@ -51,7 +56,7 @@ export function useNativeNavDrawer({ active, onClose, dialogRef, closeButtonRef,
 
         // Cierre nativo (Esc, gesto atrás, backdrop con closedby o fallback,
         // breakpoint): se propaga a React, que desmonta el drawer. Si el
-        // cierre fue por resize a md+ el disparador está oculto y el foco no
+        // cierre fue por resize a escritorio el disparador está oculto y el foco no
         // puede quedar en un elemento invisible (#1076): se suelta al documento.
         const onNativeClose = () => {
             // Ignore an old queued close event after a StrictMode reopen.
@@ -84,9 +89,8 @@ export function useNativeNavDrawer({ active, onClose, dialogRef, closeButtonRef,
             };
         }
 
-        // Cruzar a md+ con el drawer abierto lo oculta (md:hidden): se cierra
-        // de verdad para no dejar un modal nativo invisible activo.
-        const mq = window.matchMedia('(min-width: 768px)');
+        // Cuando desaparece el disparador, no puede quedar un modal invisible.
+        const mq = window.matchMedia(desktopQuery);
         const onBreakpoint = () => {
             if (mq.matches && dialog.open) dialog.close();
         };
@@ -95,7 +99,7 @@ export function useNativeNavDrawer({ active, onClose, dialogRef, closeButtonRef,
         // showModal enfoca el diálogo; la paridad con la versión anterior pide
         // el foco en el botón de cerrar (primer control del panel).
         closeButtonRef.current?.focus();
-        // The lazy chunk can arrive after the viewport already crossed md.
+        // The lazy chunk can arrive after the viewport already crossed the breakpoint.
         onBreakpoint();
 
         return () => {
@@ -104,5 +108,5 @@ export function useNativeNavDrawer({ active, onClose, dialogRef, closeButtonRef,
             dialog.removeEventListener('close', onNativeClose);
             if (dialog.open) dialog.close();
         };
-    }, [active, dialogRef, closeButtonRef, triggerRef]);
+    }, [active, desktopQuery, dialogRef, closeButtonRef, triggerRef]);
 }

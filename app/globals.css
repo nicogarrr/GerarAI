@@ -55,6 +55,8 @@
     /* Altura del notch/isla dinamica cuando la app dibuja a pantalla completa
      * (viewport-fit=cover). En navegador de escritorio vale 0. */
     --safe-top: env(safe-area-inset-top, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
     --sidebar-w: 15rem;
     --sidebar-w-collapsed: 4rem;
 
@@ -392,17 +394,36 @@
      */
     .public-shell {
         @apply flex min-h-dvh flex-col text-gray-300;
+        padding-left: var(--safe-left);
+        padding-right: var(--safe-right);
+    }
+    .public-header {
+        @apply sticky top-0 z-50;
+        padding-top: var(--safe-top);
+    }
+    /* Evita que el contenido desplazado se vea por detrás de la barra de
+     * estado; el fondo no cambia el aspecto cuando no hay inset. */
+    .public-header::before {
+        @apply pointer-events-none absolute top-0 bg-gray-900;
+        content: '';
+        left: calc(-1 * var(--safe-left));
+        right: calc(-1 * var(--safe-right));
+        height: var(--safe-top);
+    }
+    .public-shell .skip-link:focus {
+        top: calc(var(--safe-top) + 0.75rem);
+        left: calc(var(--safe-left) + 0.75rem);
     }
     /* Una sola fila en TODOS los viewports: la lista de paginas vive en el
      * drawer de PublicMobileNav por debajo de md en vez de en una segunda fila
      * sticky permanente. */
     .public-header-inner {
-        @apply flex h-[var(--header-h)] min-w-0 flex-nowrap items-center justify-between gap-2 md:gap-3;
+        @apply relative top-3 flex h-[var(--header-h)] min-w-0 flex-nowrap items-center justify-between gap-2 sm:top-4 md:gap-3;
     }
-    /* El breakpoint es md en los dos lados (esta regla y el hamburger de
-     * PublicMobileNav): entre sm y md no puede quedar un hueco sin navegacion. */
+    /* lg coincide con PublicMobileNav: a 844px en horizontal, los insets
+     * laterales pueden quitar 94px a una fila que ya no admite los enlaces. */
     .public-nav {
-        @apply hidden md:flex md:flex-wrap md:items-center md:gap-1;
+        @apply hidden lg:flex lg:flex-nowrap lg:items-center lg:gap-1;
     }
     .public-nav-link {
         @apply inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-gray-400 transition-colors hover:bg-gray-700/30 hover:text-gray-300;

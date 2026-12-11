@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test.describe('landing: tipografía y header compacto', () => {
   test.skip(process.env.E2E_UI_RUN !== '1', 'Necesita frontend E2E');
-  for (const width of [320, 360, 390, 400, 500, 639, 640, 767, 768, 1280]) {
+  for (const width of [320, 360, 390, 400, 500, 639, 640, 767, 768, 844, 1023, 1024, 1280]) {
     test(`header en una fila sin desbordes a ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto('/');
@@ -48,7 +48,7 @@ test.describe('landing: tipografía y header compacto', () => {
       expect(geometry.overflow).toBe(false);
       expect(geometry.font.toLowerCase()).toContain('publicsans');
       const trigger = page.getByRole('button', { name: 'Abrir menú de páginas' });
-      if (width < 768) {
+      if (width < 1024) {
         await expect(trigger).toBeVisible();
         await trigger.click();
         await expect(page.getByRole('dialog')).toBeVisible();
@@ -59,4 +59,31 @@ test.describe('landing: tipografía y header compacto', () => {
       }
     });
   }
+
+  test('paisaje con insets laterales: menú utilizable tras desplazar y cierre al ampliar', async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.goto('/');
+    await page.addStyleTag({ content: ':root { --safe-left: 47px; --safe-right: 47px; }' });
+    await page.evaluate(() => window.scrollTo(0, 600));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    const header = page.locator('.public-header-inner');
+    const trigger = header.getByRole('button', { name: 'Abrir menú de páginas' });
+    await expect(header.locator('.public-nav')).toBeHidden();
+    await expect(trigger).toBeVisible();
+    const bounds = await header.boundingBox();
+    expect(bounds!.x).toBeGreaterThanOrEqual(47);
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(844 - 47);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(844);
+    await trigger.click();
+    const menu = page.getByRole('dialog');
+    await expect(menu.getByRole('link', { name: 'Términos', exact: true })).toBeVisible();
+    const close = menu.getByRole('button', { name: 'Cerrar menú de páginas' });
+    await expect(close).toBeFocused();
+    const closeBounds = await close.boundingBox();
+    expect(closeBounds!.x + closeBounds!.width).toBeLessThanOrEqual(844 - 47);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await expect(menu).toHaveCount(0);
+    await expect(header.locator('.public-nav').getByRole('link', { name: 'Términos', exact: true })).toBeVisible();
+    await expect(trigger).toBeHidden();
+  });
 });

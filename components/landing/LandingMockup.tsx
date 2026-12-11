@@ -73,18 +73,15 @@ export default function LandingMockup() {
                         <span className="h-2.5 w-2.5 rounded-full bg-gray-600" />
                         <span className="h-2.5 w-2.5 rounded-full bg-gray-600" />
                     </div>
-                    <div className="relative aspect-[16/9]">
-                        <div className="absolute inset-x-0 -top-16 h-[calc(100%+4rem)]">
-                            <Image
-                                alt={t('landing.hero.shotDesktopAlt')}
-                                className="object-cover object-top"
-                                fill
-                                priority
-                                sizes="(min-width: 1024px) 1024px, 100vw"
-                                src="/landing/ficha-pc.png"
-                            />
-                        </div>
-                    </div>
+                    <Image
+                        alt={t('landing.hero.shotDesktopAlt')}
+                        className="block h-auto w-full"
+                        width={1440}
+                        height={900}
+                        priority
+                        sizes="(min-width: 1024px) 1024px, 100vw"
+                        src="/landing/ficha-pc.png"
+                    />
                 </figure>
             ) : null}
 
