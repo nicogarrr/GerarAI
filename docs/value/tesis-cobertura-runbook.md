@@ -40,14 +40,19 @@ python scripts/missing_theses_report.py --tenant 2 --output /tmp/missing.json
   tesis publicada con su última versión y su causa exacta (reutiliza
   `blocked_theses_report.classify`, que lee `valuation_basis`). Con
   `--tickers AAPL,MSFT` se acota a unos tickers; el bloque `coverage` del
-  JSON sigue siendo el del tenant entero.
+  JSON y el `total_missing` siguen siendo los del tenant entero
+  (`filtered_missing` es el subtotal del filtro).
+- Las `final` pendientes aparecen con causa «pendiente de revisión y
+  aprobación manual»: su paso es revisarlas y aprobarlas (la aprobación
+  también exige insumos inferidos y versión vigente), nunca regenerarlas.
 - El tenant del propietario es el `2` (mismo valor por defecto que
   `blocked_theses_report.py`).
 
 ## Paso 2 — Generar las tesis que falten (flujo propio del repo)
 
-Por cada ticker de la lista, en orden de prioridad (primero los bloqueados
-por datos con causa conocida, luego los sin ninguna versión):
+Por cada ticker de la lista, en orden de prioridad (primero las `final`
+pendientes de revisión, luego los bloqueados por datos con causa conocida,
+luego los sin ninguna versión):
 
 1. **Generar** con el flujo propio, no a mano:
    `POST /api/thesis/generate` o `POST /api/thesis/generate-async`

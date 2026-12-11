@@ -127,6 +127,7 @@ def test_counts_cover_only_published_and_missing_lists_the_rest(world):
     assert report["coverage"]["holdings_with_published_thesis"] == 1
     assert report["coverage"]["coverage_pct"] == pytest.approx(16.7)
     assert report["total_missing"] == 5
+    assert report["filtered_missing"] == 5
     assert report["covered_tickers"] == ["PUB"]
     assert {item["ticker"] for item in report["items"]} == {
         "NONE",
@@ -155,7 +156,9 @@ def test_no_thesis_declares_no_versions_and_points_to_generation(world):
     assert item["status"] is None
     assert item["causes"] == ["sin tesis generada (sin versiones en el tenant)"]
     assert any("/api/thesis/generate" in action for action in item["actions"])
-    assert report["by_status"]["sin_tesis"] == 5  # NONE, DRAFT, WATCH, BOTH, OTHER
+    # Las 6 elegibles carecen de tesis: NONE, PUB, DRAFT, WATCH, BOTH, OTHER.
+    assert report["total_missing"] == 6
+    assert report["by_status"]["sin_tesis"] == 6
 
 
 def test_draft_cause_comes_from_valuation_basis_not_invented(world):
@@ -200,5 +203,30 @@ def test_tickers_and_limit_filters(world):
     with Session(engine) as db:
         filtered = script.build_report(db, tenant_id=2, tickers={"NONE", "DRAFT"})
         assert {item["ticker"] for item in filtered["items"]} == {"NONE", "DRAFT"}
+        # El filtro acota el subtotal y las filas, nunca el hueco global.
+        assert filtered["filtered_missing"] == 2
+        assert filtered["total_missing"] == 5
         limited = script.build_report(db, tenant_id=2, limit=2)
         assert len(limited["items"]) == 2
+        # El limite trunca las filas mostradas; los totales no cambian.
+        assert limited["total_missing"] == 5
+        assert limited["filtered_missing"] == 5
+
+def test_final_pending_thesis_points_to_approval_not_regeneration(world):
+    # Una tesis final ya paso la evaluacion: falta solo revisarla y
+    # aprobarla. Pedir revisar el trace o regenerar seria un paso equivocado.
+    _add_thesis(world[1], world[2], "DRAFT", 1, "final", "attractive", {})
+    report = _report(world)
+    item = next(row for row in report["items"] if row["ticker"] == "DRAFT")
+    assert item["status"] == "final"
+    assert item["causes"] == ["tesis final pendiente de revisión y aprobación manual"]
+    assert any("approve" in action for action in item["actions"])
+    # La aprobacion es manual y condicionada, nunca automatica.
+    assert any("manual" in action for action in item["actions"])
+    assert not any("trace" in action.lower() for action in item["actions"])
+    # 5 sin tesis (NONE, PUB, WATCH, BOTH, OTHER) + 1 final pendiente (DRAFT).
+    assert report["total_missing"] == 6
+    assert report["by_cause"] == {
+        "tesis final pendiente de revisión y aprobación manual": 1,
+        "sin tesis generada (sin versiones en el tenant)": 5,
+    }

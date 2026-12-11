@@ -11,8 +11,10 @@ si no la tiene, cual es su ultima version y por que no esta publicada. No
 genera ni cambia tesis: solo lee y escribe el informe.
 
 Los conteos salen de `app.services.value_metrics.tenant_coverage` (la misma
-funcion que alimenta el metrics JSON), asi que el titular no puede divergir
-de la lista. La causa de cada borrador sale de
+funcion que alimenta el metrics JSON). Titular y lista se leen dentro de la
+misma transaccion (REPEATABLE READ en PostgreSQL) para que no diverjan entre
+consultas; si no, una publicacion concurrente podria dejar el titular y la
+lista en cortes distintos. La causa de cada borrador sale de
 `scripts.blocked_theses_report.classify` (lo que el motor declara en
 `valuation_basis`); una empresa sin ninguna version se declara como tal y no
 se le supone una causa.
@@ -171,12 +173,6 @@ def build_report(
 ) -> dict:
     coverage = tenant_coverage(db, tenant_id)
     held = _held_companies(db, tenant_id=tenant_id)
-    if tickers:
-        held = [
-            (company, source)
-            for company, source in held
-            if str(company.ticker or "").upper() in tickers
-        ]
     latest = _latest_theses(
         db, tenant_id=tenant_id, company_ids=[int(c.id) for c, _ in held]
     )
@@ -216,7 +212,24 @@ def build_report(
                 **details,
             }
         else:
-            details = classify(thesis)
+            if thesis.status == "final":
+                # Una tesis final ya es valuation_publishable: el paso es
+                # revisarla y aprobarla a mano, NO regenerarla ni revisar
+                # el trace. La aprobacion no es automatica: el endpoint
+                # tambien exige insumos inferidos y version vigente.
+                details = {
+                    "causes": ["tesis final pendiente de revisión y aprobación manual"],
+                    "actions": [
+                        "revisar la tesis final y, si es correcta, aprobarla con "
+                        "POST /api/thesis/{ticker}/approve (la aprobación es "
+                        "manual y también exige insumos inferidos y versión "
+                        "vigente); no regenerar: ya superó la evaluación "
+                        "(valuation_publishable)"
+                    ],
+                    "missing_inputs": [],
+                }
+            else:
+                details = classify(thesis)
             item = {
                 "ticker": ticker,
                 "company": company.name,
@@ -232,17 +245,22 @@ def build_report(
             if "drivers_advisory" in details:
                 item["drivers_advisory"] = details["drivers_advisory"]
         missing.append(item)
-    if limit is not None:
-        missing = missing[: max(limit, 0)]
-
-    total = coverage.holdings_total
-    with_published = coverage.holdings_with_published_thesis
+    # total_missing es el hueco global del tenant; el filtro por tickers y
+    # el limite solo acotan lo mostrado, nunca el total.
+    total_missing = len(missing)
+    if tickers:
+        missing = [item for item in missing if item["ticker"] in tickers]
+    filtered_missing = len(missing)
     by_status: Counter[str] = Counter(
         str(item["status"] or "sin_tesis") for item in missing
     )
     by_cause: Counter[str] = Counter()
     for item in missing:
         by_cause.update(item["causes"])
+    shown = missing[: max(limit, 0)] if limit is not None else missing
+
+    total = coverage.holdings_total
+    with_published = coverage.holdings_with_published_thesis
     return {
         "tenant_id": tenant_id,
         "generated_at": datetime.now(UTC).isoformat(),
@@ -255,11 +273,12 @@ def build_report(
                 round(100 * with_published / total, 1) if total > 0 else None
             ),
         },
-        "total_missing": len(missing),
+        "total_missing": total_missing,
+        "filtered_missing": filtered_missing,
         "by_status": dict(by_status),
         "by_cause": dict(by_cause.most_common()),
         "covered_tickers": sorted(covered_tickers),
-        "items": missing,
+        "items": shown,
     }
 
 
@@ -273,7 +292,17 @@ def main() -> None:
 
     tickers = {item.strip().upper() for item in args.tickers.split(",") if item.strip()} or None
 
-    db = SessionLocal()
+    # En PostgreSQL toda la lectura va en una sola instantanea (REPEATABLE
+    # READ) para que el titular (tenant_coverage) y la lista lean el mismo
+    # corte. Debe fijarse al hacer checkout de la conexion, ANTES de abrir
+    # la transaccion: cambiarlo despues lanza InvalidRequestError.
+    engine = SessionLocal.kw.get("bind")
+    if engine is not None and engine.dialect.name == "postgresql":
+        db = SessionLocal(
+            bind=engine.execution_options(isolation_level="REPEATABLE READ")
+        )
+    else:
+        db = SessionLocal()
     db.info["tenant_id"] = args.tenant
     try:
         report = build_report(
