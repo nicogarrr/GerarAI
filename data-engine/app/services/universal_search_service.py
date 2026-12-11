@@ -155,11 +155,19 @@ class UniversalSearchService:
             try:
                 from app.services.rag import RAGIndex
 
+                # Fail-closed (auditoría 3, P1 nº 7): el default de
+                # RAGIndex.search es fail-open (devuelve [] con warning),
+                # así que sin raise_on_error el except de abajo era código
+                # muerto y una caída de Qdrant dejaba vector_status en
+                # "available" con cero filas: indistinguible de "sin
+                # evidencia". Con raise_on_error=True la caída llega aquí
+                # y se marca unavailable:<tipo> con modo lexical_only.
                 vector_rows = RAGIndex().search(
                     query,
                     ticker=company.ticker if company else None,
                     limit=max(limit * 3, 30),
                     tenant_id=tenant_id,
+                    raise_on_error=True,
                 )
             except Exception as exc:  # pragma: no cover - external boundary
                 vector_status = f"unavailable:{type(exc).__name__}"

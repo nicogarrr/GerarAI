@@ -326,7 +326,13 @@ def test_search_vector_dedup_filtros_y_huerfanas(db_tenant, monkeypatch: pytest.
     db.flush()
 
     class _RagFalsa:
-        def search(self, query, *, ticker=None, limit=30, tenant_id=None):
+        # El doble NO ignora el contrato fail-closed (auditoría 3, P1
+        # nº 7): registra raise_on_error y el test lo exige, para que
+        # quitar raise_on_error=True del servicio rompa aquí.
+        seen_raise_on_error: bool | None = None
+
+        def search(self, query, *, ticker=None, limit=30, tenant_id=None, raise_on_error=False):
+            _RagFalsa.seen_raise_on_error = raise_on_error
             return [
                 # Duplicada del candidato lexico: se omite (known_keys).
                 {"entity_type": "document_chunk", "entity_id": chunk.id, "score": 0.9},
@@ -347,3 +353,27 @@ def test_search_vector_dedup_filtros_y_huerfanas(db_tenant, monkeypatch: pytest.
     assert f"knowledge_chunk:{knowledge_chunk.id}" not in citas
     assert "document_chunk:999999" not in citas
     assert resultado["retrieval"]["vector_status"] == "available"
+    assert _RagFalsa.seen_raise_on_error is True
+
+def test_search_vector_caido_marca_unavailable_y_lexical_only(db_tenant, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Caída real de Qdrant: el doble solo la propaga si el llamador pide
+    # fail-closed (raise_on_error=True); con el default fail-open
+    # devolvería [] en silencio. Así el test prueba las dos cosas: el
+    # servicio pasa el kwarg estricto y la respuesta marca la caída.
+    db, _tid = db_tenant
+    company = _empresa(db)
+    _documento_con_chunk(db, company)
+    db.flush()
+
+    class _RagCaida:
+        def search(self, query, *, ticker=None, limit=30, tenant_id=None, raise_on_error=False):
+            if not raise_on_error:
+                return []  # fail-open histórico: caída indistinguible
+            raise RuntimeError("qdrant caído")
+
+    monkeypatch.setenv("CAVAAI_ENABLE_VECTOR_SEARCH", "1")
+    monkeypatch.setattr("app.services.rag.RAGIndex", _RagCaida)
+
+    resultado = UniversalSearchService().search(db, "termino")
+    assert resultado["retrieval"]["vector_status"] == "unavailable:RuntimeError"
+    assert resultado["retrieval"]["mode"] == "lexical_only"
