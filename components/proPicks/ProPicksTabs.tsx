@@ -50,12 +50,14 @@ interface ProPicksTabsProps {
     initialPicks: ProPick[];
     generatedAt?: string;
     passedCount?: number | null;
+    /** Tamaño del universo del mismo run que generatedAt (ronda A11). */
+    universeSize?: number | null;
     initialFollowedSymbols?: string[];
     /** Selección publicada por otro tenant: se muestra con aviso. */
     shared?: boolean;
 }
 
-export default function ProPicksTabs({ strategies, initialPicks, generatedAt, passedCount = null, initialTab = 'picks', initialFollowedSymbols = [], shared = false }: ProPicksTabsProps) {
+export default function ProPicksTabs({ strategies, initialPicks, generatedAt, passedCount = null, universeSize = null, initialTab = 'picks', initialFollowedSymbols = [], shared = false }: ProPicksTabsProps) {
     const locale = useLocale();
     const t = useT();
     const merged = mergeStrategies(strategies).map((s) => localizeStrategy(s, locale, t));
@@ -245,7 +247,7 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
                         </button>
                     ))}
                 </div>
-                <div hidden={activeTab !== 'picks'}><EnhancedProPicksContent initialPicks={initialPicks} generatedAt={generatedAt} initialPassedCount={passedCount} initialFollowedSymbols={initialFollowedSymbols} onRunUpdated={handleRunUpdated} /></div>
+                <div hidden={activeTab !== 'picks'}><EnhancedProPicksContent initialPicks={initialPicks} generatedAt={generatedAt} initialPassedCount={passedCount} initialUniverseSize={universeSize} initialFollowedSymbols={initialFollowedSymbols} onRunUpdated={handleRunUpdated} /></div>
                 {activeTab === 'joyas' && <GemsView />}
                 {activeTab === 'deepvalue' && <DeepValueView />}
                 {activeTab === 'radar' && <RadarGlobalView />}
