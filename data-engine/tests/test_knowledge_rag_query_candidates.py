@@ -39,6 +39,7 @@ def _client(
     *,
     min_dense_score: float = 0.12,
     min_rerank_score: float | None = None,
+    reranker_model: str = "",
 ) -> tuple[TestClient, dict]:
     settings = Settings(
         _env_file=None,
@@ -48,6 +49,7 @@ def _client(
         knowledge_rag_candidates=candidates,
         knowledge_rag_min_dense_score=min_dense_score,
         knowledge_rag_min_rerank_score=min_rerank_score,
+        knowledge_rag_reranker_model=reranker_model,
     )
     monkeypatch.setattr(route_module, "get_settings", lambda: settings)
     monkeypatch.setattr("app.services.knowledge_rag.runtime.get_settings", lambda: settings)
@@ -88,11 +90,36 @@ def test_route_passes_configured_abstention_thresholds(db, monkeypatch, tmp_path
         candidates=100,
         min_dense_score=0.55,
         min_rerank_score=0.25,
+        # El umbral de rerank solo se aplica con modelo de reranker
+        # (sin modelo la ruta lo salta: ver test_route_skips_rerank_gate_without_model).
+        reranker_model="cross-encoder/test",
     )
     res = client.post("/api/knowledge-rag/query", json={"query": "margen de seguridad"})
     assert res.status_code == 200
     assert captured["min_dense_score"] == 0.55
     assert captured["min_rerank_score"] == 0.25
+
+
+def test_route_skips_rerank_gate_without_model(db, monkeypatch, tmp_path) -> None:
+    """Regresion: umbral de rerank sin modelo rechazaba TODOS los candidatos.
+
+    En produccion el compose fija KNOWLEDGE_RAG_MIN_RERANK_SCORE=-0.0 con
+    KNOWLEDGE_RAG_RERANKER_MODEL vacio; sin modelo no hay postprocessor de
+    rerank y ningun nodo recibe rerank_score, asi que el gate de
+    search_knowledge abstendria siempre. La ruta debe saltar el gate
+    (pasar None) y avisar con warning + nota en la respuesta.
+    """
+    client, captured = _client(
+        db,
+        monkeypatch,
+        tmp_path,
+        candidates=100,
+        min_rerank_score=0.0,
+    )
+    res = client.post("/api/knowledge-rag/query", json={"query": "margen de seguridad"})
+    assert res.status_code == 200
+    assert captured["min_rerank_score"] is None
+    assert any("rerank threshold skipped" in n for n in res.json()["notes"])
 
 
 def test_default_rerank_threshold_is_disabled() -> None:
