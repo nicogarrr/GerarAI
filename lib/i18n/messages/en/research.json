@@ -2156,6 +2156,22 @@
     "leasesPartialNote": "The operating lease liability may be partial: ingestion cannot tell whether the issuer reported only the non-current part.",
     "noShortTermInvestments": "No short-term investments reported at this close: nothing is subtracted for them."
   },
+  "valuationHistory": {
+    "title": "Valuation history",
+    "noData": "No multiples history: annual prices or fundamentals are missing.",
+    "year": "Year",
+    "price": "Price",
+    "eps": "EPS",
+    "fcfPerShare": "FCF/share",
+    "revenuePerShare": "Revenue/share",
+    "pe": "P/E",
+    "evFcf": "EV/FCF",
+    "evRevenue": "EV/Sales",
+    "median": "Median",
+    "points": "{points} years · {complete} complete",
+    "definitions": "Definitions (engine)",
+    "splitNote": "Splits applied: {count}"
+  },
   "thesisWithheld": {
     "dated": "Archived text from v{version}, generated on {date}: summary and figures withheld because {reason}. They are not presented as current analysis; the original is kept on file.",
     "undated": "Archived text from v{version}, with no verified generation date: summary and figures withheld because {reason}. They are not presented as current analysis; the original is kept on file.",
