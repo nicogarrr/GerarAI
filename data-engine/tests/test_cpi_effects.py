@@ -93,7 +93,7 @@ def test_public_fetch_fixed_source_and_mime(monkeypatch, different_url, mime, ba
 
 @pytest.mark.parametrize(('selected','missing','status'), [('2026-11', (), 'ok'), ('2026-11',(7,), 'partial'),
     ('2026-11',(6,7), 'unavailable'), ('2026-12', (), 'unavailable'), ('bad', (), 'unavailable'),
-    ('0000-01', (), 'unavailable'), ('2026-08', (), 'desfasado'), (None,(), 'unavailable')])
+    ('0000-01', (), 'unavailable'), ('2026-08', (), 'desfasado'), ('2026-08', (7,), 'partial'), (None,(), 'unavailable')])
 def test_service_uses_latest_published_month_and_caches_only_verified_tables(selected, missing, status):
     calls = []
     class BLS:
@@ -113,6 +113,7 @@ def test_service_uses_latest_published_month_and_caches_only_verified_tables(sel
         first = await svc.get_cpi_effects(BLS(), Tables(), TODAY, lambda: 100)
         second = await svc.get_cpi_effects(BLS(), Tables(), TODAY, lambda: 200)
         assert first == second and first['status'] == status
+        assert first['stale'] is (selected == '2026-08' if first['periodo'] else None)
         if status in ('ok','desfasado'):
             assert len(calls) == 2 and first['tables'][0]['ajuste_estacional'] and not first['tables'][1]['ajuste_estacional']
             assert first['tables'][0]['efectos_pp']['energy'] == '-0.347' and 'no se suman' in first['nota']
