@@ -39,6 +39,7 @@ import { DriverAssumptionsSection } from '@/components/research/sections/DriverA
 import { ManagementCredibilitySection } from '@/components/research/sections/ManagementCredibilitySection';
 import { DecisionLessonsSection } from '@/components/research/sections/DecisionLessonsSection';
 import { SectionLoadError } from '@/components/research/sections/SectionLoadError';
+import { ResearchDocumentsSection } from '@/components/research/sections/ResearchDocumentsSection';
 import { QuickGlancePanel } from '@/components/research/QuickGlancePanel';
 import { DividendSnapshotPanel } from '@/components/research/DividendSnapshotPanel';
 import { DividendSnapshotWithKeyStats, dividendSkeletonHeightPx, DIVIDEND_SKELETON_CLASS } from '@/components/research/DividendSnapshotWithKeyStats';
@@ -1997,7 +1998,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   } else {
     sections = [
       await optionalSection('eventos', t('research.fichaSecEventos'), async () => <><CompanyEventsPanel data={await getCompanyEventsHub(ticker)} locale={locale} /><LatestIrResults ticker={ticker} today={new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date())} locale={locale} /></>),
-      { id: 'documentos', title: t('research.fichaSecDocumentos'), node: await buildDocumentsContent() },
+      { id: 'documentos', title: t('research.fichaSecDocumentos'), node: <ResearchDocumentsSection locale={locale} title={t('research.fichaSecDocumentos')} build={buildDocumentsContent} /> },
       await optionalSection('noticias', t('research.fichaSecNoticias'), buildNoticiasSection),
       await optionalSection('fuentes', t('research.fichaSecFuentes'), buildSourcesSection),
       await optionalSection('cambios', t('research.fichaSecCambios'), buildChangesContent),

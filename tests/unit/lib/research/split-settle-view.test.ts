@@ -79,7 +79,7 @@ describe('splitSettleByEntry: comportamiento que usa la ficha (cierra huecos de 
 });
 
 describe('logica de la ficha extraida: splitViewReads / entrySettledFor / ENTRY_WORKSPACE', () => {
-    const views = ['thesis', 'financials', 'valuation', 'changes', 'documents'] as const;
+    const views = ['thesis', 'financials', 'valuation', 'changes'] as const;
 
     it('cada pestana con entrada usa SU clave (y no otra): solo esa lectura bloquea', async () => {
         for (const view of views) {
@@ -93,7 +93,7 @@ describe('logica de la ficha extraida: splitViewReads / entrySettledFor / ENTRY_
     });
 
     it('ENTRY_WORKSPACE: cada pestana con entrada apunta a su propio workspace; overview no figura', () => {
-        expect(ENTRY_WORKSPACE).toEqual({ thesis: 'thesis', financials: 'financials', valuation: 'valuation', changes: 'changes', documents: 'documents' });
+        expect(ENTRY_WORKSPACE).toEqual({ thesis: 'thesis', financials: 'financials', valuation: 'valuation', changes: 'changes' });
         expect(ENTRY_WORKSPACE.overview).toBeUndefined();
     });
 
@@ -123,4 +123,12 @@ describe('logica de la ficha extraida: splitViewReads / entrySettledFor / ENTRY_
         await vi.advanceTimersByTimeAsync(301);
         expect(await s.rest).toEqual([{ key: 'peers', ok: false, reason: 'timeout' }]);
     });
+});
+
+
+it('an outage in document loading stays out of the page-level offline decision', async () => {
+    const result = splitViewReads('documents', [{ key: 'documents', promise: Promise.reject(down()) }]);
+    expect(result.entryKey).toBeUndefined();
+    expect(await result.entry).toEqual([]);
+    expect(await result.rest).toEqual([expect.objectContaining({ key: 'documents', ok: false })]);
 });
