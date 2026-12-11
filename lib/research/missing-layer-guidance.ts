@@ -35,10 +35,10 @@ export function missingLayerAction(ticker: string, layer: string, ti: TiFn = esT
         case 'documents':
             return { href: `${base}?view=documents`, label: ti('research.missingLayer.actionDocuments') };
         case 'financial_facts':
-            // La vista financieros tiene los botones «Refrescar SEC/FMP/ESEF».
+            // La vista financieros vive en la pestaña Valoración y finanzas.
             return { href: `${base}?view=financieros`, label: ti('research.missingLayer.actionFinancialFacts') };
         case 'thesis':
-            return { href: `${base}?view=tesis`, label: ti('research.missingLayer.actionThesis') };
+            return { href: `${base}`, label: ti('research.missingLayer.actionThesis') };
         case 'long_term_model':
             return { href: `${base}?view=modelo`, label: ti('research.missingLayer.actionLongTermModel') };
         default:

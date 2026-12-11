@@ -5,39 +5,40 @@ import { loadMessages } from './i18n-messages.mjs';
 // @ts-expect-error TS5097: la extensión explícita la exige node --experimental-strip-types.
 import { MODULES, TABS, asView, canonicalViewUrl, legacyResearchRedirect, moduleHref, subrouteRedirect, tabHref, type View } from '../lib/research/research-views.ts';
 
-describe('ficha en una fila de seis pestañas: mapeo de vistas', () => {
-    it('las seis pestañas abren su módulo de entrada', () => {
-        assert.equal(TABS.length, 6);
+describe('ficha en una fila de tres pestañas: mapeo de vistas', () => {
+    it('las tres pestañas abren su módulo de entrada', () => {
+        assert.equal(TABS.length, 3);
         // Los nombres visibles viven en el diccionario (research.tabs.*, los pinta
         // CompanyNavigation via TAB_LABEL_KEYS): aquí se fijan esos valores.
         const tabsEs = (loadMessages('es').dict as Record<string, Record<string, Record<string, string>>>).research.tabs;
-        assert.deepEqual(TABS.map((t) => tabsEs[t.key]), ['Resumen', 'Tesis', 'Finanzas', 'Valoración', 'Seguimiento', 'Fuentes']);
+        assert.deepEqual(TABS.map((t) => tabsEs[t.key]), ['Resumen', 'Valoración y finanzas', 'Datos y fuentes']);
         assert.equal(asView('resumen'), 'overview');
-        assert.equal(asView('tesis'), 'thesis');
-        assert.equal(asView('finanzas'), 'financials');
+        assert.equal(asView('tesis'), 'overview');
+        assert.equal(asView('finanzas'), 'valuation');
         assert.equal(asView('valoracion'), 'valuation');
-        assert.equal(asView('seguimiento'), 'changes');
+        assert.equal(asView('seguimiento'), 'documents');
         assert.equal(asView('fuentes'), 'documents');
     });
     it('cada módulo cuelga de la pestaña acordada', () => {
         const tabOf = (key: string) => MODULES.find((m) => m.key === key)?.tab;
-        // #7299: noticias a Fuentes; foso/oportunidad/comparables a Tesis.
+        // Auditoría 5: tesis y debate a Resumen; Finanzas a Valoración y
+        // finanzas; Seguimiento a Datos y fuentes.
         for (const key of ['overview']) assert.equal(tabOf(key), 'resumen');
-        for (const key of ['thesis', 'market-opportunity', 'peers', 'moat']) assert.equal(tabOf(key), 'tesis');
-        for (const key of ['financials', 'terminal', 'capital']) assert.equal(tabOf(key), 'finanzas');
+        for (const key of ['thesis', 'market-opportunity', 'peers', 'moat']) assert.equal(tabOf(key), 'resumen');
+        for (const key of ['financials', 'terminal', 'capital']) assert.equal(tabOf(key), 'valoracion');
         for (const key of ['valuation', 'model', 'supuestos']) assert.equal(tabOf(key), 'valoracion');
-        for (const key of ['changes', 'holders', 'insiders', 'politicos', 'directiva', 'lecciones']) assert.equal(tabOf(key), 'seguimiento');
+        for (const key of ['changes', 'holders', 'insiders', 'politicos', 'directiva', 'lecciones']) assert.equal(tabOf(key), 'fuentes');
         for (const key of ['documents', 'sources', 'chat', 'noticias']) assert.equal(tabOf(key), 'fuentes');
         assert.equal(MODULES.length, 21);
     });
     it('las claves de módulo y los grupos históricos siguen abriendo lo suyo', () => {
-        assert.equal(asView('moat'), 'thesis'); // #7299: el foso cuelga de la pestaña Tesis
-        assert.equal(asView('capital'), 'financials');
-        assert.equal(asView('numeros'), 'financials');
-        assert.equal(asView('mas'), 'changes');
+        assert.equal(asView('moat'), 'overview');
+        assert.equal(asView('capital'), 'valuation');
+        assert.equal(asView('numeros'), 'valuation');
+        assert.equal(asView('mas'), 'documents');
         assert.equal(asView('entender'), 'overview');
         assert.equal(asView('valorar'), 'valuation');
-        assert.equal(asView('seguir'), 'changes');
+        assert.equal(asView('seguir'), 'documents');
     });
     it('claves desconocidas o ausentes caen en la vista general', () => {
         assert.equal(asView(undefined), 'overview');
@@ -55,10 +56,10 @@ describe('ficha en una fila de seis pestañas: mapeo de vistas', () => {
     });
     it('una URL por contenido: módulos y grupos redirigen a su URL canónica', () => {
         assert.equal(canonicalViewUrl('AAPL', undefined), null);
-        assert.equal(canonicalViewUrl('AAPL', 'finanzas'), null);
-        assert.equal(canonicalViewUrl('AAPL', 'moat'), '/research/AAPL?view=tesis#foso');
+        assert.equal(canonicalViewUrl('AAPL', 'finanzas'), '/research/AAPL?view=valoracion');
+        assert.equal(canonicalViewUrl('AAPL', 'moat'), '/research/AAPL#foso');
         assert.equal(canonicalViewUrl('AAPL', 'overview'), '/research/AAPL');
-        assert.equal(canonicalViewUrl('AAPL', 'numeros'), '/research/AAPL?view=finanzas');
+        assert.equal(canonicalViewUrl('AAPL', 'numeros'), '/research/AAPL?view=valoracion');
         assert.equal(canonicalViewUrl('AAPL', 'no-existe'), null);
         assert.equal(tabHref('AAPL', 'resumen'), '/research/AAPL');
         for (const m of MODULES) {
@@ -67,11 +68,11 @@ describe('ficha en una fila de seis pestañas: mapeo de vistas', () => {
             assert.equal(href, base, `${m.key} tiene su URL canónica`);
         }
         for (const [sub, expected] of [
-            ['financial-terminal', '/research/AAPL?view=finanzas#terminal'],
-            ['share-capital', '/research/AAPL?view=finanzas#dilucion'],
+            ['financial-terminal', '/research/AAPL?view=valoracion#terminal'],
+            ['share-capital', '/research/AAPL?view=valoracion#dilucion'],
             ['driver-assumptions', '/research/AAPL?view=valoracion#supuestos'],
-            ['management-credibility', '/research/AAPL?view=seguimiento#directiva'],
-            ['decision-lessons', '/research/AAPL?view=seguimiento#lecciones'],
+            ['management-credibility', '/research/AAPL?view=fuentes#directiva'],
+            ['decision-lessons', '/research/AAPL?view=fuentes#lecciones'],
         ] as const) {
             assert.equal(subrouteRedirect('AAPL', sub), expected, `${sub} redirige a su sección`);
         }
@@ -89,15 +90,15 @@ describe('ficha en una fila de seis pestañas: mapeo de vistas', () => {
         assert.ok(!page.includes('canonicalViewUrl('), 'la página ya no redirige ?view=: lo hace el middleware');
     });
     it('legacyResearchRedirect: mapeo, conservación de parámetros y exclusiones', () => {
-        assert.equal(legacyResearchRedirect('/research/MSFT', '?view=thesis'), '/research/MSFT?view=tesis');
-        assert.equal(legacyResearchRedirect('/research/MSFT', '?view=tesis'), null);
+        assert.equal(legacyResearchRedirect('/research/MSFT', '?view=thesis'), '/research/MSFT');
+        assert.equal(legacyResearchRedirect('/research/MSFT', '?view=tesis'), '/research/MSFT');
         assert.equal(legacyResearchRedirect('/research/MSFT', ''), null);
-        assert.equal(legacyResearchRedirect('/research/MSFT', '?view=moat&chat=abc'), '/research/MSFT?view=tesis&chat=abc#foso');
-        assert.equal(legacyResearchRedirect('/research/MSFT', '?view=numeros'), '/research/MSFT?view=finanzas');
+        assert.equal(legacyResearchRedirect('/research/MSFT', '?view=moat&chat=abc'), '/research/MSFT?chat=abc#foso');
+        assert.equal(legacyResearchRedirect('/research/MSFT', '?view=numeros'), '/research/MSFT?view=valoracion');
         assert.equal(legacyResearchRedirect('/research/MSFT', '?view=overview'), '/research/MSFT');
         assert.equal(legacyResearchRedirect('/research/MSFT', '?view=no-existe'), null);
-        assert.equal(legacyResearchRedirect('/research/MSFT/financial-terminal', '?metrics=revenue&years=5&foo=1'), '/research/MSFT?view=finanzas&metrics=revenue&years=5#terminal');
-        assert.equal(legacyResearchRedirect('/research/MSFT/share-capital', ''), '/research/MSFT?view=finanzas#dilucion');
+        assert.equal(legacyResearchRedirect('/research/MSFT/financial-terminal', '?metrics=revenue&years=5&foo=1'), '/research/MSFT?view=valoracion&metrics=revenue&years=5#terminal');
+        assert.equal(legacyResearchRedirect('/research/MSFT/share-capital', ''), '/research/MSFT?view=valoracion#dilucion');
         // La tesis imprimible pública y el resto de subrutas NO se tocan.
         assert.equal(legacyResearchRedirect('/research/MSFT/tesis', ''), null);
         assert.equal(legacyResearchRedirect('/research/MSFT/filings', ''), null);
@@ -106,8 +107,8 @@ describe('ficha en una fila de seis pestañas: mapeo de vistas', () => {
     });
     it('la página compone cada pestaña como secciones seguidas con título y ancla', () => {
         const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
-        // Las seis pestañas con sus secciones.
-        for (const anchor of ['financieros', 'terminal', 'dilucion', 'valoracion', 'modelo', 'supuestos', 'oportunidad', 'comparables', 'foso', 'cambios', 'superinversores', 'directiva', 'lecciones', 'documentos', 'fuentes', 'chat']) {
+        // Las tres pestañas con sus secciones.
+        for (const anchor of ['tesis-actual', 'financieros', 'terminal', 'dilucion', 'valoracion', 'modelo', 'supuestos', 'oportunidad', 'comparables', 'foso', 'cambios', 'superinversores', 'directiva', 'lecciones', 'documentos', 'fuentes', 'chat']) {
             const inline = page.includes(`id: '${anchor}'`);
             const optional = page.includes(`optionalSection('${anchor}'`);
             assert.ok(inline || optional, `sección ${anchor} presente`);

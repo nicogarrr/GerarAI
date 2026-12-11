@@ -230,10 +230,11 @@ function tocFor(thesis: ThesisLike, extra: { provenance: boolean; fromMarkdown?:
 export default async function ThesisReadingPage({ params, searchParams }: PageProps) {
   // Una sola URL de lectura en producción: la tesis de la ficha. La ruta
   // histórica se conserva renderizable para los tests de estados (NODE_ENV
-  // test) y redirige a `?view=tesis` en el servidor de producción.
+  // test) y redirige a la ficha (la tesis vive en su pestaña Resumen) en el
+  // servidor de producción.
   if (process.env.NODE_ENV === 'production') {
     const { ticker } = await params;
-    redirect(`/research/${encodeURIComponent(ticker)}?view=tesis`);
+    redirect(`/research/${encodeURIComponent(ticker)}`);
   }
   const [t, locale] = await Promise.all([getT(), getLocale()]);
   const { formatGeneratedDate, formatPercent, formatUserDate } = createFormatters(locale);

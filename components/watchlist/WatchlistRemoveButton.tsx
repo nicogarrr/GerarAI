@@ -13,9 +13,11 @@ import { useConfirmWatchlistRemoval } from '@/components/watchlist/WatchlistMemb
 
 interface WatchlistRemoveButtonProps {
     symbol: string;
+    /** 'icon' (icono solo, como antes) o 'menu-item' (fila de menú con etiqueta, para el menú único de acciones). */
+    variant?: 'icon' | 'menu-item';
 }
 
-export default function WatchlistRemoveButton({ symbol }: WatchlistRemoveButtonProps) {
+export default function WatchlistRemoveButton({ symbol, variant = 'icon' }: WatchlistRemoveButtonProps) {
     const router = useRouter();
     const t = useT();
     const confirmRemoval = useConfirmWatchlistRemoval();
@@ -46,15 +48,18 @@ export default function WatchlistRemoveButton({ symbol }: WatchlistRemoveButtonP
         <>
             <Button
                 variant="ghost"
-                size="icon"
+                size={variant === 'menu-item' ? undefined : 'icon'}
                 onClick={() => setConfirmOpen(true)}
                 disabled={loading}
                 aria-busy={loading}
                 aria-label={t('watchlist.remove.label', { symbol })}
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-gray-500 hover:text-red-400 hover:bg-red-900/20"
+                className={variant === 'menu-item'
+                    ? 'flex min-h-11 w-full items-center justify-start gap-2 px-3 py-2 text-xs text-red-300 hover:bg-red-900/20 hover:text-red-200'
+                    : 'inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-gray-500 hover:text-red-400 hover:bg-red-900/20'}
                 title={t('watchlist.remove.label', { symbol })}
             >
                 <Trash2 aria-hidden="true" className="w-4 h-4" />
+                {variant === 'menu-item' ? t('watchlist.remove.label', { symbol }) : null}
             </Button>
             <ConfirmDialog
                 open={confirmOpen}

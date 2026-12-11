@@ -3,13 +3,17 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 
 const m = vi.hoisted(() => ({ remove: vi.fn(), success: vi.fn(), error: vi.fn(), errorToast: vi.fn() }));
 vi.mock('@/lib/actions/sotp.actions', () => ({ saveSotpResult: vi.fn(), deleteSotpResult: m.remove }));
+vi.mock('@/lib/research/sotp', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/lib/research/sotp')>();
+  return { ...original, getSotp: vi.fn() };
+});
 vi.mock('sonner', () => ({ toast: { success: m.success, error: m.error } }));
 vi.mock('@/lib/toast', () => ({ showErrorToast: m.errorToast }));
 
-import { SotpBreakdownView } from '@/components/research/SotpBreakdownSection';
+import { SotpBreakdownSection, SotpBreakdownView } from '@/components/research/SotpBreakdownSection';
 import { createFormatters } from '@/lib/format';
 import { createTranslator } from '@/lib/i18n/translate';
-import { sotpModelFromForm, type SotpResponse } from '@/lib/research/sotp';
+import { getSotp, sotpModelFromForm, type SotpResponse } from '@/lib/research/sotp';
 import fixture from './sotp-asts.fixture.json';
 import agentsFixture from './sotp-agents-asts.fixture.json';
 
@@ -272,5 +276,14 @@ describe('SotpBreakdownView · cuentas británicas escaneadas', () => {
     expect(box.textContent).toContain('Comprobación: activo 9681.1 = pasivo 6957.3 + patrimonio 2723.8');
     const pageLinks = within(box).getAllByRole('link', { name: 'pág. 78' });
     expect(pageLinks[0].getAttribute('href')).toBe(`${doc}#page=78`);
+  });
+});
+
+describe('SotpBreakdownSection · vacía', () => {
+  it('no pinta la sección cuando no hay modelo ni resultado', async () => {
+    // Auditoría 5: sin modelo el formulario con ~40 campos vacíos era la
+    // sección entera; la sección se oculta y no se llega a pedir t/fmt/locale.
+    vi.mocked(getSotp).mockResolvedValue({ ...data, model: undefined, result: undefined } as unknown as SotpResponse);
+    expect(await SotpBreakdownSection({ ticker: 'ASTS' })).toBeNull();
   });
 });

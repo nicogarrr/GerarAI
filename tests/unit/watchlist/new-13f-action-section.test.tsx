@@ -21,6 +21,13 @@ describe('new 13F action boundaries',()=>{
 describe('streamed new 13F section',()=>{
  const t=createTranslator('es');
  it('does not render an empty watchlist',async()=>{expect(await New13fSection({t,promise:Promise.resolve({data:[],unavailable:false})})).toBeNull();});
+ it('does not render when every row is no_data',async()=>{
+   // Auditoría 5: 57 tickers «Sin datos» pintaban una fila por ticker sin
+   // aportar nada; la sección se oculta entera. Una sola fila con dato la
+   // mantiene visible (ver «encodes ticker links…» abajo).
+   const noData={ticker:'ZZZ',status:'ok',period:'2026-09-30',new_positions:{status:'sin_datos',count:null,value_known_count:null,top_by_shares:[],top_by_value:[]}};
+   expect(await New13fSection({t,promise:Promise.resolve({data:[noData,noData],unavailable:false})})).toBeNull();
+ });
  it('shows an honest service error instead of vanishing',async()=>{const html=renderToStaticMarkup(await New13fSection({t,promise:Promise.resolve({data:null,unavailable:true})}));expect(html).toContain(t('watchlist.new13f.unavailable'));expect(html).toContain('role="status"');});
  it('encodes ticker links and renders partial declared values',async()=>{const html=renderToStaticMarkup(await New13fSection({t,promise:Promise.resolve({data:[item],unavailable:false})}));expect(html).toContain('/research/BRK%2FB');expect(html).toContain('Example Fund');expect(html).toContain('N/D');expect(html).toContain(t('watchlist.new13f.partial'));});
  it.each(['es','en'] as const)('exports %s real panel for visual inspection',async locale=>{const panel=await New13fSection({t:createTranslator(locale),promise:Promise.resolve({data:[item],unavailable:false})});const html=renderToStaticMarkup(<LocaleProvider locale={locale}>{panel}</LocaleProvider>);expect(html).toContain(createTranslator(locale)('watchlist.new13f.sharesSuffix'));mkdirSync('/tmp/watch13f-visual',{recursive:true});writeFileSync(`/tmp/watch13f-visual/${locale}.html`,html);});

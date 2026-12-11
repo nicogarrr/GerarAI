@@ -13,7 +13,7 @@ import { getProfile } from '@/lib/actions/finnhub.actions';
 import { isTickerNotFound } from '@/lib/watchlist/lookup-status';
 import { type ValueRank, valueRankEvidenceParams, valueRankKey, valueRankSummary } from '@/lib/watchlist/value-rank';
 import { fetchDatedChanges } from '@/lib/market/dated-change';
-import { Eye, TrendingUp, TrendingDown, ArrowRight } from 'lucide-react';
+import { Eye, TrendingUp, TrendingDown } from 'lucide-react';
 import Link from 'next/link';
 import { Suspense, type ReactNode } from 'react';
 import type { DatedChange } from '@/lib/market/dated-change';
@@ -710,8 +710,6 @@ export default async function WatchlistPage({
                                                         >
                                                             {stock.symbol}
                                                         </Link>
-                                                        {/* Misma alerta rápida de la ficha, sin duplicar el flujo ni el popover por vista. */}
-                                                        <QuickAlertButton ticker={stock.symbol} currency={stock.currency ?? undefined} iconOnly />
                                                     </div>
                                                     {stock.name.trim().toUpperCase() !== stock.symbol.toUpperCase() ? <p className="max-w-[220px] truncate text-xs text-gray-500 xl:max-w-[150px]" title={stock.name}>{stock.name}</p> : null}<TrackedAnalysisStatus analysis={stock.analysis} locale={locale} /><Suspense fallback={null}><DcaBadgeStream promise={dcaPromise} symbol={stock.symbol.trim().toUpperCase()} /></Suspense>{notFoundBadge(stock, 'mt-1 border-amber-800/60 text-amber-300/90', 'mt-1 border-gray-700 text-gray-400')}
                                                     {monitorEl(data => {
@@ -725,31 +723,25 @@ export default async function WatchlistPage({
                                                     })}
                                                 </div>
                                             </div>
-                                            {/* Acciones: «Ver análisis» visible como botón táctil debajo de xl
-                                                (el enlace que pulsa el flujo de vuelta en móvil); desde xl va en
-                                                «Opciones», como antes. Quitar siempre visible en ambos. */}
-                                            <div className="mt-2 flex items-center gap-2 xl:hidden">
-                                                <Link prefetch={false}
-                                                    href={`/research/${stock.symbol}`}
-                                                    aria-label={t('watchlist.page.viewAnalysisOf', { symbol: stock.symbol })}
-                                                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-gray-800 px-4 text-sm font-medium text-gray-200 transition-colors hover:bg-gray-700 hover:text-white"
-                                                >
-                                                    {t('watchlist.page.viewAnalysis')}
-                                                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                                                </Link>
-                                                <WatchlistBuyAction userId={userId} symbol={stock.symbol} companyName={stock.name} currency={stock.currency} variant="button" />
-                                                <WatchlistRemoveButton symbol={stock.symbol} />
-                                            </div>
-                                            <div className="ml-2 hidden items-center gap-1 xl:flex">
+                                            {/* Acciones: UN solo botón por fila (auditoría 5,
+                                                11-dic-2026). Antes había cinco: icono de alerta,
+                                                «Ver análisis» (móvil), «Registrar compra» y
+                                                «Quitar» más el menú «Opciones». Ahora todo vive
+                                                en «Opciones»: ver análisis, alerta rápida (el
+                                                mismo popover de la ficha), registrar compra y
+                                                quitar. */}
+                                            <div className="mt-2 flex items-center gap-2 xl:ml-2 xl:mt-0">
                                                 <details className="relative inline-block align-middle">
                                                     <summary className="min-h-9 cursor-pointer rounded px-2 py-2 text-xs text-gray-400 hover:text-gray-100" aria-label={t('watchlist.page.optionsOf', { symbol: stock.symbol })}>{t('watchlist.page.options')}</summary>
                                                     <div className="mt-1 min-w-40 rounded-md border border-gray-700 bg-gray-900 p-1 shadow-xl">
                                                         <Link prefetch={false} href={`/research/${stock.symbol}`} className="flex min-h-11 items-center px-3 py-2 text-xs text-teal-300">{t('watchlist.page.viewAnalysis')}</Link>
+                                                        <div className="flex min-h-11 items-center px-1 py-1">
+                                                            <QuickAlertButton ticker={stock.symbol} currency={stock.currency ?? undefined} compact />
+                                                        </div>
                                                         <WatchlistBuyAction userId={userId} symbol={stock.symbol} companyName={stock.name} currency={stock.currency} variant="menu-item" />
+                                                        <WatchlistRemoveButton symbol={stock.symbol} variant="menu-item" />
                                                     </div>
                                                 </details>
-                                                {/* Quitar siempre visible (QA 2026-10-19): antes iba dentro de «Opciones» y en escritorio no se descubría; en móvil ya era visible. */}
-                                                <WatchlistRemoveButton symbol={stock.symbol} />
                                             </div>
                                         </TableCell>
                                         <TableCell className="block font-mono font-medium text-gray-200 xl:table-cell xl:text-right">

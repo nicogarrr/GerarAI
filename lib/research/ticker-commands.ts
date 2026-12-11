@@ -35,7 +35,7 @@ export const TICKER_COMMANDS: readonly TickerCommand[] = [
   { code: 'HDS', labelKey: 'search.command.labels.hds', href: (t) => `/research/${encodeURIComponent(t)}?view=holders` },
   { code: 'N', labelKey: 'search.command.labels.n', href: (t) => `/research/news?ticker=${encodeURIComponent(t)}` },
   { code: 'GP', labelKey: 'search.command.labels.gp', href: (t) => `/research/${encodeURIComponent(t)}#grafico` },
-  { code: 'TESIS', labelKey: 'search.command.labels.tesis', href: (t) => `/research/${encodeURIComponent(t)}?view=tesis` },
+  { code: 'TESIS', labelKey: 'search.command.labels.tesis', href: (t) => `/research/${encodeURIComponent(t)}` },
   { code: 'ALERT', labelKey: 'search.command.labels.alert', href: (t) => `/alerts?symbol=${encodeURIComponent(t)}` },
 ] as const;
 

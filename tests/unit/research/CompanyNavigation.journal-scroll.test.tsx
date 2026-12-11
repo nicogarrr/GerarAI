@@ -17,14 +17,14 @@ import { DecisionJournalEntryLink } from '@/components/research/DecisionJournalE
 // móvil), el App Router cambiaba la URL a #diario-decisiones sin mover la
 // vista. El enlace tiene que desplazar él mismo hasta el ancla. Desde la
 // navegación de una fila (29-oct-2026) vive en el menú de cabecera y su
-// ancla cuelga de la pestaña Seguimiento.
+// ancla cuelga de la pestaña Datos y fuentes.
 describe('«Diario de decisiones» en la ficha', () => {
   beforeEach(() => scrollToHashAnchor.mockClear());
 
   it('al pulsarlo desplaza la vista hasta #diario-decisiones', () => {
     render(<DecisionJournalEntryLink ticker="MSFT" />);
     const link = screen.getByTestId('decision-journal-entry');
-    expect(link).toHaveAttribute('href', '/research/MSFT?view=seguimiento#diario-decisiones');
+    expect(link).toHaveAttribute('href', '/research/MSFT?view=fuentes#diario-decisiones');
     fireEvent.click(link);
     expect(scrollToHashAnchor).toHaveBeenCalledWith('diario-decisiones');
   });

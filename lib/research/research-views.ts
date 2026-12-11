@@ -1,27 +1,27 @@
 /**
- * Ficha de empresa: UNA fila de seis pestañas (Resumen, Tesis, Finanzas,
- * Valoración, Seguimiento, Fuentes). Decisión de Nico del 29-oct-2026
- * (opción 1 de «Una fila, no tres menús»): nada de tres niveles de menús ni
- * cajón «Análisis avanzado»; cada pestaña es una página y sus módulos son
- * secciones seguidas con título claro y ancla, nunca otra barra global.
+ * Ficha de empresa: UNA fila de tres pestañas (Resumen, Valoración y
+ * finanzas, Datos y fuentes). Auditoría 5 (11-dic-2026, prioridad 9): las
+ * seis pestañas (Resumen, Tesis, Finanzas, Valoración, Seguimiento, Fuentes)
+ * se fusionan en tres; cada pestaña es una página y sus módulos son
+ * secciones seguidas con título claro y ancla, nunca otra barra global
+ * (decisión de Nico del 29-oct-2026, opción 1 de «Una fila, no tres menús»).
  *
  * COMPATIBILIDAD: los `?view=` antiguos siguen siendo URLs válidas.
  * `asView` acepta claves de módulo (`thesis`, `moat`...), claves de pestaña
- * (`finanzas`, `valoracion`...) y las claves de los grupos históricos
- * (Entender/Valorar/Seguir, resumen/numeros/fuentes/mas), y devuelve el
- * módulo de ENTRADA de la pestaña correspondiente. `canonicalViewUrl` da la
- * URL canónica de cada clave antigua para que la página redirija una sola
- * vez (una URL por contenido; las subrutas antiguas redirigen a su ancla).
+ * (`valoracion`, `fuentes`...) y las claves de los grupos históricos
+ * (Entender/Valorar/Seguir, resumen/numeros/fuentes/mas), además de las
+ * claves de las tres pestañas retiradas (`tesis`, `finanzas`,
+ * `seguimiento`), y devuelve el módulo de ENTRADA de la pestaña
+ * correspondiente. `canonicalViewUrl` da la URL canónica de cada clave
+ * antigua para que la página redirija una sola vez (una URL por contenido;
+ * las subrutas antiguas redirigen a su ancla).
  *
  * Test funcional: scripts/research-views-guard.test.ts y
  * tests/unit/lib/research/research-views.test.ts.
  */
 export const TABS = [
   { key: 'resumen', entry: 'overview' },
-  { key: 'tesis', entry: 'thesis' },
-  { key: 'finanzas', entry: 'financials' },
   { key: 'valoracion', entry: 'valuation' },
-  { key: 'seguimiento', entry: 'changes' },
   { key: 'fuentes', entry: 'documents' },
 ] as const;
 
@@ -37,22 +37,22 @@ export type TabKey = (typeof TABS)[number]['key'];
 export const MODULES = [
   { key: 'overview', tab: 'resumen' },
   { key: 'noticias', tab: 'fuentes', anchor: 'noticias' },
-  { key: 'thesis', tab: 'tesis' },
-  { key: 'financials', tab: 'finanzas' },
-  { key: 'terminal', tab: 'finanzas', anchor: 'terminal', path: 'financial-terminal' },
-  { key: 'capital', tab: 'finanzas', anchor: 'dilucion', path: 'share-capital' },
+  { key: 'thesis', tab: 'resumen' },
+  { key: 'financials', tab: 'valoracion' },
+  { key: 'terminal', tab: 'valoracion', anchor: 'terminal', path: 'financial-terminal' },
+  { key: 'capital', tab: 'valoracion', anchor: 'dilucion', path: 'share-capital' },
   { key: 'valuation', tab: 'valoracion' },
   { key: 'model', tab: 'valoracion', anchor: 'modelo' },
   { key: 'supuestos', tab: 'valoracion', anchor: 'supuestos', path: 'driver-assumptions' },
-  { key: 'market-opportunity', tab: 'tesis', anchor: 'oportunidad' },
-  { key: 'peers', tab: 'tesis', anchor: 'comparables' },
-  { key: 'moat', tab: 'tesis', anchor: 'foso' },
-  { key: 'changes', tab: 'seguimiento' },
-  { key: 'holders', tab: 'seguimiento', anchor: 'superinversores' },
-  { key: 'insiders', tab: 'seguimiento', anchor: 'insiders' },
-  { key: 'politicos', tab: 'seguimiento', anchor: 'politicos' },
-  { key: 'directiva', tab: 'seguimiento', anchor: 'directiva', path: 'management-credibility' },
-  { key: 'lecciones', tab: 'seguimiento', anchor: 'lecciones', path: 'decision-lessons' },
+  { key: 'market-opportunity', tab: 'resumen', anchor: 'oportunidad' },
+  { key: 'peers', tab: 'resumen', anchor: 'comparables' },
+  { key: 'moat', tab: 'resumen', anchor: 'foso' },
+  { key: 'changes', tab: 'fuentes' },
+  { key: 'holders', tab: 'fuentes', anchor: 'superinversores' },
+  { key: 'insiders', tab: 'fuentes', anchor: 'insiders' },
+  { key: 'politicos', tab: 'fuentes', anchor: 'politicos' },
+  { key: 'directiva', tab: 'fuentes', anchor: 'directiva', path: 'management-credibility' },
+  { key: 'lecciones', tab: 'fuentes', anchor: 'lecciones', path: 'decision-lessons' },
   { key: 'documents', tab: 'fuentes' },
   { key: 'sources', tab: 'fuentes', anchor: 'fuentes' },
   { key: 'chat', tab: 'fuentes' },
@@ -83,7 +83,12 @@ const LEGACY_GROUP_ENTRIES = new Map<string, View>([
   ['financieros', 'financials'],
   ['modelo', 'model'],
   ['evidencia', 'documents'],
-  // 'tesis', 'seguimiento' y 'fuentes' ya son claves de pestaña canónicas.
+  // Las tres pestañas retiradas por la auditoría 5 (11-dic-2026): `tesis`,
+  // `finanzas` y `seguimiento` ya no son claves de pestaña canónicas, pero
+  // siguen abriendo la pestaña que contiene su módulo de entrada.
+  ['tesis', 'thesis'],
+  ['finanzas', 'financials'],
+  ['seguimiento', 'changes'],
 ]);
 
 function entryOfTab(tab: TabKey): View {
