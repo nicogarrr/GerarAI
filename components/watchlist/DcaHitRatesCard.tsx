@@ -127,6 +127,7 @@ export default function DcaHitRatesCard({ data, compact = false, scope = 'full',
                                         horizon: INT.format(last.horizon_months),
                                         pct: dcaPercent(last.pct_higher, locale) ?? '—',
                                         cases: last.months === 1 ? ti('watchlist.hitRates.casesOne') : ti('watchlist.hitRates.casesOther', { count: INT.format(last.months) }),
+                                        signals: INT.format(row.signal_months),
                                     })}
                                 </p>
                             ) : null;

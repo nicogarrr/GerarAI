@@ -168,6 +168,33 @@ function ModelStat({ label, value, positive = false, hint }: { label: string; va
   );
 }
 
+const WEIGHTED_SCENARIOS = ['bear', 'base', 'bull'] as const;
+// NumberFormat accepts any three-letter code. Require a known currency and
+// exclude the international accounting units that Intl can also list.
+const MODEL_CURRENCIES = new Set(Intl.supportedValuesOf?.('currency') ?? []);
+const NON_VALUATION_CURRENCIES = new Set(['XXX', 'XTS', 'XDR', 'XSU']);
+function isModelCurrency(value: unknown): value is string {
+  return typeof value === 'string' && MODEL_CURRENCIES.has(value) && !NON_VALUATION_CURRENCIES.has(value);
+}
+function validModelWeight(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
+}
+
+export function weightedScenarioValue(scenarios: Record<string, { probability?: unknown; valuation?: { value_per_share?: unknown } | null }>): number | null {
+  if (Object.keys(scenarios).length !== WEIGHTED_SCENARIOS.length) return null;
+  let weights = 0;
+  let weightedValue = 0;
+  for (const name of WEIGHTED_SCENARIOS) {
+    if (!Object.hasOwn(scenarios, name)) return null;
+    const weight = scenarios[name]?.probability;
+    const value = scenarios[name]?.valuation?.value_per_share;
+    if (!validModelWeight(weight) || typeof value !== 'number' || !Number.isFinite(value)) return null;
+    weights += weight;
+    weightedValue += weight * value;
+  }
+  return Math.abs(weights - 1) <= 1e-6 && Number.isFinite(weightedValue) ? weightedValue : null;
+}
+
 export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }: { model: ResearchLongTermModel | null; ticker?: string; t?: TiFn; locale?: Locale }) {
   const fmt = locale === 'es' ? esFormat : createFormatters(locale);
   const term = (item: string) => termLabel(item, locale);
@@ -198,6 +225,10 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
   // nulas pintaba 3× N/D; el bloque de escenarios se oculta y la causa queda
   // en la cabecera («valor/acción no calculable: …»).
   const hasScenarioValuation = Object.values(model.scenarios).some((scenario) => scenario.valuation?.value_per_share != null);
+  const weightedValuePerShare = weightedScenarioValue(model.scenarios);
+  const weightedMoney = weightedValuePerShare !== null && isModelCurrency(model.currency)
+    ? fmt.formatMoney(weightedValuePerShare, model.currency) : null;
+  const displayModelWeight = (weight: unknown) => validModelWeight(weight) ? pctv(weight) : fmt.na;
 
   return (
     <section className="rounded-lg border border-gray-800 bg-surface-1 p-5">
@@ -277,6 +308,7 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
                     <div className="flex items-center justify-between gap-2"><dt className="text-gray-500">{ti('research.model.fcf')}</dt><dd className="tabular-nums text-gray-300">{fcfMarginSane(point?.fcf_margin) ? num(point?.free_cash_flow) : fmt.na}</dd></div>
                     <div className="flex items-center justify-between gap-2"><dt className="text-gray-500">{ti('research.model.fcfMargin')}</dt><dd className="tabular-nums text-gray-300">{fcfMarginDisplay(point?.fcf_margin, fmt)}</dd></div>
                     <div className="flex items-center justify-between gap-2"><dt className="text-gray-500">{ti('research.model.valuePerShare')}</dt><dd className="font-semibold tabular-nums text-teal-200">{num(scenario.valuation?.value_per_share)}</dd></div>
+                    <div className="flex items-center justify-between gap-2"><dt className="text-gray-500">{ti('research.model.scenarioProbability')}</dt><dd className="tabular-nums text-gray-300">{displayModelWeight(scenario.probability)}</dd></div>
                     {scenario.valuation == null && scenarioValuationCause(scenario, ti) ? (
                       <p className="[overflow-wrap:anywhere] text-xs leading-5 text-gray-500">{scenarioValuationCause(scenario, ti)}</p>
                     ) : null}
@@ -295,6 +327,7 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
                   <th className="border-b border-gray-800 py-2 text-right" scope="col">{ti('research.model.fcf')}</th>
                   <th className="border-b border-gray-800 py-2 text-right" scope="col">{ti('research.model.fcfMargin')}</th>
                   <th className="border-b border-gray-800 py-2 text-right" scope="col">{ti('research.model.valuePerShare')}</th>
+                  <th className="border-b border-gray-800 py-2 text-right" scope="col">{ti('research.model.scenarioProbability')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -312,12 +345,18 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
                           <div className="[overflow-wrap:anywhere] mt-1 text-xs leading-4 text-gray-500">{scenarioValuationCause(scenario, ti)}</div>
                         ) : null}
                       </td>
+                      <td className="py-3 text-right text-gray-300">{displayModelWeight(scenario.probability)}</td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
           </div>
+          <p className="mt-3 text-sm text-gray-300">
+            {weightedMoney !== null
+              ? ti('research.model.weightedValue', { value: weightedMoney })
+              : ti('research.model.weightedValueIncomplete')}
+          </p>
           <ScenarioAssumptions ti={ti} />
         </div>
         ) : null}

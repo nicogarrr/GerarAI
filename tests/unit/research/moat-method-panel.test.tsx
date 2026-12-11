@@ -60,7 +60,7 @@ describe('moat method panel shows the scoring policy next to the result', () => 
     expect(screen.getByRole('link', { name: /methodology/i })).toHaveAttribute('href', '/metodologia#moat-evidencia');
   });
 
-  it('declares a null aggregate as not evaluable, never as 0/100', () => {
+  it.each(['en', 'es'] as const)('declares a null aggregate as not evaluable, never as 0/100 (%s)', (locale) => {
     render(<MoatMethodPanel moat={withMethod({
       status: 'not_evaluable',
       categories_evaluated: 0,
@@ -69,9 +69,12 @@ describe('moat method panel shows the scoring policy next to the result', () => 
         evaluated_categories: [],
         excluded_categories: [{ type: 'network_effects', status: 'no_sourced_evidence' }],
       },
-    })} ti={ti} locale="en" />);
+    })} ti={createTranslator(locale)} locale={locale} />);
     expect(screen.queryByText('0/100')).not.toBeInTheDocument();
-    expect(screen.getByText(/not evaluable/i)).toBeInTheDocument();
+    const warning = screen.getByText(locale === 'en' ? /not evaluable/i : /no evaluable/i);
+    const method = screen.getByText('Fixture aggregate method sentence.');
+    expect(warning.closest('p')?.nextElementSibling).toBe(method);
+    expect(method).toHaveTextContent(/^Fixture aggregate method sentence\.$/);
   });
 
   it('omits the panel for old payloads without method fields instead of inventing them', () => {

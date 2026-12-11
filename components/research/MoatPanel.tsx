@@ -206,6 +206,10 @@ export function MoatMethodPanel({ moat, ti = esT, locale = DEFAULT_LOCALE }: { m
   if (!moat?.score_version || !moat.aggregate) return null;
   const { aggregate } = moat;
   const reasonByType = new Map((moat.unevaluated_moats ?? []).map((item) => [item.type, item.status_label || item.status]));
+  // Sin categorías evaluadas no se escribe «0 de N» como si fuera un
+  // resultado (auditoría 6, hallazgo 16): es ausencia de dato y se dice así.
+  const evaluatedCount = moat.categories_evaluated ?? aggregate.evaluated_categories.length;
+  const totalCount = moat.categories_total ?? (aggregate.evaluated_categories.length + aggregate.excluded_categories.length);
   return <section className="space-y-3" aria-label={ti('research.moat.method.label')}>
     <h2 className="text-lg font-semibold text-gray-100">{ti('research.moat.method.title')}</h2>
     <div className="rounded-xl border border-gray-800 bg-surface-1 p-4">
@@ -216,8 +220,12 @@ export function MoatMethodPanel({ moat, ti = esT, locale = DEFAULT_LOCALE }: { m
           : <span className="text-gray-100">{aggregate.strength}/100</span>}
       </p>
       <p className="mt-1 text-xs text-gray-400">
-        {ti('research.moat.method.evaluatedCount', { evaluated: moat.categories_evaluated ?? aggregate.evaluated_categories.length, total: moat.categories_total ?? (aggregate.evaluated_categories.length + aggregate.excluded_categories.length) })}
-        {' · '}{aggregate.method}
+        {evaluatedCount > 0 ? <>
+          {ti('research.moat.method.evaluatedCount', { evaluated: evaluatedCount, total: totalCount })}{' · '}
+        </> : aggregate.strength !== null ? <>
+          <span className="text-amber-300">{ti('research.moat.method.notEvaluable')}</span>{' · '}
+        </> : null}
+        {aggregate.method}
       </p>
       {aggregate.excluded_categories.length ? <div className="mt-3">
         <h3 className="text-xs font-medium text-gray-300">{ti('research.moat.method.unevaluatedTitle')}</h3>

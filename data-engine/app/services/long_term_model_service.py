@@ -529,7 +529,7 @@ class LongTermModelService:
             ),
             splits,
             # Acciones en la base del precio con el que se comparan.
-            cutoff=None if price_basis_unknown else _iso_date(market_as_of),
+            cutoff=date.today() if price_basis_unknown else (_iso_date(market_as_of) or date.today()),
         )
         revenue_history = self._annual_by_year(fact_cache["revenue"])
         years = sorted(revenue_history)
@@ -601,7 +601,7 @@ class LongTermModelService:
             for name, value in (
                 ("revenue_history_two_periods", assumptions["revenue_growth"].value),
                 ("normalized_fcf_margin", assumptions["fcf_margin"].value),
-                ("shares_diluted", self._value_for_year(fact_cache["shares_diluted"], anchor_year)),
+                ("shares_diluted", self._forecast_share_base(fact_cache["shares_diluted"], anchor_year)),
             )
             if value is None
         ]
@@ -1678,6 +1678,14 @@ class LongTermModelService:
             ("bull", {"probability": bull_probability, "probability_basis": probability_basis, "growth": min(growth + growth_spread, 0.50), "fcf_margin": min(margin + margin_spread, 0.60), "wacc": max(wacc - 0.01, terminal + 0.01), "terminal_growth": terminal, "drivers": framework_drivers + ["execution_upside", "margin_expansion", "lower_cost_of_capital"]}),
         ]
 
+    def _forecast_share_base(self, facts: list[FinancialFact], year: int | None) -> FinancialFact | None:
+        """Use only the operating anchor’s share base; another FY can be stale or on a different basis."""
+        fact = self._fact_for_year(facts, year)
+        if fact is None or not _has_fy_marker(fact) or (fact.unit or "").strip().lower() != "shares":
+            return None
+        shares = _float(fact.value)
+        return fact if shares is not None and shares > 0 else None
+
     def _forecast(
         self,
         *,
@@ -1693,8 +1701,9 @@ class LongTermModelService:
         driver_forecast: dict[str, Any],
     ) -> list[dict[str, Any]]:
         latest_revenue = self._value_for_year(fact_cache["revenue"], latest_year)
-        latest_shares = self._value_for_year(fact_cache["shares_diluted"], latest_year)
-        if latest_revenue is None or latest_shares in (None, 0):
+        share_base = self._forecast_share_base(fact_cache["shares_diluted"], latest_year)
+        latest_shares = _float(share_base.value) if share_base is not None else None
+        if latest_revenue is None or latest_shares is None or latest_shares <= 0:
             return []
 
         share_growth = assumptions["shares_cagr"].value
@@ -1704,7 +1713,9 @@ class LongTermModelService:
         tax_rate = tax_rate_value if tax_rate_value is not None else 0.25
         base_ids = _unique_ids(ids=assumptions["revenue_growth"].source_fact_ids)
         margin_ids = _unique_ids(ids=assumptions["fcf_margin"].source_fact_ids)
-        share_ids = _unique_ids(ids=assumptions["shares_cagr"].source_fact_ids)
+        share_ids = _unique_ids(ids=[share_base.id, *assumptions["shares_cagr"].source_fact_ids])
+        share_basis = {"base_fiscal_year": latest_year, "base_share_fact_id": share_base.id,
+                       "base_share_split_factor": float(getattr(share_base, "split_factor", 1))}
         capex_ids = _unique_ids(ids=assumptions["capex_to_revenue"].source_fact_ids)
         tax_ids = _unique_ids(ids=assumptions["effective_tax_rate"].source_fact_ids)
 
@@ -1893,8 +1904,8 @@ class LongTermModelService:
                 "free_cash_flow": {"source_fact_ids": point_ids, "calculation": "revenue * scenario FCF margin"},
                 "working_capital": {"source_fact_ids": assumptions["working_capital_to_revenue"].source_fact_ids, "calculation": "revenue * historical working capital / revenue"},
                 "net_debt": {"source_fact_ids": self._balance_fact_ids(fact_cache, latest_year), "calculation": "closing debt - closing cash after funding roll-forward"},
-                "shares_diluted": {"source_fact_ids": share_ids + self._balance_fact_ids(fact_cache, latest_year), "calculation": "organic diluted shares + equity funding / latest reported book value per share"},
-                "fcf_per_share": {"source_fact_ids": point_ids + share_ids, "calculation": "free cash flow / diluted shares"},
+                "shares_diluted": {**share_basis, "source_fact_ids": share_ids + self._balance_fact_ids(fact_cache, latest_year), "calculation": "organic diluted shares + equity funding / latest reported book value per share"},
+                "fcf_per_share": {**share_basis, "source_fact_ids": point_ids + share_ids, "calculation": "free cash flow / diluted shares"},
                 "roic": {"source_fact_ids": point_ids + tax_ids + self._balance_fact_ids(fact_cache, latest_year), "calculation": "NOPAT / rolled-forward invested capital"},
             }
             funding_model = {

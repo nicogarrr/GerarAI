@@ -132,6 +132,11 @@ def test_long_term_model_returns_scenarios_and_source_trace():
     first_forecast = payload["scenarios"]["base"]["forecast"][0]
     assert first_forecast["funding_model"]["debt_trend_status"] == "historical_cagr"
     assert first_forecast["invested_capital"] > 350
+    base_shares = first_forecast["evidence"]["shares_diluted"]
+    per_share = first_forecast["evidence"]["fcf_per_share"]
+    assert base_shares["base_share_fact_id"] in base_shares["source_fact_ids"]
+    assert base_shares["base_share_fact_id"] in per_share["source_fact_ids"]
+    assert base_shares["base_share_split_factor"] == 1.0
     assert first_forecast["evidence"]["roic"]["calculation"] == "NOPAT / rolled-forward invested capital"
     assert payload["trace"]["wacc"]["status"] == "traceable"
     assert payload["owner_earnings"]["status"] == "insufficient_data"
