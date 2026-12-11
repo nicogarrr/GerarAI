@@ -1,6 +1,7 @@
 {
   "create": "Crear alerta",
   "new": "Nueva alerta",
+  "retryAll": "Reintentar todo",
   "types": {
     "priceAbove": "Precio por encima de",
     "priceBelow": "Precio por debajo de",
@@ -157,7 +158,6 @@
   },
   "push": {
     "errorLoad": "No se pudo consultar el estado de los avisos. Los datos mostrados pueden estar desactualizados.",
-    "retryLoad": "Reintentar consulta",
     "title": "Avisos en este dispositivo",
     "iosPre": "En iPhone o iPad los avisos solo funcionan con la app instalada (iOS 16.4 o posterior): en Safari toca ",
     "iosShare": "Compartir",
@@ -187,7 +187,7 @@
       "priceAlert": "Alertas de precio (por encima, por debajo o cambio %)",
       "screenNewMatches": "Nuevas empresas en tus screeners guardados"
     },
-    "enableDisabledLoad": "No se puede activar hasta comprobar el estado del dispositivo: usa «Reintentar consulta» abajo."
+    "enableDisabledLoad": "No se puede activar hasta comprobar el estado del dispositivo: usa «Reintentar todo» arriba."
   },
   "card": {
     "kindNews": "Noticia",
@@ -256,9 +256,7 @@
     "noBinding": "Todavía no conocemos el correo de tu sesión: recarga la página",
     "errorSave": "No se pudo guardar la preferencia de correo.",
     "errorLoad": "No se pudo cargar el estado de los avisos por correo. Reintenta en unos segundos.",
-    "retryLoad": "Volver a consultar el estado",
-    "reading": "Consultando estado…",
-    "saveNotRetried": "Volver a consultar no reintenta el guardado que falló."
+    "saveNotRetried": "«Reintentar todo» no reintenta el guardado que falló."
   },
   "skipNote": {
     "stale": "último cierre {date}; se evaluará con el cierre de hoy",
@@ -282,10 +280,10 @@
     "telegramErrorSave": "No se pudo guardar la preferencia de Telegram.",
     "statusReady": "Listo",
     "statusOff": "Sin vincular",
-    "telegramRetryLoad": "Volver a consultar el estado",
     "telegramReading": "Consultando estado…",
-    "telegramSaveNotRetried": "Volver a consultar no reintenta el guardado que falló.",
-    "statusError": "Error de carga"
+    "telegramSaveNotRetried": "«Reintentar todo» no reintenta el guardado que falló.",
+    "statusError": "Error de carga",
+    "retryAllHint": "Usa «Reintentar todo» arriba: vuelve a consultar las alertas y los tres canales."
   },
   "view": {
     "total": "{total} alertas",
