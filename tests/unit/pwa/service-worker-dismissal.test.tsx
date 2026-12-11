@@ -82,14 +82,25 @@ describe('ServiceWorkerRegister (descarte del aviso por versión)', () => {
         expect(toast).not.toHaveBeenCalled();
     });
 
-    it('asks again later if the legacy worker cannot identify itself', async () => {
+    it('persists the dismissal when the legacy worker cannot identify itself and suppresses the prompt for 24 h', async () => {
         renderWithWaiting({ postMessage: vi.fn() });
         render(<ServiceWorkerRegister />);
         await new Promise((resolve) => setTimeout(resolve, 360));
         await flush();
         const { cancel } = toast.mock.calls[0][1] as { cancel: { onClick: () => void } };
         cancel.onClick();
-        expect(localStorage.length).toBe(0);
+        // El descarte sin versión se persiste (clave unknown) en vez de
+        // perderse: sin esto el aviso reaparecía en la siguiente carga.
+        expect(localStorage.getItem('gerarai:sw-update-dismissed-unknown')).not.toBeNull();
+        expect(localStorage.length).toBe(1);
+
+        // Dentro del TTL de 24 h el aviso no vuelve a aparecer.
+        toast.mockClear();
+        renderWithWaiting({ postMessage: vi.fn() });
+        render(<ServiceWorkerRegister />);
+        await new Promise((resolve) => setTimeout(resolve, 360));
+        await flush();
+        expect(toast).not.toHaveBeenCalled();
     });
 
     it('«Ahora no» persiste el descarte para esa versión del SW', async () => {

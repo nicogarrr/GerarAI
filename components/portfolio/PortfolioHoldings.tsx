@@ -364,8 +364,25 @@ const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, del
       </TableCell>
       <TableCell className="text-right text-sm">
         <div className="flex flex-col items-end gap-1">
-          <DcaLevelChip symbol={holding.symbol} signals={signals.signals} failed={signals.dcaFailed} />
-          <FairValueLine symbol={holding.symbol} price={holding.currentPrice} priceCurrency={holding.nativeCurrency} signals={signals.signals} failed={signals.fairValuesFailed} />
+          {/*
+            Una sola línea por estado compartido: con las dos mitades caídas
+            la celda pintaba dos veces el mismo texto «Señales no
+            disponibles» (una por chip), el mismo patrón duplicado que A11
+            #7920 quitó en /inicio; y mientras cargaba, dos «…» apilados.
+            Con una sola mitad caída, cada chip sigue diciendo lo suyo.
+            (La tarjeta móvil conserva sus dos filas etiquetadas «DCA» y
+            «Valor justo»: allí la etiqueta distingue cada línea.)
+          */}
+          {signals.signals === null ? (
+            <span className="text-xs text-gray-500">…</span>
+          ) : signals.dcaFailed && signals.fairValuesFailed ? (
+            <span className="text-xs text-gray-500" title={ti('portfolio.holdingSignals.signalsUnavailableTitle')}>{ti('portfolio.holdingSignals.signalsUnavailable')}</span>
+          ) : (
+            <>
+              <DcaLevelChip symbol={holding.symbol} signals={signals.signals} failed={signals.dcaFailed} />
+              <FairValueLine symbol={holding.symbol} price={holding.currentPrice} priceCurrency={holding.nativeCurrency} signals={signals.signals} failed={signals.fairValuesFailed} />
+            </>
+          )}
         </div>
       </TableCell>
     </TableRow>

@@ -45,3 +45,14 @@ test('backend y worker-knowledge conservan su cache persistente (e5-large no hor
   assert.ok(knowledge.includes('FASTEMBED_CACHE_PATH: /data/fastembed-cache'));
   assert.ok(knowledge.includes('HF_HOME: /data/hf-home'));
 });
+
+test('la ruta horneada de hybrid_retrieval coincide con la del Dockerfile', () => {
+  // A12: el backend re-apunta la cache al volumen persistente, asi que la
+  // carga reintenta contra la copia horneada (hybrid_retrieval.py). Si una
+  // de las dos rutas cambia sin la otra, el reintento apunta al vacio.
+  const hybrid = readFileSync('data-engine/app/services/hybrid_retrieval.py', 'utf8');
+  const baked = /BAKED_FASTEMBED_CACHE_DIR = "([^"]+)"/.exec(hybrid)?.[1];
+  const envPath = /ENV FASTEMBED_CACHE_PATH=(\S+)/.exec(dockerfile)?.[1];
+  assert.ok(baked, 'hybrid_retrieval debe declarar BAKED_FASTEMBED_CACHE_DIR');
+  assert.equal(baked, envPath, 'la cache horneada y el Dockerfile deben apuntar al mismo sitio');
+});

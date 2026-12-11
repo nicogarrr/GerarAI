@@ -32,13 +32,14 @@ describe('getAnalystConsensus (resumen y vistazo rápido, sin prensa)', () => {
     });
 });
 
-describe('getAnalystTargets (panel completo, con prensa)', () => {
-    it('sí pide press=1 con el timeout largo', async () => {
+describe('getAnalystTargets (alias del fetcher único, sin prensa)', () => {
+    it('es el mismo fetcher: no pide press=1 y usa el timeout corto', async () => {
         researchRequest.mockResolvedValue({ status: 'available' });
         await getAnalystTargets('TGT1');
         const [url, options] = researchRequest.mock.calls[0];
-        expect(url).toBe('/api/companies/TGT1/analyst-targets?press=1');
-        expect(options).toEqual({ timeoutMs: 14000 });
+        expect(url).toBe('/api/companies/TGT1/analyst-targets');
+        expect(url).not.toContain('press');
+        expect(options).toEqual({ timeoutMs: 6000 });
     });
 
     it('un fallo del motor da null', async () => {

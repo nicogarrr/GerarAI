@@ -4,6 +4,7 @@ import {
     dedupeArticles,
     dedupeNewsEvents,
     dedupeRepeatedHeadline,
+    excludeShownGuideNews,
     newsDedupeKeys,
     newsDisplayTitle,
     stripLeadingTicker,
@@ -158,5 +159,28 @@ describe('dedupeNewsEvents', () => {
         const a = { headline: 'Tesla sube', url: 'https://a.example/1' };
         const b = { headline: 'Tesla sube', url: 'https://b.example/2' };
         expect(dedupeArticles([a, b])).toEqual([a]);
+    });
+});
+
+describe('excludeShownGuideNews', () => {
+    it('quita de la guía la noticia ya visible en el flujo (mismo titular, otra URL)', () => {
+        const shown = [{ title: 'The Duskbloods Limited Edition Nintendo Switch 2 Console Announced', url: 'https://www.vgchartz.com/article/1' }];
+        const guide = [
+            { id: 1, title: 'The Duskbloods Limited Edition Nintendo Switch 2 Console Announced', source_url: 'https://www.vgchartz.com/article/1' },
+            { id: 2, title: 'NVIDIA presenta resultados', source_url: 'https://example.com/nvda' },
+        ];
+        expect(excludeShownGuideNews(guide, shown)).toEqual([guide[1]]);
+    });
+
+    it('quita por URL aunque el titular venga con otra capitalización', () => {
+        const shown = [{ title: 'Otra historia', url: 'https://www.vgchartz.com/article/9/?utm_source=x' }];
+        const guide = [{ id: 1, title: 'THE DUSKBLOODS LIMITED EDITION', source_url: 'https://vgchartz.com/article/9' }];
+        expect(excludeShownGuideNews(guide, shown)).toEqual([]);
+    });
+
+    it('sin noticias en el flujo no filtra nada; sin guía no hay nada que filtrar', () => {
+        const guide = [{ id: 1, title: 'NVIDIA presenta resultados', source_url: 'https://example.com/nvda' }];
+        expect(excludeShownGuideNews(guide, [])).toEqual(guide);
+        expect(excludeShownGuideNews([], [{ title: 'X', url: 'https://example.com/x' }])).toEqual([]);
     });
 });
