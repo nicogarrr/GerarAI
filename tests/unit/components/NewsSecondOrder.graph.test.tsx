@@ -62,6 +62,39 @@ describe('NewsSecondOrder: sección de grafo (observado vs descubrimiento)', () 
     expect(screen.getByText(/Comparable seleccionado manualmente · 2024-01-05 → Relación inferida automáticamente/)).toBeInTheDocument();
   });
 
+  it('con ticker el nombre enlaza a la ficha; sin ticker queda como texto (nunca se inventa)', async () => {
+    const withTickers = {
+      ...PAYLOAD,
+      graph: {
+        ...PAYLOAD.graph,
+        observed_filings: [{ ...PAYLOAD.graph.observed_filings[0], ticker: 'CPPIB' }],
+        discovery_candidates: [{ ...PAYLOAD.graph.discovery_candidates[0], ticker: 'PEER' }],
+      },
+    };
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => withTickers })));
+    const { unmount } = render(<NewsSecondOrder eventId={1} summary="Segundo orden">{null}</NewsSecondOrder>);
+    const details = document.querySelector('details')!;
+    details.open = true;
+    fireEvent(details, new Event('toggle'));
+    await waitFor(() => screen.getByText(/Participaciones declaradas en filings 13D\/G/));
+    expect(screen.getByRole('link', { name: 'CANADA PENSION PLAN INVESTMENT BOARD' })).toHaveAttribute('href', '/research/CPPIB');
+    expect(screen.getByRole('link', { name: 'PEER CO' })).toHaveAttribute('href', '/research/PEER');
+    for (const name of ['CANADA PENSION PLAN INVESTMENT BOARD', 'PEER CO', '0001193125-26-463404']) {
+      expect(screen.getByRole('link', { name })).toHaveClass('underline', 'min-h-11', 'min-w-11');
+    }
+    unmount();
+
+    // Sin ticker en el contrato: el nombre sigue visible como texto, sin enlace.
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => PAYLOAD })));
+    render(<NewsSecondOrder eventId={2} summary="Segundo orden">{null}</NewsSecondOrder>);
+    const details2 = document.querySelector('details')!;
+    details2.open = true;
+    fireEvent(details2, new Event('toggle'));
+    await waitFor(() => screen.getByText(/Participaciones declaradas en filings 13D\/G/));
+    expect(screen.getByText('PEER CO')).not.toHaveClass('underline');
+    expect(screen.queryByRole('link', { name: 'PEER CO' })).not.toBeInTheDocument();
+  });
+
   it('no llama al modelo al abrir; la petición LLM es una acción explícita del usuario', async () => {
     const calls: string[] = [];
     vi.stubGlobal('fetch', vi.fn(async (url: unknown) => {

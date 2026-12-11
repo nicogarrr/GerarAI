@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import IntentLink from '@/components/layout/IntentLink';
 import { useState, type ReactNode } from 'react';
 import { useT } from '@/lib/i18n/client';
 
@@ -27,7 +28,7 @@ type GraphStake = {
   source_url?: string | null;
 };
 type GraphStep = { edge_type: string; classification: string; stakes?: GraphStake[]; provenance?: string | null; date?: string | null };
-type GraphCandidate = { company_id: number | null; node_key?: string; label: string | null; path: GraphStep[] };
+type GraphCandidate = { company_id: number | null; node_key?: string; label: string | null; ticker?: string | null; path: GraphStep[] };
 type Graph = { status: string; observed_filings: GraphCandidate[]; discovery_candidates: GraphCandidate[] };
 type Load = { state: 'idle' } | { state: 'loading' } | { state: 'error' } | { state: 'ready'; data: SecondOrder };
 
@@ -37,6 +38,7 @@ const GROUPS = [
   { key: 'incierta', labelKey: 'research.flow.second.uncertain' },
 ] as const;
 const PER_GROUP = 8;
+const GRAPH_COMPANY_LINK = 'inline-flex min-h-11 min-w-11 max-w-full items-center font-semibold underline underline-offset-2 hover:text-teal-200 sm:min-h-0 sm:min-w-0';
 
 /**
  * Único desplegable por fila de noticia: el contexto de la fuente (children,
@@ -149,17 +151,21 @@ export function NewsSecondOrder({ eventId, summary, subjectTicker, children }: {
               <ul className="mt-1 space-y-1">
                 {load.data.graph.observed_filings.map((item) => (
                   <li className="break-words" key={`obs-${item.node_key ?? item.company_id}`}>
-                    <span className="font-semibold text-teal-300">{item.label ?? t('research.flow.second.graphUnknown')}</span>
+                    {item.ticker
+                      ? <IntentLink className={`${GRAPH_COMPANY_LINK} text-teal-300`} href={`/research/${encodeURIComponent(item.ticker)}`}>{item.label ?? t('research.flow.second.graphUnknown')}</IntentLink>
+                      : <span className="font-semibold text-teal-300">{item.label ?? t('research.flow.second.graphUnknown')}</span>}
                     {item.path.flatMap((step) => step.stakes ?? []).map((stake) => (
                       <span className="block text-gray-500" key={stake.accession_number}>
                         {stake.percent_of_class != null ? `${stake.percent_of_class}%` : 'N/D'}
                         {stake.securities_class_title ? ` · ${stake.securities_class_title}` : ''}
                         {stake.filing_date ? ` · filing ${stake.filing_date}` : ''}
                         {stake.report_date ? ` · report ${stake.report_date}` : ''}
-                        {' · '}
-                        {stake.source_url
-                          ? <a className="underline hover:text-gray-300" href={stake.source_url} target="_blank" rel="noreferrer">{stake.accession_number}</a>
-                          : stake.accession_number}
+                        <span className="mt-1 block sm:mt-0 sm:inline">
+                          <span className="hidden sm:inline">{' · '}</span>
+                          {stake.source_url
+                            ? <a className="inline-flex min-h-11 min-w-11 max-w-full items-center underline underline-offset-2 hover:text-gray-300 sm:min-h-0 sm:min-w-0" href={stake.source_url} target="_blank" rel="noreferrer">{stake.accession_number}</a>
+                            : stake.accession_number}
+                        </span>
                       </span>
                     ))}
                   </li>
@@ -185,7 +191,9 @@ export function NewsSecondOrder({ eventId, summary, subjectTicker, children }: {
                   });
                   return (
                     <li className="break-words" key={`disc-${item.node_key ?? item.company_id}`}>
-                      <span className="font-semibold text-gray-300">{item.label ?? t('research.flow.second.graphUnknown')}</span>
+                      {item.ticker
+                        ? <IntentLink className={`${GRAPH_COMPANY_LINK} text-gray-300`} href={`/research/${encodeURIComponent(item.ticker)}`}>{item.label ?? t('research.flow.second.graphUnknown')}</IntentLink>
+                        : <span className="font-semibold text-gray-300">{item.label ?? t('research.flow.second.graphUnknown')}</span>}
                       <span className="text-gray-500"> · {hops.join(' → ')}</span>
                     </li>
                   );

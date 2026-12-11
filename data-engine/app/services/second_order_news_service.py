@@ -364,6 +364,25 @@ def _matching_companies(db: Session, exposure: str) -> list[Company]:
     ).all())
 
 
+def _annotate_graph_tickers(db: Session, graph: dict[str, Any]) -> None:
+    """Anade ``ticker`` a cada candidato del grafo (una sola consulta sobre Company).
+
+    El contrato del core devuelve company_id/node_key/label; el ticker se
+    resuelve aqui para que el consumidor pueda enlazar la ficha de la empresa.
+    Un company_id sin fila queda sin ticker (el label sigue disponible);
+    nunca se inventa.
+    """
+    items = [*(graph.get("observed_filings") or []), *(graph.get("discovery_candidates") or [])]
+    ids = {item.get("company_id") for item in items if isinstance(item.get("company_id"), int)}
+    if not ids:
+        return
+    tickers = dict(db.execute(select(Company.id, Company.ticker).where(Company.id.in_(ids))).all())
+    for item in items:
+        ticker = tickers.get(item.get("company_id"))
+        if isinstance(ticker, str) and ticker.strip():
+            item["ticker"] = ticker.strip()
+
+
 def analyze_second_order(db: Session, event: NewsEvent, *, use_llm: bool = False) -> dict:
     """No thesis/score/alert changes or ingestion filtering; reserves LLM quota."""
     # Copia escalares y suelta la transaccion antes de cualquier LLM: sin conexion
@@ -507,6 +526,14 @@ def analyze_second_order(db: Session, event: NewsEvent, *, use_llm: bool = False
                 if not item.get("path")
                 or any(step.get("classification") != "observed_filing" for step in item["path"])
             ]
+            # Los enlaces a ficha son opcionales: si esta consulta falla, los
+            # candidatos quedan con su label sin enlace y la respuesta (las
+            # hipótesis y el grafo ya leído) se mantiene intacta. Por eso va
+            # en su propio bloque, fuera del try del traversal.
+            try:
+                _annotate_graph_tickers(db, graph)
+            except Exception:  # noqa: BLE001 - degradación a labels sin enlace
+                pass
     return {
         "news_event_id": snap.id, "status": "hipótesis_no_verificadas" if candidates else "sin_datos",
         "generated_at": datetime.now(UTC).isoformat(), "mode": mode,
