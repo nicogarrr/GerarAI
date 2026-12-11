@@ -1,9 +1,11 @@
 import { render, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import PortfolioNavChart from '@/components/portfolio/PortfolioNavChart';
 
 beforeEach(() => {
-    // jsdom no mide layout: el ResizeObserver informa de inmediato con tamaño fijo.
+    // jsdom no mide layout. Recharts lee los tamaños del DOM directamente.
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(320);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200);
     vi.stubGlobal('ResizeObserver', class {
         private cb: ResizeObserverCallback;
         constructor(cb: ResizeObserverCallback) { this.cb = cb; }
@@ -13,6 +15,11 @@ beforeEach(() => {
         unobserve() {}
         disconnect() {}
     });
+});
+
+afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
 });
 
 const data = [
