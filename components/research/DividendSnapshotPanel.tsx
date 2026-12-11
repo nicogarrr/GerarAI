@@ -7,6 +7,7 @@ import type { TranslationKey } from '@/lib/i18n/t';
 import type { TranslateFn } from '@/lib/i18n/translate';
 import type { CompanyDividends } from '@/lib/research/dividends';
 import type { KeyStats } from '@/lib/research/key-stats';
+import { canonicalDividendYield, canonicalPayout } from '@/lib/research/canonical-dividend';
 
 const FREQUENCY_KEYS: Record<number, TranslationKey> = {
   1: 'research.dividends.frequencyAnnual',
@@ -54,13 +55,30 @@ export async function DividendSnapshotPanel({
   currency,
   keyStats,
   dividends,
+  livePrice = null,
 }: {
   currency: string | null | undefined;
   keyStats: KeyStats | null;
   dividends: CompanyDividends | null;
+  /**
+   * Cotización viva de la cabecera (misma lectura que Vistazo). Con ella,
+   * el yield es DPS / precio vivo, el mismo valor que en Vistazo
+   * (auditoría 7, hallazgo e). Sin ella, el panel usa el yield de Yahoo
+   * como degradado y lo sigue rotulando igual que antes.
+   */
+  livePrice?: number | null;
 }) {
   const [ti, f] = await Promise.all([getT(), getFormat()]);
   const statCurrency = keyStats?.currency ?? currency ?? null;
+  // Yield y payout canónicos (DPS / precio vivo; DPS / BPA TTM). Sin precio
+  // vivo o sin BPA TTM se cae al valor de Yahoo, nunca a una cifra inventada.
+  const dividendYield =
+    canonicalDividendYield(keyStats?.dividend_rate ?? null, livePrice) ??
+    (keyStats?.dividend_yield != null && keyStats.dividend_yield > 0 ? keyStats.dividend_yield : null);
+  const payoutRatio =
+    canonicalPayout(keyStats?.dividend_rate ?? null, keyStats?.eps_ttm ?? null) ??
+    keyStats?.payout_ratio ??
+    null;
   const exDividend = keyStats?.ex_dividend ?? null;
   const frequency = frequencyText(dividends, ti, f.na);
   const missingMarket = ti('research.dividends.noMarketData');
@@ -89,16 +107,16 @@ export async function DividendSnapshotPanel({
           <Stat
             label={ti('research.dividends.yieldLabel')}
             size="sm"
-            value={keyStats?.dividend_yield != null ? f.formatPercent(keyStats.dividend_yield, { digits: 2 }) : f.na}
-            hint={keyStats?.dividend_yield == null ? missingMarket : undefined}
+            value={dividendYield != null ? f.formatPercent(dividendYield, { digits: 2 }) : f.na}
+            hint={dividendYield == null ? missingMarket : undefined}
           />
         </div>
         <div>
           <Stat
             label={ti('research.dividends.payoutLabel')}
             size="sm"
-            value={keyStats?.payout_ratio != null ? f.formatPercent(keyStats.payout_ratio, { digits: 1 }) : f.na}
-            hint={keyStats?.payout_ratio == null ? missingMarket : undefined}
+            value={payoutRatio != null ? f.formatPercent(payoutRatio, { digits: 1 }) : f.na}
+            hint={payoutRatio == null ? missingMarket : undefined}
           />
         </div>
         <div>

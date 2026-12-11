@@ -399,15 +399,22 @@ async function FinancialsDividendPanel({
   currency: string | null | undefined;
   ticker: string;
 }) {
-  const [keyStats, dividends] = await Promise.all([
+  // Misma cotización que la cabecera (extended-quote, 6 s, nunca rechaza):
+  // con ella el yield de Finanzas es DPS / precio vivo, el mismo valor que
+  // en Vistazo (auditoría 7, hallazgo e). Sin ella, el panel usa el yield
+  // de Yahoo como degradado.
+  const [keyStats, dividends, quote] = await Promise.all([
     getKeyStats(ticker),
     getCompanyDividends(ticker),
+    researchRequest<ExtendedQuote>(`/api/companies/${encodeURIComponent(ticker)}/extended-quote`, { timeoutMs: 6000 }).catch(() => null),
   ]);
+  const livePrice = quote && quote.status !== 'unavailable' && typeof quote.price === 'number' && quote.price > 0 ? quote.price : null;
   return (
     <DividendSnapshotPanel
       currency={currency}
       dividends={dividends}
       keyStats={keyStats}
+      livePrice={livePrice}
     />
   );
 }

@@ -10,6 +10,7 @@ import { getFormat, getLocale, getT } from '@/lib/i18n/server';
 import { sameTargetUnit } from '@/lib/analyst-target-currency';
 import { FairValueCard } from '@/components/research/FairValueCard';
 import { getCanonicalFairValue } from '@/lib/research/fair-value';
+import { canonicalDividendYield, canonicalPayout } from '@/lib/research/canonical-dividend';
 
 const GRADE_KEYS = {
   high: 'research.credibility.grade.high',
@@ -190,9 +191,19 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
       />,
     );
   }
-  if (keyStats?.dividend_yield != null && keyStats.dividend_yield > 0) {
-    const dividendNote = keyStats.payout_ratio != null
-      ? t('research.glance.payoutNote', { pct: formatPercent(keyStats.payout_ratio, { digits: 1 }) })
+  // Rentabilidad por dividendo canónica = DPS / precio vivo; payout =
+  // DPS / BPA TTM con el mismo BPA que el PER (auditoría 7, hallazgo e).
+  // Antes se pintaba el yield que trae Yahoo (0,39 %) mientras Finanzas
+  // mostraba 0,6 % y el cálculo directo daba 0,80 % (1,00/125,15 US$).
+  // Sin precio vivo no hay yield canónico: se usa el de Yahoo como
+  // degradado (es el único dato) y la nota sigue diciendo el DPS anual.
+  const canonicalYield = canonicalDividendYield(keyStats?.dividend_rate ?? null, livePrice);
+  const canonicalPayoutValue = canonicalPayout(keyStats?.dividend_rate ?? null, keyStats?.eps_ttm ?? null);
+  const dividendYield = canonicalYield ?? (keyStats?.dividend_yield != null && keyStats.dividend_yield > 0 ? keyStats.dividend_yield : null);
+  if (dividendYield != null) {
+    const payout = canonicalPayoutValue ?? keyStats?.payout_ratio ?? null;
+    const dividendNote = payout != null
+      ? t('research.glance.payoutNote', { pct: formatPercent(payout, { digits: 1 }) })
       : keyStats.dividend_rate != null && statCurrency
         ? t('research.glance.dividendRateNote', { amount: formatPrice(keyStats.dividend_rate, statCurrency) })
         : undefined;
@@ -201,7 +212,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
         key="dividendyield"
         label={t('research.glance.dividendYieldLabel')}
         note={dividendNote}
-        value={formatPercent(keyStats.dividend_yield, { digits: 2 })}
+        value={formatPercent(dividendYield, { digits: 2 })}
       />,
     );
   }
