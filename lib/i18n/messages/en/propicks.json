@@ -395,6 +395,7 @@
     "priceAsOf": "price as of {date}",
     "dividendTtm": "Dividend TTM",
     "loadError": "Couldn't load the deep value screen.",
+    "timeout": "The deep value screen didn't respond within 30 seconds. This may be a temporary failure; try again.",
     "rankedTitle": "Screen with data suitable for scoring",
     "reviewTitle": "Data review, outside the ranking",
     "reviewPending": "Pending data review",
