@@ -76,7 +76,7 @@ describe('getHomeWatchlistPreview', () => {
         getWatchlistState.mockResolvedValue({ items: [{ symbol: 'ROTO' }], unavailable: false });
         getWatchlistEntryData.mockRejectedValue(new Error('proveedor caído'));
         const preview = await getHomeWatchlistPreview(5);
-        expect(preview.items[0]).toEqual({ symbol: 'ROTO', name: 'ROTO', price: null, currency: null, changePercent: null, priceKind: null, priceAsOf: null, noQuoteReason: 'error' });
+        expect(preview.items[0]).toEqual({ symbol: 'ROTO', name: 'ROTO', nameUnavailable: false, price: null, currency: null, changePercent: null, priceKind: null, priceAsOf: null, noQuoteReason: 'error' });
     });
 
     it.each([[false, 'missing'], [true, 'quoteTimedOut']] as const)('distingue ausencia de precio de corte del proveedor (%s)', async (quoteTimedOut, noQuoteReason) => {
@@ -131,7 +131,7 @@ describe('getHomeWatchlistPreview', () => {
             await vi.advanceTimersByTimeAsync(3000);
             const preview = await promise;
             expect(preview.items[0]).toEqual({
-                symbol: 'CGEO.L', name: 'CGeo', price: 3.18, currency: 'GBp', changePercent: -0.82, priceKind: 'close', priceAsOf: '2026-10-16', noQuoteReason: null,
+                symbol: 'CGEO.L', name: 'CGeo', nameUnavailable: false, price: 3.18, currency: 'GBp', changePercent: -0.82, priceKind: 'close', priceAsOf: '2026-10-16', noQuoteReason: null,
             });
         } finally {
             vi.useRealTimers();
@@ -148,7 +148,7 @@ describe('getHomeWatchlistPreview', () => {
             await vi.advanceTimersByTimeAsync(3000);
             const preview = await promise;
             expect(preview.items[0]).toEqual({
-                symbol: 'AENA', name: 'Aena S.M.E. SA', price: null, currency: 'EUR', changePercent: null, priceKind: null, priceAsOf: null, noQuoteReason: 'timedOut',
+                symbol: 'AENA', name: 'Aena S.M.E. SA', nameUnavailable: false, price: null, currency: 'EUR', changePercent: null, priceKind: null, priceAsOf: null, noQuoteReason: 'timedOut',
             });
         } finally {
             vi.useRealTimers();
