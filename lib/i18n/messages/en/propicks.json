@@ -360,7 +360,8 @@
     "levelMonths": "{label}: {months} months",
     "monthHint": "month picker",
     "timeout": "The DCA backtest did not respond within 45 seconds. Reload the page before running it again.",
-    "unexpectedError": "The DCA backtest could not be completed. Try again."
+    "unexpectedError": "The DCA backtest could not be completed. Try again.",
+    "fixedFirstNote": "The first column compares with the same money invested (fixed budget); uncapped levels invest more money."
   },
   "gems": {
     "reviewDone": "AI review complete: {reviewed} of {total} gems reviewed.",
@@ -435,7 +436,6 @@
     "signal": "signal {date}",
     "cutFallback": "PULLBACK",
     "unavailable": "Could not load the DCA radar. The server didn't respond or returned an error; try again in a few seconds.",
-    "timeout": "The DCA radar didn't respond within 35 seconds. This may be a temporary failure; try again.",
     "ariaLabel": "DCA opportunities",
     "intro": "Price signals from the in-house discount formula across the scanned universe (up to 1,000 companies). It's a price zone, not a verdict on business quality.",
     "levelAria": "Level",
