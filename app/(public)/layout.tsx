@@ -7,6 +7,7 @@ import React from 'react';
 import { headers } from 'next/headers';
 import { getAuth } from '@/lib/better-auth/auth';
 import { GerarAIWordmark } from '@/components/GerarAIWordmark';
+import PublicShell from '@/components/layout/PublicShell';
 import { Button } from '@/components/ui/button';
 import { SUPPORT_EMAIL } from '@/lib/config/brand';
 import PublicMobileNav from '@/components/PublicMobileNav';
@@ -71,7 +72,7 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
     const signUpOpen = isPublicSignUpOpen() && !signedIn;
 
     return (
-        <div className={`public-shell ${publicSans.className} ${publicEditorial.variable}`}>
+        <PublicShell className={`public-shell ${publicSans.className} ${publicEditorial.variable}`} signedIn={signedIn}>
             <a href="#content" className="skip-link">{t('landing.shell.skipLink')}</a>
 
             <header className="sticky top-3 z-50 sm:top-4">
@@ -151,7 +152,7 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
                     </nav>
                 </div>
             </footer>
-        </div>
+        </PublicShell>
     );
 };
 

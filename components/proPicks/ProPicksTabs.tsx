@@ -200,7 +200,10 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
                 `hidden` explícito manda: montado siempre, visible solo en su
                 pestaña. */}
             <TabsContent value="picks" forceMount hidden={topTab !== 'picks'} className="mt-6">
-                <div role="group" aria-label={t('propicks.tabs.picks')} className="mb-4 flex flex-nowrap gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {/* flex-wrap como la TabsList superior: con nowrap la última
+                    pestaña («Oportunidades») quedaba recortada en móvil
+                    (auditorías 9/10/11). Son 5 pastillas cortas: envuelven. */}
+                <div role="group" aria-label={t('propicks.tabs.picks')} className="mb-4 flex flex-wrap gap-2 pb-1">
                     {([
                         ['picks', 'propicks.tabs.picks'],
                         ['joyas', 'propicks.tabs.gems'],
@@ -261,7 +264,9 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
             </TabsContent>
 
             <TabsContent value="backtest" className="mt-6 space-y-4">
-                <div role="group" aria-label={t('propicks.tabs.backtest')} className="flex flex-nowrap gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {/* flex-wrap como la fila de picks: con nowrap la última
+                    pastilla quedaba recortada en móvil (auditorías 9/10/11). */}
+                <div role="group" aria-label={t('propicks.tabs.backtest')} className="flex flex-wrap gap-2 pb-1">
                     {([['backtest', 'propicks.tabs.backtest'], ['paper', 'propicks.tabs.paper']] as const).map(([view, key]) => (
                         <button key={view} type="button" onClick={() => handleTabChange(view)} aria-pressed={activeTab === view} className={`inline-flex min-h-11 shrink-0 items-center rounded-lg px-3 py-1.5 text-sm transition-colors ${activeTab === view ? 'bg-surface-2 font-medium text-gray-50 ring-1 ring-inset ring-gray-700/70' : 'text-gray-400 hover:bg-surface-2/60 hover:text-gray-100'}`}>{t(key)}</button>
                     ))}

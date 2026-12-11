@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useState } from 'react';
 import { MoreHorizontal } from 'lucide-react';
 
 import { GuideBrainButton } from '@/components/research/GuideBrainButton';
@@ -14,8 +15,12 @@ const ITEM = 'flex min-h-[44px] items-center text-sm text-teal-300 hover:text-te
 export default function CompanyActionsMenu({ ticker, changeCount }: { ticker: string; changeCount: number }) {
     const t = encodeURIComponent(ticker);
     const tr = useT();
+    // Controlado: con el Popover sin controlar, la navegación cliente no
+    // desmonta el componente y el menú quedaba abierto sobre la página nueva
+    // (auditorías 9/10/11). Cualquier clic dentro lo cierra.
+    const [open, setOpen] = useState(false);
     return (
-        <Popover>
+        <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
                 <button
                     aria-label={tr('research.companyMenu.moreActions')}
@@ -25,8 +30,8 @@ export default function CompanyActionsMenu({ ticker, changeCount }: { ticker: st
                     <MoreHorizontal aria-hidden="true" className="h-5 w-5" />
                 </button>
             </PopoverTrigger>
-            <PopoverContent align="end" className="max-h-[min(75dvh,34rem)] w-60 overflow-y-auto border-gray-700 bg-gray-900 p-2">
-                <nav aria-label={tr('research.companyMenu.navLabel')} className="flex flex-col">
+            <PopoverContent align="end" className="max-h-[min(75dvh,34rem)] w-[min(92vw,15rem)] overflow-y-auto border-gray-700 bg-gray-900 p-2">
+                <nav aria-label={tr('research.companyMenu.navLabel')} className="flex flex-col" onClick={() => setOpen(false)}>
                     <GuideBrainButton ticker={ticker} />
                     <Link className={ITEM} href={`/research/${t}?view=fuentes#cambios`}>
                         {tr('research.companyMenu.whatChanged')}{changeCount ? ` (${changeCount})` : ''}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { sectionForRoute } from '@/lib/constants';
+import { isNavItemActive, sectionForRoute } from '@/lib/constants';
 
 describe('lote 16: sectionForRoute elige el hub del prefijo MAS largo', () => {
     it('/inversores/canales cuelga de /knowledge, no del hub de /inversores (mata mutante de sort invertido)', () => {
@@ -14,5 +14,14 @@ describe('lote 16: sectionForRoute elige el hub del prefijo MAS largo', () => {
     it('/inversores solo usa el hub de /inversores', () => {
         expect(sectionForRoute('/inversores')).not.toBe('/knowledge');
         expect(sectionForRoute('/inversores')).toBe(sectionForRoute('/inversores/'));
+    });
+
+    // Auditorías 9/10/11: /plan marcaba «Cartera» como activa en la barra
+    // inferior. El plan es destino propio, sin hub: no enciende Cartera ni
+    // pinta el subnav de Cartera, pero sigue encendiéndose a sí mismo.
+    it('/plan no tiene hub: no enciende Cartera', () => {
+        expect(sectionForRoute('/plan')).toBeNull();
+        expect(isNavItemActive('/plan', '/portfolio')).toBe(false);
+        expect(isNavItemActive('/plan', '/plan')).toBe(true);
     });
 });
