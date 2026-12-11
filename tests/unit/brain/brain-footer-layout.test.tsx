@@ -39,14 +39,16 @@ beforeEach(() => {
     avail.current = { canStart: true, refresh: async () => true, status: null, failed: false, checking: false };
 });
 
-// Pie del panel Cerebro (producto, 17-nov-2026): ni cartel de
-// disponibilidad (el error sale en el propio mensaje de respuesta) ni
-// selector de modelo (se elige en Ajustes > LLM). El pie queda solo con
-// el input.
+// Pie del panel Cerebro: el selector de modelo vive en Ajustes > LLM
+// (producto, 17-nov-2026). El cartel de disponibilidad solo aparece cuando
+// la disponibilidad BLOQUEA el envío (el botón deshabilitado parecía activo
+// y no decía por qué); los errores de una respuesta ya enviada siguen
+// saliendo como mensaje del asistente.
 describe('GlobalBrainPanel: pie solo con el input', () => {
-    it('guard: el panel no pinta AiAvailabilityNotice ni el selector de modelo', () => {
+    it('guard: el cartel de disponibilidad solo se pinta con el envío bloqueado; sin selector de modelo', () => {
         const s = src('components/brain/GlobalBrainPanel.tsx');
-        expect(s).not.toContain('<AiAvailabilityNotice');
+        expect(s).toContain('{!loading && !availability.canStart && (');
+        expect(s).toContain('<AiAvailabilityNotice');
         expect(s).not.toContain("brain.panel.modelLabel");
         expect(s).toContain('readBrainChatModel');
         expect(s).toContain('useAiAvailability');
@@ -59,11 +61,11 @@ describe('GlobalBrainPanel: pie solo con el input', () => {
         expect(screen.queryByRole('combobox', { name: 'Modelo del chat general' })).not.toBeInTheDocument();
     });
 
-    it('con IA en pausa tampoco pinta cartel (el fallo sale en el mensaje de respuesta)', async () => {
+    it('con IA en pausa el pie pinta el aviso con el motivo (el envío está bloqueado); los errores de respuesta siguen saliendo como mensaje', async () => {
         avail.current = { canStart: false, refresh: async () => false, status: { state: 'paused' }, failed: false, checking: false };
         render(<GlobalBrain userId="u1" />);
         await open();
-        expect(screen.queryByTestId('ai-notice')).not.toBeInTheDocument();
+        expect(screen.getByTestId('ai-notice')).toBeInTheDocument();
     });
 
     it('lee el modelo de la preferencia local al abrirse y lo envía en el chat', async () => {
@@ -72,7 +74,7 @@ describe('GlobalBrainPanel: pie solo con el input', () => {
         await open();
         fireEvent.change(screen.getByLabelText('Pregunta al cerebro'), { target: { value: 'Consulta con HY' } });
         await act(async () => {
-            fireEvent.click(screen.getByRole('button', { name: 'Enviar pregunta' }));
+            fireEvent.click(screen.getByRole('button', { name: /^Enviar pregunta/ }));
         });
         expect(chatWithPortfolio).toHaveBeenCalled();
         expect(chatWithPortfolio.mock.calls[0][4]).toBe('hy4-flash-free');
@@ -83,7 +85,7 @@ describe('GlobalBrainPanel: pie solo con el input', () => {
         await open();
         fireEvent.change(screen.getByLabelText('Pregunta al cerebro'), { target: { value: 'Consulta con defecto' } });
         await act(async () => {
-            fireEvent.click(screen.getByRole('button', { name: 'Enviar pregunta' }));
+            fireEvent.click(screen.getByRole('button', { name: /^Enviar pregunta/ }));
         });
         expect(chatWithPortfolio.mock.calls[0]).toHaveLength(4);
     });

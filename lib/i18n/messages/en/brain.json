@@ -177,7 +177,8 @@
     "suggestedActions": "Suggested actions",
     "noDirectAction": "No direct action in the panel",
     "libraryTickerLabel": "Filter by company (ticker)",
-    "libraryTickerPlaceholder": "e.g. SAN.MC (empty = whole library)"
+    "libraryTickerPlaceholder": "e.g. SAN.MC (empty = whole library)",
+    "sendDisabledEmpty": "Type a question to send it."
   },
   "suggested": {
     "general": {
