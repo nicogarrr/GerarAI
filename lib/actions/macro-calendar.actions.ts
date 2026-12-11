@@ -366,3 +366,121 @@ export async function getBlsIndicators(): Promise<BlsIndicatorsResult> {
     await requireAuthenticatedUser();
     return researchRequest<BlsIndicatorsResult>('/api/macro-calendar/bls');
 }
+
+export type FedLiquidityIndicator = {
+    id: 'fed_activos_totales' | 'fed_tga' | 'fed_reverse_repo' | 'fed_liquidez_neta';
+    nombre: string;
+    unidad: string;
+    fuente: string;
+    fuente_url: string;
+    territorio: string | null;
+    actualizado: string | null;
+    valor: number | null;
+    periodo: string | null;
+    periodo_texto: string | null;
+    estado: 'ok' | 'desfasado' | 'sin_datos' | 'no_disponible';
+    aviso: string | null;
+    /** Solo en la liquidez neta: formula del calculo de GerarAI. */
+    formula?: string;
+    nota?: string;
+};
+
+export type FedLiquidityResult = {
+    status: 'ok' | 'desfasado' | 'unavailable';
+    /** Fuente exigida por los terminos de la Fed (H.4.1). */
+    atribucion: string;
+    url_publicacion?: string;
+    indicators: FedLiquidityIndicator[];
+};
+
+/** GET /api/macro-calendar/fed-liquidity: liquidez neta de la Fed (H.4.1). */
+export async function getFedLiquidityIndicators(): Promise<FedLiquidityResult> {
+    await requireAuthenticatedUser();
+    return researchRequest<FedLiquidityResult>('/api/macro-calendar/fed-liquidity');
+}
+
+export type SofrIorbResult = {
+    status: 'ok' | 'desfasado' | 'unavailable';
+    periodo: string | null;
+    /** Porcentajes como texto (Decimal del backend): nunca se recalculan en cliente. */
+    sofr_pct: string | null;
+    iorb_pct: string | null;
+    /** Diferencial SOFR menos IORB, en puntos basicos, misma fecha observada. */
+    diferencial_pb: string | null;
+    aviso: string | null;
+    fuente_sofr: string;
+    fuente_sofr_url: string;
+    fuente_iorb: string;
+    fuente_iorb_url: string;
+    nota: string;
+    /** Aviso del NY Fed, verbatim en ingles (terminos de Reference Rates). */
+    atribucion: string;
+    /** Aviso de DTCC Solutions, verbatim en ingles. */
+    aviso_dtcc: string;
+};
+
+/** GET /api/macro-calendar/sofr-iorb: diferencial SOFR menos IORB (puntos basicos). */
+export async function getSofrIorbIndicators(): Promise<SofrIorbResult> {
+    await requireAuthenticatedUser();
+    return researchRequest<SofrIorbResult>('/api/macro-calendar/sofr-iorb');
+}
+
+export type CpiEffectsTable = {
+    tabla: 6 | 7;
+    horizonte_meses: number;
+    ajuste_estacional: boolean;
+    fuente_url: string;
+    unidad: string;
+    status: 'ok' | 'partial' | 'unavailable';
+    /** Efectos en puntos porcentuales por categoria (food, energy, core, shelter). */
+    efectos_pp: Record<string, string | null>;
+    aviso: string | null;
+};
+
+export type CpiEffectsResult = {
+    fuente: string;
+    fuente_url: string;
+    /** Atribucion exigida por los terminos del BLS (tablas oficiales 6 y 7). */
+    atribucion: string;
+    nota: string;
+    status: 'ok' | 'partial' | 'desfasado' | 'unavailable';
+    periodo: string | null;
+    /** Antigüedad independiente de la cobertura de las tablas. */
+    stale?: boolean | null;
+    periodo_texto?: string | null;
+    tables: CpiEffectsTable[];
+    aviso: string | null;
+};
+
+/** GET /api/macro-calendar/cpi-effects: efectos oficiales del CPI-U (tablas 6 y 7 del BLS). */
+export async function getCpiEffectsIndicators(): Promise<CpiEffectsResult> {
+    await requireAuthenticatedUser();
+    return researchRequest<CpiEffectsResult>('/api/macro-calendar/cpi-effects');
+}
+
+export type TreasuryAuction = {
+    cusip: string;
+    tipo: string;
+    plazo: string;
+    fecha_subasta: string;
+    tipo_tasa: string;
+    tasa_porcentaje: string | null;
+    bid_to_cover: string | null;
+    importe_ofertado_usd: string | null;
+};
+
+export type TreasuryAuctionsResult = {
+    fuente: string;
+    fuente_url: string;
+    ventana_dias: number;
+    zona_fecha: string;
+    status: 'ok' | 'sin_datos' | 'unavailable';
+    aviso: string | null;
+    auctions: TreasuryAuction[];
+};
+
+/** GET /api/macro-calendar/treasury-auctions: subastas finalizadas del Tesoro (ultima semana). */
+export async function getTreasuryAuctionsIndicators(): Promise<TreasuryAuctionsResult> {
+    await requireAuthenticatedUser();
+    return researchRequest<TreasuryAuctionsResult>('/api/macro-calendar/treasury-auctions');
+}

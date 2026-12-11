@@ -1,10 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { DeferredResearchSection } from '@/components/research/DeferredResearchSection';
 import BackendOffline from '@/components/system/BackendOffline';
 import { BeaSection } from '@/components/calendar/BeaIndicators';
 import { CensusSection } from '@/components/calendar/CensusIndicators';
+import { CpiEffectsSection } from '@/components/calendar/CpiEffectsIndicators';
+import { FedLiquiditySection } from '@/components/calendar/FedLiquidityIndicators';
 import { OecdSection } from '@/components/calendar/OecdIndicators';
+import { SofrIorbSection } from '@/components/calendar/SofrIorbIndicators';
 import { SofrSection } from '@/components/calendar/SofrIndicators';
+import { TreasuryAuctionsSection } from '@/components/calendar/TreasuryAuctionsIndicators';
 import { TreasurySection } from '@/components/calendar/TreasuryIndicators';
 import { BlsSection } from '@/components/calendar/BlsIndicators';
 import { WorldBankSection } from '@/components/calendar/WorldBankIndicators';
@@ -15,7 +20,11 @@ import { MacroEventRow, SourceBadge } from '@/components/calendar/MacroEventRow'
 import {
     getBeaIndicators,
     getCensusIndicators,
+    getCpiEffectsIndicators,
+    getFedLiquidityIndicators,
     getSofrIndicators,
+    getSofrIorbIndicators,
+    getTreasuryAuctionsIndicators,
     getTreasuryIndicators,
     getOecdIndicators,
     getBlsIndicators,
@@ -97,6 +106,11 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
     let worldbank: WorldBankIndicatorsResult | null = null;
     let oecd: OecdIndicatorsResult | null = null;
     let bls: BlsIndicatorsResult | null = null;
+    // These optional sources start in parallel, never gate the calendar or 8-K.
+    const fedLiquidityRead = getFedLiquidityIndicators().catch(() => null);
+    const sofrIorbRead = getSofrIorbIndicators().catch(() => null);
+    const cpiEffectsRead = getCpiEffectsIndicators().catch(() => null);
+    const treasuryAuctionsRead = getTreasuryAuctionsIndicators().catch(() => null);
     try {
         // Eurostat, BCE, COT y BEA son opcionales: si uno falla se avisa en su bloque, no se cae la pagina.
         [macro, digest, eurostat, ecb, cot, bea, census, treasury, sofr, worldbank, oecd, bls] = await Promise.all([
@@ -234,6 +248,36 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                             ? { minimumFractionDigits: 3, maximumFractionDigits: 3 }
                             : { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
             />
+
+            <DeferredResearchSection build={async () => <FedLiquiditySection
+                data={await fedLiquidityRead}
+                ti={ti}
+                formatValue={(value) => f.formatNumber(value, { maximumFractionDigits: 0 })}
+                formatDate={(iso) => f.formatMarketDate(iso)}
+            />} />
+
+            <DeferredResearchSection build={async () => <SofrIorbSection
+                data={await sofrIorbRead}
+                ti={ti}
+                formatPct={(value) => f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 5 })}
+                formatSpread={(value) => f.formatNumber(value, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+                formatDate={(iso) => f.formatMarketDate(iso)}
+            />} />
+
+            <DeferredResearchSection build={async () => <CpiEffectsSection
+                data={await cpiEffectsRead}
+                ti={ti}
+                formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 3 })}
+                formatMonth={(period) => f.formatMarketDate(`${period}-01`, { month: 'long', year: 'numeric' })}
+            />} />
+
+            <DeferredResearchSection build={async () => <TreasuryAuctionsSection
+                data={await treasuryAuctionsRead}
+                ti={ti}
+                formatRate={(value) => f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 3 })}
+                formatMoneyUsd={(value) => f.formatMoney(value, 'USD', { maximumFractionDigits: 0 })}
+                formatDate={(iso) => f.formatMarketDate(iso)}
+            />} />
 
             <section aria-labelledby="k8-title">
                 <h2 id="k8-title" className="text-xl font-semibold text-gray-100">{ti('calendar.macro.k8Title')}</h2>
