@@ -22,6 +22,12 @@ const getSofrIndicators = vi.fn();
 const getWorldBankIndicators = vi.fn();
 const getOecdIndicators = vi.fn();
 const getBlsIndicators = vi.fn();
+const getFedLiquidityIndicators = vi.fn();
+const getSofrIorbIndicators = vi.fn();
+const getCpiEffectsIndicators = vi.fn();
+const getTreasuryAuctionsIndicators = vi.fn();
+// jsdom does not render async server components. The sections have separate render tests.
+vi.mock('@/components/research/DeferredResearchSection', () => ({ DeferredResearchSection: () => null }));
 vi.mock('@/lib/actions/macro-calendar.actions', () => ({
     getMacroEvents: (...a: unknown[]) => getMacroEvents(...a),
     getEightKDigest: (...a: unknown[]) => getEightKDigest(...a),
@@ -35,6 +41,10 @@ vi.mock('@/lib/actions/macro-calendar.actions', () => ({
     getWorldBankIndicators: (...a: unknown[]) => getWorldBankIndicators(...a),
     getOecdIndicators: (...a: unknown[]) => getOecdIndicators(...a),
     getBlsIndicators: (...a: unknown[]) => getBlsIndicators(...a),
+    getFedLiquidityIndicators: (...a: unknown[]) => getFedLiquidityIndicators(...a),
+    getSofrIorbIndicators: (...a: unknown[]) => getSofrIorbIndicators(...a),
+    getCpiEffectsIndicators: (...a: unknown[]) => getCpiEffectsIndicators(...a),
+    getTreasuryAuctionsIndicators: (...a: unknown[]) => getTreasuryAuctionsIndicators(...a),
 }));
 vi.mock('@/lib/backend-offline', () => ({ isBackendUnavailableError: () => true }));
 vi.mock('@/components/system/BackendOffline', () => ({ default: () => <p>backend caído</p> }));
@@ -79,10 +89,22 @@ beforeEach(() => {
     getOecdIndicators.mockReset();
     getOecdIndicators.mockResolvedValue({ status: 'unavailable', atribucion: '', indicators: [] });
     getMacroEvents.mockResolvedValue(macroOk());
+    getFedLiquidityIndicators.mockReset().mockResolvedValue(null);
+    getSofrIorbIndicators.mockReset().mockResolvedValue(null);
+    getCpiEffectsIndicators.mockReset().mockResolvedValue(null);
+    getTreasuryAuctionsIndicators.mockReset().mockResolvedValue(null);
     getEightKDigest.mockResolvedValue(digestOk());
 });
 
 describe('página de calendario macro y 8-K', () => {
+    it('does not gate the calendar or 8-K on a slow indicator', async () => {
+        getFedLiquidityIndicators.mockReturnValue(new Promise(() => {}));
+        getSofrIorbIndicators.mockRejectedValue(new Error('unavailable'));
+        render(await MacroCalendarPage({ searchParams: params() }));
+        expect(screen.getByText('Sin 8-K relevantes.')).toBeInTheDocument();
+        expect(getFedLiquidityIndicators).toHaveBeenCalledTimes(1);
+        expect(getSofrIorbIndicators).toHaveBeenCalledTimes(1);
+    });
     it('declara las fuentes caídas y las parciales, con su nombre', async () => {
         getMacroEvents.mockResolvedValue(
             macroOk({ sources: [{ name: 'FOMC', status: 'unavailable' }, { name: 'BLS', status: 'partial' }] }),

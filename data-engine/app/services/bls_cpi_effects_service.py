@@ -77,7 +77,7 @@ async def _fetch_cpi_effects(
         if published is None or published >= today.replace(day=1):
             raise CpiEffectsError("el periodo publicado no ha concluido")
     except (BlsError, UpstreamRateLimited, CpiEffectsError, ValueError):
-        return {**envelope, "status": "unavailable", "periodo": None, "tables": [],
+        return {**envelope, "status": "unavailable", "periodo": None, "stale": None, "tables": [],
                 "aviso": "No se puede confirmar el último mes de IPC publicado por el BLS."}
     effects = effects or BlsCpiEffectsClient()
 
@@ -105,7 +105,7 @@ async def _fetch_cpi_effects(
     if old:
         notes.append("El último periodo verificable está desfasado.")
     result = {**envelope, "status": "desfasado" if status == "ok" and old else status, "periodo": iso,
-              "periodo_texto": period_text(iso), "tables": tables,
+              "periodo_texto": period_text(iso), "stale": old, "tables": tables,
               "aviso": " ".join(notes) or None}
     if status == "ok" and generation == _generation:
         _cache = (today, monotonic(), result)
