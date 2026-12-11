@@ -4,16 +4,18 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { useT } from '@/lib/i18n/client';
-import { isTourDone, markTourDone } from '@/lib/home/tour-state';
+import { markTourDone } from '@/lib/home/tour-state';
 import { openBrain } from '@/lib/brain/open-brain';
 
 /**
- * Tour guiado de primera vez: un tooltip «Paso N de 6» que recorre las
- * pestañas de la barra inferior (Inicio, Descubrir, Watchlist, Cerebro,
- * Cartera, Research) llevando al usuario a cada una con «Siguiente».
- * Sale una sola vez por usuario y navegador (lib/home/tour-state) y se
- * repite desde Ayuda con ?tour=1. Solo en móvil (md:hidden), que es donde
- * existe la barra de pestañas que guía el recorrido.
+ * Tour guiado: un tooltip «Paso N de 6» que recorre las pestañas de la
+ * barra inferior (Inicio, Descubrir, Watchlist, Cerebro, Cartera,
+ * Research) llevando al usuario a cada una con «Siguiente». Ya NO arranca
+ * solo al entrar (auditoría 5: competía con «Primeros pasos», el mercado
+ * y la cartera por la primera pantalla, y robaba el foco): solo arranca
+ * cuando se pide desde Ayuda con ?tour=1, y se repite desde ahí cuando
+ * uno quiera. Solo en móvil (md:hidden), que es donde existe la barra de
+ * pestañas que guía el recorrido.
  */
 
 // Claves literales (no plantillas): el guard estático de i18n
@@ -42,22 +44,15 @@ export default function GuidedTour({ userId }: { userId: string }) {
     // pintado, sin parpadeo del tooltip.
      
     useIsoLayoutEffect(() => {
-        // El tour ARRANCA solo en Inicio (reserva del auditor): no interrumpe
-        // al aterrizar en otra ruta del shell. Una vez en marcha, navegar
-        // entre pestañas no lo reinicia (`prev ?? 0`), porque el efecto se
-        // vuelve a ejecutar al cambiar pathname.
+        // El tour ya NO arranca solo al entrar (auditoría 5): solo cuando
+        // se pide con ?tour=1 (Ayuda). Sin esa petición no se muestra
+        // nada, aunque no haya marca de tour hecho. Una vez en marcha,
+        // navegar entre pestañas no lo reinicia (`prev ?? 0`), porque el
+        // efecto se vuelve a ejecutar al cambiar pathname.
         if (pathname !== '/inicio') return;
-        if (forced) {
-            setStep((prev) => prev ?? 0);
-            return;
-        }
-        try {
-            if (!isTourDone(window.localStorage, userId)) setStep((prev) => prev ?? 0);
-        } catch {
-            // Sin acceso a storage (modo privado estricto): se muestra igualmente esta sesión.
-            setStep((prev) => prev ?? 0);
-        }
-    }, [forced, userId, pathname]);
+        if (!forced) return;
+        setStep((prev) => prev ?? 0);
+    }, [forced, pathname]);
      
 
     const finish = () => {

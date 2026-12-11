@@ -1,8 +1,8 @@
 /**
- * Tour guiado de primera vez: una vez terminado (o saltado) no vuelve a
- * salir solo; se repite desde Ayuda (?tour=1). Persistido solo en ESTE
- * navegador Y POR USUARIO, igual que el alta de «Primeros pasos»
- * (onboarding-completion): sin servidor de por medio.
+ * Tour guiado: ya no sale solo al entrar (auditoría 5); solo arranca
+ * cuando se pide desde Ayuda (?tour=1). La marca registra que se terminó
+ * o se saltó en ESTE navegador Y POR USUARIO, igual que el alta de
+ * «Primeros pasos» (onboarding-completion): sin servidor de por medio.
  */
 import type { StorageLike } from '@/lib/research/visit-baseline';
 

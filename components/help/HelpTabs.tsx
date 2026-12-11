@@ -43,8 +43,8 @@ export default function HelpTabs() {
             {t('help.methodologyLink')}
           </Link>
         </p>
-        {/* El tour de primera vez sale solo una vez por usuario; desde aquí
-            se vuelve a ver cuando uno quiera. */}
+        {/* El tour ya no sale solo al entrar; desde aquí se vuelve a ver
+            cuando uno quiera (?tour=1). */}
         <p className="mt-2 text-sm text-gray-400">
           <Link href="/inicio?tour=1" className="inline-flex min-h-11 items-center text-teal-400 underline underline-offset-4 hover:text-teal-300">
             {t('help.tourReplay')}
