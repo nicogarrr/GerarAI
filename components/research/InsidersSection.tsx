@@ -99,10 +99,10 @@ export function InsidersSection({ ticker, summary, locale = DEFAULT_LOCALE }: { 
   const market = summary.transactions.filter((row) => row.nature === 'compra_mercado' || row.nature === 'venta_mercado');
   const rows = (market.length ? market : summary.transactions).slice(0, MAX_ROWS);
   return (
-    <div className="grid gap-4" data-testid="insiders-section">
+    <div className="grid min-w-0 grid-cols-1 gap-4 [overflow-wrap:anywhere]" data-testid="insiders-section">
       <section>
         <h3 className="mb-2 text-sm font-semibold text-gray-200">{t('research.insidersV2.netTitle')}</h3>
-        <div className="overflow-x-auto">
+        <div aria-label={t('research.insidersV2.netTitle')} className="min-w-0 overflow-x-auto focus-visible:outline-2 focus-visible:outline-teal-400" role="region" tabIndex={0}>
           <table className="w-full min-w-[320px] text-left text-sm">
             <thead className="text-xs text-gray-500">
               <tr>
