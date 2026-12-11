@@ -15,7 +15,7 @@ describe('analyst price targets in English', () => {
     render(<LocaleProvider locale="en"><AnalystTargetsView data={data} currency="USD" /></LocaleProvider>);
     expect(screen.getByText('Analyst price targets')).toBeInTheDocument();
     expect(screen.getByText('Targets in GBP: the stock page quotes in USD.')).toBeInTheDocument();
-    expect(screen.getByText(/^Aggregate analyst consensus: median/)).toBeInTheDocument();
+    expect(screen.getByText(/^Aggregate analyst consensus \(unofficial\): mean/)).toBeInTheDocument();
     expect(screen.getByText('Page 1 of 2')).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Rating' })).toBeInTheDocument();
     expect(screen.getAllByText('Overweight').length).toBeGreaterThan(0);

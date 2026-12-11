@@ -35,7 +35,7 @@ describe('AnalystHistoryView', () => {
     expect(screen.getByTestId('analyst-history-top')).toHaveTextContent('Wedbush');
     expect(screen.getByTestId('analyst-history-bottom')).toHaveTextContent('RBC Capital');
     expect(screen.getByTestId('analyst-history-small-sample')).toHaveTextContent('13 firmas');
-    expect(screen.getByTestId('analyst-history-consensus')).toHaveTextContent('Consenso simple');
+    expect(screen.getByTestId('analyst-history-consensus')).toHaveTextContent('Media simple del historial');
     expect(screen.queryByText(/inteligente|ponderado/i)).not.toBeInTheDocument();
     expect(screen.getByTestId('analyst-history-rating-note')).toHaveTextContent('No es una señal validada');
     fireEvent.click(screen.getByRole('button', { name: /12 meses/ }));
@@ -48,7 +48,7 @@ describe('AnalystHistoryView', () => {
     expect(screen.getByText('Analyst track record')).toBeInTheDocument();
     expect(screen.getByTestId('analyst-history-best')).toHaveTextContent('Best horizon for this stock: 6 months');
     expect(screen.getByText('Most accurate')).toBeInTheDocument();
-    expect(screen.getByTestId('analyst-history-consensus')).toHaveTextContent('Simple consensus');
+    expect(screen.getByTestId('analyst-history-consensus')).toHaveTextContent('Simple mean of past targets');
     expect(screen.queryByText(/Historial|Consenso|meses|firmas|Mejor/)).not.toBeInTheDocument();
   });
 
