@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const m = vi.hoisted(() => ({
@@ -101,7 +101,8 @@ describe('buscador: búsqueda con debounce', () => {
         expect(m.search).toHaveBeenCalledTimes(1);
         expect(m.search).toHaveBeenCalledWith('tes');
         expect(screen.getByText('TSM Corp')).toBeInTheDocument();
-        expect(screen.getByText(/2/, { selector: '[cmdk-group-heading]' })).toBeInTheDocument();
+        // La cuenta suma todo el grupo unico: 2 acciones + «Abrir la ficha de TES».
+        expect(screen.getByText(/3/, { selector: '[cmdk-group-heading]' })).toBeInTheDocument();
         // Cobertura sin verificar solo en el resultado que la declara.
         expect(screen.getAllByText(/./, { selector: '.text-xs.text-gray-500' })).toHaveLength(1);
         expect(screen.queryByText('AAPL Corp')).toBeNull();
@@ -183,6 +184,16 @@ describe('buscador: búsqueda con debounce', () => {
         await waitFor(() => expect(m.search).toHaveBeenCalled());
         const cmd = await screen.findByRole('option', { name: /NVDA FA/ });
         expect(cmd).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('empresas en un solo grupo: acciones y comandos parciales comparten encabezado', async () => {
+        m.search.mockResolvedValue({ status: 'ok', stocks: [stock('MSFT')] });
+        mount({ initialStocks: [] });
+        type('MSFT T');
+        const heading = await screen.findByText(/Resultados de búsqueda \(2\)/, { selector: '[cmdk-group-heading]' });
+        const group = heading.closest('[cmdk-group]')!;
+        expect(within(group).getByText('MSFT Corp')).toBeInTheDocument();
+        expect(within(group).getByRole('option', { name: /MSFT TESIS/ })).toBeInTheDocument();
     });
 
     it('un ticker escrito que la búsqueda no devuelve ofrece abrir su ficha directamente', async () => {

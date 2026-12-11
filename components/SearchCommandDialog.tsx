@@ -52,7 +52,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
 
     // Comandos de ficha tipo terminal: "ASTS FA" / "ASTS N"... Con codigo
     // exacto el comando ES el primer resultado (Enter lo abre, regla #1518);
-    // con prefijo parcial se muestran como sugerencias bajo las acciones.
+    // con prefijo parcial van en el mismo grupo de empresas, tras las acciones.
     const commandQuery = useMemo(() => parseTickerCommand(searchTerm), [searchTerm]);
     // Par {ticker, comando} estable para el render: permite narrow de TS en
     // los callbacks JSX sin aserciones no nulas.
@@ -246,6 +246,35 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
         router.prefetch(`/research/${symbol.toUpperCase()}`);
     }, [router]);
 
+    // A6-buscador (auditoria 6, hallazgo 15): UN SOLO grupo de empresas.
+    // Antes la misma empresa salia en tres grupos («Resultados», «Comandos
+    // de {ticker}», «Ficha») y las secciones de navegacion se mezclaban con
+    // ellas. Ahora acciones, comandos parciales de ficha y «abrir la ficha
+    // de X» van en un unico CommandGroup; la cuenta del encabezado suma
+    // todos sus elementos. El comando exacto («NVDA FA») sigue en su propio
+    // grupo primero: Enter lo abre (regla #1518) y no depende del proveedor.
+    const partialCommands = commandQuery && !commandQuery.exact
+        ? commandQuery.matches.map((cmd) => ({ cmd, ticker: commandQuery.ticker }))
+        : [];
+    const companyCount = displayStocks.length + partialCommands.length + (directSymbol ? 1 : 0);
+    // «Abrir la ficha de X»: mismo elemento en el grupo unico y, si el
+    // proveedor falla, bajo el aviso de error (antes era un grupo aparte).
+    const directSymbolItem = directSymbol ? (
+        <CommandItem
+            value={`direct:${directSymbol}`}
+            onSelect={() => handleSelectStock(directSymbol)}
+            onMouseEnter={() => handlePrefetchStock(directSymbol)}
+            className="search-item-link min-h-11 w-full text-left aria-selected:bg-teal-950/60 aria-selected:ring-1 aria-selected:ring-inset aria-selected:ring-teal-700"
+        >
+            <TrendingUp aria-hidden="true" className="h-4 w-4 text-teal-400" />
+            <div className="min-w-0 flex-1">
+                <div className="search-item-name truncate">Abrir la ficha de «{directSymbol}»</div>
+                <div className="text-sm text-gray-500">{t('ui.command.directSymbol')}</div>
+            </div>
+            <CornerDownLeft aria-hidden="true" className="h-3.5 w-3.5 text-gray-600" />
+        </CommandItem>
+    ) : null;
+
     return (
             <CommandDialog
                 open={open}
@@ -304,9 +333,16 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                     {loading ? (
                         <CommandEmpty className="search-list-empty">{t('ui.command.loading')}</CommandEmpty>
                     ) : searchError ? (
-                        <div role="alert" className="search-list-indicator">
-                            {t('ui.command.error')}
-                        </div>
+                        <>
+                            <div role="alert" className="search-list-indicator">
+                                {t('ui.command.error')}
+                            </div>
+                            {directSymbol ? (
+                                <CommandGroup className="[&_[cmdk-group-heading]]:text-gray-400" heading={t('ui.command.resultsCount', { n: 1 })}>
+                                    {directSymbolItem}
+                                </CommandGroup>
+                            ) : null}
+                        </>
                     ) : (
                         <>
                             {/* Con un comando de ficha tecleado («ASTS FA») hay
@@ -314,14 +350,12 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                                 ninguna accion: «Sin resultados» mentiria. */}
                             {/* Con «Abrir la ficha de X» debajo ya hay un resultado:
                                 «Sin resultados» encima lo contradecía. */}
-                            {displayStocks?.length === 0 && !commandQuery ? (
-                                directSymbol ? null : (
-                                    <div className="search-list-indicator">
-                                        {isSearchMode ? t('ui.search.noResults') : t('ui.command.noStocks')}
-                                    </div>
-                                )
+                            {companyCount === 0 ? (
+                                <div className="search-list-indicator">
+                                    {isSearchMode ? t('ui.search.noResults') : t('ui.command.noStocks')}
+                                </div>
                             ) : (
-                                <CommandGroup className="[&_[cmdk-group-heading]]:text-gray-400" heading={isSearchMode ? t('ui.command.resultsCount', { n: displayStocks.length }) : t('ui.command.popular')}>
+                                <CommandGroup className="[&_[cmdk-group-heading]]:text-gray-400" heading={isSearchMode ? t('ui.command.resultsCount', { n: companyCount }) : t('ui.command.popular')}>
                                     {displayStocks.map(stock => (
                                         <CommandItem
                                             key={stock.symbol}
@@ -340,27 +374,24 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                                             </div>
                                         </CommandItem>
                                     ))}
-                                </CommandGroup>
-                            )}
-                            {commandQuery && !commandQuery.exact ? (
-                                <CommandGroup className="[&_[cmdk-group-heading]]:text-gray-400" heading={t('ui.command.tickerCommands', { ticker: commandQuery.ticker })}>
-                                    {commandQuery.matches.map((cmd) => (
+                                    {partialCommands.map(({ cmd, ticker }) => (
                                         <CommandItem
                                             key={cmd.code}
                                             value={`cmd:${cmd.code}`}
-                                            onSelect={() => go(cmd.href(commandQuery.ticker))}
-                                            onMouseEnter={() => router.prefetch(cmd.href(commandQuery.ticker).split('#')[0])}
+                                            onSelect={() => go(cmd.href(ticker))}
+                                            onMouseEnter={() => router.prefetch(cmd.href(ticker).split('#')[0])}
                                             className="search-item-link min-h-11 w-full text-left aria-selected:bg-teal-950/60 aria-selected:ring-1 aria-selected:ring-inset aria-selected:ring-teal-700"
                                         >
                                             <Terminal aria-hidden="true" className="h-4 w-4 text-gray-500" />
                                             <div className="min-w-0 flex-1">
-                                                <div className="search-item-name truncate font-mono">{commandQuery.ticker} {cmd.code}</div>
+                                                <div className="search-item-name truncate font-mono">{ticker} {cmd.code}</div>
                                                 <div className="text-sm text-gray-500">{t(cmd.labelKey)}</div>
                                             </div>
                                         </CommandItem>
                                     ))}
+                                    {directSymbolItem}
                                 </CommandGroup>
-                            ) : null}
+                            )}
                             {/* Secciones navegables: el buscador deja de ser solo
                                 un buscador de tickers y cubre los destinos que no
                                 caben en el menu. Se renderizan TAMBIEN al escribir:
@@ -410,23 +441,6 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
 
                         </>
                     )}
-                    {directSymbol && !loading ? (
-                        <CommandGroup className="[&_[cmdk-group-heading]]:text-gray-400" heading={t('ui.command.stockPage')}>
-                            <CommandItem
-                                value={`direct:${directSymbol}`}
-                                onSelect={() => handleSelectStock(directSymbol)}
-                                onMouseEnter={() => handlePrefetchStock(directSymbol)}
-                                className="search-item-link min-h-11 w-full text-left aria-selected:bg-teal-950/60 aria-selected:ring-1 aria-selected:ring-inset aria-selected:ring-teal-700"
-                            >
-                                <TrendingUp aria-hidden="true" className="h-4 w-4 text-teal-400" />
-                                <div className="min-w-0 flex-1">
-                                    <div className="search-item-name truncate">Abrir la ficha de «{directSymbol}»</div>
-                                    <div className="text-sm text-gray-500">{t('ui.command.directSymbol')}</div>
-                                </div>
-                                <CornerDownLeft aria-hidden="true" className="h-3.5 w-3.5 text-gray-600" />
-                            </CommandItem>
-                        </CommandGroup>
-                    ) : null}
                 </CommandList>
             </CommandDialog>
 
