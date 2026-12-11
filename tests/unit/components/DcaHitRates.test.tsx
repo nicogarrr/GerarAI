@@ -82,18 +82,18 @@ describe('DCA historical evidence display',()=>{
  it('loads only on demand, reports loading and caches a successful response',async()=>{
   let resolve!:(d:DcaHitRates)=>void;mocks.load.mockReturnValue(new Promise(r=>resolve=r));
   render(<DcaHitRatesPopover symbol="TEST"/>);expect(mocks.load).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button',{name:'Histórico de señales DCA de TEST'}));
+  fireEvent.click(screen.getByRole('button',{name:'Histórico de señales por niveles (DCA) de TEST'}));
   expect(await screen.findByText('Cargando histórico…')).toBeVisible();expect(mocks.load).toHaveBeenCalledWith('TEST');
   await act(async()=>resolve(data()));expect(await screen.findByTestId('dca-hit-rates')).toBeVisible();
   fireEvent.keyDown(screen.getByRole('dialog'),{key:'Escape'});
   await waitFor(()=>expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-  fireEvent.click(screen.getByRole('button',{name:'Histórico de señales DCA de TEST'}));
+  fireEvent.click(screen.getByRole('button',{name:'Histórico de señales por niveles (DCA) de TEST'}));
   expect(await screen.findByTestId('dca-hit-rates')).toBeVisible();expect(mocks.load).toHaveBeenCalledOnce();
  });
  it('retries on reopen after an unavailable or failed load instead of caching it',async()=>{
   mocks.load.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce(null).mockResolvedValueOnce(data());
   render(<DcaHitRatesPopover symbol="TEST"/>);
-  const trigger=()=>screen.getByRole('button',{name:'Histórico de señales DCA de TEST'});
+  const trigger=()=>screen.getByRole('button',{name:'Histórico de señales por niveles (DCA) de TEST'});
   const close=async()=>{fireEvent.keyDown(screen.getByRole('dialog'),{key:'Escape'});await waitFor(()=>expect(screen.queryByRole('dialog')).not.toBeInTheDocument());};
   fireEvent.click(trigger());
   expect(await screen.findByText('Histórico de señales no disponible ahora mismo.')).toBeVisible();
@@ -105,7 +105,7 @@ describe('DCA historical evidence display',()=>{
  });
  it('shows unavailable when the action returns null',async()=>{
   mocks.load.mockResolvedValue(null);render(<DcaHitRatesPopover symbol="TEST"/>);
-  fireEvent.click(screen.getByRole('button',{name:'Histórico de señales DCA de TEST'}));
+  fireEvent.click(screen.getByRole('button',{name:'Histórico de señales por niveles (DCA) de TEST'}));
   expect(await screen.findByText('Histórico de señales no disponible ahora mismo.')).toBeVisible();
  });
 });

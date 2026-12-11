@@ -470,11 +470,14 @@ describe('DiscoverWeekBlock', () => {
         expect(retryLink(esDiscover.week.retry)).toBe('/discover');
     });
 
-    it('datos desde copia guardada (stale) se avisan como parciales aunque el status sea ok', async () => {
+    it('datos desde copia guardada (stale) se avisan con los días exactos aunque el status sea ok', async () => {
         mocks.calendar = calendar([event('ACME', 'earnings', 'Resultados de ACME')], { stale_days: ['2026-12-01'] });
         render(await DiscoverWeekBlock());
 
-        expect(screen.getByText(esDiscover.week.partial)).toBeTruthy();
+        // El aviso dice QUÉ días vienen de la copia guardada, no un «parcial»
+        // genérico: el usuario sabe qué está pendiente de actualizar.
+        expect(screen.getByText(esDiscover.week.partialStale.replace('{days}', '1 dic 2026'))).toBeTruthy();
+        expect(screen.queryByText(esDiscover.week.partial)).toBeNull();
         expect(screen.getByText('ACME')).toBeTruthy();
     });
 

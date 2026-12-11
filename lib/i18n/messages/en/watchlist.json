@@ -159,7 +159,7 @@
     },
     "list": {
       "empty": "Add companies to your watchlist or portfolio to see their DCA history.",
-      "label": "DCA history by company",
+      "label": "Level history (DCA) by company",
       "inPortfolio": "in portfolio",
       "notEvaluated": "No history evaluated",
       "pagination": "DCA history pagination",
@@ -171,11 +171,12 @@
     "panel": {
       "unavailable": "DCA signals unavailable right now (service unavailable).",
       "channelEmail": "email",
-      "title": "DCA alerts and history",
+      "title": "Level alerts (DCA) and history",
       "companyOne": "company",
       "companyOther": "companies",
-      "settingsLink": "Set up DCA alerts in Settings →",
+      "settingsLink": "Set up level alerts (DCA) in Settings →",
       "noOrders": "It does not change the verdict or place orders.",
+      "noScheduler": "GerarAI does not place contributions: these alerts neither schedule nor execute recurring contributions.",
       "upFrom": "from {level}X",
       "downTo": "up to {level}X",
       "off": "off",
@@ -256,7 +257,7 @@
     "confirmCta": "Remove from watchlist"
   },
   "hitRates": {
-    "popoverLabel": "DCA signal history for {symbol}",
+    "popoverLabel": "Level-signal history (DCA) for {symbol}",
     "trigger": "History",
     "loading": "Loading history…",
     "unavailable": "Signal history unavailable right now.",
@@ -290,7 +291,7 @@
       "preparing": "Preparing the DCA signal: it is being evaluated in the background and will show up here in a few minutes.",
       "notEvaluated": "This ticker has no evaluated DCA signal yet. The history shows up once it is in your watchlist or portfolio and has been evaluated.",
       "unavailable": "History unavailable right now: the service couldn't be reached. Try again later.",
-      "label": "DCA signal history"
+      "label": "Level-signal history (DCA)"
     }
   },
   "lazy": {
@@ -316,11 +317,11 @@
     "missingAssumptions": "model assumptions"
   },
   "dcaCard": {
-    "trigger": "DCA card",
+    "trigger": "Levels card (DCA)",
     "loading": "Loading card…",
     "unavailable": "DCA card not available right now.",
     "notEnough": "Not enough history for the card yet (12 months needed).",
-    "label": "DCA card for {symbol}",
+    "label": "Levels card (DCA) for {symbol}",
     "timeframes": "Level by timeframe",
     "tf": {
       "week": "Weekly",

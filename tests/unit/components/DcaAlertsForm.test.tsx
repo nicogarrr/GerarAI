@@ -16,6 +16,9 @@ describe('global DCA directional settings', () => {
         expect(screen.getByLabelText('Al subir, avisar desde')).toHaveValue('3');
         expect(screen.getByLabelText('Al bajar, avisar hasta')).toHaveValue('1');
         expect(screen.getByText(/No cambia el veredicto ni realiza órdenes/)).toBeInTheDocument();
+        expect(screen.getByText(/no existe un programador de aportaciones periódicas/)).toBeInTheDocument();
+        expect(screen.getByText(/Se aplican sin guardar/)).toBeInTheDocument();
+        expect(screen.getByText(/Ejemplo: con subida desde 3X/)).toBeInTheDocument();
         expect(screen.getByText(/Tienes 2 ajustes antiguos por empresa: se conservan, pero ya no se aplican/)).toBeInTheDocument();
     });
     it('saves independent thresholds, reports success only after persistence', async () => {
@@ -23,17 +26,17 @@ describe('global DCA directional settings', () => {
         render(<DcaAlertsForm initial={initial} />);
         fireEvent.change(screen.getByLabelText('Al subir, avisar desde'), { target: { value: '4' } });
         fireEvent.change(screen.getByLabelText('Al bajar, avisar hasta'), { target: { value: '0' } });
-        fireEvent.click(screen.getByRole('button', { name: 'Guardar avisos DCA' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar avisos por niveles (DCA)' }));
         await waitFor(() => expect(save).toHaveBeenCalledWith(4, 0));
         // Exito via toast, como el resto de formularios de Ajustes.
-        await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Avisos DCA guardados para todas tus empresas. Los ajustes antiguos por empresa se conservan sin efecto.'));
+        await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Avisos por niveles (DCA) guardados para todas tus empresas. Los ajustes antiguos por empresa se conservan sin efecto.'));
         expect(screen.getByText(/Valores activos: subida desde 4X; bajada desactivada/)).toBeInTheDocument();
     });
     it('does not claim success when backend fails and keeps saved values', async () => {
         save.mockRejectedValue(new Error('Fallo'));
         render(<DcaAlertsForm initial={{ ...initial, alerts_enabled: false }} />);
         fireEvent.change(screen.getByLabelText('Al subir, avisar desde'), { target: { value: '4' } });
-        fireEvent.click(screen.getByRole('button', { name: 'Guardar avisos DCA' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar avisos por niveles (DCA)' }));
         const alert = await screen.findByRole('alert');
         expect(alert).toHaveTextContent('Fallo');
         expect(showError).not.toHaveBeenCalled();
@@ -44,7 +47,7 @@ describe('global DCA directional settings', () => {
     it.each([['Al subir, avisar desde', '4'], ['Al bajar, avisar hasta', '0']])('backend failure: alert clears when %s changes', async (label, value) => {
         save.mockRejectedValue(new Error('Fallo'));
         render(<DcaAlertsForm initial={initial} />);
-        fireEvent.click(screen.getByRole('button', { name: 'Guardar avisos DCA' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar avisos por niveles (DCA)' }));
         await screen.findByRole('alert');
         fireEvent.change(screen.getByLabelText(label), { target: { value } });
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -52,7 +55,7 @@ describe('global DCA directional settings', () => {
     it('backend failure: persistent alert takes focus and clears on change', async () => {
         save.mockRejectedValue(new Error('Fallo'));
         render(<DcaAlertsForm initial={initial} />);
-        fireEvent.click(screen.getByRole('button', { name: 'Guardar avisos DCA' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar avisos por niveles (DCA)' }));
         const alert = await screen.findByRole('alert');
         expect(alert).toHaveAttribute('tabindex', '-1');
         expect(document.activeElement).toBe(alert);
@@ -62,7 +65,7 @@ describe('global DCA directional settings', () => {
     it.each([['Failed to fetch'], ['Failed to find Server Action']])('actionable failure (%s): alert plus one toast with retry', async (message) => {
         save.mockRejectedValueOnce(new Error(message)).mockResolvedValueOnce({ ...initial, configured: true });
         render(<DcaAlertsForm initial={initial} />);
-        fireEvent.click(screen.getByRole('button', { name: 'Guardar avisos DCA' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar avisos por niveles (DCA)' }));
         await screen.findByRole('alert');
         await waitFor(() => expect(showError).toHaveBeenCalledTimes(1));
         const retry = showError.mock.calls[0][1].onRetry as () => void;
@@ -73,7 +76,7 @@ describe('global DCA directional settings', () => {
     it('retry saves the current thresholds, not the ones from the failed render', async () => {
         save.mockRejectedValueOnce(new Error('Failed to fetch')).mockResolvedValue({ ...initial, configured: true });
         render(<DcaAlertsForm initial={initial} />);
-        fireEvent.click(screen.getByRole('button', { name: 'Guardar avisos DCA' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar avisos por niveles (DCA)' }));
         await screen.findByRole('alert');
         await waitFor(() => expect(showError).toHaveBeenCalledTimes(1));
         fireEvent.change(screen.getByLabelText('Al subir, avisar desde'), { target: { value: '4' } });
@@ -86,10 +89,10 @@ describe('global DCA directional settings', () => {
         let resolveSecond!: (v: unknown) => void;
         save.mockRejectedValueOnce(new Error('Failed to fetch')).mockReturnValueOnce(new Promise((r) => { resolveSecond = r; }));
         render(<DcaAlertsForm initial={initial} />);
-        fireEvent.click(screen.getByRole('button', { name: 'Guardar avisos DCA' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar avisos por niveles (DCA)' }));
         await screen.findByRole('alert');
         await waitFor(() => expect(showError).toHaveBeenCalledTimes(1));
-        fireEvent.click(screen.getByRole('button', { name: 'Guardar avisos DCA' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar avisos por niveles (DCA)' }));
         await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
         const retry = showError.mock.calls[0][1].onRetry as () => void;
         await retry();
@@ -99,7 +102,7 @@ describe('global DCA directional settings', () => {
     it('duplicate exception (informative cause): alert plus one toast', async () => {
         save.mockRejectedValue(new Error('Alert already exists'));
         render(<DcaAlertsForm initial={initial} />);
-        fireEvent.click(screen.getByRole('button', { name: 'Guardar avisos DCA' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar avisos por niveles (DCA)' }));
         await screen.findByRole('alert');
         await waitFor(() => expect(showError).toHaveBeenCalledTimes(1));
     });
@@ -107,19 +110,19 @@ describe('global DCA directional settings', () => {
         save.mockResolvedValue({ ...initial, legacy_override_count: 0, configured: true });
         render(<DcaAlertsForm initial={{ ...initial, legacy_override_count: 0 }} />);
         expect(screen.queryByText(/ajustes? antiguos? por empresa/)).not.toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: 'Guardar avisos DCA' }));
-        await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Avisos DCA guardados para todas tus empresas.'));
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar avisos por niveles (DCA)' }));
+        await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Avisos por niveles (DCA) guardados para todas tus empresas.'));
     });
 });
 
 // /settings monta 4 forms en una página (3-dic-2026, prod 375px): IBKR e IA
-// ya tenían nombre accesible (settings.ibkr/llm.formAria); Avisos DCA y
+// ya tenían nombre accesible (settings.ibkr/llm.formAria); Avisos por niveles (DCA) y
 // Datos fiscales no, y un lector de pantalla los anunciaba como «formulario»
 // indistinguibles. WCAG: landmarks/formularios repetidos necesitan nombre.
 
 describe('nombre accesible del formulario', () => {
-    it('el form de Avisos DCA se anuncia con su nombre', () => {
+    it('el form de Avisos por niveles (DCA) se anuncia con su nombre', () => {
         render(<DcaAlertsForm initial={initial} />);
-        expect(screen.getByRole('form', { name: 'Avisos DCA' })).toBeInTheDocument();
+        expect(screen.getByRole('form', { name: 'Avisos por niveles (DCA)' })).toBeInTheDocument();
     });
 });
