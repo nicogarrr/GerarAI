@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useLocale, useT } from '@/lib/i18n/client';
+import type { ProPicksTab } from '@/lib/propicks/tabs';
 import { createTranslator } from '@/lib/i18n/translate';
 import EnhancedProPicksContent from './EnhancedProPicksContent';
 import { STRATEGY_CATALOG, mergeStrategies } from './monthlyRebalance';
@@ -43,7 +44,7 @@ const WalkForwardResults = dynamic(() => import('./WalkForwardResults'), { loadi
 const DcaBacktestPanel = dynamic(() => import('./DcaBacktestPanel'), { loading: TabFallback });
 
 interface ProPicksTabsProps {
-    initialTab?: 'picks' | 'paper';
+    initialTab?: ProPicksTab;
     strategies: Array<{ id: string; name: string; description: string }>;
     initialPicks: ProPick[];
     generatedAt?: string;
@@ -57,7 +58,7 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
     const locale = useLocale();
     const t = useT();
     const merged = mergeStrategies(strategies).map((s) => localizeStrategy(s, locale, t));
-    const [activeTab, setActiveTab] = useState<string>(initialTab);
+    const [activeTab, setActiveTab] = useState<ProPicksTab>(initialTab);
     // Tres grupos visibles; los antiguos tabs viven como subvistas dentro de
     // su grupo para no perder ningun flujo.
     const topTab = activeTab === 'estrategia' ? 'estrategia' : activeTab === 'backtest' || activeTab === 'paper' ? 'backtest' : 'picks';
@@ -115,7 +116,7 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
         }
     };
 
-    const handleTabChange = (tab: string) => {
+    const handleTabChange = (tab: ProPicksTab) => {
         setActiveTab(tab);
         if (typeof window !== 'undefined') {
             const url = new URL(window.location.href);

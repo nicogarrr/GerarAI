@@ -222,6 +222,15 @@ export const ROUTE_CATALOG: NavSection[] = [
       // Auditoría de estrategias del laboratorio (page propia desde 2ef3152):
       // registrada para migas, buscador y subnav, como /portfolio/what-if.
       { href: '/propicks/estrategias', labelKey: 'nav.items.estrategias', icon: FlaskConical, hub: '/discover' },
+      // Oportunidades DCA (auditoría 7): la DCA no tenía entrada visible en
+      // ningún sitio — /dca daba 404 y buscar «DCA» en la paleta solo
+      // devolvía acciones. La vista vive dentro de /propicks (subvista
+      // «oportunidades»); /dca es un redirect a esa vista (mismo patrón que
+      // /portfolio/riesgo) y esta entrada la registra para migas, buscador
+      // y subnav. Sin descriptionKey a propósito: no hay texto de tarjeta
+      // para la DCA y la tarjeta de Descubrir queda para cuando exista una
+      // clave i18n nueva (con en.compact.json).
+      { href: '/dca', labelKey: 'propicks.tabs.dca', icon: CalendarDays, hub: '/discover' },
       { href: '/temas', labelKey: 'nav.items.temas', icon: LineChart, hub: '/discover', descriptionKey: 'nav.descriptions.temas' },
       { href: '/cuellos', labelKey: 'nav.items.cuellos', icon: Gauge, hub: '/discover', descriptionKey: 'nav.descriptions.cuellos' },
       { href: '/macro-calendar', labelKey: 'nav.items.calendarioMacro', icon: CalendarDays, hub: '/discover', descriptionKey: 'nav.descriptions.calendarioMacro' },
