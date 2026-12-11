@@ -108659,7 +108659,7 @@
     },
     "/api/propicks/track-record": {
       "get": {
-        "description": "Ganadores anteriores: track record vivo desde los snapshots mensuales.\n\nCada cifra lleva su fecha; sin agregados anuales ni compuestos mientras\nel historial sea corto.",
+        "description": "Selecciones anteriores: track record vivo desde los snapshots mensuales.\n\nIncluye todas las selecciones del embudo, no solo las ganadoras. Cada\ncifra lleva su fecha; sin agregados anuales ni compuestos mientras\nel historial sea corto.",
         "operationId": "track_record_api_propicks_track_record_get",
         "parameters": [
           {

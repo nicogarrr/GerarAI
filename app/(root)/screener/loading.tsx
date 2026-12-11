@@ -1,5 +1,6 @@
 import { getT } from '@/lib/i18n/server';
 import { LoadingShell } from '@/components/ui/loading-shell';
+import { DEGRADED_TIMEOUT_SECONDS, TimedFallback } from '@/components/ui/degraded-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Card } from '@/components/ui/card';
 
@@ -8,10 +9,20 @@ import { Card } from '@/components/ui/card';
  * completo, barra de filtros y la tabla de oportunidades con la tarjeta de
  * índices. Sin loading.tsx propio, la espera caía en el genérico de (root).
  * La tabla de oportunidades ya se muestra como cards apiladas en <md.
+ *
+ * A11 (vivo): el esqueleto de ruta no tenía plazo — con el motor caído la
+ * página se quedaba en «Cargando…» sin error ni reintento. El mismo
+ * TimedFallback de los <Suspense> del workspace (15 s, error declarado con
+ * reintento) envuelve aquí el esqueleto: si la página resuelve antes, el
+ * fallback se desmonta y no se ve nada distinto.
  */
 export default async function Loading() {
   const ti = await getT();
   return (
+    <TimedFallback
+      description={ti('ui.system.timedOutBody', { seconds: DEGRADED_TIMEOUT_SECONDS })}
+      retryLabel={ti('common.actions.retry')}
+      skeleton={
     <LoadingShell label={ti('common.states.loading')} className="mx-auto w-full max-w-full min-w-0 space-y-6 overflow-x-clip" contentClassName="flex flex-col gap-6">
         <div className="flex gap-2">
           {Array.from({ length: 5 }).map((_, index) => (
@@ -39,5 +50,8 @@ export default async function Loading() {
           </Card>
         </div>
      </LoadingShell>
+      }
+      title={ti('ui.system.timedOutTitle')}
+    />
   );
 }

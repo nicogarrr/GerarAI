@@ -216,6 +216,16 @@ def _resolve_company_safe(db: Session, ticker: str | None) -> Company | None:
     return resolve_company(db, ticker.strip().upper())
 
 
+# Los builders canónicos no devuelven "ok": cada uno tiene su propio
+# vocabulario de status. La procedencia es el status real cuando hay datos.
+_DATA_STATUSES = {"OFICIAL", "DERIVADO"}
+
+
+def _provenance(payload: dict | None) -> str:
+    status = (payload or {}).get("status")
+    return status if status in _DATA_STATUSES else "SIN_DATOS"
+
+
 # --- Constructor del registro cerrado de lectura ----------------------------
 
 
@@ -502,15 +512,15 @@ def build_compositional_registry(
                 "debt_leases": {
                     "status": debt_leases.get("status", "SIN_DATOS"),
                     "parts": debt_leases.get("parts") or {},
-                    "provenance": "OFICIAL" if debt_leases.get("status") == "ok" else "SIN_DATOS",
+                    "provenance": _provenance(debt_leases),
                 },
                 "non_recurring": {
                     "status": non_recurring.get("status", "SIN_DATOS"),
-                    "provenance": "OFICIAL" if non_recurring.get("status") == "ok" else "SIN_DATOS",
+                    "provenance": _provenance(non_recurring),
                 },
                 "margin_trend": {
                     "status": margin_trend.get("status", "SIN_DATOS"),
-                    "provenance": "OFICIAL" if margin_trend.get("status") == "ok" else "SIN_DATOS",
+                    "provenance": _provenance(margin_trend),
                 },
                 "fair_value": fair_value if isinstance(fair_value, dict) else {"status": "SIN_DATOS"},
             },
@@ -587,7 +597,7 @@ def build_compositional_registry(
             or promises
             or insiders
             or form144
-            or (shorts or {}).get("status") == "ok"
+            or (shorts or {}).get("status") in {"available", "stale"}
             or (politicians or {}).get("trades_total")
             or dg_filings
             or public_contracts

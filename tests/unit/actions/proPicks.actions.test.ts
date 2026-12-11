@@ -111,7 +111,7 @@ describe('generateEnhancedProPicksWithRun', () => {
     it('sin run: runAsOf y passedCount null (la página no inventa la fecha del dato)', async () => {
         getLatestFunnelPicks.mockResolvedValue(null);
         const result = await generateEnhancedProPicksWithRun();
-        expect(result).toEqual({ picks: [], runAsOf: null, passedCount: null, shared: false });
+        expect(result).toEqual({ picks: [], runAsOf: null, passedCount: null, universeSize: null, shared: false });
     });
 
     it('embudo compartido (shared: true) con run existente: la respuesta lo declara', async () => {

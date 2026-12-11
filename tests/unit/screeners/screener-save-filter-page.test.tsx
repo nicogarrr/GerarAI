@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // Guardar filtro y catálogo canónico: se renderiza la página real.
 const mocks = vi.hoisted(() => ({
   locale: 'es',
-  getScreenerWorkspace: vi.fn(),
+  getScreenerMetrics: vi.fn(),
   getScreenerMetricCoverage: vi.fn(),
   runAdHocScreen: vi.fn(),
   refresh: vi.fn(),
@@ -27,7 +27,8 @@ vi.mock('@/lib/actions/research-tools.actions', () => ({
   updateSavedScreenResult: vi.fn(),
   deleteSavedScreen: vi.fn(),
   getScreenerMetricCoverage: mocks.getScreenerMetricCoverage,
-  getScreenerWorkspace: mocks.getScreenerWorkspace,
+  getScreenerMetrics: mocks.getScreenerMetrics,
+  getSavedScreens: vi.fn(async () => []),
   runAdHocScreen: mocks.runAdHocScreen,
 }));
 
@@ -74,8 +75,8 @@ const saveForms = (doc: Document) => [...doc.querySelectorAll('form')].filter((f
 
 beforeEach(() => {
   mocks.locale = 'es';
-  for (const key of ['getScreenerWorkspace', 'getScreenerMetricCoverage', 'runAdHocScreen'] as const) mocks[key].mockReset();
-  mocks.getScreenerWorkspace.mockResolvedValue({ metrics: [], screens: [] });
+  for (const key of ['getScreenerMetrics', 'getScreenerMetricCoverage', 'runAdHocScreen'] as const) mocks[key].mockReset();
+  mocks.getScreenerMetrics.mockResolvedValue([]);
   mocks.getScreenerMetricCoverage.mockResolvedValue(null);
 });
 
@@ -165,18 +166,18 @@ describe('/screeners: ejecución y desconexión', () => {
   const retries = (doc: Document) => [...doc.querySelectorAll('a')].filter((a) => a.textContent?.includes('Reintentar'));
 
   it('una caída del workspace vence a una ejecución pendiente y deja un único aviso con el filtro original', async () => {
-    mocks.getScreenerWorkspace.mockRejectedValueOnce(offline());
+    mocks.getScreenerMetrics.mockRejectedValueOnce(offline());
     mocks.runAdHocScreen.mockReturnValueOnce(new Promise(() => {}));
     const doc = dom(await renderPage(query));
     expect(notices(doc)).toHaveLength(1);
     expect(retries(doc).map((a) => a.getAttribute('href'))).toEqual([retry]);
     expect(doc.querySelectorAll('main')).toHaveLength(1);
     expect(doc.querySelector('section[aria-hidden="true"]')).toBeNull();
-    expect(mocks.getScreenerWorkspace).toHaveBeenCalledTimes(1);
+    expect(mocks.getScreenerMetrics).toHaveBeenCalledTimes(1);
   });
 
   it('una caída de la ejecución conserva una única acción de reintento si el workspace también cae', async () => {
-    mocks.getScreenerWorkspace.mockImplementationOnce(() => Promise.resolve().then(() => { throw offline(); }));
+    mocks.getScreenerMetrics.mockImplementationOnce(() => Promise.resolve().then(() => { throw offline(); }));
     mocks.runAdHocScreen.mockRejectedValueOnce(offline());
     const doc = dom(await renderPage(query));
     expect(notices(doc)).toHaveLength(1);
@@ -184,7 +185,7 @@ describe('/screeners: ejecución y desconexión', () => {
   });
 
   it('un error del filtro que llega primero no oculta después la caída del workspace', async () => {
-    mocks.getScreenerWorkspace.mockImplementationOnce(async () => {
+    mocks.getScreenerMetrics.mockImplementationOnce(async () => {
       for (let i = 0; i < 5; i++) await Promise.resolve();
       throw offline();
     });
@@ -197,11 +198,11 @@ describe('/screeners: ejecución y desconexión', () => {
 
   it('no convierte un 403 del workspace en un error del filtro ni en desconexión', async () => {
     const forbidden = new AppError('Sin permiso para el workspace', 'RESEARCH_API_ERROR', 403);
-    mocks.getScreenerWorkspace.mockRejectedValueOnce(forbidden);
+    mocks.getScreenerMetrics.mockRejectedValueOnce(forbidden);
     mocks.runAdHocScreen.mockResolvedValueOnce(resultOf({ results: [rowOf()] }));
     const doc = dom(await renderPage(query));
     expect(doc.querySelector('a[href="/research/AAA"]')).not.toBeNull();
-    expect(doc.querySelector('[role="alert"]')?.textContent).toContain('No se pudieron cargar el constructor');
+    expect(doc.querySelector('[role="alert"]')?.textContent).toContain('No se pudo cargar el constructor');
     expect(notices(doc)).toHaveLength(0);
     expect(mocks.runAdHocScreen).toHaveBeenCalledTimes(1);
   });
@@ -212,7 +213,7 @@ describe('/screeners: ejecución y desconexión', () => {
     const workspace = new Promise<never>((_, reject) => { finishWorkspace = reject; });
     let finishExecution!: (result: ScreenResult) => void;
     const execution = new Promise<ScreenResult>((resolve) => { finishExecution = resolve; });
-    mocks.getScreenerWorkspace.mockReturnValueOnce(workspace);
+    mocks.getScreenerMetrics.mockReturnValueOnce(workspace);
     mocks.runAdHocScreen.mockReturnValueOnce(execution);
     const page = await ScreenersPage({ searchParams: Promise.resolve(query) });
     const rendering = prerender(page);
@@ -222,13 +223,13 @@ describe('/screeners: ejecución y desconexión', () => {
     const { prelude } = await rendering;
     const doc = dom(await new Response(prelude).text());
     expect(doc.querySelector('a[href="/research/AAA"]')).not.toBeNull();
-    expect(doc.querySelector('[role="alert"]')?.textContent).toContain('No se pudieron cargar el constructor');
+    expect(doc.querySelector('[role="alert"]')?.textContent).toContain('No se pudo cargar el constructor');
     expect(notices(doc)).toHaveLength(0);
     expect(retries(doc)).toHaveLength(0);
   });
 
   it('sin ejecutar muestra la caída del workspace sin iniciar una ejecución', async () => {
-    mocks.getScreenerWorkspace.mockRejectedValueOnce(offline());
+    mocks.getScreenerMetrics.mockRejectedValueOnce(offline());
     const doc = dom(await renderPage({}));
     expect(notices(doc)).toHaveLength(1);
     expect(retries(doc).map((a) => a.getAttribute('href'))).toEqual(['/screener?tab=filtros']);

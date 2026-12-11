@@ -414,3 +414,81 @@ def test_error_reasons_are_redacted(db, monkeypatch):
     assert "SECRET123" not in whatif.data["reason"] and "REDACTED" in whatif.data["reason"]
     assert product.data["status"] == "SIN_DATOS"
     assert "SECRET456" not in product.data["reason"] and "REDACTED" in product.data["reason"]
+
+
+def test_company_profile_provenance_uses_real_builder_status(db, monkeypatch):
+    """La procedencia de deuda/no-recurrentes/margen es el status real del
+    builder (OFICIAL/DERIVADO), no SIN_DATOS por comparar con "ok"."""
+    from app.services import brain_compositional_planner as planner
+
+    monkeypatch.setattr(
+        planner, "build_debt_leases",
+        lambda db, company: {"status": "OFICIAL", "parts": {}},
+    )
+    monkeypatch.setattr(
+        planner, "build_non_recurring",
+        lambda db, company: {"status": "OFICIAL"},
+    )
+    monkeypatch.setattr(
+        planner, "build_margin_trend",
+        lambda db, company: {"status": "DERIVADO"},
+    )
+
+    reg = build_compositional_registry(db, expected_tenant_id="1", expected_user_id="u1")
+    ctx = ReadContext.from_user(tenant_id="1", user_id="u1")
+    result = asyncio.run(reg.execute(ctx, ToolCall(
+        id="p1", name="company_profile_bundle", arguments={"ticker": "AAPL"},
+    )))
+
+    assert result.data["debt_leases"]["status"] == "OFICIAL"
+    assert result.data["debt_leases"]["provenance"] == "OFICIAL"
+    assert result.data["non_recurring"]["provenance"] == "OFICIAL"
+    assert result.data["margin_trend"]["status"] == "DERIVADO"
+    # El margen es un calculo sobre hechos oficiales: DERIVADO, no OFICIAL.
+    assert result.data["margin_trend"]["provenance"] == "DERIVADO"
+
+    # Sin datos en los builders -> procedencia SIN_DATOS, sin mentir OFICIAL.
+    monkeypatch.setattr(
+        planner, "build_debt_leases", lambda db, company: {"status": "SIN_DATOS"},
+    )
+    monkeypatch.setattr(
+        planner, "build_non_recurring", lambda db, company: {"status": "SIN_DATOS"},
+    )
+    monkeypatch.setattr(
+        planner, "build_margin_trend", lambda db, company: {"status": "SIN_DATOS"},
+    )
+    result = asyncio.run(reg.execute(ctx, ToolCall(
+        id="p2", name="company_profile_bundle", arguments={"ticker": "AAPL"},
+    )))
+    assert result.data["debt_leases"]["provenance"] == "SIN_DATOS"
+    assert result.data["non_recurring"]["provenance"] == "SIN_DATOS"
+    assert result.data["margin_trend"]["provenance"] == "SIN_DATOS"
+
+
+@pytest.mark.parametrize(
+    "shorts_status, expected",
+    [
+        ("available", "ok"),
+        ("stale", "ok"),
+        ("degraded", "SIN_DATOS"),
+        ("empty", "SIN_DATOS"),
+    ],
+)
+def test_company_signals_shorts_count_toward_has_any(db, monkeypatch, shorts_status, expected):
+    """MSFT no tiene ninguna otra senal en el seed: has_any depende solo de
+    los shorts. available/stale (payload guardado) cuentan; degraded
+    (payload no verificable) y empty no."""
+    from app.services import brain_compositional_planner as planner
+
+    monkeypatch.setattr(
+        planner, "read_shorts", lambda db, company: {"status": shorts_status},
+    )
+
+    reg = build_compositional_registry(db, expected_tenant_id="1", expected_user_id="u1")
+    ctx = ReadContext.from_user(tenant_id="1", user_id="u1")
+    result = asyncio.run(reg.execute(ctx, ToolCall(
+        id="s1", name="company_signals", arguments={"ticker": "MSFT"},
+    )))
+
+    assert result.data["shorts"]["status"] == shorts_status
+    assert result.data["status"] == expected
