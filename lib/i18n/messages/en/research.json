@@ -2862,7 +2862,6 @@
     "footer": "Source labels use stored SEC/FCC/ITU domains or an SEC filing identifier. Other reports are grouped by domain or publisher name. Copied stories can count more than once; these labels do not verify the headline."
   },
   "companyEvents": {
-    "title": "Events and results",
     "intro": "Earnings dates, recent quarters and SEC filings with their link. What is missing is stated, not filled in.",
     "nextTitle": "Next results",
     "calendarUnavailable": "Earnings calendar unavailable right now. That does not mean there is no date.",
