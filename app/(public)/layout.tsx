@@ -9,7 +9,7 @@ import { getAuth } from '@/lib/better-auth/auth';
 import { GerarAIWordmark } from '@/components/GerarAIWordmark';
 import PublicShell from '@/components/layout/PublicShell';
 import { Button } from '@/components/ui/button';
-import { SUPPORT_EMAIL_DISPLAY } from '@/lib/config/brand';
+import { APP_VERSION, SUPPORT_EMAIL_DISPLAY } from '@/lib/config/brand';
 import PublicMobileNav from '@/components/PublicMobileNav';
 import { isPricingPageEnabled } from '@/lib/config/pricing';
 import { isPublicSignUpOpen } from '@/lib/config/product';
@@ -123,6 +123,7 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
                     <div className="max-w-sm text-center sm:text-left">
                         <p>
                             <span className="font-medium text-gray-400">GerarAI</span>
+                            {APP_VERSION ? (<>{' · '}v{APP_VERSION}</>) : null}
                             {' · '}
                             {t('landing.footer.disclaimer')}
                         </p>
