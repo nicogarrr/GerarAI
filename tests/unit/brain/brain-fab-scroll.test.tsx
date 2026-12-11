@@ -65,6 +65,19 @@ describe('GlobalBrain: el flotante se aparta al bajar', () => {
     expect(screen.getByTestId('brain-fab').className).toContain('opacity-100');
   });
 
+  it('accumulates small downward and upward steps without counting changes of direction', () => {
+    render(<GlobalBrain userId="u1" />);
+    const fab = screen.getByTestId('brain-fab');
+    for (const y of [120, 124, 122, 126]) scrollTo(y);
+    expect(fab).not.toHaveAttribute('aria-hidden');
+    scrollTo(130);
+    expect(fab).toHaveAttribute('aria-hidden', 'true');
+    scrollTo(126);
+    expect(fab).toHaveAttribute('aria-hidden', 'true');
+    scrollTo(122);
+    expect(fab).not.toHaveAttribute('aria-hidden');
+  });
+
   it('el vaivén cerca de arriba no lo esconde', () => {
     render(<GlobalBrain userId="u1" />);
     scrollTo(50);

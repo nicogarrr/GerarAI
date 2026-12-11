@@ -69,23 +69,30 @@ function UserBrain({ userId }: GlobalBrainProps) {
     // subir o al llegar arriba: el contenido deja de quedar detrás del
     // botón sin renunciar al acceso rápido al Cerebro.
     const [fabHidden, setFabHidden] = useState(false);
-    const lastScrollYRef = useRef(0);
     const fabButtonRef = useRef<HTMLButtonElement>(null);
 
     useEffect(() => {
+        const topThreshold = 120;
+        const directionThreshold = 8;
+        let lastY = window.scrollY;
+        let travel = 0;
         const onScroll = () => {
-            const y = window.scrollY;
-            const lastY = lastScrollYRef.current;
-            lastScrollYRef.current = y;
-            // Umbral de 120 px: el vaivén cerca de arriba no esconde el
-            // botón; al bajar más de 8 px seguidos se pliega, al subir
-            // vuelve (también al volver arriba del todo).
-            setFabHidden((wasHidden) => {
-                if (y <= 120 || document.activeElement === fabButtonRef.current) return false;
-                if (y > lastY + 8) return true;
-                if (y < lastY - 8) return false;
-                return wasHidden;
-            });
+            const y = Math.max(0, window.scrollY);
+            const delta = y - lastY;
+            lastY = y;
+            if (y <= topThreshold || document.activeElement === fabButtonRef.current) {
+                travel = 0;
+                setFabHidden(false);
+                return;
+            }
+            if (delta === 0) return;
+            const step = delta > 0 ? Math.min(delta, y - topThreshold) : delta;
+            // Track consecutive movement, including small wheel/touchpad steps.
+            travel = Math.sign(travel) === Math.sign(step) ? travel + step : step;
+            if (Math.abs(travel) >= directionThreshold) {
+                setFabHidden(travel > 0);
+                travel = 0;
+            }
         };
         window.addEventListener('scroll', onScroll, { passive: true });
         return () => window.removeEventListener('scroll', onScroll);
