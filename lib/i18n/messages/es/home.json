@@ -168,6 +168,7 @@
     "noQuoteProviderTimedOut": "Sin cotización: el proveedor no respondió a tiempo",
     "noQuoteError": "No se pudo cargar la cotización",
     "noQuoteUnavailable": "Sin cotización disponible ahora mismo",
+    "nameUnavailable": "Nombre no disponible",
     "cachedAt": "Guardado de {time}"
   },
   "sections": {
