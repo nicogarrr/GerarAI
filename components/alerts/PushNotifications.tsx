@@ -126,15 +126,6 @@ export default function PushNotifications({ refreshSignal = 0 }: { refreshSignal
         });
     }, [refresh, refreshSignal]);
 
-    async function retryStatus() {
-        setBusy(true);
-        try {
-            await refresh();
-        } finally {
-            setBusy(false);
-        }
-    }
-
     async function enableDevice() {
         if (!status?.public_key) return;
         setBusy(true);
@@ -242,15 +233,15 @@ export default function PushNotifications({ refreshSignal = 0 }: { refreshSignal
                         <p className="text-xs text-amber-300">{ti('alerts.push.enableDisabledLoad')}</p>
                     ) : null}
                     {/* Motivo visible del botón deshabilitado: sin estado, el botón nacía deshabilitado
-                        sin decir por qué. El aviso y el reintento viven aquí,
-                        junto al botón; el bloque de abajo no se pinta en este
-                        caso para no duplicar la frase. */}
+                        sin decir por qué. El aviso vive aquí, junto al botón;
+                        el reintento es el «Reintentar todo» único de la página
+                        (arriba, en el gestor): este panel ya no tiene botón
+                        propio. El bloque de abajo no se pinta en este caso
+                        para no duplicar la frase. */}
                     {loadFailed ? (
                         <div className="space-y-2">
                             <p id="push-enable-reason" role="alert" className="text-sm text-red-300">{ti('alerts.push.errorLoad')}</p>
-                            <Button type="button" variant="outline" className="min-h-11" onClick={() => void retryStatus()} disabled={busy}>
-                                {ti('alerts.push.retryLoad')}
-                            </Button>
+                            <p className="text-xs text-gray-500">{ti('alerts.deliveryChannels.retryAllHint')}</p>
                         </div>
                     ) : !serverReady ? (
                         <p className="text-xs text-gray-500">{ti('alerts.push.serverOff')}</p>
@@ -280,9 +271,7 @@ export default function PushNotifications({ refreshSignal = 0 }: { refreshSignal
             {loadFailed && !enableVisible ? (
                 <div className="space-y-2">
                     <p role="alert" className="text-sm text-red-300">{ti('alerts.push.errorLoad')}</p>
-                    <Button type="button" variant="outline" className="min-h-11" onClick={() => void retryStatus()} disabled={busy}>
-                        {ti('alerts.push.retryLoad')}
-                    </Button>
+                    <p className="text-xs text-gray-500">{ti('alerts.deliveryChannels.retryAllHint')}</p>
                 </div>
             ) : null}
             {error ? (
