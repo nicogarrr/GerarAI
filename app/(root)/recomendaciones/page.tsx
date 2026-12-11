@@ -28,7 +28,13 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function RecomendacionesPage() {
   const t = await getT();
   const ctx = await getTickerContext();
-  const tickers = [...new Set([...ctx.portfolioTickers, ...ctx.watchlistTickers])].slice(0, 60);
+  // La API por lotes admite 60 tickers como máximo: si el universo es mayor
+  // se recorta aquí y se dice en pantalla. Es un aviso distinto del de
+  // fuentes caídas (universeIncomplete): uno es un tope de la consulta, el
+  // otro un fallo de lectura.
+  const universe = [...new Set([...ctx.portfolioTickers, ...ctx.watchlistTickers])];
+  const tickers = universe.slice(0, 60);
+  const truncatedOut = universe.length - tickers.length;
   const batch = await getRecommendations(tickers);
   const items = Object.values(batch.items);
   const origins: Record<string, RecommendationOrigin> = {};
@@ -56,6 +62,11 @@ export default async function RecomendacionesPage() {
       {incompleteSources.length > 0 ? (
         <p role="status" className="mt-2 text-sm text-amber-200">
           {t('recommendations.page.universeIncomplete')}: {incompleteSources.join(' / ')}
+        </p>
+      ) : null}
+      {truncatedOut > 0 ? (
+        <p role="status" className="mt-2 text-sm text-amber-200" data-testid="recommendations-truncated">
+          {t('recommendations.page.universeTruncated', { shown: tickers.length, total: universe.length })}
         </p>
       ) : null}
       {batch.unavailable ? (

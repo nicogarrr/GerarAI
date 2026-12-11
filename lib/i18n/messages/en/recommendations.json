@@ -13,7 +13,8 @@
     "summaryWatch": "to watch",
     "title": "Recommendations",
     "unavailable": "The recommendations engine is not responding right now. Try again in a few seconds: showing no ranking is better than making one up.",
-    "universeIncomplete": "The list may be incomplete: could not read"
+    "universeIncomplete": "The list may be incomplete: could not read",
+    "universeTruncated": "Showing {shown} of {total} companies: the batch query accepts up to 60."
   },
   "row": {
     "capNotPublishable": "the fair value is not publishable",

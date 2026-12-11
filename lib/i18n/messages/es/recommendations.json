@@ -13,7 +13,8 @@
     "summaryWatch": "para vigilar",
     "title": "Recomendaciones",
     "unavailable": "El motor de recomendaciones no responde ahora mismo. Reintenta en unos segundos: mejor no enseñar ningún ranking que inventar uno.",
-    "universeIncomplete": "La lista puede estar incompleta: no se pudo leer"
+    "universeIncomplete": "La lista puede estar incompleta: no se pudo leer",
+    "universeTruncated": "Se muestran {shown} de {total} empresas: la consulta por lotes admite 60 como máximo."
   },
   "row": {
     "capNotPublishable": "el valor justo no es publicable",
