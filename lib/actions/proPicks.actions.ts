@@ -250,6 +250,12 @@ export interface EnhancedProPicksResult {
    *  0 con run existente significa que el embudo no produjo candidatos, no
    *  que los filtros descartaran picks (estado vacío honesto, F49). */
   passedCount: number | null;
+  /** Tamaño del universo del mismo run (len(companies) del embudo, con su
+   *  corte en runAsOf). Ronda A11: /research contaba «Todas 2.139» y
+   *  ProPicks «Universo: 2.141 empresas» sin fecha: la misma definición en
+   *  momentos distintos. La cifra se enseña solo junto a su fecha, nunca
+   *  sola. null sin run. */
+  universeSize: number | null;
   /** Selección del embudo publicada por otro tenant. */
   shared: boolean;
 }
@@ -279,6 +285,7 @@ export async function generateEnhancedProPicksWithRun(filters: EnhancedProPicksF
       : await attachSignalOverlays(finalists, funnel?.runAsOf),
     runAsOf: funnel?.runAsOf ?? null,
     passedCount: funnel?.passedCount ?? null,
+    universeSize: funnel?.universeSize ?? null,
     shared: funnel?.shared ?? false,
   };
 }

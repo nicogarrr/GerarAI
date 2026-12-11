@@ -14,6 +14,16 @@ import type { KeyStats } from '@/lib/research/key-stats';
  * identificado como tal. No se vuelve a calcular el payout con un BPA de
  * Yahoo presentado como si fuera el hecho canónico de Finanzas.
  *
+ * Ronda A11 (datos-coherencia): el ratio del proveedor es OTRA
+ * definición (el trailing yield de Yahoo, de su propia fecha), no el
+ * derivado DPS / precio vivo. En vivo, la misma ficha mostraba 0,41 %
+ * (proveedor, sin cotización viva) o 0,80 % (derivado, con ella) según
+ * llegase la cotización: dos rentabilidades para el mismo dividendo. Los
+ * paneles de la ficha piden el derivado con `providerFallback: false`;
+ * sin precio vivo la rentabilidad es N/D con motivo, nunca el ratio de
+ * otra fecha. El fallback se conserva (opt-in por defecto) para otros
+ * usos que ya lo esperan.
+ *
  * `null` cuando falta una entrada: sin dato no se pinta nada, nunca una
  * cifra inventada ni un 0.
  */
@@ -36,8 +46,10 @@ export function dividendYieldReading(
   stats: KeyStats | null,
   price: number | null,
   quoteCurrency: string | null | undefined,
+  options?: { providerFallback?: boolean },
 ): { value: number; kind: 'derived' | 'provider' } | null {
   const value = canonicalDividendYield(stats?.dividend_rate, price, stats?.currency, quoteCurrency);
   if (value !== null) return { value, kind: 'derived' };
+  if (options?.providerFallback === false) return null;
   return positive(stats?.dividend_yield) ? { value: stats.dividend_yield, kind: 'provider' } : null;
 }

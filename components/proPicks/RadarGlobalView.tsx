@@ -14,6 +14,10 @@ const REGION_PRESETS = [
     { id: 'us', label: 'propicks.radar.regionUs' as const, regions: ['us'] },
 ];
 
+/** Presupuesto de la búsqueda de candidatos: la acción usa la lectura
+    rápida del backend (~17 s en el peor caso: 8 s + reintento de 8 s). */
+const RADAR_LOAD_TIMEOUT_MS = 30_000;
+
 function YieldValue({ candidate }: { candidate: RadarCandidate }) {
     const t = useT();
     const { formatPercent } = useFormat();
@@ -47,14 +51,30 @@ export default function RadarGlobalView() {
         setLoading(true);
         setResult(null);
         setError(null);
+        let timer: ReturnType<typeof setTimeout> | undefined;
         try {
             const active = REGION_PRESETS.find((p) => p.id === preset) ?? REGION_PRESETS[0];
-            const data = await getRadarCandidates(active.regions);
-            if (request === requestId.current) setResult(data);
+            // Sin presupuesto propio, una acción colgada deja «Buscar
+            // candidatos» deshabilitado para siempre: en vivo (2026-12-11)
+            // el radar falló a los ~12 s con error declarado, pero si la
+            // acción se atasca en la cola de Next no hay error ni reintento
+            // posible. 30 s cubre el camino feliz y acota el atasco; el
+            // botón «Reintentar» vuelve a pedir los datos (nueva petición).
+            const timeout = new Promise<null>((resolve) => {
+                timer = setTimeout(() => resolve(null), RADAR_LOAD_TIMEOUT_MS);
+            });
+            const data = await Promise.race([getRadarCandidates(active.regions), timeout]);
+            if (request !== requestId.current) return;
+            if (data === null) {
+                setError(t('propicks.radar.timeout'));
+                return;
+            }
+            setResult(data);
         } catch {
             // Sin candidatos inventados ni cacheados: error honesto.
             if (request === requestId.current) setError(t('propicks.radar.unavailable'));
         } finally {
+            clearTimeout(timer);
             if (request === requestId.current) setLoading(false);
         }
     };
