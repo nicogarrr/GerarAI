@@ -525,7 +525,9 @@
     "rejectOtherStrategy": "Ese snapshot es de otra estrategia: no se puede comparar con la actual.",
     "rejectNotPrevious": "Ese snapshot no es de un mes anterior al actual.",
     "loadPreviousHint": "Carga el JSON que descargaste el mes pasado con «Descargar snapshot JSON».",
-    "loadPreviousLoaded": "Snapshot cargado: comparando con {month}."
+    "loadPreviousLoaded": "Snapshot cargado: comparando con {month}.",
+    "top10Note": "Selección vigente de 10 valores: el rebalanceo mensual sigue solo el Top 10 de la selección de 20.",
+    "negativeSurpriseNote": "Sorpresa negativa: por sí sola no es una razón de compra. El valor se mantiene por el resto de la selección; revisa su ficha antes de decidir."
   },
   "strategies": {
     "adaptive": {

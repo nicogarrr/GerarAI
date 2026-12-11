@@ -525,7 +525,9 @@
     "rejectOtherStrategy": "That snapshot belongs to another strategy, so it can't be compared with the current one.",
     "rejectNotPrevious": "That snapshot isn't from a month before the current one.",
     "loadPreviousHint": "Load the JSON you downloaded last month with “Download snapshot JSON”.",
-    "loadPreviousLoaded": "Snapshot loaded: comparing against {month}."
+    "loadPreviousLoaded": "Snapshot loaded: comparing against {month}.",
+    "top10Note": "Current selection of 10 stocks: the monthly rebalance tracks only the Top 10 of the 20-stock selection.",
+    "negativeSurpriseNote": "Negative surprise: on its own it is not a reason to buy. The stock stays for the rest of the selection; check its research page before deciding."
   },
   "strategies": {
     "adaptive": {
