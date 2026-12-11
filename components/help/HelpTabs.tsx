@@ -53,11 +53,15 @@ export default function HelpTabs() {
         {/* Esta página es pública, pero casi todos los módulos que documenta
             viven dentro de la app. Se avisa aquí para que nadie pulse un enlace
             y se encuentre de golpe con el formulario de acceso. */}
+        {/* Los huecos entre fragmentos son {' '} explícitos: el espacio
+            literal JSX es frágil ante un reformateo y ya pegó «watchlisty»
+            (auditoría 7, hallazgo 17) y «aresearch,cartera,riesgo» (vivo
+            A11). Ningún hueco de este párrafo depende del formato. */}
         <p className="mx-auto mt-6 max-w-2xl rounded-lg border border-gray-700/50 bg-gray-800/60 p-4 text-left text-sm text-gray-300">
-          {t('help.login.prefix')} <span className="text-gray-100">research</span>,{' '}
-          <span className="text-gray-100">{t('help.login.portfolio')}</span>, <span className="text-gray-100">{t('help.login.risk')}</span>,{' '}
-          <span className="text-gray-100">ProPicks</span>, <span className="text-gray-100">{t('help.login.alerts')}</span>,{' '}
-          <span className="text-gray-100">insiders</span>, <span className="text-gray-100">watchlist</span>{' '}{t('help.login.and')}{' '}
+          {t('help.login.prefix')}{' '}<span className="text-gray-100">research</span>,{' '}
+          <span className="text-gray-100">{t('help.login.portfolio')}</span>,{' '}<span className="text-gray-100">{t('help.login.risk')}</span>,{' '}
+          <span className="text-gray-100">ProPicks</span>,{' '}<span className="text-gray-100">{t('help.login.alerts')}</span>,{' '}
+          <span className="text-gray-100">insiders</span>,{' '}<span className="text-gray-100">watchlist</span>{' '}{t('help.login.and')}{' '}
           <span className="text-gray-100">{t('help.login.export')}</span>{' '}{t('help.login.description')}{' '}
           <strong className="text-gray-100">{t('help.login.required')}</strong>{t('help.login.public')}
         </p>
