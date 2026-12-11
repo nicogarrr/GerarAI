@@ -1,6 +1,7 @@
 'use client';
 
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { usePrivateViewCache } from '@/components/PrivateViewCacheScope';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Card } from '@/components/ui/card';
@@ -15,6 +16,8 @@ import { fetchAlertsOverview } from '@/lib/alerts/alerts-overview-fetch';
 import { fetchDeliveryChannels, type DeliveryChannelsData } from '@/lib/alerts/delivery-channels-fetch';
 import { summarizeAlertChannels } from '@/lib/alerts/channel-status';
 import { AlertChannelSummary } from '@/components/alerts/AlertChannelSummary';
+import { readCachedAlertsOverview, writeCachedAlertsOverview, type CachedAlertsOverview } from '@/lib/alerts/alerts-cache';
+import { StaleDataBanner } from '@/components/ui/stale-data-banner';
 import { isEnglishLocale, parseLocalizedNumberDetailed } from '@/lib/i18n/parse-number';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
@@ -323,7 +326,8 @@ function AlertFormFields({
     );
 }
 
-function AlertsManager() {
+function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; deliveryChannels?: ReactNode }) {
+    const cache = usePrivateViewCache();
     const cardT = useT();
     const cardLocale = useLocale();
     const searchParams = useSearchParams();
@@ -341,8 +345,17 @@ function AlertsManager() {
     const [loading, setLoading] = useState(true);
     /** Secuencia de recargas: manda la última; las tardías se descartan. */
     const loadSeq = useRef(0);
+    const initialLoadStarted = useRef(false);
+    const activeMount = useRef(false);
     const [ready, setReady] = useState(false);
     const [loadError, setLoadError] = useState<{ message: string; cause: AlertsLoadCause } | null>(null);
+    /** Fecha de la copia guardada que se está enseñando (null = dato fresco). */
+    const [cachedAt, setCachedAt] = useState<string | null>(null);
+    const [showingCache, setShowingCache] = useState(false);
+    // The ref is updated synchronously before exposing stale data. Old retry
+    // callbacks can survive a render and must recheck it before any mutation.
+    const staleRef = useRef(false);
+    const mayMutate = () => activeMount.current && !staleRef.current && (cache?.active() ?? true);
     // Deep-link desde QuickAlertButton (/alerts?symbol=MSFT&type=price_below&value=300):
     // el diálogo arranca abierto y pre-rellenado desde la URL, sin efecto.
     const [open, setOpen] = useState(() => searchParams.get('symbol') !== null);
@@ -375,6 +388,7 @@ function AlertsManager() {
     const channelsChecked = (deliverySettled && overviewSettled) || expiredChannelCheck === channelCheck;
     const channelsLoadError = channelsChecked && (channelsData === null || telegram === null);
     const openCreateDialog = () => {
+        if (!mayMutate()) return;
         setChannelCheck(check => check + 1);
         setOpen(true);
     };
@@ -423,7 +437,30 @@ function AlertsManager() {
         // como `snoozing`) encadenan dos recargas: sin secuencia, la respuesta
         // más lenta y vieja pisaba la lista hasta la siguiente recarga.
         const seq = ++loadSeq.current;
-        if (!background) setLoading(true);
+        // Primera carga: pinta el último dato bueno guardado (con su fecha)
+        // mientras llega el fetch, como la cartera en /inicio
+        // (lib/home/use-home-sections.ts). Solo la primera carga lee el
+        // memoria: las recargas de fondo tras una mutación no deben
+        // resucitar el dato viejo por encima del fresco.
+        let cachedShown = staleRef.current;
+        if (!initialLoadStarted.current && userId) {
+            const cached = readCachedAlertsOverview(cache, userId);
+            if (cached) {
+                cachedShown = true;
+                staleRef.current = true;
+                setShowingCache(true);
+                setOpen(false);
+                setEditing(null);
+                setSnoozeTarget(null);
+                setConfirmAlert(null);
+                setAlerts(cached.alerts);
+                setTelegram(null);
+                setTriggered(cached.recent);
+                setCachedAt(cached.fetchedAt);
+            }
+        }
+        initialLoadStarted.current = true;
+        if (!background) setLoading(!cachedShown);
         setLoadError(null);
         try {
             // UNA GET (las tres lecturas en paralelo en el servidor) en vez
@@ -437,9 +474,23 @@ function AlertsManager() {
             const { result, telegramStatus, recent } = await fetchAlertsOverview();
             // Una recarga posterior ya aplicó (o aplicará) su respuesta:
             // esta llegó tarde y no debe pisar la lista.
-            if (seq !== loadSeq.current) return;
-            setTelegram(telegramStatus);
+            if (!activeMount.current || seq !== loadSeq.current || (cache && !cache.active())) return;
             if (!result.ok) {
+                // Causa resuelta en servidor: solo 'offline' (motor caído
+                // o 5xx) conserva la copia guardada con su fecha. Sesión,
+                // permiso o límite no son el motor: manda el error y la
+                // copia se retira para no enseñar datos de una sesión que
+                // ya no vale. La fecha no se resucita desde memoria: si el
+                // dato en pantalla es fresco (una mutación posterior a la
+                // última lectura), una fecha vieja lo etiquetaría mal; la
+                // copia solo se enseña cuando la pintó la primera carga.
+                if (result.cause !== 'offline') {
+                    setCachedAt(null);
+                    setAlerts([]);
+                    setTriggered([]);
+                    setTelegram(null);
+                    if (userId && (result.cause === 'session' || result.cause === 'forbidden')) cache?.remove('alerts', userId);
+                }
                 const message = result.cause === 'session'
                     ? cardT('common.states.alertsLoadErrorSession')
                     : result.cause === 'forbidden'
@@ -450,30 +501,65 @@ function AlertsManager() {
                 setLoadError({ message, cause: result.cause });
                 return;
             }
+            staleRef.current = false;
+            setShowingCache(false);
+            setTelegram(telegramStatus);
             setAlerts(result.alerts);
             setTriggered(recent);
+            setCachedAt(null);
+            if (userId) {
+                // Solo el dato real y fresco se guarda; un fallo nunca pisa
+                // el último dato bueno.
+                const snapshot: CachedAlertsOverview = {
+                    alerts: result.alerts,
+                    recent: recent.map((item) => ({
+                        ...item,
+                        deliveries: Object.fromEntries(Object.entries(item.deliveries).map(([key, delivery]) => [key, { status: delivery.status }])),
+                    })),
+                    fetchedAt: new Date().toISOString(),
+                };
+                writeCachedAlertsOverview(cache, userId, snapshot);
+            }
         } catch (error) {
             if (isNextRedirectError(error)) throw error;
-            if (seq !== loadSeq.current) return;
+            if (!activeMount.current || seq !== loadSeq.current || (cache && !cache.active())) return;
             setTelegram(null);
+            // El fetch lanzó (red o HTTP): solo un 5xx o un fallo de red
+            // conserva la copia guardada. Un 401/403/429 es un error de
+            // sesión, permiso o límite, no del motor. Como arriba, la fecha
+            // no se resucita: solo se retira cuando la causa no es el motor.
+            const status = error instanceof Error ? /alerts overview http (\d+)/.exec(error.message)?.[1] : undefined;
+            const cacheable = status === undefined || Number(status) >= 500;
+            if (!cacheable) {
+                setCachedAt(null);
+                setAlerts([]);
+                setTriggered([]);
+                if (userId && (status === '401' || status === '403')) cache?.remove('alerts', userId);
+            }
             // El fallo de CARGA queda en el estado inline con Reintentar;
             // un segundo toast con el mismo fallo era ruido duplicado.
             // Los errores de MUTACIÓN (crear/borrar/revisar) sí conservan
             // su toast: no tienen otro feedback visible.
             setLoadError({ message: cardT('common.states.alertsLoadError'), cause: 'unknown' });
         } finally {
-            if (seq === loadSeq.current) setOverviewSettled(true);
-            if (!background) setLoading(false);
+            if (activeMount.current && seq === loadSeq.current) {
+                setOverviewSettled(true);
+                setLoading(false);
+            }
         }
     };
 
     useEffect(() => {
         // Carga inicial tras montar: el setState de loadAlerts no es síncrono
         // dentro del efecto.
+        let mounted = true;
+        activeMount.current = true;
         queueMicrotask(() => {
+            if (!mounted) return;
             setReady(true);
             void loadAlerts();
         });
+        return () => { mounted = false; activeMount.current = false; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
@@ -486,7 +572,7 @@ function AlertsManager() {
     }, [editError]);
 
     useEffect(() => {
-        if (!open && editing === null) return;
+        if (showingCache || (!open && editing === null)) return;
         // Every opening observes the current GET, even if it was started by
         // another dialog. Cleaning up one observer cannot strand the next.
         let finished = false;
@@ -503,7 +589,7 @@ function AlertsManager() {
         }, 10_000);
         void fetchDeliveryChannels().then(settle, () => settle(null));
         return () => { finished = true; window.clearTimeout(timeout); };
-    }, [open, editing, channelCheck]);
+    }, [open, editing, channelCheck, showingCache]);
 
     /**
      * Valida y normaliza el formulario, con las mismas reglas que la server
@@ -564,6 +650,7 @@ function AlertsManager() {
     const editSummary = editChannelSummary && (editChannelSummary.typeOnlyApp || (channelsChecked && channelsData !== null)) ? editChannelSummary : null;
 
     const handleCreateAlert = async () => {
+        if (!mayMutate()) return;
         if (creating || createBlocked) return;
         setCreateError(null);
         try {
@@ -610,6 +697,7 @@ function AlertsManager() {
 
     /** Abre el diálogo de edición con los valores actuales de la regla. */
     const openEdit = (alert: Alert) => {
+        if (!mayMutate()) return;
         setEditError(null);
         setEditData({ symbol: alert.symbol, type: alert.type, condition: { ...alert.condition } });
         setChannelCheck(check => check + 1);
@@ -617,6 +705,7 @@ function AlertsManager() {
     };
 
     const handleUpdateAlert = async () => {
+        if (!mayMutate()) return;
         if (saving || !editing || !editData) return;
         setEditError(null);
         const input = buildAlertInput(editData);
@@ -640,6 +729,7 @@ function AlertsManager() {
 
     /** Silencia la regla hasta el final del día elegido (o la reactiva). */
     const handleSnooze = async () => {
+        if (!mayMutate()) return;
         if (!snoozeTarget || snoozing) return;
         const until = endOfLocalDay(snoozeDate);
         if (!until || Date.parse(until) <= Date.now()) {
@@ -661,6 +751,7 @@ function AlertsManager() {
     };
 
     const handleReactivate = async (alert: Alert) => {
+        if (!mayMutate()) return;
         if (snoozing) return;
         setSnoozing(alert._id);
         try {
@@ -679,7 +770,9 @@ function AlertsManager() {
         reactivateRef.current = handleReactivate;
     });
 
+    const deleteRef = useRef<(id: string) => Promise<void>>(async () => {});
     const handleDeleteAlert = async (alertId: string) => {
+        if (!mayMutate()) return;
         const alert = alerts.find(item => item._id === alertId);
         if (!alert) return;
         setDeleting(alertId);
@@ -690,14 +783,17 @@ function AlertsManager() {
         } catch (error) {
             if (isNextRedirectError(error)) throw error;
             showErrorToast(error, {
-                onRetry: () => handleDeleteAlert(alertId),
+                onRetry: () => deleteRef.current(alertId),
             });
         } finally {
             setDeleting(null);
         }
     };
 
+    useEffect(() => { deleteRef.current = handleDeleteAlert; });
+
     const handleTriage = async (item: TriggeredAlertDelivery, action: 'acknowledge' | 'resolve') => {
+        if (!mayMutate()) return;
         const actFn = optionalAction(() => actOnTriggeredAlert);
         if (triaging !== null || !actFn) return;
         setTriaging(item.id);
@@ -840,18 +936,19 @@ function AlertsManager() {
     };
 
     return (
+        <>
         <Card className="p-4 sm:p-6">
             <div className="flex items-center justify-between gap-2 mb-4">
                 <div className="flex items-center gap-3">
                     <Bell aria-hidden="true" className="h-5 w-5 shrink-0 text-teal-400" />
                     <h2 className="text-sm font-semibold text-gray-200">{ti('alerts.manager.title')}</h2>
                 </div>
-                <Dialog open={open} onOpenChange={(next) => {
+                <Dialog open={!showingCache && open} onOpenChange={(next) => {
                         if (next) openCreateDialog();
                         else { setOpen(false); setCreateError(null); }
                     }}>
                     <DialogTrigger asChild>
-                        <Button size="sm" disabled={!ready} className="gap-2 min-h-[44px] px-4 text-sm sm:min-h-0 sm:text-xs">
+                        <Button size="sm" disabled={!ready || showingCache} className="gap-2 min-h-[44px] px-4 text-sm sm:min-h-0 sm:text-xs">
                             <Plus aria-hidden="true" className="h-4 w-4" />
                             {ti('alerts.new')}
                         </Button>
@@ -904,7 +1001,7 @@ function AlertsManager() {
                     </DialogContent>
                 </Dialog>
 
-                <Dialog open={editing !== null} onOpenChange={(next) => {
+                <Dialog open={!showingCache && editing !== null} onOpenChange={(next) => {
                         if (!next) {
                             setEditing(null);
                             setEditData(null);
@@ -966,7 +1063,7 @@ function AlertsManager() {
                     </DialogContent>
                 </Dialog>
 
-                <Dialog open={snoozeTarget !== null} onOpenChange={(next) => {
+                <Dialog open={!showingCache && snoozeTarget !== null} onOpenChange={(next) => {
                         if (!next) setSnoozeTarget(null);
                     }}>
                     <DialogContent className="surface-card bg-surface-1 border-gray-700 w-[calc(100vw-2rem)] sm:max-w-md">
@@ -1022,13 +1119,24 @@ function AlertsManager() {
                 </div>
             ) : null}
 
+            {!loading && cachedAt ? (
+                <div className="mb-4">
+                    <StaleDataBanner
+                        cachedAtText={ti('ui.system.staleData', { time: f.formatUserDateTime(cachedAt) })}
+                        retryLabel={cardT('common.actions.retry')}
+                        onRetry={() => void loadAlerts()}
+                    />
+                    <p className="mt-2 text-sm text-gray-400">{ti('ui.system.staleReadOnly')}</p>
+                </div>
+            ) : null}
+
             {loading ? (
                 <div className="space-y-3 py-8">
                     {/* Un único texto de carga accesible; el spinner es decorativo. */}
                     <div aria-hidden="true" className="mx-auto h-5 w-5 animate-spin rounded-full border-2 border-gray-700 border-t-teal-300" />
                     <div className="text-center text-sm text-gray-500">{cardT('common.states.loadingAlerts')}</div>
                 </div>
-            ) : loadError ? (
+            ) : loadError && !cachedAt ? (
                 <SectionLoadError
                     message={loadError.message}
                     onRetry={() => void loadAlerts()}
@@ -1044,7 +1152,7 @@ function AlertsManager() {
                     <Bell aria-hidden="true" className="h-12 w-12 mx-auto mb-3 text-gray-500" />
                     <p>{cardT('common.states.noAlerts')}</p>
                     <p className="text-sm mt-2">{cardT('common.states.noAlertsHint')}</p>
-                    <Button
+                    {!showingCache && <Button
                         size="sm"
                         variant="outline"
                         className="mt-4 min-h-[44px] px-4 sm:min-h-0"
@@ -1052,7 +1160,7 @@ function AlertsManager() {
                     >
                         <Plus aria-hidden="true" className="h-4 w-4" />
                         {ti('alerts.empty.createFirst')}
-                    </Button>
+                    </Button>}
                 </div>
             ) : (
                 <div className="space-y-3">
@@ -1062,7 +1170,7 @@ function AlertsManager() {
                         typeLabels={alertTypeLabels}
                         isSnoozed={(alert) => activeSnooze(alert.snoozedUntil) !== null}
                         renderDetail={renderAlertDetail}
-                        actions={{
+                        actions={showingCache ? null : {
                             onEdit: openEdit,
                             onSnooze: (alert) => {
                                 setSnoozeDate(localDateAfter(7));
@@ -1072,7 +1180,7 @@ function AlertsManager() {
                             onDelete: (alert) => setConfirmAlert(alert),
                         }}
                         busy={{ snoozing, deleting }}
-                        channelsNotice={
+                        channelsNotice={showingCache ? null :
                             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500" data-testid="alerts-channels-once">
                                 <span>{ti('alerts.channels.label')}: {etiquetaCanal('in_app', ti)}</span>
                                 <Link href="#canales-entrega" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
@@ -1161,7 +1269,7 @@ function AlertsManager() {
                                     )}
                                 </div>
                                 <div className="mt-3 flex flex-wrap items-center gap-2">
-                                    {item.status !== 'acknowledged' && item.status !== 'resolved' ? (
+                                    {!showingCache && item.status !== 'acknowledged' && item.status !== 'resolved' ? (
                                         <Button
                                             type="button"
                                             variant="outline"
@@ -1175,7 +1283,7 @@ function AlertsManager() {
                                             {ti('alerts.triggered.acknowledge')}
                                         </Button>
                                     ) : null}
-                                    {item.status !== 'resolved' ? (
+                                    {!showingCache && item.status !== 'resolved' ? (
                                         <Button
                                             type="button"
                                             variant="outline"
@@ -1283,13 +1391,15 @@ function AlertsManager() {
                 </DialogContent>
             </Dialog>
             <ConfirmDialog
-                open={confirmAlert !== null}
+                open={!showingCache && confirmAlert !== null}
                 onOpenChange={(next) => { if (!next) setConfirmAlert(null); }}
                 title={ti('alerts.confirm.title')}
                 description={confirmAlert ? ti('alerts.confirm.description', { label: getAlertLabel(confirmAlert) }) : ''}
                 onConfirm={() => { if (confirmAlert) handleDeleteAlert(confirmAlert._id); }}
             />
         </Card>
+        {!showingCache ? deliveryChannels : null}
+        </>
     );
 }
 
@@ -1297,11 +1407,11 @@ function AlertsManager() {
  * `useSearchParams` exige Suspense en el árbol del cliente; el contenido real
  * vive en AlertsManager y aquí se envuelve para cumplir el contrato de Next.
  */
-export default function AlertsManagerWithSuspense() {
+export default function AlertsManagerWithSuspense({ userId, deliveryChannels }: { userId?: string | null; deliveryChannels?: ReactNode }) {
     const t = useT();
     return (
         <Suspense fallback={<div className="py-8 text-center text-gray-500">{t('common.states.loadingAlerts')}</div>}>
-            <AlertsManager />
+            <AlertsManager key={userId ?? 'anonymous'} userId={userId} deliveryChannels={deliveryChannels} />
         </Suspense>
     );
 }

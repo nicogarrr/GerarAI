@@ -143,7 +143,7 @@ export interface RecordListProps {
     /** Datos iniciales recibidos desde el servidor */
     records: DataRecord[];
     /** Server action que devuelve el listado (para refresco client-side) */
-    fetchRecords: () => Promise<unknown[]>;
+    fetchRecords?: () => Promise<unknown[]>;
     /** Columnas explícitas; si se omite se infieren de los datos */
     columns?: string[];
     emptyMessage?: string;
@@ -198,6 +198,7 @@ export function RecordList({
     const [loading, setLoading] = useState(false);
 
     const refresh = async () => {
+        if (!fetchRecords) return;
         setLoading(true);
         try {
             const data = await fetchRecords();
@@ -248,7 +249,7 @@ export function RecordList({
                         </div>
                     </div>
                 )}
-                <Button
+                {fetchRecords ? <Button
                     variant="ghost"
                     size="sm"
                     onClick={refresh}
@@ -257,7 +258,7 @@ export function RecordList({
                 >
                     <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
                     {t('data.refresh')}
-                </Button>
+                </Button> : null}
             </CardHeader>
             <CardContent className="pt-4">
                 {loading && records.length === 0 ? (

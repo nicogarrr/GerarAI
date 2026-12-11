@@ -1,8 +1,10 @@
 import type { Metadata } from 'next';
 import PlanView from '@/components/plan/PlanView';
+import { PlanCachedView } from '@/components/plan/PlanCachedView';
 import BackendOffline from '@/components/system/BackendOffline';
 import { getPlan, getPlanContributionSplit, getPlanContributions, getPlanCurrencyContractEnabled, getPlanDrift } from '@/lib/actions/plan.actions';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
+import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { getT } from '@/lib/i18n/server';
 
 export const dynamic = 'force-dynamic';
@@ -18,6 +20,10 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function PlanPage() {
     const t = await getT();
+    // Clave de la copia guardada (por usuario). Las acciones la resuelven
+    // igual antes de llamar al backend, así que este orden no cambia el
+    // comportamiento sin sesión: el mismo error se lanza, solo antes.
+    const userId = (await requireAuthenticatedUser()).id;
     let plan: Awaited<ReturnType<typeof getPlan>>;
     let contributions: Awaited<ReturnType<typeof getPlanContributions>>;
     let drift: Awaited<ReturnType<typeof getPlanDrift>>;
@@ -42,7 +48,14 @@ export default async function PlanPage() {
         // "todavía no tienes plan": el usuario no podía saber si GerarAI estaba
         // roto. Ahora los tres estados son distinguibles.
         if (isBackendUnavailableError(error)) {
-            return <BackendOffline feature={t('plan.offlineFeature')} retryHref="/plan" />;
+            // Motor caído: el plan guardado (con su fecha) antes que el error
+            // a pantalla completa; sin copia, el error honesto de siempre.
+            return (
+                <PlanCachedView
+                    userId={userId}
+                    fallback={<BackendOffline feature={t('plan.offlineFeature')} retryHref="/plan" />}
+                />
+            );
         }
         throw error;
     }
@@ -63,6 +76,7 @@ export default async function PlanPage() {
                 initialDrift={drift}
                 initialSplit={split}
                 currencyContractEnabled={currencyContractEnabled}
+                cacheUserId={userId}
             />
         </main>
     );

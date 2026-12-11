@@ -5,6 +5,7 @@ import DeliveryChannelsPanel from '@/components/alerts/DeliveryChannelsPanel';
 import { PageHeader } from '@/components/ui/page-header';
 import { getT } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
+import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -15,6 +16,14 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function AlertsPage() {
     const ti = await getT();
+    // La copia guardada de alertas pertenece a la sesión de esta pestaña: sin
+    // sesión no hay clave y el gestor muestra su error de sesión como hoy.
+    let userId: string | null = null;
+    try {
+        userId = (await requireAuthenticatedUser()).id;
+    } catch {
+        userId = null;
+    }
     return (
         <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-5xl flex-col gap-6">
             <PageHeader
@@ -27,9 +36,7 @@ export default async function AlertsPage() {
                 }
             />
 
-            <AlertsManager />
-
-            <DeliveryChannelsPanel />
+            <AlertsManager userId={userId} deliveryChannels={<DeliveryChannelsPanel />} />
         </main>
     );
 }

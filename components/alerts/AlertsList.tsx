@@ -36,7 +36,7 @@ type Props = {
     /** Silencio vigente (depende del reloj, lo decide el gestor). */
     isSnoozed: (alert: Alert) => boolean;
     renderDetail: (alert: Alert) => ReactNode;
-    actions: AlertListActions;
+    actions: AlertListActions | null;
     busy: AlertListBusy;
     /** Aviso de canales: se pinta una sola vez encima de la lista. */
     channelsNotice?: ReactNode;
@@ -208,7 +208,7 @@ function AlertRow({
                         className={`h-4 w-4 shrink-0 text-gray-500 transition-transform ${expanded ? 'rotate-180' : ''}`}
                     />
                 </button>
-                <RowMenu alert={alert} label={label} snoozed={snoozed} actions={props.actions} busy={props.busy} />
+                {props.actions ? <RowMenu alert={alert} label={label} snoozed={snoozed} actions={props.actions} busy={props.busy} /> : null}
             </div>
             {expanded ? (
                 <div id={detailId} className="border-t border-gray-800 px-3 py-3">
