@@ -1,6 +1,5 @@
 'use client';
 
-import { alertThesisHref } from '@/lib/alerts/card-destination';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -38,8 +37,8 @@ import { showErrorToast } from '@/lib/toast';
 import SectionLoadError from '@/components/system/SectionLoadError';
 import { classifyError, getFriendlyErrorMessage, isNextRedirectError } from '@/lib/types/errors';
 import { useT, useLocale, useFormat } from '@/lib/i18n/client';
-import { ExternalNewsHeadline } from '@/components/research/ExternalNewsHeadline';
-import { alertCardCopy, alertSummaryIsSourceHeadline } from '@/lib/alerts/card-copy';
+import TriggeredAlertEvidence from '@/components/alerts/TriggeredAlertEvidence';
+import { alertCardCopy } from '@/lib/alerts/card-copy';
 import { etiquetaCanal, etiquetaEstadoEntrega } from '@/lib/alerts/delivery-labels';
 import { alertSkipNote } from '@/lib/alerts/skip-note';
 import { AlertsList } from '@/components/alerts/AlertsList';
@@ -695,9 +694,8 @@ function AlertsManager() {
         const operator = alert.condition.operator;
         const value = alert.condition.value;
         // La regla guarda operador y umbral, no la divisa: el motor lo compara
-        // con el último cierre del valor en la divisa de su bolsa. Se pinta el
-        // número sin símbolo (y la nota de debajo lo declara) en vez de anteponer
-        // un «$» que solo es cierto para las líneas en dólares.
+        // con el último cierre, llevado a la unidad de la empresa cuando
+        // procede. Esta lista muestra el número guardado sin símbolo.
         const threshold = f.formatNumber(value, { maximumFractionDigits: 4 });
 
         if (type === 'price_above' || type === 'price_below') {
@@ -1058,30 +1056,7 @@ function AlertsManager() {
                                             : ti('alerts.triggered.created', { date: f.formatUserDateTime(item.createdAt) })}
                                     </time>
                                 </div>
-                                {alertSummaryIsSourceHeadline(item) ? <ExternalNewsHeadline headline={alertCardCopy(item, cardT, cardLocale).summary} url={item.sourceUrl} className="mt-1 text-sm text-gray-300" /> : <p className="mt-1 text-sm text-gray-300">{alertCardCopy(item, cardT, cardLocale).summary}</p>}
-                                <details className="mt-2 text-xs text-gray-400"><summary className="min-h-11 cursor-pointer py-2 text-teal-300 sm:min-h-10">{ti('alerts.triggered.viewOriginal')}</summary><p className="whitespace-pre-wrap break-words">{alertCardCopy(item, cardT, cardLocale).technical}</p></details>
-                                {(item.ticker || item.sourceUrl) && (
-                                    <span className="mt-1 inline-flex flex-wrap gap-x-3">
-                                        {item.ticker && (
-                                            <Link
-                                                className="inline-flex min-h-[44px] items-center text-xs text-teal-400 hover:text-teal-300 hover:underline"
-                                                href={alertThesisHref(item.ticker)}
-                                            >
-                                                {ti('alerts.triggered.reviewThesis', { ticker: item.ticker })}
-                                            </Link>
-                                        )}
-                                        {item.sourceUrl && (
-                                            <a
-                                                className="inline-flex min-h-[44px] items-center text-xs text-teal-400 hover:text-teal-300 hover:underline"
-                                                href={item.sourceUrl}
-                                                rel="noopener noreferrer"
-                                                target="_blank"
-                                            >
-                                                {ti('alerts.triggered.openDocument')}
-                                            </a>
-                                        )}
-                                    </span>
-                                )}
+                                <TriggeredAlertEvidence item={item} t={cardT} locale={cardLocale} />
                                 <div className="mt-2 flex flex-wrap gap-1.5">
                                     {item.channels.length === 0 ? (
                                         <span className="text-xs text-gray-500">{ti('alerts.triggered.noChannels')}</span>

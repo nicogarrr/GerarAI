@@ -33,7 +33,7 @@
     "valuePrice": "Price (quote currency)",
     "pricePlaceholder": "100.00",
     "percentPlaceholder": "5",
-    "thresholdNote": "The alert stores the threshold without a currency: the engine compares it with the last close of the security in its exchange currency.",
+    "thresholdNote": "Only the number is saved, without a currency. The engine can convert the last close to the company’s price unit. If a required exchange rate is missing, it does not evaluate that close.",
     "currentPriceLoading": "Checking quote…",
     "currentPriceLabel": "Current price: {price}",
     "currentPriceUnavailable": "Current price: N/A",
@@ -79,7 +79,7 @@
     "priceCurrent": "Current price",
     "closeOf": "close of {date}",
     "distance": "distance to threshold",
-    "thresholdNote": "Each price threshold is compared with the last saved close of the security, without currency conversion; the rule does not store the currency, which is why it is shown without a symbol."
+    "thresholdNote": "Only the number is saved, without a currency. The engine can convert the last close to the company’s price unit. If a required exchange rate is missing, it does not evaluate that close."
   },
   "channels": {
     "label": "Channels",
@@ -109,8 +109,10 @@
     "title": "Recent triggers and deliveries",
     "lastShot": "Last trigger {date}",
     "created": "Created {date}",
-    "viewOriginal": "View original notice",
     "reviewThesis": "Review thesis of {ticker}",
+    "alertDetails": "View alert details",
+    "openEventSource": "Open event source",
+    "eventSourceMissing": "This alert has no source link.",
     "openDocument": "Open document",
     "noChannels": "no channels",
     "noDeliveryRecord": "no record",
@@ -187,18 +189,21 @@
     "button": "Price alert",
     "buttonShort": "Alert",
     "typeLabel": "Alert type",
+    "priceAria": "Target price in {currency}",
     "targetPrice": "Target price",
-    "targetChange": "Target change %",
-    "invalidChange": "Enter a valid target change",
+    "targetChange": "Target rise %",
+    "invalidChange": "Enter a valid target rise",
     "invalidPrice": "Enter a valid target price",
     "createdValue": "Alert created: {ticker} {label} {value}",
     "createdSimple": "Alert created: {ticker} · {label}",
     "duplicate": "You already have this alert set up.",
-    "changeAria": "Target change in percent",
-    "priceAria": "Target price in {currency}",
+    "changeAria": "Target rise in percent (rises only)",
     "create": "+ Alert",
     "viewAlerts": "View alerts",
-    "loadingAria": "Loading the alert form"
+    "loadingAria": "Loading the alert form",
+    "typePriceChange": "Price rise %",
+    "changeNote": "Rises only: it notifies you when the rise exceeds this percentage. For drops, create the alert from Alerts.",
+    "createdChange": "Alert created: {ticker} rises more than {value}"
   },
   "deliveryLabels": {
     "channel": {

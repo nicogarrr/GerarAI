@@ -275,6 +275,9 @@ describe('DiscoverIdeasBlock', () => {
         expect(tickers).toEqual(['IDEA2', 'IDEA3', 'IDEA1', 'IDEA4', 'IDEA5']);
         expect(screen.queryByText('IDEA6')).toBeNull();
         expect(screen.getByText(esDiscover.ideas.open)).toBeTruthy();
+        expect(screen.getByText(esDiscover.ideas.followHint)).toBeVisible();
+        expect(screen.getByRole('link', { name: esDiscover.ideas.openWatchlist })).toHaveAttribute('href', '/watchlist');
+        expect(screen.getByRole('link', { name: 'IDEA2' })).toHaveAttribute('href', '/research/IDEA2');
     });
 
     it('declara el fallo del contrato sin inventar ideas', async () => {
@@ -282,6 +285,7 @@ describe('DiscoverIdeasBlock', () => {
         render(await DiscoverIdeasBlock());
 
         expect(screen.getByText(esDiscover.ideas.unavailable)).toBeTruthy();
+        expect(screen.queryByText(esDiscover.ideas.followHint)).not.toBeInTheDocument();
         expect(screen.getByRole('link', { name: esDiscover.ideas.retry }).getAttribute('href')).toBe('/discover');
         expect(screen.getByRole('link', { name: esDiscover.ideas.retry }).className).toMatch(/\bmin-h-11\b/);
     });

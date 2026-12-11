@@ -15175,6 +15175,8 @@ export interface components {
             resolved_at: string | null;
             /** Review Id */
             review_id: number | null;
+            /** Public Source Headline */
+            public_source_headline?: string | null;
             /** Severity */
             severity: string;
             /** Snoozed Until */

@@ -27,7 +27,7 @@ const QuickAlertPopoverBody = dynamic(loadQuickAlertPopoverBody, { loading: Quic
  * Alerta rápida desde la ficha de research: botón campana que abre un
  * popover con la creación simple y deep-link a /alerts para tipos complejos.
  */
-export default function QuickAlertButton({ ticker, currency = 'USD', compact = false, iconOnly = false }: { ticker: string; currency?: string; compact?: boolean; iconOnly?: boolean }) {
+export default function QuickAlertButton({ ticker, currency, compact = false, iconOnly = false }: { ticker: string; currency?: string | null; compact?: boolean; iconOnly?: boolean }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   // Una vez abierto por primera vez, el cuerpo se queda montado (oculto por
@@ -73,7 +73,7 @@ export default function QuickAlertButton({ ticker, currency = 'USD', compact = f
           {iconOnly ? null : compact ? <><span className="sm:hidden">{t('alerts.quick.buttonShort')}</span><span className="hidden sm:inline">{t('alerts.quick.button')}</span></> : t('alerts.quick.button')}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-80 border-gray-700 bg-gray-900">
+      <PopoverContent align="start" collisionPadding={12} className="w-80 max-w-[calc(100vw-24px)] border-gray-700 bg-gray-900">
         {openedOnce && <QuickAlertPopoverBody ticker={ticker} currency={currency} />}
       </PopoverContent>
     </Popover>

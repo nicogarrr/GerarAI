@@ -14,10 +14,10 @@ vi.mock('sonner', () => ({ toast: { success: toastSuccess, info: toastInfo, erro
 import QuickAlertPopoverBody from '@/components/research/QuickAlertPopoverBody';
 
 function setup() {
-  render(<QuickAlertPopoverBody ticker="AAPL" currency="USD" />);
+  render(<QuickAlertPopoverBody ticker="AAPL" />);
 }
 function priceInput() {
-  return screen.getByLabelText(/Precio objetivo en/);
+  return screen.getByLabelText(/Precio objetivo/);
 }
 function submit(value?: string) {
   if (value !== undefined) fireEvent.change(priceInput(), { target: { value } });
@@ -27,13 +27,23 @@ function submit(value?: string) {
 describe('QuickAlertPopoverBody errores visibles', () => {
   beforeEach(() => vi.clearAllMocks());
 
+  it('conserva la unidad de cotización en el campo y la confirmación, sin cambiar el valor enviado', async () => {
+    createAlert.mockResolvedValue({ ok: true });
+    render(<QuickAlertPopoverBody ticker="VOD.L" currency="GBp" />);
+    expect(priceInput()).toHaveAccessibleName('Precio objetivo en GBp');
+    expect(priceInput()).toHaveAttribute('placeholder', 'Precio objetivo (GBp)');
+    submit('123,45');
+    await waitFor(() => expect(createAlert).toHaveBeenCalledWith(expect.objectContaining({ condition: { operator: '>', value: 123.45 } })));
+    expect(await screen.findByRole('status')).toHaveTextContent(/123,45.*p/);
+  });
+
   it('precio inválido: aviso persistente con foco, sin backend y sin toast', () => {
     setup();
     submit('abc');
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent('Introduce un precio objetivo válido');
     expect(priceInput()).toHaveAttribute('aria-invalid', 'true');
-    expect(priceInput()).toHaveAttribute('aria-describedby', alert.id);
+    expect(priceInput()).toHaveAttribute('aria-describedby', expect.stringContaining(alert.id));
     expect(document.activeElement).toBe(priceInput());
     expect(createAlert).not.toHaveBeenCalled();
     expect(toastError).not.toHaveBeenCalled();
@@ -94,7 +104,7 @@ describe('QuickAlertPopoverBody errores visibles', () => {
     fireEvent.click(await screen.findByRole('option', { name: 'Precio por debajo de' }));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(priceInput()).not.toHaveAttribute('aria-invalid', 'true');
-    expect(priceInput()).not.toHaveAttribute('aria-describedby');
+    expect(priceInput()).toHaveAccessibleDescription(/sin divisa/);
   });
 
   it('error en tipo sin importe (noticia): el foco cae en la alerta, que es enfocable', async () => {
@@ -102,7 +112,8 @@ describe('QuickAlertPopoverBody errores visibles', () => {
     setup();
     fireEvent.keyDown(screen.getByRole('combobox', { name: 'Tipo de alerta' }), { key: 'ArrowDown' });
     fireEvent.click(await screen.findByRole('option', { name: 'Nueva noticia' }));
-    expect(screen.queryByLabelText(/Precio objetivo en/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Precio objetivo/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Se guarda solo el número/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '+ Alerta' }));
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveAttribute('tabindex', '-1');
@@ -166,7 +177,7 @@ describe('QuickAlertPopoverBody errores visibles', () => {
     submit('150');
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(priceInput()).not.toHaveAttribute('aria-describedby');
+    expect(priceInput()).toHaveAccessibleDescription(/sin divisa/);
     expect((priceInput() as HTMLInputElement).value).toBe('');
   });
 });

@@ -224,8 +224,10 @@ describe('alerts manager load and mutation contracts', () => {
         expect(screen.getByText('Telegram: fallida')).toHaveAttribute('title', 'synthetic failure');
         expect(screen.getByText('notificación: sin registro de entrega')).toBeVisible();
         expect(screen.getAllByText('sin canales')).toHaveLength(2);
-        expect(screen.getByRole('link', { name: 'Abrir documento' })).toHaveAttribute('href', 'https://source.example.invalid/document');
-        expect(screen.getByRole('link', { name: 'Abrir documento' })).toHaveAttribute('rel', 'noopener noreferrer');
+        expect(screen.getByRole('link', { name: 'Abrir fuente del evento' })).toHaveAttribute('href', 'https://source.example.invalid/document');
+        expect(screen.getByRole('link', { name: 'Abrir fuente del evento' })).toHaveAttribute('rel', 'noopener noreferrer');
+        expect(screen.getAllByText('La alerta no incluye un enlace a la fuente.')).toHaveLength(2);
+        expect(screen.getAllByText('Ver detalles de la alerta')).toHaveLength(3);
         expect(screen.getByText('Titular sintético')).toBeVisible();
         expect(screen.getByText('Titular sintético')).not.toHaveAttribute('href');
     });

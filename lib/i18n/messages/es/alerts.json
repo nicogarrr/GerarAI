@@ -33,7 +33,7 @@
     "valuePrice": "Precio (divisa de la cotización)",
     "pricePlaceholder": "100,00",
     "percentPlaceholder": "5",
-    "thresholdNote": "La alerta guarda el umbral sin divisa: el motor lo compara con el último cierre del valor en la divisa de su bolsa.",
+    "thresholdNote": "Se guarda solo el número, sin divisa. El motor puede convertir el último cierre a la unidad de la empresa. Si necesita un tipo de cambio y no lo tiene, no evalúa ese cierre.",
     "currentPriceLoading": "Consultando cotización…",
     "currentPriceLabel": "Precio actual: {price}",
     "currentPriceUnavailable": "Precio actual: N/D",
@@ -79,7 +79,7 @@
     "priceCurrent": "Precio actual",
     "closeOf": "cierre de {date}",
     "distance": "distancia al umbral",
-    "thresholdNote": "Cada umbral de precio se compara con el último cierre guardado del valor, sin convertir divisas; la regla no guarda la divisa, por eso se muestra sin símbolo."
+    "thresholdNote": "Se guarda solo el número, sin divisa. El motor puede convertir el último cierre a la unidad de la empresa. Si necesita un tipo de cambio y no lo tiene, no evalúa ese cierre."
   },
   "channels": {
     "label": "Canales",
@@ -109,8 +109,10 @@
     "title": "Últimos disparos y entregas",
     "lastShot": "Último disparo {date}",
     "created": "Creada {date}",
-    "viewOriginal": "Ver aviso original",
     "reviewThesis": "Revisar tesis de {ticker}",
+    "alertDetails": "Ver detalles de la alerta",
+    "openEventSource": "Abrir fuente del evento",
+    "eventSourceMissing": "La alerta no incluye un enlace a la fuente.",
     "openDocument": "Abrir documento",
     "noChannels": "sin canales",
     "noDeliveryRecord": "sin registro",
@@ -187,18 +189,21 @@
     "button": "Alerta de precio",
     "buttonShort": "Alerta",
     "typeLabel": "Tipo de alerta",
+    "priceAria": "Precio objetivo en {currency}",
     "targetPrice": "Precio objetivo",
-    "targetChange": "Variación objetivo %",
-    "invalidChange": "Introduce una variación objetivo válida",
+    "targetChange": "Subida objetivo %",
+    "invalidChange": "Introduce una subida objetivo válida",
     "invalidPrice": "Introduce un precio objetivo válido",
     "createdValue": "Alerta creada: {ticker} {label} {value}",
     "createdSimple": "Alerta creada: {ticker} · {label}",
     "duplicate": "Ya tienes esta alerta configurada.",
-    "changeAria": "Variación objetivo en porcentaje",
-    "priceAria": "Precio objetivo en {currency}",
+    "changeAria": "Subida objetivo en porcentaje (solo subidas)",
     "create": "+ Alerta",
     "viewAlerts": "Ver alertas",
-    "loadingAria": "Cargando el formulario de alerta"
+    "loadingAria": "Cargando el formulario de alerta",
+    "typePriceChange": "Subida de precio %",
+    "changeNote": "Solo subidas: te avisa cuando la subida supere este porcentaje. Para bajadas, crea la alerta desde Alertas.",
+    "createdChange": "Alerta creada: {ticker} sube más de {value}"
   },
   "deliveryLabels": {
     "channel": {

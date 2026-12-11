@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,6 +16,7 @@ import { createAlertResult, type AlertType } from '@/lib/actions/alerts.actions'
 import { lazyToast as toast } from '@/lib/lazy-toast';
 import { showErrorToast } from '@/lib/toast';
 import { classifyError, getFriendlyErrorMessage } from '@/lib/types/errors';
+import { isValidCurrencyCode } from '@/lib/format';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 
 const subscribeHydration = () => () => undefined;
@@ -24,45 +25,33 @@ const subscribeHydration = () => () => undefined;
 const ALERT_TYPES = [
   { value: 'price_above', labelKey: 'alerts.types.priceAbove', needsValue: true, placeholderKey: 'alerts.quick.targetPrice' },
   { value: 'price_below', labelKey: 'alerts.types.priceBelow', needsValue: true, placeholderKey: 'alerts.quick.targetPrice' },
-  { value: 'price_change', labelKey: 'alerts.types.priceChange', needsValue: true, placeholderKey: 'alerts.quick.targetChange' },
+  // El atajo solo cubre subidas (operador '>' fijo, valor positivo): la
+  // etiqueta, el campo y la confirmación lo dicen explícitamente y la nota
+  // remite a Alertas para las bajadas. El tipo compartido
+  // alerts.types.priceChange queda para Alertas, donde la dirección se elige.
+  { value: 'price_change', labelKey: 'alerts.quick.typePriceChange', needsValue: true, placeholderKey: 'alerts.quick.targetChange' },
   { value: 'news', labelKey: 'alerts.types.news', needsValue: false, placeholderKey: null },
   { value: 'earnings', labelKey: 'alerts.types.earnings', needsValue: false, placeholderKey: null },
 ] as const satisfies ReadonlyArray<{ value: AlertType; labelKey: string; needsValue: boolean; placeholderKey: string | null }>;
-
-// Símbolo visible junto al precio objetivo: la alerta es sobre el precio
-// del mercado del valor, así que la divisa es la de su bolsa, no siempre $.
-const CURRENCY_SYMBOL: Record<string, string> = {
-  EUR: '€',
-  // '$' para USD: es lo habitual en es-ES y coincide con los tests E2E existentes.
-  USD: '$',
-  GBP: '£',
-  GBX: 'p',
-  JPY: '¥',
-  CHF: 'CHF ',
-  SEK: 'kr ',
-  DKK: 'kr ',
-  NOK: 'kr ',
-  HKD: 'HK$',
-  MXN: 'MX$',
-  BRL: 'R$',
-  CAD: 'CA$',
-  AUD: 'A$',
-};
 
 /**
  * Cuerpo del popover de «Alerta de precio»: selector de tipo, objetivo y
  * envío. Carga diferido al abrir el popover (ver QuickAlertButton).
  */
-export default function QuickAlertPopoverBody({ ticker, currency = 'USD' }: { ticker: string; currency?: string }) {
+export default function QuickAlertPopoverBody({ ticker, currency }: { ticker: string; currency?: string | null }) {
   const t = useT();
-  const { formatMoney, parseLocalizedNumber } = useFormat();
+  const { formatMoney, formatNumber, parseLocalizedNumber } = useFormat();
   const locale = useLocale();
   const hydrated = useSyncExternalStore(subscribeHydration, () => true, () => false);
-  const symbol = CURRENCY_SYMBOL[currency] ?? `${currency} `;
+  const inputId = useId();
+  const errorId = useId();
+  const thresholdNoteId = useId();
+  const changeNoteId = useId();
   const [type, setType] = useState<AlertType>('price_above');
   const [price, setPrice] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmation, setConfirmation] = useState<string | null>(null);
   const alertRef = useRef<HTMLParagraphElement>(null);
   // Reintentar desde el toast debe crear con los valores actuales, no los del
   // render que falló (el usuario pudo editarlos entre el fallo y Reintentar).
@@ -71,18 +60,22 @@ export default function QuickAlertPopoverBody({ ticker, currency = 'USD' }: { ti
   // Foco al error: al importe cuando existe, si no a la propia alerta.
   useEffect(() => {
     if (!error) return;
-    const field = document.getElementById('quick-alert-value');
+    const field = document.getElementById(inputId);
     (field ?? alertRef.current)?.focus();
-  }, [error]);
+  }, [error, inputId]);
 
   const meta = ALERT_TYPES.find((item) => item.value === type) ?? ALERT_TYPES[0];
   const metaLabel = t(meta.labelKey);
+  const isPriceThreshold = type === 'price_above' || type === 'price_below';
+  const description = [isPriceThreshold ? thresholdNoteId : null, type === 'price_change' ? changeNoteId : null, error ? errorId : null].filter(Boolean).join(' ');
   const metaPlaceholder = meta.placeholderKey ? t(meta.placeholderKey) : '';
+  const thresholdUnit = isValidCurrencyCode(currency) ? currency.trim() : null;
   const numericValue = parseLocalizedNumber(price);
 
   const onCreate = async () => {
     // El Reintentar del toast puede llegar con una creación en curso.
     if (busy) return;
+    setConfirmation(null);
     let value: number | string = '';
     if (meta.needsValue) {
       if (numericValue === null || !Number.isFinite(numericValue) || numericValue <= 0) {
@@ -114,11 +107,13 @@ export default function QuickAlertPopoverBody({ ticker, currency = 'USD' }: { ti
         if (result.cause === 'duplicate') toast.info(result.message);
         return;
       }
-      toast.success(
-        meta.needsValue
-          ? t('alerts.quick.createdValue', { ticker, label: metaLabel.toLowerCase(), value: type === 'price_change' ? `${value}%` : formatMoney(Number(value), currency) })
-          : t('alerts.quick.createdSimple', { ticker, label: metaLabel }),
-      );
+      const message = !meta.needsValue
+        ? t('alerts.quick.createdSimple', { ticker, label: metaLabel })
+        : type === 'price_change'
+          ? t('alerts.quick.createdChange', { ticker, value: `${value}%` })
+          : t('alerts.quick.createdValue', { ticker, label: metaLabel.toLowerCase(), value: thresholdUnit ? formatMoney(Number(value), thresholdUnit, { maximumFractionDigits: 20 }) : formatNumber(Number(value), { maximumFractionDigits: 20 }) });
+      setConfirmation(message);
+      toast.success(message);
       setPrice('');
     } catch (cause) {
       // Aviso siempre visible junto al campo; el toast solo cuando aporta una acción (Reintentar/Recargar) o es informativo.
@@ -144,7 +139,7 @@ export default function QuickAlertPopoverBody({ ticker, currency = 'USD' }: { ti
 
   return (
     <div className="flex flex-col gap-3">
-      <Select value={type} onValueChange={(value: AlertType) => { setType(value); setError(null); }}>
+      <Select value={type} onValueChange={(value: AlertType) => { setType(value); setError(null); setConfirmation(null); }}>
         <SelectTrigger
           aria-label={t('alerts.quick.typeLabel')}
           className="h-11 w-full bg-surface-1 text-base sm:h-9 sm:text-sm"
@@ -159,29 +154,34 @@ export default function QuickAlertPopoverBody({ ticker, currency = 'USD' }: { ti
       </Select>
       {meta.needsValue ? (
         <Input
-          id="quick-alert-value"
+          id={inputId}
           value={price}
-          onChange={(e) => { setPrice(e.target.value); setError(null); }}
+          onChange={(e) => { setPrice(e.target.value); setError(null); setConfirmation(null); }}
           // type="text" (no "number"): Chrome rechaza la coma decimal en
           // inputs numéricos y parseLocalizedNumber ya tolera "8,5" es-ES.
           type="text"
           inputMode="decimal"
-          placeholder={meta.needsValue && type !== 'price_change' ? `${metaPlaceholder} ${symbol}` : metaPlaceholder}
-          aria-label={type === 'price_change' ? t('alerts.quick.changeAria') : t('alerts.quick.priceAria', { currency })}
+          placeholder={isPriceThreshold && thresholdUnit ? `${metaPlaceholder} (${thresholdUnit})` : metaPlaceholder}
+          aria-label={type === 'price_change' ? t('alerts.quick.changeAria') : thresholdUnit ? t('alerts.quick.priceAria', { currency: thresholdUnit }) : t('alerts.quick.targetPrice')}
           aria-invalid={Boolean(error)}
-          aria-describedby={error ? 'quick-alert-error' : undefined}
+          aria-describedby={description || undefined}
           className="h-11 w-full bg-surface-1 text-base sm:h-9 sm:text-sm"
         />
       ) : null}
+      {isPriceThreshold ? <p id={thresholdNoteId} className="text-xs text-gray-400">{t('alerts.form.thresholdNote')}</p> : null}
+      {type === 'price_change' ? <p id={changeNoteId} className="text-xs text-gray-400">{t('alerts.quick.changeNote')}</p> : null}
       {error ? (
-        <p id="quick-alert-error" role="alert" tabIndex={-1} ref={alertRef} className="text-xs text-amber-300">{error}</p>
+        <p id={errorId} role="alert" tabIndex={-1} ref={alertRef} className="text-xs text-amber-300">{error}</p>
       ) : null}
+      <div role="status" aria-atomic="true" className={confirmation ? 'text-xs text-teal-300' : 'sr-only'}>
+        {confirmation}
+      </div>
       <div className="flex items-center gap-2">
-        <Button size="sm" variant="outline" onClick={onCreate} disabled={busy || !hydrated} aria-busy={busy} className="min-h-[44px] flex-1 gap-1.5 px-4 text-sm sm:min-h-0 sm:h-9">
+        <Button size="sm" variant="outline" onClick={onCreate} disabled={busy || !hydrated} aria-busy={busy} className="min-h-[44px] flex-1 gap-1.5 px-3 text-sm sm:min-h-0 sm:h-9">
           {busy ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <BellPlus aria-hidden="true" className="h-4 w-4" />}
           {t('alerts.quick.create')}
         </Button>
-        <Button size="sm" variant="ghost" asChild className="min-h-[44px] px-4 text-sm text-gray-300 sm:min-h-0 sm:h-9">
+        <Button size="sm" variant="ghost" asChild className="min-h-[44px] px-3 text-sm text-gray-300 sm:min-h-0 sm:h-9">
           <Link href={deepLink}>{t('alerts.quick.viewAlerts')}</Link>
         </Button>
       </div>
