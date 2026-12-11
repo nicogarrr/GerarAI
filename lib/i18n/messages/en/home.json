@@ -53,7 +53,8 @@
       "positive": "Thesis upgrade",
       "negative": "Thesis downgrade",
       "neutral": "Thesis change"
-    }
+    },
+    "retryNote": "Retry checks the failed source again; if it keeps failing, what you see comes only from the sources that responded."
   },
   "fair": {
     "none": "No fair value",
@@ -157,12 +158,15 @@
     "close": "Close {date}",
     "closeNoDate": "Close with no source date",
     "noQuote": "No quote available",
-    "noData": "no data",
     "lastNOfTotal": "The latest {n} added of {total}",
     "totalCount": "{total} in total",
     "empty": "You are not following any companies yet.",
     "addCompanies": "Add companies",
     "seeFullList": "see the full list",
+    "noQuoteTimedOut": "No quote: the row did not load within 3 s",
+    "noQuoteProviderTimedOut": "No quote: the provider did not respond in time",
+    "noQuoteError": "The quote could not be loaded",
+    "noQuoteUnavailable": "No quote available right now",
     "cachedAt": "Saved at {time}"
   },
   "sections": {

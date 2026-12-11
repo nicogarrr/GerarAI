@@ -16,7 +16,7 @@ import { type TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
 import type { HomeAlertRule } from '@/lib/home/read-section';
 import { holdingDisplayMode } from '@/lib/portfolio/holding-display';
 import { alertCardDestination, alertThesisHref } from '@/lib/alerts/card-destination';
-import { alertCardCopy, alertCardIsPublishable, alertSummaryIsSourceHeadline } from '@/lib/alerts/card-copy';
+import { alertCardCopy, alertCardIsPublishable } from '@/lib/alerts/card-copy';
 import { ExternalNewsHeadline } from '@/components/research/ExternalNewsHeadline';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import { buildPortfolioInsight } from '@/lib/portfolio-insight';
@@ -861,10 +861,8 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                                         <span className="text-xs text-gray-500">{formatUserDateTime(item.createdAt)}</span>
                                     </div>
                                     <p className="mt-2 text-sm break-words font-semibold text-gray-100">{alertHeading(copy.heading, copy.dateSuffix, item.createdAt, locale)}</p>
-                                    {/* tracked_news lleva el titular crudo de la fuente: misma
-                                        traducción bajo demanda que en /alerts (#1493). */}
-                                    {alertSummaryIsSourceHeadline(item) ? (
-                                        <ExternalNewsHeadline headline={copy.summary} url={item.sourceUrl} className="mt-1 text-sm break-words text-gray-300" />
+                                    {copy.sourceHeadline ? (
+                                        <ExternalNewsHeadline headline={copy.sourceHeadline} url={item.sourceUrl} className="mt-1 text-sm break-words text-gray-300" />
                                     ) : (
                                         <p className="mt-1 text-sm break-words text-gray-300">{copy.summary}</p>
                                     )}
@@ -952,15 +950,15 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                                     <IntentLink
                                         key={stock.symbol}
                                         href={`/research/${stock.symbol}`}
-                                        className="flex min-h-[44px] items-center justify-between gap-2 p-3 bg-surface-2 rounded-lg hover:bg-gray-800/80 transition-colors group"
+                                        className="grid min-h-[44px] min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1 p-3 bg-surface-2 rounded-lg hover:bg-gray-800/80 transition-colors group"
                                     >
                                         <div className="flex min-w-0 items-center gap-3">
                                             <div className="min-w-0">
-                                                <span className="block truncate text-white font-medium group-hover:text-yellow-400 transition-colors">{stock.symbol}</span>
+                                                <span className="block break-all text-white font-medium group-hover:text-yellow-400 transition-colors">{stock.symbol}</span>
                                                 <p className="block truncate text-xs text-gray-500" title={stock.name}>{stock.name}</p>
                                             </div>
                                         </div>
-                                        <div className="shrink-0 text-right">
+                                        <div className="min-w-0 text-right">
                                             {stock.price != null ? (
                                                 <>
                                                     <div className="text-white font-mono">{isValidCurrencyCode(stock.currency) ? formatPrice(stock.price, stock.currency) : formatNumber(stock.price)}</div>
@@ -974,12 +972,17 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                                                     )}
                                                 </>
                                             ) : (
-                                                <>
-                                                    <div className="font-mono text-gray-500" title={t('home.watchlist.noQuote')}>&mdash;</div>
-                                                    <div className="text-xs uppercase tracking-wide text-gray-500">{t('home.watchlist.noData')}</div>
-                                                </>
+                                                <div className="font-mono text-gray-500" title={t('home.watchlist.noQuote')}>&mdash;</div>
                                             )}
                                         </div>
+                                        {stock.price == null ? (
+                                            <p className="col-span-2 min-w-0 break-words text-xs text-gray-500" data-testid="watchlist-quote-reason">
+                                                {stock.noQuoteReason === 'timedOut' ? t('home.watchlist.noQuoteTimedOut')
+                                                    : stock.noQuoteReason === 'quoteTimedOut' ? t('home.watchlist.noQuoteProviderTimedOut')
+                                                        : stock.noQuoteReason === 'error' ? t('home.watchlist.noQuoteError')
+                                                            : t('home.watchlist.noQuoteUnavailable')}
+                                            </p>
+                                        ) : null}
                                     </IntentLink>
                                 ))}
                             </div>

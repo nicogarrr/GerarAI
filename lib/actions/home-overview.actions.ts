@@ -10,6 +10,7 @@ import { getFairValueReading, getScreenerStocksReal, type FairValueSource } from
 import { DCF_MIN_UPSIDE_PCT } from '@/lib/overview/dcf-candidates';
 import { fairValueGapPercent } from '@/lib/portfolio/holding-signals';
 import type { ServerTimer } from '@/lib/home/server-timing';
+import { WATCHLIST_ROW_BUDGET_MS, withinBudget } from '@/lib/watchlist/read-budget';
 
 /**
  * Lecturas agregadas del inicio.
@@ -47,6 +48,8 @@ export type HomeWatchlistItem = {
     // F358: frescura del precio; un cierre se etiqueta con su fecha si la fuente la da.
     priceKind: 'live' | 'close' | null;
     priceAsOf: string | null;
+    /** Motivo de N/D: corte de fila, corte de proveedor, error o respuesta sin precio. */
+    noQuoteReason: 'timedOut' | 'quoteTimedOut' | 'error' | 'missing' | null;
 };
 
 export type HomeWatchlistPreview = {
@@ -58,7 +61,7 @@ export type HomeWatchlistPreview = {
 /**
  * `timer` (solo observabilidad, lo pasa el route handler): anota en el
  * Server-Timing cada sub-lectura por separado (`state`, `basics`, `dated`,
- * `quote-N` = cotización del símbolo N, que topa en ENTRY_DATA_BUDGET_MS si
+ * `quote-N` = cotización del símbolo N, que topa en WATCHLIST_ROW_BUDGET_MS si
  * agotó el presupuesto). Sin `timer` no cambia nada. Las lecturas corren en
  * paralelo: los tramos se solapan y NO suman el total.
  */
@@ -94,26 +97,16 @@ export async function getHomeWatchlistPreview(limit: number, timer?: ServerTimer
     // fuente que watchlist, Movers y Mercado, F358), nunca un «sin datos»
     // fabricado ni una espera ilimitada. Las lecturas siguen en vuelo y
     // calientan las cachés para la siguiente carga.
-    const ENTRY_DATA_BUDGET_MS = 3000;
-    const entryPromises = pageItems.map((item, index) => {
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        return Promise.race([
-            basicsPromises[index].then((basics) => timed(`quote-${index}`, () => getWatchlistEntryData(item.symbol, basics))),
-            new Promise<null>((resolve) => {
-                timer = setTimeout(() => resolve(null), ENTRY_DATA_BUDGET_MS);
-            }),
-        ]).then(
-            (value) => {
-                // Sin clearTimeout el temporizador colgado mantiene la
-                // instancia serverless despierta tras responder.
-                if (timer) clearTimeout(timer);
-                return value;
-            },
-            () => {
-                if (timer) clearTimeout(timer);
-                return null;
-            },
-        );
+    const entryPromises = pageItems.map(async (item, index) => {
+        try {
+            const result = await withinBudget(
+                basicsPromises[index].then((basics) => timed(`quote-${index}`, () => getWatchlistEntryData(item.symbol, basics))),
+                WATCHLIST_ROW_BUDGET_MS,
+            );
+            return result.timedOut ? { kind: 'timedOut' as const } : { kind: 'read' as const, entry: result.value };
+        } catch {
+            return { kind: 'error' as const };
+        }
     });
     const [datedChanges, basicsList, entries] = await Promise.all([
         datedChangesPromise.catch((): Record<string, DatedChange> => ({})),
@@ -123,7 +116,8 @@ export async function getHomeWatchlistPreview(limit: number, timer?: ServerTimer
     const preview = pageItems.map((item, index): HomeWatchlistItem => {
         const symbol = item.symbol.trim().toUpperCase();
         const basics = basicsList[index] ?? null;
-        const entry = entries[index];
+        const result = entries[index];
+        const entry = result.kind === 'read' ? result.entry : null;
         // Misma regla que la página de watchlist: la cotización viva manda
         // solo cuando es realmente 'live'; en cualquier otro caso manda el
         // cierre datado etiquetado (CGEO.L: «Cierre 19 oct 0,00%» en inicio
@@ -140,6 +134,7 @@ export async function getHomeWatchlistPreview(limit: number, timer?: ServerTimer
                 changePercent: dated.changePercent,
                 priceKind: 'close',
                 priceAsOf: dated.date,
+                noQuoteReason: null,
             };
         }
         if (entry) {
@@ -151,12 +146,13 @@ export async function getHomeWatchlistPreview(limit: number, timer?: ServerTimer
                 changePercent: entry.changePercent,
                 priceKind: entry.priceKind,
                 priceAsOf: entry.priceAsOf,
+                noQuoteReason: entry.price === null ? (entry.quoteTimedOut ? 'quoteTimedOut' : 'missing') : null,
             };
         }
         // Presupuesto agotado o proveedor caído sin cierre datado: N/D
         // honesto, pero CON nombre y divisa del master si se resolvió (un
         // cierre en € no sale en $); nunca se fabrica un 0.
-        return { symbol, name: basics?.name ?? symbol, price: null, currency: basics?.currency ?? null, changePercent: null, priceKind: null, priceAsOf: null };
+        return { symbol, name: basics?.name ?? symbol, price: null, currency: basics?.currency ?? null, changePercent: null, priceKind: null, priceAsOf: null, noQuoteReason: result.kind === 'read' ? 'missing' : result.kind };
     });
     return { unavailable: false, total: items.length, items: preview };
 }

@@ -16,7 +16,7 @@ import { assertPositiveInt, assertYear } from '@/lib/validation/pathParams';
 import { classifyFichaCoverage, EXCHANGE_LABEL_BY_SUFFIX } from '@/lib/market/search-coverage';
 import { chartFallbackCurrency, isSubunitListing, normalizeSubunitCurrency } from '@/lib/market/chart-fallback-currency';
 import { alertPrimaryTicker, alertThesisHref, alertCardDestination } from '@/lib/alerts/card-destination';
-import { alertCardCopy, alertSummaryIsSourceHeadline } from '@/lib/alerts/card-copy';
+import { alertCardCopy, alertCardIsPublishable, alertSourceHeadline } from '@/lib/alerts/card-copy';
 import { etiquetaCanal, etiquetaEstadoEntrega } from '@/lib/alerts/delivery-labels';
 import { ValidationError } from '@/lib/types/errors';
 import type { TranslateFn } from '@/lib/i18n/translate';
@@ -231,11 +231,26 @@ describe('alerts/card-copy', () => {
         expect(fallback.summary).toContain('alerts.card.fallback');
     });
 
-    it('alertSummaryIsSourceHeadline: tracked_news siempre, news solo con titular', () => {
-        expect(alertSummaryIsSourceHeadline({ alert_type: 'tracked_news', eventHeadline: null })).toBe(true);
-        expect(alertSummaryIsSourceHeadline({ alert_type: 'news_material_update', eventHeadline: 'X' })).toBe(true);
-        expect(alertSummaryIsSourceHeadline({ alert_type: 'news_material_update', eventHeadline: ' ' })).toBe(false);
-        expect(alertSummaryIsSourceHeadline({ alert_type: 'price_alert', eventHeadline: 'X' })).toBe(false);
+    it('uses one real headline for both producer languages, with or without a source link', () => {
+        for (const title of ['Noticia sobre ASTS: Firma contrato', 'News about ASTS: Firma contrato']) {
+            const alert = { alert_type: 'tracked_news', eventForm: null, eventHeadline: null, title };
+            expect(alertSourceHeadline(alert)).toBe('Firma contrato');
+            expect(alertCardIsPublishable({ ...alert, sourceUrl: null })).toBe(true);
+            expect(alertCardIsPublishable({ ...alert, sourceUrl: 'https://example.com/news' })).toBe(true);
+            expect(alertSourceHeadline({ ...alert, eventHeadline: 'Titular original' })).toBe('Titular original');
+        }
+    });
+
+    it('keeps missing headlines and form summaries distinct from a source link', () => {
+        for (const title of ['Noticia sobre ASTS:', 'News about ASTS:', 'News about ASTS']) {
+            const alert = { alert_type: 'tracked_news', eventForm: null, eventHeadline: null, title };
+            expect(alertSourceHeadline(alert)).toBeNull();
+            expect(alertCardIsPublishable({ ...alert, sourceUrl: null })).toBe(false);
+            expect(alertCardIsPublishable({ ...alert, sourceUrl: 'https://example.com/news' })).toBe(true);
+        }
+        const formAlert = { alert_type: 'tracked_news', eventForm: '8-K', title: 'News about ASTS: H', eventHeadline: 'Real headline' };
+        expect(alertSourceHeadline(formAlert)).toBeNull();
+        expect(alertCardIsPublishable({ ...formAlert, sourceUrl: 'https://example.com/8k' })).toBe(true);
     });
 });
 

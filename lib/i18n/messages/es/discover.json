@@ -42,6 +42,7 @@
     "subtitle": "Resultados y dividendos de tu cartera y watchlist.",
     "open": "Ver calendario",
     "empty": "Sin resultados ni dividendos en los próximos 7 días.",
+    "emptyPartial": "No hay resultados ni dividendos verificados en los datos disponibles del calendario.",
     "emptyNoFollow": "No tienes empresas en cartera ni en la watchlist.",
     "unavailable": "No se pudo cargar el calendario.",
     "retry": "Reintentar",

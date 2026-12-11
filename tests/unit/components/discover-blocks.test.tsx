@@ -431,14 +431,14 @@ describe('DiscoverWeekBlock', () => {
         expect(screen.getByText(esDiscover.week.emptyNoFollow)).toBeTruthy();
     });
 
-    it('conteos no declarados cuentan como 0: se declara que no sigues nada', async () => {
+    it('conteos no declarados no prueban una cartera y watchlist vacías', async () => {
         const cal = calendar([], {}) as Record<string, unknown>;
         delete cal.held_count;
         delete cal.watchlist_count;
         mocks.calendar = cal;
         render(await DiscoverWeekBlock());
 
-        expect(screen.getByText(esDiscover.week.emptyNoFollow)).toBeTruthy();
+        expect(screen.queryByText(esDiscover.week.emptyNoFollow)).toBeNull();
     });
 
     it('etiqueta cartera y watchlist, y no inventa origen cuando falta', async () => {
@@ -521,12 +521,14 @@ describe('DiscoverWeekBlock', () => {
         expect(screen.getByText('ACME')).toBeTruthy();
     });
 
-    it('parcial sin eventos visibles no muestra el aviso de parcialidad', async () => {
-        mocks.calendar = calendar([], { status: 'partial' });
+    it('parcial sin eventos visibles declara que no hay eventos verificados, no que no existan', async () => {
+        mocks.calendar = calendar([], { status: 'partial', held_count: 0, watchlist_count: 0 });
         render(await DiscoverWeekBlock());
 
-        expect(screen.getByText(esDiscover.week.empty)).toBeTruthy();
-        expect(screen.queryByText(esDiscover.week.partial)).toBeNull();
+        expect(screen.getByText(esDiscover.week.emptyPartial)).toBeTruthy();
+        expect(screen.getByText(esDiscover.week.partial)).toBeTruthy();
+        expect(screen.queryByText(esDiscover.week.empty)).toBeNull();
+        expect(screen.queryByText(esDiscover.week.emptyNoFollow)).toBeNull();
     });
 });
 
