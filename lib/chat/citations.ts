@@ -93,6 +93,35 @@ export interface PortfolioChatCitation extends ChatCitation {
     url: string | null;
 }
 
+/** Bound and validate citations both at the render edge and when restored. */
+export function sanitizePortfolioChatCitations(value: unknown, limit = 24): PortfolioChatCitation[] {
+    if (!Array.isArray(value)) return [];
+    const out: PortfolioChatCitation[] = [];
+    for (const raw of value.slice(0, limit)) {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+        const c = raw as Record<string, unknown>;
+        if (typeof c.document !== 'string' || !c.document.trim() || c.document.length > 500) continue;
+        const locator = typeof c.locator === 'string' && c.locator.length <= 300 ? c.locator.trim() : '';
+        const source_type = typeof c.source_type === 'string' && c.source_type.length <= 80 ? c.source_type : null;
+        const chunk_id = typeof c.chunk_id === 'number' && Number.isSafeInteger(c.chunk_id) || typeof c.chunk_id === 'string' && c.chunk_id.length <= 160 ? c.chunk_id as string | number : null;
+        const page = typeof c.page === 'number' && Number.isSafeInteger(c.page) && c.page >= 0 ? c.page : null;
+        const rawUrl = c.url;
+        let url: string | null = null;
+        if (source_type === 'authorized_view' || locator.startsWith('authorized_view:')) {
+            if (isAuthorizedViewSourcePath(rawUrl)) url = rawUrl;
+        } else if (isInternalSourcePath(rawUrl)) {
+            url = rawUrl;
+        } else if (typeof rawUrl === 'string' && rawUrl.length <= 2048) {
+            try {
+                const parsed = new URL(rawUrl);
+                if (['https:', 'http:'].includes(parsed.protocol) && !parsed.username && !parsed.password) url = parsed.href;
+            } catch { /* malformed: render as text */ }
+        }
+        out.push({ document: c.document.trim(), locator, source_type, chunk_id, page, url });
+    }
+    return out;
+}
+
 /** Keep backend sources visible without inventing links for internal records. */
 export function toPortfolioChatCitations(sources: ChatSource[] | undefined | null): PortfolioChatCitation[] {
     const seen = new Set<string>();
