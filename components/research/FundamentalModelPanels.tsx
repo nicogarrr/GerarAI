@@ -510,28 +510,33 @@ export function DecisionAndRealityPanel({
           <GitBranch aria-hidden="true" className="h-5 w-5 text-teal-300" />
           <h2 className="text-lg font-semibold text-gray-100">{ti('research.journal.title')}</h2>
         </div>
-        <MutationForm
-          aria-label={ti('research.journal.formAria')}
-          action={createResearchDecision.bind(null, ticker)}
-          className="grid grid-cols-1 gap-3"
-          resetOnSuccess
-          successMessage={ti('research.journal.recorded')}
-        >
-          <select aria-label={ti('research.journal.decision')} className={selectClass} defaultValue="hold" name="decision">
-            {Object.entries(DECISION_LABELS).map(([value, key]) => <option key={value} value={value}>{ti(key)}</option>)}
-          </select>
-          <Textarea aria-label={ti('research.journal.rationale')} className="border-gray-700 bg-transparent text-gray-100" name="rationale" placeholder={ti('research.journal.rationalePh')} required />
-          <Textarea aria-label={ti('research.journal.mustBeTrue')} className="border-gray-700 bg-transparent text-gray-100" name="what_must_be_true" placeholder={ti('research.journal.mustBeTruePh')} />
-          {trades.length > 0 ? (
-            <select aria-label={ti('research.journal.trade')} className={selectClass} defaultValue="" name="transaction_id">
-              <option value="">{ti('research.journal.noTrade')}</option>
-              {trades.map((item) => (
-                <option key={item.id} value={item.id}>{trade(item)}</option>
-              ))}
-            </select>
-          ) : null}
-          <Button type="submit">{ti('research.journal.submit')}</Button>
-        </MutationForm>
+        <details open={decisions.length > 0} className="rounded-lg border border-gray-800 px-3 py-1">
+          <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium text-teal-300">{ti('research.journal.submit')}</summary>
+          <div className="pb-3 pt-1">
+            <MutationForm
+              aria-label={ti('research.journal.formAria')}
+              action={createResearchDecision.bind(null, ticker)}
+              className="grid grid-cols-1 gap-3"
+              resetOnSuccess
+              successMessage={ti('research.journal.recorded')}
+            >
+              <select aria-label={ti('research.journal.decision')} className={selectClass} defaultValue="hold" name="decision">
+                {Object.entries(DECISION_LABELS).map(([value, key]) => <option key={value} value={value}>{ti(key)}</option>)}
+              </select>
+              <Textarea aria-label={ti('research.journal.rationale')} className="border-gray-700 bg-transparent text-gray-100" name="rationale" placeholder={ti('research.journal.rationalePh')} required />
+              <Textarea aria-label={ti('research.journal.mustBeTrue')} className="border-gray-700 bg-transparent text-gray-100" name="what_must_be_true" placeholder={ti('research.journal.mustBeTruePh')} />
+              {trades.length > 0 ? (
+                <select aria-label={ti('research.journal.trade')} className={selectClass} defaultValue="" name="transaction_id">
+                  <option value="">{ti('research.journal.noTrade')}</option>
+                  {trades.map((item) => (
+                    <option key={item.id} value={item.id}>{trade(item)}</option>
+                  ))}
+                </select>
+              ) : null}
+              <Button type="submit">{ti('research.journal.submit')}</Button>
+            </MutationForm>
+          </div>
+        </details>
         <div className="mt-5 space-y-3">
           {decisions.length === 0 ? (
             <p className="text-sm text-gray-500">{ti('research.journal.empty')}</p>

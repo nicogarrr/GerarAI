@@ -20,3 +20,10 @@ describe('#6260 guarda estructural: decisi√≥n compacta en la primera pantalla m√
     expect(readFileSync('components/research/HeaderQuoteBlock.tsx', 'utf8')).toMatch(/<CompanyHeaderQuote[^>]*initialQuote=\{quote\}/);
   });
 });
+
+it('loads journal and management records when the canonical Sources tab opens', () => {
+  const sourcesEntry = page.match(/case 'documents':([\s\S]*?)break;/)?.[1];
+  expect(sourcesEntry).toContain("key: 'changes', promise: withResearchTelemetry('changes-workspace', () => getResearchChangesWorkspace(ticker))");
+  expect(sourcesEntry).toContain("key: 'directiva', promise: withResearchTelemetry('management-credibility', () => getManagementCredibility(ticker))");
+  expect(sourcesEntry).toContain("key: 'sources'");
+});

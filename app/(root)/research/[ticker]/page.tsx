@@ -126,6 +126,7 @@ import { Badge } from '@/components/ui/badge';
 import { CompanyLogo } from '@/components/calendar/CompanyLogo';
 import { exchangeDisplayName } from '@/lib/exchangeName';
 import { auditScoreText, auditStatusLabel, sortAuditsRecentFirst } from '@/lib/audit-status-copy';
+import { SourceAuditBlockNotice } from '@/components/research/SourceAuditBlockNotice';
 import { companyTypeLabel, etiquetaTierFuente,
   tierRankFuente, etiquetaValor, sectorIndustryLine } from '@/lib/labels';
 import { Button } from '@/components/ui/button';
@@ -743,6 +744,10 @@ function launchTabData(
     case 'documents':
       tasks.push({ key: 'documents', promise: withResearchTelemetry('documents-workspace', () => getResearchDocumentsWorkspace(ticker, false)) });
       tasks.push({ key: 'sources', promise: withResearchTelemetry('source-audits', () => getResearchSourceAuditsWorkspace(ticker)) });
+      // Seguimiento ahora vive dentro de Datos y fuentes. Sus formularios
+      // distinguen una lista realmente vacía de una lectura no realizada.
+      tasks.push({ key: 'changes', promise: withResearchTelemetry('changes-workspace', () => getResearchChangesWorkspace(ticker)) });
+      tasks.push({ key: 'directiva', promise: withResearchTelemetry('management-credibility', () => getManagementCredibility(ticker)) });
       break;
     default:
       // 'overview' no tiene workspace (el snapshot lo trae) y sus lecturas
@@ -1921,10 +1926,12 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     const t = await getT();
     const fmt = await getFormat();
     const audits = await viewData('sources');
+    const visibleAudits = sortAuditsRecentFirst(audits).slice(0, 100);
     return (
       <Panel title={t('research.fichaSourceAudits')}>
         {audits.length ? (
           <div className="space-y-3">
+            <SourceAuditBlockNotice audits={visibleAudits} locale={locale} />
             {audits.length > 100 ? <p className="text-xs text-gray-500">{t('research.fichaAuditsShown', { total: fmt.formatNumber(audits.length, { maximumFractionDigits: 0 }) })}</p> : null}
             {/* Solo la auditoría más reciente a la vista; el historial de
                 versiones viejas queda plegado (era un muro de tarjetas casi
@@ -1932,7 +1939,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
                 SEC/FMP» solo se muestra en la última: en las anteriores se
                 repetía una vez por versión (auditoría 5). */}
             {(() => {
-              const ordered = sortAuditsRecentFirst(audits);
+              const ordered = visibleAudits;
               const renderAudit = (audit: (typeof ordered)[number], showReconciliation: boolean) => <div className="rounded-lg border border-gray-800 p-4" key={audit.id}><div className="flex flex-wrap gap-2"><Badge>{auditStatusLabel(audit.passed, locale)}</Badge><Badge variant="outline">{auditScoreText(audit.passed, audit.source_coverage_score, String, locale)}</Badge><Badge variant="outline">{audit.thesis_version != null ? t('research.fichaThesisVersionShort', { version: audit.thesis_version }) : t('research.fichaThesisVersionMissing')}</Badge></div><SourceAuditDetail audit={audit} ticker={ticker} locale={locale} showReconciliation={showReconciliation} /></div>;
               const previous = ordered.slice(1, 100);
               return <>

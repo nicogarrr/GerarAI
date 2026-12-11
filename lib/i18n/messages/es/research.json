@@ -85,6 +85,18 @@
   "fichaAssignTickerToDoc": "Asigna este ticker a un documento de la biblioteca",
   "fichaNoLibraryLink": "Ningún libro, carta o nota de la biblioteca está enlazado a {ticker}.",
   "fichaSourceAudits": "Auditorías de fuentes",
+  "fichaAuditStatusBlocked": "Bloqueadas: {blocked} de las {total} auditorías consultadas. Motivos comunes: {reasons}. La bloqueada más antigua de esta lista es del {date}.",
+  "fichaAuditStatusNext": "Para resolver esos motivos: {steps}.",
+  "auditBlockReason": {
+    "conflicts": "datos en conflicto",
+    "unsupported": "afirmaciones sin fuente",
+    "valuation": "falta de datos o traza de valoración"
+  },
+  "auditBlockNext": {
+    "conflicts": "resolver las discrepancias entre fuentes",
+    "unsupported": "aportar fuentes para las afirmaciones",
+    "valuation": "completar los datos o la traza de valoración"
+  },
   "fichaAuditsShown": "Se muestran 100 de {total} auditorías: la última y hasta 99 anteriores.",
   "fichaThesisVersionShort": "tesis v{version}",
   "fichaThesisVersionMissing": "versión de tesis no registrada",
