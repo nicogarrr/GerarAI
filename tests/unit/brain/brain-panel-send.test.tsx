@@ -67,6 +67,18 @@ describe('GlobalBrainPanel: envío de preguntas', () => {
         expect(screen.getByLabelText('Pregunta al cerebro')).toHaveValue('');
     });
 
+    it('una pregunta que llega con la apertura (intención de Fuentes) se envía como una sugerencia', async () => {
+        render(<GlobalBrain userId="u1" />);
+        await act(async () => {
+            window.dispatchEvent(new CustomEvent('gerarai:open-brain', { detail: { question: '¿Qué hace AAPL?' } }));
+        });
+        await screen.findByRole('dialog', { name: 'Cerebro GerarAI' }, { timeout: 10000 });
+        await waitFor(() => expect(chatWithPortfolio).toHaveBeenCalled());
+        expect(chatWithPortfolio.mock.calls[0][0]).toBe('¿Qué hace AAPL?');
+        expect(await screen.findByText('¿Qué hace AAPL?')).toBeInTheDocument();
+        expect(screen.getByLabelText('Pregunta al cerebro')).toHaveValue('');
+    });
+
     it('pulsar Enter en el cuadro envía cuando hay texto', async () => {
         render(<GlobalBrain userId="u1" />);
         await openPanel();
