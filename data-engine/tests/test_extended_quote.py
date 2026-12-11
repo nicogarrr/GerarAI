@@ -553,3 +553,44 @@ def test_subunit_currency_normalized_for_frontend_iso_gate():
     node['meta']['currency'] = 'USD'
     q = parse_extended_chart('MSFT', node, START + 60)
     assert q.currency == 'USD'
+
+
+def _next_session_with_stale_extended_bar(*, day_close: bool, overnight: bool) -> dict:
+    node = chart()
+    periods = node['meta']['currentTradingPeriod']
+    node['meta']['tradingPeriods'] = {name: [[period]] for name, period in periods.items()}
+    node['meta']['currentTradingPeriod'] = {
+        name: {key: value + 86400 for key, value in period.items()} for name, period in periods.items()
+    }
+    node['meta']['previousClose'] = 102
+    # Previous-day post, or the tail of its overnight session on Friday.
+    old_extended = START + (55800 if overnight else 23400)
+    node['timestamp'] = [START + 23340, old_extended]
+    node['indicators']['quote'][0]['close'] = [102, 100]
+    if day_close:
+        # Today's closing print is metadata only: the latest candle is still stale.
+        node['meta']['regularMarketTime'] = START + 86400 + 23400
+        node['meta']['regularMarketPrice'] = 110
+    return node
+
+
+@pytest.mark.parametrize('overnight', [False, True])
+def test_stale_extended_candle_cannot_use_newer_regular_close(overnight):
+    q = parse_extended_chart(
+        'MSFT', _next_session_with_stale_extended_bar(day_close=True, overnight=overnight), START + 86400 + 23430
+    )
+    assert q.session == 'post' and q.price_session == ('overnight' if overnight else 'post')
+    assert q.price == 100 and q.regular_close == 110 and q.regular_close_date == '2026-10-09'
+    assert q.change is None and q.change_percent is None
+
+
+@pytest.mark.parametrize('overnight', [False, True])
+@pytest.mark.parametrize(('offset', 'session'), [(-30, 'pre'), (60, 'regular')])
+def test_extended_change_uses_actual_candle_session_even_after_session_changes(overnight, offset, session):
+    q = parse_extended_chart(
+        'MSFT', _next_session_with_stale_extended_bar(day_close=False, overnight=overnight), START + 86400 + offset
+    )
+    assert q.session == session and q.price_session == ('overnight' if overnight else 'post')
+    assert q.price == 100 and q.regular_close == 102 and q.regular_close_date == '2026-10-08'
+    assert q.change == pytest.approx(-2)
+    assert q.change_percent == pytest.approx(-2 / 102 * 100)

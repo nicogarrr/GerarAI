@@ -50,6 +50,7 @@ def test_con_una_barra_real_overnight_se_etiqueta_con_su_hora():
     assert quote.session == "cerrado"
     assert quote.price_session == "overnight"
     assert quote.price == 346.5 and quote.timestamp == _et(6, 21, 30)
+    assert quote.change is None and quote.change_percent is None  # No verified Sunday regular close.
 
 
 def test_barra_overnight_futura_respecto_a_now_se_ignora():
