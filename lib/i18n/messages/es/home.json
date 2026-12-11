@@ -11,6 +11,7 @@
     "empty": "Sin datos de índices en este momento.",
     "changeMissing": "Variación N/D",
     "session": "Sesión del {date}",
+    "mixedSessions": "Sesión de referencia: {date}. Las tarjetas de otras sesiones indican su fecha.",
     "sessionUpdated": "Sesión del {date} · {time}",
     "updatedAt": "Actualizado {time}",
     "dateMissing": "Fecha N/D"

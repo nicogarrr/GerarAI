@@ -55,17 +55,31 @@ export function MarketIndicesGrid({
     }
     // Instante de cada cifra (ms) o null si el backend no lo declara.
     const asOfMs = (item: MarketIndex): number | null =>
-        typeof item.priceAsOf === 'number' && item.priceAsOf > 0 ? item.priceAsOf * 1000 : null;
+        typeof item.priceAsOf === 'number' && Number.isFinite(item.priceAsOf) && item.priceAsOf > 0
+            && Number.isFinite(new Date(item.priceAsOf * 1000).getTime()) ? item.priceAsOf * 1000 : null;
     // Fecha de sesión UNIFICADA: el día de la última actualización de la
     // rejilla (no una por tarjeta, que podían discrepar entre cargas).
     const sessionMs = rows.map(asOfMs).filter((ms): ms is number => ms !== null).sort((a, b) => b - a)[0] ?? null;
-    const sessionDay = sessionMs === null
-        ? null
-        : fmt.formatMarketDate(sessionMs, { day: 'numeric', month: 'short' });
+    const dayKey = (ms: number) => fmt.formatMarketDate(ms, { year: 'numeric', month: 'numeric', day: 'numeric' });
+    const sessionKey = sessionMs === null ? null : dayKey(sessionMs);
+    const mixedSessions = sessionKey !== null && rows.some(item => {
+        const ms = asOfMs(item);
+        return ms !== null && dayKey(ms) !== sessionKey;
+    });
+    const marketYear = (ms: number) => fmt.formatMarketDate(ms, { year: 'numeric' });
+    const sessionYear = sessionMs === null ? null : marketYear(sessionMs);
+    const spansYears = sessionYear !== null && rows.some(item => {
+        const ms = asOfMs(item);
+        return ms !== null && marketYear(ms) !== sessionYear;
+    });
+    const displayDay = (ms: number) => fmt.formatMarketDate(ms, { day: 'numeric', month: 'short', ...(spansYears ? { year: 'numeric' } : {}) });
+    const sessionDay = sessionMs === null ? null : displayDay(sessionMs);
     return (
         <>
         {sessionDay ? (
-            <p className="mb-2 text-xs text-gray-500">{t('home.market.session', { date: sessionDay })}</p>
+            <p className={`mb-2 text-xs ${mixedSessions ? 'text-amber-200' : 'text-gray-500'}`} data-testid="market-reference-session">
+                {t(mixedSessions ? 'home.market.mixedSessions' : 'home.market.session', { date: sessionDay })}
+            </p>
         ) : null}
         {/* max-sm:gap-2 + max-sm:px-2 (abajo): en /discover la tarjeta útil mide
             ~115px a 375px (va dentro de una surface-card con p-5) y ni a 14px cabía
@@ -86,11 +100,11 @@ export function MarketIndicesGrid({
                 // de la cifra es de otro día que la sesión unificada, se
                 // muestra su propia fecha y hora para no mentir sobre el día.
                 const ms = asOfMs(index);
-                const ownDay = ms === null ? null : fmt.formatMarketDate(ms, { day: 'numeric', month: 'short' });
+                const ownDay = ms === null ? null : displayDay(ms);
                 const ownTime = ms === null ? null : fmt.formatMarketDate(ms, { hour: '2-digit', minute: '2-digit' });
                 const freshness = ms === null
                     ? t('home.market.dateMissing')
-                    : ownDay === sessionDay
+                    : dayKey(ms) === sessionKey
                         ? t('home.market.updatedAt', { time: ownTime as string })
                         : t('home.market.sessionUpdated', { date: ownDay as string, time: ownTime as string });
                 // Espacio normal antes de la unidad, siempre: Intl es-ES separa
@@ -116,7 +130,7 @@ export function MarketIndicesGrid({
                                 ? t('home.market.changeMissing')
                                 : fmt.formatPercent(change, { fromRatio: false, digits: 2, signDisplay: 'always' })}
                         </p>
-                        <p className="mt-1 truncate text-xs text-gray-500" title={ms === null ? undefined : freshness}>
+                        <p className="mt-1 min-w-0 break-words text-xs leading-4 text-gray-500" data-testid="market-row-freshness">
                             {freshness}
                         </p>
                     </li>
