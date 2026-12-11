@@ -26,6 +26,7 @@ from app.models import (
     ValuationOutput,
 )
 from app.schemas import CompanySnapshotOut
+from app.services.decision_valuation_units import snapshot_valuation_units
 from app.services.document_visibility import without_archive_duplicates
 from app.services.fair_value_service import (
     THESIS_MAX_AGE_DAYS,
@@ -767,6 +768,9 @@ class CompanySnapshotService:
                 thesis,
                 None if shared_thesis else model_withheld_reason(thesis, model),
             )
+
+            if thesis_summary["margin_of_safety_status"] != "withheld":
+                thesis_summary["decision_valuation"] = snapshot_valuation_units(company, thesis)
 
         if thesis_summary and thesis_summary["margin_of_safety_status"] == "withheld":
             margin_fields = {key: thesis_summary[key] for key in margin_fields}

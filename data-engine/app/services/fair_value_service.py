@@ -49,6 +49,7 @@ from app.models import Company, FundamentalModelVersion, ThesisVersion, Valuatio
 from app.schemas.api import VALUATION_WITHHELD_REASON, valuation_uses_inferred_inputs
 from app.services.date_format import readable_date
 from app.services.thesis_publication_gate import thesis_withheld_reasons
+from app.services.decision_valuation_units import listed_basis, positive_value, value_currency
 from app.valuation.currency import listing_currency, normalize_currency
 
 logger = logging.getLogger(__name__)
@@ -91,6 +92,11 @@ class Candidate:
     # no gana limpia: el motor publicable la desplaza con el motivo visible.
     inputs_fresh: bool | None = None
     model_current: bool | None = None
+    currency: str | None = None
+    value_per_share_basis: str | None = None
+    adr_ratio: float | None = None
+    used_listed_value: bool = False
+
 
 
 @dataclass(frozen=True)
@@ -110,7 +116,7 @@ class EngineBlock:
 def _positive(raw: object) -> float | None:
     try:
         value = float(raw)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     # inf ("Infinity" en un payload JSON) tampoco es un valor justo.
     return value if math.isfinite(value) and value > 0 else None
@@ -510,12 +516,26 @@ def thesis_candidates(
             thesis_version=int(row.version),
             inputs_fresh=freshness.get(int(row.company_id)),
             model_current=model_current.get(int(row.company_id)),
+            **_candidate_units(basis),
         )
     return out
 
 
+def _candidate_units(payload: dict) -> dict:
+    listed = payload.get('listed_share_values')
+    basis = payload.get('value_per_share_basis')
+    return {
+        'currency': value_currency(payload.get('value_currency')),
+        'value_per_share_basis': basis if isinstance(basis, str) else None,
+        'adr_ratio': positive_value(payload.get('adr_ratio')),
+        'used_listed_value': isinstance(listed, dict) and any(
+            _positive(listed.get(key)) is not None for key in ('expected', 'base')
+        ),
+    }
+
+
 def _fair_value_currency(company: Company) -> str | None:
-    """Divisa principal del listado comparable con el valor justo."""
+    """Legacy label for non-decision consumers; not evidence of the source unit."""
     raw = getattr(company, "currency", None)
     if raw is None:
         return None
@@ -523,6 +543,18 @@ def _fair_value_currency(company: Company) -> str | None:
     if divisor != 1:
         return major
     return listing_currency(getattr(company, "ticker", None), raw)
+
+
+def _decision_projection(reading: dict, company: Company, thesis: Candidate | None, engine: Candidate | None) -> dict:
+    candidate = thesis if reading['source'] == 'tesis' else engine if reading['source'] else None
+    if candidate is None or candidate.currency is None:
+        return {**reading, 'value': None, 'currency': None, 'share_basis': None}
+    share_basis = listed_basis(
+        company, candidate.value_per_share_basis, candidate.adr_ratio,
+        used_listed_value=candidate.used_listed_value,
+    )
+    return {**reading, 'value': reading['value'] if share_basis else None,
+            'currency': candidate.currency, 'share_basis': share_basis}
 
 
 def listed_value(source: object, *, fallback: dict | None) -> float | None:
@@ -880,6 +912,7 @@ def persisted_engine_readings(
             estimated_inputs=_estimated_inputs(payload),
             method_label=_method_label(payload),
             warnings=_engine_warnings(payload),
+            **_candidate_units(payload),
         )
     if gaps is not None:
         models_by_company = {int(model.company_id): model for model in models}
@@ -926,7 +959,7 @@ def resolve_fair_values(
         )
         reading["ticker"] = str(company.ticker).upper()
         reading["currency"] = _fair_value_currency(company)
-        out[int(company.id)] = reading
+        out[company_id] = reading
     return out
 
 
@@ -949,7 +982,8 @@ def _live_cache_key(db: Session, company: Company) -> str:
 
 
 def resolve_fair_value_cached(
-    db: Session, company: Company, *, live: bool = True, ttl: int = FAIR_VALUE_LIVE_CACHE_TTL_SECONDS
+    db: Session, company: Company, *, live: bool = True, ttl: int = FAIR_VALUE_LIVE_CACHE_TTL_SECONDS,
+    decision_units: bool = False,
 ) -> dict:
     """resolve_fair_value con cache Redis por (tenant, empresa, dia).
 
@@ -968,13 +1002,14 @@ def resolve_fair_value_cached(
     try:
         client = _redis_client()
         if client is not None:
-            key = _live_cache_key(db, company)
+            key = _live_cache_key(db, company) + (":decision-v1" if decision_units else "")
             raw = client.get(key)
             if raw is not None:
                 return _json.loads(raw)
     except Exception:  # noqa: BLE001 - cache best-effort, fail-open
         client, key = None, None
-    reading = resolve_fair_value(db, company, live=live)
+    reading = (resolve_fair_value(db, company, live=live, decision_units=True) if decision_units
+               else resolve_fair_value(db, company, live=live))
     if client is not None and key is not None:
         try:
             client.set(key, _json.dumps(reading, default=str), ex=max(int(ttl), 1))
@@ -984,7 +1019,7 @@ def resolve_fair_value_cached(
 
 
 def resolve_fair_value(
-    db: Session, company: Company, *, live: bool = True, today: date | None = None
+    db: Session, company: Company, *, live: bool = True, today: date | None = None, decision_units: bool = False
 ) -> dict:
     """Valor justo de un ticker. Con ``live`` recalcula el motor si hace falta.
 
@@ -1031,6 +1066,7 @@ def resolve_fair_value(
                     as_of=today,
                     publishable=bool(result.get("publishable")),
                     warnings=_engine_warnings(result),
+                    **_candidate_units(result),
                 )
             elif result.get("status") in ("insufficient_data", "quema_de_caja"):
                 # El motor respondio: con los datos actuales no hay cifra (o hay
@@ -1064,5 +1100,7 @@ def resolve_fair_value(
         absence=_no_candidate_reason(thesis_gaps.get(int(company.id)), engine_gap),
     )
     reading["ticker"] = str(company.ticker).upper()
+    if decision_units:
+        return _decision_projection(reading, company, thesis, engine)
     reading["currency"] = _fair_value_currency(company)
     return reading

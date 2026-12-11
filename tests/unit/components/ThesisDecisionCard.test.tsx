@@ -12,6 +12,7 @@ const thesis = {
     current_price: '100',
     base_value: '110',
     margin_of_safety: '0.1667',
+    decision_valuation: { expected_value: 120, currency: 'USD', share_basis: 'ordinary_share' as const, price: 100, price_currency: 'USD', price_as_of: '2026-11-30' },
     catalysts: [{ label: 'Resultados', date: '2027-01-28' }],
     invalidation_criteria: ['Margen bruto < 40 %'],
 };
@@ -148,11 +149,23 @@ describe('ThesisDecisionCard', () => {
     });
 });
 
+describe('rating belongs to the thesis, not the current quote', () => {
+    it.each([
+        ['es', /Valoración de la tesis.*1 dic 2026.*compra/i],
+        ['en', /Thesis rating.*Dec 1, 2026.*buy/i],
+    ] as const)('attributes and dates the compact badge with no valuation evidence (%s)', (locale, badge) => {
+        render(<ThesisDecisionCard compact thesis={{ ...thesis, decision_valuation: null }} model={{ publishable: true }} locale={locale} />);
+        const card = screen.getByTestId('thesis-decision-card');
+        expect(card).toHaveTextContent(badge);
+        expect(card).toHaveTextContent(locale === 'es' ? 'N/D' : 'N/A');
+    });
+});
+
 describe('ThesisDecisionCard: un solo precio actual por ficha', () => {
-    const msft = { ...thesis, expected_value: '500', current_price: '506.24', base_value: '480', margin_of_safety: '-0.0125' };
+    const msft = { ...thesis, expected_value: '500', current_price: '506.24', base_value: '480', margin_of_safety: '-0.0125', decision_valuation: { ...thesis.decision_valuation, expected_value: 500, price: 506.24 } };
 
     it('con cotización viva, «Precio actual» y el margen salen del precio vivo y no del de la tesis', () => {
-        render(<ThesisDecisionCard thesis={msft} model={{ publishable: true }} currency="USD" locale="es" livePrice={{ price: 468.12, currency: 'USD' }} />);
+        render(<ThesisDecisionCard thesis={msft} model={{ publishable: true }} currency="USD" locale="es" livePrice={{ price: 468.12, currency: 'USD', label: 'Precio actual' }} />);
         const card = screen.getByTestId('thesis-decision-card');
         expect(card).toHaveTextContent('Precio actual');
         expect(card).toHaveTextContent(/468,12/);
@@ -161,7 +174,7 @@ describe('ThesisDecisionCard: un solo precio actual por ficha', () => {
         // La cifra de la tesis solo aparece rotulada con su fecha.
         const note = screen.getByTestId('thesis-decision-snapshot-note');
         expect(note).toHaveTextContent(/506,24/);
-        expect(note).toHaveTextContent(/Al generar la tesis/);
+        expect(note).toHaveTextContent(/Precio de referencia de la tesis/);
         const currentCell = screen.getByText('Precio actual').closest('div');
         expect(currentCell).toHaveTextContent(/468,12/);
         expect(currentCell).not.toHaveTextContent(/506,24/);
@@ -177,9 +190,10 @@ describe('ThesisDecisionCard: un solo precio actual por ficha', () => {
     });
 
     it('una cotización en otra divisa no se mezcla con las cifras de la tesis', () => {
-        render(<ThesisDecisionCard thesis={msft} model={{ publishable: true }} currency="USD" locale="es" livePrice={{ price: 430, currency: 'EUR' }} />);
+        render(<ThesisDecisionCard thesis={msft} model={{ publishable: true }} currency="USD" locale="es" livePrice={{ price: 430, currency: 'EUR', label: 'Cotización del listado' }} />);
         const card = screen.getByTestId('thesis-decision-card');
         expect(card).not.toHaveTextContent('Precio actual');
-        expect(card).not.toHaveTextContent(/430/);
+        expect(card).toHaveTextContent(/430,00/);
+        expect(screen.getByText('Margen de seguridad').closest('div')).toHaveTextContent('N/D');
     });
 });

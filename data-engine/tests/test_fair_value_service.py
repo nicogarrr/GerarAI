@@ -436,3 +436,36 @@ def test_single_ticker_non_live_reads_persisted_block(db):
     out = fvs.resolve_fair_value(db, company, live=False, today=TODAY)
     assert out["value"] is None
     assert "revenue" in out["reason"]
+
+
+@pytest.mark.parametrize('source_currency,wanted', [('EUR', 'EUR'), (None, None), ('GBp', None)])
+def test_persisted_engine_candidate_never_copies_company_currency(db, source_currency, wanted):
+    company = _company(db, 'BABA')  # master USD; ADR represents eight ordinary shares
+    model = ValuationModel(company_id=company.id, model_type='dcf', version=1,
+                           status='final', calculation_trace={})
+    db.add(model)
+    db.flush()
+    db.add(ValuationOutput(valuation_model_id=model.id, scenario='base', value_per_share=12,
+                           output_payload={'expected_value': 12, 'adr_ratio': 8,
+                                           'listed_share_values': {'expected': 96},
+                                           'value_per_share_basis': 'ordinary_share',
+                                           'value_currency': source_currency}))
+    db.commit()
+    legacy = fvs.resolve_fair_values(db, [company])[company.id]
+    assert legacy == fvs.resolve_fair_value(db, company, live=False)
+    assert legacy['value'] == 96 and legacy['currency'] == 'USD' and 'share_basis' not in legacy
+    out = fvs.resolve_fair_value(db, company, live=False, decision_units=True)
+    assert out['value'] == (96 if wanted else None)
+    assert out['currency'] == wanted
+    assert out['share_basis'] == ('adr' if wanted else None)
+
+
+def test_legacy_adr_record_without_a_ratio_cannot_return_ordinary_value_as_canonical(db):
+    company = _company(db, 'BABA')
+    _engine_output(db, company, status='final', expected=12)
+    db.commit()
+    assert fvs.resolve_fair_values(db, [company])[company.id]['value'] == 12
+    reading = fvs.resolve_fair_value(db, company, live=False, decision_units=True)
+    assert reading['value'] is None
+    assert reading['share_basis'] is None
+    assert reading['currency'] is None

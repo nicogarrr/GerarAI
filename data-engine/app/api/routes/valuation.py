@@ -51,7 +51,7 @@ def fair_values(
 
 
 @router.get("/{ticker}/fair-value")
-def fair_value(ticker: str, db: Session = Depends(get_db)) -> dict:
+def fair_value(ticker: str, db: Session = Depends(get_db), decision_units: bool = False) -> dict:
     """Valor justo único de un ticker; recalcula el motor si la tesis no basta.
 
     El recalculo pasa por cache Redis (FAIR_VALUE_LIVE_CACHE_TTL_SECONDS):
@@ -61,7 +61,9 @@ def fair_value(ticker: str, db: Session = Depends(get_db)) -> dict:
     company = resolve_company(db, ticker)
     if not company:
         raise HTTPException(status_code=404, detail="Company not found")
-    return {**resolve_fair_value_cached(db, company, live=True), "precedence": PRECEDENCE_TEXT}
+    reading = (resolve_fair_value_cached(db, company, live=True, decision_units=True) if decision_units
+               else resolve_fair_value_cached(db, company, live=True))
+    return {**reading, "precedence": PRECEDENCE_TEXT}
 
 
 @router.get("/{ticker}", response_model=ValuationResponse)

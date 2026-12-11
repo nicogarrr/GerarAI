@@ -30,8 +30,22 @@ export type CanonicalFairValue = {
   estimated_inputs?: string[];
   method_label?: string | null;
   currency?: string | null;
+  ticker?: string;
+  share_basis?: 'ordinary_share' | 'adr' | null;
   precedence?: string;
 };
+
+/** Isolated decision-card contract. Other consumers retain the legacy reading. */
+export const getDecisionFairValue = cache(async (ticker: string): Promise<CanonicalFairValue | null> => {
+  try {
+    return await researchRequest<CanonicalFairValue>(
+      `/api/valuation/${encodeURIComponent(ticker)}/fair-value?decision_units=true`,
+      { cache: 'no-store' },
+    );
+  } catch {
+    return null;
+  }
+});
 
 export const getCanonicalFairValue = cache(
   async (ticker: string): Promise<CanonicalFairValue | null> => {

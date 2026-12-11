@@ -57,6 +57,15 @@ def test_sessions(now, session, price):
         assert q.change == price - 100
 
 
+@pytest.mark.parametrize(('provider_symbol', 'proved'), [('BABA', 'BABA'), ('9988.HK', None), (None, None)])
+def test_listing_symbol_requires_matching_provider_identity(provider_symbol, proved):
+    node = chart()
+    node['meta']['symbol'] = provider_symbol
+    quote = parse_extended_chart('BABA', node, START + 60)
+    assert quote.price == 101
+    assert quote.listing_symbol == proved
+
+
 def test_post_change_against_regular_close_like_audit_6():
     """Caso auditoría 6 (hallazgo 4): NVDA post-cierre 125,15 US$ con cierre
     regular 132,82 US$ y cierre anterior 122,19 US$: la variación es −7,67

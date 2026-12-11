@@ -340,3 +340,30 @@ def test_snapshot_margin_requires_provenance_preserving_archived_number(db, conv
         assert summary.margin_of_safety_convention == convention
         assert summary.margin_of_safety_status == ("verified" if expected else "unknown_convention")
     assert thesis.margin_of_safety == Decimal("0.3")
+
+
+@pytest.mark.parametrize('basis_verified', [True, False])
+def test_snapshot_exposes_only_proved_adr_decision_units(db, basis_verified):
+    company = _company(db, 'BABA')
+    _fill(db, company, thesis_versions=1, changes=0)
+    thesis = db.scalar(select(ThesisVersion).where(ThesisVersion.company_id == company.id))
+    model = db.scalar(select(FundamentalModelVersion).where(FundamentalModelVersion.company_id == company.id))
+    model.publishable = True
+    thesis.created_at = datetime(2026, 12, 1, 12, tzinfo=UTC)
+    thesis.expected_value = Decimal('12')
+    thesis.current_price = Decimal('70')
+    thesis.valuation_basis = {
+        'value_per_share_basis': 'ordinary_share', 'value_currency': 'EUR',
+        'price_currency': 'USD', 'price_as_of': '2026-11-30', 'hidden': 'not for the wire',
+        **({'adr_ratio': 8, 'listed_share_values': {'expected': 96}} if basis_verified else {}),
+    }
+    db.commit()
+    wire = _dump(CompanySnapshotService().build(db, company))['latest_thesis']
+    assert 'valuation_basis' not in wire
+    if basis_verified:
+        assert wire['decision_valuation'] == {
+            'expected_value': 96, 'currency': 'EUR', 'share_basis': 'adr',
+            'price': 70, 'price_currency': 'USD', 'price_as_of': '2026-11-30',
+        }
+    else:
+        assert wire['decision_valuation'] is None
