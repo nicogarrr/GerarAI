@@ -75,3 +75,65 @@ it('shows uncertain dividend details without a click', () => {
     expect(screen.getByText(detail)).toBeVisible();
     expect(screen.queryByRole('button', {name: 'research.chart.detail'})).toBeNull();
 });
+
+// Auditoría 8, hallazgo 4: «Eventos del periodo» listaba 498 noticias con su
+// botón «Detalle», una página interminable. Se pagina a 20 por página.
+describe('paginación de eventos del periodo', () => {
+    const many: PriceEvent[] = Array.from({ length: 25 }, (_, i) => ({
+        id: `news-${i + 1}`, date: `2026-11-${String(28 - i).padStart(2, '0')}`, kind: 'news' as const,
+        title: `Evento ${i + 1}`, detail: null, source: 'Fuente', source_url: null,
+    }));
+    const renderMany = () => render(
+        <PriceEventsPanel events={many} hiddenKinds={new Set()} onToggleKind={() => {}} onFocus={() => {}} hourly={false} t={t} formatMarketDate={(d) => String(d)} />,
+    );
+
+    it('muestra 20 eventos con contador y carga el resto al pulsar', () => {
+        renderMany();
+        expect(screen.getByText('Evento 20')).toBeVisible();
+        expect(screen.queryByText('Evento 21')).toBeNull();
+        expect(screen.getByText('research.chart.eventsShowing')).toBeVisible();
+        fireEvent.click(screen.getByRole('button', { name: 'research.chart.eventsShowMore' }));
+        expect(screen.getByText('Evento 21')).toBeVisible();
+        expect(screen.getByText('Evento 25')).toBeVisible();
+        expect(screen.queryByRole('button', { name: 'research.chart.eventsShowMore' })).toBeNull();
+    });
+
+    it('con 20 eventos o menos no hay botón de cargar más', () => {
+        render(
+            <PriceEventsPanel events={many.slice(0, 20)} hiddenKinds={new Set()} onToggleKind={() => {}} onFocus={() => {}} hourly={false} t={t} formatMarketDate={(d) => String(d)} />,
+        );
+        expect(screen.queryByRole('button', { name: 'research.chart.eventsShowMore' })).toBeNull();
+    });
+
+    it('al cambiar de rango vuelve a la primera página', () => {
+        const { rerender } = renderMany();
+        fireEvent.click(screen.getByRole('button', { name: 'research.chart.eventsShowMore' }));
+        expect(screen.getByText('Evento 25')).toBeVisible();
+        rerender(
+            <PriceEventsPanel events={many.map((e) => ({ ...e, id: `other-${e.id}` }))} hiddenKinds={new Set()} onToggleKind={() => {}} onFocus={() => {}} hourly={false} t={t} formatMarketDate={(d) => String(d)} />,
+        );
+        expect(screen.queryByText('Evento 21')).toBeNull();
+    });
+});
+
+describe('toggle de burbujas en el gráfico', () => {
+    it('llama al toggle y refleja su estado', () => {
+        const onToggleMarkers = vi.fn();
+        const { rerender } = render(
+            <PriceEventsPanel events={EVENTS} hiddenKinds={new Set()} onToggleKind={() => {}} showMarkers onToggleMarkers={onToggleMarkers} onFocus={() => {}} hourly={false} t={t} formatMarketDate={(d) => String(d)} />,
+        );
+        const toggle = screen.getByRole('button', { name: 'research.chart.markersToggle' });
+        expect(toggle.getAttribute('aria-pressed')).toBe('true');
+        fireEvent.click(toggle);
+        expect(onToggleMarkers).toHaveBeenCalledTimes(1);
+        rerender(
+            <PriceEventsPanel events={EVENTS} hiddenKinds={new Set()} onToggleKind={() => {}} showMarkers={false} onToggleMarkers={onToggleMarkers} onFocus={() => {}} hourly={false} t={t} formatMarketDate={(d) => String(d)} />,
+        );
+        expect(screen.getByRole('button', { name: 'research.chart.markersToggle' }).getAttribute('aria-pressed')).toBe('false');
+    });
+
+    it('sin toggle no se muestra el botón', () => {
+        renderPanel();
+        expect(screen.queryByRole('button', { name: 'research.chart.markersToggle' })).toBeNull();
+    });
+});
