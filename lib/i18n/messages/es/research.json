@@ -2156,6 +2156,26 @@
     "leasesPartialNote": "El pasivo por arrendamientos puede ser parcial: la ingesta no distingue si el emisor declaró solo la parte no corriente.",
     "noShortTermInvestments": "Sin inversiones a corto plazo declaradas en este cierre: no se resta nada por ese concepto."
   },
+  "thesis5y": {
+    "title": "Proyección a 5 años",
+    "noData": "Sin proyección calculable: faltan los fundamentales base (ingresos, FCF o acciones).",
+    "notAvailable": "N/D",
+    "target": "Precio objetivo a 5 años",
+    "currentPrice": "Precio actual {price} ({date})",
+    "mos": "Margen de seguridad {mos}",
+    "scenarioBear": "Pesimista",
+    "scenarioBase": "Base",
+    "scenarioBull": "Optimista",
+    "year": "Ejercicio",
+    "revenue": "Ingresos",
+    "fcf": "FCF",
+    "eps": "BPA",
+    "growth": "Crecimiento",
+    "fcfMargin": "Margen FCF",
+    "warning": "Aviso de coherencia",
+    "persisted": "Proyección guardada v{version} ({date})",
+    "currencyNote": "Cifras en la moneda de reporte de la empresa; el objetivo, en la moneda de cotización."
+  },
   "thesisWithheld": {
     "dated": "Texto archivado de v{version}, generada el {date}: resumen y cifras retenidos porque {reason}. No se presentan como análisis actual; el original se conserva guardado.",
     "undated": "Texto archivado de v{version}, sin fecha de generación verificada: resumen y cifras retenidos porque {reason}. No se presentan como análisis actual; el original se conserva guardado.",
