@@ -132,9 +132,9 @@ export default function GemsView() {
                 </div>
             </div>
 
-            {error && (
-                <Card className="rounded-lg border border-red-700 bg-red-900/20 p-4 text-sm text-red-400">{error}</Card>
-            )}
+            <div role="alert" aria-atomic="true" className={error ? undefined : 'sr-only'}>
+                {error ? <Card className="rounded-lg border border-red-700 bg-red-900/20 p-4 text-sm text-red-400">{error}</Card> : null}
+            </div>
 
             {reviewInFlight && !reviewing ? <p className="text-xs text-amber-300">{t('propicks.gems.reviewStillPending')}</p> : null}
 

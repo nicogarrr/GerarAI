@@ -30,6 +30,7 @@ describe('GemsView: estados de carga, error y revision', () => {
         render(<GemsView />);
         await waitFor(() => expect(screen.getByText(/No se pudieron cargar|could not be loaded|couldn't/i)).toBeInTheDocument());
         expect(reviewButton()).toBeDisabled();
+        expect(screen.getByRole('alert')).toHaveTextContent(/No se pudieron cargar|could not be loaded|couldn't/i);
         // con error no se pinta el estado vacio (no se confunde un fallo con "sin joyas")
         expect(screen.queryByText(/Sin joyas|No gems/i)).not.toBeInTheDocument();
     });
@@ -141,7 +142,8 @@ describe('GemsView: estados de carga, error y revision', () => {
         try {
             fireEvent.click(reviewButton());
             await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
-            expect(screen.getByText(previousReview ? /mantiene los resultados anteriores/ : /no tiene resultados de esta revisión/)).toBeInTheDocument();
+            expect(screen.getByRole('alert')).toHaveTextContent(previousReview ? /mantiene los resultados anteriores/ : /no tiene resultados de esta revisión/);
+            expect(screen.getByRole('status')).not.toHaveTextContent(/no respondió/);
             expect(Boolean(screen.queryByText('Tesis previa'))).toBe(previousReview);
             expect(reviewButton()).toBeDisabled();
             fireEvent.click(reviewButton());
