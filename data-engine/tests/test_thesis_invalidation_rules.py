@@ -25,6 +25,7 @@ from app.models.entities import (
 from app.services.alert_rule_service import AlertRuleService
 from app.services.thesis_invalidation_rules import (
     RULE_TYPE,
+    describe_rule,
     normalize_rules,
     sync_thesis_rules,
 )
@@ -104,6 +105,17 @@ def test_normalize_rejects_unmeasurable_rules_in_spanish(bad):
 def test_normalize_drops_exact_duplicates():
     rule = {"metric": "precio", "operator": "<", "threshold": 250}
     assert len(normalize_rules([rule, dict(rule)])) == 1
+
+
+def test_describe_rule_price_threshold_two_decimals():
+    # Verificado en vivo 2026-12-11: /alerts mostraba «MIND: invalidación de
+    # tesis · precio > 3,19591436» sin redondear. Un precio va a 2 decimales.
+    assert describe_rule({"metric": "precio", "operator": ">", "threshold": 3.19591436}) == "precio > 3,20"
+    assert describe_rule({"metric": "precio", "operator": "<", "threshold": 250}) == "precio < 250,00"
+    # Una metrica financiera conserva sus decimales: «ROIC < 0,075» no es
+    # «< 0,08» (dos criterios distintos darian el mismo nombre de regla).
+    assert describe_rule({"metric": "metrica:roic", "operator": "<", "threshold": 0.075}) == "roic < 0,075"
+    assert describe_rule({"metric": "margen_seguridad_pct", "operator": "<", "threshold": -10}) == "margen de seguridad < -10,00 %"
 
 
 # --- sincronizacion con AlertRule -----------------------------------------

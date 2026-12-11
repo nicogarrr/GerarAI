@@ -50,12 +50,14 @@ interface ProPicksTabsProps {
     initialPicks: ProPick[];
     generatedAt?: string;
     passedCount?: number | null;
+    /** Tamaño del universo del mismo run que generatedAt (ronda A11). */
+    universeSize?: number | null;
     initialFollowedSymbols?: string[];
     /** Selección publicada por otro tenant: se muestra con aviso. */
     shared?: boolean;
 }
 
-export default function ProPicksTabs({ strategies, initialPicks, generatedAt, passedCount = null, initialTab = 'picks', initialFollowedSymbols = [], shared = false }: ProPicksTabsProps) {
+export default function ProPicksTabs({ strategies, initialPicks, generatedAt, passedCount = null, universeSize = null, initialTab = 'picks', initialFollowedSymbols = [], shared = false }: ProPicksTabsProps) {
     const locale = useLocale();
     const t = useT();
     const merged = mergeStrategies(strategies).map((s) => localizeStrategy(s, locale, t));
@@ -245,7 +247,7 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
                         </button>
                     ))}
                 </div>
-                <div hidden={activeTab !== 'picks'}><EnhancedProPicksContent initialPicks={initialPicks} generatedAt={generatedAt} initialPassedCount={passedCount} initialFollowedSymbols={initialFollowedSymbols} onRunUpdated={handleRunUpdated} /></div>
+                <div hidden={activeTab !== 'picks'}><EnhancedProPicksContent initialPicks={initialPicks} generatedAt={generatedAt} initialPassedCount={passedCount} initialUniverseSize={universeSize} initialFollowedSymbols={initialFollowedSymbols} onRunUpdated={handleRunUpdated} /></div>
                 {activeTab === 'joyas' && <GemsView />}
                 {activeTab === 'deepvalue' && <DeepValueView />}
                 {activeTab === 'radar' && <RadarGlobalView />}
@@ -295,11 +297,10 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
                     ))}
                 </div>
                 {activeTab === 'backtest' && (<>
-                {/* Track record vivo de las selecciones reales (snapshots
-                    mensuales point-in-time), encima del baseline walk-forward:
-                    es la evidencia que de verdad le importa a Nico. */}
-                <TrackRecordView />
-
+                {/* Walk-forward ANTES del track record (vivo A12 2026-12-11):
+                    la tabla de 717 filas enterraba el unico backtest medido
+                    (neto -7,57 % vs SPY +7,23 %) y su advertencia de alcance.
+                    El track record va despues, colapsado por defecto. */}
                 <Card className="flex min-w-0 flex-col gap-4 p-4 md:flex-row md:items-center md:justify-between">
                     <p className="max-w-xl text-sm leading-6 text-gray-400">
                         {t('propicks.tabs.baselineNote')}
@@ -359,10 +360,16 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
                     </Card>
                 )}
 
+                {/* Track record vivo de las selecciones reales (snapshots
+                    mensuales point-in-time), despues del walk-forward y
+                    colapsado por defecto: 717 filas sin buscador ni
+                    paginacion no pueden ir por delante del backtest. */}
+                <TrackRecordView />
+
                 </>)}
                 {dcaVisited && (
                     <div hidden={activeTab !== 'backtest'}>
-                        <DcaBacktestPanel requestState={dcaRequest} onRequestState={setDcaRequest} unavailable={loading || reloadRequired} />
+                        <DcaBacktestPanel requestState={dcaRequest} onRequestState={setDcaRequest} unavailable={loading || reloadRequired} unavailableNote={loading ? t('propicks.dcaBacktest.unavailableWalkforward') : reloadRequired ? t('propicks.dcaBacktest.unavailableReload') : undefined} />
                     </div>
                 )}
                 {activeTab === 'paper' && <PaperTradingView locale={locale} />}

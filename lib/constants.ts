@@ -24,7 +24,6 @@ import {
   Newspaper,
   Receipt,
   Settings,
-  Share2,
   Shield,
   Sparkles,
   Star,
@@ -108,12 +107,24 @@ export const NAV_SECTIONS: NavSection[] = [{
   items: [
     { href: '/inicio', labelKey: 'nav.items.inicio', icon: Home },
     { href: '/portfolio', labelKey: 'nav.portfolio', icon: Briefcase },
+    // Plan de inversión: vivía solo en el catálogo (migas/buscador) y no se
+    // llegaba desde el menú (A12-vivo, rutas huérfanas: /plan, /screener e
+    // /insider no tenían entrada en el menú principal). Sin entrada aquí un
+    // usuario real no lo encuentra salvo por URL directa.
+    { href: '/plan', labelKey: 'nav.items.plan', icon: Target },
     { href: '/research', labelKey: 'nav.research', icon: FileSearch },
     // Recomendaciones del cerebro: la vista
     // vive en /recomendaciones (página en main desde #7766) y cuelga del hub
     // Research; sin entrada aquí solo se llegaba por URL o por el buscador.
     { href: '/recomendaciones', labelKey: 'nav.items.recomendaciones', icon: Lightbulb },
     { href: '/discover', labelKey: 'nav.items.discover', icon: Filter },
+    // Screener e Insider: igual que /plan, solo en el catálogo (A12-vivo).
+    // En el catálogo Screener cuelga de /screeners (hub Descubrir) e Insider
+    // de Señales (hub Descubrir); en el menú lateral entran como destinos
+    // propios, como /recomendaciones. Biblioteca no se toca (decisión de
+    // producto pendiente de Nicolás).
+    { href: '/screener', labelKey: 'nav.screener', icon: LineChart },
+    { href: '/insider', labelKey: 'nav.items.insider', icon: Users },
     { href: '/watchlist', labelKey: 'nav.items.watchlist', icon: Star },
     { href: '/knowledge', labelKey: 'nav.items.knowledge', icon: BookOpen },
   ],
@@ -184,7 +195,11 @@ export const ROUTE_CATALOG: NavSection[] = [
         icon: BookOpen,
         hub: '/knowledge',
         subnavHideSelf: true,
-        children: [{ href: '/knowledge-graph', labelKey: 'nav.items.grafo', icon: Share2, hub: '/knowledge' }],
+        // Sin hijo /knowledge-graph (A12 en vivo): el Grafo rompe de forma
+        // determinista (dos intentos, siempre el error con referencia
+        // 1174495047) y su enlace se quita del menú, del subnav, de las
+        // migas y del buscador hasta que funcione. La ruta sigue existiendo
+        // por URL directa para diagnosticarla.
       },
       // Resultado real de las tesis publicadas a 6 y 12 meses (acierto, error
       // mediano y muestra): la prueba de si Research acierta, por eso cuelga

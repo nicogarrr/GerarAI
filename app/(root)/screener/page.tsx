@@ -128,6 +128,11 @@ async function MoversVista({ vista }: { vista: Exclude<Vista, 'empresas'> }) {
   const caption = vista === 'subidas' ? t('screener.captionSubidas') : vista === 'bajadas' ? t('screener.captionBajadas') : t('screener.captionActivas');
   return (
     <main id="content" tabIndex={-1} className="mx-auto w-full max-w-full min-w-0 space-y-6 overflow-x-clip">
+      {/* La barra única del screener también aquí: sin ella, desde Subidas /
+          Bajadas / Activas no había forma de llegar a «Mis filtros» ni a
+          «Ranking de fosos» (las vistas solo pintaban VistaTabs). Activa en
+          «Explorar»: estas vistas son sub-vistas de Explorar. */}
+      <ScreenerTabs active="explorar" />
       <div className="min-w-0">
         <h1 className="text-2xl font-semibold break-words text-gray-100">{t('nav.screener')}</h1>
         {movers.session_date ? (
@@ -185,6 +190,9 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
   if (vista === 'regimen') {
     return (
       <main id="content" tabIndex={-1} className="mx-auto w-full max-w-full min-w-0 space-y-6 overflow-x-clip">
+        {/* Igual que en las vistas de movimientos: sin la barra única no
+            había forma de llegar a «Mis filtros» ni a «Ranking de fosos». */}
+        <ScreenerTabs active="explorar" />
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold break-words text-gray-100">{t('nav.screener')}</h1>
         </div>

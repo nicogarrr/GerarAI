@@ -13,6 +13,16 @@ vi.mock('@/lib/actions/alerts.actions', () => ({
     getRecentTriggeredAlerts: vi.fn(async () => []),
 }));
 vi.mock('@/lib/actions/telegram.actions', () => ({ getTelegramStatus: vi.fn(async () => null) }));
+// Canales conocidos (sin canal activo, pero sabido): #7987 bloquea «Crear
+// alerta» mientras los canales sean desconocidos, y sin este mock la
+// lectura real nunca resuelve en el test y el alta queda bloqueada.
+vi.mock('@/lib/alerts/delivery-channels-fetch', () => ({
+    fetchDeliveryChannels: vi.fn(async () => ({
+        telegramSubs: [],
+        emailStatus: { email: null, smtp: false, preferences: [] },
+        pushStatus: { enabled: false, public_key: null, devices: 0, preferences: [] },
+    })),
+}));
 vi.mock('@/lib/alerts/alerts-overview-fetch', () => ({
     fetchAlertsOverview: async () => {
         const alerts = await import('@/lib/actions/alerts.actions');

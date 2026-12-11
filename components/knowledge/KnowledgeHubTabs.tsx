@@ -7,7 +7,9 @@ import { useT } from '@/lib/i18n/client';
 const TABS = [
   { href: '/knowledge', key: 'nav.items.knowledge' },
   { href: '/inversores/aprender', key: 'investors.nav.learn' },
-  { href: '/knowledge-graph', key: 'nav.items.grafo' },
+  // Sin Grafo (A12 en vivo): /knowledge-graph rompe de forma determinista
+  // (referencia 1174495047 en dos intentos); el enlace vuelve cuando la
+  // página funcione. La ruta sigue existiendo por URL directa.
   { href: '/inversores/canales', key: 'nav.items.canales' },
 ] as const;
 

@@ -66,6 +66,10 @@ export default async function ProPicksPage({ searchParams }: { searchParams: Pro
     // embudo, nunca la hora de carga de la página (F49). Sin run completado
     // es null y la tarjeta lo dice en vez de inventar una fecha.
     const generatedAt = initialResult.runAsOf ?? undefined;
+    // El universo es del MISMO run que la fecha (ronda A11): /research
+    // contaba «Todas 2.139» y ProPicks «Universo: 2.141» sin fecha, la
+    // misma definición en momentos distintos. Sin run, sin cifra.
+    const universeSize = initialResult.universeSize ?? undefined;
 
     const initialFollowedSymbols = watchlistItems.map((item) => item.symbol);
 
@@ -82,7 +86,7 @@ export default async function ProPicksPage({ searchParams }: { searchParams: Pro
             </div>
 
             {/* Picks IA + Backtesting por estrategia */}
-            <ProPicksTabs initialTab={initialTab} strategies={strategies} initialPicks={initialResult.picks} generatedAt={generatedAt} passedCount={initialResult.passedCount} initialFollowedSymbols={initialFollowedSymbols} shared={initialResult.shared} />
+            <ProPicksTabs initialTab={initialTab} strategies={strategies} initialPicks={initialResult.picks} generatedAt={generatedAt} passedCount={initialResult.passedCount} universeSize={universeSize} initialFollowedSymbols={initialFollowedSymbols} shared={initialResult.shared} />
         </main>
     );
 }

@@ -26,7 +26,10 @@ function PctWithSpy({ value, spy }: { value: number | null; spy: number | null }
     );
 }
 
-function PickRow({ pick }: { pick: TrackRecordPick }) {
+/** La columna «A 90 dias» esta entera pendiente hasta feb 2027 (vivo A12):
+    si ningun pick tiene pct_90d, la columna se omite y se dice una sola vez
+    cuando habra datos, en vez de repetir «pendiente» en 717 filas. */
+function PickRow({ pick, showHorizon }: { pick: TrackRecordPick; showHorizon: boolean }) {
     const t = useT();
     const { formatMarketDate, formatPrice, na } = useFormat();
     // Sin divisa válida el importe no tiene unidad verificable: N/D con motivo, nunca el número pelado ni un símbolo vacío.
@@ -78,19 +81,21 @@ function PickRow({ pick }: { pick: TrackRecordPick }) {
                     <PctWithSpy value={pick.pct_since_entry} spy={pick.spy_pct_since_entry} />
                 )}
             </td>
+            {showHorizon && (
             <td className="py-2">
                 <PctWithSpy value={pick.pct_90d} spy={pick.spy_pct_90d} />
                 {pick.horizon_date && pick.pct_90d === null && (
                     <span className="block text-right text-xs text-gray-500">{t('propicks.trackRecord.pending', { date: formatMarketDate(pick.horizon_date) })}</span>
                 )}
             </td>
+            )}
         </tr>
     );
 }
 
 export default function TrackRecordView() {
     const t = useT();
-    const { formatMarketDate } = useFormat();
+    const { formatMarketDate, formatNumber } = useFormat();
     const [data, setData] = useState<TrackRecordResponse | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
@@ -108,6 +113,11 @@ export default function TrackRecordView() {
         // Carga inicial tras montar: el setState de load no es síncrono en el efecto.
         queueMicrotask(() => void load());
     }, []);
+
+    // Toda la columna «A 90 dias» pendiente: no hay ningun dato que mostrar
+    // en ella (vivo A12: 717 filas con «— SPY — pendiente (28 feb 2027)»).
+    const allHorizonPending = (data?.picks.length ?? 0) > 0 && data!.picks.every((pick) => pick.pct_90d === null);
+    const horizonDate = data?.picks.find((pick) => pick.horizon_date)?.horizon_date ?? null;
 
     return (
         <Card className="p-4">
@@ -141,8 +151,18 @@ export default function TrackRecordView() {
                 </div>
             )}
 
+            {allHorizonPending && horizonDate && (
+                <p className="mt-4 text-xs text-gray-500">
+                    {t('propicks.trackRecord.horizonAllPending', { date: formatMarketDate(horizonDate) })}
+                </p>
+            )}
+
             {data && data.picks.length > 0 && (
-                <div className="mt-4 overflow-x-auto">
+                <details className="mt-4">
+                    <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium text-teal-300 hover:text-teal-200 sm:min-h-10">
+                        {t('propicks.trackRecord.showTable', { count: formatNumber(data.picks.length, { maximumFractionDigits: 0 }) })}
+                    </summary>
+                <div className="mt-2 overflow-x-auto">
                     <table className="w-full min-w-[640px]">
                         <caption className="sr-only">
                             {t('propicks.trackRecord.caption')}
@@ -153,12 +173,14 @@ export default function TrackRecordView() {
                                 <th className="py-2 pr-3 text-left" scope="col">{t('propicks.trackRecord.colEntry')}</th>
                                 <th className="py-2 pr-3 text-left" scope="col">{t('propicks.trackRecord.colExit')}</th>
                                 <th className="py-2 pr-3 text-right" scope="col">{t('propicks.trackRecord.colSinceEntry')}</th>
+                                {!allHorizonPending && (
                                 <th className="py-2 text-right" scope="col">{t('propicks.trackRecord.colHorizon', { days: data.horizon_days })}</th>
+                                )}
                             </tr>
                         </thead>
                         <tbody>
                             {data.picks.map((pick) => (
-                                <PickRow key={`${pick.ticker}-${pick.entry_month}`} pick={pick} />
+                                <PickRow key={`${pick.ticker}-${pick.entry_month}`} pick={pick} showHorizon={!allHorizonPending} />
                             ))}
                         </tbody>
                     </table>
@@ -171,6 +193,7 @@ export default function TrackRecordView() {
                         <p className="mt-2 text-xs text-gray-500">{t('propicks.trackRecord.spyMissing')}</p>
                     )}
                 </div>
+                </details>
             )}
 
             {data && !error && data.snapshots_count > 0 && data.avisos_pit && data.avisos_pit.length > 0 && (
