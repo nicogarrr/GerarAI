@@ -76,7 +76,7 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
     if (logLine) console.info(logLine);
 
     return (
-        <div className="flex min-h-dvh flex-col text-gray-300">
+        <div data-brain-owner={user.id} className="flex min-h-dvh flex-col text-gray-300">
             <a href="#content" className="skip-link">{t('landing.shell.skipLink')}</a>
 
             {/* Banner y header comparten un unico contenedor pegajoso: asi el

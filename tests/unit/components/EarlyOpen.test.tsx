@@ -12,7 +12,7 @@ import { ChatIntentLinks } from '@/components/research/ChatIntentLinks';
 import { GuideBrainButton } from '@/components/research/GuideBrainButton';
 import { GuideContextPanel } from '@/components/research/GuideContextPanel';
 import { EARLY_OPEN_CAPTURE_JS, EARLY_OPEN_NAV_KEY, consumeEarlyNavOpen } from '@/lib/early-open';
-import { OPEN_BRAIN_PENDING_KEY, markBrainReady } from '@/lib/brain/open-brain';
+import { BRAIN_OWNER_ATTR, OPEN_BRAIN_PENDING_KEY, markBrainReady } from '@/lib/brain/open-brain';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/inicio', useRouter: () => ({ push: vi.fn(), prefetch: vi.fn(), refresh: vi.fn() }) }));
 vi.mock('@/lib/actions/finnhub.actions', () => ({ searchStocksWithStatus: vi.fn(async () => []) }));
@@ -22,13 +22,20 @@ vi.mock('@/lib/popular-stocks-loader', () => ({ loadPopularStocks: vi.fn(async (
 // Execute the exact inline source once, as the initial HTML does. All tests
 // click real SSR/component output, not synthetic hand-written buttons.
 window.eval(EARLY_OPEN_CAPTURE_JS);
-afterEach(() => { document.querySelectorAll('[data-ssr-test]').forEach((el) => el.remove()); });
+afterEach(() => { document.body.removeAttribute(BRAIN_OWNER_ATTR); document.querySelectorAll('[data-ssr-test]').forEach((el) => el.remove()); });
 beforeEach(() => {
     sessionStorage.clear();
+    document.body.setAttribute(BRAIN_OWNER_ATTR, 'u1');
     markBrainReady(false);
     vi.stubGlobal('matchMedia', vi.fn((media: string) => ({ matches: false, media, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
 });
 afterAll(async () => { await import('@/components/SearchCommandDialog'); });
+
+function pendingDetail() {
+    const entry = JSON.parse(sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY) ?? 'null');
+    expect(entry).toMatchObject({ owner: 'u1', source: location.pathname, target: location.pathname, at: expect.any(Number) });
+    return entry.detail;
+}
 
 function ssr(tree: React.ReactNode) {
     const host = document.createElement('div');
@@ -55,7 +62,7 @@ describe('initial HTML clicks before React hydration', () => {
     it('retains a real SSR brain click when GlobalBrain is not listening yet', () => {
         const html = ssr(<HeaderBrainButton />);
         fireEvent.click(html.querySelector('button')!);
-        expect(sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY)).toBe('null');
+        expect(pendingDetail()).toBeNull();
         html.remove();
     });
     it('dispatches once when GlobalBrain is ready but HeaderBrainButton is not hydrated', () => {
@@ -78,7 +85,7 @@ describe('initial HTML clicks before React hydration', () => {
     it('hydrated HeaderBrainButton still retains the intent if GlobalBrain mounts later', () => {
         render(<HeaderBrainButton />);
         fireEvent.click(screen.getByRole('button', { name: 'Abrir el cerebro' }));
-        expect(sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY)).toBe('null');
+        expect(pendingDetail()).toBeNull();
     });
     it('HeaderBrainButton hidratado lleva data-hydrated: sus clics van a React, no a la captura', () => {
         // Auditorías 9/10/11: era el ÚNICO gatillo data-early-open="brain"
@@ -158,7 +165,7 @@ describe('brain entries in the initial HTML', () => {
         expect(button).toHaveAttribute('data-early-open', 'brain');
         expect(button).toHaveAttribute('data-early-open-detail', JSON.stringify({ question: themeQuestion }));
         fireEvent.click(button);
-        expect(sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY)).toBe(JSON.stringify({ question: themeQuestion }));
+        expect(pendingDetail()).toEqual({ question: themeQuestion });
         html.remove();
     });
     it('retains an SSR GuideBrainButton click with the ticker', () => {
@@ -166,7 +173,7 @@ describe('brain entries in the initial HTML', () => {
         const button = within(html).getByRole('button', { name: 'Guía de investigación' });
         expect(button).toHaveAttribute('data-early-open', 'brain');
         fireEvent.click(button);
-        expect(sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY)).toBe(JSON.stringify({ ticker: 'ASTS' }));
+        expect(pendingDetail()).toEqual({ ticker: 'ASTS' });
         html.remove();
     });
     it.each(intents)('retains an SSR %s intent click with its exact question', (label, question) => {
@@ -174,7 +181,7 @@ describe('brain entries in the initial HTML', () => {
         const button = within(html).getByRole('button', { name: label });
         expect(button).toHaveAttribute('data-early-open', 'brain');
         fireEvent.click(button);
-        expect(JSON.parse(sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY)!)).toEqual({ ticker: 'BRK.B', question });
+        expect(pendingDetail()).toEqual({ ticker: 'BRK.B', question });
         html.remove();
     });
     it('retains an SSR ask-form click with the question already typed in the DOM', () => {
@@ -185,7 +192,7 @@ describe('brain entries in the initial HTML', () => {
         (within(html).getByRole('textbox', { name: 'Pregunta sobre ASTS' }) as HTMLInputElement).value = '  ¿Qué riesgos tiene ASTS?  ';
         // preventDefault frena el submit nativo aún sin onSubmit hidratado.
         expect(fireEvent.click(submit)).toBe(false);
-        expect(sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY)).toBe(JSON.stringify({ ticker: 'ASTS', question: '¿Qué riesgos tiene ASTS?' }));
+        expect(pendingDetail()).toEqual({ ticker: 'ASTS', question: '¿Qué riesgos tiene ASTS?' });
         html.remove();
     });
     it('retains nothing when the typed question fails the hydrated contract', () => {
@@ -204,7 +211,7 @@ describe('brain entries in the initial HTML', () => {
         const html = ssr(<BrainAskForm ticker="ASTS" />);
         (within(html).getByRole('textbox', { name: 'Pregunta sobre ASTS' }) as HTMLInputElement).value = '¿Qué riesgos tiene ASTS?';
         expect(fireEvent.submit(html.querySelector('form')!)).toBe(false);
-        expect(sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY)).toBe(JSON.stringify({ ticker: 'ASTS', question: '¿Qué riesgos tiene ASTS?' }));
+        expect(pendingDetail()).toEqual({ ticker: 'ASTS', question: '¿Qué riesgos tiene ASTS?' });
         html.remove();
     });
     it('retains nothing on Enter with a short question, without reload', () => {
@@ -233,7 +240,7 @@ describe('brain entries in the initial HTML', () => {
         const button = within(html).getByRole('button', { name: 'Preguntar al Cerebro' });
         expect(button).toHaveAttribute('data-early-open', 'brain');
         fireEvent.click(button);
-        expect(sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY)).toBe(JSON.stringify({ ticker: 'ASTS', review_id: 7 }));
+        expect(pendingDetail()).toEqual({ ticker: 'ASTS', review_id: 7 });
         html.remove();
     });
     it('retains an SSR ChangesFeed open-review click with its review anchor', () => {
@@ -241,7 +248,7 @@ describe('brain entries in the initial HTML', () => {
         const button = within(html).getByRole('button', { name: 'Abrir en el Cerebro' });
         expect(button).toHaveAttribute('data-early-open', 'brain');
         fireEvent.click(button);
-        expect(sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY)).toBe(JSON.stringify({ ticker: 'ASTS', review_id: 7 }));
+        expect(pendingDetail()).toEqual({ ticker: 'ASTS', review_id: 7 });
         html.remove();
     });
     it('stores a bare null when the retained detail is not a JSON object', () => {
@@ -249,11 +256,11 @@ describe('brain entries in the initial HTML', () => {
         const button = within(html).getByRole('button', { name: 'Guía de investigación' });
         button.setAttribute('data-early-open-detail', '{not json');
         fireEvent.click(button);
-        expect(sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY)).toBe('null');
+        expect(pendingDetail()).toBeNull();
         sessionStorage.removeItem(OPEN_BRAIN_PENDING_KEY);
         button.setAttribute('data-early-open-detail', '[1,2]');
         fireEvent.click(button);
-        expect(sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY)).toBe('null');
+        expect(pendingDetail()).toBeNull();
         html.remove();
     });
     it('dispatches the parsed detail at once when GlobalBrain is already listening', () => {

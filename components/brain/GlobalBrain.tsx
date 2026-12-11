@@ -1,13 +1,13 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useT } from '@/lib/i18n/client';
 import { usePathname } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { BrainGlassesIcon } from '@/components/brain/BrainGlassesIcon';
 import { brainStorageKey, restoreConversation, serializeConversation, type StoredBrainMessage } from '@/lib/brain/conversation';
-import { BRAIN_LIBRARY_CONTEXT_ID, markBrainReady, OPEN_BRAIN_PENDING_KEY, type OpenBrainDetail, knowledgeHandoff, readLibraryContext, type KnowledgeBrainContext } from '@/lib/brain/open-brain';
+import { BRAIN_LIBRARY_CONTEXT_ID, markBrainReady, normalizeBrainOpen, takeBrainOpen, clearBrainOpen, type OpenBrainDetail, knowledgeHandoff, readLibraryContext, type KnowledgeBrainContext } from '@/lib/brain/open-brain';
 import type { BrainMessage } from './GlobalBrainPanel';
 import type { AiAvailabilityBlocks } from '@/components/ai/AiAvailabilityNotice';
 
@@ -48,11 +48,16 @@ interface GlobalBrainProps {
  * desmonte. El panel pesado vive en GlobalBrainPanel (chunk diferido).
  */
 export function GlobalBrain({ userId }: GlobalBrainProps) {
+    // El panel, su historial en memoria y los bloqueos de #7814 pertenecen
+    // a una sola identidad; desmontar invalida también las respuestas tardías.
+    return <UserBrain key={userId} userId={userId} />;
+}
+
+function UserBrain({ userId }: GlobalBrainProps) {
     const t = useT();
     const pathname = usePathname();
     const [isOpen, setIsOpen] = useState(false);
-    const [availabilityMemory, setAvailabilityMemory] = useState(() => ({ userId, blocks: new Map() as AiAvailabilityBlocks }));
-    if (availabilityMemory.userId !== userId) setAvailabilityMemory({ userId, blocks: new Map() });
+    const [availabilityBlocks] = useState<AiAvailabilityBlocks>(() => new Map());
     // Pista de apertura: la etiqueta "Pregunta al Cerebro" se ve unos
     // segundos al cargar y se pliega sola (vuelve con hover/foco). Sin ella
     // el botón flotante era un cerebro suelto que nadie tocaba (Tester Nico).
@@ -86,25 +91,27 @@ export function GlobalBrain({ userId }: GlobalBrainProps) {
             current = marker;
             setKnowledge(readLibraryContext(marker));
         };
-        queueMicrotask(sync);
+        let active = true;
+        queueMicrotask(() => { if (active) sync(); });
         const observer = new MutationObserver(sync);
         observer.observe(document.body, { childList: true, subtree: true });
-        return () => observer.disconnect();
+        return () => { active = false; observer.disconnect(); };
     }, [pathname]);
 
     // Una apertura sin detalle (botón «Cerebro» de la BottomNav) conserva el
     // contexto vigente, p. ej. el de la Biblioteca; con detalle manda él.
-    function openWithDetail(detail?: OpenBrainDetail | null) {
+    const openWithDetail = useCallback((detail?: OpenBrainDetail | null) => {
         setIsOpen(true);
         if (detail) setKnowledge(knowledgeHandoff(detail));
         openSeqRef.current += 1;
         setOpenDetail({ detail: detail ?? null, seq: openSeqRef.current });
         void loadBrainPanel();
-    }
+    }, []);
 
     useEffect(() => {
         const openFromNavigation = (event: Event) => {
-            openWithDetail((event as CustomEvent<OpenBrainDetail>).detail);
+            const detail = normalizeBrainOpen((event as CustomEvent<OpenBrainDetail>).detail);
+            if (detail !== undefined) { clearBrainOpen(); openWithDetail(detail); }
         };
         window.addEventListener('gerarai:open-brain', openFromNavigation);
         markBrainReady(true);
@@ -112,31 +119,21 @@ export function GlobalBrain({ userId }: GlobalBrainProps) {
             markBrainReady(false);
             window.removeEventListener('gerarai:open-brain', openFromNavigation);
         };
-    }, []);
+    }, [openWithDetail]);
 
     // Handoff sin carrera: la página-redirect del antiguo /research/assistant
     // escribe el detalle ANTES de navegar y aquí se recoge ya montado (también
     // en la carga directa, donde los efectos hijos corren antes que este).
     useEffect(() => {
-        let pending: OpenBrainDetail | null = null;
-        let hasPending = false;
-        try {
-            const raw = window.sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY);
-            if (raw) {
-                window.sessionStorage.removeItem(OPEN_BRAIN_PENDING_KEY);
-                pending = JSON.parse(raw) as OpenBrainDetail | null;
-                hasPending = true;
-            }
-        } catch {
-            pending = null;
-        }
-        // Handoff desde un almacén externo (sessionStorage) tras montar o
-        // cambiar de ruta: el setState no puede ser síncrono en el efecto.
-        if (hasPending) {
-            const detail = pending;
-            queueMicrotask(() => openWithDetail(detail));
-        }
-    }, [pathname]);
+        let active = true;
+        const seq = openSeqRef.current;
+        queueMicrotask(() => {
+            if (!active) return;
+            const pending = takeBrainOpen(userId, pathname);
+            if (pending !== undefined && seq === openSeqRef.current) openWithDetail(pending);
+        });
+        return () => { active = false; };
+    }, [pathname, userId, openWithDetail]);
 
     useEffect(() => {
         let stored: StoredBrainMessage[] | null = null;
@@ -149,8 +146,14 @@ export function GlobalBrain({ userId }: GlobalBrainProps) {
         // no síncrono dentro del efecto. Y la persistencia NO se habilita
         // hasta aplicar lo restaurado: si no, la primera escritura (el saludo
         // inicial) pisa el historial guardado antes de leerlo.
-        if (stored) queueMicrotask(() => { setMessages(stored as BrainMessage[]); restoredRef.current = true; });
+        let active = true;
+        if (stored) queueMicrotask(() => {
+            if (!active) return;
+            setMessages(stored as BrainMessage[]);
+            restoredRef.current = true;
+        });
         else restoredRef.current = true;
+        return () => { active = false; restoredRef.current = false; };
     }, [userId]);
 
     useEffect(() => {
@@ -173,12 +176,12 @@ export function GlobalBrain({ userId }: GlobalBrainProps) {
             <Suspense fallback={<BrainPanelLoading />}>
                 <GlobalBrainPanel
                     userId={userId}
-                    availabilityBlocks={availabilityMemory.blocks}
+                    availabilityBlocks={availabilityBlocks}
                     knowledge={knowledge}
                     openDetail={openDetail}
                     messages={messages}
                     setMessages={setMessages}
-                    onClose={() => setIsOpen(false)}
+                    onClose={() => { setIsOpen(false); setOpenDetail(null); }}
                     onClearKnowledge={() => setKnowledge(null)}
                 />
             </Suspense>
@@ -207,7 +210,7 @@ export function GlobalBrain({ userId }: GlobalBrainProps) {
                 {hint}
             </span>
             <Button
-                onClick={() => setIsOpen(true)}
+                onClick={() => { clearBrainOpen(); openWithDetail(); }}
                 onPointerDown={() => void loadBrainPanel()}
                 onFocus={() => void loadBrainPanel()}
                 aria-label={t('brain.openAria')}

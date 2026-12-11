@@ -34,9 +34,9 @@ test('1. contrato del handoff: evento, clave de sesión y detalle tipado', () =>
 });
 
 test('2. el redirect escribe el handoff ANTES de navegar y conserva la revisión', () => {
-  assert.match(redirect, /JSON\.stringify\(detail\)/);
+  assert.match(openBrain, /window\.sessionStorage\.setItem\(OPEN_BRAIN_PENDING_KEY, JSON\.stringify/);
   assert.match(redirect, /\.\.\.\(reviewId \? \{ review_id: reviewId \} : \{\}\)/);
-  const write = redirect.indexOf('window.sessionStorage.setItem(OPEN_BRAIN_PENDING_KEY');
+  const write = redirect.indexOf('queueBrainOpen(detail, href)');
   const navigate = redirect.indexOf('router.replace(');
   assert.ok(write > -1, 'el redirect no escribe el handoff en sessionStorage');
   assert.ok(navigate > -1, 'el redirect no navega');
@@ -46,8 +46,9 @@ test('2. el redirect escribe el handoff ANTES de navegar y conserva la revisión
 test('3. el Cerebro escucha el evento con detalle y consume el handoff de sesión', () => {
   assert.ok(brain.includes("window.addEventListener('gerarai:open-brain', openFromNavigation)"));
   assert.match(brain, /\(event as CustomEvent<OpenBrainDetail>\)\.detail/);
-  assert.match(brain, /window\.sessionStorage\.getItem\(OPEN_BRAIN_PENDING_KEY\)/);
-  assert.match(brain, /window\.sessionStorage\.removeItem\(OPEN_BRAIN_PENDING_KEY\)/);
+  assert.match(brain, /takeBrainOpen\(userId, pathname\)/);
+  assert.match(openBrain, /window\.sessionStorage\.getItem\(OPEN_BRAIN_PENDING_KEY\)/);
+  assert.match(openBrain, /window\.sessionStorage\.removeItem\(OPEN_BRAIN_PENDING_KEY\)/);
 });
 
 test('3b. modo guía: ticker y review_id llegan al asistente de research (solo lectura)', () => {
