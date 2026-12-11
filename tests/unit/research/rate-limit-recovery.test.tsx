@@ -26,6 +26,25 @@ it('renders a clear 429 state before Next redacts the server error, with a coold
     expect(retry).toBeDisabled(); // a rapid second click cannot generate another burst
 });
 
+it('clicking retry at zero does not restart the countdown (vivo 2026-12-11: each click put the timer back at 60 s)', async () => {
+    const result = await renderWithRateLimit(async () => { throw new AppError('Rate limit exceeded', 'RESEARCH_API_ERROR', 429); });
+    vi.useFakeTimers();
+    render(result);
+    const retry = screen.getByRole('button');
+    expect(retry).toHaveTextContent('Reintentar en 60 s');
+    await act(async () => { vi.advanceTimersByTime(60_000); });
+    expect(retry).toBeEnabled();
+    fireEvent.click(retry);
+    expect(refresh).toHaveBeenCalledOnce();
+    // El clic no rearma la espera: el botón pasa a «Reintentando…», nunca a
+    // «Reintentar en 60 s». La cuenta atrás solo la rearma el servidor.
+    expect(retry).toHaveTextContent('Reintentando…');
+    expect(retry).not.toHaveTextContent('Reintentar en 60 s');
+    await act(async () => { vi.advanceTimersByTime(10_000); });
+    expect(retry).toBeEnabled();
+    expect(retry).toHaveTextContent('Reintentar');
+});
+
 it.each([401, 403, 404, 500])('preserves non-429 error %i instead of inventing throttling', async status => {
     const error = new AppError('other', 'RESEARCH_API_ERROR', status);
     await expect(renderWithRateLimit(async () => { throw error; })).rejects.toBe(error);
@@ -53,6 +72,15 @@ it('keeps the route wired through the server boundary, not the redacted client e
     // El render pasa por renderWithRateLimit (el 429 no llega a la pantalla de error
     // redactada del cliente); desde #6859 va dentro de try/finally con el timer SSR.
     expect(source).toMatch(/return await renderWithRateLimit\(\(\) => ResearchCompanyContent\(props, ssr\)\);/);
+});
+
+it('BackendOffline retries in the ficha keep the requested view (vivo 2026-12-11: manual retry dropped ?view=valoracion)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const source = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
+    // Snapshot failure AND view-read failure both retry to the active view.
+    expect(source.match(/retryHref=\{viewRetryHref\(ticker, activeView\)\}/g)?.length).toBe(2);
+    // The identity «Reintentar» link keeps the view too.
+    expect(source).toMatch(/href=\{viewRetryHref\(ticker, activeView\)\}/);
 });
 
 it('shows the cooldown in English too', async () => {
