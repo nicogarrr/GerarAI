@@ -3,6 +3,7 @@ import { getLocale, getT } from '@/lib/i18n/server';
 import type { Locale } from '@/lib/i18n/locale';
 import { createTranslator, type TranslateFn } from '@/lib/i18n/translate';
 import Link from 'next/link';
+import { LinkPendingIndicator } from '@/components/layout/LinkPendingIndicator';
 import { EmptyLink, EmptyState } from '@/components/ui/empty-state';
 import { TickerContextBadges } from '@/components/common/TickerContextBadges';
 import type { ResearchNewsEvent } from '@/lib/actions/research.actions';
@@ -48,7 +49,7 @@ function reviewHref(ticker: string): string {
   return `/research/${encodeURIComponent(ticker)}?view=seguimiento`;
 }
 
-const PAGER_LINK = 'inline-flex min-h-11 min-w-11 items-center rounded-lg border border-gray-700 bg-black/30 px-4 py-2 text-sm font-medium text-gray-200 hover:border-teal-600 hover:text-teal-200';
+const PAGER_LINK = 'relative inline-flex min-h-11 min-w-11 items-center rounded-lg border border-gray-700 bg-black/30 py-2 pl-2.5 pr-6 sm:pl-4 sm:pr-7 text-sm font-medium text-gray-200 hover:border-teal-600 hover:text-teal-200';
 const PAGER_OFF = 'inline-flex min-h-11 min-w-11 items-center rounded-lg border border-gray-900 px-4 py-2 text-sm text-gray-700';
 
 function newsPageHref(lane: NewsLane, page: number, ticker?: string | null): string {
@@ -64,15 +65,15 @@ function NewsPager({label,lane,page,hasMore,ticker,inFicha,t}:{label:string;lane
  const href = (target: number) =>
    inFicha && ticker ? fichaNewsPageHref(ticker, target) : newsPageHref(lane, target, ticker);
  return (
-        <nav aria-label={label} className="mt-4 flex items-center justify-between gap-4">
+        <nav aria-label={label} className="mt-4 flex items-center justify-between gap-2 sm:gap-4">
           {page > 1 ? (
-            <Link className={PAGER_LINK} href={href(page - 1)} rel="prev">{t('research.flow.previous')}</Link>
+            <Link className={PAGER_LINK} href={href(page - 1)} rel="prev">{t('research.flow.previous')}<span className="pointer-events-none absolute inset-y-0 right-2 flex w-2 items-center justify-center [&>span]:ml-0"><LinkPendingIndicator /></span></Link>
           ) : (
             <span aria-disabled="true" className={PAGER_OFF}>{t('research.flow.previous')}</span>
           )}
           <span className="text-sm font-medium text-gray-400">{t('research.flow.pageN', { page })}</span>
           {hasMore ? (
-            <Link className={PAGER_LINK} href={href(page + 1)} rel="next">{t('research.flow.next')}</Link>
+            <Link className={PAGER_LINK} href={href(page + 1)} rel="next">{t('research.flow.next')}<span className="pointer-events-none absolute inset-y-0 right-2 flex w-2 items-center justify-center [&>span]:ml-0"><LinkPendingIndicator /></span></Link>
           ) : (
             <span aria-disabled="true" className={PAGER_OFF}>{t('research.flow.next')}</span>
           )}
