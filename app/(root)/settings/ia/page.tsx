@@ -56,7 +56,20 @@ export default async function SettingsAiPage() {
         title={t('settings.llm.title')}
         description={llm?.source === 'tenant' ? t('settings.llm.descriptionTenant') : t('settings.llm.descriptionPlatform')}
       >
-        {llm ? <div id="llm"><LlmSettingsForm initial={llm} /></div> : <SectionRetry />}
+        {/* El formulario técnico (URL editable, modelo en texto libre,
+            «Razonamiento: Alto» sin definir) vivía abierto bajo la cuota:
+            en vivo se leían tres estados que no cuadraban y el formulario
+            parecía la página. Ahora es una sección avanzada colapsada; la
+            cuota sigue arriba en una sola línea (llmQuotaAlert). */}
+        {llm ? (
+          <details className="rounded-lg border border-gray-800 p-4">
+            <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium text-gray-200">
+              {t('settings.pages.ai.advancedTitle')}
+            </summary>
+            <p className="mb-3 text-xs text-gray-400">{t('settings.pages.ai.advancedHint')}</p>
+            <div id="llm"><LlmSettingsForm initial={llm} /></div>
+          </details>
+        ) : <SectionRetry />}
         {llmUsage ? <div className="mt-4"><LlmUsagePanel usage={llmUsage} /></div> : null}
         {/* Preferencia local del navegador: no depende de la config LLM del
             servidor, por eso se muestra siempre (producto, 17-nov-2026). */}

@@ -174,7 +174,11 @@
     "capex": "Capital expenditure",
     "revenueGrowth3y": "Revenue growth (3 years)",
     "segmentOperatingMetric": "Segment {segment} operating metric",
-    "segmentValuationMultiple": "Segment {segment} valuation multiple"
+    "segmentValuationMultiple": "Segment {segment} valuation multiple",
+    "ovRevisiones": "average earnings surprise (revisions)",
+    "ovInsider": "net insider buying",
+    "ovShortInterest": "short interest (FINRA)",
+    "ovVix": "VIX (regime)"
   },
   "canonicalFairValue": {
     "statusPublishable": "Publishable",
