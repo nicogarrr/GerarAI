@@ -5839,6 +5839,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portfolio/twr/rebuild": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Twr Rebuild Apply
+         * @description Reconstruye la serie TWR del historial de cartera.
+         *
+         *     Solo aplica cuando el plan está verificado (status "ok": cantidades
+         *     iniciales no negativas y valor final dentro del 3 % del guardado);
+         *     si no, responde el plan con `applied: false` y el motivo, sin tocar
+         *     nada. Al aplicar escribe antes un backup JSON de las fotos del rango
+         *     en `data-engine/logs/` (restaurable con
+         *     `scripts/rebuild_portfolio_twr_snapshots.py --restore`) y registra el
+         *     evento en auditoría. Tras aplicar, el tearsheet
+         *     (`GET /api/portfolio/tearsheet`) vuelve a leer los retornos
+         *     reconstruidos.
+         */
+        post: operations["twr_rebuild_apply_api_portfolio_twr_rebuild_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/twr/rebuild/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Twr Rebuild Plan
+         * @description Dry-run de la reconstrucción TWR del historial de cartera.
+         *
+         *     Qué fotos diarias se reemplazarían por la serie reconstruida desde el
+         *     libro de operaciones, los cierres y los tipos de cambio (solo
+         *     posiciones, sin caja, margen ni dividendos). No escribe nada: si la
+         *     reconstrucción no está verificada (status distinto de "ok") el plan
+         *     trae el motivo y no hay nada que aplicar.
+         */
+        get: operations["twr_rebuild_plan_api_portfolio_twr_rebuild_plan_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/portfolio/what-if": {
         parameters: {
             query?: never;
@@ -17160,6 +17216,104 @@ export interface components {
             reported: boolean;
             /** Value */
             value: string;
+        };
+        /**
+         * TwrRebuildPlanOut
+         * @description Dry-run de la reconstrucción TWR: misma forma que `TwrRebuildService.plan`.
+         *
+         *     Sin `response_model` el esquema OpenAPI no llevaba cuerpo de respuesta
+         *     y el contrato frontend-backend (contract-drift) marcaba cada campo que
+         *     el frontend tipa a mano en `TwrRebuildPlan`. Todos los campos salvo
+         *     `status` son opcionales: sin cartera solo llegan `status` y `writes`,
+         *     y sin verificación no hay `range` ni `preview`.
+         */
+        TwrRebuildPlanOut: {
+            /** Existing Dates */
+            existing_dates?: string[] | null;
+            /** Existing Snapshots In Range */
+            existing_snapshots_in_range?: number | null;
+            /** Existing Sources */
+            existing_sources?: string[] | null;
+            /** Method */
+            method?: string | null;
+            /** Portfolio Id */
+            portfolio_id?: number | null;
+            /** Preview */
+            preview?: {
+                [key: string]: unknown;
+            }[] | null;
+            range?: components["schemas"]["TwrRebuildRangeOut"] | null;
+            /** Reason */
+            reason?: string | null;
+            /** Reconstruction */
+            reconstruction?: {
+                [key: string]: unknown;
+            } | null;
+            /** Returns Linked */
+            returns_linked?: number | null;
+            /** Rows To Insert */
+            rows_to_insert?: number | null;
+            /** Scope */
+            scope?: string | null;
+            /** Status */
+            status: string;
+            /** Writes */
+            writes?: number | null;
+        };
+        /**
+         * TwrRebuildRangeOut
+         * @description Rango de fechas que reemplazaría la reconstrucción (ISO, inclusivo).
+         */
+        TwrRebuildRangeOut: {
+            /** First */
+            first: string;
+            /** Last */
+            last: string;
+        };
+        /**
+         * TwrRebuildResultOut
+         * @description Resultado del apply: el plan más el resultado de la escritura.
+         */
+        TwrRebuildResultOut: {
+            /** Applied */
+            applied: boolean;
+            /** Backup Path */
+            backup_path?: string | null;
+            /** Deleted Snapshots */
+            deleted_snapshots?: number | null;
+            /** Existing Dates */
+            existing_dates?: string[] | null;
+            /** Existing Snapshots In Range */
+            existing_snapshots_in_range?: number | null;
+            /** Existing Sources */
+            existing_sources?: string[] | null;
+            /** Inserted Snapshots */
+            inserted_snapshots?: number | null;
+            /** Method */
+            method?: string | null;
+            /** Portfolio Id */
+            portfolio_id?: number | null;
+            /** Preview */
+            preview?: {
+                [key: string]: unknown;
+            }[] | null;
+            range?: components["schemas"]["TwrRebuildRangeOut"] | null;
+            /** Reason */
+            reason?: string | null;
+            /** Reconstruction */
+            reconstruction?: {
+                [key: string]: unknown;
+            } | null;
+            /** Returns Linked */
+            returns_linked?: number | null;
+            /** Rows To Insert */
+            rows_to_insert?: number | null;
+            /** Scope */
+            scope?: string | null;
+            /** Status */
+            status: string;
+            /** Writes */
+            writes?: number | null;
         };
         /** UnifiedPick */
         UnifiedPick: {
@@ -32444,6 +32598,94 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    twr_rebuild_apply_api_portfolio_twr_rebuild_post: {
+        parameters: {
+            query?: {
+                start?: string | null;
+            };
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwrRebuildResultOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    twr_rebuild_plan_api_portfolio_twr_rebuild_plan_get: {
+        parameters: {
+            query?: {
+                start?: string | null;
+            };
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwrRebuildPlanOut"];
+                };
             };
             /** @description Validation Error */
             422: {

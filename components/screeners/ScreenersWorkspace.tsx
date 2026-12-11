@@ -28,6 +28,8 @@ import BackendOffline from '@/components/system/BackendOffline';
 import { BackendOfflineRetryScope } from '@/components/system/BackendOfflineAutoRetry';
 import { OverflowScrollRegion } from '@/components/ui/overflow-scroll-region';
 import { SubmitButton } from '@/components/screeners/SubmitButton';
+import ExportCsvButton from '@/components/ui/ExportCsvButton';
+import { toCsvTable } from '@/lib/export/download-csv';
 import { SaveFilterForm } from '@/components/screeners/SaveFilterForm';
 import ScreenerTabs from '@/components/screener/ScreenerTabs';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
@@ -66,9 +68,33 @@ function Results({ result, page, pageHref, t, fmt }: { result: ScreenResult; pag
   const totalPages = Math.max(1, Math.ceil(matchedRows.length / RESULTS_PAGE_SIZE));
   const currentPage = Math.min(totalPages, Math.max(1, page));
   const pageRows = matchedRows.slice((currentPage - 1) * RESULTS_PAGE_SIZE, currentPage * RESULTS_PAGE_SIZE);
+  // Exportar CSV con TODAS las filas coincidentes, no solo la pagina
+  // visible (vivo A12: 425 resultados obligaban a paginar 17 paginas de
+  // 25). Se construye en el servidor con los mismos formateadores que la
+  // tabla, asi que el CSV dice lo mismo que la pantalla.
+  const csv = toCsvTable(
+    [
+      t('screener.screens.colCompany'),
+      t('screener.screens.colMatch'),
+      t('screener.screens.colRanking'),
+      t('screener.screens.colCoverage'),
+      t('screener.screens.colConfidence'),
+      t('screener.screens.colLatest'),
+      t('screener.screens.colMissing'),
+    ],
+    matchedRows.map((row) => [
+      `${row.ticker} — ${row.name}`,
+      row.criteria.map((criterion) => `${screenCriterionMetricLabel(criterion.left, fmt.locale)} ${formatScreenCriterionValue(criterion.left_value, criterion.left, fmt.locale)} ${formatScreenOperator(criterion.operator)} ${formatScreenCriterionRight(criterion.right, criterion.left, fmt.locale)}${criterion.extraordinary ? ` · ${t('screener.extraordinaryValue')}` : ''}`).join(' | '),
+      formatScreenRank(row.rank_value, result.ranking_formula, fmt.locale),
+      formatPercent(row.coverage_percent, { fromRatio: false, digits: 0 }),
+      formatPercent(Number(row.confidence), { digits: 0 }),
+      row.latest_data_at ? formatDate(row.latest_data_at) : NA,
+      row.missing_fields.length ? screenMissingFieldsLabel(row.missing_fields, fmt.locale) : NA,
+    ]),
+  );
   return (
     <section className="rounded-xl border border-gray-800 bg-surface-1 p-5">
-      <div className="mb-4 flex flex-col gap-2 md:flex-row md:items-center"><div><h2 className="text-lg font-semibold text-gray-100">{t('screener.screens.resultsTitle')}</h2><p className="text-sm text-gray-500">{result.match_count === 1 ? t('screener.screens.matchesOne', { count: count(1) }) : t('screener.screens.matchesMany', { count: count(result.match_count) })} {result.company_count === 1 ? t('screener.screens.inCompaniesOne', { count: count(1) }) : t('screener.screens.inCompaniesMany', { count: count(result.company_count) })}</p></div>{result.criteria.length === 1 ? <div className="md:ml-auto md:text-right"><SaveFilterForm label={t('screener.screens.saveThisFilter')} successMessage={t('screener.screens.savedOk')} values={{ name: `${screenCriterionMetricLabel(result.criteria[0].left, fmt.locale)} ${formatScreenOperator(result.criteria[0].operator)} ${formatScreenCriterionRight(result.criteria[0].right, result.criteria[0].left, fmt.locale)}`, left: result.criteria[0].left, operator: result.criteria[0].operator, right: result.criteria[0].right, rankingFormula: result.ranking_formula, rankingDirection: result.ranking_direction }} /><p className="mt-1 text-xs text-gray-500">{t('screener.screens.saveHelp')}</p></div> : null}{result.ranking_formula ? <Badge className="md:ml-2" variant="outline">{t('screener.rankingBadge', { formula: screenRankingFormulaLabel(result.ranking_formula, fmt.locale), direction: rankingDirectionLabel(result.ranking_direction, t) })}</Badge> : null}</div>
+      <div className="mb-4 flex flex-col gap-2 md:flex-row md:items-center"><div><h2 className="text-lg font-semibold text-gray-100">{t('screener.screens.resultsTitle')}</h2><p className="text-sm text-gray-500">{result.match_count === 1 ? t('screener.screens.matchesOne', { count: count(1) }) : t('screener.screens.matchesMany', { count: count(result.match_count) })} {result.company_count === 1 ? t('screener.screens.inCompaniesOne', { count: count(1) }) : t('screener.screens.inCompaniesMany', { count: count(result.company_count) })}</p></div>{result.criteria.length === 1 ? <div className="md:ml-auto md:text-right"><SaveFilterForm label={t('screener.screens.saveThisFilter')} successMessage={t('screener.screens.savedOk')} values={{ name: `${screenCriterionMetricLabel(result.criteria[0].left, fmt.locale)} ${formatScreenOperator(result.criteria[0].operator)} ${formatScreenCriterionRight(result.criteria[0].right, result.criteria[0].left, fmt.locale)}`, left: result.criteria[0].left, operator: result.criteria[0].operator, right: result.criteria[0].right, rankingFormula: result.ranking_formula, rankingDirection: result.ranking_direction }} /><p className="mt-1 text-xs text-gray-500">{t('screener.screens.saveHelp')}</p></div> : null}{result.ranking_formula ? <Badge className="md:ml-2" variant="outline">{t('screener.rankingBadge', { formula: screenRankingFormulaLabel(result.ranking_formula, fmt.locale), direction: rankingDirectionLabel(result.ranking_direction, t) })}</Badge> : null}{matchedRows.length > 0 ? <div className="md:ml-auto"><ExportCsvButton csv={csv} filename="screener-results.csv" label={t('screener.screens.exportCsv')} /></div> : null}</div>
       {result.metrics_without_data && result.metrics_without_data.length > 0 ? <p className="mb-3 rounded-md border border-amber-800 bg-amber-950/30 p-3 text-sm text-amber-200" role="alert">{t('screener.screens.noDataFor', { fields: screenMissingFieldsLabel(result.metrics_without_data, fmt.locale) })}</p> : null}
       {/*
         Misma <table> en el DOM en todos los viewports (accesibilidad): en <md

@@ -10,6 +10,7 @@ import { paginateItems } from '@/lib/ux/pagination';
 import {
     filterAlerts,
     groupAlertEntries,
+    groupRuleCount,
     isFiredAlert,
     presentAlertTypes,
     sortFiredFirst,
@@ -161,11 +162,14 @@ function RowMenu({
 
 function AlertRow({
     alert,
+    duplicates = 0,
     props,
     expanded,
     onToggle,
 }: {
     alert: Alert;
+    /** Copias idénticas plegadas en esta fila (0 = única). */
+    duplicates?: number;
     props: Props;
     expanded: boolean;
     onToggle: () => void;
@@ -200,6 +204,7 @@ function AlertRow({
                         <span className="flex flex-wrap items-center gap-2">
                             <span className="text-sm font-semibold text-gray-100">{alert.symbol}</span>
                             <span className={`rounded-full border px-2 py-0.5 text-xs ${tone}`}>{status}</span>
+                            {duplicates ? <span className="rounded-full border border-gray-700 px-2 py-0.5 text-xs text-gray-400">{ti('alerts.view.duplicateCount', { count: duplicates + 1 })}</span> : null}
                         </span>
                         <span className="mt-0.5 line-clamp-2 block break-words text-xs text-gray-400 tabular-nums">{label}</span>
                     </span>
@@ -338,6 +343,7 @@ export function AlertsList(props: Props) {
                                 <AlertRow
                                     key={entry.key}
                                     alert={entry.alert}
+                                    duplicates={entry.duplicates}
                                     props={props}
                                     expanded={openRows.has(entry.alert._id)}
                                     onToggle={() => setOpenRows((prev) => toggle(prev, entry.alert._id))}
@@ -347,16 +353,16 @@ export function AlertsList(props: Props) {
                                     <button
                                         type="button"
                                         aria-expanded={openGroups.has(entry.key)}
-                                        aria-label={ti('alerts.view.groupOpenAria', { count: entry.alerts.length, symbol: entry.symbol })}
+                                        aria-label={ti('alerts.view.groupOpenAria', { count: groupRuleCount(entry), symbol: entry.symbol })}
                                         aria-describedby={`alert-group-summary-${entry.key}`}
                                         onClick={() => setOpenGroups((prev) => toggle(prev, entry.key))}
                                         className="flex min-h-[72px] w-full items-center justify-between gap-2 px-3 py-2 text-left"
                                     >
                                         <span id={`alert-group-summary-${entry.key}`} className="text-sm font-semibold text-gray-100">
                                             {[
-                                                ti('alerts.view.groupTitle', { symbol: entry.symbol, count: entry.alerts.length }),
-                                                groupCount(entry.alerts.filter(isFiredAlert).length, ti('alerts.view.groupFiredOne', { count: 1 }), (n) => ti('alerts.view.groupFiredMany', { count: n })),
-                                                groupCount(entry.alerts.filter(isSnoozed).length, ti('alerts.view.groupSnoozedOne', { count: 1 }), (n) => ti('alerts.view.groupSnoozedMany', { count: n })),
+                                                ti('alerts.view.groupTitle', { symbol: entry.symbol, count: groupRuleCount(entry) }),
+                                                groupCount(entry.alerts.filter(({ alert }) => isFiredAlert(alert)).length, ti('alerts.view.groupFiredOne', { count: 1 }), (n) => ti('alerts.view.groupFiredMany', { count: n })),
+                                                groupCount(entry.alerts.filter(({ alert }) => isSnoozed(alert)).length, ti('alerts.view.groupSnoozedOne', { count: 1 }), (n) => ti('alerts.view.groupSnoozedMany', { count: n })),
                                             ]
                                                 .filter(Boolean)
                                                 .join(' · ')
@@ -369,10 +375,11 @@ export function AlertsList(props: Props) {
                                     </button>
                                     {openGroups.has(entry.key) ? (
                                         <ul className="space-y-2 border-t border-gray-800 p-2">
-                                            {entry.alerts.map((alert) => (
+                                            {entry.alerts.map(({ alert, duplicates }) => (
                                                 <AlertRow
                                                     key={alert._id}
                                                     alert={alert}
+                                                    duplicates={duplicates}
                                                     props={props}
                                                     expanded={openRows.has(alert._id)}
                                                     onToggle={() => setOpenRows((prev) => toggle(prev, alert._id))}

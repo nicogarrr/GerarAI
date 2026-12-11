@@ -68,7 +68,9 @@ describe('AlertsList (lote 47)', () => {
     });
 
     it('dos reglas del mismo valor se agrupan y el grupo se abre para verlas', () => {
-        setup([mk('a1', 'ASTS'), mk('a2', 'ASTS', { lastTriggered: '2026-12-09T10:00:00Z' }), mk('a3', 'SAN')]);
+        // Las dos ASTS difieren en el umbral: son reglas distintas, no copias
+        // idénticas (esas se pliegan en una sola fila con su recuento).
+        setup([mk('a1', 'ASTS'), mk('a2', 'ASTS', { lastTriggered: '2026-12-09T10:00:00Z', condition: { operator: '>', value: 200 } }), mk('a3', 'SAN')]);
         // Solo se ve la fila suelta (SAN); las 2 de ASTS esperan dentro del grupo
         expect(screen.queryAllByTestId('alert-row')).toHaveLength(1);
         const groupBtn = screen.getByRole('button', { name: 'Ver las 2 alertas de ASTS' });
@@ -76,6 +78,13 @@ describe('AlertsList (lote 47)', () => {
         fireEvent.click(groupBtn);
         expect(screen.getByRole('button', { name: 'Ver las 2 alertas de ASTS' }).getAttribute('aria-expanded')).toBe('true');
         expect(screen.getAllByTestId('alert-row')).toHaveLength(3);
+    });
+
+    it('las reglas idénticas se pliegan en una fila con su recuento', () => {
+        setup([mk('a1', 'ASTS'), mk('a2', 'ASTS'), mk('a3', 'SAN')]);
+        expect(screen.getAllByTestId('alert-row')).toHaveLength(2);
+        expect(screen.getByText('×2 idénticas')).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /Ver las .* alertas de ASTS/ })).toBeNull();
     });
 
     it('expandir una fila muestra su detalle', () => {
@@ -131,7 +140,7 @@ describe('AlertsList (lote 47)', () => {
     });
 
     it('un grupo abierto se cierra al pulsar de nuevo', () => {
-        setup([mk('a1', 'ASTS'), mk('a2', 'ASTS')]);
+        setup([mk('a1', 'ASTS'), mk('a2', 'ASTS', { condition: { operator: '>', value: 200 } })]);
         fireEvent.click(screen.getByRole('button', { name: 'Ver las 2 alertas de ASTS' }));
         expect(screen.getAllByTestId('alert-row')).toHaveLength(2);
         fireEvent.click(screen.getByRole('button', { name: 'Ver las 2 alertas de ASTS' }));
@@ -139,12 +148,14 @@ describe('AlertsList (lote 47)', () => {
     });
 
     it('el resumen del grupo cuenta disparadas y silenciadas; dentro se expande una fila', () => {
+        // Umbrales distintos: 5 reglas distintas del mismo valor (si fueran
+        // idénticas se plegarían en una sola fila con su recuento).
         setup([
             mk('a1', 'ASTS'),
-            mk('a2', 'ASTS', { lastTriggered: '2026-12-09T10:00:00Z' }),
-            mk('a3', 'ASTS', { lastTriggered: '2026-12-08T10:00:00Z' }),
-            mk('a4', 'ASTS', { snoozedUntil: '2026-12-20T00:00:00Z' }),
-            mk('a5', 'ASTS', { snoozedUntil: '2026-12-21T00:00:00Z' }),
+            mk('a2', 'ASTS', { lastTriggered: '2026-12-09T10:00:00Z', condition: { operator: '>', value: 200 } }),
+            mk('a3', 'ASTS', { lastTriggered: '2026-12-08T10:00:00Z', condition: { operator: '>', value: 300 } }),
+            mk('a4', 'ASTS', { snoozedUntil: '2026-12-20T00:00:00Z', condition: { operator: '>', value: 400 } }),
+            mk('a5', 'ASTS', { snoozedUntil: '2026-12-21T00:00:00Z', condition: { operator: '>', value: 500 } }),
         ]);
         const group = screen.getByTestId('alert-group');
         expect(group.textContent).toMatch(/ASTS · 5.alertas · 2.disparadas · 2.silenciadas/);

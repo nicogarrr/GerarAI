@@ -103,6 +103,14 @@ import { NewsPreparingNotice } from '@/components/research/NewsPreparingNotice';
 import { getNewsPreparing } from '@/lib/research/news-preparing';
 import { TtmPanel } from '@/components/research/TtmPanel';
 import { DebtLeasesPanel } from '@/components/research/DebtLeasesPanel';
+import { DataDepthPanel } from '@/components/research/DataDepthPanel';
+import { ClaimFreshnessPanel } from '@/components/research/ClaimFreshnessPanel';
+import { ValuationHistoryPanel } from '@/components/research/ValuationHistoryPanel';
+import { ShareholderIrrPanel } from '@/components/research/ShareholderIrrPanel';
+import { ThesisProjectionPanel } from '@/components/research/ThesisProjectionPanel';
+import { NonRecurringPanel } from '@/components/research/NonRecurringPanel';
+import { MarginTrendPanel } from '@/components/research/MarginTrendPanel';
+import { RedFlagsPanel } from '@/components/research/RedFlagsPanel';
 import { GuideContextPanel } from '@/components/research/GuideContextPanel';
 import { getGuideContext } from '@/lib/research/assistant-client';
 import { CompanyPaperTrades } from '@/components/research/CompanyPaperTrades';
@@ -118,6 +126,7 @@ import { lookupResearchLabel } from '@/lib/research/label-lookup';
 import { MoatPanel, MoatClassificationPanel, MoatChecklistPanel, MoatMethodPanel } from '@/components/research/MoatPanel';
 import { ThesisScenariosPanel } from '@/components/research/ThesisScenariosPanel';
 import { getThesisWithScenarios } from '@/lib/actions/thesis-scenarios.actions';
+import { resolveOverviewThesis, type OverviewThesisResolution } from '@/lib/research/overview-thesis';
 import {
   DecisionAndRealityPanel,
   LongTermModelPanel,
@@ -144,6 +153,14 @@ import {
   getResearchDocumentsWorkspace,
   getResearchFinancialsWorkspace,
   getResearchDebtLeases,
+  getResearchDataDepth,
+  getResearchClaimFreshness,
+  getResearchValuationHistory,
+  getResearchShareholderIrr,
+  getResearchThesis5y,
+  getResearchNonRecurring,
+  getResearchMarginTrend,
+  getResearchRedFlags,
   getResearchTtm,
   getResearchLongTermModel,
   getResearchMoatWorkspace,
@@ -417,6 +434,46 @@ async function QuickGlanceWithKeyStats({
   const [keyStats, ttm, headerQuote] = await Promise.all([keyStatsPromise, ttmPromise, headerQuotePromise]);
   const quote = headerPriceOf(headerQuote);
   return <QuickGlancePanel {...props} keyStats={keyStats} liveCurrency={quote?.currency} livePrice={quote?.price ?? null} ttm={ttm} />;
+}
+
+/**
+ * Variante compacta de la tarjeta de decisión para móvil: la misma tesis
+ * verificada contra el workspace que el panel «Última tesis» (nunca el
+ * snapshot sin verificar). Se resuelve en diferido dentro de su <Suspense>:
+ * el primer árbol no espera al workspace y, sin tesis verificada, no se
+ * pinta nada en vez de anunciar una tesis fantasma.
+ */
+async function OverviewThesisMobileCard({
+  read, currency, locale, model, ticker, fairValue, quote, quoteSymbol,
+}: {
+  read: Promise<OverviewThesisResolution>;
+  currency?: string | null;
+  locale: Locale;
+  model: Parameters<typeof ThesisDecisionCard>[0]['model'];
+  ticker: string;
+  fairValue: Parameters<typeof LiveThesisDecisionCard>[0]['fairValue'];
+  quote: Parameters<typeof LiveThesisDecisionCard>[0]['quote'];
+  quoteSymbol: Parameters<typeof LiveThesisDecisionCard>[0]['quoteSymbol'];
+}) {
+  const resolved = await read;
+  if (resolved.state !== 'ok') return null;
+  return (
+    <div className="mt-4 xl:hidden">
+      <Suspense fallback={<ThesisDecisionCard compact currency={currency} locale={locale} model={model} thesis={resolved.thesis} ticker={ticker} />}>
+        <LiveThesisDecisionCard
+          compact
+          currency={currency}
+          fairValue={fairValue}
+          locale={locale}
+          model={model}
+          quote={quote}
+          quoteSymbol={quoteSymbol}
+          thesis={resolved.thesis}
+          ticker={ticker}
+        />
+      </Suspense>
+    </div>
+  );
 }
 
 async function ValuationView({ valuation, ticker }: { valuation: ResearchValuation | null; ticker: string }) {
@@ -841,6 +898,46 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         { key: 'debt-leases', promise: withResearchTelemetry('debt-leases', () => getResearchDebtLeases(ticker)) },
       ], RESEARCH_RENDER_BUDGET_MS)
     : undefined;
+  const dataDepthRead = activeView === 'documents'
+    ? settleResearchBatch([
+        { key: 'data-depth', promise: withResearchTelemetry('data-depth', () => getResearchDataDepth(ticker)) },
+      ], RESEARCH_RENDER_BUDGET_MS)
+    : undefined;
+  const claimFreshnessRead = activeView === 'documents'
+    ? settleResearchBatch([
+        { key: 'claim-freshness', promise: withResearchTelemetry('claim-freshness', () => getResearchClaimFreshness(ticker)) },
+      ], RESEARCH_RENDER_BUDGET_MS)
+    : undefined;
+  const valuationHistoryRead = activeView === 'valuation' || activeView === 'financials'
+    ? settleResearchBatch([
+        { key: 'valuation-history', promise: withResearchTelemetry('valuation-history', () => getResearchValuationHistory(ticker)) },
+      ], RESEARCH_RENDER_BUDGET_MS)
+    : undefined;
+  const shareholderIrrRead = activeView === 'valuation' || activeView === 'financials'
+    ? settleResearchBatch([
+        { key: 'shareholder-irr', promise: withResearchTelemetry('shareholder-irr', () => getResearchShareholderIrr(ticker)) },
+      ], RESEARCH_RENDER_BUDGET_MS)
+    : undefined;
+  const thesis5yRead = activeView === 'valuation' || activeView === 'financials'
+    ? settleResearchBatch([
+        { key: 'thesis-5y', promise: withResearchTelemetry('thesis-5y', () => getResearchThesis5y(ticker)) },
+      ], RESEARCH_RENDER_BUDGET_MS)
+    : undefined;
+  const nonRecurringRead = activeView === 'valuation' || activeView === 'financials'
+    ? settleResearchBatch([
+        { key: 'non-recurring', promise: withResearchTelemetry('non-recurring', () => getResearchNonRecurring(ticker)) },
+      ], RESEARCH_RENDER_BUDGET_MS)
+    : undefined;
+  const marginTrendRead = activeView === 'valuation' || activeView === 'financials'
+    ? settleResearchBatch([
+        { key: 'margin-trend', promise: withResearchTelemetry('margin-trend', () => getResearchMarginTrend(ticker)) },
+      ], RESEARCH_RENDER_BUDGET_MS)
+    : undefined;
+  const redFlagsRead = activeView === 'overview'
+    ? settleResearchBatch([
+        { key: 'red-flags', promise: withResearchTelemetry('red-flags', () => getResearchRedFlags(ticker)) },
+      ], RESEARCH_RENDER_BUDGET_MS)
+    : undefined;
   // Solo la lectura de ENTRADA de la pestaña bloquea el primer arbol; el resto
   // la recoge cada seccion diferida dentro de su <Suspense> (ver viewData).
   const { entryKey: entryWorkspaceKey, entry: viewPromise, rest: viewRestPromise } = splitViewReads(
@@ -1074,6 +1171,24 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   // La decisión usa la precedencia canónica, pero exige unidad y base verificadas.
   // Se comparte esta lectura entre las dos variantes de la tarjeta.
   const canonicalFairValuePromise = snapshot.latest_thesis && activeView === 'overview' ? getDecisionFairValue(ticker) : undefined;
+  // La tesis del Resumen se resuelve UNA sola vez contra el workspace (la
+  // misma fuente que la sección Tesis): crear la promesa no espera nada,
+  // la recogen en diferido el panel «Última tesis» y su variante compacta
+  // de móvil. Si la lectura falla, el estado es 'unknown' (no se sabe si
+  // hay tesis) y el Resumen no anuncia ninguna.
+  const overviewThesisPromise: Promise<OverviewThesisResolution> = (async () => {
+    if (activeView !== 'overview') return { state: 'none' } as const;
+    let workspace: Awaited<ReturnType<typeof getThesisWithScenarios>>;
+    try {
+      workspace = await viewData('thesis');
+    } catch {
+      return { state: 'unknown' } as const;
+    }
+    const history = workspace.historyDetail?.history ?? [];
+    const latestUpdatedAt = history.find((entry) => entry.version === workspace.thesis?.version)?.updated_at
+      ?? history[0]?.updated_at ?? null;
+    return resolveOverviewThesis(snapshot.latest_thesis ?? null, { thesis: workspace.thesis, latestUpdatedAt });
+  })();
   // Constructores de secciones: cada pestaña compone sus módulos como
   // secciones seguidas con título claro («Una fila, no tres menús», 29-oct-2026).
   const buildOverviewContent = async (): Promise<React.ReactNode> => {
@@ -1115,7 +1230,11 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
       overviewAnalystsPromise ?? Promise.resolve(null),
       overviewDividendsPromise ?? Promise.resolve(null),
     ]));
-    const mobileDecisionFirst = Boolean(snapshot.latest_thesis);
+    // La tarjeta «Última tesis» NO anuncia lo que el workspace no
+    // confirma: si el workspace dice que no hay tesis, el Resumen muestra
+    // solo la línea honesta, aunque el snapshot trajera una versión.
+    const overviewThesis = await overviewThesisPromise;
+    const mobileDecisionFirst = overviewThesis.state === 'ok';
     return (
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]">
         <div className={`min-w-0 ${mobileDecisionFirst ? 'order-2' : 'order-1'} xl:order-2`}>
@@ -1137,29 +1256,39 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         <div className={`min-w-0 space-y-6 ${mobileDecisionFirst ? 'order-1' : 'order-2'} xl:order-1`}>
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
           <Panel density="compact" title={t('research.fichaLatestThesis')}>
-            {snapshot.latest_thesis ? (
+            {overviewThesis.state === 'ok' ? (
               <>
                 <div className="flex flex-wrap gap-2">
-                  {thesisIsPublic(snapshot.latest_thesis.status) && visibleThesisRating(snapshot.latest_thesis.rating, snapshot) ? <Badge>{label(snapshot.latest_thesis.rating, t, locale)}</Badge> : null}
-                  {snapshot.latest_thesis.shared ? <Badge variant="outline">{t('research.fichaSharedThesis')}</Badge> : null}
-                  <Badge variant="outline">v{snapshot.latest_thesis.version}</Badge>
-                  {label(snapshot.latest_thesis.status, t, locale) !== label(snapshot.latest_thesis.rating, t, locale) ? (
-                    <Badge variant="outline">{label(snapshot.latest_thesis.status, t, locale)}</Badge>
+                  {/*
+                      El badge de valoración lee la valorabilidad del
+                      snapshot, que es la tesis que el workspace acaba de
+                      desmentir cuando fromWorkspace es true: en ese caso no
+                      se pinta un veredicto que podría ser de otra versión.
+                      Con versiones iguales, el comportamiento no cambia.
+                  */}
+                  {!overviewThesis.fromWorkspace && thesisIsPublic(overviewThesis.thesis.status) && visibleThesisRating(overviewThesis.thesis.rating, snapshot) ? <Badge>{label(overviewThesis.thesis.rating, t, locale)}</Badge> : null}
+                  {overviewThesis.thesis.shared ? <Badge variant="outline">{t('research.fichaSharedThesis')}</Badge> : null}
+                  <Badge variant="outline">v{overviewThesis.thesis.version}</Badge>
+                  {label(overviewThesis.thesis.status, t, locale) !== label(overviewThesis.thesis.rating, t, locale) ? (
+                    <Badge variant="outline">{label(overviewThesis.thesis.status, t, locale)}</Badge>
                   ) : null}
                 </div>
-                {snapshot.latest_thesis.status === 'final' && !snapshot.latest_thesis.shared ? (
+                {overviewThesis.updatedAt ? (
+                  <p className="mt-2 text-xs tabular-nums text-gray-500">{t('research.fichaThesisUpdatedAt', { date: fmt.formatUserDateTime(overviewThesis.updatedAt) })}</p>
+                ) : null}
+                {overviewThesis.thesis.status === 'final' && !overviewThesis.thesis.shared ? (
                   <p role="status" className="mt-3 rounded-lg border border-amber-900/60 bg-amber-950/20 p-3 text-sm leading-6 text-amber-200">
                     {t('research.fichaAuditedDraftNotice')}
                   </p>
                 ) : null}
-                <ThesisSummary thesis={snapshot.latest_thesis} model={snapshot.model_summary} locale={locale} />
+                <ThesisSummary thesis={overviewThesis.thesis} model={snapshot.model_summary} locale={locale} />
                 {/* La decisión completa solo en escritorio: por debajo de xl la
                     cabecera ya pinta la tarjeta compacta (xl:hidden) con los
                     mismos datos; sin este tope el usuario móvil veía la
                     decisión dos veces en la misma pantalla (A12). */}
                 <div className="hidden xl:block">
-                  <Suspense fallback={<ThesisDecisionCard thesis={snapshot.latest_thesis} model={snapshot.model_summary} currency={snapshot.company.currency} locale={locale} />}>
-                    <LiveThesisDecisionCard fairValue={canonicalFairValuePromise} quote={headerQuotePromise} quoteSymbol={decisionQuoteSymbol} ticker={ticker} thesis={snapshot.latest_thesis} model={snapshot.model_summary} currency={snapshot.company.currency} locale={locale} />
+                  <Suspense fallback={<ThesisDecisionCard thesis={overviewThesis.thesis} model={snapshot.model_summary} currency={snapshot.company.currency} locale={locale} />}>
+                    <LiveThesisDecisionCard fairValue={canonicalFairValuePromise} quote={headerQuotePromise} quoteSymbol={decisionQuoteSymbol} ticker={ticker} thesis={overviewThesis.thesis} model={snapshot.model_summary} currency={snapshot.company.currency} locale={locale} />
                   </Suspense>
                 </div>
                 <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -1176,6 +1305,8 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
                   <ThesisGenerateButton ticker={ticker} label={t('research.fichaRegenerateThesis')} />
                 </div>
               </>
+            ) : overviewThesis.state === 'unknown' ? (
+              <p role="status" className="mt-3 text-sm leading-6 text-gray-400">{t('research.fichaThesisUnknown')}</p>
             ) : (
               <ThesisGenerateButton ticker={ticker} label={t('research.fichaGenerateFirstThesis')} emptyCopy={t('research.fichaNoThesisYet')} />
             )}
@@ -1698,6 +1829,26 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             onError={() => <SectionLoadError locale={locale} title={t('research.debtLeases.title')} />}
           />
         </Panel>
+        <Panel title={t('research.nonRecurring.title')}>
+          <DeferredResearchSection
+            build={async () => {
+              const [result] = await (nonRecurringRead ?? []);
+              if (result && !result.ok) throw result.error ?? new Error(result.reason);
+              return <NonRecurringPanel data={result?.value ?? null} locale={locale} />;
+            }}
+            onError={() => <SectionLoadError locale={locale} title={t('research.nonRecurring.title')} />}
+          />
+        </Panel>
+        <Panel title={t('research.marginTrend.title')}>
+          <DeferredResearchSection
+            build={async () => {
+              const [result] = await (marginTrendRead ?? []);
+              if (result && !result.ok) throw result.error ?? new Error(result.reason);
+              return <MarginTrendPanel data={result?.value ?? null} locale={locale} />;
+            }}
+            onError={() => <SectionLoadError locale={locale} title={t('research.marginTrend.title')} />}
+          />
+        </Panel>
         <Suspense fallback={<div className="h-28 animate-pulse rounded-xl border border-gray-800 bg-surface-1" />}>
           <FinancialsDividendPanel currency={company.currency} ticker={ticker} quotePromise={headerQuotePromise} />
         </Suspense>
@@ -1721,6 +1872,12 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
 
   const buildMarketOpportunitySection = async (): Promise<React.ReactNode> => {
     return <MarketOpportunityView model={await viewData('model')} ticker={ticker} />;
+  };
+
+  const buildRedFlagsSection = async (): Promise<React.ReactNode> => {
+    const [result] = await (redFlagsRead ?? []);
+    if (result && !result.ok) throw result.error ?? new Error(result.reason);
+    return <RedFlagsPanel data={result?.value ?? null} locale={locale} />;
   };
 
   const buildMoatSection = async (): Promise<React.ReactNode> => {
@@ -1817,6 +1974,36 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         <ValuationView valuation={await viewData('valuation')} ticker={ticker} />
         <div className="scroll-mt-6" id="que-hace-falta-creer"><Suspense fallback={<WhatToBelieveSkeleton />}><WhatToBelieveSection ticker={ticker} /></Suspense></div>
         <div className="scroll-mt-6" id="desglose-partes"><Suspense fallback={<SotpBreakdownSkeleton />}><SotpBreakdownSection ticker={ticker} variant={sotpVariantParam(query.sotp)} /></Suspense></div>
+        <Panel title={t('research.valuationHistory.title')}>
+          <DeferredResearchSection
+            build={async () => {
+              const [result] = await (valuationHistoryRead ?? []);
+              if (result && !result.ok) throw result.error ?? new Error(result.reason);
+              return <ValuationHistoryPanel data={result?.value ?? null} locale={locale} />;
+            }}
+            onError={() => <SectionLoadError locale={locale} title={t('research.valuationHistory.title')} />}
+          />
+        </Panel>
+        <Panel title={t('research.shareholderIrr.title')}>
+          <DeferredResearchSection
+            build={async () => {
+              const [result] = await (shareholderIrrRead ?? []);
+              if (result && !result.ok) throw result.error ?? new Error(result.reason);
+              return <ShareholderIrrPanel data={result?.value ?? null} locale={locale} />;
+            }}
+            onError={() => <SectionLoadError locale={locale} title={t('research.shareholderIrr.title')} />}
+          />
+        </Panel>
+        <Panel title={t('research.thesis5y.title')}>
+          <DeferredResearchSection
+            build={async () => {
+              const [result] = await (thesis5yRead ?? []);
+              if (result && !result.ok) throw result.error ?? new Error(result.reason);
+              return <ThesisProjectionPanel data={result?.value ?? null} locale={locale} />;
+            }}
+            onError={() => <SectionLoadError locale={locale} title={t('research.thesis5y.title')} />}
+          />
+        </Panel>
         <Link className="inline-flex min-h-[44px] items-center text-sm text-teal-300 sm:min-h-0" data-testid="informe-link" href={`/research/${encodeURIComponent(ticker)}/informe`}>{t('research.informe.link')} →</Link>
       </div>
     );
@@ -1849,6 +2036,26 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         {/* F249: las fichas enlazan a la fuente primaria cuando el
             documento tiene source_url (filings SEC la traen); sin URL la
             ficha queda como texto, nunca un enlace roto. */}
+        <Panel title={t('research.dataDepth.title')}>
+          <DeferredResearchSection
+            build={async () => {
+              const [result] = await (dataDepthRead ?? []);
+              if (result && !result.ok) throw result.error ?? new Error(result.reason);
+              return <DataDepthPanel data={result?.value ?? null} locale={locale} />;
+            }}
+            onError={() => <SectionLoadError locale={locale} title={t('research.dataDepth.title')} />}
+          />
+        </Panel>
+        <Panel title={t('research.claimFreshness.title')}>
+          <DeferredResearchSection
+            build={async () => {
+              const [result] = await (claimFreshnessRead ?? []);
+              if (result && !result.ok) throw result.error ?? new Error(result.reason);
+              return <ClaimFreshnessPanel data={result?.value ?? null} locale={locale} />;
+            }}
+            onError={() => <SectionLoadError locale={locale} title={t('research.claimFreshness.title')} />}
+          />
+        </Panel>
         <Panel title={t('research.fichaDocuments')} actions={<Link className="inline-flex min-h-11 items-center text-sm text-teal-300" href={`/research/${encodeURIComponent(ticker)}/filings`}>{t('research.fichaYearOverYearReport')}</Link>}>
           {documents.length ? (
             <DocumentsList
@@ -2035,6 +2242,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
       await optionalSection('oportunidad', t('research.fichaSecOportunidad'), buildMarketOpportunitySection),
       await optionalSection('comparables', t('research.fichaSecComparables'), buildPeersSection),
       await optionalSection('foso', t('research.fichaSecFoso'), buildMoatSection),
+      await optionalSection('red-flags', t('research.redFlags.title'), buildRedFlagsSection),
     ];
   } else if (activeView === 'valuation') {
     sections = [
@@ -2123,22 +2331,19 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           {/* En móvil la decisión va antes del gráfico: la cabecera de precio
               incluye el gráfico técnico y empujaba la decisión a ~1.900 px.
               La tarjeta completa sigue en su panel de Resumen. */}
-          {activeView === 'overview' && snapshot.latest_thesis ? (
-            <div className="mt-4 xl:hidden">
-              <Suspense fallback={<ThesisDecisionCard compact currency={company.currency} locale={locale} model={snapshot.model_summary} thesis={snapshot.latest_thesis} ticker={ticker} />}>
-                <LiveThesisDecisionCard
-                  compact
-                  currency={company.currency}
-                  fairValue={canonicalFairValuePromise}
-                  locale={locale}
-                  model={snapshot.model_summary}
-                  quote={headerQuotePromise}
-                  quoteSymbol={decisionQuoteSymbol}
-                  thesis={snapshot.latest_thesis}
-                  ticker={ticker}
-                />
-              </Suspense>
-            </div>
+          {activeView === 'overview' ? (
+            <Suspense fallback={null}>
+              <OverviewThesisMobileCard
+                read={overviewThesisPromise}
+                currency={company.currency}
+                locale={locale}
+                model={snapshot.model_summary}
+                ticker={ticker}
+                fairValue={canonicalFairValuePromise}
+                quote={headerQuotePromise}
+                quoteSymbol={decisionQuoteSymbol}
+              />
+            </Suspense>
           ) : null}
           <Suspense fallback={<div id="grafico" className="scroll-mt-6"><CompanyHeaderQuoteSkeleton compact={activeView !== 'overview'} /></div>}><HeaderQuoteBlock compact={activeView !== 'overview'} market={marketPromise} quote={headerQuotePromise} /></Suspense>
           <ChangesSinceVisit ticker={ticker} />
@@ -2149,8 +2354,8 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
               FichaHeaderAnalystBlocks + showAnalystBlocks (testeables). */}
           <FichaHeaderAnalystBlocks
             activeView={activeView}
-            analystTargets={<div className="scroll-mt-6" id="analistas"><MobileCollapse deferMount title={t('research.fichaAnalystTargetsTitle')}><DeferredAnalystTargets symbol={quoteSymbolFor({ exchange: company.exchange ?? undefined, currency: company.currency ?? undefined }, ticker) ?? ticker} currency={company.currency} quote={headerQuotePromise} /></MobileCollapse></div>}
-            analystHistory={<div className="scroll-mt-6" id="historial-analistas"><MobileCollapse deferMount title={t('research.fichaAnalystHistoryTitle')}><DeferredAnalystHistory symbol={quoteSymbolFor({ exchange: company.exchange ?? undefined, currency: company.currency ?? undefined }, ticker) ?? ticker} /></MobileCollapse></div>}
+            analystTargets={<div className="scroll-mt-6" id="analistas"><MobileCollapse deferMount title={t('research.fichaAnalystTargetsTitle')}><DeferredAnalystTargets symbol={quoteSymbolFor({ exchange: company.exchange ?? undefined, currency: company.currency ?? undefined }, ticker) ?? ticker} currency={company.currency} initial={overviewAnalystsPromise} quote={headerQuotePromise} /></MobileCollapse></div>}
+            analystHistory={<div className="scroll-mt-6" id="historial-analistas"><MobileCollapse deferMount title={t('research.fichaAnalystHistoryTitle')}><DeferredAnalystHistory symbol={quoteSymbolFor({ exchange: company.exchange ?? undefined, currency: company.currency ?? undefined }, ticker) ?? ticker} quote={headerQuotePromise} /></MobileCollapse></div>}
             dca={<MobileCollapse title={t('research.fichaDcaSignalsTitle')}><Suspense fallback={null}><DcaHitRatesSection ticker={ticker} /></Suspense></MobileCollapse>}
           />
         </header>

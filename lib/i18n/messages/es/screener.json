@@ -299,7 +299,8 @@
     "newMatchesHelp": "Si están activados los avisos, cuando una empresa entra por primera vez en un screener guardado, se agrupan las coincidencias por screener y día. Recibes el aviso en la app y en los canales externos que tengas activos en «Canales de entrega». Si la empresa sale y vuelve a entrar, se avisa de nuevo; si sigue dentro, no.",
     "noMatchesTitle": "Ninguna empresa cumple este filtro",
     "noMatchesBody": "Prueba a relajar el criterio o cambia el valor: con este filtro no hay ninguna coincidencia.",
-    "noMatchesAction": "Limpiar el filtro"
+    "noMatchesAction": "Limpiar el filtro",
+    "exportCsv": "Exportar CSV"
   },
   "tabs": {
     "aria": "Secciones del screener",
