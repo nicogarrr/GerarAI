@@ -13,6 +13,10 @@ import {
     type RadarDcaResult,
 } from '@/lib/actions/propicks-radar-dca.actions';
 
+/** Presupuesto de la lectura del radar DCA: la acción usa el presupuesto
+    estándar del backend (~24 s en el peor caso: 15 s + reintento de 8 s). */
+const RADAR_DCA_LOAD_TIMEOUT_MS = 35_000;
+
 // Misma escala de niveles que la fórmula nico-v1: 4X es la caída más profunda.
 const LEVEL_STYLES: Record<number, string> = {
     4: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
@@ -125,26 +129,46 @@ export default function RadarDcaView() {
     const queryKey = JSON.stringify([page, level, sector, outsideTracked, qualityClear, retryCycle]);
     const [settled, setSettled] = useState<{
         key: string;
-    } & ({ kind: 'result'; data: RadarDcaResult } | { kind: 'error' }) | null>(null);
+    } & ({ kind: 'result'; data: RadarDcaResult } | { kind: 'error'; timeout?: boolean }) | null>(null);
     const active = settled?.key === queryKey ? settled : null;
     const result = active?.kind === 'result' ? active.data : null;
     const sectorOptions = sector && !knownSectors.includes(sector) ? [...knownSectors, sector] : knownSectors;
     const loading = active === null;
-    const error = active?.kind === 'error' ? t('propicks.radarDca.unavailable') : null;
+    const error = active?.kind === 'error'
+        ? t(active.timeout ? 'propicks.radarDca.timeout' : 'propicks.radarDca.unavailable')
+        : null;
 
     useEffect(() => {
         let cancelled = false;
         setSettled(null);
-        getRadarDcaOpportunities({ page, level, sector: sector || null, outsideTracked, qualityClear })
+        // Sin presupuesto propio, una acción colgada deja «Cargando
+        // oportunidades…» para siempre: en vivo (2026-12-11) el radar DCA
+        // falló tras ~25-35 s, pero si la acción se atasca en la cola de
+        // Next no hay error ni reintento posible. 35 s cubre el camino
+        // feliz y acota el atasco; «Reintentar» vuelve a pedir los datos
+        // (nueva petición: retryCycle cambia la clave de la consulta).
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const timeout = new Promise<null>((resolve) => {
+            timer = setTimeout(() => resolve(null), RADAR_DCA_LOAD_TIMEOUT_MS);
+        });
+        Promise.race([
+            getRadarDcaOpportunities({ page, level, sector: sector || null, outsideTracked, qualityClear }),
+            timeout,
+        ])
             .then((data) => {
                 if (cancelled) return;
+                if (data === null) {
+                    setSettled({ key: queryKey, kind: 'error', timeout: true });
+                    return;
+                }
                 setSettled({ key: queryKey, kind: 'result', data });
                 // Keep the selector usable during a request; these are choices,
                 // not the coverage or results of the selected filter.
                 if (!sector) setKnownSectors(data.sectors);
             })
-            .catch(() => { if (!cancelled) setSettled({ key: queryKey, kind: 'error' }); });
-        return () => { cancelled = true; };
+            .catch(() => { if (!cancelled) setSettled({ key: queryKey, kind: 'error' }); })
+            .finally(() => clearTimeout(timer));
+        return () => { cancelled = true; clearTimeout(timer); };
     }, [page, level, sector, outsideTracked, qualityClear, queryKey]);
 
     return (
