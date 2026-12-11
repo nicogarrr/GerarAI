@@ -1,11 +1,30 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Loader2, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
-import { getDeepValue, type DeepValueItem, type DeepValueResult, type PropicksLoadCause } from '@/lib/actions/propicks-deep-value.actions';
+import { getDeepValue, type DeepValueItem, type DeepValueResult } from '@/lib/actions/propicks-deep-value.actions';
+
+/** Presupuesto de la lectura del cribado: la acción usa la lectura rápida
+    del backend (~17 s en el peor caso: 8 s + reintento de 8 s). */
+const DEEP_VALUE_LOAD_TIMEOUT_MS = 30_000;
+
+/**
+ * Acota la espera de una acción de servidor: si la acción se queda colgada
+ * (cola de Next, transporte sin respuesta), la espera termina en error
+ * declarado en vez de dejar la vista sin filas ni mensaje. Devuelve null
+ * al agotar el presupuesto; la promesa perdedora sigue su curso sin tocar
+ * el estado. Mismo patrón que DcaBacktestPanel/ProPicksTabs para el backtest.
+ */
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), ms);
+    });
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
 
 /** Tope de P/B; la etiqueta («P/B ≤ 1,0» / «P/B ≤ 1.0») sigue el idioma elegido. */
 const PB_OPTIONS = [0.5, 1.0, 1.5, 2.0];
@@ -46,21 +65,47 @@ export default function DeepValueView() {
     const locale = useLocale();
     const { formatNumber, formatPercent } = useFormat();
     const [data, setData] = useState<DeepValueResult | null>(null);
-    // Error con causa: en vivo (2026-12-11) tras ~12 s solo salia
-    // «No se pudo cargar el cribado deep value.» y «Actualizar» repetia el
-    // mismo error sin decir si era limite, servidor o cribado vacio.
-    const [error, setError] = useState<{ message: string; cause?: PropicksLoadCause } | null>(null);
+    const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
     const [pbMax, setPbMax] = useState(1.0);
     const [yieldMin, setYieldMin] = useState(0);
+    // Una respuesta tardía de un intento anterior (cambio de filtro,
+    // reintento tras timeout) no puede pisar el estado del intento vigente.
+    const requestId = useRef(0);
+
+    const changeFilter = (current: number, next: number, set: (value: number) => void) => {
+        if (current === next) return;
+        ++requestId.current;
+        setData(null);
+        setError(null);
+        setLoading(true);
+        set(next);
+    };
 
     const load = useCallback(async () => {
+        const request = ++requestId.current;
         setLoading(true);
         setError(null);
-        const result = await getDeepValue(pbMax, yieldMin);
-        if ('error' in result) setError({ message: t('propicks.deepValue.loadError'), cause: result.cause });
-        else setData(result);
-        setLoading(false);
+        try {
+            const result = await withTimeout(getDeepValue(pbMax, yieldMin), DEEP_VALUE_LOAD_TIMEOUT_MS);
+            if (request !== requestId.current) return;
+            if (result === null) {
+                // En vivo (2026-12-11) el cribado no devolvió ninguna fila
+                // con ningún filtro y sin mensaje: la acción no resolvía ni
+                // fallaba y no había presupuesto propio.
+                setError(t('propicks.deepValue.timeout'));
+            } else if ('error' in result) {
+                setError(t('propicks.deepValue.loadError'));
+            } else {
+                setData(result);
+            }
+        } catch {
+            // Sin catch, un rechazo dejaba loading en true para siempre.
+            if (request !== requestId.current) return;
+            setError(t('propicks.deepValue.loadError'));
+        } finally {
+            if (request === requestId.current) setLoading(false);
+        }
     }, [pbMax, yieldMin, t]);
 
     useEffect(() => {
@@ -95,7 +140,7 @@ export default function DeepValueView() {
                         variant={pbMax === option.value ? 'default' : 'outline'}
                         className="h-11"
                         aria-pressed={pbMax === option.value}
-                        onClick={() => setPbMax(option.value)}
+                        onClick={() => changeFilter(pbMax, option.value, setPbMax)}
                     >
                         {option.label}
                     </Button>
@@ -109,7 +154,7 @@ export default function DeepValueView() {
                         variant={yieldMin === option.value ? 'default' : 'outline'}
                         className="h-11"
                         aria-pressed={yieldMin === option.value}
-                        onClick={() => setYieldMin(option.value)}
+                        onClick={() => changeFilter(yieldMin, option.value, setYieldMin)}
                     >
                         {option.label}
                     </Button>
@@ -118,12 +163,7 @@ export default function DeepValueView() {
 
             {error && (
                 <Card className="rounded-lg border border-red-700 bg-red-900/20 p-4 text-sm text-red-400">
-                    <p>{error.message}</p>
-                    {error.cause && (
-                        <p className="mt-1 text-xs text-red-300/90">
-                            {error.cause === 'rate_limit' ? t('propicks.deepValue.causeRateLimit') : t('propicks.deepValue.causeServer')}
-                        </p>
-                    )}
+                    <p role="alert">{error}</p>
                     <Button onClick={load} disabled={loading} variant="outline" className="mt-3 h-11 gap-2">
                         {loading ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <RefreshCw aria-hidden="true" className="h-4 w-4" />}
                         {t('propicks.deepValue.refresh')}
@@ -131,9 +171,14 @@ export default function DeepValueView() {
                 </Card>
             )}
 
-            {!error && data && data.resultados.length === 0 && !(data.pendientes_revision?.length) && (
+            {!loading && !error && data && data.resultados.length === 0 && !(data.pendientes_revision?.length) && (
                 <Card className="p-4 text-sm text-gray-400">
                     <p>{t('propicks.deepValue.empty')}</p>
+                    {/* El vacío es por filtro: se declara con qué filtro activo,
+                        con las mismas etiquetas de los botones de arriba. */}
+                    <p className="mt-2 text-xs text-gray-500">
+                        {`P/B ≤ ${formatNumber(pbMax, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} · ${yieldMin === 0 ? t('propicks.deepValue.anyDividend') : t('propicks.deepValue.minDividend', { value: formatPercent(yieldMin, { digits: 0 }) })}`}
+                    </p>
                     <Button onClick={load} disabled={loading} variant="outline" className="mt-3 h-11 gap-2">
                         {loading ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <RefreshCw aria-hidden="true" className="h-4 w-4" />}
                         {t('propicks.deepValue.refresh')}
