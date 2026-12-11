@@ -414,13 +414,14 @@
     "unavailable": "Could not load the market radar. The server didn't respond or returned an error; try again in a few seconds.",
     "unverified": "Unverified candidates; check them against official sources before using them.",
     "search": "Find candidates",
-    "liveNote": "Live query when you press the button; it may take a few seconds.",
+    "liveNote": "Live query when you press the button; it can take up to about 50 seconds.",
     "generated": "Generated: {date} · Regions: {regions}",
     "empty": "The query returned no candidates with these filters.",
     "inUniverse": "Already in our universe",
     "dividend": "Dividend",
     "yieldExtreme": "Very high yield: check whether it's a special dividend",
-    "checkHkex": "Check on HKEXnews (official source)"
+    "checkHkex": "Check on HKEXnews (official source)",
+    "emptyHint": "There is no other filter to change: only the region. If you expected candidates, try another region."
   },
   "radarDca": {
     "forming": "Forming",
@@ -435,7 +436,6 @@
     "signal": "signal {date}",
     "cutFallback": "PULLBACK",
     "unavailable": "Could not load the DCA radar. The server didn't respond or returned an error; try again in a few seconds.",
-    "timeout": "The DCA radar didn't respond within 35 seconds. This may be a temporary failure; try again.",
     "ariaLabel": "DCA opportunities",
     "intro": "Price signals from the in-house discount formula across the scanned universe (up to 1,000 companies). It's a price zone, not a verdict on business quality.",
     "levelAria": "Level",
@@ -449,7 +449,8 @@
     "empty": "There are no current opportunities with these filters.",
     "previous": "Previous",
     "next": "Next",
-    "pageInfo": "Page {page} · {size} per page · {total} in total"
+    "pageInfo": "Page {page} · {size} per page · {total} in total",
+    "levelExplained": "Level = times the target discount: 4X is the deepest drop (4 times the target discount) and 1X the shallowest."
   },
   "trackRecord": {
     "noExitPrice": "exit price missing",
