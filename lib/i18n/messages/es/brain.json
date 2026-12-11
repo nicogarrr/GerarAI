@@ -165,7 +165,8 @@
     "suggestedActions": "Acciones sugeridas",
     "noDirectAction": "Sin acción directa en el panel",
     "libraryTickerLabel": "Filtrar por empresa (ticker)",
-    "libraryTickerPlaceholder": "p. ej., SAN.MC (vacío = toda la biblioteca)"
+    "libraryTickerPlaceholder": "p. ej., SAN.MC (vacío = toda la biblioteca)",
+    "sendDisabledEmpty": "Escribe una pregunta para enviarla."
   },
   "suggested": {
     "general": {

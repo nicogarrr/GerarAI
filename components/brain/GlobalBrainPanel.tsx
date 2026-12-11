@@ -1,5 +1,5 @@
 'use client';
-import { useAiAvailability } from '@/components/ai/AiAvailabilityNotice';
+import { AiAvailabilityNotice, useAiAvailability } from '@/components/ai/AiAvailabilityNotice';
 import { readBrainChatModel } from '@/lib/brain/chat-model';
 import { TickerSearchInput } from '@/components/search/TickerSearchInput';
 
@@ -257,6 +257,38 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
 
     const availability = useAiAvailability(knowledge ? 'analysis' : 'chat');
 
+    // Motivo por el que el envío está bloqueado, en lenguaje claro: sin él el
+    // botón quedaba deshabilitado con aspecto activo y pulsar Enter o una
+    // sugerencia no hacía nada visible (auditoría 6, hallazgo 2). Las claves
+    // ya existen en es/en (las usa AiAvailabilityNotice); no se añade ninguna.
+    const availabilityState = availability.checking
+        ? 'checking'
+        : availability.failed || !availability.status
+            ? 'unknown'
+            : availability.status.state;
+    const availabilityReason =
+        availabilityState === 'checking' ? t('brain.aiAvailability.checking')
+        : availabilityState === 'off' ? t('brain.aiAvailability.off')
+        : availabilityState === 'paused' ? t('brain.aiAvailability.paused')
+        : availabilityState === 'degraded' ? t('brain.aiAvailability.degraded')
+        : availabilityState === 'unverified' ? t('brain.aiAvailability.unverified')
+        : t('brain.aiAvailability.unknown');
+
+    // El botón deshabilitado se ve deshabilitado (gris, sin morado) y dice
+    // por qué: título + aria-label con el motivo, y el aviso visible del pie
+    // cuando el bloqueo es la disponibilidad.
+    const sendTooShort = !!knowledge && (input.trim().length < 3 || input.trim().length > 1200);
+    const sendDisabled = loading || !availability.canStart || !input.trim() || sendTooShort;
+    const sendDisabledReason = loading
+        ? null
+        : !availability.canStart
+            ? availabilityReason
+            : !input.trim()
+                ? t('brain.panel.sendDisabledEmpty')
+                : sendTooShort
+                    ? t('brain.panel.questionLength')
+                    : null;
+
     // Consulta al RAG de doctrina: la comparten el modo biblioteca (knowledge)
     // y el enrutado de preguntas "de biblioteca" del chat general.
     async function askLibrary(userMsg: string, scope: 'letters' | 'library', docAuthor: string, mode: 'respuesta' | 'analisis', documentId?: number, ticker?: string) {
@@ -276,15 +308,23 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
         } finally { setLoading(false); }
     }
 
-    async function handleSend() {
-        if (!input.trim() || loading || !availability.canStart) return;
-        if (!await availability.refresh()) return;
+    async function handleSend(question?: string) {
+        const text = (question ?? input).trim();
+        if (!text || loading) return;
+        // Sin disponibilidad el envío no sale en silencio: se reintenta la
+        // comprobación y, si sigue bloqueado, el motivo queda como mensaje
+        // del asistente (el contrato de errores sigue siendo ese) y como
+        // aviso visible en el pie (ver CardFooter).
+        if (!availability.canStart && !await availability.refresh()) {
+            setMessages(prev => [...prev, { role: 'assistant', content: availabilityReason }]);
+            return;
+        }
 
-        const userMsg = input.trim();
+        const userMsg = text;
         const history = messages.map(({ role, content }) => ({ role, content }));
         setMessages(prev => [...prev, { role: 'user', content: userMsg }]);
         // No borres lo que el usuario haya editado durante la comprobación.
-        setInput(current => current === input ? '' : current);
+        setInput(current => current === userMsg ? '' : current);
         setLoading(true);
 
         if (knowledge) {
@@ -479,8 +519,9 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
                                 <button
                                     key={text}
                                     type="button"
-                                    onClick={() => { setInput(text); inputRef.current?.focus(); }}
-                                    className="inline-flex min-h-11 items-center rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-300 hover:border-indigo-400 hover:text-indigo-200"
+                                    disabled={loading}
+                                    onClick={() => { setInput(text); void handleSend(text); inputRef.current?.focus(); }}
+                                    className="inline-flex min-h-11 items-center rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-300 hover:border-indigo-400 hover:text-indigo-200 disabled:opacity-50"
                                 >
                                     {text}
                                 </button>
@@ -504,10 +545,16 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
             </CardContent>
 
             <CardFooter className="shrink-0 flex-col gap-2 p-3 border-t border-gray-700/60 bg-surface-2/60">
-                {/* Sin cartel de disponibilidad en el panel: si el envío
-                    falla, el error sale en el propio mensaje de respuesta
-                    (handleSend), no como aviso fijo (producto, 17-nov-2026).
-                    El hook sigue gateando el botón de enviar. */}
+                {/* Sin disponibilidad el panel lo dice aquí, en el pie: el
+                    botón de envío queda deshabilitado Y con el motivo visible
+                    (auditoría 6, hallazgo 2: antes parecía activo y estaba
+                    muerto, sin explicación). El cartel solo aparece cuando el
+                    envío está bloqueado por disponibilidad; los errores de
+                    una respuesta ya enviada siguen saliendo como mensaje del
+                    asistente (handleSend), como fijó producto el 17-nov-2026. */}
+                {!loading && !availability.canStart && (
+                    <AiAvailabilityNotice availability={availability} />
+                )}
                 <form
                     className="flex w-full gap-2"
                     onSubmit={(e) => { e.preventDefault(); handleSend(); }}
@@ -532,11 +579,12 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
                         id="global-brain-input"
                         value={input}
                         onChange={(e) => setInput(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void handleSend(); } }}
                         maxLength={2000}
                         placeholder={guideTicker.trim() ? t('brain.panel.tickerQuestion', { ticker: guideTicker.trim().toUpperCase() }) : t('brain.panel.placeholder')}
                         className="min-h-11 bg-slate-950 border-slate-700 focus-visible:ring-indigo-500"
                     />}
-                    <Button type="submit" size="icon" aria-label={t('brain.panel.sendAria')} disabled={loading || !availability.canStart || !input.trim() || (!!knowledge && (input.trim().length < 3 || input.trim().length > 1200))} aria-busy={loading} className="bg-indigo-600 hover:bg-indigo-500">
+                    <Button type="submit" size="icon" aria-label={sendDisabledReason ? `${t('brain.panel.sendAria')} — ${sendDisabledReason}` : t('brain.panel.sendAria')} title={sendDisabledReason ?? undefined} disabled={sendDisabled} aria-busy={loading} className="bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-700 disabled:text-slate-500 disabled:opacity-100 disabled:hover:bg-slate-700">
                         <Send aria-hidden="true" className="h-4 w-4" />
                     </Button>
                 </form>
@@ -643,6 +691,11 @@ const BrainMessageBubble = memo(function BrainMessageBubble({ message: m, index:
     onPanelAction: (action: PanelActionId) => void;
 }) {
     const t = useT();
+    // Un mensaje del asistente sin texto no se dibuja: antes se veía como
+    // una burbuja oscura vacía (auditoría 6, hallazgo 2). Solo se salta
+    // cuando no hay nada que mostrar (ni texto, ni guía, ni biblioteca, ni
+    // expertos, ni citas, ni acciones).
+    if (m.role === 'assistant' && !m.content.trim() && !m.guide && !m.library && !m.experts?.length && !m.citations?.length && !m.proposedActions?.length) return null;
     return (
         <div className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
             <div className={`flex items-start gap-2 max-w-[90%] ${m.role === 'user' ? 'flex-row-reverse' : ''}`}>
