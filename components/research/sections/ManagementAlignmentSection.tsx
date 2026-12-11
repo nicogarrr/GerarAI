@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
 import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale';
 import { createTranslator } from '@/lib/i18n/translate';
+import { formatMarketDate } from '@/lib/format';
 import { alignmentNumber, alignmentUrl, type AlignmentEvidence, type AlignmentRatio, type AlignmentTrade, type ManagementAlignment } from '@/lib/research/management-alignment';
+import { compactUsd } from '@/lib/research/insiders-politicians';
 
 function Evidence({ fact, sharesLabel }: { fact: AlignmentEvidence; sharesLabel: string }) {
   const href = alignmentUrl(fact.url);
@@ -35,7 +37,7 @@ export function ManagementAlignmentSection({ data, locale = DEFAULT_LOCALE }: { 
     <div className="grid gap-2 [overflow-wrap:anywhere]">
       {latest && latest.shares_change_pct.value !== null && <p>{latest.change_label}: <Ratio data={latest.shares_change_pct} /></p>}
       {latest?.sbc && <p>{t('research.managementAlignment.sbcYear', { year: latest.year })}: <Evidence fact={latest.sbc} sharesLabel={sharesLabel} /></p>}
-      {annual?.status === 'ok' && annual.net_value !== null && <p>{t('research.managementAlignment.insiderSummary')}: <TradeSources trades={Object.values(annual.groups).flat()}>{alignmentNumber(annual.net_value, 'USD')}</TradeSources></p>}
+      {annual?.status === 'ok' && annual.net_value !== null && <p>{t('research.managementAlignment.insiderSummary')}: <TradeSources trades={Object.values(annual.groups).flat()}>{compactUsd(annual.net_value, locale)}</TradeSources></p>}
     </div>
     <details className="min-w-0 rounded-lg border border-gray-700 p-4">
       <summary className="min-h-11 cursor-pointer py-2 font-medium sm:min-h-10">{t('research.managementAlignment.capital')}</summary>
@@ -60,13 +62,13 @@ export function ManagementAlignmentSection({ data, locale = DEFAULT_LOCALE }: { 
         const invalid = all.filter(tx => tx.reported_value);
         const incomplete = window.net_value === null || window.discretionary_net_value === null;
         return <div className="mt-4 grid gap-2 border-t border-gray-800 pt-3 [overflow-wrap:anywhere]" key={window.months}>
-          <h4 className="font-medium">{t('research.managementAlignment.window', { months: window.months })} · {window.from} - {window.to}</h4>
+          <h4 className="font-medium">{t('research.managementAlignment.window', { months: window.months })} · <time dateTime={window.from}>{formatMarketDate(window.from, undefined, undefined, locale)}</time> - <time dateTime={window.to}>{formatMarketDate(window.to, undefined, undefined, locale)}</time></h4>
           {window.status !== 'ok' ? <p className="text-amber-300" role="status">{window.reason}</p> : <>
             {(incomplete || window.warnings.length > 0) && <p className="text-amber-300" role="status">{[incomplete ? t('research.managementAlignment.partialInsider') : '', ...window.warnings].filter(Boolean).join(' ')}</p>}
-            <p><TradeSources trades={all}>{t('research.managementAlignment.buyCount', { count: window.groups.buys.length })}</TradeSources> / <TradeSources trades={all}>{t('research.managementAlignment.sellCount', { count: all.length - window.groups.buys.length })}</TradeSources></p>
+            <p><TradeSources trades={all}>{window.groups.buys.length === 1 ? t('research.managementAlignment.buyCountOne') : t('research.managementAlignment.buyCountMany', { count: window.groups.buys.length })}</TradeSources> / <TradeSources trades={all}>{(all.length - window.groups.buys.length) === 1 ? t('research.managementAlignment.sellCountOne') : t('research.managementAlignment.sellCountMany', { count: all.length - window.groups.buys.length })}</TradeSources></p>
             <p><TradeSources trades={window.groups.planned_sales.length ? window.groups.planned_sales : all}>{t('research.managementAlignment.plannedCount', { count: window.groups.planned_sales.length })}</TradeSources>; <TradeSources trades={window.groups.unplanned_sales.length ? window.groups.unplanned_sales : all}>{t('research.managementAlignment.unplannedCount', { count: window.groups.unplanned_sales.length })}</TradeSources>; <TradeSources trades={window.groups.unknown_sales.length ? window.groups.unknown_sales : all}>{t('research.managementAlignment.unknownCount', { count: window.groups.unknown_sales.length })}</TradeSources></p>
-            {window.net_value !== null && <p>{t('research.managementAlignment.netTotal')}: <TradeSources trades={all}>{alignmentNumber(window.net_value, 'USD')}</TradeSources></p>}
-            {window.discretionary_net_value !== null && <p>{t('research.managementAlignment.netUnplanned')}: <TradeSources trades={all}>{alignmentNumber(window.discretionary_net_value, 'USD')}</TradeSources></p>}
+            {window.net_value !== null && <p>{t('research.managementAlignment.netTotal')}: <TradeSources trades={all}>{compactUsd(window.net_value, locale)}</TradeSources></p>}
+            {window.discretionary_net_value !== null && <p>{t('research.managementAlignment.netUnplanned')}: <TradeSources trades={all}>{compactUsd(window.discretionary_net_value, locale)}</TradeSources></p>}
           </>}
           {invalid.map((tx, index) => <p className="text-amber-300" key={`${tx.accession}-${index}`}><TradeSources trades={[tx]}>{t('research.managementAlignment.reviewAmount', { value: tx.reported_value! })}</TradeSources></p>)}
         </div>;

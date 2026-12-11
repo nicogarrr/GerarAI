@@ -12,7 +12,7 @@ import { dcaReasonText } from '@/lib/dca/reason-text';
 import { dcaCurrencyUnit, dcaPrice } from '@/lib/dca/format';
 import { formatMarketDate, parseLocalizedNumberDetailed } from '@/lib/format';
 import type { DcaBacktest, DcaBacktestPlan } from '@/lib/dca/types';
-import type { Locale } from '@/lib/i18n/locale';
+import { intlLocale, type Locale } from '@/lib/i18n/locale';
 
 /** «valorado al cierre de oct 2026» solo si el mes ha cerrado; si no, el último cierre con su fecha. */
 export function valuationLabel(
@@ -163,12 +163,12 @@ export default function DcaBacktestPanel({ defaultSymbol = 'UBER' }: { defaultSy
                     />
                 </label>
                 <label className="text-xs text-gray-400">
-                    {t('propicks.dcaBacktest.from')}
-                    <input type="month" value={start} onChange={(e) => setStart(e.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-gray-700/80 bg-surface-2 px-2.5 py-1.5 text-base tabular-nums text-gray-100 transition-colors focus:border-teal-400 focus:outline-none sm:min-h-9 sm:text-sm" />
+                    {t('propicks.dcaBacktest.from')} ({t('propicks.dcaBacktest.monthHint')})
+                    <input type="month" lang={intlLocale(locale)} value={start} onChange={(e) => setStart(e.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-gray-700/80 bg-surface-2 px-2.5 py-1.5 text-base tabular-nums text-gray-100 transition-colors focus:border-teal-400 focus:outline-none sm:min-h-9 sm:text-sm" />
                 </label>
                 <label className="text-xs text-gray-400">
-                    {t('propicks.dcaBacktest.to')}
-                    <input type="month" value={end} min={start || undefined} onChange={(e) => setEnd(e.target.value)} aria-invalid={rangeError !== null} aria-describedby={rangeError ? 'dca-range-error' : undefined} className="mt-1 min-h-11 w-full rounded-lg border border-gray-700/80 bg-surface-2 px-2.5 py-1.5 text-base tabular-nums text-gray-100 transition-colors focus:border-teal-400 focus:outline-none sm:min-h-9 sm:text-sm" />
+                    {t('propicks.dcaBacktest.to')} ({t('propicks.dcaBacktest.monthHint')})
+                    <input type="month" lang={intlLocale(locale)} value={end} min={start || undefined} onChange={(e) => setEnd(e.target.value)} aria-invalid={rangeError !== null} aria-describedby={rangeError ? 'dca-range-error' : undefined} className="mt-1 min-h-11 w-full rounded-lg border border-gray-700/80 bg-surface-2 px-2.5 py-1.5 text-base tabular-nums text-gray-100 transition-colors focus:border-teal-400 focus:outline-none sm:min-h-9 sm:text-sm" />
                     {rangeError && (
                         <span id="dca-range-error" role="alert" className="mt-1 block text-xs text-red-400">
                             {rangeError}

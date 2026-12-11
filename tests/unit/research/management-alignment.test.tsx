@@ -1,6 +1,7 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
+import { compactUsd } from '@/lib/research/insiders-politicians';
 import { ManagementAlignmentSection } from '@/components/research/sections/ManagementAlignmentSection';
 import { alignmentNumber, alignmentUrl, type AlignmentEvidence, type AlignmentWindow, type AlignmentYear, type ManagementAlignment } from '@/lib/research/management-alignment';
 import { writeFileSync } from 'node:fs';
@@ -24,7 +25,7 @@ describe('alignment concise read-only evidence', () => {
     expect(screen.queryByText(/publicado|Operaciones y fuentes|Datos disponibles para tu análisis/)).toBeNull();
     expect(screen.queryByText(/N\/D/)).toBeNull();
     expect(screen.getAllByText(/Cobertura parcial:/)).toHaveLength(1);
-    expect(screen.getByText(/Flujo sin ventas programadas:/)).toHaveTextContent('100,0 USD');
+    expect(screen.getByText(/Flujo sin ventas programadas:/)).toHaveTextContent('100 US$');
     expect(screen.getByText(/Bajo plan: 1/).closest('a')).toHaveAttribute('href', trade.url);
     expect(screen.getByText(/Ejercicio 2025/)).toHaveTextContent('2025-12-31');
     for (const a of screen.getAllByRole('link', { hidden: true })) {
@@ -60,8 +61,8 @@ describe('alignment concise read-only evidence', () => {
   it('handles optional blocks, missing dates and unsafe trade links', () => {
     const view = render(<ManagementAlignmentSection data={{ status: 'ok', ticker: 'X' }} />);
     view.rerender(<ManagementAlignmentSection data={{ ...data, years: [{ ...year, shares: null, sbc: null, quality_warnings: undefined, repurchases: null, shares_change_pct: { value: null }, warnings: [] }], insiders: [{ ...win, groups: { buys: [], planned_sales: [], unplanned_sales: [], unknown_sales: [{ ...trade, plan: null, value: null, url: 'javascript:x' }] } }] }} />);
-    expect(screen.getByText('Compras: 0').closest('span')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Compras: 0', hidden: true })).toBeNull();
+    expect(screen.getByText('0 compras').closest('span')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '0 compras', hidden: true })).toBeNull();
     view.rerender(<ManagementAlignmentSection data={{ ...data, years: [{ ...year, shares: null, sbc: null, repurchases: fact }] }} />);
     expect(screen.getByText(/Ejercicio 2025/)).toHaveTextContent('2025-12-31');
   });
@@ -83,4 +84,47 @@ describe('alignment concise read-only evidence', () => {
   it('exports actual markup for pixel verification', () => {
     writeFileSync('/tmp/alignment-preview.html', renderToStaticMarkup(<ManagementAlignmentSection data={data} />));
   });
+});
+
+describe('seguimiento: flujo insider en el mismo formato que InsidersSection', () => {
+  it.each([['es', '11 nov 2025'], ['en', 'Nov 11, 2025']] as const)('localizes the exact calendar day in the insider window (%s)', (locale, expected) => {
+    const { container } = render(<ManagementAlignmentSection data={data} locale={locale} />);
+    expect(container.querySelector('time[datetime="2025-11-11"]')).toHaveTextContent(expected);
+    expect(container.querySelector('time[datetime="2026-11-11"]')).not.toBeNull();
+  });
+
+  it('flujo anual compacto (no la cifra completa con decimal) y singular «1 compra · 1 venta»', () => {
+    const big: ManagementAlignment = {
+      ...data,
+      insiders: [{
+        ...win,
+        net_value: -1777039858,
+        discretionary_net_value: -1762700000,
+        groups: {
+          buys: [{ ...trade, code: 'P', plan: null }],
+          planned_sales: [trade],
+          unplanned_sales: [],
+          unknown_sales: [],
+        },
+      }],
+    };
+    render(<ManagementAlignmentSection data={big} />);
+    const summary = screen.getByText(/Flujo insider total/);
+    expect(summary).toHaveTextContent('1777');
+    expect(summary).toHaveTextContent('M US$');
+    expect(summary.textContent).not.toContain('1.777.039.858');
+    expect(screen.getByText(/Flujo neto total/)).toHaveTextContent('1777');
+    expect(screen.getByText(/Flujo sin ventas programadas:/)).toHaveTextContent('1762,7');
+    expect(screen.getByText('1 compra')).toBeInTheDocument();
+    expect(screen.getByText('1 venta')).toBeInTheDocument();
+    expect(screen.queryByText(/1 compras|1 ventas/)).toBeNull();
+  });
+});
+
+
+it('compact USD keeps up to one decimal, without padding whole amounts', () => {
+  const compact = (value: number, locale: string) => compactUsd(value, locale).replace(/\s/g, ' ');
+  expect(compact(100, 'es-ES')).toBe('100 US$');
+  expect(compact(100.25, 'es-ES')).toBe('100,3 US$');
+  expect(compact(100, 'en-US')).toBe('$100');
 });
