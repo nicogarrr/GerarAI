@@ -75,9 +75,20 @@ export function CompanyNovelties({ ticker }: { ticker: string }) {
                                 ? item.evidencia : null;
                             return (
                                 <li key={item.id}>
-                                    <span className="text-gray-100">{item.titulo}</span>{' '}
-                                    <span className="ml-2 rounded border border-gray-600 px-1.5 py-0.5 text-[11px] text-gray-300" data-evidence={evidence ?? undefined}>
-                                        {t(evidence ? EVIDENCE_KEYS[evidence] : 'research.companyNovelties.evidenceUnknown')}
+                                    {/* Titular y etiqueta de evidencia en un flex
+                                        con gap: el `{' '}` + `ml-2` anterior
+                                        dependía de que la etiqueta quedara en
+                                        la misma línea; al romperse el titular
+                                        la etiqueta se pegaba («…SECfuente
+                                        regulatoria», «Chinareportado», vivo
+                                        A11; mismo patrón que «…filingconfirmado»
+                                        de la auditoría 6). El gap es
+                                        estructural: no colapsa al partir. */}
+                                    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+                                        <span className="text-gray-100">{item.titulo}</span>
+                                        <span className="whitespace-nowrap rounded border border-gray-600 px-1.5 py-0.5 text-[11px] text-gray-300" data-evidence={evidence ?? undefined}>
+                                            {t(evidence ? EVIDENCE_KEYS[evidence] : 'research.companyNovelties.evidenceUnknown')}
+                                        </span>
                                     </span>
                                     <p className="text-xs text-gray-500">
                                         {formatDate(item.fecha)} · {item.fuente}
