@@ -61,14 +61,28 @@ def parse_series(payload: Any) -> dict[str, list[BlsPoint]]:
         series = payload["Results"]["series"]
     except (KeyError, TypeError) as exc:
         raise BlsError("formato inesperado de BLS (sin Results.series)") from exc
+    # El estado puede ser válido con carga malformada (series null, elementos
+    # que no son objetos): se normaliza a BlsError, nunca se rompe la ruta.
+    if not isinstance(series, list):
+        raise BlsError("formato inesperado de BLS (Results.series no es una lista)")
     out: dict[str, list[BlsPoint]] = {}
     for s in series:
+        if not isinstance(s, dict) or not isinstance(s.get("data"), list) or s.get("seriesID") is None:
+            raise BlsError("formato inesperado de BLS (serie malformada)")
         points = []
-        for row in s.get("data", []):
+        for row in s["data"]:
+            if not isinstance(row, dict) or row.get("year") is None:
+                continue  # fila irreconocible: se ignora, nunca se rompe la ruta
             m = re.fullmatch(r"M(0[1-9]|1[0-2])", str(row.get("period", "")))
             if not m:  # M13 = media anual, S01... = semestres: no es un mes
                 continue
-            notes = row.get("footnotes") or []
+            notes = row.get("footnotes")
+            if notes is None:
+                notes = []
+            elif not isinstance(notes, list):
+                # 0, false, "", {} u otro tipo: esquema sospechoso, fail-closed;
+                # aceptarlos marcaría el punto como no preliminar en silencio.
+                raise BlsError("formato inesperado de BLS (footnotes no es una lista)")
             prelim = any(isinstance(n, dict) and n.get("code") == "P" for n in notes)
             points.append(BlsPoint(f"{row['year']}-{m.group(1)}", _num(row.get("value")), prelim))
         out[str(s["seriesID"])] = sorted(points, key=lambda p: p.period)
