@@ -56,7 +56,7 @@ describe('MobileNavDrawer (lote 54)', () => {
         // document.body, inerte dentro del <dialog> modal.
         setup();
         fireEvent.click(await screen.findByTestId('search-command-trigger'));
-        const input = await screen.findByPlaceholderText("Busca NVDA, AAPL o 'cartera'…");
+        const input = await screen.findByPlaceholderText('Busca NVDA, AAPL o «cartera»…');
         const drawer = document.getElementById('mobile-nav-drawer') as HTMLElement;
         expect(drawer.contains(input)).toBe(true);
     });
@@ -70,7 +70,7 @@ describe('MobileNavDrawer (lote 54)', () => {
         render(<MobileNavDrawer onClose={onClose} triggerRef={triggerRef} initialStocks={initialStocks} />);
         fireEvent.click(await screen.findByTestId('search-command-trigger'));
         const drawer = document.getElementById('mobile-nav-drawer') as HTMLElement;
-        await screen.findByPlaceholderText("Busca NVDA, AAPL o 'cartera'…");
+        await screen.findByPlaceholderText('Busca NVDA, AAPL o «cartera»…');
         expect(await within(drawer).findByText('AST SpaceMobile, Inc.')).toBeTruthy();
         expect(within(drawer).getByText(/ASTS/)).toBeTruthy();
     });

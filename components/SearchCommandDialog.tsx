@@ -191,6 +191,9 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
             }
             return;
         }
+        // Nueva apertura, nuevo disparo: el guard de goOnce solo vale para
+        // la apertura en curso.
+        navigatedRef.current = false;
         // Carga perezosa de las populares. Si ya hay lista (props o cache
         // compartida resuelta antes), no hace falta pedir nada; si no, se
         // pide a la cache compartida (gratis si otra instancia ya la tiene)
@@ -239,9 +242,34 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
         if (hash) scrollToHashAnchor(hash);
     }, [router]);
 
-    const handleSelectStock = useCallback((symbol: string) => {
-        go(`/research/${symbol.toUpperCase()}`);
+    // Navegación de un solo disparo por apertura:
+    // cmdk solo dispara onSelect en `click`, y en navegador real ese clic
+    // puede perderse entre el cierre del diálogo y la navegación (en jsdom
+    // el clic sintético sí llega, por eso los tests no lo veían). Navegar
+    // ya en `mousedown` (botón primario) hace la selección inmune a ese
+    // hueco: el gesto empieza a navegar antes de que nada pueda tragarse
+    // el clic. El guard evita navegar dos veces si llegan mousedown y
+    // click/onSelect (o Enter) para el mismo resultado.
+    const navigatedRef = useRef(false);
+    const goOnce = useCallback((href: string) => {
+        if (navigatedRef.current) return;
+        navigatedRef.current = true;
+        go(href);
     }, [go]);
+
+    const handleSelectStock = useCallback((symbol: string) => {
+        goOnce(`/research/${symbol.toUpperCase()}`);
+    }, [goOnce]);
+
+    // mousedown con el botón primario navega igual que onSelect (ver goOnce).
+    const handleMouseDownNavigate = useCallback((event: React.MouseEvent, href: string) => {
+        if (event.button !== 0) return;
+        goOnce(href);
+    }, [goOnce]);
+    const handleMouseDownStock = useCallback((event: React.MouseEvent, symbol: string) => {
+        if (event.button !== 0) return;
+        handleSelectStock(symbol);
+    }, [handleSelectStock]);
 
     // Prefetch de la ficha al pasar el cursor o enfocar: navegación instantánea
     const handlePrefetchStock = useCallback((symbol: string) => {
@@ -265,6 +293,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
         <CommandItem
             value={`direct:${directSymbol}`}
             onSelect={() => handleSelectStock(directSymbol)}
+            onMouseDown={(event) => handleMouseDownStock(event, directSymbol)}
             onMouseEnter={() => handlePrefetchStock(directSymbol)}
             className="search-item-link min-h-11 w-full text-left aria-selected:bg-teal-950/60 aria-selected:ring-1 aria-selected:ring-inset aria-selected:ring-teal-700"
         >
@@ -319,7 +348,8 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                                     <CommandItem
                                         key={exactCommand.command.code}
                                         value={`cmd:${exactCommand.command.code}`}
-                                        onSelect={() => go(exactCommand.command.href(exactCommand.ticker))}
+                                        onSelect={() => goOnce(exactCommand.command.href(exactCommand.ticker))}
+                                        onMouseDown={(event) => handleMouseDownNavigate(event, exactCommand.command.href(exactCommand.ticker))}
                                         onMouseEnter={() => router.prefetch(exactCommand.command.href(exactCommand.ticker).split('#')[0])}
                                         className="search-item-link min-h-11 w-full text-left aria-selected:bg-teal-950/60 aria-selected:ring-1 aria-selected:ring-inset aria-selected:ring-teal-700"
                                     >
@@ -340,7 +370,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                                 {t('ui.command.error')}
                             </div>
                             {directSymbol ? (
-                                <CommandGroup className="[&_[cmdk-group-heading]]:text-gray-400" heading={t('ui.command.resultsCount', { n: 1 })}>
+                                <CommandGroup className="[&_[cmdk-group-heading]]:text-gray-400" heading={t('ui.command.companiesCount', { n: 1 })}>
                                     {directSymbolItem}
                                 </CommandGroup>
                             ) : null}
@@ -357,12 +387,17 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                                     {isSearchMode ? t('ui.search.noResults') : t('ui.command.noStocks')}
                                 </div>
                             ) : (
-                                <CommandGroup className="[&_[cmdk-group-heading]]:text-gray-400" heading={isSearchMode ? t('ui.command.resultsCount', { n: companyCount }) : t('ui.command.popular')}>
+                                // Un solo grupo de empresas: «Acciones populares»
+                                // al abrir y «Resultados de búsqueda (N)» al
+                                // escribir eran dos nombres para la misma lista;
+                                // ahora es siempre «Empresas (N)».
+                                <CommandGroup className="[&_[cmdk-group-heading]]:text-gray-400" heading={t('ui.command.companiesCount', { n: companyCount })}>
                                     {displayStocks.map(stock => (
                                         <CommandItem
                                             key={stock.symbol}
                                             value={`stock:${stock.symbol}`}
                                             onSelect={() => handleSelectStock(stock.symbol)}
+                                            onMouseDown={(event) => handleMouseDownStock(event, stock.symbol)}
                                             onMouseEnter={() => handlePrefetchStock(stock.symbol)}
                                             className="search-item-link min-h-11 w-full text-left aria-selected:bg-teal-950/60 aria-selected:ring-1 aria-selected:ring-inset aria-selected:ring-teal-700"
                                         >
@@ -380,7 +415,8 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                                         <CommandItem
                                             key={cmd.code}
                                             value={`cmd:${cmd.code}`}
-                                            onSelect={() => go(cmd.href(ticker))}
+                                            onSelect={() => goOnce(cmd.href(ticker))}
+                                            onMouseDown={(event) => handleMouseDownNavigate(event, cmd.href(ticker))}
                                             onMouseEnter={() => router.prefetch(cmd.href(ticker).split('#')[0])}
                                             className="search-item-link min-h-11 w-full text-left aria-selected:bg-teal-950/60 aria-selected:ring-1 aria-selected:ring-inset aria-selected:ring-teal-700"
                                         >
@@ -428,7 +464,8 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                                             key={item.href}
                                             value={`ir ${label}`}
                                             keywords={haystacks.filter(Boolean)}
-                                            onSelect={() => go(item.href)}
+                                            onSelect={() => goOnce(item.href)}
+                                            onMouseDown={(event) => handleMouseDownNavigate(event, item.href)}
                                             onMouseEnter={() => router.prefetch(item.href)}
                                             className="flex min-h-11 items-center gap-2 px-4"
                                         >
