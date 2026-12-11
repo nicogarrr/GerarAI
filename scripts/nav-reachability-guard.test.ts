@@ -30,10 +30,13 @@ void test('/export, /settings y /security están en el catálogo, sin hub y fuer
   }
 });
 
-void test('las rutas de apoyo generan migas legibles en la sección Sistema', () => {
+void test('las rutas de apoyo generan migas legibles sin niveles inventados', () => {
   for (const [href, labelKey] of SUPPORT_ROUTES) {
     const crumbs = buildCrumbs(href);
-    assert.deepEqual(crumbs.map((crumb) => crumb.labelKey), ['nav.items.inicio', 'nav.sections.sistema', labelKey]);
+    // Auditoría 6, hallazgo 10: el título de sección (Sistema) no es una
+    // página; la miga es solo Inicio > destino, ambos con href real.
+    assert.deepEqual(crumbs.map((crumb) => crumb.labelKey), ['nav.items.inicio', labelKey]);
+    assert.ok(crumbs.every((crumb) => crumb.href), `${href}: toda miga debe tener href`);
     assert.equal(crumbs[crumbs.length - 1].href, href);
   }
 });

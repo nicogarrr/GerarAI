@@ -12,23 +12,26 @@ describe('breadcrumb route behaviour', () => {
     });
 
     it.each([
-        ['/research/news', ['nav.items.inicio', 'nav.sections.analisis', 'nav.research', 'nav.items.noticias']],
-        ['/research/sources', ['nav.items.inicio', 'nav.sections.analisis', 'nav.research', 'nav.items.fuentes']],
-        ['/inversores/canales', ['nav.items.inicio', 'nav.sections.analisis', 'nav.items.knowledge', 'nav.items.canales']],
-        ['/knowledge-graph', ['nav.items.inicio', 'nav.sections.analisis', 'nav.items.knowledge', 'nav.items.grafo']],
-        ['/portfolio', ['nav.items.inicio', 'nav.sections.cartera', 'nav.items.resumen']],
-        ['/portfolio/intelligence', ['nav.items.inicio', 'nav.sections.cartera', 'nav.items.inteligencia']],
-        ['/calendar/resultados', ['nav.items.inicio', 'nav.sections.cartera', 'nav.items.calendario', 'nav.subroutes.resultados']],
-        ['/calendar/suscripcion', ['nav.items.inicio', 'nav.sections.cartera', 'nav.items.calendario', 'nav.subroutes.suscripcion']],
-        ['/screener', ['nav.items.inicio', 'nav.sections.analisis', 'nav.screeners', 'nav.screener']],
+        ['/research/news', ['nav.items.inicio', 'nav.research', 'nav.items.noticias']],
+        ['/research/sources', ['nav.items.inicio', 'nav.research', 'nav.items.fuentes']],
+        ['/inversores/canales', ['nav.items.inicio', 'nav.items.knowledge', 'nav.items.canales']],
+        ['/knowledge-graph', ['nav.items.inicio', 'nav.items.knowledge', 'nav.items.grafo']],
+        ['/portfolio', ['nav.items.inicio', 'nav.items.resumen']],
+        ['/portfolio/intelligence', ['nav.items.inicio', 'nav.items.inteligencia']],
+        ['/calendar/resultados', ['nav.items.inicio', 'nav.items.calendario', 'nav.subroutes.resultados']],
+        ['/calendar/suscripcion', ['nav.items.inicio', 'nav.items.calendario', 'nav.subroutes.suscripcion']],
+        ['/screener', ['nav.items.inicio', 'nav.screeners', 'nav.screener']],
         ['/discover', ['nav.items.inicio', 'nav.items.discover']],
+        // Auditoría 6, hallazgo 10: sin nivel de sección inventado.
+        ['/recomendaciones', ['nav.items.inicio', 'nav.items.recomendaciones']],
+        ['/settings', ['nav.items.inicio', 'shell.user.settings']],
     ])('uses declared parents and canonical labels for %s', (path, expected) => {
         expect(labels(path as string)).toEqual(expected);
     });
 
     it('routes a cross-hub parent to the actual library, never the URL parent', () => {
         const crumbs = buildCrumbs('/inversores/canales');
-        expect(crumbs[2]).toMatchObject({ href: '/knowledge', labelKey: 'nav.items.knowledge' });
+        expect(crumbs[1]).toMatchObject({ href: '/knowledge', labelKey: 'nav.items.knowledge' });
         expect(crumbs.at(-1)?.href).toBe('/inversores/canales');
         expect(crumbs.some((crumb) => crumb.href === '/inversores')).toBe(false);
     });
@@ -36,7 +39,6 @@ describe('breadcrumb route behaviour', () => {
     it('keeps ticker casing and cumulative hrefs for unknown research children', () => {
         expect(buildCrumbs('/research/BRK.B/custom-panel')).toEqual([
             home,
-            { labelKey: 'nav.sections.analisis' },
             { href: '/research', labelKey: 'nav.research' },
             { href: '/research/BRK.B', rawLabel: 'BRK.B' },
             { href: '/research/BRK.B/custom-panel', rawLabel: 'custom-panel' },
@@ -60,21 +62,28 @@ describe('breadcrumb route behaviour', () => {
         for (const item of flattenNavItems()) {
             const crumbs = buildCrumbs(item.href);
             expect(crumbs.at(-1)?.href, item.href).toBe(item.href);
+            // Auditoría 6, hallazgo 10: cada miga es una página real con
+            // href; el título de sección ya no aparece como nivel sin href.
             for (const crumb of crumbs) {
-                if (crumb.href) expect(crumb.href).toMatch(/^\//);
-                else expect(crumb.labelKey).toBeDefined();
+                expect(crumb.href, item.href).toBeDefined();
+                expect(crumb.href).toMatch(/^\//);
             }
         }
     });
 
-    it('preserves canonical Spanish hub names, except an already named section', () => {
+    it('preserves catalog labels in crumbs, one per hub', () => {
         const resolve = (key: string) => key.replace(/^nav\./, '').split('.').reduce<unknown>((value, part) => {
             return value && typeof value === 'object' ? (value as Record<string, unknown>)[part] : undefined;
         }, navEs);
+        const catalog = flattenNavItems();
         for (const hub of NAV_SECTIONS.flatMap((section) => section.items)) {
             const crumbs = buildCrumbs(hub.href);
             const texts = crumbs.map((crumb) => crumb.labelKey ? resolve(crumb.labelKey) : crumb.rawLabel);
-            expect(texts, hub.href).toContain(resolve(hub.labelKey));
+            // La última miga es la etiqueta del catálogo del hub (para
+            // /portfolio, «Resumen», no el nombre de la sección «Cartera»).
+            const catalogLabel = catalog.find((item) => item.href === hub.href)?.labelKey;
+            expect(catalogLabel, hub.href).toBeDefined();
+            expect(texts, hub.href).toContain(resolve(catalogLabel as string));
         }
     });
 });

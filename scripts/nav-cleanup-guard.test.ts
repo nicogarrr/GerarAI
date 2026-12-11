@@ -124,7 +124,8 @@ const CATALOG_EXCEPTIONS: Record<string, string> = {
     // queda como URL estable del hub de riesgo y un redirect no se cataloga.
     '/portfolio/riesgo': 'redirect de compatibilidad al hub de riesgo /risk (mismo patrón que /research/assistant)',
     // 2026-12-10, evidencia verificada en código (investigación aprobada por main):
-    '/recomendaciones': 'redirect de compatibilidad a /research (ruta retirada del producto; comentario en la propia página)',
+    // /recomendaciones salió de aquí al entrar en el catálogo (W5, auditoría 6
+    // hallazgo 10): ya tiene migas, buscador y subnav de Research.
     '/research/moat-ranking': 'pestaña de ScreenerTabs (subnav propio del screener), components/screener/ScreenerTabs.tsx:10',
     '/taxes/cosecha': 'pestaña Cosecha de /taxes (TaxesView.tsx:571); la URL aislada existe para recalcular por parámetro force (TaxHarvestView.tsx:110)',
 };

@@ -5,8 +5,10 @@ import type { TranslationKey } from '@/lib/i18n/messages';
 /** Nombre canonico de cada hub: el del menu lateral (NAV_SECTIONS). */
 const HUB_LABEL_KEYS = new Map(NAV_SECTIONS.flatMap((section) => section.items).map((item) => [item.href, item.labelKey]));
 
-// href opcional: los niveles que no son una ruta real (la seccion del menu)
-// se muestran como texto plano - un enlace a `#Seccion` no navega a nada (F141).
+// href: cada nivel es una página real y navegable. Antes los niveles que
+// no eran una ruta (la sección del menú) se mostraban como texto plano sin
+// href (auditoría 6, hallazgo 10: «Inicio > Análisis > Research» inventaba
+// un nivel); ahora no se muestran: o el nivel existe como página o no sale.
 // labelKey: clave i18n (nav.*) a resolver con t() en el componente; rawLabel:
 // texto ya resuelto (slug humanizado, ticker, override en vivo del componente).
 export type Crumb = { href?: string; labelKey?: TranslationKey; rawLabel?: string };
@@ -44,10 +46,12 @@ const HOME_HREF = '/inicio';
 /**
  * Migas derivadas de `NAV_SECTIONS`: la ruta se ancla al href mas largo que
  * coincida, y los segmentos sobrantes se anaden como migas propias. Asi
- * /research/MSFT/financial-terminal se lee "Analisis > Research > MSFT >
+ * /research/MSFT/financial-terminal se lee "Research > MSFT >
  * Terminal financiero" sin que ninguna pagina tenga que mantener su propia
  * jerarquia, y las rutas huerfanas del menu (que antes no existian en ningun
- * sitio) tienen contexto.
+ * sitio) tienen contexto. El titulo de la seccion del catalogo (Analisis,
+ * Senales, Sistema…) no es una miga: no es una pagina y no se puede navegar
+ * a el (auditoria 6, hallazgo 10).
  *
  * Hijos que cruzan de hub (/inversores/canales cuelga por URL de Inversores
  * pero pertenece al hub Biblioteca): el nivel intermedio se toma del HUB del
@@ -90,10 +94,12 @@ export function buildCrumbs(pathname: string): Crumb[] {
     ? (items.find((item) => item.href === anchor.hub) ?? urlParent)
     : urlParent;
 
+  // El titulo de seccion NO es un nivel de la miga (auditoria 6, hallazgo
+  // 10): Analisis, Senales o Sistema no son paginas. sectionTitleKey solo
+  // sigue aqui para el dedupe de canonicalNameKey: cuando el nombre canonico
+  // del hub repite el titulo de la seccion (/portfolio en Cartera), se
+  // conserva la etiqueta del catalogo («Resumen») para no duplicar niveles.
   const sectionTitleKey = sectionOf.get((crumbParent ?? anchor).href);
-  if (sectionTitleKey && sectionTitleKey !== 'nav.sections.principal') {
-    crumbs.push({ labelKey: sectionTitleKey });
-  }
   // Cualquier nivel que sea un HUB (padre por cruce o el propio ancla) se
   // nombra como en el menu lateral (NAV_SECTIONS): una sola etiqueta por
   // ruta (/knowledge y /portfolio dicen «Biblioteca» y «Resumen» tambien en
@@ -113,8 +119,8 @@ export function buildCrumbs(pathname: string): Crumb[] {
     return key && SECTION_TITLE_EQUALS_HUB_NAME[sectionTitleKey ?? ''] !== key && key !== sectionTitleKey ? key : undefined;
   };
   // Si el ancla es un hijo declarado (/research/news), su padre (/research)
-  // es un nivel real de la jerarquia: sin el la miga saltaba de la seccion
-  // al hijo ("Analisis > Noticias") y el padre dejaba de ser alcanzable.
+  // es un nivel real de la jerarquia: sin el la miga saltaba de Inicio al
+  // hijo ("Inicio > Noticias") y el padre dejaba de ser alcanzable.
   if (crumbParent && crumbParent.href !== anchor.href) {
     crumbs.push({ href: crumbParent.href, labelKey: canonicalNameKey(crumbParent.href) ?? crumbParent.labelKey });
   }
