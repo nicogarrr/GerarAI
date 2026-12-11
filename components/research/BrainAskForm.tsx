@@ -29,8 +29,8 @@ export default function BrainAskForm({ ticker, locale = 'es' }: { ticker: string
         name="chat"
         value={question}
         onChange={(event) => setQuestion(event.target.value)}
-        placeholder={`Pregunta sobre ${ticker} al Cerebro`}
-        aria-label={`Pregunta sobre ${ticker}`}
+        placeholder={t('research.brainAskForm.placeholder', { ticker })}
+        aria-label={t('research.brainAskForm.askAria', { ticker })}
         minLength={3}
         maxLength={2000}
         required
@@ -38,7 +38,7 @@ export default function BrainAskForm({ ticker, locale = 'es' }: { ticker: string
       />
       <Button type="submit" ref={markEarlyOpenHydrated} data-early-open="brain" data-early-open-detail={JSON.stringify({ ticker })} data-early-open-question="chat" className="min-h-[44px] sm:min-h-0">
         <Search aria-hidden="true" className="mr-2 h-4 w-4" />
-        Preguntar
+        {t('research.brainAskForm.submit')}
       </Button>
     </form>
   );

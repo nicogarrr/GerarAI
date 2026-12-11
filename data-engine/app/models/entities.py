@@ -1081,6 +1081,16 @@ class FinancialFact(TenantOwnedMixin, Base, TimestampMixin):
             "ix_facts_tenant_metric",
             "tenant_id", "metric"
         ),
+        # 0171: ventana ultimo-hecho por (empresa, metrica) del funnel
+        # (_annual_fact_rows), Joyas (_latest_fcf_and_shares) y screener
+        # (_facts_by_company): 43 s por corrida sin indice que cubra
+        # (metric, company, fiscal_year, created_at). Mismo orden que la
+        # migracion 0171 para que el rachet de deriva no crezca.
+        Index(
+            "ix_facts_tenant_metric_company_fy_created",
+            "tenant_id", "metric", "company_id",
+            text("fiscal_year DESC"), text("created_at DESC"),
+        ),
         # 0155: max(updated_at) por empresa (frescura de tesis, context_read del screener).
         Index("ix_facts_tenant_company_upd", "tenant_id", "company_id", text("updated_at DESC")),
     )

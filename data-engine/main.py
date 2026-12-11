@@ -560,6 +560,58 @@ def _probe_database(_settings) -> str:
     return "ok"
 
 
+# Presión de pool (A11, 11-dic-2026): una conexión retenida 278 s tumbó el
+# motor con 92× 503 mientras /health/ready seguía en 200, porque la sonda de
+# BD solo abre una conexión y no mide la capacidad del pool. La propia sonda
+# de pool (app/core/pool_probe.py, umbral 10) ya considera presión 10
+# conexiones fuera; aquí se degrada con una conexión retenida más de 60 s o
+# con el pool lleno (checkedout == pool_size + max_overflow).
+_POOL_PRESSURE_MAX_HELD_SECONDS = 60.0
+
+
+def _probe_pool(settings) -> str:
+    """Capacidad del pool de BD: conexiones fuera y retenciones largas.
+
+    No abre una conexión nueva para medir (eso sumaría presión): lee el
+    estado del pool y las edades que ya registra pool_probe. Fail-open: sin
+    sonda instalada (tests) o ante cualquier error, se reporta el fallo sin
+    romper la ruta; la BD sigue siendo la única sonda que tira 503.
+    """
+    import logging
+
+    from app.core.database import engine
+
+    try:
+        checked_out = engine.pool.checkedout()
+        capacity = None
+        try:
+            capacity = int(settings.db_pool_size) + int(settings.db_max_overflow)
+        except Exception:  # noqa: BLE001 — settings de test sin esos campos
+            capacity = None
+        oldest_held_s = 0.0
+        try:
+            from app.core.pool_probe import outstanding as _pool_outstanding
+
+            held = _pool_outstanding()
+            oldest_held_s = held[0][0] if held else 0.0
+        except Exception:  # noqa: BLE001 — sin sonda instalada no hay edades
+            oldest_held_s = 0.0
+    except Exception as exc:  # noqa: BLE001 — el pool nunca tumba readiness
+        return f"error:{type(exc).__name__}"
+    pressured = oldest_held_s > _POOL_PRESSURE_MAX_HELD_SECONDS or (
+        capacity is not None and checked_out >= capacity
+    )
+    if pressured:
+        logging.getLogger(__name__).warning(
+            "db pool pressure in readiness: %s checked out of %s; oldest held %.0fs",
+            checked_out,
+            capacity if capacity is not None else "?",
+            oldest_held_s,
+        )
+        return "error:pool_pressure"
+    return "ok"
+
+
 def _probe_redis(settings) -> str:
     """Redis es opcional en SQLite local, pero su estado se reporta siempre."""
     import redis
@@ -593,7 +645,14 @@ def _probe_qdrant(settings) -> str:
 
 
 def _probe_minio(settings) -> str:
-    """MinIO: cualquier respuesta HTTP <500 prueba que el endpoint está vivo."""
+    """Almacenamiento de objetos (S3): cualquier respuesta HTTP <500 prueba
+    que el endpoint está vivo.
+
+    El nombre de la función es histórico: MinIO está retirado de producción
+    (docs/MINIO_RETIREMENT.md) y el endpoint configurado es Garage; la sonda
+    no distingue el servidor, solo que el endpoint S3 responde. La clave del
+    check es ``object_storage`` por ese mismo motivo.
+    """
     import urllib.error
     import urllib.request
 
@@ -655,9 +714,15 @@ async def _run_health_probe(name: str, probe, settings, executor=None) -> tuple[
 async def health_ready():
     """Readiness concurrente: la BD es la única dependencia hard-required local.
 
-    Redis, Qdrant y MinIO se sondean simultáneamente, con un timeout de un
-    segundo. Una dependencia caída se informa en la respuesta, pero no mantiene
-    bloqueada la ruta ni convierte un backend SQLite sano en 503.
+    Redis, Qdrant y el almacenamiento de objetos se sondean simultáneamente,
+    con un timeout de un segundo. Una dependencia caída se informa en la
+    respuesta, pero no mantiene bloqueada la ruta ni convierte un backend
+    SQLite sano en 503. El pool de BD también se sondea: un SELECT 1 sano no
+    dice si el pool tiene capacidad (A11: pool retenido 278 s con readiness
+    en 200); con presión de pool el estado pasa a ``degraded`` pero el código
+    sigue en 200 — la presión es transitoria y se autocompone, y un 503 aquí
+    marcaría el contenedor como unhealthy (el healthcheck Docker es este
+    endpoint) y pararía los despliegues que esperan a healthy.
     """
     settings = get_settings()
     # La BD va a un executor propio: es la unica que puede tirar el 503, y no
@@ -669,7 +734,8 @@ async def health_ready():
             for name, probe in (
                 ("redis", _probe_redis),
                 ("qdrant", _probe_qdrant),
-                ("minio", _probe_minio),
+                ("object_storage", _probe_minio),
+                ("pool", _probe_pool),
             )
         ),
         _run_health_probe("llm", _probe_llm, settings, _HEALTH_LLM_EXECUTOR),
@@ -677,16 +743,19 @@ async def health_ready():
     checks = dict(results)
 
     # La BD y una configuración LLM sana son hard-required: sin cerebro no hay
-    # producto. Redis, Qdrant y MinIO se reportan sin convertir una caída
-    # opcional en un 503 ni alargar la ruta.
+    # producto. Redis, Qdrant y el almacenamiento de objetos se reportan sin
+    # convertir una caída opcional en un 503 ni alargar la ruta.
     ready = checks.get("database") == "ok" and checks.get("llm") == "ok"
+    # Presión de pool: el estado ya no miente, pero no se tira 503 (ver
+    # docstring): el healthcheck Docker y los despliegues dependen de él.
+    pool_pressure = checks.get("pool", "ok") != "ok"
 
     from fastapi.responses import JSONResponse
 
     return JSONResponse(
         status_code=200 if ready else 503,
         content={
-            "status": "ready" if ready else "degraded",
+            "status": "ready" if ready and not pool_pressure else "degraded",
             "checks": checks,
         },
     )
