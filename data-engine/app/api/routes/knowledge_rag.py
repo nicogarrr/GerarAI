@@ -275,17 +275,72 @@ async def query(payload: QueryRequest, db: Session = Depends(get_db)) -> dict:
     }
 
 
+def _effective_gates(s) -> dict:
+    """Umbrales EFECTIVOS del RAG v2, no solo configurados (A13-H3).
+
+    El valor configurado no dice si el gate está en vigor: el corte denso
+    solo aplica si ``min_dense_score > 0`` (``retrieval.py``) y el gate de
+    rerank solo si hay modelo de reranker (guarda #7935 en ``/query``).
+    En prod el compose fija ``MIN_DENSE_SCORE=-0.12`` y
+    ``MIN_RERANK_SCORE=-0.0`` sin reranker: ambos gates inactivos, aunque
+    ``/status`` antes los mostraba como si aplicaran.
+    """
+    min_dense = float(getattr(s, "knowledge_rag_min_dense_score", 0.12))
+    min_rerank = getattr(s, "knowledge_rag_min_rerank_score", None)
+    reranker = s.knowledge_rag_reranker_model or None
+    dense_active = min_dense > 0.0
+    rerank_active = min_rerank is not None and reranker is not None
+    return {
+        "min_dense_score": min_dense,
+        "min_rerank_score": min_rerank,
+        "reranker": reranker,
+        "dense_gate_active": dense_active,
+        "dense_gate_reason": (
+            "dense cutoff applies: min_dense_score > 0"
+            if dense_active
+            else "dense cutoff inactive: min_dense_score <= 0 applies no cutoff"
+        ),
+        "rerank_gate_active": rerank_active,
+        "rerank_gate_reason": (
+            "rerank gate applies: reranker model configured"
+            if rerank_active
+            else (
+                "rerank gate inactive: no reranker model configured"
+                if reranker is None
+                else "rerank gate inactive: no min_rerank_score configured"
+            )
+        ),
+    }
+
+
+def _collection_points(s) -> tuple[int | None, bool]:
+    """Puntos en la colección v2 y si Qdrant responde (best-effort).
+
+    Nunca rompe ``/status``: si Qdrant no responde o la colección no
+    existe, devuelve ``(None, False)``. El recuento es aproximado
+    (``exact=False``): basta para saber si la colección tiene puntos.
+    """
+    try:
+        store = runtime.make_store(s)
+        points = int(store.client.count(collection_name=store.collection, exact=False).count)
+    except Exception:  # noqa: BLE001 - /status no puede caer por Qdrant
+        _logger.warning("knowledge-rag status: Qdrant no responde o sin colección", exc_info=True)
+        return None, False
+    return points, True
+
+
 @router.get("/status")
 def status() -> dict:
     s = get_settings()
+    points, qdrant_reachable = _collection_points(s)
     return {
         "enabled": s.knowledge_rag_enabled,
         "collection": s.knowledge_rag_collection,
-        "reranker": s.knowledge_rag_reranker_model or None,
         # Umbrales efectivos: sin ellos el estado no dice si la config
         # abstendria siempre (rerank sin modelo) ni si hay corte denso.
         # Es lo que la A10 pidio verificar en el .env de la VM.
-        "min_dense_score": float(getattr(s, "knowledge_rag_min_dense_score", 0.12)),
-        "min_rerank_score": getattr(s, "knowledge_rag_min_rerank_score", None),
+        **_effective_gates(s),
+        "collection_points": points,
+        "qdrant_reachable": qdrant_reachable,
         "child_max_tokens": s.knowledge_rag_child_max_tokens,
     }
