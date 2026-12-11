@@ -24,4 +24,11 @@ describe('lote 16: sectionForRoute elige el hub del prefijo MAS largo', () => {
         expect(isNavItemActive('/plan', '/portfolio')).toBe(false);
         expect(isNavItemActive('/plan', '/plan')).toBe(true);
     });
+
+    it('/alerts tiene hub propio: en /alerts se marca Alertas, no Watchlist (auditoría 6, hallazgo 12)', () => {
+        expect(sectionForRoute('/alerts')).toBe('/alerts');
+        expect(isNavItemActive('/alerts', '/alerts')).toBe(true);
+        expect(isNavItemActive('/alerts', '/watchlist')).toBe(false);
+        expect(isNavItemActive('/watchlist', '/alerts')).toBe(false);
+    });
 });

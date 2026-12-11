@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import { Button } from '@/components/ui/button';
 import { useT } from '@/lib/i18n/client';
 import {
     setEmailAlertPreference,
@@ -18,7 +19,9 @@ export default function EmailNotifications({ refreshSignal = 0 }: { refreshSigna
     const ti = useT();
     const [status, setStatus] = useState<EmailAlertStatus | null>(null);
     const [busy, setBusy] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const [loadError, setLoadError] = useState(false);
+    const [saveError, setSaveError] = useState<PushEventType | null>(null);
+    const [reading, setReading] = useState(false);
 
     const refresh = useCallback(async () => {
         try {
@@ -28,14 +31,14 @@ export default function EmailNotifications({ refreshSignal = 0 }: { refreshSigna
             const { emailStatus } = await fetchDeliveryChannels();
             if (!emailStatus) throw new Error('email status ausente');
             setStatus(emailStatus);
-            setError(null);
+            setLoadError(false);
         } catch {
             // Advertir, no ocultar: se conserva el último estado conocido y se
             // avisa del fallo. Antes setStatus(null) dejaba el placeholder
             // invisible para siempre, también tras guardar.
-            setError(ti('alerts.email.errorLoad'));
+            setLoadError(true);
         }
-    }, [ti]);
+    }, []);
 
     useEffect(() => {
         queueMicrotask(() => {
@@ -43,14 +46,27 @@ export default function EmailNotifications({ refreshSignal = 0 }: { refreshSigna
         });
     }, [refresh, refreshSignal]);
 
+    async function retryLoad() {
+        if (reading || busy) return;
+        setReading(true);
+        try {
+            await refresh();
+        } finally {
+            setReading(false);
+        }
+    }
+
     async function toggle(eventType: PushEventType, enabled: boolean) {
         setBusy(true);
-        setError(null);
         try {
             await setEmailAlertPreference(eventType, enabled);
+            setSaveError(current => current === eventType ? null : current);
+            setStatus(current => current && ({ ...current, preferences: current.preferences.map(pref =>
+                pref.event_type === eventType ? { ...pref, enabled } : pref,
+            ) }));
             await refresh();
         } catch {
-            setError(ti('alerts.email.errorSave'));
+            setSaveError(eventType);
         } finally {
             setBusy(false);
         }
@@ -59,13 +75,9 @@ export default function EmailNotifications({ refreshSignal = 0 }: { refreshSigna
     return (
         <section data-testid="email-notifications" id="alertas-email" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5 space-y-3">
             <h2 className="text-lg font-semibold tracking-tight text-gray-100">{ti('alerts.email.title')}</h2>
-            {!status && error ? (
-                <p role="alert" className="text-sm text-red-300" data-testid="email-load-error">
-                    {error}
-                </p>
-            ) : !status ? (
+            {!status ? (loadError ? null : (
                 <p aria-hidden="true" className="h-5" data-testid="email-loading-space" />
-            ) : !status.smtp ? (
+            )) : !status.smtp ? (
                 <p className="text-sm text-gray-400" data-testid="email-server-off">
                     {ti('alerts.email.serverOff')}
                 </p>
@@ -78,7 +90,7 @@ export default function EmailNotifications({ refreshSignal = 0 }: { refreshSigna
                     <p className="text-sm text-gray-400" data-testid="email-bound-address">
                         {ti('alerts.email.intro')} <span className="text-gray-200">{status.email}</span>
                     </p>
-                    <fieldset className="grid gap-2 sm:grid-cols-2" disabled={busy}>
+                    <fieldset className="grid gap-2 sm:grid-cols-2" disabled={busy || reading}>
                         <legend className="sr-only">{ti('alerts.email.legend')}</legend>
                         {status.preferences.map((pref) => (
                             <label key={pref.event_type} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-gray-700/50 bg-surface-2/40 px-3 py-2 text-sm text-gray-200 transition-colors hover:border-gray-600/80">
@@ -94,10 +106,12 @@ export default function EmailNotifications({ refreshSignal = 0 }: { refreshSigna
                     </fieldset>
                 </>
             )}
-            {status && error ? (
-                <p role="alert" className="text-sm text-red-300">
-                    {error}
-                </p>
+            {loadError ? <p role="alert" className="text-sm text-red-300" data-testid="email-load-error">{ti('alerts.email.errorLoad')}</p> : null}
+            {saveError ? <p role="alert" className="text-sm text-red-300" data-testid="email-save-error">{ti('alerts.email.errorSave')} {ti('alerts.email.saveNotRetried')}</p> : null}
+            {loadError || saveError ? (
+                <Button type="button" variant="outline" className="h-auto min-h-11 min-w-0 max-w-full whitespace-normal wrap-anywhere py-2 text-left" onClick={() => void retryLoad()} disabled={busy || reading} aria-busy={reading}>
+                    {reading ? ti('alerts.email.reading') : ti('alerts.email.retryLoad')}
+                </Button>
             ) : null}
         </section>
     );

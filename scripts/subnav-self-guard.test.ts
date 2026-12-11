@@ -49,7 +49,9 @@ test('/alerts no se repite en el subnav de Watchlist: la campana de la cabecera 
     const alerts = catalog.slice(catalog.indexOf("href: '/alerts',"), catalog.indexOf("href: '/alerts',") + 200);
     assert.match(alerts, /subnavHide: true/);
     // Sigue en el catalogo: migas, buscador y resaltado del hub no cambian.
-    assert.match(alerts, /hub: '\/watchlist'/);
+    assert.match(alerts, /hub: '\/alerts'/);
+    const primaryNav = constants.slice(constants.indexOf('export const NAV_SECTIONS'), constants.indexOf('export const ROUTE_CATALOG'));
+    assert.doesNotMatch(primaryNav, /href: '\/alerts'/);
     // La unica entrada visible a Alertas sigue siendo la campana global.
-    assert.match(readFileSync('components/Header.tsx', 'utf8'), /href="\/alerts"/);
+    assert.match(readFileSync('components/layout/HeaderAlertsLink.tsx', 'utf8'), /href="\/alerts" aria-current=\{current \? 'page' : undefined\}/);
 });

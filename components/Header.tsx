@@ -1,11 +1,10 @@
 import Link from 'next/link';
-import IntentLink from '@/components/layout/IntentLink';
+import HeaderAlertsLink from '@/components/layout/HeaderAlertsLink';
 import { GerarAIWordmark } from '@/components/GerarAIWordmark';
 import UserDropdown from '@/components/UserDropdown';
 import SearchCommand from '@/components/SearchCommand';
 import MobileNav from '@/components/MobileNav';
 import HeaderBrainButton from '@/components/brain/HeaderBrainButton';
-import { Bell } from 'lucide-react';
 import { getT } from '@/lib/i18n/server';
 
 /**
@@ -43,7 +42,7 @@ const Header = async ({ user, initialStocks }: { user: User; initialStocks?: Sto
                             initialStocks={initialStocks}
                         />
                     </div>
-                    <IntentLink href="/alerts" aria-label={t('shell.header.alerts')} title={t('shell.header.alerts')} className="flex h-11 w-11 items-center justify-center rounded-lg border border-transparent text-gray-400 transition-colors hover:border-gray-700/70 hover:bg-surface-2/80 hover:text-teal-300"><Bell aria-hidden="true" className="h-5 w-5" /></IntentLink>
+                    <HeaderAlertsLink label={t('shell.header.alerts')} />
                     <UserDropdown user={user} />
                 </div>
             </div>

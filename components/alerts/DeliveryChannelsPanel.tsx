@@ -29,7 +29,9 @@ export default function DeliveryChannelsPanel() {
     const [telegramSubs, setTelegramSubs] = useState<TelegramSubscription[] | null>(null);
     const [telegramLoaded, setTelegramLoaded] = useState(false);
     const [telegramBusy, setTelegramBusy] = useState(false);
-    const [telegramError, setTelegramError] = useState<string | null>(null);
+    const [telegramLoadError, setTelegramLoadError] = useState(false);
+    const [telegramSaveError, setTelegramSaveError] = useState<PushEventType | null>(null);
+    const [telegramReading, setTelegramReading] = useState(false);
 
     const loadTelegram = useCallback(async () => {
         // UNA GET compartida con correo y push (las tres lecturas en
@@ -39,22 +41,32 @@ export default function DeliveryChannelsPanel() {
             const { telegramSubs: subs } = await fetchDeliveryChannels();
             if (Array.isArray(subs)) {
                 setTelegramSubs(subs);
-                setTelegramError(null);
+                setTelegramLoadError(false);
             } else {
-                setTelegramError(ti('alerts.deliveryChannels.telegramErrorLoad'));
+                setTelegramLoadError(true);
             }
         } catch {
-            setTelegramError(ti('alerts.deliveryChannels.telegramErrorLoad'));
+            setTelegramLoadError(true);
         } finally {
             setTelegramLoaded(true);
         }
-    }, [ti]);
+    }, []);
 
     useEffect(() => {
         queueMicrotask(() => {
             void loadTelegram();
         });
     }, [loadTelegram]);
+
+    async function retryTelegramLoad() {
+        if (telegramReading || telegramBusy) return;
+        setTelegramReading(true);
+        try {
+            await loadTelegram();
+        } finally {
+            setTelegramReading(false);
+        }
+    }
 
     const telegramChatId =
         telegramSubs?.find((item) => typeof item.chat_id === 'string' && item.chat_id.length > 0)
@@ -63,14 +75,14 @@ export default function DeliveryChannelsPanel() {
     async function toggleTelegram(eventType: PushEventType, enabled: boolean) {
         if (!telegramChatId || typeof setTelegramSubscription !== 'function') return;
         setTelegramBusy(true);
-        setTelegramError(null);
         try {
             const updated = await setTelegramSubscription(eventType, enabled, telegramChatId);
+            setTelegramSaveError(current => current === eventType ? null : current);
             setTelegramSubs((prev) =>
                 prev ? prev.map((item) => (item.event_type === eventType ? updated : item)) : prev,
             );
         } catch {
-            setTelegramError(ti('alerts.deliveryChannels.telegramErrorSave'));
+            setTelegramSaveError(eventType);
         } finally {
             setTelegramBusy(false);
         }
@@ -148,9 +160,13 @@ export default function DeliveryChannelsPanel() {
                 <div className="flex flex-wrap items-center gap-2">
                     <span className="inline-flex items-center rounded-full border border-gray-700 px-2.5 py-0.5 text-xs text-gray-300">
                         {ti('alerts.deliveryLabels.channel.telegram')}:{' '}
-                        {telegramChatId
-                            ? ti('alerts.deliveryChannels.statusReady')
-                            : ti('alerts.deliveryChannels.statusOff')}
+                        {telegramReading || !telegramLoaded
+                            ? ti('alerts.deliveryChannels.telegramReading')
+                            : telegramLoadError
+                              ? ti('alerts.deliveryChannels.statusError')
+                              : telegramChatId
+                                ? ti('alerts.deliveryChannels.statusReady')
+                                : ti('alerts.deliveryChannels.statusOff')}
                     </span>
                     <Button
                         type="button"
@@ -200,14 +216,14 @@ export default function DeliveryChannelsPanel() {
                             <h2 className="text-lg font-semibold text-white">
                                 {ti('alerts.deliveryChannels.telegramTitle')}
                             </h2>
-                            {!telegramLoaded && !telegramError ? (
+                            {!telegramLoaded ? (
                                 <p aria-hidden="true" className="h-5" data-testid="telegram-loading-space" />
                             ) : telegramChatId && telegramSubs ? (
                                 <>
                                     <p className="text-sm text-gray-400">
                                         {ti('alerts.deliveryChannels.telegramLinked')}
                                     </p>
-                                    <fieldset className="space-y-2" disabled={telegramBusy}>
+                                    <fieldset className="space-y-2" disabled={telegramBusy || telegramReading || presetBusy}>
                                         <legend className="sr-only">
                                             {ti('alerts.deliveryChannels.telegramLegend')}
                                         </legend>
@@ -233,7 +249,7 @@ export default function DeliveryChannelsPanel() {
                                         })}
                                     </fieldset>
                                 </>
-                            ) : (
+                            ) : telegramLoadError ? null : (
                                 <div className="space-y-2">
                                     <p className="text-sm text-gray-400">
                                         {ti('alerts.deliveryChannels.telegramNotLinked')}
@@ -246,10 +262,12 @@ export default function DeliveryChannelsPanel() {
                                     </Link>
                                 </div>
                             )}
-                            {telegramError ? (
-                                <p role="alert" className="text-sm text-red-300">
-                                    {telegramError}
-                                </p>
+                            {telegramLoadError ? <p role="alert" className="text-sm text-red-300">{ti('alerts.deliveryChannels.telegramErrorLoad')}</p> : null}
+                            {telegramSaveError ? <p role="alert" className="text-sm text-red-300">{ti('alerts.deliveryChannels.telegramErrorSave')} {ti('alerts.deliveryChannels.telegramSaveNotRetried')}</p> : null}
+                            {telegramLoadError || telegramSaveError ? (
+                                <Button type="button" variant="outline" className="h-auto min-h-11 min-w-0 max-w-full whitespace-normal wrap-anywhere py-2 text-left" onClick={() => void retryTelegramLoad()} disabled={telegramBusy || telegramReading || presetBusy} aria-busy={telegramReading}>
+                                    {telegramReading ? ti('alerts.deliveryChannels.telegramReading') : ti('alerts.deliveryChannels.telegramRetryLoad')}
+                                </Button>
                             ) : null}
                         </section>
                     </div>
