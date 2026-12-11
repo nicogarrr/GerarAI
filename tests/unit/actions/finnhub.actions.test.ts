@@ -180,20 +180,22 @@ describe('searchStocksWithStatus', () => {
         expect(fetchJSON).not.toHaveBeenCalled();
     });
 
-    it('mapea resultados, deduplica símbolo y deriva la bolsa del sufijo (300183.SZ no es "US")', async () => {
+    it('mapea resultados, deduplica símbolo y deriva la bolsa del sufijo (AENA.SZ no es "US")', async () => {
         const { searchStocksWithStatus } = await loadModule('key');
         fetchJSON.mockResolvedValue({
             result: [
                 { symbol: 'AENA.MC', displaySymbol: 'AENA.MC', description: 'Aena', type: 'Common Stock' },
                 { symbol: 'AENA.MC', displaySymbol: 'AENA.MC', description: 'Aena duplicada', type: 'Common Stock' },
-                { symbol: '300183.SZ', displaySymbol: '300183.SZ', description: 'Shenzhen Co', type: 'Common Stock' },
+                // A11: la fila de control usa un símbolo que sí contiene la
+                // consulta; el difuso que no la contiene ya no llega aquí.
+                { symbol: 'AENA.SZ', displaySymbol: 'AENA.SZ', description: 'Aena Shenzhen', type: 'Common Stock' },
             ],
         });
         const result = await searchStocksWithStatus('aena');
         expect(result.status).toBe('ok');
         const symbols = result.stocks.map((s) => s.symbol);
         expect(symbols.filter((s) => s === 'AENA.MC')).toHaveLength(1);
-        expect(result.stocks.find((s) => s.symbol === '300183.SZ')?.exchange).not.toBe('US');
+        expect(result.stocks.find((s) => s.symbol === 'AENA.SZ')?.exchange).not.toBe('US');
     });
 
     it('ticker con punto sin match exacto: fallback por la base y exacto primero', async () => {
@@ -209,7 +211,7 @@ describe('searchStocksWithStatus', () => {
         expect(fetchJSON).toHaveBeenCalledTimes(2);
     });
 
-    it('ranking (auditorías 9/10/11): con «NVDA» el ticker exacto va primero aunque Finnhub lo devuelva 5.º', async () => {
+    it('ranking (A11 vivo): con «NVDA» el difuso irrelevante se descarta y el exacto va primero', async () => {
         const { searchStocksWithStatus } = await loadModule('key');
         fetchJSON.mockResolvedValue({
             result: [
@@ -222,7 +224,60 @@ describe('searchStocksWithStatus', () => {
         });
         const result = await searchStocksWithStatus('NVDA');
         expect(result.status).toBe('ok');
-        expect(result.stocks.map((s) => s.symbol)).toEqual(['NVDA', 'AAPL', 'MSFT', 'GOOGL', 'AMZN']);
+        expect(result.stocks.map((s) => s.symbol)).toEqual(['NVDA']);
+    });
+
+    it('ranking: entre filas que sí contienen la consulta, el ticker exacto sigue primero', async () => {
+        const { searchStocksWithStatus } = await loadModule('key');
+        fetchJSON.mockResolvedValue({
+            result: [
+                { symbol: 'NVDAX', displaySymbol: 'NVDAX', description: 'NVDAX Corp', type: 'Common Stock' },
+                { symbol: 'NVDA', displaySymbol: 'NVDA', description: 'NVIDIA Corp', type: 'Common Stock' },
+            ],
+        });
+        const result = await searchStocksWithStatus('NVDA');
+        expect(result.stocks.map((s) => s.symbol)).toEqual(['NVDA', 'NVDAX']);
+    });
+
+    it('A11 vivo: «AAPL» con difuso irrelevante (BBGI/BBG/BAM) — el exacto va primero y el difuso no aparece', async () => {
+        const { searchStocksWithStatus } = await loadModule('key');
+        fetchJSON.mockImplementation(async (url: string) => {
+            if (url.includes('/search?')) {
+                return { result: [
+                    { symbol: 'BBGI', displaySymbol: 'BBGI', description: 'Beasley Broadcast Group Inc', type: 'Common Stock' },
+                    { symbol: 'BBG', displaySymbol: 'BBG', description: 'Bill Barrett Corp', type: 'Common Stock' },
+                    { symbol: 'BAM', displaySymbol: 'BAM', description: 'Brookfield Asset Management', type: 'Common Stock' },
+                ] };
+            }
+            if (url.includes('profile2')) return { ticker: 'AAPL', name: 'Apple Inc' };
+            return { result: [] };
+        });
+        const result = await searchStocksWithStatus('AAPL');
+        expect(result.status).toBe('ok');
+        expect(result.stocks[0]?.symbol).toBe('AAPL');
+        expect(result.stocks.map((s) => s.symbol)).not.toContain('BBGI');
+    });
+
+    it('A11 vivo: «DCA» no pone NVDA primera — el ticker exacto va primero aunque ninguna fuente lo devuelva', async () => {
+        const { searchStocksWithStatus } = await loadModule('key');
+        fetchJSON.mockImplementation(async (url: string) => {
+            if (url.includes('/search?')) {
+                return { result: [{ symbol: 'NVDA', displaySymbol: 'NVDA', description: 'NVIDIA Corp', type: 'Common Stock' }] };
+            }
+            if (url.includes('profile2')) return {};
+            return { result: [] };
+        });
+        const result = await searchStocksWithStatus('DCA');
+        expect(result.status).toBe('ok');
+        expect(result.stocks.map((s) => s.symbol)).toEqual(['DCA']);
+        expect(result.stocks[0]?.fichaCoverage).toBe('unknown');
+    });
+
+    it('proveedor caído con ticker corto: sigue siendo error (la garantía no tapa el fallo)', async () => {
+        const { searchStocksWithStatus } = await loadModule('key');
+        fetchJSON.mockRejectedValue(new Error('429'));
+        const result = await searchStocksWithStatus('AAPL');
+        expect(result).toEqual({ status: 'error', stocks: [] });
     });
 
     it('fallo total del proveedor sin cobertura local -> status error (la UI no miente con "sin resultados")', async () => {
