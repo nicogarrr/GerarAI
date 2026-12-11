@@ -55,7 +55,7 @@ export default async function SavedScreenResultsPage({ params }: { params: Promi
       <ScreenBreadcrumbName name={name} />
       <header className="border-b border-gray-800 pb-5">
         <Button asChild className="mb-4" size="sm" variant="ghost">
-          <HistoryBackLink href="/screeners">
+          <HistoryBackLink href="/screener?tab=filtros">
             <ArrowLeft className="h-4 w-4" />Screeners
           </HistoryBackLink>
         </Button>
