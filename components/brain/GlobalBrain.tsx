@@ -70,6 +70,7 @@ function UserBrain({ userId }: GlobalBrainProps) {
     // botón sin renunciar al acceso rápido al Cerebro.
     const [fabHidden, setFabHidden] = useState(false);
     const lastScrollYRef = useRef(0);
+    const fabButtonRef = useRef<HTMLButtonElement>(null);
 
     useEffect(() => {
         const onScroll = () => {
@@ -80,7 +81,7 @@ function UserBrain({ userId }: GlobalBrainProps) {
             // botón; al bajar más de 8 px seguidos se pliega, al subir
             // vuelve (también al volver arriba del todo).
             setFabHidden((wasHidden) => {
-                if (y <= 120) return false;
+                if (y <= 120 || document.activeElement === fabButtonRef.current) return false;
                 if (y > lastY + 8) return true;
                 if (y < lastY - 8) return false;
                 return wasHidden;
@@ -242,11 +243,12 @@ function UserBrain({ userId }: GlobalBrainProps) {
             <Button
                 onClick={() => { clearBrainOpen(); openWithDetail(); }}
                 onPointerDown={() => void loadBrainPanel()}
+                ref={fabButtonRef}
                 onFocus={() => void loadBrainPanel()}
                 aria-label={t('brain.openAria')}
                 title={hint}
                 tabIndex={fabHidden ? -1 : undefined}
-                className={`pointer-events-auto h-14 w-14 p-0 rounded-none shadow-none bg-transparent hover:bg-transparent text-white ${fabHidden ? 'pointer-events-none' : ''}`}
+                className={`h-14 w-14 p-0 rounded-none shadow-none bg-transparent hover:bg-transparent text-white ${fabHidden ? 'pointer-events-none' : 'pointer-events-auto'}`}
             >
                 <BrainGlassesIcon className={`h-14 w-14 shrink-0 object-contain ${showHint ? 'brain-breathe' : ''}`} />
             </Button>

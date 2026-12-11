@@ -87,13 +87,12 @@ export default async function NewsSection({ symbols }: NewsSectionProps) {
                             return (
                                 <li key={`${article.id}-${index}`} className="flex items-start gap-3 py-3">
                                     {ticker ? (
-                                        <Link
-                                            href={`/research/${encodeURIComponent(ticker)}`}
-                                            aria-label={ticker}
-                                            className="mt-0.5 shrink-0"
-                                        >
+                                        // El logo NO enlaza: el nombre del ticker de al lado ya es
+                                        // el enlace a la ficha y cada historia mostraba el enlace
+                                        // al ticker dos veces (auditoría A10, BABA en /inicio).
+                                        <span aria-hidden="true" className="mt-0.5 shrink-0">
                                             <CompanyLogo ticker={ticker} name={ticker} className="size-12 rounded-xl" />
-                                        </Link>
+                                        </span>
                                     ) : (
                                         <span aria-hidden="true" className="mt-0.5 grid size-12 shrink-0 place-items-center rounded-xl bg-gray-800 text-gray-400">
                                             <Newspaper className="size-5" />

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // A11 (vivo): el flotante «Pregunta al Cerebro» es fijo abajo a la derecha
@@ -37,7 +37,20 @@ describe('GlobalBrain: el flotante se aparta al bajar', () => {
     const fab = screen.getByTestId('brain-fab');
     expect(fab.className).toContain('translate-y-24');
     expect(fab.className).toContain('opacity-0');
-    expect(screen.getByRole('button', { name: 'Abrir el cerebro' })).toHaveAttribute('tabindex', '-1');
+    expect(screen.queryByRole('button', { name: 'Abrir el cerebro' })).not.toBeInTheDocument();
+    expect(within(fab).getByRole('button', { hidden: true })).toHaveAttribute('tabindex', '-1');
+  });
+
+  it('keeps the keyboard-focused launcher visible while scrolling', () => {
+    render(<GlobalBrain userId="u1" />);
+    const launcher = screen.getByRole('button', { name: 'Abrir el cerebro' });
+    launcher.focus();
+    scrollTo(450);
+    expect(launcher).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Abrir el cerebro' })).toBe(launcher);
+    launcher.blur();
+    scrollTo(520);
+    expect(screen.queryByRole('button', { name: 'Abrir el cerebro' })).not.toBeInTheDocument();
   });
 
   it('vuelve al subir y al llegar arriba del todo', () => {
