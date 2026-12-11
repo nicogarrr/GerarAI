@@ -224,6 +224,7 @@
     "refresh": "Actualizar selección",
     "querying": "Consultando selección...",
     "dataAsOf": "Datos: {date}",
+    "runDateUnavailable": "No se pudo verificar la fecha de esta ejecución.",
     "universeAsOf": "Universo de esta ejecución: {count} empresas",
     "top": "Top {count}",
     "noSelection": "Sin selección",

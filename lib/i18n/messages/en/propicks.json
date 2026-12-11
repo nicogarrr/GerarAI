@@ -224,6 +224,7 @@
     "refresh": "Refresh selection",
     "querying": "Loading selection...",
     "dataAsOf": "Data: {date}",
+    "runDateUnavailable": "The date of this run could not be verified.",
     "universeAsOf": "Universe for this run: {count} companies",
     "top": "Top {count}",
     "noSelection": "No selection",

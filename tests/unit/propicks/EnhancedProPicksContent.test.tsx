@@ -277,6 +277,12 @@ describe('EnhancedProPicksContent: actualizar y filtros', () => {
         expect(screen.queryByText(/Datos:/)).not.toBeInTheDocument();
     });
 
+    it('does not print a normalized date in the empty result explanation', () => {
+        render(<EnhancedProPicksContent initialPicks={[]} generatedAt="2026-02-30" initialPassedCount={0} initialUniverseSize={180} />);
+        expect(screen.getByText('No se pudo verificar la fecha de esta ejecución.')).toBeInTheDocument();
+        expect(screen.queryByText(/Universo de esta ejecución/)).not.toBeInTheDocument();
+    });
+
     it('accepts a leap day and an explicit offset', () => {
         render(<EnhancedProPicksContent initialPicks={[pick()]} generatedAt="2024-02-29T10:00:00.123456+01:00" initialUniverseSize={180} />);
         expect(screen.getByText('Universo de esta ejecución: 180 empresas').parentElement).toHaveTextContent(/Datos:/);

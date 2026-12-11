@@ -318,10 +318,11 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                         <p className="text-sm text-gray-500 mt-2">
                             {!lastGenerated &&
                                 t('propicks.content.emptyNoRun')}
-                            {lastGenerated && passedCount === 0 &&
-                                t('propicks.content.emptyNoEligible', { date: formatLastGenerated(lastGenerated) ?? '' })}
-                            {lastGenerated && passedCount !== 0 &&
-                                t('propicks.content.emptyFiltered', { date: formatLastGenerated(lastGenerated) ?? '', score: appliedFilters.minScore, sector: appliedFilters.sector !== 'all' ? t('propicks.content.sectorSuffix', { sector: sectorLabel(appliedFilters.sector) }) : '' })}
+                            {lastGenerated && !lastRunLabel && t('propicks.content.runDateUnavailable')}
+                            {lastRunLabel && passedCount === 0 &&
+                                t('propicks.content.emptyNoEligible', { date: lastRunLabel })}
+                            {lastRunLabel && passedCount !== 0 &&
+                                t('propicks.content.emptyFiltered', { date: lastRunLabel, score: appliedFilters.minScore, sector: appliedFilters.sector !== 'all' ? t('propicks.content.sectorSuffix', { sector: sectorLabel(appliedFilters.sector) }) : '' })}
                         </p>
                         <Button
                             onClick={emptyStateNeedsRun ? handleGenerateRun : handleRefresh}
