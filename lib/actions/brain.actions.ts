@@ -1,5 +1,6 @@
 'use server';
 
+import { getAiAvailability } from '@/lib/actions/ai-availability.actions';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { trimBrainHistory, type BrainHistoryTurn } from '@/lib/brain/history';
 import type { BrainPageContext } from '@/lib/brain/page-context';
@@ -8,6 +9,7 @@ import { toPortfolioChatCitations } from '@/lib/chat/citations';
 import { expertTeamFromResponse, expertTeamSummaryFromResponse, expertTeamTimeoutsFromResponse } from '@/lib/chat/expert-team';
 import { requestLocale } from '@/lib/research/backend-error-locale';
 import { jsonBody, researchRequest } from '@/lib/research/client';
+import { researchRateLimitWaitSeconds } from '@/lib/research/rate-limit';
 import { AppError, AuthorizationError, ExternalAPIError, ValidationError } from '@/lib/types/errors';
 
 type ResearchChatResponse = {
@@ -93,11 +95,37 @@ export async function chatWithPortfolio(
         const timedOut = error instanceof ExternalAPIError
             && error.originalError instanceof DOMException
             && error.originalError.name === 'TimeoutError';
+        // 429 con el chat ya lanzado: propaga el motivo y la espera real a
+        // la burbuja, en vez del genérico. El detalle 429 del backend es
+        // genérico ("Rate limited by upstream provider"), así que el motivo
+        // se lee de la disponibilidad, que sí distingue cuota (breaker) de
+        // rate limit; la espera es la del breaker, o la de la cabecera
+        // Retry-After. Sin disponibilidad no se inventa el motivo.
+        let rateLimited = false;
+        let quotaExhausted = false;
+        let retryAfterSeconds: number | null = null;
+        if (error instanceof AppError && error.code === 'RESEARCH_API_ERROR' && error.statusCode === 429) {
+            rateLimited = true;
+            retryAfterSeconds = researchRateLimitWaitSeconds(error);
+            try {
+                const availability = await getAiAvailability('chat');
+                quotaExhausted = availability.state === 'paused' && availability.reason === 'quota';
+                if (typeof availability.retry_after_seconds === 'number' && availability.retry_after_seconds > 0) {
+                    retryAfterSeconds = availability.retry_after_seconds;
+                }
+            } catch {
+                // La burbuja usa el genérico de rate limit con la espera de
+                // la cabecera; nunca se muestra un motivo no confirmado.
+            }
+        }
         return {
             success: false,
             message: httpMessage ?? (timedOut
                 ? 'La respuesta tarda más de lo normal. Reinténtalo en unos segundos.'
                 : 'El asistente no está disponible ahora. Reinténtalo en unos segundos.'),
+            rateLimited,
+            quotaExhausted,
+            retryAfterSeconds,
             proposedActions: [],
             proposedActionTargets: [],
             confidence: null,
@@ -108,6 +136,9 @@ export async function chatWithPortfolio(
     return {
         success: !response.blocked,
         message: response.answer,
+        rateLimited: false,
+        quotaExhausted: false,
+        retryAfterSeconds: null,
         proposedActions: response.proposed_actions,
         proposedActionTargets: response.proposed_action_targets ?? [],
         // 0 o ausente = el backend no calculó confianza: el panel no muestra

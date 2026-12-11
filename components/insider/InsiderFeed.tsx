@@ -1,7 +1,9 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { ExternalLink } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { isValidCurrencyCode } from '@/lib/format';
 import { useT, useFormat } from '@/lib/i18n/client';
 import type { TranslateFn as TFunction } from '@/lib/i18n/translate';
@@ -104,10 +106,17 @@ function trancheNote(t: TFunction, f: Formatters, tranches: number | undefined):
 export default function InsiderFeed({ feed, side, days }: { feed: InsiderFeedResult | null; side: string; days: number }) {
     const t = useT();
     const f = useFormat();
+    const router = useRouter();
     if (!feed || feed.status !== 'ok') {
         return (
             <section className="rounded-xl border border-gray-800 bg-surface-1 p-5 text-sm text-gray-400">
-                {t('insider.feed.errorLoad')}
+                {/* Callejón sin salida antes: el texto decía «Reintenta en unos
+                    minutos» pero no ofrecía ninguna acción. El reintento
+                    re-ejecuta las lecturas de la página. */}
+                <p>{t('insider.feed.errorLoad')}</p>
+                <Button className="mt-3 min-h-11" onClick={() => router.refresh()} type="button" variant="outline">
+                    {t('common.actions.retry')}
+                </Button>
             </section>
         );
     }

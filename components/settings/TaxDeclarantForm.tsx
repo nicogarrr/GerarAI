@@ -51,7 +51,19 @@ export default function TaxDeclarantForm({ initial }: { initial: TaxDeclarant })
         telefono: initial.telefono,
     });
     const [filed, setFiled] = useState(initial.filed_720_before === null ? '' : String(initial.filed_720_before));
-    const [custody, setCustody] = useState<Record<string, string>>(initial.custody);
+    // El país de custodia se deduce del ISIN (A12 en vivo: se pedía
+    // teclearlo 9 veces para 7 ISIN + 2 cuentas). Si ya hay un país
+    // guardado se respeta; si no, se pre-rellena con las dos primeras
+    // letras del ISIN (CA, US…) y el usuario lo puede corregir. Las
+    // cuentas (cash:EUR) no tienen ISIN y quedan en blanco.
+    const [custody, setCustody] = useState<Record<string, string>>(() =>
+        Object.fromEntries(
+            initial.partidas.map((key) => [
+                key,
+                (initial.custody[key] ?? '').trim() || (ISIN.test(key) ? key.slice(0, 2) : ''),
+            ]),
+        ),
+    );
     const [entities, setEntities] = useState<Record<string, TaxCustodyEntity>>(initial.custody_entities);
     const [dates, setDates] = useState<Record<string, string>>(initial.first_acquisition_dates);
     const [busy, setBusy] = useState(false);
@@ -155,6 +167,9 @@ export default function TaxDeclarantForm({ initial }: { initial: TaxDeclarant })
                     <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium text-gray-200">
                         {t('settings.tax.custodyTitle', { count: initial.partidas.length })}
                     </summary>
+                    {initial.partidas.some((key) => ISIN.test(key)) ? (
+                        <p className="mt-1 text-xs text-gray-500">{t('settings.tax.countryFromIsin')}</p>
+                    ) : null}
                     <fieldset className="mt-3 space-y-2">
                     <legend className="sr-only">{t('settings.tax.custodyLegend')}</legend>
                     <div className="space-y-3">

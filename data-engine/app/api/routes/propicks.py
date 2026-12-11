@@ -277,9 +277,10 @@ def freeze_snapshot(db: Session = Depends(get_db)) -> dict:
 
 @router.get("/track-record")
 def track_record(db: Session = Depends(get_db)) -> dict:
-    """Ganadores anteriores: track record vivo desde los snapshots mensuales.
+    """Selecciones anteriores: track record vivo desde los snapshots mensuales.
 
-    Cada cifra lleva su fecha; sin agregados anuales ni compuestos mientras
+    Incluye todas las selecciones del embudo, no solo las ganadoras. Cada
+    cifra lleva su fecha; sin agregados anuales ni compuestos mientras
     el historial sea corto."""
     from app.services.propicks_track_record_service import build_track_record
 

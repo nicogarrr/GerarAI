@@ -55,7 +55,10 @@ export function DeferredAnalystTargets({ symbol, currency, initial, quote }: { s
         : <p role="status" className="p-3 text-xs text-gray-400">{t('common.states.loading')}</p>;
 }
 
-export function DeferredAnalystHistory({ symbol }: { symbol: string }) {
+export function DeferredAnalystHistory({ symbol, quote }: { symbol: string; quote?: Promise<ExtendedQuote | null> }) {
     const data = usePanel(symbol, readAnalystHistory);
-    return data ? <AnalystHistoryView data={data.value} /> : <AnalystHistorySkeleton />;
+    // Como el panel de objetivos: esperar a la cotización de la cabecera
+    // antes de pintar, para que el potencial no cambie de precio después.
+    const header = usePanel(symbol, noQuote, quote);
+    return data && header ? <AnalystHistoryView data={data.value} headerQuote={header.value} /> : <AnalystHistorySkeleton />;
 }

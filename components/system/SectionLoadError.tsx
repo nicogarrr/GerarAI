@@ -8,8 +8,9 @@ import { useT } from '@/lib/i18n/client';
 type Props = {
   /** Texto ya traducido y seguro (sin rutas internas ni detalle de red). */
   message: string;
-  /** Acción de reintento de la sección. */
-  onRetry: () => void;
+  /** Acción de reintento de la sección. Opcional: sin ella no se pinta
+      botón (la página puede ofrecer un único «Reintentar todo» arriba). */
+  onRetry?: () => void;
   /** Etiqueta del botón; por defecto "Reintentar". */
   retryLabel?: string;
   /** Contenido extra bajo el botón (p. ej. enlace Iniciar sesión en 401/403). */
@@ -32,6 +33,7 @@ export default function SectionLoadError({ message, onRetry, retryLabel, extra }
       role="alert"
     >
       <p>{message}</p>
+      {onRetry ? (
       <Button
         type="button"
         variant="outline"
@@ -42,6 +44,7 @@ export default function SectionLoadError({ message, onRetry, retryLabel, extra }
         <RefreshCcw aria-hidden="true" className="mr-2 h-4 w-4" />
         {label}
       </Button>
+      ) : null}
       {extra}
     </div>
   );

@@ -146,6 +146,51 @@ def test_la_pata_v2_viene_apagada_por_defecto():
     assert Settings.model_fields["knowledge_rag_enabled"].default is False
 
 
+def test_umbral_rerank_sin_modelo_se_salta_en_la_pata_v2():
+    """Regresion (A12): la guarda de #7887 solo cubre POST /query; la pata
+    v2 del cerebro llega a search_knowledge por _default_knowledge_search y
+    pasaba el umbral directo, lo que abstendria siempre sin reranker
+    (en prod el compose fija MIN_RERANK_SCORE=-0.0 con el modelo vacio)."""
+    from app.core.config import Settings
+    from app.services.knowledge_rag.runtime import effective_min_rerank_score
+
+    skipped, note = effective_min_rerank_score(
+        Settings(
+            _env_file=None,
+            knowledge_rag_min_rerank_score=-0.0,
+            knowledge_rag_reranker_model="",
+        )
+    )
+    assert skipped is None
+    assert note is not None and "rerank threshold skipped" in note
+
+
+def test_umbral_rerank_con_modelo_se_respeta():
+    from app.core.config import Settings
+    from app.services.knowledge_rag.runtime import effective_min_rerank_score
+
+    kept, note = effective_min_rerank_score(
+        Settings(
+            _env_file=None,
+            knowledge_rag_min_rerank_score=0.0,
+            knowledge_rag_reranker_model="BAAI/bge-reranker-v2-m3-int8",
+        )
+    )
+    assert kept == 0.0
+    assert note is None
+
+
+def test_sin_umbral_rerank_no_hay_nota():
+    from app.core.config import Settings
+    from app.services.knowledge_rag.runtime import effective_min_rerank_score
+
+    kept, note = effective_min_rerank_score(
+        Settings(_env_file=None, knowledge_rag_min_rerank_score=None)
+    )
+    assert kept is None
+    assert note is None
+
+
 def test_sin_tenant_no_se_recupera_nada():
     result = retrieve_unified(
         "margen de seguridad",

@@ -211,10 +211,18 @@ export function reasonDisplayText(text: string, locale: Locale = 'es'): string {
     const legacyScore = /^(Score \S+\/100) con confianza .+$/.exec(text);
     if (legacyScore) return legacyScore[1];
     // Exact known funnel templates only; persisted snapshots aren't rewritten.
-    const revenue = /^(?:Crecimiento anualizado de ingresos: ([+-]?[\d.]+(?:,\d+)?) %|Ingresos creciendo al ([+-]?[\d.]+(?:,\d+)?) % anual \(5 años\))$/.exec(text);
+    // El motivo actual puede llevar la ventana real del CAGR
+    // («(2021-2025 (5 ejercicios))»); el historico «(5 años)» sin ventana
+    // verificada se normaliza sin inventar periodo (ver test).
+    const revenue = /^(?:Crecimiento anualizado de ingresos: ([+-]?[\d.]+(?:,\d+)?) %(\s*\(\d{4}-\d{4} \(\d+ ejercicios?\)\))?|Ingresos creciendo al ([+-]?[\d.]+(?:,\d+)?) % anual \(5 años\))$/.exec(text);
     if (revenue) {
-        const amount = revenue[1] ?? revenue[2];
-        return locale === 'en' ? `Annualized revenue growth: ${esToEnNumber(amount)}%` : `Crecimiento anualizado de ingresos: ${amount} %`;
+        const amount = revenue[1] ?? revenue[3];
+        const window = revenue[2] ?? '';
+        if (locale === 'en') {
+            const windowEn = window.replace(/(\d+) ejercicios?/, (_m, n) => `${n} fiscal year${n === '1' ? '' : 's'}`);
+            return `Annualized revenue growth: ${esToEnNumber(amount)}%${windowEn}`;
+        }
+        return `Crecimiento anualizado de ingresos: ${amount} %${window}`;
     }
     if (locale !== 'en') return text;
     if (text === PREVIOUS_MONTH_REASON) return "It was in the previous month's selection";

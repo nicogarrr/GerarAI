@@ -1,5 +1,12 @@
-import { render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+// InsiderFeed usa useRouter() para el botón Reintentar de la rama de error:
+// sin App Router montado el hook lanza el invariant. Patrón del repo.
+const refresh = vi.fn();
+vi.mock('next/navigation', () => ({
+    useRouter: () => ({ refresh, push: vi.fn(), replace: vi.fn() }),
+}));
 
 import InsiderFeed from '@/components/insider/InsiderFeed';
 import type { InsiderFeedResult, InsiderFeedTransaction } from '@/lib/actions/insider.actions';
@@ -24,6 +31,13 @@ describe('InsiderFeed', () => {
     it.each([null, { ...feed(), status: 'error' }])('sin histórico muestra aviso (%#)', (f) => {
         render(<InsiderFeed feed={f as InsiderFeedResult | null} side="all" days={90} />);
         expect(screen.getByText(/No se pudo leer el histórico insider/)).toBeInTheDocument();
+    });
+
+    it('el aviso de error ofrece Reintentar y refresca la página', () => {
+        refresh.mockClear();
+        render(<InsiderFeed feed={null} side="all" days={90} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+        expect(refresh).toHaveBeenCalledTimes(1);
     });
 
     it('filtros: enlaces con lado y periodo, y página actual marcada', () => {

@@ -21,7 +21,7 @@ describe('/screeners: cada formulario lleva su nombre accesible en la línea de 
     // toContain suelto no cazaría un movimiento del atributo si alguien
     // compactara la línea (form y botón pueden acabar compartiéndola).
     it('criba ad hoc (GET)', () => {
-        const lines = lineWith("<form aria-label={t('screener.screens.adhocFormAria')} className");
+        const lines = source.split('\n').filter((line) => line.includes('<form ') && line.includes("aria-label={t('screener.screens.adhocFormAria')}") && line.includes('method="get"'));
         expect(lines).toHaveLength(1);
     });
 

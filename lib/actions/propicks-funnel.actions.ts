@@ -202,10 +202,14 @@ function funnelCandidateToProPick(c: FunnelCandidate, runAsOf: string): ProPick 
     });
   }
   if (cagr !== null) {
+    // Ventana real del CAGR (backend, coverage['revenue_cagr_window']):
+    // la fija de 5 ejercicios, o la disponible si la empresa tiene menos
+    // historia. Sin ventana (runs antiguos) no se inventa ninguna.
+    const window = c.coverage?.['revenue_cagr_window'];
     confidenceReasons.push({
       metric: 'revenue_cagr',
       value: facts['revenue_cagr'],
-      text: `Crecimiento anualizado de ingresos: ${esNum(Number(facts['revenue_cagr']))} %`,
+      text: `Crecimiento anualizado de ingresos: ${esNum(Number(facts['revenue_cagr']))} %${window ? ` (${window})` : ''}`,
     });
   }
   if (fcfMargin !== null) {

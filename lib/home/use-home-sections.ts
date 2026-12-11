@@ -8,6 +8,7 @@ import {
 import type { PortfolioSummary } from '@/lib/actions/portfolio.actions';
 import { readCachedPortfolio, writeCachedPortfolio } from '@/lib/home/portfolio-cache';
 import { readCachedWatchlist, writeCachedWatchlist } from '@/lib/home/watchlist-cache';
+import { readCachedAlerts, writeCachedAlerts } from '@/lib/home/alerts-cache';
 import {
     getHomeOpportunities,
     type HomeOpportunity,
@@ -91,7 +92,7 @@ function settle<T>(promise: Promise<T>, fallback: T): Promise<{ data: T; error: 
 
 export interface HomeSections {
     portfolio: { summary: PortfolioSummary | null; loading: boolean; error: string | null; staleAt: string | null };
-    alerts: { rules: HomeAlertRule[]; total: number; triggered: TriggeredAlertDelivery[]; loading: boolean; error: string | null };
+    alerts: { rules: HomeAlertRule[]; total: number; triggered: TriggeredAlertDelivery[]; loading: boolean; error: string | null; staleAt: string | null };
     watchlist: { items: HomeWatchlistItem[]; total: number; loading: boolean; error: string | null; staleAt: string | null };
     opportunities: { items: HomeOpportunity[]; dcfScope: DcfScope | null; loading: boolean; error: string | null };
     /** undefined = leyendo; null = N/D (fallo o presupuesto agotado); array = tesis guardadas. */
@@ -125,6 +126,9 @@ export function useHomeSections(userId: string): HomeSections {
     // Total de reglas activas: el endpoint del inicio solo manda las 3 que se pintan.
     const [alertsTotal, setAlertsTotal] = useState(0);
     const [triggeredAlerts, setTriggeredAlerts] = useState<TriggeredAlertDelivery[]>([]);
+    const lastGoodAlerts = useRef<{ data: HomeAlerts; fetchedAt: string } | null>(null);
+    // ISO del dato cacheado que se está mostrando (null = dato fresco del fetch).
+    const [alertsStaleAt, setAlertsStaleAt] = useState<string | null>(null);
     const [opportunities, setOpportunities] = useState<HomeOpportunity[]>([]);
     const [dcfScope, setDcfScope] = useState<DcfScope | null>(null);
     const [portfolioLoading, setPortfolioLoading] = useState(true);
@@ -216,19 +220,57 @@ export function useHomeSections(userId: string): HomeSections {
         const controller = new AbortController();
 
         const load = async () => {
-            setAlertsLoading(true);
+            // Primera carga: pinta las últimas alertas buenas guardadas (con
+            // marca de «Guardado de …») mientras llega el fetch. Mismo patrón
+            // que cartera y watchlist: si el motor cae, la sección sigue
+            // enseñando ese dato con su fecha en vez de quedarse vacía.
+            let cachedShown = false;
+            {
+                const cached = retryTokens.alerts === 0 ? readCachedAlerts(userId) : lastGoodAlerts.current;
+                if (cached) {
+                    cachedShown = true;
+                    lastGoodAlerts.current = cached;
+                    setAlerts(cached.data.rules);
+                    setAlertsTotal(cached.data.total ?? cached.data.rules.length);
+                    setTriggeredAlerts(cached.data.triggered);
+                    setAlertsStaleAt(cached.fetchedAt);
+                    setAlertsLoading(false);
+                } else {
+                    setAlerts([]);
+                    setAlertsTotal(0);
+                    setTriggeredAlerts([]);
+                    setAlertsStaleAt(null);
+                    setAlertsLoading(true);
+                }
+            }
             // Como en cartera: en el reintento el aviso viejo se queda hasta que
             // la lectura se resuelve (el éxito lo borra con setAlertsError(null)
             // al final; el fallo lo sustituye).
             if (retryTokens.alerts === 0) setAlertsError(null);
             const result = await readHomeSection<HomeAlerts>('/api/home/alerts', isAlertsSection, { rules: [], total: 0, triggered: [] }, controller.signal);
             if (!active) return;
-            setAlerts(result.data.rules);
-            setAlertsTotal(result.data.total ?? result.data.rules.length);
-            setTriggeredAlerts(result.data.triggered);
+            if (!result.error) {
+                // Solo el dato real y fresco sustituye al cacheado y se guarda;
+                // un fallo nunca pisa el último dato bueno.
+                lastGoodAlerts.current = { data: result.data, fetchedAt: new Date().toISOString() };
+                setAlerts(result.data.rules);
+                setAlertsTotal(result.data.total ?? result.data.rules.length);
+                setTriggeredAlerts(result.data.triggered);
+                setAlertsStaleAt(null);
+                writeCachedAlerts(userId, result.data);
+                setAlertsError(null);
+            } else if (!cachedShown) {
+                setAlerts(result.data.rules);
+                setAlertsTotal(result.data.total ?? result.data.rules.length);
+                setTriggeredAlerts(result.data.triggered);
+                setAlertsError(result.error);
+            } else {
+                // Con caché visible el aviso de error va sobre el dato guardado,
+                // que sigue mostrándose con su marca de hora.
+                setAlertsError(result.error);
+            }
             setAlertsLoading(false);
             setRetrying((flags) => ({ ...flags, alerts: false }));
-            setAlertsError(result.error);
         };
 
         void load();
@@ -397,7 +439,7 @@ export function useHomeSections(userId: string): HomeSections {
 
     return {
         portfolio: { summary: portfolioSummary, loading: portfolioLoading, error: portfolioError, staleAt: portfolioStaleAt },
-        alerts: { rules: alerts, total: alertsTotal, triggered: triggeredAlerts, loading: alertsLoading, error: alertsError },
+        alerts: { rules: alerts, total: alertsTotal, triggered: triggeredAlerts, loading: alertsLoading, error: alertsError, staleAt: alertsStaleAt },
         watchlist: { items: watchlist, total: watchlistTotal, loading: watchlistLoading, error: watchlistError, staleAt: watchlistStaleAt },
         opportunities: { items: opportunities, dcfScope, loading: opportunitiesLoading, error: opportunitiesError },
         thesisTickers,

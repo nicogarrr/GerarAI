@@ -5,9 +5,11 @@ Regresiones que fijan este fichero:
   subprocess.run(git) (fork de 2 s), construia un APScheduler completo con 18
   jobs y ejecutaba SQL sincrono, todo en el event loop y en cada request.
 - /health/ready compartia un unico ThreadPoolExecutor(4) entre 4 sondas: si
-  Redis/Qdrant/MinIO aceptaban la conexion y no respondian, los 4 hilos quedaban
-  ocupados y la sonda de BD ya no encontraba ninguno -> 503 permanente con la
-  base de datos sana.
+  Redis/Qdrant/el almacenamiento de objetos aceptaban la conexion y no
+  respondian, los 4 hilos quedaban ocupados y la sonda de BD ya no encontraba
+  ninguno -> 503 permanente con la base de datos sana.
+- /health/ready no media el pool: un SELECT 1 sano con el pool retenido 278 s
+  (A11, 11-dic-2026) seguia en 200 mientras el motor caia con 92x 503.
 """
 
 from __future__ import annotations
@@ -181,6 +183,63 @@ async def _gather_ready(module):
     response = await module.health_ready()
     assert isinstance(response, JSONResponse)
     return json.loads(response.body)["checks"]
+
+
+async def _gather_ready_full(module):
+    """Como _gather_ready pero con el codigo HTTP y el estado agregado."""
+    import json
+
+    from fastapi.responses import JSONResponse
+
+    response = await module.health_ready()
+    assert isinstance(response, JSONResponse)
+    body = json.loads(response.body)
+    return response.status_code, body["status"], body["checks"]
+
+
+def test_ready_pool_probe_ok_when_pool_has_capacity(monkeypatch):
+    """La sonda de pool no abre conexiones: lee checkedout y las edades."""
+    from types import SimpleNamespace
+
+    settings = SimpleNamespace(db_pool_size=10, db_max_overflow=10)
+    assert main_module._probe_pool(settings) == "ok"
+
+
+def test_ready_reports_object_storage_not_minio(monkeypatch):
+    """MinIO esta retirado (docs/MINIO_RETIREMENT.md): la clave del check es
+    object_storage; la funcion _probe_minio se conserva por compatibilidad
+    con los tests que la parchean."""
+    monkeypatch.setattr(main_module, "_probe_database", lambda _s: "ok")
+    monkeypatch.setattr(main_module, "_probe_redis", lambda _s: "ok")
+    monkeypatch.setattr(main_module, "_probe_qdrant", lambda _s: "ok")
+    monkeypatch.setattr(main_module, "_probe_minio", lambda _s: "ok")
+    monkeypatch.setattr(main_module, "_probe_pool", lambda _s: "ok")
+    monkeypatch.setattr(main_module, "_probe_llm", lambda _s: "ok")
+
+    _, status, checks = asyncio.run(_gather_ready_full(main_module))
+
+    assert status == "ready"
+    assert checks["object_storage"] == "ok"
+    assert checks["pool"] == "ok"
+    assert "minio" not in checks
+
+
+def test_ready_degrades_but_stays_200_on_pool_pressure(monkeypatch):
+    """A11: con el pool retenido el estado ya no miente (degraded), pero el
+    codigo sigue en 200: un 503 marcaria el contenedor unhealthy (el
+    healthcheck Docker es este endpoint) y pararia los despliegues."""
+    monkeypatch.setattr(main_module, "_probe_database", lambda _s: "ok")
+    monkeypatch.setattr(main_module, "_probe_redis", lambda _s: "ok")
+    monkeypatch.setattr(main_module, "_probe_qdrant", lambda _s: "ok")
+    monkeypatch.setattr(main_module, "_probe_minio", lambda _s: "ok")
+    monkeypatch.setattr(main_module, "_probe_pool", lambda _s: "error:pool_pressure")
+    monkeypatch.setattr(main_module, "_probe_llm", lambda _s: "ok")
+
+    code, status, checks = asyncio.run(_gather_ready_full(main_module))
+
+    assert code == 200
+    assert status == "degraded"
+    assert checks["pool"] == "error:pool_pressure"
 
 
 @pytest.mark.parametrize("path", ["/api/health", "/health/live", "/", "/health/ready"])
