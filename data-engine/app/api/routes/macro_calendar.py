@@ -12,6 +12,7 @@ from app.core.local_date import local_today
 from app.core.ui_errors import ui_error
 from app.services import (
     bea_macro_service,
+    bls_cpi_effects_service,
     bls_macro_service,
     census_macro_service,
     cot_macro_service,
@@ -108,6 +109,12 @@ async def oecd_indicators() -> dict:
 async def bls_indicators() -> dict:
     """Paro, empleo no agrícola e índice CPI de EE. UU. (BLS) con fuente, mes y fecha de consulta; N/D con aviso."""
     return await bls_macro_service.get_bls_indicators()
+
+
+@router.get("/cpi-effects")
+async def cpi_effects() -> dict:
+    """Efectos oficiales del CPI-U sobre el total: mensual ajustado y anual sin ajustar."""
+    return await bls_cpi_effects_service.get_cpi_effects()
 
 
 @router.get("/worldbank")
