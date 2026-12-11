@@ -77,6 +77,23 @@ describe('shared valuation', () => {
     expect(safetyMargin(80, 'USD', { ...item.fair_value, publishable: false })).toBeNull();
     expect(safetyMargin(80, 'USD', { ...item.fair_value, value: NaN })).toBeNull();
   });
+  it('the card states over/under fair value in plain language, from the same margin', () => {
+    // A12-vivo: la tarjeta mostraba valor justo + etiqueta de método + % sin
+    // decir si el precio está por encima o por debajo del valor intrínseco.
+    const { unmount } = render(<ValuationSummaryCard item={item} quote={quote} />);
+    const verdict = screen.getByTestId('valuation-verdict');
+    expect(verdict.textContent).toMatch(/Infravalorado según el valor justo/);
+    expect(verdict.textContent).toMatch(/20,0\s?%/);
+    expect(verdict.textContent).toMatch(/80,00 US\$/);
+    expect(verdict.textContent).toMatch(/100,00 US\$/);
+    unmount();
+    render(<ValuationSummaryCard item={item} quote={{ ...quote, price: 120 }} />);
+    expect(screen.getByTestId('valuation-verdict').textContent).toMatch(/Sobrevalorado según el valor justo/);
+    unmount();
+    // Sin margen (valor no publicable) no hay veredicto: el % tampoco se pinta.
+    render(<ValuationSummaryCard item={{ ...item, fair_value: { ...item.fair_value, publishable: false } }} quote={quote} />);
+    expect(screen.queryByTestId('valuation-verdict')).toBeNull();
+  });
   it('compares London pence quotes in pounds, never GBp as GBP', () => {
     // Valor justo 15 £; cotización 1.200 GBp = 12 £ -> (15 - 12) / 15 = 20 %.
     const gbp = { ...item.fair_value, value: 15, currency: 'GBP' };
