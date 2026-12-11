@@ -70,7 +70,7 @@ describe('runWalkForwardBacktest', () => {
         seedCandles(1);
         const result = await runWalkForwardBacktest({ months: 1, topN: 1 });
         expect(result).not.toHaveProperty('error');
-        if ('error' in result) return;
+        if ('error' in result || 'timeout' in result) return;
         expect(result.months).toBe(1);
         const mes = result.tablaMensual[0];
         expect(mes.picks).toEqual(['AAPL']);
@@ -91,14 +91,14 @@ describe('runWalkForwardBacktest', () => {
             NVDA: (i, total) => (i < total - 10 ? 100 : 1000),
         });
         const result = await runWalkForwardBacktest({ months: 1, topN: 1 });
-        if ('error' in result) throw new Error('no debería fallar');
+        if ('error' in result || 'timeout' in result) throw new Error('no debería fallar');
         expect(result.tablaMensual[0].picks).toEqual(['AAPL']);
     });
 
     it('meses y topN se acotan (0 -> 1, 5000 -> 36; topN 0 -> 1)', async () => {
         seedCandles(36);
         const clamped = await runWalkForwardBacktest({ months: 5000, topN: 0 });
-        if ('error' in clamped) throw new Error('no debería fallar');
+        if ('error' in clamped || 'timeout' in clamped) throw new Error('no debería fallar');
         expect(clamped.months).toBe(36);
         expect(clamped.tablaMensual.every((m) => m.picks.length === 1)).toBe(true);
     });
@@ -106,7 +106,7 @@ describe('runWalkForwardBacktest', () => {
     it('rotación 0 % cuando los picks no cambian entre meses', async () => {
         seedCandles(2);
         const result = await runWalkForwardBacktest({ months: 2, topN: 1 });
-        if ('error' in result) throw new Error('no debería fallar');
+        if ('error' in result || 'timeout' in result) throw new Error('no debería fallar');
         expect(result.tablaMensual[0].turnover).toBe(100);
         expect(result.tablaMensual[1].turnover).toBe(0);
         // sin rotación, neto = bruto
@@ -130,7 +130,7 @@ describe('runWalkForwardBacktest', () => {
             return series(to - (total - 1) * 86400, to, () => 100);
         });
         const result = await runWalkForwardBacktest({ months: 1, topN: 2 });
-        if ('error' in result) throw new Error('no debería fallar');
+        if ('error' in result || 'timeout' in result) throw new Error('no debería fallar');
         expect(result.tablaMensual[0].picks).not.toContain('MSFT');
     });
 
@@ -143,5 +143,26 @@ describe('runWalkForwardBacktest', () => {
         expect(await runWalkForwardBacktest({ months: 1 })).toEqual({
             error: 'No hay datos de mercado suficientes para el backtest walk-forward',
         });
+    });
+
+    it('limita la descarga a 45 s, no abre más lotes y admite un reintento', async () => {
+        vi.useFakeTimers();
+        try {
+            let release!: (value: null) => void;
+            const held = new Promise<null>((resolve) => { release = resolve; });
+            getCandles.mockReturnValue(held);
+            const pending = runWalkForwardBacktest({ months: 1 });
+            await vi.advanceTimersByTimeAsync(44_999);
+            expect(getCandles).toHaveBeenCalledTimes(8);
+            await vi.advanceTimersByTimeAsync(1);
+            await expect(pending).resolves.toEqual({ timeout: 'price_prefetch' });
+            release(null);
+            await vi.advanceTimersByTimeAsync(0);
+            expect(getCandles).toHaveBeenCalledTimes(8);
+            seedCandles(1);
+            await expect(runWalkForwardBacktest({ months: 1 })).resolves.toMatchObject({ months: 1 });
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });

@@ -84,6 +84,9 @@ const WF_COST_BPS_PER_LEG = 15; // 15pb por pata de rotación (venta y compra = 
 const WF_MIN_SESSIONS = 253; // 252 sesiones + la del corte
 const WF_PREFETCH_DAYS = 420; // margen en días naturales para ~253 sesiones + festivos
 const WF_BATCH = 8;
+// Budget for candle prefetch only. The client separately bounds the whole
+// wait for the action, including authentication and response delivery.
+const WF_PREFETCH_TIMEOUT_MS = 45_000;
 
 type PriceSeries = { t: number[]; c: number[] };
 
@@ -132,7 +135,7 @@ function rankDesc(values: Map<string, number>): Map<string, number> {
 
 export async function runWalkForwardBacktest(
     options?: { months?: number; topN?: number },
-): Promise<WalkForwardBacktestResult | { error: string }> {
+): Promise<WalkForwardBacktestResult | { error: string } | { timeout: "price_prefetch" }> {
     try {
         await requireAuthenticatedUser();
 
@@ -154,21 +157,40 @@ export async function runWalkForwardBacktest(
         const from = Math.floor(cutoffs[0].getTime() / 1000) - WF_PREFETCH_DAYS * 86400;
         const to = Math.floor(cutoffs[months].getTime() / 1000) + 86400;
         const symbols = [...WF_UNIVERSE, 'SPY'];
-        const series = new Map<string, PriceSeries>();
-        for (let i = 0; i < symbols.length; i += WF_BATCH) {
-            const batch = symbols.slice(i, i + WF_BATCH);
-            const results = await Promise.all(
-                batch.map(async (symbol) => {
-                    const candles = await getCandles(symbol, from, to, 'D', 3600).catch(() => null);
-                    return { symbol, candles };
-                }),
-            );
-            for (const { symbol, candles } of results) {
-                if (candles?.s === 'ok' && candles.c.length > 0) {
-                    series.set(symbol, { t: candles.t, c: candles.c });
+        // Already-started requests keep their own provider limits. Stop
+        // admitting new batches when the prefetch budget expires.
+        const deadline = Date.now() + WF_PREFETCH_TIMEOUT_MS;
+        let expired = false;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const timeout = new Promise<null>((resolve) => {
+            timer = setTimeout(() => {
+                expired = true;
+                resolve(null);
+            }, WF_PREFETCH_TIMEOUT_MS);
+        });
+        const outOfTime = () => expired || Date.now() >= deadline;
+        const prefetch = async (): Promise<Map<string, PriceSeries> | null> => {
+            const fetched = new Map<string, PriceSeries>();
+            for (let i = 0; i < symbols.length; i += WF_BATCH) {
+                if (outOfTime()) return null;
+                const batch = symbols.slice(i, i + WF_BATCH);
+                const results = await Promise.all(
+                    batch.map(async (symbol) => {
+                        const candles = await getCandles(symbol, from, to, 'D', 3600).catch(() => null);
+                        return { symbol, candles };
+                    }),
+                );
+                if (outOfTime()) return null;
+                for (const { symbol, candles } of results) {
+                    if (candles?.s === 'ok' && candles.c.length > 0) {
+                        fetched.set(symbol, { t: candles.t, c: candles.c });
+                    }
                 }
             }
-        }
+            return fetched;
+        };
+        const series = await Promise.race([prefetch(), timeout]).finally(() => clearTimeout(timer));
+        if (series === null) return { timeout: 'price_prefetch' };
         const spySeries = series.get('SPY') ?? null;
 
         const tablaMensual: WalkForwardMonthRow[] = [];

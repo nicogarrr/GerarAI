@@ -155,7 +155,10 @@
     "baselineNote": "Baseline walk-forward point-in-time (momentum 12-1M, universo líquido de 30 valores, costes 15 pb por pata, SPY como benchmark). No valida la selección IA: valida que el motor no mira el futuro. El backtest por estrategia con fundamentales point-in-time llegará cuando haya TTM persistido.",
     "calculating": "Calculando...",
     "runBacktest": "Ejecutar backtest",
-    "backtestError": "No se pudo calcular el backtest. Comprueba tu conexión e inténtalo de nuevo.",
+    "backtestError": "No se pudo completar el backtest.",
+    "backtestTimeout": "El backtest no respondió en 60 segundos.",
+    "backtestReload": "Recargar la página",
+    "backtestPriceTimeout": "No se terminaron de cargar los precios históricos en 45 segundos.",
     "backtestLoading": "Calculando backtest walk-forward con datos históricos... puede tardar unos segundos.",
     "backtestEmpty": "Pulsa «Ejecutar backtest» para lanzar la simulación walk-forward point-in-time."
   },
