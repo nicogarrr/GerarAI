@@ -30,6 +30,8 @@ interface EnhancedProPicksContentProps {
     initialPicks: ProPick[];
     generatedAt?: string;
     initialPassedCount?: number | null;
+    /** Tamaño del universo del mismo run que generatedAt (ronda A11). */
+    initialUniverseSize?: number | null;
     initialFollowedSymbols?: string[];
     /** Avisa al contenedor cuando la selección visible pasa a venir de otro run
      *  (generación o actualización): invalida los picks cacheados por estrategia
@@ -37,7 +39,7 @@ interface EnhancedProPicksContentProps {
     onRunUpdated?: (asOf: string | null) => void;
 }
 
-export default function EnhancedProPicksContent({ initialPicks, generatedAt, initialPassedCount = null, initialFollowedSymbols = [], onRunUpdated }: EnhancedProPicksContentProps) {
+export default function EnhancedProPicksContent({ initialPicks, generatedAt, initialPassedCount = null, initialUniverseSize = null, initialFollowedSymbols = [], onRunUpdated }: EnhancedProPicksContentProps) {
     const t = useT();
     const locale = useLocale();
     const { formatCompanyName, formatNumber, formatPercent, formatPrice, formatUserDate, formatUserDateTime } = useFormat();
@@ -48,6 +50,7 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
     const [refreshStatus, setRefreshStatus] = useState<string | null>(null);
     const [lastGenerated, setLastGenerated] = useState<string | null>(generatedAt || null);
     const [passedCount, setPassedCount] = useState<number | null>(initialPassedCount);
+    const [universeSize, setUniverseSize] = useState<number | null>(initialUniverseSize);
     const [filters, setFilters] = useState<ProPicksFilters>({
         timePeriod: 'month',
         limit: 20,
@@ -97,6 +100,7 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
             if (result.runAsOf !== lastGenerated) onRunUpdated?.(result.runAsOf);
             setLastGenerated(result.runAsOf);
             setPassedCount(result.passedCount);
+            setUniverseSize(result.universeSize);
             setAppliedFilters(requestedFilters);
             setRefreshStatus(result.picks.length
                 ? t(result.picks.length === 1 ? 'propicks.content.queriedOne' : 'propicks.content.queriedOther', { count: result.picks.length })
@@ -229,6 +233,10 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                         <div className="mt-3 flex items-center gap-2 text-xs text-gray-500">
                             <Clock aria-hidden="true" className="h-3 w-3" />
                             {t('propicks.content.dataAsOf', { date: formatLastGenerated(lastGenerated) ?? '' })}
+                            {/* Universo del MISMO run que la fecha de arriba
+                                (ronda A11): sin run no hay cifra, y nunca se
+                                pinta sola sin su fecha. */}
+                            {universeSize !== null && universeSize !== undefined ? ` · ${t('propicks.content.universeAsOf', { count: formatNumber(universeSize, { maximumFractionDigits: 0 }) })}` : null}
                         </div>
                     )}
                 </Card>
