@@ -49,8 +49,7 @@
     "recomendaciones": "Recomendaciones"
   },
   "descriptions": {
-    "screener": "Explora empresas por sector y mira subidas, bajadas y más activas.",
-    "screeners": "Filtros guardados y métricas personalizadas con cobertura y ranking.",
+    "screener": "Explora empresas por sector y gestiona tus filtros guardados, con cobertura y ranking.",
     "panoramaMercado": "Índices, futuros, acciones, materias primas y divisas con la hora de cada cotización.",
     "insider": "Compras declaradas por directivos en Form 4.",
     "ownership": "Posiciones declaradas por los grandes fondos en el Form 13F.",
