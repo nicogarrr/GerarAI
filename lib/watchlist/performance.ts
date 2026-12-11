@@ -75,3 +75,12 @@ export function rangeInPriceUnit(
     const scale = (value: number | null | undefined) => (typeof value === 'number' && Number.isFinite(value) ? value * factor : null);
     return { low: scale(low), high: scale(high) };
 }
+
+/** Prefer N/D unless the monitor has both adequate sampling and a comparable
+ *  endpoint near the 1Y anchor. That endpoint is verified by the backend's
+ *  1Y-return calculation (including split and currency checks), not guessed
+ *  from the close count or the dates of the two extrema. */
+export function has52WeekRangeHistory(monitor: { low_52w_sessions: number; change_1y_pct?: number | null } | null | undefined): boolean {
+    return !!monitor && Number.isFinite(monitor.low_52w_sessions) && monitor.low_52w_sessions >= 200
+        && periodReturnPct(monitor.change_1y_pct) !== null;
+}

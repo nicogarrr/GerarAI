@@ -52,7 +52,7 @@
     "range52wMaxShort": "High",
     "range52wMinShort": "Low",
     "range52wPosition": "Position {pct}% of the range",
-    "range52wTitle": "Distance to the 52-week high and low from our own closes.",
+    "range52wTitle": "Distance to the 52-week high and low from our own closes. N/A with fewer than 200 closes or no verifiable one-year baseline.",
     "range52wNoData": "Not enough 52-week closes in our own series.",
     "unavailable": "Couldn't load your watchlist (service unavailable). This doesn't mean it's empty: reload the page or try again later.",
     "empty": {
@@ -61,7 +61,7 @@
       "shortcut": "You can also open search with Ctrl+K from any screen.",
       "searchCta": "Go to stock search"
     },
-    "thesisCoverage": "Theses on your companies: {covered} of {evaluated} covered ({pct}%)",
+    "thesisCoverage": "Theses: {covered} of {evaluated} companies with active analysis covered ({pct}%)",
     "thesisCoverageGenerating": " · {count} generating now",
     "pagesNav": "Watchlist pages",
     "sortBy": "Sort",
@@ -101,7 +101,9 @@
     "notFound": {
       "label": "Not found",
       "title": "None of our sources recognise this ticker: the symbol may be wrong. It stays in your watchlist until you remove it."
-    }
+    },
+    "range52wShortSessions": "52-week coverage could not be verified ({sessions} stored closes).",
+    "thesisCoverageTotal": " · {total} on the watchlist"
   },
   "dca": {
     "engine": {
@@ -189,7 +191,8 @@
       "alertsOff": " · alerts off",
       "evalOffStale": "Automatic daily evaluation is turned off on the server: levels don’t update on their own. Tap “Run pending now” to recalculate them.",
       "evalOffEmpty": "There are no levels yet because automatic daily evaluation is turned off on the server. Tap “Run pending now” to calculate them with today’s closes.",
-      "legend": "1X = base contribution; 2X-4X = multiples of your monthly contribution. Our own transparent formula, not DCA Optimizer’s. Decision support, not financial advice."
+      "legend": "1X = base contribution; 2X-4X = multiples of your monthly contribution. Our own transparent formula, not DCA Optimizer’s. Decision support, not financial advice.",
+      "scope": "watchlist and portfolio"
     },
     "fmt": {
       "statusForming": "forming (provisional)",
@@ -382,6 +385,8 @@
     "topTotal": "Total of the largest: {shares} sh.",
     "valueDeclaredTitle": "Value reported at quarter close",
     "unavailable": "New institutional positions could not be loaded.",
-    "countQuarterOne": "1 new position this quarter ({period})"
+    "countQuarterOne": "1 new position this quarter ({period})",
+    "scope": "{count} companies on your watchlist",
+    "allNoData": "No verified 13F comparison data is available for the {count} companies returned from your watchlist."
   }
 }

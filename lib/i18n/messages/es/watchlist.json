@@ -52,7 +52,7 @@
     "range52wMaxShort": "Máx.",
     "range52wMinShort": "Mín.",
     "range52wPosition": "Posición {pct} % del rango",
-    "range52wTitle": "Distancia al máximo y al mínimo de 52 semanas por cierres propios.",
+    "range52wTitle": "Distancia al máximo y al mínimo de 52 semanas por cierres propios. N/D si hay menos de 200 cierres o no se puede verificar la base anual.",
     "range52wNoData": "Sin cierres suficientes de 52 semanas en la serie propia.",
     "unavailable": "No se pudo cargar tu watchlist (servicio no disponible). Esto no significa que esté vacía: recarga la página o inténtalo más tarde.",
     "empty": {
@@ -61,7 +61,7 @@
       "shortcut": "También puedes abrir la búsqueda con Ctrl+K desde cualquier pantalla.",
       "searchCta": "Ir a buscar acciones"
     },
-    "thesisCoverage": "Tesis de tus valores: {covered} de {evaluated} cubiertos ({pct}%)",
+    "thesisCoverage": "Tesis: {covered} de {evaluated} valores con análisis activo cubiertos ({pct}%)",
     "thesisCoverageGenerating": " · {count} generándose ahora",
     "pagesNav": "Páginas de watchlist",
     "sortBy": "Ordenar",
@@ -101,7 +101,9 @@
     "notFound": {
       "label": "No encontrado",
       "title": "Ninguna de nuestras fuentes reconoce este ticker: puede que el símbolo sea incorrecto. Sigue en tu watchlist hasta que lo quites."
-    }
+    },
+    "range52wShortSessions": "No se pudo verificar la cobertura de 52 semanas ({sessions} cierres guardados).",
+    "thesisCoverageTotal": " · {total} en la watchlist"
   },
   "dca": {
     "engine": {
@@ -189,7 +191,8 @@
       "alertsOff": " · avisos desactivados",
       "evalOffStale": "La evaluación diaria automática está desactivada en el servidor: los niveles no se actualizan solos. Pulsa «Ejecutar pendientes ahora» para recalcularlos.",
       "evalOffEmpty": "Todavía no hay niveles porque la evaluación diaria automática está desactivada en el servidor. Pulsa «Ejecutar pendientes ahora» para calcularlos con los cierres de hoy.",
-      "legend": "1X = aportación base; 2X-4X = múltiplos de tu aportación mensual. Fórmula propia y transparente, no la de DCA Optimizer. Apoyo a la decisión, no asesoramiento financiero."
+      "legend": "1X = aportación base; 2X-4X = múltiplos de tu aportación mensual. Fórmula propia y transparente, no la de DCA Optimizer. Apoyo a la decisión, no asesoramiento financiero.",
+      "scope": "watchlist y cartera"
     },
     "fmt": {
       "statusForming": "en formación (provisional)",
@@ -382,6 +385,8 @@
     "topTotal": "Total de las mayores: {shares} acc.",
     "valueDeclaredTitle": "Valor declarado al cierre del trimestre",
     "unavailable": "No se han podido cargar las nuevas posiciones institucionales.",
-    "countQuarterOne": "1 nueva posición este trimestre ({period})"
+    "countQuarterOne": "1 nueva posición este trimestre ({period})",
+    "scope": "{count} empresas de tu watchlist",
+    "allNoData": "No hay datos 13F verificados para comparar las {count} empresas consultadas de tu watchlist."
   }
 }

@@ -9,6 +9,7 @@ const m = vi.hoisted(() => ({
   state: vi.fn(),
   entry: vi.fn(),
   monitor: vi.fn(),
+  coverage: vi.fn(),
   basics: vi.fn(),
   profile: vi.fn(),
   dca: vi.fn(),
@@ -16,7 +17,7 @@ const m = vi.hoisted(() => ({
 vi.mock('@/lib/market/dated-change', () => ({ fetchDatedChanges: m.dated }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: async () => ({ id: 'u1' }) }));
 vi.mock('@/lib/i18n/server', () => ({
-  getT: async () => (key: string, p?: Record<string, unknown>) => (p?.date ? `${key}:${p.date}` : key),
+  getT: async () => (key: string, p?: Record<string, unknown>) => (p?.date ? `${key}:${p.date}` : key.startsWith('watchlist.page.thesisCoverage') ? `${key}:${JSON.stringify(p)}` : key),
   getLocale: async () => 'es',
   getFormat: async () => ({
     formatMarketCap: String,
@@ -29,7 +30,7 @@ vi.mock('@/lib/i18n/server', () => ({
 }));
 vi.mock('@/lib/actions/watchlist.actions', () => ({
   getWatchlistState: m.state,
-  getWatchlistThesisCoverage: async () => ({ coverage: null, unavailable: true }),
+  getWatchlistThesisCoverage: m.coverage,
   getWatchlistEntryData: m.entry,
   getWatchlistMonitor: m.monitor,
 }));
@@ -125,6 +126,7 @@ beforeAll(async () => {
 beforeEach(() => {
   vi.resetAllMocks();
   m.dated.mockResolvedValue({});
+  m.coverage.mockResolvedValue({ coverage: null, unavailable: true });
   m.monitor.mockResolvedValue({ items: {}, earningsStatus: 'stored' });
   m.basics.mockImplementation(async (symbols: string[]) => Object.fromEntries(symbols.map((s) => [s, basic(s)])));
   m.profile.mockResolvedValue(null);
@@ -176,6 +178,15 @@ describe('/watchlist columnas de seguimiento', () => {
     }
   });
 
+  it('keeps the active thesis coverage denominator separate from the whole watchlist', async () => {
+    m.state.mockResolvedValue({ items: [item('AAA'), item('BBB'), item('CCC')], unavailable: false });
+    m.coverage.mockResolvedValue({ coverage: { covered: 1, evaluated: 2, followed: 3, paused: 1, coverage_pct: 50, generating: 0 }, unavailable: false });
+    const { default: Page } = await import('@/app/(root)/watchlist/page');
+    const text = rawText(await Page({ searchParams: Promise.resolve({}) }));
+    expect(text).toContain('watchlist.page.thesisCoverage:{"covered":1,"evaluated":2,"pct":50}');
+    expect(text).toContain('watchlist.page.thesisCoverageTotal:{"total":3}');
+  });
+
   it('pinta rentabilidad 1M/1A y distancia al máximo/mínimo de 52 semanas', async () => {
     m.state.mockResolvedValue({ items: [item('AAA')], unavailable: false });
     m.entry.mockImplementation(async (symbol: string) => full(symbol, 75));
@@ -198,6 +209,27 @@ describe('/watchlist columnas de seguimiento', () => {
     expect(range[0].props?.title).toContain('$100');
     expect(range[0].props?.title).toContain('$50');
     expect(range[0].props?.title).toContain('fecha(2026-11-01)');
+  });
+
+  it.each([{ low_52w_sessions: 120 }, { change_1y_pct: null }])('sin cobertura anual demostrada no publica el rango (%o)', async (missing) => {
+    m.state.mockResolvedValue({ items: [item('AAA')], unavailable: false });
+    m.entry.mockImplementation(async (symbol: string) => full(symbol, 75));
+    m.monitor.mockResolvedValue({ items: { AAA: { ...PERF_ITEM, ...missing } }, earningsStatus: 'stored' });
+    const { default: Page } = await import('@/app/(root)/watchlist/page');
+    const painted = await paintDefault(await Page({ searchParams: Promise.resolve({}) }));
+    const [range] = byTestId(painted, 'watchlist-range-52w');
+    expect(range.props?.title).toContain('range52wShortSessions');
+    expect(rawText(range)).not.toContain('pct(');
+    expect(rawText(painted)).not.toMatch(/watchlist\.page\.low52(?:\s|$)/);
+  });
+
+  it.each([[50.5, true], [55, false]] as const)('only displays the low badge within 2% of the converted GBX low (%s)', async (price, expected) => {
+    m.state.mockResolvedValue({ items: [item('AAA')], unavailable: false });
+    m.entry.mockImplementation(async (symbol: string) => full(symbol, price, { currency: 'GBP' }));
+    m.monitor.mockResolvedValue({ items: { AAA: { ...PERF_ITEM, low_52w: 5000, high_52w: 10000, currency: 'GBX' } }, earningsStatus: 'stored' });
+    const { default: Page } = await import('@/app/(root)/watchlist/page');
+    const painted = await paintDefault(await Page({ searchParams: Promise.resolve({}) }));
+    expect(rawText(painted).includes('watchlist.page.low52')).toBe(expected);
   });
 
   it('sin serie de 1M/1A/52s deja N/D en la celda y el motivo en el title', async () => {

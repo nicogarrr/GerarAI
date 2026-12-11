@@ -100,7 +100,7 @@ export function mapNewPositions(ticker: string, item: Omit<WatchlistNew13fItem, 
 
 /**
  * Filas con algo que enseñar: una fila `no_data` es solo un «Sin datos» y,
- * si TODAS lo son, la sección entera se oculta en vez de listar 57 veces
+ * si TODAS lo son, la sección explica la cobertura en una línea en vez de listar 57 veces
  * que no hay dato (auditoría 7, hallazgo 12). Las `count_only` sí se quedan:
  * su conteo es real aunque falte el detalle.
  */
