@@ -77,4 +77,21 @@ describe('/api/readiness: proxy público de /health/ready', () => {
         expect(res.status).toBe(502);
         expect(await res.json()).toEqual({ status: 'unavailable', checks: {} });
     });
+
+    it('lista blanca: campos extra y valores con detalle nunca se exponen', async () => {
+        fetchMock.mockResolvedValueOnce(
+            upstream(200, {
+                status: 'degraded',
+                version: 'main-abc',
+                internal_url: 'http://backend:8000',
+                checks: { ...CHECKS_OK, database: 'error:postgres://user:pass@host/db', extra: 'ok' },
+            }),
+        );
+        const res = await GET();
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({
+            status: 'degraded',
+            checks: { ...CHECKS_OK, database: 'error:unknown' },
+        });
+    });
 });
