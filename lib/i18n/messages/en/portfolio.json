@@ -384,7 +384,7 @@
     "cash": "Cash",
     "cashMargin": "Cash (margin)",
     "incomplete": "Incomplete allocation: {count} without value (outside the donut)",
-    "concentration": "{symbol} is {pct} of your portfolio: almost {tenths} out of every 10 euros.",
+    "concentration": "{symbol} is {pct} of your portfolio: about {tenths} out of every 10 euros.",
     "positionOne": "position",
     "positionMany": "positions"
   },
