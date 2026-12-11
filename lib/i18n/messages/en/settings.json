@@ -23,10 +23,12 @@
       "description": "AI model, your own key, and the platform quota status.",
       "quotaExhausted": "Quota exhausted on {label}: no quota until {date}. The Brain will use the next model in the chain, or wait for renewal.",
       "quotaExhaustedNoDate": "Quota exhausted on {label}. The Brain will use the next model in the chain.",
-      "quotaAlmostOut": "Weekly quota for {label} at {percent}%: almost exhausted. If it runs out, the Brain will move to the next model in the chain."
+      "quotaAlmostOut": "Weekly quota for {label} at {percent}%: almost exhausted. If it runs out, the Brain will move to the next model in the chain.",
+      "advancedTitle": "Advanced provider and model settings",
+      "advancedHint": "Provider URL, model and reasoning effort. Only change this if you know which provider and model you want: a mistake here leaves the app without AI."
     },
     "tax": {
-      "title": "Taxes",
+      "title": "Form 720",
       "description": "Declarant and custody details for Form 720."
     }
   },
@@ -152,7 +154,6 @@
     "saved": "Level alerts (DCA) saved for all your companies.",
     "intro": "One setting for your whole watchlist and portfolio. It doesn't change the verdict or place orders.",
     "noScheduler": "GerarAI does not place contributions: there is no recurring-contribution scheduler. Here you only set level alerts (1X–4X): no amount, no frequency, no date, and nothing is executed.",
-    "applyWithoutSaving": "They apply without saving: you don't need to press Save for these values to be the effective ones.",
     "activeValues": "Active values: rising {up}; falling {down}.",
     "fromLevel": "from {level}X",
     "toLevel": "down to {level}X",
@@ -163,7 +164,6 @@
     "downLabel": "When falling, alert down to",
     "disabled": "Off",
     "rule": "The new level is what counts: with 3X rising and 1X falling, it alerts on 2X → 3X and 2X → 1X. It doesn't alert on 1X → 2X or 3X → 2X. It also alerts on 3X → 4X, but not on 4X → 3X. No alert on the first evaluation or if the level doesn't change.",
-    "ruleExample": "Example: with rises from 3X and falls to 1X, it alerts on 2X → 3X, 3X → 4X and 2X → 1X. It does not alert on 1X → 2X, 3X → 2X or 4X → 3X. The first evaluation never alerts, nor does an unchanged level.",
     "trims": "Trims have their own control on the server and aren't changed here.",
     "submit": "Save level alerts (DCA)",
     "formAria": "Level alerts (DCA)",
@@ -269,7 +269,7 @@
   },
   "tax": {
     "title": "Declarant tax details",
-    "description": "Declarant and custody details for Form 720.",
+    "description": "Declarant and custody details for Form 720. This does not file the form: it only collects those details. Filing still needs the amounts (balances at 31 December) and submission on the AEAT website.",
     "fields": {
       "nif": "NIF (Spanish tax ID)",
       "fullName": "Surname(s) and first name",
@@ -299,6 +299,7 @@
     "custodyCountry": "Custody country",
     "custodyCountryOf": "Custody country for {item}",
     "countryPlaceholder": "E.g. ES",
+    "countryFromIsin": "The country of each ISIN item is filled in from the first two letters of the ISIN (CA, US…); correct it if the real custody is in another country.",
     "entityAndDate": "Custodian and date",
     "firstAcquisition": "First acquisition",
     "formAria": "Declarant tax details"

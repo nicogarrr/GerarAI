@@ -14,11 +14,22 @@ import DiscoverRecommendations from '@/components/discover/DiscoverRecommendatio
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-// Las tarjetas se derivan del ROUTE_CATALOG (items con hub '/discover' y
-// descripcion): una sola fuente. Antes la pagina mantenia su propia lista y se
-// quedaba sin /ownership mientras el subnav si lo tenia.
+// Curaduría de Descubrir (A12 en vivo): 11 tarjetas con solapes. El
+// catálogo (lib/constants.ts) sigue siendo la única fuente para menú,
+// migas y buscador; aquí solo se decide qué tiene tarjeta en Descubrir:
+// - «Explorar acciones» (/screener) se pliega en «Screeners» (/screeners).
+// - «Panorama de mercado» (/mercados) es la misma vista que el bloque
+//   «Hoy en el mercado» de arriba.
+// - «13F» (/ownership) se pliega en «Inversores»: ambas son carteras
+//   declaradas en filings.
+// - «ProPicks» vive en el bloque «Ideas» de arriba y en el menú; la
+//   tercera tarjeta sobra.
+// - «Cripto» sale hasta tener una fuente con licencia (su propia
+//   descripción lo dice: es una promesa condicionada, no una herramienta).
+// Las rutas siguen existiendo y se encuentran por menú, migas y buscador.
+const DISCOVER_HIDDEN_TOOLS = new Set(['/screener', '/mercados', '/ownership', '/propicks', '/cripto']);
 const tools = flattenNavItems().filter(
-  (item) => item.hub === '/discover' && item.href !== '/discover' && item.descriptionKey,
+  (item) => item.hub === '/discover' && item.href !== '/discover' && item.descriptionKey && !DISCOVER_HIDDEN_TOOLS.has(item.href),
 );
 
 export async function generateMetadata(): Promise<Metadata> {

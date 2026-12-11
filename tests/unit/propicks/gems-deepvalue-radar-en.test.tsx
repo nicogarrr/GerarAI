@@ -60,6 +60,23 @@ describe('Pro Picks en inglés: joyas, deep value y radar global', () => {
         expect(document.body.textContent).not.toMatch(/Dividendo|ptos|Datos al/);
     });
 
+    it('does not relabel a previous empty result as the new deep value filter while waiting', async () => {
+        const empty = { rotulo: null, resultados: [] };
+        getDeepValue.mockReset().mockResolvedValueOnce(empty).mockReturnValueOnce(new Promise(() => {}));
+        en(<DeepValueView />);
+        await screen.findByText(/No company in the universe/);
+        vi.useFakeTimers();
+        try {
+            fireEvent.click(screen.getByRole('button', { name: 'Dividend ≥ 5%' }));
+            await act(async () => {});
+            expect(screen.queryByText(/No company in the universe/)).not.toBeInTheDocument();
+            expect(getDeepValue).toHaveBeenLastCalledWith(1, 0.05);
+            await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+            expect(screen.getByRole('alert')).toHaveTextContent("The deep value screen didn't respond within 30 seconds.");
+            expect(screen.queryByText(/No company in the universe/)).not.toBeInTheDocument();
+        } finally { vi.useRealTimers(); }
+    });
+
     it('el radar global sale en inglés', async () => {
         getRadarCandidates.mockResolvedValue({ generado_en: '2026-10-30T10:00:00Z', regiones: [], candidatos: [] });
         en(<RadarGlobalView />);

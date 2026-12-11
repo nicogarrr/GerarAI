@@ -151,7 +151,8 @@
     "rulesActiveOther": "{n} active rules",
     "evaluated": "the engine evaluates them every 5 min.",
     "noneTriggered": "none has triggered yet.",
-    "createFirst": "Create your first alert"
+    "createFirst": "Create your first alert",
+    "cachedAt": "Saved at {time}"
   },
   "watchlist": {
     "recent": "Recently added",
@@ -168,6 +169,7 @@
     "noQuoteProviderTimedOut": "No quote: the provider did not respond in time",
     "noQuoteError": "The quote could not be loaded",
     "noQuoteUnavailable": "No quote available right now",
+    "nameUnavailable": "Name unavailable",
     "cachedAt": "Saved at {time}"
   },
   "sections": {
