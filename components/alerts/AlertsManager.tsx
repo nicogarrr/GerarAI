@@ -1247,9 +1247,13 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
                                             const delivery = item.deliveries[channel];
                                             // Sin registro de entrega no hay estado «pendiente»:
                                             // mostrar pendiente sería inventar un envío en curso.
-                                            const status = delivery?.status ?? ti('alerts.triggered.noDeliveryRecord');
-                                            const statusText = etiquetaEstadoEntrega(status, ti);
+                                            const status = delivery?.status;
+                                            const statusText = status == null
+                                                ? ti('alerts.deliveryLabels.status.none')
+                                                : etiquetaEstadoEntrega(status, ti);
                                             const channelText = etiquetaCanal(channel, ti);
+                                            const title = ti('alerts.triggered.channelTitle', { channel: channelText, status: statusText });
+                                            const reason = etiquetaErrorEntrega(delivery?.error, ti);
                                             const tone =
                                                 status === 'delivered'
                                                     ? 'border-teal-800 text-teal-300'
@@ -1259,7 +1263,7 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
                                             return (
                                                 <span
                                                     key={channel}
-                                                    title={etiquetaErrorEntrega(delivery?.error, ti) ?? ti('alerts.triggered.channelTitle', { channel: channelText, status: statusText })}
+                                                    title={reason ? `${title} · ${reason}` : title}
                                                     className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs ${tone}`}
                                                 >
                                                     {channelText}: {statusText}

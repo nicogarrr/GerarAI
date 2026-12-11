@@ -134,7 +134,6 @@
     "eventSourceMissing": "La alerta no incluye un enlace a la fuente.",
     "openDocument": "Abrir documento",
     "noChannels": "sin canales",
-    "noDeliveryRecord": "sin registro",
     "channelTitle": "canal {channel}: {status}",
     "acknowledge": "Reconocer",
     "dismiss": "Descartar",
@@ -236,13 +235,17 @@
       "delivered": "entregada",
       "failed": "fallida",
       "pending": "pendiente",
+      "sending": "envío en curso",
+      "unknown": "entrega sin confirmar",
       "skipped": "omitida",
       "notConfigured": "sin configurar",
       "none": "sin registro de entrega"
     },
     "error": {
       "noWebhookEmail": "Sin webhook configurado para el correo",
-      "noWebhookPush": "Sin webhook configurado para las notificaciones"
+      "noWebhookPush": "Sin webhook configurado para las notificaciones",
+      "dispatchFailed": "No se pudo confirmar el resultado del envío",
+      "unknown": "Motivo de entrega no disponible"
     }
   },
   "email": {
