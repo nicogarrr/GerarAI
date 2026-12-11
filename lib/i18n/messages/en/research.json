@@ -1745,6 +1745,7 @@
     "smallSample": "{count} firms with fewer than {min} matured targets (small sample) are not ranked.",
     "consensusLabel": "Simple mean of past targets",
     "consensusDetail": "mean of {firms} firms · each firm's latest target in 12 months · vs {price}",
+    "consensusDetailHeader": "mean of {firms} firms · each firm's latest target in 12 months · vs {price} (header quote)",
     "consensusUpside": "upside {upside}",
     "consensusWhy": "This mean uses each firm’s latest target in the history, not the aggregate analyst consensus.",
     "ratingChanges": "Rating changes in the last {days} days: {up} up, {down} down.",
