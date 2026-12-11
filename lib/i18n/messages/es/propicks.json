@@ -124,6 +124,7 @@
     "basisTitle": "Base de medición",
     "basisText": "Acierto = resultado bruto positivo al cerrar. Divisas separadas. El neto descuenta costes modelados (supuesto: comisión fija + spread, persistido por operación) y suma dividendos declarados (fuente no oficial; eventos inciertos excluidos; otra divisa nunca convertida). Splits: posiciones abiertas ajustadas con fuente; una cerrada con split no se reescribe y queda excluida del acierto. Sin financiación de cortos, FX, cash ledger ni capital. Una salida anticipada no valida una tesis a 5 años. Cantidad simulada: supuesto.",
     "loadError": "No se pudo cargar la cartera simulada.",
+    "timeout": "La cartera simulada no respondió en 35 segundos. Puede ser un fallo temporal; reintenta.",
     "loading": "Cargando cartera simulada…",
     "calLabel": "Calibración del LLM",
     "calUnavailable": "Calibración no disponible. No se puede evaluar la convicción con estos datos.",
