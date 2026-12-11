@@ -42,3 +42,9 @@ it('credibilidad: sin promesas muestra el vacío honesto', () => {
   render(<ManagementCredibilitySection dashboard={dashboard({ promises: [], score: null, grade: 'insufficient_history', method: 'n/a' })} ticker="DEMO" />);
   expect(screen.getByText(/Sin promesas|Todavía no hay|No hay promesas/i)).toBeInTheDocument();
 });
+
+
+it('uses the app language for the native promise date control', () => {
+  render(<ManagementCredibilitySection dashboard={dashboard()} ticker="DEMO" locale="en" />);
+  expect(document.querySelector('input[name="promise_date"]')).toHaveAttribute('lang', 'en-US');
+});

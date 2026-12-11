@@ -1548,7 +1548,8 @@
     "actual": "actual {value}",
     "pending": "pending",
     "methodNote": "Method: {method}. Results depend on how metrics map to canonical ones and on the reported facts available.",
-    "explanationFormAria": "Save the explanation of the promise {promise}"
+    "explanationFormAria": "Save the explanation of the promise {promise}",
+    "dateHint": "date picker"
   },
   "terminalSection": {
     "coverage": "Coverage",
@@ -1836,7 +1837,8 @@
     "saved": "Argument saved.",
     "degraded": "Saved, but as not evaluable: marking it as holding, weakening or faded needs a measurable test, an https source and a valid date.",
     "updated": "Status updated.",
-    "removed": "Argument removed."
+    "removed": "Argument removed.",
+    "dateHint": "date picker"
   },
   "thesisGenerate": {
     "status": {
@@ -1910,6 +1912,7 @@
     "back": "Back to the company",
     "refreshDone": "Lookup finished",
     "refresh": "Refresh source",
+    "openToRefresh": "View short positions for {ticker} (refresh the source there)",
     "noData": "No data",
     "readError": "The stored lookup couldn’t be read. This is not a count of zero positions.",
     "lastLookup": "Last lookup with data: {date}. At most one lookup per hour.",
@@ -2690,15 +2693,17 @@
     "planNote": "10b5-1 sales: planned in advance, not a signal on their own.",
     "window": "{months} months",
     "partialInsider": "Incomplete flow: amounts or plan flags are missing.",
-    "buyCount": "Purchases: {count}",
-    "sellCount": "Sales: {count}",
     "plannedCount": "Under plan: {count}",
     "unknownCount": "Unmarked: {count}",
     "netTotal": "Total net P/S flow",
     "netUnplanned": "Flow excluding planned sales",
     "reviewAmount": "Reported amount {value} USD: review.",
     "buybacks": "buybacks",
-    "unplannedCount": "Outside plan: {count}"
+    "unplannedCount": "Outside plan: {count}",
+    "buyCountOne": "1 purchase",
+    "buyCountMany": "{count} purchases",
+    "sellCountOne": "1 sale",
+    "sellCountMany": "{count} sales"
   },
   "astsBankSupplement": {
     "title": "ASTS: external scenario attributed to Deutsche Bank",

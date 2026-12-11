@@ -53,7 +53,7 @@ export default async function ShortsSummary({ ticker }: { ticker: string }) {
         </>
       )}
       <Link className="inline-flex min-h-11 items-center text-sm text-teal-300 underline underline-offset-2 hover:text-teal-200" href={`/research/${encodeURIComponent(ticker)}/shorts`}>
-        {t('research.publicShorts.title', { ticker })}
+        {t(result && !data ? 'research.publicShorts.openToRefresh' : 'research.publicShorts.title', { ticker })}
       </Link>
     </div>
   );

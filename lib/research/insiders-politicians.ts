@@ -171,7 +171,22 @@ export function amountRange(min: number | null, max: number | null, locale: stri
 
 export function compactUsd(value: number | null, locale: string): string {
   if (value === null || !Number.isFinite(value)) return "—";
-  return new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1 }).format(value);
+  return new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD', notation: 'compact', minimumFractionDigits: 0, maximumFractionDigits: 1 }).format(value);
+}
+
+/**
+ * Nombre de insider para pintar: los registros de la SEC traen el
+ * tratamiento como un token más («John J Mr McGuire III», auditoría 6,
+ * hallazgo 17). Se quitan solo los tratamientos (Mr/Mrs/Ms/Miss/Dr/Mx) en
+ * cualquier posición; el resto del nombre, incluidos los sufijos (III, Jr.),
+ * se respeta tal cual. Sin nombre, «—».
+ */
+const INSIDER_HONORIFICS = new Set(['mr', 'mrs', 'ms', 'miss', 'dr', 'mx']);
+
+export function displayInsiderName(name: string | null | undefined): string {
+  if (!name) return '—';
+  const kept = name.split(/\s+/).filter((token) => !INSIDER_HONORIFICS.has(token.toLowerCase().replace(/\.+$/, '')));
+  return kept.length ? kept.join(' ') : name;
 }
 
 export function partyTone(party: string | null): string {
