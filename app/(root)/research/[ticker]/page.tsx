@@ -46,7 +46,7 @@ import { getAnalystConsensus } from '@/lib/research/analyst-targets';
 import { getDecisionFairValue } from '@/lib/research/fair-value';
 import { getCompanyDividends } from '@/lib/research/dividends';
 import { getKeyStats } from '@/lib/research/key-stats';
-import { researchValuability, researchValuabilityLabel, visibleThesisRating } from '@/lib/research/coverage-state';
+import { researchValuabilityReason, researchValuabilityReasonLabel, visibleThesisRating } from '@/lib/research/coverage-state';
 import { blockedValuationView } from '@/components/research/blockedValuationView';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -1253,9 +1253,26 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           </div>
         </Panel>
         <OwnershipSignalsPanel locale={locale} signals={ownershipSignals} ticker={ticker} />
-        <p role="status" className="rounded-lg border border-amber-900/70 bg-amber-950/20 p-3 text-sm text-amber-200">
-          {researchValuabilityLabel(researchValuability(snapshot), t)}
-        </p>
+        {(() => {
+          // El veredicto genérico («No valorable / falta evidencia») confundía:
+          // NVDA muestra valor justo publicable y a la vez ese aviso, porque su
+          // tesis v36 es borrador. El motivo exacto ya existía
+          // (researchValuabilityReason) y solo se usaba en el índice; aquí se
+          // dice cuál es el bloqueo y, si es la tesis, dónde resolverlo (A12).
+          const reason = researchValuabilityReason(snapshot);
+          const thesisReason = reason === 'no_thesis' || reason === 'thesis_not_published';
+          return (
+            <p role="status" className="rounded-lg border border-amber-900/70 bg-amber-950/20 p-3 text-sm text-amber-200">
+              {reason === 'valuable' ? t('research.valuability.review') : researchValuabilityReasonLabel(reason, t)}
+              {thesisReason ? (
+                <>
+                  {' · '}
+                  <Link className="underline hover:text-amber-100" href="#tesis-actual">{t('research.fichaReadFullThesis')}</Link>
+                </>
+              ) : null}
+            </p>
+          );
+        })()}
         {/* Price chart lives once in the company header, across all views. */}
         </div>
       </div>
