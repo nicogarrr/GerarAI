@@ -2170,21 +2170,6 @@
     "leasesPartialNote": "The operating lease liability may be partial: ingestion cannot tell whether the issuer reported only the non-current part.",
     "noShortTermInvestments": "No short-term investments reported at this close: nothing is subtracted for them."
   },
-  "nonRecurring": {
-    "title": "Non-recurring items",
-    "noData": "No issuer-tagged non-recurring items in the last 10 fiscal years.",
-    "pctOfNet": "{pct} of net income",
-    "restructuring": "Restructuring",
-    "goodwill": "Goodwill impairment",
-    "asset": "Asset impairment",
-    "saleBusiness": "Sale of a business",
-    "other": "Non-recurring item",
-    "directionCharge": "Charge",
-    "directionGain": "Gain",
-    "directionLoss": "Loss",
-    "directionUnexpected": "Unexpected sign",
-    "directionZero": "Zero"
-  },
   "marginTrend": {
     "title": "Margin trend",
     "noData": "No computable margins: revenue and profit for the same close in the same currency are missing.",
