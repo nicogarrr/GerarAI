@@ -270,6 +270,22 @@ describe('buscador: navegación', () => {
         expect(m.prefetch).toHaveBeenCalledWith('/research/AAPL');
     });
 
+    it('un reintento deliberado tras un disparo que no navegó vuelve a navegar; el mismo gesto no duplica', async () => {
+        mount({ initialStocks: [stock('AAPL')] });
+        const row = screen.getByRole('option', { name: /AAPL Corp/ });
+        fireEvent.mouseDown(row, { button: 0 });
+        expect(m.push).toHaveBeenCalledTimes(1);
+        expect(m.push).toHaveBeenCalledWith('/research/AAPL');
+        // Click del mismo gesto: deduplicado por el guard.
+        fireEvent.click(row);
+        expect(m.push).toHaveBeenCalledTimes(1);
+        // Pasado el hueco del gesto y sin haber navegado, un segundo intento sí dispara (A11 vivo).
+        await new Promise((resolve) => setTimeout(resolve, 650));
+        fireEvent.click(row);
+        expect(m.push).toHaveBeenCalledTimes(2);
+        expect(m.push.mock.calls[1][0]).toBe('/research/AAPL');
+    });
+
     it('un comando con ancla navega y hace su propio scroll al ancla', async () => {
         mount({ initialStocks: [stock('AAPL')] });
         type('MSFT GP');

@@ -104,6 +104,29 @@ describe('ajustes', () => {
       assert.equal(typeof messages.username.unchangedHint, 'string');
     }
   });
+  it('las lecturas de Ajustes tienen techo de 10 s y el índice reintenta', () => {
+    // Vivo 11-dic-2026: /settings tardó ~30 s y acabó en «No disponible» en
+    // las 4 tarjetas sin botón de reintento. Causa: researchRequest 15 s +
+    // reintento automático tras timeout = hasta ~24 s por lectura, sin
+    // techo en la página. El techo vive en la página (no en las actions
+    // compartidas) para no cambiar a otros llamadores.
+    const timeout = read('lib/settings/with-timeout.ts');
+    assert.match(timeout, /SETTINGS_READ_TIMEOUT_MS = 10_000/);
+    assert.match(timeout, /withSettingsTimeout/);
+    assert.match(timeout, /Promise\.race/);
+    for (const page of ['page.tsx', 'perfil/page.tsx', 'conexiones/page.tsx', 'dca-alertas/page.tsx', 'ia/page.tsx', 'fiscalidad/page.tsx']) {
+      assert.match(read(`app/(root)/settings/${page}`), /withSettingsTimeout/);
+    }
+    // El índice reintenta sin recargar la app cuando alguna lectura falla.
+    assert.match(hub, /HubRetry/);
+    const hubRetry = read('components/settings/HubRetry.tsx');
+    assert.match(hubRetry, /router\.refresh/);
+    assert.match(hubRetry, /settings\.common\.retry/);
+    for (const locale of ['es', 'en']) {
+      const messages = JSON.parse(read(`lib/i18n/messages/${locale}/settings.json`));
+      assert.equal(typeof messages.common.retry, 'string');
+    }
+  });
   it('el menu del avatar enlaza a /settings y a la página de IA, y el enlace antiguo redirige', () => {
     // #7523: el menu del avatar se carga diferido en UserDropdownMenu.tsx.
     const dropdown = read('components/UserDropdownMenu.tsx');

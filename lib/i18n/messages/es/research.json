@@ -589,7 +589,7 @@
     "bindingConstraint": "restricción ligante: {value}",
     "bottomUpTitle": "Fórmulas bottom-up",
     "missingInputsShort": "Faltan entradas: {list}",
-    "impliedGrowthTitle": "Crecimiento implícito",
+    "impliedGrowthTitle": "Crecimiento implícito (modelo a largo plazo)",
     "impliedGrowthPerpetual": "A este precio, el mercado descuenta un crecimiento perpetuo del flujo de caja de {value} (WACC − FCF / valor empresa).",
     "impliedGrowthSplitTitle": "De dónde sale el valor que pagas hoy",
     "impliedGrowthGridLabel": "Crecimiento exigido si cambian el WACC o el margen",
@@ -2270,7 +2270,7 @@
     "stockNoDay": "sin cierre disponible"
   },
   "valuationText": {
-    "reverseOk": "El precio del modelo exige un crecimiento de ingresos del {growth} anual{basis}; no es una previsión, es lo que el precio ya descuenta.",
+    "reverseOk": "El precio exige, según el DCF estándar, un crecimiento de ingresos del {growth} anual{basis}; no es una previsión, es lo que el precio ya descuenta.",
     "reverseBasis": " (con margen FCF {margin} y WACC {wacc})",
     "reverseOutOfBounds": "DCF inverso fuera de rango: con los supuestos base no existe un crecimiento de ingresos entre el −25 % y el +75 % anual que haga el modelo valer el precio actual, así que no se publica un «crecimiento exigido».",
     "reverseNotApplicable": "DCF inverso no aplicable: con margen FCF ≤ 0 crecer no aumenta el valor (más ingresos queman más caja), así que no hay crecimiento exigido.",

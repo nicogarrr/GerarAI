@@ -34,10 +34,10 @@ def test_line_compares_priced_in_growth_with_history():
     assert note["implied_revenue_growth"] == 0.14 and note["historical_revenue_cagr"] == 0.09
     assert note["gap"] == pytest.approx(0.05)
     assert note["message_es"] == (
-        "Crecimiento que descuenta el precio: 14,0 % anual de ingresos durante 5 años; en los últimos "
+        "Crecimiento que descuenta el precio (DCF estándar): 14,0 % anual de ingresos durante 5 años; en los últimos "
         "3 ejercicios ha crecido un 9,0 % anual (FY2022–FY2025). Dato informativo: no cambia la señal."
     )
-    assert note["message_en"].startswith("Growth priced in: 14.0% a year in revenue for 5 years")
+    assert note["message_en"].startswith("Growth priced in (standard DCF): 14.0% a year in revenue for 5 years")
 
 
 def test_no_line_without_both_numbers_or_for_other_engines():

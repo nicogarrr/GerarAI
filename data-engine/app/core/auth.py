@@ -345,6 +345,21 @@ async def get_research_principal(
         local_only = getattr(settings, "is_local_environment", None)
         if local_only is None:
             local_only = getattr(settings, "app_env", "local").lower() in {"local", "test"}
+        # Fail-open del nonce SOLO para lecturas seguras: GET/HEAD sobre
+        # rutas que no disparan LLM, fan-out externo ni cambios de estado.
+        # Un replay de una lectura solo vuelve a leer lo que la identidad
+        # firmada ya podia leer (misma firma, mismo timestamp, mismo path);
+        # el rate limiter sigue acotando cuantas veces se puede repetir y
+        # las rutas "expensive" siguen fallando cerrado (503) en el
+        # limiter aunque el nonce deje pasar. Escrituras y lecturas caras
+        # mantienen el 503 de antes: sin Redis no se puede garantizar que
+        # el nonce sea de un solo uso. Import diferido: rate_limit importa
+        # este modulo, asi que importar arriba seria circular.
+        from app.core.rate_limit import _tier_for
+
+        fail_open_nonce = request.method in {"GET", "HEAD"} and _tier_for(
+            request.url.path
+        ) != "expensive"
         try:
             fresh = await consume_nonce(
                 nonce_key,
@@ -354,6 +369,7 @@ async def get_research_principal(
                 # Production fails closed without Redis (503, like the rate
                 # limiter); local/test keeps the in-process fallback.
                 allow_local_fallback=not getattr(settings, "is_production", False),
+                fail_open=fail_open_nonce,
             )
         except NonceBackendUnavailable as exc:
             # Mismo ciego que el rate limiter: sin este log el 503 solo se ve
