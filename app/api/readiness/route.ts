@@ -25,6 +25,10 @@ import { NextResponse } from 'next/server';
  * - 502 `{status: 'unavailable', checks: {}}`: el backend responde con
  *   algo que no es el contrato de readiness.
  * Sin sesión y sin datos: solo salud del motor, nunca cifras ni contenido.
+ * El cuerpo NO se reenvía tal cual: se reconstruye con lista blanca
+ * (status ready/degraded + los seis checks conocidos con valores
+ * `ok`/`error:<código>`), así un campo nuevo del backend nunca se
+ * expone en público por accidente (auditoría ronda 3).
  */
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -37,14 +41,25 @@ type ReadinessBody = {
   checks?: unknown;
 };
 
-function isReadinessBody(data: unknown): data is { status: string; checks: Record<string, string> } {
-  return (
-    typeof data === 'object' &&
-    data !== null &&
-    typeof (data as ReadinessBody).status === 'string' &&
-    typeof (data as ReadinessBody).checks === 'object' &&
-    (data as ReadinessBody).checks !== null
-  );
+const CHECK_KEYS = ['database', 'redis', 'qdrant', 'object_storage', 'pool', 'llm'] as const;
+const CHECK_VALUE = /^(ok|error:[A-Za-z0-9_]+)$/;
+
+function sanitizeReadiness(
+  data: unknown,
+): { status: string; checks: Record<string, string> } | null {
+  if (typeof data !== 'object' || data === null) return null;
+  const body = data as ReadinessBody;
+  if (body.status !== 'ready' && body.status !== 'degraded') return null;
+  if (typeof body.checks !== 'object' || body.checks === null) return null;
+  const raw = body.checks as Record<string, unknown>;
+  const checks: Record<string, string> = {};
+  for (const key of CHECK_KEYS) {
+    const value = raw[key];
+    if (typeof value === 'string') {
+      checks[key] = CHECK_VALUE.test(value) ? value : 'error:unknown';
+    }
+  }
+  return { status: body.status, checks };
 }
 
 export async function GET() {
@@ -54,8 +69,9 @@ export async function GET() {
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
     });
     const data: unknown = await res.json().catch(() => null);
-    if (isReadinessBody(data)) {
-      return NextResponse.json(data, {
+    const sanitized = sanitizeReadiness(data);
+    if (sanitized) {
+      return NextResponse.json(sanitized, {
         status: res.status,
         headers: { 'Cache-Control': 'no-store' },
       });
