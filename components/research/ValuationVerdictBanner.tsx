@@ -17,6 +17,7 @@ const KIND_KEY = {
   sin_datos: 'research.verdictBanner.noData',
 } as const;
 
+const BADGE_CLASS: Record<ValuationVerdictKind, string> = {
   barata: 'border-teal-400/40 bg-teal-400/10 text-teal-200',
   razonable: 'border-gray-700/70 bg-surface-2/90 text-gray-200',
   cara: 'border-amber-400/40 bg-amber-400/10 text-amber-200',
