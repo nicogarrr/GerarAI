@@ -35,7 +35,7 @@ describe('HomeAttention', () => {
         get.mockResolvedValue({ thesis: { unavailable: false, items: [{ id: 17, symbol: 'ASTS', summary: 'Contrato nuevo', direction: 'negative', createdAt: '2026-10-28' }] }, dca: { unavailable: false, items: [{ id: 'dca-UBER', symbol: 'UBER', level: 4, threshold: 3, signalDate: '2026-10-27', forming: true }] } });
         render(<HomeAttention />);
         expect(await screen.findByText('Deterioro de tesis')).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: /Revisar cambio de ASTS/ })).toHaveAttribute('href', '/research/ASTS?view=changes#thesis-change-17');
+        expect(screen.getByRole('link', { name: /Revisar cambio de ASTS/ })).toHaveAttribute('href', '/research/ASTS?view=fuentes#thesis-change-17');
         expect(screen.getByText('Nivel DCA 4X')).toBeInTheDocument();
         expect(screen.getByText(/Mes en formación/)).toBeInTheDocument();
     });
