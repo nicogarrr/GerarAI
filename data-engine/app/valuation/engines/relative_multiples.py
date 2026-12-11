@@ -36,6 +36,7 @@ from decimal import Decimal
 
 from sqlalchemy import select
 
+from app.core.local_date import local_today
 from app.models import Company, FinancialFact, MarketPrice
 from app.services.price_units import close_in_company_currency
 from app.valuation.currency import normalize_currency
@@ -192,9 +193,9 @@ def _latest_price(
     en peniques contra un EPS en libras daba un PER x100 que entraba en la
     mediana del grupo. Misma conversion que el screener; sin FX, sin precio.
     """
-    query = select(MarketPrice).where(MarketPrice.company_id == company.id)
-    if as_of is not None:
-        query = query.where(MarketPrice.date <= as_of)
+    today = local_today()
+    cutoff = min(as_of, today) if as_of is not None else today
+    query = select(MarketPrice).where(MarketPrice.company_id == company.id, MarketPrice.date <= cutoff)
     row = db.scalar(
         query.order_by(MarketPrice.date.desc()).limit(1)
     )

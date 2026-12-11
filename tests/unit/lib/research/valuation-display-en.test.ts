@@ -54,4 +54,12 @@ describe('valuation-display en inglés', () => {
     expect(page).toContain('reverseDcfText(valuation.reverse_dcf, locale)');
     expect(page).toContain('baseAssumptionsText(valuation.trace, locale)');
   });
+
+  it('la ficha lee la reconciliación de la traza con el idioma', () => {
+    const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
+    expect(page).toContain('dcfReconciliationView(valuation.trace?.reconciliation)');
+    expect(page).toContain("t('research.ficha.dcfReconciliationTitle')");
+    expect(page).toContain("fmt.formatMoney(reconciliation.official, reconciliation.currency)");
+    expect(page).toContain("t('research.ficha.dcfReconciliationRange'");
+  });
 });

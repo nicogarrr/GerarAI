@@ -155,3 +155,54 @@ export function scenarioNotesList(notes: Record<string, string> | null | undefin
   const order = ['bear', 'base', 'bull', 'expected'];
   return order.filter((key) => typeof notes[key] === 'string' && notes[key]).map((key) => notes[key]);
 }
+
+type ScenarioKey = 'bear' | 'base' | 'bull';
+export type ScenarioMoney = { currency: string; shareBasis: 'ordinary_share' | 'adr'; values: Record<ScenarioKey, number | null> };
+
+const isMajorCurrency = (value: unknown): value is string => typeof value === 'string' && /^[A-Z]{3}$/.test(value) && value !== 'GBX';
+
+export function readScenarioMoney(raw: unknown): ScenarioMoney | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const { currency, share_basis: shareBasis, scenarios } = raw as Record<string, unknown>;
+  if (!isMajorCurrency(currency) || (shareBasis !== 'ordinary_share' && shareBasis !== 'adr') || !scenarios || typeof scenarios !== 'object') return null;
+  const source = scenarios as Record<string, unknown>;
+  const scenario = (key: ScenarioKey) => finitePositive(source[key]) ? source[key] : null;
+  return { currency, shareBasis, values: { bear: scenario('bear'), base: scenario('base'), bull: scenario('bull') } };
+}
+
+export function readDatedModelPrice(value: unknown, trace: Record<string, unknown> | null | undefined) {
+  const date = trace?.price_as_of;
+  const currency = trace?.price_currency;
+  if (trace?.price_status !== 'ok' || !finitePositive(value) || !isMajorCurrency(currency) || typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  const instant = new Date(`${date}T00:00:00.000Z`);
+  if (!Number.isFinite(+instant) || instant.toISOString().slice(0, 10) !== date) return null;
+  return { value, currency, date };
+}
+
+export type DcfReconciliationView = {
+  official: number;
+  currency: string;
+  shareBasis: 'ordinary_share' | 'adr';
+  range: readonly [number, number] | null;
+  baseRelation: 'same' | 'different' | 'unavailable';
+};
+
+const finitePositive = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0;
+
+/** Read only the publication-safe projection, never raw engine trace values. */
+export function dcfReconciliationView(reconciliation: unknown): DcfReconciliationView | null {
+  if (!reconciliation || typeof reconciliation !== 'object') return null;
+  const { engine, display } = reconciliation as { engine?: unknown; display?: unknown };
+  if (engine !== 'standard_dcf' || !display || typeof display !== 'object') return null;
+  const { official_fair_value: official, currency, share_basis: shareBasis, base_value: base, scenario_range: rawRange } = display as Record<string, unknown>;
+  if (!finitePositive(official) || !isMajorCurrency(currency) ||
+      (shareBasis !== 'ordinary_share' && shareBasis !== 'adr')) return null;
+  const range = Array.isArray(rawRange) && rawRange.length === 2 &&
+    finitePositive(rawRange[0]) && finitePositive(rawRange[1]) && rawRange[0] <= rawRange[1]
+    ? [rawRange[0], rawRange[1]] as const : null;
+  return {
+    official, currency, shareBasis, range,
+    baseRelation: !finitePositive(base) ? 'unavailable' : Math.abs(official - base) < 0.005 ? 'same' : 'different',
+  };
+}

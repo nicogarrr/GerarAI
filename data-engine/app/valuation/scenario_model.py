@@ -1,4 +1,6 @@
 from dataclasses import dataclass
+from math import isfinite
+from typing import Any, Mapping
 
 
 @dataclass(frozen=True)
@@ -26,3 +28,108 @@ def probability_weighted_value(scenarios: list[Scenario]) -> dict:
         "trace": {"method": "probability_weighted_scenario", "probability_sum": probability_sum},
     }
 
+
+_SCENARIO_ORDER = ("bear", "base", "bull")
+_SCENARIO_LABEL_ES = {"bear": "bajista", "base": "base", "bull": "alcista"}
+
+
+def _finite(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value) if isfinite(value) else None
+
+
+def build_reconciliation(
+    *,
+    engine: str,
+    official_key: str,
+    values: Mapping[str, Any],
+    probabilities: Mapping[str, Any] | None,
+    expected: Any,
+    reverse: Mapping[str, Any] | None = None,
+    expected_note: str | None = None,
+) -> dict:
+    """Una sola lectura de base / bajista / alcista / ponderado (0.7 punto 2).
+
+    La auditoría 9/10/11 (H5) encontró el DCF base (332,07 USD) frente al
+    valor justo (366,88 USD) sin que la UI dijera cuál manda ni por qué
+    difieren, y un rango declarado (101,95–366,88) que no casa con el
+    escenario bajista (165,44): ese rango no es de escenarios, es el
+    contraste DCF + múltiplos de comparables de ``_fair_value_range``.
+    Este bloque fija la regla: el valor justo oficial es el ponderado por
+    escenarios; el base es solo el escenario base. ``scenario_range`` es
+    [min, max] de los escenarios con valor, para que la UI nunca vuelva a
+    mezclar el rango de escenarios con el de contraste entre métodos.
+    N/D con motivo: un escenario sin valor no entra en el rango ni se
+    sustituye por cero.
+    """
+    clean = {name: _finite(values.get(name)) for name in _SCENARIO_ORDER}
+    probs = {
+        name: _finite((probabilities or {}).get(name))
+        for name in _SCENARIO_ORDER
+    }
+    official = _finite(expected)
+    present = [v for v in clean.values() if v is not None]
+    scenario_range = (
+        [min(present), max(present)] if len(present) >= 2 else None
+    )
+    base = clean["base"]
+    if official is None:
+        why = None
+    elif base is None:
+        why = (
+            "El valor justo oficial es el ponderado por escenarios; el "
+            "escenario base es N/D, así que el ponderado no se puede "
+            "comparar con él."
+        )
+    elif abs(official - base) < 0.005:
+        why = (
+            f"El ponderado ({official:.2f}) coincide con el escenario base "
+            f"({base:.2f}) con estas probabilidades."
+        )
+    else:
+        parts = ", ".join(
+            f"{_SCENARIO_LABEL_ES[name]} {probs[name]:.0%} ({clean[name]:.2f})"
+            if probs[name] is not None and clean[name] is not None
+            else f"{_SCENARIO_LABEL_ES[name]} N/D"
+            for name in _SCENARIO_ORDER
+        )
+        why = (
+            f"El ponderado ({official:.2f}) difiere del escenario base "
+            f"({base:.2f}) en {official - base:+.2f} porque pondera los "
+            f"tres escenarios: {parts}."
+        )
+    reverse_block = None
+    if reverse:
+        growth = _finite(reverse.get("required_revenue_growth"))
+        method = reverse.get("method")
+        reverse_block = {
+            "required_revenue_growth": growth,
+            "method": str(method) if method else None,
+            "fcf_margin": _finite(reverse.get("fcf_margin")),
+            "wacc": _finite(reverse.get("wacc")),
+        }
+    return {
+        "engine": engine,
+        "official_fair_value": official,
+        "official_key": official_key,
+        "official_rule": (
+            "El valor justo oficial es el ponderado por escenarios "
+            f"({official_key}); el escenario base es solo uno de los tres."
+        ),
+        "bear_value": clean["bear"],
+        "base_value": base,
+        "bull_value": clean["bull"],
+        "expected_value": official,
+        "scenario_probabilities": probs,
+        "scenario_range": scenario_range,
+        "scenario_range_note": (
+            "Rango entre el escenario con menor valor y el de mayor valor. "
+            "No es el rango de contraste entre métodos (ver fair_value_range)."
+            if scenario_range is not None
+            else None
+        ),
+        "why_base_differs": why,
+        "expected_note": expected_note,
+        "reverse_dcf": reverse_block,
+    }

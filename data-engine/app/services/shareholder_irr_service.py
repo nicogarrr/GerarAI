@@ -25,6 +25,7 @@ from app.core.errors import redact_secrets
 from app.models import Company, FinancialFact
 from app.valuation import shareholder_irr as engine
 from app.valuation import shareholder_irr_rules as rules
+from app.valuation.scenario_model import build_reconciliation
 from app.valuation.attributable import attributable_shares, scale_flows
 from app.valuation.currency import is_currency_code, normalize_currency
 from app.valuation.ebitda_components import DERIVED as EBITDA_DERIVED
@@ -1082,10 +1083,23 @@ def run_valuation(sp: engine.StartingPoint, hist: rules.History, *, peer_multipl
               if discount_rate else {})
     weighted_value = (sum(probs[k] * v for k, v in values.items() if v is not None)
                       if values and all(v is not None for v in values.values()) else None)
+    # H5 (auditorías 9/10/11): la tesis usa este motor (TIR), la ficha el
+    # DCF; dos métodos pueden dar valores justos distintos de forma
+    # legítima. La reconciliación dice qué cifra es la oficial DE ESTE
+    # motor y por qué difiere del escenario base, con el mismo contrato
+    # que el DCF (app/valuation/scenario_model.build_reconciliation).
+    reconciliation = build_reconciliation(
+        engine="shareholder_irr",
+        official_key="weighted_value_per_share",
+        values=values,
+        probabilities=probs,
+        expected=weighted_value,
+    )
     return {
         "discount_rate": discount_rate,
         "value_per_share": values,
         "weighted_value_per_share": weighted_value,
+        "reconciliation": reconciliation,
         "starting_point": {**asdict(sp), "market_cap": sp.market_cap, "net_debt": sp.net_debt,
                            "enterprise_value": sp.enterprise_value, "multiple": sp.multiple, "margin": sp.margin},
         "scenarios": {k: {"label": rules.SCENARIO_LABELS[k], "drivers": asdict(scen.drivers[k]),

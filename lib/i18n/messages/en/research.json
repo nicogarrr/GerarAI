@@ -578,6 +578,13 @@
     "methodWarning": "Warning: {text}",
     "methodRange": "Cross-check range {low}–{high}:",
     "methodPriceImplies": "What the price implies: {text}",
+    "dcfReconciliationTitle": "Fair value from this DCF model",
+    "dcfReconciliationRange": "Scenario range: {low}–{high}",
+    "dcfReconciliationPerAdr": "Per ADR",
+    "dcfReconciliationPerShare": "Per ordinary share",
+    "dcfReconciliationRangeUnavailable": "A complete range is unavailable because at least one scenario has no publishable value.",
+    "dcfReconciliationSame": "The probability-weighted value matches the base scenario.",
+    "dcfReconciliationWeighted": "The model weights scenarios by probability. The base scenario is only one of them.",
     "metricsHistorySummary": "View historical observations ({count})"
   },
   "identity": {

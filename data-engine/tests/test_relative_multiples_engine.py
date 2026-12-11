@@ -820,3 +820,24 @@ def test_divergence_above_text_points_in_the_direction_of_the_gap():
     assert "ABOVE" in report["text"]
     assert "more expensive" in report["text"]
     assert "too low" in report["text"]
+
+
+def test_future_peer_close_does_not_enter_the_multiple_or_its_provenance(db, monkeypatch):
+    from app.valuation.engines import relative_multiples as engine_module
+
+    monkeypatch.setattr(engine_module, "local_today", lambda: PRICE_DAY)
+    company = _subject(db, free_cash_flow=125.0)
+    _peers(db)
+    tomorrow = date.fromordinal(PRICE_DAY.toordinal() + 1)
+    peer = db.query(Company).filter_by(ticker="RELP0").one()
+    _price(db, peer, 8000, day=tomorrow)
+    orphan = _company(db, "RELORPH")
+    _facts(db, orphan, {"eps": 3.0, "shares_diluted": 100.0})
+    _price(db, orphan, 9000, day=tomorrow)
+    result = _value(db, company)
+    pe = next(block for block in result["trace"]["peer_multiples"] if block["multiple"] == "pe")
+    chosen = next(row for row in pe["peers"] if row["ticker"] == "RELP0")
+    assert pe["peer_set_size"] == 6
+    assert chosen["as_of"] == PRICE_DAY.isoformat()
+    assert result["base_value"] == pytest.approx(26.0)
+    assert any(row["ticker"] == "RELORPH" for row in result["trace"]["screens"]["pe"]["rejected_peers"])
