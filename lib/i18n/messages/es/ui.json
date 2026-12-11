@@ -78,7 +78,9 @@
     "referencePriceSource": {
       "marketAtFetch": "fuente de mercado, precio al obtener los datos"
     },
-    "timeout": "El consenso no llegó a tiempo. Recarga para volver a intentarlo."
+    "timeout": "El consenso no llegó a tiempo.",
+    "loadError": "No se pudo consultar el consenso.",
+    "retry": "Reintentar"
   },
   "system": {
     "badge": "Motor de análisis desconectado",
@@ -184,7 +186,8 @@
   "rateLimit": {
     "title": "Demasiadas peticiones",
     "message": "Espera a que termine la cuenta atrás antes de volver a intentarlo. Tus datos no han cambiado.",
-    "wait": "Reintentar en {seconds} s"
+    "wait": "Reintentar en {seconds} s",
+    "retrying": "Reintentando…"
   },
   "thesisModeration": {
     "title": "Moderación de comentarios",

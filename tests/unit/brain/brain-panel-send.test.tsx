@@ -39,6 +39,7 @@ vi.mock('react-markdown', () => ({ default: ({ children }: { children: string })
 
 import { GlobalBrain } from '@/components/brain/GlobalBrain';
 import { brainStorageKey } from '@/lib/brain/conversation';
+import { askResearchAssistantAction } from "@/lib/research/assistant-actions";
 
 async function openPanel() {
     fireEvent.click(screen.getByRole('button', { name: 'Abrir el cerebro' }));
@@ -65,6 +66,48 @@ describe('GlobalBrainPanel: envío de preguntas', () => {
         expect(chatWithPortfolio.mock.calls[0][0]).toBe('¿Cómo va mi cartera?');
         expect(await screen.findByText('¿Cómo va mi cartera?')).toBeInTheDocument();
         expect(screen.getByLabelText('Pregunta al cerebro')).toHaveValue('');
+    });
+
+    it('una pregunta que llega con la apertura (intención de Fuentes) se envía como una sugerencia', async () => {
+        render(<GlobalBrain userId="u1" />);
+        await act(async () => {
+            window.dispatchEvent(new CustomEvent('gerarai:open-brain', { detail: { question: '¿Qué hace AAPL?', send: true } }));
+        });
+        await screen.findByRole('dialog', { name: 'Cerebro GerarAI' }, { timeout: 10000 });
+        await waitFor(() => expect(chatWithPortfolio).toHaveBeenCalled());
+        expect(chatWithPortfolio.mock.calls[0][0]).toBe('¿Qué hace AAPL?');
+        expect(await screen.findByText('¿Qué hace AAPL?')).toBeInTheDocument();
+        expect(screen.getByLabelText('Pregunta al cerebro')).toHaveValue('');
+    });
+
+    it('una pregunta sin permiso explícito de envío se conserva como borrador', async () => {
+        render(<GlobalBrain userId="u1" />);
+        await act(async () => {
+            window.dispatchEvent(new CustomEvent('gerarai:open-brain', { detail: { question: 'Borrador de la ruta antigua', ticker: 'AAPL' } }));
+        });
+        await screen.findByRole('dialog', { name: 'Cerebro GerarAI' }, { timeout: 10000 });
+        expect(screen.getByLabelText('Pregunta al cerebro')).toHaveValue('Borrador de la ruta antigua');
+        expect(chatWithPortfolio).not.toHaveBeenCalled();
+        expect(askResearchAssistantAction).not.toHaveBeenCalled();
+    });
+
+    it('sends only the latest explicit ticker handoff after an older preflight settles', async () => {
+        let release!: (value: { kind: 'unreachable'; lastBlock: null }) => void;
+        const started = new Promise<{ kind: 'unreachable'; lastBlock: null }>((resolve) => { release = resolve; });
+        const refresh = vi.fn().mockImplementationOnce(() => started).mockResolvedValue({ kind: 'unreachable', lastBlock: null });
+        avail.current.refreshStatus = refresh;
+        vi.mocked(askResearchAssistantAction).mockResolvedValue({ answer: 'fixture' } as Awaited<ReturnType<typeof askResearchAssistantAction>>);
+        render(<GlobalBrain userId="u1" />);
+        await openPanel();
+        const send = (ticker: string) => window.dispatchEvent(new CustomEvent('gerarai:open-brain', { detail: { ticker, question: `Analiza ${ticker}`, send: true } }));
+        await act(async () => { send('AAPL'); });
+        await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+        await act(async () => { send('MSFT'); });
+        expect(askResearchAssistantAction).not.toHaveBeenCalled();
+        await act(async () => { release({ kind: 'unreachable', lastBlock: null }); });
+        await waitFor(() => expect(askResearchAssistantAction).toHaveBeenCalledTimes(1));
+        expect(askResearchAssistantAction).toHaveBeenCalledWith(expect.objectContaining({ ticker: 'MSFT', question: 'Analiza MSFT' }));
+        expect(chatWithPortfolio).not.toHaveBeenCalled();
     });
 
     it('pulsar Enter en el cuadro envía cuando hay texto', async () => {
@@ -112,7 +155,12 @@ describe('GlobalBrainPanel: envío de preguntas', () => {
         const box = screen.getByLabelText('Pregunta al cerebro');
         fireEvent.change(box, { target: { value: 'Borrador de prueba' } });
         await act(async () => { fireEvent.keyDown(box, { key: 'Enter' }); });
-        if (kind !== 'superseded') expect(screen.getByText('El proveedor de IA no responde ahora mismo.')).toBeInTheDocument();
+        // En pausa no se añade ninguna burbuja con el motivo: el aviso
+        // del pie es la única fuente (antes aquí salía la burbuja «El
+        // proveedor de IA no responde ahora mismo.»). El aviso del pie
+        // solo se pinta cuando canStart es false; aquí el bloqueo lo
+        // descubre el preflight en el envío, así que no se exige.
+        expect(screen.queryByText('El proveedor de IA no responde ahora mismo.')).toBeNull();
         expect(chatWithPortfolio).not.toHaveBeenCalled();
         expect(box).toHaveValue('Borrador de prueba');
     });
@@ -125,7 +173,13 @@ describe('GlobalBrainPanel: envío de preguntas', () => {
             fireEvent.click(screen.getByRole('button', { name: '¿Cómo va mi cartera?' }));
         });
         expect(chatWithPortfolio).not.toHaveBeenCalled();
-        expect(await screen.findByText('No se ha podido comprobar la IA. No se ha enviado ninguna consulta.')).toBeInTheDocument();
+        // En pausa no se añade ninguna burbuja con el motivo: el aviso
+        // del pie es la única fuente (antes aquí salía la burbuja «No se
+        // ha podido comprobar la IA. No se ha enviado ninguna consulta.»).
+        // El borrador (la sugerencia pulsada) se conserva.
+        expect(screen.queryByText('No se ha podido comprobar la IA. No se ha enviado ninguna consulta.')).toBeNull();
+        expect(screen.getByTestId('ai-notice')).toBeInTheDocument();
+        expect(screen.getByLabelText('Pregunta al cerebro')).toHaveValue('¿Cómo va mi cartera?');
     });
 });
 

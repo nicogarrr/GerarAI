@@ -5,7 +5,7 @@ import { searchSecUniverse } from '@/lib/market/sec-universe-search';
 import { classifyFichaCoverage, EXCHANGE_LABEL_BY_SUFFIX } from '@/lib/market/search-coverage';
 import { withFetchDeadline } from '@/lib/upstream/fetch-deadline';
 
-import { exactSymbolFirst, marketPriority, onePerIssuer } from '@/lib/market/search-results';
+import { exactSymbolFirst, marketPriority, onePerIssuer, relevantSearchResults } from '@/lib/market/search-results';
 import { rankSearchResults } from '@/lib/search/rank-search-results';
 import { getFinnhubOnlyNews } from '@/lib/news/finnhub-only-news';
 import { POPULAR_STOCK_SYMBOLS } from '@/lib/constants';
@@ -350,7 +350,13 @@ const searchStocksOrThrow = async (query?: string): Promise<StockWithWatchlistSt
             }
         }
 
-        const ordered = marketPriority(onePerIssuer(exactSymbolFirst(results, trimmed), trimmed), trimmed);
+        // A11 vivo: en consultas de ticker corto el difuso del proveedor
+        // devuelve empresas que no contienen lo tecleado (BBGI/BBG/BAM/BAH
+        // para «AAPL», NVDA primera para «DCA»); se descartan antes de
+        // ordenar. Los rescates de arriba ya añadieron el ticker exacto
+        // cuando existe, así que el filtro nunca lo elimina.
+        const relevant = relevantSearchResults(results, trimmed);
+        const ordered = marketPriority(onePerIssuer(exactSymbolFirst(relevant, trimmed), trimmed), trimmed);
         const mapped: StockWithWatchlistStatus[] = ordered
             .map((r) => {
                 const upper = (r.symbol || '').toUpperCase();

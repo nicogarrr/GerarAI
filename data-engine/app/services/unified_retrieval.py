@@ -324,7 +324,14 @@ def _default_knowledge_search(
     min_dense_score = float(
         getattr(settings, "knowledge_rag_min_dense_score", DEFAULT_MIN_DENSE_SCORE)
     )
-    min_rerank_score = getattr(settings, "knowledge_rag_min_rerank_score", None)
+    # Misma guarda que POST /query (#7887): un umbral de rerank sin modelo
+    # de reranker rechazaria TODOS los candidatos de la pata v2 del cerebro
+    # (sin modelo no hay rerank_score en ningun nodo). La ruta la cubre su
+    # propia guarda; esta pata llega a search_knowledge por camino directo,
+    # asi que aplica la misma regla aqui, en el unico sitio compartido.
+    min_rerank_score, rerank_gate_note = runtime.effective_min_rerank_score(settings)
+    if rerank_gate_note is not None:
+        logger.warning("knowledge-rag: %s", rerank_gate_note)
 
     def _run_with_session(session: Any):
         session.info["tenant_id"] = tenant_id

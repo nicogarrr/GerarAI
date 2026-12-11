@@ -9,7 +9,7 @@
   "learnTitle": "Aprende",
   "learnText": "La pestaña Documentación explica qué hace cada módulo hoy y cómo usarlo, con enlace a la metodología y las fuentes.",
   "supportTitle": "Soporte",
-  "supportText": "El soporte es por email y lo atiende quien mantiene el proyecto. No hay un plazo de respuesta garantizado.",
+  "supportText": "De momento no hay un canal de contacto publicado: esta página lo indicará cuando exista. No hay un plazo de respuesta garantizado.",
   "sourcedTitle": "Datos con fuente",
   "sourcedText": "Las cifras de research indican su fuente y su fecha. Si no hay dato verificable, la app muestra N/D en vez de inventarlo.",
   "faqTitle": "Preguntas frecuentes",
@@ -21,7 +21,7 @@
   "contactTitle": "Contacto",
   "emailTo": "Enviar email a",
   "contactWithEmail": "¿Tienes preguntas o sugerencias? Escríbenos por email.",
-  "contactNoEmail": "¿Tienes preguntas o sugerencias? El canal de contacto se publicará aquí.",
+  "contactNoEmail": "¿Tienes preguntas o sugerencias? De momento no hay un canal de contacto publicado. Anota la página y lo que esperabas ver para escribir cuando se publique.",
   "modules": {
     "item0": {
       "title": "Research",
@@ -83,7 +83,7 @@
     },
     "item3": {
       "question": "¿Qué hago si encuentro un error o tengo una sugerencia?",
-      "answer": "Escribe a la dirección de la pestaña Contacto, con la página y lo que esperabas ver. No se garantiza un plazo de respuesta."
+      "answer": "De momento no hay un canal de contacto publicado: la pestaña Contacto lo indicará cuando exista. Anota la página y lo que esperabas ver para cuando puedas escribir. No se garantiza un plazo de respuesta."
     },
     "item4": {
       "question": "¿Los datos de mercado son en tiempo real?",
