@@ -65,6 +65,13 @@ function AnalystTargetReading({
     const [settled, setSettled] = useState(false);
     const [data, setData] = useState<ListingAnalystTargets | null>(null);
     const [timedOut, setTimedOut] = useState(false);
+    // Fallo de red/servidor distinto del timeout: también es terminal y
+    // también merece reintento (antes pintaba N/D sin decir por qué ni
+    // ofrecer salida salvo recargar la página).
+    const [failed, setFailed] = useState(false);
+    // Cada reintento vuelve a pedir el consenso: sin él, la línea se quedaba
+    // en N/D hasta recargar la página entera.
+    const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
         let cancelled = false;
@@ -102,6 +109,7 @@ function AnalystTargetReading({
             .catch((error: unknown) => {
                 if (cancelled || finished) return;
                 if (error instanceof Error && error.message === 'analyst_targets_timeout') setTimedOut(true);
+                else setFailed(true);
                 finished = true;
                 clearTimeout(timer);
                 setSettled(true);
@@ -110,7 +118,18 @@ function AnalystTargetReading({
             cancelled = true;
             clearTimeout(timer);
         };
-    }, [listingKey]);
+    }, [listingKey, attempt]);
+
+    // Reintento manual: invalida la entrada (también una promesa pendiente
+    // colgada) y vuelve a pedir el consenso desde cero.
+    const retry = () => {
+        requestCache.invalidate(`analyst-targets:${listingKey}`);
+        setData(null);
+        setTimedOut(false);
+        setFailed(false);
+        setSettled(false);
+        setAttempt((n) => n + 1);
+    };
 
     if (!settled) {
         return (
@@ -119,11 +138,18 @@ function AnalystTargetReading({
             </span>
         );
     }
-    if (timedOut) {
+    if (timedOut || failed) {
         return (
             <span role="status" className="block min-w-0 text-gray-400">
                 <span className="whitespace-nowrap">{NA}</span>
-                <span className="block wrap-anywhere text-xs leading-snug">{t('ui.analystTargets.timeout')}</span>
+                <span className="block wrap-anywhere text-xs leading-snug">{t(failed ? 'ui.analystTargets.loadError' : 'ui.analystTargets.timeout')}</span>
+                <button
+                    type="button"
+                    onClick={retry}
+                    className="mt-0.5 block min-h-6 text-xs font-medium text-teal-400 underline underline-offset-2 hover:text-teal-300"
+                >
+                    {t('ui.analystTargets.retry')}
+                </button>
             </span>
         );
     }
