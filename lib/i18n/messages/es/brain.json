@@ -172,6 +172,8 @@
     "sessionExpired": "Sesión caducada. Vuelve a iniciar sesión.",
     "libraryError": "No se pudo consultar la biblioteca. Inténtalo de nuevo.",
     "questionLength": "La pregunta debe tener entre 3 y 2000 caracteres.",
+    "rateLimited": "Hay demasiadas consultas ahora.",
+    "rateLimitedQuota": "La cuota de IA se agotó mientras se procesaba tu pregunta.",
     "guideEmpty": "Guía de {ticker}: respuesta sin texto.",
     "guideError": "No se pudo obtener la guía. Reintenta; no se ha modificado nada.",
     "unknownError": "Lo siento, hubo un error desconocido.",
