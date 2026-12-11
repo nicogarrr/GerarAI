@@ -1,5 +1,5 @@
 'use client';
-import { changeToneClass, formatNumber as formatNumberFor, isValidCurrencyCode, naFor } from '@/lib/format';
+import { changeToneClass, isValidCurrencyCode, naFor } from '@/lib/format';
 import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import IntentLink from '@/components/layout/IntentLink';
@@ -19,11 +19,10 @@ import { alertCardDestination, alertThesisHref } from '@/lib/alerts/card-destina
 import { alertCardCopy, alertCardIsPublishable, alertSummaryIsSourceHeadline } from '@/lib/alerts/card-copy';
 import { ExternalNewsHeadline } from '@/components/research/ExternalNewsHeadline';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
-import type { Locale } from '@/lib/i18n/locale';
-import type { TranslateFn } from '@/lib/i18n/translate';
 import { buildPortfolioInsight } from '@/lib/portfolio-insight';
 import { isOnboardingComplete, markOnboardingComplete } from '@/lib/home/onboarding-completion';
 import { useHomeSections, MIN_MARKET_CAP, type VisitState } from '@/lib/home/use-home-sections';
+import HomeAlertRuleLabel from '@/components/home/HomeAlertRuleLabel';
 import { InlineSectionError, SectionSkeleton } from '@/components/home/home-section-states';
 
 // Secciones bajo el pliegue en chunks propios (auditoria-3, hueco P1 nº 10,
@@ -380,7 +379,7 @@ function PortfolioCardSkeleton() {
 
 interface TodayRow {
     label: string;
-    text: string;
+    text: ReactNode;
     href: string;
     external: boolean;
     extra?: string;
@@ -449,7 +448,7 @@ function TodayPriority({
         } else if (alerts.length > 0) {
             alertRow = {
                 label: t('home.alerts.title'),
-                text: alertRuleLabel(alerts[0], t, locale),
+                text: <HomeAlertRuleLabel alert={alerts[0]} tr={t} locale={locale} />,
                 href: '/alerts',
                 external: false,
             };
@@ -520,8 +519,8 @@ function TodayPriority({
                                     <ArrowRight aria-hidden="true" className="ml-1 h-4 w-4 shrink-0" />
                                 </a>
                             ) : (
-                                <IntentLink href={row.href} className="inline-flex min-h-[44px] items-center gap-1 text-sm text-teal-300 hover:text-teal-200">
-                                    <span>{row.text}</span>
+                                <IntentLink href={row.href} className="inline-flex min-h-[44px] w-fit min-w-0 max-w-full items-center gap-1 text-sm text-teal-300 hover:text-teal-200">
+                                    <span className="min-w-0 wrap-anywhere">{row.text}</span>
                                     {row.extra ? <span className="font-mono text-gray-300">{row.extra}</span> : null}
                                     <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
                                 </IntentLink>
@@ -556,32 +555,6 @@ function alertHeading(heading: string, dateSuffix: string | null, createdAt: str
     return dateSuffix.endsWith(sameDay) ? heading.slice(0, -dateSuffix.length) : heading;
 }
 
-/** Una regla de alerta en una línea legible: "AAPL: precio por encima de 200". */
-function alertRuleLabel(alert: HomeAlertRule, tr: TranslateFn, locale: Locale): string {
-    const labels = {
-        price_above: tr('alerts.types.priceAbove'),
-        price_below: tr('alerts.types.priceBelow'),
-        price_change: tr('alerts.types.priceChange'),
-        news: tr('alerts.types.news'),
-        earnings: tr('alerts.types.earnings'),
-    };
-    const prefix = alert.symbol ? `${alert.symbol}: ` : '';
-    if (alert.type === 'thesis_invalidation') {
-        const name = alert.name?.trim();
-        return name ? (name.startsWith(prefix) ? name : prefix + name) : prefix + tr('alerts.view.filterThesis');
-    }
-    if (!Object.hasOwn(labels, alert.type)) {
-        const name = alert.name?.trim();
-        return name ? (name.startsWith(prefix) ? name : prefix + name) : alert.symbol || tr('home.alerts.title');
-    }
-    const label = labels[alert.type as keyof typeof labels];
-    if (alert.type === 'news' || alert.type === 'earnings') return `${prefix}${label}`;
-    const raw = alert.condition.value;
-    const value = typeof raw === 'number' && Number.isFinite(raw)
-        ? formatNumberFor(raw, { maximumFractionDigits: 2 }, undefined, locale)
-        : typeof raw === 'string' ? raw.trim() : '';
-    return value ? `${prefix}${label} ${value}` : `${prefix}${label}`;
-}
 
 export default function PersonalizedOverview(props: PersonalizedOverviewProps) {
     return <PersonalizedOverviewForUser key={props.userId} {...props} />;
@@ -809,7 +782,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                             </div>
                             <IntentLink
                                 href={topMover ? `/research/${topMover.symbol}?view=changes` : '/portfolio'}
-                                className="inline-flex min-h-[44px] items-center gap-1 text-sm text-teal-300 hover:text-teal-200"
+                                className="inline-flex min-h-[44px] w-fit min-w-0 max-w-full items-center gap-1 text-sm text-teal-300 hover:text-teal-200"
                             >
                                 <span className="min-w-0">
                                     {topMover ? t('home.portfolio.reviewMover', { symbol: topMover.symbol }) : t('home.portfolio.reviewAll')}
@@ -933,7 +906,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                                     className="flex min-h-11 min-w-0 items-center break-words rounded px-1 -mx-1 py-0.5 text-sm text-gray-300 transition-colors hover:text-amber-300"
                                     key={alert._id}
                                 >
-                                    {alertRuleLabel(alert, t, locale)}
+                                    <span className="min-w-0 wrap-anywhere"><HomeAlertRuleLabel alert={alert} tr={t} locale={locale} /></span>
                                 </IntentLink>
                             ))}
                             <p className="text-xs text-gray-500">

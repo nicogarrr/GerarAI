@@ -614,6 +614,21 @@ describe('PersonalizedOverview', () => {
         expect(screen.getByText('4 reglas activas · ninguna se ha disparado todavía.')).toBeInTheDocument();
     });
 
+    it('muestra el operador guardado y marca el umbral redondeado', async () => {
+        setup({ alerts: [rule('1', { symbol: 'MIND', condition: { operator: '>=', value: '3.19591436' } })] });
+        await renderHome();
+        expect(within(cardWithHeading('Alertas')).getByRole('link', { name: 'MIND: Precio >= ≈3,1959' })).toBeVisible();
+    });
+
+    it('mantiene cada umbral en un bloque de texto con salida de emergencia para un decimal largo', async () => {
+        setup({ alerts: [rule('1', { symbol: 'MIND', condition: { operator: '>=', value: '-0.000005' } })] });
+        await renderHome();
+        const row = within(cardWithHeading('Alertas')).getByRole('link', { name: 'MIND: Precio >= -5E-6' });
+        const threshold = within(row).getByTestId('alert-rule-threshold');
+        expect(threshold).toHaveTextContent(/^-5E-6$/);
+        expect(threshold).toHaveClass('inline-block', 'max-w-full', 'wrap-anywhere');
+    });
+
     it('una sola regla usa singular', async () => {
         setup({ alerts: [rule('1')] });
         await renderHome();

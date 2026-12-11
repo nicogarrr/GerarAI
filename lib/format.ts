@@ -131,6 +131,38 @@ export function formatNumber(
   }).format(parsed);
 }
 
+/** Compact label for a stored numeric alert threshold, not for user input.
+ * `≈` means the label is rounded; the evaluator uses the original number. */
+export function formatAlertThreshold(value: unknown, locale: Locale = DEFAULT_LOCALE): string | null {
+  const raw = typeof value === 'string' ? value.trim() : typeof value === 'number' ? String(value) : '';
+  const parsed = /^([+-]?)(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?$/i.exec(raw);
+  if (!parsed || !(parsed[2] || parsed[3])) return null;
+  const [, sign, whole, fraction = '', exponent = '0'] = parsed;
+  const allDigits = whole + fraction;
+  const first = allDigits.search(/[1-9]/);
+  if (first < 0) return '0';
+  // Number only checks magnitude bounds of the accepted input, never its precision.
+  const bounds = Number(raw);
+  if (!Number.isFinite(bounds) || bounds === 0) return null;
+  const digits = allDigits.slice(first).replace(/0+$/, '');
+  const decimalAt = whole.length + Number(exponent) - first;
+  const decimalMark = locale === 'en' ? '.' : ',';
+  const negative = sign === '-' ? '-' : '';
+  if (decimalAt < -3) {
+    // A decimal-place limit could conceal a real, nonzero threshold.
+    return `${negative}${digits[0]}${digits.length > 1 ? decimalMark + digits.slice(1) : ''}E${decimalAt - 1}`;
+  }
+  const places = decimalAt >= 3 ? 2 : decimalAt >= 2 ? 3 : 4;
+  const cut = decimalAt + places;
+  const discarded = digits.slice(cut);
+  const roundUp = discarded.length > 0 && discarded[0] >= '5';
+  const rounded = (BigInt(digits.slice(0, cut).padEnd(cut, '0')) + BigInt(Number(roundUp)))
+    .toString().padStart(places + 1, '0');
+  const grouped = new Intl.NumberFormat(intlLocale(locale)).format(BigInt(rounded.slice(0, -places)));
+  const decimals = rounded.slice(-places).replace(/0+$/, '');
+  return `${discarded ? '≈' : ''}${negative}${grouped}${decimals ? decimalMark + decimals : ''}`;
+}
+
 /**
  * Código de divisa aceptado por Intl (ISO 4217). Una divisa ausente o rara
  * NUNCA se sustituye por USD: el dato que la necesita se omite.
