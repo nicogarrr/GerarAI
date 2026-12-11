@@ -28,7 +28,7 @@
       "advancedHint": "URL del proveedor, modelo y esfuerzo de razonamiento. Solo toca esto si sabes qué proveedor y modelo quieres usar: un error aquí deja sin IA a la app."
     },
     "tax": {
-      "title": "Fiscalidad",
+      "title": "Modelo 720",
       "description": "Datos del declarante y custodia para el Modelo 720."
     }
   },
@@ -269,7 +269,7 @@
   },
   "tax": {
     "title": "Datos fiscales del declarante",
-    "description": "Datos del declarante y custodia para el Modelo 720.",
+    "description": "Datos del declarante y custodia para el Modelo 720. Esto no presenta el modelo: solo recoge esos datos. Para presentarlo faltan los importes (saldos a 31 de diciembre) y la presentación en la sede electrónica de la AEAT.",
     "fields": {
       "nif": "NIF",
       "fullName": "Apellidos y nombre",
@@ -299,6 +299,7 @@
     "custodyCountry": "País de custodia",
     "custodyCountryOf": "País de custodia de {item}",
     "countryPlaceholder": "Ej. ES",
+    "countryFromIsin": "El país de cada partida con ISIN se rellena con las dos primeras letras del ISIN (CA, US…); corrígelo si la custodia real está en otro país.",
     "entityAndDate": "Entidad depositaria y fecha",
     "firstAcquisition": "Primera adquisición",
     "formAria": "Datos fiscales del declarante"
