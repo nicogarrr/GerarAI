@@ -63,7 +63,7 @@ describe('TwrRebuildSection', () => {
 
         fireEvent.click(screen.getByText('portfolio.tearsheetExtra.rebuildApplyButton'));
         await waitFor(() =>
-            expect(screen.getByText('portfolio.tearsheetExtra.rebuildApplied')).toBeInTheDocument(),
+            expect(screen.getByText(/portfolio.tearsheetExtra.rebuildApplied/)).toBeInTheDocument(),
         );
         expect(screen.getByText('portfolio.tearsheetExtra.rebuildReload')).toBeInTheDocument();
     });
@@ -77,7 +77,7 @@ describe('TwrRebuildSection', () => {
 
         fireEvent.click(screen.getByText('portfolio.tearsheetExtra.rebuildPlanButton'));
         await waitFor(() =>
-            expect(screen.getByText('portfolio.tearsheetExtra.rebuildNotVerified')).toBeInTheDocument(),
+            expect(screen.getByText(/portfolio.tearsheetExtra.rebuildNotVerified/)).toBeInTheDocument(),
         );
         expect(screen.queryByText('portfolio.tearsheetExtra.rebuildApplyButton')).not.toBeInTheDocument();
         expect(applyTwrRebuild).not.toHaveBeenCalled();
