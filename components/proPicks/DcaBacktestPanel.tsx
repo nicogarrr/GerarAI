@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { dcaEngineText } from '@/lib/dca/engine-text';
 import { Loader2, Play, TrendingUp } from 'lucide-react';
@@ -80,11 +80,14 @@ function Row({ label, plans, render }: { label: string; plans: DcaBacktestPlan[]
  */
 export type DcaRequestState = 'idle' | 'pending' | 'reload';
 
-export default function DcaBacktestPanel({ defaultSymbol = 'UBER', requestState, onRequestState, unavailable = false }: {
+export default function DcaBacktestPanel({ defaultSymbol = 'UBER', requestState, onRequestState, unavailable = false, unavailableNote }: {
     defaultSymbol?: string;
     requestState?: DcaRequestState;
     onRequestState?: (state: DcaRequestState) => void;
     unavailable?: boolean;
+    /** Por qué «Ejecutar» está deshabilitado: sin él, el botón apagado
+        mientras corre el walk-forward no decía nada (en vivo, 2026-12-11). */
+    unavailableNote?: string;
 }) {
     const [symbol, setSymbol] = useState(defaultSymbol);
     const [start, setStart] = useState('2016-01');
@@ -101,6 +104,7 @@ export default function DcaBacktestPanel({ defaultSymbol = 'UBER', requestState,
     const timedOut = state === 'reload';
     const [unexpectedError, setUnexpectedError] = useState(false);
     const inFlight = useRef(false);
+    const unavailableNoteId = useId();
     const t = useT();
     const locale = useLocale();
     const { pct, pp } = panelFormats(locale);
@@ -185,6 +189,9 @@ export default function DcaBacktestPanel({ defaultSymbol = 'UBER', requestState,
                     {t('propicks.dcaBacktest.formula')}
                 </p>
             </div>
+            {unavailable && unavailableNote && (
+                <p id={unavailableNoteId} role="note" className="mb-4 text-xs text-gray-400">{unavailableNote}</p>
+            )}
             <form onSubmit={run} className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
                 <label className="text-xs text-gray-400">
                     Ticker
@@ -220,7 +227,7 @@ export default function DcaBacktestPanel({ defaultSymbol = 'UBER', requestState,
                     )}
                 </label>
                 <div className="flex items-end">
-                    <Button type="submit" disabled={pending || timedOut || unavailable || !symbol.trim()} aria-busy={pending} className="w-full min-h-11 bg-teal-600 hover:bg-teal-500">
+                    <Button type="submit" disabled={pending || timedOut || unavailable || !symbol.trim()} aria-busy={pending} aria-describedby={unavailable && unavailableNote ? unavailableNoteId : undefined} className="w-full min-h-11 bg-teal-600 hover:bg-teal-500">
                         {pending ? <Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" /> : <Play aria-hidden="true" className="mr-2 h-4 w-4" />}
                         {pending ? t('propicks.dcaBacktest.running') : t('propicks.dcaBacktest.run')}
                     </Button>

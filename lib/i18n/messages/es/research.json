@@ -111,7 +111,10 @@
   "fichaUploadFormAria": "Subir una fuente primaria",
   "fichaImportUrlFormAria": "Importar documento desde una URL",
   "brainAskForm": {
-    "formAria": "Preguntar al Cerebro sobre {ticker}"
+    "formAria": "Preguntar al Cerebro sobre {ticker}",
+    "placeholder": "Pregunta sobre {ticker} al Cerebro",
+    "submit": "Preguntar",
+    "askAria": "Pregunta sobre {ticker}"
   },
   "chatIntents": {
     "sendHint": "Al pulsar, la pregunta se envía directamente al Cerebro."
