@@ -210,7 +210,11 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
       />,
     );
   }
-  const dividendYield = dividendYieldReading(keyStats, livePrice, liveCurrency);
+  // Una sola rentabilidad canónica (ronda A11): el derivado DPS / precio
+  // vivo, sin fallback al ratio del proveedor (otra definición, de otra
+  // fecha). Sin precio vivo no se pinta la fila, nunca un 0,41 % de Yahoo
+  // junto a un 0,80 % derivado en otra vista.
+  const dividendYield = dividendYieldReading(keyStats, livePrice, liveCurrency, { providerFallback: false });
   if (dividendYield) {
     const payout = keyStats?.payout_ratio;
     const dividendCurrency = keyStats?.currency;

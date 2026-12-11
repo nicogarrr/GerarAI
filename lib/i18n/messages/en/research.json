@@ -446,6 +446,7 @@
     "emptyHistory": "No dividends are stored for this company. The page only shows ingested data: the company may pay dividends not yet in the database.",
     "loadError": "The dividend history could not be loaded. The figures above come from the company page; the history is not shown.",
     "uncertain": "Uncertain amount on {dates}: the source stores several amounts for the same date and they are excluded from the history.",
+    "jumpNotice": "Dividend per share changed from {from} ({fromDate}) to {to} ({toDate}): a sharp change with no note in the history; check for a split or a dividend policy change.",
     "sourceYahoo": "Yahoo Finance (unofficial)",
     "sourceFmp": "FMP (unofficial)",
     "provenance": "History ingested for your workspace from Yahoo Finance and FMP (unofficial). Yahoo adjusts amounts for later splits; withholding taxes are not deducted.",

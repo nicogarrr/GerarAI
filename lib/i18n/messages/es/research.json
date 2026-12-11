@@ -446,6 +446,7 @@
     "emptyHistory": "No hay dividendos guardados para esta empresa. La ficha solo muestra lo ingerido: puede que la empresa pague dividendos que aún no estén en la base.",
     "loadError": "No se pudo cargar el historial de dividendos. Las cifras de arriba salen de la ficha; el historial queda sin mostrar.",
     "uncertain": "Importe incierto en {dates}: la fuente guarda varios importes para la misma fecha y se excluyen del historial.",
+    "jumpNotice": "El dividendo por acción cambió de {from} ({fromDate}) a {to} ({toDate}): cambio brusco sin aviso en el historial; comprueba si hubo un split o un cambio en la política de dividendos.",
     "sourceYahoo": "Yahoo Finance (no oficial)",
     "sourceFmp": "FMP (no oficial)",
     "provenance": "Historial ingerido para tu espacio desde Yahoo Finance y FMP (no oficiales). Yahoo ajusta los importes por splits posteriores; no se descuentan retenciones.",
