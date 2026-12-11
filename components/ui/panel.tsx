@@ -18,7 +18,9 @@ const DENSITY_CLASSES: Record<PanelDensity, { container: string; body: string }>
 };
 
 export interface PanelProps extends Omit<React.HTMLAttributes<HTMLElement>, 'title'> {
-    title: string;
+    /** Sin título cuando la página ya nombra la sección (la ficha pinta su
+     *  propio h2 por sección; un Panel con el mismo texto lo duplicaba). */
+    title?: string;
     /** Icono junto al titulo: componente lucide o elemento ya pintado. */
     icon?: LucideIcon | React.ReactNode;
     description?: React.ReactNode;
@@ -113,10 +115,11 @@ export function Panel({
             className={cn('surface-card rounded-xl border border-gray-700/60 bg-surface-1', spacing.container, className)}
             {...props}
         >
+            {title || icon || description || actions ? (
             <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
                 {renderIcon(icon)}
                 <div className="min-w-0">
-                    {React.createElement(titleAs, { className: 'text-base font-semibold tracking-tight text-gray-100' }, title)}
+                    {title ? React.createElement(titleAs, { className: 'text-base font-semibold tracking-tight text-gray-100' }, title) : null}
                     {description ? <p className="mt-1 text-sm text-gray-500">{description}</p> : null}
                 </div>
                 {actions ? (
@@ -131,7 +134,7 @@ export function Panel({
                     <button
                         disabled={!hydrated}
                         aria-describedby={!hydrated ? `${contentId}-hydrate` : undefined}
-                        aria-label={`${effectiveOpen ? t('ui.panel.collapse') : t('ui.panel.expand')} ${title}`}
+                        aria-label={`${effectiveOpen ? t('ui.panel.collapse') : t('ui.panel.expand')} ${title ?? ''}`.trim()}
                         aria-controls={contentId}
                         aria-expanded={effectiveOpen}
                         className={cn(
@@ -145,12 +148,13 @@ export function Panel({
                             className={cn('h-5 w-5 transition-transform', effectiveOpen ? 'rotate-180' : 'rotate-0')}
                         />
                         <span aria-hidden="true" className="sr-only">
-                            {effectiveOpen ? t('ui.panel.collapse') : t('ui.panel.expand')} {title}
+                            {effectiveOpen ? t('ui.panel.collapse') : t('ui.panel.expand')} {title ?? ''}
                         </span>
                     </button>
                 ) : null}
             </div>
-            <div className={cn(spacing.body, bodyVisibility)} id={contentId}>
+            ) : null}
+            <div className={cn(title || icon || description || actions ? spacing.body : undefined, bodyVisibility)} id={contentId}>
                 {children}
             </div>
         </section>

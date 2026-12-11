@@ -10,6 +10,15 @@ import DcaBacktestPanel from '@/components/proPicks/DcaBacktestPanel';
 describe('DcaBacktestPanel aportación base', () => {
     beforeEach(() => getDcaBacktest.mockReset().mockResolvedValue({ data: null, error: null }));
 
+    it('explains why execution is unavailable without dispatching the action', () => {
+        render(<DcaBacktestPanel unavailable unavailableNote="Hay que recargar la página." />);
+        const run = screen.getByRole('button', { name: /ejecutar/i });
+        expect(run).toBeDisabled();
+        expect(run).toHaveAccessibleDescription('Hay que recargar la página.');
+        fireEvent.submit(run.closest('form')!);
+        expect(getDcaBacktest).not.toHaveBeenCalled();
+    });
+
     it('acepta la coma es-ES y envía el número correcto', async () => {
         render(<DcaBacktestPanel />);
         const input = screen.getByLabelText(/aportación base/i);

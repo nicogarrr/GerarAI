@@ -30,6 +30,7 @@ describe('GemsView: estados de carga, error y revision', () => {
         render(<GemsView />);
         await waitFor(() => expect(screen.getByText(/No se pudieron cargar|could not be loaded|couldn't/i)).toBeInTheDocument());
         expect(reviewButton()).toBeDisabled();
+        expect(screen.getByRole('alert')).toHaveTextContent(/No se pudieron cargar|could not be loaded|couldn't/i);
         // con error no se pinta el estado vacio (no se confunde un fallo con "sin joyas")
         expect(screen.queryByText(/Sin joyas|No gems/i)).not.toBeInTheDocument();
     });
@@ -124,6 +125,33 @@ describe('GemsView: estados de carga, error y revision', () => {
         expect(document.querySelector('button[aria-busy="true"]')).toBeDisabled();
         await act(async () => resolve([gem({ review_status: 'reviewed', decision: 'keep' })]));
         expect(document.querySelector('button[aria-busy="true"]')).toBeNull();
+    });
+
+    it.each([false, true])('timeout is honest about the visible results (previous review: %s)', async (previousReview) => {
+        getGems.mockResolvedValue([gem()]);
+        if (previousReview) reviewGems.mockResolvedValueOnce([gem({ review_status: 'reviewed', decision: 'keep', thesis: 'Tesis previa' })]);
+        let finish!: (value: GemItem[]) => void;
+        reviewGems.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+        render(<GemsView />);
+        await screen.findByText('ABC');
+        if (previousReview) {
+            fireEvent.click(reviewButton());
+            await screen.findByText('Tesis previa');
+        }
+        vi.useFakeTimers();
+        try {
+            fireEvent.click(reviewButton());
+            await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+            expect(screen.getByRole('alert')).toHaveTextContent(previousReview ? /mantiene los resultados anteriores/ : /no tiene resultados de esta revisión/);
+            expect(screen.getByRole('status')).not.toHaveTextContent(/no respondió/);
+            expect(Boolean(screen.queryByText('Tesis previa'))).toBe(previousReview);
+            expect(reviewButton()).toBeDisabled();
+            fireEvent.click(reviewButton());
+            expect(reviewGems).toHaveBeenCalledTimes(previousReview ? 2 : 1);
+            await act(async () => { finish([gem({ ticker: 'LATE' })]); });
+            expect(screen.queryByText('LATE')).not.toBeInTheDocument();
+            expect(reviewButton()).not.toBeDisabled();
+        } finally { vi.useRealTimers(); }
     });
 
     it('una joya sin capitalizacion no pinta el separador de capitalizacion', async () => {

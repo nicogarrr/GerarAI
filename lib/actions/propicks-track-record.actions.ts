@@ -32,12 +32,14 @@ export interface TrackRecordResponse {
   stale_threshold_days: number;
   horizon_days: number;
   spy: { available: boolean; source: string; latest_date: string | null };
+  /** Alcance del historial: "all_picks" (todas las selecciones del embudo, no solo las ganadoras); ausente en backends antiguos. */
+  history_scope?: 'all_picks';
   picks: TrackRecordPick[];
-  /** Avisos fijos de medición (NO_MEDIDO PIT, sin retraso de ejecución, brutas); ausente en backends antiguos. */
+  /** Avisos fijos de medición (NO_MEDIDO PIT, sin retraso de ejecución, brutas, todas las selecciones); ausente en backends antiguos. */
   avisos_pit?: string[];
 }
 
-/** Ganadores anteriores: track record vivo desde los snapshots mensuales congelados. */
+/** Selecciones anteriores: track record vivo desde los snapshots mensuales congelados. */
 export async function getTrackRecord(): Promise<TrackRecordResponse | { error: string }> {
   try {
     return await researchRequest<TrackRecordResponse>('/api/propicks/track-record', { fast: true });
