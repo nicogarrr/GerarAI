@@ -130,10 +130,21 @@ describe('QuickGlancePanel: filas opcionales sin relleno', () => {
         expect(screen.queryByText('8,98')).toBeNull();
     });
 
-    it('sin divisa de keyStats usa la de la ficha', async () => {
+    it('sin divisa de keyStats el BPA conserva su salida pero el DPS no usa la divisa de la ficha', async () => {
         render(await QuickGlancePanel({ ...base, currency: 'EUR', keyStats: only({ currency: null, eps_ttm: 8.98, dividend_yield: .02, dividend_rate: 1 }) }));
         expect(screen.getByText('8,98 €')).toBeVisible();
-        expect(screen.getByText(/Dividendo anual.*1,00.*€/)).toBeVisible();
+        expect(screen.queryByText(/Dividendo anual/)).toBeNull();
+        expect(screen.getByText('Yahoo Finance (no oficial)')).toBeVisible();
+    });
+
+    it('comparte el valor derivado solo con divisa coincidente y conserva un fallback rotulado', async () => {
+        const keyStats = only({ dividend_rate: 1.2, dividend_yield: .0234 });
+        const view = render(await QuickGlancePanel({ ...base, keyStats, livePrice: 100, liveCurrency: 'USD' }));
+        expect(screen.getByText(/1,20\s*%/)).toBeVisible();
+        expect(screen.queryByText('Yahoo Finance (no oficial)')).toBeNull();
+        view.rerender(await QuickGlancePanel({ ...base, keyStats, livePrice: 100, liveCurrency: 'EUR' }));
+        expect(screen.getByText(/2,34\s*%/)).toBeVisible();
+        expect(screen.getByText(/Yahoo Finance/)).toBeVisible();
     });
 
     it.each([null, undefined])('sin avg_volume %s no crea nota de media', async (avg_volume) => {

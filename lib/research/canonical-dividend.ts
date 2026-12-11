@@ -1,3 +1,6 @@
+import { sameTargetUnit } from '@/lib/analyst-target-currency';
+import type { KeyStats } from '@/lib/research/key-stats';
+
 /**
  * Dividendo canónico (auditoría 7, hallazgo e; auditoría 6, hallazgo 5).
  *
@@ -6,13 +9,10 @@
  * desacuerdo») y 0,80 % calculado (1,00/125,15 US$) — y el payout (5,6 %)
  * no reconciliaba con ninguno de los dos BPA.
  *
- * Definiciones canónicas (las mismas que `lib/research/canonical-metrics.ts`
- * fija para todas las métricas; este módulo es el recorte de dividendo
- * para que la PR del dividendo no dependa de esa PR: cuando ambas estén
- * en main, estas dos funciones deben vivir solo en canonical-metrics.ts):
- * - Rentabilidad por dividendo = dividendo anual por acción (DPS, una
- *   sola fuente: el dividendo anual declarado) / precio vigente.
- * - Payout = DPS / BPA TTM, con el MISMO BPA TTM que alimenta el PER.
+ * El rendimiento se calcula solo si el DPS y la cotización tienen la
+ * misma divisa y unidad. Sin esos datos se usa el ratio del proveedor,
+ * identificado como tal. No se vuelve a calcular el payout con un BPA de
+ * Yahoo presentado como si fuera el hecho canónico de Finanzas.
  *
  * `null` cuando falta una entrada: sin dato no se pinta nada, nunca una
  * cifra inventada ni un 0.
@@ -22,14 +22,22 @@ const positive = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value > 0;
 
 /** Rentabilidad por dividendo canónica = DPS / precio vigente. */
-export function canonicalDividendYield(dividendPerShare: unknown, price: unknown): number | null {
-  if (!positive(dividendPerShare) || !positive(price)) return null;
-  return (dividendPerShare as number) / (price as number);
+export function canonicalDividendYield(
+  dividendPerShare: unknown,
+  price: unknown,
+  dpsCurrency: string | null | undefined,
+  quoteCurrency: string | null | undefined,
+): number | null {
+  if (!positive(dividendPerShare) || !positive(price) || !sameTargetUnit(dpsCurrency, quoteCurrency)) return null;
+  return dividendPerShare / price;
 }
 
-/** Payout canónico = DPS / BPA TTM (el mismo BPA que el PER). */
-export function canonicalPayout(dividendPerShare: unknown, epsTtm: unknown): number | null {
-  if (!positive(dividendPerShare)) return null;
-  if (typeof epsTtm !== 'number' || !Number.isFinite(epsTtm) || epsTtm <= 0) return null;
-  return (dividendPerShare as number) / epsTtm;
+export function dividendYieldReading(
+  stats: KeyStats | null,
+  price: number | null,
+  quoteCurrency: string | null | undefined,
+): { value: number; kind: 'derived' | 'provider' } | null {
+  const value = canonicalDividendYield(stats?.dividend_rate, price, stats?.currency, quoteCurrency);
+  if (value !== null) return { value, kind: 'derived' };
+  return positive(stats?.dividend_yield) ? { value: stats.dividend_yield, kind: 'provider' } : null;
 }

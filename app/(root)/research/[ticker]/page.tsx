@@ -40,7 +40,6 @@ import { ManagementCredibilitySection } from '@/components/research/sections/Man
 import { DecisionLessonsSection } from '@/components/research/sections/DecisionLessonsSection';
 import { SectionLoadError } from '@/components/research/sections/SectionLoadError';
 import { QuickGlancePanel } from '@/components/research/QuickGlancePanel';
-import { DividendSnapshotPanel } from '@/components/research/DividendSnapshotPanel';
 import { DividendSnapshotWithKeyStats, dividendSkeletonHeightPx, DIVIDEND_SKELETON_CLASS } from '@/components/research/DividendSnapshotWithKeyStats';
 import { getAnalystConsensus } from '@/lib/research/analyst-targets';
 import { getCompanyDividends } from '@/lib/research/dividends';
@@ -68,6 +67,7 @@ import {
 
 import { researchRequest } from '@/lib/research/client';
 import { quoteSymbolFor } from '@/lib/market/quote-symbol';
+import { headerPriceOf } from '@/lib/research/analyst-upside';
 import type { ExtendedQuote } from '@/lib/market/extended-quote';
 import { isE2EMarketFixtureEnabled } from '@/lib/e2e-market-fixture';
 import { e2eExtendedQuoteFixture } from '@/lib/e2e-extended-quote-fixture';
@@ -168,7 +168,7 @@ import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { findUnavailableViewFailure, viewRetryHref } from '@/lib/research/view-outage';
 import { entrySettledFor, splitViewReads } from '@/lib/research/view-entry';
 import { headerQuoteFromMarket, priceAsOfFromMarket } from '@/lib/research/header-quote';
-import { overviewLivePrice, readOverviewMarket, thesisLiveQuote } from '@/lib/research/overview-market';
+import { readOverviewMarket, thesisLiveQuote } from '@/lib/research/overview-market';
 import QuickAlertButton from '@/components/research/QuickAlertButton';
 import ThesisMemo from '@/components/research/ThesisMemo';
 import { valuationScenarioDisplay } from '@/lib/research/listed-share-values';
@@ -392,41 +392,27 @@ async function MetricsGrid({ metrics }: { metrics: ResearchCalculatedMetric[] })
   );
 }
 
-async function FinancialsDividendPanel({
-  currency,
-  ticker,
-}: {
+async function FinancialsDividendPanel({ currency, ticker, quotePromise }: {
   currency: string | null | undefined;
   ticker: string;
+  quotePromise: Promise<ExtendedQuote | null>;
 }) {
-  // Misma cotización que la cabecera (extended-quote, 6 s, nunca rechaza):
-  // con ella el yield de Finanzas es DPS / precio vivo, el mismo valor que
-  // en Vistazo (auditoría 7, hallazgo e). Sin ella, el panel usa el yield
-  // de Yahoo como degradado.
-  const [keyStats, dividends, quote] = await Promise.all([
-    getKeyStats(ticker),
-    getCompanyDividends(ticker),
-    researchRequest<ExtendedQuote>(`/api/companies/${encodeURIComponent(ticker)}/extended-quote`, { timeoutMs: 6000 }).catch(() => null),
-  ]);
-  const livePrice = quote && quote.status !== 'unavailable' && typeof quote.price === 'number' && quote.price > 0 ? quote.price : null;
-  return (
-    <DividendSnapshotPanel
-      currency={currency}
-      dividends={dividends}
-      keyStats={keyStats}
-      livePrice={livePrice}
-    />
-  );
+  const keyStatsPromise = getKeyStats(ticker);
+  const dividends = await getCompanyDividends(ticker);
+  return <DividendSnapshotWithKeyStats currency={currency} dividends={dividends} keyStatsPromise={keyStatsPromise} quotePromise={quotePromise} />;
 }
 
 async function QuickGlanceWithKeyStats({
+  headerQuotePromise,
   keyStatsPromise,
   ...props
-}: Omit<ComponentProps<typeof QuickGlancePanel>, 'keyStats'> & {
+}: Omit<ComponentProps<typeof QuickGlancePanel>, 'keyStats' | 'livePrice' | 'liveCurrency'> & {
+  headerQuotePromise: Promise<ExtendedQuote | null>;
   keyStatsPromise: Promise<Awaited<ReturnType<typeof getKeyStats>>>;
 }) {
-  const keyStats = await keyStatsPromise;
-  return <QuickGlancePanel {...props} keyStats={keyStats} />;
+  const [keyStats, headerQuote] = await Promise.all([keyStatsPromise, headerQuotePromise]);
+  const quote = headerPriceOf(headerQuote);
+  return <QuickGlancePanel {...props} keyStats={keyStats} liveCurrency={quote?.currency} livePrice={quote?.price ?? null} />;
 }
 
 async function ValuationView({ valuation, currency, ticker }: { valuation: ResearchValuation | null; currency: string; ticker: string }) {
@@ -1115,8 +1101,8 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
               analysts={glanceAnalysts}
               credibility={glanceCredibility}
               currency={company.currency}
+              headerQuotePromise={headerQuotePromise}
               keyStatsPromise={overviewKeyStatsPromise ?? Promise.resolve(null)}
-              livePrice={overviewLivePrice(overviewRead.market)}
               moatScore={moatScore}
               model={glanceModel}
               shareCapital={glanceCapital}
@@ -1181,6 +1167,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             currency={company.currency}
             dividends={glanceDividends}
             keyStatsPromise={overviewKeyStatsPromise ?? Promise.resolve(null)}
+            quotePromise={headerQuotePromise}
           />
         </Suspense>
         <Panel collapsible="mobile"
@@ -1684,7 +1671,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             del sistema, no del usuario final. */}
         <Panel title={t('research.fichaCurrentFundamentals')}><TtmPanel ttm={data.ttm} locale={locale} /></Panel>
         <Suspense fallback={<div className="h-28 animate-pulse rounded-xl border border-gray-800 bg-surface-1" />}>
-          <FinancialsDividendPanel currency={company.currency} ticker={ticker} />
+          <FinancialsDividendPanel currency={company.currency} ticker={ticker} quotePromise={headerQuotePromise} />
         </Suspense>
         <Panel collapsible="mobile" title={t('research.fichaTraceableMetrics')}><MetricsGrid metrics={data.calculatedMetrics} /></Panel>
         <Panel collapsible="mobile" title={t('research.fichaCanonicalFacts')}><FactTable ticker={ticker} locale={locale} facts={data.facts} /></Panel>

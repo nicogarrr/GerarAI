@@ -10,7 +10,7 @@ import { getFormat, getLocale, getT } from '@/lib/i18n/server';
 import { sameTargetUnit } from '@/lib/analyst-target-currency';
 import { FairValueCard } from '@/components/research/FairValueCard';
 import { getCanonicalFairValue } from '@/lib/research/fair-value';
-import { canonicalDividendYield, canonicalPayout } from '@/lib/research/canonical-dividend';
+import { dividendYieldReading } from '@/lib/research/canonical-dividend';
 
 const GRADE_KEYS = {
   high: 'research.credibility.grade.high',
@@ -61,12 +61,13 @@ function Row({ href, label, value, note }: { href?: string; label: string; value
  * «venta fuerte» (descartado explícitamente). Una fila sin dato real no se
  * pinta: nada de relleno.
  */
-export async function QuickGlancePanel({ ticker, currency, model, analysts, livePrice, shareCapital, credibility, moatScore, keyStats = null }: {
+export async function QuickGlancePanel({ ticker, currency, model, analysts, livePrice, liveCurrency, shareCapital, credibility, moatScore, keyStats = null }: {
   ticker: string;
   currency: string | null | undefined;
   model: ResearchLongTermModel | null;
   analysts: AnalystTargets | null;
   livePrice: number | null;
+  liveCurrency?: string | null;
   shareCapital: ShareCapital | null;
   credibility: ManagementCredibility | null;
   moatScore: MoatScoreMetric | null;
@@ -191,28 +192,25 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
       />,
     );
   }
-  // Rentabilidad por dividendo canónica = DPS / precio vivo; payout =
-  // DPS / BPA TTM con el mismo BPA que el PER (auditoría 7, hallazgo e).
-  // Antes se pintaba el yield que trae Yahoo (0,39 %) mientras Finanzas
-  // mostraba 0,6 % y el cálculo directo daba 0,80 % (1,00/125,15 US$).
-  // Sin precio vivo no hay yield canónico: se usa el de Yahoo como
-  // degradado (es el único dato) y la nota sigue diciendo el DPS anual.
-  const canonicalYield = canonicalDividendYield(keyStats?.dividend_rate ?? null, livePrice);
-  const canonicalPayoutValue = canonicalPayout(keyStats?.dividend_rate ?? null, keyStats?.eps_ttm ?? null);
-  const dividendYield = canonicalYield ?? (keyStats?.dividend_yield != null && keyStats.dividend_yield > 0 ? keyStats.dividend_yield : null);
-  if (dividendYield != null) {
-    const payout = canonicalPayoutValue ?? keyStats?.payout_ratio ?? null;
-    const dividendNote = payout != null
+  const dividendYield = dividendYieldReading(keyStats, livePrice, liveCurrency);
+  if (dividendYield) {
+    const payout = keyStats?.payout_ratio;
+    const dividendCurrency = keyStats?.currency;
+    const dividendRate = keyStats?.dividend_rate;
+    const payoutOrRate = payout != null
       ? t('research.glance.payoutNote', { pct: formatPercent(payout, { digits: 1 }) })
-      : keyStats.dividend_rate != null && statCurrency
-        ? t('research.glance.dividendRateNote', { amount: formatPrice(keyStats.dividend_rate, statCurrency) })
+      : dividendRate != null && dividendCurrency
+        ? t('research.glance.dividendRateNote', { amount: formatPrice(dividendRate, dividendCurrency) })
         : undefined;
+    const dividendNote = dividendYield.kind === 'provider'
+      ? [t('research.dividends.sourceYahoo'), payoutOrRate].filter(Boolean).join(' · ')
+      : payoutOrRate;
     rows.push(
       <Row
         key="dividendyield"
         label={t('research.glance.dividendYieldLabel')}
         note={dividendNote}
-        value={formatPercent(dividendYield, { digits: 2 })}
+        value={formatPercent(dividendYield.value, { digits: 2 })}
       />,
     );
   }
