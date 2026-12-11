@@ -80,6 +80,15 @@ describe('initial HTML clicks before React hydration', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Abrir el cerebro' }));
         expect(sessionStorage.getItem(OPEN_BRAIN_PENDING_KEY)).toBe('null');
     });
+    it('HeaderBrainButton hidratado lleva data-hydrated: sus clics van a React, no a la captura', () => {
+        // Auditorías 9/10/11: era el ÚNICO gatillo data-early-open="brain"
+        // sin ref={markEarlyOpenHydrated}, así que la captura pre-hidratación
+        // interceptaba CADA clic (stopPropagation + preventDefault) y lo
+        // derivaba a retainBrain, que solo abre si data-brain-ready está
+        // presente; si no, quedaba como handoff hasta el próximo montaje.
+        render(<HeaderBrainButton />);
+        expect(screen.getByRole('button', { name: 'Abrir el cerebro' })).toHaveAttribute('data-hydrated', '1');
+    });
     it('hydrated HeaderBrainButton dispatches only once when the listener is ready', () => {
         markBrainReady(true);
         const listener = vi.fn();
