@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Gauge, TrendingDown, Target } from 'lucide-react';
 import type { PortfolioTearsheet } from '@/lib/actions/portfolio.actions';
 import { useT, useFormat } from '@/lib/i18n/client';
-import { MIN_SESSIONS_FOR_RISK_STATS, hasEnoughRiskHistory } from '@/lib/portfolio/risk-history';
+import { MIN_SESSIONS_FOR_RISK_STATS, hasEnoughRiskHistoryForTearsheet, verifiedRiskCount } from '@/lib/portfolio/risk-history';
 
 type Props = {
     tearsheet: PortfolioTearsheet | null;
@@ -55,10 +55,14 @@ export default function PortfolioTearsheet({ tearsheet, loadError }: Props) {
 
     // Sharpe null = N/D: sin signo que colorear; jamás verde por defecto.
     const sharpeColor = metrics.sharpe === null ? 'text-gray-400' : metrics.sharpe >= 0 ? 'text-green-400' : 'text-red-400';
-    // Con poco historial Sharpe, caída máxima y ratio de acierto no significan
-    // nada (con 2 sesiones el acierto es 0 % o 100 %): se ocultan los tres.
-    const enoughHistory = hasEnoughRiskHistory(metrics.n_observations);
-    const insufficient = ti('portfolio.tearsheetExtra.insufficientShort');
+    // Con poco historial Sharpe y caída máxima no significan nada: se ocultan.
+    // Puerta doble (auditoría 7, hallazgo 6): 30 retornos Y 30 sesiones de
+    // instantáneas (trace.n_snapshots). La nota de la página habla de
+    // sesiones; mirar solo los retornos dejaba pasar una «Caída máxima
+    // 100,00 %» con 2 sesiones de historial.
+    const verifiedSnapshotCount = verifiedRiskCount(tearsheet.trace?.n_snapshots);
+    const enoughHistory = hasEnoughRiskHistoryForTearsheet(metrics.n_observations, verifiedSnapshotCount);
+    const insufficient = ti('common.na');
     const items = [
         { label: 'Sharpe', value: enoughHistory ? formatMetric(metrics.sharpe) : insufficient, icon: Gauge, color: enoughHistory ? sharpeColor : 'text-gray-500', muted: !enoughHistory },
         { label: ti('portfolio.tearsheet.maxDrawdown'), value: enoughHistory ? formatRatioPercent(metrics.max_drawdown) : insufficient, icon: TrendingDown, color: enoughHistory ? 'text-orange-400' : 'text-gray-500', muted: !enoughHistory },
@@ -86,7 +90,9 @@ export default function PortfolioTearsheet({ tearsheet, loadError }: Props) {
                 </div>
                 {enoughHistory ? null : (
                     <p className="mt-3 text-xs text-gray-400" data-testid="tearsheet-insufficient-history">
-                        {ti('portfolio.tearsheetExtra.insufficientNote', { n: metrics.n_observations, min: MIN_SESSIONS_FOR_RISK_STATS })}
+                        {verifiedSnapshotCount === null
+                            ? ti('portfolio.tearsheetExtra.snapshotCountUnavailable', { min: MIN_SESSIONS_FOR_RISK_STATS })
+                            : ti('portfolio.tearsheetExtra.insufficientNote', { n: verifiedSnapshotCount, returns: metrics.n_observations, min: MIN_SESSIONS_FOR_RISK_STATS })}
                     </p>
                 )}
                 {/* La línea de sesiones/fechas es larga y se cortaba a la
@@ -94,7 +100,7 @@ export default function PortfolioTearsheet({ tearsheet, loadError }: Props) {
                     por palabras en vez de depender del ancho del contenedor. */}
                 <p className="mt-3 break-words text-xs text-gray-500">
                     {ti('portfolio.tearsheetExtra.summaryLine', {
-                        sessions: metrics.n_observations === 1 ? ti('portfolio.tearsheetExtra.sessionOne') : ti('portfolio.tearsheetExtra.sessionMany', { n: metrics.n_observations }),
+                        observations: metrics.n_observations === 1 ? ti('portfolio.tearsheetExtra.returnOne') : ti('portfolio.tearsheetExtra.returnMany', { n: metrics.n_observations }),
                         cumReturn: formatRatioPercent(metrics.cumulative_return),
                         best: formatRatioPercent(metrics.best_day),
                         worst: formatRatioPercent(metrics.worst_day),

@@ -192,6 +192,31 @@ def exposure_from_snapshot(
     }
 
 
+def _verified_total_loss(current: PortfolioDailySnapshot, previous: PortfolioDailySnapshot | None) -> bool:
+    """A -100% return is verifiable only with a complete, reconcilable NAV interval."""
+    if previous is None or current.source not in {"market_refresh", "ibkr_flex"} or previous.source not in {"market_refresh", "ibkr_flex"}:
+        return False
+    for snapshot in (previous, current):
+        meta = snapshot.metadata_ or {}
+        if snapshot.pricing_coverage != Decimal("1") or any(meta.get(key) for key in (
+            "missing_pricing", "ambiguous_external_flows", "manual_cash_change", "unexplained_cash_delta",
+            "twr_blocked_by_gap_flows", "twr_blocked_by_scope_change", "positions_only",
+        )):
+            return False
+    current_meta = current.metadata_ or {}
+    intermediate_flows = current_meta.get("unvalued_intermediate_flows")
+    ambiguous_flows = current_meta.get("ambiguous_external_flows")
+    return (
+        previous.base_currency == current.base_currency
+        and previous.total_value_base > 0
+        and current.net_external_flow_base is not None
+        and current.total_value_base == current.net_external_flow_base
+        and current_meta.get("flow_window") == "after_previous_snapshot_through_as_of"
+        and type(intermediate_flows) is int and intermediate_flows == 0
+        and isinstance(ambiguous_flows, list) and not ambiguous_flows
+    )
+
+
 def latest_continuous_returns(
     history: Sequence[PortfolioDailySnapshot],
 ) -> tuple[list[float], dict[str, Any]]:
@@ -211,7 +236,11 @@ def latest_continuous_returns(
     breaks = 0
     seen_return = False
     for index, row in enumerate(ordered):
-        if row.daily_return is not None:
+        ret = _safe_float(row.daily_return)
+        ret_valid = ret is not None and (
+            ret > -1.0 or (ret == -1.0 and _verified_total_loss(row, ordered[index - 1] if index > 0 else None))
+        )
+        if ret_valid:
             seen_return = True
             if start is None:
                 start = index

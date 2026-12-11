@@ -47,10 +47,11 @@ function summary(over: Record<string, unknown> = {}): PortfolioSummary {
     } as unknown as PortfolioSummary;
 }
 
-function tearsheet(n: number): PortfolioTearsheet {
+function tearsheet(n: number, snapshots: number | null = n): PortfolioTearsheet {
     return {
         metrics: { n_observations: n, sharpe: 1.23, max_drawdown: -0.1346, win_rate: 0.5647, cumulative_return: 0.42, best_day: 0.05, worst_day: -0.04 },
         exposure: null,
+        trace: { n_snapshots: snapshots },
     } as unknown as PortfolioTearsheet;
 }
 
@@ -59,7 +60,7 @@ const stream = <T,>(value: T) => Promise.resolve({ value, error: null as string 
 describe('PortfolioAtAGlance', () => {
     it('con base de coste pinta valor, rentabilidad, mayor peso y riesgo', async () => {
         await act(async () => {
-            render(<PortfolioAtAGlance summary={summary()} tearsheet={stream(tearsheet(100))} />);
+            render(<PortfolioAtAGlance summary={summary()} tearsheet={stream(tearsheet(30, 30))} />);
         });
         await act(async () => {});
         expect(screen.getByText('M(16000,EUR)')).toBeInTheDocument();
@@ -67,6 +68,7 @@ describe('PortfolioAtAGlance', () => {
         // Mayor peso: A vale 10000 de 15800 en posiciones (63,29 %).
         expect(screen.getByText(/A · P\(63\.291/)).toBeInTheDocument();
         expect(screen.getByText('P(-0.1346)')).toBeInTheDocument();
+        expect(screen.getByText(/portfolio.tearsheetExtra.returnMany/)).toBeInTheDocument();
     });
 
     it('sin base de coste la rentabilidad es N/D, no 0', async () => {
@@ -85,13 +87,13 @@ describe('PortfolioAtAGlance', () => {
         expect(screen.queryByText('P(0)')).not.toBeInTheDocument();
     });
 
-    it('con historial insuficiente el riesgo es N/D con el motivo', async () => {
+    it.each([[2, 2], [30, 2], [30, 29], [30, null]])('oculta la caída con %i retornos e instantáneas %s', async (returns, snapshots) => {
         await act(async () => {
-            render(<PortfolioAtAGlance summary={summary()} tearsheet={stream(tearsheet(2))} />);
+            render(<PortfolioAtAGlance summary={summary()} tearsheet={stream(tearsheet(returns, snapshots))} />);
         });
         await act(async () => {});
         expect(screen.queryByText('P(-0.1346)')).not.toBeInTheDocument();
-        expect(screen.getByText('portfolio.glance.riskInsufficient')).toBeInTheDocument();
+        expect(screen.getByText(new RegExp(snapshots === null ? 'portfolio.tearsheetExtra.snapshotCountUnavailable' : 'portfolio.tearsheetExtra.insufficientNote'))).toBeInTheDocument();
     });
 
     it('distingue un fallo de carga de un historial insuficiente', async () => {

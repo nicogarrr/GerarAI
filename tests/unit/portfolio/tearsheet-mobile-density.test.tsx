@@ -6,7 +6,7 @@ const src = (p: string) => readFileSync(p, 'utf8');
 
 import PortfolioTearsheet from '@/components/portfolio/PortfolioTearsheet';
 const tearsheet: any = {
-    status: 'ok', exposure: null, qualification: null, trace: {},
+    status: 'ok', exposure: null, qualification: null, trace: { n_snapshots: 643 },
     metrics: {
         sharpe: 1.48, max_drawdown: -0.1346, win_rate: 0.5647,
         n_observations: 642, cumulative_return: 0.32, best_day: 0.05, worst_day: -0.04,
