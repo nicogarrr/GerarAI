@@ -78,7 +78,8 @@ def test_twr_rebuild_plan_accepts_start(monkeypatch) -> None:
         tenant,
         user,
         "GET",
-        "/api/portfolio/twr/rebuild/plan?start=2026-01-01",
+        "/api/portfolio/twr/rebuild/plan",
+        params={"start": "2026-01-01"},
     )
 
     assert res.status_code == 200, res.text
