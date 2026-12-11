@@ -168,6 +168,13 @@ export default function DcaBacktestPanel({ defaultSymbol = 'UBER', requestState,
     const unit = dcaCurrencyUnit(result);
     const money = (v: number | null | undefined): string => dcaPrice(v, result, locale) ?? '—';
     const plans = result?.plans ?? [];
+    // La comparacion principal debe ser con el mismo dinero (vivo A12: la
+    // tabla enfrentaba 17.300 € aportados por niveles contra 8.000 € del
+    // plano). El presupuesto fijo va primero; plano y niveles despues, en
+    // el orden en que los sirve el backend. Solo reordena la vista: no
+    // cambia ningun calculo.
+    const planOrder: Record<string, number> = { fixed_budget: 0, plain: 1, levels: 2 };
+    const orderedPlans = [...plans].sort((a, b) => (planOrder[a.key] ?? 99) - (planOrder[b.key] ?? 99));
     const levels = plans.find((p) => p.key === 'levels');
     const fixed = plans.find((p) => p.key === 'fixed_budget');
 
@@ -245,13 +252,14 @@ export default function DcaBacktestPanel({ defaultSymbol = 'UBER', requestState,
                         {t('propicks.dcaBacktest.summary', { symbol: result.symbol, first: result.first_signal ?? '—', last: result.last_signal ?? '—', months: result.months })} · {valuationLabel(result, locale)}
                         {unit ? ` · ${t('propicks.dcaBacktest.pricesIn', { unit })}` : ''} · {t('propicks.dcaBacktest.formulaVersion', { version: result.params_version ?? '—' })}
                     </p>
+                    <p className="text-xs text-gray-500">{t('propicks.dcaBacktest.fixedFirstNote')}</p>
                     <div className="overflow-x-auto">
                         <table className="w-full min-w-[520px] text-sm">
                             <caption className="sr-only">{t('propicks.dcaBacktest.caption')}</caption>
                             <thead>
                                 <tr className="border-b border-gray-700/60 text-xs uppercase tracking-wide text-gray-500">
                                     <th scope="col" className="pb-2 text-left font-medium">{t('propicks.dcaBacktest.metric')}</th>
-                                    {plans.map((p) => (
+                                    {orderedPlans.map((p) => (
                                         <th key={p.key} scope="col" className="pb-2 pr-3 text-right font-medium">
                                             {dcaEngineText(p.label, t)}
                                         </th>
@@ -259,13 +267,13 @@ export default function DcaBacktestPanel({ defaultSymbol = 'UBER', requestState,
                                 </tr>
                             </thead>
                             <tbody>
-                                <Row label={t('propicks.dcaBacktest.invested')} plans={plans} render={(p) => money(p.invested)} />
-                                <Row label={t('propicks.dcaBacktest.finalValue')} plans={plans} render={(p) => money(p.final_value)} />
-                                <Row label={t('propicks.dcaBacktest.irr')} plans={plans} render={(p) => pct(p.irr)} />
-                                <Row label={t('propicks.dcaBacktest.avgCost')} plans={plans} render={(p) => money(p.avg_cost)} />
-                                <Row label={t('propicks.dcaBacktest.maxDrawdown')} plans={plans} render={(p) => pct(p.max_drawdown)} />
-                                <Row label={t('propicks.dcaBacktest.worstUnrealized')} plans={plans} render={(p) => pct(p.worst_unrealized)} />
-                                <Row label={t('propicks.dcaBacktest.cashLeft')} plans={plans} render={(p) => (p.cash_left ? money(p.cash_left) : '—')} />
+                                <Row label={t('propicks.dcaBacktest.invested')} plans={orderedPlans} render={(p) => money(p.invested)} />
+                                <Row label={t('propicks.dcaBacktest.finalValue')} plans={orderedPlans} render={(p) => money(p.final_value)} />
+                                <Row label={t('propicks.dcaBacktest.irr')} plans={orderedPlans} render={(p) => pct(p.irr)} />
+                                <Row label={t('propicks.dcaBacktest.avgCost')} plans={orderedPlans} render={(p) => money(p.avg_cost)} />
+                                <Row label={t('propicks.dcaBacktest.maxDrawdown')} plans={orderedPlans} render={(p) => pct(p.max_drawdown)} />
+                                <Row label={t('propicks.dcaBacktest.worstUnrealized')} plans={orderedPlans} render={(p) => pct(p.worst_unrealized)} />
+                                <Row label={t('propicks.dcaBacktest.cashLeft')} plans={orderedPlans} render={(p) => (p.cash_left ? money(p.cash_left) : '—')} />
                             </tbody>
                         </table>
                     </div>
