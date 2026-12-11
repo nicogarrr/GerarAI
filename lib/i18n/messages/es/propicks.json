@@ -146,7 +146,8 @@
     "noGroups": "Sin grupos de resultados para comparar.",
     "base": "Base: {value}",
     "calNoticeInsufficient": "Muestra insuficiente ({closed} cerradas, mínimo {min}): la calibración es orientativa",
-    "binNoticeFew": "menos de {min} cerradas: tasa N/D"
+    "binNoticeFew": "menos de {min} cerradas: tasa N/D",
+    "reasoningDetails": "Razonamiento interno del modelo (borrador, sin verificar)"
   },
   "tabs": {
     "loadingView": "Cargando vista…",
