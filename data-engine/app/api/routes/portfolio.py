@@ -3,7 +3,7 @@ import math
 from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
@@ -972,11 +972,53 @@ def portfolio_tearsheet(db: Session = Depends(get_db)) -> dict:
     return TearsheetService().build(db)
 
 
-@router.get("/twr/rebuild/plan", response_model=None)
+class TwrRebuildRangeOut(BaseModel):
+    """Rango de fechas que reemplazaría la reconstrucción (ISO, inclusivo)."""
+
+    first: str
+    last: str
+
+
+class TwrRebuildPlanOut(BaseModel):
+    """Dry-run de la reconstrucción TWR: misma forma que `TwrRebuildService.plan`.
+
+    Sin `response_model` el esquema OpenAPI no llevaba cuerpo de respuesta
+    y el contrato frontend-backend (contract-drift) marcaba cada campo que
+    el frontend tipa a mano en `TwrRebuildPlan`. Todos los campos salvo
+    `status` son opcionales: sin cartera solo llegan `status` y `writes`,
+    y sin verificación no hay `range` ni `preview`.
+    """
+
+    status: str
+    portfolio_id: int | None = None
+    method: str | None = None
+    scope: str | None = None
+    reconstruction: dict[str, Any] | None = None
+    writes: int | None = None
+    reason: str | None = None
+    range: TwrRebuildRangeOut | None = None
+    existing_snapshots_in_range: int | None = None
+    existing_dates: list[str] | None = None
+    existing_sources: list[str] | None = None
+    rows_to_insert: int | None = None
+    returns_linked: int | None = None
+    preview: list[dict[str, Any]] | None = None
+
+
+class TwrRebuildResultOut(TwrRebuildPlanOut):
+    """Resultado del apply: el plan más el resultado de la escritura."""
+
+    applied: bool
+    backup_path: str | None = None
+    deleted_snapshots: int | None = None
+    inserted_snapshots: int | None = None
+
+
+@router.get("/twr/rebuild/plan", response_model=TwrRebuildPlanOut)
 def twr_rebuild_plan(
     start: date | None = None,
     db: Session = Depends(get_db),
-) -> dict:
+) -> TwrRebuildPlanOut:
     """Dry-run de la reconstrucción TWR del historial de cartera.
 
     Qué fotos diarias se reemplazarían por la serie reconstruida desde el
@@ -988,11 +1030,11 @@ def twr_rebuild_plan(
     return TwrRebuildService().plan(db, start=start)
 
 
-@router.post("/twr/rebuild", response_model=None)
+@router.post("/twr/rebuild", response_model=TwrRebuildResultOut)
 def twr_rebuild_apply(
     start: date | None = None,
     db: Session = Depends(get_db),
-) -> dict:
+) -> TwrRebuildResultOut:
     """Reconstruye la serie TWR del historial de cartera.
 
     Solo aplica cuando el plan está verificado (status "ok": cantidades
