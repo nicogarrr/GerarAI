@@ -45,6 +45,7 @@ function tearsheetWith(n: number): Tearsheet {
             worst_day: -0.04,
         },
         exposure: null,
+        trace: { n_snapshots: n },
     } as unknown as Tearsheet;
 }
 
@@ -56,7 +57,7 @@ describe('PortfolioTearsheet con historial insuficiente (#6870)', () => {
         expect(screen.queryByText('P(-0.1346)')).not.toBeInTheDocument();
         expect(screen.queryByText('P(0.5647)')).not.toBeInTheDocument();
         // Los tres valores muestran el marcador de insuficiente.
-        expect(screen.getAllByText('portfolio.tearsheetExtra.insufficientShort')).toHaveLength(3);
+        expect(screen.getAllByText('common.na')).toHaveLength(3);
         // La nota explica cuantas sesiones hay y el minimo exigido.
         const note = screen.getByTestId('tearsheet-insufficient-history');
         expect(note).toHaveTextContent('portfolio.tearsheetExtra.insufficientNote');
@@ -82,7 +83,7 @@ describe('PortfolioTearsheet con error de carga (#7797)', () => {
             'portfolio.tearsheetExtra.loadError',
         );
         expect(screen.queryByText('portfolio.tearsheetExtra.noData')).not.toBeInTheDocument();
-        expect(screen.queryAllByText('portfolio.tearsheetExtra.insufficientShort')).toHaveLength(0);
+        expect(screen.queryAllByText('common.na')).toHaveLength(0);
         expect(screen.queryByTestId('tearsheet-insufficient-history')).not.toBeInTheDocument();
         expect(screen.queryByText('N(1.23)')).not.toBeInTheDocument();
     });

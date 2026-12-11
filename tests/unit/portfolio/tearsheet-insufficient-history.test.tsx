@@ -4,8 +4,8 @@ import { render } from '@testing-library/react';
 import PortfolioTearsheet from '@/components/portfolio/PortfolioTearsheet';
 import { MIN_SESSIONS_FOR_RISK_STATS, hasEnoughRiskHistory } from '@/lib/portfolio/risk-history';
 
-const make = (n: number): any => ({
-    status: 'ok', exposure: null, qualification: null, trace: {},
+const make = (n: number, snapshots: number | null = n): any => ({
+    status: 'ok', exposure: null, qualification: null, trace: snapshots === null ? {} : { n_snapshots: snapshots },
     metrics: { sharpe: -5.55, max_drawdown: -0.0125, win_rate: 0.5, n_observations: n, cumulative_return: 0.01, best_day: 0.01, worst_day: -0.01 },
 });
 
@@ -26,10 +26,16 @@ describe('PortfolioTearsheet con poco historial', () => {
         expect(container.textContent).not.toContain('-5,55');
         expect(container.textContent).not.toContain('-1,25');
         // Sharpe, caída máxima y ratio de acierto ocultos: tres marcas.
-        expect(container.textContent?.match(/Historial insuficiente/g)?.length).toBe(3);
+        expect(container.textContent?.match(/N\/D/g)?.length).toBe(3);
         const note = getByTestId('tearsheet-insufficient-history').textContent ?? '';
         expect(note).toContain('30 sesiones');
-        expect(note).toContain('ahora hay 2');
+        expect(note).toContain('Ahora hay 2 instantáneas');
+    });
+    it('sin recuento de instantáneas no presenta los retornos como sesiones', () => {
+        const view = render(<PortfolioTearsheet tearsheet={make(40, null)} />);
+        expect(view.getByTestId('tearsheet-insufficient-history')).toHaveTextContent('No se conoce el número de instantáneas');
+        expect(view.container).toHaveTextContent('40 observaciones de rentabilidad');
+        expect(view.container).not.toHaveTextContent('40 sesiones');
     });
     it('29 sigue oculto; 30 muestra las cifras y no la nota', () => {
         const low = render(<PortfolioTearsheet tearsheet={make(29)} />);

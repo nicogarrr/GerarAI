@@ -5,7 +5,7 @@ import { useT, useFormat } from '@/lib/i18n/client';
 import { hasCostBasis } from '@/lib/portfolio-insight';
 import { isBlankPortfolio } from '@/lib/portfolio-blank';
 import { buildAllocationSlices } from '@/lib/portfolio-allocation';
-import { hasEnoughRiskHistory } from '@/lib/portfolio/risk-history';
+import { MIN_SESSIONS_FOR_RISK_STATS, hasEnoughRiskHistoryForTearsheet, verifiedRiskCount } from '@/lib/portfolio/risk-history';
 import type { PortfolioSummary as PortfolioSummaryType, PortfolioTearsheet as PortfolioTearsheetType } from '@/lib/actions/portfolio.actions';
 
 type TearsheetStream = Promise<{ value: PortfolioTearsheetType | null; error: string | null }>;
@@ -18,12 +18,15 @@ function RiskCell({ promise }: { promise: TearsheetStream }) {
     const f = useFormat();
     const { value: tearsheet, error } = use(promise);
     const metrics = tearsheet?.metrics ?? null;
-    const enough = metrics !== null && hasEnoughRiskHistory(metrics.n_observations);
+    const snapshotCount = verifiedRiskCount(tearsheet?.trace?.n_snapshots);
+    const enough = metrics !== null && hasEnoughRiskHistoryForTearsheet(metrics.n_observations, snapshotCount);
     if (!enough) {
         return (
             <>
                 <p className="text-base font-bold text-gray-500 sm:text-lg">{ti('common.na')}</p>
-                <p className="mt-1 text-xs text-gray-500">{ti(error ? 'portfolio.glance.riskUnavailable' : 'portfolio.glance.riskInsufficient')}</p>
+                <p className="mt-1 text-xs text-gray-500">{error ? ti('portfolio.glance.riskUnavailable') : !metrics ? ti('portfolio.glance.riskInsufficient') : snapshotCount === null
+                    ? ti('portfolio.tearsheetExtra.snapshotCountUnavailable', { min: MIN_SESSIONS_FOR_RISK_STATS })
+                    : ti('portfolio.tearsheetExtra.insufficientNote', { n: snapshotCount, returns: metrics.n_observations, min: MIN_SESSIONS_FOR_RISK_STATS })}</p>
             </>
         );
     }
@@ -33,7 +36,7 @@ function RiskCell({ promise }: { promise: TearsheetStream }) {
                 {f.formatPercent(metrics.max_drawdown, { fromRatio: true, digits: 2 })}
             </p>
             <p className="mt-1 text-xs text-gray-500">
-                {ti('portfolio.tearsheetExtra.sessionMany', { n: metrics.n_observations })}
+                {ti('portfolio.tearsheetExtra.returnMany', { n: metrics.n_observations })}
             </p>
         </>
     );
