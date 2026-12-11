@@ -13,7 +13,7 @@ import { chartPriceUnit } from '@/lib/market/chart-price-units';
 import { FairValueCard } from '@/components/research/FairValueCard';
 import { getCanonicalFairValue } from '@/lib/research/fair-value';
 import type { ResearchTtm } from '@/lib/research/ttm-display';
-import { canonical52WeekRange, canonicalAnalystTarget, canonicalEpsTtm, canonicalPer } from '@/lib/research/canonical-metrics';
+import { canonical52WeekRange, canonicalAnalystTarget, canonicalEpsTtm, canonicalPayout, canonicalPer } from '@/lib/research/canonical-metrics';
 import { dividendYieldReading } from '@/lib/research/canonical-dividend';
 
 const GRADE_KEYS = {
@@ -212,10 +212,18 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
   }
   const dividendYield = dividendYieldReading(keyStats, livePrice, liveCurrency);
   if (dividendYield) {
-    const payout = keyStats?.payout_ratio;
+    // Payout canónico = DPS / BPA TTM canónico (canonicalPayout, mismo BPA
+    // que el PER). Antes se pintaba el payout_ratio de Yahoo junto al
+    // rendimiento derivado y no reconciliaba con ningún BPA de la ficha
+    // (auditoría 7, hallazgo e; re-auditoría a10). Sin DPS, sin BPA TTM
+    // canónico o con divisas distintas no hay payout: cae a la nota de
+    // dividendo anual, nunca al payout de Yahoo.
+    const payout = sameTargetUnit(keyStats?.currency, eps?.currency)
+      ? canonicalPayout(keyStats?.dividend_rate, eps?.value)
+      : null;
     const dividendCurrency = keyStats?.currency;
     const dividendRate = keyStats?.dividend_rate;
-    const payoutOrRate = dividendYield.kind === 'provider' && payout != null
+    const payoutOrRate = payout != null
       ? t('research.glance.payoutNote', { pct: formatPercent(payout, { digits: 1 }) })
       : dividendRate != null && dividendCurrency
         ? t('research.glance.dividendRateNote', { amount: formatPrice(dividendRate, dividendCurrency) })
