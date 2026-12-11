@@ -458,6 +458,7 @@
     "signal": "signal {date}",
     "cutFallback": "PULLBACK",
     "unavailable": "Could not load the DCA radar. The server didn't respond or returned an error; try again in a few seconds.",
+    "timeout": "The DCA radar didn't respond within 30 seconds. This may be a temporary failure; try again.",
     "ariaLabel": "DCA opportunities",
     "intro": "Price signals from the in-house discount formula across the scanned universe (up to 1,000 companies). It's a price zone, not a verdict on business quality.",
     "levelAria": "Level",
@@ -495,6 +496,7 @@
     "spyThrough": "SPY ({source}) with data through {date}.",
     "spyMissing": "The SPY series has no data yet: the vs-SPY columns will appear once it's ingested.",
     "loadError": "Couldn't load the picks track record.",
+    "timeout": "The picks track record didn't respond within 30 seconds. This may be a temporary failure; try again.",
     "measurementLimits": "Measurement limits",
     "showTable": "Show full table ({count} rows)",
     "horizonAllPending": "90-day: the whole column is pending until {date}; it will appear once there is data."
