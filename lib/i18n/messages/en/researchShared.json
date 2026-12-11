@@ -137,6 +137,8 @@
     "positiveTerminalFcf": "positive terminal free cash flow"
   },
   "missingMetricLabels": {
+    "revenueCagr": "Annualized revenue growth",
+    "spreadCfroiWacc": "CFROI–WACC spread",
     "netDebtAtTargetValue": "net debt at target valuation date",
     "totalDebtOrCompleteComponents": "total debt or complete debt components",
     "costOfDebt": "cost of debt",

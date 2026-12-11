@@ -1,3 +1,4 @@
+import { LocaleProvider } from '@/lib/i18n/client';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProPick } from '@/lib/actions/proPicks.actions';
@@ -83,8 +84,23 @@ describe('MonthlyRebalanceView: carga del snapshot anterior', () => {
         await upload(container, JSON.stringify(prev));
         await waitFor(() => expect(screen.getByText('GONE')).toBeInTheDocument());
         expect(screen.getByText('Margen FCF 12 %')).toBeInTheDocument();
-        expect(screen.getByTitle(/./)).toHaveTextContent(/fcf_margin/);
+        expect(screen.getByTitle(/./)).toHaveTextContent(/Margen FCF/);
         expect(screen.getByTitle(/./)).toHaveTextContent(/12/);
+        expect(screen.getByTitle(/./)).not.toHaveTextContent(/fcf_margin/);
+    });
+
+    it.each([
+        ['es', 'Crecimiento anualizado de ingresos: 12,3 %'],
+        ['en', 'Annualized revenue growth: 12.3%'],
+    ] as const)('lee el motivo histórico exacto del snapshot en el rebalanceo (%s)', async (locale, visibleReason) => {
+        const prev = snapshot({ picks: [{
+            symbol: 'GONE', company: 'Gone Inc', score: 1, confidence: 1, confidenceLevel: 'x', asOf: '', facts: {},
+            reasons: [{ text: 'Ingresos creciendo al 12,3 % anual (5 años)', metric: 'revenue_cagr', value: 12.3 }],
+        }] });
+        const { container } = render(<LocaleProvider locale={locale}><MonthlyRebalanceView currentPicks={[]} month="2026-09" /></LocaleProvider>);
+        await upload(container, JSON.stringify(prev));
+        expect(await screen.findByText(visibleReason)).toBeInTheDocument();
+        expect(screen.queryByText(/5 años|5 years/)).not.toBeInTheDocument();
     });
 
     it('un archivo que no es un snapshot muestra el error y no activa el diff', async () => {

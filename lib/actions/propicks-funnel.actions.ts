@@ -205,7 +205,7 @@ function funnelCandidateToProPick(c: FunnelCandidate, runAsOf: string): ProPick 
     confidenceReasons.push({
       metric: 'revenue_cagr',
       value: facts['revenue_cagr'],
-      text: `Ingresos creciendo al ${esNum(Number(facts['revenue_cagr']))} % anual (5 años)`,
+      text: `Crecimiento anualizado de ingresos: ${esNum(Number(facts['revenue_cagr']))} %`,
     });
   }
   if (fcfMargin !== null) {

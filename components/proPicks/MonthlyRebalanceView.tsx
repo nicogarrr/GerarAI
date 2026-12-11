@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ArrowDownToLine, ArrowRightLeft, Upload } from 'lucide-react';
 import type { ProPick } from '@/lib/actions/proPicks.actions';
+import { metricLabel } from '@/lib/research/metric-labels';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import {
     buildMonthlySnapshot,
@@ -78,7 +79,7 @@ function MoveList({
                     <p className="mt-2 text-sm leading-6 text-gray-300">{reasonDisplayText(move.reason.text, locale)}</p>
                     {move.reason.metric !== undefined && move.reason.value !== undefined && (
                         <p className="mt-1 text-xs text-gray-500" title={t('propicks.rebalance.verifiedTitle')}>
-                            {t('propicks.rebalance.source', { metric: move.reason.metric, value: String(move.reason.value) })}
+                            {t('propicks.rebalance.source', { metric: metricLabel(move.reason.metric, locale), value: String(move.reason.value) })}
                         </p>
                     )}
                 </li>

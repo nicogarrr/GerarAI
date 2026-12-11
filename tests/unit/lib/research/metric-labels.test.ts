@@ -29,6 +29,15 @@ describe('metricLabel', () => {
         expect(metricLabel('operating leverage')).toBe('Apalancamiento operativo');
     });
 
+    it('traduce las métricas del embudo que salían crudas en «Por qué este pick» y en Rebalanceo (a9-ux P5)', () => {
+        expect(metricLabel('spread_cfroi_wacc')).toBe('Spread CFROI–WACC');
+        expect(metricLabel('spread_cfroi_wacc', 'en')).toBe('CFROI–WACC spread');
+        expect(metricLabel('revenue_cagr')).toBe('Crecimiento anualizado de ingresos');
+        expect(metricLabel('revenue_cagr', 'en')).toBe('Annualized revenue growth');
+        expect(metricLabel('quality_moat_score_v2')).toBe('Marco de calidad ampliado');
+        expect(metricLabel('quality_moat_score_v2', 'en')).toBe('Extended quality framework');
+    });
+
     it('acepta la variante snake_case de cada métrica nueva, en ambos idiomas', () => {
         expect(metricLabel('finance_income_cost')).toBe('Ingresos y gastos financieros');
         expect(metricLabel('finance_lease_additions')).toBe('Nuevas deudas por arrendamiento financiero');
