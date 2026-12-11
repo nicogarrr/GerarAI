@@ -25,14 +25,23 @@ describe('GuidedTour', () => {
         window.localStorage.clear();
         push.mockClear();
         openBrain.mockClear();
-        currentParams = new URLSearchParams();
+        // Por defecto el tour se pide (?tour=1, como desde Ayuda): el
+        // auto-arranque al entrar se quitó (auditoría 5) y cada test que
+        // necesita el tour en marcha parte de la petición explícita.
+        currentParams = new URLSearchParams('tour=1');
         currentPathname = '/inicio';
     });
 
-    it('arranca en el paso 1 de 6 para un usuario sin marca', () => {
+    it('?tour=1 arranca en el paso 1 de 6', () => {
         render(<GuidedTour userId="u1" />);
         expect(screen.getByRole('dialog')).toBeInTheDocument();
         expect(screen.getByText('Paso 1 de 6')).toBeInTheDocument();
+    });
+
+    it('sin ?tour=1 no arranca solo aunque no haya marca (accesible desde Ayuda)', () => {
+        currentParams = new URLSearchParams();
+        render(<GuidedTour userId="u1" />);
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
     it('«Siguiente» avanza de paso y navega a la pestaña siguiente', () => {
@@ -66,6 +75,7 @@ describe('GuidedTour', () => {
 
     it('con la marca puesta y sin ?tour=1 no se muestra', () => {
         window.localStorage.setItem(tourDoneKey('u1'), '1');
+        currentParams = new URLSearchParams();
         render(<GuidedTour userId="u1" />);
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });

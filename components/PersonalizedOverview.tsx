@@ -134,6 +134,8 @@ interface OnboardingStepsProps {
     /** undefined = cargando; null = lectura fallida/N/D; array = tesis guardadas. */
     thesisTickers: string[] | null | undefined;
     visited: VisitState;
+    /** Solo cuando alguna lectura de los pasos falló: reintenta solo esas. */
+    onRetryFailedReads?: () => void;
 }
 
 /**
@@ -154,6 +156,7 @@ function OnboardingSteps({
     alertCount,
     thesisTickers,
     visited,
+    onRetryFailedReads,
 }: OnboardingStepsProps) {
     const t = useT();
     const stepClass = 'flex min-h-[44px] items-start gap-3 rounded-lg border border-gray-700/40 bg-surface-2 p-3';
@@ -316,6 +319,13 @@ function OnboardingSteps({
                 <p className="text-xs text-gray-500" aria-live="polite">{t('home.steps.progress', { done: completed })}</p>
             </div>
             <p className="mt-1 text-sm text-gray-400">{t('home.steps.subtitle')}</p>
+            {onRetryFailedReads ? (
+                // Los «Sin datos» de los pasos no tenían reintento visible
+                // (auditoría 5): las secciones de abajo sí lo tienen, pero
+                // esta tarjeta es lo primero que se lee. Reintenta solo las
+                // lecturas que fallaron, no todo el inicio.
+                <button type="button" onClick={onRetryFailedReads} className="mt-2 inline-flex min-h-11 min-w-11 items-center justify-center text-sm text-amber-200 underline hover:text-amber-100">{t('common.actions.retry')}</button>
+            ) : null}
             {next ? (
                 <div className="mt-4 rounded-lg border border-teal-500/30 bg-teal-500/5 p-3">
                     <p className="text-xs font-semibold uppercase tracking-wide text-teal-300">{t('home.steps.next')}</p>
@@ -347,9 +357,18 @@ function OnboardingSteps({
                             <p className="text-xs text-gray-400">{step.body}</p>
                         </div>
                         <div className="flex shrink-0 flex-col items-end gap-1">
-                            <IntentLink href={step.href} className={linkClass} aria-label={step.sr ? `${step.cta}${step.sr}` : undefined}>
-                                {step.cta}
-                            </IntentLink>
+                            {/* El paso destacado en «Siguiente mejor acción»
+                                ya enlaza a este mismo destino: repetir el
+                                enlace aquí duplicaba el CTA en la misma
+                                tarjeta (auditoría 5: «Añade empresas» dos
+                                veces, en el cuadro y en la lista). La acción
+                                vive en el cuadro de arriba; en la lista queda
+                                solo el enlace secundario, si lo hay. */}
+                            {step.key === next?.key ? null : (
+                                <IntentLink href={step.href} className={linkClass} aria-label={step.sr ? `${step.cta}${step.sr}` : undefined}>
+                                    {step.cta}
+                                </IntentLink>
+                            )}
                             {step.secondary ? <IntentLink href={step.secondary.href} className={secondaryLinkClass}>{step.secondary.label}</IntentLink> : null}
                         </div>
                     </li>
@@ -420,6 +439,152 @@ function InlineSectionError({ message, onRetry }: { message: string; onRetry: ()
             <span>{text}</span>
             <button type="button" onClick={onRetry} className="inline-flex min-h-11 min-w-11 items-center justify-center underline hover:text-amber-100">{t('common.actions.retry')}</button>
         </div>
+    );
+}
+
+interface TodayRow {
+    label: string;
+    text: string;
+    href: string;
+    external: boolean;
+    extra?: string;
+}
+
+interface TodayPriorityProps {
+    triggeredAlerts: TriggeredAlertDelivery[];
+    alerts: Alert[];
+    alertsLoading: boolean;
+    alertsError: string | null;
+    portfolioSummary: PortfolioSummary | null;
+    portfolioLoading: boolean;
+    portfolioError: string | null;
+    topMover: PortfolioHolding | null;
+    opportunities: UndervaluedStock[];
+    opportunitiesLoading: boolean;
+    opportunitiesError: string | null;
+}
+
+/**
+ * «Hoy: haz esto»: una sola columna de prioridad arriba del inicio
+ * (auditoría 5, §2): 1 alerta accionable + 1 dato de cartera + 1
+ * recomendación, cada uno con su enlace a donde se resuelve. El resto de
+ * las tarjetas queda debajo, sin tocar su contenido. No lee nada nuevo:
+ * reutiliza los datos que el inicio ya carga (alertas, cartera,
+ * oportunidades); cada fila aparece cuando su lectura llega y la tarjeta
+ * no se pinta si no hay ninguna fila. Sin claves i18n nuevas: el título
+ * reutiliza el kicker de la página y cada fila su título de sección.
+ */
+function TodayPriority({
+    triggeredAlerts,
+    alerts,
+    alertsLoading,
+    alertsError,
+    portfolioSummary,
+    portfolioLoading,
+    portfolioError,
+    topMover,
+    opportunities,
+    opportunitiesLoading,
+    opportunitiesError,
+}: TodayPriorityProps) {
+    const t = useT();
+    const locale = useLocale();
+    const { formatPercent } = useFormat();
+
+    let alertRow: TodayRow | null = null;
+    if (!alertsLoading && !alertsError) {
+        if (triggeredAlerts.length > 0) {
+            const item = triggeredAlerts[0];
+            const destination = alertCardDestination(item);
+            alertRow = {
+                label: t('home.alerts.title'),
+                text: alertCardCopy(item, t, locale).heading,
+                href: destination?.href ?? '/alerts',
+                external: destination?.external ?? false,
+            };
+        } else if (alerts.length > 0) {
+            alertRow = {
+                label: t('home.alerts.title'),
+                text: alertRuleLabel(alerts[0], t, locale),
+                href: '/alerts',
+                external: false,
+            };
+        } else {
+            alertRow = {
+                label: t('home.alerts.title'),
+                text: t('home.alerts.createFirst'),
+                href: '/alerts',
+                external: false,
+            };
+        }
+    }
+
+    let portfolioRow: TodayRow | null = null;
+    if (!portfolioLoading && !(portfolioError && !portfolioSummary) && portfolioSummary) {
+        if (portfolioSummary.holdings.length > 0 && topMover && topMover.gainPercent !== null) {
+            portfolioRow = {
+                label: t('home.portfolio.title'),
+                text: t('home.portfolio.reviewMover', { symbol: topMover.symbol }),
+                href: `/research/${topMover.symbol}?view=changes`,
+                external: false,
+                extra: formatPercent(topMover.gainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' }),
+            };
+        } else if (portfolioSummary.holdings.length > 0) {
+            portfolioRow = {
+                label: t('home.portfolio.title'),
+                text: t('home.portfolio.reviewAll'),
+                href: '/portfolio',
+                external: false,
+            };
+        } else {
+            portfolioRow = {
+                label: t('home.portfolio.title'),
+                text: t('portfolio.addButton.label'),
+                href: '/portfolio?anadir=1',
+                external: false,
+            };
+        }
+    }
+
+    let opportunityRow: TodayRow | null = null;
+    if (!opportunitiesLoading && !opportunitiesError && opportunities.length > 0) {
+        const op = opportunities[0];
+        opportunityRow = {
+            label: t('home.opportunities.title'),
+            text: `${op.symbol} · ${t('home.opportunities.potential', { value: formatPercent(op.upside, { fromRatio: false, digits: 1, signDisplay: 'always' }) })}`,
+            href: `/research/${op.symbol}?view=valoracion`,
+            external: false,
+        };
+    }
+
+    const rows = [alertRow, portfolioRow, opportunityRow].filter((row): row is TodayRow => row !== null);
+    if (rows.length === 0) return null;
+
+    return (
+        <Card data-testid="today-priority">
+            <CardContent className="pt-4">
+                <h2 className="text-base font-semibold text-white">{t('home.overview.kicker')}</h2>
+                <ul className="mt-3 space-y-2">
+                    {rows.map((row) => (
+                        <li key={row.label} className="flex min-h-[44px] flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-gray-700/40 bg-surface-2 p-3">
+                            <span className="text-xs font-semibold uppercase tracking-wide text-gray-400">{row.label}</span>
+                            {row.external ? (
+                                <a href={row.href} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-sm text-teal-300 hover:text-teal-200">
+                                    <span>{row.text}</span>
+                                    <ArrowRight aria-hidden="true" className="ml-1 h-4 w-4 shrink-0" />
+                                </a>
+                            ) : (
+                                <IntentLink href={row.href} className="inline-flex min-h-[44px] items-center gap-1 text-sm text-teal-300 hover:text-teal-200">
+                                    <span>{row.text}</span>
+                                    {row.extra ? <span className="font-mono text-gray-300">{row.extra}</span> : null}
+                                    <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
+                                </IntentLink>
+                            )}
+                        </li>
+                    ))}
+                </ul>
+            </CardContent>
+        </Card>
     );
 }
 
@@ -521,10 +686,24 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
     const [alertsError, setAlertsError] = useState<string | null>(null);
     /** undefined = leyendo; null = N/D (fallo o presupuesto agotado); array = tesis guardadas. */
     const [thesisTickers, setThesisTickers] = useState<string[] | null | undefined>(undefined);
+    /** Reintento de la lectura de tesis (la única sección sin token propio). */
+    const [thesisRetry, setThesisRetry] = useState(0);
     const [visited, setVisited] = useState<VisitState>({ status: 'pending', tickers: [] });
 
     const retrySection = (section: SectionKey) =>
         setRetryTokens((tokens) => ({ ...tokens, [section]: tokens[section] + 1 }));
+
+    // Reintento de «Primeros pasos»: solo las lecturas que fallaron. La
+    // cartera con dato cacheado visible no cuenta: su propio error ya
+    // lleva reintento en su tarjeta y el paso no dice «Sin datos».
+    const stepsFailedReads = (portfolioError !== null && !portfolioSummary)
+        || alertsError !== null || watchlistError !== null || thesisTickers === null;
+    const retryFailedSteps = () => {
+        if (portfolioError && !portfolioSummary) retrySection('portfolio');
+        if (alertsError) retrySection('alerts');
+        if (watchlistError) retrySection('watchlist');
+        if (thesisTickers === null) setThesisRetry((n) => n + 1);
+    };
 
 
     // Una sección, un disparador: cada «Reintentar» vuelve a pedir solo su
@@ -625,9 +804,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
         return () => {
             active = false;
         };
-    }, [userId]);
-
-    // El brief se verifica con las fichas abiertas en ESTE navegador
+    }, [userId, thesisRetry]);
     // (visit-baseline guarda `cavaai:last-visit:<ticker>`). No hay lectura de
     // «visto» en el servidor: sin marcador local el paso queda sin marcar.
     /* eslint-disable react-hooks/set-state-in-effect -- lectura única de localStorage al montar; no hay fuente externa suscribible sin duplicar el estado. */
@@ -761,6 +938,23 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                 <p className="text-xs font-semibold uppercase tracking-[0.12em] text-teal-400">{t('home.overview.kicker')}</p>
                 <h1 className="mt-1.5 text-2xl font-bold tracking-tight break-words text-gray-100 sm:text-3xl">{t('home.overview.title')}</h1>
             </div>
+
+            {/* Hoy: haz esto — una sola columna de prioridad arriba: 1 alerta
+                accionable + 1 dato de cartera + 1 recomendación. El resto de
+                las tarjetas queda debajo, sin tocar su contenido. */}
+            <TodayPriority
+                triggeredAlerts={triggeredAlerts}
+                alerts={alerts}
+                alertsLoading={alertsLoading}
+                alertsError={alertsError}
+                portfolioSummary={portfolioSummary}
+                portfolioLoading={portfolioLoading}
+                portfolioError={portfolioError}
+                topMover={topMover}
+                opportunities={visibleOpportunities}
+                opportunitiesLoading={opportunitiesLoading}
+                opportunitiesError={opportunitiesError}
+            />
 
             {/* 1 · Cartera hoy. La frase «tu cartera en una línea» vive DENTRO de
                 esta tarjeta (antes era una tarjeta suelta con el mismo
@@ -896,6 +1090,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                         alertCount={alertsLoading || alertsError ? null : alertsTotal}
                         thesisTickers={thesisTickers}
                         visited={visited}
+                        onRetryFailedReads={stepsFailedReads ? retryFailedSteps : undefined}
                     />
                 </CardContent>
             </Card>

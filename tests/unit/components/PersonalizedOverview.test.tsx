@@ -135,6 +135,16 @@ function onboardingList(): HTMLElement {
     return list as HTMLElement;
 }
 
+/** La tarjeta que contiene un encabezado: acota consultas cuando un texto
+ *  se repite en varias tarjetas (la columna de prioridad de arriba repite
+ *  el enlace de la alerta, del top mover y de la oportunidad de abajo). */
+function cardWithHeading(name: string | RegExp): HTMLElement {
+    const heading = screen.getByRole('heading', { name });
+    const card = heading.closest('div[class*="rounded"]');
+    if (!card) throw new Error(`No se encontró la tarjeta de ${String(name)}`);
+    return card as HTMLElement;
+}
+
 beforeEach(() => {
     window.localStorage.clear();
     [getPortfolioSummary, getUserAlerts, getRecentTriggeredAlerts, getHomeWatchlistPreview, getHomeOpportunities, getHoldingSignals, getResearchThesisTickers].forEach((m) => m.mockReset());
@@ -328,7 +338,8 @@ describe('PersonalizedOverview', () => {
         // /portfolio (?anadir=1 la abre al llegar), no en un diálogo aquí.
         setup();
         await renderHome();
-        const empty = screen.getByText(/Todavía no tienes posiciones/);
+        const portfolioCard = cardWithHeading('Tu cartera hoy');
+        const empty = within(portfolioCard).getByText(/Todavía no tienes posiciones/);
         const cta = within(empty.parentElement as HTMLElement).getByRole('link', { name: 'Añadir inversión' });
         expect(cta).toHaveAttribute('href', '/portfolio?anadir=1');
     });
@@ -376,7 +387,8 @@ describe('PersonalizedOverview', () => {
         await renderHome();
         expect(screen.getByText('desglose 5000')).toBeInTheDocument();
         expect(screen.getByText(/Pesos sobre el valor bruto/)).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: 'Revisar ASTS (mayor variación desde la compra)' })).toHaveAttribute('href', '/research/ASTS?view=changes');
+        const portfolioCard = cardWithHeading('Tu cartera hoy');
+        expect(within(portfolioCard).getByRole('link', { name: 'Revisar ASTS (mayor variación desde la compra)' })).toHaveAttribute('href', '/research/ASTS?view=changes');
         const asts = screen.getByRole('link', { name: /^ASTS/ });
         expect(asts).toHaveAttribute('href', '/research/ASTS');
         expect(within(asts).getByText('-35,00 %')).toBeInTheDocument();
@@ -391,7 +403,8 @@ describe('PersonalizedOverview', () => {
             holding('META', { gainPercent: 15 }),
         ]) });
         await renderHome();
-        const review = screen.getByRole('link', { name: 'Revisar KRKNF (mayor variación desde la compra)' });
+        const portfolioCard = cardWithHeading('Tu cartera hoy');
+        const review = within(portfolioCard).getByRole('link', { name: 'Revisar KRKNF (mayor variación desde la compra)' });
         expect(review).toHaveAttribute('href', '/research/KRKNF?view=changes');
         expect(review).not.toHaveClass('whitespace-nowrap');
         expect(review.textContent).not.toMatch(/hoy|diari[oa]|qué ha cambiado|por qué|causa/i);
@@ -449,7 +462,8 @@ describe('PersonalizedOverview', () => {
         expect(screen.getByText(/Todavía no tenemos la base de coste/)).toBeInTheDocument();
         const aaa = screen.getByRole('link', { name: /^AAA/ });
         expect(aaa.textContent).toMatch(/1\.?000,00\s*€\s·\s25,0\s?%/);
-        expect(screen.getByRole('link', { name: 'Revisar tu cartera' })).toHaveAttribute('href', '/portfolio');
+        const portfolioCard = cardWithHeading('Tu cartera hoy');
+        expect(within(portfolioCard).getByRole('link', { name: 'Revisar tu cartera' })).toHaveAttribute('href', '/portfolio');
         expect(screen.getAllByText('N/D').length).toBeGreaterThanOrEqual(3);
     });
 
@@ -471,11 +485,15 @@ describe('PersonalizedOverview', () => {
     it('error de cartera: mensaje y Reintentar vuelve a pedir solo cartera', async () => {
         setup({ portfolio: new Error('boom') });
         await renderHome();
+        // Dos «Reintentar»: el de la tarjeta de cartera y el de «Primeros
+        // pasos» (el paso 4 queda «Sin datos» sin posiciones ni alertas).
         const retry = screen.getAllByRole('button', { name: 'Reintentar' });
-        expect(retry).toHaveLength(1);
-        expect(retry[0]).toHaveClass('min-h-11', 'min-w-11', 'inline-flex');
+        expect(retry).toHaveLength(2);
+        const portfolioCard = cardWithHeading('Tu cartera hoy');
+        const portfolioRetry = within(portfolioCard).getByRole('button', { name: 'Reintentar' });
+        expect(portfolioRetry).toHaveClass('min-h-11', 'min-w-11', 'inline-flex');
         getPortfolioSummary.mockResolvedValue(summary([holding('ASTS')]));
-        fireEvent.click(retry[0]);
+        fireEvent.click(portfolioRetry);
         await waitFor(() => expect(screen.getByText('desglose 5000')).toBeInTheDocument());
         expect(getPortfolioSummary).toHaveBeenCalledTimes(2);
         expect(getUserAlerts).toHaveBeenCalledTimes(1);
@@ -498,8 +516,9 @@ describe('PersonalizedOverview', () => {
         expect(screen.queryByText('baja')).not.toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Revisar tesis de ASTS' })).toBeInTheDocument();
         expect(screen.getAllByRole('link', { name: 'Abrir documento' })[0]).toHaveAttribute('href', 'https://sec.gov/doc');
-        expect(screen.getByText(/AST SpaceMobile · 8-K/)).toBeInTheDocument();
-        expect(screen.getByText('Titular real')).toBeInTheDocument();
+        const alertsCard = cardWithHeading('Alertas');
+        expect(within(alertsCard).getByText(/AST SpaceMobile · 8-K/)).toBeInTheDocument();
+        expect(within(alertsCard).getByText('Titular real')).toBeInTheDocument();
         expect(screen.getByText('2 reglas activas · el motor las evalúa cada 5 min.')).toBeInTheDocument();
         expect(screen.getAllByText(/Detalle técnico|técnico|Ver|detalle/i).length).toBeGreaterThan(0);
     });
@@ -507,8 +526,9 @@ describe('PersonalizedOverview', () => {
     it('la cabecera omite la fecha del hecho si es la misma que la de entrega', async () => {
         setup({ trig: [triggered({ eventDate: '2026-10-27T10:00:00Z', eventForm: '10-K' }), triggered({ id: 2, eventDate: '2025-01-05T10:00:00Z', eventForm: '10-Q' })], alerts: [rule('1')] });
         await renderHome();
-        expect(screen.getByText('AST SpaceMobile · 10-K')).toBeInTheDocument();
-        expect(screen.getByText(/AST SpaceMobile · 10-Q · 5 ene 2025/)).toBeInTheDocument();
+        const alertsCard = cardWithHeading('Alertas');
+        expect(within(alertsCard).getByText('AST SpaceMobile · 10-K')).toBeInTheDocument();
+        expect(within(alertsCard).getByText(/AST SpaceMobile · 10-Q · 5 ene 2025/)).toBeInTheDocument();
         expect(screen.getByText('1 regla activa · el motor las evalúa cada 5 min.')).toBeInTheDocument();
     });
 
@@ -520,7 +540,8 @@ describe('PersonalizedOverview', () => {
             ],
         });
         await renderHome();
-        const links = screen.getAllByRole('link').filter((l) => l.getAttribute('href') === '/alerts' && /:/.test(l.textContent ?? ''));
+        const alertsCard = cardWithHeading('Alertas');
+        const links = within(alertsCard).getAllByRole('link').filter((l) => l.getAttribute('href') === '/alerts' && /:/.test(l.textContent ?? ''));
         expect(links).toHaveLength(3);
         expect(links[0]).toHaveTextContent(/^AAPL: .*200$/);
         expect(links[1].textContent).toMatch(/^MSFT: /);
@@ -538,15 +559,17 @@ describe('PersonalizedOverview', () => {
     it('sin reglas invita a crear la primera alerta', async () => {
         setup();
         await renderHome();
-        expect(screen.getByRole('link', { name: 'Crear la primera alerta' })).toHaveAttribute('href', '/alerts');
+        const alertsCard = cardWithHeading('Alertas');
+        expect(within(alertsCard).getByRole('link', { name: 'Crear la primera alerta' })).toHaveAttribute('href', '/alerts');
     });
 
     it('error de alertas con Reintentar propio', async () => {
         setup({ alerts: new Error('x') });
         await renderHome();
+        const alertsCard = cardWithHeading('Alertas');
         getUserAlerts.mockResolvedValue([]);
-        fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
-        await waitFor(() => expect(screen.getByRole('link', { name: 'Crear la primera alerta' })).toBeInTheDocument());
+        fireEvent.click(within(alertsCard).getByRole('button', { name: 'Reintentar' }));
+        await waitFor(() => expect(within(alertsCard).getByRole('link', { name: 'Crear la primera alerta' })).toBeInTheDocument());
         expect(getPortfolioSummary).toHaveBeenCalledTimes(1);
     });
 
@@ -649,7 +672,8 @@ describe('PersonalizedOverview', () => {
         await renderHome();
         expect(screen.getByText(/No se pudieron cargar los datos/)).toBeInTheDocument();
         getHomeWatchlistPreview.mockResolvedValue({ unavailable: false, total: 1, items: [watch('AAA')] });
-        fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+        const watchlistCard = cardWithHeading('Últimas añadidas');
+        fireEvent.click(within(watchlistCard).getByRole('button', { name: 'Reintentar' }));
         await waitFor(() => expect(screen.getByText(/1 en total/)).toBeInTheDocument());
     });
 
@@ -665,7 +689,10 @@ describe('PersonalizedOverview', () => {
         // La URL canónica de la pestaña es ?view=valoracion (tabHref en
         // research-views); ?view=valuation es la clave de módulo histórica y
         // asView la acepta igual. El enlace va a la forma canónica.
-        const links = screen.getAllByRole('link').filter((l) => /view=valoracion/.test(l.getAttribute('href') ?? ''));
+        // La columna de prioridad de arriba repite el enlace de la primera
+        // oportunidad: las 3 de la tarjeta se acotan a su tarjeta.
+        const oppsCard = cardWithHeading(/Oportunidades por valor intrínseco/);
+        const links = within(oppsCard).getAllByRole('link').filter((l) => /view=valoracion/.test(l.getAttribute('href') ?? ''));
         expect(links.map((l) => l.getAttribute('href'))).toEqual([
             '/research/TOP?view=valoracion', '/research/MID?view=valoracion', '/research/FOUR?view=valoracion',
         ]);
@@ -698,7 +725,8 @@ describe('PersonalizedOverview', () => {
         await act(async () => {
             fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
         });
-        await waitFor(() => expect(screen.getByRole('link', { name: /OK/ })).toBeInTheDocument());
+        const oppsCard = cardWithHeading(/Oportunidades por valor intrínseco/);
+        await waitFor(() => expect(within(oppsCard).getByRole('link', { name: /OK/ })).toBeInTheDocument());
         unmount();
         setup({ opps: [{ evaluated: true, opportunity: null }] });
         await renderHome();
@@ -748,5 +776,78 @@ describe('PersonalizedOverview', () => {
         const step = within(onboardingList()).getByText('Mira el brief con fuentes de una empresa').closest('li')!;
         expect(within(step).getByText('Hecho: abriste la ficha de MSFT en este navegador.')).toBeInTheDocument();
         expect(within(step).getByRole('link', { name: 'Abrir MSFT' })).toHaveAttribute('href', '/research/MSFT');
+    });
+
+    it('hoy: una sola columna de prioridad arriba: 1 alerta + 1 dato de cartera + 1 recomendación', async () => {
+        setup({
+            portfolio: summary([holding('ASTS', { gainPercent: -35 }), holding('META', { gainPercent: 10 })]),
+            alerts: [rule('1')],
+            trig: [triggered()],
+            opps: [opp('TOP', 80), opp('MID', 30)],
+        });
+        const { container } = await renderHome();
+        const priority = screen.getByTestId('today-priority');
+        // Arriba de todo: antes de la tarjeta de cartera.
+        const portfolioHeading = screen.getByRole('heading', { name: 'Tu cartera hoy' });
+        expect(priority.compareDocumentPosition(portfolioHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(within(priority).getByRole('heading', { name: 'Tu research hoy' })).toBeInTheDocument();
+        const rows = priority.querySelectorAll('ul > li');
+        expect(rows).toHaveLength(3);
+        // 1 alerta accionable: la disparada, a su tesis.
+        expect(within(priority).getByRole('link', { name: /AST SpaceMobile · 8-K/ })).toHaveAttribute('href', '/research/ASTS?view=thesis');
+        // 1 dato de cartera: la posición que más se mueve, con su G/P.
+        const mover = within(priority).getByRole('link', { name: /Revisar ASTS \(mayor variación desde la compra\)/ });
+        expect(mover).toHaveAttribute('href', '/research/ASTS?view=changes');
+        expect(mover.textContent).toMatch(/-35,00 %/);
+        // 1 recomendación: la de más potencial, a su valoración.
+        expect(within(priority).getByRole('link', { name: /TOP · \+80,0 % potencial/ })).toHaveAttribute('href', '/research/TOP?view=valoracion');
+        expect(container.querySelectorAll('[data-testid="today-priority"]')).toHaveLength(1);
+    });
+
+    it('hoy: sin ninguna fila (todo falla) no hay columna de prioridad', async () => {
+        setup({
+            portfolio: new Error('cartera caída'),
+            alerts: new Error('alertas caídas'),
+            watch: new Error('watchlist caída'),
+            opps: new Error('dcf caído'),
+            thesis: new Error('tesis caída'),
+        });
+        await renderHome();
+        expect(screen.queryByTestId('today-priority')).not.toBeInTheDocument();
+    });
+
+    it('pasos: la acción destacada no se duplica en la lista (auditoría 5)', async () => {
+        // Sin nada hecho, la siguiente acción es el paso 1: su enlace debe
+        // aparecer UNA sola vez en la tarjeta (en el cuadro destacado), no
+        // también en el elemento de la lista.
+        setup();
+        await renderHome();
+        const card = screen.getByText('Primeros pasos').closest('div[class*="rounded"]') as HTMLElement;
+        const links = within(card).getAllByRole('link').filter((l) => l.getAttribute('href') === '/watchlist?anadir=1');
+        expect(links).toHaveLength(1);
+        const firstStep = within(onboardingList()).getByText('Sigue 2 empresas').closest('li')!;
+        expect(within(firstStep).queryByRole('link', { name: /Añadir/ })).not.toBeInTheDocument();
+    });
+
+    it('pasos: «Sin datos» con reintento visible que vuelve a pedir solo la lectura caída', async () => {
+        window.localStorage.setItem('cavaai:last-visit:AAPL', '2026-11-01T10:00:00.000Z');
+        setup({ watch: { unavailable: false, total: 2, items: [watch('AAPL')] }, thesis: new Error('tesis caída') });
+        await renderHome();
+        const card = screen.getByText('Primeros pasos').closest('div[class*="rounded"]') as HTMLElement;
+        const retry = within(card).getByRole('button', { name: 'Reintentar' });
+        getResearchThesisTickers.mockResolvedValue(['AAPL']);
+        fireEvent.click(retry);
+        await waitFor(() => expect(getResearchThesisTickers).toHaveBeenCalledTimes(2));
+        expect(getPortfolioSummary).toHaveBeenCalledTimes(1);
+        expect(getUserAlerts).toHaveBeenCalledTimes(1);
+        expect(getHomeWatchlistPreview).toHaveBeenCalledTimes(1);
+        await waitFor(() => expect(screen.getByText('Hecho: hay una tesis guardada para AAPL.')).toBeInTheDocument());
+    });
+
+    it('pasos: sin lecturas fallidas no hay reintento en la tarjeta', async () => {
+        setup({ watch: { unavailable: false, total: 2, items: [watch('AAPL')] }, thesis: [] });
+        await renderHome();
+        const card = screen.getByText('Primeros pasos').closest('div[class*="rounded"]') as HTMLElement;
+        expect(within(card).queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument();
     });
 });
