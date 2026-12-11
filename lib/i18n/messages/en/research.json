@@ -2655,6 +2655,7 @@
     "backendText": {
       "nportIncomplete": "Incomplete N-PORT data: amounts or weights with missing components are not shown as complete totals.",
       "nportSnapshotLegacy": "Previous N-PORT snapshot: amount and weight integrity not verified until recomputed.",
+      "nportConflictingReports": "N-PORT reports with conflicting dates or data were omitted.",
       "nportLimitUniverse": "N-PORT: US-registered funds and ETFs; the public portfolio is from the last month of each fund's fiscal quarter, up to 60 days late.",
       "nportLimitDates": "Each fund has its own portfolio date (shown); they are not all from the same day.",
       "nportLimitWeight": "Weight = % of net assets declared by the fund itself."
@@ -2662,7 +2663,11 @@
     "title": "Funds and ETFs that hold it",
     "loadError": "Could not load funds right now.",
     "noCusip": "No verified CUSIP: cannot match against N-PORT portfolios.",
+    "noLinkedSnapshot": "No N-PORT snapshot verified for this listing’s current CUSIP.",
+    "datasetDateBasis": "{dataset} labels the quarterly SEC file, not the date of each position.",
+    "noWeight": "No verified fund weights.",
     "empty": "No N-PORT portfolios synced for this stock yet.",
+    "summaryOne": "One US fund or ETF reports {shares} shares ({value}) in the {dataset} N-PORT file.",
     "summary": "{funds} US funds and ETFs report {shares} shares ({value}) in the {dataset} N-PORT file.",
     "notInDataset": "This stock does not appear in the {dataset} N-PORT file: no US-registered fund or ETF reports it in this file.",
     "top": "Most shares",
@@ -2672,7 +2677,8 @@
     "portfolioAt": "portfolio at {date}",
     "netAssets": "net assets {value}",
     "source": "Source:",
-    "limits": "N-PORT: US-registered funds and ETFs; quarterly portfolio up to 60 days late, each fund at its own date. Weight = % of net assets reported by the fund. Long equity positions only."
+    "limits": "N-PORT: US-registered funds and ETFs; quarterly portfolio up to 60 days late, each fund at its own date. Weight = % of net assets reported by the fund. Long equity positions only.",
+    "filedValuation": "Amounts, weights and rankings come from the N-PORT filings as of each portfolio date. Current value estimate: {value}. Reported shares are not verified against a current quote."
   },
   "managementAlignment": {
     "title": "Management and incentives",

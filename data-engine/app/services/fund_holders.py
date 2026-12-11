@@ -18,7 +18,7 @@ import logging
 import tempfile
 import time
 from datetime import UTC, datetime
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 import httpx
@@ -46,6 +46,12 @@ NAMESPACE = "secnport"
 TOTAL = "__total__"
 INTEGRITY_REF = "nport:component-integrity-v1"
 TOP_N = 10
+TOTAL_UNITS = {"nport.total.funds": "count", "nport.total.shares": "shares", "nport.total.value": "USD"}
+FUND_FIELDS = {
+    "nport.fund.shares": ("shares", "shares"),
+    "nport.fund.value": ("value_usd", "USD"),
+    "nport.fund.weight_pct": ("weight_pct", "pct"),
+}
 LIMITATIONS = (
     "N-PORT: fondos y ETF registrados en EE. UU.; la cartera pública es la del último mes de cada trimestre fiscal del fondo, con hasta 60 días de retraso.",
     "Cada fondo tiene su propia fecha de cartera (se muestra); no son todas del mismo día.",
@@ -136,44 +142,104 @@ def fund_holders(db: Session, ticker: str) -> dict[str, Any] | None:
         return out_status
     doc = snap.doc
     totals: dict[str, float] = {}
-    funds: dict[str, dict[str, Any]] = {}
-    integrity_checked = False
-    for f in db.scalars(select(PublicFinancialFact).where(PublicFinancialFact.source_document_id == doc.id).order_by(PublicFinancialFact.id)):
-        if f.concept_name == TOTAL:
-            integrity_checked |= INTEGRITY_REF in (f.derived_from_refs or [])
-            totals[f.metric.rsplit(".", 1)[1]] = float(f.value)
+    seen_totals: set[str] = set()
+    observations: dict[str, list[PublicFinancialFact]] = {}
+    recognized_accessions: set[str] = set()
+    count_certifies_components = False
+    for f in db.scalars(select(PublicFinancialFact).where(PublicFinancialFact.source_document_id == doc.id)):
+        if f.concept_name == TOTAL and f.metric in TOTAL_UNITS:
+            key = f.metric.rsplit(".", 1)[1]
+            if key in seen_totals:
+                # Multiple totals for a single metric are ambiguous, regardless of row order.
+                totals.pop(key, None)
+                continue
+            seen_totals.add(key)
+            if TOTAL_UNITS[f.metric] != f.unit or not f.value.is_finite() or not f.derived:
+                continue
+            marked = INTEGRITY_REF in (f.derived_from_refs or [])
+            if key == "funds":
+                count_certifies_components = marked
+            # Historical counts and share quantities do not depend on the
+            # money/weight component checks. Reported USD always does.
+            if key != "value" or marked:
+                totals[key] = float(f.value)
             continue
-        acc = f.accession or ""
-        series_id, _, name = f.concept_name.partition("|")
-        row = funds.setdefault(acc, {"series_id": series_id, "name": name, "accession": acc, "report_date": f.period_end.isoformat(),
-                                     "filed": f.filed.isoformat() if f.filed else None, "shares": None, "value_usd": None,
-                                     "weight_pct": None, "net_assets_usd": None, "filing_url": None, "_tags": f.derived_from_refs or []})
-        row[{"nport.fund.shares": "shares", "nport.fund.value": "value_usd", "nport.fund.weight_pct": "weight_pct"}[f.metric]] = float(f.value)
-    top, by_weight = [], []
-    for row in funds.values():
-        tags = row.pop("_tags")
-        for tag in tags:
-            if tag.startswith("cik:") and row["accession"]:
-                row["filing_url"] = nport.filing_index_url(tag[4:], row["accession"])
-            elif tag.startswith("net_assets:"):
-                row["net_assets_usd"] = float(tag.split(":", 1)[1])
+        field = FUND_FIELDS.get(f.metric)
+        if not f.accession or field is None:
+            continue
+        recognized_accessions.add(f.accession)
+        if f.unit == field[1] and not f.derived and f.value.is_finite():
+            observations.setdefault(f.accession, []).append(f)
+    if "funds" not in totals:
+        return {**base, "status": "sin_datos"}
+
+    top, by_weight, funds = [], [], []
+    inconsistent = False
+    missing_shares = missing_value = False
+    for accession, facts in observations.items():
+        # Accessions identify one report. Do not select an arbitrary date,
+        # identity, or filing date when otherwise plausible facts disagree.
+        identities = {(f.period_end, f.filed, f.concept_name) for f in facts}
+        if len(identities) != 1 or len({f.metric for f in facts}) != len(facts):
+            inconsistent = True
+            continue
+        observed_metrics = {f.metric for f in facts}
+        missing_shares |= "nport.fund.shares" not in observed_metrics
+        missing_value |= "nport.fund.value" not in observed_metrics
+        if not count_certifies_components:
+            facts = [f for f in facts if f.metric == "nport.fund.shares"]
+            if not facts:
+                continue
+        period_end, filed, concept_name = identities.pop()
+        series_id, _, name = concept_name.partition("|")
+        row: dict[str, Any] = {"series_id": series_id, "name": name, "accession": accession,
+                               "report_date": period_end.isoformat(), "filed": filed.isoformat() if filed else None,
+                               "shares": None, "value_usd": None, "weight_pct": None,
+                               "net_assets_usd": None, "filing_url": None}
+        tags: set[str] = set()
+        for f in facts:
+            field = FUND_FIELDS[f.metric][0]
+            row[field] = float(f.value)
+            tags.update(f.derived_from_refs or [])
+        ciks = {tag[4:] for tag in tags if tag.startswith("cik:")}
+        if len(ciks) == 1:
+            row["filing_url"] = nport.filing_index_url(ciks.pop(), accession)
+        assets = {tag.split(":", 1)[1] for tag in tags if tag.startswith("net_assets:")}
+        if len(assets) == 1:
+            try:
+                net_assets = Decimal(assets.pop())
+                if net_assets.is_finite():
+                    row["net_assets_usd"] = float(net_assets)
+            except InvalidOperation:
+                pass
+        funds.append(row)
         if "role:top" in tags:
             top.append(row)
-        if "role:by_weight" in tags:
+        if "role:by_weight" in tags and row["weight_pct"] is not None:
             by_weight.append(row)
-    top.sort(key=lambda r: (-(r["shares"] or 0), r["series_id"]))
-    by_weight.sort(key=lambda r: (-(r["weight_pct"] or 0), r["series_id"]))
-    if not integrity_checked:
+    top.sort(key=lambda r: (-(r["shares"] or 0), r["series_id"], r["accession"]))
+    by_weight.sort(key=lambda r: (-(r["weight_pct"] or 0), r["series_id"], r["accession"]))
+    # The v1 count row exists even when no USD total can be written. Its
+    # marker identifies the snapshot's per-fund semantics, not total USD.
+    if not count_certifies_components:
         base["limitations"].append(
             "Snapshot N-PORT previo: integridad de importes y pesos no verificada hasta recalcular."
         )
-    if "value" not in totals or any(row["value_usd"] is None or row["weight_pct"] is None for row in funds.values()):
+    # Omitting an ambiguous/invalid report must not silently complete either total.
+    missing_report = inconsistent or bool(recognized_accessions - observations.keys())
+    if missing_report or missing_shares:
+        totals.pop("shares", None)
+    if missing_report or missing_value:
+        totals.pop("value", None)
+    if inconsistent:
+        base["limitations"].append("Informes N-PORT con fechas o datos incompatibles: filas omitidas.")
+    if "shares" not in totals or "value" not in totals or any(row["weight_pct"] is None for row in funds):
         base["limitations"].append(
             "Datos N-PORT incompletos: los importes o pesos con componentes ausentes no se presentan como totales completos."
         )
     return {**base, "status": "ok", "dataset": doc.listing_key.split(":")[1],
             "source": {"dataset_url": doc.source_url, "page": nport.DATASETS_PAGE, "fetched_at": doc.fetched_at.isoformat()},
-            "totals": {"funds": int(totals.get("funds", 0)), "shares": totals.get("shares", 0.0), "value_usd": totals.get("value")},
+            "totals": {"funds": int(totals["funds"]), "shares": totals.get("shares"), "value_usd": totals.get("value")},
             "top_funds": top, "by_weight": by_weight}
 
 

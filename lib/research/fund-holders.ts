@@ -5,11 +5,12 @@ import type { Locale } from '@/lib/i18n/locale';
 import esResearch from '../i18n/messages/es/research.json' with { type: 'json' };
 import enResearch from '../i18n/messages/en/research.json' with { type: 'json' };
 
-const BACKEND_TEXT_KEYS = ['nportIncomplete', 'nportSnapshotLegacy', 'nportLimitUniverse', 'nportLimitDates', 'nportLimitWeight'] as const;
+const BACKEND_TEXT_KEYS = ['nportIncomplete', 'nportSnapshotLegacy', 'nportConflictingReports', 'nportLimitUniverse', 'nportLimitDates', 'nportLimitWeight'] as const;
 // Uso por literal para el guard de i18n (claves consumidas por iteración).
 export const FUND_HOLDERS_BACKEND_TEXT_KEY_LITERALS = [
     'research.fondos.backendText.nportIncomplete',
     'research.fondos.backendText.nportSnapshotLegacy',
+    'research.fondos.backendText.nportConflictingReports',
     'research.fondos.backendText.nportLimitUniverse',
     'research.fondos.backendText.nportLimitDates',
     'research.fondos.backendText.nportLimitWeight',
@@ -25,7 +26,7 @@ const NOTICE_EN: Record<string, string> = Object.fromEntries(
 
 // Las tres limitaciones base ya las resume el pie (research.fondos.limits):
 // no se repiten; solo se pintan los avisos de calidad adicionales.
-const BASE_LIMITATIONS = new Set(BACKEND_TEXT_KEYS.slice(2).map((key) => backendText(esResearch, key)));
+const BASE_LIMITATIONS = new Set(BACKEND_TEXT_KEYS.slice(3).map((key) => backendText(esResearch, key)));
 
 /** Traduce un aviso N-PORT sin ocultar textos nuevos del backend. */
 export function fundHoldersNotice(text: string, locale: Locale): string {
@@ -61,7 +62,7 @@ export interface FundHolders {
   identity_source: string | null;
   dataset?: string;
   source?: { dataset_url: string; page: string; fetched_at: string };
-  totals?: { funds: number; shares: number; value_usd: number | null };
+  totals?: { funds: number; shares: number | null; value_usd: number | null };
   top_funds: FundHolder[];
   by_weight: FundHolder[];
   limitations: string[];
