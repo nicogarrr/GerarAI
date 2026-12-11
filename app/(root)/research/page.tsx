@@ -385,8 +385,10 @@ function CompanyGrid({
     dated: DatedMap | null;
     pricePending?: boolean;
 }) {
+    // Ancho de escritorio (W17): tercera columna real a partir de xl,
+    // en línea con el esqueleto de loading.tsx, que ya usa xl:grid-cols-3.
     return (
-        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {rows.map((row) => (
                 <CompanyCard
                     key={row.company.ticker}
@@ -877,8 +879,12 @@ export default async function ResearchPage({
     // Una sola lectura del índice, detrás de Suspense: cabecera y Panel
     // pintan sin esperar al dashboard (LCP 3,6 s medido en prod a 390px,
     // 31-oct-2026).
+    // Ancho de escritorio (W17): el tope max-w-7xl (1280 px) dejaba
+    // ~300-500 px negros a la derecha a 1920 px. Por debajo de xl se
+    // mantiene; a partir de xl el tope es 1600 px, el mismo que
+    // `.container` y que el esqueleto de la ficha de research.
     return (
-        <main id="content" tabIndex={-1} className="mx-auto flex max-w-7xl flex-col gap-6">
+        <main id="content" tabIndex={-1} className="mx-auto flex max-w-7xl flex-col gap-6 xl:max-w-[1600px]">
             <PageHeader
                 actions={<WorkProductButton />}
                 kicker={t('research.kicker')}

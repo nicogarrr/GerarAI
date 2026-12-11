@@ -225,8 +225,12 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
     }
   });
 
+  // Ancho de escritorio (W17): el tope max-w-7xl (1280 px) dejaba
+  // ~300-500 px negros a la derecha a 1920 px. Por debajo de xl se
+  // mantiene; a partir de xl el tope es 1600 px, el mismo que `.container`
+  // y que el esqueleto de la ficha de research.
   return (
-    <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-7xl flex-col gap-6 overflow-x-clip md:pr-20">
+    <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-7xl flex-col gap-6 overflow-x-clip md:pr-20 xl:max-w-[1600px]">
       <KnowledgeHubTabs />
       <ExtractionRefresh active={activeJobs.length > 0} />
       <PageHeader
