@@ -135,7 +135,8 @@ describe('alerts manager load and mutation contracts', () => {
     it('keeps an offline create retry reachable inside the modal', async () => {
         api.createAlertResult.mockRejectedValueOnce(new AppError('synthetic outage', 'RESEARCH_API_ERROR', 503));
         await create();
-        const failure = await screen.findByRole('alert');
+        const retry = await screen.findByRole('button', { name: 'Reintentar' });
+        const failure = retry.closest<HTMLElement>('[role=alert]')!;
         // Finding the committed alert does not mean its passive focus effect
         // has run yet (the modal may still have its initial symbol focus).
         await waitFor(() => expect(failure).toHaveFocus());

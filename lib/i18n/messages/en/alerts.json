@@ -37,7 +37,26 @@
     "currentPriceLoading": "Checking quote…",
     "currentPriceLabel": "Current price: {price}",
     "currentPriceUnavailable": "Current price: N/A",
-    "offsetAria": "Set threshold {offset} from current price"
+    "offsetAria": "Set threshold {offset} from current price",
+    "channelsTitle": "Where it will reach you",
+    "channelInAppOn": "In the app: always — you'll see the trigger in Alerts",
+    "channelTelegramOn": "Telegram: it will reach you on Telegram",
+    "channelTelegramServerOff": "Telegram is not configured on the server",
+    "channelTelegramUnlinked": "Telegram not linked: link your chat in Settings to also receive it on Telegram",
+    "channelTelegramDisabled": "Telegram is linked, but this alert type is off for Telegram",
+    "channelEmailOn": "Email: it will reach you at {email}",
+    "channelEmailDisabled": "Email: this alert type is off for email",
+    "channelPushOn": "Push: on for your devices",
+    "channelPushNoDevices": "Push: no devices registered",
+    "channelPushDisabled": "Push: this alert type is off for notifications",
+    "channelTypeOnlyApp": "This alert type only arrives in the app: news and earnings have no external channel",
+    "channelUnknown": "Not checked: this channel's status could not be read",
+    "channelsLoading": "Checking your channels…",
+    "channelsError": "Your channels could not be checked: the alert will be created in the app only.",
+    "repeatPrice": "It fires every time the condition holds, at most once an hour while it keeps holding.",
+    "repeatEvent": "News and earnings: once per new event.",
+    "noChannel": "No active channel: this alert would only be recorded in the app and no notice would reach you. Enable at least one channel in Delivery channels.",
+    "goToChannels": "Go to Delivery channels"
   },
   "errors": {
     "invalidSymbol": "Enter a valid symbol (letters, numbers, dot or dash; maximum 20)",
@@ -212,7 +231,12 @@
       "failed": "failed",
       "pending": "pending",
       "skipped": "skipped",
+      "notConfigured": "not configured",
       "none": "no delivery record"
+    },
+    "error": {
+      "noWebhookEmail": "No webhook configured for email",
+      "noWebhookPush": "No webhook configured for push"
     }
   },
   "email": {

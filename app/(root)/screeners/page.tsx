@@ -255,6 +255,7 @@ async function WorkspaceSections({ query, operator, incompleteRun, workspaceProm
             <div className="mt-4 space-y-4">{([['', true], ['_2', false], ['_3', false]] as const).map(([suffix, required], index) => <CriterionFields availableMetrics={metricCoverage ?? undefined} customMetrics={metrics} key={suffix || 'one'} number={index + 1} required={required} suffix={suffix} />)}</div>
             <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(150px,190px)]"><FormulaField availableMetrics={metricCoverage ?? undefined} customMetrics={metrics} name="ranking_formula" title={t('screener.screens.rankMetric')} /><div><label className="mb-1.5 block text-sm font-medium text-gray-200" htmlFor="saved-order">{t('screener.screens.orderDirection')}</label><select className="min-h-11 w-full rounded-md border border-gray-700 bg-black px-3 text-base text-gray-200 sm:text-sm" id="saved-order" name="ranking_direction" defaultValue="desc"><option value="desc">{t('screener.screens.desc')}</option><option value="asc">{t('screener.screens.asc')}</option></select></div></div>
             <label className="mt-4 flex items-center gap-2 text-sm text-gray-300"><input name="alerts_enabled" type="checkbox" />{t('screener.screens.notify')}</label>
+            <p className="mt-1 text-xs text-gray-500">{t('screener.screens.newMatchesHelp')}</p>
             <Button className="mt-4" type="submit"><Save aria-hidden="true" className="h-4 w-4" />{t('screener.screens.saveFilter')}</Button>
           </MutationForm>
         </div>

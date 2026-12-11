@@ -13,6 +13,9 @@ const ALERT_SYMBOL_PATTERN = /^[A-Z0-9.\-]{1,20}$/;
 import { actOnTriggeredAlert, createAlertResult, deleteAlert, getAlertAnalysis, getAlertTickerQuote, setAlertSnooze, updateAlert, type Alert, type AlertAnalysisRead, type AlertsLoadCause, type AlertTickerQuote, type AlertType, type CreateAlertInput, type TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
 import type { TelegramStatus } from '@/lib/actions/telegram.actions';
 import { fetchAlertsOverview } from '@/lib/alerts/alerts-overview-fetch';
+import { fetchDeliveryChannels, type DeliveryChannelsData } from '@/lib/alerts/delivery-channels-fetch';
+import { summarizeAlertChannels } from '@/lib/alerts/channel-status';
+import { AlertChannelSummary } from '@/components/alerts/AlertChannelSummary';
 import { isEnglishLocale, parseLocalizedNumberDetailed } from '@/lib/i18n/parse-number';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
@@ -40,7 +43,7 @@ import { classifyError, getFriendlyErrorMessage, isNextRedirectError } from '@/l
 import { useT, useLocale, useFormat } from '@/lib/i18n/client';
 import { ExternalNewsHeadline } from '@/components/research/ExternalNewsHeadline';
 import { alertCardCopy, alertSummaryIsSourceHeadline } from '@/lib/alerts/card-copy';
-import { etiquetaCanal, etiquetaEstadoEntrega } from '@/lib/alerts/delivery-labels';
+import { etiquetaCanal, etiquetaErrorEntrega, etiquetaEstadoEntrega } from '@/lib/alerts/delivery-labels';
 import { alertSkipNote } from '@/lib/alerts/skip-note';
 import { AlertsList } from '@/components/alerts/AlertsList';
 
@@ -358,6 +361,11 @@ function AlertsManager() {
     /** Estado de entrega del motor (evaluacion cada 5 min + Telegram). */
     const [telegram, setTelegram] = useState<TelegramStatus | null>(null);
     const [triggered, setTriggered] = useState<TriggeredAlertDelivery[]>([]);
+    /** Estado real de los canales (correo, push, Telegram) para el resumen del
+     *  formulario. Se carga al abrir un diálogo, no al montar: la lista no lo
+     *  necesita y el panel de abajo ya lo pide por su cuenta. */
+    const [channelsData, setChannelsData] = useState<DeliveryChannelsData | null>(null);
+    const [channelsState, setChannelsState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
     const [formData, setFormData] = useState<CreateAlertInput>(() => {
         const symbol = searchParams.get('symbol');
         if (!symbol) {
@@ -462,6 +470,32 @@ function AlertsManager() {
     useEffect(() => {
         if (editError) editErrorRef.current?.focus();
     }, [editError]);
+
+    useEffect(() => {
+        // Canales del formulario: una GET por apertura de diálogo. Si el
+        // usuario activa un canal en el panel y vuelve a abrir el formulario,
+        // el resumen no miente con el estado anterior. Sin caché tras
+        // resolver (fetchDeliveryChannels solo comparte la petición en vuelo).
+        // Va tras las declaraciones de `open` y `editing`: el array de
+        // dependencias las lee en cada render.
+        if (!open && editing === null) return;
+        if (channelsState === 'loading') return;
+        let cancelled = false;
+        setChannelsState('loading');
+        fetchDeliveryChannels()
+            .then((data) => {
+                if (cancelled) return;
+                setChannelsData(data);
+                setChannelsState('ready');
+            })
+            .catch(() => {
+                if (!cancelled) setChannelsState('error');
+            });
+        return () => {
+            cancelled = true;
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [open, editing]);
 
     /**
      * Valida y normaliza el formulario, con las mismas reglas que la server
@@ -781,6 +815,35 @@ function AlertsManager() {
         );
     };
 
+    /** Resumen de canales del alta y si el alta se bloquea: sin ningún canal
+     *  externo activo y con los tres estados conocidos, crear una alerta de
+     *  precio solo la registraría en la app sin que le llegara ningún aviso.
+     *  Noticias y resultados no tienen canal externo por diseño y nunca se
+     *  bloquean: en la app es su única entrega. Si la consulta de canales
+     *  falló, no se bloquea (fail-open): la alerta se crea solo en la app. */
+    const createChannelSummary = channelsData
+        ? summarizeAlertChannels(telegram, channelsData, formData.type)
+        : null;
+    const createBlocked =
+        channelsState === 'ready' &&
+        createChannelSummary !== null &&
+        createChannelSummary.allKnown &&
+        !createChannelSummary.hasActiveOutbound &&
+        formData.type !== 'news' &&
+        formData.type !== 'earnings';
+    const editChannelSummary =
+        channelsData && editData
+            ? summarizeAlertChannels(telegram, channelsData, editData.type)
+            : null;
+
+    /** Cierra el diálogo y baja al panel «Canales de entrega» de esta página. */
+    const goToChannels = () => {
+        setOpen(false);
+        setEditing(null);
+        setEditData(null);
+        window.location.hash = 'canales-entrega';
+    };
+
     return (
         <Card className="p-4 sm:p-6">
             <div className="flex items-center justify-between gap-2 mb-4">
@@ -811,6 +874,13 @@ function AlertsManager() {
                                 value={formData}
                                 onChange={setFormData}
                             />
+                            <AlertChannelSummary
+                                summary={createChannelSummary}
+                                loadError={channelsState === 'error'}
+                                alertType={formData.type}
+                                blocking={createBlocked}
+                                onGoToChannels={goToChannels}
+                            />
                             {createError ? (
                                 <div
                                     ref={createErrorRef}
@@ -832,7 +902,7 @@ function AlertsManager() {
                                     </Button>
                                 </div>
                             ) : null}
-                            <Button onClick={handleCreateAlert} disabled={creating} aria-busy={creating} className="w-full min-h-[44px] text-sm sm:text-xs">
+                            <Button onClick={handleCreateAlert} disabled={creating || createBlocked} aria-busy={creating} className="w-full min-h-[44px] text-sm sm:text-xs">
                                 {ti('alerts.create')}
                             </Button>
                         </div>
@@ -859,6 +929,13 @@ function AlertsManager() {
                                     ids={{ symbol: 'edit-symbol', type: 'edit-type', operator: 'edit-operator', value: 'edit-value' }}
                                     value={editData}
                                     onChange={setEditData}
+                                />
+                                <AlertChannelSummary
+                                    summary={editChannelSummary}
+                                    loadError={channelsState === 'error'}
+                                    alertType={editData.type}
+                                    blocking={false}
+                                    onGoToChannels={goToChannels}
                                 />
                                 {editError ? (
                                     <div
@@ -1102,7 +1179,7 @@ function AlertsManager() {
                                             return (
                                                 <span
                                                     key={channel}
-                                                    title={delivery?.error ?? ti('alerts.triggered.channelTitle', { channel: channelText, status: statusText })}
+                                                    title={etiquetaErrorEntrega(delivery?.error, ti) ?? ti('alerts.triggered.channelTitle', { channel: channelText, status: statusText })}
                                                     className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs ${tone}`}
                                                 >
                                                     {channelText}: {statusText}

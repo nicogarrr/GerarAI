@@ -22,8 +22,22 @@ const ESTADOS_ENTREGA: Record<string, TranslationKey> = {
     failed: 'alerts.deliveryLabels.status.failed',
     pending: 'alerts.deliveryLabels.status.pending',
     skipped: 'alerts.deliveryLabels.status.skipped',
+    not_configured: 'alerts.deliveryLabels.status.notConfigured',
     'sin registro': 'alerts.deliveryLabels.status.none',
 };
+
+// Translate known delivery errors; leave unknown backend messages unchanged.
+const ERRORES_ENTREGA: Record<string, TranslationKey> = {
+    email: 'alerts.deliveryLabels.error.noWebhookEmail',
+    push: 'alerts.deliveryLabels.error.noWebhookPush',
+};
+
+export function etiquetaErrorEntrega(value: string | null | undefined, ti: TiFn = esT): string | null {
+    if (!value) return null;
+    const channel = /^No webhook configured for (email|push)$/.exec(value)?.[1];
+    const key = channel ? ERRORES_ENTREGA[channel] : undefined;
+    return key ? ti(key) : value;
+}
 
 export function etiquetaCanal(value: string, ti: TiFn = esT): string {
     const key = Object.hasOwn(CANALES, value) ? CANALES[value] : undefined;

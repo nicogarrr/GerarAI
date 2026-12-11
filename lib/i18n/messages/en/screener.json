@@ -268,6 +268,8 @@
     "createFormAria": "Save a new screen",
     "metricFormAria": "Create a custom metric",
     "savedOk": "Filter saved",
+    "savedOkNoAlerts": "Filter saved. Alerts: off — turn them on under “Edit or delete”.",
+    "saveThisFilterConfirm": "This will save the filter “{name}”.",
     "filterName": "Filter name *",
     "namePlaceholder": "Quality at a reasonable price",
     "lookingFor": "What you're looking for (optional)",
@@ -288,7 +290,7 @@
     },
     "newMatchesTodayOne": "{count} new today",
     "newMatchesTodayMany": "{count} new today",
-    "newMatchesHelp": "When a company first enters a saved screen, you get one digest per screen and day (in the app and, if you enable it in Settings → Alerts, on Telegram). Re-entering after leaving notifies again; staying in does not.",
+    "newMatchesHelp": "When a company first enters a saved screen, you get one digest per screen and day (in the app and, if you enable it in “Delivery channels” on /alerts, on Telegram). Re-entering after leaving notifies again; staying in does not.",
     "noMatchesTitle": "No company matches this filter",
     "noMatchesBody": "Try relaxing the criterion or changing the value: there are no matches with this filter.",
     "noMatchesAction": "Clear the filter"

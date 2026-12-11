@@ -1,10 +1,15 @@
 import { readFileSync } from 'node:fs';
 import React from 'react';
-import { render } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+vi.mock('sonner', () => ({ toast: { success: toastMock.success, error: toastMock.error } }));
+vi.mock('@/lib/toast', () => ({ showErrorToast: vi.fn() }));
 vi.mock('react-dom', async (original) => ({ ...(await original<typeof import('react-dom')>()), useFormStatus: () => ({ pending: false }) }));
-vi.mock('@/lib/actions/research-tools.actions', () => ({ createSavedScreenResult: vi.fn() }));
+vi.mock('@/lib/actions/research-tools.actions', () => ({ createSavedScreenResult: vi.fn(async () => ({ ok: true })) }));
+
+import { createSavedScreenResult } from '@/lib/actions/research-tools.actions';
 
 import { SaveFilterForm } from '@/components/screeners/SaveFilterForm';
 import { LocaleProvider } from '@/lib/i18n/client';
@@ -61,14 +66,17 @@ describe('SaveFilterForm', () => {
 
     it('envía un criterio con el nombre y la dirección de ranking', () => {
         const { container, getByRole } = render(<LocaleProvider locale="es"><SaveFilterForm label="Guardar este filtro" successMessage="ok" values={{ name: 'ROIC ≥ 15 %', left: 'roic', operator: '>=', right: '0.15', rankingFormula: 'roic', rankingDirection: 'asc' }} /></LocaleProvider>);
+        fireEvent.click(getByRole('button', { name: 'Guardar este filtro' }));
         expect(fields(container)).toEqual({ name: 'ROIC ≥ 15 %', left: 'roic', operator: '>=', right: '0.15', ranking_formula: 'roic', ranking_direction: 'asc' });
-        expect(getByRole('button', { name: 'Guardar este filtro' })).toBeTruthy();
+        expect(getByRole('button', { name: 'Guardar filtro' })).toBeTruthy();
     });
 
     it('sin ranking: fórmula vacía y dirección desc; dirección desconocida cae a desc', () => {
         const a = render(<LocaleProvider locale="es"><SaveFilterForm label="g" successMessage="ok" values={{ name: 'n', left: 'roic', operator: '>', right: '1' }} /></LocaleProvider>);
+        fireEvent.click(a.getByRole('button', { name: 'g' }));
         expect(fields(a.container)).toMatchObject({ ranking_formula: '', ranking_direction: 'desc' });
         const b = render(<LocaleProvider locale="es"><SaveFilterForm label="g" successMessage="ok" values={{ name: 'n', left: 'roic', operator: '>', right: '1', rankingFormula: null, rankingDirection: 'raro' }} /></LocaleProvider>);
+        fireEvent.click(b.getByRole('button', { name: 'g' }));
         expect(fields(b.container)).toMatchObject({ ranking_formula: '', ranking_direction: 'desc' });
     });
 
@@ -77,5 +85,39 @@ describe('SaveFilterForm', () => {
         expect(page).toContain('result.criteria.length === 1');
         expect(page.match(/<SaveFilterForm/g)).toHaveLength(1);
         expect(page).toContain('visibleCatalogKeys(metricCoverage)');
+    });
+
+    it('el clic no guarda en silencio: abre la confirmación con la pregunta por los avisos (desmarcada) y la ayuda', () => {
+        render(<LocaleProvider locale="es"><SaveFilterForm label="Guardar este filtro" successMessage="ok" values={{ name: 'ROIC ≥ 15 %', left: 'roic', operator: '>=', right: '0.15' }} /></LocaleProvider>);
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar este filtro' }));
+        expect(screen.getByText('Se guardará el filtro «ROIC ≥ 15 %».')).toBeTruthy();
+        expect(screen.getByText(/un aviso agregado por screener y día/)).toBeTruthy();
+        const checkbox = screen.getByLabelText('Avisar de nuevas coincidencias') as HTMLInputElement;
+        expect(checkbox.checked).toBe(false);
+        expect(createSavedScreenResult).not.toHaveBeenCalled();
+    });
+
+    it('sin marcar, el envío no lleva alerts_enabled y el éxito dice avisos desactivados', async () => {
+        render(<LocaleProvider locale="es"><SaveFilterForm label="Guardar este filtro" successMessage="ok" values={{ name: 'n', left: 'roic', operator: '>', right: '1' }} /></LocaleProvider>);
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar este filtro' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar filtro' }));
+        await waitFor(() => expect(createSavedScreenResult).toHaveBeenCalledTimes(1));
+        const formData = vi.mocked(createSavedScreenResult).mock.calls[0][0] as FormData;
+        expect(formData.get('alerts_enabled')).toBeNull();
+        expect(formData.get('name')).toBe('n');
+        await waitFor(() => expect(toastMock.success).toHaveBeenCalledWith(
+            'Filtro guardado. Avisos: desactivados — actívalos en «Editar o eliminar».',
+        ));
+    });
+
+    it('marcada, el envío lleva alerts_enabled=on y el éxito es el normal', async () => {
+        render(<LocaleProvider locale="es"><SaveFilterForm label="Guardar este filtro" successMessage="ok" values={{ name: 'n', left: 'roic', operator: '>', right: '1' }} /></LocaleProvider>);
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar este filtro' }));
+        fireEvent.click(screen.getByLabelText('Avisar de nuevas coincidencias'));
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar filtro' }));
+        await waitFor(() => expect(createSavedScreenResult).toHaveBeenCalledTimes(1));
+        const formData = vi.mocked(createSavedScreenResult).mock.calls[0][0] as FormData;
+        expect(formData.get('alerts_enabled')).toBe('on');
+        await waitFor(() => expect(toastMock.success).toHaveBeenCalledWith('ok'));
     });
 });

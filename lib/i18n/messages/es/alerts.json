@@ -37,7 +37,26 @@
     "currentPriceLoading": "Consultando cotización…",
     "currentPriceLabel": "Precio actual: {price}",
     "currentPriceUnavailable": "Precio actual: N/D",
-    "offsetAria": "Fijar umbral {offset} respecto al precio actual"
+    "offsetAria": "Fijar umbral {offset} respecto al precio actual",
+    "channelsTitle": "Dónde te llegará",
+    "channelInAppOn": "En la app: siempre, verás el disparo en Alertas",
+    "channelTelegramOn": "Telegram: te llegará por Telegram",
+    "channelTelegramServerOff": "Telegram sin configurar en el servidor",
+    "channelTelegramUnlinked": "Telegram sin vincular: vincula tu chat en Ajustes para recibirlo también por Telegram",
+    "channelTelegramDisabled": "Telegram vinculado, pero este tipo de alerta está desactivado para Telegram",
+    "channelEmailOn": "Correo: te llegará a {email}",
+    "channelEmailDisabled": "Correo: este tipo de alerta está desactivado para el correo",
+    "channelPushOn": "Push: activado en tus dispositivos",
+    "channelPushNoDevices": "Push: ningún dispositivo registrado",
+    "channelPushDisabled": "Push: este tipo de alerta está desactivado para las notificaciones",
+    "channelTypeOnlyApp": "Este tipo de alerta solo llega en la app: noticias y resultados no tienen canal externo",
+    "channelUnknown": "Sin comprobar: no se pudo consultar el estado de este canal",
+    "channelsLoading": "Consultando tus canales…",
+    "channelsError": "No se pudieron consultar tus canales: la alerta se creará solo en la app.",
+    "repeatPrice": "Se dispara cada vez que se cumple, como mucho una vez por hora mientras se siga cumpliendo.",
+    "repeatEvent": "Noticias y resultados: una vez por cada evento nuevo.",
+    "noChannel": "Sin canal activo: esta alerta solo quedaría registrada en la app y no te llegaría ningún aviso. Activa al menos un canal en Canales de entrega.",
+    "goToChannels": "Ir a Canales de entrega"
   },
   "errors": {
     "invalidSymbol": "Introduce un símbolo válido (letras, números, punto o guion; máximo 20)",
@@ -212,7 +231,12 @@
       "failed": "fallida",
       "pending": "pendiente",
       "skipped": "omitida",
+      "notConfigured": "sin configurar",
       "none": "sin registro de entrega"
+    },
+    "error": {
+      "noWebhookEmail": "Sin webhook configurado para el correo",
+      "noWebhookPush": "Sin webhook configurado para las notificaciones"
     }
   },
   "email": {
