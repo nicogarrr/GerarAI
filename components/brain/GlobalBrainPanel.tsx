@@ -225,6 +225,14 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
     // Handoffs de apertura: el shell (GlobalBrain) los recibe siempre montado
     // y pasa el detalle con un contador; cada apertura sustituye el anclaje
     // anterior, incluso sin review_id.
+    // Pregunta del handoff vigente al montar (si la hay): se envía como una
+    // sugerencia en cuanto la comprobación de disponibilidad se resuelve
+    // (efecto de más abajo, junto a handleSendRef).
+    const initialHandoffQuestion = openDetail?.detail?.question;
+    const initialAutoSend = initialHandoffQuestion?.trim() && openDetail
+        ? { seq: openDetail.seq, question: initialHandoffQuestion.slice(0, 2000) }
+        : null;
+    const pendingAutoSendRef = useRef<{ seq: number; question: string } | null>(initialAutoSend);
     const appliedSeqRef = useRef(openDetail?.seq ?? 0);
     useEffect(() => {
         if (!openDetail || openDetail.seq === appliedSeqRef.current) return;
@@ -236,6 +244,16 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
         setReviewId(context.reviewId);
         // No conservar un borrador previo al cambiar explícitamente de contexto.
         if (openDetail.detail) setInput(openDetail.detail.question ?? '');
+        // Una pregunta que llega con la apertura se envía como una
+        // sugerencia del panel (mismo camino, handleSend), no solo se
+        // rellena: desde Fuentes no se podía enviar nada con la pausa
+        // resuelta porque el botón quedaba deshabilitado. El envío
+        // efectivo espera a que la comprobación de disponibilidad se
+        // resuelva (efecto junto a handleSendRef).
+        const rawQuestion = openDetail.detail?.question;
+        pendingAutoSendRef.current = rawQuestion?.trim()
+            ? { seq: openDetail.seq, question: rawQuestion.slice(0, 2000) }
+            : null;
     }, [openDetail]);
 
     // Nº de burbujas esperando el chunk de markdown: alimenta la región viva
@@ -512,6 +530,22 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
     // el callback capturaría el estado de un render viejo).
     const handleSendRef = useRef(handleSend);
     useEffect(() => { handleSendRef.current = handleSend; });
+
+    // Una pregunta que llegó con la apertura (intención de Fuentes,
+    // formulario «Preguntar», redirect del chat antiguo) se envía como una
+    // sugerencia del panel: mismo camino (handleSend) y mismo pre-chequeo
+    // de disponibilidad. Se espera a que la comprobación se resuelva y a
+    // que no haya otro envío en curso: enviar durante «Comprobando…» solo
+    // dejaría la burbuja de comprobación y la pregunta sin enviar, que es
+    // justo lo que se vio en vivo. Con la pausa resuelta, handleSend deja
+    // la burbuja con el motivo (igual que al pulsar una sugerencia); con
+    // disponibilidad, la respuesta llega con datos locales o del modelo.
+    useEffect(() => {
+        if (!pendingAutoSendRef.current || availability.checking || loading) return;
+        const pending = pendingAutoSendRef.current;
+        pendingAutoSendRef.current = null;
+        void handleSendRef.current(pending.question);
+    }, [availability.checking, loading, openDetail]);
     const handleRetry = useCallback(() => {
         if (!lastQuestion || loading) return;
         setTimedOut(false);
