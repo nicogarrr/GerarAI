@@ -2156,6 +2156,17 @@
     "leasesPartialNote": "El pasivo por arrendamientos puede ser parcial: la ingesta no distingue si el emisor declaró solo la parte no corriente.",
     "noShortTermInvestments": "Sin inversiones a corto plazo declaradas en este cierre: no se resta nada por ese concepto."
   },
+  "marginTrend": {
+    "title": "Evolución de márgenes",
+    "noData": "Sin márgenes calculables: faltan ingresos y beneficio del mismo cierre en la misma divisa.",
+    "close": "Cierre",
+    "gross": "Margen bruto",
+    "operating": "Margen operativo",
+    "net": "Margen neto",
+    "change": "Δ vs anterior",
+    "priorClose": "Anterior: {date}",
+    "noPrior": "Sin ejercicio anterior consecutivo"
+  },
   "thesisWithheld": {
     "dated": "Texto archivado de v{version}, generada el {date}: resumen y cifras retenidos porque {reason}. No se presentan como análisis actual; el original se conserva guardado.",
     "undated": "Texto archivado de v{version}, sin fecha de generación verificada: resumen y cifras retenidos porque {reason}. No se presentan como análisis actual; el original se conserva guardado.",
