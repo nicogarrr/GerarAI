@@ -5,15 +5,19 @@ import { Gauge, TrendingDown, Target } from 'lucide-react';
 import type { PortfolioTearsheet } from '@/lib/actions/portfolio.actions';
 import { useT, useFormat } from '@/lib/i18n/client';
 import { MIN_SESSIONS_FOR_RISK_STATS, hasEnoughRiskHistoryForTearsheet, verifiedRiskCount } from '@/lib/portfolio/risk-history';
+import TwrRebuildSection from '@/components/portfolio/TwrRebuildSection';
 
 type Props = {
     tearsheet: PortfolioTearsheet | null;
     // Fallo de carga del stream: estado distinto de «historial insuficiente».
     // Un error de red/servidor no dice nada sobre cuánto historial hay.
     loadError?: string | null;
+    // Sin userId no hay a quién reconstruir: la sección de reconstrucción
+    // TWR no se muestra (los tests del componente no lo pasan).
+    userId?: string;
 };
 
-export default function PortfolioTearsheet({ tearsheet, loadError }: Props) {
+export default function PortfolioTearsheet({ tearsheet, loadError, userId }: Props) {
     const ti = useT();
     const f = useFormat();
     const formatMetric = (value: number | null, digits = 2): string =>
@@ -54,6 +58,7 @@ export default function PortfolioTearsheet({ tearsheet, loadError }: Props) {
                     <p className="text-sm text-gray-400">
                         {ti('portfolio.tearsheetExtra.noData')}
                     </p>
+                    {userId ? <TwrRebuildSection userId={userId} /> : null}
                 </CardContent>
             </Card>
         );
@@ -95,11 +100,14 @@ export default function PortfolioTearsheet({ tearsheet, loadError }: Props) {
                     ))}
                 </div>
                 {enoughHistory ? null : (
-                    <p className="mt-3 text-xs text-gray-400" data-testid="tearsheet-insufficient-history">
-                        {verifiedSnapshotCount === null
-                            ? ti('portfolio.tearsheetExtra.snapshotCountUnavailable', { min: MIN_SESSIONS_FOR_RISK_STATS })
-                            : ti('portfolio.tearsheetExtra.insufficientNote', { n: verifiedSnapshotCount, returns: metrics.n_observations, min: MIN_SESSIONS_FOR_RISK_STATS })}
-                    </p>
+                    <>
+                        <p className="mt-3 text-xs text-gray-400" data-testid="tearsheet-insufficient-history">
+                            {verifiedSnapshotCount === null
+                                ? ti('portfolio.tearsheetExtra.snapshotCountUnavailable', { min: MIN_SESSIONS_FOR_RISK_STATS })
+                                : ti('portfolio.tearsheetExtra.insufficientNote', { n: verifiedSnapshotCount, returns: metrics.n_observations, min: MIN_SESSIONS_FOR_RISK_STATS })}
+                        </p>
+                        {userId ? <TwrRebuildSection userId={userId} /> : null}
+                    </>
                 )}
                 {/* La línea de sesiones/fechas es larga y se cortaba a la
                     derecha («datos hasta el 1…», auditoría 7 §4): que parta
