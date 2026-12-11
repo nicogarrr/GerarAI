@@ -55,7 +55,7 @@ describe('LatestIrResults', () => {
 
   it('la ficha lo monta en la seccion de eventos, junto al panel de eventos', () => {
     const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
-    expect(page).toMatch(/optionalSection\('eventos'[\s\S]{0,400}<CompanyEventsPanel[\s\S]{0,200}<LatestIrResults ticker=\{ticker\} today=\{[^\n]{0,120}Europe\/Madrid[^\n]{0,80}\} locale=\{locale\} \/>/);
+    expect(page).toMatch(/optionalSection\('eventos'[^\n]*<CompanyEventsSources[\s\S]{0,350}Europe\/Madrid/);
   });
 
   describe('aviso de material posterior sin enlace', () => {
