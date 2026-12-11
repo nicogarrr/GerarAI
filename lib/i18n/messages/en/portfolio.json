@@ -76,8 +76,10 @@
     "valueNoConversion": "Conversion or cost unavailable",
     "tableRegion": "Portfolio positions",
     "tableCaption": "Open positions: symbol, quantity, average price, current price, value, weight and gain or loss. Deleting a position is in each symbol's menu.",
-    "options": "Options",
-    "optionsAria": "Options for {symbol}",
+    "options": "Details",
+    "optionsAria": "Details for {symbol}",
+    "viewCompany": "View company",
+    "viewCompanyAria": "View the company page for {symbol}",
     "sincePrefix": "Held since: {date}",
     "emptyRefresh": "No positions to update yet. Record a purchase to get started.",
     "costReviewGlobal": "Cost under review in {count}: {message}",
@@ -168,6 +170,7 @@
     "riskLinkIntelligence": "Risk and performance",
     "riskLinkExposures": "Exposures",
     "forecastTitle": "Current portfolio valuation",
+    "forecastLowCoverage": "This forecast only covers {pct} of your portfolio: the rest has no published thesis in force and is not included in the calculation.",
     "forecastError": "The forecast could not be loaded. Try again in a few seconds.",
     "dividendsError": "The dividend projection could not be loaded. Try again in a few seconds.",
     "noChartAction": "See positions"
@@ -381,6 +384,7 @@
     "cash": "Cash",
     "cashMargin": "Cash (margin)",
     "incomplete": "Incomplete allocation: {count} without value (outside the donut)",
+    "concentration": "{symbol} is {pct} of your portfolio: about {tenths} out of every 10 euros.",
     "positionOne": "position",
     "positionMany": "positions"
   },

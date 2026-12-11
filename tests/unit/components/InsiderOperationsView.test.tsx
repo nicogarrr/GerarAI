@@ -1,5 +1,12 @@
-import { render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+// InsiderOperationsView usa useRouter() para el botón Reintentar de la rama
+// de error: sin App Router montado el hook lanza el invariant. Patrón del repo.
+const refresh = vi.fn();
+vi.mock('next/navigation', () => ({
+    useRouter: () => ({ refresh, push: vi.fn(), replace: vi.fn() }),
+}));
 
 import InsiderOperationsView from '@/components/insider/InsiderOperationsView';
 import type {
@@ -52,6 +59,13 @@ describe('InsiderOperationsView', () => {
             expect(screen.getByText(/No se pudo leer el agregado/)).toBeInTheDocument();
         },
     );
+
+    it('el aviso de error ofrece Reintentar y refresca la página', () => {
+        refresh.mockClear();
+        render(<InsiderOperationsView result={null} days={365} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+        expect(refresh).toHaveBeenCalledTimes(1);
+    });
 
     it('sin empresas explica el vacío con los días', () => {
         render(<InsiderOperationsView result={ok([])} days={90} />);
