@@ -61,7 +61,7 @@ export function AiAvailabilityNotice({ availability }: { availability: ReturnTyp
     const key = checking ? 'checking' : failed ? 'unknown' : status?.state ?? 'unknown';
     return <div className="w-full rounded-md border border-amber-800/50 bg-amber-950/20 px-3 py-2 text-xs leading-5 text-amber-100">
         <p role="status" aria-live="polite">{t(labels[key])}</p>
-        {status?.state === 'paused' && status.retry_after_seconds ? <p>{aiWaitCopy(t, status.retry_after_seconds)}</p> : null}
+        {status?.state === 'paused' && status.retry_after_seconds ? <p>{waitCopy(t, status.retry_after_seconds)}</p> : null}
         <p className="mt-1 text-amber-100/70">{t('brain.aiAvailability.localOnly')}</p>
         <button type="button" disabled={checking} className="relative mt-1 inline-flex min-h-11 min-w-11 items-center underline underline-offset-2 before:absolute before:-inset-3 before:content-[''] disabled:opacity-50 sm:min-h-9" onClick={() => { void refresh(); }}>{t('brain.aiAvailability.refresh')}</button>
     </div>;

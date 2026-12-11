@@ -60,13 +60,17 @@ const CHANGE_KEYS: Record<HolderChange, TranslationKey> = {
 /** Idioma de las líneas: «es» (por defecto) o «en». */
 export type OwnershipLocale = 'es' | 'en';
 
-const usd = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 const usdEn = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 
 /** Importe en USD con formato es-ES («113.100 US$») o en-US («$113,100»). */
 export function ownershipMoney(value: number | null | undefined, locale: OwnershipLocale = 'es'): string {
   if (typeof value !== 'number' || !Number.isFinite(value)) return 'N/D';
-  return (locale === 'en' ? usdEn : usd).format(value);
+  if (locale === 'en') return usdEn.format(value);
+  // es-ES: la unidad va separada con espacio («0 US$», no «0US$»). Intl la
+  // emite con un NBSP que algunas extracciones pegan a la cifra (auditoría 8
+  // hallazgo 9); se compone a mano para que el espacio sea explícito en
+  // cualquier ICU.
+  return `${new Intl.NumberFormat('es-ES', { maximumFractionDigits: 0 }).format(value)} US$`;
 }
 
 export function holderChangeLabel(change: HolderChange | null | undefined, locale: OwnershipLocale = 'es'): string {

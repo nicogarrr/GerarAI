@@ -34,7 +34,11 @@ function lookup(dict: Messages, path: string): unknown {
 }
 
 function interpolate(template: string, path: string, vars?: TranslationVars): string {
-  return template.replace(/\{(\w+)\}/g, (match, name: string) => {
+  // `{var}` y `{{var}}` son el mismo hueco: los diccionarios mezclan ambas
+  // escrituras (auditorías 5 y 7: «Ingesta: {9 dic 2026} · {998} fragmentos»
+  // en /knowledge, porque `{{date}}` se resolvía como «{9 dic 2026}»).
+  // Sin esto, cada clave nueva con `{{…}}` vuelve a pintar llaves crudas.
+  return template.replace(/\{\{?(\w+)\}\}?/g, (match, name: string) => {
     const replacement = vars?.[name];
     if (replacement === undefined) {
       if (process.env.NODE_ENV !== 'production') {

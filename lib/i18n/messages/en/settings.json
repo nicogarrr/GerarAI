@@ -235,7 +235,7 @@
     "chatModelLabel": "General chat model",
     "chatModelDefault": "Current brain (default)",
     "chatModelServer": "Server model: {model}",
-    "chatModelHy4": "HY 4 Flash (Go)",
+    "chatModelHy4": "Hy4 Flash (free)",
     "chatModelHint": "The server model is selected in “AI model”.",
     "chatModelManage": "Configure provider and model"
   },

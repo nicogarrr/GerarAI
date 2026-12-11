@@ -1003,7 +1003,7 @@ function AlertsManager() {
                         channelsNotice={
                             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500" data-testid="alerts-channels-once">
                                 <span>{ti('alerts.channels.label')}: {etiquetaCanal('in_app', ti)}</span>
-                                <Link href="#alertas-email" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
+                                <Link href="#canales-entrega" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
                                     {ti('alerts.channels.emailPush')}
                                 </Link>
                                 <Link href="/settings#telegram" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">

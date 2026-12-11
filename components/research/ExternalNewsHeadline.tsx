@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { isTranslatable } from '@/lib/news-language';
+import { headlineLanguage, isTranslatable } from '@/lib/news-language';
 import { useLocale, useT } from '@/lib/i18n/client';
 
 // Cola con concurrencia 2, como NewsHeadline: antes era serie de 1 y una fila
@@ -80,7 +80,7 @@ export function ExternalNewsHeadline({headline, url, className = ''}: {headline:
     <div className={outerClassName}>{url
       ? <a href={url} target="_blank" rel="noopener noreferrer" className="block min-h-11 hover:text-teal-200"><span className={innerClassName}>{text ?? headline}</span></a>
       : <span className={innerClassName}>{text ?? headline}</span>}</div>
-    {showOriginalLabel && <p className="mt-1 text-xs text-amber-300">{t('researchShared.translate.originalHeadline')}</p>}
+    {showOriginalLabel && <p className="mt-1 text-xs text-amber-300">{headlineLanguage(headline) === 'en' ? <span className="mr-1 rounded border border-amber-700/60 px-1 py-px text-[10px] font-semibold uppercase">EN</span> : null}{t('researchShared.translate.originalHeadline')}</p>}
     {text && <details className="mt-1 text-xs text-gray-400"><summary className="relative z-10 min-h-11 cursor-pointer py-2 sm:min-h-10">{t('researchShared.translate.autoViewOriginal')}</summary><p className="relative z-10 mt-1 break-words">{url ? <a href={url} target="_blank" rel="noopener noreferrer" className="block min-h-11 hover:underline"><span className="break-words">{headline}</span></a> : headline}</p></details>}
   </div>;
 }

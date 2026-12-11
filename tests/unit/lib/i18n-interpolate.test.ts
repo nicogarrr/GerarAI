@@ -1,0 +1,24 @@
+import { describe, expect, it } from 'vitest';
+import { createTranslator } from '@/lib/i18n/translate';
+
+// Auditorías 5 y 7: los diccionarios mezclan `{var}` y `{{var}}` y la
+// interpolación solo sustituía la llave simple, así que /knowledge pintaba
+// «Ingesta: {9 dic 2026} · {998} fragmentos · RAG: {0}/{998}…».
+describe('interpolate acepta {var} y {{var}} como el mismo hueco', () => {
+    it('la doble llave se sustituye igual que la simple', () => {
+        const t = createTranslator('es');
+        expect(t('knowledge.freshnessIngested', { date: '9 dic 2026' })).toBe('Ingesta: 9 dic 2026');
+        expect(t('research.fichaDoctrineTitle', { ticker: 'AAPL' })).toBe('Qué dice la doctrina sobre AAPL');
+    });
+
+    it('la llave simple sigue funcionando', () => {
+        const t = createTranslator('es');
+        expect(t('auth.accessRequest.errors.noteTooLong', { max: 280 })).toContain('280');
+        expect(t('brain.aiAvailability.wait', { seconds: 45 })).toContain('45 s');
+    });
+
+    it('sin variable no inventa nada: en desarrollo lanza, en producción queda el hueco literal', () => {
+        const t = createTranslator('es');
+        expect(() => t('knowledge.freshnessIngested', {})).toThrow(/Falta la variable/);
+    });
+});
