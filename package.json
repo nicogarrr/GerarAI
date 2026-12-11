@@ -68,7 +68,7 @@
         "qrcode.react": "^4.2.0",
         "react": "19.3.1",
         "react-dom": "19.3.1",
-        "react-hook-form": "^7.92.0",
+        "react-hook-form": "^7.93.0",
         "react-markdown": "^10.1.0",
         "react-select-country-list": "^2.2.4",
         "recharts": "^3.11.1",
