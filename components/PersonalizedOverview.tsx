@@ -1,37 +1,17 @@
 'use client';
 import { changeToneClass, formatNumber as formatNumberFor, isValidCurrencyCode, naFor } from '@/lib/format';
-import {
-    DCF_CANDIDATE_LIMIT,
-    dcfScopeNote,
-    summarizeDcfProbe,
-    type DcfScope,
-} from '@/lib/overview/dcf-candidates';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import dynamic from 'next/dynamic';
 import IntentLink from '@/components/layout/IntentLink';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ArrowRight, BellRing, CheckCircle2, Circle, CircleDashed, Eye, Gem, Wallet } from 'lucide-react';
+import { ArrowRight, BellRing, CheckCircle2, Circle, CircleDashed, Eye, Wallet } from 'lucide-react';
 import { PortfolioValueBreakdown } from '@/components/portfolio/PortfolioValueBreakdown';
-import { CanonicalFairValueInline } from '@/components/research/CanonicalFairValueInline';
 import { DcaLevelChip, useHoldingSignals } from '@/components/portfolio/HoldingSignals';
-import { fairValueGapPercent, fairValueLabelText } from '@/lib/portfolio/holding-signals';
-import { getPortfolioSummary, type PortfolioHolding, type PortfolioSummary } from '@/lib/actions/portfolio.actions';
-import { readCachedPortfolio, writeCachedPortfolio } from '@/lib/home/portfolio-cache';
-import {
-    getHomeWatchlistPreview,
-    getHomeOpportunities,
-    type HomeOpportunity,
-    type HomeWatchlistItem,
-    type HomeWatchlistPreview,
-} from '@/lib/actions/home-overview.actions';
-import { sectionErrorKey } from '@/lib/section-error';
-import {
-    getRecentTriggeredAlerts,
-    getUserAlerts,
-    type Alert,
-    type TriggeredAlertDelivery,
-} from '@/lib/actions/alerts.actions';
+import { fairValueGapPercent } from '@/lib/portfolio/holding-signals';
+import { type PortfolioHolding } from '@/lib/actions/portfolio.actions';
+import { type Alert } from '@/lib/actions/alerts.actions';
 import { holdingDisplayMode } from '@/lib/portfolio/holding-display';
 import { alertCardDestination, alertThesisHref } from '@/lib/alerts/card-destination';
 import { alertCardCopy, alertSummaryIsSourceHeadline } from '@/lib/alerts/card-copy';
@@ -40,20 +20,25 @@ import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import type { Locale } from '@/lib/i18n/locale';
 import type { TranslateFn } from '@/lib/i18n/translate';
 import { buildPortfolioInsight } from '@/lib/portfolio-insight';
-import { visitedTickers } from '@/lib/research/visit-baseline';
 import { isOnboardingComplete, markOnboardingComplete } from '@/lib/home/onboarding-completion';
-import HomeAttention from '@/components/HomeAttention';
+import { useHomeSections, MIN_MARKET_CAP, type VisitState } from '@/lib/home/use-home-sections';
+import { InlineSectionError, SectionSkeleton } from '@/components/home/home-section-states';
+
+// Secciones bajo el pliegue en chunks propios (auditoria-3, hueco P1 nº 10,
+// §2.1.2; presupuesto JS por ruta): su JS ya no viaja en la primera carga
+// de /inicio. `ssr: false` porque ambas se alimentan de lecturas de cliente
+// y su SSR era un esqueleto vacío o nada: HomeAttention difiere su lectura
+// un macrotask y las oportunidades solo se pintan tras el sondeo DCF
+// (~7 s). El padre solo las monta cuando toca (oportunidades: con error o
+// con candidatas), así que el chunk ni siquiera se descarga antes.
+const HomeAttention = dynamic(() => import('@/components/HomeAttention'), { ssr: false });
+const HomeOpportunitiesSection = dynamic(() => import('@/components/home/HomeOpportunitiesSection'), { ssr: false });
 
 interface PersonalizedOverviewProps {
     userId: string;
     /** Bloque de servidor que se pinta entre Alertas y Watchlist (calendario). */
     afterAlerts?: ReactNode;
 }
-
-// Los tipos viven en la acción que los sirve (espejo antes copiado aquí);
-// el import de tipos desde un 'use server' se borra al compilar.
-type WatchlistItem = HomeWatchlistItem;
-type UndervaluedStock = HomeOpportunity;
 
 /** Valor justo único de una posición en el inicio: margen frente al precio y su fuente. */
 function HomeFairValueHint({ holding, signals }: { holding: PortfolioHolding; signals: ReturnType<typeof useHoldingSignals> }) {
@@ -71,38 +56,6 @@ function HomeFairValueHint({ holding, signals }: { holding: PortfolioHolding; si
     );
 }
 
-/** El universo del screener es todo lo que devuelve /api/screeners/real por
- *  encima de este market cap. La tarjeta solo prueba las primeras
- *  DCF_CANDIDATE_LIMIT candidatas y lo dice (F65): no puede hablar en nombre
- *  de todo el universo. Antes se filtraba por `sector: 'Technology'`
- *  (duplicaba /screener?sector=Technology sin decirlo). */
-const MIN_MARKET_CAP = 10_000_000_000;
-
-/** La watchlist del inicio es una MIRADA: 3 filas y el resto vive en
- *  /watchlist, que es la página de la lista completa. Antes pintaba 5 filas
- *  sin decir cuántas quedaban fuera. */
-const WATCHLIST_PREVIEW_LIMIT = 3;
-
-/** Fichas de oportunidad que caben en la mirada del inicio. El bloque es el
- *  más caro (2 server actions por candidata) y la lista completa, con filtros,
- *  es /screener: 3 reachan para decidir por dónde mirar. Cuando se recorta se
- *  declara cuántas se dejan fuera. */
-const OPPORTUNITY_TILE_LIMIT = 3;
-
-/**
- * Secciones de reintento independientes: pulsar «Reintentar» en la tarjeta de
- * alertas ya no vuelve a pedir cartera, watchlist y los DCF (antes bastaba un
- * fallo de índices para relanzar las ~23 llamadas del inicio).
- */
-type SectionKey = 'portfolio' | 'alerts' | 'watchlist' | 'opportunities';
-
-const EMPTY_RETRY_TOKENS: Record<SectionKey, number> = {
-    portfolio: 0,
-    alerts: 0,
-    watchlist: 0,
-    opportunities: 0,
-};
-
 /**
  * Estado de carga por sección con el patrón de components/LoadingState.tsx: el
  * texto vive en un nodo `sr-only` y el esqueleto va `aria-hidden`. Antes cada
@@ -110,8 +63,6 @@ const EMPTY_RETRY_TOKENS: Record<SectionKey, number> = {
  * anuncia) y cuatro variantes distintas de `animate-pulse`.
  */
 type StepStatus = 'done' | 'pending' | 'unknown';
-
-type VisitState = { status: 'pending' | 'ok' | 'unavailable'; tickers: string[] };
 
 interface OnboardingStep {
     key: 'watchlist' | 'brief' | 'thesis' | 'position';
@@ -359,22 +310,6 @@ function OnboardingSteps({
     );
 }
 
-function SectionSkeleton({ rows = 3, className }: { rows?: number; className?: string }) {
-    const t = useT();
-    return (
-        <div className={className}>
-            <span className="sr-only" role="status">{t('common.states.loading')}</span>
-            <div aria-hidden="true" className="space-y-3">
-                {Array.from({ length: rows }).map((_, index) => (
-                    <Skeleton className="h-12 w-full" key={index} />
-                ))}
-            </div>
-        </div>
-    );
-}
-
-
-
 /**
  * Esqueleto de «Tu cartera hoy» con la MISMA estructura que la tarjeta con
  * posiciones (desglose, fila de G/P, nota, rejilla de hasta 4 posiciones y
@@ -408,17 +343,6 @@ function PortfolioCardSkeleton() {
                 </div>
                 <Skeleton className="h-11 w-40" />
             </div>
-        </div>
-    );
-}
-
-function InlineSectionError({ message, onRetry }: { message: string; onRetry: () => void }) {
-    const t = useT();
-    const text = message.startsWith('ui.sectionError.') ? t(message as Parameters<typeof t>[0]) : message;
-    return (
-        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-900/60 bg-amber-950/20 p-3 text-sm text-amber-200" role="status">
-            <span>{text}</span>
-            <button type="button" onClick={onRetry} className="inline-flex min-h-11 min-w-11 items-center justify-center underline hover:text-amber-100">{t('common.actions.retry')}</button>
         </div>
     );
 }
@@ -461,34 +385,6 @@ function alertRuleLabel(alert: Alert, tr: TranslateFn, locale: Locale): string {
     return `${alert.symbol}: ${labels[alert.type]} ${value}`;
 }
 
-/** Envuelve una lectura para que un fallo aislado no tumbe la sección: el
- *  resultado llega siempre con su mensaje de error al lado. */
-function settle<T>(promise: Promise<T>, fallback: T): Promise<{ data: T; error: string | null }> {
-    return promise
-        .then((data) => ({ data, error: null as string | null }))
-        .catch((error) => ({ data: fallback, error: sectionErrorKey(error) }));
-}
-
-type HomeSectionResponse<T> = { data: T; error: string | null };
-
-// Primera carga: UNA petición por sección a sus route handlers
-// (app/api/home/*). Las server actions de un cliente se ejecutan en serie
-// y el POST agrupado anterior devolvía las tres secciones a la vez: la más
-// rápida esperaba a la más lenta (cartera lista a los 64 ms, respuesta a
-// los 344 ms por la watchlist; medido en prod, 11-nov-2026). Los fetch a
-// route handlers corren EN PARALELO y cada sección pinta en cuanto llega.
-// Oportunidades sigue aparte (sondeo DCF ~7 s, debajo del pliegue) y los
-// «Reintentar» usan la lectura suelta (server action individual).
-async function fetchHomeSection<T>(url: string, fallback: T): Promise<HomeSectionResponse<T>> {
-    try {
-        const response = await fetch(url, { headers: { Accept: 'application/json' } });
-        if (!response.ok) return { data: fallback, error: sectionErrorKey(new Error(String(response.status))) };
-        return (await response.json()) as HomeSectionResponse<T>;
-    } catch (error) {
-        return { data: fallback, error: sectionErrorKey(error) };
-    }
-}
-
 export default function PersonalizedOverview(props: PersonalizedOverviewProps) {
     return <PersonalizedOverviewForUser key={props.userId} {...props} />;
 }
@@ -496,231 +392,19 @@ export default function PersonalizedOverview(props: PersonalizedOverviewProps) {
 function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOverviewProps) {
     const t = useT();
     // Cifras y fechas con el formato del idioma elegido (antes siempre es-ES).
-    const { formatCompact, formatUserDateTime, formatMarketDate, formatMoney, formatNumber, formatPercent, formatPrice, na: NA } = useFormat();
+    const { formatUserDateTime, formatMarketDate, formatMoney, formatNumber, formatPercent, formatPrice, na: NA } = useFormat();
     const locale = useLocale();
-    const [retryTokens, setRetryTokens] = useState<Record<SectionKey, number>>(EMPTY_RETRY_TOKENS);
-    const [portfolioSummary, setPortfolioSummary] = useState<PortfolioSummary | null>(null);
-    const lastGoodPortfolio = useRef<{ summary: PortfolioSummary; fetchedAt: string } | null>(null);
-    const [watchlist, setWatchlist] = useState<WatchlistItem[]>([]);
-    const [watchlistTotal, setWatchlistTotal] = useState(0);
-    const [alerts, setAlerts] = useState<Alert[]>([]);
-    // Total de reglas activas: el endpoint del inicio solo manda las 3 que se pintan.
-    const [alertsTotal, setAlertsTotal] = useState(0);
-    const [triggeredAlerts, setTriggeredAlerts] = useState<TriggeredAlertDelivery[]>([]);
-    const [opportunities, setOpportunities] = useState<UndervaluedStock[]>([]);
-    const [dcfScope, setDcfScope] = useState<DcfScope | null>(null);
-    const [portfolioLoading, setPortfolioLoading] = useState(true);
-    // ISO del dato cacheado que se está mostrando (null = dato fresco del fetch).
-    const [portfolioStaleAt, setPortfolioStaleAt] = useState<string | null>(null);
-    const [watchlistLoading, setWatchlistLoading] = useState(true);
-    const [opportunitiesLoading, setOpportunitiesLoading] = useState(true);
-    const [alertsLoading, setAlertsLoading] = useState(true);
-    const [portfolioError, setPortfolioError] = useState<string | null>(null);
-    const [watchlistError, setWatchlistError] = useState<string | null>(null);
-    const [opportunitiesError, setOpportunitiesError] = useState<string | null>(null);
-    const [alertsError, setAlertsError] = useState<string | null>(null);
-    /** undefined = leyendo; null = N/D (fallo o presupuesto agotado); array = tesis guardadas. */
-    const [thesisTickers, setThesisTickers] = useState<string[] | null | undefined>(undefined);
-    const [visited, setVisited] = useState<VisitState>({ status: 'pending', tickers: [] });
-
-    const retrySection = (section: SectionKey) =>
-        setRetryTokens((tokens) => ({ ...tokens, [section]: tokens[section] + 1 }));
-
-
-    // Una sección, un disparador: cada «Reintentar» vuelve a pedir solo su
-    // lectura (antes los cuatro reintentos relanzaban el loadData completo).
-    // TODAS las secciones dependen también de userId: un cambio de cuenta sin
-    // desmontar el componente relanza las tres lecturas y el flag `active`
-    // descarta la respuesta tardía de la cuenta anterior.
-    useEffect(() => {
-        let active = true;
-
-        const load = async () => {
-            // Primera carga: pinta el último dato bueno guardado (con marca de
-            // «Guardado de …») mientras llega el fetch. La clave va por
-            // usuario: otra cuenta en este navegador no ve esta cartera.
-            let cachedShown = false;
-            {
-                const cached = retryTokens.portfolio === 0 ? readCachedPortfolio(userId) : lastGoodPortfolio.current;
-                if (cached) {
-                    cachedShown = true;
-                    lastGoodPortfolio.current = cached;
-                    setPortfolioSummary(cached.summary);
-                    setPortfolioStaleAt(cached.fetchedAt);
-                    setPortfolioLoading(false);
-                } else {
-                    setPortfolioSummary(null);
-                    setPortfolioStaleAt(null);
-                    setPortfolioLoading(true);
-                }
-            }
-            setPortfolioError(null);
-            const result = retryTokens.portfolio === 0
-                ? await fetchHomeSection('/api/home/portfolio', null as PortfolioSummary | null)
-                : await settle(getPortfolioSummary(userId), null as PortfolioSummary | null);
-            if (!active) return;
-            if (!result.error && result.data) {
-                // Solo el dato real y fresco sustituye al cacheado y se guarda;
-                // un fallo nunca pisa el último dato bueno.
-                lastGoodPortfolio.current = { summary: result.data, fetchedAt: new Date().toISOString() };
-                setPortfolioSummary(result.data);
-                setPortfolioStaleAt(null);
-                writeCachedPortfolio(userId, result.data);
-            } else if (!cachedShown) {
-                setPortfolioSummary(result.data);
-                setPortfolioError(result.error);
-            } else {
-                // Con caché visible el aviso de error va sobre el dato guardado,
-                // que sigue mostrándose con su marca de hora.
-                setPortfolioError(result.error);
-            }
-            setPortfolioLoading(false);
-        };
-
-        void load();
-        return () => {
-            active = false;
-        };
-    }, [userId, retryTokens.portfolio]);
-
-    useEffect(() => {
-        let active = true;
-
-        const load = async () => {
-            setAlertsLoading(true);
-            setAlertsError(null);
-            const result = retryTokens.alerts === 0
-                ? await fetchHomeSection('/api/home/alerts', { rules: [] as Alert[], total: 0, triggered: [] as TriggeredAlertDelivery[] })
-                : await settle(
-                    Promise.all([getUserAlerts(), getRecentTriggeredAlerts(3)]).then(([rules, triggered]) => ({ rules, total: rules.length, triggered })),
-                    { rules: [] as Alert[], total: 0, triggered: [] as TriggeredAlertDelivery[] },
-                );
-            if (!active) return;
-            setAlerts(result.data.rules);
-            setAlertsTotal(result.data.total ?? result.data.rules.length);
-            setTriggeredAlerts(result.data.triggered);
-            setAlertsLoading(false);
-            setAlertsError(result.error);
-        };
-
-        void load();
-        return () => {
-            active = false;
-        };
-    }, [userId, retryTokens.alerts]);
-
-    // Tesis guardadas para marcar el paso 3: una sola query DISTINCT del
-    // backend, con presupuesto en el route handler. Si falla o no llega a
-    // tiempo, el estado queda en null (N/D) y el paso NO se marca.
-    useEffect(() => {
-        let active = true;
-        const load = async () => {
-            const result = await fetchHomeSection<{ tickers: string[] | null }>('/api/home/thesis', { tickers: null });
-            if (!active) return;
-            const tickers = !result.error && result.data ? result.data.tickers : null;
-            setThesisTickers(Array.isArray(tickers) ? tickers : null);
-        };
-
-        void load();
-        return () => {
-            active = false;
-        };
-    }, [userId]);
-
-    // El brief se verifica con las fichas abiertas en ESTE navegador
-    // (visit-baseline guarda `cavaai:last-visit:<ticker>`). No hay lectura de
-    // «visto» en el servidor: sin marcador local el paso queda sin marcar.
-    /* eslint-disable react-hooks/set-state-in-effect -- lectura única de localStorage al montar; no hay fuente externa suscribible sin duplicar el estado. */
-    useEffect(() => {
-        try {
-            setVisited({ status: 'ok', tickers: visitedTickers(window.localStorage) });
-        } catch {
-            setVisited({ status: 'unavailable', tickers: [] });
-        }
-    }, [userId]);
-    /* eslint-enable react-hooks/set-state-in-effect */
-
-    // Solo se cotizan las primeras WATCHLIST_PREVIEW_LIMIT entradas: el resto
-    // son un contador y un enlace a /watchlist, no filas anónimas.
-    useEffect(() => {
-        let active = true;
-
-        const load = async () => {
-            setWatchlistLoading(true);
-            setWatchlistError(null);
-            const result = retryTokens.watchlist === 0
-                ? await fetchHomeSection(`/api/home/watchlist?limit=${WATCHLIST_PREVIEW_LIMIT}`, { unavailable: false, total: 0, items: [] as WatchlistItem[] } as HomeWatchlistPreview)
-                : await settle(
-                    getHomeWatchlistPreview(WATCHLIST_PREVIEW_LIMIT).then((preview) => {
-                        if (preview.unavailable) throw new Error('watchlist unavailable');
-                        return preview;
-                    }),
-                    { unavailable: false, total: 0, items: [] as WatchlistItem[] },
-                );
-            if (!active) return;
-            if (result.error) {
-                setWatchlistTotal(0);
-                setWatchlist([]);
-                setWatchlistLoading(false);
-                setWatchlistError(result.error);
-                return;
-            }
-            setWatchlistTotal(result.data.total);
-            const items = result.data.items;
-            if (!active) return;
-            setWatchlist(items);
-            setWatchlistLoading(false);
-        };
-
-        void load();
-        return () => {
-            active = false;
-        };
-    }, [userId, retryTokens.watchlist]);
-
-    useEffect(() => {
-        let active = true;
-
-        const load = async () => {
-            setOpportunitiesLoading(true);
-            setOpportunitiesError(null);
-            // Siempre lectura propia, también en primera carga: nunca se
-            // mezcla con las secciones rápidas del primer pintado.
-            const probe = await settle(
-                getHomeOpportunities({
-                    marketCapMoreThan: MIN_MARKET_CAP,
-                    limit: 10,
-                    candidateLimit: DCF_CANDIDATE_LIMIT,
-                }),
-                [] as Awaited<ReturnType<typeof getHomeOpportunities>>,
-            );
-            if (!active) return;
-            if (probe.error) {
-                setOpportunities([]);
-                setDcfScope(null);
-                setOpportunitiesLoading(false);
-                setOpportunitiesError(probe.error);
-                return;
-            }
-            // F65: se prueban solo las primeras candidatas y se cuenta cuantas
-            // se pudieron evaluar; un DCF fallido no equivale a "sin potencial".
-            const results = probe.data;
-            if (!active) return;
-            // La lista completa se conserva en el estado para poder DECLARAR
-            // cuántas fichas se recorta por el tope de la mirada.
-            setOpportunities(results
-                .map((result) => result.opportunity)
-                .filter((op): op is UndervaluedStock => op !== null)
-                .sort((a, b) => b.upside - a.upside));
-            setDcfScope(summarizeDcfProbe(results));
-            setOpportunitiesLoading(false);
-        };
-
-        void load();
-        return () => {
-            active = false;
-        };
-    }, [userId, retryTokens.opportunities]);
+    // Lecturas y estado de página unificados en un solo hook
+    // (lib/home/use-home-sections.ts): el componente solo pinta.
+    const {
+        portfolio: { summary: portfolioSummary, loading: portfolioLoading, error: portfolioError, staleAt: portfolioStaleAt },
+        alerts: { rules: alerts, total: alertsTotal, triggered: triggeredAlerts, loading: alertsLoading, error: alertsError },
+        watchlist: { items: watchlist, total: watchlistTotal, loading: watchlistLoading, error: watchlistError },
+        opportunities: { items: opportunities, dcfScope, loading: opportunitiesLoading, error: opportunitiesError },
+        thesisTickers,
+        visited,
+        retrySection,
+    } = useHomeSections(userId);
 
     // Derivados memorizados: evita reordenar el estado en cada render
     // (.sort() mutaba el array del estado) y recalcula solo si cambian los datos.
@@ -751,7 +435,6 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
         return conCoste.reduce((a, b) => Math.abs(b.gainPercent) > Math.abs(a.gainPercent) ? b : a);
     }, [portfolioSummary]);
 
-    const visibleOpportunities = opportunities.slice(0, OPPORTUNITY_TILE_LIMIT);
     const portfolioIsEmpty = !portfolioLoading && !portfolioError && !(portfolioSummary && portfolioSummary.holdings.length > 0);
 
     return (
@@ -1083,83 +766,14 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
 
             {/* 4 · Oportunidades por valor intrínseco. Mientras carga, o sin candidatas y sin error, el bloque no se pinta (así no aparece y desaparece): una tarjeta que solo dice «ninguna» no aporta. */}
             {!opportunitiesLoading && (opportunitiesError || opportunities.length > 0) && (
-            <Card>
-                <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-x-2 pb-2 border-b border-gray-700/50">
-                    <CardTitle as="h2" className="text-lg text-gray-100 flex items-center gap-2">
-                        <Gem aria-hidden="true" className="h-5 w-5 text-purple-400" />
-                        {t('home.opportunities.title')}
-                    </CardTitle>
-                    <IntentLink href="/screener" className="inline-flex min-h-[44px] items-center gap-1 px-2 -mr-2 text-purple-400 hover:text-purple-300 text-sm transition-colors">
-                        <span className="whitespace-nowrap">{t('home.opportunities.refine')}</span> <ArrowRight aria-hidden="true" className="w-4 h-4 shrink-0" />
-                    </IntentLink>
-                </CardHeader>
-                <CardContent className="pt-4">
-                    {opportunitiesLoading ? (
-                        <SectionSkeleton rows={2} />
-                    ) : opportunitiesError ? (
-                        <InlineSectionError message={opportunitiesError} onRetry={() => retrySection('opportunities')} />
-                    ) : opportunities.length > 0 ? (
-                        <>
-                            <p className="mb-4 text-xs text-gray-500">
-                                {dcfScopeNote(
-                                    t,
-                                    dcfScope ?? { probed: DCF_CANDIDATE_LIMIT, evaluated: DCF_CANDIDATE_LIMIT, failed: 0 },
-                                    formatCompact(MIN_MARKET_CAP, { maximumFractionDigits: 0 }),
-                                )}
-                            </p>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                {visibleOpportunities.map((op) => {
-                                    const priceLabel = isValidCurrencyCode(op.currency) ? t('home.opportunities.price') : t('home.opportunities.priceUnknownCurrency', { na: NA });
-                                    return (
-                                        <IntentLink key={op.symbol} href={`/research/${op.symbol}?view=valoracion`}>
-                                            <div className="surface-card p-4 bg-surface-1 rounded-xl border border-gray-700/30 hover:border-purple-500/50 hover:bg-surface-2 transition-all group">
-                                                <div className="flex justify-between items-start mb-2">
-                                                    <div>
-                                                        <h3 className="font-bold text-white group-hover:text-purple-400 transition-colors">{op.symbol}</h3>
-                                                        <p className="text-xs text-gray-400 tabular-nums">
-                                                            {priceLabel}: {isValidCurrencyCode(op.currency) ? formatPrice(op.price, op.currency) : formatNumber(op.price)}
-                                                        </p>
-                                                    </div>
-                                                    <Badge className="border-good/30 bg-good/10 text-good tabular-nums">
-                                                        {t('home.opportunities.potential', { value: formatPercent(op.upside, { fromRatio: false, digits: 1, signDisplay: 'always' }) })}
-                                                    </Badge>
-                                                </div>
-                                                <div className="w-full bg-gray-800 h-1.5 rounded-full mt-2 overflow-hidden">
-                                                    <div
-                                                        className="h-full bg-gradient-to-r from-good-strong to-good"
-                                                        style={{ width: `${Math.min(op.upside, 100)}%` }}
-                                                    />
-                                                </div>
-                                                <CanonicalFairValueInline
-                                                    align="right"
-                                                    asOf={op.fairValueAsOf ?? null}
-                                                    className="mt-2"
-                                                    compact
-                                                    currency={op.fairValueCurrency ?? null}
-                                                    label={op.fairValueLabel ? t('home.opportunities.source', { label: fairValueLabelText(op.fairValueLabel, locale) }) : null}
-                                                    locale={locale}
-                                                    publishable={op.publishable ?? !op.orientation}
-                                                    source={op.fairValueSource ?? null}
-                                                    stale={op.stale ?? false}
-                                                    unknownCurrencyText={t('home.opportunities.fairUnknown', { na: NA, value: formatNumber(op.fairValue) })}
-                                                    value={op.fairValue}
-                                                    warnings={op.fairValueWarnings}
-                                                />
-                                            </div>
-                                        </IntentLink>
-                                    );
-                                })}
-                            </div>
-                            {/* Recortar la parrilla no puede callar lo que queda fuera. */}
-                            {opportunities.length > OPPORTUNITY_TILE_LIMIT && (
-                                <p className="mt-4 text-xs text-gray-500">
-                                    {t('home.opportunities.topN', { limit: OPPORTUNITY_TILE_LIMIT, total: opportunities.length })}
-                                </p>
-                            )}
-                        </>
-                    ) : null}
-                </CardContent>
-            </Card>
+                <HomeOpportunitiesSection
+                    opportunities={opportunities}
+                    dcfScope={dcfScope}
+                    loading={opportunitiesLoading}
+                    error={opportunitiesError}
+                    minMarketCap={MIN_MARKET_CAP}
+                    onRetry={() => retrySection('opportunities')}
+                />
             )}
         </div>
     );
