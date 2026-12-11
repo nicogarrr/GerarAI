@@ -284,19 +284,6 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                             {t('propicks.content.appliedSummary', { score: appliedFilters.minScore, sort: t(SORT_LABEL_KEYS[appliedFilters.sortBy]) })}
                         </p>
                     ) : null}
-                    {/* Leyenda de grados y de n/d*: el badge (A/B/…) y el «n/d*»
-                        de las categorías no decían qué significan. */}
-                    {picks.length > 0 ? (
-                        <p className="mt-2 text-xs leading-5 text-gray-500">{t('propicks.content.gradeLegend')}</p>
-                    ) : null}
-                    {/* Cobertura junto a los picks, no enterrada bajo la
-                        tarjeta de refresco de la barra lateral: en vivo el
-                        «9 de 20 sin datos» es la única explicación de por
-                        qué 9 tarjetas marcan n/d, y se leía en letra pequeña
-                        gris al final de la columna. Ronda A12. */}
-                    {neutralNote ? (
-                        <p className="mt-2 text-xs leading-5 text-gray-500">{neutralNote.marker} {neutralNote.text}</p>
-                    ) : null}
                     {/* Notas que se repetian en las 20 tarjetas (40 bloques
                         identicos en vivo): una sola vez aqui, junto a los
                         picks. La del margen explica por que un valor «caro»
@@ -311,6 +298,19 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                                 {t('propicks.content.confidence')}: {t('propicks.content.confidenceNote')}
                             </p>
                         </div>
+                    ) : null}
+                    {/* Leyenda de grados y de n/d*: el badge (A/B/…) y el «n/d*»
+                        de las categorías no decían qué significan. */}
+                    {picks.length > 0 ? (
+                        <p className="mt-2 text-xs leading-5 text-gray-500">{t('propicks.content.gradeLegend')}</p>
+                    ) : null}
+                    {/* Cobertura junto a los picks, no enterrada bajo la
+                        tarjeta de refresco de la barra lateral: en vivo el
+                        «9 de 20 sin datos» es la única explicación de por
+                        qué 9 tarjetas marcan n/d, y se leía en letra pequeña
+                        gris al final de la columna. Ronda A12. */}
+                    {neutralNote ? (
+                        <p className="mt-2 text-xs leading-5 text-gray-500">{neutralNote.marker} {neutralNote.text}</p>
                     ) : null}
                 </div>
 
