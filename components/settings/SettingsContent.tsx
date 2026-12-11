@@ -30,10 +30,15 @@ export type SettingsContentProps = {
 export default async function SettingsContent({ declarant, llm, llmUsage, currency, ibkr, dca, username }: SettingsContentProps) {
   const t = await getT();
   const unavailable = <p className="text-sm text-gray-400">{t('settings.unavailable')}</p>;
+  // Ancho de escritorio (W17): la columna max-w-3xl (768 px) dejaba los
+  // laterales vacíos a 1920 px. Por debajo de xl se mantiene la columna
+  // única; a partir de xl el tope es 1600 px y los paneles fluyen en 2
+  // columnas reales (título y navegación ocupan las dos). Solo ancho y
+  // columnas: la estructura de páginas de Ajustes es del W6.
   return (
-    <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-col gap-5">
-      <h1 className="text-3xl font-bold tracking-tight text-gray-100">{t('settings.title')}</h1>
-      <nav aria-label={t('settings.navAria')} className="flex flex-wrap gap-2 text-sm">
+    <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-col gap-5 xl:max-w-[1600px] xl:grid xl:grid-cols-2">
+      <h1 className="text-3xl font-bold tracking-tight text-gray-100 xl:col-span-2">{t('settings.title')}</h1>
+      <nav aria-label={t('settings.navAria')} className="flex flex-wrap gap-2 text-sm xl:col-span-2">
         {[
           ['idioma', t('settings.sections.language')], ['usuario', t('settings.sections.username')], ['ibkr', t('settings.sections.ibkr')], ['divisa', t('settings.sections.currency')], ['telegram', t('settings.sections.telegram')], ['dca', t('settings.sections.dca')], ['llm', t('settings.sections.llm')], ['fiscal', t('settings.sections.tax')],
         ].map(([id, label]) => (

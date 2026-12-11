@@ -122,7 +122,8 @@
     "backendDown": "El motor de datos no está disponible ahora mismo. Si el backend se está arrancando, espera unos segundos y pulsa Reintentar.",
     "unexpected": "Se produjo un error inesperado. Inténtalo de nuevo.",
     "reference": "Referencia: {digest}",
-    "retry": "Reintentar"
+    "retry": "Reintentar",
+    "goHome": "Volver a inicio"
   },
   "thesisTrackRecord": {
     "title": "Nuestro acierto",

@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect } from 'react';
-import { AlertTriangle, RotateCcw } from 'lucide-react';
+import Link from 'next/link';
+import { AlertTriangle, Home, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useT } from '@/lib/i18n/client';
 import { reportClientError } from '@/lib/report-client-error';
@@ -35,9 +36,13 @@ export function RouteErrorView({
     reportClientError(error, 'boundary');
   }, [error]);
 
+  // Ancho de escritorio (W17): la página de error era un texto centrado
+  // con toda la pantalla negra vacía debajo. Ahora ocupa el alto visible
+  // (centrada de verdad) y ofrece acciones útiles: reintentar o volver a
+  // Inicio, en vez de dejar al usuario sin salida.
   return (
-    <main id="content" tabIndex={-1} className="px-4 py-8">
-      <section aria-live="assertive" role="alert" className="mx-auto max-w-2xl rounded-lg border border-red-900/70 bg-red-950/20 p-6">
+    <main id="content" tabIndex={-1} className="flex min-h-[60dvh] items-center justify-center px-4 py-8">
+      <section aria-live="assertive" role="alert" className="mx-auto w-full max-w-2xl rounded-lg border border-red-900/70 bg-red-950/20 p-6">
         <div className="flex items-start gap-3">
           <AlertTriangle aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-red-300" />
           <div className="flex-1">
@@ -48,10 +53,18 @@ export function RouteErrorView({
                 : t('ui.rootError.unexpected')}
             </p>
             {error.digest ? <p className="mt-2 text-xs text-gray-500">{t('ui.rootError.reference', { digest: error.digest })}</p> : null}
-            <Button className="mt-4 min-h-11" onClick={reset} type="button" variant="outline">
-              <RotateCcw aria-hidden="true" className="h-4 w-4" />
-              {t('ui.rootError.retry')}
-            </Button>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button className="min-h-11" onClick={reset} type="button" variant="outline">
+                <RotateCcw aria-hidden="true" className="h-4 w-4" />
+                {t('ui.rootError.retry')}
+              </Button>
+              <Button asChild className="min-h-11" type="button" variant="ghost">
+                <Link href="/inicio">
+                  <Home aria-hidden="true" className="h-4 w-4" />
+                  {t('ui.rootError.goHome')}
+                </Link>
+              </Button>
+            </div>
           </div>
         </div>
       </section>
