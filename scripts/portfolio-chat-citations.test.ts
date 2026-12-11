@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 // @ts-expect-error Node strip-types requires explicit extension.
-import { citationKindLabelFor, toPortfolioChatCitations } from '../lib/chat/citations.ts';
+import { citationKindLabelFor, isInternalSourcePath, toPortfolioChatCitations } from '../lib/chat/citations.ts';
 // @ts-expect-error Node strip-types requires explicit extension.
 import { createTranslator } from '../lib/i18n/translate.ts';
 
@@ -44,6 +44,30 @@ test('Cerebro enlaza datos propios solo a rutas internas conocidas', () => {
     }
     for (const url of ['//evil.example', '/api/admin', '/research/AAPL?view=news', '/research/AAPL?view=financials&redirect=https://evil.example', '/knowledge?document=abc']) {
         assert.equal(toPortfolioChatCitations([{ type: 'market_price', id: 1, title: 'Dato', url }])[0]?.url, null);
+    }
+});
+
+test('authorized view citations keep only canonical internal links', () => {
+    for (const url of ['/portfolio', '/risk', '/portfolio/intelligence?years=1', '/portfolio/intelligence?years=20', '/research/AAPL', '/research/AAPL?view=tesis', '/research/BRK.B?view=finanzas', '/research/RDS-A?view=fuentes', '/research/AAPL?view=valoracion', '/research/AAPL?view=seguimiento']) {
+        assert.equal(toPortfolioChatCitations([{ type: 'authorized_view', id: url, title: 'GerarAI', url }])[0]?.url, url);
+    }
+    for (const url of [
+        '/risk?x=1', '/risk#x', '/risk/', '/risk\n', '//evil.example/risk', 'https://evil.example/risk',
+        '/portfolio/intelligence?years=0', '/portfolio/intelligence?years=21', '/portfolio/intelligence?years=01',
+        '/portfolio/intelligence?years=1e1', '/portfolio/intelligence?years=1&years=2', '/portfolio/intelligence?years=%31',
+        '/research/AAPL?view=tesis&view=finanzas', '/research/AA%2FPL?view=finanzas', '/research/AAPL/foo?view=tesis',
+        '/research/aapl?view=tesis', '/research/NEWS?view=fuentes', '/research/MOAT-RANKING?view=finanzas',
+        '/research/..?view=tesis', '/research/AAPL?view=fuentes#fragment', '/research/NEWS', '/research/AAPL?view=resumen',
+        '/research/AAPL?view=thesis', '/research/AAPL?view=financials', '/research/AAPL?view=noticias', '/knowledge?document=7',
+    ]) {
+        assert.equal(toPortfolioChatCitations([{ type: 'authorized_view', id: url, title: 'GerarAI', url }])[0]?.url, null, url);
+    }
+});
+
+test('authorized-view allowlist does not change legacy destinations', () => {
+    for (const url of ['/research/AAPL?view=financials', '/research/AAPL?view=thesis', '/research/AAPL?view=noticias', '/knowledge?document=7']) {
+        assert.equal(isInternalSourcePath(url), true, url);
+        assert.equal(toPortfolioChatCitations([{ type: 'financial_fact', id: url, title: 'Legacy', url }])[0]?.url, url);
     }
 });
 

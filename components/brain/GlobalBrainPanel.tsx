@@ -3,8 +3,8 @@ import { useAiAvailability } from '@/components/ai/AiAvailabilityNotice';
 import { readBrainChatModel } from '@/lib/brain/chat-model';
 import { TickerSearchInput } from '@/components/search/TickerSearchInput';
 
-import { memo, useCallback, useState, useRef, useEffect, type ComponentProps } from 'react';
-import { usePathname } from 'next/navigation';
+import { createContext, memo, useCallback, useContext, useState, useRef, useEffect, type ComponentProps } from 'react';
+import { usePathname, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { CardContent, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
@@ -17,7 +17,8 @@ import { chatWithPortfolio } from '@/lib/actions/brain.actions';
 import { askResearchAssistantAction } from '@/lib/research/assistant-actions';
 import type { AssistantResponse } from '@/lib/research/assistant-contract';
 import { brainHandoffContext, type OpenBrainDetail, type KnowledgeBrainContext } from '@/lib/brain/open-brain';
-import { brainPageContext } from '@/lib/brain/page-context';
+import { brainCompanyViewHref, brainPageContext, brainPageView } from '@/lib/brain/page-context';
+import type { TabKey } from '@/lib/research/research-views';
 import { BrainGuideAnswer } from './BrainGuideAnswer';
 import dynamic from 'next/dynamic';
 
@@ -25,9 +26,48 @@ import dynamic from 'next/dynamic';
 // cuando el Cerebro pinta una respuesta. Importado estático viajaba en el
 // layout autenticado, es decir, en la carga inicial de TODAS las páginas,
 // aunque el panel esté cerrado. Se carga al abrir el panel (ver efecto abajo).
-const ReactMarkdown = dynamic(() => import('react-markdown'), {
-    loading: () => <span className="block h-4 w-2/3 animate-pulse rounded bg-slate-700/60" aria-hidden="true" />,
-});
+// remark-gfm viaja en el MISMO import diferido (tablas y autolinks GFM);
+// ni react-markdown ni remark-gfm entran en el grafo estático del panel.
+// Mientras llega el chunk diferido, cada burbuja muestra un esqueleto con
+// FORMA de respuesta (varias líneas que respiran): una cápsula vacía no
+// comunicaba que ahí va contenido (revisión independiente). El aviso para
+// lector de pantalla sale UNA sola vez por carga de página: todo el historial
+// monta el fallback a la vez y anunciar cada burbuja sería ruido; las demás
+// instancias quedan aria-hidden (su esqueleto es decorativo). El chunk se
+// cachea tras la primera carga, así que el fallback apenas vuelve a verse.
+// Registro de fallbacks activos → UNA región role="status" estable DENTRO del
+// diálogo (un nodo en <body> queda fuera del <dialog> modal y puede ser
+// inerte para AT; y un flag de módulo nunca se rearma: StrictMode y
+// cerrar/reabrir durante la carga se quedaban mudos — revisión independiente).
+// El texto depende del nº REAL de burbujas cargando: al llegar el chunk baja
+// a 0 y la región se vacía; una carga posterior la vuelve a llenar.
+const MarkdownLoadingRegisterContext = createContext<() => () => void>(() => () => {});
+
+// Ancho INTRÍNSECO (w-56 max-w-full), no porcentual: la burbuja mide
+// shrink-to-fit y un porcentaje sobre ella se resolvía a 0 px reales a 320 y
+// 390 px (medido en Chromium por la revisión independiente). Con el envoltorio
+// en rem las barras porcentuales sí tienen base y la burbuja crece hasta él.
+function MarkdownLoadingFallback() {
+    const register = useContext(MarkdownLoadingRegisterContext);
+    useEffect(() => register(), [register]);
+    return (
+        <span className="block w-56 max-w-full space-y-2 py-1" aria-hidden="true">
+            <span className="block h-3.5 w-2/3 animate-pulse rounded bg-slate-700/60" />
+            <span className="block h-3.5 w-11/12 animate-pulse rounded bg-slate-700/60" />
+            <span className="block h-3.5 w-1/2 animate-pulse rounded bg-slate-700/60" />
+        </span>
+    );
+}
+
+const ReactMarkdownGfm = dynamic(
+    () => Promise.all([import('react-markdown'), import('remark-gfm')]).then(([rm, gfm]) => {
+        const RM = rm.default;
+        return function ReactMarkdownWithGfm(props: ComponentProps<typeof RM>) {
+            return <RM remarkPlugins={[gfm.default]} {...props} />;
+        };
+    }),
+    { loading: MarkdownLoadingFallback },
+);
 import type { PortfolioChatCitation } from '@/lib/chat/citations';
 import type { ExpertName, ExpertSummary } from '@/lib/chat/expert-team';
 import { BrainExpertTeam } from './BrainExpertTeam';
@@ -39,6 +79,14 @@ import { analysisLabels, analysisToText, isSubmitShortcut } from '@/lib/knowledg
 
 /** Preguntas sugeridas en el idioma elegido (en español, las de BRAIN_SUGGESTED_QUESTIONS / SUGGESTED_QUESTIONS). */
 const BRAIN_SUGGESTION_KEYS = ['brain.suggested.general.q1', 'brain.suggested.general.q2', 'brain.suggested.general.q3', 'brain.suggested.general.q4'] as const;
+const COMPANY_TAB_LABELS = {
+    resumen: 'brain.panel.companyTabs.resumen',
+    tesis: 'brain.panel.companyTabs.tesis',
+    finanzas: 'brain.panel.companyTabs.finanzas',
+    valoracion: 'brain.panel.companyTabs.valoracion',
+    seguimiento: 'brain.panel.companyTabs.seguimiento',
+    fuentes: 'brain.panel.companyTabs.fuentes',
+} as const satisfies Record<TabKey, string>;
 const LIBRARY_SUGGESTION_KEYS = ['brain.suggested.library.q1', 'brain.suggested.library.q2', 'brain.suggested.library.q3', 'brain.suggested.library.q4'] as const;
 
 const BrainLibraryAnswer = dynamic(() => import('./BrainLibraryAnswer').then(m => m.BrainLibraryAnswer));
@@ -47,6 +95,8 @@ export interface BrainMessage {
     role: 'user' | 'assistant';
     content: string;
     citations?: PortfolioChatCitation[];
+    /** Confirmación del backend, vinculada solo a la respuesta que la recibió. */
+    viewUsed?: boolean;
     experts?: ExpertName[] | null;
     expertsTimedOut?: ExpertName[] | null;
     expertSummary?: ExpertSummary[] | null;
@@ -84,15 +134,18 @@ type ContextEcho = {
  * montado en el layout) carga al abrirlo. Panel lateral en escritorio, hoja
  * sobre la BottomNav en móvil; en la biblioteca y las cartas, el mismo panel
  * flotante con el contexto de doctrina de la página.
- * Cada pregunta lleva el contexto de página explícito (pastilla "Viendo X");
- * el eco que devuelve el servidor (IDs resueltos y permisos aplicados allí)
- * manda sobre la etiqueta local. Solo lectura.
+ * La pastilla identifica la página abierta, no demuestra qué datos usó el
+ * servidor. El chat general puede recibir además una vista permitida.
  */
 export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setMessages, onClose, onClearKnowledge }: GlobalBrainPanelProps) {
     const t = useT();
     const locale = useLocale();
     const pathname = usePathname();
+    const search = useSearchParams();
     const page = brainPageContext(pathname, locale);
+    const view = brainPageView(page, search);
+    const chatPage = page && view ? { ...page, view } : page;
+    const contextKey = JSON.stringify([pathname, view]);
     // El panel solo se monta al abrirlo (chunk diferido desde GlobalBrain):
     // precarga el renderizador de markdown nada más montar, antes de que
     // llegue la primera respuesta, para que no se note la carga diferida.
@@ -121,7 +174,8 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
     const [showGuideInput, setShowGuideInput] = useState(false);
     const [reviewId, setReviewId] = useState<number | undefined>(initialHandoff?.reviewId);
 
-    const [echo, setEcho] = useState<ContextEcho | null>(null);
+    const [replyEcho, setReplyEcho] = useState<{ contextKey: string; echo: ContextEcho } | null>(null);
+    const echo = replyEcho?.contextKey === contextKey ? replyEcho.echo : null;
     const [input, setInput] = useState(() => openDetail?.detail?.question?.slice(0, 2000) ?? '');
     const [loading, setLoading] = useState(false);
     const [copied, setCopied] = useState<number | null>(null);
@@ -168,6 +222,16 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
         if (openDetail.detail?.question) setInput(openDetail.detail.question.slice(0, 2000));
     }, [openDetail]);
 
+    // Nº de burbujas esperando el chunk de markdown: alimenta la región viva
+    // estable del diálogo (siempre montada, se llena al cargar y se vacía al
+    // terminar). Varios fallbacks activos cuentan como UNA carga: el texto no
+    // cambia mientras el contador siga por encima de cero.
+    const [markdownLoadingCount, setMarkdownLoadingCount] = useState(0);
+    const registerMarkdownLoading = useCallback(() => {
+        setMarkdownLoadingCount((c) => c + 1);
+        return () => setMarkdownLoadingCount((c) => Math.max(0, c - 1));
+    }, []);
+
     // Estable entre renders (solo usa setCopied): así BrainMessageBubble
     // (memo) no se vuelve a pintar al teclear en el campo de mensaje.
     const copyMessage = useCallback(async (index: number, content: string) => {
@@ -196,22 +260,23 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
         setLibraryTicker(knowledge?.ticker ?? '');
     }
 
-    // La pastilla "Viendo X": el eco del servidor manda sobre la etiqueta local.
-    const viewing = knowledge?.documentTitle ?? echo?.label ?? page?.label ?? null;
-    // Y la pastilla NAVEGA: si el eco resolvió un ticker va a su ficha; si no,
-    // a la página que el cliente está viendo (la pastilla deja de ser texto muerto).
-    const viewingHref = echo?.ticker
-        ? `/research/${encodeURIComponent(echo.ticker)}`
+    const tabLabel = view?.kind === 'company' ? t(COMPANY_TAB_LABELS[view.tab])
+        : view?.tab === 'inteligencia' ? t('nav.items.inteligencia')
+        : view?.tab === 'riesgo' ? t('nav.items.exposiciones') : null;
+    // La vista activa se identifica incluso si el servidor no la consultó.
+    // No reinterpretar un eco de empresa del chat como un cambio de pestaña.
+    const viewing = knowledge?.documentTitle ?? (view && tabLabel && page?.label
+        ? `${page.label} · ${tabLabel}` : echo?.label ?? page?.label ?? null);
+    const viewingHref = view?.kind === 'company' && page?.ticker ? brainCompanyViewHref(page.ticker, view.tab)
+        : view?.kind === 'portfolio' && view.tab === 'inteligencia' ? `/portfolio/intelligence?years=${view.years}`
+        : echo?.ticker && (!page?.ticker || echo.ticker !== page.ticker) ? `/research/${encodeURIComponent(echo.ticker)}`
         : page?.path ?? null;
-    // En móvil la pastilla muestra solo un ojo y la etiqueta (sin el "Viendo"),
-    // para que la cabecera quepa en una fila; el texto completo queda para
-    // lectores de pantalla y en el title. En escritorio se ve como siempre.
-    const viewingText = viewing ? t('brain.panel.viewing', { label: viewing }) : undefined;
+    const viewingText = viewing ? t('brain.panel.pageHint', { label: viewing }) : undefined;
     const viewingContent = viewing ? (
         <>
             <Eye aria-hidden="true" className="h-3.5 w-3.5 shrink-0 sm:hidden" />
-            <span aria-hidden="true" className="min-w-0 truncate sm:hidden">{viewing}</span>
-            <span className="sr-only sm:not-sr-only sm:whitespace-nowrap">{viewingText}</span>
+            <span aria-hidden="true" className="min-w-0 truncate sm:hidden">{!knowledge && tabLabel ? tabLabel : viewing}</span>
+            <span className="sr-only sm:not-sr-only sm:min-w-0 sm:truncate">{viewingText}</span>
         </>
     ) : null;
 
@@ -229,12 +294,11 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
         }
     }, [messages, isMaximized]);
 
-    // Al cambiar de página el eco viejo deja de ser válido: vuelve la etiqueta
-    // local. Ajuste durante el render (reset al cambiar un valor), no efecto.
-    const [prevPathname, setPrevPathname] = useState(pathname);
-    if (prevPathname !== pathname) {
-        setPrevPathname(pathname);
-        setEcho(null);
+    // Un cambio de ruta o filtro compatible invalida el eco anterior.
+    const [previousContextKey, setPreviousContextKey] = useState(contextKey);
+    if (previousContextKey !== contextKey) {
+        setPreviousContextKey(contextKey);
+        setReplyEcho(null);
     }
 
     // Native modal owns top layer, inertness, focus containment and Escape.
@@ -308,7 +372,7 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
                     page,
                     history,
                 });
-                if (result.context) setEcho(result.context);
+                if (result.context) setReplyEcho({ contextKey, echo: result.context });
                 setMessages(prev => [...prev, {
                     role: 'assistant',
                     content: result.answer?.trim() ? result.answer : t('brain.panel.guideEmpty', { ticker: cleanTicker }),
@@ -332,11 +396,11 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
         }
         try {
             const result = chatModel
-                ? await chatWithPortfolio(userMsg, userId, page, history, chatModel)
-                : await chatWithPortfolio(userMsg, userId, page, history);
-            if (result.context) setEcho(result.context);
+                ? await chatWithPortfolio(userMsg, userId, chatPage, history, chatModel)
+                : await chatWithPortfolio(userMsg, userId, chatPage, history);
+            if (result.context) setReplyEcho({ contextKey, echo: result.context });
             if (result.success) {
-                setMessages(prev => [...prev, { role: 'assistant', content: result.message, citations: result.citations, experts: result.experts, expertsTimedOut: result.expertsTimedOut, expertSummary: result.expertSummary, proposedActions: resolveProposedActions(result.proposedActions ?? [], result.proposedActionTargets), confidence: result.confidence ?? null }]);
+                setMessages(prev => [...prev, { role: 'assistant', content: result.message, citations: result.citations, viewUsed: view && typeof result.context?.view_used === 'boolean' ? result.context.view_used : undefined, experts: result.experts, expertsTimedOut: result.expertsTimedOut, expertSummary: result.expertSummary, proposedActions: resolveProposedActions(result.proposedActions ?? [], result.proposedActionTargets), confidence: result.confidence ?? null }]);
             } else {
                 setMessages(prev => [...prev, { role: 'assistant', content: result.message || t('brain.panel.unknownError') }]);
             }
@@ -350,6 +414,7 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
     // Panel: lateral derecho a toda altura en escritorio; hoja sobre la
     // BottomNav en móvil.
     const panel = (
+        <MarkdownLoadingRegisterContext.Provider value={registerMarkdownLoading}>
         <dialog
             ref={setDialogRef}
             aria-labelledby="global-brain-title"
@@ -363,12 +428,16 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
             }`}
         >
             <DialogPortalContainerProvider value={portalContainer}>
+            {/* Región viva ESTABLE del diálogo: montada siempre y vacía; se
+                rellena mientras haya burbujas esperando el chunk de markdown y
+                se vacía al terminar (un solo anuncio por episodio de carga). */}
+            <div role="status" className="sr-only">{markdownLoadingCount > 0 ? t('brain.answerLoading') : ''}</div>
             {/* Móvil (<sm): una sola fila de 60 px con áreas táctiles de 44 px; el
-                título y la pastilla "Viendo" se abrevian a la vista pero conservan
+                título y la pastilla de página se abrevian a la vista pero conservan
                 el texto completo para lectores de pantalla. Con selector abierto se reserva su ancho y
                 se ajustan los espacios sin recortar las etiquetas. */}
             <CardHeader className="shrink-0 gap-1 space-y-0 px-2 py-2 sm:gap-0 sm:space-y-1.5 sm:p-4 border-b border-indigo-500/20 flex flex-row items-center justify-between bg-indigo-900/20">
-                <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1 sm:flex-initial sm:flex-wrap sm:gap-2">
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1 sm:flex-initial sm:gap-2">
                     <BrainGlassesIcon className="h-9 w-9 shrink-0 object-contain" />
                     <CardTitle as="h2" id="global-brain-title" className="shrink-0 text-sm font-medium">
                         <span aria-hidden="true" className="sm:hidden">{t('brain.panel.titleShort')}</span>
@@ -408,16 +477,16 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
                             <Link
                                 href={viewingHref}
                                 data-testid="brain-page-context"
-                                title={echo?.company_name ?? viewingText}
-                                className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 max-w-32 truncate rounded-full border border-indigo-500/40 bg-indigo-500/10 px-2 py-0.5 text-xs text-indigo-300 hover:border-indigo-400 hover:text-indigo-200 sm:justify-start"
+                                title={view?.kind === 'company' ? viewingText : echo?.company_name ?? viewingText}
+                                className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 max-w-32 rounded-full sm:max-w-64 border border-indigo-500/40 bg-indigo-500/10 px-2 py-0.5 text-xs text-indigo-300 hover:border-indigo-400 hover:text-indigo-200 sm:justify-start"
                             >
                                 {viewingContent}
                             </Link>
                         ) : (
                             <span
                                 data-testid="brain-page-context"
-                                title={echo?.company_name ?? viewingText}
-                                className="inline-flex min-w-0 shrink items-center gap-1 max-w-32 truncate rounded-full border border-indigo-500/40 bg-indigo-500/10 px-2 py-0.5 text-xs text-indigo-300 sm:block"
+                                title={view?.kind === 'company' ? viewingText : echo?.company_name ?? viewingText}
+                                className="inline-flex min-w-0 shrink items-center gap-1 max-w-32 truncate rounded-full border border-indigo-500/40 bg-indigo-500/10 px-2 py-0.5 text-xs text-indigo-300 sm:max-w-64"
                             >
                                 {viewingContent}
                             </span>
@@ -543,22 +612,40 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
             </CardFooter>
             </DialogPortalContainerProvider>
         </dialog>
+        </MarkdownLoadingRegisterContext.Provider>
     );
     return panel;
 }
 
 // Elementos del markdown de las respuestas, fijos a nivel de módulo: un objeto
 // nuevo en cada render obligaba a react-markdown a rehacer todo el árbol.
-const MARKDOWN_COMPONENTS: ComponentProps<typeof ReactMarkdown>['components'] = {
+const MARKDOWN_COMPONENTS: ComponentProps<typeof ReactMarkdownGfm>['components'] = {
     h3: ({ node, ...props }) => <h3 className="text-base font-bold text-indigo-300 mt-2 mb-1" {...props} />,
     ul: ({ node, ...props }) => <ul className="list-disc pl-4 space-y-1" {...props} />,
     li: ({ node, ...props }) => <li className="text-slate-300" {...props} />,
     strong: ({ node, ...props }) => <strong className="font-semibold text-white bg-indigo-500/10 px-1 rounded" {...props} />,
-    // Los enlaces de la respuesta son navegación real: las rutas
-    // internas (/research/ASTS, /portfolio…) abren con next/link
-    // sin recargar la app; las externas abren en pestaña nueva.
+    // w-max min-w-full: la tabla mide su ANCHO INTRINSECO (con w-full se
+    // comprimía a la burbuja y en 390 px una tabla de 8 columnas partía
+    // cifras y palabras en vertical — revisión independiente). El exceso se
+    // desplaza dentro de la burbuja; tabIndex+role+label = teclado y lectores.
+    table: ({ node, ...props }) => (
+        <div className="my-2 max-w-full overflow-x-auto" role="region" aria-label="Tabla" tabIndex={0}>
+            <table className="w-max min-w-full border-collapse text-xs" {...props} />
+        </div>
+    ),
+    // nowrap + overflow-wrap normal: dentro de una celda nada se parte por
+    // caracteres (la burbuja madre usa overflow-wrap:anywhere para URLs).
+    th: ({ node, ...props }) => <th className="whitespace-nowrap [overflow-wrap:normal] border-b border-slate-600 px-2 py-1 text-left font-semibold text-slate-200" {...props} />,
+    td: ({ node, ...props }) => <td className="whitespace-nowrap [overflow-wrap:normal] border-b border-slate-700/60 px-2 py-1 tabular-nums text-slate-300" {...props} />,
+    // Los enlaces de la respuesta son navegación real: las rutas internas
+    // de ESTA app (/research/ASTS, /portfolio…, anclas #sección) abren sin
+    // recargar; TODO lo demás es externo y abre en pestaña nueva. Ojo con
+    // «//host/ruta»: empieza por «/» pero es protocol-relative (red externa),
+    // no una ruta interna — revisión independiente. La URL ya viene saneada
+    // por el parser (react-markdown bloquea javascript: por defecto) y no
+    // hay HTML en crudo (sin rehype-raw).
     a: ({ node, href, children, ...props }) =>
-        href && href.startsWith('/') ? (
+        href && (/^\/(?!\/)/.test(href) || href.startsWith('#')) ? (
             <Link href={href} className="text-indigo-300 underline underline-offset-2 hover:text-indigo-200">
                 {children}
             </Link>
@@ -568,6 +655,16 @@ const MARKDOWN_COMPONENTS: ComponentProps<typeof ReactMarkdown>['components'] = 
             </a>
         ),
 };
+
+/**
+ * La respuesta de texto del Cerebro pintada como markdown (GFM incluido),
+ * sobre el texto ORIGINAL: ninguna limpieza por regex (corrompe código
+ * cercado —`2 ** 3` en Python—, spans de doble comilla y escapados; lo mal
+ * formado lo decide react-markdown). Exportada para las pruebas de DOM.
+ */
+export function BrainAnswerMarkdown({ content }: { content: string }) {
+    return <ReactMarkdownGfm components={MARKDOWN_COMPONENTS}>{content}</ReactMarkdownGfm>;
+}
 
 /**
  * Confianza y acciones propuestas de una respuesta del chat general, junto
@@ -663,9 +760,12 @@ const BrainMessageBubble = memo(function BrainMessageBubble({ message: m, index:
                         <BrainGuideAnswer result={m.guide} />
                     ) : m.role === 'assistant' ? (
                         <div className="prose prose-invert prose-sm max-w-none [&>h3]:text-indigo-400 [&>h3]:font-bold [&>h3]:mt-2 [&>h3]:mb-1 [&>ul]:list-disc [&>ul]:pl-4 [&>strong]:text-white">
-                            <ReactMarkdown components={MARKDOWN_COMPONENTS}>
-                                {m.content}
-                            </ReactMarkdown>
+                            <BrainAnswerMarkdown content={m.content} />
+                            {m.viewUsed !== undefined ? (
+                                <p className="my-2 text-xs text-slate-300" data-testid="brain-answer-view-status">
+                                    {t(m.viewUsed ? 'brain.panel.viewDataUsed' : 'brain.panel.viewDataUnavailable')}
+                                </p>
+                            ) : null}
                             <BrainExpertTeam experts={m.experts} timedOut={m.expertsTimedOut} summary={m.expertSummary} />
                             <BrainSources citations={m.citations} />
                         </div>

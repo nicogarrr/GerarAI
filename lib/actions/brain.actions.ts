@@ -26,6 +26,7 @@ type ResearchChatResponse = {
         ticker: string | null;
         company_name: string | null;
         company_resolved: boolean;
+        view_used?: boolean | null;
     } | null;
     sources: Array<{
         type: string;

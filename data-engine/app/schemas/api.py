@@ -697,6 +697,28 @@ class NewsIngestResponse(BaseModel):
     events: list[ManualNewsResponse]
 
 
+class CompanyChatView(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    kind: Literal["company"]
+    tab: Literal["resumen", "tesis", "finanzas", "valoracion", "seguimiento", "fuentes"]
+
+
+class PortfolioChatView(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    kind: Literal["portfolio"]
+    tab: Literal["resumen", "riesgo", "inteligencia"]
+    years: int | None = Field(default=None, ge=1, le=20)
+
+    @model_validator(mode="after")
+    def _years_only_in_intelligence(self) -> "PortfolioChatView":
+        if self.years is not None and self.tab != "inteligencia":
+            raise ValueError("years is only supported for portfolio intelligence")
+        return self
+
+
+ChatView = Annotated[CompanyChatView | PortfolioChatView, Field(discriminator="kind")]
+
+
 class ChatPageContext(BaseModel):
     """Contexto de página explícito ("Viendo X") enviado por el cliente.
 
@@ -708,6 +730,7 @@ class ChatPageContext(BaseModel):
     path: str = Field(min_length=1, max_length=240)
     label: str | None = Field(default=None, max_length=120)
     ticker: str | None = Field(default=None, max_length=20)
+    view: ChatView | None = None
 
 
 class ChatTurn(BaseModel):

@@ -13,8 +13,9 @@ const route = readFileSync('data-engine/app/api/routes/research_assistant.py', '
 test('el modo guia del Cerebro envia contexto de pagina e historial', () => {
   const guide = brain.slice(brain.indexOf('askResearchAssistantAction({'), brain.indexOf('} catch', brain.indexOf('askResearchAssistantAction({')));
   assert.match(guide, /\bpage,/);
+  assert.doesNotMatch(guide, /\bchatPage\b/);
   assert.match(guide, /\bhistory,/);
-  assert.match(guide, /setEcho\(result\.context\)/);
+  assert.match(guide, /setReplyEcho\(\{ contextKey, echo: result\.context \}\)/);
 });
 
 test('el cliente del asistente reenvia page e historial acotado', () => {

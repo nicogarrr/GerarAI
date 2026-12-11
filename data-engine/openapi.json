@@ -2339,6 +2339,31 @@
               }
             ],
             "title": "Ticker"
+          },
+          "view": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "company": "#/components/schemas/CompanyChatView",
+                    "portfolio": "#/components/schemas/PortfolioChatView"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/CompanyChatView"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PortfolioChatView"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "View"
           }
         },
         "required": [
@@ -2990,6 +3015,34 @@
           "items"
         ],
         "title": "CompanyBasicsBatchOut",
+        "type": "object"
+      },
+      "CompanyChatView": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "company",
+            "title": "Kind",
+            "type": "string"
+          },
+          "tab": {
+            "enum": [
+              "resumen",
+              "tesis",
+              "finanzas",
+              "valoracion",
+              "seguimiento",
+              "fuentes"
+            ],
+            "title": "Tab",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "tab"
+        ],
+        "title": "CompanyChatView",
         "type": "object"
       },
       "CompanyDividendRecordOut": {
@@ -15351,6 +15404,44 @@
           "observations"
         ],
         "title": "PortfolioBenchmarkOut",
+        "type": "object"
+      },
+      "PortfolioChatView": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "portfolio",
+            "title": "Kind",
+            "type": "string"
+          },
+          "tab": {
+            "enum": [
+              "resumen",
+              "riesgo",
+              "inteligencia"
+            ],
+            "title": "Tab",
+            "type": "string"
+          },
+          "years": {
+            "anyOf": [
+              {
+                "maximum": 20.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Years"
+          }
+        },
+        "required": [
+          "kind",
+          "tab"
+        ],
+        "title": "PortfolioChatView",
         "type": "object"
       },
       "PortfolioConcentrationOut": {

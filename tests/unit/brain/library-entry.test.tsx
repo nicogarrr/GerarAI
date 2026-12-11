@@ -6,7 +6,7 @@ vi.mock('@/components/ai/AiAvailabilityNotice', () => ({
 import {renderToString} from 'react-dom/server';
 import {act,render,screen,waitFor,fireEvent} from '@testing-library/react';
 import {expect,it,vi} from 'vitest';
-vi.mock('next/navigation',()=>({usePathname:()=>'/knowledge'}));
+vi.mock('next/navigation',()=>({useSearchParams:()=>new URLSearchParams(),usePathname:()=>'/knowledge'}));
 vi.mock('@/lib/actions/brain.actions',()=>({chatWithPortfolio:vi.fn()}));
 vi.mock('@/lib/research/assistant-actions',()=>({askResearchAssistantAction:vi.fn()}));
 vi.mock('@/lib/actions/knowledge-chat.actions',()=>({askKnowledge:vi.fn(),askKnowledgeResult:vi.fn(async()=>({ok:true,answer:{status:'sin_datos',retrieval:'solo_texto',message:null,answers:[]}}))}));

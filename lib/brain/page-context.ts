@@ -1,5 +1,5 @@
 /**
- * Contexto de página explícito para el cerebro global (pastilla "Viendo X").
+ * Contexto de página explícito para el cerebro global (pastilla de página).
  *
  * El ticker viaja como TEXTO: la Company se resuelve en el backend dentro
  * del catálogo global; el contenido privado posterior se aísla por tenant.
@@ -12,11 +12,19 @@
  */
 import esBrain from '../i18n/messages/es/brain.json' with { type: 'json' };
 import enBrain from '../i18n/messages/en/brain.json' with { type: 'json' };
+import type { TabKey } from '../research/research-views';
+
+export type BrainPageView =
+    | { kind: 'company'; tab: TabKey }
+    | { kind: 'portfolio'; tab: 'resumen' | 'riesgo' }
+    | { kind: 'portfolio'; tab: 'inteligencia'; years: number };
 
 export type BrainPageContext = {
     path: string;
     label: string | null;
     ticker: string | null;
+    /** Selección de pantalla, no evidencia ni autorización para acceder a datos. */
+    view?: BrainPageView;
 };
 
 type BrainSectionKey = keyof typeof esBrain.panel.pageSections;
@@ -48,6 +56,7 @@ const SECTION_LABELS: Array<[RegExp, BrainSectionKey]> = [
  * cerebro rotulaba /research/news como la empresa "NEWS" y pedía su ficha
  * al catálogo (auditoría v1.0, 2026-10-27). */
 const RESEARCH_RESERVED_ROUTES: Array<[RegExp, BrainSectionKey]> = [
+    [/^\/research\/moat-ranking(?:\/|$)/i, 'researchMoatRanking'],
     [/^\/research\/news(?:\/|$)/i, 'researchNews'],
     [/^\/research\/sources(?:\/|$)/i, 'researchSources'],
     [/^\/research\/assistant(?:\/|$)/i, 'researchAssistant'],
@@ -79,6 +88,7 @@ export const BRAIN_PAGE_KEY_LITERALS = [
     'brain.panel.pageSections.security',
     'brain.panel.pageSections.research',
     'brain.panel.pageSections.settings',
+    'brain.panel.pageSections.researchMoatRanking',
     'brain.panel.pageSections.researchNews',
     'brain.panel.pageSections.researchSources',
     'brain.panel.pageSections.researchAssistant',
@@ -115,4 +125,49 @@ export function brainPageContext(pathname: string | null, locale: 'es' | 'en' = 
         }
     }
     return null;
+}
+
+// Las URLs antiguas redirigen al canon antes de cargar la ficha. Este conjunto
+// es el contrato de transporte, no todos los aliases ni módulos de Research.
+const COMPANY_CHAT_TABS = {
+    resumen: true, tesis: true, finanzas: true, valoracion: true, seguimiento: true, fuentes: true,
+} satisfies Record<TabKey, true>;
+
+export function brainCompanyViewHref(ticker: string, tab: TabKey) {
+    const url = `/research/${encodeURIComponent(ticker)}`;
+    return tab === 'resumen' ? url : `${url}?view=${tab}`;
+}
+
+interface ViewSearchParams {
+    getAll(name: string): readonly string[];
+}
+
+function single(search: ViewSearchParams | null, key: string) {
+    const values = search?.getAll(key) ?? [];
+    return values.length <= 1 ? values[0] : null;
+}
+
+/** Proyeccion opt-in solo para chat general: no transmite URL de búsqueda,
+ * otros filtros, formularios, ni información que esté renderizada en la página. */
+export function brainPageView(page: BrainPageContext | null, search: ViewSearchParams | null): BrainPageView | undefined {
+    if (!page) return undefined;
+    const { path, ticker } = page;
+    if (ticker && TICKER_RE.test(ticker) && path === `/research/${ticker}`) {
+        const view = single(search, 'view');
+        if (view === undefined) return { kind: 'company', tab: 'resumen' };
+        return view !== null && Object.hasOwn(COMPANY_CHAT_TABS, view) ? { kind: 'company', tab: view as TabKey } : undefined;
+    }
+    if (path === '/portfolio') {
+        const tab = single(search, 'tab');
+        return tab === undefined || tab === 'resumen' ? { kind: 'portfolio', tab: 'resumen' } : undefined;
+    }
+    if (path === '/risk') return { kind: 'portfolio', tab: 'riesgo' };
+    if (path === '/portfolio/intelligence') {
+        const years = single(search, 'years');
+        if (years === null) return undefined;
+        // Misma normalización que la página: su defecto es 5, tope 20.
+        const bounded = Math.max(1, Math.min(20, Number(years) || 5));
+        return Number.isSafeInteger(bounded) ? { kind: 'portfolio', tab: 'inteligencia', years: bounded } : undefined;
+    }
+    return undefined;
 }
