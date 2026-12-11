@@ -4,6 +4,8 @@ import {
   baseAssumptionsText,
   blockerLabel,
   dcfReconciliationView,
+  dcfSensitivityView,
+  revenueBaseText,
   reverseDcfText,
   scenarioNotesList,
   scenarioWarningLines,
@@ -68,10 +70,12 @@ describe('reverseDcfText', () => {
 
 describe('baseAssumptionsText', () => {
   const trace = {
-    scenarios: { base: { definition: { assumptions: { fcf_margin: 0.0107, revenue_growth: 0.07 } } } },
+    scenarios: { base: { definition: { assumptions: { fcf_margin: 0.0107, revenue_growth: 0.07, terminal_growth: 0.025 } } } },
     periods: { fcf_margin: 'FY2025' },
     wacc: 0.09,
     wacc_source: 'tag_default',
+    terminal_source: 'inferred_input',
+    revenue_base: { basis: 'ttm', value: 148515000000, period_end: '2025-10-26' },
   };
   it('resume margen con periodo, crecimiento y WACC con fuente', () => {
     const text = baseAssumptionsText(trace);
@@ -81,9 +85,59 @@ describe('baseAssumptionsText', () => {
     expect(text).toContain('WACC 9');
     expect(text).toContain('sin fuente trazable');
   });
+  it('muestra el crecimiento terminal con su fuente y la base de ingresos con fecha', () => {
+    const text = baseAssumptionsText(trace);
+    expect(text).toContain('crecimiento terminal 2,50');
+    expect(text).toContain('inferido');
+    expect(text).toContain('ingresos base 148.515.000.000');
+    expect(text).toContain('TTM');
+    expect(text).toContain('2025-10-26');
+  });
+  it('la base de ingresos es un número tal cual, nunca dinero', () => {
+    expect(revenueBaseText(trace)).not.toContain('$');
+    expect(revenueBaseText(trace)).not.toContain('€');
+    expect(revenueBaseText(trace)).not.toContain('USD');
+    expect(revenueBaseText({ revenue_base: { basis: 'annual', value: 1000, period_end: '2024-12-31' } })).toContain('anual');
+    expect(revenueBaseText({ revenue_base: { basis: 'annual', value: 1000 } })).toContain('sin fecha');
+    expect(revenueBaseText({ revenue_base: { basis: 'annual' } })).toBeNull();
+    expect(revenueBaseText(null)).toBeNull();
+  });
   it('null con traza vacía', () => {
     expect(baseAssumptionsText({})).toBeNull();
     expect(baseAssumptionsText(null)).toBeNull();
+  });
+});
+
+describe('dcfSensitivityView', () => {
+  const grid = {
+    rows: [
+      { revenue_growth: 0.03, values: [{ wacc: 0.08, value_per_share: 100 }, { wacc: 0.09, value_per_share: 90 }, { wacc: 0.1, value_per_share: 80 }] },
+      { revenue_growth: 0.07, values: [{ wacc: 0.08, value_per_share: 130 }, { wacc: 0.09, value_per_share: 120 }, { wacc: 0.1, value_per_share: 110 }] },
+      { revenue_growth: 0.11, values: [{ wacc: 0.08, value_per_share: 170 }, { wacc: 0.09, value_per_share: 150 }, { wacc: 0.1, value_per_share: 140 }] },
+    ],
+  };
+  it('devuelve columnas WACC y marca la celda central como base', () => {
+    const view = dcfSensitivityView(grid);
+    expect(view?.waccs).toEqual([0.08, 0.09, 0.1]);
+    expect(view?.rows).toHaveLength(3);
+    expect(view?.rows[1].cells[1]).toEqual({ value: 120, base: true });
+    expect(view?.rows[0].cells[0].base).toBe(false);
+  });
+  it('admite celdas N/D sin romper el grid', () => {
+    const withNull = structuredClone(grid);
+    withNull.rows[0].values[2].value_per_share = null;
+    expect(dcfSensitivityView(withNull)?.rows[0].cells[2]).toEqual({ value: null, base: false });
+  });
+  it('null con grid ausente, vacío o incoherente', () => {
+    expect(dcfSensitivityView(null)).toBeNull();
+    expect(dcfSensitivityView({})).toBeNull();
+    expect(dcfSensitivityView({ rows: [] })).toBeNull();
+    const mismatched = structuredClone(grid);
+    mismatched.rows[2].values = mismatched.rows[2].values.slice(0, 2);
+    expect(dcfSensitivityView(mismatched)).toBeNull();
+    const badCell = structuredClone(grid);
+    badCell.rows[1].values[1].value_per_share = '120';
+    expect(dcfSensitivityView(badCell)).toBeNull();
   });
 });
 
