@@ -227,20 +227,20 @@
     "clearFilters": "Clear filters"
   },
   "freshnessChunks": {
-    "one": "{{count}} chunk",
-    "other": "{{count}} chunks"
+    "one": "{count} chunk",
+    "other": "{count} chunks"
   },
-  "freshnessIngested": "Added on {{date}}",
-  "freshnessRagIndexed": "{{indexed}} of {{total}} searchable chunks",
+  "freshnessIngested": "Added on {date}",
+  "freshnessRagIndexed": "{indexed} of {total} searchable chunks",
   "freshnessRagUnknown": "Searchability: no data",
   "freshnessStale": "Outdated",
-  "freshnessStaleTitle": "Content from {{date}}: letters, reports and theses older than 5 years may be outdated",
-  "freshnessStaleReason": "Content from {{date}}: over 5 years old",
+  "freshnessStaleTitle": "Content from {date}: letters, reports and theses older than 5 years may be outdated",
+  "freshnessStaleReason": "Content from {date}: over 5 years old",
   "thesisSyncTitle": "Failed thesis syncs",
   "thesisSyncDescription": "The thesis was approved anyway: the failure only stopped it from being copied to the library. Retry it here.",
-  "thesisSyncJob": "Thesis {{ticker}} v{{version}}",
-  "thesisSyncError": "Error: {{error}}",
+  "thesisSyncJob": "Thesis {ticker} v{version}",
+  "thesisSyncError": "Error: {error}",
   "thesisSyncRetry": "Retry",
-  "thesisSyncRetryAria": "Retry sync {{id}}",
+  "thesisSyncRetryAria": "Retry sync {id}",
   "thesisSyncRetried": "Sync retried"
 }

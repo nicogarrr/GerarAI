@@ -227,20 +227,20 @@
     "clearFilters": "Quitar filtros"
   },
   "freshnessChunks": {
-    "one": "{{count}} fragmento",
-    "other": "{{count}} fragmentos"
+    "one": "{count} fragmento",
+    "other": "{count} fragmentos"
   },
-  "freshnessIngested": "Añadido el {{date}}",
-  "freshnessRagIndexed": "{{indexed}} de {{total}} fragmentos buscables",
+  "freshnessIngested": "Añadido el {date}",
+  "freshnessRagIndexed": "{indexed} de {total} fragmentos buscables",
   "freshnessRagUnknown": "Buscabilidad: sin datos",
   "freshnessStale": "Desactualizado",
-  "freshnessStaleTitle": "Contenido del {{date}}: las cartas, informes y tesis de más de 5 años pueden estar desactualizados",
-  "freshnessStaleReason": "Contenido del {{date}}: más de 5 años",
+  "freshnessStaleTitle": "Contenido del {date}: las cartas, informes y tesis de más de 5 años pueden estar desactualizados",
+  "freshnessStaleReason": "Contenido del {date}: más de 5 años",
   "thesisSyncTitle": "Sincronizaciones de tesis fallidas",
   "thesisSyncDescription": "La tesis se aprobó igual: el fallo solo impidió copiarla a la biblioteca. Reinténtalo aquí.",
-  "thesisSyncJob": "Tesis {{ticker}} v{{version}}",
-  "thesisSyncError": "Error: {{error}}",
+  "thesisSyncJob": "Tesis {ticker} v{version}",
+  "thesisSyncError": "Error: {error}",
   "thesisSyncRetry": "Reintentar",
-  "thesisSyncRetryAria": "Reintentar la sincronización {{id}}",
+  "thesisSyncRetryAria": "Reintentar la sincronización {id}",
   "thesisSyncRetried": "Sincronización reintentada"
 }
