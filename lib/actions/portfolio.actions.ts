@@ -989,6 +989,55 @@ export async function getPortfolioTearsheetStrict(userId: string): Promise<Portf
     );
 }
 
+/**
+ * Reconstrucción TWR del historial de cartera (A12, nuevas APIs): el
+ * servicio existe en el backend (`TwrRebuildService`) pero no tenía ruta
+ * HTTP, así que el Historial mostraba Sharpe, caída máxima y días
+ * positivos en N/D sin forma de reconstruir la serie. El plan es un
+ * dry-run (no escribe); el apply solo aplica si la reconstrucción está
+ * verificada y deja backup JSON antes de reemplazar las fotos.
+ */
+export type TwrRebuildPlan = {
+    status: string;
+    portfolio_id?: number | null;
+    method?: string;
+    scope?: string;
+    reconstruction?: Record<string, unknown>;
+    writes?: number;
+    reason?: string;
+    range?: { first: string; last: string };
+    existing_snapshots_in_range?: number;
+    existing_dates?: string[];
+    existing_sources?: string[];
+    rows_to_insert?: number;
+    returns_linked?: number;
+    preview?: Array<Record<string, unknown>>;
+};
+
+export type TwrRebuildResult = TwrRebuildPlan & {
+    applied: boolean;
+    backup_path?: string;
+    deleted_snapshots?: number;
+    inserted_snapshots?: number;
+};
+
+export async function getTwrRebuildPlan(userId: string): Promise<TwrRebuildPlan> {
+    await resolveUserId(userId);
+    return researchRequest<TwrRebuildPlan>('/api/portfolio/twr/rebuild/plan', { fast: true });
+}
+
+export async function applyTwrRebuild(userId: string): Promise<TwrRebuildResult> {
+    const canonicalUserId = await resolveUserId(userId);
+    const result = await researchRequest<TwrRebuildResult>('/api/portfolio/twr/rebuild', {
+        method: 'POST',
+    });
+    if (result.applied) {
+        invalidatePortfolioReads(canonicalUserId);
+        revalidatePath('/portfolio');
+    }
+    return result;
+}
+
 // Tipos + fetcher para lib/actions/portfolio.actions.ts
 
 // Tipos generados desde el OpenAPI del backend (response_model en la ruta);
