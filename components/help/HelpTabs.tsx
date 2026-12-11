@@ -57,7 +57,7 @@ export default function HelpTabs() {
           {t('help.login.prefix')} <span className="text-gray-100">research</span>,{' '}
           <span className="text-gray-100">{t('help.login.portfolio')}</span>, <span className="text-gray-100">{t('help.login.risk')}</span>,{' '}
           <span className="text-gray-100">ProPicks</span>, <span className="text-gray-100">{t('help.login.alerts')}</span>,{' '}
-          <span className="text-gray-100">insiders</span>, <span className="text-gray-100">watchlist</span> {t('help.login.and')}{' '}
+          <span className="text-gray-100">insiders</span>, <span className="text-gray-100">watchlist</span>{' '}{t('help.login.and')}{' '}
           <span className="text-gray-100">{t('help.login.export')}</span>{' '}{t('help.login.description')}{' '}
           <strong className="text-gray-100">{t('help.login.required')}</strong>{t('help.login.public')}
         </p>

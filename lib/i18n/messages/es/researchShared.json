@@ -46,7 +46,7 @@
     "failed": "La valoración no está disponible ahora. Las posiciones y los precios no cambian.",
     "retry": "Reintentar",
     "empty": "Sin empresas con datos de valoración guardados.",
-    "piotroskiPartialScore": "{score} puntos sobre {count} evaluados (de 9)",
+    "piotroskiPartialScore": "{score} puntos de {count} criterios evaluados (9 en total)",
     "backendReasons": {
       "missingScore": "Faltan puntos verificables; no se publica un F-score parcial",
       "noVerifiedPoints": "Ningún punto verificable con los datos disponibles",

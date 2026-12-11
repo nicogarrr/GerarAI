@@ -32,6 +32,14 @@ function Evidence({ evidence }: { evidence: HealthEvidence[] }) {
   const locale = useLocale();
   const format = useFormat();
   const { formatMarketDate } = format;
+  // La etiqueta encabeza la fila («Capital circulante: …»), así que va con
+  // mayúscula inicial aunque el mapa la traiga en minúscula para su uso en
+  // mitad de frase (missing-reason, provenance). Sin tocar el mapa: en el
+  // texto generado de la tesis ese mismo token va en mitad de frase.
+  const factLabel = (metric: string) => {
+    const label = metricLabel(metric, locale);
+    return label.charAt(0).toUpperCase() + label.slice(1);
+  };
   // El id interno del hecho queda en el «title» (diagnóstico), no en el texto.
   // Sin etiqueta de proveedor visible (orden de Nico, 31-oct): la procedencia
   // vive en la pestaña Fuentes; #5747 la reintrodujo vía sourceDisplay y se
@@ -43,10 +51,10 @@ function Evidence({ evidence }: { evidence: HealthEvidence[] }) {
   return <ul className="mt-1 space-y-1 text-xs text-gray-400">{evidence.map(f => <li key={f.fact_id} title={t('researchShared.valuationSummary.fact', { id: f.fact_id })}>
     {f.source_url.startsWith('https://') ? (
       <a className="-mx-1 flex min-h-8 w-full items-center rounded px-1 underline" href={f.source_url} target="_blank" rel="noopener noreferrer">
-        <span>{metricLabel(f.metric, locale)}: {evidenceValue(f.value, f.unit, format)}{' · '}{formatMarketDate(f.period_end)}{isUnofficialSource(f.source_type) ? <span> · {t('research.facts.unofficial')}</span> : null}</span>
+        <span>{factLabel(f.metric)}: {evidenceValue(f.value, f.unit, format)}{' · '}{formatMarketDate(f.period_end)}{isUnofficialSource(f.source_type) ? <span> · {t('research.facts.unofficial')}</span> : null}</span>
       </a>
     ) : (
-      <span className="flex min-h-8 items-center">{`${metricLabel(f.metric, locale)}: ${evidenceValue(f.value, f.unit, format)}`}{' · '}{formatMarketDate(f.period_end)}{isUnofficialSource(f.source_type) ? <span> · {t('research.facts.unofficial')}</span> : null}</span>
+      <span className="flex min-h-8 items-center">{`${factLabel(f.metric)}: ${evidenceValue(f.value, f.unit, format)}`}{' · '}{formatMarketDate(f.period_end)}{isUnofficialSource(f.source_type) ? <span> · {t('research.facts.unofficial')}</span> : null}</span>
     )}
   </li>)}</ul>;
 }
