@@ -7,7 +7,7 @@ vi.mock('@/lib/i18n/client', () => ({ useT: () => (key: string) => key }));
 vi.mock('@/components/research/AnalystTargetsView', () => ({
     AnalystTargetsView: ({ data, headerQuote }: any) => <p>{data?.symbol} header={headerQuote?.price ?? 'none'}</p>,
 }));
-vi.mock('@/components/research/AnalystHistoryView', () => ({ AnalystHistoryView: ({ headerQuote }: any) => <p>history header={headerQuote?.price ?? 'none'}</p>, AnalystHistorySkeleton: () => null }));
+vi.mock('@/components/research/AnalystHistoryView', () => ({ AnalystHistoryView: ({ headerQuote }: any) => <p>history header={headerQuote?.price ?? 'none'}</p>, AnalystHistorySkeleton: () => <p role="status">loading</p> }));
 import { DeferredAnalystTargets, DeferredAnalystHistory } from '@/components/research/DeferredAnalystPanels';
 
 const fetchMock = vi.fn();
