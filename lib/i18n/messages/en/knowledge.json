@@ -131,6 +131,8 @@
   "exceptionsPlaceholder": "Exceptions, comma separated",
   "createRevision": "Create revision",
   "noPrincipleMatch": "No principle matches this filter.",
+  "principlesFilterFailed": "The “{filter}” filter could not be applied: showing all principles.",
+  "principlesLoadFailed": "The principles list could not be loaded. The rest of the Library is still available.",
   "viewAll": "View all",
   "extracting": "Extraction in progress: principles will appear here when it finishes.",
   "goToLibrary": "Go to the Library",
