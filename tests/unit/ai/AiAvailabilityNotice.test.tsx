@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTranslator } from '@/lib/i18n/translate';
 const m = vi.hoisted(() => ({ get: vi.fn(), generate: vi.fn() }));
 vi.mock('@/lib/ai/ai-availability-fetch', () => ({ fetchAiAvailability: m.get }));
-vi.mock('@/lib/i18n/client', () => ({ useT: () => createTranslator('es') }));
+vi.mock('@/lib/i18n/client', () => ({ useT: () => createTranslator('es'), useLocale: () => 'es' }));
 import { AiAvailabilityNotice, useAiAvailability, type AiAvailabilityBlocks } from '@/components/ai/AiAvailabilityNotice';
 
 function Demo({ blocks }: { blocks?: AiAvailabilityBlocks }) {
@@ -45,6 +45,30 @@ describe('AI readiness before the user sends anything', () => {
         render(<Demo />);
         expect(await screen.findByText(copy)).toBeInTheDocument();
     });
+    it('deja constancia de la hora de la comprobación: pulsar Actualizar estado con el mismo resultado se ve', async () => {
+        m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: 3600 });
+        const now = Date.now();
+        const time = vi.spyOn(Date, 'now');
+        try {
+            time.mockReturnValue(now);
+            render(<Demo />);
+            const first = await screen.findByText(/Estado comprobado a las/);
+            const firstText = first.textContent;
+            const timestampRegion = first.closest('[role="status"]');
+            expect(timestampRegion).toHaveAttribute('aria-live', 'polite');
+            expect(timestampRegion).toHaveTextContent(/^Estado comprobado a las/);
+            const refreshButton = screen.getByRole('button', { name: 'Actualizar estado' });
+            expect(refreshButton.closest('[role="status"]')).toBeNull();
+            expect(firstText).toMatch(/\d{2}:\d{2}:\d{2}/);
+            time.mockReturnValue(now + 65_000);
+            fireEvent.click(screen.getByRole('button', { name: 'Actualizar estado' }));
+            await waitFor(() => expect(screen.getByText(/Estado comprobado a las/).textContent).not.toBe(firstText));
+            expect(screen.getByText(/Estado comprobado a las/).closest('[role="status"]')).toBe(timestampRegion);
+            expect(screen.getAllByText(/Estado comprobado a las/)).toHaveLength(1);
+        } finally {
+            time.mockRestore();
+        }
+    });
     it('does not offer retry or send while breaker is active; refresh never generates', async () => {
         m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, retry_after_seconds: 60 });
         render(<Demo />);
@@ -73,7 +97,7 @@ describe('AI readiness before the user sends anything', () => {
     it.each(['off', 'degraded'])('renders %s with no automatic generation', async (state) => {
         m.get.mockResolvedValue({ ...ready, state, can_start: state === 'degraded' });
         render(<Demo />);
-        await waitFor(() => expect(screen.getByRole('status')).not.toHaveTextContent('Comprobando'));
+        await waitFor(() => expect(screen.getByTestId('ai-availability-state')).not.toHaveTextContent('Comprobando'));
         expect(m.generate).not.toHaveBeenCalled();
     });
 });
@@ -84,7 +108,9 @@ it('ignores out-of-order replies and does not start from an obsolete preflight',
     m.get.mockImplementationOnce(() => new Promise(resolve => { old = resolve; })).mockResolvedValueOnce({ ...ready, state: 'paused', can_start: false });
     const { result, unmount } = renderHook(() => useAiAvailability('chat'));
     await act(async () => { expect(await result.current.refresh()).toBe(false); });
+    const completed = result.current.completedCheck;
     await act(async () => { old(ready); });
+    expect(result.current.completedCheck).toBe(completed);
     expect(result.current.canStart).toBe(false);
     expect(result.current.status?.state).toBe('paused');
     unmount();
@@ -120,6 +146,8 @@ it('retains a confirmed block after a failed refresh, after the wait, and across
     try {
         fireEvent.click(screen.getByRole('button', { name: 'Actualizar estado' }));
         await screen.findByText(/Se mantiene el último bloqueo confirmado/);
+        expect(screen.getByText(/No se pudo comprobar el estado a las/).closest('[role="status"]')).toBeTruthy();
+        expect(screen.queryByText(/Estado comprobado a las/)).toBeNull();
         expect(screen.getByRole('button', { name: 'Generate' })).toBeDisabled();
         expect(screen.queryByText(/1 s\./)).not.toBeInTheDocument();
         expect(screen.getByText(/Cuota o saldo del proveedor/)).toBeInTheDocument();

@@ -225,6 +225,14 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
     // Handoffs de apertura: el shell (GlobalBrain) los recibe siempre montado
     // y pasa el detalle con un contador; cada apertura sustituye el anclaje
     // anterior, incluso sin review_id.
+    const [handoffReadySeq, setHandoffReadySeq] = useState(openDetail?.seq ?? 0);
+    const [preflightRevision, setPreflightRevision] = useState(0);
+    const handledAutoSendSeq = useRef<number | null>(null);
+    const latestOpenSeq = useRef(openDetail?.seq);
+    useEffect(() => {
+        latestOpenSeq.current = openDetail?.seq;
+        return () => { latestOpenSeq.current = undefined; };
+    }, [openDetail?.seq]);
     const appliedSeqRef = useRef(openDetail?.seq ?? 0);
     useEffect(() => {
         if (!openDetail || openDetail.seq === appliedSeqRef.current) return;
@@ -236,6 +244,8 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
         setReviewId(context.reviewId);
         // No conservar un borrador previo al cambiar explícitamente de contexto.
         if (openDetail.detail) setInput(openDetail.detail.question ?? '');
+        // Schedule only after the new context and input have committed.
+        setHandoffReadySeq(openDetail.seq);
     }, [openDetail]);
 
     // Nº de burbujas esperando el chunk de markdown: alimenta la región viva
@@ -404,7 +414,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
         } finally { setLoading(false); }
     }
 
-    async function handleSend(question?: string) {
+    async function handleSend(question?: string, handoffSeq?: number) {
         const rawAtSend = question ?? input;
         const text = rawAtSend.trim();
         if (!text || loading || preflightPending.current) return;
@@ -416,7 +426,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
         try {
             if (typeof availability.refreshStatus === 'function') {
                 const check = await availability.refreshStatus();
-                if (check.kind === 'superseded') return;
+                if ((handoffSeq !== undefined && latestOpenSeq.current !== handoffSeq) || check.kind === 'superseded') return;
                 const block = check.kind === 'known' ? (!check.status.can_start ? check.status : null) : check.lastBlock;
                 if (block) {
                     setMessages(prev => [...prev, { role: 'assistant', content: blockedCopy(block) }]);
@@ -424,14 +434,20 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                 }
                 // Si no se pudo leer el estado, el endpoint normal decide si
                 // puede responder. No se reintenta la comprobación ni el envío.
-            } else if (!availability.canStart && !await availability.refresh()) {
-                setMessages(prev => [...prev, { role: 'assistant', content: t('brain.aiAvailability.sendCheckBlocked') }]);
-                return;
+            } else if (!availability.canStart) {
+                const canStart = await availability.refresh();
+                if (handoffSeq !== undefined && latestOpenSeq.current !== handoffSeq) return;
+                if (!canStart) {
+                    setMessages(prev => [...prev, { role: 'assistant', content: t('brain.aiAvailability.sendCheckBlocked') }]);
+                    return;
+                }
             }
         } finally {
             preflightPending.current = false;
+            setPreflightRevision(revision => revision + 1);
         }
 
+        if (handoffSeq !== undefined && latestOpenSeq.current !== handoffSeq) return;
         const userMsg = text;
         setLastQuestion(userMsg);
         const history = messages.map(({ role, content }) => ({ role, content }));
@@ -512,6 +528,17 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
     // el callback capturaría el estado de un render viejo).
     const handleSendRef = useRef(handleSend);
     useEffect(() => { handleSendRef.current = handleSend; });
+
+    // A normal handoff only fills the box. The explicitly labeled buttons
+    // opt in to the same availability and send path as panel suggestions.
+    useEffect(() => {
+        const raw = openDetail?.detail?.question;
+        if (!openDetail || openDetail.detail?.send !== true || !raw?.trim()
+            || handoffReadySeq !== openDetail.seq || availability.checking || loading || preflightPending.current
+            || handledAutoSendSeq.current === openDetail.seq) return;
+        handledAutoSendSeq.current = openDetail.seq;
+        if (input === raw) void handleSendRef.current(raw, openDetail.seq);
+    }, [availability.checking, handoffReadySeq, input, loading, openDetail, preflightRevision]);
     const handleRetry = useCallback(() => {
         if (!lastQuestion || loading) return;
         setTimedOut(false);

@@ -1,7 +1,8 @@
 """API del RAG de conocimiento profesional (cartas, libros, memos).
 
-Encendida por defecto (KNOWLEDGE_RAG_ENABLED=true). El flag solo es el
-kill-switch: a false la API responde 503 y el actor rechaza el trabajo.
+Apagada por defecto (KNOWLEDGE_RAG_ENABLED=false, config.py): el piloto de
+2026-12-07 no pasa los listones, asi que el flag es el kill-switch: a false
+la API responde 503 y el actor rechaza el trabajo.
 No sube bytes: la ingesta nombra un fichero RELATIVO al inbox del servidor,
 que el actor lee tras comprobar disco.
 """
@@ -208,6 +209,30 @@ async def query(payload: QueryRequest, db: Session = Depends(get_db)) -> dict:
         if note:
             translation_notes.append(note)
 
+    # Guarda (misma regla que run_knowledge_eval.py: "Un umbral de rerank
+    # requiere un modelo"): un umbral de rerank sin modelo de reranker
+    # rechazaria TODOS los candidatos, porque sin modelo make_postprocessors
+    # no anade el reranker y ningun nodo recibe rerank_score
+    # (meets_rerank_threshold(None, x) es False). En produccion el compose
+    # fija KNOWLEDGE_RAG_MIN_RERANK_SCORE=-0.0 con
+    # KNOWLEDGE_RAG_RERANKER_MODEL vacio: sin esta guarda, encender el RAG
+    # abstendria siempre. Se salta el gate y se avisa; el umbral solo aplica
+    # cuando hay reranker.
+    min_rerank_score = getattr(settings, "knowledge_rag_min_rerank_score", None)
+    rerank_gate_note: str | None = None
+    if min_rerank_score is not None and not settings.knowledge_rag_reranker_model:
+        _logger.warning(
+            "knowledge_rag_min_rerank_score=%s configurado sin reranker "
+            "(knowledge_rag_reranker_model vacio): se omite el gate de rerank; "
+            "configura un modelo o quita el umbral",
+            min_rerank_score,
+        )
+        rerank_gate_note = (
+            "rerank threshold skipped: no reranker model configured "
+            f"(knowledge_rag_min_rerank_score={min_rerank_score})"
+        )
+        min_rerank_score = None
+
     def run():
         with SessionLocal(bind=worker_bind) as worker_db:
             worker_db.info.update(tenant_info)
@@ -228,7 +253,7 @@ async def query(payload: QueryRequest, db: Session = Depends(get_db)) -> dict:
                 min_dense_score=float(
                     getattr(settings, "knowledge_rag_min_dense_score", 0.12)
                 ),
-                min_rerank_score=getattr(settings, "knowledge_rag_min_rerank_score", None),
+                min_rerank_score=min_rerank_score,
             )
 
     try:
@@ -236,6 +261,9 @@ async def query(payload: QueryRequest, db: Session = Depends(get_db)) -> dict:
     except Exception as exc:
         _logger.exception("knowledge query failed")
         raise HTTPException(status_code=503, detail="Knowledge index unavailable") from exc
+    notes = [*translation_notes, *result.notes]
+    if rerank_gate_note is not None:
+        notes.append(rerank_gate_note)
     return {
         "query": result.query,
         "query_variants": result.query_variants,
@@ -243,7 +271,7 @@ async def query(payload: QueryRequest, db: Session = Depends(get_db)) -> dict:
         "context": result.context if payload.include_context else None,
         "dropped_unverified": result.dropped_unverified,
         "abstain": not result.citations,
-        "notes": [*translation_notes, *result.notes],
+        "notes": notes,
     }
 
 

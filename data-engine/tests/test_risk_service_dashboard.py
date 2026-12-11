@@ -179,3 +179,33 @@ def test_dashboard_stamps_the_valuation_instant(db):
     stamped = datetime.fromisoformat(result["computed_at"])
     assert stamped.tzinfo is not None
     assert before <= stamped.astimezone(UTC) <= after
+
+
+def test_summary_totals_close_to_the_cent_they_display(db):
+    """A11 (vivo 11-dic): 9.281,46 + 200,85 - 3.870,81 mostraba un neto de
+    5.611,49. El neto publicado es la suma de los componentes publicados,
+    cada uno redondeado a céntimos: la aritmética de la pantalla cierra."""
+    from decimal import Decimal as D
+
+    day = date(2026, 9, 20)
+    company = _company(db, "CENT")
+    db.add(Position(company_id=company.id, quantity=Decimal("1"),
+                    market_value_base=Decimal("100.004"), currency="EUR", as_of=day))
+    db.add(CashBalance(currency="EUR", balance=Decimal("0.004"), as_of=day))
+    db.add(CashBalance(currency="EUR", balance=Decimal("-0.005"), as_of=day))
+    db.commit()
+
+    result = RiskService().dashboard(db)
+    # Sin el redondeo el total sin redondear era 100,003 (se pintaba 100,00)
+    # mientras los componentes pintaban 100,00 + 0,00 - 0,01 = 99,99.
+    assert result["equity_value"] == pytest.approx(100.0)
+    assert result["cash_assets_base"] == pytest.approx(0.0)
+    assert result["margin_debt_base"] == pytest.approx(0.01)
+    assert result["cash"] == {"EUR": pytest.approx(-0.01)}
+    assert result["total_value"] == pytest.approx(99.99)
+    # Invariante de pantalla: el neto es exactamente la suma de lo mostrado.
+    assert D(str(result["total_value"])) == (
+        D(str(result["equity_value"]))
+        + D(str(result["cash_assets_base"]))
+        - D(str(result["margin_debt_base"]))
+    )
