@@ -295,7 +295,8 @@
     "newMatchesHelp": "When alerts are enabled and a company first matches a saved screener, matches are grouped by screener and day. You receive the alert in the app and through any external channels enabled in Delivery channels. If the company stops matching and later matches again, you get another alert. Staying in the results does not trigger one.",
     "noMatchesTitle": "No company matches this filter",
     "noMatchesBody": "Try relaxing the criterion or changing the value: there are no matches with this filter.",
-    "noMatchesAction": "Clear the filter"
+    "noMatchesAction": "Clear the filter",
+    "exportCsv": "Export CSV"
   },
   "tabs": {
     "aria": "Screener sections",
