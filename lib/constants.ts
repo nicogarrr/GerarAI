@@ -117,6 +117,12 @@ export const NAV_SECTIONS: NavSection[] = [{
     // vive en /recomendaciones (página en main desde #7766) y cuelga del hub
     // Research; sin entrada aquí solo se llegaba por URL o por el buscador.
     { href: '/recomendaciones', labelKey: 'nav.items.recomendaciones', icon: Lightbulb },
+    // ProPicks (A13, hallazgo grave nº 1): la selección IA del embudo no
+    // tenía entrada visible en ningún menú ni en Descubrir; solo se llegaba
+    // por URL directa, buscador o Ayuda. Entra en el menú junto a
+    // Recomendaciones (el otro ranking de picks) y sigue en el catálogo
+    // para migas, buscador y subnav de Descubrir.
+    { href: '/propicks', labelKey: 'nav.items.propicks', icon: Lightbulb },
     { href: '/discover', labelKey: 'nav.items.discover', icon: Filter },
     // Screener e Insider: igual que /plan, solo en el catálogo (A12-vivo).
     // En el catálogo Screener cuelga de /screeners (hub Descubrir) e Insider
