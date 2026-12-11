@@ -7,6 +7,7 @@ import {
 } from '@/lib/overview/dcf-candidates';
 import type { PortfolioSummary } from '@/lib/actions/portfolio.actions';
 import { readCachedPortfolio, writeCachedPortfolio } from '@/lib/home/portfolio-cache';
+import { readCachedWatchlist, writeCachedWatchlist } from '@/lib/home/watchlist-cache';
 import {
     getHomeOpportunities,
     type HomeOpportunity,
@@ -91,12 +92,14 @@ function settle<T>(promise: Promise<T>, fallback: T): Promise<{ data: T; error: 
 export interface HomeSections {
     portfolio: { summary: PortfolioSummary | null; loading: boolean; error: string | null; staleAt: string | null };
     alerts: { rules: HomeAlertRule[]; total: number; triggered: TriggeredAlertDelivery[]; loading: boolean; error: string | null };
-    watchlist: { items: HomeWatchlistItem[]; total: number; loading: boolean; error: string | null };
+    watchlist: { items: HomeWatchlistItem[]; total: number; loading: boolean; error: string | null; staleAt: string | null };
     opportunities: { items: HomeOpportunity[]; dcfScope: DcfScope | null; loading: boolean; error: string | null };
     /** undefined = leyendo; null = N/D (fallo o presupuesto agotado); array = tesis guardadas. */
     thesisTickers: string[] | null | undefined;
     visited: VisitState;
     retrySection: (section: SectionKey) => void;
+    /** Reintento manual en curso por sección: el botón se ve reintentando. */
+    retrying: Record<SectionKey, boolean>;
 }
 
 export function useHomeSections(userId: string): HomeSections {
@@ -105,6 +108,19 @@ export function useHomeSections(userId: string): HomeSections {
     const lastGoodPortfolio = useRef<{ summary: PortfolioSummary; fetchedAt: string } | null>(null);
     const [watchlist, setWatchlist] = useState<HomeWatchlistItem[]>([]);
     const [watchlistTotal, setWatchlistTotal] = useState(0);
+    const lastGoodWatchlist = useRef<{ preview: HomeWatchlistPreview; fetchedAt: string } | null>(null);
+    // ISO del dato cacheado que se está mostrando (null = dato fresco del fetch).
+    const [watchlistStaleAt, setWatchlistStaleAt] = useState<string | null>(null);
+    /** Reintento manual en curso por sección: el botón «Reintentar» se ve
+     *  reintentando (spinner + «Reintentando…») hasta que la lectura se
+     *  resuelve. Se apaga en cada efecto al terminar su carga. */
+    const [retrying, setRetrying] = useState<Record<SectionKey, boolean>>({
+        portfolio: false,
+        alerts: false,
+        watchlist: false,
+        opportunities: false,
+        thesis: false,
+    });
     const [alerts, setAlerts] = useState<HomeAlertRule[]>([]);
     // Total de reglas activas: el endpoint del inicio solo manda las 3 que se pintan.
     const [alertsTotal, setAlertsTotal] = useState(0);
@@ -125,8 +141,10 @@ export function useHomeSections(userId: string): HomeSections {
     const [thesisTickers, setThesisTickers] = useState<string[] | null | undefined>(undefined);
     const [visited, setVisited] = useState<VisitState>({ status: 'pending', tickers: [] });
 
-    const retrySection = (section: SectionKey) =>
+    const retrySection = (section: SectionKey) => {
+        setRetrying((flags) => ({ ...flags, [section]: true }));
         setRetryTokens((tokens) => ({ ...tokens, [section]: tokens[section] + 1 }));
+    };
 
 
     // Una sección, un disparador: cada «Reintentar» vuelve a pedir solo su
@@ -157,7 +175,11 @@ export function useHomeSections(userId: string): HomeSections {
                     setPortfolioLoading(true);
                 }
             }
-            setPortfolioError(null);
+            // En el reintento el aviso viejo se queda visible con su botón en
+            // «Reintentando…»: si se borrara al empezar, pulsar Reintentar con
+            // caché no produciría ningún cambio visible. El éxito lo borra
+            // explícitamente en su rama; el fallo lo sustituye.
+            if (retryTokens.portfolio === 0) setPortfolioError(null);
             const result = await readHomeSection<PortfolioSummary | null>('/api/home/portfolio', isPortfolioSection, null, controller.signal);
             if (!active) return;
             if (!result.error && result.data) {
@@ -167,6 +189,9 @@ export function useHomeSections(userId: string): HomeSections {
                 setPortfolioSummary(result.data);
                 setPortfolioStaleAt(null);
                 writeCachedPortfolio(userId, result.data);
+                // El éxito borra el aviso viejo (en el reintento se queda
+                // visible con su botón en «Reintentando…» hasta aquí).
+                setPortfolioError(null);
             } else if (!cachedShown) {
                 setPortfolioSummary(result.data);
                 setPortfolioError(result.error);
@@ -176,6 +201,7 @@ export function useHomeSections(userId: string): HomeSections {
                 setPortfolioError(result.error);
             }
             setPortfolioLoading(false);
+            setRetrying((flags) => ({ ...flags, portfolio: false }));
         };
 
         void load();
@@ -191,13 +217,17 @@ export function useHomeSections(userId: string): HomeSections {
 
         const load = async () => {
             setAlertsLoading(true);
-            setAlertsError(null);
+            // Como en cartera: en el reintento el aviso viejo se queda hasta que
+            // la lectura se resuelve (el éxito lo borra con setAlertsError(null)
+            // al final; el fallo lo sustituye).
+            if (retryTokens.alerts === 0) setAlertsError(null);
             const result = await readHomeSection<HomeAlerts>('/api/home/alerts', isAlertsSection, { rules: [], total: 0, triggered: [] }, controller.signal);
             if (!active) return;
             setAlerts(result.data.rules);
             setAlertsTotal(result.data.total ?? result.data.rules.length);
             setTriggeredAlerts(result.data.triggered);
             setAlertsLoading(false);
+            setRetrying((flags) => ({ ...flags, alerts: false }));
             setAlertsError(result.error);
         };
 
@@ -252,22 +282,59 @@ export function useHomeSections(userId: string): HomeSections {
         const controller = new AbortController();
 
         const load = async () => {
-            setWatchlistLoading(true);
-            setWatchlistError(null);
+            // Primera carga: pinta la última vista previa buena guardada (con
+            // marca de «Guardado de …») mientras llega el fetch. Si el servidor
+            // cae, la sección sigue enseñando ese dato con su fecha en vez de
+            // quedarse vacía: mismo patrón que la cartera, con clave por
+            // usuario para que otra cuenta no vea esta watchlist.
+            let cachedShown = false;
+            {
+                const cached = retryTokens.watchlist === 0 ? readCachedWatchlist(userId) : lastGoodWatchlist.current;
+                if (cached) {
+                    cachedShown = true;
+                    lastGoodWatchlist.current = cached;
+                    setWatchlistTotal(cached.preview.total);
+                    setWatchlist(cached.preview.items);
+                    setWatchlistStaleAt(cached.fetchedAt);
+                    setWatchlistLoading(false);
+                } else {
+                    setWatchlistTotal(0);
+                    setWatchlist([]);
+                    setWatchlistStaleAt(null);
+                    setWatchlistLoading(true);
+                }
+            }
+            // Como en cartera: en el reintento el aviso viejo se queda visible
+            // con su botón en «Reintentando…» hasta que la lectura se resuelve
+            // (el éxito lo borra explícitamente en su rama; el fallo lo
+            // sustituye).
+            if (retryTokens.watchlist === 0) setWatchlistError(null);
             const result = await readHomeSection<HomeWatchlistPreview>(`/api/home/watchlist?limit=${WATCHLIST_PREVIEW_LIMIT}`, isWatchlistSection, { unavailable: false, total: 0, items: [] }, controller.signal);
             if (!active) return;
             if (result.error) {
-                setWatchlistTotal(0);
-                setWatchlist([]);
-                setWatchlistLoading(false);
+                if (!cachedShown) {
+                    setWatchlistTotal(0);
+                    setWatchlist([]);
+                }
+                // Con caché visible el aviso de error va sobre el dato
+                // guardado, que sigue mostrándose con su marca de hora.
                 setWatchlistError(result.error);
+                setWatchlistLoading(false);
+                setRetrying((flags) => ({ ...flags, watchlist: false }));
                 return;
             }
             setWatchlistTotal(result.data.total);
             const items = result.data.items;
             if (!active) return;
+            // Solo el dato real y fresco sustituye al cacheado y se guarda;
+            // un fallo nunca pisa el último dato bueno.
+            lastGoodWatchlist.current = { preview: result.data, fetchedAt: new Date().toISOString() };
+            writeCachedWatchlist(userId, result.data);
             setWatchlist(items);
+            setWatchlistStaleAt(null);
+            setWatchlistError(null);
             setWatchlistLoading(false);
+            setRetrying((flags) => ({ ...flags, watchlist: false }));
         };
 
         void load();
@@ -283,7 +350,9 @@ export function useHomeSections(userId: string): HomeSections {
 
         const load = async () => {
             setOpportunitiesLoading(true);
-            setOpportunitiesError(null);
+            // Como en cartera: en el reintento el aviso viejo se queda hasta
+            // que la lectura se resuelve (el éxito lo borra en su rama).
+            if (retryTokens.opportunities === 0) setOpportunitiesError(null);
             // Siempre lectura propia, también en primera carga: nunca se
             // mezcla con las secciones rápidas del primer pintado.
             const probe = await settle(
@@ -299,6 +368,7 @@ export function useHomeSections(userId: string): HomeSections {
                 setOpportunities([]);
                 setDcfScope(null);
                 setOpportunitiesLoading(false);
+                setRetrying((flags) => ({ ...flags, opportunities: false }));
                 setOpportunitiesError(probe.error);
                 return;
             }
@@ -313,7 +383,9 @@ export function useHomeSections(userId: string): HomeSections {
                 .filter((op): op is HomeOpportunity => op !== null)
                 .sort((a, b) => b.upside - a.upside));
             setDcfScope(summarizeDcfProbe(results));
+            setOpportunitiesError(null);
             setOpportunitiesLoading(false);
+            setRetrying((flags) => ({ ...flags, opportunities: false }));
         };
 
         void load();
@@ -326,10 +398,11 @@ export function useHomeSections(userId: string): HomeSections {
     return {
         portfolio: { summary: portfolioSummary, loading: portfolioLoading, error: portfolioError, staleAt: portfolioStaleAt },
         alerts: { rules: alerts, total: alertsTotal, triggered: triggeredAlerts, loading: alertsLoading, error: alertsError },
-        watchlist: { items: watchlist, total: watchlistTotal, loading: watchlistLoading, error: watchlistError },
+        watchlist: { items: watchlist, total: watchlistTotal, loading: watchlistLoading, error: watchlistError, staleAt: watchlistStaleAt },
         opportunities: { items: opportunities, dcfScope, loading: opportunitiesLoading, error: opportunitiesError },
         thesisTickers,
         visited,
         retrySection,
+        retrying,
     };
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 // @ts-expect-error TS5097: explicit extension for node strip-types.
-import { alertCardCopy, alertSummaryIsSourceHeadline } from '../lib/alerts/card-copy.ts';
+import { alertCardCopy, alertCardIsPublishable, alertSummaryIsSourceHeadline } from '../lib/alerts/card-copy.ts';
 
 /** t() de test: resuelve alerts.card.* contra messages/es/alerts.json con
  *  interpolación {var}: el guard comprueba el copy real que se renderiza. */
@@ -87,4 +87,20 @@ test('noticia sin titular verificable: texto honesto, sin la frase de relleno', 
   const card = alertCardCopy(a, t, LOCALE);
   assert.match(card.summary, /no trae titular verificable/);
   assert.equal(alertSummaryIsSourceHeadline(a), false);
+});
+
+test('una alerta de noticias sin titular verificable ni enlace no es publicable', () => {
+  assert.equal(alertCardIsPublishable({ ...base, alert_type: 'tracked_news', title: 'Noticia sobre VOYAGER', eventForm: null, sourceUrl: null, eventHeadline: null }), false);
+  assert.equal(alertCardIsPublishable({ ...base, alert_type: 'news_material_update', eventForm: null, eventHeadline: null, sourceUrl: null }), false);
+});
+
+test('la misma alerta sí es publicable con titular o con enlace', () => {
+  assert.equal(alertCardIsPublishable({ ...base, alert_type: 'tracked_news', title: 'Noticia sobre ASML: ASML supera las previsiones', eventForm: null, sourceUrl: null, eventHeadline: null }), true);
+  assert.equal(alertCardIsPublishable({ ...base, alert_type: 'news_material_update', eventForm: null, eventHeadline: null, sourceUrl: 'https://example.com/n' }), true);
+  assert.equal(alertCardIsPublishable({ ...base, alert_type: 'news_material_update', eventForm: null, eventHeadline: 'Titular real', sourceUrl: null }), true);
+});
+
+test('las alertas que no son de noticias publican su propio texto', () => {
+  assert.equal(alertCardIsPublishable({ ...base, alert_type: 'filing', sourceUrl: null }), true);
+  assert.equal(alertCardIsPublishable({ ...base, alert_type: 'daily_digest', ticker: null, companyName: null, sourceUrl: null }), true);
 });

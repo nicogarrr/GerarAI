@@ -146,6 +146,13 @@ describe('EarningsDayStrip', () => {
         getFollowedEarnings.mockResolvedValue({ followed_count: 0, days: [] });
         expect(await EarningsDayStrip()).toBeNull();
     });
+    it('sin eventos en los 7 días se omite entera (no siete «Sin eventos»)', async () => {
+        getFollowedEarnings.mockResolvedValue({
+            followed_count: 3,
+            days: [{ date: today, events: [] }, { date: plus(1), events: [] }],
+        });
+        expect(await EarningsDayStrip()).toBeNull();
+    });
     it('pinta 7 días con Hoy/Mañana y cuenta eventos (sin «+N»: el contador dice el total una sola vez)', async () => {
         getFollowedEarnings.mockResolvedValue({
             followed_count: 3,

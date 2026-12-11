@@ -359,6 +359,18 @@ describe('PersonalizedOverview', () => {
         expect(within(next).getByText('Añade 1 empresa más a la watchlist (mínimo 2).')).toBeInTheDocument();
     });
 
+    it('el CTA de la watchlist se lee completo («Añadir empresas»), no recortado a «Añadir»', async () => {
+        setup({
+            portfolio: summary([holding('AAA')]),
+            watch: { unavailable: false, total: 1, items: [watch('AAPL')] },
+            alerts: [rule('1')],
+            thesis: ['AAA'],
+        });
+        await renderHome();
+        const next = screen.getByText('Siguiente mejor acción').closest('div')!;
+        expect(within(next).getByRole('link', { name: 'Añadir empresas a la watchlist' })).toHaveAttribute('href', '/watchlist?anadir=1');
+    });
+
     it('los cuatro pasos completados retiran la tarjeta: no hay cierre permanente ni siguiente acción', async () => {
         window.localStorage.setItem('cavaai:last-visit:AAPL', '2026-11-01T10:00:00.000Z');
         setup({
@@ -395,6 +407,17 @@ describe('PersonalizedOverview', () => {
         await waitFor(() => expect(within(asts).getByText(/VJ \+50 %/)).toBeInTheDocument());
         expect(within(asts).getByText(/tesis/)).toBeInTheDocument();
         await waitFor(() => expect(within(screen.getByRole('link', { name: /^META/ })).getByText('Sin valor justo')).toBeInTheDocument());
+    });
+
+    it('la tarjeta de posición muestra acciones y precio por acción (no una línea «…» vacía)', async () => {
+        setup({ portfolio: summary([holding('ASTS', { quantity: 5, currentPrice: 12.3456 })]) });
+        await renderHome();
+        const asts = screen.getByRole('link', { name: /^ASTS/ });
+        expect(within(asts).getByText('5 títulos · 12,35 US$ por acción')).toBeInTheDocument();
+        // Las señales llegan después: hasta entonces la línea de señales no se
+        // pinta (antes el chip DCA dejaba un «…» solo en la tarjeta).
+        await waitFor(() => expect(within(asts).getByText('Sin valor justo')).toBeInTheDocument());
+        expect(within(asts).queryByText('…')).not.toBeInTheDocument();
     });
 
     it('no presenta la variación desde la compra como cambio de hoy ni causa verificada', async () => {
@@ -467,6 +490,13 @@ describe('PersonalizedOverview', () => {
         expect(screen.getAllByText('N/D').length).toBeGreaterThanOrEqual(3);
     });
 
+    it('sin base de coste: la nota dice qué falta y cómo completarlo (enlace a Cartera)', async () => {
+        setup({ portfolio: summary([holding('AAA', { cost: 0, gain: 0, gainPercent: 0, value: 1000 })]) });
+        await renderHome();
+        expect(screen.getByText(/Todavía no tenemos la base de coste/)).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Registrar el coste en tu cartera' })).toHaveAttribute('href', '/portfolio?anadir=1');
+    });
+
     it('rentabilidad parcial lo declara', async () => {
         setup({ portfolio: summary([holding('AAA'), holding('BBB', { cost: 0, value: 100 })]) });
         await renderHome();
@@ -500,6 +530,25 @@ describe('PersonalizedOverview', () => {
         expect(getHomeWatchlistPreview).toHaveBeenCalledTimes(1);
     });
 
+    it('reintento de cartera con caché: el botón se ve reintentando y la caché sigue visible', async () => {
+        setup({ portfolio: summary([holding('ASTS')]) });
+        const { unmount } = await renderHome();
+        unmount();
+        setup({ portfolio: new Error('caída') });
+        await renderHome();
+        expect(screen.getByText('desglose 5000')).toBeInTheDocument();
+        // La marca de caché vive en la tarjeta de cartera (la columna de
+        // prioridad puede pintar la suya propia): se busca DENTRO de la tarjeta.
+        expect(within(cardWithHeading('Tu cartera hoy')).getByText(/Guardado de/)).toBeInTheDocument();
+        expect(screen.getAllByRole('link', { name: /Ver detalles/ })).toHaveLength(2);
+        fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+        const retrying = screen.getByRole('button', { name: 'Reintentando…' });
+        expect(retrying).toBeDisabled();
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument());
+        expect(screen.getByText('desglose 5000')).toBeInTheDocument();
+        expect(getPortfolioSummary).toHaveBeenCalledTimes(3);
+    });
+
     it('alertas disparadas: severidad, cabecera, tesis, documento y recuento de reglas', async () => {
         setup({
             portfolio: summary([holding('ASTS')]),
@@ -521,6 +570,21 @@ describe('PersonalizedOverview', () => {
         expect(within(alertsCard).getByText('Titular real')).toBeInTheDocument();
         expect(screen.getByText('2 reglas activas · el motor las evalúa cada 5 min.')).toBeInTheDocument();
         expect(screen.getAllByText(/Detalle técnico|técnico|Ver|detalle/i).length).toBeGreaterThan(0);
+    });
+
+    it('una alerta de noticias sin titular verificable ni enlace no se publica', async () => {
+        setup({
+            alerts: [rule('1')],
+            trig: [
+                triggered({ id: 9, alert_type: 'tracked_news', title: 'Noticia sobre VOYAGER', sourceUrl: null, eventHeadline: null, eventForm: null, ticker: 'VOY', companyName: 'Voyager' }),
+                triggered({ id: 10, alert_type: 'news_material_update', title: 'Algo', sourceUrl: null, eventHeadline: null, eventForm: null, ticker: 'ZZZ', companyName: 'Zzz' }),
+            ],
+        });
+        await renderHome();
+        expect(screen.queryByText(/Noticia sobre VOYAGER/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Noticia sobre Zzz/)).not.toBeInTheDocument();
+        // Sin disparadas publicables, la tarjeta cae al listado de reglas.
+        expect(screen.getByText('1 regla activa · ninguna se ha disparado todavía.')).toBeInTheDocument();
     });
 
     it('la cabecera omite la fecha del hecho si es la misma que la de entrega', async () => {
@@ -677,6 +741,21 @@ describe('PersonalizedOverview', () => {
         const watchlistCard = cardWithHeading('Últimas añadidas');
         fireEvent.click(within(watchlistCard).getByRole('button', { name: 'Reintentar' }));
         await waitFor(() => expect(screen.getByText(/1 en total/)).toBeInTheDocument());
+    });
+
+    it('watchlist con caché: si el servidor cae, se ven las últimas con su fecha y el reintento', async () => {
+        setup({ watch: { unavailable: false, total: 3, items: [watch('AAPL'), watch('MSFT')] } });
+        const { unmount } = await renderHome();
+        expect(screen.getByText(/Las 2 últimas añadidas de 3/)).toBeInTheDocument();
+        unmount();
+        setup({ watch: new Error('caída') });
+        await renderHome();
+        expect(screen.getByText(/Las 2 últimas añadidas de 3/)).toBeInTheDocument();
+        expect(within(cardWithHeading('Últimas añadidas')).getByText(/Guardado de/)).toBeInTheDocument();
+        // El reintento de la tarjeta de watchlist: la columna de prioridad
+        // tiene el suyo propio para la lectura caída.
+        expect(within(cardWithHeading('Últimas añadidas')).getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
+        expect(screen.getAllByRole('link', { name: 'Ver todo' })).toHaveLength(2);
     });
 
     it('oportunidades: orden por potencial, tope de 3, alcance y fuente', async () => {
