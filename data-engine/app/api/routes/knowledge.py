@@ -366,7 +366,7 @@ def search_documents(
     offset: Annotated[int, Query(ge=0)] = 0,
     db: Session = Depends(get_db),
 ) -> dict:
-    """Búsqueda de la Biblioteca por título, autor o ticker (sólo del tenant)."""
+    """Búsqueda de la Biblioteca por título, autor, ticker o texto de los fragmentos (sólo del tenant)."""
     return KnowledgeLibraryService.search_documents(db, q, limit=limit, offset=offset)
 
 

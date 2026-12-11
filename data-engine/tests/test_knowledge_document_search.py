@@ -1,16 +1,16 @@
-"""Búsqueda de la Biblioteca: /knowledge/documents/search (título, autor, ticker; por tenant)."""
+"""Búsqueda de la Biblioteca: /knowledge/documents/search (título, autor, ticker o texto de los fragmentos; por tenant)."""
 import asyncio
 
 import httpx
 import pytest
 from fastapi import FastAPI
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from app.api.routes import knowledge
 from app.core.database import Base, get_db
-from app.models import KnowledgeDocument, Tenant
+from app.models import KnowledgeChunk, KnowledgeDocument, Tenant
 
 
 @pytest.fixture()
@@ -36,6 +36,31 @@ def db():
                 session.add(KnowledgeDocument(title=title, author=author, ticker=ticker,
                     checksum=f"bib-{tenant_id}-{i}", document_type="personal_note", language="es", status="ready"))
             session.flush()
+        # Texto de los fragmentos (UX-9): la búsqueda también lo indexa. Los
+        # textos evitan a propósito «carta», «buffett», «klarman» e «itx» para
+        # no alterar los tests de metadatos, y evitan «%» y «_» para no
+        # alterar el test de comodines literales.
+        session.info["tenant_id"] = mine.id
+        margin = session.scalars(
+            select(KnowledgeDocument).where(KnowledgeDocument.title == "Margin of Safety")
+        ).one()
+        session.add(KnowledgeChunk(tenant_id=mine.id, knowledge_document_id=margin.id,
+            chunk_index=0, content="el foso economico duradero protege los margenes"))
+        inditex = session.scalars(
+            select(KnowledgeDocument).where(KnowledgeDocument.title == "Notas sobre Inditex")
+        ).one()
+        session.add(KnowledgeChunk(tenant_id=mine.id, knowledge_document_id=inditex.id,
+            chunk_index=0, content="la marca resiste la competencia"))
+        # Flush antes de cambiar de tenant: el flush valida los pendientes
+        # contra el tenant activo y rechaza escrituras cruzadas.
+        session.flush()
+        session.info["tenant_id"] = other.id
+        secret = session.scalars(
+            select(KnowledgeDocument).where(KnowledgeDocument.title == "Carta secreta de otro tenant")
+        ).one()
+        session.add(KnowledgeChunk(tenant_id=other.id, knowledge_document_id=secret.id,
+            chunk_index=0, content="palabra secreta zanzibar"))
+        session.flush()
         session.commit()
         session.info["tenant_id"] = mine.id
         session.info["other_tenant"] = other.id
@@ -91,3 +116,34 @@ def test_search_paginates_with_total(db):
     assert first["total"] == second["total"] == 4
     ids = [item["id"] for item in first["items"] + second["items"]]
     assert len(set(ids)) == 4
+
+
+def test_search_matches_chunk_text(db):
+    assert _titles(_get(db, "/knowledge/documents/search?q=foso")) == ["Margin of Safety"]
+    assert _titles(_get(db, "/knowledge/documents/search?q=duradero")) == ["Margin of Safety"]
+    assert _titles(_get(db, "/knowledge/documents/search?q=competencia")) == ["Notas sobre Inditex"]
+
+
+def test_search_terms_can_split_across_metadata_and_chunk_text(db):
+    # «inditex» está en el título; «competencia», solo en un fragmento.
+    body = _get(db, "/knowledge/documents/search?q=inditex%20competencia").json()
+    assert body["total"] == 1 and [item["title"] for item in body["items"]] == ["Notas sobre Inditex"]
+    assert _get(db, "/knowledge/documents/search?q=inditex%20foso").json()["total"] == 0
+
+
+def test_search_chunk_text_is_tenant_scoped(db):
+    assert _get(db, "/knowledge/documents/search?q=zanzibar").json()["total"] == 0
+    db.info["tenant_id"] = db.info["other_tenant"]
+    assert _titles(_get(db, "/knowledge/documents/search?q=zanzibar")) == ["Carta secreta de otro tenant"]
+
+
+def test_search_wildcards_literal_in_chunk_text(db):
+    doc = KnowledgeDocument(title="Documento neutro", author="Nadie", ticker=None,
+        checksum="bib-chunk-wildcard", document_type="personal_note", language="es", status="ready")
+    db.add(doc)
+    db.flush()
+    db.add(KnowledgeChunk(tenant_id=db.info["tenant_id"], knowledge_document_id=doc.id,
+        chunk_index=0, content="el descuento es del 100%_seguro"))
+    db.commit()
+    assert _titles(_get(db, "/knowledge/documents/search?q=100%25")) == ["Documento neutro"]
+    assert _get(db, "/knowledge/documents/search?q=100x").json()["total"] == 0

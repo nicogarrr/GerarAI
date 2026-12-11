@@ -122,7 +122,9 @@ def test_chunk_count_y_rag_indexados_se_cuentan_desde_los_chunks():
     freshness = KnowledgeLibraryService._documents_freshness(db, [doc])
     assert freshness[doc.id]["chunk_count"] == 3
     assert freshness[doc.id]["rag_indexed_chunks"] == 2
-    # La coleccion es la del RAG legacy, no la v2 que describe el frontend.
+    # La coleccion es la del indice de busqueda que responde (RAGIndex),
+    # no la del RAG de conocimiento v2 (knowledge_rag, e5-large), que es un
+    # sistema aparte y apagado por defecto.
     assert freshness[doc.id]["rag_collection"] == "portfolio_research_documents"
     serialized = KnowledgeLibraryService.document_dict(doc, freshness=freshness)
     assert serialized["chunk_count"] == 3

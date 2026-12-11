@@ -27,7 +27,8 @@ const base = { collections: [], documentTotal: 120, collectionCounts: {}, princi
 
 // Biblioteca (30-oct): no había forma de buscar un documento dentro de la
 // biblioteca; sólo «Buscar en todo» (/search, texto completo). Ahora un ?q=
-// se busca en el backend por título, autor o ticker y la lista lo respeta.
+// se busca en el backend por título, autor, ticker o texto de los fragmentos
+// y la lista lo respeta.
 describe('Biblioteca: buscador', () => {
   beforeEach(() => library.mockReset());
 
@@ -57,11 +58,11 @@ describe('Biblioteca: buscador', () => {
     expect(within(pager).getByRole('link', { name: 'Siguientes' }).getAttribute('href')).toBe('/knowledge?tab=biblioteca&documentOffset=50&q=buffett');
   });
 
-  it('sin coincidencias no invita a subir el primer documento y ofrece buscar en el texto', async () => {
+  it('sin coincidencias no invita a subir el primer documento y ofrece la búsqueda universal', async () => {
     library.mockResolvedValue({ ...base, documents: [], documentSearch: { query: 'zzz', total: 0 } });
     render(await Knowledge({ searchParams: Promise.resolve({ q: 'zzz' }) }));
     expect(screen.getByText(/Ningún documento coincide con «zzz»/)).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Buscar «zzz» dentro del texto' }).getAttribute('href')).toBe('/search?q=zzz');
+    expect(screen.getByRole('link', { name: 'Buscar «zzz» en la búsqueda universal' }).getAttribute('href')).toBe('/search?q=zzz');
     expect(screen.queryByText('No hay documentos en esta página.')).toBeNull();
   });
 });
