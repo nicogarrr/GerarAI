@@ -26,6 +26,7 @@ from app.models.entities import Company, MarketPrice
 from app.services.etf_holdings import etfs_for_tickers
 from app.services.market_change import OFFICIAL_CLOSE_SOURCES, common_sessions
 from app.services.price_units import listing_price
+from app.services.spcx_news_identity import is_spacex_listing, spcx_matches_listing
 
 MAX_RELATED = 6
 INDEX_TTL_SECONDS = 600
@@ -125,7 +126,9 @@ def build_index(companies: list[CompanyRef | Company]) -> tuple[dict[str, Compan
         else:
             by_name.setdefault(key, company)
     for alias, tkr in VERIFIED_ALIASES.items():
-        if tkr in by_ticker and by_name.get(alias, "x") is not None:
+        if tkr in by_ticker and by_name.get(alias, "x") is not None and (
+            tkr != "SPCX" or is_spacex_listing(by_ticker[tkr])
+        ):
             by_name[alias] = by_ticker[tkr]
     return {k: v for k, v in by_name.items() if v is not None}, by_ticker
 
@@ -134,6 +137,8 @@ def mentioned_companies(
     text: str,
     by_name: dict[str, CompanyRef | Company],
     by_ticker: dict[str, CompanyRef | Company],
+    *,
+    published_at: datetime | None = None,
 ) -> list[CompanyRef | Company]:
     found: dict[int, Company] = {}
     for pattern in (_CASHTAG, _EXCHANGE):
@@ -152,7 +157,7 @@ def mentioned_companies(
                     company = None
             if company is not None:
                 found.setdefault(company.id, company)
-    return list(found.values())
+    return [c for c in found.values() if spcx_matches_listing(c, text, published_at)]
 
 
 def quotes_for(db: Session, company_ids: set[int]) -> dict[int, dict]:
@@ -279,6 +284,8 @@ def _cached_index(db: Session):
 def related_for_events(
     db: Session,
     items: list[tuple[int, Company | None, str]],
+    *,
+    published_dates: dict[int, datetime] | None = None,
 ) -> dict[int, list[dict]]:
     """items = (event_id, empresa_principal, texto). Devuelve event_id ->
     lista [principal, *relacionadas] con cierre/variacion; vacio si no hay
@@ -295,7 +302,7 @@ def related_for_events(
     for event_id, primary, text in items:
         others = [
             c
-            for c in mentioned_companies(text, by_name, by_ticker)
+            for c in mentioned_companies(text, by_name, by_ticker, published_at=(published_dates or {}).get(event_id))
             if primary is None or c.id != primary.id
         ][:MAX_RELATED]
         if not others and not (primary is not None and primary.ticker in etf_by_ticker):

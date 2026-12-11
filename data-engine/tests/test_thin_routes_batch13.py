@@ -69,7 +69,7 @@ def _aplanar_portada(monkeypatch):
     monkeypatch.setattr(n, "original_headline", lambda e: e.title)
     monkeypatch.setattr(n, "display_translation", lambda e: None)
     monkeypatch.setattr(n, "display_summary_translation", lambda e: None)
-    monkeypatch.setattr(n, "related_for_events", lambda db, items: {})
+    monkeypatch.setattr(n, "related_for_events", lambda db, items, **kwargs: {})
     monkeypatch.setattr(n, "event_signature", lambda e, c: {"sig"})
     monkeypatch.setattr(n, "exact_key", lambda h: h)
 
@@ -152,7 +152,7 @@ def test_off_topic_solo_prefijo_ticker(monkeypatch):
 def test_related_por_tipo_de_fila(monkeypatch):
     visto = {}
 
-    def relaciona(db, items):
+    def relaciona(db, items, **kwargs):
         visto["items"] = items
         return {1: [{"ticker": "ASTS"}]}
 
@@ -167,7 +167,7 @@ def test_related_por_tipo_de_fila(monkeypatch):
 
 
 def test_related_fallo_no_tumba_el_feed(monkeypatch):
-    def roto(db, items):
+    def roto(db, items, **kwargs):
         raise ConnectionError("precios caidos")
 
     monkeypatch.setattr(n, "related_for_events", roto)
