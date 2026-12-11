@@ -2,9 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
 // Rendimiento de «Resumen»: cambiar el periodo del gráfico (1S/1M/3M/…) solo
-// cambia el panel del gráfico. Las métricas, el donut y el tearsheet no
-// dependen del periodo y no deben volver a pintarse (antes se repintaba todo
-// «Resumen» en cada clic: 11–14 ms frente a 4–5 ms en el banco, 60 posiciones).
+// cambia el panel del gráfico. Las métricas y el donut no dependen del
+// periodo y no deben volver a pintarse (antes se repintaba todo «Resumen»
+// en cada clic: 11–14 ms frente a 4–5 ms en el banco, 60 posiciones). El
+// tearsheet vive en la pestaña Historial y no se monta en Resumen.
 const h = vi.hoisted(() => ({ summary: vi.fn(), notice: vi.fn(), allocation: vi.fn(), tearsheet: vi.fn(), chart: vi.fn() }));
 vi.mock('next/navigation', () => ({
     useSearchParams: () => new URLSearchParams(), usePathname: () => '/portfolio', useRouter: () => ({ refresh: vi.fn() }),
@@ -44,21 +45,31 @@ const stream = <T,>(value: T, error: string | null = null) => Promise.resolve({ 
 const base = { transactions: stream({ items: [], total: 0, offset: 0 }), scores: stream(scores), tearsheet: stream(null), forecast: stream(null), dividends: stream(null) };
 
 describe('Resumen: cambiar el periodo del gráfico', () => {
-    it('solo repinta el gráfico, no las métricas, el donut ni el tearsheet', async () => {
+    it('solo repinta el gráfico, no las métricas ni el donut', async () => {
         await act(async () => { render(<PortfolioTabs summary={summary} {...base} userId="u" />); });
-        expect(counts()).toEqual([1, 1, 1, 1]);
+        expect(counts()).toEqual([1, 1, 1, 0]);
         const before = Number(screen.getByTestId('nav-chart').dataset.points);
         fireEvent.click(within(screen.getByRole('group')).getByRole('button', { name: '1A' }));
         fireEvent.click(within(screen.getByRole('group')).getByRole('button', { name: '3M' }));
         expect(Number(screen.getByTestId('nav-chart').dataset.points)).not.toBe(before);
         expect(within(screen.getByRole('group')).getByRole('button', { name: '3M' })).toHaveAttribute('aria-pressed', 'true');
-        expect(counts()).toEqual([1, 1, 1, 1]);
+        expect(counts()).toEqual([1, 1, 1, 0]);
     });
 
     it('un resumen nuevo (refresco de datos) sí repinta métricas y donut', async () => {
         let utils!: import('@testing-library/react').RenderResult;
         await act(async () => { utils = render(<PortfolioTabs summary={summary} {...base} userId="u" />); });
         await act(async () => { utils.rerender(<PortfolioTabs summary={{ ...summary, holdings: [...summary.holdings] }} {...base} userId="u" />); });
-        expect(counts()).toEqual([2, 2, 2, 1]);
+        expect(counts()).toEqual([2, 2, 2, 0]);
+    });
+
+    it('la pestaña Historial monta el tearsheet y el detalle de datos', async () => {
+        await act(async () => { render(<PortfolioTabs summary={summary} {...base} userId="u" />); });
+        expect(counts()).toEqual([1, 1, 1, 0]);
+        await act(async () => {
+            fireEvent.mouseDown(screen.getByRole('tab', { name: 'Historial' }));
+        });
+        await act(async () => {});
+        expect(counts()).toEqual([1, 2, 1, 1]);
     });
 });

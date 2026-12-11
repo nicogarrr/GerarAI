@@ -1825,6 +1825,20 @@ class PortfolioCostReconciliationOut(BaseModel):
     cost_unit_verified: bool | None = None
 
 
+class PortfolioCostUnverifiedOut(BaseModel):
+    """Coste guardado que la conciliación IBKR no pudo verificar.
+
+    Solo se rellena cuando mask_cost_under_review anula el coste: son las
+    cifras tal cual están guardadas (coste medio, coste en divisa nativa y
+    G/P nativa), para que la cartera pueda mostrarlas etiquetadas como
+    «sin verificar» en vez de un N/D mudo. Nunca entran en los totales.
+    """
+
+    average_cost: float | None = None
+    cost_basis_native: float | None = None
+    unrealized_pnl_native: float | None = None
+
+
 class PortfolioPositionItemOut(BaseModel):
     ticker: str
     name: str
@@ -1864,6 +1878,9 @@ class PortfolioPositionItemOut(BaseModel):
     pnl_basis: Literal["last_sell"] | None
     mark_date: str | None
     cost_reconciliation: PortfolioCostReconciliationOut | None
+    # Coste guardado sin verificar (solo cuando el coste va enmascarado por
+    # la conciliación): la cartera lo muestra etiquetado, nunca como hecho.
+    cost_unverified: PortfolioCostUnverifiedOut | None = None
 
 
 # --- GET /api/portfolio/transactions (+ /page) ------------------------------

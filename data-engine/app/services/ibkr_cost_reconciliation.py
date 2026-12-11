@@ -206,8 +206,20 @@ def mask_cost_under_review(payload: dict, review: dict | None) -> dict:
         review = {**review, "message": review.get("message") or UNKNOWN_MESSAGE}
     payload["cost_reconciliation"] = review
     if review and (review["status"] != "ok" or not review.get("cost_unit_verified", True)):
+        # Las cifras guardadas se conservan aparte, etiquetadas como no
+        # verificadas: la cartera las muestra como «sin verificar» en vez de
+        # un N/D mudo (el Cerebro ya las leía directas de la BD). El coste
+        # verificado sigue anulado: nada de aquí entra en totales ni se
+        # presenta como hecho.
+        payload["cost_unverified"] = {
+            "average_cost": payload.get("average_cost"),
+            "cost_basis_native": payload.get("cost_basis_native"),
+            "unrealized_pnl_native": payload.get("unrealized_pnl_native"),
+        }
         for field in ("average_cost", "cost_basis", "cost_basis_native", "cost_basis_base",
                       "unrealized_pnl", "unrealized_pnl_native", "unrealized_pnl_base",
                       "pnl_price_effect_base", "pnl_fx_effect_base"):
             payload[field] = None
+    else:
+        payload["cost_unverified"] = None
     return payload

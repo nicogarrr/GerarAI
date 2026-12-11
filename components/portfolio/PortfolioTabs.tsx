@@ -9,6 +9,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import dynamic from 'next/dynamic';
 import PortfolioDataNotice from '@/components/portfolio/PortfolioDataNotice';
 import PortfolioSummary from '@/components/portfolio/PortfolioSummary';
+import PortfolioAtAGlance from '@/components/portfolio/PortfolioAtAGlance';
 import { isBlankPortfolio } from '@/lib/portfolio-blank';
 import { hasCostBasis } from '@/lib/portfolio-insight';
 import { windowNav } from '@/lib/portfolio-nav';
@@ -52,7 +53,7 @@ const SavingsProjection = dynamic(() => import('@/components/portfolio/SavingsPr
 const PortfolioForecast = dynamic(() => import('@/components/portfolio/PortfolioForecast'), { loading: TabFallback });
 const PortfolioDividends = dynamic(() => import('@/components/portfolio/PortfolioDividends'), { loading: TabFallback });
 
-import { Wallet, LayoutDashboard, Briefcase, TrendingUp, TrendingDown, History, Brain, Gauge, Activity, Coins, FlaskConical } from 'lucide-react';
+import { Wallet, LayoutDashboard, Briefcase, TrendingUp, TrendingDown, History, Brain, Gauge, Activity, Coins, FlaskConical, LineChart } from 'lucide-react';
 import type { PortfolioForecast as PortfolioForecastType, PortfolioPerformanceHistory, PortfolioSummary as PortfolioSummaryType, PortfolioTearsheet as PortfolioTearsheetType, PortfolioDividendProjection } from '@/lib/actions/portfolio.actions';
 import type { PortfolioTransaction } from '@/lib/actions/portfolio.actions';
 import type { TransactionFilters } from '@/lib/portfolio/transaction-filters';
@@ -190,11 +191,12 @@ function NavChartBody({ promise, chartPeriod, totalGain, baseCurrency }: { promi
 // 'resumen' y el parámetro se ignoraba tras la hidratación: un enlace a
 // /portfolio?tab=movimientos aterrizaba siempre en resumen. Un valor
 // desconocido cae a resumen sin romper la página.
-const VALID_TABS = ['resumen', 'prevision', 'dividendos', 'posiciones', 'movimientos', 'estrategia'] as const;
+const VALID_TABS = ['resumen', 'historial', 'prevision', 'dividendos', 'posiciones', 'movimientos', 'estrategia'] as const;
 type PortfolioTab = (typeof VALID_TABS)[number];
 
 const TAB_TITLE_KEYS = {
     resumen: 'portfolio.tabs.tabSummary',
+    historial: 'portfolio.tabs.tabHistory',
     posiciones: 'portfolio.tabs.tabPositions',
     movimientos: 'portfolio.tabs.tabTransactions',
     dividendos: 'portfolio.tabs.tabDividends',
@@ -253,7 +255,7 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
     const summaryMetrics = useMemo(() => (
         <div className="mb-6">
             <PortfolioSummary summary={summary} />
-            <PortfolioDataNotice quality={summary.quality} />
+            <PortfolioDataNotice quality={summary.quality} mode="warnings" />
         </div>
     ), [summary]);
     const allocationPanel = useMemo(() => (
@@ -299,6 +301,11 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                     </Suspense>
                 ) : null}
 
+                {/* Resumen fijo encima de las pestañas (auditoría UX-6):
+                    valor, rentabilidad, mayor peso y riesgo, visible en
+                    todas las pestañas. El detalle sigue en Resumen. */}
+                <PortfolioAtAGlance summary={summary} tearsheet={tearsheet} />
+
                 {/* Tabs Navigation */}
                 <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
                 {/* Con teclado no hay barra de scroll: la region enfocable deja las
@@ -311,6 +318,13 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                     >
                         <LayoutDashboard aria-hidden="true" className="h-4 w-4" />
                         {ti('portfolio.tabs.tabSummary')}
+                    </TabsTrigger>
+                    <TabsTrigger
+                        value="historial"
+                        className="flex items-center gap-2 whitespace-nowrap px-4 py-2.5 text-sm sm:py-2"
+                    >
+                        <LineChart aria-hidden="true" className="h-4 w-4" />
+                        {ti('portfolio.tabs.tabHistory')}
                     </TabsTrigger>
                     <TabsTrigger
                         value="posiciones"
@@ -410,12 +424,6 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                         {allocationPanel}
                     </div>
 
-                    {/* Tearsheet: Sharpe, drawdown, win rate */}
-                    <div className="mt-6">
-                        <Suspense fallback={<TabFallback />}>
-                            <Stream promise={tearsheet} render={(result) => <TearsheetStreamPanel result={result} />} />
-                        </Suspense>
-                    </div>
                     {/* Salida cruzada a las otras dos páginas de riesgo: el
                         resumen es pesos y precio; el riesgo medido está en
                         Inteligencia y las concentraciones en Exposiciones.
@@ -431,11 +439,27 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                         <Link prefetch={false} className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-gray-700 px-3 py-2 text-sm text-gray-300 transition hover:border-teal-700 hover:text-teal-300 sm:min-h-0 sm:py-1.5" href="/risk">
                             <Gauge aria-hidden="true" className="h-4 w-4" /> {ti('portfolio.tabs.riskLinkExposures')}
                         </Link>
+                        <Link prefetch={false} className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-gray-700 px-3 py-2 text-sm text-gray-300 transition hover:border-teal-700 hover:text-teal-300 sm:min-h-0 sm:py-1.5" href="/portfolio/stress">
+                            <TrendingDown aria-hidden="true" className="h-4 w-4" /> {ti('portfolio.riskTabs.stress')}
+                        </Link>
                         <Link prefetch={false} className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-gray-700 px-3 py-2 text-sm text-gray-300 transition hover:border-teal-700 hover:text-teal-300 sm:min-h-0 sm:py-1.5" href="/portfolio/what-if">
                             <FlaskConical aria-hidden="true" className="h-4 w-4" /> {ti('portfolio.whatIf.openSimulator')}
                         </Link>
                     </div>
 
+                </TabsContent>
+
+                {/* Tab: Historial: estadísticas de rentabilidad (Sharpe,
+                    drawdown, acierto) y detalle de datos (fechas, caja,
+                    valoraciones guardadas). Fuera de la primera pantalla:
+                    Resumen queda solo con valor, P/G, peso y riesgo. */}
+                <TabsContent value="historial" className="mt-0">
+                    <PortfolioDataNotice quality={summary.quality} mode="details" />
+                    <div className="mt-6">
+                        <Suspense fallback={<TabFallback />}>
+                            <Stream promise={tearsheet} render={(result) => <TearsheetStreamPanel result={result} />} />
+                        </Suspense>
+                    </div>
                 </TabsContent>
 
                 {/* Tab: Posiciones */}

@@ -1,13 +1,15 @@
 /**
- * Componente (#6870, auditor 6): PortfolioTearsheet OCULTA Sharpe y caida
- * maxima con menos de 30 sesiones y muestra la nota con n y min.
+ * Componente (#6870, auditor 6): PortfolioTearsheet OCULTA Sharpe, caída
+ * máxima y ratio de acierto con menos de 30 sesiones y muestra la nota con
+ * n y min.
  *
  * El bug: con 2 sesiones se pintaban Sharpe/drawdown sin sentido
- * estadistico. La propiedad de hasEnoughRiskHistory cubre el guard; este
- * test fija el COMPORTAMIENTO VISIBLE del componente:
+ * estadístico (y el acierto era 0 % o 100 %). La propiedad de
+ * hasEnoughRiskHistory cubre el guard; este test fija el COMPORTAMIENTO
+ * VISIBLE del componente:
  *
- * - n < 30 (bordes 2 y 29): ni Sharpe ni drawdown muestran cifra; la nota
- *   «historial insuficiente» aparece con n y min = 30.
+ * - n < 30 (bordes 2 y 29): ni Sharpe, ni drawdown ni acierto muestran
+ *   cifra; la nota «historial insuficiente» aparece con n y min = 30.
  * - n >= 30 (borde 30): las cifras se pintan y la nota desaparece.
  */
 import { render, screen } from '@testing-library/react';
@@ -47,13 +49,14 @@ function tearsheetWith(n: number): Tearsheet {
 }
 
 describe('PortfolioTearsheet con historial insuficiente (#6870)', () => {
-    it.each([2, 29])('con %i sesiones oculta Sharpe y drawdown y muestra la nota con n y min', (n) => {
+    it.each([2, 29])('con %i sesiones oculta Sharpe, drawdown y acierto y muestra la nota con n y min', (n) => {
         render(<PortfolioTearsheet tearsheet={tearsheetWith(n)} />);
-        // Ni la cifra de Sharpe ni la del drawdown se pintan.
+        // Ni la cifra de Sharpe, ni la del drawdown ni la del acierto se pintan.
         expect(screen.queryByText('N(1.23)')).not.toBeInTheDocument();
         expect(screen.queryByText('P(-0.1346)')).not.toBeInTheDocument();
-        // Los dos valores muestran el marcador de insuficiente.
-        expect(screen.getAllByText('portfolio.tearsheetExtra.insufficientShort')).toHaveLength(2);
+        expect(screen.queryByText('P(0.5647)')).not.toBeInTheDocument();
+        // Los tres valores muestran el marcador de insuficiente.
+        expect(screen.getAllByText('portfolio.tearsheetExtra.insufficientShort')).toHaveLength(3);
         // La nota explica cuantas sesiones hay y el minimo exigido.
         const note = screen.getByTestId('tearsheet-insufficient-history');
         expect(note).toHaveTextContent('portfolio.tearsheetExtra.insufficientNote');
@@ -65,6 +68,7 @@ describe('PortfolioTearsheet con historial insuficiente (#6870)', () => {
         render(<PortfolioTearsheet tearsheet={tearsheetWith(n)} />);
         expect(screen.getByText('N(1.23)')).toBeInTheDocument();
         expect(screen.getByText('P(-0.1346)')).toBeInTheDocument();
+        expect(screen.getByText('P(0.5647)')).toBeInTheDocument();
         expect(screen.queryByTestId('tearsheet-insufficient-history')).not.toBeInTheDocument();
     });
 });

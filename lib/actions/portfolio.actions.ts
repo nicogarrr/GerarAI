@@ -91,6 +91,15 @@ export type PortfolioHolding = {
     /** G/P y coste en divisa nativa tal como los expone la API (null si no hay dato). */
     nativeGain: number | null;
     nativeCost: number | null;
+    /**
+     * Coste guardado que la conciliación IBKR no pudo verificar (null si el
+     * coste verificado existe o no hay coste guardado). La fila lo muestra
+     * etiquetado como «sin verificar»: nunca entra en totales, ganancia ni
+     * rendimiento, que siguen siendo N/D sin base de coste verificada.
+     */
+    avgPriceUnverified?: number | null;
+    nativeCostUnverified?: number | null;
+    nativeGainUnverified?: number | null;
     /** G/P en base partida: efecto precio y efecto divisa (suman la G/P). */
     priceEffect?: number | null;
     fxEffect?: number | null;
@@ -377,6 +386,9 @@ export async function getPortfolioSummary(userId: string): Promise<PortfolioSumm
             markDate: position.mark_date ?? null,
             nativeGain: position.unrealized_pnl_native ?? null,
             nativeCost: position.cost_basis_native ?? null,
+            avgPriceUnverified: position.cost_unverified?.average_cost ?? null,
+            nativeCostUnverified: position.cost_unverified?.cost_basis_native ?? null,
+            nativeGainUnverified: position.cost_unverified?.unrealized_pnl_native ?? null,
             priceEffect: position.pnl_price_effect_base ?? null,
             fxEffect: position.pnl_fx_effect_base ?? null,
             valueMissing: position.market_value_base === null,

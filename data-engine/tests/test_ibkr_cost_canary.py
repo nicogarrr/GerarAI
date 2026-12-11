@@ -102,6 +102,13 @@ def test_payload_masks_cost_and_profit_but_preserves_market_value(db):
     assert payload["unrealized_pnl_base"] is None
     assert "revisión" in payload["cost_reconciliation"]["message"]
     assert p.average_cost == Decimal("108.396746")
+    # El coste guardado se conserva aparte como no verificado: la cartera lo
+    # muestra etiquetado («sin verificar») en vez de un N/D mudo.
+    assert payload["cost_unverified"] == {
+        "average_cost": 108.396746,
+        "cost_basis_native": None,
+        "unrealized_pnl_native": None,
+    }
 
 
 def test_positions_api_hides_conflict_and_shows_review(db):
