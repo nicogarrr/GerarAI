@@ -53,6 +53,13 @@ export const RESEARCH_TIMEOUTS = {
   // lanzaba otra corrida pesada encima y agravaba la concurrencia. 50 s cabe en
   // el presupuesto de pagina de 60 s y un POST nunca se reintenta aqui.
   SCREENER_RUN_MS: 50_000,
+  // La corrida del embudo ProPicks (POST /api/propicks/runs) tardaba ~43 s
+  // en A11 y corria contra GLOBAL_MS (15 s + reintento = 24 s): pulsar
+  // "generar/actualizar" acababa en error declarado aunque el run siguiera
+  // corriendo en el backend, y el reintento del usuario lanzaba otro run
+  // encima. Mismo presupuesto que el screener: 50 s cabe en el presupuesto
+  // de pagina de 60 s y un POST nunca se reintenta aqui.
+  PROPPICKS_RUN_MS: 50_000,
 } as const;
 
 export type ResearchRequestInit = RequestInit & {
@@ -72,6 +79,7 @@ export type ResearchRequestInit = RequestInit & {
 };
 
 const SCREENER_RUN_PATH = /^\/api\/screeners\/(run|screens\/\d+\/run)$/;
+const PROPPICKS_RUN_PATH = /^\/api\/propicks\/runs$/;
 
 export function researchTimeoutFor(
   path: string,
@@ -86,6 +94,9 @@ export function researchTimeoutFor(
   }
   if (method.toUpperCase() === 'POST' && SCREENER_RUN_PATH.test(path)) {
     return RESEARCH_TIMEOUTS.SCREENER_RUN_MS;
+  }
+  if (method.toUpperCase() === 'POST' && PROPPICKS_RUN_PATH.test(path)) {
+    return RESEARCH_TIMEOUTS.PROPPICKS_RUN_MS;
   }
   // El escaneo live de EDGAR no cabe en el presupuesto "fast" de navegacion.
   if (method.toUpperCase() === 'GET' && path.startsWith('/api/insider/signals')) {
