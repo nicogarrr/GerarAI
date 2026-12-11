@@ -364,7 +364,7 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
                 </>)}
                 {dcaVisited && (
                     <div hidden={activeTab !== 'backtest'}>
-                        <DcaBacktestPanel requestState={dcaRequest} onRequestState={setDcaRequest} unavailable={loading || reloadRequired} />
+                        <DcaBacktestPanel requestState={dcaRequest} onRequestState={setDcaRequest} unavailable={loading || reloadRequired} unavailableNote={loading ? t('propicks.dcaBacktest.unavailableWalkforward') : reloadRequired ? t('propicks.dcaBacktest.unavailableReload') : undefined} />
                     </div>
                 )}
                 {activeTab === 'paper' && <PaperTradingView locale={locale} />}
