@@ -2683,6 +2683,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cripto/informe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cripto Informe
+         * @description Informe del paper trading; N/D donde no hay cerrados. Restringido como /mercado.
+         */
+        get: operations["cripto_informe_api_cripto_informe_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cripto/mercado": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cripto Mercado
+         * @description Ranking por volumen 24 h (Kraken) con precio de contraste (Coinbase); N/D con aviso.
+         *
+         *     Solo para el tenant personal de Nico mientras los términos de las fuentes
+         *     limiten la visualización al uso propio: al resto le llega status
+         *     "restricted" sin cifras.
+         */
+        get: operations["cripto_mercado_api_cripto_mercado_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cripto/senales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cripto Senales
+         * @description Ultimas senales del escaner; desfasadas sin cifra. Restringido como /mercado.
+         */
+        get: operations["cripto_senales_api_cripto_senales_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cripto/sentimiento": {
         parameters: {
             query?: never;
@@ -3398,7 +3462,7 @@ export interface paths {
         };
         /**
          * Search Documents
-         * @description Búsqueda de la Biblioteca por título, autor o ticker (sólo del tenant).
+         * @description Búsqueda de la Biblioteca por título, autor, ticker o texto de los fragmentos (sólo del tenant).
          */
         get: operations["search_documents_api_knowledge_documents_search_get"];
         put?: never;
@@ -3814,6 +3878,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/macro-calendar/fed-liquidity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fed Liquidity
+         * @description Liquidez neta de la Fed (activos - TGA - reverse repos, H.4.1) con fuente, miércoles y fórmula; N/D con aviso.
+         */
+        get: operations["fed_liquidity_api_macro_calendar_fed_liquidity_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/macro-calendar/oecd": {
         parameters: {
             query?: never;
@@ -3854,6 +3938,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/macro-calendar/sofr-iorb": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sofr Iorb
+         * @description Diferencial SOFR menos IORB, en puntos básicos y solo para la misma fecha observada.
+         */
+        get: operations["sofr_iorb_api_macro_calendar_sofr_iorb_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/macro-calendar/treasury": {
         parameters: {
             query?: never;
@@ -3866,6 +3970,26 @@ export interface paths {
          * @description Curva de tipos del Tesoro de EE. UU. (3M, 2Y, 10Y, 30Y) con fuente y fecha; N/D con aviso.
          */
         get: operations["treasury_indicators_api_macro_calendar_treasury_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/macro-calendar/treasury-auctions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Treasury Auctions
+         * @description Resultados finalizados de subastas del Tesoro de EE. UU. en la última semana.
+         */
+        get: operations["treasury_auctions_api_macro_calendar_treasury_auctions_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6805,6 +6929,29 @@ export interface paths {
          *     metrica visible). Solo lectura sobre SourceAudit, sin LLM.
          */
         get: operations["veracity_summary_api_sources_veracity_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/taxes/assistant/{fiscal_year}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tax Assistant
+         * @description Pasos del asistente de la renta. Solo lectura, sin importes nuevos.
+         *
+         *     Resume el informe y el chequeo del Modelo 720 que ya sirve la API. Un
+         *     cálculo que falla con ValueError devuelve 400, como las demás rutas.
+         */
+        get: operations["tax_assistant_api_taxes_assistant__fiscal_year__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -13085,7 +13232,7 @@ export interface components {
         /** NarrativeSectionOut */
         NarrativeSectionOut: {
             /** Mode */
-            mode?: "llm" | "factual" | "static" | null;
+            mode?: ("llm" | "factual" | "static") | null;
             /** Parrafos */
             parrafos: string[];
             /** Titulo */
@@ -14927,6 +15074,11 @@ export interface components {
             devices: number;
             /** Enabled */
             enabled: boolean;
+            /**
+             * Endpoint Hashes
+             * @default []
+             */
+            endpoint_hashes: string[];
             /** Preferences */
             preferences: components["schemas"]["PushPreferenceOut"][];
             /** Public Key */
@@ -15173,12 +15325,12 @@ export interface components {
             metadata?: {
                 [key: string]: unknown;
             };
+            /** Public Source Headline */
+            public_source_headline?: string | null;
             /** Resolved At */
             resolved_at: string | null;
             /** Review Id */
             review_id: number | null;
-            /** Public Source Headline */
-            public_source_headline?: string | null;
             /** Severity */
             severity: string;
             /** Snoozed Until */
@@ -24117,6 +24269,138 @@ export interface operations {
             };
         };
     };
+    cripto_informe_api_cripto_informe_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cripto_mercado_api_cripto_mercado_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cripto_senales_api_cripto_senales_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     cripto_sentimiento_api_cripto_sentimiento_get: {
         parameters: {
             query?: never;
@@ -26923,6 +27207,50 @@ export interface operations {
             };
         };
     };
+    fed_liquidity_api_macro_calendar_fed_liquidity_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     oecd_indicators_api_macro_calendar_oecd_get: {
         parameters: {
             query?: never;
@@ -27011,7 +27339,95 @@ export interface operations {
             };
         };
     };
+    sofr_iorb_api_macro_calendar_sofr_iorb_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     treasury_indicators_api_macro_calendar_treasury_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    treasury_auctions_api_macro_calendar_treasury_auctions_get: {
         parameters: {
             query?: never;
             header?: {
@@ -35053,6 +35469,52 @@ export interface operations {
             };
         };
     };
+    tax_assistant_api_taxes_assistant__fiscal_year__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path: {
+                fiscal_year: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_declarant_api_taxes_declarant_get: {
         parameters: {
             query?: never;
@@ -37487,7 +37949,9 @@ export interface operations {
     };
     fair_value_api_valuation__ticker__fair_value_get: {
         parameters: {
-            query?: { decision_units?: boolean };
+            query?: {
+                decision_units?: boolean;
+            };
             header?: {
                 "x-cavaai-user"?: string | null;
                 "x-cavaai-tenant"?: string | null;
