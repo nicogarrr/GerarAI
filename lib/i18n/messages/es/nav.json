@@ -46,7 +46,8 @@
     "moderacion": "Moderación",
     "trackRecord": "Cómo acertamos",
     "cripto": "Cripto",
-    "whatIf": "Simulador What-If"
+    "whatIf": "Simulador What-If",
+    "recomendaciones": "Recomendaciones"
   },
   "descriptions": {
     "screener": "Explora empresas por sector y mira subidas, bajadas y más activas.",
@@ -59,7 +60,8 @@
     "temas": "Rentabilidad YTD y 1M de temas de mercado.",
     "cuellos": "Escasez detectada en las fuentes y candidatos inferidos.",
     "calendarioMacro": "FOMC, IPC y empleo, y resúmenes de tus 8‑K.",
-    "cripto": "Sentimiento y mercado cripto, cuando una fuente con licencia lo permita."
+    "cripto": "Sentimiento y mercado cripto, cuando una fuente con licencia lo permita.",
+    "recomendaciones": "Qué estudiar hoy: veredicto, puntuación y confianza de tu cartera y tu watchlist."
   },
   "subroutes": {
     "terminalFinanciero": "Terminal financiero",

@@ -1,1 +1,46 @@
-{}
+{
+  "page": {
+    "description": "What to study today, according to the brain: verdict, score and confidence for your portfolio and watchlist, with each company's main gap.",
+    "disclaimer": "Not financial advice — This is research, not financial advice.",
+    "empty": "You are not following any company yet.",
+    "emptyHint": "Add positions to your portfolio or companies to your watchlist and you will see here what to study first.",
+    "missingTickers": "No recommendation for {tickers}: the engine does not know those tickers.",
+    "sourcePortfolio": "the portfolio",
+    "sourceWatchlist": "the watchlist",
+    "summaryLow": "not a priority",
+    "summaryNoBase": "no basis",
+    "summaryStudy": "to study",
+    "summaryWatch": "to watch",
+    "title": "Recommendations",
+    "unavailable": "The recommendations engine is not responding right now. Try again in a few seconds: showing no ranking is better than making one up.",
+    "universeIncomplete": "The list may be incomplete: could not read"
+  },
+  "row": {
+    "capNotPublishable": "the fair value is not publishable",
+    "capPrefix": "Cap",
+    "capStale": "the fair value is stale",
+    "coverage": "{present} of {total} data blocks",
+    "coverageUnavailable": "Data coverage not available in this response",
+    "disclaimerShort": "Research, not financial advice",
+    "fullCoverage": "Full coverage: no data block is missing.",
+    "inPortfolio": "In portfolio",
+    "inWatchlist": "In watchlist",
+    "mainGap": "Main gap",
+    "noScore": "No score",
+    "viewCompany": "View company",
+    "viewThesis": "View thesis",
+    "vsFairValue": "vs fair value"
+  },
+  "scoreBlocks": {
+    "analistas": "Analysts",
+    "cartera": "Portfolio",
+    "catalizadores": "Catalysts",
+    "dca": "DCA",
+    "insider": "Insider",
+    "institucional": "Institutional",
+    "noticias": "News",
+    "screener": "Screener",
+    "tesis": "Thesis",
+    "valoracion": "Valuation"
+  }
+}
