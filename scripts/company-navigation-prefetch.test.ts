@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-const source = readFileSync('components/research/CompanyNavigation.tsx', 'utf8');
+const source = readFileSync('components/research/CompanyNavigationTabs.tsx', 'utf8');
 
 test('las pestañas de la ficha no prefetchean: cada _rsc cuesta 200-450 ms de servidor', () => {
     // Medido en prod (5-nov-2026, cuenta de pruebas): cargar /research/CHTR
