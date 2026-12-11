@@ -1,0 +1,77 @@
+import Link from 'next/link';
+
+import { Badge } from '@/components/ui/badge';
+import { formatNumber } from '@/lib/format';
+import type { Locale } from '@/lib/i18n/locale';
+import type { TranslateFn } from '@/lib/i18n/translate';
+import {
+  GROUPED_RESULTS_PREVIEW,
+  groupSearchResultsByDocument,
+  type SearchResultGroup,
+} from '@/lib/knowledge/library-search';
+import type { UniversalSearchResult } from '@/lib/research/universal-search';
+import { entityTypeDisplay, sourceTierDisplay } from '@/lib/research/source-display';
+
+/**
+ * Resultados de la búsqueda a texto completo, agrupados por documento:
+ * antes /search devolvía fragmentos sueltos sin agrupar y mezclando
+ * tickers; ahora cada documento es una sección con sus fragmentos dentro.
+ * En la Biblioteca se enseñan los 3 primeros por documento y el enlace al
+ * pie lleva a /search, donde el mismo componente enseña todos (preview).
+ * No toca la lógica de búsqueda en sí (UX-9): solo agrupa lo que el motor
+ * ya devolvió.
+ */
+export function GroupedSearchResults({
+  results,
+  total,
+  query,
+  locale,
+  t,
+  preview = GROUPED_RESULTS_PREVIEW,
+}: {
+  results: readonly UniversalSearchResult[];
+  total: number;
+  query: string;
+  locale: Locale;
+  t: TranslateFn;
+  /** Fragmentos por documento sin desplegar; por defecto GROUPED_RESULTS_PREVIEW. */
+  preview?: number;
+}) {
+  const groups = groupSearchResultsByDocument(results);
+  if (!groups.length) return null;
+  return (
+    <section aria-label={t('search.resultsFor', { count: formatNumber(groups.length, { maximumFractionDigits: 0 }, undefined, locale), query })} className="grid min-w-0 grid-cols-1 gap-4" id="resultados-texto">
+      <div className="text-sm font-semibold text-gray-100">
+        {t('search.resultsFor', { count: formatNumber(groups.length, { maximumFractionDigits: 0 }, undefined, locale), query })}
+        {total > results.length ? (
+          <span className="ml-2 text-xs font-normal text-gray-500">
+            {t('search.rankingNote')}
+          </span>
+        ) : null}
+      </div>
+      {groups.map((group: SearchResultGroup) => (
+        <article className="min-w-0 rounded-xl border border-gray-800 bg-surface-1 p-4 break-words sm:p-5" key={group.key}>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge>{entityTypeDisplay(group.results[0]?.entity_type ?? '', t)}</Badge>
+            {group.ticker ? <Badge variant="outline">{group.ticker}</Badge> : null}
+            {group.collection ? <Badge variant="outline">{group.collection}</Badge> : null}
+          </div>
+          <h2 className="mt-3 break-words text-lg font-semibold text-gray-100">{group.title}</h2>
+          <div className="mt-2 grid gap-3">
+            {group.results.slice(0, preview).map((result) => (
+              <div className="min-w-0" key={`${result.entity_type}-${result.entity_id}`}>
+                <p className="line-clamp-5 whitespace-pre-wrap text-sm leading-6 text-gray-300">{result.text}</p>
+                <p className="mt-1 text-xs text-gray-500">{sourceTierDisplay(result.source_tier, t)}</p>
+              </div>
+            ))}
+          </div>
+          <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-xs text-gray-500">
+            <Link className="inline-flex min-h-11 min-w-11 items-center rounded-md text-teal-300 underline underline-offset-2 hover:text-teal-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400" href={`/search?q=${encodeURIComponent(query)}`}>
+              {t('knowledge.searchAll')}
+            </Link>
+          </div>
+        </article>
+      ))}
+    </section>
+  );
+}

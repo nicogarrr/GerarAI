@@ -9,7 +9,7 @@
  * fila visible pide su snapshot en la llamada batch, así ninguna tarjeta
  * visible sale sin su detalle por recorte silencioso.
  */
-export const RESEARCH_INDEX_PAGE_SIZE = 40;
+export const RESEARCH_INDEX_PAGE_SIZE = 20;
 
 export type ResearchIndexItem = {
     ticker: string;

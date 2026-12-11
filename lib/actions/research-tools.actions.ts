@@ -265,14 +265,15 @@ export async function getKnowledgeLibrary(options: { documentOffset?: number; pr
   const status = options.status ? `&status=${encodeURIComponent(options.status)}` : '';
   // Búsqueda por título/autor/ticker/texto de los fragmentos en el backend (por tenant y paginada);
   // la página normal sigue dando el total y los recuentos por colección.
+  // Límite 20: la Biblioteca pagina de 20 en 20 (auditoría 5 §7).
   const q = (options.q ?? '').trim().slice(0, 200);
   const [collections, documentPage, principlePage, jobs, search, thesisSyncFailed] = await Promise.all([
     researchRequest<KnowledgeCollection[]>('/api/knowledge/collections'),
-    researchRequest<{ items: KnowledgeDocument[]; total: number; collection_counts: Record<string, number>; scope?: 'tenant' | 'shared' }>(`/api/knowledge/documents/page?limit=${q ? 1 : 50}&offset=${q ? 0 : documentOffset}`),
+    researchRequest<{ items: KnowledgeDocument[]; total: number; collection_counts: Record<string, number>; scope?: 'tenant' | 'shared' }>(`/api/knowledge/documents/page?limit=${q ? 1 : 20}&offset=${q ? 0 : documentOffset}`),
     researchRequest<{ items: InvestmentPrinciple[]; total: number; proposed_total: number }>(`/api/knowledge/principles/page?limit=50&offset=${principleOffset}${status}`),
     researchRequest<KnowledgeProcessingJob[]>('/api/knowledge/jobs?limit=100'),
     q
-      ? researchRequest<{ items: KnowledgeDocument[]; total: number; query: string; scope?: 'tenant' | 'shared' }>(`/api/knowledge/documents/search?q=${encodeURIComponent(q)}&limit=50&offset=${documentOffset}`)
+      ? researchRequest<{ items: KnowledgeDocument[]; total: number; query: string; scope?: 'tenant' | 'shared' }>(`/api/knowledge/documents/search?q=${encodeURIComponent(q)}&limit=20&offset=${documentOffset}`)
       : Promise.resolve(null),
     // Sincronizaciones tesis -> Biblioteca fallidas (W-G7): si la llamada
     // falla, la pagina sigue sin el panel en vez de caer entera.

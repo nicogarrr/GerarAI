@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import BackendOffline from '@/components/system/BackendOffline';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { searchResearchLibrary } from '@/lib/actions/research-tools.actions';
+import { groupSearchResultsByDocument } from '@/lib/knowledge/library-search';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { formatDate, formatNumber, formatPercent } from '@/lib/format';
 import { entityTypeDisplay, evidenceStatusDisplay, sourceDisplay, sourceTierDisplay } from '@/lib/research/source-display';
@@ -136,7 +137,10 @@ export default async function UniversalSearchPage({ searchParams }: PageProps) {
             </details>
           </div>
 
-          {response.results.map((result, index) => (
+          {groupSearchResultsByDocument(response.results).map((group) => (
+            <section aria-label={t('search.resultsFor', { count: formatNumber(group.results.length, { maximumFractionDigits: 0 }, undefined, locale), query: group.title })} className="grid min-w-0 grid-cols-1 gap-4" key={group.key}>
+              <h2 className="text-lg font-semibold text-gray-100">{t('search.resultsFor', { count: formatNumber(group.results.length, { maximumFractionDigits: 0 }, undefined, locale), query: group.title })}</h2>
+              {group.results.map((result, index) => (
             <article className="min-w-0 rounded-xl border border-gray-800 bg-surface-1 p-4 break-words sm:p-5" key={`${result.entity_type}-${result.entity_id}`}>
               <div className="flex flex-col gap-3 md:flex-row md:items-start">
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-teal-950 text-sm font-semibold text-teal-300">{index + 1}</div>
@@ -155,6 +159,8 @@ export default async function UniversalSearchPage({ searchParams }: PageProps) {
                 </div>
               </div>
             </article>
+              ))}
+            </section>
           ))}
           {!response.results.length ? (
             <div data-testid="search-no-results" className="rounded-xl border border-dashed border-gray-800 p-8 text-center text-sm text-gray-500">
