@@ -65,7 +65,7 @@ async function PortfolioPageContent({ searchParams }: PortfolioPageProps, ssr: S
   let tolerant: {
     transactions: Promise<{ value: Awaited<ReturnType<typeof getPortfolioTransactionPage>>; error: string | null }>;
     scores: Promise<{ value: Awaited<ReturnType<typeof getPortfolioScores>>; error: string | null }>;
-    tearsheet: Promise<{ value: Awaited<ReturnType<typeof getPortfolioTearsheet>>; error: string | null }>;
+    tearsheet: Promise<{ value: Awaited<ReturnType<typeof getPortfolioTearsheetStrict>>; error: string | null }>;
     forecast: Promise<{ value: Awaited<ReturnType<typeof getPortfolioForecast>> | null; error: string | null }>;
     dividends: Promise<{ value: Awaited<ReturnType<typeof getPortfolioDividendProjection>> | null; error: string | null }>;
     partialMessage: Promise<string | null>;
