@@ -93,34 +93,43 @@ function Results({ result, page, pageHref, t, fmt }: { result: ScreenResult; pag
 }
 
 
-async function ResultsSection({ query, operator, incompleteRun, requestedPage, resultsPageHref }: {
-  query: { left?: string; operator?: string; right?: string; ranking?: string; direction?: string };
-  operator: ScreenCriterion['operator'];
-  incompleteRun: boolean;
+type ScreenRun =
+  | { kind: 'completed'; result: ScreenResult | null }
+  | { kind: 'offline' }
+  | { kind: 'error'; error: unknown };
+
+type WorkspacePromise = ReturnType<typeof getScreenerWorkspace>;
+
+function startScreenRun(workspace: WorkspacePromise, input: Parameters<typeof runAdHocScreen>[0]): Promise<ScreenRun> {
+  const execution = runAdHocScreen(input).then<ScreenRun, ScreenRun>(
+    (result) => ({ kind: 'completed', result }),
+    (error: unknown) => isBackendUnavailableError(error) ? { kind: 'offline' } : { kind: 'error', error },
+  );
+  // Solo una caída del backend puede adelantar la respuesta de la ejecución.
+  // Un fallo de permisos o validación del workspace no es un error del filtro.
+  const workspaceOffline = new Promise<ScreenRun>((resolve) => {
+    void workspace.then(undefined, (error: unknown) => {
+      if (isBackendUnavailableError(error)) resolve({ kind: 'offline' });
+    });
+  });
+  return Promise.race([execution, workspaceOffline]);
+}
+
+async function ResultsSection({ run, requestedPage, resultsPageHref }: {
+  run: Promise<ScreenRun>;
   requestedPage: number;
   resultsPageHref: (target: number) => string;
 }) {
-  const t = await getT();
-  const fmt = await getFormat();
-  // El screener ad-hoc con fórmula inválida debe mostrar el error en un
-  // banner visible en español, nunca escalar al boundary global.
-  let result: ScreenResult | null = null;
+  const [t, fmt, outcome] = await Promise.all([getT(), getFormat(), run]);
+  if (outcome.kind === 'offline') {
+    return <BackendOffline as="section" feature="Screeners" retryHref={resultsPageHref(requestedPage)} />;
+  }
+  const result = outcome.kind === 'completed' ? outcome.result : null;
   let screenError: string | null = null;
-  try {
-    result = incompleteRun ? null : await runAdHocScreen({
-      left: query.left ?? '',
-      operator,
-      right: query.right ?? '',
-      rankingFormula: query.ranking,
-      rankingDirection: query.direction === 'asc' ? 'asc' : 'desc',
-    });
-  } catch (error) {
-    if (isBackendUnavailableError(error)) {
-      return <BackendOffline feature="Screeners" retryHref="/screeners" />;
-    }
+  if (outcome.kind === 'error') {
+    const { error } = outcome;
     screenError = (await backendMessageForRequest(getErrorMessage(error))) || t('screener.screens.formulaInvalid');
   }
-
 
   return (
     <>
@@ -128,6 +137,11 @@ async function ResultsSection({ query, operator, incompleteRun, requestedPage, r
         <div className="rounded-xl border border-red-800 bg-red-950/40 p-4 text-sm text-red-200" role="alert">
           <p className="font-semibold">{t('screener.screens.runFailed')}</p>
           <p className="mt-1">{screenError}</p>
+          <p className="mt-3">
+            <Link className="inline-flex min-h-11 items-center rounded-lg border border-red-800 px-3 py-1.5 font-medium text-red-100 hover:bg-red-900/40" href={resultsPageHref(requestedPage)}>
+              {t('common.actions.retry')}
+            </Link>
+          </p>
         </div>
       ) : null}
       {result ? <Results page={requestedPage} pageHref={resultsPageHref} result={result} t={t} fmt={fmt} /> : null}
@@ -135,23 +149,23 @@ async function ResultsSection({ query, operator, incompleteRun, requestedPage, r
   );
 }
 
-async function WorkspaceSections({ query, operator, incompleteRun }: {
+async function WorkspaceSections({ query, operator, incompleteRun, workspacePromise, run, retryHref }: {
   query: { left?: string; operator?: string; right?: string; ranking?: string; direction?: string };
   operator: ScreenCriterion['operator'];
   incompleteRun: boolean;
+  workspacePromise: WorkspacePromise;
+  run: Promise<ScreenRun> | null;
+  retryHref: string;
 }) {
-  // Las dos peticiones se disparan a la vez (antes eran secuenciales: la
-  // cobertura esperaba a que terminara todo el workspace).
-  const workspacePromise = getScreenerWorkspace();
   const coveragePromise = getScreenerMetricCoverage();
-  let workspace: Awaited<ReturnType<typeof getScreenerWorkspace>>;
+  let workspace: Awaited<WorkspacePromise>;
   try {
     workspace = await workspacePromise;
   } catch (error) {
-    if (isBackendUnavailableError(error)) {
-      return <BackendOffline feature="Screeners" retryHref="/screeners" />;
-    }
-    throw error;
+    if (!isBackendUnavailableError(error)) throw error;
+    // Solo omitimos este aviso si sabemos que resultados ya muestra el suyo.
+    if (run && (await run).kind === 'offline') return null;
+    return <BackendOffline as="section" feature="Screeners" retryHref={retryHref} />;
   }
   const { metrics, screens } = workspace;
   // Métricas con datos para sugerir en los datalist; null (engine caído o sin
@@ -259,13 +273,29 @@ export default async function ScreenersPage({ searchParams }: PageProps) {
   const operator = operators.includes(query.operator as ScreenCriterion['operator']) ? query.operator as ScreenCriterion['operator'] : '>=';
   const attemptedRun = query.left !== undefined || query.right !== undefined || query.ranking !== undefined;
   const incompleteRun = attemptedRun && (!query.left || !query.right);
+  // Una sola lectura del workspace para las dos secciones en streaming: los
+  // resultados la usan como sonda de desconexión (si el backend está caído,
+  // el error sale sin esperar a la corrida) y el workspace la reutiliza.
+  // Sin dueño si la página termina antes: el rechazo no queda sin manejar.
+  const workspacePromise = getScreenerWorkspace();
+  workspacePromise.catch(() => undefined);
+  const run = attemptedRun && !incompleteRun ? startScreenRun(workspacePromise, {
+    left: query.left ?? '',
+    operator,
+    right: query.right ?? '',
+    rankingFormula: query.ranking,
+    rankingDirection: query.direction === 'asc' ? 'asc' : 'desc',
+  }) : null;
 
   // La cabecera y el layout pintan en el primer chunk; los datos del backend
   // llegan por streaming dentro de sus <Suspense> (antes el primer byte
   // útil esperaba a workspace + cobertura: LCP medido 15,5 s en prod).
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex max-w-7xl flex-col gap-6 pb-28">
-      <ScreenerTabs />
+      {/* Ejecutar un filtro es explorar, no gestionar guardados: con un
+          filtro en la URL la pestaña activa se queda en «Explorar»
+          (auditoría 8, hallazgo 8). Sin filtro, la deduce la ruta. */}
+      <ScreenerTabs active={attemptedRun ? 'explorar' : undefined} />
       <header className="border-b border-gray-800 pb-5"><p className="text-sm font-semibold uppercase text-teal-300">{t('screener.screens.eyebrow')}</p><h1 className="mt-1 text-3xl font-bold text-gray-100">{t('nav.screeners')}</h1></header>
 
       <section aria-labelledby="screener-presets-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5">
@@ -273,14 +303,13 @@ export default async function ScreenersPage({ searchParams }: PageProps) {
         <p className="mt-1 text-sm text-gray-400">{t('screener.screens.presets.subtitle')}</p>
         <ul className="mt-3 flex flex-wrap gap-2">
           {SCREENER_PRESETS.map((preset) => (
-            <li className="flex flex-wrap items-center gap-1" key={preset.key}>
+            <li key={preset.key}>
               <Link
                 className="inline-flex min-h-11 items-center rounded-full border border-teal-400/25 bg-teal-400/5 px-4 text-sm text-teal-200 hover:border-teal-300/50 hover:text-teal-100"
                 href={screenerPresetHref(preset)}
               >
                 {t(preset.labelKey)}
               </Link>
-              <SaveFilterForm compact label={t('screener.screens.saveThisFilter')} successMessage={t('screener.screens.savedOk')} values={{ name: t(preset.labelKey), left: preset.left, operator: preset.operator, right: preset.right }} />
             </li>
           ))}
         </ul>
@@ -290,14 +319,17 @@ export default async function ScreenersPage({ searchParams }: PageProps) {
         Orden por lo que el usuario viene a ver: primero los resultados, luego
         el formulario que los produce. Antes los dos formularios de creación
         (ad-hoc y métrica) ocupaban la pantalla antes de cualquier resultado.
+        Los presets ya no llevan su propio «Guardar este filtro» (la fila
+        ocupaba 3 líneas): queda un único botón junto a los resultados, en
+        <Results>, cuando el resultado es de un criterio (auditoría 8, h. 8).
       */}
-      {attemptedRun && !incompleteRun ? (
+      {run ? (
         <Suspense fallback={<ResultsSectionSkeleton />}>
-          <ResultsSection incompleteRun={incompleteRun} operator={operator} query={query} requestedPage={requestedPage} resultsPageHref={resultsPageHref} />
+          <ResultsSection requestedPage={requestedPage} resultsPageHref={resultsPageHref} run={run} />
         </Suspense>
       ) : null}
       <Suspense fallback={<ScreenersBodySkeleton />}>
-        <WorkspaceSections incompleteRun={incompleteRun} operator={operator} query={query} />
+        <WorkspaceSections incompleteRun={incompleteRun} operator={operator} query={query} retryHref={resultsPageHref(requestedPage)} run={run} workspacePromise={workspacePromise} />
       </Suspense>
     </main>
   );

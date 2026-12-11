@@ -30,8 +30,9 @@ vi.mock('@/lib/actions/research-tools.actions', () => ({
 }));
 
 import ScreenersPage from '@/app/(root)/screeners/page';
-import { SCREENER_PRESETS } from '@/lib/screener-presets';
+import { SCREENER_PRESETS, screenerPresetHref } from '@/lib/screener-presets';
 import type { ScreenResult, ScreenResultRow } from '@/lib/screener-types';
+import { AppError } from '@/lib/types/errors';
 
 const rowOf = (over: Partial<ScreenResultRow> = {}): ScreenResultRow => ({
   company_id: 11,
@@ -70,7 +71,7 @@ const saveForms = (doc: Document) => [...doc.querySelectorAll('form')].filter((f
 
 beforeEach(() => {
   mocks.locale = 'es';
-  for (const key of ['getScreenerWorkspace', 'getScreenerMetricCoverage', 'runAdHocScreen'] as const) mocks[key].mockClear();
+  for (const key of ['getScreenerWorkspace', 'getScreenerMetricCoverage', 'runAdHocScreen'] as const) mocks[key].mockReset();
   mocks.getScreenerWorkspace.mockResolvedValue({ metrics: [], screens: [] });
   mocks.getScreenerMetricCoverage.mockResolvedValue(null);
 });
@@ -102,20 +103,34 @@ describe('/screeners: «Guardar este filtro»', () => {
     }
   });
 
-  it('(b)(d)(e) cada preset guarda su propio criterio, con aria-label y botón compacto', async () => {
-    const doc = dom(await renderPage({}));
+  it('(b)(d)(e) los presets solo enlazan a su filtro: un único «Guardar este filtro» junto a los resultados', async () => {
+    mocks.runAdHocScreen.mockResolvedValueOnce(resultOf({
+      criteria: [{ left: 'roic', operator: '>=', right: '0.15' }],
+      results: [rowOf()],
+    }));
+    const doc = dom(await renderPage({ left: 'roic', operator: '>=', right: '0.15' }));
     const forms = saveForms(doc);
-    expect(forms).toHaveLength(SCREENER_PRESETS.length);
+    expect(forms).toHaveLength(1);
+    const results = [...doc.querySelectorAll('section')].find((s) => s.textContent?.includes('Resultados del filtro'))!;
+    expect(results.contains(forms[0])).toBe(true);
+    const presetSection = doc.querySelector('section[aria-labelledby="screener-presets-title"]')!;
+    expect(presetSection.querySelectorAll('form')).toHaveLength(0);
+    const hrefs = [...presetSection.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    expect(hrefs).toHaveLength(SCREENER_PRESETS.length);
     SCREENER_PRESETS.forEach((preset, i) => {
-      const f = hidden(forms[i]);
-      expect(f).toEqual({ name: expect.any(String), left: preset.left, operator: preset.operator, right: preset.right, ranking_formula: '', ranking_direction: 'desc' });
-      expect(f.name.length).toBeGreaterThan(5);
-      expect(forms[i].getAttribute('aria-label')).toBe('Guardar este filtro');
-      const cls = forms[i].querySelector('button')!.className;
-      expect(cls).toMatch(/(^|\s)min-h-11(\s|$)/);
-      expect(cls).toContain('rounded-full');
+      expect(hrefs[i]).toBe(screenerPresetHref(preset));
     });
-    expect(new Set(forms.map((f) => hidden(f).left)).size).toBe(SCREENER_PRESETS.length);
+    expect(new Set(hrefs).size).toBe(SCREENER_PRESETS.length);
+    // Auditoría 8, hallazgo 8: al ejecutar el filtro la pestaña activa se
+    // queda en «Explorar», no salta a «Mis filtros».
+    const tabs = [...doc.querySelectorAll('nav[aria-label="Secciones del screener"] a')];
+    const activeTab = tabs.find((a) => a.getAttribute('aria-current') === 'page');
+    expect(activeTab?.textContent).toBe('Explorar');
+  });
+
+  it('(b) sin resultados no hay ningún «Guardar este filtro» en la página', async () => {
+    const doc = dom(await renderPage({}));
+    expect(saveForms(doc)).toHaveLength(0);
   });
 
   it('(c) el catálogo no aparece con cobertura null, [] ni sin coincidencias', async () => {
@@ -134,5 +149,92 @@ describe('/screeners: «Guardar este filtro»', () => {
     expect(section.querySelector('h2')!.textContent).toBe('Catálogo canónico: 2 métricas con datos');
     const hrefs = [...section.querySelectorAll('a')].map((a) => a.getAttribute('href'));
     expect(hrefs).toEqual(['/screeners?left=roic&operator=%3E%3D', '/screeners?left=revenue&operator=%3E%3D']);
+  });
+});
+
+
+describe('/screeners: ejecución y desconexión', () => {
+  const query = { left: 'roic', operator: '>=', right: '0.15', ranking: 'roe', direction: 'asc', pagina: '2' };
+  const retry = '/screeners?left=roic&operator=%3E%3D&right=0.15&ranking=roe&direction=asc&pagina=2';
+  const offline = () => new AppError('Backend offline', 'RESEARCH_API_ERROR', 503);
+  const notices = (doc: Document) => [...doc.querySelectorAll('h1')].filter((h) => h.textContent?.includes('no está disponible'));
+  const retries = (doc: Document) => [...doc.querySelectorAll('a')].filter((a) => a.textContent?.includes('Reintentar'));
+
+  it('una caída del workspace vence a una ejecución pendiente y deja un único aviso con el filtro original', async () => {
+    mocks.getScreenerWorkspace.mockRejectedValueOnce(offline());
+    mocks.runAdHocScreen.mockReturnValueOnce(new Promise(() => {}));
+    const doc = dom(await renderPage(query));
+    expect(notices(doc)).toHaveLength(1);
+    expect(retries(doc).map((a) => a.getAttribute('href'))).toEqual([retry]);
+    expect(doc.querySelectorAll('main')).toHaveLength(1);
+    expect(doc.querySelector('section[aria-hidden="true"]')).toBeNull();
+    expect(mocks.getScreenerWorkspace).toHaveBeenCalledTimes(1);
+  });
+
+  it('una caída de la ejecución conserva una única acción de reintento si el workspace también cae', async () => {
+    mocks.getScreenerWorkspace.mockImplementationOnce(() => Promise.resolve().then(() => { throw offline(); }));
+    mocks.runAdHocScreen.mockRejectedValueOnce(offline());
+    const doc = dom(await renderPage(query));
+    expect(notices(doc)).toHaveLength(1);
+    expect(retries(doc).map((a) => a.getAttribute('href'))).toEqual([retry]);
+  });
+
+  it('un error del filtro que llega primero no oculta después la caída del workspace', async () => {
+    mocks.getScreenerWorkspace.mockImplementationOnce(async () => {
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+      throw offline();
+    });
+    mocks.runAdHocScreen.mockRejectedValueOnce(new AppError('Fórmula no válida', 'VALIDATION_ERROR', 400));
+    const doc = dom(await renderPage(query));
+    expect(doc.querySelector('[role="alert"]')).not.toBeNull();
+    expect(notices(doc)).toHaveLength(1);
+    expect(retries(doc).map((a) => a.getAttribute('href'))).toEqual([retry, retry]);
+  });
+
+  it('no convierte un 403 del workspace en un error del filtro ni en desconexión', async () => {
+    const forbidden = new AppError('Sin permiso para el workspace', 'RESEARCH_API_ERROR', 403);
+    mocks.getScreenerWorkspace.mockRejectedValueOnce(forbidden);
+    mocks.runAdHocScreen.mockResolvedValueOnce(resultOf({ results: [rowOf()] }));
+    const doc = dom(await renderPage(query));
+    expect(doc.querySelector('a[href="/research/AAA"]')).not.toBeNull();
+    expect(doc.querySelector('template[data-msg*="Sin permiso para el workspace"]')).not.toBeNull();
+    expect(doc.querySelector('[role="alert"]')).toBeNull();
+    expect(notices(doc)).toHaveLength(0);
+    expect(mocks.runAdHocScreen).toHaveBeenCalledTimes(1);
+  });
+
+  it('un 403 del workspace llega antes que el resultado y no se presenta como caída del backend', async () => {
+    const forbidden = new AppError('Sin permiso para el workspace', 'RESEARCH_API_ERROR', 403);
+    let finishWorkspace!: (error: unknown) => void;
+    const workspace = new Promise<never>((_, reject) => { finishWorkspace = reject; });
+    let finishExecution!: (result: ScreenResult) => void;
+    const execution = new Promise<ScreenResult>((resolve) => { finishExecution = resolve; });
+    mocks.getScreenerWorkspace.mockReturnValueOnce(workspace);
+    mocks.runAdHocScreen.mockReturnValueOnce(execution);
+    const page = await ScreenersPage({ searchParams: Promise.resolve(query) });
+    const seen: unknown[] = [];
+    const rendering = prerender(page, {
+      onError(error) {
+        seen.push(error);
+        // El resultado sigue pendiente hasta que React recibe el error del workspace.
+        if (error === forbidden) finishExecution(resultOf({ results: [rowOf()] }));
+      },
+    });
+    finishWorkspace(forbidden);
+    const { prelude } = await rendering;
+    const doc = dom(await new Response(prelude).text());
+    expect(seen).toEqual([forbidden]);
+    expect(doc.querySelector('a[href="/research/AAA"]')).not.toBeNull();
+    expect(doc.querySelector('[role="alert"]')).toBeNull();
+    expect(notices(doc)).toHaveLength(0);
+    expect(retries(doc)).toHaveLength(0);
+  });
+
+  it('sin ejecutar muestra la caída del workspace sin iniciar una ejecución', async () => {
+    mocks.getScreenerWorkspace.mockRejectedValueOnce(offline());
+    const doc = dom(await renderPage({}));
+    expect(notices(doc)).toHaveLength(1);
+    expect(retries(doc).map((a) => a.getAttribute('href'))).toEqual(['/screeners']);
+    expect(mocks.runAdHocScreen).not.toHaveBeenCalled();
   });
 });
