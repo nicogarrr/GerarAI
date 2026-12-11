@@ -102,6 +102,7 @@ import { NewsPreparingNotice } from '@/components/research/NewsPreparingNotice';
 import { getNewsPreparing } from '@/lib/research/news-preparing';
 import { TtmPanel } from '@/components/research/TtmPanel';
 import { DebtLeasesPanel } from '@/components/research/DebtLeasesPanel';
+import { ValuationHistoryPanel } from '@/components/research/ValuationHistoryPanel';
 import { GuideContextPanel } from '@/components/research/GuideContextPanel';
 import { getGuideContext } from '@/lib/research/assistant-client';
 import { CompanyPaperTrades } from '@/components/research/CompanyPaperTrades';
@@ -143,6 +144,7 @@ import {
   getResearchDocumentsWorkspace,
   getResearchFinancialsWorkspace,
   getResearchDebtLeases,
+  getResearchValuationHistory,
   getResearchTtm,
   getResearchLongTermModel,
   getResearchMoatWorkspace,
@@ -827,6 +829,11 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   const debtLeasesRead = activeView === 'valuation' || activeView === 'financials'
     ? settleResearchBatch([
         { key: 'debt-leases', promise: withResearchTelemetry('debt-leases', () => getResearchDebtLeases(ticker)) },
+      ], RESEARCH_RENDER_BUDGET_MS)
+    : undefined;
+  const valuationHistoryRead = activeView === 'valuation' || activeView === 'financials'
+    ? settleResearchBatch([
+        { key: 'valuation-history', promise: withResearchTelemetry('valuation-history', () => getResearchValuationHistory(ticker)) },
       ], RESEARCH_RENDER_BUDGET_MS)
     : undefined;
   // Solo la lectura de ENTRADA de la pestaña bloquea el primer arbol; el resto
@@ -1729,6 +1736,16 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         <ValuationView valuation={await viewData('valuation')} ticker={ticker} />
         <div className="scroll-mt-6" id="que-hace-falta-creer"><Suspense fallback={<WhatToBelieveSkeleton />}><WhatToBelieveSection ticker={ticker} /></Suspense></div>
         <div className="scroll-mt-6" id="desglose-partes"><Suspense fallback={<SotpBreakdownSkeleton />}><SotpBreakdownSection ticker={ticker} variant={sotpVariantParam(query.sotp)} /></Suspense></div>
+        <Panel title={t('research.valuationHistory.title')}>
+          <DeferredResearchSection
+            build={async () => {
+              const [result] = await (valuationHistoryRead ?? []);
+              if (result && !result.ok) throw result.error ?? new Error(result.reason);
+              return <ValuationHistoryPanel data={result?.value ?? null} locale={locale} />;
+            }}
+            onError={() => <SectionLoadError locale={locale} title={t('research.valuationHistory.title')} />}
+          />
+        </Panel>
         <Link className="inline-flex min-h-[44px] items-center text-sm text-teal-300 sm:min-h-0" data-testid="informe-link" href={`/research/${encodeURIComponent(ticker)}/informe`}>{t('research.informe.link')} →</Link>
       </div>
     );
