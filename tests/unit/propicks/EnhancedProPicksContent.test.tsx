@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProPick } from '@/lib/actions/proPicks.actions';
 import { LocaleProvider } from '@/lib/i18n/client';
@@ -254,6 +254,23 @@ describe('EnhancedProPicksContent: estados vacíos', () => {
 });
 
 describe('EnhancedProPicksContent: actualizar y filtros', () => {
+    it('keeps the universe and date paired on initial render and refresh', async () => {
+        generateEnhancedProPicksWithRun.mockResolvedValueOnce(result([pick()], { runAsOf: '2026-11-01T10:00:00Z', universeSize: 250 }))
+            .mockResolvedValueOnce(result([], { runAsOf: null, universeSize: null }));
+        render(<EnhancedProPicksContent initialPicks={[pick()]} generatedAt="2026-10-27T10:00:00Z" initialUniverseSize={180} />);
+        const original = screen.getByText('Universo: 180 empresas');
+        expect(original.parentElement).toHaveTextContent(/Datos:/);
+        const originalDate = screen.getByText(/Datos:/).textContent;
+        fireEvent.click(screen.getByRole('button', { name: 'Actualizar selección' }));
+        const refreshed = await screen.findByText('Universo: 250 empresas');
+        expect(refreshed.parentElement).toHaveTextContent(/Datos:/);
+        expect(screen.getByText(/Datos:/).textContent).not.toBe(originalDate);
+        expect(screen.queryByText('Universo: 180 empresas')).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Actualizar selección' }));
+        await waitFor(() => expect(screen.queryByText(/Universo:/)).not.toBeInTheDocument());
+        expect(screen.queryByText(/Datos:/)).not.toBeInTheDocument();
+    });
+
     it('Actualizar consulta con los filtros por defecto y no avisa si el run no cambia', async () => {
         generateEnhancedProPicksWithRun.mockResolvedValue(result([pick(), pick({ symbol: 'MSFT' })], { runAsOf: '2026-10-27' }));
         const onRunUpdated = vi.fn();

@@ -181,7 +181,7 @@ describe('brain entries in the initial HTML', () => {
         const button = within(html).getByRole('button', { name: label });
         expect(button).toHaveAttribute('data-early-open', 'brain');
         fireEvent.click(button);
-        expect(pendingDetail()).toEqual({ ticker: 'BRK.B', question });
+        expect(pendingDetail()).toEqual({ ticker: 'BRK.B', question, send: true });
         html.remove();
     });
     it('retains an SSR ask-form click with the question already typed in the DOM', () => {

@@ -3,7 +3,7 @@ import { AiAvailabilityNotice, useAiAvailability, type AiAvailabilityBlocks } fr
 import { readBrainChatModel } from '@/lib/brain/chat-model';
 import { TickerSearchInput } from '@/components/search/TickerSearchInput';
 
-import { createContext, memo, useCallback, useContext, useState, useRef, useEffect, type ComponentProps } from 'react';
+import { createContext, memo, useCallback, useContext, useId, useMemo, useState, useRef, useEffect, type ComponentProps } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
@@ -68,7 +68,7 @@ const ReactMarkdownGfm = dynamic(
     }),
     { loading: MarkdownLoadingFallback },
 );
-import type { PortfolioChatCitation } from '@/lib/chat/citations';
+import { sanitizePortfolioChatCitations, type PortfolioChatCitation } from '@/lib/chat/citations';
 import type { ExpertName, ExpertSummary } from '@/lib/chat/expert-team';
 import { BrainExpertTeam } from './BrainExpertTeam';
 import { BrainSources } from './BrainSources';
@@ -150,6 +150,8 @@ type ContextEcho = {
  */
 export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDetail, messages, setMessages, onClose, onClearKnowledge }: GlobalBrainPanelProps) {
     const t = useT();
+    const sourcePrefix = useId();
+    const sourceIndex = useMemo(() => conversationCitations(messages, sourcePrefix), [messages, sourcePrefix]);
     const locale = useLocale();
     const pathname = usePathname();
     const search = useSearchParams();
@@ -225,6 +227,14 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
     // Handoffs de apertura: el shell (GlobalBrain) los recibe siempre montado
     // y pasa el detalle con un contador; cada apertura sustituye el anclaje
     // anterior, incluso sin review_id.
+    const [handoffReadySeq, setHandoffReadySeq] = useState(openDetail?.seq ?? 0);
+    const [preflightRevision, setPreflightRevision] = useState(0);
+    const handledAutoSendSeq = useRef<number | null>(null);
+    const latestOpenSeq = useRef(openDetail?.seq);
+    useEffect(() => {
+        latestOpenSeq.current = openDetail?.seq;
+        return () => { latestOpenSeq.current = undefined; };
+    }, [openDetail?.seq]);
     const appliedSeqRef = useRef(openDetail?.seq ?? 0);
     useEffect(() => {
         if (!openDetail || openDetail.seq === appliedSeqRef.current) return;
@@ -236,6 +246,8 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
         setReviewId(context.reviewId);
         // No conservar un borrador previo al cambiar explícitamente de contexto.
         if (openDetail.detail) setInput(openDetail.detail.question ?? '');
+        // Schedule only after the new context and input have committed.
+        setHandoffReadySeq(openDetail.seq);
     }, [openDetail]);
 
     // Nº de burbujas esperando el chunk de markdown: alimenta la región viva
@@ -404,7 +416,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
         } finally { setLoading(false); }
     }
 
-    async function handleSend(question?: string) {
+    async function handleSend(question?: string, handoffSeq?: number) {
         const rawAtSend = question ?? input;
         const text = rawAtSend.trim();
         if (!text || loading || preflightPending.current) return;
@@ -416,7 +428,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
         try {
             if (typeof availability.refreshStatus === 'function') {
                 const check = await availability.refreshStatus();
-                if (check.kind === 'superseded') return;
+                if ((handoffSeq !== undefined && latestOpenSeq.current !== handoffSeq) || check.kind === 'superseded') return;
                 const block = check.kind === 'known' ? (!check.status.can_start ? check.status : null) : check.lastBlock;
                 if (block) {
                     setMessages(prev => [...prev, { role: 'assistant', content: blockedCopy(block) }]);
@@ -424,14 +436,20 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                 }
                 // Si no se pudo leer el estado, el endpoint normal decide si
                 // puede responder. No se reintenta la comprobación ni el envío.
-            } else if (!availability.canStart && !await availability.refresh()) {
-                setMessages(prev => [...prev, { role: 'assistant', content: t('brain.aiAvailability.sendCheckBlocked') }]);
-                return;
+            } else if (!availability.canStart) {
+                const canStart = await availability.refresh();
+                if (handoffSeq !== undefined && latestOpenSeq.current !== handoffSeq) return;
+                if (!canStart) {
+                    setMessages(prev => [...prev, { role: 'assistant', content: t('brain.aiAvailability.sendCheckBlocked') }]);
+                    return;
+                }
             }
         } finally {
             preflightPending.current = false;
+            setPreflightRevision(revision => revision + 1);
         }
 
+        if (handoffSeq !== undefined && latestOpenSeq.current !== handoffSeq) return;
         const userMsg = text;
         setLastQuestion(userMsg);
         const history = messages.map(({ role, content }) => ({ role, content }));
@@ -512,6 +530,17 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
     // el callback capturaría el estado de un render viejo).
     const handleSendRef = useRef(handleSend);
     useEffect(() => { handleSendRef.current = handleSend; });
+
+    // A normal handoff only fills the box. The explicitly labeled buttons
+    // opt in to the same availability and send path as panel suggestions.
+    useEffect(() => {
+        const raw = openDetail?.detail?.question;
+        if (!openDetail || openDetail.detail?.send !== true || !raw?.trim()
+            || handoffReadySeq !== openDetail.seq || availability.checking || loading || preflightPending.current
+            || handledAutoSendSeq.current === openDetail.seq) return;
+        handledAutoSendSeq.current = openDetail.seq;
+        if (input === raw) void handleSendRef.current(raw, openDetail.seq);
+    }, [availability.checking, handoffReadySeq, input, loading, openDetail, preflightRevision]);
     const handleRetry = useCallback(() => {
         if (!lastQuestion || loading) return;
         setTimedOut(false);
@@ -647,10 +676,15 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                             index={i}
                             copied={copied === i}
                             copyFailed={copyFailed === i}
+                            sourceRefs={sourceIndex.byMessage[i]}
                             onCopy={copyMessage}
                             onPanelAction={handlePanelAction}
                         />
                     ))}
+                    {/* Una sola sección de fuentes por conversación, al final
+                        del historial y deduplicada (antes salía una por
+                        respuesta). Sin citas no se pinta nada. */}
+                    <BrainSources citations={sourceIndex.entries} entryIds={sourceIndex.ids} ariaLabel={t('brain.sources.conversationAria')} />
                     {messages.length === 1 && !loading && (
                         <>
                         <div className="flex flex-wrap gap-2" aria-label={t('brain.panel.suggestedAria')}>
@@ -860,17 +894,47 @@ function BrainAnswerMeta({ message: m, onPanelAction }: {
     );
 }
 
+type SourceRef = { id: string; label: string; number: number };
+function conversationCitations(messages: BrainMessage[], prefix: string) {
+    const indices = new Map<string, number>();
+    const entries: PortfolioChatCitation[] = [];
+    const ids: string[] = [];
+    const byMessage = messages.map((message): SourceRef[] | undefined => {
+        if (message.role !== 'assistant') return;
+        const refs = new Map<string, SourceRef>();
+        for (const citation of sanitizePortfolioChatCitations(message.citations)) {
+            // Never infer identity from title/page, or equate records whose
+            // locator was recycled or sent with conflicting provenance.
+            const locator = citation.locator;
+            const stable = locator && !/:(?:null|undefined|none)?$/i.test(locator);
+            const key = stable ? JSON.stringify([locator, citation.source_type, citation.url, citation.page, citation.document]) : null;
+            let index = key ? indices.get(key) : undefined;
+            if (index === undefined) {
+                index = entries.length;
+                entries.push(citation);
+                ids.push(`${prefix}-source-${index + 1}`);
+                if (key) indices.set(key, index);
+            }
+            const id = ids[index];
+            refs.set(id, { id, label: citation.document, number: index + 1 });
+        }
+        return refs.size ? [...refs.values()] : undefined;
+    });
+    return { byMessage, entries, ids };
+}
+
 /**
  * Un mensaje del chat. Memoizado: teclear en el campo de mensaje cambia el
  * estado del panel en cada pulsación, y antes eso volvía a parsear y pintar
  * el markdown de TODAS las respuestas (30 mensajes ≈ 95 ms por tecla en el
  * banco). Ahora solo se repinta el mensaje que cambia (p. ej. «Copiado»).
  */
-const BrainMessageBubble = memo(function BrainMessageBubble({ message: m, index: i, copied, copyFailed, onCopy, onPanelAction }: {
+const BrainMessageBubble = memo(function BrainMessageBubble({ message: m, index: i, copied, copyFailed, sourceRefs, onCopy, onPanelAction }: {
     message: BrainMessage;
     index: number;
     copied: boolean;
     copyFailed: boolean;
+    sourceRefs?: SourceRef[];
     onCopy: (index: number, content: string) => Promise<void>;
     onPanelAction: (action: PanelActionId) => void;
 }) {
@@ -907,11 +971,27 @@ const BrainMessageBubble = memo(function BrainMessageBubble({ message: m, index:
                                 </p>
                             ) : null}
                             <BrainExpertTeam experts={m.experts} timedOut={m.expertsTimedOut} summary={m.expertSummary} />
-                            <BrainSources citations={m.citations} />
                         </div>
                     ) : (
                         m.content
                     )}
+                    {m.role === 'assistant' && sourceRefs ? (
+                        <nav aria-label={t('brain.sources.aria')} className="mt-2 text-xs">
+                            <span>{t('brain.sources.aria')}</span>
+                            <ul className="flex flex-wrap gap-1">
+                                {sourceRefs.map((source) => (
+                                    <li key={source.id} className="min-w-0">
+                                        <a href={`#${source.id}`} aria-label={t('brain.sources.reference', { number: source.number, document: source.label })} className="inline-flex min-h-11 min-w-11 items-center justify-center text-indigo-300 underline" onClick={(event) => {
+                                            const target = document.getElementById(source.id);
+                                            if (!target) return;
+                                            event.preventDefault();
+                                            target.focus();
+                                        }}>[{source.number}]</a>
+                                    </li>
+                                ))}
+                            </ul>
+                        </nav>
+                    ) : null}
                     {m.role === 'assistant' && (
                         <BrainAnswerMeta message={m} onPanelAction={onPanelAction} />
                     )}

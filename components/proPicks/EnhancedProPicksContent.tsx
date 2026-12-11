@@ -230,13 +230,12 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                         {loading ? t('propicks.content.querying') : refreshStatus}
                     </p>
                     {lastGenerated && (
-                        <div className="mt-3 flex items-center gap-2 text-xs text-gray-500">
+                        <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500">
                             <Clock aria-hidden="true" className="h-3 w-3" />
-                            {t('propicks.content.dataAsOf', { date: formatLastGenerated(lastGenerated) ?? '' })}
-                            {/* Universo del MISMO run que la fecha de arriba
-                                (ronda A11): sin run no hay cifra, y nunca se
-                                pinta sola sin su fecha. */}
-                            {universeSize !== null && universeSize !== undefined ? ` · ${t('propicks.content.universeAsOf', { count: formatNumber(universeSize, { maximumFractionDigits: 0 }) })}` : null}
+                            <span>{t('propicks.content.dataAsOf', { date: formatLastGenerated(lastGenerated) ?? '' })}</span>
+                            {typeof universeSize === 'number' && Number.isInteger(universeSize) && universeSize >= 0 ? (
+                                <span>{t('propicks.content.universeAsOf', { count: formatNumber(universeSize, { maximumFractionDigits: 0 }) })}</span>
+                            ) : null}
                         </div>
                     )}
                 </Card>

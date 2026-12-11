@@ -78,7 +78,9 @@
     "referencePriceSource": {
       "marketAtFetch": "fuente de mercado, precio al obtener los datos"
     },
-    "timeout": "El consenso no llegó a tiempo. Recarga para volver a intentarlo."
+    "timeout": "El consenso no llegó a tiempo.",
+    "loadError": "No se pudo consultar el consenso.",
+    "retry": "Reintentar"
   },
   "system": {
     "badge": "Motor de análisis desconectado",
