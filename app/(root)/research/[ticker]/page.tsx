@@ -103,9 +103,11 @@ import { NewsPreparingNotice } from '@/components/research/NewsPreparingNotice';
 import { getNewsPreparing } from '@/lib/research/news-preparing';
 import { TtmPanel } from '@/components/research/TtmPanel';
 import { DebtLeasesPanel } from '@/components/research/DebtLeasesPanel';
+import { ShareholderIrrPanel } from '@/components/research/ShareholderIrrPanel';
 import { ThesisProjectionPanel } from '@/components/research/ThesisProjectionPanel';
 import { NonRecurringPanel } from '@/components/research/NonRecurringPanel';
 import { MarginTrendPanel } from '@/components/research/MarginTrendPanel';
+import { RedFlagsPanel } from '@/components/research/RedFlagsPanel';
 import { GuideContextPanel } from '@/components/research/GuideContextPanel';
 import { getGuideContext } from '@/lib/research/assistant-client';
 import { CompanyPaperTrades } from '@/components/research/CompanyPaperTrades';
@@ -148,9 +150,11 @@ import {
   getResearchDocumentsWorkspace,
   getResearchFinancialsWorkspace,
   getResearchDebtLeases,
+  getResearchShareholderIrr,
   getResearchThesis5y,
   getResearchNonRecurring,
   getResearchMarginTrend,
+  getResearchRedFlags,
   getResearchTtm,
   getResearchLongTermModel,
   getResearchMoatWorkspace,
@@ -888,6 +892,11 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         { key: 'debt-leases', promise: withResearchTelemetry('debt-leases', () => getResearchDebtLeases(ticker)) },
       ], RESEARCH_RENDER_BUDGET_MS)
     : undefined;
+  const shareholderIrrRead = activeView === 'valuation' || activeView === 'financials'
+    ? settleResearchBatch([
+        { key: 'shareholder-irr', promise: withResearchTelemetry('shareholder-irr', () => getResearchShareholderIrr(ticker)) },
+      ], RESEARCH_RENDER_BUDGET_MS)
+    : undefined;
   const thesis5yRead = activeView === 'valuation' || activeView === 'financials'
     ? settleResearchBatch([
         { key: 'thesis-5y', promise: withResearchTelemetry('thesis-5y', () => getResearchThesis5y(ticker)) },
@@ -901,6 +910,11 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   const marginTrendRead = activeView === 'valuation' || activeView === 'financials'
     ? settleResearchBatch([
         { key: 'margin-trend', promise: withResearchTelemetry('margin-trend', () => getResearchMarginTrend(ticker)) },
+      ], RESEARCH_RENDER_BUDGET_MS)
+    : undefined;
+  const redFlagsRead = activeView === 'overview'
+    ? settleResearchBatch([
+        { key: 'red-flags', promise: withResearchTelemetry('red-flags', () => getResearchRedFlags(ticker)) },
       ], RESEARCH_RENDER_BUDGET_MS)
     : undefined;
   // Solo la lectura de ENTRADA de la pestaña bloquea el primer arbol; el resto
@@ -1839,6 +1853,12 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     return <MarketOpportunityView model={await viewData('model')} ticker={ticker} />;
   };
 
+  const buildRedFlagsSection = async (): Promise<React.ReactNode> => {
+    const [result] = await (redFlagsRead ?? []);
+    if (result && !result.ok) throw result.error ?? new Error(result.reason);
+    return <RedFlagsPanel data={result?.value ?? null} locale={locale} />;
+  };
+
   const buildMoatSection = async (): Promise<React.ReactNode> => {
     const t = await getT();
     const moat = await viewData('moat');
@@ -1933,6 +1953,16 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         <ValuationView valuation={await viewData('valuation')} ticker={ticker} />
         <div className="scroll-mt-6" id="que-hace-falta-creer"><Suspense fallback={<WhatToBelieveSkeleton />}><WhatToBelieveSection ticker={ticker} /></Suspense></div>
         <div className="scroll-mt-6" id="desglose-partes"><Suspense fallback={<SotpBreakdownSkeleton />}><SotpBreakdownSection ticker={ticker} variant={sotpVariantParam(query.sotp)} /></Suspense></div>
+        <Panel title={t('research.shareholderIrr.title')}>
+          <DeferredResearchSection
+            build={async () => {
+              const [result] = await (shareholderIrrRead ?? []);
+              if (result && !result.ok) throw result.error ?? new Error(result.reason);
+              return <ShareholderIrrPanel data={result?.value ?? null} locale={locale} />;
+            }}
+            onError={() => <SectionLoadError locale={locale} title={t('research.shareholderIrr.title')} />}
+          />
+        </Panel>
         <Panel title={t('research.thesis5y.title')}>
           <DeferredResearchSection
             build={async () => {
@@ -2161,6 +2191,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
       await optionalSection('oportunidad', t('research.fichaSecOportunidad'), buildMarketOpportunitySection),
       await optionalSection('comparables', t('research.fichaSecComparables'), buildPeersSection),
       await optionalSection('foso', t('research.fichaSecFoso'), buildMoatSection),
+      await optionalSection('red-flags', t('research.redFlags.title'), buildRedFlagsSection),
     ];
   } else if (activeView === 'valuation') {
     sections = [

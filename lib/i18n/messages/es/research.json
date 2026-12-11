@@ -2173,6 +2173,26 @@
     "leasesPartialNote": "El pasivo por arrendamientos puede ser parcial: la ingesta no distingue si el emisor declaró solo la parte no corriente.",
     "noShortTermInvestments": "Sin inversiones a corto plazo declaradas en este cierre: no se resta nada por ese concepto."
   },
+  "shareholderIrr": {
+    "title": "Valoración por TIR del accionista",
+    "noData": "Sin valoración por TIR para esta empresa.",
+    "notAvailable": "N/D",
+    "weighted": "Valor ponderado por acción",
+    "irr10": "TIR a 10 años (base)",
+    "discountRate": "Tasa exigida (CAPM) {rate}",
+    "sensitivity": "Sensibilidad de la TIR a 5 años",
+    "growth": "Crecimiento",
+    "multiple": "Múltiplo de salida",
+    "warnings": "Avisos",
+    "method": "Método",
+    "scenarioBear": "Pesimista",
+    "scenarioBase": "Base",
+    "scenarioBull": "Optimista",
+    "probability": "Probabilidad {pct}",
+    "statusInsufficient": "Datos insuficientes",
+    "statusNotMeaningful": "No significativo",
+    "statusNotApplicable": "No aplicable"
+  },
   "thesis5y": {
     "title": "Proyección a 5 años",
     "noData": "Sin proyección calculable: faltan los fundamentales base (ingresos, FCF o acciones).",
@@ -2218,6 +2238,21 @@
     "change": "Δ vs anterior",
     "priorClose": "Anterior: {date}",
     "noPrior": "Sin ejercicio anterior consecutivo"
+  },
+  "redFlags": {
+    "title": "Red flags contables",
+    "summary": "{alerts} alertas · {missing} sin datos · {notApplicable} no aplican",
+    "noData": "Sin red flags calculables para esta empresa.",
+    "statusAlert": "Alerta",
+    "statusOk": "Correcto",
+    "statusMissing": "Sin datos",
+    "statusNotApplicable": "No aplica",
+    "value": "Valor",
+    "threshold": "Umbral",
+    "formula": "Fórmula",
+    "missingInputs": "Faltan datos de",
+    "detail": "Detalle",
+    "note": "Comprobaciones deterministas sobre los dos últimos ejercicios fiscales comunes. Un hueco se declara, nunca se rellena con cero."
   },
   "thesisWithheld": {
     "dated": "Texto archivado de v{version}, generada el {date}: resumen y cifras retenidos porque {reason}. No se presentan como análisis actual; el original se conserva guardado.",
