@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import CompanyTechnicalChart from '@/components/research/CompanyTechnicalChart';
 import { getCompanyChartHistory } from '@/lib/actions/company-chart.actions';
@@ -7,6 +7,9 @@ import type { CompanyMarketSnapshot } from '@/lib/actions/market-workspace.actio
 vi.mock('@/lib/actions/company-chart.actions', () => ({ getCompanyChartHistory: vi.fn() }));
 // Canvas geometry is covered in the browser, not in jsdom.
 vi.mock('lightweight-charts', () => ({ createChart: () => { throw new Error('no canvas in jsdom'); } }));
+
+const { loadChartEngine } = vi.hoisted(() => ({ loadChartEngine: vi.fn(async () => ({ createChart: () => { throw new Error('no canvas in jsdom'); } })) }));
+vi.mock('@/components/research/technical-chart-chunks', () => ({ loadChartEngine, CHART_LOAD_LIMIT_MS: 15_000 }));
 
 const history = Array.from({ length: 60 }, (_, i) => ({
     date: new Date(Date.UTC(2026, 7, 29 + i)).toISOString().slice(0, 10),
@@ -53,4 +56,17 @@ describe('daily price finality is not provided by the candle contract', () => {
         render(<CompanyTechnicalChart snapshot={{ ...snapshot, history: [history[0]] }} />);
         await waitFor(() => expect(getCompanyChartHistory).toHaveBeenCalledWith('AAPL', '1M'));
     });
+});
+
+
+it('the chart engine has its own bounded load after the outer chunk has arrived', async () => {
+    vi.useFakeTimers();
+    try {
+        loadChartEngine.mockImplementationOnce(() => new Promise(() => {}));
+        render(<CompanyTechnicalChart snapshot={snapshot} />);
+        await act(() => vi.advanceTimersByTimeAsync(14_999));
+        expect(screen.queryByRole('button', { name: 'Recargar la página' })).not.toBeInTheDocument();
+        await act(() => vi.advanceTimersByTimeAsync(1));
+        expect(screen.getByRole('button', { name: 'Recargar la página' })).toBeVisible();
+    } finally { vi.useRealTimers(); }
 });

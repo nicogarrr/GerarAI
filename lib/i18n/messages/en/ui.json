@@ -42,6 +42,7 @@
     "ariaOf": "Pagination: {label}"
   },
   "panel": {
+    "expandWait": "You can expand this panel once the page finishes loading.",
     "collapse": "Collapse",
     "expand": "Expand"
   },

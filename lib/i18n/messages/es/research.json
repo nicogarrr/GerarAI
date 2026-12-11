@@ -1016,7 +1016,7 @@
     "fibNote": "Desde el máximo al mínimo del tramo visible.",
     "canvasAria": "Evolución del precio del {from} al {to}",
     "canvasAriaEmpty": "Evolución del precio: sin datos",
-    "chartError": "No se pudo cargar el gráfico",
+    "chartError": "No se pudo cargar el gráfico. Puedes volver a intentarlo recargando la página.",
     "notEnoughData": "Sin datos suficientes para este rango",
     "loadingChart": "Cargando gráfico",
     "volumeNote": "Volumen en rojo: ≥ 2,5 veces la media de 60 sesiones",
@@ -1041,6 +1041,7 @@
     "moveNoNews": "Sin noticias ese día (ni el anterior ni el siguiente) entre los eventos guardados.",
     "moveTitle": "¿Por qué se movió? {parts}",
     "moveSource": "Cálculo de GerarAI sobre los precios diarios",
+    "reloadPage": "Recargar la página",
     "loadingAria": "Cargando gráfico de precio",
     "storedEvent": {
       "resultsTitle": "Resultados",

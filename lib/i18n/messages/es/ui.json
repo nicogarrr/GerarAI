@@ -42,6 +42,7 @@
     "ariaOf": "Paginación de {label}"
   },
   "panel": {
+    "expandWait": "El panel se podrá desplegar cuando termine de cargar la página.",
     "collapse": "Contraer",
     "expand": "Expandir"
   },

@@ -19,6 +19,8 @@ import type { ChartEvents } from '@/lib/actions/price-events.actions';
 import { barsSince, detectMovements, eventsInRange, markerSize, markersForBars, movementEvents, markersByDay, targetDistancePercent, volumeSpikeFlags, type PriceEventKind } from '@/lib/market/price-events';
 import { PriceEventsPanel } from '@/components/research/PriceEventsPanel';
 import TechnicalSignalsCard from '@/components/research/TechnicalSignalsCard';
+import ChartLoadRecovery from './ChartLoadRecovery';
+import { CHART_LOAD_LIMIT_MS, loadChartEngine } from './technical-chart-chunks';
 import { storedEventText } from '@/lib/market/price-events-text';
 
 function price(value: number, currency: string | null, { formatMoney, formatNumber }: Pick<Formatters, 'formatMoney' | 'formatNumber'>) {
@@ -310,11 +312,13 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
     const [error, setError] = useState(false);
     useEffect(() => {
         let disposed = false;
+        let expired = false;
         let chart: IChartApi | null = null;
+        const timer = setTimeout(() => { expired = true; setError(true); }, CHART_LOAD_LIMIT_MS);
         (async () => {
             try {
-                const { createChart, createSeriesMarkers, AreaSeries, CandlestickSeries, HistogramSeries, LineStyle, ColorType } = await import('lightweight-charts');
-                if (disposed || !container.current) return;
+                const { createChart, createSeriesMarkers, AreaSeries, CandlestickSeries, HistogramSeries, LineStyle, ColorType } = await loadChartEngine();
+                if (disposed || expired || !container.current) return;
                 chart = createChart(container.current, {
                     autoSize: true,
                     // attributionLogo: el logo de la librería (35×19 px) y su popup
@@ -352,9 +356,10 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
                 const candleMarkerApi = createSeriesMarkers(candles, []);
                 engine.current = { chart, line, candles, volume, markers: markerApi, candleMarkers: candleMarkerApi, levels: [], dashed: [], dashedStyle: LineStyle.Dashed };
                 if (!disposed) setReady(true);
-            } catch { if (!disposed) setError(true); }
+            } catch { if (!disposed && !expired) setError(true); }
+            finally { clearTimeout(timer); }
         })();
-        return () => { disposed = true; chart?.remove(); engine.current = null; };
+        return () => { disposed = true; clearTimeout(timer); chart?.remove(); engine.current = null; };
     }, []);
     useEffect(() => {
         const current = engine.current;
@@ -420,6 +425,12 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
     }, [ready, focusDate, bars, hourly, candleMode]);
     return <div className="relative">
         <div ref={container} className="h-[380px] w-full sm:h-[480px]" role="figure" aria-label={bars.length ? t('research.chart.canvasAria', { from: fmt.formatMarketDate(bars[0].date), to: fmt.formatMarketDate(bars.at(-1)!.date) }) : t('research.chart.canvasAriaEmpty')} data-testid="technical-price-canvas" />
-        {error || bars.length < 2 ? <p role="status" className="absolute inset-0 grid place-items-center bg-surface-1 text-sm text-gray-500">{error ? t('research.chart.chartError') : t('research.chart.notEnoughData')}</p> : !ready ? <p role="status" className="absolute inset-0 grid animate-pulse place-items-center text-xs text-gray-500">{t('research.chart.loadingChart')}</p> : null}
+        {bars.length < 2 && (
+            <p role="status" className="absolute inset-0 grid place-items-center bg-surface-1 text-sm text-gray-500">{t('research.chart.notEnoughData')}</p>
+        )}
+        {1 < bars.length && error && <div className="absolute inset-0 bg-surface-1"><ChartLoadRecovery /></div>}
+        {1 < bars.length && !error && !ready && (
+            <p role="status" className="absolute inset-0 grid animate-pulse place-items-center text-xs text-gray-500">{t('research.chart.loadingChart')}</p>
+        )}
     </div>;
 }

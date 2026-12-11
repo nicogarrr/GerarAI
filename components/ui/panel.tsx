@@ -122,9 +122,15 @@ export function Panel({
                 {actions ? (
                     <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">{actions}</div>
                 ) : null}
+                {toggleable && !hydrated ? (
+                    <p className={cn('text-xs text-gray-400', mobileOnly && 'md:hidden')} id={`${contentId}-hydrate`}>
+                        {t('ui.panel.expandWait')}
+                    </p>
+                ) : null}
                 {toggleable ? (
                     <button
                         disabled={!hydrated}
+                        aria-describedby={!hydrated ? `${contentId}-hydrate` : undefined}
                         aria-label={`${effectiveOpen ? t('ui.panel.collapse') : t('ui.panel.expand')} ${title}`}
                         aria-controls={contentId}
                         aria-expanded={effectiveOpen}
