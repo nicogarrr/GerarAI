@@ -22,7 +22,7 @@ type AvailabilitySnapshot = {
     // retenido; nunca de una lectura superada por otra más reciente). Sin
     // ella, pulsar «Actualizar estado» con el mismo resultado no dejaba
     // ninguna constancia visible de que la comprobación se hizo.
-    checkedAt: number | null;
+    completedCheck: { at: number; result: 'known' | 'unreachable' } | null;
 };
 
 export function useAiAvailability(feature: AiFeature, sharedBlocks?: AiAvailabilityBlocks) {
@@ -37,21 +37,21 @@ export function useAiAvailability(feature: AiFeature, sharedBlocks?: AiAvailabil
         setSnapshot(previous => ({
             feature, status: previous?.feature === feature ? previous.status : retained,
             checking: true, failed: false,
-            checkedAt: previous?.feature === feature ? previous.checkedAt ?? null : null,
+            completedCheck: previous?.feature === feature ? previous.completedCheck : null,
         }));
         try {
             const next = await fetchAiAvailability(feature);
             if (!isCurrent()) return { kind: 'superseded' };
             if (next.can_start) blocks.delete(feature);
             else blocks.set(feature, next);
-            setSnapshot({ feature, status: next, failed: false, checking: false, checkedAt: Date.now() });
+            setSnapshot({ feature, status: next, failed: false, checking: false, completedCheck: { at: Date.now(), result: 'known' } });
             return { kind: 'known', status: next };
         } catch {
             if (!isCurrent()) return { kind: 'superseded' };
             // Una lectura fallida nunca levanta un bloqueo confirmado. El
             // tiempo sugerido no es autorización; solo lo es otra lectura.
             const lastBlock = blocks.get(feature) ?? null;
-            setSnapshot({ feature, status: lastBlock, failed: true, checking: false, checkedAt: Date.now() });
+            setSnapshot({ feature, status: lastBlock, failed: true, checking: false, completedCheck: { at: Date.now(), result: 'unreachable' } });
             return { kind: 'unreachable', lastBlock };
         }
     }, [feature, sharedBlocks]);
@@ -67,8 +67,8 @@ export function useAiAvailability(feature: AiFeature, sharedBlocks?: AiAvailabil
     const status = current?.status ?? null;
     const failed = current?.failed ?? false;
     const checking = current?.checking ?? true;
-    const checkedAt = current?.checkedAt ?? null;
-    return { status, failed, checking, checkedAt, canStart: !checking && status?.can_start === true, refresh, refreshStatus };
+    const completedCheck = current?.completedCheck ?? null;
+    return { status, failed, checking, completedCheck, canStart: !checking && status?.can_start === true, refresh, refreshStatus };
 }
 
 /**
@@ -92,7 +92,7 @@ export function aiWaitCopy(t: TranslateFn, seconds: number): string {
 export function AiAvailabilityNotice({ availability }: { availability: ReturnType<typeof useAiAvailability> }) {
     const t = useT();
     const locale = useLocale();
-    const { status, checking, failed, refresh, checkedAt } = availability;
+    const { status, checking, failed, refresh, completedCheck } = availability;
     const labels = {
         checking: 'brain.aiAvailability.checking', unknown: 'brain.aiAvailability.unknown',
         off: 'brain.aiAvailability.off', paused: 'brain.aiAvailability.paused',
@@ -102,19 +102,22 @@ export function AiAvailabilityNotice({ availability }: { availability: ReturnTyp
     const reasonKey = !checking && status ? aiAvailabilityReasonKey(status) : null;
     // Constancia de la última comprobación: si el resultado no cambia, la
     // hora es la única diferencia visible tras pulsar «Actualizar estado».
-    // Durante la comprobación manda el «Comprobando…», no la hora anterior.
-    const checkedAtText = !checking && checkedAt
-        ? new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date(checkedAt))
+    // La región de la hora permanece montada y solo cambia al completar una
+    // lectura. No vuelve a anunciar el motivo del bloqueo si solo cambia la hora.
+    const checkedAtText = completedCheck != null
+        ? new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date(completedCheck.at))
         : null;
     return <div className="w-full rounded-md border border-amber-800/50 bg-amber-950/20 px-3 py-2 text-xs leading-5 text-amber-100">
-        <div role="status" aria-live="polite">
+        <div role="status" aria-live="polite" data-testid="ai-availability-state">
             <p>{t(labels[key])}{reasonKey ? ` ${t(reasonKey)}` : null}</p>
             {failed && !checking && status ? <p>{t('brain.aiAvailability.refreshFailedBlocked')}</p> : null}
         </div>
         {failed && !checking ? <p>{t('brain.aiAvailability.checkFailedHint')}</p> : null}
         {!checking && !failed && status?.state === 'paused' && status.retry_after_seconds ? <p>{aiWaitCopy(t, status.retry_after_seconds)}</p> : null}
         <p className="mt-1 text-amber-100/70">{t('brain.aiAvailability.localOnly')}</p>
-        {checkedAtText ? <p className="text-amber-100/70">{t('brain.aiAvailability.checkedAt', { time: checkedAtText })}</p> : null}
+        <div role="status" aria-live="polite" aria-atomic="true" className="text-amber-100/70">
+            {checkedAtText ? <p>{t(completedCheck?.result === 'unreachable' ? 'brain.aiAvailability.checkFailedAt' : 'brain.aiAvailability.checkedAt', { time: checkedAtText })}</p> : null}
+        </div>
         <button type="button" disabled={checking} className="relative mt-1 inline-flex min-h-11 min-w-11 items-center underline underline-offset-2 before:absolute before:-inset-3 before:content-[''] disabled:opacity-50 sm:min-h-9" onClick={() => { void refresh(); }}>{t('brain.aiAvailability.refresh')}</button>
     </div>;
 }
