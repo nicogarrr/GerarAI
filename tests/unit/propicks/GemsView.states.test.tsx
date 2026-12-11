@@ -129,7 +129,8 @@ describe('GemsView: estados de carga, error y revision', () => {
     it.each([false, true])('timeout is honest about the visible results (previous review: %s)', async (previousReview) => {
         getGems.mockResolvedValue([gem()]);
         if (previousReview) reviewGems.mockResolvedValueOnce([gem({ review_status: 'reviewed', decision: 'keep', thesis: 'Tesis previa' })]);
-        reviewGems.mockImplementationOnce(() => new Promise(() => {}));
+        let finish!: (value: GemItem[]) => void;
+        reviewGems.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
         render(<GemsView />);
         await screen.findByText('ABC');
         if (previousReview) {
@@ -142,6 +143,11 @@ describe('GemsView: estados de carga, error y revision', () => {
             await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
             expect(screen.getByText(previousReview ? /mantiene los resultados anteriores/ : /no tiene resultados de esta revisión/)).toBeInTheDocument();
             expect(Boolean(screen.queryByText('Tesis previa'))).toBe(previousReview);
+            expect(reviewButton()).toBeDisabled();
+            fireEvent.click(reviewButton());
+            expect(reviewGems).toHaveBeenCalledTimes(previousReview ? 2 : 1);
+            await act(async () => { finish([gem({ ticker: 'LATE' })]); });
+            expect(screen.queryByText('LATE')).not.toBeInTheDocument();
             expect(reviewButton()).not.toBeDisabled();
         } finally { vi.useRealTimers(); }
     });
