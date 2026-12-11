@@ -53,6 +53,15 @@ describe('ExpectationsList / DocumentsList', () => {
     const docs = Array.from({ length: 25 }, (_, i) => ({ id: i, title: i === 3 ? 'Informe 10-K especial' : `Doc ${i}`, url: null, tier: 'Oficial', tierRank: 0, type: 'sec filing', published: '2026', publishedTs: null }));
     render(<DocumentsList documents={docs} />);
     expect(screen.getAllByText(/^(Doc|Informe)/)).toHaveLength(10);
+    // Auditorías 9/10/11: «Siguiente» no avanzaba en Documentos (46 docs,
+    // página 1 de 5). La lógica cliente ya era correcta en jsdom; este test
+    // la fija para que una regresión no pase en silencio.
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+    expect(screen.getByText(/Página 2 de 3/)).toBeTruthy();
+    expect(screen.getAllByText(/^(Doc|Informe)/)).toHaveLength(10);
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+    expect(screen.getByText(/Página 3 de 3/)).toBeTruthy();
+    expect(screen.getAllByText(/^(Doc|Informe)/)).toHaveLength(5);
     fireEvent.change(screen.getByLabelText('Buscar documentos'), { target: { value: 'especial' } });
     expect(screen.getAllByText(/^(Doc|Informe)/)).toHaveLength(1);
   });
