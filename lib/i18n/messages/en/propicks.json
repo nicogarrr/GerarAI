@@ -484,7 +484,9 @@
     "spyThrough": "SPY ({source}) with data through {date}.",
     "spyMissing": "The SPY series has no data yet: the vs-SPY columns will appear once it's ingested.",
     "loadError": "Couldn't load the picks track record.",
-    "measurementLimits": "Measurement limits"
+    "measurementLimits": "Measurement limits",
+    "showTable": "Show full table ({count} rows)",
+    "horizonAllPending": "90-day: the whole column is pending until {date}; it will appear once there is data."
   },
   "rebalance": {
     "emptyGroup": "There are zero stocks in this group.",
