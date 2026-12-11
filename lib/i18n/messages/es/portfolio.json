@@ -77,7 +77,10 @@
     "options": "Opciones",
     "optionsAria": "Opciones de {symbol}",
     "sincePrefix": "En cartera desde: {date}",
-    "emptyRefresh": "No hay posiciones que actualizar todavía. Registra una compra para empezar."
+    "emptyRefresh": "No hay posiciones que actualizar todavía. Registra una compra para empezar.",
+    "costReviewGlobal": "Coste en revisión en {count}: {message}",
+    "smallPositionsShow": "Otras posiciones pequeñas ({count}) · {total}",
+    "smallPositionsHide": "Ocultar posiciones pequeñas"
   },
   "dividends": {
     "covNoData": "Sin dividendos declarados registrados",
@@ -163,7 +166,8 @@
     "riskLinkExposures": "Exposiciones",
     "forecastTitle": "Valoración de la cartera actual",
     "forecastError": "No se pudo cargar la previsión. Reintenta en unos segundos.",
-    "dividendsError": "No se pudo cargar la proyección de dividendos. Reintenta en unos segundos."
+    "dividendsError": "No se pudo cargar la proyección de dividendos. Reintenta en unos segundos.",
+    "noChartAction": "Ver posiciones"
   },
   "transactionForm": {
     "errSymbol": "Busca y selecciona una acción de la lista.",
@@ -382,7 +386,9 @@
     "excludedPositionMany": "{n} posiciones",
     "gainTitle": "Ganancia/Pérdida",
     "returnTitle": "Rendimiento",
-    "emptyNote": "Sin posiciones todavía"
+    "emptyNote": "Sin posiciones todavía",
+    "noDataMissingCost": "Sin base de coste válida: no se puede calcular el coste ni la rentabilidad.",
+    "reviewInSettings": "Revisar en Ajustes →"
   },
   "importImage": {
     "cta": "Importar captura",

@@ -167,8 +167,13 @@ function NavChartBody({ promise, chartPeriod, totalGain, baseCurrency }: { promi
     return (<>
         <div className="h-[200px]">
             {chartData.length < 2 ? (
-                <div className="flex h-full items-center justify-center rounded-lg border border-dashed border-gray-800 text-sm text-gray-500">
-                    {ti('portfolio.tabs.noChart')}
+                <div className="flex h-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-gray-800 p-4 text-center text-sm text-gray-500">
+                    <p>{ti('portfolio.tabs.noChart')}</p>
+                    {/* Acción: la serie se reconstruye con valoraciones; las
+                        posiciones dicen cuáles tienen datos y cuáles no. */}
+                    <Link prefetch={false} href="/portfolio?tab=posiciones" className="inline-flex min-h-[44px] items-center text-sm font-medium text-teal-300 underline underline-offset-2 hover:text-teal-200">
+                        {ti('portfolio.tabs.noChartAction')}
+                    </Link>
                 </div>
             ) : (
             // Justo bajo el pliegue a 390px (top 864px medido): recharts no
@@ -378,7 +383,9 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                                         <p className="text-sm text-gray-400">
                                             {ti('portfolio.tabs.emptyPortfolio')}
                                         </p>
-                                        <AddTransactionButton userId={userId} />
+                                        {/* Sin segundo «Añadir inversión» aquí:
+                                            el de la cabecera ya está siempre
+                                            visible (auditoría 8 §11). */}
                                     </div>
                                 ) : summary.holdings.some((holding) => Boolean(holding.costReviewMessage)) ? (
                                     <p className="text-sm text-amber-300">

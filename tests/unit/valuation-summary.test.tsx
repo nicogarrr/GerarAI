@@ -91,7 +91,7 @@ describe('shared valuation', () => {
     expect(screen.getByText('No evaluable (1/9 puntos con datos)')).toBeInTheDocument();
     expect(screen.getByText((text) => /^20[,.]0?0?\s*%$/.test(text))).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Beneficio neto: 10\s?US\$/ })).toHaveAttribute('href', 'https://www.sec.gov/test');
-    expect(screen.getByText(/precio del modelo/)).toBeInTheDocument();
+    expect(screen.getByText(/precio de mercado usado/)).toBeInTheDocument();
   });
   it('evidence rows never name the provider; quality warning stays (Nico order, #5747 reverted)', () => {
     // #5747 reintrodujo sourceDisplay visible en las dos ramas (con y sin
@@ -184,6 +184,16 @@ describe('shared valuation', () => {
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/valuation-summaries?symbols=DEMO%2COTRO');
     // Con 2+ tarjetas la ayuda se pintaba 2+ veces (6+ en cartera y watchlist).
     expect(screen.getAllByText(/Solo misma divisa y valor publicable/)).toHaveLength(1);
+  });
+  it('explains margin vs reverse DCF once per section, not per card', async () => {
+    const other: ValuationSummary = { ...item, ticker: 'OTRO' };
+    fetchMock.mockResolvedValue(okBody({ DEMO: item, OTRO: other }));
+    render(<ValuationSummaryGrid quotes={[quote, { ...quote, symbol: 'OTRO' }]} />);
+    await waitFor(() => expect(screen.getByRole('link', { name: 'OTRO' })).toBeInTheDocument());
+    // El precio del DCF inverso es el de mercado usado, no una valoración;
+    // la reconciliación se pinta una sola vez por sección, como el margen.
+    expect(screen.getAllByText(/Son preguntas distintas/)).toHaveLength(1);
+    expect(screen.getAllByText(/precio de mercado usado/)).toHaveLength(2);
   });
   it('the card itself no longer repeats the formula and keeps the Altman Z double-prime label', () => {
     render(<ValuationSummaryCard item={item} quote={quote} />);
