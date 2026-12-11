@@ -2163,7 +2163,6 @@
     "price": "Price",
     "eps": "EPS",
     "fcfPerShare": "FCF/share",
-    "revenuePerShare": "Revenue/share",
     "pe": "P/E",
     "evFcf": "EV/FCF",
     "evRevenue": "EV/Sales",
