@@ -20,7 +20,7 @@ type AvailabilitySnapshot = {
     checking: boolean;
     // Hora de la última lectura completada (conocida o fallida con bloqueo
     // retenido; nunca de una lectura superada por otra más reciente). Sin
-    // ella, pulsar «Actualizar estado» con el mismo resultado no dejaba
+    // ella, pulsar «Volver a comprobar» con el mismo resultado no dejaba
     // ninguna constancia visible de que la comprobación se hizo.
     completedCheck: { at: number; result: 'known' | 'unreachable' } | null;
 };
@@ -101,7 +101,7 @@ export function AiAvailabilityNotice({ availability }: { availability: ReturnTyp
     const key = checking ? 'checking' : status?.state ?? 'unknown';
     const reasonKey = !checking && status ? aiAvailabilityReasonKey(status) : null;
     // Constancia de la última comprobación: si el resultado no cambia, la
-    // hora es la única diferencia visible tras pulsar «Actualizar estado».
+    // hora es la única diferencia visible tras pulsar «Volver a comprobar».
     // La región de la hora permanece montada y solo cambia al completar una
     // lectura. No vuelve a anunciar el motivo del bloqueo si solo cambia la hora.
     const checkedAtText = completedCheck != null

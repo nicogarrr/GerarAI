@@ -506,7 +506,7 @@ async function ValuationView({ valuation, ticker }: { valuation: ResearchValuati
             {scenarioWarnings.map((line) => <li key={line}>{line}</li>)}
           </ul>
         ) : null}
-        {reverseText ? <p className="text-xs leading-5 text-gray-400">{reverseText}</p> : null}
+        {reverseText && !impliedGrowth ? <p className="text-xs leading-5 text-gray-400">{reverseText}</p> : null}
         {impliedGrowth ? <p className="text-xs leading-5 text-gray-400">{impliedGrowth}</p> : null}
       {trackRecord ? <p className="text-xs leading-5 text-gray-500">{trackRecord}</p> : null}
       {sbcLine ? <p className="text-xs leading-5 text-gray-500">{sbcLine}</p> : null}
@@ -559,7 +559,7 @@ async function ValuationView({ valuation, ticker }: { valuation: ResearchValuati
           {methodView.priceImplies ? <p className="text-sky-200/80">{t('research.ficha.methodPriceImplies', { text: methodView.priceImplies })}</p> : null}
         </div>
       ) : null}
-      {reverseText ? <p className="text-xs leading-5 text-gray-400">{reverseText}</p> : null}
+      {reverseText && !impliedGrowth ? <p className="text-xs leading-5 text-gray-400">{reverseText}</p> : null}
       {impliedGrowth ? <p className="text-xs leading-5 text-gray-400">{impliedGrowth}</p> : null}
       {trackRecord ? <p className="text-xs leading-5 text-gray-500">{trackRecord}</p> : null}
       {sbcLine ? <p className="text-xs leading-5 text-gray-500">{sbcLine}</p> : null}
