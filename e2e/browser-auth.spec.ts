@@ -126,11 +126,11 @@ test.describe("company research workspace", () => {
     // modelo vive en su seccion (pestaña Valoración, ancla #modelo).
     await expect(page.getByRole("heading", { name: "Última tesis" })).toBeVisible();
 
-    // El modelo vive en la pestaña «Valoración» de la fila de seis pestañas,
-    // como sección con ancla #modelo (el cajón «Análisis avanzado» ya no
-    // existe: una fila de pestañas, no tres menús).
+    // El modelo vive en la pestaña «Valoración y finanzas» de la fila de tres
+    // pestañas, como sección con ancla #modelo (el cajón «Análisis avanzado»
+    // ya no existe: una fila de pestañas, no tres menús).
     const tabs = page.getByTestId("company-navigation");
-    await tabs.getByRole("link", { name: "Valoración", exact: true }).click();
+    await tabs.getByRole("link", { name: "Valoración y finanzas", exact: true }).click();
     await expect(page).toHaveURL(/view=valoracion/);
     // El sumario local «En esta página» lleva a la sección del modelo.
     await page.getByRole("navigation", { name: "En esta página" }).getByRole("link", { name: "Modelo a largo plazo", exact: true }).click();
@@ -138,9 +138,9 @@ test.describe("company research workspace", () => {
     await expect(modelo).toBeVisible();
     await expect(modelo.getByRole("heading", { name: "Modelo fundamental a largo plazo" })).toBeVisible();
 
-    // Lo que antes era view=changes es ahora la pestaña «Seguimiento».
-    await tabs.getByRole("link", { name: "Seguimiento", exact: true }).click();
-    await expect(page).toHaveURL(/view=seguimiento/);
+    // Lo que antes era view=changes es ahora la pestaña «Datos y fuentes».
+    await tabs.getByRole("link", { name: "Datos y fuentes", exact: true }).click();
+    await expect(page).toHaveURL(/view=fuentes/);
     await expect(page.getByRole("heading", { name: "Diario de decisiones" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Expectativa vs realidad" })).toBeVisible();
     await page.screenshot({ path: "test-results/gerarai-company-workspace.png", fullPage: true });

@@ -90,7 +90,7 @@ const audit = (over: Record<string, unknown> = {}) => ({
 describe('SourceAuditDetail', () => {
     it('enlace a la tesis con versión y ticker codificado', () => {
         render(<SourceAuditDetail audit={audit()} ticker="BRK/B" />);
-        expect(screen.getByRole('link', { name: 'Ver tesis v3' })).toHaveAttribute('href', '/research/BRK%2FB?view=thesis');
+        expect(screen.getByRole('link', { name: 'Ver tesis v3' })).toHaveAttribute('href', '/research/BRK%2FB');
         render(<SourceAuditDetail audit={audit({ thesis_version: null })} ticker="X" />);
         expect(screen.getByRole('link', { name: 'Ver tesis' })).toBeInTheDocument();
     });
@@ -120,6 +120,21 @@ describe('SourceAuditDetail', () => {
         expect(screen.getAllByText(/^claim /)).toHaveLength(5);
         expect(screen.getByText('y 3 más')).toBeInTheDocument();
         expect(screen.queryByText(/Motivo del bloqueo/)).toBeNull();
+    });
+    it('la conciliación SEC/FMP solo se muestra cuando se pide (historial plegado)', () => {
+        // Auditoría 5: el aviso se repetía una vez por versión; en el
+        // historial solo se muestra en la última auditoría.
+        const claims = ['SEC/FMP reconciliation missing for reported financial facts.', 'Otra'];
+        render(<SourceAuditDetail audit={audit({ weak_claims: claims })} ticker="X" showReconciliation={false} />);
+        expect(screen.queryByText('Conciliación SEC/FMP (1)')).toBeNull();
+        expect(screen.queryByText('Falta conciliar con SEC/FMP las cifras financieras reportadas.')).toBeNull();
+        expect(screen.getByText('Otra')).toBeInTheDocument();
+        expect(screen.getByText('Baja confianza (1)')).toBeInTheDocument();
+    });
+    it('sin conciliación visible y sin más débiles no se finge un motivo no registrado', () => {
+        render(<SourceAuditDetail audit={audit({ weak_claims: ['SEC/FMP reconciliation missing for reported financial facts.'] })} ticker="X" showReconciliation={false} />);
+        expect(screen.queryByText(/Motivo del bloqueo no registrado/)).toBeNull();
+        expect(screen.queryByText(/Bloqueada por afirmaciones/)).toBeNull();
     });
     it('weakClaimEs solo cambia la frase conocida', () => {
         expect(weakClaimEs('  sec/fmp reconciliation missing for reported financial facts  ')).toMatch(/^Falta conciliar/);

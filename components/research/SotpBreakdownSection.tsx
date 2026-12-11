@@ -51,8 +51,16 @@ function pct(fmt: F, value: number | null | undefined, sign = true): string {
  * lado, la tasa base medida y la etiqueta de supuestos no validados.
  */
 export async function SotpBreakdownSection({ ticker, variant = null }: { ticker: string; variant?: SotpVariantKey | null }) {
-  const [data, t, fmt, locale] = await Promise.all([getSotp(ticker, variant), getT(), getFormat(), getLocale()]);
-  if (!data) return <p className={`${BOX} text-xs text-gray-400`} role="status">{t('research.sotp.loadError')}</p>;
+  const data = await getSotp(ticker, variant);
+  if (!data) {
+    const t = await getT();
+    return <p className={`${BOX} text-xs text-gray-400`} role="status">{t('research.sotp.loadError')}</p>;
+  }
+  // Auditoría 5 (11-dic-2026): sin modelo no hay nada que desglosar; la
+  // sección se oculta en vez de pintar el formulario con ~40 campos vacíos.
+  // El editor sigue existiendo detrás de «Editar supuestos» cuando hay modelo.
+  if (!data.model && !data.result) return null;
+  const [t, fmt, locale] = await Promise.all([getT(), getFormat(), getLocale()]);
   return <SotpBreakdownView data={data} t={t} fmt={fmt} locale={locale} ticker={ticker} />;
 }
 

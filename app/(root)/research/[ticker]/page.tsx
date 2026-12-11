@@ -145,9 +145,6 @@ import {
   getResearchValuationWorkspace,
   importResearchDocumentFile,
   importResearchDocumentUrl,
-  refreshCompanyFinancials,
-  refreshCompanyFinancialsESEF,
-  refreshCompanyFinancialsSEC,
   refreshCompanyResearchModel,
   type ResearchCalculatedMetric,
   type ResearchLongTermModel,
@@ -623,57 +620,9 @@ async function MarketOpportunityView({ model, ticker }: { model: ResearchLongTer
   );
 }
 
-
-// Sufijos de mercados regulados UE/EEE cuya fuente primaria de fundamentales
-// es ESEF (informes anuales IFRS). UK (L) queda fuera: post-Brexit no reporta
-// via ESEF. Usado para ofrecer el refresh del proveedor correcto en la ficha
-// (antes una empresa europea solo veia "Refrescar SEC", que siempre fallaba).
-const ESEF_MARKET_SUFFIXES = new Set(['MC', 'PA', 'AS', 'BR', 'LS', 'DE', 'F', 'MI', 'VI', 'HE', 'ST', 'CO', 'OL']);
-
-function isEsefIssuer(ticker: string): boolean {
-  const idx = ticker.lastIndexOf('.');
-  if (idx < 0) return false;
-  return ESEF_MARKET_SUFFIXES.has(ticker.slice(idx + 1).toUpperCase());
-}
-
-// QA 18: los tickers canonicos europeos se guardan SIN sufijo (AENA, no
-// AENA.MC: resolve_company quita el sufijo conocido), asi que el sufijo
-// solo no basta y un emisor espanol veia los botones FMP (plan free, solo
-// US) y SEC. El mercado declarado en la ficha es la senal estable.
-// Mercados regulados UE/EEE cuyos emisores reportan via ESEF; Suiza y UK
-// quedan fuera, como en ESEF_MARKET_SUFFIXES.
-const ESEF_EXCHANGE_PATTERNS = [
-  /BME|BOLSA DE MADRID/i,
-  /EURONEXT/i, // cubre la nomenclatura historica «NYSE EURONEXT - ...» de Finnhub
-  /XETRA|FRANKFURT|DEUTSCHE B.O.RSE/i,
-  /BORSA ITALIANA|MILAN/i,
-  /WIENER|VIENNA/i,
-  /HELSINKI/i,
-  /STOCKHOLM/i,
-  /COPENHAGEN|COPENHAGUE/i,
-  /OSLO/i,
-  /LISBON|LISBOA/i,
-  /ATHENS|ATENAS/i,
-  /DUBLIN/i,
-  /WARSAW|VARSOVIA/i,
-  /PRAGUE|PRAGA/i,
-  /BUDAPEST/i,
-  /BRATISLAVA/i,
-  /LJUBLJANA/i,
-  /LUXEMBOURG/i,
-];
-
-function isEsefIssuerProfile(ticker: string, exchange: string | null | undefined): boolean {
-  if (isEsefIssuer(ticker)) return true;
-  const value = exchange?.trim();
-  if (!value) return false;
-  return ESEF_EXCHANGE_PATTERNS.some((pattern) => pattern.test(value));
-}
-
-/** FMP plan free solo cubre mercado US: ni sufijo de mercado ni emisor ESEF. */
-function fmpCovers(ticker: string, exchange: string | null | undefined): boolean {
-  return !ticker.includes('.') && !isEsefIssuerProfile(ticker, exchange);
-}
+// Auditoría 5 (11-dic-2026): la detección del proveedor de fundamentales
+// (ESEF vs FMP vs SEC) solo existía para los botones de administración de la
+// ficha, ya retirados; el refresco es trabajo del sistema.
 
 /**
  * Lo que devuelve cada workspace. Derivado de las acciones con `typeof`: si el
@@ -1106,10 +1055,11 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
       moatScore = null;
     }
     // El resumen NO vuelve a pintar el memo de la tesis: ese documento (con su
-    // debate interactivo, historial y afirmaciones) vive en `?view=thesis`.
-    // Aquí solo la versión vigente, en versión corta, con salida explícita al
-    // documento entero. Dos copias del mismo memo en dos URLs era lo que hacía
-    // que las dos pestañas parecieran la misma.
+    // debate interactivo, historial y afirmaciones) vive en la sección
+    // «Tesis» de esta misma pestaña (ancla #tesis-actual). Aquí solo la
+    // versión vigente, en versión corta, con salida explícita al documento
+    // entero. Dos copias del mismo memo en dos URLs era lo que hacía que las
+    // dos pestañas parecieran la misma.
     // Al entrar en una accion lo primero es precio (header, ya en todas
     // las vistas) y las noticias importantes: las 5 de mayor materialidad
     // entre las 25 mas recientes de la empresa, pintadas por fecha.
@@ -1196,7 +1146,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
                       regenerarla es la secundaria.
                   */}
                   <Button asChild variant="outline">
-                    <Link href={`/research/${encodeURIComponent(ticker)}?view=tesis`}>
+                    <Link href="#tesis-actual">
                       <FileText className="mr-2 h-4 w-4" />{t('research.fichaReadFullThesis')}
                     </Link>
                   </Button>
@@ -1275,7 +1225,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           actions={
             <Link
               className="inline-flex min-h-[44px] sm:min-h-0 items-center text-sm text-teal-300 hover:text-teal-200"
-              href={`/research/${encodeURIComponent(ticker)}?view=seguimiento`}
+              href={`/research/${encodeURIComponent(ticker)}?view=fuentes`}
             >
               {t('research.fichaViewAllChanges')}
             </Link>
@@ -1330,7 +1280,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           actions={moatScore ? (
             <Link
               className="inline-flex min-h-11 min-w-11 items-center text-sm text-teal-300 hover:text-teal-200"
-              href={`/research/${encodeURIComponent(ticker)}?view=tesis#foso`}
+              href={`/research/${encodeURIComponent(ticker)}#foso`}
             >
               {t('research.fichaViewMoatEval')}
             </Link>
@@ -1355,12 +1305,12 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         >
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
             {[
-              [t('research.fichaNextModel'), 'valoracion#modelo'],
-              [t('research.fichaNextOpportunity'), 'tesis#oportunidad'],
-              [t('research.fichaNextPeers'), 'tesis#comparables'],
-              [t('research.fichaNextDocs'), 'fuentes#documentos'],
-            ].map(([nextLabel, nextView]) => (
-              <NextStepLink href={`/research/${encodeURIComponent(ticker)}?view=${nextView}`} key={nextView}>
+              [t('research.fichaNextModel'), '?view=valoracion#modelo'],
+              [t('research.fichaNextOpportunity'), '#oportunidad'],
+              [t('research.fichaNextPeers'), '#comparables'],
+              [t('research.fichaNextDocs'), '?view=fuentes#documentos'],
+            ].map(([nextLabel, nextSuffix]) => (
+              <NextStepLink href={`/research/${encodeURIComponent(ticker)}${nextSuffix}`} key={nextSuffix}>
                 {nextLabel}
               </NextStepLink>
             ))}
@@ -1488,7 +1438,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             thesis={data.thesis as unknown as DefensibilityThesis}
           />
         ) : null}
-        <div id="tesis-actual" style={{ scrollMarginTop: '5rem' }}>
+        <div style={{ scrollMarginTop: '5rem' }}>
         <Panel title={t('research.fichaCurrentThesis')}>
           {data.thesis ? (
             <ThesisMemo
@@ -1722,33 +1672,15 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     const data = await viewData('financials');
     return (
       <div className="space-y-6">
-        <div className="flex flex-wrap gap-3">
-          {/* FMP plan free solo cubre mercado US (402 en el resto): el boton
-              solo se ofrece cuando el emisor entra en esa cobertura (B30).
-              La decision usa el perfil (mercado declarado), no solo el
-              sufijo del ticker: los europeos canonicos no lo llevan (AENA). */}
-          {fmpCovers(ticker, company.exchange) ? (
-            <MutationForm aria-label={t('research.fichaRefreshFmpFormAria')} action={refreshCompanyFinancials.bind(null, ticker)} successMessage={t('research.fichaFinancialsUpdatedFmp')}><Button type="submit" variant="outline">{t('research.fichaRefreshFinancialsFmp')}</Button></MutationForm>
-          ) : null}
-          {isEsefIssuerProfile(ticker, company.exchange) ? (
-            <MutationForm aria-label={t('research.fichaRefreshEsefFormAria')} action={refreshCompanyFinancialsESEF.bind(null, ticker)} successMessage={t('research.fichaFinancialsUpdatedEsef')}><Button type="submit" variant="outline">{t('research.fichaRefreshEsef')}</Button></MutationForm>
-          ) : (
-            <MutationForm aria-label={t('research.fichaRefreshSecFormAria')} action={refreshCompanyFinancialsSEC.bind(null, ticker)} successMessage={t('research.fichaFinancialsUpdatedSec')}><Button type="submit" variant="outline">{t('research.fichaRefreshSec')}</Button></MutationForm>
-          )}
-          <MutationForm aria-label={t('research.fichaRecalculateFormAria')} action={refreshCompanyResearchModel.bind(null, ticker)} successMessage={t('research.fichaModelMetricsRefreshed')}><Button type="submit"><RefreshCcw className="mr-2 h-4 w-4" />{t('research.fichaRecalculate')}</Button></MutationForm>
-        </div>
+        {/* Auditoría 5 (11-dic-2026): sin botones de administración en la
+            ficha (Refrescar FMP/ESEF/SEC, Recalcular): el refresco es trabajo
+            del sistema, no del usuario final. */}
         <Panel title={t('research.fichaCurrentFundamentals')}><TtmPanel ttm={data.ttm} locale={locale} /></Panel>
         <Suspense fallback={<div className="h-28 animate-pulse rounded-xl border border-gray-800 bg-surface-1" />}>
           <FinancialsDividendPanel currency={company.currency} ticker={ticker} />
         </Suspense>
         <Panel collapsible="mobile" title={t('research.fichaTraceableMetrics')}><MetricsGrid metrics={data.calculatedMetrics} /></Panel>
-        <Panel collapsible="mobile" title={t('research.fichaCanonicalFacts')}><FactTable ticker={ticker} locale={locale} facts={data.facts} refreshLabel={
-            fmpCovers(ticker, company.exchange)
-              ? t('research.fichaRefreshFinancialsFmp')
-              : isEsefIssuerProfile(ticker, company.exchange)
-                ? t('research.fichaRefreshEsef')
-                : t('research.fichaRefreshSec')
-          } /></Panel>
+        <Panel collapsible="mobile" title={t('research.fichaCanonicalFacts')}><FactTable ticker={ticker} locale={locale} facts={data.facts} /></Panel>
       </div>
     );
   };
@@ -1968,17 +1900,19 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             {audits.length > 100 ? <p className="text-xs text-gray-500">{t('research.fichaAuditsShown', { total: fmt.formatNumber(audits.length, { maximumFractionDigits: 0 }) })}</p> : null}
             {/* Solo la auditoría más reciente a la vista; el historial de
                 versiones viejas queda plegado (era un muro de tarjetas casi
-                idénticas que se leía como bug). */}
+                idénticas que se leía como bug). El aviso «Falta conciliar
+                SEC/FMP» solo se muestra en la última: en las anteriores se
+                repetía una vez por versión (auditoría 5). */}
             {(() => {
               const ordered = sortAuditsRecentFirst(audits);
-              const renderAudit = (audit: (typeof ordered)[number]) => <div className="rounded-lg border border-gray-800 p-4" key={audit.id}><div className="flex flex-wrap gap-2"><Badge>{auditStatusLabel(audit.passed, locale)}</Badge><Badge variant="outline">{auditScoreText(audit.passed, audit.source_coverage_score, String, locale)}</Badge><Badge variant="outline">{audit.thesis_version != null ? t('research.fichaThesisVersionShort', { version: audit.thesis_version }) : t('research.fichaThesisVersionMissing')}</Badge></div><SourceAuditDetail audit={audit} ticker={ticker} locale={locale} /></div>;
+              const renderAudit = (audit: (typeof ordered)[number], showReconciliation: boolean) => <div className="rounded-lg border border-gray-800 p-4" key={audit.id}><div className="flex flex-wrap gap-2"><Badge>{auditStatusLabel(audit.passed, locale)}</Badge><Badge variant="outline">{auditScoreText(audit.passed, audit.source_coverage_score, String, locale)}</Badge><Badge variant="outline">{audit.thesis_version != null ? t('research.fichaThesisVersionShort', { version: audit.thesis_version }) : t('research.fichaThesisVersionMissing')}</Badge></div><SourceAuditDetail audit={audit} ticker={ticker} locale={locale} showReconciliation={showReconciliation} /></div>;
               const previous = ordered.slice(1, 100);
               return <>
-                {renderAudit(ordered[0])}
+                {renderAudit(ordered[0], true)}
                 {previous.length ? (
                   <details className="rounded-lg border border-gray-800 p-4">
                     <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-gray-400">{fmt.formatNumber(previous.length, { maximumFractionDigits: 0 })} {previous.length === 1 ? t('research.fichaAuditPreviousSingular') : t('research.fichaAuditPreviousPlural')} {t('research.fichaAuditsOldVersions')}</summary>
-                    <div className="mt-3 space-y-3">{previous.map(renderAudit)}</div>
+                    <div className="mt-3 space-y-3">{previous.map((audit) => renderAudit(audit, false))}</div>
                   </details>
                 ) : null}
               </>;
@@ -1986,7 +1920,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           </div>
         ) : (
           <EmptyState
-            action={<EmptyLink href={`/research/${encodeURIComponent(ticker)}?view=tesis`}>{t('research.fichaGenerateThesisForAudit')}</EmptyLink>}
+            action={<EmptyLink href={`/research/${encodeURIComponent(ticker)}`}>{t('research.fichaGenerateThesisForAudit')}</EmptyLink>}
             title={t('research.fichaNoSourceAudits')}
           />
         )}
@@ -2037,41 +1971,28 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     return { id, title, node: <DeferredResearchSection build={build} onError={onError} /> };
   };
 
-  // Las seis pestañas y sus secciones, en el orden acordado (opción 1).
+  // Las tres pestañas y sus secciones, en el orden acordado (auditoría 5,
+  // prioridad 9): Resumen (resumen + tesis + debate), Valoración y finanzas
+  // (Valoración + Finanzas + modelo + supuestos) y Datos y fuentes (Fuentes
+  // + Seguimiento). Las `?view=` antiguas (tesis/finanzas/seguimiento) las
+  // redirige el middleware a su pestaña nueva (research-views.ts).
   let sections: TabSection[];
   if (activeView === 'overview') {
     sections = [
       { node: <DeferredResearchSection build={buildOverviewContent} /> },
-    ];
-  } else if (activeView === 'thesis') {
-    sections = [
-      { node: await buildThesisContent() },
+      await optionalSection('tesis-actual', t('research.fichaSecTesis'), buildThesisContent),
       await optionalSection('oportunidad', t('research.fichaSecOportunidad'), buildMarketOpportunitySection),
       await optionalSection('comparables', t('research.fichaSecComparables'), buildPeersSection),
       await optionalSection('foso', t('research.fichaSecFoso'), buildMoatSection),
     ];
-  } else if (activeView === 'financials') {
-    sections = [
-      { id: 'financieros', title: t('research.fichaSecFinancieros'), node: await buildFinancialsContent() },
-      await optionalSection('terminal', t('research.fichaSecTerminal'), buildTerminalSection),
-      await optionalSection('dilucion', t('research.fichaSecDilucion'), buildCapitalSection),
-    ];
   } else if (activeView === 'valuation') {
     sections = [
       { id: 'valoracion', title: t('research.fichaSecValoracion'), node: await buildValuationContent() },
+      { id: 'financieros', title: t('research.fichaSecFinancieros'), node: await buildFinancialsContent() },
+      await optionalSection('terminal', t('research.fichaSecTerminal'), buildTerminalSection),
+      await optionalSection('dilucion', t('research.fichaSecDilucion'), buildCapitalSection),
       await optionalSection('modelo', t('research.fichaSecModelo'), buildModelSection),
       await optionalSection('supuestos', t('research.fichaSecSupuestos'), buildSupuestosSection),
-    ];
-  } else if (activeView === 'changes') {
-    sections = [
-      { id: 'cambios', title: t('research.fichaSecCambios'), node: await buildChangesContent() },
-      await optionalSection('superinversores', t('research.fichaSecSuperinversores'), buildHoldersSection),
-      await optionalSection('insiders', t('research.insidersV2.title'), buildInsidersSection),
-      await optionalSection('politicos', t('research.politicos.title'), buildPoliticosSection),
-      await optionalSection('cortos', t('research.publicShorts.title', { ticker }), async () => <ShortsSummary ticker={ticker} />),
-      await optionalSection('directiva', t('research.fichaSecDirectiva'), buildDirectivaSection),
-      await optionalSection('incentivos', t('research.managementAlignment.title'), async () => <ManagementAlignmentSection data={await getManagementAlignment(ticker)} locale={locale} />),
-      await optionalSection('lecciones', t('research.fichaSecLecciones'), buildLeccionesSection),
     ];
   } else {
     sections = [
@@ -2079,6 +2000,14 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
       { id: 'documentos', title: t('research.fichaSecDocumentos'), node: await buildDocumentsContent() },
       await optionalSection('noticias', t('research.fichaSecNoticias'), buildNoticiasSection),
       await optionalSection('fuentes', t('research.fichaSecFuentes'), buildSourcesSection),
+      await optionalSection('cambios', t('research.fichaSecCambios'), buildChangesContent),
+      await optionalSection('superinversores', t('research.fichaSecSuperinversores'), buildHoldersSection),
+      await optionalSection('insiders', t('research.insidersV2.title'), buildInsidersSection),
+      await optionalSection('politicos', t('research.politicos.title'), buildPoliticosSection),
+      await optionalSection('cortos', t('research.publicShorts.title', { ticker }), async () => <ShortsSummary ticker={ticker} />),
+      await optionalSection('directiva', t('research.fichaSecDirectiva'), buildDirectivaSection),
+      await optionalSection('incentivos', t('research.managementAlignment.title'), async () => <ManagementAlignmentSection data={await getManagementAlignment(ticker)} locale={locale} />),
+      await optionalSection('lecciones', t('research.fichaSecLecciones'), buildLeccionesSection),
       { id: 'chat', title: t('research.fichaSecChat'), node: await buildChatSection() },
     ];
   }

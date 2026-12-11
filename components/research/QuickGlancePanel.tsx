@@ -235,7 +235,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
       .sort((a, b) => b.date.localeCompare(a.date))[0];
     rows.push(
       <Row
-        href={`/research/${tk}?view=finanzas#dilucion`}
+        href={`/research/${tk}?view=valoracion#dilucion`}
         key="recompras"
         label={t('research.glance.buybacksLabel')}
         value={ultimaRecompra ? t('research.glance.buybackYes', { year: ultimaRecompra.date.slice(0, 4) }) : t('research.glance.buybackNone')}
@@ -246,7 +246,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
     const grade = Object.hasOwn(GRADE_KEYS, credibility.grade) ? t(GRADE_KEYS[credibility.grade as keyof typeof GRADE_KEYS]) : credibility.grade;
     rows.push(
       <Row
-        href={`/research/${tk}?view=seguimiento#directiva`}
+        href={`/research/${tk}?view=fuentes#directiva`}
         key="directiva"
         label={t('research.glance.credibilityLabel')}
         note={credibility.counts.open > 0 ? (credibility.counts.open === 1 ? t('research.glance.commitmentsOpen.one', { count: credibility.counts.open }) : t('research.glance.commitmentsOpen.other', { count: credibility.counts.open })) : undefined}
@@ -272,7 +272,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
   if (moatTrace?.score_comparable !== false && moatEvaluable > 0 && typeof moatPassed === 'number') {
     rows.push(
       <Row
-        href={`/research/${tk}?view=tesis#foso`}
+        href={`/research/${tk}#foso`}
         key="foso"
         label={t('research.glance.moatLabel')}
         note={t('research.glance.moatChecksNote', { total: moatTotal || moatEvaluable })}

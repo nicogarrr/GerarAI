@@ -121,7 +121,7 @@ it('ficha de político: puntualidad, tarde >30 días, tickers enlazados a la fic
   expect(screen.getByText('Republicano')).toBeInTheDocument();
   expect(screen.getByText('538 declaradas tarde, 97 más de 30 días tarde')).toBeInTheDocument();
   expect(screen.getByText('62,5 % a tiempo')).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: /NVDA/ })).toHaveAttribute('href', '/research/NVDA?view=seguimiento#politicos');
+  expect(screen.getByRole('link', { name: /NVDA/ })).toHaveAttribute('href', '/research/NVDA?view=fuentes#politicos');
   expect(screen.getByText(/Volumen declarado:/)).toHaveTextContent('3');
   expect(screen.getByText('1 PTR en papel escaneado sin leer')).toBeInTheDocument();
 });

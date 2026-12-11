@@ -194,6 +194,10 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
   // Cabecera honesta: si ningún escenario tiene valor/acción, «completo» y
   // «100 % de los presentes» no bastan; la cabecera nombra la causa.
   const unvaluedCauseKeys = modelUnvaluedCauseKeys(model.scenarios);
+  // Auditoría 5 (11-dic-2026): un modelo publicable cuyas 3 valoraciones son
+  // nulas pintaba 3× N/D; el bloque de escenarios se oculta y la causa queda
+  // en la cabecera («valor/acción no calculable: …»).
+  const hasScenarioValuation = Object.values(model.scenarios).some((scenario) => scenario.valuation?.value_per_share != null);
 
   return (
     <section className="rounded-lg border border-gray-800 bg-surface-1 p-5">
@@ -256,7 +260,9 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
         {/* F27: un modelo no publicable (falta WACC u otro input) NO puede
             ensenar escenarios con valor/accion: serian dos valoraciones
             incompatibles a la vez. Se muestran solo cuando publishable. */}
-        {model.publishable ? (
+        {/* Auditoría 5: si las 3 valoraciones son nulas, el bloque salía 3×
+            N/D; se oculta entero (la causa sigue en la cabecera). */}
+        {model.publishable && hasScenarioValuation ? (
         <div className="min-w-0">
           <div className="mb-3 text-xs font-semibold uppercase tracking-wide text-gray-500">{ti('research.model.scenariosHeading')}</div>
           {/* Móvil: cards sin scroll horizontal */}

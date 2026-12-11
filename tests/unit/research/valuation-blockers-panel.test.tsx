@@ -8,8 +8,10 @@ describe('LongTermModelPanel · N/D con causa', () => {
     it('es: cabecera dice que el valor/acción no es calculable y por qué', () => {
         const html = renderToStaticMarkup(<LongTermModelPanel model={MODELO_SIN_VALORACION} />);
         expect(html).toContain('valor/acción no calculable: falta la deuda neta actual · falta el número de acciones diluidas');
-        // La causa aparece bajo el N/D de cada escenario, no solo en cabecera.
+        // Auditoría 5: con las 3 valoraciones nulas el bloque de escenarios
+        // se oculta (salía 3× N/D); la causa queda solo en la cabecera.
         expect(html).toContain('falta el número de acciones diluidas');
+        expect(html).not.toContain('Bajista / Base / Alcista');
         expect(html).not.toContain('DCF skipped');
     });
 
@@ -46,7 +48,13 @@ describe('LongTermModelPanel · N/D con causa', () => {
 
 it('keeps an unknown long cause inside both responsive presentations',()=>{
  const token='future_machine_reason_missing_verified_terminal_cash_flow_and_diluted_share_count';
- const model={...MODELO_SIN_VALORACION,scenarios:{base:{...MODELO_SIN_VALORACION.scenarios.base,valuation_blockers:[token],valuation_note:null}}};
+ // Auditoría 5: el bloque solo se pinta si algún escenario tiene valoración;
+ // el base la tiene y el bajista conserva el bloqueo desconocido (sin bull:
+ // como el test original, solo los dos escenarios que importan).
+ const model={...MODELO_SIN_VALORACION,scenarios:{
+   base:{...MODELO_SIN_VALORACION.scenarios.base,valuation:{value_per_share:12.3,enterprise_value:1,equity_value:1},valuation_blockers:[],valuation_note:null},
+   bear:{...MODELO_SIN_VALORACION.scenarios.bear,valuation_blockers:[token],valuation_note:null},
+ }};
  const html=renderToStaticMarkup(<LongTermModelPanel model={model}/>);
  expect(html.match(/overflow-wrap:anywhere/g)).toHaveLength(2);
  expect(html.match(new RegExp(token,'g'))).toHaveLength(2);

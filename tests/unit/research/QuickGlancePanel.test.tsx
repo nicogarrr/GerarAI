@@ -81,13 +81,13 @@ describe('QuickGlancePanel', () => {
             .toHaveAttribute('href', '/research/TEST?view=valoracion#modelo');
         expect(screen.getByText('123,45 US$')).toBeVisible();
         expect(screen.getByRole('link', { name: /Recompras \(registros SEC\)/ }))
-            .toHaveAttribute('href', '/research/TEST?view=finanzas#dilucion');
+            .toHaveAttribute('href', '/research/TEST?view=valoracion#dilucion');
         expect(screen.getByText('Sí, en 2024')).toBeVisible();
         expect(screen.getByRole('link', { name: /Compromisos de la directiva/ }))
-            .toHaveAttribute('href', '/research/TEST?view=seguimiento#directiva');
+            .toHaveAttribute('href', '/research/TEST?view=fuentes#directiva');
         expect(screen.getByText(/2 abiertas por comprobar/)).toBeVisible();
         expect(screen.getByRole('link', { name: /Calidad financiera \(marco de foso\)/ }))
-            .toHaveAttribute('href', '/research/TEST?view=tesis#foso'); // #7299: el foso vive en la vista Tesis
+            .toHaveAttribute('href', '/research/TEST#foso'); // #7299: el foso vive en la vista Tesis
         expect(screen.getByText('7/8')).toBeVisible();
     });
 

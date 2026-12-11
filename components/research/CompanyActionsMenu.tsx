@@ -28,17 +28,17 @@ export default function CompanyActionsMenu({ ticker, changeCount }: { ticker: st
             <PopoverContent align="end" className="max-h-[min(75dvh,34rem)] w-60 overflow-y-auto border-gray-700 bg-gray-900 p-2">
                 <nav aria-label={tr('research.companyMenu.navLabel')} className="flex flex-col">
                     <GuideBrainButton ticker={ticker} />
-                    <Link className={ITEM} href={`/research/${t}?view=seguimiento`}>
+                    <Link className={ITEM} href={`/research/${t}?view=fuentes#cambios`}>
                         {tr('research.companyMenu.whatChanged')}{changeCount ? ` (${changeCount})` : ''}
                     </Link>
                     <DecisionJournalEntryLink className={ITEM} ticker={ticker} />
                     <p className="mt-1 border-t border-gray-700/60 px-0 pb-0.5 pt-2 text-xs font-semibold uppercase tracking-wide text-gray-500">{tr('research.companyMenu.deepAnalysis')}</p>
                     <Link className={ITEM} href={`/research/${t}/informe`}>{tr('research.informe.link')}</Link>
-                    <Link className={ITEM} href={`/research/${t}?view=finanzas#terminal`}>{tr('research.companyMenu.terminal')}</Link>
+                    <Link className={ITEM} href={`/research/${t}?view=valoracion#terminal`}>{tr('research.companyMenu.terminal')}</Link>
                     <Link className={ITEM} href={`/research/${t}?view=valoracion#supuestos`}>{tr('research.companyMenu.driverAssumptions')}</Link>
-                    <Link className={ITEM} href={`/research/${t}?view=seguimiento#lecciones`}>{tr('research.companyMenu.decisionLessons')}</Link>
-                    <Link className={ITEM} href={`/research/${t}?view=seguimiento#directiva`}>{tr('research.companyMenu.managementCredibility')}</Link>
-                    <Link className={ITEM} href={`/research/${t}?view=finanzas#dilucion`}>{tr('research.companyMenu.dilution')}</Link>
+                    <Link className={ITEM} href={`/research/${t}?view=fuentes#lecciones`}>{tr('research.companyMenu.decisionLessons')}</Link>
+                    <Link className={ITEM} href={`/research/${t}?view=fuentes#directiva`}>{tr('research.companyMenu.managementCredibility')}</Link>
+                    <Link className={ITEM} href={`/research/${t}?view=valoracion#dilucion`}>{tr('research.companyMenu.dilution')}</Link>
                     <p className="mt-1 border-t border-gray-700/60 px-0 pb-0.5 pt-2 text-xs font-semibold uppercase tracking-wide text-gray-500">{tr('research.companyMenu.externalSignals')}</p>
                     <Link className={ITEM} href={`/research/${t}/shorts`}>{tr('research.companyMenu.publicShorts')}</Link>
                     <Link className={ITEM} href={`/research/news?ticker=${t}`}>{tr('research.companyMenu.news')}</Link>

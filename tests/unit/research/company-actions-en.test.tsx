@@ -28,7 +28,7 @@ describe('company page actions in English', () => {
     it('more-actions menu', () => {
         render(<LocaleProvider locale="en"><CompanyActionsMenu ticker="MSFT" changeCount={3} /></LocaleProvider>);
         fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
-        expect(screen.getByRole('link', { name: 'What changed (3)' })).toHaveAttribute('href', '/research/MSFT?view=seguimiento');
+        expect(screen.getByRole('link', { name: 'What changed (3)' })).toHaveAttribute('href', '/research/MSFT?view=fuentes#cambios');
         for (const name of ['Financial terminal', 'Driver assumptions', 'Management credibility', 'Dilution and buybacks', 'Public short reports', 'Dividends and splits']) {
             expect(screen.getByRole('link', { name })).toBeInTheDocument();
         }

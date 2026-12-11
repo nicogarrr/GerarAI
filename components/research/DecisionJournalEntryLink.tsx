@@ -8,7 +8,7 @@ import { scrollToHashAnchor } from '@/lib/search/scroll-to-hash';
 export const DECISION_JOURNAL_ANCHOR = 'diario-decisiones';
 
 /**
- * Enlace «Diario de decisiones» de la ficha (?view=seguimiento#diario-decisiones):
+ * Enlace «Diario de decisiones» de la ficha (?view=fuentes#diario-decisiones):
  * vive en el menú compacto de cabecera (CompanyActionsMenu) desde la
  * navegación de una fila (29-oct-2026).
  *
@@ -23,7 +23,7 @@ export function DecisionJournalEntryLink({ ticker, className }: { ticker: string
   return <Link
     className={className}
     data-testid="decision-journal-entry"
-    href={`/research/${encodeURIComponent(ticker)}?view=seguimiento#${DECISION_JOURNAL_ANCHOR}`}
+    href={`/research/${encodeURIComponent(ticker)}?view=fuentes#${DECISION_JOURNAL_ANCHOR}`}
     onClick={(event) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
       scrollToHashAnchor(DECISION_JOURNAL_ANCHOR);

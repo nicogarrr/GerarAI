@@ -19,10 +19,7 @@ const PAGE = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
 function branchSlices(page: string): Record<string, string> {
     const marks: [string, string][] = [
         ['overview', "if (activeView === 'overview')"],
-        ['thesis', "} else if (activeView === 'thesis')"],
-        ['financials', "} else if (activeView === 'financials')"],
         ['valuation', "} else if (activeView === 'valuation')"],
-        ['changes', "} else if (activeView === 'changes')"],
         ['documents', '} else {'],
     ];
     const positions = marks.map(([view, mark]) => {

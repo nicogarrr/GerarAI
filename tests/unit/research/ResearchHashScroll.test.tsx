@@ -3,10 +3,11 @@ import { act, render } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const scrollToHashAnchor = vi.fn();
+let query = 'view=fuentes';
 vi.mock('@/lib/search/scroll-to-hash', () => ({ scrollToHashAnchor: (...args: unknown[]) => scrollToHashAnchor(...args) }));
 vi.mock('next/navigation', () => ({
   usePathname: () => '/research/MSFT',
-  useSearchParams: () => new URLSearchParams('view=changes'),
+  useSearchParams: () => new URLSearchParams(query),
 }));
 
 import { ResearchHashScroll } from '@/components/research/ResearchHashScroll';
@@ -16,6 +17,7 @@ import { ResearchHashScroll } from '@/components/research/ResearchHashScroll';
 // reintenta cuando el destino aún no existe (Suspense/datos async).
 describe('ResearchHashScroll (ancla al llegar a la ficha)', () => {
   beforeEach(() => {
+    query = 'view=fuentes';
     scrollToHashAnchor.mockClear();
     window.location.hash = '';
   });
@@ -33,6 +35,20 @@ describe('ResearchHashScroll (ancla al llegar a la ficha)', () => {
     window.location.hash = '#thesis-change-cambio%20tesis';
     render(<ResearchHashScroll />);
     expect(scrollToHashAnchor).toHaveBeenCalledWith('thesis-change-cambio tesis', expect.anything());
+  });
+
+  it('usa la sección por defecto de una URL antigua sin fragmento', () => {
+    query = 'view=fuentes&section=cambios';
+    render(<ResearchHashScroll />);
+    expect(scrollToHashAnchor).toHaveBeenCalledWith('cambios', expect.anything());
+    expect(scrollToHashAnchor.mock.calls[0][1].getCurrentHash()).toBe('cambios');
+  });
+
+  it.each(['thesis-change-7', 'diario-decisiones'])('conserva el fragmento específico #%s sobre la sección por defecto', (hash) => {
+    query = 'view=fuentes&section=cambios';
+    window.location.hash = `#${hash}`;
+    render(<ResearchHashScroll />);
+    expect(scrollToHashAnchor).toHaveBeenCalledWith(hash, expect.anything());
   });
 
   it('sin ancla no hace nada', () => {

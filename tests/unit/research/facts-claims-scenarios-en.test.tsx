@@ -51,7 +51,7 @@ describe('Hechos financieros, afirmaciones y escenarios de la ficha en inglés',
         expect(html).not.toMatch(/Métrica|desconocido|Hechos financieros/);
         const empty = renderToStaticMarkup(<FactTable facts={[]} locale="en" refreshLabel="Refresh" ticker="MSFT" />);
         expect(empty).toContain('There are no stored financial facts yet.');
-        expect(empty).toContain('Press «Refresh» above');
+        expect(empty).toContain('when the financials are updated');
     });
 
     it('cuarentena y aviso de antigüedad en inglés', () => {
