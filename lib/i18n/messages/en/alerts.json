@@ -1,6 +1,7 @@
 {
   "create": "Create alert",
   "new": "New alert",
+  "retryAll": "Retry all",
   "types": {
     "priceAbove": "Price above",
     "priceBelow": "Price below",
@@ -157,7 +158,6 @@
   },
   "push": {
     "errorLoad": "Could not load notification status. The displayed data may be out of date.",
-    "retryLoad": "Retry status check",
     "title": "Notifications on this device",
     "iosPre": "On iPhone or iPad notifications only work with the app installed (iOS 16.4 or later): in Safari tap ",
     "iosShare": "Share",
@@ -187,7 +187,7 @@
       "priceAlert": "Price alerts (above, below or % change)",
       "screenNewMatches": "New companies in your saved screens"
     },
-    "enableDisabledLoad": "Cannot enable until the device status is checked: use “Retry” below."
+    "enableDisabledLoad": "Cannot enable until the device status is checked: use “Retry all” above."
   },
   "card": {
     "kindNews": "News",
@@ -256,9 +256,7 @@
     "noBinding": "We do not know your session email yet: reload the page",
     "errorSave": "The email preference could not be saved.",
     "errorLoad": "The email alerts status could not be loaded. Try again in a few seconds.",
-    "retryLoad": "Read status again",
-    "reading": "Reading status…",
-    "saveNotRetried": "Reading again does not retry the failed save."
+    "saveNotRetried": "“Retry all” does not retry the failed save."
   },
   "skipNote": {
     "stale": "last close {date}; it will be evaluated with today's close",
@@ -282,10 +280,10 @@
     "telegramErrorSave": "Could not save the Telegram preference.",
     "statusReady": "Ready",
     "statusOff": "Not linked",
-    "telegramRetryLoad": "Read status again",
     "telegramReading": "Reading status…",
-    "telegramSaveNotRetried": "Reading again does not retry the failed save.",
-    "statusError": "Load error"
+    "telegramSaveNotRetried": "“Retry all” does not retry the failed save.",
+    "statusError": "Load error",
+    "retryAllHint": "Use “Retry all” above: it re-checks the alerts and all three channels."
   },
   "view": {
     "total": "{total} alerts",
