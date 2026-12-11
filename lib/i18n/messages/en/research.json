@@ -71,7 +71,13 @@
   "fichaUploadFormAria": "Upload a primary source",
   "fichaImportUrlFormAria": "Import document from a URL",
   "brainAskForm": {
-    "formAria": "Ask Brain about {ticker}"
+    "formAria": "Ask Brain about {ticker}",
+    "placeholder": "Ask Brain about {ticker}",
+    "submit": "Ask",
+    "askAria": "Ask about {ticker}"
+  },
+  "chatIntents": {
+    "sendHint": "Tapping a question sends it straight to Brain."
   },
   "fichaCurrentFundamentals": "Current fundamentals · TTM (last 4 quarters)",
   "fichaTraceableMetrics": "Traceable calculated metrics",
@@ -141,6 +147,8 @@
   "fichaPerUnavailable": "The P/E could not be fetched",
   "fichaHoldingLoadError": "Your position in this company could not be loaded.",
   "fichaLatestThesis": "Latest thesis",
+  "fichaThesisUpdatedAt": "Updated {date}",
+  "fichaThesisUnknown": "Could not check whether a thesis exists. Reload the page to try again.",
   "fichaSharedThesis": "Shared",
   "fichaAuditedDraftNotice": "Audited thesis, pending publication. The text is not approved and is not a published recommendation.",
   "labels": {
@@ -219,6 +227,7 @@
   "fichaGenerateFirstThesis": "Generate the first thesis",
   "fichaNoThesisYet": "No thesis yet.",
   "fichaPerTtm": "P/E (TTM)",
+  "fichaPerCanonicalNote": "Live price / trailing EPS to {date}",
   "fichaModel": "Model",
   "fichaModelPublishable": "publishable",
   "fichaModelBlocked": "blocked",
@@ -369,6 +378,11 @@
     "exDividendNext": "Next ex-dividend",
     "exDividendLast": "Last ex-dividend",
     "range52wLabel": "52-week range",
+    "range52wDates": "Low {low} · High {high}",
+    "range52wToday": "today",
+    "range52wExtended": "extended by the live price",
+    "roicLabel": "ROIC / WACC (model)",
+    "roicNote": "Base scenario · {period}",
     "betaLabel": "Beta",
     "betaNote": "Volatility vs the market, 5 years (unofficial)",
     "marketCapLabel": "Market cap",
@@ -439,6 +453,7 @@
     "emptyHistory": "No dividends are stored for this company. The page only shows ingested data: the company may pay dividends not yet in the database.",
     "loadError": "The dividend history could not be loaded. The figures above come from the company page; the history is not shown.",
     "uncertain": "Uncertain amount on {dates}: the source stores several amounts for the same date and they are excluded from the history.",
+    "jumpNotice": "Dividend per share changed from {from} ({fromDate}) to {to} ({toDate}): a sharp change with no note in the history; check for a split or a dividend policy change.",
     "sourceYahoo": "Yahoo Finance (unofficial)",
     "sourceFmp": "FMP (unofficial)",
     "provenance": "History ingested for your workspace from Yahoo Finance and FMP (unofficial). Yahoo adjusts amounts for later splits; withholding taxes are not deducted.",
@@ -1386,7 +1401,8 @@
     "dataConflicts": "Conflicting data",
     "lowConfidence": "Low confidence",
     "reconciliation": "SEC/FMP reconciliation",
-    "reconciliationMissing": "The reported financial figures have not been reconciled with SEC/FMP."
+    "reconciliationMissing": "The reported financial figures have not been reconciled with SEC/FMP.",
+    "netDebtMismatch": "The claim “{claim}” does not match the OFFICIAL canonical figure for the same close ({date}): {canonical}. The claim remains unverified."
   },
   "cashBurn": {
     "ariaLabel": "Verdict: no valuation because of cash burn",
@@ -2127,7 +2143,7 @@
     "fuentes": "Data & sources"
   },
   "ttm": {
-    "empty": "No saved quarters or fiscal years to calculate TTM.",
+    "empty": "No saved quarters or fiscal years to calculate TTM. The EPS and P/E in the overview come from the provider’s statistics, not from this calculation.",
     "basisTtm": "TTM (last 4 quarters)",
     "basisFy": "FY (latest fiscal year)",
     "basisQ": "Latest quarter",
@@ -2156,20 +2172,86 @@
     "leasesPartialNote": "The operating lease liability may be partial: ingestion cannot tell whether the issuer reported only the non-current part.",
     "noShortTermInvestments": "No short-term investments reported at this close: nothing is subtracted for them."
   },
-  "valuationHistory": {
-    "title": "Valuation history",
-    "noData": "No multiples history: annual prices or fundamentals are missing.",
-    "year": "Year",
-    "price": "Price",
+  "shareholderIrr": {
+    "title": "Shareholder-IRR valuation",
+    "noData": "No IRR valuation for this company.",
+    "notAvailable": "N/A",
+    "weighted": "Probability-weighted value per share",
+    "irr10": "10-year IRR (base)",
+    "discountRate": "Required rate (CAPM) {rate}",
+    "sensitivity": "5-year IRR sensitivity",
+    "growth": "Growth",
+    "multiple": "Exit multiple",
+    "warnings": "Warnings",
+    "method": "Method",
+    "scenarioBear": "Bear",
+    "scenarioBase": "Base",
+    "scenarioBull": "Bull",
+    "probability": "Probability {pct}",
+    "statusInsufficient": "Insufficient data",
+    "statusNotMeaningful": "Not meaningful",
+    "statusNotApplicable": "Not applicable"
+  },
+  "thesis5y": {
+    "title": "5-year projection",
+    "noData": "No computable projection: base fundamentals (revenue, FCF or shares) are missing.",
+    "notAvailable": "N/A",
+    "target": "5-year target price",
+    "currentPrice": "Current price {price} ({date})",
+    "mos": "Margin of safety {mos}",
+    "scenarioBear": "Bear",
+    "scenarioBase": "Base",
+    "scenarioBull": "Bull",
+    "year": "Fiscal year",
+    "revenue": "Revenue",
+    "fcf": "FCF",
     "eps": "EPS",
-    "fcfPerShare": "FCF/share",
-    "pe": "P/E",
-    "evFcf": "EV/FCF",
-    "evRevenue": "EV/Sales",
-    "median": "Median",
-    "points": "{points} years · {complete} complete",
-    "definitions": "Definitions (engine)",
-    "splitNote": "Splits applied: {count}"
+    "growth": "Growth",
+    "fcfMargin": "FCF margin",
+    "warning": "Coherence warning",
+    "persisted": "Saved projection v{version} ({date})",
+    "currencyNote": "Figures in the company's reporting currency; the target, in the listing currency."
+  },
+  "nonRecurring": {
+    "title": "Non-recurring items",
+    "noData": "No issuer-tagged non-recurring items in the last 10 fiscal years.",
+    "pctOfNet": "{pct} of net income",
+    "restructuring": "Restructuring",
+    "goodwill": "Goodwill impairment",
+    "asset": "Asset impairment",
+    "saleBusiness": "Sale of a business",
+    "other": "Non-recurring item",
+    "directionCharge": "Charge",
+    "directionGain": "Gain",
+    "directionLoss": "Loss",
+    "directionUnexpected": "Unexpected sign",
+    "directionZero": "Zero"
+  },
+  "marginTrend": {
+    "title": "Margin trend",
+    "noData": "No computable margins: revenue and profit for the same close in the same currency are missing.",
+    "close": "Close",
+    "gross": "Gross margin",
+    "operating": "Operating margin",
+    "net": "Net margin",
+    "change": "Δ vs prior",
+    "priorClose": "Prior: {date}",
+    "noPrior": "No consecutive prior year"
+  },
+  "redFlags": {
+    "title": "Accounting red flags",
+    "summary": "{alerts} alerts · {missing} missing data · {notApplicable} not applicable",
+    "noData": "No computable red flags for this company.",
+    "statusAlert": "Alert",
+    "statusOk": "OK",
+    "statusMissing": "No data",
+    "statusNotApplicable": "Not applicable",
+    "value": "Value",
+    "threshold": "Threshold",
+    "formula": "Formula",
+    "missingInputs": "Missing inputs",
+    "detail": "Detail",
+    "note": "Deterministic checks over the last two common fiscal years. A gap is declared, never filled with zero."
   },
   "thesisWithheld": {
     "dated": "Archived text from v{version}, generated on {date}: summary and figures withheld because {reason}. They are not presented as current analysis; the original is kept on file.",
@@ -2877,7 +2959,6 @@
     "footer": "Source labels use stored SEC/FCC/ITU domains or an SEC filing identifier. Other reports are grouped by domain or publisher name. Copied stories can count more than once; these labels do not verify the headline."
   },
   "companyEvents": {
-    "title": "Events and results",
     "intro": "Earnings dates, recent quarters and SEC filings with their link. What is missing is stated, not filled in.",
     "nextTitle": "Next results",
     "calendarUnavailable": "Earnings calendar unavailable right now. That does not mean there is no date.",
