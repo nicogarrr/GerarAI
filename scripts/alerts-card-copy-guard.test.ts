@@ -94,9 +94,9 @@ test('una alerta de noticias sin titular verificable ni enlace no es publicable'
 });
 
 test('la misma alerta sí es publicable con titular o con enlace', () => {
-  assert.equal(alertCardIsPublishable({ ...base, alert_type: 'tracked_news', title: 'Noticia sobre ASML: ASML supera las previsiones', sourceUrl: null, eventHeadline: null }), true);
-  assert.equal(alertCardIsPublishable({ ...base, alert_type: 'news_material_update', eventHeadline: null, sourceUrl: 'https://example.com/n' }), true);
-  assert.equal(alertCardIsPublishable({ ...base, alert_type: 'news_material_update', eventHeadline: 'Titular real', sourceUrl: null }), true);
+  assert.equal(alertCardIsPublishable({ ...base, alert_type: 'tracked_news', title: 'Noticia sobre ASML: ASML supera las previsiones', sourceUrl: null, eventHeadline: null, eventForm: null }), true);
+  assert.equal(alertCardIsPublishable({ ...base, alert_type: 'news_material_update', eventHeadline: null, sourceUrl: 'https://example.com/n', eventForm: null }), true);
+  assert.equal(alertCardIsPublishable({ ...base, alert_type: 'news_material_update', eventHeadline: 'Titular real', sourceUrl: null, eventForm: null }), true);
 });
 
 test('las alertas que no son de noticias publican su propio texto', () => {
