@@ -20,7 +20,7 @@ import { deleteHolding, refreshPortfolioHoldings } from '@/lib/actions/portfolio
 import { memo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
-import { Trash2, RefreshCw } from 'lucide-react';
+import { Trash2, RefreshCw, FileText } from 'lucide-react';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import AnalystTargetLine from '@/components/common/AnalystTargetLine';
 import { DcaLevelChip, FairValueLine, useHoldingSignalsState } from '@/components/portfolio/HoldingSignals';
@@ -318,6 +318,11 @@ const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, del
                 )}
                 <span className="block text-gray-500">{ti('portfolio.holdings.sincePrefix', { date: f.formatDate(holding.firstBuyDate) })}</span>
               </div>
+              {/* El desplegable se llama «Detalle» y muestra el detalle
+                  fiscal: «Eliminar» no puede ser su única acción (A12-vivo).
+                  «Ver ficha» lleva a la ficha de la empresa, como el
+                  símbolo de la fila. */}
+              <Link prefetch={false} href={`/research/${holding.symbol}`} className="flex min-h-11 w-full items-center gap-2 rounded px-2 py-2 text-sm text-gray-300 hover:bg-gray-800 hover:text-gray-100" aria-label={ti('portfolio.holdings.viewCompanyAria', { symbol: holding.symbol })}><FileText aria-hidden="true" className="h-4 w-4" />{ti('portfolio.holdings.viewCompany')}</Link>
               <Button variant="ghost" size="sm" onClick={() => setConfirmSymbol(holding.symbol)} disabled={deleting} aria-busy={deleting} className="min-h-11 w-full justify-start gap-2 text-red-300" aria-label={ti('portfolio.holdings.deleteAriaTable', { symbol: holding.symbol })}><Trash2 aria-hidden="true" className="h-4 w-4" />{ti('portfolio.holdings.deleteCta')}</Button>
             </div>
           </details>
