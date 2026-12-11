@@ -27,7 +27,7 @@ def _empresa(monkeypatch, annual, point, **kw):
     monkeypatch.setattr(svc, "company_facts", lambda db, company: (annual, point))
     import app.services.user_sotp_service as us
 
-    monkeypatch.setattr(us, "_price", lambda db, company: (20.0, "USD", "2025-03-31"))
+    monkeypatch.setattr(us, "_price", lambda db, company: (20.0, "USD", "2025-03-31", "declared"))
     company = SimpleNamespace(ticker="XYZ", currency="USD", sector=kw.get("sector", "Industrials"),
                               industry=kw.get("industry", "Machinery"), company_type="", sic_code=kw.get("sic", 3560))
     return svc.starting_point(None, company, today=date(2025, 4, 1))  # type: ignore[arg-type]

@@ -38,7 +38,7 @@ def test_starting_point_con_acciones_en_miles(monkeypatch):
     monkeypatch.setattr(svc, "company_facts", lambda db, company: (annual, point))
     import app.services.user_sotp_service as us
 
-    monkeypatch.setattr(us, "_price", lambda db, company: (29.0, "USD", "2025-03-31"))
+    monkeypatch.setattr(us, "_price", lambda db, company: (29.0, "USD", "2025-03-31", "declared"))
     company = SimpleNamespace(ticker="FRPH", currency="USD", sector="Real Estate", industry="Real Estate Services",
                               company_type="", sic_code=6531)
     sp, _hist, warnings, cites = svc.starting_point(None, company, today=date(2025, 4, 1))  # type: ignore[arg-type]
@@ -46,3 +46,46 @@ def test_starting_point_con_acciones_en_miles(monkeypatch):
     assert sp.shares_diluted == pytest.approx(9.609)
     assert cites["shares_scale"]["factor"] == 1000
     assert any("miles" in w for w in warnings)
+
+
+def test_starting_point_rechaza_divisa_del_precio_inferida(monkeypatch):
+    """Origen de la divisa del precio: solo una DECLARADA sostiene la valoración."""
+    years = [2023, 2024]
+    annual = {
+        "revenue": {y: _cite(v * 1e6, y, "revenue") for y, v in zip(years, (41.0, 42.0), strict=True)},
+        "operating_income": {y: _cite(v * 1e6, y, "operating_income") for y, v in zip(years, (7.0, 7.5), strict=True)},
+        "depreciation_amortization": {y: _cite(v * 1e6, y, "da") for y, v in zip(years, (9.5, 10.0), strict=True)},
+        "net_income": {y: _cite(v * 1e6, y, "net_income") for y, v in zip(years, (6.0, 5.4), strict=True)},
+        "shares_diluted": {y: _cite(100.0, y, "shares_diluted", "shares") for y in years},
+    }
+    point = {"cash_and_equivalents": _cite(150e6, 2024, "cash"), "total_debt": _cite(50e6, 2024, "total_debt")}
+    monkeypatch.setattr(svc, "company_facts", lambda db, company: (annual, point))
+    import app.services.user_sotp_service as us
+
+    monkeypatch.setattr(us, "_price", lambda db, company: (29.0, "USD", "2025-03-31", "inferred"))
+    company = SimpleNamespace(ticker="FRPH", currency="USD", sector="Real Estate", industry="Real Estate Services",
+                              company_type="", sic_code=6531)
+    with pytest.raises(ValueError, match="no declara su divisa"):
+        svc.starting_point(None, company, today=date(2025, 4, 1))  # type: ignore[arg-type]
+
+
+def test_starting_point_rechaza_hechos_sin_unidad(monkeypatch):
+    """Sin unidad en los hechos no hay divisa de valoración que afirmar:
+    ni company.currency (default del enriquecimiento) ni un literal la prueban."""
+    years = [2023, 2024]
+    annual = {
+        "revenue": {y: _cite(v * 1e6, y, "revenue", unit=None) for y, v in zip(years, (41.0, 42.0), strict=True)},
+        "operating_income": {y: _cite(v * 1e6, y, "operating_income", unit=None) for y, v in zip(years, (7.0, 7.5), strict=True)},
+        "depreciation_amortization": {y: _cite(v * 1e6, y, "da", unit=None) for y, v in zip(years, (9.5, 10.0), strict=True)},
+        "net_income": {y: _cite(v * 1e6, y, "net_income", unit=None) for y, v in zip(years, (6.0, 5.4), strict=True)},
+        "shares_diluted": {y: _cite(100.0, y, "shares_diluted", "shares") for y in years},
+    }
+    point = {"cash_and_equivalents": _cite(150e6, 2024, "cash"), "total_debt": _cite(50e6, 2024, "total_debt")}
+    monkeypatch.setattr(svc, "company_facts", lambda db, company: (annual, point))
+    import app.services.user_sotp_service as us
+
+    monkeypatch.setattr(us, "_price", lambda db, company: (29.0, "USD", "2025-03-31", "declared"))
+    company = SimpleNamespace(ticker="FRPH", currency="USD", sector="Real Estate", industry="Real Estate Services",
+                              company_type="", sic_code=6531)
+    with pytest.raises(ValueError, match="no declaran su unidad"):
+        svc.starting_point(None, company, today=date(2025, 4, 1))  # type: ignore[arg-type]

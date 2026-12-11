@@ -641,6 +641,7 @@ def _reporting_currency(db: Session, company: Company) -> str | None:
     from sqlalchemy import desc, select
 
     from app.models import FinancialFact
+    from app.valuation.currency import is_currency_code
 
     unit = db.scalar(
         select(FinancialFact.unit).where(FinancialFact.company_id == company.id,
@@ -648,7 +649,7 @@ def _reporting_currency(db: Session, company: Company) -> str | None:
         .order_by(desc(FinancialFact.period), desc(FinancialFact.id)).limit(1)
     )
     unit = str(unit or "").strip().upper()
-    return unit if len(unit) == 3 and unit.isalpha() else None
+    return unit if is_currency_code(unit, allow_subunits=False) else None
 
 
 def sotp_anchors(db: Session, company: Company, *, today: date | None = None) -> dict[str, Any]:
@@ -660,7 +661,7 @@ def sotp_anchors(db: Session, company: Company, *, today: date | None = None) ->
     today = today or date.today()
     report = build_company_report(db, company, today=today)
     market = report.get("market") or {}
-    price, price_currency, price_as_of = _price(db, company)
+    price, price_currency, price_as_of, price_origin = _price(db, company)
     shares_point = market.get("shares_outstanding") or market.get("shares_diluted")
     shares_basis = "shares_outstanding" if market.get("shares_outstanding") else "shares_diluted"
     # Portada SEC por clase (dei:EntityCommonStockSharesOutstanding, suma de clases del carril
@@ -713,7 +714,12 @@ def sotp_anchors(db: Session, company: Company, *, today: date | None = None) ->
         fcf = None
     # Moneda de los informes frente a la del precio: todo el modelo va en la de los informes y el precio se
     # convierte con el tipo guardado (BCE).
-    price_currency = (price_currency or company.currency or "").upper() or None
+    price_currency = price_currency if price_origin == "declared" else None
+    currency_missing = None
+    if not reporting:
+        currency_missing = "divisa de los hechos financieros"
+    elif price is not None and not price_currency:
+        currency_missing = "divisa del precio declarada por la fuente"
     fx_note = fx_missing = None
     if price is not None and reporting and price_currency and reporting != price_currency:
         from app.services.user_sotp_service import convert_amount
@@ -723,16 +729,16 @@ def sotp_anchors(db: Session, company: Company, *, today: date | None = None) ->
             fx_missing = f"tipo de cambio {price_currency}→{reporting}"
         else:
             price, fx_note = converted
-        price_currency = reporting
     return {
         "ticker": company.ticker.upper(),
         "company": company.name,
         "today": today.isoformat(),
         "base_year": today.year,
-        "currency": price_currency,
+        "currency": reporting,
         "price": price,
         "price_fx_note": fx_note,
         "fx_missing": fx_missing,
+        "currency_missing": currency_missing,
         "price_as_of": price_as_of,
         "shares_current_millions": _millions(shares_point),
         "shares_basis": shares_basis if shares_point else None,
@@ -1222,8 +1228,9 @@ async def run_sotp_valuer(
         return result
     missing = [label for key, label in (("shares_current_millions", "acciones (SEC)"),
                                          ("discount_rate", "tasa de descuento")) if not anchors.get(key)]
-    if anchors.get("fx_missing"):
-        missing.append(str(anchors["fx_missing"]))
+    for key in ("currency_missing", "fx_missing"):
+        if anchors.get(key):
+            missing.append(str(anchors[key]))
     if missing:
         # Sin estos datos no hay modelo posible: no se gasta una llamada al modelo.
         result.problems = [f"faltan datos: {', '.join(missing)}"]

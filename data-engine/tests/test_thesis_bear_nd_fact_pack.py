@@ -9,8 +9,10 @@ NOTE = ('Escenario bajista: la deuda y las obligaciones superan el valor del neg
 
 
 def _valuation(**overrides):
+    # value_company siempre devuelve la clave value_currency (None si bloqueada).
     return {'status': 'ok', 'publishable': True, 'bear_value': None,
-            'expected_value': 100.0, 'scenario_notes': {'bear': NOTE}, **overrides}
+            'expected_value': 100.0, 'scenario_notes': {'bear': NOTE},
+            'value_currency': 'USD', **overrides}
 
 
 def _texts(value):

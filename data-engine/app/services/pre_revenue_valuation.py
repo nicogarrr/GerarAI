@@ -275,7 +275,9 @@ def _derived_cap_usd(db: Any, company: Company) -> float | None:
     try:
         from app.services.user_sotp_service import _price, convert_amount
 
-        price, ccy, as_of = _price(db, company)
+        # Solo ordena candidatos (nunca entra en un múltiplo): el origen de la
+        # divisa no aplica aquí, la conversión a USD es interna y no se muestra.
+        price, ccy, as_of, _origin = _price(db, company)
         if not price:
             return None
         fact = None

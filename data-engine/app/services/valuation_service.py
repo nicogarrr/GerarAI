@@ -18,10 +18,10 @@ from app.services.price_units import listing_price, price_in_currency
 from app.services.split_adjustment import split_after_price, split_events_by_company
 from app.valuation.call_cache import valuation_call_cache
 from app.valuation.currency import (
-    listing_currency,
+    canonical_currency_code,
+    is_currency_code,
     listing_quote_unit,
     normalize_currency,
-    reporting_currencies,
     resolve_fx,
     scale_per_share_outputs,
     to_major_units,
@@ -136,6 +136,9 @@ class ModelPrice:
     currency: str
     as_of: date | None
     source: str  # "market_close" | "intraday_quote" | "position_mark"
+    # "declared": unidad explícita del proveedor con procedencia verificable.
+    # "inferred": metadatos/defaults o filas en las que no se distingue su origen.
+    currency_origin: str = "inferred"
 
 
 def resolve_model_price(db: Session, company_id: int, as_of: date | None = None) -> ModelPrice | None:
@@ -198,6 +201,14 @@ def resolve_model_price(db: Session, company_id: int, as_of: date | None = None)
                 currency=price_currency,
                 as_of=market_price.date,
                 source=source,
+                currency_origin=(
+                    "declared"
+                    if is_currency_code(market_price.quote_currency)
+                    # Algunos caminos de refresco rellenan USD sin que el
+                    # proveedor lo declare; esas filas son indistinguibles.
+                    and not (price_currency == "USD" and raw_source.strip() in {"fmp", "finnhub"})
+                    else "inferred"
+                ),
             )
 
     mark: ModelPrice | None = None
@@ -232,6 +243,11 @@ def resolve_model_price(db: Session, company_id: int, as_of: date | None = None)
                     currency=converted.currency,
                     as_of=position.as_of if dated else None,
                     source="position_mark",
+                    # Position.currency tiene default ORM "USD": un valor no vacío
+                    # NO prueba que la posición declarara su divisa (puede ser el
+                    # default). Sin procedencia independiente, el mark nunca
+                    # sostiene una afirmación denominada: siempre "inferred".
+                    currency_origin="inferred",
                 )
 
     if close is None:
@@ -266,7 +282,7 @@ def _reconcile_currency(
     db: Session,
     context: ValuationContext,
     *,
-    price_currency: str,
+    price_currency: str | None,
     on: date,
     extra_units: Iterable[str | None] = (),
 ) -> dict:
@@ -276,16 +292,27 @@ def _reconcile_currency(
     - ``"same"``: hechos y precio en la misma divisa;
     - ``"converted"``: distinta divisa con un tipo point-in-time valido
       (``price_to_reporting`` / ``reporting_to_listing`` son los factores);
+    - ``"reporting_only"``: hechos en una divisa probada, sin precio comparable;
     - ``"unknown"``: no hay hechos monetarios en el snapshot (no hay nada que
       comparar; el motor dira que le faltan entradas);
     - ``"blocked"``: hechos en varias divisas entre si, o sin tipo de cambio
       valido (``missing_inputs`` dice cual).
     """
     facts = getattr(getattr(context, "snapshot", None), "facts", None) or {}
-    units = [getattr(fact, "unit", None) for fact in facts.values()]
+    # Estas métricas son ratios por contrato. Una fila corrupta que diga
+    # "USD" no prueba que exista un importe USD ni impide el fallback de FCF.
+    units = [getattr(fact, "unit", None) for metric, fact in facts.items()
+             if metric not in {"fcf_margin", "revenue_growth"}]
     # Hechos que el motor lee fuera del snapshot (NAV publicado, segmentos).
     units.extend(extra_units)
-    found = reporting_currencies(units)
+    # Los motores consumen los valores crudos del snapshot. No se puede
+    # etiquetar GBX como GBP sin escalar, ni mezclar ambos dentro del motor.
+    heads = [str(unit or "").split("/", 1)[0].strip() for unit in units]
+    units_by_scale = {
+        normalize_currency(head): canonical_currency_code(head)
+        for head in sorted(heads, reverse=True) if is_currency_code(head)
+    }
+    found = set(units_by_scale.values())
     base: dict = {
         "price_currency": price_currency,
         "reporting_currency": None,
@@ -304,7 +331,9 @@ def _reconcile_currency(
         }
     reporting = next(iter(found))
     base["reporting_currency"] = reporting
-    if reporting == price_currency.upper():
+    if price_currency is None:
+        return {**base, "status": "reporting_only"}
+    if reporting == canonical_currency_code(price_currency):
         return {**base, "status": "same"}
     to_reporting = resolve_fx(db, price_currency, reporting, on)
     if to_reporting is None:
@@ -411,7 +440,7 @@ def _sector_fallback(
     insufficient: dict,
     *,
     to_listing: float | None,
-    price_currency: str,
+    price_currency: str | None,
     reporting_currency: str | None,
 ) -> dict:
     """Respaldo ORIENTATIVO por multiplos de comparables cuando el motor
@@ -534,7 +563,7 @@ def _relative_multiples_cross_check(
     *,
     resolved_engine: str,
     to_listing: float | None,
-    price_currency: str,
+    price_currency: str | None,
     reporting_currency: str | None,
 ) -> dict | None:
     """Contraste aditivo por multiplos de comparables junto al DCF estandar.
@@ -741,7 +770,9 @@ class ValuationService:
             price_error = type(exc).__name__
             logger.warning("Model price lookup failed company_id=%s error=%s", company.id, price_error)
             resolved_price = None
-        current_price = resolved_price.value if resolved_price is not None else None
+        price_origin = resolved_price.currency_origin if resolved_price is not None else None
+        price_currency_unproven = resolved_price is not None and price_origin != "declared"
+        current_price = resolved_price.value if resolved_price is not None and not price_currency_unproven else None
         # Ultimo cierre anterior a un split ya efectivo: su base de acciones es
         # desconocida (vieja o ya ajustada por el proveedor). El valor por
         # accion va en la base actual y el precio no se compara: MOS y DCF
@@ -755,8 +786,8 @@ class ValuationService:
             current_price = None
         price_currency = (
             resolved_price.currency
-            if resolved_price is not None
-            else listing_currency(getattr(company, "ticker", None), getattr(company, "currency", None))
+            if resolved_price is not None and current_price is not None
+            else None
         )
         engine = resolve(company)
         # Acciones en la base del PRECIO: un cierre guardado antes de un split
@@ -769,7 +800,7 @@ class ValuationService:
             as_of,
             price_as_of=(
                 resolved_price.as_of
-                if resolved_price is not None and not price_basis_unknown
+                if resolved_price is not None and current_price is not None
                 else None
             ),
         )
@@ -791,7 +822,14 @@ class ValuationService:
             on=fx_date,
             extra_units=engine.currency_input_units(context),
         )
-        if currency_gate["status"] == "blocked":
+        gate_status = currency_gate["status"]
+        price_comparable = current_price is not None and gate_status in {"same", "converted"}
+        value_currency = None
+        if gate_status != "blocked":
+            value_currency = price_currency if price_comparable else currency_gate.get("reporting_currency")
+        if current_price is not None and not price_comparable:
+            context.current_price = None
+        if gate_status == "blocked":
             result = _currency_blocked_result(engine, context, currency_gate)
         else:
             to_reporting = currency_gate.get("price_to_reporting")
@@ -834,7 +872,12 @@ class ValuationService:
                     missing=[WACC_ABOVE_TERMINAL_GROWTH],
                     reason=wacc_terminal_growth_reason(None, None),
                 )
-            to_listing = currency_gate.get("reporting_to_listing")
+            invalid_dcf_inputs = (result.get("trace") or {}).get("unverified_dcf_monetary_inputs")
+            if invalid_dcf_inputs:
+                currency_gate.update(status="blocked", reason="unverified_dcf_monetary_inputs")
+                price_comparable = False
+                value_currency = None
+            to_listing = currency_gate.get("reporting_to_listing") if price_comparable else None
             if to_listing is not None:
                 # Valores por accion de vuelta a la divisa del listado (misma
                 # tasa, invertida): MOS y crecimientos son invariantes.
@@ -846,7 +889,7 @@ class ValuationService:
                 context,
                 resolved_engine=_engine_that_ran(result, company),
                 to_listing=to_listing if currency_gate["status"] != "blocked" else None,
-                price_currency=price_currency,
+                price_currency=value_currency,
                 reporting_currency=currency_gate.get("reporting_currency"),
             )
             if cross is not None:
@@ -874,15 +917,22 @@ class ValuationService:
                 context,
                 result,
                 to_listing=currency_gate.get("reporting_to_listing"),
-                price_currency=price_currency,
+                price_currency=value_currency,
                 reporting_currency=currency_gate.get("reporting_currency"),
             )
-        result["value_currency"] = price_currency if currency_gate["status"] != "blocked" else None
+        if not price_comparable:
+            result["current_price"] = None
+            result["margin_of_safety"] = None
+            result.pop("reverse_dcf", None)
+        result["value_currency"] = value_currency
         result["currency"] = {
             key: value
             for key, value in currency_gate.items()
             if key not in {"price_to_reporting", "reporting_to_listing"}
         }
+
+        result["currency"]["price_origin"] = price_origin
+        result["currency"]["price_comparable"] = price_comparable
 
         # Cuánto pesar el número: historial medido del DCF estándar o, en una
         # empresa que quema caja (motor pre_revenue), por qué no hay valor fiable.
@@ -995,16 +1045,16 @@ class ValuationService:
                 "se compara con el valor por accion (N/D hasta el primer cierre "
                 "posterior al split)."
             )
+        elif price_currency_unproven:
+            result["trace"]["price_status"] = "market_price_currency_unverified"
         elif current_price is None:
             result["trace"]["price_status"] = "missing_market_price"
-            if result.get("margin_of_safety") is not None:
-                # Keep MOS only when price exists; engines already return None.
-                pass
-            if result.get("status") == "ok" and result.get("publishable"):
-                # Values may exist but MOS / reverse DCF incomplete without price.
-                result["trace"]["incomplete_without_price"] = True
+        elif not price_comparable:
+            result["trace"]["price_status"] = "market_price_currency_not_comparable"
         else:
             result["trace"]["price_status"] = "ok"
+        if not price_comparable and result.get("status") == "ok" and result.get("publishable"):
+            result["trace"]["incomplete_without_price"] = True
 
         # El precio del modelo es un snapshot (posicion o ultimo cierre en
         # DB), no la cotizacion en vivo: la ficha lo rotula con esta fecha.
@@ -1017,7 +1067,7 @@ class ValuationService:
         )
         # Divisa PRINCIPAL del precio (CGEO.L: GBP, ya dividido entre 100) y
         # de donde sale: el cierre o el mark de la posicion, el mas fresco.
-        result["trace"]["price_currency"] = resolved_price.currency if resolved_price is not None else None
+        result["trace"]["price_currency"] = price_currency
         result["trace"]["price_source"] = resolved_price.source if resolved_price is not None else None
 
         return result

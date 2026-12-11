@@ -114,24 +114,36 @@ def convert_amount(db: Session, amount: float, from_currency: str, to_currency: 
                        f" del {when}) = {converted:,.2f} {dst}")
 
 
-def _price(db: Session, company: Company) -> tuple[float | None, str | None, str | None]:
+def _price(db: Session, company: Company) -> tuple[float | None, str | None, str | None, str | None]:
+    """(valor, divisa, fecha, origen de la divisa). ``origen`` es "declared"
+    (proveedor verificable) o "inferred" (metadatos/defaults): solo una
+    divisa declarada sostiene afirmaciones denominadas (%, márgenes)."""
     try:
         from app.services.valuation_service import resolve_model_price
 
         price = resolve_model_price(db, company.id)
     except Exception:  # noqa: BLE001 - sin precio el desglose sigue, sin % frente al precio
-        return None, None, None
+        return None, None, None, None
     if price is None:
-        return None, None, None
-    return price.value, price.currency, price.as_of.isoformat() if price.as_of else None
+        return None, None, None, None
+    return (
+        price.value,
+        price.currency,
+        price.as_of.isoformat() if price.as_of else None,
+        price.currency_origin,
+    )
 
 
 def _envelope(db: Session, company: Company, model: dict, *, origin: str, saved: dict | None,
               label: str = USER_ASSUMPTIONS_LABEL) -> dict:
-    price, price_currency, price_as_of = _price(db, company)
-    # El % frente al precio solo vale en la misma divisa.
-    comparable = price if (price_currency and price_currency == model.get("currency")) else None
-    if comparable is None and price is not None and price_currency and model.get("currency"):
+    price, price_currency, price_as_of, price_ccy_origin = _price(db, company)
+    # El % frente al precio solo vale en la misma divisa y con divisa
+    # DECLARADA: una inferida (sufijo del ticker o ficha) no sostiene el cruce.
+    declared = price_ccy_origin == "declared"
+    comparable = (
+        price if (declared and price_currency and price_currency == model.get("currency")) else None
+    )
+    if comparable is None and price is not None and declared and price_currency and model.get("currency"):
         # Informes en otra moneda (p. ej. un 40-F en CAD con precio en USD): el precio se pasa a la del modelo.
         converted = convert_amount(db, float(price), price_currency, str(model["currency"]))
         comparable = converted[0] if converted else None
@@ -145,7 +157,7 @@ def _envelope(db: Session, company: Company, model: dict, *, origin: str, saved:
         "model": model,
         "result": result,
         "price": price,
-        "price_currency": price_currency,
+        "price_currency": price_currency if declared else None,
         "price_as_of": price_as_of,
         "base_rate": _base_rate(db, company),
         "saved": saved,

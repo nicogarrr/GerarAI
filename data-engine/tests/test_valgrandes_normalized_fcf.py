@@ -349,3 +349,12 @@ def test_growth_semantics_separates_observed_applied_and_market_implied(db):
     assert semantics["market_implied_revenue_growth"] == result["reverse_dcf"]["required_revenue_growth"]
     assert semantics["market_implied_is_forecast"] is False
     assert semantics["observed_latest_revenue_growth"] != semantics["market_implied_revenue_growth"]
+
+
+def test_projection_rejects_historical_monetary_amounts_with_same_invalid_unit():
+    history = _history(AMZN)
+    for row in history.values():
+        for fact in row.values():
+            fact.unit = "unverified"
+    assert revenue_cagr(history, 3) is None
+    assert capex_normalization(history, 0.05)["applied"] is False

@@ -153,6 +153,48 @@ def _es(value: float, decimals: int = 1) -> str:
     return text.replace(",", "X").replace(".", ",").replace("X", ".")
 
 
+def convert_targets_to_dominant(
+    targets: list[dict[str, Any]], rate_for
+) -> tuple[list[dict[str, Any]], int]:
+    """(copia para el resumen, nº de convertidos). Los objetivos en OTRA divisa
+    se pasan a la dominante (la más repetida) con el tipo point-in-time que da
+    ``rate_for(src, dst)``; sin tipo válido quedan aparte, como antes. Las
+    subunidades (GBX) se normalizan a su divisa principal antes del tipo. La
+    lista original no se toca: las fichas por firma siguen mostrando la cifra
+    citada en su divisa; solo el resumen estadístico mezcla con tipo declarado.
+    """
+    counts: dict[str, int] = {}
+    for p in targets:
+        if p.get("currency"):
+            counts[p["currency"]] = counts.get(p["currency"], 0) + 1
+    dominant = max(sorted(counts), key=lambda c: counts[c]) if counts else ""
+    if not dominant:
+        return list(targets), 0
+    from app.valuation.currency import normalize_currency
+
+    dom_major, dom_factor = normalize_currency(dominant)
+    out: list[dict[str, Any]] = []
+    converted = 0
+    for p in targets:
+        ccy = str(p.get("currency") or "").strip()
+        if not ccy or ccy == dominant:
+            out.append(p)
+            continue
+        major, factor = normalize_currency(ccy)
+        rate = rate_for(major, dom_major) if major and major != dom_major else (1.0 if major == dom_major else None)
+        if rate is None or rate <= 0:
+            out.append(p)
+            continue
+        out.append({
+            **p,
+            "target": float(p["target"]) / factor * rate * dom_factor,
+            "currency": dominant,
+            "converted_from": f"{p['target']} {ccy}",
+        })
+        converted += 1
+    return out, converted
+
+
 def price_target_stats(targets: list[dict[str, Any]]) -> tuple[str, list[float], str]:
     """(divisa, objetivos en esa divisa, lo apartado). Los objetivos se resumen en UNA divisa, la más
     repetida; los de otra divisa o sin divisa no se mezclan ni se cuentan como dólares: se dicen aparte."""
@@ -407,11 +449,15 @@ def kill_switches(val: Mapping[str, Any], hist_rows: Sequence[Mapping[str, Any]]
         growth_sh is not None and growth_sh > 0.02, "revisar", "la remuneración en acciones se come la recompra")
     values = val.get("value_per_share") or {}
     price = sp["price"]
-    if values.get("base"):
+    # Cruce precio↔valor SOLO con la valoración completa y la unidad declarada:
+    # el motor normaliza el precio a sp.currency, así que ambos lados comparten
+    # unidad por construcción; bloqueada o incompleta, no hay margen que afirmar.
+    comparable = val.get("status") == "ok" and bool(sp.get("currency"))
+    if comparable and values.get("base"):
         add("precio_alto", "Precio frente al valor base a la tasa exigida",
             f"≥ {money(values['base'], ccy)}", money(price, ccy), price >= values["base"],
             "recortar o vender", "a ese precio la TIR esperada del escenario base ya no supera el coste del capital")
-    if values.get("bear"):
+    if comparable and values.get("bear"):
         add("precio_bajo", "Precio frente al valor del escenario bajista",
             f"≤ {money(values['bear'], ccy)}", money(price, ccy), price <= values["bear"], "ampliar",
             "a ese precio incluso el escenario bajista rinde el coste del capital")
@@ -613,6 +659,10 @@ class ThesisContext:
     company_events: dict[str, Any] | None = None
     transcripts: dict[str, Any] | None = None
     arguments: list[dict[str, Any]] = field(default_factory=list)
+    # Copia de price_targets ya convertida a la divisa dominante (build_context,
+    # con tipo PIT del día). Solo la usa el resumen estadístico; las fichas por
+    # firma muestran siempre la cifra citada en su divisa. None = sin conversión.
+    price_targets_converted: list[dict[str, Any]] | None = None
     sotp: dict[str, Any] | None = None
     profile: str | None = None
 
@@ -1077,6 +1127,17 @@ def build_context(db: Session, company: Company, *, today: date, tenant_id: int 
     switches += estimate_switches(guidance, sp.get("currency") or "", (val.get("citations") or {}).get("annual"))
     insiders = insider_block(db, company, today)
     analysts, targets = analyst_estimates(db, company, today)
+    targets_converted: list[dict[str, Any]] | None = None
+    if targets:
+        from app.valuation.currency import resolve_fx
+
+        def _rate(src: str, dst: str) -> float | None:
+            quote = resolve_fx(db, src, dst, today)
+            return quote.rate if quote is not None else None
+
+        converted_list, n_converted = convert_targets_to_dominant(targets, _rate)
+        if n_converted:
+            targets_converted = converted_list
     if (analysts or targets or own_cons or company_events) and "consenso_guia" not in optional:
         optional["consenso_guia"] = "hay estimaciones de analistas citadas de la prensa"
     experts = None
@@ -1097,6 +1158,7 @@ def build_context(db: Session, company: Company, *, today: date, tenant_id: int 
     return ThesisContext(
         company.ticker, name, val, hist, peers, switches, ig, passages, optional, guidance,
         getattr(company, "cik", None), insiders, analysts, targets, experts, catalysts,
+        price_targets_converted=targets_converted,
         moat=moat, non_recurring=non_recurring, margin_trend=margin_trend,
         debt_leases=debt_leases, own_consensus=own_cons, institutional=institutional,
         company_events=company_events, transcripts=transcripts, arguments=arguments,
@@ -1341,7 +1403,9 @@ def _usd_millions(v: float | None) -> str:
 
 def _insider_markers(m: dict[str, str], ctx: ThesisContext) -> None:
     """Insiders (Form 4, #4751) y estimaciones citadas de analistas (#4753) como marcadores."""
-    default_ccy = str((ctx.valuation.get("starting_point") or {}).get("currency") or "USD")
+    # Sin divisa declarada por la valoración no se inventa una: las estimaciones
+    # sin divisa propia quedan agrupadas como «sin divisa», nunca como USD.
+    default_ccy = str((ctx.valuation.get("starting_point") or {}).get("currency") or "")
     s = ctx.insiders or {}
     for w in s.get("windows") or []:
         n = {90: "3m", 180: "6m", 365: "12m"}.get(int(w.get("days") or 0))
@@ -1358,16 +1422,21 @@ def _insider_markers(m: dict[str, str], ctx: ThesisContext) -> None:
         late = s.get("late") or {}
         m["insiders.form4"] = str(late.get("filings", 0))
         m["insiders.tarde"] = str(late.get("late", 0))
-    if ctx.price_targets:
-        ccy, vals, apart = price_target_stats(ctx.price_targets)
-        m["analistas.firmas_precio"] = str(len(vals)) + (f" (aparte, sin mezclar divisas: {apart})" if apart else "")
+    stats_targets = ctx.price_targets_converted or ctx.price_targets
+    if stats_targets:
+        ccy, vals, apart = price_target_stats(stats_targets)
+        n_conv = sum(1 for p in stats_targets if p.get("converted_from"))
+        notes = ([apart] if apart else []) + (
+            [f"{n_conv} convertidos a {ccy} con el tipo del día"] if n_conv else []
+        )
+        m["analistas.firmas_precio"] = str(len(vals)) + (f" (sin mezclar divisas a ciegas: {', '.join(notes)})" if notes else "")
         m["analistas.precio_min"] = money(min(vals), ccy) if vals else "N/D"
         m["analistas.precio_mediana"] = money(statistics.median(vals), ccy) if vals else "N/D"
         m["analistas.precio_max"] = money(max(vals), ccy) if vals else "N/D"
     by: dict[tuple[str, int], list[tuple[float, str]]] = {}
     for a in ctx.analysts:
         if a.get("year"):
-            est_ccy = str(a.get("currency") or default_ccy).strip().upper() or default_ccy
+            est_ccy = str(a.get("currency") or "").strip().upper() or default_ccy
             by.setdefault((str(a["metric"]), int(a["year"])), []).append((float(a["value"]), est_ccy))
     for (metric, year), pairs in sorted(by.items()):
         ccy_counts: dict[str, int] = {}
@@ -1377,9 +1446,12 @@ def _insider_markers(m: dict[str, str], ctx: ThesisContext) -> None:
         vals = [val for val, est_ccy in pairs if est_ccy == dominant_ccy]
         k = f"analistas.{metric}.{year}"
         m[f"{k}.n"] = str(len(vals))
-        m[f"{k}.mediana"] = millions(statistics.median(vals), dominant_ccy)
-        if len(vals) > 1:
-            m[f"{k}.min"], m[f"{k}.max"] = millions(min(vals), dominant_ccy), millions(max(vals), dominant_ccy)
+        if dominant_ccy:
+            m[f"{k}.mediana"] = millions(statistics.median(vals), dominant_ccy)
+            if len(vals) > 1:
+                m[f"{k}.min"], m[f"{k}.max"] = millions(min(vals), dominant_ccy), millions(max(vals), dominant_ccy)
+        else:
+            m[f"{k}.mediana"] = f"{_es(statistics.median(vals), 0)} (sin divisa en la fuente)"
 
 
 def _history_markers(m: dict[str, str], ctx: ThesisContext, ccy: str) -> None:
@@ -2145,7 +2217,9 @@ def _consensus_payload_part_a(ctx: ThesisContext) -> Any:
     """Resumen de consenso para la Parte A: prioriza consenso propio (confianza y sesgo) sobre listados crudos."""
     oc = ctx.own_consensus or {}
     if oc:
-        ccy = str((ctx.valuation.get("starting_point") or {}).get("currency") or "USD")
+        # La divisa de referencia del resumen es la de los propios objetivos
+        # (su dominante), no una supuesta.
+        ccy = price_target_stats(ctx.price_targets)[0] if ctx.price_targets else ""
         cells = []
         for c in oc.get("cells") or []:
             metric = str(c.get("metric") or "")

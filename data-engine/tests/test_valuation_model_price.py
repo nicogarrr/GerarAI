@@ -184,6 +184,7 @@ def test_golden_cgeo_l_peniques_a_libras(db: Session) -> None:
     assert resolved.value == pytest.approx(42.55)
     assert resolved.currency == "GBP"
     assert resolved.source == "market_close"
+    assert resolved.currency_origin == "declared"
 
 
 def test_cgeo_l_mark_en_libras_no_se_divide(db: Session) -> None:
@@ -212,3 +213,44 @@ def test_model_price_respects_row_unit_not_london_guess(db, unit, close, expecte
     else:
         assert resolved.value == pytest.approx(expected)
         assert resolved.currency == "GBP"
+
+
+@pytest.mark.parametrize("currency", ["EUR", "USD"])
+def test_origen_divisa_mark_nunca_es_declarado(db: Session, currency: str) -> None:
+    company = _company(db)
+    _position(db, company, quantity="1", mark="80", as_of=date(2026, 10, 24), currency=currency)
+    db.commit()
+    resolved = resolve_model_price(db, company.id)
+    assert resolved is not None and resolved.currency == currency
+    assert resolved.currency_origin == "inferred"
+
+
+@pytest.mark.parametrize("source", ["FMP", "Finnhub"])
+def test_origen_divisa_cierre_duda_por_default_del_proveedor(db: Session, source: str) -> None:
+    company = _company(db)
+    db.add(MarketPrice(
+        company_id=company.id, date=date(2026, 10, 23), close=Decimal("120"),
+        quote_currency="USD", source=source,
+    ))
+    db.commit()
+    resolved = resolve_model_price(db, company.id)
+    assert resolved is not None and resolved.currency_origin == "inferred"
+
+
+def test_origen_divisa_cierre_declarada_por_el_proveedor(db: Session) -> None:
+    company = _company(db)
+    db.add(MarketPrice(
+        company_id=company.id, date=date(2026, 10, 23), close=Decimal("120"),
+        quote_currency="USD", source="yfinance",
+    ))
+    db.commit()
+    resolved = resolve_model_price(db, company.id)
+    assert resolved is not None and resolved.currency_origin == "declared"
+
+
+def test_origen_divisa_cierre_sin_unidad_proveedor_es_inferida(db: Session) -> None:
+    company = _company(db)
+    _close(db, company, date(2026, 10, 23), "120")  # fila sin quote_currency (legacy)
+    resolved = resolve_model_price(db, company.id)
+    if resolved is not None:  # si la fila legacy aún da precio, su origen no es declarado
+        assert resolved.currency_origin == "inferred"

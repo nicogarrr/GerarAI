@@ -61,7 +61,7 @@ def test_holding_con_minoritarios_por_per_usa_flujos_atribuibles(monkeypatch):
     monkeypatch.setattr(svc, "company_facts", lambda db, company: (annual, point))
     import app.services.user_sotp_service as us
 
-    monkeypatch.setattr(us, "_price", lambda db, company: (45.0, "USD", "2026-03-31"))
+    monkeypatch.setattr(us, "_price", lambda db, company: (45.0, "USD", "2026-03-31", "declared"))
     company = SimpleNamespace(ticker="BN", currency="USD", sector="Financial Services", industry="Asset Management",
                               company_type="", sic_code=6282)
     sp, hist, warnings, cites = svc.starting_point(None, company, today=date(2026, 4, 1))  # type: ignore[arg-type]

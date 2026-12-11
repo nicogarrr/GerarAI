@@ -166,6 +166,14 @@ def normalize_currency(raw: str | None) -> tuple[str | None, int]:
     return upper, 1
 
 
+def monetary_amount_scale(raw: str | None) -> tuple[str, int] | None:
+    """Identidad y escala de un importe monetario, nunca un ratio ni por acción."""
+    if not is_currency_code(raw):
+        return None
+    major, divisor = normalize_currency(raw)
+    return (major, divisor) if major is not None else None
+
+
 def canonical_currency_code(raw: str | None) -> str:
     """Codigo de divisa listo para guardar, sin perder la subunidad.
 

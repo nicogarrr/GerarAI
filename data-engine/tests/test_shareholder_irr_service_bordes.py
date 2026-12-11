@@ -729,7 +729,7 @@ def _point_basico():
     }
 
 
-def _patch_base(monkeypatch, annual, point, price=(10.0, "USD", "2026-11-08")):
+def _patch_base(monkeypatch, annual, point, price=(10.0, "USD", "2026-11-08", "declared")):
     monkeypatch.setattr(svc, "company_facts", lambda db, c: (annual, point))
     from app.services import user_sotp_service as sotp
 
@@ -744,13 +744,13 @@ def test_starting_point_sin_ingresos(monkeypatch):
 
 
 def test_starting_point_sin_precio(monkeypatch):
-    _patch_base(monkeypatch, _annual_operativa(), _point_basico(), price=(None, None, None))
+    _patch_base(monkeypatch, _annual_operativa(), _point_basico(), price=(None, None, None, None))
     with pytest.raises(ValueError, match="sin precio"):
         svc.starting_point(_DB(), CO, today=TODAY)
 
 
 def test_starting_point_sin_tipo_de_cambio(monkeypatch):
-    _patch_base(monkeypatch, _annual_operativa(), _point_basico(), price=(9500.0, "GBp", "2026-11-08"))
+    _patch_base(monkeypatch, _annual_operativa(), _point_basico(), price=(9500.0, "GBp", "2026-11-08", "declared"))
     from app.services import user_sotp_service as sotp
 
     monkeypatch.setattr(sotp, "convert_amount", lambda db, v, u, cc, t: None)
@@ -788,7 +788,7 @@ def test_starting_point_camino_feliz_pe(monkeypatch):
 
 
 def test_starting_point_subunidad_gbp(monkeypatch):
-    _patch_base(monkeypatch, _annual_operativa(), _point_basico(), price=(9500.0, "GBp", "2026-11-08"))
+    _patch_base(monkeypatch, _annual_operativa(), _point_basico(), price=(9500.0, "GBp", "2026-11-08", "declared"))
     sp, hist, warnings, cites = svc.starting_point(_DB(), CO, today=TODAY)
     assert "subunidad" in cites["price"]["fx"] and "par guardado" in cites["price"]["fx"]
     assert cites["price"]["currency"] == "USD"  # convertido a la divisa de los informes

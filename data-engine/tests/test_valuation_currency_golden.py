@@ -21,7 +21,7 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
@@ -142,7 +142,9 @@ def _facts(
         )
 
 
-def _close(db: Session, company: Company, close: str, *, quote_currency: str | None = None) -> None:
+def _close(
+    db: Session, company: Company, close: str, *, quote_currency: str | None = None, source: str = "test",
+) -> None:
     value = Decimal(close)
     db.add(
         MarketPrice(
@@ -152,7 +154,7 @@ def _close(db: Session, company: Company, close: str, *, quote_currency: str | N
             high=value,
             low=value,
             close=value,
-            source="test",
+            source=source,
             quote_currency=quote_currency,
         )
     )
@@ -177,7 +179,7 @@ def test_golden_baba_cny_contra_adr_en_usd(db: Session) -> None:
         shares=19_000_000_000,
         period="2025-03-31:FY",
     )
-    _close(db, company, "120")
+    _close(db, company, "120", quote_currency="USD")
     _ecb(db, {"USD": "1.10", "CNY": "7.70"})
 
     result = _value(db, company)
@@ -250,7 +252,7 @@ def test_golden_san_mc_en_euros(db: Session) -> None:
     # no hace falta (ni se usa) ningun tipo de cambio.
     company = _company(db, "SAN.MC")
     _facts(db, company, currency="EUR", revenue=60_000_000_000, fcf=12_600_000_000, shares=15_000_000_000)
-    _close(db, company, "8.40")
+    _close(db, company, "8.40", quote_currency="EUR")
 
     result = _value(db, company)
 
@@ -275,7 +277,7 @@ def test_golden_toyota_adr_en_yenes(db: Session) -> None:
         shares=13_000_000_000,
         period="2025-03-31:FY",
     )
-    _close(db, company, "180")
+    _close(db, company, "180", quote_currency="USD")
     _ecb(db, {"USD": "1.10", "JPY": "165"})
 
     result = _value(db, company)
@@ -300,7 +302,7 @@ def test_sin_tipo_de_cambio_se_bloquea(db: Session) -> None:
         shares=19_000_000_000,
         period="2025-03-31:FY",
     )
-    _close(db, company, "120")
+    _close(db, company, "120", quote_currency="USD")
     _ecb(db, {"USD": "1.10"})  # sin CNY
 
     result = _value(db, company)
@@ -326,7 +328,7 @@ def test_tipo_de_cambio_viejo_no_vale(db: Session) -> None:
         shares=19_000_000_000,
         period="2025-03-31:FY",
     )
-    _close(db, company, "120")
+    _close(db, company, "120", quote_currency="USD")
     _ecb(db, {"USD": "1.10", "CNY": "7.70"}, day=date(2026, 8, 1))
 
     result = _value(db, company)
@@ -347,7 +349,7 @@ def test_tipo_de_cambio_futuro_no_se_usa(db: Session) -> None:
         shares=19_000_000_000,
         period="2025-03-31:FY",
     )
-    _close(db, company, "120")
+    _close(db, company, "120", quote_currency="USD")
     _ecb(db, {"USD": "1.10", "CNY": "7.70"}, day=date(2026, 10, 24))
 
     result = _value(db, company)
@@ -367,7 +369,7 @@ def test_hechos_en_varias_divisas_se_bloquean(db: Session) -> None:
         period="2025-03-31:FY",
         fcf_currency="USD",
     )
-    _close(db, company, "120")
+    _close(db, company, "120", quote_currency="USD")
     _ecb(db, {"USD": "1.10", "CNY": "7.70"})
 
     result = _value(db, company)
@@ -386,7 +388,7 @@ def test_motor_dcf_real_es_homogeneo_en_la_divisa(db: Session, monkeypatch) -> N
 
     monkeypatch.setattr(valuation_service, "resolve", real_resolve)
 
-    def seed(ticker: str, currency: str, scale: int) -> Company:
+    def seed(ticker: str, currency: str, scale: int, quote_currency: str | None = "USD") -> Company:
         company = Company(
             ticker=ticker,
             name=ticker,
@@ -417,21 +419,27 @@ def test_motor_dcf_real_es_homogeneo_en_la_divisa(db: Session, monkeypatch) -> N
                     source_type="SEC",
                 )
             )
-        _close(db, company, "20")
+        _close(db, company, "20", quote_currency=quote_currency)
         return company
 
     usd = seed("USDCO", "USD", 1)
     cny = seed("CNYCO", "CNY", 7)
+    unverified = seed("USDLEGACY", "USD", 1, quote_currency=None)
     _ecb(db, {"USD": "1.10", "CNY": "7.70"})
 
     native = _value(db, usd)
     converted = _value(db, cny)
+    no_comparison = _value(db, unverified)
 
     assert native["base_value"] is not None
     assert converted["currency"]["status"] == "converted"
     assert converted["base_value"] == pytest.approx(native["base_value"], rel=1e-6)
     assert converted["margin_of_safety"] == pytest.approx(native["margin_of_safety"], rel=1e-6)
     assert converted["current_price"] == pytest.approx(20.0)
+    assert no_comparison["value_currency"] == "USD"
+    assert no_comparison["base_value"] == pytest.approx(native["base_value"], rel=1e-6)
+    assert no_comparison["current_price"] is None and no_comparison["margin_of_safety"] is None
+    assert not (no_comparison.get("reverse_dcf") or {}).get("market_price")
 
 
 def test_computed_margin_convention_is_persisted_with_output(db: Session) -> None:
@@ -442,7 +450,7 @@ def test_computed_margin_convention_is_persisted_with_output(db: Session) -> Non
 
     company = _company(db, "CONV")
     _facts(db, company, currency="USD", revenue=1000, fcf=100, shares=10, period="2025-12-31:FY")
-    _close(db, company, "100")
+    _close(db, company, "100", quote_currency="USD")
     result = _value(db, company)
     assert result["margin_of_safety"] == pytest.approx(1 / 3)
     assert result["trace"]["margin_of_safety_convention"] == MARGIN_OF_SAFETY_CONVENTION
@@ -450,3 +458,107 @@ def test_computed_margin_convention_is_persisted_with_output(db: Session) -> Non
     outputs = list(db.scalars(select(ValuationOutput).where(ValuationOutput.valuation_model_id == model.id)))
     assert len(outputs) == 3
     assert all(row.output_payload["trace"]["margin_of_safety_convention"] == MARGIN_OF_SAFETY_CONVENTION for row in outputs)
+
+
+@pytest.mark.parametrize("source,quote_unit", [("yfinance", None), ("FMP", "USD")])
+def test_unverified_quote_does_not_convert_intrinsic_value_or_reach_fact_pack(db, source, quote_unit):
+    from app.services.thesis_deep_narrative import fact_pack
+
+    company = _company(db, "EURCO")
+    _facts(db, company, currency="EUR", revenue=1000, fcf=100, shares=10)
+    _close(db, company, "100", quote_currency=quote_unit, source=source)
+    _ecb(db, {"USD": "1.10"})
+
+    result = _value(db, company)
+
+    assert result["base_value"] == pytest.approx(150)
+    assert result["value_currency"] == "EUR"
+    assert result["currency"]["status"] == "reporting_only"
+    assert result["currency"]["price_comparable"] is False
+    assert result["trace"]["price_status"] == "market_price_currency_unverified"
+    assert result["current_price"] is None and result["margin_of_safety"] is None
+    assert not result.get("reverse_dcf")
+    texts = " ".join(f["texto"] for f in fact_pack(company, result, {}, None, []))
+    assert "150.00 EUR" in texts and "Comparación con la cotización N/D" in texts
+    assert "Margen de seguridad" not in texts and "DCF inverso" not in texts
+
+
+def test_gbx_reporting_facts_compare_with_gbp_quote_at_exact_scale(db):
+    from app.services.thesis_deep_narrative import fact_pack
+
+    company = _company(db, "CGEO.L")
+    _facts(db, company, currency="GBX", revenue=30_000_000_000, fcf=4_500_000_000, shares=30_000_000)
+    _close(db, company, "42.55", quote_currency="GBP")
+
+    result = _value(db, company)
+
+    assert result["currency"]["reporting_currency"] == "GBX"
+    assert result["currency"]["price_comparable"] is True
+    assert result["value_currency"] == "GBP"
+    assert result["base_value"] == pytest.approx(22.5)
+    assert result["current_price"] == pytest.approx(42.55)
+    assert result["margin_of_safety"] == pytest.approx(margin_of_safety(22.5, 42.55))
+    texts = " ".join(f["texto"] for f in fact_pack(company, result, {}, None, []))
+    assert "42.55 GBP" in texts and "22.50 GBP" in texts and "Margen de seguridad" in texts
+
+
+@pytest.mark.parametrize("metric,unit", [
+    ("free_cash_flow", "unknown"), ("free_cash_flow", ""), ("free_cash_flow", "decimal"),
+    ("free_cash_flow", "EUR/share"), ("revenue", "unknown"), ("net_debt", "unknown"),
+    ("preferred_stock", "shares"), ("minority_interest", "unknown"),
+])
+def test_real_dcf_blocks_unverified_monetary_inputs(db, monkeypatch, metric, unit):
+    from app.services.thesis_deep_narrative import fact_pack
+    from app.valuation.engines import resolve as real_resolve
+
+    monkeypatch.setattr(valuation_service, "resolve", real_resolve)
+    company = _company(db, "REALDCF")
+    company.valuation_model = "standard_dcf"
+    _facts(db, company, currency="EUR", revenue=10_000_000_000, fcf=1_500_000_000, shares=1_000_000_000)
+    db.flush()
+    fact = db.scalar(select(FinancialFact).where(FinancialFact.company_id == company.id, FinancialFact.metric == metric))
+    if fact is None:
+        db.add(FinancialFact(company_id=company.id, metric=metric, value=Decimal("200000000"), unit=unit,
+                             period="2025-12-31:FY", fiscal_year=2025, fiscal_quarter="FY", source_type="SEC"))
+    else:
+        fact.unit = unit
+
+    result = _value(db, company)
+
+    assert result["status"] == "insufficient_data" and result["publishable"] is False
+    assert result["trace"]["unverified_dcf_monetary_inputs"] == {metric: unit}
+    assert result["missing_inputs"] == [f"verified_monetary_unit:{metric}"]
+    assert result["value_currency"] is None and result["base_value"] is None
+    texts = " ".join(f["texto"] for f in fact_pack(company, result, {}, None, []))
+    assert "Escenario base del modelo" not in texts and "Margen de seguridad" not in texts
+
+
+@pytest.mark.parametrize("margin_unit,fcf_unit,margin_value,expected_margin", [
+    ("decimal", "unknown", "0.15", 0.15), ("ratio", "unknown", "0.15", 0.15),
+    ("percent", "unknown", "15", 0.15), ("not_ratio", "unknown", "0.65", None),
+    ("not_ratio", "EUR", "0.65", 0.15), ("USD", "EUR", "0.65", 0.15),
+])
+def test_real_dcf_validates_ratio_or_falls_back_to_validated_fcf(
+    db, monkeypatch, margin_unit, fcf_unit, margin_value, expected_margin,
+):
+    from app.services.thesis_deep_narrative import fact_pack
+    from app.valuation.engines import resolve as real_resolve
+
+    monkeypatch.setattr(valuation_service, "resolve", real_resolve)
+    company = _company(db, "REALDCF")
+    company.valuation_model = "standard_dcf"
+    _facts(db, company, currency="EUR", revenue=10_000_000_000, fcf=1_500_000_000,
+           shares=1_000_000_000, fcf_currency=fcf_unit)
+    db.add(FinancialFact(company_id=company.id, metric="fcf_margin", value=Decimal(margin_value), unit=margin_unit,
+                         period="2025-12-31:FY", fiscal_year=2025, fiscal_quarter="FY", source_type="SEC"))
+    result = _value(db, company)
+    if expected_margin is None:
+        assert result["value_currency"] is None and result["base_value"] is None
+        assert result["missing_inputs"] == ["verified_monetary_unit:free_cash_flow"]
+        texts = " ".join(f["texto"] for f in fact_pack(company, result, {}, None, []))
+        assert "Escenario base del modelo" not in texts
+    else:
+        assert result["value_currency"] == "EUR" and result["base_value"] is not None
+        assert result["margin_of_safety"] is None
+        assert "unverified_dcf_monetary_inputs" not in result["trace"]
+        assert result["trace"]["scenarios"]["base"]["trace"]["inputs"]["fcf_margin"] == pytest.approx(expected_margin)

@@ -59,7 +59,7 @@ def _add_facts(db, company, facts, *, confidence="0.90"):
                 company_id=company.id,
                 metric=metric,
                 value=Decimal(str(value)),
-                unit="USD",
+                unit="decimal" if metric in {"revenue_growth", "fcf_margin"} else "USD",
                 period=PERIOD,
                 fiscal_year=FY,
                 fiscal_quarter="FY",
@@ -102,6 +102,7 @@ def _add_price(db, company, price):
             close=Decimal(str(price)),
             adj_close=Decimal(str(price)),
             source="refined_test",
+            quote_currency="USD",
         )
     )
     db.commit()
