@@ -378,7 +378,9 @@
     "invalidation": "What would invalidate it: {text}",
     "notReviewed": "No AI review",
     "loadError": "Couldn't load the hidden gems.",
-    "reviewDisabledHint": "No gems loaded yet: the AI review activates once the list has at least one gem."
+    "reviewDisabledHint": "No gems loaded yet: the AI review activates once the list has at least one gem.",
+    "causeRateLimit": "Likely cause: request limit (429). Wait about 60 seconds and press “Refresh”.",
+    "causeServer": "Likely cause: the server didn't respond or returned an error. Try again in a few seconds."
   },
   "deepValue": {
     "na": "n/a",
@@ -403,7 +405,9 @@
     "reviewPbStatus": "The P/B does not have a verified basis for scoring.",
     "noRanked": "No candidates have data suitable for scoring.",
     "reviewNonRecurring": "The source classifies at least one distribution as special, liquidating or a return of capital; it is not a recurring dividend.",
-    "title": "Deep value"
+    "title": "Deep value",
+    "causeRateLimit": "Likely cause: request limit (429). Wait about 60 seconds and press “Refresh”.",
+    "causeServer": "Likely cause: the server didn't respond or returned an error. Try again in a few seconds; if it persists, the screen isn't available right now."
   },
   "radar": {
     "regionGlobal": "Global",
