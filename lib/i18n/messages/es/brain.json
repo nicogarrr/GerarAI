@@ -160,6 +160,8 @@
     "suggestedAria": "Preguntas sugeridas",
     "preparingAnalysis": "Preparando el análisis (puede tardar hasta 90 segundos).",
     "writing": "GerarAI está escribiendo la respuesta.",
+    "responseTimeout": "La respuesta está tardando demasiado.",
+    "retry": "Reintentar",
     "inputLabel": "Pregunta al cerebro",
     "libraryPlaceholder": "Pregunta a la biblioteca (Ctrl + Enter para enviar)",
     "tickerQuestion": "Pregunta sobre {ticker}...",
