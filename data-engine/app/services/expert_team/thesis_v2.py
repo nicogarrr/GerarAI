@@ -483,6 +483,7 @@ def history_rows(cites: Mapping[str, Any], basis: str, points: Mapping[str, Mapp
         years = sorted(int(y) for y in (annual.get("net_income") or {}))
     rows: list[dict] = []
     prev_rev = None
+    prev_invested = None
     for y in years:
         rev = v("revenue", y)
         oi, da = v("operating_income", y), v("depreciation_amortization", y)
@@ -510,11 +511,21 @@ def history_rows(cites: Mapping[str, Any], basis: str, points: Mapping[str, Mapp
         net_debt = ((debt + leases - (cash + sti)) if (debt is not None and leases is not None
                                                        and cash is not None and sti is not None) else None)
         tax = 0.25
-        # Capital invertido = patrimonio + deuda − caja; si falta una pieza, el ROIC es N/D con el motivo
+        # ROIC canónico (lib/research/canonical-metrics.ts: NOPAT / capital
+        # invertido medio): la misma definición que el terminal
+        # (ROIC_STANDARD_V2 en metric_calculation_service): media del capital
+        # invertido del ejercicio y del anterior; sin ejercicio anterior
+        # coherente, el capital del ejercicio (mismo fallback del terminal).
+        # Antes la tesis usaba solo el capital de cierre y daba un ROIC
+        # distinto al del terminal para el mismo ejercicio.
+        # Si falta una pieza del ejercicio, el ROIC es N/D con el motivo
         # (nada de deuda o caja 0 inventadas).
         roic_missing = [label for label, x in (("patrimonio", eq), ("deuda", debt), ("caja", cash), ("resultado operativo", oi))
                         if x is None]
-        invested = (eq + debt - cash) if (eq is not None and debt is not None and cash is not None) else None
+        invested_now = (eq + debt - cash) if (eq is not None and debt is not None and cash is not None) else None
+        invested = invested_now
+        if invested is not None and prev_invested is not None:
+            invested = (invested + prev_invested) / 2
         roic = (oi * (1 - tax) / invested) if (oi is not None and invested and invested > 0) else None
         rows.append({
             "year": y, "revenue": rev, "growth": (rev / prev_rev - 1) if rev and prev_rev else None,
@@ -534,6 +545,7 @@ def history_rows(cites: Mapping[str, Any], basis: str, points: Mapping[str, Mapp
                                                        and ebitda > 0) else None,
         })
         prev_rev = rev
+        prev_invested = invested_now
     return rows
 
 
