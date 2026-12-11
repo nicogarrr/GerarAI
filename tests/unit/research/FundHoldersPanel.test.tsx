@@ -27,7 +27,8 @@ describe('FundHoldersPanel', () => {
     render(<FundHoldersPanel data={data} locale="es" />);
     expect(screen.getByText('Fondos y ETF que la tienen')).toBeInTheDocument();
     expect(screen.getByText(/2 fondos y ETF de EE\. UU\./)).toBeInTheDocument();
-    expect(screen.getByText(/3T 2026/)).toBeInTheDocument();
+    expect(screen.getByText(/en el fichero N-PORT 3T 2026/)).toBeInTheDocument();
+    expect(screen.getByTestId('fondos-valuation')).toHaveTextContent(/3T 2026 identifica el fichero trimestral de la SEC, no la fecha de cada posición/);
     expect(screen.getByRole('link', { name: 'Big Index Fund' })).toHaveAttribute('href', data.top_funds[0].filing_url);
     expect(screen.getByText('Donde más pesa')).toBeInTheDocument();
     expect(screen.getByText('Theme ETF')).toBeInTheDocument();
@@ -41,6 +42,8 @@ describe('FundHoldersPanel', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/Sin CUSIP verificado/);
     rerender(<FundHoldersPanel data={{ ...data, status: 'sin_datos', totals: undefined }} locale="es" />);
     expect(screen.getByRole('status')).toHaveTextContent(/Aún no hay carteras N-PORT/);
+    rerender(<FundHoldersPanel data={{ ...data, status: 'sin_snapshot_vinculado', totals: undefined }} locale="es" />);
+    expect(screen.getByRole('status')).toHaveTextContent(/CUSIP actual de esta cotización/);
     rerender(<FundHoldersPanel data={null} locale="es" />);
     expect(screen.getByRole('status')).toHaveTextContent(/No se pudieron cargar/);
   });
@@ -62,12 +65,14 @@ describe('FundHoldersPanel', () => {
         'Peso = % del patrimonio neto que declara el propio fondo.',
         'Snapshot N-PORT previo: integridad de importes y pesos no verificada hasta recalcular.',
         'Datos N-PORT incompletos: los importes o pesos con componentes ausentes no se presentan como totales completos.',
+        'Informes N-PORT con fechas o datos incompatibles: filas omitidas.',
         'Aviso nuevo del backend',
       ],
     };
     const { rerender } = render(<FundHoldersPanel data={noticed} locale="es" />);
     expect(screen.getByText(/Snapshot N-PORT previo/)).toBeInTheDocument();
     expect(screen.getByText(/Datos N-PORT incompletos/)).toBeInTheDocument();
+    expect(screen.getByText('Informes N-PORT con fechas o datos incompatibles: filas omitidas.')).toBeInTheDocument();
     expect(screen.getByText('Aviso nuevo del backend')).toBeInTheDocument();
     expect(screen.queryByText(/Cada fondo tiene su propia fecha de cartera/)).not.toBeInTheDocument();
     rerender(<FundHoldersPanel data={noticed} locale="en" />);
@@ -75,6 +80,7 @@ describe('FundHoldersPanel', () => {
     expect(screen.getByText('Incomplete N-PORT data: amounts or weights with missing components are not shown as complete totals.')).toBeInTheDocument();
     expect(screen.getByText('Aviso nuevo del backend')).toBeInTheDocument();
     expect(screen.queryByText(/Datos N-PORT incompletos/)).not.toBeInTheDocument();
+    expect(screen.getByText('N-PORT reports with conflicting dates or data were omitted.')).toBeInTheDocument();
   });
 
   it('datasetLabel traduce el trimestre del fichero y respeta valores raros', () => {
@@ -140,4 +146,36 @@ it('el nombre del fondo envuelve en vez de cortarse: legible entero en móvil (Q
   const plain = screen.getByText('Theme ETF');
   expect(plain).toHaveClass('break-words');
   expect(plain).not.toHaveClass('truncate');
+});
+
+
+it('labels filed values, weights and rank as dated and does not estimate current value', () => {
+  const older = { ...data, by_weight: [data.by_weight[0], fund({ weight_pct: 3.5 })] };
+  render(<FundHoldersPanel data={older} locale="en" />);
+  expect(screen.getByTestId('fondos-valuation')).toHaveTextContent(/N-PORT filings as of each portfolio date.*estimate: N\/A/);
+  const rows = within(screen.getAllByRole('list')[1]).getAllByRole('listitem');
+  expect(rows.map((row) => row.textContent)).toEqual([expect.stringContaining('Theme ETF9.0 %'), expect.stringContaining('Big Index Fund3.5 %')]);
+  expect(rows[0]).toHaveTextContent(/\$12.0K/);
+});
+
+it('leaves missing filed totals unavailable rather than displaying a synthetic zero', () => {
+  render(<FundHoldersPanel data={{ ...data, totals: { funds: 2, shares: null, value_usd: null } }} locale="en" />);
+  expect(screen.getByText(/2 US funds and ETFs/)).toHaveTextContent(/N\/A shares/);
+  expect(screen.queryByText(/\b0 shares/)).not.toBeInTheDocument();
+});
+
+
+it('does not treat another listing’s snapshot as current or present an empty weight ranking as verified', () => {
+  const legacy = { ...data, by_weight: [], totals: { funds: 2, shares: 1060, value_usd: null } };
+  render(<FundHoldersPanel data={legacy} locale="en" />);
+  expect(screen.getByText('No verified fund weights.')).toBeVisible();
+  expect(screen.getByText(/2 US funds and ETFs/)).toHaveTextContent(/N\/A/);
+  expect(screen.getByTestId('fondos-valuation')).toHaveTextContent(/Current value estimate: N\/A/);
+});
+
+
+it('uses singular wording and localized unknown weights for one verified fund', () => {
+  render(<FundHoldersPanel data={{ ...data, totals: { funds: 1, shares: 1000, value_usd: null }, top_funds: [fund({ weight_pct: null })] }} locale="es" />);
+  expect(screen.getByText(/^Un fondo o ETF de EE\. UU\. declara/)).toBeVisible();
+  expect(screen.getByText('N/D del fondo')).toBeVisible();
 });

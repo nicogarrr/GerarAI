@@ -2655,6 +2655,7 @@
     "backendText": {
       "nportIncomplete": "Datos N-PORT incompletos: los importes o pesos con componentes ausentes no se presentan como totales completos.",
       "nportSnapshotLegacy": "Snapshot N-PORT previo: integridad de importes y pesos no verificada hasta recalcular.",
+      "nportConflictingReports": "Informes N-PORT con fechas o datos incompatibles: filas omitidas.",
       "nportLimitUniverse": "N-PORT: fondos y ETF registrados en EE. UU.; la cartera pública es la del último mes de cada trimestre fiscal del fondo, con hasta 60 días de retraso.",
       "nportLimitDates": "Cada fondo tiene su propia fecha de cartera (se muestra); no son todas del mismo día.",
       "nportLimitWeight": "Peso = % del patrimonio neto que declara el propio fondo."
@@ -2662,7 +2663,11 @@
     "title": "Fondos y ETF que la tienen",
     "loadError": "No se pudieron cargar los fondos ahora mismo.",
     "noCusip": "Sin CUSIP verificado: no se puede cruzar con las carteras N-PORT.",
+    "noLinkedSnapshot": "No hay un snapshot N-PORT verificado para el CUSIP actual de esta cotización.",
+    "datasetDateBasis": "{dataset} identifica el fichero trimestral de la SEC, no la fecha de cada posición.",
+    "noWeight": "Sin pesos verificados de los fondos.",
     "empty": "Aún no hay carteras N-PORT sincronizadas para esta acción.",
+    "summaryOne": "Un fondo o ETF de EE. UU. declara {shares} acciones ({value}) en el fichero N-PORT {dataset}.",
     "summary": "{funds} fondos y ETF de EE. UU. declaran {shares} acciones ({value}) en el fichero N-PORT {dataset}.",
     "notInDataset": "Esta acción no aparece en el fichero N-PORT {dataset}: ningún fondo o ETF registrado en EE. UU. la declara en este fichero.",
     "top": "Más acciones",
@@ -2672,7 +2677,8 @@
     "portfolioAt": "cartera a {date}",
     "netAssets": "patrimonio {value}",
     "source": "Fuente:",
-    "limits": "N-PORT: fondos y ETF registrados en EE. UU.; cartera trimestral con hasta 60 días de retraso, cada fondo a su propia fecha. Peso = % del patrimonio neto que declara el fondo. Solo posiciones largas en acciones."
+    "limits": "N-PORT: fondos y ETF registrados en EE. UU.; cartera trimestral con hasta 60 días de retraso, cada fondo a su propia fecha. Peso = % del patrimonio neto que declara el fondo. Solo posiciones largas en acciones.",
+    "filedValuation": "Los importes, pesos y rankings proceden de cada N-PORT a la fecha de su cartera. Estimación de valor actual: {value}. Las acciones declaradas no se han cotejado con una cotización actual."
   },
   "managementAlignment": {
     "title": "Directivos e incentivos",
