@@ -1,7 +1,7 @@
 import logging
 import threading
 import time
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -23,6 +23,7 @@ from app.models import (
     CalculatedMetric,
     Company,
     CompanyKPI,
+    CorporateAction,
     DecisionLesson,
     DividendRecord,
     FinancialFact,
@@ -106,6 +107,7 @@ from app.services.shared_public_fundamentals import (
     shared_public_calculated_metrics,
     shared_public_facts,
 )
+from app.services.split_ingestion_service import SplitIngestionService
 from app.services.ttm_service import build_company_ttm
 from app.services.wacc_input_service import WaccInputService
 from app.valuation.currency import canonical_currency_code, is_currency_code
@@ -1247,6 +1249,72 @@ def company_ttm(ticker: str, db: Session = Depends(get_db)) -> dict:
     if not company:
         raise HTTPException(status_code=404, detail="Company not found")
     return build_company_ttm(db, company)
+
+
+@router.get("/{ticker}/splits", response_model=None)
+def list_company_splits(ticker: str, db: Session = Depends(get_db)) -> dict:
+    """Splits (y reverse splits) registrados de la empresa.
+
+    Lee las `CorporateAction` persistidas, la misma fuente que usa el
+    ajuste por splits de PER y TTM. Sin filas, `events` sale vacío y
+    `count` 0: un split que no está registrado no se adivina. La ingesta
+    es `POST .../splits/refresh`.
+    """
+    company = resolve_company(db, ticker)
+    if not company:
+        raise HTTPException(status_code=404, detail="Company not found")
+    rows = db.scalars(
+        select(CorporateAction)
+        .where(
+            CorporateAction.company_id == company.id,
+            CorporateAction.action_type.in_(["split", "reverse_split"]),
+            *tenant_filters(db, CorporateAction),
+        )
+        .order_by(CorporateAction.effective_date)
+    ).all()
+    return {
+        "ticker": company.ticker,
+        "as_of": datetime.now(UTC).isoformat(),
+        "count": len(rows),
+        "events": [
+            {
+                "id": row.id,
+                "action_type": row.action_type,
+                "effective_date": row.effective_date.isoformat()
+                if row.effective_date
+                else None,
+                "ratio": float(row.ratio) if row.ratio is not None else None,
+                "description": row.description or "",
+                "applied": row.applied,
+                "source": row.source,
+            }
+            for row in rows
+        ],
+        "source": "corporate_actions",
+    }
+
+
+@router.post("/{ticker}/splits/refresh", response_model=None)
+async def refresh_company_splits(ticker: str, db: Session = Depends(get_db)) -> dict:
+    """Ingiere los splits declarados de la empresa (Yahoo, fallback FMP).
+
+    Reusa `SplitIngestionService.sync_company`, el mismo servicio que el
+    sync de cartera (`POST /corporate-actions/splits/sync`) pero para un
+    solo ticker. Las filas llegan SIN APLICAR, con procedencia; aplicarlas
+    es explícito vía `/corporate-actions/{id}/apply` tras verificar contra
+    el aviso del emisor. Sin símbolo seguro o sin respuesta del proveedor
+    el resultado trae `status` (`no_safe_symbol` / `unavailable`) e
+    `inserted: 0`, nunca un 500.
+    """
+    def _refresh() -> dict:
+        company = resolve_company(db, ticker)
+        if not company:
+            raise HTTPException(status_code=404, detail="Company not found")
+        return run_from_any_context(
+            SplitIngestionService().sync_company(db, ticker=ticker)
+        )
+
+    return await run_in_threadpool(_refresh)
 
 
 @router.get("/{ticker}/metrics/calculated", response_model=CalculatedMetricsResponse)
