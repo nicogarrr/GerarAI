@@ -391,7 +391,9 @@
     "reviewTimeoutPrevious": "La revisión IA no respondió en 60 segundos. La lista mantiene los resultados anteriores, no una revisión nueva.",
     "reviewTimeout": "La revisión IA no respondió en 60 segundos. La selección visible no tiene resultados de esta revisión.",
     "reviewError": "No se pudo completar la revisión.",
-    "reviewDisabledHint": "Sin joyas cargadas todavía: la revisión IA se activa cuando la lista tiene al menos una joya."
+    "reviewDisabledHint": "Sin joyas cargadas todavía: la revisión IA se activa cuando la lista tiene al menos una joya.",
+    "causeRateLimit": "Causa probable: límite de peticiones (429). Espera unos 60 segundos y pulsa «Actualizar».",
+    "causeServer": "Causa probable: el servidor no respondió o devolvió un error. Reintenta en unos segundos."
   },
   "deepValue": {
     "na": "N/D",
@@ -417,7 +419,9 @@
     "reviewPbStatus": "El P/B no tiene una base verificada para puntuar.",
     "noRanked": "No hay candidatos con datos aptos para puntuar.",
     "reviewNonRecurring": "La fuente clasifica al menos una distribución como especial, liquidativa o devolución de capital; no es un dividendo recurrente.",
-    "title": "Valor profundo"
+    "title": "Valor profundo",
+    "causeRateLimit": "Causa probable: límite de peticiones (429). Espera unos 60 segundos y pulsa «Actualizar».",
+    "causeServer": "Causa probable: el servidor no respondió o devolvió un error. Reintenta en unos segundos; si persiste, el cribado no está disponible ahora mismo."
   },
   "radar": {
     "regionGlobal": "Global",
