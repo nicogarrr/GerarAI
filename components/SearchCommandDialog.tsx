@@ -3,7 +3,7 @@
 import { formatCompanyName } from '@/lib/format';
 import { useEffect, useState, useCallback, useMemo, useRef } from "react"
 import { useRouter } from "next/navigation"
-import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
+import { CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
 import { CornerDownLeft, Loader2, Terminal, TrendingUp } from "lucide-react";
 import { searchStocksWithStatus } from "@/lib/actions/finnhub.actions";
 import { loadPopularStocks } from "@/lib/popular-stocks-loader";
@@ -29,6 +29,13 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
     const router = useRouter()
     const [searchTerm, setSearchTerm] = useState("")
     const [loading, setLoading] = useState(false)
+    // Carga de populares, APARTE de la búsqueda: antes compartían el mismo
+    // flag `loading` y el diálogo entero se quedaba en «Cargando acciones…»
+    // mientras llegaban las populares (auditoría 6: más de 23 s), tapando
+    // los resultados previos y las secciones navegables locales, que no
+    // dependen del proveedor. Ahora solo la búsqueda usa `loading`.
+    const [popularLoading, setPopularLoading] = useState(false)
+    const [popularError, setPopularError] = useState(false)
     const [searchError, setSearchError] = useState(false)
     const [selectedValue, setSelectedValue] = useState("")
     // Populares: si no llegan por props (el shell ya no las bloquea en el
@@ -38,7 +45,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
     // si, y un fallo o un cierre a mitad de carga se reintenta en la
     // siguiente apertura (la lista vacia tras fallo nunca es permanente).
     const [popular, setPopular] = useState<StockWithWatchlistStatus[]>(initialStocks ?? []);
-    const [stocks, setStocks] = useState<StockWithWatchlistStatus[]>(initialStocks ?? []);
+    const [stocks, setStocks] = useState<StockWithWatchlistStatus[]>([]);
     const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
     const abortControllerRef = useRef<AbortController | null>(null);
 
@@ -46,9 +53,25 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
 
     const isSearchMode = !!searchTerm.trim();
 
-    const displayStocks = useMemo(() => {
-        return isSearchMode ? stocks : (stocks?.slice(0, 10) || []);
-    }, [isSearchMode, stocks]);
+    const displayStocks = isSearchMode ? stocks : popular.slice(0, 10);
+    const providerLoading = isSearchMode ? loading : popularLoading;
+    const providerError = isSearchMode ? searchError : popularError;
+    const visibleRoutes = ROUTE_CATALOG.flatMap((section) => {
+        const sectionTitle = section.titleKey ? t(section.titleKey) : '';
+        const resolvedItems = flattenNavItems([section]).map((item) => ({
+            item,
+            label: t(item.labelKey),
+            haystacks: [
+                sectionTitle,
+                t(item.labelKey),
+                item.subnavLabelKey ? t(item.subnavLabelKey) : '',
+                item.descriptionKey ? t(item.descriptionKey) : '',
+            ],
+        }));
+        if (isSearchMode && !navSectionMatchesSearch(resolvedItems.map(({ haystacks }) => haystacks), searchTerm)) return [];
+        const items = resolvedItems.filter(({ haystacks }) => !isSearchMode || navItemMatchesSearch(haystacks, searchTerm));
+        return items.length ? [{ section, sectionTitle, items }] : [];
+    });
 
     // Comandos de ficha tipo terminal: "ASTS FA" / "ASTS N"... Con codigo
     // exacto el comando ES el primer resultado (Enter lo abre, regla #1518);
@@ -75,19 +98,10 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
         ? typedSymbol
         : null;
 
-    // Reintento: handleSearch no puede referirse a si misma dentro de su propio
-    // useCallback (react-hooks/immutability); se pasa por ref.
     const handleSearch = useCallback(async (query: string) => {
         // Cancelar búsqueda anterior si existe
         if (abortControllerRef.current) {
             abortControllerRef.current.abort();
-        }
-
-        if (!query.trim()) {
-            setStocks(popular);
-            setSearchError(false);
-            setLoading(false);
-            return;
         }
 
         // Crear nuevo AbortController para esta búsqueda
@@ -131,7 +145,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                 setLoading(false);
             }
         }
-    }, [popular]);
+    }, []);
 
     // Debounce efectivo
     useEffect(() => {
@@ -167,7 +181,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                 abortControllerRef.current.abort();
             }
         };
-    }, [searchTerm, handleSearch, popular]);
+    }, [searchTerm, handleSearch]);
 
     // Limpiar cuando se cierra el diálogo: ajuste durante el render (el
     // patrón documentado de "reset de estado al cambiar un valor"), no un
@@ -177,60 +191,13 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
         setWasOpen(isDialogOpen);
         if (!isDialogOpen) {
             setSearchTerm("");
-            setStocks(popular);
+            setStocks([]);
             setSearchError(false);
+            setPopularError(false);
+            setLoading(false);
+            setSelectedValue("");
         }
     }
-    useEffect(() => {
-        if (!isDialogOpen) {
-            if (searchTimeoutRef.current) {
-                clearTimeout(searchTimeoutRef.current);
-            }
-            if (abortControllerRef.current) {
-                abortControllerRef.current.abort();
-            }
-            return;
-        }
-        // Nueva apertura, nuevo disparo: el guard de goOnce solo vale para
-        // la apertura en curso.
-        navigatedRef.current = false;
-        // Carga perezosa de las populares. Si ya hay lista (props o cache
-        // compartida resuelta antes), no hace falta pedir nada; si no, se
-        // pide a la cache compartida (gratis si otra instancia ya la tiene)
-        // y cualquier fallo se reintenta en la proxima apertura.
-        if (popular.length > 0) return;
-        let active = true;
-        // El estado de carga arranca fuera del cuerpo síncrono del efecto.
-        queueMicrotask(() => {
-            if (active) setLoading(true);
-        });
-        loadPopularStocks(fetchPopularStocks)
-            .then((list) => {
-                if (!active) return;
-                setPopular(list);
-                setSearchError(false);
-                setStocks((current) => (searchTerm.trim() ? current : list));
-            })
-            .catch((error: unknown) => {
-                // Fallo de proveedor/red: indicador explicito (no confundir
-                // con "no hay acciones") y la proxima apertura reintenta —
-                // la cache compartida nunca guarda fallos.
-                if (active && !isNextRedirectError(error)) {
-                    // Misma superficie única: inline, sin toast duplicado.
-                    setSearchError(true);
-                }
-            })
-            .finally(() => {
-                if (active) setLoading(false);
-            });
-        return () => {
-            active = false;
-        };
-        // popular/searchTerm leidos del cierre actual: popular.length ya esta
-        // en deps; searchTerm fresco solo decide si volcar la lista cargada.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isDialogOpen, popular.length]);
-
     const go = useCallback((href: string) => {
         closeSearchCommand();
         setSearchTerm("");
@@ -256,6 +223,54 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
         navigatedRef.current = true;
         go(href);
     }, [go]);
+
+    useEffect(() => {
+        if (!isDialogOpen) {
+            if (searchTimeoutRef.current) {
+                clearTimeout(searchTimeoutRef.current);
+            }
+            if (abortControllerRef.current) {
+                abortControllerRef.current.abort();
+            }
+            return;
+        }
+        // Nueva apertura, nuevo disparo: el guard de goOnce solo vale para
+        // la apertura en curso.
+        navigatedRef.current = false;
+        // Carga perezosa de las populares. Si ya hay lista (props o cache
+        // compartida resuelta antes), no hace falta pedir nada; si no, se
+        // pide a la cache compartida (gratis si otra instancia ya la tiene)
+        // y cualquier fallo se reintenta en la proxima apertura.
+        if (popular.length > 0) return;
+        let active = true;
+        // El estado de carga arranca fuera del cuerpo síncrono del efecto.
+        queueMicrotask(() => {
+            if (active) {
+                setPopularLoading(true);
+                setPopularError(false);
+            }
+        });
+        loadPopularStocks(fetchPopularStocks)
+            .then((list) => {
+                if (!active) return;
+                setPopular(list);
+                setPopularError(false);
+            })
+            .catch((error: unknown) => {
+                // Fallo de proveedor/red: indicador explicito (no confundir
+                // con "no hay acciones") y la proxima apertura reintenta —
+                // la cache compartida nunca guarda fallos.
+                if (active && !isNextRedirectError(error)) {
+                    setPopularError(true);
+                }
+            })
+            .finally(() => {
+                if (active) setPopularLoading(false);
+            });
+        return () => {
+            active = false;
+        };
+    }, [isDialogOpen, popular.length]);
 
     const handleSelectStock = useCallback((symbol: string) => {
         goOnce(`/research/${symbol.toUpperCase()}`);
@@ -287,8 +302,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
         ? commandQuery.matches.map((cmd) => ({ cmd, ticker: commandQuery.ticker }))
         : [];
     const companyCount = displayStocks.length + partialCommands.length + (directSymbol ? 1 : 0);
-    // «Abrir la ficha de X»: mismo elemento en el grupo unico y, si el
-    // proveedor falla, bajo el aviso de error (antes era un grupo aparte).
+    // Una sola acción de ticker directo, incluido cuando falla el proveedor.
     const directSymbolItem = directSymbol ? (
         <CommandItem
             value={`direct:${directSymbol}`}
@@ -325,13 +339,11 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                         value={searchTerm}
                         onValueChange={(value) => {
                             setSearchTerm(value);
-                            // Con la búsqueda vacía el resultado vuelve a las
-                            // populares al momento (evento, no efecto).
-                            if (!value.trim()) {
-                                setStocks(popular);
-                                setSearchError(false);
-                                setLoading(false);
-                            }
+                            abortControllerRef.current?.abort();
+                            setSearchError(false);
+                            setSelectedValue("");
+                            setLoading(Boolean(value.trim()));
+                            if (!value.trim()) setStocks([]);
                         }}
                         placeholder={t('ui.command.inputPlaceholder')}
                         aria-label={t('ui.command.inputAria')}
@@ -362,124 +374,81 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                                     </CommandItem>
                         </CommandGroup>
                     ) : null}
-                    {loading ? (
-                        <CommandEmpty className="search-list-empty">{t('ui.command.loading')}</CommandEmpty>
-                    ) : searchError ? (
-                        <>
-                            <div role="alert" className="search-list-indicator">
-                                {t('ui.command.error')}
-                            </div>
-                            {directSymbol ? (
-                                <CommandGroup className="[&_[cmdk-group-heading]]:text-gray-400" heading={t('ui.command.companiesCount', { n: 1 })}>
-                                    {directSymbolItem}
-                                </CommandGroup>
-                            ) : null}
-                        </>
-                    ) : (
-                        <>
-                            {/* Con un comando de ficha tecleado («ASTS FA») hay
-                                resultado valido aunque el texto no coincida con
-                                ninguna accion: «Sin resultados» mentiria. */}
-                            {/* Con «Abrir la ficha de X» debajo ya hay un resultado:
-                                «Sin resultados» encima lo contradecía. */}
-                            {companyCount === 0 && !exactCommand ? (
-                                <div className="search-list-indicator">
-                                    {isSearchMode ? t('ui.search.noResults') : t('ui.command.noStocks')}
-                                </div>
-                            ) : (
-                                // Un solo grupo de empresas: «Acciones populares»
-                                // al abrir y «Resultados de búsqueda (N)» al
-                                // escribir eran dos nombres para la misma lista;
-                                // ahora es siempre «Empresas (N)».
-                                <CommandGroup className="[&_[cmdk-group-heading]]:text-gray-400" heading={t('ui.command.companiesCount', { n: companyCount })}>
-                                    {displayStocks.map(stock => (
-                                        <CommandItem
-                                            key={stock.symbol}
-                                            value={`stock:${stock.symbol}`}
-                                            onSelect={() => handleSelectStock(stock.symbol)}
-                                            onMouseDown={(event) => handleMouseDownStock(event, stock.symbol)}
-                                            onMouseEnter={() => handlePrefetchStock(stock.symbol)}
-                                            className="search-item-link min-h-11 w-full text-left aria-selected:bg-teal-950/60 aria-selected:ring-1 aria-selected:ring-inset aria-selected:ring-teal-700"
-                                        >
-                                            <TrendingUp aria-hidden="true" className="h-4 w-4 text-gray-500" />
-                                            <div className="min-w-0 flex-1">
-                                                <div className="search-item-name line-clamp-2 break-words" title={formatCompanyName(stock.name, locale)}>{formatCompanyName(stock.name, locale)}</div>
-                                                <div className="text-sm text-gray-500">{stock.symbol} | {stock.exchange} | {etiquetaTipoInstrumento(stock.type, locale)}</div>
-                                                {stock.fichaCoverage === 'unknown' ? (
-                                                    <div className="mt-0.5 text-xs text-gray-500">{t('ui.command.unverifiedCoverage')}</div>
-                                                ) : null}
-                                            </div>
-                                        </CommandItem>
-                                    ))}
-                                    {partialCommands.map(({ cmd, ticker }) => (
-                                        <CommandItem
-                                            key={cmd.code}
-                                            value={`cmd:${cmd.code}`}
-                                            onSelect={() => goOnce(cmd.href(ticker))}
-                                            onMouseDown={(event) => handleMouseDownNavigate(event, cmd.href(ticker))}
-                                            onMouseEnter={() => router.prefetch(cmd.href(ticker).split('#')[0])}
-                                            className="search-item-link min-h-11 w-full text-left aria-selected:bg-teal-950/60 aria-selected:ring-1 aria-selected:ring-inset aria-selected:ring-teal-700"
-                                        >
-                                            <Terminal aria-hidden="true" className="h-4 w-4 text-gray-500" />
-                                            <div className="min-w-0 flex-1">
-                                                <div className="search-item-name truncate font-mono">{ticker} {cmd.code}</div>
-                                                <div className="text-sm text-gray-500">{t(cmd.labelKey)}</div>
-                                            </div>
-                                        </CommandItem>
-                                    ))}
-                                    {directSymbolItem}
-                                </CommandGroup>
-                            )}
-                            {/* Secciones navegables: el buscador deja de ser solo
-                                un buscador de tickers y cubre los destinos que no
-                                caben en el menu. Se renderizan TAMBIEN al escribir:
-                                antes desaparecian con el primer caracter y cmdk no
-                                podia filtrarlas, asi que "ir a Temas" por teclado
-                                era imposible. */}
-                            {ROUTE_CATALOG.map((section) => {
-                                // Textos nav.* resueltos al locale activo: la
-                                // coincidencia del buscador y lo pintado son
-                                // siempre el mismo idioma.
-                                const sectionTitle = section.titleKey ? t(section.titleKey) : '';
-                                const resolvedItems = flattenNavItems([section]).map((item) => ({
-                                    item,
-                                    label: t(item.labelKey),
-                                    haystacks: [
-                                        sectionTitle,
-                                        t(item.labelKey),
-                                        item.subnavLabelKey ? t(item.subnavLabelKey) : '',
-                                        item.descriptionKey ? t(item.descriptionKey) : '',
-                                    ],
-                                }));
-                                const visibleItems = resolvedItems.filter(({ haystacks }) => !isSearchMode || navItemMatchesSearch(haystacks, searchTerm));
-                                if (isSearchMode && !navSectionMatchesSearch(resolvedItems.map(({ haystacks }) => haystacks), searchTerm)) return null;
-                                return (
-                                <CommandGroup
-                                    key={section.titleKey ?? section.items[0]?.href}
-                                    heading={sectionTitle}
-                                    className="[&_[cmdk-group-heading]]:px-4 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wide [&_[cmdk-group-heading]]:text-gray-500"
+                    {providerLoading && displayStocks.length === 0 ? (
+                        <div role="status" className="search-list-indicator">{t('ui.command.loading')}</div>
+                    ) : null}
+                    {providerError ? (
+                        <div role="alert" className="search-list-indicator">{t('ui.command.error')}</div>
+                    ) : null}
+                    {!providerLoading && !providerError && companyCount === 0 && !exactCommand
+                        && (!isSearchMode || visibleRoutes.length === 0) ? (
+                        <div className="search-list-indicator">
+                            {isSearchMode ? t('ui.search.noResults') : t('ui.command.noStocks')}
+                        </div>
+                    ) : null}
+                    {companyCount > 0 ? (
+                        <CommandGroup className="[&_[cmdk-group-heading]]:text-gray-400" heading={t('ui.command.companiesCount', { n: companyCount })}>
+                            {displayStocks.map(stock => (
+                                <CommandItem
+                                    key={stock.symbol}
+                                    value={`stock:${stock.symbol}`}
+                                    onSelect={() => handleSelectStock(stock.symbol)}
+                                    onMouseDown={(event) => handleMouseDownStock(event, stock.symbol)}
+                                    onMouseEnter={() => handlePrefetchStock(stock.symbol)}
+                                    className="search-item-link min-h-11 w-full text-left aria-selected:bg-teal-950/60 aria-selected:ring-1 aria-selected:ring-inset aria-selected:ring-teal-700"
                                 >
-                                    {visibleItems.map(({ item, label, haystacks }) => (
-                                        <CommandItem
-                                            key={item.href}
-                                            value={`ir ${label}`}
-                                            keywords={haystacks.filter(Boolean)}
-                                            onSelect={() => goOnce(item.href)}
-                                            onMouseDown={(event) => handleMouseDownNavigate(event, item.href)}
-                                            onMouseEnter={() => router.prefetch(item.href)}
-                                            className="flex min-h-11 items-center gap-2 px-4"
-                                        >
-                                            {item.icon && <item.icon aria-hidden="true" className="h-4 w-4 text-gray-500" />}
-                                            <span className="flex-1 truncate">{label}</span>
-                                            <CornerDownLeft aria-hidden="true" className="h-3.5 w-3.5 text-gray-600" />
-                                        </CommandItem>
-                                    ))}
-                                </CommandGroup>
-                                );
-                            })}
-
-                        </>
-                    )}
+                                    <TrendingUp aria-hidden="true" className="h-4 w-4 text-gray-500" />
+                                    <div className="min-w-0 flex-1">
+                                        <div className="search-item-name line-clamp-2 break-words" title={formatCompanyName(stock.name, locale)}>{formatCompanyName(stock.name, locale)}</div>
+                                        <div className="text-sm text-gray-500">{stock.symbol} | {stock.exchange} | {etiquetaTipoInstrumento(stock.type, locale)}</div>
+                                        {stock.fichaCoverage === 'unknown' ? (
+                                            <div className="mt-0.5 text-xs text-gray-500">{t('ui.command.unverifiedCoverage')}</div>
+                                        ) : null}
+                                    </div>
+                                </CommandItem>
+                            ))}
+                            {partialCommands.map(({ cmd, ticker }) => (
+                                <CommandItem
+                                    key={cmd.code}
+                                    value={`cmd:${cmd.code}`}
+                                    onSelect={() => goOnce(cmd.href(ticker))}
+                                    onMouseDown={(event) => handleMouseDownNavigate(event, cmd.href(ticker))}
+                                    onMouseEnter={() => router.prefetch(cmd.href(ticker).split('#')[0])}
+                                    className="search-item-link min-h-11 w-full text-left aria-selected:bg-teal-950/60 aria-selected:ring-1 aria-selected:ring-inset aria-selected:ring-teal-700"
+                                >
+                                    <Terminal aria-hidden="true" className="h-4 w-4 text-gray-500" />
+                                    <div className="min-w-0 flex-1">
+                                        <div className="search-item-name truncate font-mono">{ticker} {cmd.code}</div>
+                                        <div className="text-sm text-gray-500">{t(cmd.labelKey)}</div>
+                                    </div>
+                                </CommandItem>
+                            ))}
+                            {directSymbolItem}
+                        </CommandGroup>
+                    ) : null}
+                    {visibleRoutes.map(({ section, sectionTitle, items }) => (
+                        <CommandGroup
+                            key={section.titleKey ?? section.items[0]?.href}
+                            heading={sectionTitle}
+                            className="[&_[cmdk-group-heading]]:px-4 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wide [&_[cmdk-group-heading]]:text-gray-500"
+                        >
+                            {items.map(({ item, label, haystacks }) => (
+                                <CommandItem
+                                    key={item.href}
+                                    value={`ir ${label}`}
+                                    keywords={haystacks.filter(Boolean)}
+                                    onSelect={() => goOnce(item.href)}
+                                    onMouseDown={(event) => handleMouseDownNavigate(event, item.href)}
+                                    onMouseEnter={() => router.prefetch(item.href)}
+                                    className="flex min-h-11 items-center gap-2 px-4"
+                                >
+                                    {item.icon && <item.icon aria-hidden="true" className="h-4 w-4 text-gray-500" />}
+                                    <span className="flex-1 truncate">{label}</span>
+                                    <CornerDownLeft aria-hidden="true" className="h-3.5 w-3.5 text-gray-600" />
+                                </CommandItem>
+                            ))}
+                        </CommandGroup>
+                    ))}
                 </CommandList>
             </CommandDialog>
 

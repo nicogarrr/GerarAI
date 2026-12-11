@@ -1,3 +1,4 @@
+import { TIMEOUTS } from '@/lib/constants';
 import type { PopularStocksResult } from '@/lib/popular-stocks-loader';
 
 /**
@@ -9,10 +10,17 @@ import type { PopularStocksResult } from '@/lib/popular-stocks-loader';
  *
  * Nunca lanza: un fallo HTTP, de sección o de red es {status:'error'} —
  * la caché compartida no lo guarda y la próxima apertura reintenta y avisa.
+ * Con tope de 10 s (TIMEOUTS.API_REQUEST, el mismo de las peticiones de API):
+ * sin él, un backend colgado dejaba el buscador en «Cargando acciones…»
+ * indefinidamente (auditoría 6: más de 23 s); el tope se convierte en
+ * {status:'error'} por el catch, como cualquier otro fallo.
  */
 export async function fetchPopularStocks(): Promise<PopularStocksResult> {
     try {
-        const res = await fetch('/api/search/popular', { cache: 'no-store' });
+        const res = await fetch('/api/search/popular', {
+            cache: 'no-store',
+            signal: AbortSignal.timeout(TIMEOUTS.API_REQUEST),
+        });
         if (!res.ok) return { status: 'error' };
         const body = (await res.json()) as { data: PopularStocksResult; error: string | null };
         if (body.error) return { status: 'error' };

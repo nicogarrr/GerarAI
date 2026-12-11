@@ -70,11 +70,36 @@ describe('buscador: populares', () => {
         expect(m.loadPopular).not.toHaveBeenCalled();
     });
 
+    it('mantiene la navegación visible y operativa mientras cargan las populares', async () => {
+        m.loadPopular.mockReturnValue(new Promise(() => {}));
+        mount();
+        await screen.findByRole('status');
+        const route = screen.getAllByRole('option')[0];
+        fireEvent.click(route);
+        expect(m.push).toHaveBeenCalledTimes(1);
+    });
+
+    it('un fallo tardío de populares no reemplaza el resultado de la búsqueda', async () => {
+        let rejectPopular!: (error: Error) => void;
+        m.loadPopular.mockReturnValue(new Promise((_, reject) => { rejectPopular = reject; }));
+        m.search.mockResolvedValue({ status: 'ok', stocks: [stock('KO')] });
+        mount();
+        type('ko');
+        await screen.findByText('KO Corp');
+        await act(async () => { rejectPopular(new Error('red')); });
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(screen.getByText('KO Corp')).toBeInTheDocument();
+        expect(m.search).toHaveBeenCalledTimes(1);
+        type('');
+        expect(screen.getByRole('alert')).toBeInTheDocument();
+    });
+
     it('un fallo de carga enseña el error inline (no «sin acciones»)', async () => {
         m.loadPopular.mockRejectedValue(new Error('red'));
         mount();
         expect(await screen.findByRole('alert')).toHaveTextContent(/.+/);
         expect(screen.queryByText(/NVDA/)).toBeNull();
+        expect(screen.getByRole('alert').parentElement?.querySelectorAll('.search-list-indicator')).toHaveLength(1);
     });
 
     it('un redirect de Next al cargar no se muestra como error', async () => {
@@ -137,6 +162,21 @@ describe('buscador: búsqueda con debounce', () => {
         type('two');
         await screen.findByText('TWO Corp');
         expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('un fallo de búsqueda ofrece una sola acción directa y ningún falso vacío', async () => {
+        m.search.mockResolvedValue({ status: 'error', stocks: [] });
+        mount();
+        type('ZZZZ');
+        await screen.findByRole('alert');
+        const options = screen.getAllByRole('option', { name: /Abrir la ficha de «ZZZZ»/ });
+        expect(options).toHaveLength(1);
+        fireEvent.click(options[0]);
+        expect(m.push).toHaveBeenCalledExactlyOnceWith('/research/ZZZZ');
+        type('zzzz zzzz');
+        const alert = await screen.findByRole('alert');
+        expect(alert.parentElement?.querySelectorAll('.search-list-indicator')).toHaveLength(1);
+        expect(screen.queryByText(/Sin resultados/)).toBeNull();
     });
 
     it('una excepción real de la búsqueda enseña el error', async () => {
