@@ -1,4 +1,5 @@
 from datetime import UTC, date, datetime
+from decimal import Decimal, ROUND_HALF_UP
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
@@ -7,6 +8,15 @@ from app.models import CashBalance, Company, Position
 from app.services.portfolio_fx_service import PortfolioFXService
 from app.services.provenance import Coverage, SourceKind, provenance
 from app.valuation import calculate_portfolio_risk
+
+
+CENT = Decimal("0.01")
+
+
+def _round_cents(value: float) -> Decimal:
+    """Redondeo a céntimos, mitad hacia fuera de cero: la misma regla que
+    Intl.NumberFormat (halfExpand) usa al pintar el importe en la UI."""
+    return Decimal(str(value)).quantize(CENT, rounding=ROUND_HALF_UP)
 
 
 class RiskService:
@@ -116,6 +126,23 @@ class RiskService:
             positions,
             [{"currency": base_currency, "balance": cash_base, "net_of": cash_native}],
         )
+        # A11 (vivo 11-dic, descuadre de 0,01 €): el neto, el bruto, la caja y
+        # la deuda se publicaban sin redondear y cada cifra se pintaba a 2
+        # decimales por separado, así la suma de lo mostrado no cuadraba con
+        # el neto mostrado (9.281,46 + 200,85 − 3.870,81 = 5.611,50 frente a
+        # un neto de 5.611,49). Cada componente se redondea a céntimos y el
+        # neto se calcula a partir de los componentes redondeados: una sola
+        # aritmética en toda la pantalla. Los pesos se calcularon dentro de
+        # calculate_portfolio_risk con precisión completa y no cambian.
+        equity_cents = _round_cents(result["equity_value"])
+        cash_assets_cents = _round_cents(cash_assets_base)
+        margin_debt_cents = _round_cents(margin_debt_base)
+        cash_net_cents = cash_assets_cents - margin_debt_cents
+        result["equity_value"] = float(equity_cents)
+        result["cash_assets_base"] = float(cash_assets_cents)
+        result["margin_debt_base"] = float(margin_debt_cents)
+        result["total_value"] = float(equity_cents + cash_net_cents)
+        result["cash"] = {base_currency: float(cash_net_cents)}
         result.update(
             {
                 "status": "incomplete_fx" if missing_fx else ("incomplete_valuation" if held_valuation else "ok"),
