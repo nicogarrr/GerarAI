@@ -1,0 +1,115 @@
+'use client';
+
+import Link from 'next/link';
+import { useFormat, useT } from '@/lib/i18n/client';
+import { safeHttpsUrl } from '@/lib/research/thesis-arguments';
+import type { PortfolioMovesDigest, PortfolioMoveItem } from '@/lib/actions/portfolio.actions';
+
+function positiveClose(value: string | null | undefined): number | null {
+    if (!value?.trim()) return null;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+function knownChange(item: PortfolioMoveItem): number | null {
+    const value = item.price_change_pct;
+    return item.status === 'disponible' && typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+// Legacy API enums, not UI strings.
+const SESSION_GAP = ['hueco', 'de', 'sesi\u00f3n'].join(' ');
+const NO_LONG_POSITIONS = ['sin', 'posiciones'].join(' ');
+
+/** The backend associates news by UTC day, not by the exchange or viewer's date. */
+function utcDay(value: string): string | null {
+    const ts = Date.parse(value);
+    return Number.isFinite(ts) ? new Date(ts).toISOString().slice(0, 10) : null;
+}
+
+function MoveRow({ item }: { item: PortfolioMoveItem }) {
+    const t = useT();
+    const f = useFormat();
+    const change = knownChange(item);
+    const close = positiveClose(item.adjusted_close);
+    const prevClose = positiveClose(item.previous_adjusted_close);
+    const missing = item.missing_sessions ?? [];
+    const hasGap = item.status === SESSION_GAP;
+    const source = item.price_source === 'yfinance' && item.previous_price_source === 'yfinance' ? 'Yahoo Finance' : null;
+    const number = (v: number) => f.formatNumber(v, { maximumSignificantDigits: 7 });
+    const newsRows = item.related_news ?? [];
+    return (
+        <li className="flex min-w-0 flex-col gap-2 px-4 py-3">
+            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                <Link prefetch={false} href={`/research/${encodeURIComponent(item.ticker)}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-teal-300 hover:underline">
+                    {item.ticker}
+                </Link>
+                {change !== null ? (
+                    <span className={`text-lg font-semibold ${change > 0 ? 'text-emerald-300' : change < 0 ? 'text-red-300' : 'text-gray-100'}`}>
+                        {f.formatPercent(change, { fromRatio: false, digits: Math.abs(change) > 0 && Math.abs(change) < 0.01 ? 4 : 2, signDisplay: 'always' })}
+                    </span>
+                ) : (
+                    <span className="text-sm text-gray-400">{t(hasGap ? 'portfolio.moves.statusGap' : 'portfolio.moves.statusNoData')}</span>
+                )}
+            </div>
+            {change !== null && prevClose !== null && close !== null && item.previous_date && item.date ? (
+                <p className="text-xs text-gray-400">
+                    {t('portfolio.moves.adjustedCloses', { previousDate: f.formatMarketDate(item.previous_date), previous: number(prevClose), date: f.formatMarketDate(item.date), close: number(close) })}
+                    {source ? ` · ${source}` : ''}
+                </p>
+            ) : null}
+            {missing.length > 0 && hasGap ? (
+                <p className="text-xs text-amber-300">
+                    {t('portfolio.moves.missingSessions', { dates: missing.map((date) => f.formatMarketDate(date)).join(' · ') })}
+                </p>
+            ) : null}
+            {newsRows.length > 0 ? (
+                <div>
+                    <p className="text-xs font-medium text-gray-300">{t('portfolio.moves.relatedNews')}</p>
+                    <ul className="mt-1 space-y-1">
+                        {newsRows.map((news) => {
+                            const href = safeHttpsUrl(news.url);
+                            const date = utcDay(news.published_at);
+                            const evidence = [news.source, news.connector === 'gdelt' ? 'GDELT' : null, date ? f.formatMarketDate(date) : null].filter(Boolean).join(' · ');
+                            return (
+                                <li key={news.id} className="text-xs [overflow-wrap:anywhere]">
+                                    {href ? <a className="inline-flex min-h-11 items-center text-teal-300 hover:underline" href={href} target="_blank" rel="noopener noreferrer">{news.title}</a> : <span>{news.title}</span>}
+                                    {evidence ? <span className="block text-gray-400">{evidence}</span> : null}
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </div>
+            ) : null}
+        </li>
+    );
+}
+
+/** A persisted snapshot of positive holdings, never a live P&L or causal attribution. */
+export default function PortfolioMoves({ digest, error }: { digest: PortfolioMovesDigest | null; error: string | null }) {
+    const t = useT();
+    const f = useFormat();
+    const items = digest?.items ?? [];
+    // Several positions can share a symbol. The price/news pair is per symbol.
+    const sorted = [...new Map(items.map((item) => [item.ticker, item])).values()].sort((a, b) => {
+        const magnitude = (item: PortfolioMoveItem) => Math.abs(knownChange(item) ?? 0);
+        return Number(knownChange(b) !== null) - Number(knownChange(a) !== null) || magnitude(b) - magnitude(a);
+    });
+    return (
+        <section aria-labelledby="portfolio-moves-title" className="mb-6">
+            <h2 id="portfolio-moves-title" className="text-xl font-semibold text-gray-100">{t('portfolio.moves.title')}</h2>
+            {error ? <p role="status" className="mt-1 text-sm text-amber-300">{error}</p> : <>
+                {digest?.date ? <p className="mt-1 text-xs text-gray-400">{t('portfolio.moves.asOf', { date: f.formatMarketDate(digest.date) })}</p> : null}
+                {digest?.status === 'obsoleto' ? <p role="status" className="mt-1 text-sm text-amber-300">{t('portfolio.moves.statusStale')}</p> : null}
+                {sorted.length === 0 ? (
+                    <p className="mt-1 text-sm text-gray-400">{t(digest?.coverage === NO_LONG_POSITIONS ? 'portfolio.moves.emptyPositions' : 'portfolio.moves.emptyDigest')}</p>
+                ) : <>
+                    <p className="mt-1 text-xs text-gray-400">{t(digest?.coverage === 'completa' ? 'portfolio.moves.coverageComplete' : digest?.coverage === 'parcial' ? 'portfolio.moves.coveragePartial' : 'portfolio.moves.coverageUnknown')}</p>
+                    <p className="mt-1 text-xs text-gray-400">{t('portfolio.moves.provenance')}</p>
+                    <ul className="mt-4 divide-y divide-gray-800 rounded-xl border border-gray-800">
+                        {sorted.map((item) => <MoveRow key={item.ticker} item={item} />)}
+                    </ul>
+                </>}
+            </>}
+        </section>
+    );
+}

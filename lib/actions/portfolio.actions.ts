@@ -1080,3 +1080,52 @@ export async function syncPortfolioDividends(userId: string): Promise<void> {
     await researchRequest('/api/portfolio/dividends/sync', { method: 'POST' });
     invalidatePortfolioReads(canonicalUserId);
 }
+
+/** Noticia relacionada con un movimiento de cartera (mismo dia, sin atribucion causal). */
+export type PortfolioMoveNews = {
+    id: number;
+    title: string;
+    url: string;
+    source: string;
+    connector: string;
+    published_at: string;
+};
+
+/** Un movimiento de una posicion: variacion de una sesion con cierres ajustados. */
+export type PortfolioMoveItem = {
+    ticker: string;
+    /** Cantidad en cartera, como texto (Decimal del backend). */
+    quantity: string;
+    date: string;
+    status: 'disponible' | 'sin datos' | 'hueco de sesión' | string;
+    related_news: PortfolioMoveNews[];
+    /** Cierres ajustados como texto; null cuando no hay par de sesiones verificable. */
+    adjusted_close?: string | null;
+    previous_adjusted_close?: string | null;
+    previous_date?: string | null;
+    price_change_pct?: number | null;
+    return_basis?: string | null;
+    price_source?: string | null;
+    previous_price_source?: string | null;
+    missing_sessions?: string[] | null;
+};
+
+/** Digest de movimientos de cartera: lo que se movio hoy y con que noticias. */
+export type PortfolioMovesDigest = {
+    status: 'disponible' | 'obsoleto' | 'sin datos' | string;
+    date?: string | null;
+    generated_at?: string | null;
+    version?: string | null;
+    coverage: 'completa' | 'parcial' | 'sin posiciones' | 'sin datos' | string;
+    items: PortfolioMoveItem[];
+    universe?: string | null;
+    positions_sampled_at?: string | null;
+    note?: string | null;
+};
+
+/** GET /api/portfolio/moves: digest de movimientos de la cartera (solo lectura). */
+export async function getPortfolioMoves(): Promise<PortfolioMovesDigest> {
+    // Sin cache: el digest depende del ultimo cierre guardado y cambia cada dia.
+    // Si el backend falla, lanza y la pagina lo degrada a aviso (lectura tolerante).
+    return researchRequest<PortfolioMovesDigest>('/api/portfolio/moves', { fast: true });
+}

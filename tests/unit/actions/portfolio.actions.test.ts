@@ -30,6 +30,7 @@ import {
     getPortfolioTearsheetStrict,
     getPortfolioForecast,
     getPortfolioDividendProjection,
+    getPortfolioMoves,
     getPortfolioDataQuality,
     syncPortfolioDividends,
     getCompanyHolding,
@@ -509,5 +510,16 @@ describe('getPortfolioSummary: el sello de valoración viaja al front', () => {
         seedSummary([position()]);
         const summary = await getPortfolioSummary('tenant-one');
         expect(summary.valuedAt).toBeNull();
+    });
+});
+
+
+describe('portfolio moves GET', () => {
+    it('keeps the empty backend digest distinct from a failed tenant read', async () => {
+        const emptyDigest = { status: 'sin datos', coverage: 'sin datos', items: [] };
+        researchRequest.mockResolvedValueOnce(emptyDigest).mockRejectedValueOnce(new AppError('boom', 'RESEARCH_API_ERROR', 500));
+        await expect(getPortfolioMoves()).resolves.toEqual(emptyDigest);
+        expect(researchRequest).toHaveBeenCalledWith('/api/portfolio/moves', { fast: true });
+        await expect(getPortfolioMoves()).rejects.toThrow('boom');
     });
 });
