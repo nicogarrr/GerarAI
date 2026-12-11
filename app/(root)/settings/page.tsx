@@ -11,7 +11,7 @@ import SettingsLegacyHashRedirect from '@/components/settings/SettingsLegacyHash
 import SettingsNav from '@/components/settings/SettingsNav';
 import HubRetry from '@/components/settings/HubRetry';
 import { withSettingsTimeout } from '@/lib/settings/with-timeout';
-import { APP_VERSION } from '@/lib/config/brand';
+import { APP_BUILD_SHA_SHORT, APP_VERSION } from '@/lib/config/brand';
 import { dcaActiveValuesText } from '@/lib/settings/dca-active-values';
 import { ibkrSyncStatus } from '@/lib/settings/ibkr-sync-status';
 import { llmQuotaAlert } from '@/lib/settings/llm-quota-status';
@@ -158,8 +158,12 @@ export default async function SettingsPage() {
         status={taxStatus}
       />
       {declarant === null || llmUsage === null || ibkr === null || dca === null ? <HubRetry /> : null}
-      {APP_VERSION ? (
-        <p className="text-center text-xs text-gray-500">GerarAI · v{APP_VERSION}</p>
+      {APP_VERSION || APP_BUILD_SHA_SHORT ? (
+        <p className="text-center text-xs text-gray-500">
+          GerarAI
+          {APP_VERSION ? (<>{' · '}v{APP_VERSION}</>) : null}
+          {APP_BUILD_SHA_SHORT ? (<>{' · '}{APP_BUILD_SHA_SHORT}</>) : null}
+        </p>
       ) : null}
     </main>
   );
