@@ -80,11 +80,14 @@ function Row({ label, plans, render }: { label: string; plans: DcaBacktestPlan[]
  */
 export type DcaRequestState = 'idle' | 'pending' | 'reload';
 
-export default function DcaBacktestPanel({ defaultSymbol = 'UBER', requestState, onRequestState, unavailable = false }: {
+export default function DcaBacktestPanel({ defaultSymbol = 'UBER', requestState, onRequestState, unavailable = false, unavailableNote }: {
     defaultSymbol?: string;
     requestState?: DcaRequestState;
     onRequestState?: (state: DcaRequestState) => void;
     unavailable?: boolean;
+    /** Por qué «Ejecutar» está deshabilitado: sin él, el botón apagado
+        mientras corre el walk-forward no decía nada (en vivo, 2026-12-11). */
+    unavailableNote?: string;
 }) {
     const [symbol, setSymbol] = useState(defaultSymbol);
     const [start, setStart] = useState('2016-01');
@@ -185,6 +188,9 @@ export default function DcaBacktestPanel({ defaultSymbol = 'UBER', requestState,
                     {t('propicks.dcaBacktest.formula')}
                 </p>
             </div>
+            {unavailable && unavailableNote && (
+                <p role="note" className="mb-4 text-xs text-gray-400">{unavailableNote}</p>
+            )}
             <form onSubmit={run} className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
                 <label className="text-xs text-gray-400">
                     Ticker
