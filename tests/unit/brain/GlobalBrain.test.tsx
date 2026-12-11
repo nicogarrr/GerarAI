@@ -1,7 +1,7 @@
-const availability = vi.hoisted(() => ({ refresh: vi.fn() }));
+const availability = vi.hoisted(() => ({ refresh: vi.fn(), canStart: true }));
 // Preflight behavior is covered in ai/AiAvailabilityNotice.test.tsx.
 vi.mock('@/components/ai/AiAvailabilityNotice', () => ({
-    useAiAvailability: () => ({ canStart: true, refresh: availability.refresh }),
+    useAiAvailability: () => ({ canStart: availability.canStart, refresh: availability.refresh }),
     AiAvailabilityNotice: () => null,
 }));
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -54,7 +54,7 @@ const open = async () => {
 const box = () => screen.getByLabelText('Pregunta al cerebro');
 const ask = (text: string) => {
     fireEvent.change(box(), { target: { value: text } });
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar pregunta' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Enviar pregunta/ }));
 };
 
 beforeEach(() => {
@@ -63,6 +63,7 @@ beforeEach(() => {
     pathname = '/portfolio';
     search = '';
     availability.refresh.mockReset().mockResolvedValue(true);
+    availability.canStart = true;
     chatWithPortfolio.mockReset();
     askKnowledge.mockReset();
     askResearchAssistantAction.mockReset();
@@ -142,7 +143,7 @@ describe('GlobalBrain: botón y apertura', () => {
         unmount();
         expect(document.documentElement.hasAttribute('data-brain-ready')).toBe(false);
     });
-    it('abrir muestra el diálogo modal con saludo y preguntas sugeridas que rellenan el input', async () => {
+    it('abrir muestra el diálogo modal con saludo y preguntas sugeridas que envían al pulsarlas', async () => {
         render(<GlobalBrain userId="u1" />);
         await open();
         const dialog = screen.getByRole('dialog', { name: 'Cerebro GerarAI' });
@@ -153,7 +154,11 @@ describe('GlobalBrain: botón y apertura', () => {
         expect(document.body.style.overflow).toBe('');
         expect(document.activeElement).toBe(box());
         fireEvent.click(screen.getByRole('button', { name: '¿Qué riesgos tiene mi cartera?' }));
-        expect(box()).toHaveValue('¿Qué riesgos tiene mi cartera?');
+        // Auditoría 6, hallazgo 2: la sugerencia ENVÍA (antes solo rellenaba
+        // el input y pulsarla parecía no hacer nada si el envío estaba
+        // bloqueado). Tras el envío el borrador queda limpio.
+        expect(chatWithPortfolio.mock.calls[0][0]).toBe('¿Qué riesgos tiene mi cartera?');
+        expect(box()).toHaveValue('');
     });
     it('el cierre nativo desmonta el panel sin modificar el scroll del body', async () => {
         render(<GlobalBrain userId="u1" />);
@@ -346,18 +351,27 @@ describe('GlobalBrain: chat de cartera', () => {
         expect(box()).toHaveValue('borrador siguiente');
     });
     it('no borra ni envía el borrador cuando disponibilidad lo rechaza', async () => {
+        availability.canStart = false;
         availability.refresh.mockResolvedValue(false);
         render(<GlobalBrain userId="u1" />);
         await open();
-        await act(async () => { ask('pregunta sin disponibilidad'); });
+        await act(async () => {
+            fireEvent.change(box(), { target: { value: 'pregunta sin disponibilidad' } });
+            // El botón queda deshabilitado: el envío entra por el submit del
+            // formulario y la disponibilidad lo rechaza dentro de send().
+            fireEvent.submit(box().closest('form')!);
+        });
         expect(chatWithPortfolio).not.toHaveBeenCalled();
         expect(box()).toHaveValue('pregunta sin disponibilidad');
+        // El bloqueo no es silencioso: el motivo queda como mensaje del
+        // asistente.
+        expect(await screen.findByText(/No se ha podido comprobar la IA/)).toBeInTheDocument();
     });
     it('no envía si el texto es solo espacios (botón desactivado)', async () => {
         render(<GlobalBrain userId="u1" />);
         await open();
         fireEvent.change(box(), { target: { value: '   ' } });
-        expect(screen.getByRole('button', { name: 'Enviar pregunta' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: /^Enviar pregunta/ })).toBeDisabled();
         fireEvent.submit(box().closest('form')!);
         expect(chatWithPortfolio).not.toHaveBeenCalled();
     });
@@ -377,7 +391,7 @@ describe('GlobalBrain: chat de cartera', () => {
         await open();
         ask('hola que tal');
         expect(await screen.findByText(/No se pudo completar la respuesta/)).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Enviar pregunta' })).toBeDisabled(); // input vacío, no cargando
+        expect(screen.getByRole('button', { name: /^Enviar pregunta/ })).toBeDisabled(); // input vacío, no cargando
         expect(screen.getByRole('status').textContent).toBe(''); // región estable, vacía
     });
     it('Copiar escribe el texto de la respuesta; no aparece en el saludo; si falla informa del error', async () => {
@@ -479,7 +493,7 @@ describe('GlobalBrain: apertura desde otras pantallas', () => {
         await screen.findByRole('dialog');
         expect(box()).toHaveValue('¿Cambió la tesis?');
         expect(screen.getByText(/Revisión #7/)).toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: 'Enviar pregunta' }));
+        fireEvent.click(screen.getByRole('button', { name: /^Enviar pregunta/ }));
         await screen.findByTestId('guide-answer');
         expect(askResearchAssistantAction.mock.calls[0][0]).toMatchObject({ ticker: 'ASTS', review_id: 7 });
         fireEvent.click(screen.getByRole('button', { name: 'Quitar la revisión anclada' }));
@@ -560,7 +574,7 @@ describe('Cerebro único: biblioteca y cartas', () => {
     expect(screen.queryByLabelText('Ticker de la guía de investigación')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Autor'), { target: { value: 'Buffett' } });
     fireEvent.click(screen.getByRole('checkbox'));
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar pregunta' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Enviar pregunta/ }));
     // La firma actual de askKnowledge tiene 7 parametros (documentId y ticker sin
     // valor -> undefined): hay que esperar los 7 o la aridad no casa y waitFor agota.
     await waitFor(() => expect(askKnowledge).toHaveBeenCalledWith('¿Recompras?', 'letters', 'Buffett', 'analisis', expect.objectContaining({ path: '/portfolio' }), undefined, undefined));
@@ -628,7 +642,7 @@ describe('GlobalBrain: library response variants remain intact', () => {
         render(<GlobalBrain userId="u1" />);
         act(() => openBrain({ knowledge: { scope: 'library' }, question: 'Pregunta de biblioteca' }));
         await screen.findByRole('dialog');
-        fireEvent.click(screen.getByRole('button', { name: 'Enviar pregunta' }));
+        fireEvent.click(screen.getByRole('button', { name: /^Enviar pregunta/ }));
         await screen.findByText('Citas conservadas');
         expect(askKnowledge).toHaveBeenCalled();
     });
@@ -637,7 +651,7 @@ describe('GlobalBrain: library response variants remain intact', () => {
         render(<GlobalBrain userId="u1" />);
         act(() => openBrain({ knowledge: { scope: 'library' }, question: 'Pregunta válida' }));
         await screen.findByRole('dialog');
-        fireEvent.click(screen.getByRole('button', { name: 'Enviar pregunta' }));
+        fireEvent.click(screen.getByRole('button', { name: /^Enviar pregunta/ }));
         await waitFor(() => expect(screen.getByRole('status').textContent).toBe('')); // región estable, vacía
         expect(askKnowledge).toHaveBeenCalled();
     });
