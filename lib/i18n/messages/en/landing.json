@@ -44,6 +44,12 @@
     "deviceTablet": "View on tablet",
     "deviceMobile": "View on phone"
   },
+  "tour": {
+    "title": "Explore GerarAI before signing in",
+    "product": "What you can do",
+    "transparency": "How to read the data",
+    "pricing": "View plans"
+  },
   "product": {
     "kicker": "The full investment loop",
     "title": "From evidence to decision, without jumping across ten sites",
