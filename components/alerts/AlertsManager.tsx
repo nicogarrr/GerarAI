@@ -645,8 +645,15 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
     const createSummary = createChannelSummary.typeOnlyApp || (channelsChecked && channelsData !== null) ? createChannelSummary : null;
     const createAllOff = !createChannelSummary.typeOnlyApp && channelsData !== null &&
         createChannelSummary.allKnown && !createChannelSummary.hasActiveOutbound;
-    const createBlocked = createAllOff || (!createChannelSummary.typeOnlyApp && !channelsChecked);
+    // Canales DESCONOCIDOS tambien bloquean (vivo A12): tras el timeout de
+    // 10 s de la lectura de canales, channelsChecked pasa a true con
+    // channelsData null y «Crear alerta» se habilitaba sin saber por que
+    // canal llegaria el aviso (el dialogo avisaba con honestidad, pero el
+    // boton seguia habilitado). Lo mismo para «Guardar» en edicion.
+    const channelsUnknown = channelsChecked && channelsData === null;
+    const createBlocked = createAllOff || (!createChannelSummary.typeOnlyApp && (!channelsChecked || channelsUnknown));
     const editChannelSummary = editData ? summarizeAlertChannels(telegram, channelsData, editData.type) : null;
+    const editBlocked = editChannelSummary ? (!editChannelSummary.typeOnlyApp && (!channelsChecked || channelsUnknown)) : false;
     const editSummary = editChannelSummary && (editChannelSummary.typeOnlyApp || (channelsChecked && channelsData !== null)) ? editChannelSummary : null;
 
     const handleCreateAlert = async () => {
@@ -706,7 +713,7 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
 
     const handleUpdateAlert = async () => {
         if (!mayMutate()) return;
-        if (saving || !editing || !editData) return;
+        if (saving || editBlocked || !editing || !editData) return;
         setEditError(null);
         const input = buildAlertInput(editData);
         if (!input) return;
@@ -953,7 +960,10 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
                             {ti('alerts.new')}
                         </Button>
                     </DialogTrigger>
-                    <DialogContent className="surface-card bg-surface-1 border-gray-700 max-h-[90dvh] overflow-y-auto w-[calc(100vw-2rem)] sm:max-w-md">
+                    <DialogContent
+                        className="surface-card bg-surface-1 border-gray-700 max-h-[90dvh] overflow-y-auto w-[calc(100vw-2rem)] sm:max-w-md"
+                        onEscapeKeyDown={() => { setOpen(false); setCreateError(null); }}
+                    >
                         <DialogHeader>
                             <DialogTitle className="text-gray-100">{ti('alerts.create')}</DialogTitle>
                             <DialogDescription className="text-gray-400">
@@ -1008,7 +1018,10 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
                             setEditError(null);
                         }
                     }}>
-                    <DialogContent className="surface-card bg-surface-1 border-gray-700 max-h-[90dvh] overflow-y-auto w-[calc(100vw-2rem)] sm:max-w-md">
+                    <DialogContent
+                        className="surface-card bg-surface-1 border-gray-700 max-h-[90dvh] overflow-y-auto w-[calc(100vw-2rem)] sm:max-w-md"
+                        onEscapeKeyDown={() => { setEditing(null); setEditData(null); setEditError(null); }}
+                    >
                         <DialogHeader>
                             <DialogTitle className="text-gray-100">{ti('alerts.edit.title')}</DialogTitle>
                             <DialogDescription className="text-gray-400">
@@ -1051,7 +1064,7 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
                                     <Button
                                         type="button"
                                         onClick={handleUpdateAlert}
-                                        disabled={saving}
+                                        disabled={saving || editBlocked}
                                         aria-busy={saving}
                                         className="min-h-[44px] sm:min-h-0"
                                     >
@@ -1110,6 +1123,27 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
                 </Dialog>
             </div>
 
+            {/* Un solo «Reintentar todo» arriba (vivo A12: cuatro botones
+                «Reintentar» distintos en una pagina de dos tarjetas).
+                loadAlerts() relee en una GET alertas + estado de Telegram +
+                disparadas, asi que este boton reintenta todo lo del gestor.
+                El reintento del banner de datos obsoletos (refrescar la
+                copia guardada), el del dialogo de alta fallida y el del
+                panel de Telegram son otros contextos y se quedan. */}
+            {!loading && loadError && !cachedAt ? (
+                <div className="mb-4">
+                    <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => void loadAlerts()}
+                        className="min-h-[44px] gap-2"
+                    >
+                        <RefreshCcw aria-hidden="true" className="h-4 w-4" />
+                        {ti('alerts.retryAll')}
+                    </Button>
+                </div>
+            ) : null}
+
             {telegram ? (
                 <div className="mb-4 rounded-lg border border-amber-900/60 bg-amber-950/20 p-3" role="note">
                     <p className="flex items-center gap-2 text-sm text-amber-200">
@@ -1139,8 +1173,6 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
             ) : loadError && !cachedAt ? (
                 <SectionLoadError
                     message={loadError.message}
-                    onRetry={() => void loadAlerts()}
-                    retryLabel={cardT('common.actions.retry')}
                     extra={loadError.cause === 'session' ? (
                         <Link href="/sign-in" className="mt-3 inline-flex min-h-[44px] items-center text-sm text-teal-300 hover:underline">
                             {ti('alerts.session.signIn')}
