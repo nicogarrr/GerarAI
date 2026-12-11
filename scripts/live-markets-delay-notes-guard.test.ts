@@ -51,7 +51,14 @@ const UNMEASURED_EN = /real[- ]time|\blive\b/i;
 const DELAY_CLASS: Record<(typeof GROUPS)[number], { es: RegExp; en: RegExp }> = {
     indice: { es: /15 minutos de retraso/, en: /15 minutes delayed/ },
     futuro: { es: /10 minutos de retraso/, en: /10 minutes delayed/ },
-    accion: { es: /15 minutos de retraso/, en: /15 minutes delayed/ },
+    // Clases NOMINALES publicadas por Yahoo: 15 min para .MC/.PA/.DE/.AS y
+    // 20 min para .L/.MI. La nota las presenta como estimaciones publicadas,
+    // no como lo medido: la referencia que manda es la hora de cada fila
+    // (medido 2026-12-11: LSE/^FTSE/.MI llegaban ~15 min en sesion).
+    accion: {
+        es: /según las estimaciones publicadas por Yahoo: unos 15 minutos en España, París, Fráncfort y Ámsterdam, y unos 20 minutos en Londres y Milán/,
+        en: /according to Yahoo's published estimates: about 15 minutes in Spain, Paris, Frankfurt and Amsterdam, and about 20 minutes in London and Milan/,
+    },
     materia: { es: /10 minutos de retraso/, en: /10 minutes delayed/ },
     divisa: { es: /sin retraso apreciable/, en: /no appreciable delay/ },
 };
@@ -76,6 +83,13 @@ test('cada nota de grupo declara la clase de retraso medida para SU grupo (es y 
         assert.match(noteEs, DELAY_CLASS[key].es, `nota es de ${key} no declara su clase: ${noteEs}`);
         assert.match(noteEn, DELAY_CLASS[key].en, `nota en de ${key} no declara su clase: ${noteEn}`);
     }
+});
+
+test('la nota de acciones remite a la hora de la fila sin prometer una demora uniforme', () => {
+    assert.match(es.live.notes.accion as string, /Consulta la hora de cada cotización/);
+    assert.match(en.live.notes.accion as string, /Check the timestamp on each quote/);
+    assert.doesNotMatch(es.live.notes.accion as string, /Llegan con unos 15 minutos de retraso/);
+    assert.doesNotMatch(en.live.notes.accion as string, /They arrive about 15 minutes delayed/);
 });
 
 test('ninguna nota lleva jerga de medición (fecha, muestra, segundos)', () => {
