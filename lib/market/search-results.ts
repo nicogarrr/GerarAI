@@ -1,3 +1,6 @@
+import { foldSearchQuery } from '../search-query';
+import { parseTickerCommand } from '../research/ticker-commands';
+
 /**
  * Un resultado por emisor en el buscador. Finnhub devuelve el ADR/listado
  * principal ("ASML", USD) y el listado base ("ASML.AS", EUR) del mismo emisor
@@ -78,4 +81,35 @@ export function marketPriority<T extends SearchRow>(rows: T[], query: string): T
         .sort((a, b) => a.k - b.k || a.i - b.i)
         .map((x) => x.r);
     return [...rows.filter(exact), ...ranked];
+}
+
+/**
+ * Consulta con forma de ticker corto (2-5 caracteres, p. ej. AAPL, NVDA,
+ * DCA, BRK.B): la intención es un símbolo, no un nombre. En texto libre
+ * («google», «banco santander») el difuso del proveedor es la función, no
+ * el bug: ahí no se filtra nada.
+ */
+export function isShortTickerQuery(query: string): boolean {
+    return /^[A-Z][A-Z0-9.-]{1,4}$/.test(foldSearchQuery(query).toUpperCase());
+}
+
+/**
+ * Relevancia en consultas de ticker corto (A11, verificación en vivo
+ * 2026-12-11): el difuso de Finnhub devolvía empresas que no contienen lo
+ * tecleado — «AAPL» devolvía BBGI/BBG/BAM/BAH sin Apple Inc, y «DCA» ponía
+ * NVDA primera sin contener «DCA». En esas consultas solo sobrevive la fila
+ * cuyo símbolo o nombre contiene lo tecleado (con comando de ficha, «ASTS
+ * FA», manda la parte del ticker). El resto conserva el orden del proveedor
+ * y las consultas de texto libre no se tocan.
+ */
+export function relevantSearchResults<T extends SearchRow>(rows: T[], query: string): T[] {
+    const command = parseTickerCommand(query.trim());
+    const effective = command ? command.ticker : query.trim();
+    if (!isShortTickerQuery(effective)) return rows;
+    const needle = foldSearchQuery(effective).toUpperCase();
+    return rows.filter((row) => {
+        const symbol = foldSearchQuery(row.symbol || '').toUpperCase();
+        const name = foldSearchQuery(row.description || '').toUpperCase();
+        return symbol.includes(needle) || name.includes(needle);
+    });
 }
