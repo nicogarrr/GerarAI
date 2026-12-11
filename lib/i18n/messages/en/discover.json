@@ -42,6 +42,7 @@
     "subtitle": "Earnings and dividends from your portfolio and watchlist.",
     "open": "View calendar",
     "empty": "No earnings or dividends in the next 7 days.",
+    "emptyPartial": "No verified earnings or dividends in the available calendar data.",
     "emptyNoFollow": "You have no companies in your portfolio or watchlist.",
     "unavailable": "The calendar could not be loaded.",
     "retry": "Retry",

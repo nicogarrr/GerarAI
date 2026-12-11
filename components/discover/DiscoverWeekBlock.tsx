@@ -68,7 +68,7 @@ export default async function DiscoverWeekBlock() {
         .filter((event) => EVENT_TYPES.has(event.type))
         .sort((left, right) => left.date.localeCompare(right.date) || TYPE_ORDER[left.type] - TYPE_ORDER[right.type] || left.ticker.localeCompare(right.ticker, 'es'));
     const visible = events.slice(0, MAX_EVENTS);
-    const followed = (calendar.held_count ?? 0) + (calendar.watchlist_count ?? 0);
+    const noFollowed = calendar.held_count === 0 && calendar.watchlist_count === 0;
     const partial = calendar.status !== 'ok' || (calendar.stale_days?.length ?? 0) > 0;
     // Qué falta exactamente: los días servidos
     // desde copia guardada, no un «parcial» genérico que no explica nada.
@@ -86,7 +86,11 @@ export default async function DiscoverWeekBlock() {
                 </Link>
             </div>
 
-            {partial && visible.length > 0 ? (
+            {/* El aviso parcial se muestra también con la lista vacía: sin él,
+                «Sin resultados ni dividendos» afirmaría que no hay eventos
+                cuando en realidad faltan fuentes o días (auditoría 6, hallazgo
+                10). Con eventos, el aviso va encima de la lista como antes. */}
+            {partial ? (
                 <p className="mb-3 text-xs text-warn">
                     {staleDays.length > 0
                         ? t('discover.week.partialStale', { days: staleDays.map((day) => fmt.formatMarketDate(day)).join(', ') })
@@ -94,16 +98,16 @@ export default async function DiscoverWeekBlock() {
                 </p>
             ) : null}
 
-            {followed === 0 ? (
-                <p className="text-sm text-gray-500">{t('discover.week.emptyNoFollow')}</p>
-            ) : visible.length === 0 ? (
+            {visible.length === 0 ? (
                 <p className="text-sm text-gray-500">
                     {calendar.status === 'unavailable' ? (
                         <>
                             <span>{t('discover.week.unavailable')}</span>{' '}
                             <a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-2 hover:text-teal-200" href="/discover">{t('discover.week.retry')}</a>
                         </>
-                    ) : t('discover.week.empty')}
+                    ) : partial ? t('discover.week.emptyPartial')
+                        : noFollowed ? t('discover.week.emptyNoFollow')
+                            : t('discover.week.empty')}
                 </p>
             ) : (
                 <ul className="divide-y divide-gray-700/40">

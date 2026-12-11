@@ -73,6 +73,7 @@ export default function HomeAttention() {
                 {!data ? <p role="status" className="text-sm text-gray-400">{t('home.attention.loading')}</p> : null}
                 {failed ? <div role="status" className="rounded-lg border border-amber-800 p-3 text-sm text-amber-200">
                     {data.thesis.unavailable && data.dca.unavailable ? t('home.attention.unavailableBoth') : data.thesis.unavailable ? t('home.attention.unavailableThesis') : t('home.attention.unavailableDca')}
+                    <p className="mt-1 text-xs text-amber-200/80">{t('home.attention.retryNote')}</p>
                     <button className="ml-2 inline-flex min-h-11 items-center underline" type="button" onClick={() => { setData(null); setRetry(value => value + 1); }}>{t('common.actions.retry')}</button>
                 </div> : null}
                 {data && items.length === 0 ? <p className="py-3 text-sm text-gray-400">{failed ? t('home.attention.emptyFiltered') : t('home.attention.empty')}</p> : null}

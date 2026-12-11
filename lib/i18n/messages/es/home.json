@@ -53,7 +53,8 @@
       "positive": "Mejora de tesis",
       "negative": "Deterioro de tesis",
       "neutral": "Cambio de tesis"
-    }
+    },
+    "retryNote": "Reintentar vuelve a comprobar la fuente que falló; si sigue fallando, lo que se ve es solo de las fuentes que respondieron."
   },
   "fair": {
     "none": "Sin valor justo",
@@ -157,12 +158,15 @@
     "close": "Cierre {date}",
     "closeNoDate": "Cierre sin fecha de la fuente",
     "noQuote": "No hay cotización disponible",
-    "noData": "sin datos",
     "lastNOfTotal": "Las {n} últimas añadidas de {total}",
     "totalCount": "{total} en total",
     "empty": "Aún no sigues ninguna empresa.",
     "addCompanies": "Añadir empresas",
     "seeFullList": "ver la lista completa",
+    "noQuoteTimedOut": "Sin cotización: la fila no se cargó en 3 s",
+    "noQuoteProviderTimedOut": "Sin cotización: el proveedor no respondió a tiempo",
+    "noQuoteError": "No se pudo cargar la cotización",
+    "noQuoteUnavailable": "Sin cotización disponible ahora mismo",
     "cachedAt": "Guardado de {time}"
   },
   "sections": {

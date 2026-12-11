@@ -572,6 +572,22 @@ describe('PersonalizedOverview', () => {
         expect(screen.getAllByText(/Detalle técnico|técnico|Ver|detalle/i).length).toBeGreaterThan(0);
     });
 
+    it('links the real headline, not the generic or filing summary', async () => {
+        setup({ trig: [
+            triggered({ id: 20, alert_type: 'tracked_news', title: 'News about ASTS: Backup', eventHeadline: 'Titular de origen', eventForm: null, sourceUrl: 'https://example.com/source' }),
+            triggered({ id: 21, alert_type: 'tracked_news', title: 'News about META:', companyName: 'Meta', eventHeadline: null, eventForm: null, sourceUrl: 'https://example.com/generic' }),
+            triggered({ id: 22, alert_type: 'tracked_news', title: 'News about NOD: Titular sin enlace', ticker: null, companyName: null, eventHeadline: null, eventForm: null, sourceUrl: null }),
+            triggered({ id: 23, alert_type: 'tracked_news', title: 'News about ASTS: Filing', eventHeadline: 'Not the filing summary', eventForm: '8-K', sourceUrl: 'https://example.com/filing' }),
+        ] });
+        await renderHome();
+        expect(await screen.findByRole('link', { name: 'Titular de origen' })).toHaveAttribute('href', 'https://example.com/source');
+        expect(screen.queryByText('Backup')).not.toBeInTheDocument();
+        expect(screen.getByText('Noticia sobre Meta.')).toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: 'Noticia sobre Meta.' })).not.toBeInTheDocument();
+        expect(screen.getByText('Titular sin enlace')).not.toHaveAttribute('href');
+        expect(screen.queryByRole('link', { name: 'Not the filing summary' })).not.toBeInTheDocument();
+    });
+
     it('una alerta de noticias sin titular verificable ni enlace no se publica', async () => {
         setup({
             alerts: [rule('1')],
@@ -670,7 +686,7 @@ describe('PersonalizedOverview', () => {
                     watch('AAA', { changePercent: -2 }),
                     watch('BBB', { priceKind: 'close', priceAsOf: '2026-10-23', currency: 'EUR', changePercent: null }),
                     watch('CCC', { priceKind: 'close', priceAsOf: null, currency: null }),
-                    watch('DDD', { price: null }),
+                    watch('DDD', { price: null, noQuoteReason: 'missing' }),
                 ],
             },
         });
@@ -679,10 +695,26 @@ describe('PersonalizedOverview', () => {
         expect(screen.getByText('-2,00 %')).toBeInTheDocument();
         expect(screen.getByText(/^Cierre 23/)).toBeInTheDocument();
         expect(screen.getByText('Cierre sin fecha de la fuente')).toBeInTheDocument();
-        expect(screen.getByText('sin datos')).toBeInTheDocument();
+        expect(screen.getByText('Sin cotización disponible ahora mismo')).toBeInTheDocument();
         expect(screen.getByText(/Las 4 últimas añadidas de 9/)).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'ver la lista completa' })).toHaveAttribute('href', '/watchlist');
         expect(getHomeWatchlistPreview).toHaveBeenCalledWith(3);
+    });
+
+    it('puts all long watchlist quote reasons on a separate full-width line', async () => {
+        setup({ watch: { unavailable: false, total: 3, items: [
+            watch('ROW', { name: 'Row Corp', price: null, noQuoteReason: 'timedOut' }),
+            watch('PROVIDER', { name: 'Provider Corp', price: null, noQuoteReason: 'quoteTimedOut' }),
+            watch('ERROR', { name: 'Error Corp', price: null, noQuoteReason: 'error' }),
+        ] } });
+        await renderHome();
+        expect(screen.getAllByTestId('watchlist-quote-reason')).toHaveLength(3);
+        for (const symbol of ['ROW', 'PROVIDER', 'ERROR']) {
+            const row = screen.getByText(symbol).closest('a')!;
+            expect(within(row).getByTestId('watchlist-quote-reason')).toHaveClass('col-span-2', 'break-words');
+            expect(within(row).getByText('—')).toBeInTheDocument();
+            expect(within(row).getByText(/Corp$/)).toBeInTheDocument();
+        }
     });
 
     it('watchlist y posiciones: lo que se ve «0,00 %» va neutro; desde 0,01 % lleva tono', async () => {
