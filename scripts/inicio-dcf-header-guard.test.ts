@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-const overview = readFileSync('components/PersonalizedOverview.tsx', 'utf8');
+// La tarjeta DCF vive en su chunk dynamic(ssr:false) desde #7758.
+const overview = readFileSync('components/home/HomeOpportunitiesSection.tsx', 'utf8');
 
 test('F316: la cabecera de Oportunidades DCF envuelve titulo y enlace a 360px', () => {
     // Titulo largo + "Afinar con el Screener" (whitespace-nowrap) en una fila

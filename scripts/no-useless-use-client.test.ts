@@ -77,6 +77,12 @@ const APP_EXCEPTIONS: Record<string, string> = {};
  * directiva y el detector la siga justificando.
  */
 const JUSTIFIED_USE_CLIENT: Record<string, string> = {
+  'components/home/HomeOpportunitiesSection.tsx':
+    'chunk dynamic(ssr:false) del inicio (#7758): useT/useFormat leen el locale del cliente y renderiza las tarjetas DCF tras hidratar.',
+  'components/home/home-section-states.tsx':
+    'esqueletos y errores inline de las secciones del inicio (#7758): componentes cliente compartidos por el shell hidratado.',
+  'lib/home/use-home-sections.ts':
+    'hook de las lecturas del inicio (#7758): useState/useEffect/useRef con fetch por sección, AbortController y localStorage; no hay equivalente en servidor.',
   'components/portfolio/EditTransactionButton.tsx': 'next-dynamic, jsx-onOpenChange, jsx-onPointerDown, jsx-onFocus, importa cliente: components/ui/dialog.tsx, importa cliente: components/portfolio/EditTransactionDialog.tsx',
   'components/search/TickerSearchResultsPopover.tsx': 'jsx-onOpenChange, jsx-onOpenAutoFocus, jsx-onCloseAutoFocus, jsx-onInteractOutside, jsx-onPointerDown, jsx-onClick, importa cliente: components/ui/popover.tsx',
   'components/ui/lazy-toaster.tsx': 'dynamic-ssr-false, importa cliente: components/ui/sonner.tsx',
@@ -294,6 +300,8 @@ const JUSTIFIED_USE_CLIENT: Record<string, string> = {
   'components/portfolio/ImportIBKRButton.tsx': 'useState, useRef, useRouter, jsx-onChange, jsx-onClick, libreria cliente: sonner',
   'components/portfolio/PortfolioAllocation.tsx': 'dynamic-ssr-false, importa cliente: components/portfolio/PortfolioAllocationChart.tsx',
   'components/portfolio/PortfolioAllocationChart.tsx': 'libreria cliente: recharts',
+  'components/portfolio/PortfolioAtAGlance.tsx':
+    "Lo importa components/portfolio/PortfolioTabs.tsx ('use client'): cliente por herencia. Ademas hooks i18n (useT/useFormat) y react use() con Suspense para el tearsheet en streaming.",
   'components/portfolio/PortfolioScores.tsx': 'hooks i18n: useT/useFormat de @/lib/i18n/client',
   'components/portfolio/PortfolioSummary.tsx': 'hooks i18n: useT/useFormat de @/lib/i18n/client',
   'components/portfolio/PortfolioTearsheet.tsx': 'hooks i18n: useT/useFormat de @/lib/i18n/client',

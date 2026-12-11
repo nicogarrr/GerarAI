@@ -178,9 +178,9 @@ function rawFetchCalls(file: string): { calls: Call[]; dynamic: number } {
  *  - cboe-options (2026-11-18): delayed quotes API de CBOE (proveedor EXTERNO, endpoint público sin auth);
  *    su path contiene '/api/' por nombre propio de CBOE ('/api/global/delayed_quotes/...'), nunca es ruta interna:
  *    la base vive en la constante CBOE_DELAYED_QUOTES_BASE y el fetch solo interpola el símbolo.
- *  - PersonalizedOverview (2026-11-11): fetchHomeSection(url, …) recibe la URL, pero los únicos valores posibles
- *    son los 3 literales de sus llamadas ('/api/home/portfolio', '/api/home/alerts',
- *    `/api/home/watchlist?limit=${WATCHLIST_PREVIEW_LIMIT}`), que casan con app/api/home/{portfolio,alerts,watchlist}/route.ts.
+ *  - lib/home/read-section.ts: readHomeSection(url, …) recibe la URL, pero los únicos valores posibles
+ *    son las cuatro rutas de HomeUrl ('/api/home/portfolio', '/api/home/alerts', '/api/home/thesis',
+ *    `/api/home/watchlist?limit=${WATCHLIST_PREVIEW_LIMIT}`), que casan con app/api/home/{portfolio,alerts,thesis,watchlist}/route.ts.
  *  - sec-universe-search (2026-11-19): SEC_TICKERS_URL es la constante literal
  *    'https://www.sec.gov/files/company_tickers_exchange.json' (registro OFICIAL
  *    de emisores de la SEC, dominio externo fijo); ninguna toca '/api/'.
@@ -205,7 +205,7 @@ const DYNAMIC_KNOWN: Record<string, number> = {
     // empresa, validado por isSafeIconUrl en site-icon), nunca a /api/.
     'app/api/logo/[ticker]/route.ts': 1,
     'lib/utils/propicksSignals.ts': 1,
-    'components/PersonalizedOverview.tsx': 1,
+    'lib/home/read-section.ts': 1,
     'lib/market/sec-universe-search.ts': 1,
     'lib/report-client-error.ts': 1,
     'app/api/moat/ranking/route.ts': 1,

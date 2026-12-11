@@ -4,13 +4,18 @@ import { test } from 'node:test';
 
 const component = readFileSync('components/PersonalizedOverview.tsx', 'utf8');
 const action = readFileSync('lib/actions/home-overview.actions.ts', 'utf8');
-const source = `${component}\n${action}`;
+const route = readFileSync('app/api/home/watchlist/route.ts', 'utf8');
+const sections = readFileSync('lib/home/use-home-sections.ts', 'utf8');
+const decoder = readFileSync('lib/home/read-section.ts', 'utf8');
+const source = `${component}\n${action}\n${sections}`;
 
 test('inicio preserves watchlist availability instead of silently returning an empty list', () => {
     assert.match(source, /const \{ items, unavailable \} = await timed\('state', \(\) => getWatchlistState\(\)\)/);
-    assert.match(source, /if \(preview\.unavailable\) throw new Error\(/);
+    assert.match(route, /if \(preview\.unavailable\) throw new Error\(/);
     assert.doesNotMatch(source, /\bgetWatchlist\(/);
+    assert.match(decoder, /value\.unavailable === false/);
     assert.match(source, /setWatchlistError\(result\.error\)/);
+    assert.match(component, /<InlineSectionError message=\{watchlistError\} onRetry=\{\(\) => retrySection\('watchlist'\)\}/);
 });
 
 test('inicio watchlist etiqueta los cierres con su fecha, como /watchlist', () => {

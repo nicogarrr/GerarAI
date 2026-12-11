@@ -117,8 +117,11 @@ describe('PersonalizedOverview primera carga', () => {
         respond('/api/home/watchlist?limit=3', { data: { unavailable: false, total: 0, items: [] }, error: null });
         respond('/api/home/thesis', { data: { tickers: [] }, error: null });
         expect(await screen.findByText(/7 reglas activas/)).toBeInTheDocument();
-        expect(screen.getByText(/AAA:/)).toBeInTheDocument();
-        expect(screen.getByText(/CCC:/)).toBeInTheDocument();
+        // La primera regla se pinta dos veces (columna de prioridad y tarjeta):
+        // se acota a la tarjeta para no depender de la duplicidad.
+        const alertsCard = (await screen.findByRole('heading', { name: 'Alertas' })).closest('div[class*="rounded"]') as HTMLElement;
+        expect(within(alertsCard).getByText(/AAA:/)).toBeInTheDocument();
+        expect(within(alertsCard).getByText(/CCC:/)).toBeInTheDocument();
     });
 
     const alertRule = (id: string, symbol: string) => ({
@@ -129,6 +132,24 @@ describe('PersonalizedOverview primera carga', () => {
         deliveries: {}, ticker: 'AAA', triggeredAt: null, sourceUrl: 'https://sec.gov/doc', companyName: 'AAA Inc',
         eventDate: null, eventDateSource: null, eventForm: '8-K', createdAt: '2026-10-27T10:00:00Z',
     };
+
+    it('conserva reglas de tesis y reglas antiguas sin confundirlas con un fallo de alertas', async () => {
+        render(<PersonalizedOverview userId="u1" />);
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+        respond('/api/home/alerts', {
+            data: { rules: [
+                { ...alertRule('1', 'AAPL'), type: 'thesis_invalidation', ruleType: 'thesis_invalidation', name: 'Margen de la tesis', condition: { operator: '<', value: 12 } },
+                { ...alertRule('2', ''), type: 'constructor', condition: {} },
+                alertRule('3', 'MSFT'),
+            ], total: 7, triggered: [] }, error: null,
+        });
+        // La primera regla se repite en la columna de prioridad: se acota a la tarjeta.
+        const card = (await screen.findByRole('heading', { name: 'Alertas' })).closest('div[class*="rounded"]') as HTMLElement;
+        expect(await within(card).findByText('AAPL: Margen de la tesis')).toBeInTheDocument();
+        expect(within(card).getByText(/^7 reglas activas/)).toBeInTheDocument();
+        expect(within(card).getByText(/MSFT:/)).toBeInTheDocument();
+        expect(within(card).queryByRole('button', { name: 'Reintentar' })).toBeNull();
+    });
 
     it('alertas con disparadas: el pie «N reglas activas» usa el total, no las 3 recibidas', async () => {
         render(<PersonalizedOverview userId="u1" />);
@@ -159,7 +180,7 @@ describe('PersonalizedOverview primera carga', () => {
         expect(screen.queryByText(/y 3 alertas/)).not.toBeInTheDocument();
     });
 
-    it('Reintentar alertas (server actions): el total sale de la lista completa y se pintan 3 filas', async () => {
+    it('Reintentar alertas repite solo su GET y muestra el total del endpoint', async () => {
         render(<PersonalizedOverview userId="u1" />);
         await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
         respond('/api/home/portfolio', { data: summary, error: null });
@@ -168,14 +189,16 @@ describe('PersonalizedOverview primera carga', () => {
         respond('/api/home/thesis', { data: { tickers: [] }, error: null });
         const card = (await screen.findByRole('heading', { name: 'Alertas' })).closest('div[class*="rounded"]') as HTMLElement;
         expect(card).not.toBeNull();
-        getUserAlerts.mockResolvedValue(['a', 'b', 'c', 'd', 'e'].map((id, i) => alertRule(id, ['AAA', 'BBB', 'CCC', 'DDD', 'EEE'][i])));
-        getRecentTriggeredAlerts.mockResolvedValue([]);
         fireEvent.click(within(card).getByRole('button', { name: 'Reintentar' }));
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(5));
+        expect(fetchMock.mock.lastCall?.[0]).toBe('/api/home/alerts');
+        respond('/api/home/alerts', { data: { rules: [alertRule('a', 'AAA'), alertRule('b', 'BBB'), alertRule('c', 'CCC')], total: 5, triggered: [] }, error: null });
         expect(await screen.findByText(/^5 reglas activas/)).toBeInTheDocument();
-        expect(screen.getByText(/AAA:/)).toBeInTheDocument();
-        expect(screen.getByText(/CCC:/)).toBeInTheDocument();
-        expect(screen.queryByText(/DDD:/)).not.toBeInTheDocument();
-        expect(getUserAlerts).toHaveBeenCalledTimes(1);
+        expect(within(card).getByText(/AAA:/)).toBeInTheDocument();
+        expect(within(card).getByText(/CCC:/)).toBeInTheDocument();
+        expect(within(card).queryByText(/DDD:/)).not.toBeInTheDocument();
+        expect(getUserAlerts).not.toHaveBeenCalled();
+        expect(getRecentTriggeredAlerts).not.toHaveBeenCalled();
     });
 
     it('alertas: respuesta sin total (forma antigua) cuenta las reglas recibidas', async () => {
@@ -229,6 +252,10 @@ describe('PersonalizedOverview primera carga', () => {
         rerender(<PersonalizedOverview userId="u2" />);
         await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(8));
 
+        // Las lecturas de la cuenta anterior se abortan al cambiar de cuenta.
+        const oldWatchlist = fetchMock.mock.calls.slice(0, 4).find(([url]) => url === '/api/home/watchlist?limit=3');
+        expect((oldWatchlist?.[1] as RequestInit).signal?.aborted).toBe(true);
+
         // La respuesta TARDÍA de la cuenta anterior no puede pisar la sección.
         respond('/api/home/watchlist?limit=3', { data: { unavailable: false, total: 1, items: [{ symbol: 'VIE1', name: 'Cuenta Vieja SA', price: 1, currency: 'EUR', changePercent: 0, priceKind: 'live', priceAsOf: null }] }, error: null });
         respond('/api/home/portfolio', { data: summary, error: null });
@@ -243,15 +270,19 @@ describe('PersonalizedOverview primera carga', () => {
         localStorage.setItem('gerarai:home-portfolio:u1', stored);
         render(<PersonalizedOverview userId="u1" />);
         expect(await screen.findByText('desglose 5000')).toBeInTheDocument();
-        expect(screen.getByText(/Guardado de/)).toBeInTheDocument();
-        await act(async () => respond('/api/home/portfolio', { data: null, error: 'ui.sectionError.generic' }));
         const card = screen.getByText('desglose 5000').closest('[data-slot="card"]') ?? screen.getByText('desglose 5000').parentElement!.parentElement!;
+        // La marca se acota a la tarjeta: la columna de prioridad lleva la suya propia.
+        expect(within(card as HTMLElement).getByText(/Guardado de/)).toBeInTheDocument();
+        await act(async () => respond('/api/home/portfolio', { data: null, error: 'ui.sectionError.generic' }));
         localStorage.removeItem('gerarai:home-portfolio:u1');
-        getPortfolioSummary.mockRejectedValueOnce(new Error('offline'));
         fireEvent.click(within(card as HTMLElement).getByRole('button', { name: /Reintentar/ }));
-        await waitFor(() => expect(getPortfolioSummary).toHaveBeenCalledWith('u1'));
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(5));
+        expect(fetchMock.mock.lastCall?.[0]).toBe('/api/home/portfolio');
+        expect(getPortfolioSummary).not.toHaveBeenCalled();
+        // Respuesta malformada: la validación la descarta y el dato cacheado se queda.
+        await act(async () => respond('/api/home/portfolio', { data: { ...summary, holdings: [null] }, error: null }));
         expect(screen.getByText('desglose 5000')).toBeInTheDocument();
-        expect(screen.getByText(/Guardado de/)).toBeInTheDocument();
+        expect(within(card as HTMLElement).getByText(/Guardado de/)).toBeInTheDocument();
         expect(localStorage.getItem('gerarai:home-portfolio:u1')).toBeNull();
     });
 

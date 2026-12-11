@@ -42,7 +42,8 @@ test('el recuento sobre/infravaloradas usa el valor justo ÚNICO con su proceden
 
 test('inicio y screener leen el mismo valor justo único, con etiqueta', () => {
     const screener = readFileSync('lib/actions/screener.actions.ts', 'utf8');
-    const home = readFileSync('components/PersonalizedOverview.tsx', 'utf8');
+    // La tarjeta de oportunidades vive en su chunk dynamic(ssr:false) desde #7758.
+    const home = readFileSync('components/home/HomeOpportunitiesSection.tsx', 'utf8');
     assert.match(screener, /\/fair-value`/);
     assert.match(home, /home\.opportunities\.source/);
     const dict = JSON.parse(readFileSync('lib/i18n/messages/es/home.json', 'utf8'));

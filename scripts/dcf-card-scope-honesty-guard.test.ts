@@ -80,7 +80,8 @@ void test('la nota de alcance declara las candidatas probadas y las no evaluable
 });
 
 void test('el componente prueba con tope declarado y usa los textos del helper', () => {
-    const source = `${readFileSync(COMPONENT, 'utf8')}\n${readFileSync('lib/actions/home-overview.actions.ts', 'utf8')}`;
+    // La tarjeta vive en un chunk y la sonda en el hook del inicio (#7758).
+    const source = `${readFileSync(COMPONENT, 'utf8')}\n${readFileSync('components/home/HomeOpportunitiesSection.tsx', 'utf8')}\n${readFileSync('lib/home/use-home-sections.ts', 'utf8')}\n${readFileSync('lib/actions/home-overview.actions.ts', 'utf8')}`;
     assert.match(source, /candidateLimit: DCF_CANDIDATE_LIMIT[\s\S]*\.slice\(0, params\.candidateLimit\)/, 'el tope de candidatas es la constante declarada');
     assert.match(source, /upside > DCF_MIN_UPSIDE_PCT/, 'el umbral es la constante declarada');
     assert.match(source, /summarizeDcfProbe\(results\)/, 'el alcance se calcula de la sonda real');
