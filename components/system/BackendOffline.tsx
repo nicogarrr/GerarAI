@@ -3,7 +3,7 @@ import { RefreshCcw } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { BackendOfflineAutoRetry } from '@/components/system/BackendOfflineAutoRetry';
-import { getT } from '@/lib/i18n/server';
+import { getLocale, getT } from '@/lib/i18n/server';
 
 type Props = {
   /** Nombre de la pantalla afectada, p. ej. "Tu cartera". */
@@ -25,10 +25,21 @@ type Props = {
  */
 export default async function BackendOffline({ feature, retryHref, as = 'main' }: Props) {
   const t = await getT();
+  const locale = await getLocale();
+  // Hora del fallo (auditoría 6, hallazgo 1): el estado de error la muestra
+  // para que el usuario sepa si el fallo es de ahora o de hace un rato.
+  const failedAt = new Intl.DateTimeFormat(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  }).format(new Date());
   const Tag = as;
   return (
     <Tag
       {...(as === 'main' ? { id: 'content', tabIndex: -1 } : {})}
+      // La banda global de mantenimiento la lee para no duplicar este mismo
+      // mensaje cuando la página ya lo explica a pantalla completa.
+      data-backend-offline
       className="mx-auto flex w-full max-w-2xl flex-col items-center gap-5 px-4 py-24 text-center"
     >
       <span className="rounded-full border border-amber-900/60 bg-amber-950/40 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-amber-300">
@@ -50,6 +61,7 @@ export default async function BackendOffline({ feature, retryHref, as = 'main' }
       <p className="text-xs text-gray-500">
         {t('ui.system.failedDetail')}
       </p>
+      <p className="text-xs text-gray-500">{t('ui.system.failedAt', { time: failedAt })}</p>
     </Tag>
   );
 }
