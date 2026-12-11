@@ -86,10 +86,12 @@ export default function DcaAlertsForm({ initial }: { initial: DcaAlertSettings }
             </label>
         </div>
         <p className="text-xs text-gray-400">{t('settings.dca.rule')}</p>
-        <p className="text-xs text-gray-400">{t('settings.dca.ruleExample')}</p>
         <p className="text-xs text-gray-400">{t('settings.dca.trims')}{saved.legacy_override_count > 0 ? ` ${legacyOverridesText(saved.legacy_override_count, t)}` : ''}</p>
         {error ? <p id="dca-alerts-error" role="alert" tabIndex={-1} ref={alertRef} className="text-xs text-amber-300">{error}</p> : null}
-        <p className="text-xs text-gray-400">{t('settings.dca.applyWithoutSaving')}</p>
+        {/* Una sola verdad (A12 en vivo): los valores solo son efectivos al
+            pulsar Guardar (saveDcaAlertSettings persiste en el servidor; el
+            test de éxito lo pincha). La frase «Se aplican sin guardar»
+            contradecía al botón y se quitó junto con su clave i18n. */}
         <button type="submit" disabled={saving} aria-busy={saving} className="min-h-11 rounded border border-teal-600 px-4 text-sm text-teal-300 disabled:opacity-50">{saving ? t('settings.common.saving') : t('settings.dca.submit')}</button>
     </form>;
 }

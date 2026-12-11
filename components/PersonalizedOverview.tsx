@@ -392,11 +392,7 @@ interface TodayPriorityProps {
     alerts: HomeAlertRule[];
     alertsLoading: boolean;
     alertsError: string | null;
-    portfolioSummary: PortfolioSummary | null;
-    portfolioLoading: boolean;
-    portfolioError: string | null;
-    portfolioStaleAt: string | null;
-    topMover: PortfolioHolding | null;
+    alertsStaleAt: string | null;
     opportunities: HomeOpportunity[];
     opportunitiesLoading: boolean;
     opportunitiesError: string | null;
@@ -404,24 +400,22 @@ interface TodayPriorityProps {
 
 /**
  * «Hoy: haz esto»: una sola columna de prioridad arriba del inicio
- * 1 alerta accionable + 1 dato de cartera + 1
- * recomendación, cada uno con su enlace a donde se resuelve. El resto de
+ * 1 alerta accionable + 1 recomendación, cada uno con su enlace a donde se
+ * resuelve. La fila de cartera NO vive aquí: la tarjeta «Tu cartera hoy» de
+ * abajo ya enlaza a «Revisar tu cartera» (o a la posición que más se mueve)
+ * y la fila la duplicaba en la misma página (auditoría A10). El resto de
  * las tarjetas queda debajo, sin tocar su contenido. No lee nada nuevo:
- * reutiliza los datos que el inicio ya carga (alertas, cartera,
- * oportunidades); cada fila aparece cuando su lectura llega y la tarjeta
- * no se pinta si no hay ninguna fila. Sin claves i18n nuevas: el título
- * reutiliza el kicker de la página y cada fila su título de sección.
+ * reutiliza los datos que el inicio ya carga (alertas, oportunidades); cada
+ * fila aparece cuando su lectura llega y la tarjeta no se pinta si no hay
+ * ninguna fila. Sin claves i18n nuevas: el título reutiliza el kicker de la
+ * página y cada fila su título de sección.
  */
 function TodayPriority({
     triggeredAlerts,
     alerts,
     alertsLoading,
     alertsError,
-    portfolioSummary,
-    portfolioLoading,
-    portfolioError,
-    portfolioStaleAt,
-    topMover,
+    alertsStaleAt,
     opportunities,
     opportunitiesLoading,
     opportunitiesError,
@@ -430,12 +424,12 @@ function TodayPriority({
     const locale = useLocale();
     const { formatPercent, formatUserDateTime } = useFormat();
 
-    // La cartera cacheada se declara también aquí: sin la marca la fila de
-    // prioridad presentaría el dato guardado como si fuera fresco.
-    const staleNote = portfolioStaleAt ? t('home.portfolio.cachedAt', { time: formatUserDateTime(portfolioStaleAt) }) : undefined;
+    // Igual para las alertas: con el motor caído la fila muestra la última
+    // alerta guardada, con su fecha, en vez de desaparecer (A12).
+    const alertsStaleNote = alertsStaleAt ? t('home.alerts.cachedAt', { time: formatUserDateTime(alertsStaleAt) }) : undefined;
 
     let alertRow: TodayRow | null = null;
-    if (!alertsLoading && !alertsError) {
+    if (!alertsLoading && !(alertsError && alerts.length === 0 && triggeredAlerts.length === 0)) {
         if (triggeredAlerts.length > 0) {
             const item = triggeredAlerts[0];
             const destination = alertCardDestination(item);
@@ -444,6 +438,7 @@ function TodayPriority({
                 text: alertCardCopy(item, t, locale).heading,
                 href: destination?.href ?? '/alerts',
                 external: destination?.external ?? false,
+                note: alertsStaleNote,
             };
         } else if (alerts.length > 0) {
             alertRow = {
@@ -451,41 +446,13 @@ function TodayPriority({
                 text: <HomeAlertRuleLabel alert={alerts[0]} tr={t} locale={locale} />,
                 href: '/alerts',
                 external: false,
+                note: alertsStaleNote,
             };
         } else {
             alertRow = {
                 label: t('home.alerts.title'),
                 text: t('home.alerts.createFirst'),
                 href: '/alerts',
-                external: false,
-            };
-        }
-    }
-
-    let portfolioRow: TodayRow | null = null;
-    if (!portfolioLoading && !(portfolioError && !portfolioSummary) && portfolioSummary) {
-        if (portfolioSummary.holdings.length > 0 && topMover && topMover.gainPercent !== null) {
-            portfolioRow = {
-                label: t('home.portfolio.title'),
-                text: t('home.portfolio.reviewMover', { symbol: topMover.symbol }),
-                href: `/research/${topMover.symbol}?view=changes`,
-                external: false,
-                extra: formatPercent(topMover.gainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' }),
-                note: staleNote,
-            };
-        } else if (portfolioSummary.holdings.length > 0) {
-            portfolioRow = {
-                label: t('home.portfolio.title'),
-                text: t('home.portfolio.reviewAll'),
-                href: '/portfolio',
-                external: false,
-                note: staleNote,
-            };
-        } else {
-            portfolioRow = {
-                label: t('home.portfolio.title'),
-                text: t('portfolio.addButton.label'),
-                href: '/portfolio?anadir=1',
                 external: false,
             };
         }
@@ -502,7 +469,7 @@ function TodayPriority({
         };
     }
 
-    const rows = [alertRow, portfolioRow, opportunityRow].filter((row): row is TodayRow => row !== null);
+    const rows = [alertRow, opportunityRow].filter((row): row is TodayRow => row !== null);
     if (rows.length === 0) return null;
 
     return (
@@ -569,7 +536,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
     // (lib/home/use-home-sections.ts): el componente solo pinta.
     const {
         portfolio: { summary: portfolioSummary, loading: portfolioLoading, error: portfolioError, staleAt: portfolioStaleAt },
-        alerts: { rules: alerts, total: alertsTotal, triggered: triggeredAlerts, loading: alertsLoading, error: alertsError },
+        alerts: { rules: alerts, total: alertsTotal, triggered: triggeredAlerts, loading: alertsLoading, error: alertsError, staleAt: alertsStaleAt },
         watchlist: { items: watchlist, total: watchlistTotal, loading: watchlistLoading, error: watchlistError, staleAt: watchlistStaleAt },
         opportunities: { items: opportunities, dcfScope, loading: opportunitiesLoading, error: opportunitiesError },
         thesisTickers,
@@ -639,18 +606,14 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
             </div>
 
             {/* Hoy: haz esto — una sola columna de prioridad arriba: 1 alerta
-                accionable + 1 dato de cartera + 1 recomendación. El resto de
+                accionable + 1 recomendación. El resto de
                 las tarjetas queda debajo, sin tocar su contenido. */}
             <TodayPriority
                 triggeredAlerts={triggeredAlerts}
                 alerts={alerts}
                 alertsLoading={alertsLoading}
                 alertsError={alertsError}
-                portfolioSummary={portfolioSummary}
-                portfolioLoading={portfolioLoading}
-                portfolioError={portfolioError}
-                portfolioStaleAt={portfolioStaleAt}
-                topMover={topMover}
+                alertsStaleAt={alertsStaleAt}
                 opportunities={visibleOpportunities}
                 opportunitiesLoading={opportunitiesLoading}
                 opportunitiesError={opportunitiesError}
@@ -771,10 +734,18 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                                                     llegado: mientras cargaban, el chip DCA pintaba un «…»
                                                     solo y la línea se veía vacía. */}
                                                 {holdingSignals.signals !== null ? (
-                                                    <span className="flex flex-wrap items-center gap-1">
-                                                        <DcaLevelChip symbol={h.symbol} signals={holdingSignals.signals} failed={holdingSignals.dcaFailed} />
-                                                        <HomeFairValueHint holding={h} signals={holdingSignals.signals} failed={holdingSignals.fairValuesFailed} />
-                                                    </span>
+                                                    holdingSignals.dcaFailed && holdingSignals.fairValuesFailed ? (
+                                                        // Un solo mensaje de error por posición: el chip DCA y
+                                                        // el valor justo pintaban el mismo texto («Señales no
+                                                        // disponibles» con el mismo title) y cada posición lo
+                                                        // repetía dos veces en el inicio degradado (auditoría A10).
+                                                        <span className="text-xs text-gray-500" title={t('portfolio.holdingSignals.signalsUnavailableTitle')}>{t('portfolio.holdingSignals.signalsUnavailable')}</span>
+                                                    ) : (
+                                                        <span className="flex flex-wrap items-center gap-1">
+                                                            <DcaLevelChip symbol={h.symbol} signals={holdingSignals.signals} failed={holdingSignals.dcaFailed} />
+                                                            <HomeFairValueHint holding={h} signals={holdingSignals.signals} failed={holdingSignals.fairValuesFailed} />
+                                                        </span>
+                                                    )
                                                 ) : null}
                                             </span>
                                         </IntentLink>
@@ -787,6 +758,9 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                                 <span className="min-w-0">
                                     {topMover ? t('home.portfolio.reviewMover', { symbol: topMover.symbol }) : t('home.portfolio.reviewAll')}
                                 </span>
+                                {topMover?.gainPercent != null ? (
+                                    <span className="shrink-0 tabular-nums">{formatPercent(topMover.gainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}</span>
+                                ) : null}
                                 <ArrowRight aria-hidden="true" className="w-4 h-4 shrink-0" />
                             </IntentLink>
                         </div>
@@ -836,9 +810,16 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                     </IntentLink>
                 </CardHeader>
                 <CardContent className="pt-4">
+                    {/* Con dato guardado el error va SOBRE la lista (como en
+                        cartera y watchlist), no en lugar de ella; sin nada
+                        guardado el error es la sección entera (A12). */}
+                    {!alertsLoading && alertsError && (alerts.length > 0 || publishableTriggered.length > 0) ? (
+                        <InlineSectionError message={alertsError} onRetry={() => retrySection('alerts')} retrying={retrying.alerts} details={{ href: '/alerts', label: t('home.alerts.manage') }} />
+                    ) : null}
+                    {!alertsLoading && alertsStaleAt ? <p className="mb-3 text-xs text-gray-500" role="status">{t('home.alerts.cachedAt', { time: formatUserDateTime(alertsStaleAt) })}</p> : null}
                     {alertsLoading ? (
                         <SectionSkeleton rows={2} />
-                    ) : alertsError ? (
+                    ) : alertsError && alerts.length === 0 && publishableTriggered.length === 0 ? (
                         <InlineSectionError message={alertsError} onRetry={() => retrySection('alerts')} retrying={retrying.alerts} details={{ href: '/alerts', label: t('home.alerts.manage') }} />
                     ) : publishableTriggered.length > 0 ? (
                         <div className="space-y-3">
@@ -955,7 +936,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                                         <div className="flex min-w-0 items-center gap-3">
                                             <div className="min-w-0">
                                                 <span className="block break-all text-white font-medium group-hover:text-yellow-400 transition-colors">{stock.symbol}</span>
-                                                <p className="block truncate text-xs text-gray-500" title={stock.name}>{stock.name}</p>
+                                                <p className="block truncate text-xs text-gray-500" title={stock.name}>{stock.nameUnavailable ? t('home.watchlist.nameUnavailable') : stock.name}</p>
                                             </div>
                                         </div>
                                         <div className="min-w-0 text-right">

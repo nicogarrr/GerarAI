@@ -15,7 +15,9 @@ describe('breadcrumb route behaviour', () => {
         ['/research/news', ['nav.items.inicio', 'nav.research', 'nav.items.noticias']],
         ['/research/sources', ['nav.items.inicio', 'nav.research', 'nav.items.fuentes']],
         ['/inversores/canales', ['nav.items.inicio', 'nav.items.knowledge', 'nav.items.canales']],
-        ['/knowledge-graph', ['nav.items.inicio', 'nav.items.knowledge', 'nav.items.grafo']],
+        // Grafo sin entrada en el catálogo (A12 en vivo: roto de forma
+        // determinista, enlace quitado): sin ancla, solo Inicio.
+        ['/knowledge-graph', ['nav.items.inicio']],
         ['/portfolio', ['nav.items.inicio', 'nav.items.resumen']],
         ['/portfolio/intelligence', ['nav.items.inicio', 'nav.items.inteligencia']],
         ['/calendar/resultados', ['nav.items.inicio', 'nav.items.calendario', 'nav.subroutes.resultados']],

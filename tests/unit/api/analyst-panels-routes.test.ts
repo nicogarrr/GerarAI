@@ -8,11 +8,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
     requireAuthenticatedUser: vi.fn(),
-    getAnalystTargets: vi.fn(),
+    getAnalystConsensus: vi.fn(),
     getAnalystHistory: vi.fn(),
 }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: h.requireAuthenticatedUser }));
-vi.mock('@/lib/research/analyst-targets', () => ({ getAnalystTargets: h.getAnalystTargets }));
+vi.mock("@/lib/research/analyst-targets", () => ({ getAnalystConsensus: h.getAnalystConsensus }));
 vi.mock('@/lib/research/analyst-history', () => ({ getAnalystHistory: h.getAnalystHistory }));
 
 import { GET as targetsGET } from '@/app/api/companies/[ticker]/analyst-targets/route';
@@ -33,12 +33,12 @@ describe('GET /api/companies/[ticker]/analyst-targets', () => {
         const res = await targetsGET(req('/api/companies/KO/analyst-targets'), params('KO'));
         expect(res.status).toBe(401);
         expect(res.headers.get('Cache-Control')).toBe('no-store');
-        expect(h.getAnalystTargets).not.toHaveBeenCalled();
+        expect(h.getAnalystConsensus).not.toHaveBeenCalled();
     });
 
     it('devuelve {data, error:null} con el consenso y Server-Timing', async () => {
         const targets = { symbol: 'KO', consensus: 'buy' };
-        h.getAnalystTargets.mockResolvedValue(targets);
+        h.getAnalystConsensus.mockResolvedValue(targets);
         const res = await targetsGET(req('/api/companies/KO/analyst-targets'), params('KO'));
         expect(res.status).toBe(200);
         expect(res.headers.get('Cache-Control')).toBe('no-store');
@@ -46,11 +46,11 @@ describe('GET /api/companies/[ticker]/analyst-targets', () => {
         expect(timing).toContain('auth;dur=');
         expect(timing).toContain('data;dur=');
         expect(await res.json()).toEqual({ data: targets, error: null });
-        expect(h.getAnalystTargets).toHaveBeenCalledWith('KO');
+        expect(h.getAnalystConsensus).toHaveBeenCalledWith('KO');
     });
 
     it('sin datos (null de la fuente): fallback null con clave genérica, nunca el error crudo', async () => {
-        h.getAnalystTargets.mockResolvedValue(null);
+        h.getAnalystConsensus.mockResolvedValue(null);
         const res = await targetsGET(req('/api/companies/KO/analyst-targets'), params('KO'));
         const body = await res.json();
         expect(res.status).toBe(200);
@@ -59,7 +59,7 @@ describe('GET /api/companies/[ticker]/analyst-targets', () => {
     });
 
     it('lectura caída: fallback null sin filtrar el error interno', async () => {
-        h.getAnalystTargets.mockRejectedValue(new Error('backend postgres://interno caído'));
+        h.getAnalystConsensus.mockRejectedValue(new Error('backend postgres://interno caído'));
         const res = await targetsGET(req('/api/companies/KO/analyst-targets'), params('KO'));
         const body = await res.json();
         expect(body.data).toBeNull();
@@ -69,7 +69,7 @@ describe('GET /api/companies/[ticker]/analyst-targets', () => {
     it('ticker inválido: 400 sin llamar a la lectura', async () => {
         const res = await targetsGET(req('/api/companies/BRK%2FB/analyst-targets'), params('BRK/B'));
         expect(res.status).toBe(400);
-        expect(h.getAnalystTargets).not.toHaveBeenCalled();
+        expect(h.getAnalystConsensus).not.toHaveBeenCalled();
     });
 });
 

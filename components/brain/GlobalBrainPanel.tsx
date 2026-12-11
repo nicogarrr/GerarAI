@@ -1,9 +1,9 @@
 'use client';
-import { AiAvailabilityNotice, useAiAvailability, type AiAvailabilityBlocks } from '@/components/ai/AiAvailabilityNotice';
+import { AiAvailabilityNotice, aiWaitCopy, useAiAvailability, type AiAvailabilityBlocks } from '@/components/ai/AiAvailabilityNotice';
 import { readBrainChatModel } from '@/lib/brain/chat-model';
 import { TickerSearchInput } from '@/components/search/TickerSearchInput';
 
-import { createContext, memo, useCallback, useContext, useState, useRef, useEffect, type ComponentProps } from 'react';
+import { createContext, memo, useCallback, useContext, useId, useMemo, useState, useRef, useEffect, type ComponentProps } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
@@ -68,7 +68,7 @@ const ReactMarkdownGfm = dynamic(
     }),
     { loading: MarkdownLoadingFallback },
 );
-import type { PortfolioChatCitation } from '@/lib/chat/citations';
+import { sanitizePortfolioChatCitations, type PortfolioChatCitation } from '@/lib/chat/citations';
 import type { ExpertName, ExpertSummary } from '@/lib/chat/expert-team';
 import { BrainExpertTeam } from './BrainExpertTeam';
 import { BrainSources } from './BrainSources';
@@ -79,6 +79,9 @@ import { analysisLabels, analysisToText, isSubmitShortcut } from '@/lib/knowledg
 
 /** Preguntas sugeridas en el idioma elegido (en español, las de BRAIN_SUGGESTED_QUESTIONS / SUGGESTED_QUESTIONS). */
 const BRAIN_SUGGESTION_KEYS = ['brain.suggested.general.q1', 'brain.suggested.general.q2', 'brain.suggested.general.q3', 'brain.suggested.general.q4'] as const;
+// En la ficha de una empresa las sugerencias hablan de esa empresa (en
+// vivo, 11-dic-2026, la ficha no mostraba ninguna sugerencia contextual).
+const COMPANY_SUGGESTION_KEYS = ['brain.suggested.company.q1', 'brain.suggested.company.q2', 'brain.suggested.company.q3'] as const;
 const COMPANY_TAB_LABELS = {
     resumen: 'brain.panel.companyTabs.resumen',
     tesis: 'brain.panel.companyTabs.tesis',
@@ -150,6 +153,8 @@ type ContextEcho = {
  */
 export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDetail, messages, setMessages, onClose, onClearKnowledge }: GlobalBrainPanelProps) {
     const t = useT();
+    const sourcePrefix = useId();
+    const sourceIndex = useMemo(() => conversationCitations(messages, sourcePrefix), [messages, sourcePrefix]);
     const locale = useLocale();
     const pathname = usePathname();
     const search = useSearchParams();
@@ -225,6 +230,14 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
     // Handoffs de apertura: el shell (GlobalBrain) los recibe siempre montado
     // y pasa el detalle con un contador; cada apertura sustituye el anclaje
     // anterior, incluso sin review_id.
+    const [handoffReadySeq, setHandoffReadySeq] = useState(openDetail?.seq ?? 0);
+    const [preflightRevision, setPreflightRevision] = useState(0);
+    const handledAutoSendSeq = useRef<number | null>(null);
+    const latestOpenSeq = useRef(openDetail?.seq);
+    useEffect(() => {
+        latestOpenSeq.current = openDetail?.seq;
+        return () => { latestOpenSeq.current = undefined; };
+    }, [openDetail?.seq]);
     const appliedSeqRef = useRef(openDetail?.seq ?? 0);
     useEffect(() => {
         if (!openDetail || openDetail.seq === appliedSeqRef.current) return;
@@ -236,6 +249,8 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
         setReviewId(context.reviewId);
         // No conservar un borrador previo al cambiar explícitamente de contexto.
         if (openDetail.detail) setInput(openDetail.detail.question ?? '');
+        // Schedule only after the new context and input have committed.
+        setHandoffReadySeq(openDetail.seq);
     }, [openDetail]);
 
     // Nº de burbujas esperando el chunk de markdown: alimenta la región viva
@@ -370,6 +385,13 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
     const availabilityReason = availability.checking ? t('brain.aiAvailability.checking')
         : availability.status ? blockedCopy(availability.status) : t('brain.aiAvailability.unknown');
 
+    // 429 con el chat ya lanzado: la acción propaga motivo y espera; la
+    // burbuja los compone aquí con el mismo formateador del pie.
+    const rateLimitedMessage = (result: { quotaExhausted?: boolean; retryAfterSeconds?: number | null }) => {
+        const base = result.quotaExhausted ? t('brain.panel.rateLimitedQuota') : t('brain.panel.rateLimited');
+        return result.retryAfterSeconds ? `${base} ${aiWaitCopy(t, result.retryAfterSeconds)}` : base;
+    };
+
     // El botón deshabilitado se ve deshabilitado (gris, sin morado) y dice
     // por qué: título + aria-label con el motivo, y el aviso visible del pie
     // cuando el bloqueo es la disponibilidad.
@@ -404,34 +426,44 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
         } finally { setLoading(false); }
     }
 
-    async function handleSend(question?: string) {
+    async function handleSend(question?: string, handoffSeq?: number) {
         const rawAtSend = question ?? input;
         const text = rawAtSend.trim();
         if (!text || loading || preflightPending.current) return;
+        // En pausa no se añade ninguna burbuja: el aviso del pie (la única
+        // fuente) ya dice el motivo y la espera. Antes se añadía una burbuja
+        // por intento y el mensaje salía TRES veces a la vez (burbuja, aviso
+        // del pie y motivo dentro del aviso), y al maximizar la burbuja se
+        // duplicaba (auditoría en vivo, 11-dic-2026).
         if (availabilityBlocksSend) {
-            setMessages(prev => [...prev, { role: 'assistant', content: availabilityReason }]);
             return;
         }
         preflightPending.current = true;
         try {
             if (typeof availability.refreshStatus === 'function') {
                 const check = await availability.refreshStatus();
-                if (check.kind === 'superseded') return;
+                if ((handoffSeq !== undefined && latestOpenSeq.current !== handoffSeq) || check.kind === 'superseded') return;
                 const block = check.kind === 'known' ? (!check.status.can_start ? check.status : null) : check.lastBlock;
                 if (block) {
-                    setMessages(prev => [...prev, { role: 'assistant', content: blockedCopy(block) }]);
+                    // El aviso del pie ya dice el motivo; no se añade burbuja.
                     return;
                 }
                 // Si no se pudo leer el estado, el endpoint normal decide si
                 // puede responder. No se reintenta la comprobación ni el envío.
-            } else if (!availability.canStart && !await availability.refresh()) {
-                setMessages(prev => [...prev, { role: 'assistant', content: t('brain.aiAvailability.sendCheckBlocked') }]);
-                return;
+            } else if (!availability.canStart) {
+                const canStart = await availability.refresh();
+                if (handoffSeq !== undefined && latestOpenSeq.current !== handoffSeq) return;
+                if (!canStart) {
+                    // El aviso del pie ya dice el motivo; no se añade burbuja.
+                    return;
+                }
             }
         } finally {
             preflightPending.current = false;
+            setPreflightRevision(revision => revision + 1);
         }
 
+        if (handoffSeq !== undefined && latestOpenSeq.current !== handoffSeq) return;
         const userMsg = text;
         setLastQuestion(userMsg);
         const history = messages.map(({ role, content }) => ({ role, content }));
@@ -496,6 +528,8 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
             if (result.context) setReplyEcho({ contextKey, echo: result.context });
             if (result.success) {
                 setMessages(prev => [...prev, { role: 'assistant', content: result.message, citations: result.citations, viewUsed: view && typeof result.context?.view_used === 'boolean' ? result.context.view_used : undefined, experts: result.experts, expertsTimedOut: result.expertsTimedOut, expertSummary: result.expertSummary, proposedActions: resolveProposedActions(result.proposedActions ?? [], result.proposedActionTargets), confidence: result.confidence ?? null }]);
+            } else if (result.rateLimited) {
+                setMessages(prev => [...prev, { role: 'assistant', content: rateLimitedMessage(result) }]);
             } else {
                 setMessages(prev => [...prev, { role: 'assistant', content: result.message || t('brain.panel.unknownError') }]);
             }
@@ -512,6 +546,17 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
     // el callback capturaría el estado de un render viejo).
     const handleSendRef = useRef(handleSend);
     useEffect(() => { handleSendRef.current = handleSend; });
+
+    // A normal handoff only fills the box. The explicitly labeled buttons
+    // opt in to the same availability and send path as panel suggestions.
+    useEffect(() => {
+        const raw = openDetail?.detail?.question;
+        if (!openDetail || openDetail.detail?.send !== true || !raw?.trim()
+            || handoffReadySeq !== openDetail.seq || availability.checking || loading || preflightPending.current
+            || handledAutoSendSeq.current === openDetail.seq) return;
+        handledAutoSendSeq.current = openDetail.seq;
+        if (input === raw) void handleSendRef.current(raw, openDetail.seq);
+    }, [availability.checking, handoffReadySeq, input, loading, openDetail, preflightRevision]);
     const handleRetry = useCallback(() => {
         if (!lastQuestion || loading) return;
         setTimedOut(false);
@@ -647,18 +692,33 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                             index={i}
                             copied={copied === i}
                             copyFailed={copyFailed === i}
+                            sourceRefs={sourceIndex.byMessage[i]}
                             onCopy={copyMessage}
                             onPanelAction={handlePanelAction}
                         />
                     ))}
+                    {/* Una sola sección de fuentes por conversación, al final
+                        del historial y deduplicada (antes salía una por
+                        respuesta). Sin citas no se pinta nada. */}
+                    <BrainSources citations={sourceIndex.entries} entryIds={sourceIndex.ids} ariaLabel={t('brain.sources.conversationAria')} />
                     {messages.length === 1 && !loading && (
                         <>
                         <div className="flex flex-wrap gap-2" aria-label={t('brain.panel.suggestedAria')}>
-                            {(knowledge ? LIBRARY_SUGGESTION_KEYS : BRAIN_SUGGESTION_KEYS).map((key) => t(key)).map((text) => (
+                            {/*
+                                En pausa las sugerencias se desactivan con el
+                                motivo (antes rellenaban el cuadro pero Enviar
+                                seguía desactivado: prometían una acción
+                                imposible). Al no añadirse burbuja de pausa,
+                                messages sigue en 1 y las sugerencias sobreviven
+                                al maximizar. En la ficha de una empresa, las
+                                sugerencias son de esa empresa.
+                            */}
+                            {(knowledge ? LIBRARY_SUGGESTION_KEYS : view?.kind === 'company' && page?.ticker ? COMPANY_SUGGESTION_KEYS : BRAIN_SUGGESTION_KEYS).map((key) => ({ key, text: t(key, view?.kind === 'company' && page?.ticker ? { ticker: page.ticker.toUpperCase() } : undefined) })).map(({ key, text }) => (
                                 <button
-                                    key={text}
+                                    key={key}
                                     type="button"
-                                    disabled={loading}
+                                    disabled={loading || availabilityBlocksSend}
+                                    title={availabilityBlocksSend ? availabilityReason : undefined}
                                     onClick={() => { setInput(text); void handleSend(text); inputRef.current?.focus(); }}
                                     className="inline-flex min-h-11 items-center rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-300 hover:border-indigo-400 hover:text-indigo-200 disabled:opacity-50"
                                 >
@@ -860,17 +920,47 @@ function BrainAnswerMeta({ message: m, onPanelAction }: {
     );
 }
 
+type SourceRef = { id: string; label: string; number: number };
+function conversationCitations(messages: BrainMessage[], prefix: string) {
+    const indices = new Map<string, number>();
+    const entries: PortfolioChatCitation[] = [];
+    const ids: string[] = [];
+    const byMessage = messages.map((message): SourceRef[] | undefined => {
+        if (message.role !== 'assistant') return;
+        const refs = new Map<string, SourceRef>();
+        for (const citation of sanitizePortfolioChatCitations(message.citations)) {
+            // Never infer identity from title/page, or equate records whose
+            // locator was recycled or sent with conflicting provenance.
+            const locator = citation.locator;
+            const stable = locator && !/:(?:null|undefined|none)?$/i.test(locator);
+            const key = stable ? JSON.stringify([locator, citation.source_type, citation.url, citation.page, citation.document]) : null;
+            let index = key ? indices.get(key) : undefined;
+            if (index === undefined) {
+                index = entries.length;
+                entries.push(citation);
+                ids.push(`${prefix}-source-${index + 1}`);
+                if (key) indices.set(key, index);
+            }
+            const id = ids[index];
+            refs.set(id, { id, label: citation.document, number: index + 1 });
+        }
+        return refs.size ? [...refs.values()] : undefined;
+    });
+    return { byMessage, entries, ids };
+}
+
 /**
  * Un mensaje del chat. Memoizado: teclear en el campo de mensaje cambia el
  * estado del panel en cada pulsación, y antes eso volvía a parsear y pintar
  * el markdown de TODAS las respuestas (30 mensajes ≈ 95 ms por tecla en el
  * banco). Ahora solo se repinta el mensaje que cambia (p. ej. «Copiado»).
  */
-const BrainMessageBubble = memo(function BrainMessageBubble({ message: m, index: i, copied, copyFailed, onCopy, onPanelAction }: {
+const BrainMessageBubble = memo(function BrainMessageBubble({ message: m, index: i, copied, copyFailed, sourceRefs, onCopy, onPanelAction }: {
     message: BrainMessage;
     index: number;
     copied: boolean;
     copyFailed: boolean;
+    sourceRefs?: SourceRef[];
     onCopy: (index: number, content: string) => Promise<void>;
     onPanelAction: (action: PanelActionId) => void;
 }) {
@@ -907,11 +997,27 @@ const BrainMessageBubble = memo(function BrainMessageBubble({ message: m, index:
                                 </p>
                             ) : null}
                             <BrainExpertTeam experts={m.experts} timedOut={m.expertsTimedOut} summary={m.expertSummary} />
-                            <BrainSources citations={m.citations} />
                         </div>
                     ) : (
                         m.content
                     )}
+                    {m.role === 'assistant' && sourceRefs ? (
+                        <nav aria-label={t('brain.sources.aria')} className="mt-2 text-xs">
+                            <span>{t('brain.sources.aria')}</span>
+                            <ul className="flex flex-wrap gap-1">
+                                {sourceRefs.map((source) => (
+                                    <li key={source.id} className="min-w-0">
+                                        <a href={`#${source.id}`} aria-label={t('brain.sources.reference', { number: source.number, document: source.label })} className="inline-flex min-h-11 min-w-11 items-center justify-center text-indigo-300 underline" onClick={(event) => {
+                                            const target = document.getElementById(source.id);
+                                            if (!target) return;
+                                            event.preventDefault();
+                                            target.focus();
+                                        }}>[{source.number}]</a>
+                                    </li>
+                                ))}
+                            </ul>
+                        </nav>
+                    ) : null}
                     {m.role === 'assistant' && (
                         <BrainAnswerMeta message={m} onPanelAction={onPanelAction} />
                     )}

@@ -1,7 +1,7 @@
 import { sameTargetUnit } from '@/lib/analyst-target-currency';
 import { chartPriceUnit } from '@/lib/market/chart-price-units';
 import type { AnalystTargets } from '@/lib/research/analyst-targets';
-import type { ResearchTtm } from '@/lib/research/ttm-display';
+import type { ResearchTtm, ResearchTtmMetric } from '@/lib/research/ttm-display';
 
 /**
  * Métricas canónicas de la ficha (auditoría 6, hallazgo 5; auditoría 7,
@@ -83,13 +83,29 @@ export function canonicalPer(
   return quote.price / epsTtm.value;
 }
 
-/** Only the canonical diluted trailing fact, without an FY/quarter or unit guess. */
-export function canonicalEpsTtm(ttm: ResearchTtm | null | undefined): { value: number; currency: string } | null {
+/** El hecho canónico de BPA diluido TTM: sin FY/trimestre, sin SIN_DATOS y con cierre de periodo. */
+function canonicalEpsTtmMetric(ttm: ResearchTtm | null | undefined): ResearchTtmMetric | null {
   const eps = ttm?.metrics.find((metric) => metric.metric === 'eps_diluted' && metric.basis === 'TTM');
   if (!eps || eps.provenance === 'SIN_DATOS' || !eps.period_end) return null;
+  return eps;
+}
+
+/** Only the canonical diluted trailing fact, without an FY/quarter or unit guess. */
+export function canonicalEpsTtm(ttm: ResearchTtm | null | undefined): { value: number; currency: string } | null {
+  const eps = canonicalEpsTtmMetric(ttm);
+  if (!eps) return null;
   const currency = /^([A-Za-z]{3})\/shares?$/.exec(eps.unit?.trim() ?? '')?.[1];
   const value = typeof eps.value === 'string' && eps.value.trim() ? Number(eps.value) : eps.value;
   return currency && finite(value) ? { value, currency } : null;
+}
+
+/**
+ * Cierre del periodo del BPA TTM canónico (el mismo hecho que canonicalEpsTtm).
+ * Es la fecha que fecha el PER canónico: sin ella no hay PER, así que la fila
+ * de Vistazo nunca muestra un PER sin fecha. null si no hay BPA canónico.
+ */
+export function canonicalEpsTtmPeriodEnd(ttm: ResearchTtm | null | undefined): string | null {
+  return canonicalEpsTtmMetric(ttm)?.period_end ?? null;
 }
 
 /**

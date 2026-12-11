@@ -25,6 +25,9 @@
     "notEvaluable": "No evaluable",
     "margin": "Margen de seguridad",
     "marginHelp": "(Valor justo − precio) / valor justo. Solo misma divisa y valor publicable.",
+   "verdictBelow": "Infravalorado según el valor justo: el precio ({price}) está un {pct} por debajo del valor justo ({fair}).",
+   "verdictAbove": "Sobrevalorado según el valor justo: el precio ({price}) está un {pct} por encima del valor justo ({fair}).",
+   "verdictAt": "En el valor justo: el precio ({price}) coincide con el valor justo ({fair}).",
     "reverseDcf": "DCF inverso: crecimiento exigido",
     "perYear": "{pct} anual",
     "modelPrice": " · precio de mercado usado {price}",
@@ -171,7 +174,11 @@
     "capex": "Inversión de capital",
     "revenueGrowth3y": "Crecimiento de ingresos (3 años)",
     "segmentOperatingMetric": "Métrica operativa del segmento {segment}",
-    "segmentValuationMultiple": "Múltiplo de valoración del segmento {segment}"
+    "segmentValuationMultiple": "Múltiplo de valoración del segmento {segment}",
+    "ovRevisiones": "sorpresa media de beneficios (revisiones)",
+    "ovInsider": "compras netas de insiders",
+    "ovShortInterest": "interés en corto (FINRA)",
+    "ovVix": "VIX (régimen)"
   },
   "canonicalFairValue": {
     "statusPublishable": "Publicable",

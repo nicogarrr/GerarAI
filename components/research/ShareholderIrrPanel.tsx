@@ -1,0 +1,109 @@
+import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale';
+import { createTranslator } from '@/lib/i18n/translate';
+import {
+  IRR_SCENARIOS,
+  formatPct,
+  formatPlain,
+  irrScenarioKey,
+  irrStatusKey,
+  type ShareholderIrrResponse,
+} from '@/lib/research/shareholder-irr';
+
+/**
+ * Valoracion por TIR del accionista (GET /api/companies/{ticker}/shareholder-irr).
+ * Valor ponderado por probabilidad como cifra oficial de este motor, valor
+ * por accion de cada escenario, TIR base a 10 anos y tabla de sensibilidad
+ * (crecimiento organico x multiplo de salida). Si el motor no puede valorar,
+ * se declara el estado con su motivo y no se pinta ninguna cifra.
+ */
+export function ShareholderIrrPanel({ data, locale = DEFAULT_LOCALE }: { data: ShareholderIrrResponse | null; locale?: Locale }) {
+  const t = createTranslator(locale);
+  if (!data) {
+    return <p className="text-sm text-gray-400">{t('research.shareholderIrr.noData')}</p>;
+  }
+  if (data.status !== 'ok') {
+    return (
+      <div>
+        <p className="text-sm text-gray-400">
+          {t(irrStatusKey(data.status))}
+          {data.reason ? `: ${data.reason}` : ''}
+        </p>
+      </div>
+    );
+  }
+  const sensitivity = data.sensitivity;
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <span className="text-sm text-gray-200">{t('research.shareholderIrr.weighted')}</span>
+        <span className="text-xl tabular-nums text-teal-300">{formatPlain(data.weighted_value_per_share, locale)}</span>
+      </div>
+      {data.value_per_share ? (
+        <ul className="space-y-2">
+          {IRR_SCENARIOS.map((scenario) => (
+            <li key={scenario} className="flex items-center justify-between gap-3 rounded-lg border border-gray-800 p-3">
+              <span className="text-sm text-gray-200">
+                {t(irrScenarioKey(scenario))}
+                {data.probabilities?.values[scenario] !== undefined ? (
+                  <span className="text-gray-400"> · {t('research.shareholderIrr.probability', { pct: formatPct(data.probabilities.values[scenario] * 100, locale) })}</span>
+                ) : null}
+              </span>
+              <span className="shrink-0 text-sm tabular-nums text-gray-100">{formatPlain(data.value_per_share?.[scenario], locale)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <p className="text-sm text-gray-300">
+        {t('research.shareholderIrr.irr10')}: {data.base_irr_10 !== null && data.base_irr_10 !== undefined ? formatPct(data.base_irr_10 * 100, locale) : t('research.shareholderIrr.notAvailable')}
+        {data.discount_rate !== null && data.discount_rate !== undefined ? (
+          <span className="text-gray-400"> · {t('research.shareholderIrr.discountRate', { rate: formatPct(data.discount_rate * 100, locale) })}</span>
+        ) : null}
+      </p>
+      {sensitivity && sensitivity.growths.length > 0 && sensitivity.multiples.length > 0 ? (
+        <div>
+          <p className="text-sm font-medium text-gray-200">{t('research.shareholderIrr.sensitivity')}</p>
+          <div className="mt-2 overflow-x-auto" role="region" aria-label={t('research.shareholderIrr.sensitivity')} tabIndex={0}>
+            <table className="w-full min-w-[480px] text-left text-sm">
+              <thead>
+                <tr className="border-b border-gray-800 text-xs uppercase tracking-wide text-gray-500">
+                  <th className="py-2 pr-4" scope="col">{t('research.shareholderIrr.growth')} \ {t('research.shareholderIrr.multiple')}</th>
+                  {sensitivity.multiples.map((multiple) => (
+                    <th className="whitespace-nowrap px-3 py-2 text-right" key={multiple} scope="col">{formatPlain(multiple, locale, 1)}x</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {sensitivity.growths.map((growth, rowIndex) => (
+                  <tr className="border-b border-gray-900" key={growth}>
+                    <th className="py-2 pr-4 text-left font-normal tabular-nums text-gray-200" scope="row">{formatPct(growth * 100, locale)}</th>
+                    {sensitivity.multiples.map((multiple, colIndex) => {
+                      const irr = sensitivity.irr[rowIndex]?.[colIndex] ?? null;
+                      return (
+                        <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-300" key={multiple}>
+                          {irr !== null ? formatPct(irr * 100, locale) : t('research.shareholderIrr.notAvailable')}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : null}
+      {data.warnings && data.warnings.length > 0 ? (
+        <div>
+          <p className="text-sm font-medium text-gray-200">{t('research.shareholderIrr.warnings')}</p>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-xs leading-5 text-amber-300/80">
+            {data.warnings.map((warning, index) => (
+              <li key={index}>{warning}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {data.method?.chosen ? (
+        <p className="text-xs text-gray-400">{t('research.shareholderIrr.method')}: {data.method.chosen}</p>
+      ) : null}
+    </div>
+  );
+}

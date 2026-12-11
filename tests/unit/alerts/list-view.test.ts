@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Alert } from '@/lib/actions/alerts.actions';
-import { filterAlerts, groupAlertEntries, isFiredAlert, presentAlertTypes, sortFiredFirst } from '@/lib/alerts/list-view';
+import { filterAlerts, groupAlertEntries, groupRuleCount, isFiredAlert, presentAlertTypes, sortFiredFirst } from '@/lib/alerts/list-view';
 
 const make = (id: string, symbol: string, overrides: Partial<Alert> = {}): Alert => ({
     _id: id, symbol, type: 'price_above', condition: { operator: '>', value: 1 }, isActive: true,
@@ -49,12 +49,43 @@ describe('filterAlerts', () => {
 });
 
 describe('groupAlertEntries', () => {
-    it('agrupa solo cuando un valor tiene 2 o más reglas y respeta el orden de la primera', () => {
-        const entries = groupAlertEntries([make('1', 'BKNG'), make('2', 'AAPL'), make('3', 'BKNG')]);
+    it('agrupa solo cuando un valor tiene 2 o más reglas distintas y respeta el orden de la primera', () => {
+        // Las dos BKNG difieren en el valor de la condición: son reglas
+        // distintas, no copias idénticas (esas se pliegan antes, ver abajo).
+        const entries = groupAlertEntries([
+            make('1', 'BKNG'),
+            make('2', 'AAPL'),
+            make('3', 'BKNG', { condition: { operator: '>', value: 2 } }),
+        ]);
         expect(entries.map((entry) => entry.kind)).toEqual(['group', 'single']);
         const group = entries[0];
-        expect(group.kind === 'group' && group.alerts.map((alert) => alert._id)).toEqual(['1', '3']);
+        expect(group.kind === 'group' && group.alerts.map(({ alert }) => alert._id)).toEqual(['1', '3']);
         expect(entries[1].kind === 'single' && entries[1].alert._id).toBe('2');
+    });
+
+    it('pliega las reglas idénticas en una sola fila con su recuento de duplicadas', () => {
+        const entries = groupAlertEntries([make('1', 'BKNG'), make('2', 'BKNG'), make('3', 'AAPL')]);
+        expect(entries.map((entry) => entry.kind)).toEqual(['single', 'single']);
+        const first = entries[0];
+        expect(first.kind === 'single' && first.alert._id).toBe('1');
+        expect(first.kind === 'single' && first.duplicates).toBe(1);
+        expect(entries[1].kind === 'single' && entries[1].duplicates).toBe(0);
+    });
+
+    it('el recuento del grupo suma las copias plegadas', () => {
+        const entries = groupAlertEntries([
+            make('1', 'BKNG'),
+            make('2', 'BKNG'),
+            make('3', 'BKNG', { condition: { operator: '>', value: 2 } }),
+        ]);
+        expect(entries).toHaveLength(1);
+        const group = entries[0];
+        expect(group.kind).toBe('group');
+        if (group.kind === 'group') {
+            expect(group.alerts.map(({ alert }) => alert._id)).toEqual(['1', '3']);
+            expect(group.alerts.map(({ duplicates }) => duplicates)).toEqual([1, 0]);
+            expect(groupRuleCount(group)).toBe(3);
+        }
     });
 });
 

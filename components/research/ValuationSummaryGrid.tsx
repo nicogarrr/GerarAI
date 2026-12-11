@@ -85,7 +85,24 @@ export function ValuationSummaryCard({ item, quote }: { item: ValuationSummary; 
     <dl className="mt-3 space-y-3 text-sm">
       <div><dt className="text-gray-400">{t('researchShared.valuationSummary.fairValue')}</dt><dd className="mt-1"><CanonicalFairValueInline asOf={fair.as_of} currency={fair.currency} emptyLabel={na} label={fair.label} locale={locale} publishable={fair.publishable} stale={fair.stale} value={fair.value} warnings={fair.warnings} /></dd>
         {fair.value == null && fair.reason ? <dd className="mt-1 text-xs text-gray-400">{readableMissingReason(valuationSummaryText(fair.reason, locale), locale)}</dd> : null}
-        {baseRate ? <dd className="mt-1 text-xs text-gray-500">{baseRate}</dd> : null}</div>
+        {baseRate ? <dd className="mt-1 text-xs text-gray-500">{baseRate}</dd> : null}
+        {/* Veredicto en llano según el VALOR INTRÍNSECO (mismo margen que la
+            fila de abajo, misma divisa): la tarjeta mostraba el valor justo,
+            la etiqueta de método del backend y un % sin decir si el precio
+            está por encima o por debajo del valor justo, mientras el objetivo
+            de analistas de la misma página apuntaba al revés (A12-vivo:
+            ASTS «Muy sobrevalorado» a 71,33 US$ con objetivo 79,34 US$;
+            UBER «Muy infravalorado» a 91,07 US$ con objetivo 71,00 US$).
+            Sin margen (misma divisa y valor publicable) no hay veredicto. */}
+        {margin !== null && fair.value != null && quote.price != null && fair.currency && quote.currency === fair.currency ? (
+          <dd className="mt-1 text-xs text-gray-300" data-testid="valuation-verdict">
+            {margin > 0
+              ? t('researchShared.valuationSummary.verdictBelow', { pct: formatPercent(margin), price: formatPrice(quote.price, fair.currency), fair: formatPrice(fair.value, fair.currency) })
+              : margin < 0
+                ? t('researchShared.valuationSummary.verdictAbove', { pct: formatPercent(-margin), price: formatPrice(quote.price, fair.currency), fair: formatPrice(fair.value, fair.currency) })
+                : t('researchShared.valuationSummary.verdictAt', { price: formatPrice(quote.price, fair.currency), fair: formatPrice(fair.value, fair.currency) })}
+          </dd>
+        ) : null}</div>
       <div><dt className="text-gray-400">{t('researchShared.valuationSummary.margin')}</dt><dd className="text-gray-100 tabular-nums">{margin === null ? na : formatPercent(margin)}</dd></div>
       <div><dt className="text-gray-400">{t('researchShared.valuationSummary.reverseDcf')}</dt><dd className="text-gray-100 tabular-nums">{r.status === 'ok' && r.required_revenue_growth != null ? t('researchShared.valuationSummary.perYear', { pct: formatPercent(r.required_revenue_growth) }) : na}</dd>
         {r.as_of ? <dd className="text-xs text-gray-400 tabular-nums">{valuationSummaryText(r.source, locale)} · {formatMarketDate(r.as_of)}{r.market_price != null && fair.currency && isValidCurrencyCode(fair.currency) ? t('researchShared.valuationSummary.modelPrice', { price: formatPrice(r.market_price, fair.currency) }) : ''}. {t('researchShared.valuationSummary.scenarioNote')}</dd> : null}
