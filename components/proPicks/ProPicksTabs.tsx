@@ -295,11 +295,10 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
                     ))}
                 </div>
                 {activeTab === 'backtest' && (<>
-                {/* Track record vivo de las selecciones reales (snapshots
-                    mensuales point-in-time), encima del baseline walk-forward:
-                    es la evidencia que de verdad le importa a Nico. */}
-                <TrackRecordView />
-
+                {/* Walk-forward ANTES del track record (vivo A12 2026-12-11):
+                    la tabla de 717 filas enterraba el unico backtest medido
+                    (neto -7,57 % vs SPY +7,23 %) y su advertencia de alcance.
+                    El track record va despues, colapsado por defecto. */}
                 <Card className="flex min-w-0 flex-col gap-4 p-4 md:flex-row md:items-center md:justify-between">
                     <p className="max-w-xl text-sm leading-6 text-gray-400">
                         {t('propicks.tabs.baselineNote')}
@@ -358,6 +357,12 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
                         <p className="text-sm">{t('propicks.tabs.backtestEmpty')}</p>
                     </Card>
                 )}
+
+                {/* Track record vivo de las selecciones reales (snapshots
+                    mensuales point-in-time), despues del walk-forward y
+                    colapsado por defecto: 717 filas sin buscador ni
+                    paginacion no pueden ir por delante del backtest. */}
+                <TrackRecordView />
 
                 </>)}
                 {dcaVisited && (
