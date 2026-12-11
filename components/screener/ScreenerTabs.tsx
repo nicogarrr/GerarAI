@@ -8,7 +8,7 @@ export type ScreenerTabKey = 'explorar' | 'filtros' | 'fosos';
 
 const TABS = [
   { href: '/screener', key: 'explorar', labelKey: 'screener.tabs.explore' },
-  { href: '/screeners', key: 'filtros', labelKey: 'screener.tabs.saved' },
+  { href: '/screener?tab=filtros', key: 'filtros', labelKey: 'screener.tabs.saved' },
   { href: '/research/moat-ranking', key: 'fosos', labelKey: 'screener.tabs.moat' },
 ] as const;
 

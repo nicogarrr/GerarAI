@@ -12,7 +12,7 @@ describe('SCREENER_PRESETS', () => {
         expect(new Set(SCREENER_PRESETS.map((preset) => preset.key)).size).toBe(6);
         for (const preset of SCREENER_PRESETS) {
             const href = screenerPresetHref(preset);
-            expect(href.startsWith('/screeners?')).toBe(true);
+            expect(href.startsWith('/screener?tab=filtros&')).toBe(true);
             expect(href).toContain(`left=${encodeURIComponent(preset.left)}`);
             expect(href).toContain(`operator=${encodeURIComponent(preset.operator)}`);
             expect(href).toContain(`right=${encodeURIComponent(preset.right)}`);
@@ -73,7 +73,7 @@ describe('veracidad de las etiquetas de presets', () => {
 // enlaces de preset queda guardado por inspección estructural del código.
 describe('objetivo táctil de los enlaces de preset', () => {
     it('cada enlace conserva inline-flex y min-h-11 (44 px)', () => {
-        const page = readFileSync('app/(root)/screeners/page.tsx', 'utf8');
+        const page = readFileSync('components/screeners/ScreenersWorkspace.tsx', 'utf8');
         const start = page.indexOf('SCREENER_PRESETS.map');
         const block = page.slice(start, page.indexOf('</ul>', start));
         const className = block.match(/<Link\s+className="([^"]+)"/)?.[1];

@@ -39,7 +39,7 @@ describe('catálogo canónico de 20 métricas', () => {
 
     it('el enlace abre el formulario con la métrica y sin valor (no ejecuta)', () => {
         const href = screenerCatalogHref('net_debt_to_ebitda');
-        expect(href).toBe('/screeners?left=net_debt_to_ebitda&operator=%3E%3D');
+        expect(href).toBe('/screener?tab=filtros&left=net_debt_to_ebitda&operator=%3E%3D');
         expect(href).not.toContain('right=');
     });
 
@@ -73,7 +73,7 @@ describe('SaveFilterForm', () => {
     });
 
     it('la página lo monta solo en resultados (un criterio) y el catálogo sale de la cobertura', () => {
-        const page = readFileSync('app/(root)/screeners/page.tsx', 'utf8');
+        const page = readFileSync('components/screeners/ScreenersWorkspace.tsx', 'utf8');
         expect(page).toContain('result.criteria.length === 1');
         expect(page.match(/<SaveFilterForm/g)).toHaveLength(1);
         expect(page).toContain('visibleCatalogKeys(metricCoverage)');

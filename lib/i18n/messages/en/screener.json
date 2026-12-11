@@ -282,6 +282,7 @@
     "noDescription": "No description",
     "noMetrics": "There are no custom metrics yet.",
     "saveThisFilter": "Save this filter",
+    "saveHelp": "Saves this filter under “Saved filters”, further down this page, where you can run, review and edit it.",
     "catalog": {
       "title": "Canonical catalog: {count} metrics with data",
       "subtitle": "Metrics the engine computes that currently have data for at least one company (live coverage). Not a usage ranking. Pick one to open the filter."

@@ -32,7 +32,7 @@ describe('screenRankingFormulaLabel', () => {
 });
 
 describe('la página de screeners usa la clave i18n, no un literal', () => {
-    const source = readFileSync('app/(root)/screeners/page.tsx', 'utf8');
+    const source = readFileSync('components/screeners/ScreenersWorkspace.tsx', 'utf8');
 
     it('sin el literal hardcodeado «ranking: {result.ranking_formula}»', () => {
         expect(source).not.toContain('ranking: {result.ranking_formula}');

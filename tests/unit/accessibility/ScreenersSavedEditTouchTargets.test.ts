@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 // select de dirección no llevaban altura propia (Input compartido h-10 = 40 px,
 // select con p-2 ≈ 33 px), bajo los 44 px de objetivo táctil a 390 px. Los dos
 // Input del formulario de alta ya llevaban min-h-11.
-const FILE = 'app/(root)/screeners/page.tsx';
+const FILE = 'components/screeners/ScreenersWorkspace.tsx';
 const TOUCH = /\b(?:max-sm:)?(?:min-h-11|h-11|h-12)\b/;
 
 function fields(): Array<{ tag: string; name: string; line: number; text: string }> {

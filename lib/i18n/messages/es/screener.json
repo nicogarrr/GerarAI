@@ -282,6 +282,7 @@
     "noDescription": "Sin descripción",
     "noMetrics": "Aún no hay métricas personalizadas.",
     "saveThisFilter": "Guardar este filtro",
+    "saveHelp": "Guarda este filtro en «Filtros guardados», más abajo en esta página: allí se consulta, se ejecuta y se edita.",
     "catalog": {
       "title": "Catálogo canónico: {count} métricas con datos",
       "subtitle": "Métricas que el motor calcula y que hoy tienen dato en alguna empresa (cobertura medida en vivo). No es un ranking de uso. Elige una para abrir el filtro."

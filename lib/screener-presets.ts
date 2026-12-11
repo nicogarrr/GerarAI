@@ -33,5 +33,5 @@ export function screenerPresetHref(preset: ScreenerPreset): string {
         operator: preset.operator,
         right: preset.right,
     });
-    return `/screeners?${params.toString()}`;
+    return `/screener?tab=filtros&${params.toString()}`;
 }

@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 // borrado. Sin nombre accesible ninguno se expone como landmark «form»
 // (#6627, #6634, #6636, #6638). Página server component: pin estructural por
 // línea, patrón de library-collection-form.
-const source = readFileSync('app/(root)/screeners/page.tsx', 'utf8');
+const source = readFileSync('components/screeners/ScreenersWorkspace.tsx', 'utf8');
 const es = JSON.parse(readFileSync('lib/i18n/messages/es/screener.json', 'utf8'));
 const en = JSON.parse(readFileSync('lib/i18n/messages/en/screener.json', 'utf8'));
 
