@@ -21,35 +21,52 @@ export async function MoversTable({ rows, caption, tickerSets, showVolume = fals
     return <p className="text-sm text-gray-500">{t('movers.table.empty')}</p>;
   }
   return (
-    <div aria-label={caption} className="scroll-affordance-x overflow-x-auto [contain:layout_paint]" role="region" tabIndex={0}>
+    /*
+     * Misma <table> en el DOM en todos los viewports (accesibilidad y
+     * tests): en <md las filas se muestran como cards apiladas
+     * (display block + etiquetas por celda) y desde md como tabla.
+     * Es el mismo patrón que la tabla principal de /screener: sin él,
+     * subidas/bajadas/activas eran la única tabla densa del screener con
+     * scroll horizontal en móvil (UX-10, auditoría 4 §2.7).
+     */
+    <div aria-label={caption} role="region" tabIndex={0}>
       <table className="w-full text-left text-xs sm:text-sm">
         <caption className="sr-only">{caption}</caption>
-        <thead className="text-xs uppercase text-gray-500">
+        <thead className="hidden text-xs uppercase text-gray-500 md:table-header-group">
           <tr>
             <th className="border-b border-gray-800 py-2 pr-2" scope="col">{t('movers.table.company')}</th>
             <th className="border-b border-gray-800 px-2 py-2 text-right" scope="col">{t('movers.table.price')}</th>
             <th className="border-b border-gray-800 px-2 py-2 text-right" scope="col">{t('movers.table.change')}</th>
-            {showVolume ? <th className="hidden border-b border-gray-800 py-2 pl-2 text-right sm:table-cell" scope="col">{t('movers.table.volume')}</th> : null}
+            {showVolume ? <th className="hidden border-b border-gray-800 py-2 pl-2 text-right md:table-cell" scope="col">{t('movers.table.volume')}</th> : null}
           </tr>
         </thead>
-        <tbody>
+        <tbody className="block space-y-3 md:table-row-group md:space-y-0">
           {rows.map((row) => (
-            <tr className="border-b border-gray-900" key={row.ticker}>
-              <th className="py-3 pr-2 text-left text-sm font-normal" scope="row">
+            <tr className="block rounded-xl border border-gray-700/60 bg-surface-2/50 p-4 md:table-row md:rounded-none md:border-0 md:border-b md:border-gray-900 md:bg-transparent md:p-0" key={row.ticker}>
+              <th className="flex items-center justify-between gap-3 py-1 text-left text-sm font-normal md:table-cell md:py-3 md:pr-2" scope="row">
+                {/* Etiqueta visual de la tarjeta: duplica la cabecera <th>,
+                    que el lector de pantalla ya anuncia. Sin aria-hidden, el
+                    nombre accesible de la fila empezaba por «Empresa» y los
+                    tests que buscan la fila por ticker dejaban de encontrarla. */}
+                <span aria-hidden="true" className="shrink-0 text-xs text-gray-500 md:hidden">{t('movers.table.company')}</span>
+                <div className="min-w-0 text-right md:text-left">
                 <Link className="relative font-semibold text-teal-300 hover:text-teal-200 before:absolute before:-inset-3.5 before:content-['']" href={`/research/${row.ticker}`}>
                   {row.ticker}
                 </Link>
                 {row.name && row.name.trim().toUpperCase() !== row.ticker.trim().toUpperCase() ? (
-                  <div className="max-w-20 truncate text-xs text-gray-500" title={row.name}>{row.name}</div>
+                  <div className="ml-auto max-w-20 truncate text-xs text-gray-500 md:ml-0 md:max-w-40" title={row.name}>{row.name}</div>
                 ) : null}
-                {showVolume ? <div className="mt-1 text-xs text-gray-500 sm:hidden">{t('movers.table.volShort')} {row.volume == null ? NA : formatCompact(row.volume, { maximumFractionDigits: 1 })}</div> : null}
+                {showVolume ? <div className="mt-1 text-xs text-gray-500 md:hidden">{t('movers.table.volShort')} {row.volume == null ? NA : formatCompact(row.volume, { maximumFractionDigits: 1 })}</div> : null}
                 <TickerContextBadges
                   portfolioTickers={tickerSets.portfolioTickers}
                   ticker={row.ticker}
                   watchlistTickers={tickerSets.watchlistTickers}
                 />
+                </div>
               </th>
-              <td className="py-3 px-2 text-right text-gray-300">
+              <td className="flex items-center justify-between gap-3 py-1 px-0 text-right text-gray-300 md:table-cell md:py-3 md:px-2">
+                <span aria-hidden="true" className="shrink-0 text-xs text-gray-500 md:hidden">{t('movers.table.price')}</span>
+                <div className="min-w-0 text-right">
                 {/* Sin divisa valida el precio se muestra sin simbolo, nunca como USD inventado (regla de lib/format).
                     Sin precio (divisa no declarada) va N/D con su motivo. */}
                 <span className="whitespace-nowrap">{row.price == null ? NA : isValidCurrencyCode(row.currency) ? formatPrice(row.price, row.currency) : formatNumber(row.price)}</span>
@@ -60,11 +77,13 @@ export async function MoversTable({ rows, caption, tickerSets, showVolume = fals
                     {row.registered_at ? <span className="block whitespace-nowrap">{t('movers.table.registered', { datetime: formatUserDateTime(row.registered_at, { hour: '2-digit', minute: '2-digit', timeZoneName: 'short' }) })}</span> : null}
                   </div>
                 ) : null}
+                </div>
               </td>
-              <td className={`py-3 px-2 text-right whitespace-nowrap font-medium ${changeToneClass(row.change_pct)}`}>
-                {formatPct(row.change_pct)}
+              <td className={`flex items-center justify-between gap-3 py-1 px-0 text-right whitespace-nowrap font-medium md:table-cell md:py-3 md:px-2 ${changeToneClass(row.change_pct)}`}>
+                <span aria-hidden="true" className="shrink-0 text-xs font-normal text-gray-500 md:hidden">{t('movers.table.change')}</span>
+                <span>{formatPct(row.change_pct)}</span>
               </td>
-              {showVolume ? <td className="hidden py-3 pl-2 text-right whitespace-nowrap text-gray-400 sm:table-cell">{row.volume == null ? NA : formatCompact(row.volume, { maximumFractionDigits: 1 })}</td> : null}
+              {showVolume ? <td className="hidden py-3 pl-2 text-right whitespace-nowrap text-gray-400 md:table-cell">{row.volume == null ? NA : formatCompact(row.volume, { maximumFractionDigits: 1 })}</td> : null}
             </tr>
           ))}
         </tbody>
