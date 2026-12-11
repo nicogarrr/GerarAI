@@ -608,7 +608,24 @@ class FinancialSnapshotBuilder:
             # La deuda neta de la fuente no es «deuda − caja» de este cierre:
             # definición distinta (o ya neta de inversiones). No se adivina.
             return
-        sources = list(snapshot.derived.get("net_debt") or ([net.id] if net.id is not None else []))
+        sources = list(snapshot.derived.get("net_debt") or [])
+        if not sources:
+            if net.is_reported:
+                # Hecho reportado (p. ej. FMP netDebt): el mismo es componente.
+                sources = [net.id] if net.id is not None else []
+            else:
+                # Hecho derivado en ingesta (SEC: deuda − caja con
+                # is_reported=False): un derivado no puede apoyar a otro
+                # derivado — el auditor lo rechaza (`_component_ok` exige
+                # hecho reportado) y la tesis queda bloqueada por la deuda
+                # neta sin fuente. Los componentes reales son deuda y caja
+                # del mismo cierre, que ya se usaron para comprobar que la
+                # neta es exactamente deuda − caja (tolerancia de arriba).
+                sources = [
+                    f.id
+                    for f in (debt, cash)
+                    if f is not None and f.id is not None
+                ]
         if investments.id is not None:
             sources.append(investments.id)
         snapshot.facts["net_debt"] = FinancialFact(
