@@ -395,6 +395,7 @@
     "priceAsOf": "precio al {date}",
     "dividendTtm": "Dividendo TTM",
     "loadError": "No se pudo cargar el cribado deep value.",
+    "timeout": "El cribado deep value no respondió en 30 segundos. Puede ser un fallo temporal; reintenta.",
     "rankedTitle": "Cribado con datos aptos para puntuar",
     "reviewTitle": "Revisión de datos, fuera del ranking",
     "reviewPending": "Pendiente de revisión de datos",
