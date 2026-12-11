@@ -633,3 +633,20 @@ def test_price_alert_includes_company_currency_in_message(db):
     service.evaluate(db, rule)
     alert = db.query(ResearchAlert).one()
     assert "EUR)" in alert.message
+
+
+def test_close_thresholds_keep_distinct_rules_and_evaluate_exact_values(db):
+    company = _company(db)
+    _price(db, company, day=date.today(), close="3.195915")
+    service = AlertRuleService()
+    lower = service.create(db, company, rule_type="price_above", operator=">", value="3.19591436")
+    higher = service.create(db, company, rule_type="price_above", operator=">", value="3.19591536")
+    assert lower.id != higher.id
+    assert lower.condition["value"] == "3.19591436"
+    assert higher.condition["value"] == "3.19591536"
+    assert service.create(db, company, rule_type="price_above", operator=">", value="3.19591436").id == lower.id
+    assert service.evaluate(db, lower)["matched"] is True
+    assert service.evaluate(db, higher)["matched"] is False
+    alert = db.query(ResearchAlert).one()
+    assert alert.title == "AAPL: price_above > ≈3,1959"
+    assert alert.metadata_["condition"] == {"operator": ">", "value": "3.19591436"}
