@@ -1,6 +1,7 @@
 'use client';
 
 import { openBrain } from '@/lib/brain/open-brain';
+import { markEarlyOpenHydrated } from '@/lib/early-open';
 import { BrainGlassesIcon } from '@/components/brain/BrainGlassesIcon';
 import { useT } from '@/lib/i18n/client';
 
@@ -15,6 +16,7 @@ export default function HeaderBrainButton() {
     return (
         <button
             type="button"
+            ref={markEarlyOpenHydrated}
             data-early-open="brain"
             aria-label={t('brain.openAria')}
             title={t('brain.name')}
