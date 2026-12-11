@@ -233,12 +233,19 @@ export function AlertsList(props: Props) {
     const [openRows, setOpenRows] = useState<Set<string>>(() => new Set());
     const [openGroups, setOpenGroups] = useState<Set<string>>(() => new Set());
 
-    const firedCount = alerts.filter(isFiredAlert).length;
     const types = useMemo(() => presentAlertTypes(alerts), [alerts]);
-    const entries = useMemo<AlertListEntry[]>(() => {
-        const visible = filterAlerts(alerts, filter, query, isSnoozed);
-        return groupAlertEntries(sortFiredFirst(visible));
-    }, [alerts, filter, query, isSnoozed]);
+    /**
+     * Cabecera y pie comparten la misma base: `visible` son las reglas tras
+     * filtro/búsqueda y `entries` esas mismas reglas agrupadas por valor
+     * (una entrada por valor). Antes la cabecera contaba todas las reglas
+     * sin filtrar (alerts.length, p. ej. 793) y el pie las entradas
+     * agrupadas filtradas (entries.length, p. ej. 571): dos cifras distintas
+     * en la misma pantalla sin explicar la unidad.
+     */
+    const visible = useMemo(() => filterAlerts(alerts, filter, query, isSnoozed), [alerts, filter, query, isSnoozed]);
+    const entries = useMemo<AlertListEntry[]>(() => groupAlertEntries(sortFiredFirst(visible)), [visible]);
+    const visibleCount = visible.length;
+    const firedCount = visible.filter(isFiredAlert).length;
     const slice = paginateItems(entries, page);
     const filtered = filter !== 'all' || query.trim() !== '';
 
@@ -253,7 +260,16 @@ export function AlertsList(props: Props) {
         setPage(1);
     };
 
-    const total = alerts.length === 1 ? ti('alerts.view.totalOne') : ti('alerts.view.total', { total: alerts.length });
+    // «X alertas en Y valores»: el sufijo de grupos solo aparece cuando
+    // agrupar colapsa algo (entries.length < visibleCount); sin agrupar la
+    // cabecera no cambia («2 alertas», como espera lote47-alerts-list). El
+    // pie («Filas {from}-{to} de {total} valores») ya contaba entradas, así
+    // que ahora su {total} es el mismo Y de la cabecera.
+    const groupsSuffix =
+        entries.length < visibleCount
+            ? ` ${entries.length === 1 ? ti('alerts.view.totalGroupsOne') : ti('alerts.view.totalGroups', { groups: entries.length })}`
+            : '';
+    const total = visibleCount === 1 ? ti('alerts.view.totalOne') : `${ti('alerts.view.total', { total: visibleCount })}${groupsSuffix}`;
     const fired = firedCount === 1 ? ti('alerts.view.firedOne') : ti('alerts.view.fired', { fired: firedCount });
     const chip = (value: AlertListFilter, text: string) => (
         <button

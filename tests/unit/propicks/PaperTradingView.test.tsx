@@ -28,8 +28,34 @@ describe('Paper trading read-only loading and local mocked feed', () => {
         mocks.load.mockRejectedValue(new Error('offline'));
         render(<PaperTradingView />);
         expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo cargar la cartera simulada.');
-        expect(screen.queryByRole('button')).not.toBeInTheDocument();
+        expect(screen.queryByText(/Sin propuestas del modelo/)).not.toBeInTheDocument();
+        // Reintentar sí (nueva petición, A11); generar propuestas, no.
+        expect(screen.getByRole('button', { name: 'Reintentar' })).toBeEnabled();
+        expect(screen.queryByRole('button', { name: 'Generar propuestas simuladas' })).not.toBeInTheDocument();
     });
+    it('retries a timed-out read without exposing generation, then ignores its late result', async () => {
+        let finish!: (data: PaperState) => void;
+        mocks.load.mockReset()
+            .mockReturnValueOnce(new Promise<PaperState>((resolve) => { finish = resolve; }))
+            .mockResolvedValueOnce(empty());
+        vi.useFakeTimers();
+        try {
+            render(<PaperTradingView />);
+            await act(async () => { await vi.advanceTimersByTimeAsync(34_999); });
+            expect(screen.getByRole('status')).toHaveTextContent(/Cargando cartera simulada/);
+            await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+            expect(screen.getByRole('alert')).toHaveTextContent(/no respondió en 35 segundos/);
+            expect(screen.queryByRole('button', { name: 'Generar propuestas simuladas' })).not.toBeInTheDocument();
+            fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+            await act(async () => {});
+            expect(screen.getByRole('heading', { name: 'Resultados simulados de la IA' })).toBeInTheDocument();
+            await act(async () => finish({ ...empty(), error: 'late' }));
+            expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+            expect(mocks.load).toHaveBeenCalledTimes(2);
+            expect(mocks.feed).not.toHaveBeenCalled();
+        } finally { vi.useRealTimers(); }
+    });
+
     it('respects an explicit action error and does not interpret it as an empty portfolio', async () => {
         mocks.load.mockResolvedValue({ ...empty(), error: 'No se pudo cargar la cartera simulada.' });
         render(<PaperTradingView />);
