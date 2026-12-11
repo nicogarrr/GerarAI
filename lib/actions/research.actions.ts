@@ -13,6 +13,7 @@ import type { components } from '@/lib/research/openapi.generated';
 import type { JournalFairValue, JournalTrade } from '@/lib/research/journal-trade';
 import type { ResearchTtm } from '@/lib/research/ttm-display';
 import type { DebtLeasesResponse } from '@/lib/research/debt-leases';
+import type { ShareholderIrrResponse } from '@/lib/research/shareholder-irr';
 import type { TrackRecordLike, ValuationMethodLike } from '@/lib/research/valuation-method';
 
 
@@ -945,6 +946,10 @@ export async function getResearchTtm(ticker: string) {
 
 export async function getResearchDebtLeases(ticker: string) {
   return getJson<DebtLeasesResponse | null>(`/api/companies/${encodeURIComponent(ticker.toUpperCase())}/debt-leases`, null);
+}
+
+export async function getResearchShareholderIrr(ticker: string) {
+  return getJson<ShareholderIrrResponse | null>(`/api/companies/${encodeURIComponent(ticker.toUpperCase())}/shareholder-irr`, null);
 }
 
 export async function getResearchFinancialsWorkspace(ticker: string) {
