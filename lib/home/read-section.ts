@@ -46,7 +46,7 @@ export const isPortfolioSection = (value: unknown): value is PortfolioSummary =>
 
 // AlertRuleOut.rule_type is an open string. It includes thesis rules and legacy
 // rows; only the renderer decides whether a price-specific label makes sense.
-export type HomeAlertRule = { _id: string; symbol: string; type: string; name?: string | null; condition: { value?: unknown } };
+export type HomeAlertRule = { _id: string; symbol: string; type: string; name?: string | null; condition: { operator?: unknown; value?: unknown } };
 export type HomeAlerts = { rules: HomeAlertRule[]; total?: number; triggered: TriggeredAlertDelivery[] };
 export const isAlertsSection = (value: unknown): value is HomeAlerts => record(value)
     && Array.isArray(value.rules) && (value.total === undefined || (count(value.total) && value.total >= value.rules.length))

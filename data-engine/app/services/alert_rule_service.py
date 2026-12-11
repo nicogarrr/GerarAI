@@ -23,6 +23,7 @@ from app.models import (
 )
 from app.services.market_calendar import ticker_market_closed
 from app.services.notification_service import NotificationService
+from app.services.number_format import format_number_es
 from app.services.portfolio_ledger_service import trade_price_fallbacks
 from app.services.price_freshness import close_is_stale
 from app.services.price_units import close_in_company_currency, listing_price
@@ -108,6 +109,32 @@ def _validate_condition(rule_type: str, operator: str, value: Any) -> tuple[str,
 def _rule_name(ticker: str, rule_type: str, operator: str, value: Any) -> str:
     """Nombre visible de la regla (y clave del UNIQUE tenant+compania+nombre)."""
     return f"{ticker}: {rule_type} {operator} {value}"[:300]
+
+
+def _display_rule_name(rule: AlertRule, ticker: str, language: str) -> str:
+    """Compact new notifications without changing rule identity or evaluation."""
+    condition = rule.condition or {}
+    operator = condition.get("operator")
+    value = condition.get("value")
+    if rule.rule_type not in _NUMERIC_RULE_TYPES or not isinstance(operator, str) or operator not in _OPERATORS:
+        return rule.name
+    if _numeric_threshold(value) is None:
+        return rule.name
+    exact = Decimal(str(value).strip())
+    size = abs(exact)
+    if 0 < size < Decimal("0.0001"):
+        # Decimal place rounding would label a nonzero threshold as zero.
+        return rule.name
+    digits = 2 if size >= 100 else 3 if size >= 10 else 4
+    compact = format_number_es(exact, digits)
+    if compact is None:
+        return rule.name
+    ungrouped = compact.replace(".", "").replace(",", ".")
+    if Decimal(ungrouped) != exact:
+        compact = f"≈{compact}"
+    if language == "en":
+        compact = compact.translate(str.maketrans(".,", ",."))
+    return f"{ticker}: {rule.rule_type} {operator} {compact}"
 
 
 class AlertRuleService:
@@ -344,13 +371,13 @@ class AlertRuleService:
                 if observation.get("kind") == "market_price" and getattr(company, "currency", None)
                 else ""
             )
+            alert_title = _display_rule_name(rule, company.ticker, language)
             alert_message = (
-                f"{company.ticker}: rule «{rule.name}» was met (observed value: {observed}{currency_suffix})."
+                f"{company.ticker}: rule «{alert_title}» was met (observed value: {observed}{currency_suffix})."
                 if language == "en"
-                else f"{company.ticker}: se cumplió la regla «{rule.name}» "
+                else f"{company.ticker}: se cumplió la regla «{alert_title}» "
                 f"(valor observado: {observed}{currency_suffix})."
             )
-            alert_title = rule.name
             if observation.get("kind") == "thesis_metric":
                 from app.services.thesis_invalidation_rules import (
                     alert_message as thesis_alert_message,
