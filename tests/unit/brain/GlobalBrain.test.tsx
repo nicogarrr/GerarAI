@@ -367,7 +367,16 @@ describe('GlobalBrain: chat de cartera', () => {
         ask('Segunda pregunta');
         await screen.findByText('Segunda respuesta');
         expect(screen.getAllByRole('region', { name: 'Fuentes de la conversación' })).toHaveLength(1);
-        expect(screen.queryByRole('region', { name: 'Fuentes de esta respuesta' })).not.toBeInTheDocument();
+        const refs = screen.getAllByRole('navigation', { name: 'Fuentes de esta respuesta' });
+        expect(refs).toHaveLength(2);
+        const firstShared = within(refs[0]).getByRole('link', { name: /Informe 10-K/ });
+        const secondShared = within(refs[1]).getByRole('link', { name: /Informe 10-K/ });
+        expect(secondShared.getAttribute('href')).toBe(firstShared.getAttribute('href'));
+        expect(within(refs[0]).getByRole('link', { name: /Carta 2021/ })).toBeInTheDocument();
+        expect(within(refs[1]).queryByRole('link', { name: /Carta 2021/ })).not.toBeInTheDocument();
+        expect(within(refs[1]).getByRole('link', { name: /Nota 2022/ })).toBeInTheDocument();
+        fireEvent.click(secondShared);
+        expect(document.getElementById(secondShared.getAttribute('href')!.slice(1))).toHaveFocus();
         expect(screen.getAllByText('Informe 10-K')).toHaveLength(1);
         expect(screen.getAllByText('Carta 2021')).toHaveLength(1);
         expect(screen.getAllByText('Nota 2022')).toHaveLength(1);

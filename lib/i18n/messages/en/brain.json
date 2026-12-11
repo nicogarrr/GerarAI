@@ -8,6 +8,7 @@
   "hintBrain": "Ask the Brain",
   "sources": {
     "aria": "Sources for this answer",
+    "reference": "Source {number}: {document}",
     "conversationAria": "Sources for this conversation",
     "title": "Sources",
     "page": " · Page {page}",
