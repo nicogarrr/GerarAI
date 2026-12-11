@@ -2172,9 +2172,9 @@
     "scenarioBase": "Base",
     "scenarioBull": "Optimista",
     "probability": "Probabilidad {pct}",
-    "status-insufficient": "Datos insuficientes",
-    "status-not_meaningful": "No significativo",
-    "status-not_applicable": "No aplicable"
+    "statusInsufficient": "Datos insuficientes",
+    "statusNotMeaningful": "No significativo",
+    "statusNotApplicable": "No aplicable"
   },
   "thesisWithheld": {
     "dated": "Texto archivado de v{version}, generada el {date}: resumen y cifras retenidos porque {reason}. No se presentan como análisis actual; el original se conserva guardado.",
