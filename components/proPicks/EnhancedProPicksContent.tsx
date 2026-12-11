@@ -12,7 +12,7 @@ import { generateFunnelRunNow } from '@/lib/actions/propicks-funnel.actions';
 import { allNeutralCategory, categoryDisplay } from '@/lib/propicks/category-display';
 import { CATEGORY_KEYS, categoryNeutralNote } from './category-display';
 import { reasonDisplayText } from './monthlyRebalance';
-import { addToWatchlist } from '@/lib/actions/watchlist.actions';
+import { addToWatchlist, removeFromWatchlist } from '@/lib/actions/watchlist.actions';
 import { metricLabel } from '@/lib/research/metric-labels';
 import { etiquetaSector } from '@/lib/labels';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
@@ -63,22 +63,41 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
     );
     const [following, setFollowing] = useState<string | null>(null);
 
+    // «Siguiendo» es un toggle real (vivo A12): antes era un boton
+    // deshabilitado sin forma de dejar de seguir desde aqui. El boton vive
+    // FUERA del <Link> de la tarjeta (ver abajo): un boton dentro de un
+    // enlace es HTML invalido y dos controles anidados.
     const handleFollow = async (e: React.MouseEvent, symbol: string, company: string) => {
         e.preventDefault();
         e.stopPropagation();
         const key = symbol.trim().toUpperCase();
-        if (followed[key] || following) return;
+        if (following) return;
+        const wasFollowed = Boolean(followed[key]);
         setFollowing(symbol);
         try {
-            const res = await addToWatchlist(symbol, company);
-            if (res.success) {
-                setFollowed((prev) => ({ ...prev, [key]: true }));
-                toast.success(t('propicks.content.followAdded', { symbol }));
+            if (wasFollowed) {
+                const res = await removeFromWatchlist(symbol);
+                if (res.success) {
+                    setFollowed((prev) => {
+                        const next = { ...prev };
+                        delete next[key];
+                        return next;
+                    });
+                    toast.success(t('propicks.content.followRemoved', { symbol }));
+                } else {
+                    toast.error(t('propicks.content.unfollowError'));
+                }
             } else {
-                toast.error(t('propicks.content.followError'));
+                const res = await addToWatchlist(symbol, company);
+                if (res.success) {
+                    setFollowed((prev) => ({ ...prev, [key]: true }));
+                    toast.success(t('propicks.content.followAdded', { symbol }));
+                } else {
+                    toast.error(t('propicks.content.followError'));
+                }
             }
         } catch {
-            toast.error(t('propicks.content.followError'));
+            toast.error(t(wasFollowed ? 'propicks.content.unfollowError' : 'propicks.content.followError'));
         } finally {
             setFollowing(null);
         }
@@ -205,24 +224,13 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                     onApply={handleApplyFilters}
                 />
 
-                {/* Refresh Button */}
+                {/* Estado de la consulta (sin boton propio): «Aplicar filtros»
+                    ya relee la seleccion con los filtros actuales, asi que un
+                    segundo boton «Actualizar seleccion» duplicaba la accion
+                    (vivo A12: dos botones que parecen hacer lo mismo). El
+                    reintento tras error y el vacio siguen usando handleRefresh. */}
                 <Card className="mt-4 p-4">
-                    <Button
-                        onClick={handleRefresh}
-                        disabled={loading}
-                        aria-busy={loading}
-                        className="min-h-11 w-full gap-2 whitespace-normal text-center leading-tight"
-                    >
-                        {loading ? (
-                            <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
-                        ) : (
-                            <RefreshCw aria-hidden="true" className="h-4 w-4" />
-                        )}
-                        {/* QA: el botón debe anunciar el estado por sí mismo
-                            (primario legible y etiqueta que cambia). */}
-                        <span>{loading ? t('propicks.content.refreshing') : t('propicks.content.refresh')}</span>
-                    </Button>
-                    <p aria-live="polite" role="status" className="mt-3 text-xs text-gray-400">
+                    <p aria-live="polite" role="status" className="text-xs text-gray-400">
                         {loading ? t('propicks.content.querying') : refreshStatus}
                     </p>
                     {lastGenerated && (
@@ -265,6 +273,21 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                         de las categorías no decían qué significan. */}
                     {picks.length > 0 ? (
                         <p className="mt-2 text-xs leading-5 text-gray-500">{t('propicks.content.gradeLegend')}</p>
+                    ) : null}
+                    {/* Notas que se repetian en las 20 tarjetas (40 bloques
+                        identicos en vivo): una sola vez aqui, junto a los
+                        picks. La del margen explica por que un valor «caro»
+                        (margen de seguridad negativo: NVDA -30,6 %, META
+                        -14,7 %, AAPL -71,9 % en vivo) puede liderar el
+                        ranking: el margen no puntua. */}
+                    {picks.length > 0 ? (
+                        <div className="mt-3 space-y-1.5 rounded-md border border-gray-700/60 bg-surface-2/40 p-3">
+                            <p className="text-xs leading-5 text-amber-200/80">{t('propicks.content.dcfExcludedNote')}</p>
+                            <p className="text-xs leading-5 text-gray-400">{t('propicks.content.marginNote')}</p>
+                            <p className="text-xs leading-5 text-gray-400">
+                                {t('propicks.content.confidence')}: {t('propicks.content.confidenceNote')}
+                            </p>
+                        </div>
                     ) : null}
                 </div>
 
@@ -331,12 +354,14 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                 ) : picks.length > 0 ? (
                     <div className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2">
                         {picks.map((pick, index) => (
-                            <Link
+                            <Card
                                 key={pick.symbol}
-                                href={`/research/${pick.symbol}`}
-                                className="block"
+                                className="flex h-full min-w-0 flex-col p-4 transition-all duration-200 group hover:bg-gray-800 sm:p-5"
                             >
-                                <Card className="h-full min-w-0 p-4 transition-all duration-200 group hover:bg-gray-800 sm:p-5">
+                                <Link
+                                    href={`/research/${pick.symbol}`}
+                                    className="block flex-1"
+                                >
                                     <div className="mb-3 flex min-w-0 items-start justify-between gap-3">
                                         <div className="min-w-0 flex-1">
                                             <div className="flex items-center gap-2 mb-1">
@@ -422,14 +447,9 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                                             {t('propicks.content.naNote')}
                                         </div>
                                     )}
-                                    {/* La valoración DCF no forma parte del embudo v1: un puesto
-                                        alto aquí no significa que la empresa esté barata. La
-                                        advertencia va en cada fila porque la ficha puede decir
-                                        lo contrario («A evitar») sin que el usuario la abra. */}
-                                    <p className="mb-2 text-xs leading-4 text-amber-200/80">
-                                        {t('propicks.content.dcfExcludedNote')}
-                                    </p>
-
+                                    {/* Las advertencias de DCF y de confianza viven una sola
+                                        vez en la cabecera (ver arriba): repetirlas en las 20
+                                        tarjetas eran 40 bloques identicos (vivo A12). */}
                                     <div className="mb-3 rounded-md border border-teal-500/20 bg-teal-500/5 px-3 py-2">
                                         <span className="text-xs text-gray-400">
                                             {t('propicks.content.confidence')}{' '}
@@ -437,7 +457,6 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                                                 {pick.confidence === null ? t('common.na') : `${formatNumber(pick.confidence, { maximumFractionDigits: 0 })}/100`}
                                             </span>
                                         </span>
-                                        <p className="mt-1 text-xs text-gray-400">{t('propicks.content.confidenceNote')}</p>
                                     </div>
 
                                     {pick.confidenceReasons.length > 0 && (
@@ -458,42 +477,44 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                                         </p>
                                     )}
 
-                                    <div className="flex items-center justify-between pt-3 border-t border-gray-700 mt-auto">
-                                        {(() => {
-                                            const isFollowed = Boolean(followed[pick.symbol.trim().toUpperCase()]);
-                                            return (
-                                        <Button
-                                            variant="ghost"
-                                            size="sm"
-                                            onClick={(e) => handleFollow(e, pick.symbol, pick.company)}
-                                            disabled={isFollowed || following === pick.symbol}
-                                            aria-busy={following === pick.symbol}
-                                            className="h-11 gap-1.5 text-xs text-gray-400 hover:text-teal-400 sm:h-8"
-                                        >
-                                            {following === pick.symbol ? (
-                                                <Loader2 aria-hidden="true" className="h-3 w-3 animate-spin" />
-                                            ) : isFollowed ? (
-                                                <Check aria-hidden="true" className="h-3 w-3 text-teal-400" />
-                                            ) : (
-                                                <Plus aria-hidden="true" className="h-3 w-3" />
-                                            )}
-                                            {isFollowed ? t('propicks.followed') : t('propicks.follow')}
-                                        </Button>
-                                            );
-                                        })()}
-                                        {/* No es un <Button>: esta tarjeta entera
-                                            es un <Link> y anidar un boton sin
-                                            onClick dentro de un enlace produce
-                                            dos elementos interactivos anidados
-                                            (HTML invalido) y un boton que no
-                                            hace nada. El enlace ya es la accion. */}
-                                        <span className="inline-flex h-11 items-center gap-2 text-xs text-gray-400 group-hover:text-teal-400 sm:h-8">
-                                            {t('propicks.content.viewAnalysis')}
-                                            <ArrowRight aria-hidden="true" className="h-3 w-3" />
-                                        </span>
-                                    </div>
-                                </Card>
-                            </Link>
+                                </Link>
+                                {/* Pie FUERA del enlace de la tarjeta (vivo A12):
+                                    un boton dentro de un <Link> son dos controles
+                                    anidados (HTML invalido). «Seguir» es ahora un
+                                    toggle real: deja de seguir desde aqui. */}
+                                <div className="flex items-center justify-between pt-3 border-t border-gray-700 mt-3">
+                                    {(() => {
+                                        const isFollowed = Boolean(followed[pick.symbol.trim().toUpperCase()]);
+                                        return (
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={(e) => handleFollow(e, pick.symbol, pick.company)}
+                                        disabled={following === pick.symbol}
+                                        aria-busy={following === pick.symbol}
+                                        aria-pressed={isFollowed}
+                                        className="h-11 gap-1.5 text-xs text-gray-400 hover:text-teal-400 sm:h-8"
+                                    >
+                                        {following === pick.symbol ? (
+                                            <Loader2 aria-hidden="true" className="h-3 w-3 animate-spin" />
+                                        ) : isFollowed ? (
+                                            <Check aria-hidden="true" className="h-3 w-3 text-teal-400" />
+                                        ) : (
+                                            <Plus aria-hidden="true" className="h-3 w-3" />
+                                        )}
+                                        {isFollowed ? t('propicks.followed') : t('propicks.follow')}
+                                    </Button>
+                                        );
+                                    })()}
+                                    <Link
+                                        href={`/research/${pick.symbol}`}
+                                        className="inline-flex h-11 items-center gap-2 text-xs text-gray-400 group-hover:text-teal-400 sm:h-8"
+                                    >
+                                        {t('propicks.content.viewAnalysis')}
+                                        <ArrowRight aria-hidden="true" className="h-3 w-3" />
+                                    </Link>
+                                </div>
+                            </Card>
                         ))}
                     </div>
                 ) : null}
