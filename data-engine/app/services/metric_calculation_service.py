@@ -2563,14 +2563,24 @@ class MetricCalculationService:
         component_results.append(capex_da_result)
 
         profile, profile_reason = financial_quality_profile(company)
-        if profile in NONCOMPARABLE_PROFILES:
-            # Do not turn losses/investment in an early-stage company, bank or
-            # cyclical business into a spurious zero-out-of-eight "moat".
-            # The computed components remain accessible as raw diagnostics.
-            checks = [
-                {**check, "passed": None, "reason": "not_applicable_to_profile"}
-                for check in checks
-            ]
+        if profile == "unknown":
+            # Do not restore historical comparisons from serialized operands:
+            # a prior run may have rejected their scope or basis. Record only
+            # comparisons made here with traceable inputs for both sides.
+            components = {result.metric: result for result in component_results}
+            for check in checks:
+                inputs = [components[check["metric"]]]
+                if check["metric"] in {"roic", "cfroi_approx"}:
+                    inputs.append(components["wacc"])
+                if check["passed"] is None:
+                    continue
+                if check.get("approximation") or not all(r.source_fact_ids for r in inputs):
+                    check.update(passed=None, reason="diagnostic_provenance_unavailable")
+                    continue
+                check["source_fact_ids"] = sorted({fact_id for r in inputs for fact_id in r.source_fact_ids})
+        elif profile in NONCOMPARABLE_PROFILES:
+            # Components remain in their own metric traces, not a score.
+            checks = [{**check, "passed": None, "reason": "not_applicable_to_profile"} for check in checks]
         # Assemble the complete trace before the single upsert. JSON columns do
         # not track mutations of a dictionary already assigned to an ORM row.
         result = self._quality_score_result(
@@ -2582,6 +2592,8 @@ class MetricCalculationService:
             checks,
             component_results,
         )
+        if profile in NONCOMPARABLE_PROFILES:
+            result.value = None
         result.calculation_trace.update({
             "profile": profile,
             "profile_label": PROFILE_LABELS[profile],
@@ -2589,7 +2601,7 @@ class MetricCalculationService:
             "score_comparable": profile not in NONCOMPARABLE_PROFILES,
             "interpretation": (
                 "Diagnóstico de calidad financiera; no demuestra un foso competitivo."
-                if profile not in NONCOMPARABLE_PROFILES else
+                if profile == "unknown" or profile not in NONCOMPARABLE_PROFILES else
                 "Estos umbrales generales no son pertinentes para este perfil. "
                 "El foso requiere evidencia cualitativa verificable."
             ),

@@ -27,6 +27,23 @@ describe('moat financial checks require comparable evidence',()=>{
     });
     it('uses a matching profile reason, but not a stale reason from another profile',()=>{const ui=render(<MoatPanel metric={metric({profile:'early_stage',profile_reason:'Fixture specific reason'})} company={{...mature,company_type:'pre_fcf'}} ti={ti}/>);expect(screen.getByText(/Fixture specific reason/)).toBeInTheDocument();ui.rerender(<MoatPanel metric={metric({profile:'mature',profile_reason:'Wrong profile reason'})} company={{...mature,company_type:'bank'}} ti={ti}/>);expect(screen.queryByText(/Wrong profile reason/)).not.toBeInTheDocument();});
     it('honors backend non-comparability even for mature company metadata',()=>{render(<MoatPanel metric={metric({score_comparable:false,profile:'mature',profile_reason:'Backend exclusion'})} company={mature} ti={ti}/>);expect(screen.getByText(/Backend exclusion/)).toBeInTheDocument();expect(screen.queryByRole('list')).not.toBeInTheDocument();});
+    it('shows only explicitly sourced diagnostics for the current unclassified profile, never a score', () => {
+        const company = {...mature, company_type: 'research_candidate'};
+        const candidate = check('fcf_margin_5y_gt_5pct', 'fcf_margin_5y', '0.08', '0.05', null);
+        const trace = {profile: 'unknown', score_comparable: false, score: 8, checks_evaluable: 8};
+        const ui = render(<MoatPanel metric={metric({...trace, checks: [{...candidate, reason: 'not_applicable_to_profile'}]})} company={company} ti={ti}/>);
+        expect(screen.queryByRole('list')).not.toBeInTheDocument();
+        ui.rerender(<MoatPanel metric={metric({...trace, checks: [
+            {...candidate, passed: true, source_fact_ids: [7]},
+            {...check('roic_gt_wacc', 'roic', '0.42', '0.05', true), source_fact_ids: []},
+        ]}, 'partial')} company={company} ti={ti} fmt={fmt}/>);
+        expect(screen.getByRole('status')).toHaveTextContent('1 of 8 checks have traceable inputs');
+        expect(screen.queryByText(/8\/8|42%/)).not.toBeInTheDocument();
+        expect(screen.getAllByLabelText('passed')).toHaveLength(1);
+        expect(screen.getAllByLabelText('not assessable')).toHaveLength(1);
+        ui.rerender(<MoatPanel metric={metric({...trace, checks: [{...candidate, passed: true, source_fact_ids: [7]}]})} company={{...company, sector: 'Financials'}} ti={ti}/>);
+        expect(screen.queryByRole('list')).not.toBeInTheDocument();
+    });
     it('uses the explicit backend counts and threshold when provided',()=>{render(<MoatPanel metric={metric({score:1,checks_total:1,checks_evaluable:1,profile_label:'Fixture mature',checks:[check('capex_to_da_5y_le_150pct','capex_to_da_5y','1.1','1.2',true)]})} company={mature} ti={ti} fmt={fmt}/>);expect(screen.getByText('1/1')).toBeInTheDocument();expect(screen.getByText('≤ 1.2')).toBeInTheDocument();expect(screen.getByText(/Fixture mature/)).toBeInTheDocument();});
 });
 describe('qualitative moat evidence is not a numeric verdict',()=>{

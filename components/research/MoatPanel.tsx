@@ -18,6 +18,7 @@ type MoatCheck = {
   value: string | null;
   passed: boolean | null;
   reason?: string;
+  source_fact_ids?: number[];
 };
 
 const CHECK_LABELS: Record<string, TranslationKey> = {
@@ -81,11 +82,6 @@ export function MoatPanel({ metric, company, ti = esT, fmt = esFormat }: { metri
     profile_reason?: string;
     score_comparable?: boolean;
   };
-  const checks = trace.checks ?? [];
-  const evaluable = trace.checks_evaluable ?? checks.filter((check) => check.passed !== null).length;
-  const total = trace.checks_total ?? checks.length;
-  const score = trace.score ?? checks.filter((check) => check.passed === true).length;
-
   // Old persisted V2 rows may predate profile-aware backend recalculation.
   // Fail closed on the company's explicit metadata even before the next refresh.
   const kind = company.company_type.toLowerCase();
@@ -118,7 +114,25 @@ export function MoatPanel({ metric, company, ti = esT, fmt = esFormat }: { metri
     earlyStage ? 'early_stage' : financial ? 'financial' : cyclical ? 'cyclical' :
     growth ? 'growth' : unknown ? 'unknown' : 'mature'
   );
-  if (trace.score_comparable === false || historicalScoreNotComparable) {
+  const rawChecks = Array.isArray(trace.checks) ? trace.checks : [];
+  const isDecimal = (value: unknown) => typeof value === 'string' &&
+    /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value) && Number.isFinite(Number(value));
+  const hasDiagnosticInput = (check: MoatCheck) =>
+    Object.hasOwn(CHECK_LABELS, check.check) && typeof check.passed === 'boolean' &&
+    isDecimal(check.value) && isDecimal(check.threshold) &&
+    Array.isArray(check.source_fact_ids) && check.source_fact_ids.length > 0 &&
+    check.source_fact_ids.every((id) => Number.isSafeInteger(id) && id > 0);
+  const diagnostic = unknown && !(earlyStage || financial || cyclical || growth) && trace.profile === 'unknown' &&
+    trace.score_comparable === false && (metric.status === 'ok' || metric.status === 'partial') &&
+    rawChecks.some(hasDiagnosticInput);
+  const checks = diagnostic ? rawChecks.filter((check) => Object.hasOwn(CHECK_LABELS, check.check)).map((check) =>
+    hasDiagnosticInput(check) ? check : { ...check, passed: null, value: null, threshold: null },
+  ) : rawChecks;
+  const evaluable = diagnostic ? checks.filter((check) => check.passed !== null).length
+    : (trace.checks_evaluable ?? checks.filter((check) => check.passed !== null).length);
+  const total = diagnostic ? Object.keys(CHECK_LABELS).length : (trace.checks_total ?? checks.length);
+  const score = trace.score ?? checks.filter((check) => check.passed === true).length;
+  if ((trace.score_comparable === false || historicalScoreNotComparable) && !diagnostic) {
     return <div className="space-y-3 text-sm leading-6 text-gray-300">
       <p className="font-semibold text-amber-300">{ti('research.moat.notComparable.title')}</p>
       <p>{ti('research.moat.notComparable.profile', { profile: historicalScoreNotComparable ? profileLabel : ti('research.moat.profile.general') })}
@@ -140,7 +154,9 @@ export function MoatPanel({ metric, company, ti = esT, fmt = esFormat }: { metri
 
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-baseline gap-2">
+      {diagnostic ? <p className="mb-3 text-sm leading-6 text-amber-300" role="status">
+        {ti('research.moat.unknownProfileEvaluable', { evaluable, total })}
+      </p> : <div className="mb-4 flex flex-wrap items-baseline gap-2">
         <span className="text-2xl font-semibold text-gray-100">
           {score}/{evaluable}
         </span>
@@ -153,7 +169,7 @@ export function MoatPanel({ metric, company, ti = esT, fmt = esFormat }: { metri
             {ti('research.moat.partial')}
           </span>
         ) : null}
-      </div>
+      </div>}
       <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {checks.map((check) => (
           <li
@@ -161,7 +177,7 @@ export function MoatPanel({ metric, company, ti = esT, fmt = esFormat }: { metri
             key={check.check}
           >
             <CheckIcon passed={check.passed} ti={ti} />
-            <span className="min-w-0 flex-1 truncate text-sm text-gray-200">
+            <span className="min-w-0 flex-1 break-words text-sm text-gray-200">
               {CHECK_LABELS[check.check] ? ti(CHECK_LABELS[check.check]) : check.check}
             </span>
             <span className="shrink-0 text-right text-xs text-gray-400">
@@ -172,7 +188,7 @@ export function MoatPanel({ metric, company, ti = esT, fmt = esFormat }: { metri
         ))}
       </ul>
       <p className="mt-3 text-xs leading-5 text-gray-500">
-        {ti('research.moat.footer', { profile: trace.profile_label ?? ti('research.moat.generalProfile'), version: metric.definition_version })}
+        {ti('research.moat.footer', { profile: diagnostic ? ti('research.moat.profile.unclassified') : (trace.profile_label ?? ti('research.moat.generalProfile')), version: metric.definition_version })}
       </p>
     </div>
   );

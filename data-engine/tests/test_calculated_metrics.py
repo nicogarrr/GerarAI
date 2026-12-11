@@ -798,6 +798,30 @@ def test_quality_profile_transition_updates_persisted_trace_same_period():
         cleanup_metric_test_artifacts()
 
 
+def test_unclassified_moat_keeps_only_sourced_diagnostics_outside_rankable_value():
+    cleanup_metric_test_artifacts()
+    db = SessionLocal()
+    try:
+        company = create_test_company(db)
+        company.company_type = "research_candidate"
+        add_quality_year_facts(db, company, [2021, 2022, 2023, 2024, 2025])
+        db.commit()
+        result = MetricCalculationService().calculate(db, company, "quality_moat_score_v2", persist=True)
+        trace = result.calculation_trace
+        assert result.value is None and trace["profile"] == "unknown"
+        assert trace["score_comparable"] is False
+        assert result.status == "partial" and 0 < trace["checks_evaluable"] < 8
+        decisions = [check for check in trace["checks"] if check["passed"] is not None]
+        assert all(set(check["source_fact_ids"]) <= set(result.source_fact_ids) for check in decisions)
+        assert all(check["source_fact_ids"] for check in decisions)
+        assert next(check for check in trace["checks"] if check["check"] == "roic_gt_wacc")["passed"] is None
+        db.commit()
+        assert db.get(CalculatedMetric, result.id).value is None
+    finally:
+        db.close()
+        cleanup_metric_test_artifacts()
+
+
 def test_quality_moat_score_v2_full_pass_and_partial():
     cleanup_metric_test_artifacts()
     db = SessionLocal()

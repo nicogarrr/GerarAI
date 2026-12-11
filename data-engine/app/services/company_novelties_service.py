@@ -63,7 +63,10 @@ def _host(url: str | None) -> str | None:
     if not url:
         return None
     try:
-        host = (urlsplit(url).hostname or "").lower()
+        parts = urlsplit(url)
+        if parts.scheme.lower() not in {"http", "https"} or parts.username or parts.password:
+            return None
+        host = (parts.hostname or "").lower()
     except ValueError:
         return None
     return host.removeprefix("www.") or None
@@ -81,7 +84,7 @@ def is_primary(url: str | None, sec_filing_identity: str | None = None) -> bool:
 
 def _https_link(url: str | None) -> str | None:
     link = linkable_source_url(url)
-    return link if link and link.lower().startswith("https://") else None
+    return link if link and link.lower().startswith("https://") and _host(link) else None
 
 
 def _is_aggregator(host: str) -> bool:
@@ -142,6 +145,7 @@ def novelties(
             "source": event.source,
             "url": event.url,
             "primary": is_primary(event.url, event.sec_filing_identity),
+            "event": event,
         }
         if group is None:
             group = StoryGroup(event=event, company=company, signature=sig, text_key=exact_key(best_text(event)))
@@ -155,8 +159,16 @@ def novelties(
     for idx, group in enumerate(index.groups):
         ms = members[idx]
         evidence = classify_evidence(ms)
-        rep = group.event
-        primary_url = next((_https_link(m["url"]) for m in ms if m["primary"] and _https_link(m["url"])), None)
+        # Keep the headline, publisher, date and link together. A primary
+        # document in the cluster does not verify a secondary headline.
+        primary = [m for m in ms if m["primary"]]
+        selected = next((m for m in primary if _https_link(m["url"])), primary[0] if primary else None)
+        rep = selected["event"] if selected else group.event
+        link = _https_link(rep.url)
+        if selected and not is_primary(link):
+            # Identity establishes the SEC origin, not the destination of an
+            # unrelated legacy link. Never attach that link to a source badge.
+            link = None
         items.append(
             {
                 "id": rep.id,
@@ -164,7 +176,8 @@ def novelties(
                 "fecha": _aware(rep.date).isoformat(),
                 "evidencia": evidence,
                 "fuente": rep.source,
-                "url": primary_url or _https_link(rep.url),
+                "url": link,
+                "fuente_regulatoria": selected is not None,
                 "n_publicadores": len({_publisher_key(m["source"], m["url"]) for m in ms} - {"src:"}),
                 "n_eventos": len(ms),
             }

@@ -189,6 +189,7 @@ def _latest_metrics(db: Session, as_of: date | None = None) -> dict[tuple[int, s
             CalculatedMetric.company_id,
             CalculatedMetric.metric,
             CalculatedMetric.value,
+            CalculatedMetric.calculation_trace,
         )
         .join(
             latest_period,
@@ -212,10 +213,20 @@ def _latest_metrics(db: Session, as_of: date | None = None) -> dict[tuple[int, s
         )
     ).all()
     latest: dict[tuple[int, str], float] = {}
-    for cid, metric, value in rows:
-        if value is None:
-            continue
-        latest.setdefault((cid, metric), float(value))
+    quality_seen: set[int] = set()
+    for cid, metric, value, trace in rows:
+        if metric == "quality_moat_score_v2":
+            # Exclude stored pre-fix diagnostics too, without falling back to
+            # an older revision once the newest is not rankable.
+            if cid in quality_seen:
+                continue
+            quality_seen.add(cid)
+            if not isinstance(trace, dict) or trace.get("score_comparable") is not True or trace.get("profile") != "mature":
+                continue
+            if value is None or not math.isfinite(float(value)):
+                continue
+        if value is not None:
+            latest.setdefault((cid, metric), float(value))
     return latest
 
 

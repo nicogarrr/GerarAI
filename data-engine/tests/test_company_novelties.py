@@ -44,6 +44,8 @@ def _ev(db, c, title, url, source="rss", days_ago=1, sec_id=None, hours=0, tenan
 
 @pytest.mark.parametrize("url,ident,expected", [
     ("https://www.sec.gov/Archives/x", None, True),
+    ("ftp://www.sec.gov/Archives/x", None, False),
+    ("https://user@sec.gov/Archives/x", None, False),
     ("https://efts.sec.gov/x", None, True),
     ("https://docs.fcc.gov/x", None, True),
     ("https://www.itu.int/x", None, True),
@@ -152,12 +154,21 @@ def test_more_publishers_first_within_same_evidence_even_if_older():
     assert out["items"][0]["n_publicadores"] == 2
 
 
-def test_primary_link_wins_over_newer_representative():
+def test_primary_item_keeps_matching_source_link_and_date():
     db, a, _ = _db()
     _ev(db, a, "Merger agreement Kestrel Holdings announced publicly", "https://news.com/a", days_ago=1)
     _ev(db, a, "Merger agreement Kestrel Holdings announced publicly", "https://www.sec.gov/Archives/k", source="SEC", days_ago=1, hours=2)
     item = novelties(db, a, now=NOW)["items"][0]
     assert item["evidencia"] == EVIDENCE_CONFIRMED and item["url"] == "https://www.sec.gov/Archives/k"
+    assert item["fuente"] == "SEC" and item["fuente_regulatoria"] is True
+    assert item["fecha"] == (NOW - timedelta(days=1, hours=2)).isoformat()
+
+
+def test_sec_identity_does_not_make_an_unrelated_link_regulatory():
+    db, a, _ = _db()
+    _ev(db, a, "Regulatory filing Kestrel Holdings", "https://news.example/k", source="SEC", sec_id="legacy:0001-23-45")
+    item = novelties(db, a, now=NOW)["items"][0]
+    assert item["fuente_regulatoria"] is True and item["url"] is None
 
 
 def test_scan_limit_marks_partial(monkeypatch):
