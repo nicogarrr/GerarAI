@@ -224,6 +224,7 @@
     "refresh": "Refresh selection",
     "querying": "Loading selection...",
     "dataAsOf": "Data: {date}",
+    "universeAsOf": "Universe: {count} companies",
     "top": "Top {count}",
     "noSelection": "No selection",
     "processing": "Processing...",
