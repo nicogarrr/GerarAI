@@ -56,6 +56,17 @@ describe('splitSettleByEntry: comportamiento que usa la ficha (cierra huecos de 
         ]);
     });
 
+    it('entrada colgada: el timeout de presupuesto degrada a BackendOffline en vez de perderse en viewData', async () => {
+        const { entry, rest } = splitSettleByEntry([
+            { key: 'thesis', promise: new Promise<string>(() => {}) },
+            { key: 'peers', promise: Promise.resolve('p') },
+        ], 'thesis', 500);
+        await vi.advanceTimersByTimeAsync(501);
+        expect(await entry).toEqual([{ key: 'thesis', ok: false, reason: 'timeout' }]);
+        expect(await rest).toEqual([{ key: 'peers', ok: true, value: 'p' }]);
+        expect(findUnavailableViewFailure(await entry, isBackendUnavailableError)).toMatchObject({ key: 'thesis', reason: 'timeout' });
+    });
+
     it('sin presupuesto explicito el lado rest usa RESEARCH_RENDER_BUDGET_MS', async () => {
         const { rest } = splitSettleByEntry([{ key: 'hung', promise: new Promise<string>(() => {}) }], 'main');
         let restDone = false;
