@@ -10,7 +10,7 @@ function Demo({ blocks }: { blocks?: AiAvailabilityBlocks }) {
     const availability = useAiAvailability('chat', blocks);
     return <><AiAvailabilityNotice availability={availability} /><button disabled={!availability.canStart} onClick={async () => { if (await availability.refresh()) m.generate(); }}>Generate</button></>;
 }
-const ready = { feature: 'chat', state: 'unverified', can_start: true, reason: 'not_probed', retry_after_seconds: null };
+const ready = { feature: 'chat', state: 'unverified', can_start: true, reason: 'not_probed', retry_after_seconds: null, resets_at: null };
 beforeEach(() => { vi.resetAllMocks(); m.get.mockResolvedValue(ready); });
 
 describe('AI readiness before the user sends anything', () => {
@@ -22,6 +22,21 @@ describe('AI readiness before the user sends anything', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
         await waitFor(() => expect(m.generate).toHaveBeenCalledTimes(1));
         expect(m.get).toHaveBeenCalledTimes(2);
+    });
+    it('en pausa por cuota con fecha de renovación conocida muestra la fecha, no la espera topada a 24 h (A13-H1)', async () => {
+        m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: 86400, resets_at: '2026-12-13T00:00:00Z' });
+        render(<Demo />);
+        expect(await screen.findByText(/IA está en pausa/)).toBeInTheDocument();
+        expect(screen.getByText(/Se renueva el/)).toBeInTheDocument();
+        expect(screen.getByText(/13 dic/)).toBeInTheDocument();
+        expect(screen.queryByText(/24 horas/)).not.toBeInTheDocument();
+    });
+    it('sin fecha de renovación conocida cae al fallback de espera del breaker', async () => {
+        m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: 3600, resets_at: null });
+        render(<Demo />);
+        expect(await screen.findByText(/IA está en pausa/)).toBeInTheDocument();
+        expect(screen.getByText(/1 hora/)).toBeInTheDocument();
+        expect(screen.queryByText(/Se renueva/)).not.toBeInTheDocument();
     });
     it('la espera del bloqueo se dice en horas o minutos, no en segundos crudos', async () => {
         // El backend devuelve segundos crudos: «espera al menos 70.682 s» (~19,6 h).
