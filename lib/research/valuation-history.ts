@@ -6,6 +6,8 @@
  * lo conocible en cada fecha (sin rellenar con cifras reexpresadas). Un
  * ano sin precio o sin fundamental es N/D, nunca un multiplo inventado.
  */
+import { naFor } from '@/lib/format';
+
 export type ValuationHistoryPoint = {
   year: number;
   price: number | null;
@@ -65,11 +67,11 @@ export type ValuationHistoryResponse = {
 };
 
 export function formatPct(value: number | null | undefined, locale: 'es' | 'en'): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return locale === 'en' ? 'N/A' : 'N/D';
+  if (value === null || value === undefined || !Number.isFinite(value)) return naFor(locale);
   return `${new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)} %`;
 }
 
 export function formatPlain(value: number | null | undefined, locale: 'es' | 'en', digits = 2): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return locale === 'en' ? 'N/A' : 'N/D';
+  if (value === null || value === undefined || !Number.isFinite(value)) return naFor(locale);
   return new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-ES', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
 }
