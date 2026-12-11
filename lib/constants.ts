@@ -239,9 +239,12 @@ export const ROUTE_CATALOG: NavSection[] = [
   },
   {
     // Un solo destino: sin titulo de seccion visible (showsNavSectionTitle),
-    // se acabo el duplicado «Mi plan»/«Plan» (quick win UX 3).
+    // se acabo el duplicado «Mi plan»/«Plan» (quick win UX 3). Sin hub: /plan
+    // es destino propio y NO enciende «Cartera» en la barra inferior
+    // (auditorías 9/10/11); sectionForRoute devuelve null y SectionNav no
+    // pinta el subnav de Cartera.
     titleKey: 'nav.sections.miPlan',
-    items: [{ href: '/plan', labelKey: 'nav.items.plan', icon: Target, hub: '/portfolio' }],
+    items: [{ href: '/plan', labelKey: 'nav.items.plan', icon: Target, hub: null }],
   },
   {
     titleKey: 'nav.sections.sistema',

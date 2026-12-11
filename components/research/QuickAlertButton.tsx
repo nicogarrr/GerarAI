@@ -5,7 +5,7 @@ import { useT } from '@/lib/i18n/client';
 import { useEffect, useState } from 'react';
 import { consumeEarlyAlertOpen, markEarlyOpenHydrated } from '@/lib/early-open';
 import { Button } from '@/components/ui/button';
-import { BellPlus } from 'lucide-react';
+import { BellPlus, X } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 
 // El cuerpo del popover (selector de tipo, objetivo y la acción de crear la
@@ -73,7 +73,23 @@ export default function QuickAlertButton({ ticker, currency = 'USD', compact = f
           {iconOnly ? null : compact ? <><span className="sm:hidden">{t('alerts.quick.buttonShort')}</span><span className="hidden sm:inline">{t('alerts.quick.button')}</span></> : t('alerts.quick.button')}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-80 border-gray-700 bg-gray-900">
+      {/* align="end" + tope 92vw: con align="start" y w-80 fijo el panel
+          nacía en el borde derecho del gatillo (a la derecha de la ficha) y
+          el campo de precio quedaba recortado en móvil (auditorías 9/10/11).
+          La cabecera con X es el cierre visible que no tenía (Escape ya
+          cerraba por Radix). */}
+      <PopoverContent align="end" className="w-[min(92vw,20rem)] border-gray-700 bg-gray-900">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <span className="text-sm font-medium text-gray-200">{t('alerts.quick.button')}</span>
+          <button
+            type="button"
+            aria-label={t('common.actions.close')}
+            onClick={() => setOpen(false)}
+            className="flex size-9 shrink-0 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-800 hover:text-gray-200"
+          >
+            <X aria-hidden="true" className="h-4 w-4" />
+          </button>
+        </div>
         {openedOnce && <QuickAlertPopoverBody ticker={ticker} currency={currency} />}
       </PopoverContent>
     </Popover>
