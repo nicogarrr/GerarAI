@@ -88,6 +88,16 @@ const COMPANY_TAB_LABELS = {
 } as const satisfies Record<BrainCompanyViewKey, string>;
 const LIBRARY_SUGGESTION_KEYS = ['brain.suggested.library.q1', 'brain.suggested.library.q2', 'brain.suggested.library.q3', 'brain.suggested.library.q4'] as const;
 
+// Timeout de espera sin contenido: la primera
+// respuesta llega en ~3 s, pero la segunda se quedó en "escribiendo" más
+// de 45 s. Sin ningún token no hay forma de saber si sigue llegando algo:
+// a los 30 s el panel lo dice y ofrece reintentar. El análisis de doctrina
+// avisa de que puede tardar hasta 90 s, así que ahí el plazo es 120 s.
+// Solo estado de espera del frontend: no toca el motor, los flags ni el
+// streaming del backend.
+const BRAIN_RESPONSE_TIMEOUT_MS = 30_000;
+const BRAIN_ANALYSIS_TIMEOUT_MS = 120_000;
+
 const BrainLibraryAnswer = dynamic(() => import('./BrainLibraryAnswer').then(m => m.BrainLibraryAnswer));
 
 export interface BrainMessage {
@@ -177,6 +187,10 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
     const echo = replyEcho?.contextKey === contextKey ? replyEcho.echo : null;
     const [input, setInput] = useState(() => openDetail?.detail?.question?.slice(0, 2000) ?? '');
     const [loading, setLoading] = useState(false);
+    // Estado de timeout de espera (ver constantes de arriba): la última
+    // pregunta enviada, para reenviarla tal cual con el botón de reintento.
+    const [timedOut, setTimedOut] = useState(false);
+    const [lastQuestion, setLastQuestion] = useState<string | null>(null);
     const [copied, setCopied] = useState<number | null>(null);
     const [copyFailed, setCopyFailed] = useState<number | null>(null);
     const scrollRef = useRef<HTMLDivElement>(null);
@@ -293,6 +307,27 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
         }
     }, [messages, isMaximized]);
 
+    // Si una respuesta tardía llega después del timeout, el aviso ya no
+    // tiene sentido: el mensaje nuevo lo sustituye.
+    useEffect(() => {
+        if (messages.length > 0) setTimedOut(false);
+    }, [messages]);
+
+    // Temporizador del timeout de espera: arranca con cada envío y se
+    // cancela al llegar la respuesta (loading a false) o al desmontar. Al
+    // disparar, el "escribiendo" termina en estado de timeout honesto: la
+    // petición original puede seguir viva en segundo plano y, si responde,
+    // su mensaje llega igual (ver efecto de arriba).
+    const responseTimeoutMs = knowledge && analysis ? BRAIN_ANALYSIS_TIMEOUT_MS : BRAIN_RESPONSE_TIMEOUT_MS;
+    useEffect(() => {
+        if (!loading) return;
+        const id = window.setTimeout(() => {
+            setTimedOut(true);
+            setLoading(false);
+        }, responseTimeoutMs);
+        return () => window.clearTimeout(id);
+    }, [loading, responseTimeoutMs]);
+
     // Un cambio de ruta o filtro compatible invalida el eco anterior.
     const [previousContextKey, setPreviousContextKey] = useState(contextKey);
     if (previousContextKey !== contextKey) {
@@ -385,6 +420,7 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
         }
 
         const userMsg = text;
+        setLastQuestion(userMsg);
         const history = messages.map(({ role, content }) => ({ role, content }));
         setMessages(prev => [...prev, { role: 'user', content: userMsg }]);
         // No borres lo que el usuario haya editado durante la comprobación.
@@ -395,6 +431,7 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
         // coincidía nunca y el borrador no se limpiaba.
         setInput(current => current === rawAtSend ? '' : current);
         setLoading(true);
+        setTimedOut(false);
 
         if (knowledge) {
             await askLibrary(userMsg, knowledge.scope, author, analysis ? 'analisis' : 'respuesta', knowledge.documentId, libraryTicker.trim() || undefined);
@@ -456,8 +493,22 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
         }
     }
 
+    // Reintento tras el timeout: reenvía la última pregunta tal cual.
+    // handleSend admite la pregunta como argumento, así que no hace falta
+    // pasar por el input; la ref mantiene el handleSend vigente (sin ella
+    // el callback capturaría el estado de un render viejo).
+    const handleSendRef = useRef(handleSend);
+    useEffect(() => { handleSendRef.current = handleSend; });
+    const handleRetry = useCallback(() => {
+        if (!lastQuestion || loading) return;
+        setTimedOut(false);
+        void handleSendRef.current(lastQuestion);
+    }, [lastQuestion, loading]);
+
     // Panel: lateral derecho a toda altura en escritorio; hoja sobre la
-    // BottomNav en móvil.
+    // BottomNav en móvil. En escritorio el drawer era de 420 px y tapaba el
+    // contenido: 560 px desde md y 640 px desde
+    // lg; en móvil sigue siendo hoja a todo el ancho (inset-x-2).
     const panel = (
         <MarkdownLoadingRegisterContext.Provider value={registerMarkdownLoading}>
         <dialog
@@ -469,7 +520,7 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
               // sin transparencia; con /95 la barra inferior se veía detrás
               // del campo de texto (informe UX 29-oct, punto 9).
               'top-4 bottom-4 left-4 right-4 w-auto h-auto bg-surface-1'
-            : 'inset-x-2 bottom-[calc(7rem+env(safe-area-inset-bottom))] top-20 bg-surface-1/95 backdrop-blur-md md:inset-x-auto md:top-0 md:bottom-0 md:right-0 md:w-[420px] md:h-dvh md:rounded-none md:border-y-0 md:border-r-0'
+            : 'inset-x-2 bottom-[calc(7rem+env(safe-area-inset-bottom))] top-20 bg-surface-1/95 backdrop-blur-md md:inset-x-auto md:top-0 md:bottom-0 md:right-0 md:w-[560px] md:h-dvh md:rounded-none md:border-y-0 md:border-r-0 lg:w-[640px]'
             }`}
         >
             <DialogPortalContainerProvider value={portalContainer}>
@@ -611,6 +662,21 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
                                 <div role="status" aria-live="polite" className="p-3 rounded-lg bg-surface-2 border border-gray-700/70 rounded-tl-none">
                                     <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin text-indigo-400" />
                                     <span className="sr-only">{knowledge && analysis ? t('brain.panel.preparingAnalysis') : t('brain.panel.writing')}</span>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                    {timedOut && !loading && lastQuestion && (
+                        <div className="flex justify-start">
+                            <div className="flex items-start gap-2 max-w-[80%]">
+                                <div className="w-6 h-6 rounded-full bg-indigo-600 flex items-center justify-center shrink-0">
+                                    <Bot aria-hidden="true" className="h-3 w-3 text-white" />
+                                </div>
+                                <div role="alert" className="p-3 rounded-lg bg-surface-2 border border-gray-700/70 rounded-tl-none">
+                                    <p className="text-sm text-slate-200">{t('brain.panel.responseTimeout')}</p>
+                                    <Button type="button" onClick={handleRetry} className="mt-2 min-h-11 bg-indigo-600 hover:bg-indigo-500">
+                                        {t('brain.panel.retry')}
+                                    </Button>
                                 </div>
                             </div>
                         </div>
