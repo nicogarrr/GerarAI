@@ -145,7 +145,8 @@
     "noGroups": "No result groups to compare.",
     "base": "Basis: {value}",
     "calNoticeInsufficient": "Insufficient sample ({closed} closed, minimum {min}): the calibration is indicative",
-    "binNoticeFew": "fewer than {min} closed: rate N/A"
+    "binNoticeFew": "fewer than {min} closed: rate N/A",
+    "reasoningDetails": "Model's internal reasoning (draft, unverified)"
   },
   "tabs": {
     "loadingView": "Loading view…",
@@ -435,7 +436,6 @@
     "signal": "signal {date}",
     "cutFallback": "PULLBACK",
     "unavailable": "Could not load the DCA radar. The server didn't respond or returned an error; try again in a few seconds.",
-    "timeout": "The DCA radar didn't respond within 35 seconds. This may be a temporary failure; try again.",
     "ariaLabel": "DCA opportunities",
     "intro": "Price signals from the in-house discount formula across the scanned universe (up to 1,000 companies). It's a price zone, not a verdict on business quality.",
     "levelAria": "Level",
