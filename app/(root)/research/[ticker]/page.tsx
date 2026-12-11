@@ -2321,7 +2321,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           <FichaHeaderAnalystBlocks
             activeView={activeView}
             analystTargets={<div className="scroll-mt-6" id="analistas"><MobileCollapse deferMount title={t('research.fichaAnalystTargetsTitle')}><DeferredAnalystTargets symbol={quoteSymbolFor({ exchange: company.exchange ?? undefined, currency: company.currency ?? undefined }, ticker) ?? ticker} currency={company.currency} initial={overviewAnalystsPromise} quote={headerQuotePromise} /></MobileCollapse></div>}
-            analystHistory={<div className="scroll-mt-6" id="historial-analistas"><MobileCollapse deferMount title={t('research.fichaAnalystHistoryTitle')}><DeferredAnalystHistory symbol={quoteSymbolFor({ exchange: company.exchange ?? undefined, currency: company.currency ?? undefined }, ticker) ?? ticker} /></MobileCollapse></div>}
+            analystHistory={<div className="scroll-mt-6" id="historial-analistas"><MobileCollapse deferMount title={t('research.fichaAnalystHistoryTitle')}><DeferredAnalystHistory symbol={quoteSymbolFor({ exchange: company.exchange ?? undefined, currency: company.currency ?? undefined }, ticker) ?? ticker} quote={headerQuotePromise} /></MobileCollapse></div>}
             dca={<MobileCollapse title={t('research.fichaDcaSignalsTitle')}><Suspense fallback={null}><DcaHitRatesSection ticker={ticker} /></Suspense></MobileCollapse>}
           />
         </header>

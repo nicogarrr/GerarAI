@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { AnalystHistorySkeleton, AnalystHistoryView } from '@/components/research/AnalystHistoryView';
 import { LocaleProvider } from '@/lib/i18n/client';
 import type { AnalystHistory } from '@/lib/research/analyst-history';
+import type { ExtendedQuote } from '@/lib/market/extended-quote';
+
+const quote = (price: number | null, currency = 'USD') => ({ price, currency } as unknown as ExtendedQuote);
 
 const firm = (name: string, rel: number, samples = 8) => ({
   firm: name, samples, median_abs_error_pct: 30, median_bias_pct: -10, direction_hit_rate: 0.75,
@@ -89,6 +92,29 @@ describe('AnalystHistoryView', () => {
     // Las advertencias de veracidad siguen presentes
     expect(screen.getByTestId('analyst-history-rating-note')).toHaveTextContent('No es una señal validada');
     expect(screen.queryByText(/Fuente:/)).not.toBeInTheDocument();
+  });
+
+  it('con cotización de la cabecera, la media del historial usa ese precio (no el de referencia del backend)', () => {
+    // Vivo 2026-12-11: el historial decía «frente a 125,28» y el consenso
+    // «frente a 126,00/126,30». Media 223,68 frente a cabecera 200 → +11,8 %,
+    // no el +27,5 % del backend contra 175,4.
+    es(<AnalystHistoryView data={available} headerQuote={quote(200)} />);
+    const consensus = screen.getByTestId('analyst-history-consensus');
+    expect(consensus).toHaveTextContent('potencial +11,8 %');
+    expect(consensus).toHaveTextContent('frente a 200,00');
+    expect(consensus).toHaveTextContent('cotización de la cabecera');
+    expect(consensus).not.toHaveTextContent('175,4');
+  });
+
+  it('sin cotización válida (o en otra divisa sin tipo de cambio), conserva el potencial del backend', () => {
+    const first = es(<AnalystHistoryView data={available} headerQuote={quote(null)} />);
+    const consensus = screen.getByTestId('analyst-history-consensus');
+    expect(consensus).toHaveTextContent('potencial +27,5 %');
+    expect(consensus).toHaveTextContent('frente a 175,4');
+    first.unmount();
+    const { unmount } = es(<AnalystHistoryView data={available} headerQuote={quote(150, 'EUR')} />);
+    expect(screen.getByTestId('analyst-history-consensus')).toHaveTextContent('frente a 175,4');
+    unmount();
   });
 
   it('loading skeleton announces itself', () => {
