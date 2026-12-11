@@ -141,6 +141,13 @@ const ALLOW = [
   // Placeholders por locale («N/D» es, «N/A» en; «No corrido» / «Not run»):
   // son formato de datos, no copy de interfaz (format.ts).
   "lib/format.ts",
+  // Kit Liquid Glass vendido tal cual (COPY VERBATIM, MIT,
+  // bilalgursen/liquid-glass): no es copy de la app. Sus literales en ingles
+  // ("Close", "No results") son los valores por defecto del kit y se
+  // localizan en el punto de uso con sus props `labels`/`empty`; el unico
+  // consumidor hoy (components/landing/PublicLanding.tsx) usa
+  // GlassButton/GlassCard/GlassBadge, que no llevan esos literales.
+  "components/liquid-glass/",
 ];
 
 /** Texto visible de un fichero: literales de cadena y text nodes de JSX. */
@@ -412,7 +419,14 @@ const HC_BASELINE_PATH = "scripts/i18n-hardcoded-baseline.json";
 //   route.ts en español (el usuario los ve crudos en el navegador).
 // - app/manifest.ts (4): la PWA es monolingüe ES a proposito (lang: 'es');
 //   traducir name/description romperia la decision de producto.
-const HC_SKIP = ["lib/i18n/messages/", "lib/actions/"];
+const HC_SKIP = [
+  "lib/i18n/messages/",
+  "lib/actions/",
+  // Kit Liquid Glass vendido tal cual (COPY VERBATIM, MIT): sus fuentes GLSL
+  // (`#version 300 es`) y su codigo como cadena no son copy de interfaz;
+  // ver tambien hcIsCode() abajo.
+  "components/liquid-glass/",
+];
 const hcWalk = (dir, out = []) => {
   for (const entry of readdirSync(dir)) {
     if (entry === "node_modules" || entry.startsWith(".")) continue;
@@ -446,12 +460,24 @@ const hcIsSpanish = (v) => {
   if (/[áéíóúñÁÉÍÓÚÑ¿¡]/.test(v)) return true;
   return HC_WORDS.test(v) && /\s/.test(v);
 };
+/**
+ * Codigo como cadena, nunca copy de interfaz. Dos falsos positivos reales
+ * (main 7c2cffea): las fuentes GLSL empiezan por `#version 300 es` y la `es`
+ * del perfil GLSL ES dispara HC_WORDS; y un literal de plantilla con codigo
+ * JS (`hl?.parentElement`) dispara la palabra `el`. El encadenamiento
+ * opcional `?.` no aparece en copy de interfaz.
+ */
+const hcIsCode = (v) => {
+  if (v.trimStart().startsWith("#version ")) return true;
+  if (v.includes("?.")) return true;
+  return false;
+};
 const hcCounts = {};
 for (const dir of ["app", "components", "lib", "hooks"]) {
   for (const file of hcWalk(dir)) {
     const rel = file.split("\\").join("/");
     if (HC_SKIP.some((p) => rel.startsWith(p))) continue;
-    const n = hcVisible(readFileSync(file, "utf8")).filter(hcIsSpanish).length;
+    const n = hcVisible(readFileSync(file, "utf8")).filter((v) => hcIsSpanish(v) && !hcIsCode(v)).length;
     if (n > 0) hcCounts[rel] = n;
   }
 }
