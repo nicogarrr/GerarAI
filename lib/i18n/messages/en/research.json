@@ -2156,6 +2156,17 @@
     "leasesPartialNote": "The operating lease liability may be partial: ingestion cannot tell whether the issuer reported only the non-current part.",
     "noShortTermInvestments": "No short-term investments reported at this close: nothing is subtracted for them."
   },
+  "marginTrend": {
+    "title": "Margin trend",
+    "noData": "No computable margins: revenue and profit for the same close in the same currency are missing.",
+    "close": "Close",
+    "gross": "Gross margin",
+    "operating": "Operating margin",
+    "net": "Net margin",
+    "change": "Δ vs prior",
+    "priorClose": "Prior: {date}",
+    "noPrior": "No consecutive prior year"
+  },
   "thesisWithheld": {
     "dated": "Archived text from v{version}, generated on {date}: summary and figures withheld because {reason}. They are not presented as current analysis; the original is kept on file.",
     "undated": "Archived text from v{version}, with no verified generation date: summary and figures withheld because {reason}. They are not presented as current analysis; the original is kept on file.",
