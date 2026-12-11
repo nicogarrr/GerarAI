@@ -263,7 +263,10 @@
     "confidenceNote": "Not a probability. N/A unless all six scoring categories have data.",
     "viewAnalysis": "View full analysis",
     "gradeLegend": "Grades: A (green) is the funnel's top mark, B (teal) good, and the rest (yellow) fair. n/d* = no data to score that category: it counts as neutral (50) and doesn't discriminate.",
-    "whyPick": "Why this pick"
+    "whyPick": "Why this pick",
+    "marginNote": "The margin of safety doesn't score in this ranking: the price can sit above the DCF value while the stock leads on momentum and quality.",
+    "followRemoved": "{symbol} removed from the watchlist",
+    "unfollowError": "Couldn't remove from the watchlist"
   },
   "walkForward": {
     "title": "Point-in-time walk-forward backtest",
