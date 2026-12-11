@@ -22,6 +22,7 @@ from app.core.tenancy import tenant_filters
 from app.models import Company, NewsEvent, Position, ResearchAlert, WatchItem
 from app.services.date_format import readable_date
 from app.services.notification_service import record_in_app_delivery
+from app.services.spcx_news_identity import is_spacex_listing, spcx_matches_listing
 from app.services.tracked_news_alerts import _valid_source_url
 
 VERSION = "asts-spacex-mno-v1"
@@ -150,7 +151,7 @@ def evaluate(db: Session, *, now: datetime | None = None) -> dict:
     if held is None and watched is None:
         return stats
     spcx = db.scalar(select(Company).where(Company.ticker == "SPCX"))
-    company_ids = [asts.id] + ([spcx.id] if spcx else [])
+    company_ids = [asts.id] + ([spcx.id] if spcx is not None and is_spacex_listing(spcx) else [])
     since = now - MAX_AGE
     rows = db.scalars(select(NewsEvent).where(
         NewsEvent.tenant_id == tenant_id, NewsEvent.company_id.in_(company_ids),
@@ -173,7 +174,10 @@ def evaluate(db: Session, *, now: datetime | None = None) -> dict:
         if (not url or not (event.source or "").strip()
                 or meta.get("connector") not in {"gdelt", "rss", "ir", "sec"}
                 or date_source not in {"source", "gdelt_first_seen"}
-                or not isinstance(headline, str) or not matches(headline)):
+                or not isinstance(headline, str) or not matches(headline)
+                or (spcx is not None and event.company_id == spcx.id and not spcx_matches_listing(
+                    spcx, headline, event.date if date_source == "source" else None
+                ))):
             stats["skipped"] += 1
             continue
         fp = hashlib.sha256(f"{VERSION}|{tenant_id}|{url}".encode()).hexdigest()

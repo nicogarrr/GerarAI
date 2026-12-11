@@ -66,6 +66,7 @@ def position_change_cluster_title(ticker: str | None, source: str, count: int) -
     donde = f" en {ticker}" if ticker else ""
     return f"{count} movimientos de inversores institucionales{donde} · {source}"
 from app.services.company_aliases import LINK_ABOUT, LINK_RELATED, CompanyLink, find_alias_link, find_links
+from app.services.spcx_news_identity import spcx_matches_listing
 from app.services.thesis_graph_service import ThesisGraphService
 from app.services.ticker_news_lane import (
     _AMBIGUOUS_TICKERS,
@@ -356,12 +357,13 @@ class NewsService:
         *,
         feed_ticker_trusted: bool = True,
         citation_text: str | None = None,
+        published_at: datetime | None = None,
     ) -> tuple[CompanyLink | None, list[CompanyLink]]:
         # citation_text: titular+cuerpo SIN el ticker que la ingesta antepone
         # a `text` como contexto para el analisis; si no se pasa, se usa text.
         evidence_text = citation_text if citation_text is not None else text
-        if ticker:
-            company = resolve_company(db, ticker)
+        company = resolve_company(db, ticker) if ticker else None
+        if company is not None:
             # Ticker de feed NO autoritativo (busqueda GDELT/RSS por consulta):
             # el vinculo directo colaba noticias ajenas para CUALQUIER ticker,
             # no solo siglas ambiguas — QA movil prod 3-dic-2026: 27 de las 30
@@ -376,14 +378,18 @@ class NewsService:
             # manual) conservan el vinculo directo; Yahoo/Google ya filtran
             # por cita en el titular antes de llegar aqui, asi que no pierden
             # nada.
-            if company and (
-                feed_ticker_trusted
-                or company_mentioned(company, evidence_text, _ticker_evidence_level)
-            ):
-                return find_links(db, text, CompanyLink(company, LINK_ABOUT, "feed"))
-            if not feed_ticker_trusted:
-                return self.detect_company_links(db, evidence_text)
-        return self.detect_company_links(db, text)
+            use_feed = spcx_matches_listing(company, evidence_text, published_at) and (
+                feed_ticker_trusted or company_mentioned(company, evidence_text, _ticker_evidence_level)
+            )
+        else:
+            use_feed = False
+        if company is not None and use_feed:
+            candidate, related = find_links(db, text, CompanyLink(company, LINK_ABOUT, "feed"))
+        else:
+            candidate, related = self.detect_company_links(db, evidence_text if ticker else text)
+        if candidate is not None and not spcx_matches_listing(candidate.company, evidence_text, published_at):
+            candidate = None
+        return candidate, [link for link in related if spcx_matches_listing(link.company, evidence_text, published_at)]
 
     def _link_for_item(
         self,
@@ -393,10 +399,11 @@ class NewsService:
         *,
         feed_ticker_trusted: bool = True,
         citation_text: str | None = None,
+        published_at: datetime | None = None,
     ) -> CompanyLink | None:
         return self._links_for_item(
             db, text, ticker,
-            feed_ticker_trusted=feed_ticker_trusted, citation_text=citation_text,
+            feed_ticker_trusted=feed_ticker_trusted, citation_text=citation_text, published_at=published_at,
         )[0]
 
     def _company_for_item(
@@ -407,10 +414,11 @@ class NewsService:
         *,
         feed_ticker_trusted: bool = True,
         citation_text: str | None = None,
+        published_at: datetime | None = None,
     ) -> Company | None:
         link = self._link_for_item(
             db, text, ticker,
-            feed_ticker_trusted=feed_ticker_trusted, citation_text=citation_text,
+            feed_ticker_trusted=feed_ticker_trusted, citation_text=citation_text, published_at=published_at,
         )
         return link.company if link is not None else None
 
@@ -498,6 +506,7 @@ class NewsService:
             self._links_for_item(
                 db, text, ticker,
                 feed_ticker_trusted=feed_ticker_trusted, citation_text=citation_text,
+                published_at=published_at if date_source_label in (None, "source") else None,
             )
             if detect_company
             else (None, [])
@@ -994,6 +1003,7 @@ class NewsService:
                             db, text, item.ticker,
                             feed_ticker_trusted=feed_ticker_trusted,
                             citation_text=citation_text,
+                            published_at=item.published_at if date_source_label in (None, "source") else None,
                         )
                         if detect_company
                         else None

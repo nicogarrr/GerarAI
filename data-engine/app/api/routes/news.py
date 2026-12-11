@@ -35,6 +35,7 @@ from app.services.news_story_cluster import (
 )
 from app.services.public_headline_translation import translate_external_headline
 from app.services.second_order_news_service import analyze_second_order
+from app.services.spcx_news_identity import spcx_matches_listing
 from app.services.ticker_news_lane import (
     _only_ticker_prefix_mention,
     fails_strict_name,
@@ -94,6 +95,9 @@ def _is_off_topic(event: NewsEvent, company: Company | None) -> bool:
     metadata = event.metadata_ or {}
     if company is None or not metadata.get("headline_from_source", True):
         return False
+    source_date = event.date if metadata.get("date_source") == "source" else None
+    if not spcx_matches_listing(company, original_headline(event), source_date):
+        return True
     if fails_strict_name(company, f"{event.title or ''} {event.summary or ''}"):
         return True
     return _only_ticker_prefix_mention(company, event.title or "", event.summary or "")
@@ -113,6 +117,7 @@ def _related_tickers_for_rows(db: Session, rows: list, clusters: dict, story_gro
     """Relacionados por evento visible. Nunca rompe el feed: ante un error se
     omite la tira (el dato es complementario)."""
     items: list[tuple[int, object, str]] = []
+    published_dates = {}
     for item in rows:
         if isinstance(item[0], str) and item[0] == "cluster":
             continue  # titular 13F agrupado: boilerplate, sin tira
@@ -121,8 +126,10 @@ def _related_tickers_for_rows(db: Session, rows: list, clusters: dict, story_gro
         else:
             event, company = item
         items.append((event.id, company, f"{original_headline(event)} {event.summary or ''}"))
+        if (event.metadata_ or {}).get("date_source") == "source" and event.date is not None:
+            published_dates[event.id] = event.date
     try:
-        return related_for_events(db, items)
+        return related_for_events(db, items, published_dates=published_dates)
     except Exception:  # noqa: BLE001 - complemento: no tumba el feed
         logger.warning("related_tickers fallo; feed sin tira", exc_info=True)
         return {}

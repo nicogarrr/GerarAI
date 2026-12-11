@@ -28,6 +28,7 @@ from app.core.errors import redact_secrets
 from app.services.company_alias_sources import MAX_SEARCH_TERMS, SEARCH_WINDOW, AliasTerm, alias_hit
 from app.services.connectors.base import ConnectorItem, ConnectorResult
 from app.services.english_frequent_words import FREQUENT_ENGLISH_WORDS
+from app.services.spcx_news_identity import is_spacex_listing, spcx_matches_listing
 
 US_EXCHANGE_RE = re.compile(r"NASDAQ|NYSE|AMEX|ARCA|BATS|CBOE", re.IGNORECASE)
 # Empresas seguidas de cerca: siempre entran en el carril rapido.
@@ -364,7 +365,7 @@ def _only_ticker_prefix_mention(company, title: str, summary: str) -> bool:
         return False
     prefix = re.compile(rf"^\s*{re.escape(ticker)}\s+")
     rest = f"{prefix.sub('', title or '', count=1)} {prefix.sub('', summary or '', count=1)}"
-    terms = [ticker, *VERIFIED_ALIASES.get(ticker, ())]
+    terms = [ticker, *_verified_aliases(company)]
     terms += [
         w for w in re.split(r"\W+", getattr(company, "name", "") or "")
         if len(w) >= 4 and w.lower() not in _NAME_NOISE
@@ -374,11 +375,18 @@ def _only_ticker_prefix_mention(company, title: str, summary: str) -> bool:
     )
 
 
+def _verified_aliases(company) -> tuple[str, ...]:
+    ticker = (getattr(company, "ticker", "") or "").upper()
+    if ticker == "SPCX" and not is_spacex_listing(company):
+        return ()
+    return VERIFIED_ALIASES.get(ticker, ())
+
+
 def _company_terms(company) -> list[str]:
     """Terminos que identifican a la empresa en texto libre: ticker, alias
     verificados y palabras distintivas (4+ letras) del nombre."""
     ticker = (getattr(company, "ticker", "") or "").upper()
-    terms = [ticker, *VERIFIED_ALIASES.get(ticker, ())] if ticker else []
+    terms = [ticker, *_verified_aliases(company)] if ticker else []
     terms += [
         w for w in re.split(r"\W+", getattr(company, "name", "") or "")
         if len(w) >= 4 and w.lower() not in _NAME_NOISE
@@ -435,7 +443,10 @@ def label_yahoo(result: ConnectorResult, company=None, evidence_level=None) -> C
         for item in result.items
         if not is_data_page_headline(item.title)
         and not is_law_firm_solicitation(item.title, item.summary)
-        and (company is None or _cites_company_in_title(company, item.title))
+        and (company is None or (
+            spcx_matches_listing(company, item.title, item.published_at)
+            and _cites_company_in_title(company, item.title)
+        ))
         and not (company is not None and _only_ticker_prefix_mention(company, item.title, item.summary or ""))
         and not (
             company is not None
@@ -464,7 +475,7 @@ def company_mentioned(company, text: str, evidence_level, aliases: Sequence[Alia
         return True
     if aliases and alias_hit(text, aliases) is not None:
         return True
-    terms = list(VERIFIED_ALIASES.get(company.ticker.upper(), ()))
+    terms = list(_verified_aliases(company))
     phrase = _name_phrase(getattr(company, "name", None))
     if phrase:
         terms.append(phrase)
@@ -509,6 +520,8 @@ def label_google(
         # el cuerpo puede mencionar a la empresa de pasada en un articulo
         # que trata de otra (Tieto -> MSFT, 19 oct 2026).
         if is_data_page_headline(item.title) or is_law_firm_solicitation(item.title, item.summary):
+            continue
+        if not spcx_matches_listing(company, item.title, item.published_at):
             continue
         if not company_mentioned(company, item.title, evidence_level, aliases):
             continue
