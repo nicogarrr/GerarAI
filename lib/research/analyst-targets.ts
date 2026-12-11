@@ -27,3 +27,10 @@ export const getAnalystConsensus = cache(async (symbol: string): Promise<Analyst
     return null;
   }
 });
+
+/**
+ * Alias histórico del fetcher único: `AnalystTargetsSection` y sus tests
+ * importan este nombre. No es un segundo fetcher: es el mismo consenso,
+ * sin `?press=1` (las notas de prensa no las pinta ningún panel).
+ */
+export const getAnalystTargets = getAnalystConsensus;
