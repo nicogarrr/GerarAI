@@ -2238,6 +2238,21 @@
     "priorClose": "Prior: {date}",
     "noPrior": "No consecutive prior year"
   },
+  "redFlags": {
+    "title": "Accounting red flags",
+    "summary": "{alerts} alerts · {missing} missing data · {notApplicable} not applicable",
+    "noData": "No computable red flags for this company.",
+    "statusAlert": "Alert",
+    "statusOk": "OK",
+    "statusMissing": "No data",
+    "statusNotApplicable": "Not applicable",
+    "value": "Value",
+    "threshold": "Threshold",
+    "formula": "Formula",
+    "missingInputs": "Missing inputs",
+    "detail": "Detail",
+    "note": "Deterministic checks over the last two common fiscal years. A gap is declared, never filled with zero."
+  },
   "thesisWithheld": {
     "dated": "Archived text from v{version}, generated on {date}: summary and figures withheld because {reason}. They are not presented as current analysis; the original is kept on file.",
     "undated": "Archived text from v{version}, with no verified generation date: summary and figures withheld because {reason}. They are not presented as current analysis; the original is kept on file.",

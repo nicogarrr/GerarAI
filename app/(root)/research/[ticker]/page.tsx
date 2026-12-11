@@ -107,6 +107,7 @@ import { ShareholderIrrPanel } from '@/components/research/ShareholderIrrPanel';
 import { ThesisProjectionPanel } from '@/components/research/ThesisProjectionPanel';
 import { NonRecurringPanel } from '@/components/research/NonRecurringPanel';
 import { MarginTrendPanel } from '@/components/research/MarginTrendPanel';
+import { RedFlagsPanel } from '@/components/research/RedFlagsPanel';
 import { GuideContextPanel } from '@/components/research/GuideContextPanel';
 import { getGuideContext } from '@/lib/research/assistant-client';
 import { CompanyPaperTrades } from '@/components/research/CompanyPaperTrades';
@@ -153,6 +154,7 @@ import {
   getResearchThesis5y,
   getResearchNonRecurring,
   getResearchMarginTrend,
+  getResearchRedFlags,
   getResearchTtm,
   getResearchLongTermModel,
   getResearchMoatWorkspace,
@@ -908,6 +910,11 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   const marginTrendRead = activeView === 'valuation' || activeView === 'financials'
     ? settleResearchBatch([
         { key: 'margin-trend', promise: withResearchTelemetry('margin-trend', () => getResearchMarginTrend(ticker)) },
+      ], RESEARCH_RENDER_BUDGET_MS)
+    : undefined;
+  const redFlagsRead = activeView === 'overview'
+    ? settleResearchBatch([
+        { key: 'red-flags', promise: withResearchTelemetry('red-flags', () => getResearchRedFlags(ticker)) },
       ], RESEARCH_RENDER_BUDGET_MS)
     : undefined;
   // Solo la lectura de ENTRADA de la pestaña bloquea el primer arbol; el resto
@@ -1846,6 +1853,12 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     return <MarketOpportunityView model={await viewData('model')} ticker={ticker} />;
   };
 
+  const buildRedFlagsSection = async (): Promise<React.ReactNode> => {
+    const [result] = await (redFlagsRead ?? []);
+    if (result && !result.ok) throw result.error ?? new Error(result.reason);
+    return <RedFlagsPanel data={result?.value ?? null} locale={locale} />;
+  };
+
   const buildMoatSection = async (): Promise<React.ReactNode> => {
     const t = await getT();
     const moat = await viewData('moat');
@@ -2178,6 +2191,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
       await optionalSection('oportunidad', t('research.fichaSecOportunidad'), buildMarketOpportunitySection),
       await optionalSection('comparables', t('research.fichaSecComparables'), buildPeersSection),
       await optionalSection('foso', t('research.fichaSecFoso'), buildMoatSection),
+      await optionalSection('red-flags', t('research.redFlags.title'), buildRedFlagsSection),
     ];
   } else if (activeView === 'valuation') {
     sections = [
