@@ -11,7 +11,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import delete, desc, func, or_, select, update
+from sqlalchemy import delete, desc, exists, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.core.tenancy import session_tenant_id, tenant_filters
@@ -80,7 +80,11 @@ PUBLIC_KNOWLEDGE_DOCUMENT_TYPES = frozenset({
 # la UI no tenga que adivinarlo. El nº de chunks y los indexados en Qdrant
 # se cuentan desde KnowledgeChunk (qdrant_point_id no nulo <=> punto
 # insertado por RAGIndex.ingest_knowledge_document); no se cachean en
-# metadata, porque un reindex posterior dejaria el dato obsoleto.
+# metadata, porque un reindex posterior dejaria el dato obsoleto. Ese es el
+# indice de busqueda que responde hoy (RAGIndex, coleccion
+# portfolio_research_documents salvo override): el RAG de conocimiento v2
+# (knowledge_rag, e5-large + reranker) es un sistema aparte, apagado por
+# defecto, y estas cifras NO lo describen.
 # Desactualizado: solo los tipos sensibles al tiempo (cartas, informes,
 # articulos, tesis) cuya fecha de referencia (publicacion, o ingesta si no
 # la hay) tiene mas de 5 anos. Libros, papers, notas y casos historicos son
@@ -96,7 +100,7 @@ STALE_AFTER_DAYS = 1825  # 5 anos
 
 
 def _rag_collection_name() -> str | None:
-    """Coleccion Qdrant del RAG legacy. Fail-closed: None si no se lee la config."""
+    """Coleccion Qdrant del indice de busqueda que responde (RAGIndex). Fail-closed: None si no se lee la config."""
     try:
         from app.services.rag import RAGIndex
 
@@ -994,7 +998,7 @@ class KnowledgeLibraryService:
         (propias o publicas compartidas); el filtro de tenant impediria
         contar los fragmentos de un documento compartido de otro tenant.
         ``count(qdrant_point_id)`` solo cuenta los no nulos: son los puntos
-        que el RAG legacy llego a insertar.
+        que el indice de busqueda (RAGIndex) llego a insertar.
         """
         ids = [document.id for document in documents]
         counts: dict[int, tuple[int, int]] = {}
@@ -1144,29 +1148,53 @@ class KnowledgeLibraryService:
         }
 
     @staticmethod
+    def _search_term_condition(
+        db: Session, term: str, *, include_all_tenants: bool = False
+    ):
+        """Una palabra de la busqueda: titulo, autor, ticker o texto de un fragmento.
+
+        El texto vive en ``KnowledgeChunk.content`` (Postgres, no Qdrant): un
+        ILIKE por termino basta a esta escala (cientos de documentos por
+        tenant), sin indice nuevo ni migracion. ``include_all_tenants`` solo
+        lo usa el catalogo publico compartido, cuya consulta ya va con esa
+        opcion; en el camino propio el filtro explicito de tenant es la
+        segunda capa (ver _scope_tenant_queries).
+        """
+        escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pattern = f"%{escaped}%"
+        chunk_filters = [] if include_all_tenants else tenant_filters(db, KnowledgeChunk)
+        chunk_match = exists(
+            select(1).where(
+                KnowledgeChunk.knowledge_document_id == KnowledgeDocument.id,
+                KnowledgeChunk.content.ilike(pattern, escape="\\"),
+                *chunk_filters,
+            )
+        )
+        return (
+            KnowledgeDocument.title.ilike(pattern, escape="\\")
+            | KnowledgeDocument.author.ilike(pattern, escape="\\")
+            | KnowledgeDocument.ticker.ilike(pattern, escape="\\")
+            | chunk_match
+        )
+
+    @staticmethod
     def search_documents(
         db: Session, query: str, *, limit: int = 50, offset: int = 0,
     ) -> dict[str, Any]:
-        """Busca documentos del tenant por título, autor o ticker (o catálogo público verificado si el tenant no tiene documentos).
+        """Busca documentos del tenant por titulo, autor, ticker o texto de sus fragmentos (o catalogo publico verificado si el tenant no tiene documentos).
 
-        Cada palabra de ``query`` debe aparecer (sin distinguir mayúsculas)
+        Cada palabra de ``query`` debe aparecer (sin distinguir mayusculas)
         en alguno de esos campos. ILIKE basta a esta escala (cientos de
-        documentos por tenant), sin índice nuevo ni migración. ``%`` y ``_``
+        documentos por tenant), sin indice nuevo ni migracion. ``%`` y ``_``
         se buscan literalmente. El recuento lleva el filtro de tenant
-        explícito: los agregados no pasan por el filtro ORM.
+        explicito: los agregados no pasan por el filtro ORM.
         """
         terms = [term for term in query.split() if term][:8]
         if not terms:
             return {"items": [], "total": 0, "query": ""}
-        conditions = []
-        for term in terms:
-            escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-            pattern = f"%{escaped}%"
-            conditions.append(
-                KnowledgeDocument.title.ilike(pattern, escape="\\")
-                | KnowledgeDocument.author.ilike(pattern, escape="\\")
-                | KnowledgeDocument.ticker.ilike(pattern, escape="\\")
-            )
+        conditions = [
+            KnowledgeLibraryService._search_term_condition(db, term) for term in terms
+        ]
         where = [*tenant_filters(db, KnowledgeDocument), *conditions]
         total = db.scalar(select(func.count()).select_from(KnowledgeDocument).where(*where)) or 0
         joined_query = " ".join(terms)
@@ -1194,7 +1222,14 @@ class KnowledgeLibraryService:
         ) or 0
         if own_any > 0:
             return {"items": [], "total": 0, "query": joined_query, "scope": "tenant"}
-        shared = KnowledgeLibraryService._shared_public_documents(db, extra_conditions=conditions)
+        # Catalogo compartido: los fragmentos son de otros tenants, asi que
+        # las condiciones se reconstruyen sin el filtro de tenant (la
+        # consulta compartida ya va con include_all_tenants).
+        shared_conditions = [
+            KnowledgeLibraryService._search_term_condition(db, term, include_all_tenants=True)
+            for term in terms
+        ]
+        shared = KnowledgeLibraryService._shared_public_documents(db, extra_conditions=shared_conditions)
         page = shared[offset : offset + limit]
         freshness = KnowledgeLibraryService._documents_freshness(db, page, shared=True)
         return {

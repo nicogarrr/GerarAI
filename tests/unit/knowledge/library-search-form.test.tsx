@@ -32,10 +32,10 @@ describe('Biblioteca: formulario de búsqueda', () => {
     expect(screen.getByText('1.234 documentos coinciden con «marks».')).toBeInTheDocument();
   });
 
-  it('cero resultados ofrece buscar el mismo término en el texto completo, codificado', () => {
+  it('cero resultados ofrece la búsqueda universal, ya que ?q= ya busca dentro del texto', () => {
     render(<LibrarySearchForm query="ben graham" total={0} />);
     expect(screen.getByText(/Ningún documento coincide con «ben graham»/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Buscar «ben graham» dentro del texto' }))
+    expect(screen.getByRole('link', { name: 'Buscar «ben graham» en la búsqueda universal' }))
       .toHaveAttribute('href', '/search?q=ben%20graham');
   });
 

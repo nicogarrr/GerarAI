@@ -184,11 +184,11 @@
   "statsAria": "Resumen de la biblioteca",
   "search": {
     "label": "Buscar en la biblioteca",
-    "placeholder": "Título, autor o ticker",
+    "placeholder": "Título, autor, ticker o texto",
     "submit": "Buscar",
     "clear": "Quitar búsqueda",
-    "noMatch": "Ningún documento coincide con «{query}» en título, autor o ticker.",
-    "inText": "Buscar «{query}» dentro del texto",
+    "noMatch": "Ningún documento coincide con «{query}» en título, autor, ticker o texto.",
+    "inUniversalSearch": "Buscar «{query}» en la búsqueda universal",
     "matches": {
       "one": "{count} documento coincide con «{query}».",
       "other": "{count} documentos coinciden con «{query}»."
@@ -230,12 +230,12 @@
     "one": "{{count}} fragmento",
     "other": "{{count}} fragmentos"
   },
-  "freshnessIngested": "Ingesta: {{date}}",
-  "freshnessRagIndexed": "RAG: {{indexed}}/{{total}} con punto registrado · {{collection}}",
-  "freshnessRagNoCollection": "RAG: {{indexed}}/{{total}} con punto registrado",
-  "freshnessRagUnknown": "RAG: sin datos",
+  "freshnessIngested": "Añadido el {{date}}",
+  "freshnessRagIndexed": "{{indexed}} de {{total}} fragmentos buscables",
+  "freshnessRagUnknown": "Buscabilidad: sin datos",
   "freshnessStale": "Desactualizado",
   "freshnessStaleTitle": "Contenido del {{date}}: las cartas, informes y tesis de más de 5 años pueden estar desactualizados",
+  "freshnessStaleReason": "Contenido del {{date}}: más de 5 años",
   "thesisSyncTitle": "Sincronizaciones de tesis fallidas",
   "thesisSyncDescription": "La tesis se aprobó igual: el fallo solo impidió copiarla a la biblioteca. Reinténtalo aquí.",
   "thesisSyncJob": "Tesis {{ticker}} v{{version}}",

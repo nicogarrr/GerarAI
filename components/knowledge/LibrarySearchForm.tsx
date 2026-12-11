@@ -12,8 +12,8 @@ const esT: TranslateFn = createTranslator('es');
 /**
  * Buscador de la pestaña Biblioteca. Formulario GET normal (?q=): funciona
  * sin JavaScript, la búsqueda se puede compartir o recargar y la hace el
- * backend (título, autor o ticker, sólo del tenant), no un filtro de la
- * página visible.
+ * backend (título, autor, ticker o texto de los fragmentos, sólo del
+ * tenant), no un filtro de la página visible.
  */
 export function LibrarySearchForm({ query, total, t = esT, locale = 'es' }: { query: string; total: number | null; t?: TranslateFn; locale?: Locale }) {
   const searching = query.length > 0;
@@ -42,7 +42,7 @@ export function LibrarySearchForm({ query, total, t = esT, locale = 'es' }: { qu
       {searching && total !== null ? (
         <p aria-live="polite" className="text-sm text-gray-400">
           {total === 0
-            ? <>{t('knowledge.search.noMatch', { query })} <Link className="text-teal-300 underline-offset-2 hover:text-teal-200 hover:underline" href={`/search?q=${encodeURIComponent(query)}`}>{t('knowledge.search.inText', { query })}</Link></>
+            ? <>{t('knowledge.search.noMatch', { query })} <Link className="text-teal-300 underline-offset-2 hover:text-teal-200 hover:underline" href={`/search?q=${encodeURIComponent(query)}`}>{t('knowledge.search.inUniversalSearch', { query })}</Link></>
             : t(total === 1 ? 'knowledge.search.matches.one' : 'knowledge.search.matches.other', { count: formatNumber(total, { maximumFractionDigits: 0 }, undefined, locale), query })}
         </p>
       ) : null}
