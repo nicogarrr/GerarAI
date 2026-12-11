@@ -30,6 +30,7 @@ import type { TranslateFn } from '@/lib/i18n/translate';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyLink, EmptyState } from '@/components/ui/empty-state';
+import { DEGRADED_TIMEOUT_SECONDS, TimedFallback } from '@/components/ui/degraded-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { Panel } from '@/components/ui/panel';
 import { sectorIndustryLine } from '@/lib/labels';
@@ -888,7 +889,16 @@ export default async function ResearchPage({
                 title={t('research.registryTitle')}
             >
                 <p className="mb-4 text-sm text-gray-400">{t('research.coverageNote')}</p>
-                <Suspense fallback={<ResearchIndexSkeleton />}>
+                <Suspense
+                  fallback={
+                    <TimedFallback
+                      description={t('ui.system.timedOutBody', { seconds: DEGRADED_TIMEOUT_SECONDS })}
+                      retryLabel={t('common.actions.retry')}
+                      skeleton={<ResearchIndexSkeleton />}
+                      title={t('ui.system.timedOutTitle')}
+                    />
+                  }
+                >
                     <ResearchIndexSection query={query} requestedPage={requestedPage} scope={scope} sort={sort} />
                 </Suspense>
             </Panel>

@@ -3,13 +3,13 @@ import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { getHoldingSignals } from '@/lib/actions/holding-signals.actions';
 import { sectionResponse } from '@/lib/home/section-response';
 import { createServerTimer } from '@/lib/home/server-timing';
-import type { HoldingSignals } from '@/lib/portfolio/holding-signals';
+import type { HoldingSignalsWithFailures } from '@/lib/portfolio/holding-signals';
 import type { NextRequest } from 'next/server';
 
 // Mismo tope que la action: la URL es pública al cliente y no debe amplificar
 // una petición con cientos de símbolos.
 const MAX_SYMBOLS = 60;
-const FALLBACK: HoldingSignals = { fairValues: {}, dca: null };
+const FALLBACK: HoldingSignalsWithFailures = { fairValues: {}, fairValuesFailed: true, dca: null, dcaFailed: true };
 
 /** Señales de posiciones del inicio (valor justo + nivel DCA): GET propio
  *  para correr EN PARALELO con las demás secciones (las server actions de un

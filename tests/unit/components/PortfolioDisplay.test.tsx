@@ -61,7 +61,7 @@ describe('PortfolioDataNotice', () => {
         const note = screen.getByRole('note').textContent!;
         expect(note).toMatch(/-\$?50/);
         expect(note).toContain('deuda de margen');
-        expect(note).toContain('10 fotos guardadas, 8 con cobertura');
+        expect(note).toContain('10 valoraciones guardadas, 8 con cobertura');
     });
 });
 
@@ -98,7 +98,7 @@ describe('PortfolioAllocation', () => {
         expect(legend.textContent).toMatch(/BBB.*25,0\s?%/);
         expect(screen.queryByText(/Distribución N\/D/)).not.toBeInTheDocument();
         expect(screen.queryByText(/sin valor/)).not.toBeInTheDocument();
-        expect(screen.getByText('Pesos sobre el valor bruto de las posiciones')).toBeInTheDocument();
+        expect(screen.getByText('Peso entre posiciones, sin caja')).toBeInTheDocument();
     });
 
     it('una sola sin valor: singular', () => {
@@ -179,7 +179,7 @@ describe('useHoldingSignals', () => {
         h.getSignals.mockResolvedValue(value);
         const { result } = renderHook(() => useHoldingSignals(['msft', 'AAPL', 'aapl']));
         expect(result.current).toBeNull();
-        await waitFor(() => expect(result.current).toBe(value));
+        await waitFor(() => expect(result.current).toEqual(value));
         expect(h.getSignals).toHaveBeenCalledTimes(1);
         expect(h.getSignals).toHaveBeenCalledWith(['AAPL', 'MSFT']);
     });

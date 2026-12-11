@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ArrowRight, BellRing, CheckCircle2, Circle, CircleDashed, Eye, Wallet } from 'lucide-react';
 import { PortfolioValueBreakdown } from '@/components/portfolio/PortfolioValueBreakdown';
-import { DcaLevelChip, useHoldingSignals } from '@/components/portfolio/HoldingSignals';
+import { DcaLevelChip, useHoldingSignalsState } from '@/components/portfolio/HoldingSignals';
 import { fairValueGapPercent } from '@/lib/portfolio/holding-signals';
 import { type PortfolioHolding, type PortfolioSummary } from '@/lib/actions/portfolio.actions';
 import { type HomeOpportunity } from '@/lib/actions/home-overview.actions';
@@ -43,10 +43,15 @@ interface PersonalizedOverviewProps {
 }
 
 /** Valor justo único de una posición en el inicio: margen frente al precio y su fuente. */
-function HomeFairValueHint({ holding, signals }: { holding: PortfolioHolding; signals: ReturnType<typeof useHoldingSignals> }) {
+function HomeFairValueHint({ holding, signals, failed = false }: { holding: PortfolioHolding; signals: ReturnType<typeof useHoldingSignalsState>['signals']; failed?: boolean }) {
     const t = useT();
     const { formatNumber, formatPercent } = useFormat();
     if (signals === null) return null;
+    // La lectura de señales falló: no es «sin valor justo», es «no se pudo
+    // cargar» (/portfolio sí mostraba el valor
+    // justo de UBER y BN con la misma fuente). Sin este estado, Inicio
+    // negaba un dato que Cartera sí tenía.
+    if (failed) return <span className="text-xs text-gray-500" title={t('portfolio.holdingSignals.signalsUnavailableTitle')}>{t('portfolio.holdingSignals.signalsUnavailable')}</span>;
     const fair = signals.fairValues[holding.symbol.toUpperCase()];
     if (!fair) return <span className="text-xs text-gray-500">{t('home.fair.none')}</span>;
     const gap = fairValueGapPercent(holding.currentPrice, holding.nativeCurrency, fair);
@@ -274,7 +279,7 @@ function OnboardingSteps({
             <p className="mt-1 text-sm text-gray-400">{t('home.steps.subtitle')}</p>
             {onRetryFailedReads ? (
                 // Los «Sin datos» de los pasos no tenían reintento visible
-                // (auditoría 5): las secciones de abajo sí lo tienen, pero
+                // Las secciones de abajo sí lo tienen, pero
                 // esta tarjeta es lo primero que se lee. Reintenta solo las
                 // lecturas que fallaron, no todo el inicio.
                 <button type="button" onClick={onRetryFailedReads} className="mt-2 inline-flex min-h-11 min-w-11 items-center justify-center text-sm text-amber-200 underline hover:text-amber-100">{t('common.actions.retry')}</button>
@@ -313,7 +318,7 @@ function OnboardingSteps({
                             {/* El paso destacado en «Siguiente mejor acción»
                                 ya enlaza a este mismo destino: repetir el
                                 enlace aquí duplicaba el CTA en la misma
-                                tarjeta (auditoría 5: «Añade empresas» dos
+                                tarjeta («Añade empresas» dos
                                 veces, en el cuadro y en la lista). La acción
                                 vive en el cuadro de arriba; en la lista queda
                                 solo el enlace secundario, si lo hay. */}
@@ -395,7 +400,7 @@ interface TodayPriorityProps {
 
 /**
  * «Hoy: haz esto»: una sola columna de prioridad arriba del inicio
- * (auditoría 5, §2): 1 alerta accionable + 1 dato de cartera + 1
+ * 1 alerta accionable + 1 dato de cartera + 1
  * recomendación, cada uno con su enlace a donde se resuelve. El resto de
  * las tarjetas queda debajo, sin tocar su contenido. No lee nada nuevo:
  * reutiliza los datos que el inicio ya carga (alertas, cartera,
@@ -622,7 +627,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
     }, [portfolioSummary]);
 
     // Nivel DCA y valor justo único de las posiciones que se ven en el inicio.
-    const holdingSignals = useHoldingSignals(sortedHoldings.map((h) => h.symbol));
+    const holdingSignals = useHoldingSignalsState(sortedHoldings.map((h) => h.symbol));
 
     /** Frase "tu cartera en una línea": derivada solo del resumen, nunca
      *  del waterfall de oportunidades (F38). */
@@ -758,8 +763,8 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                                                     )}
                                                 </span>
                                                 <span className="flex flex-wrap items-center gap-1">
-                                                    <DcaLevelChip symbol={h.symbol} signals={holdingSignals} />
-                                                    <HomeFairValueHint holding={h} signals={holdingSignals} />
+                                                    <DcaLevelChip symbol={h.symbol} signals={holdingSignals.signals} failed={holdingSignals.dcaFailed} />
+                                                    <HomeFairValueHint holding={h} signals={holdingSignals.signals} failed={holdingSignals.fairValuesFailed} />
                                                 </span>
                                             </span>
                                         </IntentLink>

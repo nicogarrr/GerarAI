@@ -5,6 +5,8 @@ import { Calculator, ChevronDown, Filter, Play, Save } from 'lucide-react';
 
 import { MutationForm } from '@/components/forms/MutationForm';
 import { ResultsSectionSkeleton, ScreenersBodySkeleton } from '@/components/screeners/ScreenersSkeletons';
+import { DegradedState, DEGRADED_TIMEOUT_SECONDS, TimedFallback } from '@/components/ui/degraded-state';
+import { EmptyLink, EmptyState } from '@/components/ui/empty-state';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -75,6 +77,14 @@ function Results({ result, page, pageHref, t, fmt }: { result: ScreenResult; pag
         cada fila es una tarjeta apilada con etiquetas por dato; desde md es
         tabla con scroll horizontal ANUNCIADO (OverflowScrollRegion).
       */}
+      {pageRows.length === 0 ? (
+        <EmptyState
+          action={<EmptyLink href="/screeners">{t('screener.screens.noMatchesAction')}</EmptyLink>}
+          description={t('screener.screens.noMatchesBody')}
+          title={t('screener.screens.noMatchesTitle')}
+        />
+      ) : (
+      <>
       <OverflowScrollRegion label={t('screener.screens.resultsTitle')}>
         <table className="w-full text-left text-sm xl:min-w-[980px]"><caption className="sr-only">{t('screener.screens.caption')}</caption><thead className="hidden text-xs uppercase text-gray-500 xl:table-header-group"><tr><th className="border-b border-gray-800 px-3 py-2 whitespace-nowrap" scope="col">{t('screener.screens.colCompany')}</th><th className="border-b border-gray-800 px-3 py-2 whitespace-nowrap" scope="col">{t('screener.screens.colMatch')}</th><th className="border-b border-gray-800 px-3 py-2 whitespace-nowrap text-right" scope="col">{t('screener.screens.colRanking')}</th><th className="border-b border-gray-800 px-3 py-2 whitespace-nowrap text-right" scope="col">{t('screener.screens.colCoverage')}</th><th className="border-b border-gray-800 px-3 py-2 whitespace-nowrap text-right" scope="col">{t('screener.screens.colConfidence')}</th><th className="border-b border-gray-800 px-3 py-2 whitespace-nowrap" scope="col">{t('screener.screens.colLatest')}</th><th className="border-b border-gray-800 px-3 py-2 whitespace-nowrap" scope="col">{t('screener.screens.colMissing')}</th></tr></thead><tbody className="block space-y-3 xl:table-row-group xl:space-y-0">
         {pageRows.map((row) => <tr className="block rounded-xl border border-gray-800 bg-gray-900/40 p-4 xl:table-row xl:rounded-none xl:border-0 xl:border-b xl:border-gray-900 xl:bg-transparent xl:p-0" key={row.company_id}><th className="block py-1 text-left text-sm font-normal xl:table-cell xl:px-3 xl:py-3" scope="row"><span className="mb-0.5 block text-xs uppercase text-gray-500 xl:hidden">{t('screener.screens.colCompany')}</span><Link className="font-semibold text-teal-300 hover:text-teal-200" href={`/research/${row.ticker}`}>{row.ticker}</Link><div className="text-xs text-gray-500">{row.name}</div></th><td className="block py-1 text-xs text-gray-300 xl:table-cell xl:px-3 xl:py-3"><span className="mb-0.5 block text-xs uppercase text-gray-500 xl:hidden">{t('screener.screens.colMatch')}</span><ul className="flex flex-col gap-1">{row.criteria.map((criterion, index) => <li key={index}><span className="font-medium text-teal-300">{screenCriterionMetricLabel(criterion.left, fmt.locale)} {formatScreenCriterionValue(criterion.left_value, criterion.left, fmt.locale)}</span>{criterion.extraordinary ? <span className="text-amber-300"> · {t('screener.extraordinaryValue')}</span> : null} <span className="text-gray-500">{formatScreenOperator(criterion.operator)} {formatScreenCriterionRight(criterion.right, criterion.left, fmt.locale)}</span></li>)}</ul>{newMatches.has(row.company_id) ? <Badge className="mt-1">{t('screener.newMatch')}</Badge> : null}</td><td className="block py-1 text-gray-300 xl:table-cell xl:px-3 xl:py-3 xl:text-right"><span className="mb-0.5 block text-xs uppercase text-gray-500 xl:hidden">{t('screener.screens.colRanking')}</span>{formatScreenRank(row.rank_value, result.ranking_formula, fmt.locale)}</td><td className="block py-1 text-gray-300 xl:table-cell xl:px-3 xl:py-3 xl:text-right"><span className="mb-0.5 block text-xs uppercase text-gray-500 xl:hidden">{t('screener.screens.colCoverage')}</span>{formatPercent(row.coverage_percent, { fromRatio: false, digits: 0 })}</td><td className="block py-1 text-gray-300 xl:table-cell xl:px-3 xl:py-3 xl:text-right"><span className="mb-0.5 block text-xs uppercase text-gray-500 xl:hidden">{t('screener.screens.colConfidence')}</span>{formatPercent(Number(row.confidence), { digits: 0 })}</td><td className="block py-1 text-gray-500 xl:table-cell xl:px-3 xl:py-3"><span className="mb-0.5 block text-xs uppercase text-gray-500 xl:hidden">{t('screener.screens.colLatest')}</span>{row.latest_data_at ? formatDate(row.latest_data_at) : NA}</td><td className="block py-1 text-amber-300 xl:table-cell xl:px-3 xl:py-3"><span className="mb-0.5 block text-xs uppercase text-gray-500 xl:hidden">{t('screener.screens.colMissing')}</span>{row.missing_fields.length ? screenMissingFieldsLabel(row.missing_fields, fmt.locale) : NA}</td></tr>)}
@@ -88,6 +98,8 @@ function Results({ result, page, pageHref, t, fmt }: { result: ScreenResult; pag
         </nav>
       ) : null}
       <p className="mt-3 text-xs text-gray-500">{t('screener.screens.onlyMatches', { count: count(result.company_count - result.match_count) })}</p>
+      </>
+      )}
     </section>
   );
 }
@@ -134,15 +146,12 @@ async function ResultsSection({ run, requestedPage, resultsPageHref }: {
   return (
     <>
       {screenError ? (
-        <div className="rounded-xl border border-red-800 bg-red-950/40 p-4 text-sm text-red-200" role="alert">
-          <p className="font-semibold">{t('screener.screens.runFailed')}</p>
-          <p className="mt-1">{screenError}</p>
-          <p className="mt-3">
-            <Link className="inline-flex min-h-11 items-center rounded-lg border border-red-800 px-3 py-1.5 font-medium text-red-100 hover:bg-red-900/40" href={resultsPageHref(requestedPage)}>
-              {t('common.actions.retry')}
-            </Link>
-          </p>
-        </div>
+        <DegradedState
+          description={screenError}
+          retryHref={resultsPageHref(requestedPage)}
+          retryLabel={t('common.actions.retry')}
+          title={t('screener.screens.runFailed')}
+        />
       ) : null}
       {result ? <Results page={requestedPage} pageHref={resultsPageHref} result={result} t={t} fmt={fmt} /> : null}
     </>
@@ -294,7 +303,7 @@ export default async function ScreenersPage({ searchParams }: PageProps) {
     <main id="content" tabIndex={-1} className="mx-auto flex max-w-7xl flex-col gap-6 pb-28">
       {/* Ejecutar un filtro es explorar, no gestionar guardados: con un
           filtro en la URL la pestaña activa se queda en «Explorar»
-          (auditoría 8, hallazgo 8). Sin filtro, la deduce la ruta. */}
+          Sin filtro, la deduce la ruta. */}
       <ScreenerTabs active={attemptedRun ? 'explorar' : undefined} />
       <header className="border-b border-gray-800 pb-5"><p className="text-sm font-semibold uppercase text-teal-300">{t('screener.screens.eyebrow')}</p><h1 className="mt-1 text-3xl font-bold text-gray-100">{t('nav.screeners')}</h1></header>
 
@@ -321,14 +330,32 @@ export default async function ScreenersPage({ searchParams }: PageProps) {
         (ad-hoc y métrica) ocupaban la pantalla antes de cualquier resultado.
         Los presets ya no llevan su propio «Guardar este filtro» (la fila
         ocupaba 3 líneas): queda un único botón junto a los resultados, en
-        <Results>, cuando el resultado es de un criterio (auditoría 8, h. 8).
+        <Results>, cuando el resultado es de un criterio.
       */}
       {run ? (
-        <Suspense fallback={<ResultsSectionSkeleton />}>
+        <Suspense
+          fallback={
+            <TimedFallback
+              description={t('ui.system.timedOutBody', { seconds: DEGRADED_TIMEOUT_SECONDS })}
+              retryLabel={t('common.actions.retry')}
+              skeleton={<ResultsSectionSkeleton />}
+              title={t('ui.system.timedOutTitle')}
+            />
+          }
+        >
           <ResultsSection requestedPage={requestedPage} resultsPageHref={resultsPageHref} run={run} />
         </Suspense>
       ) : null}
-      <Suspense fallback={<ScreenersBodySkeleton />}>
+      <Suspense
+        fallback={
+          <TimedFallback
+            description={t('ui.system.timedOutBody', { seconds: DEGRADED_TIMEOUT_SECONDS })}
+            retryLabel={t('common.actions.retry')}
+            skeleton={<ScreenersBodySkeleton />}
+            title={t('ui.system.timedOutTitle')}
+          />
+        }
+      >
         <WorkspaceSections incompleteRun={incompleteRun} operator={operator} query={query} retryHref={resultsPageHref(requestedPage)} run={run} workspacePromise={workspacePromise} />
       </Suspense>
     </main>

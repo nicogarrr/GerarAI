@@ -98,7 +98,9 @@ describe('GET /api/home/holding-signals', () => {
         h.getHoldingSignals.mockRejectedValue(new Error('500 del backend interno'));
         const res = await holdingSignalsGET(req('/api/home/holding-signals?symbols=KO'));
         const body = await res.json();
-        expect(body.data).toEqual(SIGNALS_FALLBACK);
+        // La caída total marca las DOS mitades como fallidas: la UI dice
+        // «no se pudo cargar», nunca «sin valor justo» / «sin nivel».
+        expect(body.data).toEqual({ ...SIGNALS_FALLBACK, fairValuesFailed: true, dcaFailed: true });
         expect(body.error).toBe('ui.sectionError.server');
         expect(JSON.stringify(body)).not.toContain('backend interno');
     });

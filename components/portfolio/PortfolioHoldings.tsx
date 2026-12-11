@@ -23,7 +23,7 @@ import { Button } from '@/components/ui/button';
 import { Trash2, RefreshCw } from 'lucide-react';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import AnalystTargetLine from '@/components/common/AnalystTargetLine';
-import { DcaLevelChip, FairValueLine, useHoldingSignals } from '@/components/portfolio/HoldingSignals';
+import { DcaLevelChip, FairValueLine, useHoldingSignalsState } from '@/components/portfolio/HoldingSignals';
 import ImportIBKRButton from '@/components/portfolio/ImportIBKRButton';
 import ImportImageButton from '@/components/portfolio/ImportImageButton';
 import { cn } from '@/lib/utils';
@@ -187,7 +187,7 @@ type HoldingItemProps = {
   holding: PortfolioHolding;
   /** Peso ya formateado: un string estable deja a memo saltarse la fila. */
   weightLabel: string;
-  signals: ReturnType<typeof useHoldingSignals>;
+  signals: ReturnType<typeof useHoldingSignalsState>;
   deleting: boolean;
   setConfirmSymbol: (symbol: string) => void;
   fxRates?: PortfolioFxRate[];
@@ -230,7 +230,7 @@ const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, d
         </Button>
       </div>
       <TrackedAnalysisStatus analysis={holding.analysis} locale={locale} />
-      {/* El aviso de coste ya no va por fila (auditoría 8 §1: ~120 px por
+      {/* El aviso de coste ya no va por fila (~120 px por
           fila con el mismo texto): vive una sola vez arriba de la tabla. */}
       <dl className="mt-3 space-y-1.5 text-sm">
         <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colQuantity')}</dt><dd className="text-gray-200">{formatQuantity(holding.quantity)}</dd></div>
@@ -257,7 +257,7 @@ const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, d
         <UnverifiedPnlLine holding={holding} gainKnown={gainKnown} format={format} ti={ti} f={f} />
         {holding.pnlBasis === 'last_sell' && holding.markDate ? <p className="text-xs text-amber-300/90">{ti('portfolio.holdings.estimatedGainNote', { date: f.formatMarketDate(holding.markDate) })}</p> : null}
         {gainKnown ? <FxEffectLine holding={holding} format={format} ti={ti} /> : null}
-        {/* Dato decisional fiscal reubicado (SERIE 1, auditoría): accesible por fila, nulo honesto. */}
+        {/* Dato decisional fiscal reubicado: accesible por fila, nulo honesto. */}
         <div className="flex items-center justify-between gap-2">
           <dt className="text-gray-500">{ti('portfolio.holdings.colFiscal')}</dt>
           <dd>
@@ -279,8 +279,8 @@ const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, d
           </dd>
         </div>
         <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colSince')}</dt><dd className="text-gray-200">{f.formatDate(holding.firstBuyDate)}</dd></div>
-        <div className="flex items-center justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colDca')}</dt><dd><DcaLevelChip symbol={holding.symbol} signals={signals} /></dd></div>
-        <div className="flex items-start justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colFairValue')}</dt><dd><FairValueLine symbol={holding.symbol} price={holding.currentPrice} priceCurrency={holding.nativeCurrency} signals={signals} /></dd></div>
+        <div className="flex items-center justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colDca')}</dt><dd><DcaLevelChip symbol={holding.symbol} signals={signals.signals} failed={signals.dcaFailed} /></dd></div>
+        <div className="flex items-start justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colFairValue')}</dt><dd><FairValueLine symbol={holding.symbol} price={holding.currentPrice} priceCurrency={holding.nativeCurrency} signals={signals.signals} failed={signals.fairValuesFailed} /></dd></div>
         <div className="flex items-center justify-between gap-2"><dt className="text-gray-500" title={ti('portfolio.holdings.analystTitle')}>{ti('portfolio.holdings.colAnalyst')}</dt><dd><AnalystTargetLine symbol={holding.symbol} currency={holding.nativeCurrency} referencePrice={holding.currentPrice !== null && holding.currentPrice > 0 ? holding.currentPrice : null} fxRates={fxRates} baseCurrency={holding.baseCurrency} /></dd></div>
       </dl>
     </div>
@@ -306,7 +306,7 @@ const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, del
           <details className="relative">
             <summary className="min-h-11 cursor-pointer rounded px-2 py-2 text-xs text-gray-400 hover:text-gray-100" aria-label={ti('portfolio.holdings.optionsAria', { symbol: holding.symbol })}>{ti('portfolio.holdings.options')}</summary>
             <div className="mt-1 min-w-36 rounded-md border border-gray-700 bg-gray-900 p-1 shadow-xl">
-              {/* Dato decisional fiscal reubicado (SERIE 1, auditoría): sin columna propia, accesible aquí. */}
+              {/* Dato decisional fiscal reubicado: sin columna propia, accesible aquí. */}
               <div className="border-b border-gray-800 px-2 py-1.5 text-xs">
                 {holding.fiscalBucket ? (
                   <span className={holding.fiscalBucket === 'largo_plazo' ? 'text-blue-300' : 'text-amber-300'}>
@@ -359,8 +359,8 @@ const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, del
       </TableCell>
       <TableCell className="text-right text-sm">
         <div className="flex flex-col items-end gap-1">
-          <DcaLevelChip symbol={holding.symbol} signals={signals} />
-          <FairValueLine symbol={holding.symbol} price={holding.currentPrice} priceCurrency={holding.nativeCurrency} signals={signals} />
+          <DcaLevelChip symbol={holding.symbol} signals={signals.signals} failed={signals.dcaFailed} />
+          <FairValueLine symbol={holding.symbol} price={holding.currentPrice} priceCurrency={holding.nativeCurrency} signals={signals.signals} failed={signals.fairValuesFailed} />
         </div>
       </TableCell>
     </TableRow>
@@ -408,10 +408,10 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
   )).map((slice) => [slice.symbol, slice.percentage]));
   const weight = (symbol: string) => f.formatPercent(weights.get(symbol), { fromRatio: false, digits: 1 }, ti('common.na'));
   // Nivel DCA de tu fórmula + valor justo único (tesis o motor), una sola petición.
-  const signals = useHoldingSignals(currentHoldings.map((holding) => holding.symbol));
+  const signals = useHoldingSignalsState(currentHoldings.map((holding) => holding.symbol));
   const sortedHoldings = sortHoldings(currentHoldings, sort, locale);
 
-  // Aviso de coste global (auditoría 8 §1): el mismo mensaje en cada fila
+  // Aviso de coste global: el mismo mensaje en cada fila
   // inflaba la tabla a ~120 px por fila. Cada mensaje distinto se muestra
   // una sola vez arriba de la tabla, con las posiciones afectadas contadas.
   // El texto es el del backend (cost_reconciliation.message), sin reescribir.
@@ -423,7 +423,7 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
     return [...counts.entries()].map(([message, count]) => ({ message, count }));
   })();
 
-  // Posiciones diminutas (auditoría 8 §11): una fila de 0,0572 acciones y
+  // Posiciones diminutas: una fila de 0,0572 acciones y
   // 4,49 € con peso 0,0 % ensucia la tabla. Peso < 0,1 % (lo que se pinta
   // como 0,0 % a un decimal) y valor conocido: se agrupan en una fila
   // colapsable, sin ocultar el dato (al expandir se ven como las demás).
