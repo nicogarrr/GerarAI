@@ -45,6 +45,18 @@
   "fichaAssignTickerToDoc": "Assign this ticker to a library document",
   "fichaNoLibraryLink": "No book, letter or note in the library is linked to {ticker}.",
   "fichaSourceAudits": "Source audits",
+  "fichaAuditStatusBlocked": "Blocked: {blocked} of {total} audits retrieved. Common reasons: {reasons}. The oldest blocked audit on this list is dated {date}.",
+  "fichaAuditStatusNext": "To address these reasons: {steps}.",
+  "auditBlockReason": {
+    "conflicts": "conflicting data",
+    "unsupported": "unsourced claims",
+    "valuation": "missing valuation inputs or calculation trail"
+  },
+  "auditBlockNext": {
+    "conflicts": "resolve discrepancies between sources",
+    "unsupported": "add sources for the claims",
+    "valuation": "complete the valuation inputs or calculation trail"
+  },
   "fichaAuditsShown": "Showing 100 of {total} audits: the latest and up to 99 previous ones.",
   "fichaThesisVersionShort": "thesis v{version}",
   "fichaThesisVersionMissing": "thesis version not recorded",

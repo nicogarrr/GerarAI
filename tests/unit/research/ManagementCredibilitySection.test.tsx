@@ -48,3 +48,12 @@ it('uses the app language for the native promise date control', () => {
   render(<ManagementCredibilitySection dashboard={dashboard()} ticker="DEMO" locale="en" />);
   expect(document.querySelector('input[name="promise_date"]')).toHaveAttribute('lang', 'en-US');
 });
+
+it('keeps only the empty promise form collapsed by default', () => {
+  const { container, rerender } = render(<ManagementCredibilitySection dashboard={dashboard({ promises: [] })} ticker="DEMO" />);
+  expect(container.querySelector('details')).not.toHaveAttribute('open');
+  expect(container.querySelector('details input[name="promise_date"]')).toBeInTheDocument();
+  rerender(<ManagementCredibilitySection dashboard={dashboard()} ticker="DEMO" />);
+  expect(container.querySelector('details')).toHaveAttribute('open');
+  expect(screen.getByText('Doblar ingresos')).toBeInTheDocument();
+});

@@ -23,9 +23,9 @@ describe('cortes de lista declarados', () => {
     it('auditorías por empresa: última visible, historial plegado y 100 de N declarado', () => {
         assert.match(tickerPage, /research\.fichaAuditsShown', \{ total: (?:fmt\.)?formatNumber\(audits\.length/);
         assert.equal(JSON.parse(readFileSync('lib/i18n/messages/es/research.json', 'utf8')).fichaAuditsShown, 'Se muestran 100 de {total} auditorías: la última y hasta 99 anteriores.');
-        assert.match(tickerPage, /renderAudit\(ordered\[0\]\)/);
+        assert.match(tickerPage, /renderAudit\(ordered\[0\], true\)/);
         assert.match(tickerPage, /previous = ordered\.slice\(1, 100\)/);
-        assert.match(tickerPage, /<details[\s\S]*previous\.map\(renderAudit\)/);
+        assert.match(tickerPage, /<details[\s\S]*previous\.map\(\(audit\) => renderAudit\(audit, false\)\)/);
     });
     it('auditorías en /research/sources: 8 de N declarado', () => {
         assert.match(sourcesPage, /t\('research\.sourcesPage\.auditsShown', \{ total: formatNumber\(audits\.length/);

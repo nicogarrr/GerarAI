@@ -42,3 +42,17 @@ describe('diario y expectativas en inglés', () => {
         expect(html).not.toContain('Diario de decisiones');
     });
 });
+
+it('only folds the journal form when no decisions have been recorded', async () => {
+    const { DecisionAndRealityPanel } = await import('@/components/research/FundamentalModelPanels');
+    const empty = renderToStaticMarkup(<DecisionAndRealityPanel ticker="AAPL" decisions={[]} reviews={[]} t={en} locale="en" />);
+    expect(empty).toMatch(/<details class="[^"]+"><summary/);
+    expect(empty).toMatch(/<details[^>]*>.*name="rationale".*<\/details>/);
+    const entry = {
+        id: 1, decision: 'hold', decision_date: '2026-11-03', rationale: 'Fixture rationale',
+        thesis_version_id: 7, model_version_id: 9, metadata: {}, what_must_be_true: [], price: null, status: 'open', transaction: null, fair_value_on_day: null,
+    } as Parameters<typeof DecisionAndRealityPanel>[0]['decisions'][number];
+    const populated = renderToStaticMarkup(<DecisionAndRealityPanel ticker="AAPL" decisions={[entry]} reviews={[]} t={en} locale="en" />);
+    expect(populated).toContain('<details open');
+    expect(populated).toContain('Fixture rationale');
+});

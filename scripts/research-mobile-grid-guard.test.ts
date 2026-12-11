@@ -47,7 +47,7 @@ test('F342: la tabla de escenarios cabe en la pista de laptop (min-w 540, no 640
 });
 
 test('F355: management-credibility declara base grid-cols-1 en el formulario de promesa', () => {
-    assert.match(credibility, /mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3/);
+    assert.match(credibility, /grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3/);
 });
 
 // F343 (QA 28/09): el boton "Importar afirmaciones de la llamada" hereda
