@@ -82,6 +82,7 @@
     "badge": "Motor de análisis desconectado",
     "unavailable": "{feature} no está disponible ahora mismo",
     "needsServer": "Esta pantalla necesita el servidor de GerarAI.",
+    "navigationStillPending": "La navegación aún no ha terminado. Puedes abrir esta vista directamente:",
     "failedDetail": "El servidor de GerarAI no ha podido completar la consulta. Reintenta en unos segundos.",
     "failedAt": "Fallo detectado a las {time}.",
     "autoRetryWaiting": "Reintentando automáticamente…",

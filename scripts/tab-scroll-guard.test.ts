@@ -23,13 +23,13 @@ function navBlock(src: string, ariaLabelStart: string): string {
 }
 
 describe('pestañas con estado en la URL conservan el scroll', () => {
-    it('ficha: la fila de seis pestañas no resetea el scroll', () => {
-        const page = readFileSync('components/research/CompanyNavigation.tsx', 'utf8');
-        const nav = navBlock(page, "aria-label={t('research.companyNav.aria')}");
-        // Las seis pestañas son la MISMA ruta con otro ?view= (una fila,
+    it('ficha: la fila de tres pestañas no resetea el scroll', () => {
+        const page = readFileSync('components/research/CompanyNavigationTabs.tsx', 'utf8');
+        const nav = navBlock(page, 'aria-label={ariaLabel}');
+        // Las tres pestañas son la MISMA ruta con otro ?view= (una fila,
         // 29-oct-2026): todas llevan scroll={false}.
         assert.ok(nav.includes('scroll={false}'), 'las pestañas llevan scroll={false}');
-        assert.ok(nav.includes('TABS.map'), 'una sola fila alimentada por TABS');
+        assert.ok(nav.includes('tabs.map'), 'una sola fila alimentada por TABS');
         assert.ok(!nav.includes('Módulos de'), 'sin fila de módulos: son secciones ancladas');
     });
     it('biblioteca: las pestañas y los filtros de principios no resetean el scroll', () => {
