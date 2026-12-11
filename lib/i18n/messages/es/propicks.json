@@ -167,7 +167,7 @@
     "title": "ProPicks IA",
     "sharedSelection": "Selección compartida de otro workspace, en solo lectura. El embudo es público; tu cartera y tu watchlist no se comparten.",
     "metaDescription": "Selección vigente del embudo IA sobre el universo líquido, con la fecha de datos de cada tarjeta y backtesting walk-forward aparte.",
-    "methodFunnel": "El embudo v1 puntúa cada categoría cuando hay datos para computarla (rentabilidad, crecimiento, caja y salud financiera se derivan de los filings persistidos) y publica aquí la selección del último run con su fecha de datos en cada tarjeta. En los picks actuales sin datos, valoración y momentum entran neutras (50) y se marcan n/d en las tarjetas: la valoración necesita CFROI y WACC por empresa y el momentum series de precios, y esos datos aún no cubren todo el universo.",
+    "methodFunnel": "El embudo v1 puntúa cada categoría cuando hay datos para computarla (rentabilidad, crecimiento, caja y salud financiera se derivan de los filings persistidos) y publica aquí la selección del último run con su fecha de datos en cada tarjeta. En los picks actuales sin datos, valoración y momentum usan un valor neutro (50) en la puntuación ponderada y se marcan N/D en las tarjetas: la valoración necesita CFROI y WACC por empresa y el momentum series de precios, y esos datos aún no cubren todo el universo.",
     "methodBacktest": "El backtest de la pestaña «Backtesting» es un baseline walk-forward aparte (momentum 12-1M sobre 30 valores, costes 15 pb, SPY como referencia): sirve para validar el motor point-in-time, no como validación de la estrategia IA."
   },
   "filters": {
@@ -236,8 +236,9 @@
     "catValue": "Valor",
     "catMomentum": "Momentum",
     "catProfitability": "Rentab.",
-    "naMark": "n/d*",
-    "naNote": "* Sin datos para puntuarla: entra neutral (50) en el score y no discrimina entre los picks actuales.",
+    "naMark": "N/D",
+    "naNote": "Sin datos para puntuar esta categoría: la puntuación ponderada usa un valor neutro (50), no una nota calculada.",
+    "dcfExcludedNote": "La valoración (DCF) no entra en este ranking: un puesto alto no significa que la empresa esté barata. Revisa su ficha antes de decidir.",
     "confidence": "Confianza:",
     "viewAnalysis": "Ver análisis completo"
   },
@@ -283,8 +284,8 @@
     "loading": "Calculando métricas de {name}…",
     "noMetricsBadge": "Sin métricas de desempeño",
     "decidesTitle": "Qué decide esta estrategia",
-    "weightsNote": "Puntuación mínima de entrada: {score}/100. Los pesos son la regla real de la estrategia (así calcula el embudo su puntuación de estrategia). Una categoría sin datos en la ejecución entra neutra (50) y no aporta nada a la clasificación: en las tarjetas de la pestaña «Selección IA» aparece como ",
-    "naMarker": "n/d",
+    "weightsNote": "Puntuación mínima de entrada: {score}/100. Los pesos son la regla real de la estrategia (así calcula el embudo su puntuación de estrategia). Una categoría sin datos en la ejecución usa un valor neutro (50) en la puntuación ponderada: en las tarjetas de la pestaña «Selección IA» aparece como ",
+    "naMarker": "N/D",
     "whyNoFiguresTitle": "Por qué no hay cifras aquí",
     "whyNoFiguresBefore": "Un backtest por estrategia necesita los fundamentales ",
     "whyNoFiguresEmphasis": "con la fecha de cada corte",

@@ -28,7 +28,7 @@ describe('AI readiness before the user sends anything', () => {
         m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, retry_after_seconds: 70682 });
         render(<Demo />);
         expect(await screen.findByText(/IA en pausa/)).toBeInTheDocument();
-        expect(screen.getByText(/19 horas/)).toBeInTheDocument();
+        expect(screen.getByText(/20 horas/)).toBeInTheDocument();
         expect(screen.queryByText(/70682/)).not.toBeInTheDocument();
     });
     it('esperas cortas siguen en segundos y medias en minutos', async () => {
@@ -39,6 +39,11 @@ describe('AI readiness before the user sends anything', () => {
         m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, retry_after_seconds: 45 });
         render(<Demo />);
         expect(await screen.findByText(/45 s/)).toBeInTheDocument();
+    });
+    it.each([[61, /61 s/], [121, /3 minutos/], [3601, /2 horas/]] as const)('never rounds a mandatory %s-second wait down', async (seconds, copy) => {
+        m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, retry_after_seconds: seconds });
+        render(<Demo />);
+        expect(await screen.findByText(copy)).toBeInTheDocument();
     });
     it('does not offer retry or send while breaker is active; refresh never generates', async () => {
         m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, retry_after_seconds: 60 });

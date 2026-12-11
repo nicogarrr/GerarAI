@@ -415,6 +415,13 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                                             {t('propicks.content.naNote')}
                                         </div>
                                     )}
+                                    {/* La valoración DCF no forma parte del embudo v1: un puesto
+                                        alto aquí no significa que la empresa esté barata. La
+                                        advertencia va en cada fila porque la ficha puede decir
+                                        lo contrario («A evitar») sin que el usuario la abra. */}
+                                    <p className="mb-2 text-xs leading-4 text-amber-200/80">
+                                        {t('propicks.content.dcfExcludedNote')}
+                                    </p>
 
                                     <div className="mb-3 rounded-md border border-teal-500/20 bg-teal-500/5 px-3 py-2">
                                         <span className="text-xs text-gray-400">

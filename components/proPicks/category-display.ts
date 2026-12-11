@@ -121,9 +121,9 @@ export function categoryNeutralNote(
         neutralKeys: [...neutralKeys],
         text: en
             ? `${labels}: data missing for the ${pickCount} picks in this run (${causes}). ` +
-              'Without that input the category comes in neutral (50) and does not discriminate: the 50 means “data missing”, not a score.'
+              'The weighted score uses a neutral fallback (50), not a measured category score.'
             :
             `${labels}: sin datos en los ${pickCount} picks de este run (${causes}). ` +
-            'Sin esa entrada la categoría entra neutra (50) y no discrimina: el 50 es «sin dato», no un score.',
+            'La puntuación ponderada usa un valor neutro (50), no una nota calculada para la categoría.',
     };
 }

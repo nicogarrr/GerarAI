@@ -34,20 +34,19 @@ export function useAiAvailability(feature: AiFeature) {
 /**
  * Espera del bloqueo en lenguaje humano: el backend devuelve segundos y
  * «Espera al menos 70.682 s» (~19,6 h) no se entiende. Por debajo de 2
- * minutos los segundos exactos sí se entienden; a partir de ahí, minutos
- * u horas redondeados hacia abajo («al menos» sigue siendo verdad) con
- * singular/plural correctos.
+ * minutos los segundos exactos sí se entienden. Las unidades grandes se
+ * redondean hacia arriba para no adelantar el reintento al mínimo real.
  */
 export function aiWaitCopy(t: TranslateFn, seconds: number): string {
     if (seconds >= 3600) {
-        const hours = Math.max(1, Math.floor(seconds / 3600));
+        const hours = Math.max(1, Math.ceil(seconds / 3600));
         return hours === 1 ? t('brain.aiAvailability.waitHour') : t('brain.aiAvailability.waitHours', { hours });
     }
     if (seconds >= 120) {
-        const minutes = Math.max(1, Math.floor(seconds / 60));
+        const minutes = Math.max(1, Math.ceil(seconds / 60));
         return minutes === 1 ? t('brain.aiAvailability.waitMinute') : t('brain.aiAvailability.waitMinutes', { minutes });
     }
-    return t('brain.aiAvailability.wait', { seconds });
+    return t('brain.aiAvailability.wait', { seconds: Math.ceil(seconds) });
 }
 
 export function AiAvailabilityNotice({ availability }: { availability: ReturnType<typeof useAiAvailability> }) {

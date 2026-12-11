@@ -86,7 +86,7 @@ describe('EnhancedProPicksContent: lista', () => {
         expect(screen.queryByText(/Precio registrado/)).not.toBeInTheDocument();
     });
 
-    it('una JOYA sustituye a la nota y las categorías sin datos salen n/d, nunca un 50', () => {
+    it('una JOYA sustituye a la nota y las categorías sin datos salen N/D, nunca un 50', () => {
         render(
             <EnhancedProPicksContent
                 initialPicks={[
@@ -101,14 +101,17 @@ describe('EnhancedProPicksContent: lista', () => {
         );
         expect(screen.getByText(/JOYA/)).toBeInTheDocument();
         expect(screen.queryByText('A-')).not.toBeInTheDocument();
-        expect(screen.getByText('n/d*')).toBeInTheDocument();
-        expect(screen.getByText(/Sin datos para puntuarla/)).toBeInTheDocument();
+        expect(screen.getAllByText('N/D').length).toBeGreaterThan(0);
+        expect(screen.queryByText('n/d*')).not.toBeInTheDocument();
+        expect(screen.getByText(/la puntuación ponderada usa un valor neutro \(50\)/)).toBeInTheDocument();
+        expect(screen.getByText(/La valoración \(DCF\) no entra en este ranking/)).toBeInTheDocument();
     });
 
-    it('sin categorías neutrales no hay nota de «sin datos»', () => {
+    it('sin categorías neutrales no hay nota de «sin datos», pero la advertencia DCF sigue en cada fila', () => {
         render(<EnhancedProPicksContent initialPicks={[pick()]} generatedAt="2026-10-27" />);
-        expect(screen.queryByText('n/d*')).not.toBeInTheDocument();
-        expect(screen.queryByText(/Sin datos para puntuarla/)).not.toBeInTheDocument();
+
+        expect(screen.queryByText(/Sin datos para puntuar esta categoría/)).not.toBeInTheDocument();
+        expect(screen.getByText(/La valoración \(DCF\) no entra en este ranking/)).toBeInTheDocument();
     });
 });
 
