@@ -103,6 +103,7 @@ import { NewsPreparingNotice } from '@/components/research/NewsPreparingNotice';
 import { getNewsPreparing } from '@/lib/research/news-preparing';
 import { TtmPanel } from '@/components/research/TtmPanel';
 import { DebtLeasesPanel } from '@/components/research/DebtLeasesPanel';
+import { ShareholderIrrPanel } from '@/components/research/ShareholderIrrPanel';
 import { ThesisProjectionPanel } from '@/components/research/ThesisProjectionPanel';
 import { NonRecurringPanel } from '@/components/research/NonRecurringPanel';
 import { MarginTrendPanel } from '@/components/research/MarginTrendPanel';
@@ -148,6 +149,7 @@ import {
   getResearchDocumentsWorkspace,
   getResearchFinancialsWorkspace,
   getResearchDebtLeases,
+  getResearchShareholderIrr,
   getResearchThesis5y,
   getResearchNonRecurring,
   getResearchMarginTrend,
@@ -886,6 +888,11 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   const debtLeasesRead = activeView === 'valuation' || activeView === 'financials'
     ? settleResearchBatch([
         { key: 'debt-leases', promise: withResearchTelemetry('debt-leases', () => getResearchDebtLeases(ticker)) },
+      ], RESEARCH_RENDER_BUDGET_MS)
+    : undefined;
+  const shareholderIrrRead = activeView === 'valuation' || activeView === 'financials'
+    ? settleResearchBatch([
+        { key: 'shareholder-irr', promise: withResearchTelemetry('shareholder-irr', () => getResearchShareholderIrr(ticker)) },
       ], RESEARCH_RENDER_BUDGET_MS)
     : undefined;
   const thesis5yRead = activeView === 'valuation' || activeView === 'financials'
@@ -1933,6 +1940,16 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         <ValuationView valuation={await viewData('valuation')} ticker={ticker} />
         <div className="scroll-mt-6" id="que-hace-falta-creer"><Suspense fallback={<WhatToBelieveSkeleton />}><WhatToBelieveSection ticker={ticker} /></Suspense></div>
         <div className="scroll-mt-6" id="desglose-partes"><Suspense fallback={<SotpBreakdownSkeleton />}><SotpBreakdownSection ticker={ticker} variant={sotpVariantParam(query.sotp)} /></Suspense></div>
+        <Panel title={t('research.shareholderIrr.title')}>
+          <DeferredResearchSection
+            build={async () => {
+              const [result] = await (shareholderIrrRead ?? []);
+              if (result && !result.ok) throw result.error ?? new Error(result.reason);
+              return <ShareholderIrrPanel data={result?.value ?? null} locale={locale} />;
+            }}
+            onError={() => <SectionLoadError locale={locale} title={t('research.shareholderIrr.title')} />}
+          />
+        </Panel>
         <Panel title={t('research.thesis5y.title')}>
           <DeferredResearchSection
             build={async () => {

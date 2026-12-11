@@ -2173,6 +2173,26 @@
     "leasesPartialNote": "El pasivo por arrendamientos puede ser parcial: la ingesta no distingue si el emisor declaró solo la parte no corriente.",
     "noShortTermInvestments": "Sin inversiones a corto plazo declaradas en este cierre: no se resta nada por ese concepto."
   },
+  "shareholderIrr": {
+    "title": "Valoración por TIR del accionista",
+    "noData": "Sin valoración por TIR para esta empresa.",
+    "notAvailable": "N/D",
+    "weighted": "Valor ponderado por acción",
+    "irr10": "TIR a 10 años (base)",
+    "discountRate": "Tasa exigida (CAPM) {rate}",
+    "sensitivity": "Sensibilidad de la TIR a 5 años",
+    "growth": "Crecimiento",
+    "multiple": "Múltiplo de salida",
+    "warnings": "Avisos",
+    "method": "Método",
+    "scenarioBear": "Pesimista",
+    "scenarioBase": "Base",
+    "scenarioBull": "Optimista",
+    "probability": "Probabilidad {pct}",
+    "statusInsufficient": "Datos insuficientes",
+    "statusNotMeaningful": "No significativo",
+    "statusNotApplicable": "No aplicable"
+  },
   "thesis5y": {
     "title": "Proyección a 5 años",
     "noData": "Sin proyección calculable: faltan los fundamentales base (ingresos, FCF o acciones).",
