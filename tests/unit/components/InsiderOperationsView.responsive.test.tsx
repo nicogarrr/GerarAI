@@ -1,5 +1,11 @@
 import { render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// InsiderOperationsView usa useRouter() para el botón Reintentar de la rama
+// de error: sin App Router montado el hook lanza el invariant. Patrón del repo.
+vi.mock('next/navigation', () => ({
+    useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
+}));
 
 import InsiderOperationsView from '@/components/insider/InsiderOperationsView';
 import type {

@@ -936,7 +936,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                                         <div className="flex min-w-0 items-center gap-3">
                                             <div className="min-w-0">
                                                 <span className="block break-all text-white font-medium group-hover:text-yellow-400 transition-colors">{stock.symbol}</span>
-                                                <p className="block truncate text-xs text-gray-500" title={stock.name}>{stock.name}</p>
+                                                <p className="block truncate text-xs text-gray-500" title={stock.name}>{stock.nameUnavailable ? t('home.watchlist.nameUnavailable') : stock.name}</p>
                                             </div>
                                         </div>
                                         <div className="min-w-0 text-right">
