@@ -10,6 +10,14 @@ import { marketIndexCurrency } from '@/lib/marketIndexUnit';
  * Rejilla de índices reutilizada por Inicio y Descubrir. Solo pinta lo que
  * devuelve el backend: un índice sin precio o sin fecha se declara, nunca se
  * rellena a cero. El nivel y la variación vienen de la última vela diaria.
+ *
+ * Frescura (auditoría 7, hallazgo 2): dos cargas con la misma etiqueta
+ * «Sesión del 10 dic» mostraban valores distintos (BTC, oro) y parecían un
+ * error. La fecha de sesión es UNA para toda la rejilla (el día de la
+ * `priceAsOf` más reciente) y cada cifra lleva su hora de última
+ * actualización visible: el cambio entre cargas queda explicado por la hora.
+ * Una cifra cuya vela es de otro día (p. ej. un índice en fin de semana
+ * frente a cripto) muestra su propia fecha y hora, no la de la sesión.
  */
 export function MarketIndicesGrid({
     indices,
@@ -45,11 +53,24 @@ export function MarketIndicesGrid({
             </p>
         );
     }
+    // Instante de cada cifra (ms) o null si el backend no lo declara.
+    const asOfMs = (item: MarketIndex): number | null =>
+        typeof item.priceAsOf === 'number' && item.priceAsOf > 0 ? item.priceAsOf * 1000 : null;
+    // Fecha de sesión UNIFICADA: el día de la última actualización de la
+    // rejilla (no una por tarjeta, que podían discrepar entre cargas).
+    const sessionMs = rows.map(asOfMs).filter((ms): ms is number => ms !== null).sort((a, b) => b - a)[0] ?? null;
+    const sessionDay = sessionMs === null
+        ? null
+        : fmt.formatMarketDate(sessionMs, { day: 'numeric', month: 'short' });
     return (
-        // max-sm:gap-2 + max-sm:px-2 (abajo): en /discover la tarjeta útil mide
-        // ~115px a 375px (va dentro de una surface-card con p-5) y ni a 14px cabía
-        // «24.689,01 ptos.» (121px, medido en prod el 3 dic 2026). Con gap 8px y
-        // px 8px la tarjeta sube a ~129px y entra; en Inicio queda más holgura.
+        <>
+        {sessionDay ? (
+            <p className="mb-2 text-xs text-gray-500">{t('home.market.session', { date: sessionDay })}</p>
+        ) : null}
+        {/* max-sm:gap-2 + max-sm:px-2 (abajo): en /discover la tarjeta útil mide
+            ~115px a 375px (va dentro de una surface-card con p-5) y ni a 14px cabía
+            «24.689,01 ptos.» (121px, medido en prod el 3 dic 2026). Con gap 8px y
+            px 8px la tarjeta sube a ~129px y entra; en Inicio queda más holgura. */}
         <ul className="grid grid-cols-2 gap-3 max-sm:gap-2 sm:grid-cols-3 xl:grid-cols-6">
             {rows.map((index) => {
                 const change = Number.isFinite(index.changePercent) ? index.changePercent : null;
@@ -59,9 +80,19 @@ export function MarketIndicesGrid({
                 const value = currency
                     ? fmt.formatPrice(index.price, currency)
                     : `${fmt.formatNumber(index.price, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${t('screener.indexPoints')}`;
-                const session = typeof index.priceAsOf === 'number' && index.priceAsOf > 0
-                    ? fmt.formatMarketDate(index.priceAsOf * 1000, { day: 'numeric', month: 'short' })
-                    : null;
+                // Hora de última actualización de ESTA cifra (auditoría 7,
+                // hallazgo 2): sin ella, dos cargas con la misma fecha de
+                // sesión y valores distintos parecían un error. Si la vela
+                // de la cifra es de otro día que la sesión unificada, se
+                // muestra su propia fecha y hora para no mentir sobre el día.
+                const ms = asOfMs(index);
+                const ownDay = ms === null ? null : fmt.formatMarketDate(ms, { day: 'numeric', month: 'short' });
+                const ownTime = ms === null ? null : fmt.formatMarketDate(ms, { hour: '2-digit', minute: '2-digit' });
+                const freshness = ms === null
+                    ? t('home.market.dateMissing')
+                    : ownDay === sessionDay
+                        ? t('home.market.updatedAt', { time: ownTime as string })
+                        : t('home.market.sessionUpdated', { date: ownDay as string, time: ownTime as string });
                 return (
                     <li key={index.symbol} className="surface-card min-w-0 rounded-xl border border-gray-700/60 bg-surface-1 p-3.5 max-sm:px-2 transition-colors hover:border-gray-600/80">
                         <p className="truncate text-xs font-medium text-gray-400" title={marketIndexName(index, locale)}>
@@ -78,14 +109,13 @@ export function MarketIndicesGrid({
                                 ? t('home.market.changeMissing')
                                 : fmt.formatPercent(change, { fromRatio: false, digits: 2, signDisplay: 'always' })}
                         </p>
-                        <p className="mt-1 truncate text-xs text-gray-500">
-                            {session
-                                ? t('home.market.session', { date: session })
-                                : t('home.market.dateMissing')}
+                        <p className="mt-1 truncate text-xs text-gray-500" title={ms === null ? undefined : freshness}>
+                            {freshness}
                         </p>
                     </li>
                 );
             })}
         </ul>
+        </>
     );
 }

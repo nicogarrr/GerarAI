@@ -72,7 +72,26 @@ describe('MarketIndicesGrid', () => {
         expect(screen.getAllByText(/ptos\./)).toHaveLength(2);
         expect(screen.getByText(/2\.500,00/)).toBeInTheDocument();
         expect(screen.getByText('Fecha N/D')).toBeInTheDocument();
-        expect(screen.getAllByText(/Sesión del /)).toHaveLength(2);
+        // Auditoría 7, hallazgo 2: la fecha de sesión es UNA para la
+        // rejilla (cabecera) y cada cifra lleva su hora (priceAsOf 1764000000
+        // = 24 nov 2025, 11:00 en la zona de mercado).
+        expect(screen.getAllByText(/Sesión del /)).toHaveLength(1);
+        expect(screen.getByText('Sesión del 24 nov')).toBeInTheDocument();
+        expect(screen.getAllByText('Actualizado 11:00')).toHaveLength(2);
+    });
+
+    it('una cifra con vela de otro día muestra su propia fecha y hora', async () => {
+        await grid({
+            indices: [
+                index('SPX', { priceAsOf: 1_764_000_000 }),
+                // Vela anterior (23 nov, 11:00): no hereda la fecha de sesión
+                // del 24 nov; su frescura es su propio día y hora.
+                index('VIEJO', { priceAsOf: 1_763_913_600 }),
+            ],
+        });
+        expect(screen.getByText('Sesión del 24 nov')).toBeInTheDocument();
+        expect(screen.getByText('Actualizado 11:00')).toBeInTheDocument();
+        expect(screen.getByText('Sesión del 23 nov · 11:00')).toBeInTheDocument();
     });
 
     it('el valor cabe en móvil: baja a text-sm solo en <sm y conserva truncate de guarda', async () => {

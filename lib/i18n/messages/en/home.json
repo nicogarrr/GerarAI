@@ -11,6 +11,8 @@
     "empty": "No index data at the moment.",
     "changeMissing": "Change N/A",
     "session": "Session {date}",
+    "sessionUpdated": "Session {date} · {time}",
+    "updatedAt": "Updated {time}",
     "dateMissing": "Date N/A"
   },
   "news": {

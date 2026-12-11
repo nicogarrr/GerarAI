@@ -37,6 +37,9 @@ describe('HomeMarketStrip', () => {
         expect(screen.getByText('5.500,12 ptos.')).toBeTruthy();
         expect(screen.getByText('+1,25 %')).toBeTruthy();
         expect(screen.getByText('Sesión del 30 nov')).toBeTruthy();
+        // Auditoría 7, hallazgo 2: cada cifra lleva su hora de última
+        // actualización (priceAsOf 1733000000 = 30 nov, 15:53 en NY).
+        expect(screen.getByText('Actualizado 15:53')).toBeTruthy();
         expect(screen.queryByText('Nasdaq')).toBeNull();
     });
 
@@ -69,6 +72,7 @@ describe('HomeMarketStrip', () => {
 
         expect(screen.getByText('Market')).toBeTruthy();
         expect(screen.getByText('Session Nov 30')).toBeTruthy();
+        expect(screen.getByText('Updated 03:53 PM')).toBeTruthy();
         expect(screen.getByText('Open screener')).toBeTruthy();
     });
 
