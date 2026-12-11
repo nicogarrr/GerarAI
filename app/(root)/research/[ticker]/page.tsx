@@ -103,6 +103,7 @@ import { NewsPreparingNotice } from '@/components/research/NewsPreparingNotice';
 import { getNewsPreparing } from '@/lib/research/news-preparing';
 import { TtmPanel } from '@/components/research/TtmPanel';
 import { DebtLeasesPanel } from '@/components/research/DebtLeasesPanel';
+import { MarginTrendPanel } from '@/components/research/MarginTrendPanel';
 import { GuideContextPanel } from '@/components/research/GuideContextPanel';
 import { getGuideContext } from '@/lib/research/assistant-client';
 import { CompanyPaperTrades } from '@/components/research/CompanyPaperTrades';
@@ -144,6 +145,7 @@ import {
   getResearchDocumentsWorkspace,
   getResearchFinancialsWorkspace,
   getResearchDebtLeases,
+  getResearchMarginTrend,
   getResearchTtm,
   getResearchLongTermModel,
   getResearchMoatWorkspace,
@@ -839,6 +841,11 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   const debtLeasesRead = activeView === 'valuation' || activeView === 'financials'
     ? settleResearchBatch([
         { key: 'debt-leases', promise: withResearchTelemetry('debt-leases', () => getResearchDebtLeases(ticker)) },
+      ], RESEARCH_RENDER_BUDGET_MS)
+    : undefined;
+  const marginTrendRead = activeView === 'valuation' || activeView === 'financials'
+    ? settleResearchBatch([
+        { key: 'margin-trend', promise: withResearchTelemetry('margin-trend', () => getResearchMarginTrend(ticker)) },
       ], RESEARCH_RENDER_BUDGET_MS)
     : undefined;
   // Solo la lectura de ENTRADA de la pestaña bloquea el primer arbol; el resto
@@ -1696,6 +1703,16 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
               return <DebtLeasesPanel data={result?.value ?? null} locale={locale} />;
             }}
             onError={() => <SectionLoadError locale={locale} title={t('research.debtLeases.title')} />}
+          />
+        </Panel>
+        <Panel title={t('research.marginTrend.title')}>
+          <DeferredResearchSection
+            build={async () => {
+              const [result] = await (marginTrendRead ?? []);
+              if (result && !result.ok) throw result.error ?? new Error(result.reason);
+              return <MarginTrendPanel data={result?.value ?? null} locale={locale} />;
+            }}
+            onError={() => <SectionLoadError locale={locale} title={t('research.marginTrend.title')} />}
           />
         </Panel>
         <Suspense fallback={<div className="h-28 animate-pulse rounded-xl border border-gray-800 bg-surface-1" />}>
