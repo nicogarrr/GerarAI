@@ -26,7 +26,7 @@ describe('avisos DCA sin repetir el veredicto', () => {
         expect(details.querySelector('summary')).toHaveTextContent('Avisos DCA e histórico');
         expect(details.querySelector('summary')?.tabIndex).toBe(0);
         expect(screen.getByText(/No cambia el veredicto ni realiza órdenes/)).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: /Configurar avisos DCA en Ajustes/ })).toHaveAttribute('href', '/settings#dca');
+        expect(screen.getByRole('link', { name: /Configurar avisos DCA en Ajustes/ })).toHaveAttribute('href', '/settings/dca-alertas');
         expect(container.querySelector('[data-testid="dca-level-badge"]')).toBeNull();
         expect(container.textContent).not.toContain('Leyenda de zonas DCA');
     });

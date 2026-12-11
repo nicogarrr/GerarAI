@@ -65,7 +65,7 @@ describe('signals panel honest status', () => {
         const ui = mount(<DcaSignalsPanel data={null} unavailable ti={ti} locale="en" />); expect(screen.getByTestId('dca-signals-unavailable')).not.toBeEmptyDOMElement();
         ui.rerender(<LocaleProvider locale="en"><DcaSignalsPanel data={data} unavailable={false} ti={ti} locale="en" /></LocaleProvider>);
         expect(screen.getByTestId('dca-evaluation-disabled')).not.toBeEmptyDOMElement(); expect(screen.getByTestId('dca-last-run')).not.toBeEmptyDOMElement();
-        expect(screen.getByRole('link', { hidden: true })).toHaveAttribute('href', '/settings#dca');
+        expect(screen.getByRole('link', { hidden: true })).toHaveAttribute('href', '/settings/dca-alertas');
         ui.rerender(<LocaleProvider locale="en"><DcaSignalsPanel data={{ ...data, directional_policy: true, up_min_level: 3, down_max_level: 1, trims_enabled: true, items: [item(1, { state })] }} unavailable={false} ti={ti} locale="en" /></LocaleProvider>);
         expect(screen.getByTestId('dca-evaluation-disabled')).toHaveTextContent(/turned off.*levels don.t update/i);
     });

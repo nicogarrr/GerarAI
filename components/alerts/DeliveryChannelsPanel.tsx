@@ -239,7 +239,7 @@ export default function DeliveryChannelsPanel() {
                                         {ti('alerts.deliveryChannels.telegramNotLinked')}
                                     </p>
                                     <Link
-                                        href="/settings#telegram"
+                                        href="/settings/conexiones"
                                         className="inline-flex min-h-[44px] items-center text-sm text-teal-300 hover:underline"
                                     >
                                         {ti('alerts.deliveryChannels.telegramConnectLink')}

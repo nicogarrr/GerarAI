@@ -31,7 +31,7 @@ describe('UserDropdownMenu (lote 46)', () => {
 
     it.each([
         ['Ayuda', '/help'],
-        ['Modelo de IA', '/settings#llm'],
+        ['Modelo de IA', '/settings/ia'],
         ['Exportación', '/export'],
         ['Mi cuenta demo', '/paper-trading'],
         ['Ajustes', '/settings'],

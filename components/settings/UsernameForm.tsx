@@ -18,6 +18,19 @@ export default function UsernameForm({ initial }: { initial: string | null }) {
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
 
+  // «Guardar» deshabilitado, explicado (auditoría 6, hallazgo 12): vacío o
+  // igual al actual. Sin este texto el botón parecía roto.
+  const trimmed = value.trim();
+  const isUnchanged = trimmed.length > 0 && trimmed.toLowerCase() === (current ?? '').toLowerCase();
+  const saveDisabled = pending || trimmed.length === 0 || isUnchanged;
+  const saveHint = pending
+    ? null
+    : trimmed.length === 0
+      ? t('settings.username.emptyHint')
+      : isUnchanged
+        ? t('settings.username.unchangedHint')
+        : null;
+
   const submit = async () => {
     if (pending) return;
     const check = validateUsername(value);
@@ -56,20 +69,26 @@ export default function UsernameForm({ initial }: { initial: string | null }) {
             maxLength={USERNAME_MAX}
             autoComplete="username"
             onChange={(event) => setValue(event.target.value)}
-            placeholder={t('auth.signUp.usernamePlaceholder')}
+            // Placeholder neutro (auditoría 6, hallazgo 12): el de registro
+            // («inversor_2026») parecía un nombre ya guardado mientras el
+            // texto decía «Aún no tienes nombre». En Ajustes el placeholder
+            // nunca es un ejemplo con pinta de valor real.
+            placeholder={t('settings.username.placeholder')}
             className="w-full rounded-lg border border-gray-700 bg-transparent px-3 py-2.5 text-base text-gray-100 placeholder:text-gray-500 focus:border-gray-500 focus:outline-none sm:text-sm"
           />
         </div>
         <button
           type="button"
-          disabled={pending || value.trim().length === 0 || value.trim().toLowerCase() === (current ?? '')}
+          disabled={saveDisabled}
           onClick={submit}
+          aria-describedby={saveHint ? 'username-save-hint' : undefined}
           className="flex min-h-11 items-center rounded-lg bg-teal-700 px-4 text-sm font-medium text-white hover:bg-teal-600 disabled:opacity-50"
           data-testid="username-save"
         >
           {t('settings.username.save')}
         </button>
       </div>
+      {saveHint ? <p id="username-save-hint" className="mt-2 text-xs text-gray-400">{saveHint}</p> : null}
       <p className="mt-1 text-xs leading-5 text-gray-500">{t('auth.signUp.usernameHint')}</p>
       {message ? (
         <p role={message.kind === 'error' ? 'alert' : 'status'} className={`mt-2 text-sm ${message.kind === 'error' ? 'text-red-300' : 'text-teal-300'}`} data-testid="username-message">

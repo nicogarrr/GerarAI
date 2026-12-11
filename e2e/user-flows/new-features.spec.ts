@@ -158,11 +158,10 @@ for (const vp of VIEWPORTS) {
     });
 
     test("Ajustes → Avisos DCA y watchlist con histórico DCA plegado", async ({ page }) => {
-      await visit(page, "/settings#dca");
-      const dca = page.locator("#dca");
-      await expect(dca.getByRole("heading", { name: "Avisos DCA" })).toBeVisible({ timeout: 30_000 });
-      await expect(dca.getByText(/Al subir, avisar desde/)).toBeVisible();
-      await expect(dca.getByText(/Al bajar, avisar hasta/)).toBeVisible();
+      await visit(page, "/settings/dca-alertas");
+      await expect(page.getByRole("heading", { name: "DCA y alertas", level: 1 })).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByText(/Al subir, avisar desde/)).toBeVisible();
+      await expect(page.getByText(/Al bajar, avisar hasta/)).toBeVisible();
       await expectHealthyPage(page, "ajustes DCA");
 
       await visit(page, "/watchlist");

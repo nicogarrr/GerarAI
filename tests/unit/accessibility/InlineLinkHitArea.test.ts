@@ -119,16 +119,16 @@ describe('zona táctil de enlaces inline', () => {
         expect(s).toContain('className="inline-flex min-h-11 items-center text-teal-300 underline hover:text-teal-200" href="/cuellos"');
     });
 
-    it('las anclas de sección de /settings son 44×44 también con etiquetas cortas («IA» medía 39,7 px de ancho, 29-nov)', () => {
-        const s = src('components/settings/SettingsContent.tsx');
+    it('los enlaces de navegación de /settings son 44×44 también con etiquetas cortas («IA» medía 39,7 px de ancho, 29-nov)', () => {
+        const s = src('components/settings/SettingsNav.tsx');
         // Estructura, no cadena literal: el rediseño (#6289) cambió borde, fondo y
         // padding de las anclas, pero la zona táctil 44×44 sigue siendo el contrato.
-        const anchors = [...s.matchAll(/<a className="([^"]*)"/g)].map((m) => m[1].split(/\s+/));
-        expect(anchors.length).toBeGreaterThan(0);
-        for (const tokens of anchors) {
-            for (const token of ['flex', 'min-h-11', 'min-w-11', 'items-center', 'justify-center']) {
-                expect(tokens, `ancla de sección sin ${token}`).toContain(token);
-            }
+        // Los enlaces son next/link: la clase base vive en un template literal.
+        const linkClass = s.match(/className=\{`([^`]+)`\}/)?.[1] ?? '';
+        expect(linkClass.length).toBeGreaterThan(0);
+        const tokens = linkClass.split(/\s+/);
+        for (const token of ['flex', 'min-h-11', 'min-w-11', 'items-center', 'justify-center']) {
+            expect(tokens, `enlace de navegación sin ${token}`).toContain(token);
         }
     });
 

@@ -12,6 +12,38 @@
     "tax": "Taxes",
     "username": "Username"
   },
+  "pages": {
+    "profile": {
+      "title": "Profile",
+      "description": "Language, username and base currency."
+    },
+    "connections": {
+      "title": "Connections",
+      "description": "IBKR and Telegram: what is connected and when it last synced.",
+      "ibkrNotConnected": "IBKR not connected.",
+      "stale": "IBKR hasn't synced for {days} days (last: {date}). Portfolio data may be out of date: sync now or check the Flex query in IBKR.",
+      "neverSynced": "IBKR is connected, but it has never synced."
+    },
+    "dcaAlerts": {
+      "title": "DCA and alerts",
+      "description": "Price-level alerts for your watchlist and portfolio."
+    },
+    "ai": {
+      "title": "AI",
+      "description": "AI model, your own key, and the platform quota status.",
+      "quotaExhausted": "Quota exhausted on {label}: no quota until {date}. The Brain will use the next model in the chain, or wait for renewal.",
+      "quotaExhaustedNoDate": "Quota exhausted on {label}. The Brain will use the next model in the chain.",
+      "quotaAlmostOut": "Weekly quota for {label} at {percent}%: almost exhausted. If it runs out, the Brain will move to the next model in the chain."
+    },
+    "tax": {
+      "title": "Taxes",
+      "description": "Declarant and custody details for Form 720."
+    }
+  },
+  "hub": {
+    "intro": "Every setting lives on its own page. Each integration's status is shown on its page.",
+    "taxMissing": "No tax details yet."
+  },
   "language": {
     "title": "Language",
     "description": "Interface language. Market data and proper names stay unchanged.",
@@ -141,7 +173,9 @@
     "rule": "The new level is what counts: with 3X rising and 1X falling, it alerts on 2X → 3X and 2X → 1X. It doesn't alert on 1X → 2X or 3X → 2X. It also alerts on 3X → 4X, but not on 4X → 3X. No alert on the first evaluation or if the level doesn't change.",
     "trims": "Trims have their own control on the server and aren't changed here.",
     "submit": "Save DCA alerts",
-    "formAria": "DCA alerts"
+    "formAria": "DCA alerts",
+    "defaultModeTitle": "Default DCA mode",
+    "defaultModeHint": "These two levels are the default mode for your whole watchlist and portfolio: an alert fires when the level changes. Change them here and press “Save DCA alerts”."
   },
   "llm": {
     "title": "AI model",
@@ -277,13 +311,17 @@
   },
   "common": {
     "saving": "Saving…",
-    "save": "Save"
+    "save": "Save",
+    "retry": "Retry"
   },
   "username": {
     "title": "Username",
     "description": "Public on your community comments. One change every 30 days.",
     "current": "Your current username: {username}",
     "missing": "You don't have a username yet: choose one to comment with it.",
+    "placeholder": "Choose your username",
+    "emptyHint": "Type a username to save.",
+    "unchangedHint": "That's the username you already have: type a different one to save.",
     "save": "Save",
     "saved": "Username saved.",
     "cooldown": "You can only change it once every 30 days. Next change: {date}.",

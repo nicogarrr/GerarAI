@@ -1,0 +1,67 @@
+import { getT, getFormat } from '@/lib/i18n/server';
+import type { Metadata } from 'next';
+import { getLlmSettings, getLlmUsage } from '@/lib/actions/llm-settings.actions';
+import { requireAuthenticatedUser } from '@/lib/auth/require-user';
+import { redirectToSignIn } from '@/lib/auth/sign-in-redirect';
+import SettingsNav from '@/components/settings/SettingsNav';
+import SectionRetry from '@/components/settings/SectionRetry';
+import { Panel } from '@/components/ui/panel';
+import BrainChatModelForm from '@/components/settings/BrainChatModelForm';
+import LlmSettingsForm from '@/components/settings/LlmSettingsForm';
+import LlmUsagePanel from '@/components/settings/LlmUsagePanel';
+import { llmQuotaAlert } from '@/lib/settings/llm-quota-status';
+
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t('settings.pages.ai.title') };
+}
+
+export default async function SettingsAiPage() {
+  try {
+    await requireAuthenticatedUser();
+  } catch {
+    return redirectToSignIn();
+  }
+  const t = await getT();
+  const fmt = await getFormat();
+  const [llm, llmUsage] = await Promise.all([
+    getLlmSettings().catch(() => null),
+    getLlmUsage().catch(() => null),
+  ]);
+  // La cuota de la plataforma, en lenguaje claro y arriba: el panel detallado
+  // ya la muestra por pata, pero «Sesión 9/10» y «cuota agotada» no se
+  // entendían sin leerlo entero.
+  const alert = llmQuotaAlert(llmUsage);
+
+  return (
+    <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-col gap-5">
+      <h1 className="text-3xl font-bold tracking-tight text-gray-100">{t('settings.pages.ai.title')}</h1>
+      <SettingsNav />
+      {alert?.kind === 'exhausted' ? (
+        <p role="alert" className="rounded-lg border border-amber-600/50 bg-amber-950/20 p-4 text-sm text-amber-200">
+          {alert.until
+            ? t('settings.pages.ai.quotaExhausted', { label: alert.label, date: fmt.formatUserDateTime(alert.until, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) })
+            : t('settings.pages.ai.quotaExhaustedNoDate', { label: alert.label })}
+        </p>
+      ) : null}
+      {alert?.kind === 'almost' ? (
+        <p role="status" className="rounded-lg border border-amber-600/50 bg-amber-950/20 p-4 text-sm text-amber-200">
+          {t('settings.pages.ai.quotaAlmostOut', { label: alert.label, percent: alert.percent })}
+        </p>
+      ) : null}
+      <Panel
+        title={t('settings.llm.title')}
+        description={llm?.source === 'tenant' ? t('settings.llm.descriptionTenant') : t('settings.llm.descriptionPlatform')}
+      >
+        {llm ? <LlmSettingsForm initial={llm} /> : <SectionRetry />}
+        {llmUsage ? <div className="mt-4"><LlmUsagePanel usage={llmUsage} /></div> : null}
+        {/* Preferencia local del navegador: no depende de la config LLM del
+            servidor, por eso se muestra siempre (producto, 17-nov-2026). */}
+        <div className="mt-4 border-t border-gray-800 pt-4"><BrainChatModelForm serverModel={llm?.model} /></div>
+      </Panel>
+    </main>
+  );
+}

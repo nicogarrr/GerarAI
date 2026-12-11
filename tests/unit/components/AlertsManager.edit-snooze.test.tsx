@@ -410,7 +410,7 @@ describe('canales reales', () => {
         await load();
         expect(screen.getByText('Canales: en la app')).toBeVisible();
         const settings = screen.getByRole('link', { name: 'Telegram sin configurar' });
-        expect(settings).toHaveAttribute('href', '/settings#telegram');
+        expect(settings).toHaveAttribute('href', '/settings/conexiones');
         expect(screen.getByRole('link', { name: /^correo y push/ })).toHaveAttribute('href', '#alertas-email');
     });
 
@@ -420,6 +420,6 @@ describe('canales reales', () => {
         });
         await load();
         const link = screen.getByRole('link', { name: 'Telegram configurado en el servidor' });
-        expect(link).toHaveAttribute('href', '/settings#telegram');
+        expect(link).toHaveAttribute('href', '/settings/conexiones');
     });
 });

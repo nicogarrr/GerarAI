@@ -164,7 +164,7 @@ describe('TaxesView IRPF Filing Cockpit', () => {
         expect(details).toHaveTextContent('SPIN 2025-04-02 · Coste 0 (regalo / spin-off): revisar');
     });
 
-    it('muestra el checklist de preparación fiscal con badges y enlace a /settings#fiscal', () => {
+    it('muestra el checklist de preparación fiscal con badges y enlace a /settings/fiscalidad', () => {
         render(
             <TaxesView
                 initialHoldings={[]}
@@ -182,7 +182,7 @@ describe('TaxesView IRPF Filing Cockpit', () => {
         expect(within(checklist).getByText('Caja inconsistente')).toBeInTheDocument();
         expect(within(checklist).getByText('Compras sin coste registrado')).toBeInTheDocument();
         expect(within(checklist).getByText('TME del ahorro')).toBeInTheDocument();
-        expect(within(checklist).getByRole('link', { name: 'Completar datos fiscales' })).toHaveAttribute('href', '/settings#fiscal');
+        expect(within(checklist).getByRole('link', { name: 'Completar datos fiscales' })).toHaveAttribute('href', '/settings/fiscalidad');
     });
 
     it('expone ImportIBKRButton en /taxes cuando se recibe userId y usa bg-surface-2 en el selector', () => {

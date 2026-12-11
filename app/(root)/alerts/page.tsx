@@ -21,7 +21,7 @@ export default async function AlertsPage() {
                 title={ti('alerts.header.title')}
                 actions={
                     <div className="flex flex-wrap items-center gap-3">
-                        <Link href="/settings#telegram" className="inline-flex min-h-11 items-center text-sm text-teal-300 transition-colors hover:text-teal-200">{ti('alerts.header.channelsLink')}</Link>
+                        <Link href="/settings/conexiones" className="inline-flex min-h-11 items-center text-sm text-teal-300 transition-colors hover:text-teal-200">{ti('alerts.header.channelsLink')}</Link>
                         <Link href="/calendar/resultados" className="inline-flex min-h-11 items-center text-sm text-gray-400 transition-colors hover:text-teal-200">{ti('alerts.header.resultsLink')}</Link>
                     </div>
                 }

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { lazyToast as toast } from '@/lib/lazy-toast';
 import { saveDcaAlertSettings, type DcaAlertSettings } from '@/lib/actions/dca-settings.actions';
+import { dcaActiveValuesText } from '@/lib/settings/dca-active-values';
 import { useLocale, useT } from '@/lib/i18n/client';
 import type { TranslateFn } from '@/lib/i18n/translate';
 import { showErrorToast } from '@/lib/toast';
@@ -64,8 +65,13 @@ export default function DcaAlertsForm({ initial }: { initial: DcaAlertSettings }
     const options = [0, 1, 2, 3, 4];
     return <form onSubmit={save} className="space-y-4" aria-label={t('settings.dca.formAria')}>
         <p className="text-sm text-gray-300">{t('settings.dca.intro')}</p>
-        <p className="text-xs text-gray-400">{t('settings.dca.activeValues', { up: saved.up_min_level ? t('settings.dca.fromLevel', { level: saved.up_min_level }) : t('settings.dca.disabledLower'), down: saved.down_max_level ? t('settings.dca.toLevel', { level: saved.down_max_level }) : t('settings.dca.disabledLower') })} {saved.configured ? '' : t('settings.dca.defaults')}</p>
+        <p className="text-xs text-gray-400">{dcaActiveValuesText(saved, t)} {saved.configured ? '' : t('settings.dca.defaults')}</p>
         {!saved.alerts_enabled ? <p role="status" className="text-sm text-amber-300">{t('settings.dca.serverOff')}</p> : null}
+        {/* Modo DCA por defecto (auditoría 6, hallazgo 12): el backend no
+            expone un «modo» aparte de estos dos niveles, así que el control
+            visible del modo son estos dos selectores, con su nombre. */}
+        <h2 className="text-sm font-medium text-gray-100">{t('settings.dca.defaultModeTitle')}</h2>
+        <p className="text-xs text-gray-400">{t('settings.dca.defaultModeHint')}</p>
         <div className="grid gap-4 sm:grid-cols-2">
             <label className="grid gap-2 text-sm text-gray-200">{t('settings.dca.upLabel')}
                 <select value={up} onChange={(e) => { setUp(Number(e.target.value)); setError(null); }} disabled={saving} className="min-h-11 rounded border border-gray-600 bg-gray-900 px-3">

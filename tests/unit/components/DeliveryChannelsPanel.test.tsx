@@ -104,7 +104,7 @@ describe('DeliveryChannelsPanel', () => {
         render(<DeliveryChannelsPanel />);
 
         const link = await screen.findByRole('link', { name: 'Conectar Telegram en Ajustes' });
-        expect(link).toHaveAttribute('href', '/settings#telegram');
+        expect(link).toHaveAttribute('href', '/settings/conexiones');
     });
 
     it('el botón de esenciales puede partir el texto en 375px (sin nowrap que ensanche la página)', async () => {
