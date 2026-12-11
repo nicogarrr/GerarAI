@@ -6,6 +6,7 @@ import { classifyFichaCoverage, EXCHANGE_LABEL_BY_SUFFIX } from '@/lib/market/se
 import { withFetchDeadline } from '@/lib/upstream/fetch-deadline';
 
 import { exactSymbolFirst, marketPriority, onePerIssuer } from '@/lib/market/search-results';
+import { rankSearchResults } from '@/lib/search/rank-search-results';
 import { getFinnhubOnlyNews } from '@/lib/news/finnhub-only-news';
 import { POPULAR_STOCK_SYMBOLS } from '@/lib/constants';
 import type { PopularStocksResult } from '@/lib/popular-stocks-loader';
@@ -453,7 +454,7 @@ export const searchStocksWithStatus = cache(async (query?: string): Promise<Sear
             // (gratis, sin cuota). Cubre erratas («Antrophic» -> ANT) y
             // emisores tan nuevos que Finnhub aún no indexa (IPO del día).
             const sec = await searchSecUniverse(query ?? '');
-            if (sec.length) return { status: 'ok', stocks: withCoverage(sec) };
+            if (sec.length) return { status: 'ok', stocks: withCoverage(rankSearchResults(query ?? '', sec)) };
         }
         return { status: 'ok', stocks: withCoverage(merged) };
     } catch (err) {
@@ -465,7 +466,7 @@ export const searchStocksWithStatus = cache(async (query?: string): Promise<Sear
         // Proveedor caído Y sin nada local: el registro SEC aún puede
         // ofrecer candidatas reales en vez de un error a secas.
         const sec = await searchSecUniverse(query ?? '');
-        if (sec.length) return { status: 'ok', stocks: withCoverage(sec) };
+        if (sec.length) return { status: 'ok', stocks: withCoverage(rankSearchResults(query ?? '', sec)) };
         return { status: 'error', stocks: [] };
     }
 });
