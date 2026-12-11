@@ -23,11 +23,16 @@ export type AlertListActions = {
     onSnooze: (alert: Alert) => void;
     onReactivate: (alert: Alert) => void;
     onDelete: (alert: Alert) => void;
+    /** Acciones en lote sobre las reglas seleccionadas (A13-F2a). */
+    onBulkSnooze?: (alerts: Alert[]) => void;
+    onBulkDelete?: (alerts: Alert[]) => void;
 };
 
 export type AlertListBusy = {
     snoozing: string | null;
     deleting: string | null;
+    /** Una acción en lote está en curso: los botones del lote se bloquean. */
+    bulk?: boolean;
 };
 
 type Props = {
@@ -47,6 +52,9 @@ const CHIP =
     'inline-flex min-h-11 items-center rounded-full border px-4 text-sm transition-colors';
 const CHIP_ON = 'border-teal-500 bg-teal-500/10 text-teal-200';
 const CHIP_OFF = 'border-gray-700 text-gray-300 hover:border-gray-500';
+
+/** 50 entradas por página: con ~793 reglas, 10 por página eran 58 páginas. */
+const ALERTS_PAGE_SIZE = 50;
 
 function groupCount(n: number, one: string, many: (n: number) => string): string {
     if (n === 0) return '';
@@ -166,6 +174,9 @@ function AlertRow({
     props,
     expanded,
     onToggle,
+    selectable = false,
+    selected = false,
+    onSelect,
 }: {
     alert: Alert;
     /** Copias idénticas plegadas en esta fila (0 = única). */
@@ -173,6 +184,10 @@ function AlertRow({
     props: Props;
     expanded: boolean;
     onToggle: () => void;
+    /** Checkbox de selección en lote (solo cuando hay acciones en lote). */
+    selectable?: boolean;
+    selected?: boolean;
+    onSelect?: (value: boolean) => void;
 }) {
     const ti = useT();
     const f = useFormat();
@@ -192,6 +207,15 @@ function AlertRow({
             className="rounded-lg border border-gray-700/50 bg-surface-2"
         >
             <div className="flex items-stretch">
+                {selectable ? (
+                    <input
+                        type="checkbox"
+                        checked={selected}
+                        onChange={(event) => onSelect?.(event.target.checked)}
+                        aria-label={ti('alerts.view.selectRowAria', { label })}
+                        className="ml-3 size-5 shrink-0 self-center"
+                    />
+                ) : null}
                 <button
                     type="button"
                     aria-expanded={expanded}
@@ -226,8 +250,10 @@ function AlertRow({
 
 /**
  * Lista compacta de reglas: resumen, filtros, buscador por ticker, grupos por
- * valor, disparadas primero y 10 por página. Una fila mide ~72 px en móvil; el
- * detalle y las acciones salen al expandir o desde el menú ⋯.
+ * valor, disparadas primero y 50 por página. Una fila mide ~72 px en móvil; el
+ * detalle y las acciones salen al expandir o desde el menú ⋯. Con ~793 reglas,
+ * 10 por página eran 58 páginas impracticables: 50 por página + selección en
+ * lote (pausar/eliminar seleccionadas) + filtro «sin disparar nunca».
  */
 export function AlertsList(props: Props) {
     const ti = useT();
@@ -237,6 +263,9 @@ export function AlertsList(props: Props) {
     const [page, setPage] = useState(1);
     const [openRows, setOpenRows] = useState<Set<string>>(() => new Set());
     const [openGroups, setOpenGroups] = useState<Set<string>>(() => new Set());
+    /** Reglas seleccionadas para el lote: ids, así la selección sobrevive al
+     * cambio de página y de filtro; las acciones resuelven contra `alerts`. */
+    const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
 
     const types = useMemo(() => presentAlertTypes(alerts), [alerts]);
     /**
@@ -251,8 +280,52 @@ export function AlertsList(props: Props) {
     const entries = useMemo<AlertListEntry[]>(() => groupAlertEntries(sortFiredFirst(visible)), [visible]);
     const visibleCount = visible.length;
     const firedCount = visible.filter(isFiredAlert).length;
-    const slice = paginateItems(entries, page);
+    const slice = paginateItems(entries, page, ALERTS_PAGE_SIZE);
     const filtered = filter !== 'all' || query.trim() !== '';
+
+    /** Lote solo si el gestor ofrece al menos una acción en lote. */
+    const bulkEnabled = props.actions?.onBulkSnooze !== undefined || props.actions?.onBulkDelete !== undefined;
+    const selectedAlerts = useMemo(
+        () => alerts.filter((alert) => selected.has(alert._id)),
+        [alerts, selected],
+    );
+    const selectedCount = selectedAlerts.length;
+    /** Reglas de la página visible (un grupo aporta todas sus reglas). */
+    const pageAlerts = useMemo(
+        () =>
+            slice.items.flatMap((entry) =>
+                entry.kind === 'single' ? [entry.alert] : entry.alerts.map((item) => item.alert),
+            ),
+        [slice.items],
+    );
+    const pageSelectedCount = pageAlerts.filter((alert) => selected.has(alert._id)).length;
+    const allPageSelected = pageAlerts.length > 0 && pageSelectedCount === pageAlerts.length;
+
+    const setRulesSelected = (rules: Alert[], value: boolean) => {
+        setSelected((prev) => {
+            const next = new Set(prev);
+            for (const rule of rules) {
+                if (value) next.add(rule._id);
+                else next.delete(rule._id);
+            }
+            return next;
+        });
+    };
+    /**
+     * La selección se limpia al lanzar el lote: el gestor recarga la lista y
+     * las reglas ya no son las mismas; si la acción falla, el toast trae el
+     * reintento y el usuario vuelve a seleccionar.
+     */
+    const runBulkSnooze = () => {
+        if (selectedCount === 0) return;
+        props.actions?.onBulkSnooze?.(selectedAlerts);
+        setSelected(new Set());
+    };
+    const runBulkDelete = () => {
+        if (selectedCount === 0) return;
+        props.actions?.onBulkDelete?.(selectedAlerts);
+        setSelected(new Set());
+    };
 
     const toggle = (set: Set<string>, key: string) => {
         const next = new Set(set);
@@ -297,6 +370,7 @@ export function AlertsList(props: Props) {
             <div role="group" aria-label={ti('alerts.view.filterAria')} className="flex flex-wrap gap-2">
                 {chip('all', ti('alerts.view.filterAll'))}
                 {chip('fired', ti('alerts.view.filterFired'))}
+                {chip('never_fired', ti('alerts.view.filterNeverFired'))}
                 {chip('snoozed', ti('alerts.view.filterSnoozed'))}
                 {types.map((type) => chip(type, type === 'thesis_invalidation' ? ti('alerts.view.filterThesis') : props.typeLabels[type]))}
             </div>
@@ -318,6 +392,58 @@ export function AlertsList(props: Props) {
                 />
             </div>
 
+            {bulkEnabled && entries.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-2">
+                    <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-gray-300">
+                        <input
+                            type="checkbox"
+                            checked={allPageSelected}
+                            ref={(node) => {
+                                if (node) node.indeterminate = pageSelectedCount > 0 && !allPageSelected;
+                            }}
+                            onChange={(event) => setRulesSelected(pageAlerts, event.target.checked)}
+                            aria-label={ti('alerts.view.selectPageAria')}
+                            className="size-5 shrink-0"
+                        />
+                        {ti('alerts.view.selectPage')}
+                    </label>
+                    {selectedCount > 0 ? (
+                        <>
+                            <span className="text-sm text-gray-200" role="status">
+                                {ti('alerts.view.selectedCount', { count: selectedCount })}
+                            </span>
+                            {props.actions?.onBulkSnooze ? (
+                                <button
+                                    type="button"
+                                    disabled={props.busy.bulk}
+                                    onClick={runBulkSnooze}
+                                    className="inline-flex min-h-11 items-center rounded-lg border border-gray-600 px-3 text-sm text-gray-200 hover:border-gray-500 disabled:opacity-50"
+                                >
+                                    {ti('alerts.view.bulkSnooze')}
+                                </button>
+                            ) : null}
+                            {props.actions?.onBulkDelete ? (
+                                <button
+                                    type="button"
+                                    disabled={props.busy.bulk}
+                                    onClick={runBulkDelete}
+                                    className="inline-flex min-h-11 items-center rounded-lg border border-red-800 px-3 text-sm text-red-300 hover:border-red-700 disabled:opacity-50"
+                                >
+                                    {ti('alerts.view.bulkDelete')}
+                                </button>
+                            ) : null}
+                            <button
+                                type="button"
+                                onClick={() => setSelected(new Set())}
+                                className="inline-flex min-h-11 items-center text-sm text-gray-400 hover:text-gray-200 hover:underline"
+                            >
+                                {ti('alerts.view.clearSelection')}
+                            </button>
+                        </>
+                    ) : null}
+                </div>
+            ) : null}
+
             {entries.length === 0 ? (
                 <div className="rounded-lg border border-gray-800 p-4 text-sm text-gray-400" role="status">
                     <p>{ti('alerts.view.noMatch')}</p>
@@ -338,41 +464,60 @@ export function AlertsList(props: Props) {
             ) : (
                 <>
                     <ul className="space-y-2" data-testid="alert-list">
-                        {slice.items.map((entry) =>
-                            entry.kind === 'single' ? (
-                                <AlertRow
-                                    key={entry.key}
-                                    alert={entry.alert}
-                                    duplicates={entry.duplicates}
-                                    props={props}
-                                    expanded={openRows.has(entry.alert._id)}
-                                    onToggle={() => setOpenRows((prev) => toggle(prev, entry.alert._id))}
-                                />
-                            ) : (
+                        {slice.items.map((entry) => {
+                            if (entry.kind === 'single') {
+                                return (
+                                    <AlertRow
+                                        key={entry.key}
+                                        alert={entry.alert}
+                                        duplicates={entry.duplicates}
+                                        props={props}
+                                        expanded={openRows.has(entry.alert._id)}
+                                        onToggle={() => setOpenRows((prev) => toggle(prev, entry.alert._id))}
+                                        selectable={bulkEnabled}
+                                        selected={selected.has(entry.alert._id)}
+                                        onSelect={(value) => setRulesSelected([entry.alert], value)}
+                                    />
+                                );
+                            }
+                            const groupRules = entry.alerts.map((item) => item.alert);
+                            const groupAllSelected = groupRules.every((rule) => selected.has(rule._id));
+                            return (
                                 <li key={entry.key} data-testid="alert-group" className="rounded-lg border border-gray-700/50 bg-surface-1">
-                                    <button
-                                        type="button"
-                                        aria-expanded={openGroups.has(entry.key)}
-                                        aria-label={ti('alerts.view.groupOpenAria', { count: groupRuleCount(entry), symbol: entry.symbol })}
-                                        aria-describedby={`alert-group-summary-${entry.key}`}
-                                        onClick={() => setOpenGroups((prev) => toggle(prev, entry.key))}
-                                        className="flex min-h-[72px] w-full items-center justify-between gap-2 px-3 py-2 text-left"
-                                    >
-                                        <span id={`alert-group-summary-${entry.key}`} className="text-sm font-semibold text-gray-100">
-                                            {[
-                                                ti('alerts.view.groupTitle', { symbol: entry.symbol, count: groupRuleCount(entry) }),
-                                                groupCount(entry.alerts.filter(({ alert }) => isFiredAlert(alert)).length, ti('alerts.view.groupFiredOne', { count: 1 }), (n) => ti('alerts.view.groupFiredMany', { count: n })),
-                                                groupCount(entry.alerts.filter(({ alert }) => isSnoozed(alert)).length, ti('alerts.view.groupSnoozedOne', { count: 1 }), (n) => ti('alerts.view.groupSnoozedMany', { count: n })),
-                                            ]
-                                                .filter(Boolean)
-                                                .join(' · ')
-                                                .replace(/(\d+) /g, '$1\u00a0')}
-                                        </span>
-                                        <ChevronDown
-                                            aria-hidden="true"
-                                            className={`h-4 w-4 shrink-0 text-gray-500 transition-transform ${openGroups.has(entry.key) ? 'rotate-180' : ''}`}
-                                        />
-                                    </button>
+                                    <div className="flex items-stretch">
+                                        {bulkEnabled ? (
+                                            <input
+                                                type="checkbox"
+                                                checked={groupAllSelected}
+                                                onChange={(event) => setRulesSelected(groupRules, event.target.checked)}
+                                                aria-label={ti('alerts.view.selectGroupAria', { count: groupRuleCount(entry), symbol: entry.symbol })}
+                                                className="ml-3 size-5 shrink-0 self-center"
+                                            />
+                                        ) : null}
+                                        <button
+                                            type="button"
+                                            aria-expanded={openGroups.has(entry.key)}
+                                            aria-label={ti('alerts.view.groupOpenAria', { count: groupRuleCount(entry), symbol: entry.symbol })}
+                                            aria-describedby={`alert-group-summary-${entry.key}`}
+                                            onClick={() => setOpenGroups((prev) => toggle(prev, entry.key))}
+                                            className="flex min-h-[72px] min-w-0 flex-1 items-center justify-between gap-2 px-3 py-2 text-left"
+                                        >
+                                            <span id={`alert-group-summary-${entry.key}`} className="text-sm font-semibold text-gray-100">
+                                                {[
+                                                    ti('alerts.view.groupTitle', { symbol: entry.symbol, count: groupRuleCount(entry) }),
+                                                    groupCount(entry.alerts.filter(({ alert }) => isFiredAlert(alert)).length, ti('alerts.view.groupFiredOne', { count: 1 }), (n) => ti('alerts.view.groupFiredMany', { count: n })),
+                                                    groupCount(entry.alerts.filter(({ alert }) => isSnoozed(alert)).length, ti('alerts.view.groupSnoozedOne', { count: 1 }), (n) => ti('alerts.view.groupSnoozedMany', { count: n })),
+                                                ]
+                                                    .filter(Boolean)
+                                                    .join(' · ')
+                                                    .replace(/(\d+) /g, '$1\u00a0')}
+                                            </span>
+                                            <ChevronDown
+                                                aria-hidden="true"
+                                                className={`h-4 w-4 shrink-0 text-gray-500 transition-transform ${openGroups.has(entry.key) ? 'rotate-180' : ''}`}
+                                            />
+                                        </button>
+                                    </div>
                                     {openGroups.has(entry.key) ? (
                                         <ul className="space-y-2 border-t border-gray-800 p-2">
                                             {entry.alerts.map(({ alert, duplicates }) => (
@@ -383,13 +528,16 @@ export function AlertsList(props: Props) {
                                                     props={props}
                                                     expanded={openRows.has(alert._id)}
                                                     onToggle={() => setOpenRows((prev) => toggle(prev, alert._id))}
+                                                    selectable={bulkEnabled}
+                                                    selected={selected.has(alert._id)}
+                                                    onSelect={(value) => setRulesSelected([alert], value)}
                                                 />
                                             ))}
                                         </ul>
                                     ) : null}
                                 </li>
-                            ),
-                        )}
+                            );
+                        })}
                     </ul>
                     <p className="text-xs text-gray-500" data-testid="alerts-showing">
                         {ti('alerts.view.showing', { from: slice.from, to: slice.to, total: entries.length })}
