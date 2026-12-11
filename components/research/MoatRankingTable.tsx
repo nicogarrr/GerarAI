@@ -7,18 +7,18 @@ const esT: TiFn = t;
 
 function EvaluatedRow({ entry, rank }: { entry: ResearchMoatRankingEntry; rank: number }) {
   return (
-    <tr data-testid={`moat-ranking-evaluated-${entry.ticker}`}>
-      <td>{rank}</td>
-      <td>
+    <tr className="border-b border-gray-900" data-testid={`moat-ranking-evaluated-${entry.ticker}`}>
+      <td className="py-3 pr-2">{rank}</td>
+      <td className="py-3 px-2">
         <a href={`/research/${encodeURIComponent(entry.ticker)}`}>{entry.ticker}</a>
         <span className="text-muted-foreground"> {entry.name}</span>
       </td>
-      <td>{entry.aggregate}/100</td>
-      <td>
+      <td className="py-3 px-2 text-right">{entry.aggregate}/100</td>
+      <td className="py-3 px-2 text-right">
         {entry.evaluated_categories}/{entry.assessed_categories}
       </td>
-      <td>{entry.market_structure.label}</td>
-      <td>{entry.score_versions.join(', ')}</td>
+      <td className="py-3 px-2">{entry.market_structure.label}</td>
+      <td className="py-3 pl-2">{entry.score_versions.join(', ')}</td>
     </tr>
   );
 }
@@ -31,24 +31,36 @@ export function MoatRankingTable({ ranking, ti = esT }: { ranking: ResearchMoatR
         {ti('research.moat.ranking.method', { method: ranking.method })}
       </p>
 
-      <h2>{ti('research.moat.ranking.evaluatedTitle')}</h2>
-      <table>
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>{ti('research.moat.ranking.colCompany')}</th>
-            <th>{ti('research.moat.ranking.colAggregate')}</th>
-            <th>{ti('research.moat.ranking.colCategories')}</th>
-            <th>{ti('research.moat.ranking.colStructure')}</th>
-            <th>{ti('research.moat.ranking.colPolicy')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {ranking.evaluated.map((entry, index) => (
-            <EvaluatedRow key={entry.ticker} entry={entry} rank={index + 1} />
-          ))}
-        </tbody>
-      </table>
+      {/* Sin empresas con foso evaluado no se pinta la sección: antes se
+        renderizaba la tabla «Con foso evaluado» vacía y sin mensaje
+        (auditoría 7). La intro ya explica el reparto — solo se ordenan las
+        evaluadas y el resto aparece aparte sin nota — así que la tabla vacía
+        no aportaba nada; tampoco hace falta una clave i18n nueva para decir
+        lo mismo. */}
+      {ranking.evaluated.length > 0 ? (
+        <>
+          <h2>{ti('research.moat.ranking.evaluatedTitle')}</h2>
+          <div className="scroll-affordance-x overflow-x-auto">
+            <table className="w-full text-left text-xs sm:text-sm">
+              <thead className="text-xs uppercase text-gray-500">
+                <tr>
+                  <th className="border-b border-gray-800 py-2 pr-2" scope="col">#</th>
+                  <th className="border-b border-gray-800 px-2 py-2" scope="col">{ti('research.moat.ranking.colCompany')}</th>
+                  <th className="border-b border-gray-800 px-2 py-2 text-right" scope="col">{ti('research.moat.ranking.colAggregate')}</th>
+                  <th className="border-b border-gray-800 px-2 py-2 text-right" scope="col">{ti('research.moat.ranking.colCategories')}</th>
+                  <th className="border-b border-gray-800 px-2 py-2" scope="col">{ti('research.moat.ranking.colStructure')}</th>
+                  <th className="border-b border-gray-800 py-2 pl-2" scope="col">{ti('research.moat.ranking.colPolicy')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ranking.evaluated.map((entry, index) => (
+                  <EvaluatedRow key={entry.ticker} entry={entry} rank={index + 1} />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : null}
 
       <h2>{ti('research.moat.ranking.notEvaluableTitle')}</h2>
       <ul>
