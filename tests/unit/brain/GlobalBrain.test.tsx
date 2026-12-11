@@ -333,13 +333,44 @@ describe('GlobalBrain: chat de cartera', () => {
         const external = screen.getByRole('link', { name: 'SEC' });
         expect(external).toHaveAttribute('target', '_blank');
         expect(external).toHaveAttribute('rel', expect.stringContaining('noopener'));
-        expect(screen.getByRole('region', { name: 'Fuentes de esta respuesta' })).toHaveTextContent('Informe 10-K');
+        expect(screen.getByRole('region', { name: 'Fuentes de la conversación' })).toHaveTextContent('Informe 10-K');
         expect(chatWithPortfolio).toHaveBeenCalledWith(
             '¿Cuántas posiciones?', 'u1',
             { path: '/portfolio', label: 'Cartera', ticker: null, view: { kind: 'portfolio', tab: 'resumen' } },
             [{ role: 'assistant', content: expect.stringContaining('Soy el cerebro') }],
         );
         expect(screen.getByRole('status').textContent).toBe(''); // región estable, vacía
+    });
+    it('dos respuestas con citas solapadas: una sola sección de fuentes por conversación, sin repetir', async () => {
+        // Auditoría A10: «Fuentes de esta respuesta» se repetía por cada
+        // respuesta del Cerebro. Ahora hay una sola sección al final del
+        // historial, con cada fuente una sola vez.
+        chatWithPortfolio
+            .mockResolvedValueOnce({
+                success: true, message: 'Primera respuesta',
+                citations: [
+                    { document: 'Informe 10-K', url: 'https://sec.gov/10k', page: 3, locator: 'p3', kind: 'filing' },
+                    { document: 'Carta 2021', url: null, page: null, locator: 'c1', kind: 'doc' },
+                ],
+            })
+            .mockResolvedValueOnce({
+                success: true, message: 'Segunda respuesta',
+                citations: [
+                    { document: 'Informe 10-K', url: 'https://sec.gov/10k', page: 3, locator: 'p3', kind: 'filing' },
+                    { document: 'Nota 2022', url: null, page: null, locator: 'n2', kind: 'doc' },
+                ],
+            });
+        render(<GlobalBrain userId="u1" />);
+        await open();
+        ask('Primera pregunta');
+        await screen.findByText('Primera respuesta');
+        ask('Segunda pregunta');
+        await screen.findByText('Segunda respuesta');
+        expect(screen.getAllByRole('region', { name: 'Fuentes de la conversación' })).toHaveLength(1);
+        expect(screen.queryByRole('region', { name: 'Fuentes de esta respuesta' })).not.toBeInTheDocument();
+        expect(screen.getAllByText('Informe 10-K')).toHaveLength(1);
+        expect(screen.getAllByText('Carta 2021')).toHaveLength(1);
+        expect(screen.getAllByText('Nota 2022')).toHaveLength(1);
     });
     it('conserva el borrador editado mientras se comprueba disponibilidad', async () => {
         let resolve!: (allowed: boolean) => void;
