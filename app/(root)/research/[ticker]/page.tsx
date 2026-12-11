@@ -46,7 +46,7 @@ import { getAnalystConsensus } from '@/lib/research/analyst-targets';
 import { getDecisionFairValue } from '@/lib/research/fair-value';
 import { getCompanyDividends } from '@/lib/research/dividends';
 import { getKeyStats } from '@/lib/research/key-stats';
-import { researchValuability, researchValuabilityLabel, visibleThesisRating } from '@/lib/research/coverage-state';
+import { researchValuabilityReason, researchValuabilityReasonLabel, visibleThesisRating } from '@/lib/research/coverage-state';
 import { blockedValuationView } from '@/components/research/blockedValuationView';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -58,6 +58,7 @@ import { cache, Suspense, type ComponentProps, type CSSProperties } from 'react'
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { canonicalRedirectTicker } from '@/lib/research/canonical-ticker';
+import { canonicalEpsTtm, canonicalPer } from '@/lib/research/canonical-metrics';
 import {
   ArrowLeft,
   FileText,
@@ -103,6 +104,7 @@ import { getNewsPreparing } from '@/lib/research/news-preparing';
 import { TtmPanel } from '@/components/research/TtmPanel';
 import { DebtLeasesPanel } from '@/components/research/DebtLeasesPanel';
 import { NonRecurringPanel } from '@/components/research/NonRecurringPanel';
+import { MarginTrendPanel } from '@/components/research/MarginTrendPanel';
 import { GuideContextPanel } from '@/components/research/GuideContextPanel';
 import { getGuideContext } from '@/lib/research/assistant-client';
 import { CompanyPaperTrades } from '@/components/research/CompanyPaperTrades';
@@ -136,7 +138,7 @@ import { Input } from '@/components/ui/input';
 import { Panel } from '@/components/ui/panel';
 import { PagedList } from '@/components/ui/pagination';
 import { Stat } from '@/components/ui/stat';
-import { getCompanyPer } from '@/lib/actions/company-per.actions';
+
 import {
   createResearchClaim,
   getResearchChangesWorkspace,
@@ -145,6 +147,7 @@ import {
   getResearchFinancialsWorkspace,
   getResearchDebtLeases,
   getResearchNonRecurring,
+  getResearchMarginTrend,
   getResearchTtm,
   getResearchLongTermModel,
   getResearchMoatWorkspace,
@@ -190,7 +193,7 @@ import { NewsEventsFlow } from '@/components/research/NewsEventsFlow';
 import { NEWS_PAGE_SIZE } from '@/lib/news-paging';
 import { getTickerContext } from '@/lib/actions/ticker-context.actions';
 import { SourceAuditDetail } from '@/components/research/SourceAuditDetail';
-import { dedupeNewsEvents } from '@/lib/news-display';
+import { dedupeNewsEvents, excludeShownGuideNews } from '@/lib/news-display';
 import ThesisApproveButton from '@/components/research/ThesisApproveButton';
 import FollowButton from '@/components/screener/FollowButton';
 import ThesisGenerateButton from '@/components/research/ThesisGenerateButton';
@@ -701,33 +704,40 @@ function launchTabData(
   // Cada lectura se envuelve en su telemetría en el sitio donde se lanza
   // (guard D2a): un helper que la añadiera dentro volvería invisible el
   // rastro de cada llamada.
+  //
+  // Ronda A11 (datos-coherencia): `asView` solo devuelve 'overview' |
+  // 'valuation' | 'documents' (research-views.ts: las claves de módulo
+  // —'thesis', 'financials', 'changes'— se resuelven a la pestaña que las
+  // contiene). Los `case` por módulo eran inalcanzables y cada pestaña
+  // renderizaba secciones cuyo workspace no estaba lanzado: `viewData`
+  // devolvía entonces EMPTY_VIEW_DATA y la ficha afirmaba «Aún no existe
+  // ninguna tesis», «Sin trimestres ni ejercicios guardados para calcular
+  // el TTM», «Sin conjunto de comparables» o «Sin evaluación de foso
+  // persistida» con el dato sin pedir siquiera (NVDA/AAPL/ASTS, vivo
+  // 2026-12-11). Cada pestaña lanza los workspaces que sus secciones
+  // consumen; lo no lanzado sigue sin pintarse, pero ya nunca se finge
+  // vacío.
   const tasks: { key: keyof ViewWorkspaces; promise: Promise<unknown> }[] = [];
   switch (activeView) {
-    case 'thesis':
+    case 'overview':
+      // Resumen: tesis-actual (tesis), oportunidad (modelo),
+      // comparables (peers) y foso (moat). El resto del Resumen (panel
+      // de vistazo, noticias) usa sus propias promesas.
       tasks.push({ key: 'thesis', promise: withResearchTelemetry('thesis-workspace', () => getThesisWithScenarios(ticker)) });
-      // Oportunidad de mercado, comparables y foso son secciones de Tesis
-      // (mapa research-views.ts, #7299): sus lecturas se lanzan aquí.
       tasks.push({ key: 'model', promise: withResearchTelemetry('long-term-model', () => getResearchLongTermModel(ticker)) });
       tasks.push({ key: 'moat', promise: withResearchTelemetry('moat-workspace', () => getResearchMoatWorkspace(ticker)) });
       tasks.push({ key: 'peers', promise: withResearchTelemetry('peers-workspace', () => getResearchPeersWorkspace(ticker)) });
-      break;
-    case 'financials':
-      tasks.push({ key: 'financials', promise: withResearchTelemetry('financials-workspace', () => getResearchFinancialsWorkspace(ticker)) });
-      tasks.push({ key: 'terminal', promise: withResearchTelemetry('financial-terminal', () => getFinancialTerminal(ticker, terminalQuery)) });
-      tasks.push({ key: 'capital', promise: withResearchTelemetry('share-capital', () => getShareCapital(ticker)) });
       break;
     case 'valuation':
       tasks.push({ key: 'valuation', promise: withResearchTelemetry('valuation-workspace', () => getResearchValuationWorkspace(ticker)) });
       tasks.push({ key: 'model', promise: withResearchTelemetry('long-term-model', () => getResearchLongTermModel(ticker)) });
       tasks.push({ key: 'supuestos', promise: withResearchTelemetry('driver-assumptions', () => getDriverAssumptions(ticker)) });
-      break;
-    case 'changes':
-      tasks.push({ key: 'changes', promise: withResearchTelemetry('changes-workspace', () => getResearchChangesWorkspace(ticker)) });
-      tasks.push({ key: 'holders', promise: withResearchTelemetry('company-holders', () => getCompanyHolders(ticker)) });
-      tasks.push({ key: 'directiva', promise: withResearchTelemetry('management-credibility', () => getManagementCredibility(ticker)) });
-      tasks.push({ key: 'lecciones', promise: withResearchTelemetry('decision-lessons', () => getDecisionLessons(ticker)) });
-      tasks.push({ key: 'insiders', promise: withResearchTelemetry('insider-summary', () => getInsiderSummary(ticker)) });
-      tasks.push({ key: 'politicos', promise: withResearchTelemetry('politician-ticker-trades', () => getPoliticianTickerTrades(ticker)) });
+      // Finanzas es sección de esta pestaña (buildFinancialsContent):
+      // sin su workspace, TTM, métricas calculadas y hechos canónicos
+      // salían vacíos aunque el Resumen mostrase el BPA (TTM).
+      tasks.push({ key: 'financials', promise: withResearchTelemetry('financials-workspace', () => getResearchFinancialsWorkspace(ticker)) });
+      tasks.push({ key: 'terminal', promise: withResearchTelemetry('financial-terminal', () => getFinancialTerminal(ticker, terminalQuery)) });
+      tasks.push({ key: 'capital', promise: withResearchTelemetry('share-capital', () => getShareCapital(ticker)) });
       break;
     case 'documents':
       tasks.push({ key: 'documents', promise: withResearchTelemetry('documents-workspace', () => getResearchDocumentsWorkspace(ticker, false)) });
@@ -736,10 +746,14 @@ function launchTabData(
       // distinguen una lista realmente vacía de una lectura no realizada.
       tasks.push({ key: 'changes', promise: withResearchTelemetry('changes-workspace', () => getResearchChangesWorkspace(ticker)) });
       tasks.push({ key: 'directiva', promise: withResearchTelemetry('management-credibility', () => getManagementCredibility(ticker)) });
+      // Superinversores, insiders, políticos y lecciones son secciones de
+      // esta pestaña: sin lanzarlas, sus viewData devolvían vacío.
+      tasks.push({ key: 'holders', promise: withResearchTelemetry('company-holders', () => getCompanyHolders(ticker)) });
+      tasks.push({ key: 'insiders', promise: withResearchTelemetry('insider-summary', () => getInsiderSummary(ticker)) });
+      tasks.push({ key: 'politicos', promise: withResearchTelemetry('politician-ticker-trades', () => getPoliticianTickerTrades(ticker)) });
+      tasks.push({ key: 'lecciones', promise: withResearchTelemetry('decision-lessons', () => getDecisionLessons(ticker)) });
       break;
     default:
-      // 'overview' no tiene workspace (el snapshot lo trae) y sus lecturas
-      // (noticias, panel de vistazo) se lanzan aparte, con su degradación.
       break;
   }
   return tasks;
@@ -836,6 +850,11 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         { key: 'non-recurring', promise: withResearchTelemetry('non-recurring', () => getResearchNonRecurring(ticker)) },
       ], RESEARCH_RENDER_BUDGET_MS)
     : undefined;
+  const marginTrendRead = activeView === 'valuation' || activeView === 'financials'
+    ? settleResearchBatch([
+        { key: 'margin-trend', promise: withResearchTelemetry('margin-trend', () => getResearchMarginTrend(ticker)) },
+      ], RESEARCH_RENDER_BUDGET_MS)
+    : undefined;
   // Solo la lectura de ENTRADA de la pestaña bloquea el primer arbol; el resto
   // la recoge cada seccion diferida dentro de su <Suspense> (ver viewData).
   const { entryKey: entryWorkspaceKey, entry: viewPromise, rest: viewRestPromise } = splitViewReads(
@@ -863,7 +882,11 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     snapshot = await ssr.measure('snapshot', () => snapshotPromise);
   } catch (error) {
     if (isBackendUnavailableError(error)) {
-      return <BackendOffline feature={t('research.identity.feature', { ticker })} retryHref={`/research/${ticker}`} />;
+      // El reintento conserva la pestaña pedida (?view=valoracion): antes
+      // volvía a la ficha desnuda (Resumen) y el usuario perdía la
+      // valoración que estaba intentando cargar (vivo 2026-12-11, NVDA
+      // 17:50). `viewRetryHref` ya lo hacía en la lectura de la vista (abajo).
+      return <BackendOffline feature={t('research.identity.feature', { ticker })} retryHref={viewRetryHref(ticker, activeView)} />;
     }
     throw error;
   }
@@ -957,7 +980,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
                 </EmptyLink>
                 <a
                   className="inline-flex min-h-11 items-center rounded-md border border-gray-700 px-4 py-2 text-sm font-medium text-gray-300 transition hover:border-gray-500 hover:text-gray-100"
-                  href={`/research/${encodeURIComponent(ticker)}`}
+                  href={viewRetryHref(ticker, activeView)}
                 >
                   Reintentar
                 </a>
@@ -972,8 +995,6 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   const company = snapshot.company;
   // Independent reads start as soon as listing identity is known, not after
   // market/news/ownership. Rejections are contained at creation.
-  const overviewPerPromise = activeView === 'overview'
-    ? getCompanyPer(ticker, { exchange: company.exchange ?? undefined, currency: company.currency ?? undefined }, locale).catch(() => ({ value: null, note: t('research.fichaPerUnavailable') })) : undefined;
   const overviewOwnershipPromise = activeView === 'overview' ? getOwnershipSignals(ticker).catch(() => null) : undefined;
   const overviewHoldingPromise = activeView === 'overview' && snapshot.in_portfolio
     ? getCompanyHolding(ticker).catch(() => ({ status: 'error' as const, message: t('research.fichaHoldingLoadError') })) : undefined;
@@ -1036,6 +1057,34 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   // Fecha de la cotizacion para el aviso de listado: viaja como promesa (el aviso
   // ya esta en su Suspense). Si market falla, sin fecha (null), como antes.
   const headerPriceAsOfPromise = priceAsOfFromMarket(marketPromise);
+  // PER canónico (ronda A11, datos-coherencia): el pie de «Última tesis»
+  // pintaba el peTTM de Finnhub (getCompanyPer) mientras Vistazo pinta
+  // canonicalPer (precio vivo / BPA TTM canónico): dos PER distintos en
+  // la misma ficha (15,9x frente a 14,1x en NVDA). Una sola cifra: la
+  // canónica, con la fecha del BPA TTM que la alimenta. Sin precio vivo o
+  // sin BPA TTM no hay PER (N/D con motivo), nunca el PER de otra fecha.
+  // La prosa de la tesis sigue citando su instantánea con su fecha; el
+  // pie ya no finge que sea la cifra vigente.
+  const overviewCanonicalPerPromise = activeView === 'overview'
+    ? (async (): Promise<{ value: number | null; note: string | null }> => {
+      const [ttm, headerQuote] = await Promise.all([
+        overviewTtmPromise ?? Promise.resolve(null),
+        headerQuotePromise,
+      ]);
+      const eps = canonicalEpsTtm(ttm);
+      const quote = headerPriceOf(headerQuote);
+      const value = quote && eps
+        ? canonicalPer({ price: quote.price, currency: quote.currency }, eps)
+        : null;
+      if (value === null) return { value: null, note: t('research.fichaPerUnavailable') };
+      const epsMetric = ttm?.metrics.find((metric) => metric.metric === 'eps_diluted' && metric.basis === 'TTM');
+      const periodEnd = epsMetric?.period_end ?? null;
+      return {
+        value,
+        note: periodEnd ? t('research.fichaPerCanonicalNote', { date: formatMarketDate(periodEnd) }) : null,
+      };
+    })().catch(() => ({ value: null, note: t('research.fichaPerUnavailable') }))
+    : undefined;
   // La decisión usa la precedencia canónica, pero exige unidad y base verificadas.
   // Se comparte esta lectura entre las dos variantes de la tarjeta.
   const canonicalFairValuePromise = snapshot.latest_thesis && activeView === 'overview' ? getDecisionFairValue(ticker) : undefined;
@@ -1066,7 +1115,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     // Conexión 10b: insiders + 13F en paralelo con el PER; si falla, el panel lo dice.
     // La posición real solo se pide si la empresa está en cartera (misma lectura que Cartera).
     const [per, ownershipSignals, holdingContext] = await ssr.measure('overview', () => Promise.all([
-      overviewPerPromise!,
+      overviewCanonicalPerPromise!,
       overviewOwnershipPromise!,
       overviewHoldingPromise ?? Promise.resolve(null),
     ]));
@@ -1118,9 +1167,15 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
                   </p>
                 ) : null}
                 <ThesisSummary thesis={snapshot.latest_thesis} model={snapshot.model_summary} locale={locale} />
-                <Suspense fallback={<ThesisDecisionCard thesis={snapshot.latest_thesis} model={snapshot.model_summary} currency={snapshot.company.currency} locale={locale} />}>
-                  <LiveThesisDecisionCard fairValue={canonicalFairValuePromise} quote={headerQuotePromise} quoteSymbol={decisionQuoteSymbol} ticker={ticker} thesis={snapshot.latest_thesis} model={snapshot.model_summary} currency={snapshot.company.currency} locale={locale} />
-                </Suspense>
+                {/* La decisión completa solo en escritorio: por debajo de xl la
+                    cabecera ya pinta la tarjeta compacta (xl:hidden) con los
+                    mismos datos; sin este tope el usuario móvil veía la
+                    decisión dos veces en la misma pantalla (A12). */}
+                <div className="hidden xl:block">
+                  <Suspense fallback={<ThesisDecisionCard thesis={snapshot.latest_thesis} model={snapshot.model_summary} currency={snapshot.company.currency} locale={locale} />}>
+                    <LiveThesisDecisionCard fairValue={canonicalFairValuePromise} quote={headerQuotePromise} quoteSymbol={decisionQuoteSymbol} ticker={ticker} thesis={snapshot.latest_thesis} model={snapshot.model_summary} currency={snapshot.company.currency} locale={locale} />
+                  </Suspense>
+                </div>
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   {/*
                       Leer la tesis es la acción principal de una ficha (por eso
@@ -1233,7 +1288,10 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           {moatScore ? (
             <MoatPanel company={company} metric={moatScore} ti={t} fmt={createFormatters(locale)} />
           ) : (
-            <EmptyState title={t('research.fichaNoQualityEval')} />
+            <EmptyState
+              action={<EmptyLink href="#foso">{t('research.fichaViewMoatEval')}</EmptyLink>}
+              title={t('research.fichaNoQualityEval')}
+            />
           )}
         </Panel>
         {/*
@@ -1260,9 +1318,26 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           </div>
         </Panel>
         <OwnershipSignalsPanel locale={locale} signals={ownershipSignals} ticker={ticker} />
-        <p role="status" className="rounded-lg border border-amber-900/70 bg-amber-950/20 p-3 text-sm text-amber-200">
-          {researchValuabilityLabel(researchValuability(snapshot), t)}
-        </p>
+        {(() => {
+          // El veredicto genérico («No valorable / falta evidencia») confundía:
+          // NVDA muestra valor justo publicable y a la vez ese aviso, porque su
+          // tesis v36 es borrador. El motivo exacto ya existía
+          // (researchValuabilityReason) y solo se usaba en el índice; aquí se
+          // dice cuál es el bloqueo y, si es la tesis, dónde resolverlo (A12).
+          const reason = researchValuabilityReason(snapshot);
+          const thesisReason = reason === 'no_thesis' || reason === 'thesis_not_published';
+          return (
+            <p role="status" className="rounded-lg border border-amber-900/70 bg-amber-950/20 p-3 text-sm text-amber-200">
+              {reason === 'valuable' ? t('research.valuability.review') : researchValuabilityReasonLabel(reason, t)}
+              {thesisReason ? (
+                <>
+                  {' · '}
+                  <Link className="underline hover:text-amber-100" href="#tesis-actual">{t('research.fichaReadFullThesis')}</Link>
+                </>
+              ) : null}
+            </p>
+          );
+        })()}
         {/* Price chart lives once in the company header, across all views. */}
         </div>
       </div>
@@ -1521,6 +1596,14 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
       getGuideContext(ticker).catch(() => null),
       getCompanyPaperTrades(ticker).catch(() => null),
     ]);
+    // La guía no repite las noticias que esta misma pestaña ya enseña en el
+    // flujo (#noticias): el mismo titular salía dos veces en Datos y fuentes
+    // (auditoría A10, Nintendo en NVDA). Si el filtro se lo come todo, el
+    // bloque se oculta en vez de fingir que no hay noticias.
+    const fichaNewsEntry = (await fichaNewsPromise).find((entry) => entry.key === 'ficha-news');
+    const shownNews = fichaNewsEntry && fichaNewsEntry.ok ? dedupeNewsEvents(fichaNewsEntry.value.slice(0, NEWS_PAGE_SIZE)) : [];
+    const guideNews = guideContext ? excludeShownGuideNews(guideContext.latest_news, shownNews) : [];
+    const guideNewsHidden = guideContext !== null && guideContext.latest_news.length > 0 && guideNews.length === 0;
     return (
       <div className="space-y-6">
         {data.changes.length || data.reviews.length || data.alerts.length ? (
@@ -1533,7 +1616,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             />
           </Panel>
         )}
-        <GuideContextPanel ticker={ticker} context={guideContext} hideReviews />
+        <GuideContextPanel ticker={ticker} context={guideContext ? { ...guideContext, latest_news: guideNews } : null} hideReviews hideNews={guideNewsHidden} />
         <DecisionAndRealityPanel ticker={ticker} decisions={data.decisions} reviews={data.expectations} trades={data.trades} t={t} locale={locale} />
         <CompanyPaperTrades locale={locale} state={paperTrades} ticker={ticker} />
       </div>
@@ -1639,6 +1722,16 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             onError={() => <SectionLoadError locale={locale} title={t('research.nonRecurring.title')} />}
           />
         </Panel>
+        <Panel title={t('research.marginTrend.title')}>
+          <DeferredResearchSection
+            build={async () => {
+              const [result] = await (marginTrendRead ?? []);
+              if (result && !result.ok) throw result.error ?? new Error(result.reason);
+              return <MarginTrendPanel data={result?.value ?? null} locale={locale} />;
+            }}
+            onError={() => <SectionLoadError locale={locale} title={t('research.marginTrend.title')} />}
+          />
+        </Panel>
         <Suspense fallback={<div className="h-28 animate-pulse rounded-xl border border-gray-800 bg-surface-1" />}>
           <FinancialsDividendPanel currency={company.currency} ticker={ticker} quotePromise={headerQuotePromise} />
         </Suspense>
@@ -1700,6 +1793,18 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     const locale = await getLocale();
     const peers = await viewData('peers');
     const peerComparison = peers.comparison;
+    // Sin conjunto de comparables, la sección pintaba tres paneles vacíos
+    // seguidos («Sin conjunto · 0 comparables», tabla oculta y «Sin análisis
+    // de comparables persistido») que decían lo mismo tres veces. Un solo
+    // vacío declarado, sin paneles fantasma (A12).
+    if (!peerComparison || (peerComparison.peer_count ?? 0) === 0) {
+      return (
+        <EmptyState
+          description={t('research.fichaNoPeerAnalysis')}
+          title={t('research.fichaNoPeerSet')}
+        />
+      );
+    }
     return (
       <div className="space-y-6">
         <Panel title={t('research.fichaPeerSet')}><p className="text-sm text-gray-300">{peers.comparison?.basis ? peerLabel(t, PEERS_BASIS_KEYS, peers.comparison.basis) : t('research.fichaNoPeerSet')} · {t('research.fichaPeersWithData', { count: peers.comparison?.peer_count ?? 0 })}{(peers.comparison?.peers_without_data ?? []).length > 0 ? t('research.fichaPeersWithoutDataSuffix', { list: (peers.comparison?.peers_without_data ?? []).join(', ') }) : ''}</p><div className="mt-4 flex flex-wrap gap-2">{peers.comparison?.companies.map((peer) => <Badge variant={peer.is_target ? 'default' : 'outline'} key={peer.ticker}>{peer.ticker}</Badge>)}</div></Panel>
@@ -1856,6 +1961,21 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     const t = await getT();
     const fmt = await getFormat();
     const audits = await viewData('sources');
+    // Cifra canónica de deuda neta para conciliar en lectura las
+    // afirmaciones de deuda de la tesis (ronda A11, datos-coherencia):
+    // «NVDA: deuda neta de −54,09 mil M USD (2026-01-25:FY)» frente a
+    // −2,14 OFICIAL para el mismo cierre. Solo con estado OFICIAL y cifra
+    // finita; si esta lectura falla, no hay conciliación, pero la sección
+    // no cae por ello.
+    let canonicalNetDebt: { value: number; unit: string; date: string | null } | null = null;
+    try {
+      const debtLeases = await getResearchDebtLeases(ticker);
+      if (debtLeases && debtLeases.status === 'OFICIAL' && typeof debtLeases.net_debt_ex_operating_leases === 'number' && Number.isFinite(debtLeases.net_debt_ex_operating_leases)) {
+        canonicalNetDebt = { value: debtLeases.net_debt_ex_operating_leases, unit: debtLeases.unit, date: debtLeases.date ?? null };
+      }
+    } catch {
+      canonicalNetDebt = null;
+    }
     const visibleAudits = sortAuditsRecentFirst(audits).slice(0, 100);
     return (
       <Panel title={t('research.fichaSourceAudits')}>
@@ -1870,7 +1990,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
                 repetía una vez por versión (auditoría 5). */}
             {(() => {
               const ordered = visibleAudits;
-              const renderAudit = (audit: (typeof ordered)[number], showReconciliation: boolean) => <div className="rounded-lg border border-gray-800 p-4" key={audit.id}><div className="flex flex-wrap gap-2"><Badge>{auditStatusLabel(audit.passed, locale)}</Badge><Badge variant="outline">{auditScoreText(audit.passed, audit.source_coverage_score, String, locale)}</Badge><Badge variant="outline">{audit.thesis_version != null ? t('research.fichaThesisVersionShort', { version: audit.thesis_version }) : t('research.fichaThesisVersionMissing')}</Badge></div><SourceAuditDetail audit={audit} ticker={ticker} locale={locale} showReconciliation={showReconciliation} /></div>;
+              const renderAudit = (audit: (typeof ordered)[number], showReconciliation: boolean) => <div className="rounded-lg border border-gray-800 p-4" key={audit.id}><div className="flex flex-wrap gap-2"><Badge>{auditStatusLabel(audit.passed, locale)}</Badge><Badge variant="outline">{auditScoreText(audit.passed, audit.source_coverage_score, String, locale)}</Badge><Badge variant="outline">{audit.thesis_version != null ? t('research.fichaThesisVersionShort', { version: audit.thesis_version }) : t('research.fichaThesisVersionMissing')}</Badge></div><SourceAuditDetail audit={audit} ticker={ticker} locale={locale} showReconciliation={showReconciliation} canonicalNetDebt={canonicalNetDebt} /></div>;
               const previous = ordered.slice(1, 100);
               return <>
                 {renderAudit(ordered[0], true)}
@@ -1953,7 +2073,10 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   } else if (activeView === 'valuation') {
     sections = [
       { id: 'valoracion', title: t('research.fichaSecValoracion'), node: await buildValuationContent() },
-      { id: 'financieros', title: t('research.fichaSecFinancieros'), node: await buildFinancialsContent() },
+      // Finanzas es sección no de entrada: si su workspace falla, degrada
+      // a aviso inline con reintento (optionalSection), nunca a una
+      // pestaña entera caída ni a un vacío fingido.
+      await optionalSection('financieros', t('research.fichaSecFinancieros'), buildFinancialsContent),
       await optionalSection('terminal', t('research.fichaSecTerminal'), buildTerminalSection),
       await optionalSection('dilucion', t('research.fichaSecDilucion'), buildCapitalSection),
       await optionalSection('modelo', t('research.fichaSecModelo'), buildModelSection),
