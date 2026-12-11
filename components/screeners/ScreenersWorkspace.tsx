@@ -25,6 +25,7 @@ import {
   type ScreenResult,
 } from '@/lib/actions/research-tools.actions';
 import BackendOffline from '@/components/system/BackendOffline';
+import { BackendOfflineRetryScope } from '@/components/system/BackendOfflineAutoRetry';
 import { OverflowScrollRegion } from '@/components/ui/overflow-scroll-region';
 import { SubmitButton } from '@/components/screeners/SubmitButton';
 import { SaveFilterForm } from '@/components/screeners/SaveFilterForm';
@@ -131,7 +132,7 @@ async function ResultsSection({ run, requestedPage, resultsPageHref }: {
 }) {
   const [t, fmt, outcome] = await Promise.all([getT(), getFormat(), run]);
   if (outcome.kind === 'offline') {
-    return <BackendOffline as="section" feature="Screeners" retryHref={resultsPageHref(requestedPage)} />;
+    return <BackendOffline scopedRetry as="section" feature={t('screener.screens.runFeature')} retryHref={resultsPageHref(requestedPage)} />;
   }
   const result = outcome.kind === 'completed' ? outcome.result : null;
   let screenError: string | null = null;
@@ -171,11 +172,11 @@ async function SavedScreensSection({ savedPromise, retryHref }: {
         <DegradedState
           description={t('ui.sectionError.generic')}
           retryLabel={t('common.actions.retry')}
-          title={t('screener.screens.workspaceFailed')}
+          title={t('screener.screens.savedLoadFailed')}
         />
       );
     }
-    return <BackendOffline as="section" feature="Screeners" retryHref={retryHref} />;
+    return <BackendOffline scopedRetry as="section" feature={t('screener.screens.savedTitle')} retryHref={retryHref} />;
   }
   return (
     <div className="mt-4 grid gap-3">{screens.map((screen) => <article className="rounded-lg border border-gray-800 bg-black/30 p-4" key={screen.id}><div className="flex items-start gap-3"><div><h3 className="font-semibold text-gray-200">{screen.name}</h3>{screen.new_matches_today > 0 ? <Badge className="mt-1">{screen.new_matches_today === 1 ? t('screener.screens.newMatchesTodayOne', { count: formatNumber(1, { maximumFractionDigits: 0 }) }) : t('screener.screens.newMatchesTodayMany', { count: formatNumber(screen.new_matches_today, { maximumFractionDigits: 0 }) })}</Badge> : null}<p className="mt-1 text-xs text-gray-500">{screen.criteria.length === 1 ? t('screener.screens.criteriaOne', { count: formatNumber(1, { maximumFractionDigits: 0 }) }) : t('screener.screens.criteriaMany', { count: formatNumber(screen.criteria.length, { maximumFractionDigits: 0 }) })} · {screen.alerts_enabled ? t('screener.screens.alertsOn') : t('screener.screens.alertsOff')} · {t('screener.screens.lastRun', { date: formatDate(screen.last_run_at, { day: 'numeric', month: 'short', year: 'numeric' }, t('screener.screens.notRun')) })}</p></div><Button asChild className="ml-auto" size="sm"><Link href={`/screeners/${screen.id}`}><Play aria-hidden="true" className="h-4 w-4" />{t('screener.screens.run')}</Link></Button></div>{screen.description ? <p className="mt-3 text-sm text-gray-400">{screen.description}</p> : null}
@@ -223,13 +224,14 @@ async function WorkspaceSections({ query, operator, incompleteRun, metricsPromis
         <DegradedState
           description={t('ui.sectionError.generic')}
           retryLabel={t('common.actions.retry')}
-          title={t('screener.screens.workspaceFailed')}
+          title={t('screener.screens.builderLoadFailed')}
         />
       );
     }
     // Solo omitimos este aviso si sabemos que resultados ya muestra el suyo.
     if (run && (await run).kind === 'offline') return null;
-    return <BackendOffline as="section" feature="Screeners" retryHref={retryHref} />;
+    const t = await getT();
+    return <BackendOffline scopedRetry as="section" feature={t('screener.screens.builderFeature')} retryHref={retryHref} />;
   }
   // Métricas con datos para sugerir en los datalist; null (engine caído o sin
   // endpoint) mantiene la lista estática completa.
@@ -375,6 +377,7 @@ export async function ScreenersWorkspace({ searchParams }: { searchParams: Promi
         ocupaba 3 líneas): queda un único botón junto a los resultados, en
         <Results>, cuando el resultado es de un criterio.
       */}
+      <BackendOfflineRetryScope>
       {/*
         La lista de guardados va en su propio <Suspense> con su propia
         lectura: el <section id="filtros-guardados"> existe desde el primer
@@ -429,6 +432,7 @@ export async function ScreenersWorkspace({ searchParams }: { searchParams: Promi
       >
         <WorkspaceSections incompleteRun={blockedRun} metricsPromise={metricsPromise} operator={operator} query={query} retryHref={resultsPageHref(requestedPage)} run={run} />
       </Suspense>
+      </BackendOfflineRetryScope>
     </main>
   );
 }

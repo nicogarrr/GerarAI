@@ -95,18 +95,24 @@ describe('/screener?tab=filtros: sección «Filtros guardados»', () => {
     expect(section.textContent).not.toContain('Aún no hay filtros guardados.');
   });
 
-  it('un error de guardados no se presenta como una lista vacía', async () => {
+  it.each([['es', 'No se pudieron cargar los filtros guardados.', 'No se pudo cargar el constructor de filtros.'], ['en', 'Could not load saved filters.', 'Could not load the filter builder.']])('un error de guardados es local (%s)', async (locale, savedError, builderError) => {
+    mocks.locale = locale;
     mocks.getSavedScreens.mockRejectedValue(new Error('synthetic saved-screen failure'));
     const section = (await renderWorkspace()).querySelector('section#filtros-guardados')!;
-    expect(section.querySelector('[role="alert"]')).not.toBeNull();
+    expect(section.querySelector('[role="alert"]')?.textContent).toContain(savedError);
+    expect(section.ownerDocument.querySelector('form[method="get"]')).not.toBeNull();
+    expect(section.ownerDocument.body.textContent).not.toContain(builderError);
     expect(section.textContent).not.toContain('Aún no hay filtros guardados.');
   });
 
-  it('la lista no espera al constructor: resuelve aunque las métricas fallen', async () => {
+  it.each([['es', 'No se pudo cargar el constructor de filtros.', 'No se pudieron cargar los filtros guardados.'], ['en', 'Could not load the filter builder.', 'Could not load saved filters.']])('la lista resuelve aunque las métricas fallen (%s)', async (locale, builderError, savedError) => {
+    mocks.locale = locale;
     mocks.getScreenerMetrics.mockRejectedValue(new Error('metricas caidas'));
     mocks.getSavedScreens.mockResolvedValue([screenOf({ name: 'Solo guardados' })]);
     const doc = await renderWorkspace();
     const section = doc.querySelector('section#filtros-guardados')!;
     expect(section.textContent).toContain('Solo guardados');
+    expect(doc.body.textContent).toContain(builderError);
+    expect(doc.body.textContent).not.toContain(savedError);
   });
 });

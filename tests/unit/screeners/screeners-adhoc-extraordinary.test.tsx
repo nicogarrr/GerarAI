@@ -105,7 +105,7 @@ describe('/screener?tab=filtros ad-hoc: marca «valor extraordinario»', () => {
 
 
 describe('/screeners: recuperación del workspace', () => {
-  const workspaceFailure = 'No se pudieron cargar el constructor de filtros ni los filtros guardados.';
+  const workspaceFailure = 'No se pudo cargar el constructor de filtros.';
 
   it('sin ejecución no dice que el screener no se pudo ejecutar', async () => {
     mocks.getScreenerMetrics.mockRejectedValueOnce(new Error('workspace response invalid'));

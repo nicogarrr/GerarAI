@@ -202,7 +202,7 @@ describe('/screeners: ejecución y desconexión', () => {
     mocks.runAdHocScreen.mockResolvedValueOnce(resultOf({ results: [rowOf()] }));
     const doc = dom(await renderPage(query));
     expect(doc.querySelector('a[href="/research/AAA"]')).not.toBeNull();
-    expect(doc.querySelector('[role="alert"]')?.textContent).toContain('No se pudieron cargar el constructor');
+    expect(doc.querySelector('[role="alert"]')?.textContent).toContain('No se pudo cargar el constructor');
     expect(notices(doc)).toHaveLength(0);
     expect(mocks.runAdHocScreen).toHaveBeenCalledTimes(1);
   });
@@ -223,7 +223,7 @@ describe('/screeners: ejecución y desconexión', () => {
     const { prelude } = await rendering;
     const doc = dom(await new Response(prelude).text());
     expect(doc.querySelector('a[href="/research/AAA"]')).not.toBeNull();
-    expect(doc.querySelector('[role="alert"]')?.textContent).toContain('No se pudieron cargar el constructor');
+    expect(doc.querySelector('[role="alert"]')?.textContent).toContain('No se pudo cargar el constructor');
     expect(notices(doc)).toHaveLength(0);
     expect(retries(doc)).toHaveLength(0);
   });
