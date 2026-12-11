@@ -151,7 +151,10 @@
     "baselineNote": "Point-in-time walk-forward baseline (12-1M momentum, liquid universe of 30 stocks, 15 bp costs per leg, SPY as benchmark). It doesn't validate the AI selection: it validates that the engine doesn't look ahead. The per-strategy backtest with point-in-time fundamentals will come once TTM data is stored.",
     "calculating": "Calculating...",
     "runBacktest": "Run backtest",
-    "backtestError": "Couldn't calculate the backtest. Check your connection and try again.",
+    "backtestError": "The backtest could not be completed.",
+    "backtestTimeout": "The backtest did not respond within 60 seconds.",
+    "backtestReload": "Reload the page",
+    "backtestPriceTimeout": "Historical prices did not finish loading within 45 seconds.",
     "backtestLoading": "Calculating walk-forward backtest with historical data... this may take a few seconds.",
     "backtestEmpty": "Press «Run backtest» to launch the point-in-time walk-forward simulation."
   },

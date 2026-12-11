@@ -56,6 +56,7 @@ vi.mock('@/components/proPicks/MonthlyRebalanceView', () => ({
 
 import ProPicksPage from '@/app/(root)/propicks/page';
 import ProPicksTabs from '@/components/proPicks/ProPicksTabs';
+import { LocaleProvider } from '@/lib/i18n/client';
 
 const pick = (symbol: string, asOf = '2026-10-27'): ProPick =>
     ({ symbol, company: symbol, score: 80, grade: 'A', asOf, categoryScores: {}, reasons: [], confidenceReasons: [], confidence: 80, confidenceLevel: 'Alta', facts: {} }) as unknown as ProPick;
@@ -159,7 +160,7 @@ describe('ProPicksTabs', () => {
         runWalkForwardBacktest.mockResolvedValue(null as never);
         render(<ProPicksTabs strategies={strategies} initialPicks={[]} />);
         openTab('Backtest');
-        expect(await screen.findByText(/No se pudo calcular el backtest/)).toBeInTheDocument();
+        expect(await screen.findByText(/No se pudo completar el backtest/)).toBeInTheDocument();
     });
 
     it('un error devuelto por el servidor se muestra y Reintentar vuelve a llamar', async () => {
@@ -167,7 +168,6 @@ describe('ProPicksTabs', () => {
         render(<ProPicksTabs strategies={strategies} initialPicks={[]} />);
         openTab('Backtest');
         expect(await screen.findByText('Sin datos de precios')).toBeInTheDocument();
-        expect(screen.getByText(/No se pudo calcular el backtest/)).toBeInTheDocument();
         expect(screen.queryByText(/walk-forward:/)).not.toBeInTheDocument();
         runWalkForwardBacktest.mockResolvedValueOnce({ months: 9 });
         fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
@@ -179,12 +179,57 @@ describe('ProPicksTabs', () => {
         runWalkForwardBacktest.mockRejectedValueOnce(new Error('Red caída'));
         const { unmount } = render(<ProPicksTabs strategies={strategies} initialPicks={[]} />);
         openTab('Backtest');
-        expect(await screen.findByText('Red caída')).toBeInTheDocument();
+        expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo completar el backtest.');
+        expect(screen.queryByText('Red caída')).not.toBeInTheDocument();
         unmount();
         runWalkForwardBacktest.mockRejectedValueOnce('texto suelto');
         render(<ProPicksTabs strategies={strategies} initialPicks={[]} />);
         openTab('Backtest');
-        expect(await screen.findByText('texto suelto')).toBeInTheDocument();
+        expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo completar el backtest.');
+        expect(screen.queryByText('texto suelto')).not.toBeInTheDocument();
+    });
+
+    it.each([
+        ['es', 'Backtest', 'Calculando...', 'Ejecutar backtest', 'Recargar la página', 'Reintentar'],
+        ['en', 'Backtest', 'Calculating...', 'Run backtest', 'Reload the page', 'Retry'],
+    ] as const)('limita a 60 s sin encolar otra action en el mismo documento (%s)', async (locale, tab, calculating, run, reload, retry) => {
+        vi.useFakeTimers();
+        try {
+            let complete!: (value: { months: number }) => void;
+            runWalkForwardBacktest.mockReturnValueOnce(new Promise((resolve) => { complete = resolve; }));
+            const { unmount } = render(<LocaleProvider locale={locale}><ProPicksTabs strategies={strategies} initialPicks={[]} /></LocaleProvider>);
+            openTab(tab);
+            await act(() => vi.advanceTimersByTimeAsync(59_999));
+            expect(screen.getByRole('button', { name: calculating })).toBeDisabled();
+            await act(() => vi.advanceTimersByTimeAsync(1));
+            expect(screen.getByRole('alert')).toHaveTextContent(/60/);
+            expect(screen.getByRole('link', { name: reload })).toHaveAttribute('href', '/propicks?tab=backtest');
+            expect(screen.getByRole('button', { name: run })).toBeDisabled();
+            expect(screen.queryByRole('button', { name: retry })).not.toBeInTheDocument();
+            await act(async () => complete({ months: 99 }));
+            expect(screen.queryByText('walk-forward:99')).not.toBeInTheDocument();
+            expect(runWalkForwardBacktest).toHaveBeenCalledTimes(1);
+            unmount();
+            render(<LocaleProvider locale={locale}><ProPicksTabs initialTab="backtest" strategies={strategies} initialPicks={[]} /></LocaleProvider>);
+            expect(screen.getByRole('button', { name: run })).toBeEnabled();
+            expect(runWalkForwardBacktest).toHaveBeenCalledTimes(1);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it.each([
+        ['es', 'No se terminaron de cargar los precios históricos en 45 segundos.', 'Reintentar'],
+        ['en', 'Historical prices did not finish loading within 45 seconds.', 'Retry'],
+    ] as const)('el plazo de precios tiene copy propio y permite reintentar (%s)', async (locale, copy, retry) => {
+        runWalkForwardBacktest.mockResolvedValueOnce({ timeout: 'price_prefetch' });
+        render(<LocaleProvider locale={locale}><ProPicksTabs strategies={strategies} initialPicks={[]} /></LocaleProvider>);
+        openTab('Backtest');
+        expect(await screen.findByRole('alert')).toHaveTextContent(copy);
+        runWalkForwardBacktest.mockResolvedValueOnce({ months: 7 });
+        fireEvent.click(screen.getByRole('button', { name: retry }));
+        expect(await screen.findByText('walk-forward:7')).toBeVisible();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 
     it('Estrategia: carga los picks de la estrategia activa (no los iniciales) y los pasa al rebalanceo', async () => {
