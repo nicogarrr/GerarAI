@@ -168,6 +168,7 @@
     "noQuoteProviderTimedOut": "No quote: the provider did not respond in time",
     "noQuoteError": "The quote could not be loaded",
     "noQuoteUnavailable": "No quote available right now",
+    "nameUnavailable": "Name unavailable",
     "cachedAt": "Saved at {time}"
   },
   "sections": {
