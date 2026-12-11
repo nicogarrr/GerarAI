@@ -61,7 +61,7 @@ const resultOf = (over: Partial<ScreenResult> = {}): ScreenResult => ({
   ...over,
 });
 
-async function renderPage(search: Record<string, string>) {
+async function renderPage(search: Record<string, string | string[]>) {
   const page = await ScreenersPage({ searchParams: Promise.resolve(search) });
   const { prelude } = await prerender(page);
   return new Response(prelude).text();
@@ -241,4 +241,25 @@ it('the legacy route exports only Next page members and preserves recognized que
   expect(Object.keys(LegacyScreenersRoute).sort()).toEqual(['default', 'dynamic', 'generateMetadata', 'revalidate']);
   await LegacyScreenersRoute.default({ searchParams: Promise.resolve({ left: 'roe', operator: '>=', right: '15', pagina: '2' }) });
   expect(mocks.redirect).toHaveBeenCalledWith('/screener?tab=filtros&left=roe&operator=%3E%3D&right=15&pagina=2');
+});
+
+
+it('prefills catalog metric without posting, then runs a complete single-click preset once', async () => {
+  const prefilled = dom(await renderPage({ left: 'roic', operator: '>=' }));
+  expect(prefilled.querySelector('[role="alert"]')).toBeNull();
+  expect(prefilled.querySelector('[name="left"]')?.getAttribute('value')).toBe('roic');
+  expect(mocks.runAdHocScreen).not.toHaveBeenCalled();
+  mocks.runAdHocScreen.mockResolvedValueOnce(resultOf());
+  await renderPage({ left: 'roic', operator: '>=', right: '0.15' });
+  expect(mocks.runAdHocScreen).toHaveBeenCalledExactlyOnceWith({ left: 'roic', operator: '>=', right: '0.15', rankingFormula: undefined, rankingDirection: 'desc' });
+});
+
+it('legacy redirects preserve empty values and ambiguous repeats without running', async () => {
+  await LegacyScreenersRoute.default({ searchParams: Promise.resolve({ left: ['roic','roe'], right: '' }) });
+  expect(mocks.redirect).toHaveBeenLastCalledWith('/screener?tab=filtros&left=roic&left=roe&right=');
+  const ambiguous = dom(await renderPage({ left: ['roic','roe'], right: '0.15' }));
+  expect(ambiguous.querySelector('[role="alert"]')).not.toBeNull();
+  const empty = dom(await renderPage({ left: 'roic', right: '' }));
+  expect(empty.querySelector('[role="alert"]')).not.toBeNull();
+  expect(mocks.runAdHocScreen).not.toHaveBeenCalled();
 });

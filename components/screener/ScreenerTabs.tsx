@@ -3,12 +3,13 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useT } from '@/lib/i18n/client';
+import { scrollToHashAnchor } from '@/lib/search/scroll-to-hash';
 
 export type ScreenerTabKey = 'explorar' | 'filtros' | 'fosos';
 
 const TABS = [
   { href: '/screener', key: 'explorar', labelKey: 'screener.tabs.explore' },
-  { href: '/screener?tab=filtros', key: 'filtros', labelKey: 'screener.tabs.saved' },
+  { href: '/screener?tab=filtros#filtros-guardados', key: 'filtros', labelKey: 'screener.tabs.saved' },
   { href: '/research/moat-ranking', key: 'fosos', labelKey: 'screener.tabs.moat' },
 ] as const;
 
@@ -46,6 +47,11 @@ export default function ScreenerTabs({ active }: { active?: ScreenerTabKey }) {
             key={tab.href}
             href={tab.href}
             aria-current={isActive ? 'page' : undefined}
+            onClick={tab.key === 'filtros' ? (event) => {
+              if (!event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+                scrollToHashAnchor('filtros-guardados', { intervalMs: 150, maxAttempts: 80 });
+              }
+            } : undefined}
             className={`inline-flex min-h-11 shrink-0 items-center rounded-lg px-3 py-1.5 text-sm transition-colors ${isActive ? 'bg-surface-2 font-medium text-gray-50 ring-1 ring-inset ring-gray-700/70' : 'text-gray-400 hover:bg-surface-2/60 hover:text-gray-100'}`}
           >
             {t(tab.labelKey)}

@@ -36,7 +36,9 @@ import { formatScreenCriterionRight, formatScreenCriterionValue, formatScreenOpe
 import { screenerCatalogHref, visibleCatalogKeys } from '@/lib/screener-catalog';
 import { SCREENER_PRESETS, screenerPresetHref } from '@/lib/screener-presets';
 
-export type ScreenersQuery = { left?: string; operator?: string; right?: string; ranking?: string; direction?: string; pagina?: string };
+import { deriveScreenRunState, normalizeScreenRunQuery, screenFormKey, type RawScreenRunQuery } from '@/lib/screener-run-state';
+
+export type ScreenersQuery = RawScreenRunQuery;
 
 const operators: ScreenCriterion['operator'][] = ['>', '>=', '<', '<=', '==', '!='];
 
@@ -71,7 +73,7 @@ function Results({ result, page, pageHref, t, fmt }: { result: ScreenResult; pag
       */}
       {pageRows.length === 0 ? (
         <EmptyState
-          action={<EmptyLink href="/screeners">{t('screener.screens.noMatchesAction')}</EmptyLink>}
+          action={<EmptyLink href="/screener?tab=filtros">{t('screener.screens.noMatchesAction')}</EmptyLink>}
           description={t('screener.screens.noMatchesBody')}
           title={t('screener.screens.noMatchesTitle')}
         />
@@ -197,7 +199,7 @@ async function WorkspaceSections({ query, operator, incompleteRun, workspaceProm
             {t('screener.screens.incomplete')}
           </p>
         ) : null}
-        <form aria-label={t('screener.screens.adhocFormAria')} className="space-y-4" method="get">
+        <form key={screenFormKey({ ...query, operator })} aria-label={t('screener.screens.adhocFormAria')} className="space-y-4" method="get">
           <input type="hidden" name="tab" value="filtros" />
           <CriterionFields availableMetrics={metricCoverage ?? undefined} customMetrics={metrics} initialLeft={query.left ?? ''} initialOperator={operator} initialRight={query.right ?? ''} required />
           <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end"><RankingFields availableMetrics={metricCoverage ?? undefined} customMetrics={metrics} initialDirection={query.direction} initialFormula={query.ranking} /><SubmitButton /></div>
@@ -216,7 +218,7 @@ async function WorkspaceSections({ query, operator, incompleteRun, workspaceProm
         </section>
       ) : null}
 
-      <section className="rounded-xl border border-gray-800 bg-surface-1 p-5"><h2 className="font-semibold text-gray-100">{t('screener.screens.savedTitle')}</h2><p className="mt-1 text-sm text-gray-400">{t('screener.screens.newMatchesHelp')}</p><div className="mt-4 grid gap-3">{screens.map((screen) => <article className="rounded-lg border border-gray-800 bg-black/30 p-4" key={screen.id}><div className="flex items-start gap-3"><div><h3 className="font-semibold text-gray-200">{screen.name}</h3>{screen.new_matches_today > 0 ? <Badge className="mt-1">{screen.new_matches_today === 1 ? t('screener.screens.newMatchesTodayOne', { count: formatNumber(1, { maximumFractionDigits: 0 }) }) : t('screener.screens.newMatchesTodayMany', { count: formatNumber(screen.new_matches_today, { maximumFractionDigits: 0 }) })}</Badge> : null}<p className="mt-1 text-xs text-gray-500">{screen.criteria.length === 1 ? t('screener.screens.criteriaOne', { count: formatNumber(1, { maximumFractionDigits: 0 }) }) : t('screener.screens.criteriaMany', { count: formatNumber(screen.criteria.length, { maximumFractionDigits: 0 }) })} · {screen.alerts_enabled ? t('screener.screens.alertsOn') : t('screener.screens.alertsOff')} · {t('screener.screens.lastRun', { date: formatDate(screen.last_run_at, { day: 'numeric', month: 'short', year: 'numeric' }, t('screener.screens.notRun')) })}</p></div><Button asChild className="ml-auto" size="sm"><Link href={`/screeners/${screen.id}`}><Play aria-hidden="true" className="h-4 w-4" />{t('screener.screens.run')}</Link></Button></div>{screen.description ? <p className="mt-3 text-sm text-gray-400">{screen.description}</p> : null}
+      <section className="scroll-mt-24 rounded-xl border border-gray-800 bg-surface-1 p-5" id="filtros-guardados"><h2 className="font-semibold text-gray-100">{t('screener.screens.savedTitle')}</h2><p className="mt-1 text-sm text-gray-400">{t('screener.screens.newMatchesHelp')}</p><div className="mt-4 grid gap-3">{screens.map((screen) => <article className="rounded-lg border border-gray-800 bg-black/30 p-4" key={screen.id}><div className="flex items-start gap-3"><div><h3 className="font-semibold text-gray-200">{screen.name}</h3>{screen.new_matches_today > 0 ? <Badge className="mt-1">{screen.new_matches_today === 1 ? t('screener.screens.newMatchesTodayOne', { count: formatNumber(1, { maximumFractionDigits: 0 }) }) : t('screener.screens.newMatchesTodayMany', { count: formatNumber(screen.new_matches_today, { maximumFractionDigits: 0 }) })}</Badge> : null}<p className="mt-1 text-xs text-gray-500">{screen.criteria.length === 1 ? t('screener.screens.criteriaOne', { count: formatNumber(1, { maximumFractionDigits: 0 }) }) : t('screener.screens.criteriaMany', { count: formatNumber(screen.criteria.length, { maximumFractionDigits: 0 }) })} · {screen.alerts_enabled ? t('screener.screens.alertsOn') : t('screener.screens.alertsOff')} · {t('screener.screens.lastRun', { date: formatDate(screen.last_run_at, { day: 'numeric', month: 'short', year: 'numeric' }, t('screener.screens.notRun')) })}</p></div><Button asChild className="ml-auto" size="sm"><Link href={`/screeners/${screen.id}`}><Play aria-hidden="true" className="h-4 w-4" />{t('screener.screens.run')}</Link></Button></div>{screen.description ? <p className="mt-3 text-sm text-gray-400">{screen.description}</p> : null}
         <details className="mt-3"><summary className="flex min-h-11 cursor-pointer items-center py-2 text-sm text-teal-300">{t('screener.screens.editOrDelete')}</summary>
           <MutationForm aria-label={t('screener.screens.updateFormAria', { name: screen.name })} action={updateSavedScreenResult} className="mt-3 grid gap-3" showSuccessInline>
             <input type="hidden" name="screen_id" value={screen.id} />
@@ -271,7 +273,7 @@ async function WorkspaceSections({ query, operator, incompleteRun, workspaceProm
 
 
 export async function ScreenersWorkspace({ searchParams }: { searchParams: Promise<ScreenersQuery> }) {
-  const query = await searchParams;
+  const { query, duplicateFilter } = normalizeScreenRunQuery(await searchParams);
   const t = await getT();
   // Página de resultados (?pagina=N); los enlaces conservan el filtro intacto.
   const parsedPage = Number(query.pagina);
@@ -287,15 +289,16 @@ export async function ScreenersWorkspace({ searchParams }: { searchParams: Promi
     return qs ? `/screener?tab=filtros&${qs}` : '/screener?tab=filtros';
   };
   const operator = operators.includes(query.operator as ScreenCriterion['operator']) ? query.operator as ScreenCriterion['operator'] : '>=';
-  const attemptedRun = query.left !== undefined || query.right !== undefined || query.ranking !== undefined;
-  const incompleteRun = attemptedRun && (!query.left || !query.right);
+  const { attemptedRun, incompleteRun, isPrefill } = deriveScreenRunState(query);
+  const blockedRun = duplicateFilter || incompleteRun;
+  const filterKey = screenFormKey({ ...query, operator });
   // Una sola lectura del workspace para las dos secciones en streaming: los
   // resultados la usan como sonda de desconexión (si el backend está caído,
   // el error sale sin esperar a la corrida) y el workspace la reutiliza.
   // Sin dueño si la página termina antes: el rechazo no queda sin manejar.
   const workspacePromise = getScreenerWorkspace();
   workspacePromise.catch(() => undefined);
-  const run = attemptedRun && !incompleteRun ? startScreenRun(workspacePromise, {
+  const run = attemptedRun && !blockedRun ? startScreenRun(workspacePromise, {
     left: query.left ?? '',
     operator,
     right: query.right ?? '',
@@ -311,7 +314,7 @@ export async function ScreenersWorkspace({ searchParams }: { searchParams: Promi
       {/* Ejecutar un filtro es explorar, no gestionar guardados: con un
           filtro en la URL la pestaña activa se queda en «Explorar»
           Sin filtro, la deduce la ruta. */}
-      <ScreenerTabs active={attemptedRun ? 'explorar' : 'filtros'} />
+      <ScreenerTabs active={attemptedRun || isPrefill || duplicateFilter ? 'explorar' : 'filtros'} />
       <header className="border-b border-gray-800 pb-5"><p className="text-sm font-semibold uppercase text-teal-300">{t('screener.screens.eyebrow')}</p><h1 className="mt-1 text-3xl font-bold text-gray-100">{t('nav.screeners')}</h1></header>
 
       <section aria-labelledby="screener-presets-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5">
@@ -341,6 +344,7 @@ export async function ScreenersWorkspace({ searchParams }: { searchParams: Promi
       */}
       {run ? (
         <Suspense
+          key={filterKey}
           fallback={
             <TimedFallback
               description={t('ui.system.timedOutBody', { seconds: DEGRADED_TIMEOUT_SECONDS })}
@@ -363,7 +367,7 @@ export async function ScreenersWorkspace({ searchParams }: { searchParams: Promi
           />
         }
       >
-        <WorkspaceSections incompleteRun={incompleteRun} operator={operator} query={query} retryHref={resultsPageHref(requestedPage)} run={run} workspacePromise={workspacePromise} />
+        <WorkspaceSections incompleteRun={blockedRun} operator={operator} query={query} retryHref={resultsPageHref(requestedPage)} run={run} workspacePromise={workspacePromise} />
       </Suspense>
     </main>
   );
