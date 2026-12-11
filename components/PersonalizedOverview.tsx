@@ -392,6 +392,7 @@ interface TodayPriorityProps {
     alerts: HomeAlertRule[];
     alertsLoading: boolean;
     alertsError: string | null;
+    alertsStaleAt: string | null;
     portfolioSummary: PortfolioSummary | null;
     portfolioLoading: boolean;
     portfolioError: string | null;
@@ -417,6 +418,7 @@ function TodayPriority({
     alerts,
     alertsLoading,
     alertsError,
+    alertsStaleAt,
     portfolioSummary,
     portfolioLoading,
     portfolioError,
@@ -433,9 +435,12 @@ function TodayPriority({
     // La cartera cacheada se declara también aquí: sin la marca la fila de
     // prioridad presentaría el dato guardado como si fuera fresco.
     const staleNote = portfolioStaleAt ? t('home.portfolio.cachedAt', { time: formatUserDateTime(portfolioStaleAt) }) : undefined;
+    // Igual para las alertas: con el motor caído la fila muestra la última
+    // alerta guardada, con su fecha, en vez de desaparecer (A12).
+    const alertsStaleNote = alertsStaleAt ? t('home.alerts.cachedAt', { time: formatUserDateTime(alertsStaleAt) }) : undefined;
 
     let alertRow: TodayRow | null = null;
-    if (!alertsLoading && !alertsError) {
+    if (!alertsLoading && !(alertsError && alerts.length === 0 && triggeredAlerts.length === 0)) {
         if (triggeredAlerts.length > 0) {
             const item = triggeredAlerts[0];
             const destination = alertCardDestination(item);
@@ -444,6 +449,7 @@ function TodayPriority({
                 text: alertCardCopy(item, t, locale).heading,
                 href: destination?.href ?? '/alerts',
                 external: destination?.external ?? false,
+                note: alertsStaleNote,
             };
         } else if (alerts.length > 0) {
             alertRow = {
@@ -451,6 +457,7 @@ function TodayPriority({
                 text: <HomeAlertRuleLabel alert={alerts[0]} tr={t} locale={locale} />,
                 href: '/alerts',
                 external: false,
+                note: alertsStaleNote,
             };
         } else {
             alertRow = {
@@ -569,7 +576,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
     // (lib/home/use-home-sections.ts): el componente solo pinta.
     const {
         portfolio: { summary: portfolioSummary, loading: portfolioLoading, error: portfolioError, staleAt: portfolioStaleAt },
-        alerts: { rules: alerts, total: alertsTotal, triggered: triggeredAlerts, loading: alertsLoading, error: alertsError },
+        alerts: { rules: alerts, total: alertsTotal, triggered: triggeredAlerts, loading: alertsLoading, error: alertsError, staleAt: alertsStaleAt },
         watchlist: { items: watchlist, total: watchlistTotal, loading: watchlistLoading, error: watchlistError, staleAt: watchlistStaleAt },
         opportunities: { items: opportunities, dcfScope, loading: opportunitiesLoading, error: opportunitiesError },
         thesisTickers,
@@ -646,6 +653,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                 alerts={alerts}
                 alertsLoading={alertsLoading}
                 alertsError={alertsError}
+                alertsStaleAt={alertsStaleAt}
                 portfolioSummary={portfolioSummary}
                 portfolioLoading={portfolioLoading}
                 portfolioError={portfolioError}
@@ -836,9 +844,16 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                     </IntentLink>
                 </CardHeader>
                 <CardContent className="pt-4">
+                    {/* Con dato guardado el error va SOBRE la lista (como en
+                        cartera y watchlist), no en lugar de ella; sin nada
+                        guardado el error es la sección entera (A12). */}
+                    {!alertsLoading && alertsError && (alerts.length > 0 || publishableTriggered.length > 0) ? (
+                        <InlineSectionError message={alertsError} onRetry={() => retrySection('alerts')} retrying={retrying.alerts} details={{ href: '/alerts', label: t('home.alerts.manage') }} />
+                    ) : null}
+                    {!alertsLoading && alertsStaleAt ? <p className="mb-3 text-xs text-gray-500" role="status">{t('home.alerts.cachedAt', { time: formatUserDateTime(alertsStaleAt) })}</p> : null}
                     {alertsLoading ? (
                         <SectionSkeleton rows={2} />
-                    ) : alertsError ? (
+                    ) : alertsError && alerts.length === 0 && publishableTriggered.length === 0 ? (
                         <InlineSectionError message={alertsError} onRetry={() => retrySection('alerts')} retrying={retrying.alerts} details={{ href: '/alerts', label: t('home.alerts.manage') }} />
                     ) : publishableTriggered.length > 0 ? (
                         <div className="space-y-3">
