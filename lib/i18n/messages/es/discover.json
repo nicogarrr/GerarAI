@@ -27,6 +27,14 @@
     "missing": "No disponible",
     "asOf": "Corte de datos: {date}"
   },
+  "recommendations": {
+    "open": "Ver ProPicks",
+    "confidence": {
+      "high": "Alta",
+      "medium": "Media",
+      "low": "Baja"
+    }
+  },
   "week": {
     "title": "Esta semana",
     "subtitle": "Resultados y dividendos de tu cartera y watchlist.",

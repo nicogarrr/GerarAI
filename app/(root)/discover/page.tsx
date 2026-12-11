@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { DEGRADED_TIMEOUT_SECONDS, TimedFallback } from '@/components/ui/degraded-state';
 import DiscoverIdeasBlock from '@/components/discover/DiscoverIdeasBlock';
 import DiscoverMarketBlock from '@/components/discover/DiscoverMarketBlock';
+import DiscoverRecommendations from '@/components/discover/DiscoverRecommendations';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -50,6 +51,18 @@ export default async function Discover() {
       </header>
 
       <div className="mb-8 flex flex-col gap-4">
+        <Suspense
+          fallback={
+            <TimedFallback
+              description={t('ui.system.timedOutBody', { seconds: DEGRADED_TIMEOUT_SECONDS })}
+              retryLabel={t('common.actions.retry')}
+              skeleton={<BlockSkeleton />}
+              title={t('ui.system.timedOutTitle')}
+            />
+          }
+        >
+          <DiscoverRecommendations />
+        </Suspense>
         <Suspense
           fallback={
             <TimedFallback
