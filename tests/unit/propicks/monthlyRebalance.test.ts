@@ -83,9 +83,9 @@ describe('pickReason / pickReasons', () => {
         expect(pickReason(pick({ overlays: [{ text: 'Texto' }] })).text).toBe('Texto');
     });
 
-    it('sin overlays ni motivos cae en una frase con score redondeado y confianza, sin inventar métricas', () => {
+    it('sin overlays ni motivos cae en una frase con score redondeado, sin inventar métricas', () => {
         const reason = pickReason(pick());
-        expect(reason.text).toBe('Score 75/100 con confianza Media');
+        expect(reason.text).toBe('Score 75/100');
         expect(reason.metric).toBeUndefined();
         expect(reason.value).toBeUndefined();
     });

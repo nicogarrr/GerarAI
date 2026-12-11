@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { AlertTriangle, ExternalLink, Loader2, Radar } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -32,17 +32,30 @@ export default function RadarGlobalView() {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
+    const requestId = useRef(0);
+    const changePreset = (next: string) => {
+        if (next === preset) return;
+        requestId.current += 1;
+        setPreset(next);
+        setResult(null);
+        setError(null);
+        setLoading(false);
+    };
+
     const buscar = async () => {
+        const request = ++requestId.current;
         setLoading(true);
+        setResult(null);
         setError(null);
         try {
             const active = REGION_PRESETS.find((p) => p.id === preset) ?? REGION_PRESETS[0];
-            setResult(await getRadarCandidates(active.regions));
+            const data = await getRadarCandidates(active.regions);
+            if (request === requestId.current) setResult(data);
         } catch {
             // Sin candidatos inventados ni cacheados: error honesto.
-            setError(t('propicks.radar.unavailable'));
+            if (request === requestId.current) setError(t('propicks.radar.unavailable'));
         } finally {
-            setLoading(false);
+            if (request === requestId.current) setLoading(false);
         }
     };
 
@@ -58,7 +71,7 @@ export default function RadarGlobalView() {
                         size="sm"
                         variant={preset === p.id ? 'default' : 'outline'}
                         aria-pressed={preset === p.id}
-                        onClick={() => setPreset(p.id)}
+                        onClick={() => changePreset(p.id)}
                         className="min-h-[44px]"
                     >
                         {t(p.label)}
@@ -74,7 +87,10 @@ export default function RadarGlobalView() {
             </p>
             {error && (
                 <Card className="border-amber-800 bg-amber-950/40 p-4">
-                    <p className="text-sm text-amber-200">{error}</p>
+                    <p className="text-sm text-amber-200" role="alert">{error}</p>
+                    <Button onClick={buscar} disabled={loading} className="mt-3 min-h-[44px]" variant="outline">
+                        {t('common.actions.retry')}
+                    </Button>
                 </Card>
             )}
             {result && (

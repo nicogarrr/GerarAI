@@ -91,6 +91,12 @@ export async function generateFunnelRunNow(): Promise<FunnelRunSummary | { error
 
 const clamp = (n: number, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, n));
 const round1 = (n: number) => Math.round(n * 10) / 10;
+// Reject malformed payloads rather than coercing strings, and ensure unit
+// conversions and the largest intermediate scoring multipliers stay finite.
+function verifiedNumber(value: unknown, min = -Infinity, max = Infinity): number | null {
+  return typeof value === 'number' && value >= min && value <= max && Number.isFinite(value * 10_000)
+    ? value : null;
+}
 const pct = (ratio: number) => round1(ratio * 100);
 /** Cifras de los motivos en formato es-ES (coma decimal), igual que el resto de la UI. */
 const esNum = (n: number) => new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(n);
@@ -114,15 +120,16 @@ function funnelCandidateToProPick(c: FunnelCandidate, runAsOf: string): ProPick 
   const m = c.metrics ?? {};
   const facts: Record<string, number | string> = {};
 
-  const moat = m.quality_moat_score_v2 ?? null;
-  const cfroi = m.cfroi_approx ?? null;
-  const wacc = m.wacc ?? null;
-  const cagr = m.revenue_cagr ?? null;
-  const fcfMargin = m.fcf_margin_5y ?? null;
-  const momentum = m.momentum_12m ?? null;
-  const leverage = m.net_debt_to_ebitda ?? null;
-  const roic = m.roic ?? null;
-  const roe5y = m.roe_5y ?? null;
+  const moatMetric = verifiedNumber(m.quality_moat_score_v2, 0, MOAT_V2_MAX_CHECKS);
+  const moat = moatMetric !== null && Number.isInteger(moatMetric) ? moatMetric : null;
+  const cfroi = verifiedNumber(m.cfroi_approx);
+  const wacc = verifiedNumber(m.wacc, 0);
+  const cagr = verifiedNumber(m.revenue_cagr, -1);
+  const fcfMargin = verifiedNumber(m.fcf_margin_5y);
+  const momentum = verifiedNumber(m.momentum_12m, -1);
+  const leverage = verifiedNumber(m.net_debt_to_ebitda);
+  const roic = verifiedNumber(m.roic);
+  const roe5y = verifiedNumber(m.roe_5y);
 
   if (moat !== null) facts['quality_moat_score_v2'] = round1(moat);
   if (cfroi !== null) facts['cfroi_approx'] = round1(cfroi * 100);
@@ -168,7 +175,7 @@ function funnelCandidateToProPick(c: FunnelCandidate, runAsOf: string): ProPick 
     facts[`cat_${key}`] = categoryScores[key];
   });
 
-  const currentPrice = c.current_price ?? 0;
+  const currentPrice = verifiedNumber(c.current_price, 0) ?? 0;
   if (currentPrice > 0) {
     facts['currentPrice'] = currentPrice;
     if (c.price_as_of) facts['price_as_of'] = c.price_as_of;
@@ -210,11 +217,12 @@ function funnelCandidateToProPick(c: FunnelCandidate, runAsOf: string): ProPick 
   }
   const topReasons = confidenceReasons.slice(0, 3);
 
-  // Confianza: bandas del buildConfidence original (base por score + bonus categoria alta).
-  let confidence = score >= 80 ? 82 : score >= 70 ? 72 : score >= 60 ? 60 : 45;
-  const bestCategory = Object.values(categoryScores).sort((a, b) => b - a)[0];
-  if (bestCategory >= 80) confidence += 4;
-  confidence = Math.max(5, Math.min(97, Math.round(confidence)));
+  // This blend measures signal strength, not the chance a pick is correct.
+  // Require all six inputs used by the weighted score; internal neutral
+  // defaults are useful for ranking, but never evidence for this index.
+  const hasFullCoverage = [moat, cfroi, wacc, cagr, fcfMargin, momentum, leverage].every((input) => input !== null);
+  const bestCategory = Math.max(...Object.values(categoryScores));
+  const confidence = hasFullCoverage ? Math.max(5, Math.min(97, Math.round(score * 0.8 + bestCategory * 0.2))) : null;
 
   return {
     symbol: c.ticker,
@@ -225,7 +233,7 @@ function funnelCandidateToProPick(c: FunnelCandidate, runAsOf: string): ProPick 
     reasons: topReasons.map((r) => r.text),
     confidenceReasons: topReasons,
     confidence,
-    confidenceLevel: confidence >= 80 ? 'Alta' : confidence >= 65 ? 'Media' : 'Baja',
+    confidenceLevel: confidence === null ? null : confidence >= 80 ? 'Alta' : confidence >= 65 ? 'Media' : 'Baja',
     asOf: runAsOf,
     facts,
     currentPrice,

@@ -65,7 +65,9 @@ describe('EnhancedProPicksContent: lista', () => {
         expect(first.getByText('AAPL')).toBeInTheDocument();
         expect(first.getByText('A-')).toBeInTheDocument();
         expect(first.getByText(/82[,.]5/)).toBeInTheDocument();
-        expect(first.getByText(/Media \(78\/100\)/)).toBeInTheDocument();
+        expect(first.getByText('78/100')).toBeInTheDocument();
+        expect(first.getByText(/Fuerza de la señal \(heurística\)/)).toBeInTheDocument();
+        expect(first.getByText(/No es una probabilidad/)).toBeInTheDocument();
         expect(first.getByText('Sube un 12% en 12 meses').parentElement).toHaveAttribute(
             'title',
             'Dato verificado: return12M = 12',
@@ -73,6 +75,12 @@ describe('EnhancedProPicksContent: lista', () => {
         expect(first.getByText(/Precio registrado/)).toBeInTheDocument();
         expect(screen.getByText(/Datos: /)).toBeInTheDocument();
         expect(screen.getByText(/puntuación mínima de 70 ordenadas por puntuación general/)).toBeInTheDocument();
+    });
+
+    it('muestra N/D sin señal heurística respaldada', () => {
+        render(<EnhancedProPicksContent initialPicks={[pick({ confidence: null, confidenceLevel: null })]} />);
+        expect(screen.getByText('N/D')).toBeInTheDocument();
+        expect(screen.queryByText('50/100')).not.toBeInTheDocument();
     });
 
     it('un pick con potencial >0 enseña el porcentaje con signo; sin precio registrado no inventa precio', () => {

@@ -428,9 +428,10 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                                         <span className="text-xs text-gray-400">
                                             {t('propicks.content.confidence')}{' '}
                                             <span className="font-semibold text-teal-300">
-                                                {pick.confidenceLevel} ({formatNumber(pick.confidence, { maximumFractionDigits: 0 })}/100)
+                                                {pick.confidence === null ? t('common.na') : `${formatNumber(pick.confidence, { maximumFractionDigits: 0 })}/100`}
                                             </span>
                                         </span>
+                                        <p className="mt-1 text-xs text-gray-400">{t('propicks.content.confidenceNote')}</p>
                                     </div>
 
                                     {pick.confidenceReasons.length > 0 && (

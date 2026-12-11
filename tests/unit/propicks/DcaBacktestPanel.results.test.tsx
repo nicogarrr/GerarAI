@@ -42,14 +42,16 @@ describe('DcaBacktestPanel: formulario', () => {
         expect(screen.getByRole('button', { name: /ejecutar/i })).toBeDisabled();
     });
 
-    it('envia ticker, fechas vacias como undefined y la base numerica; mientras corre el boton esta deshabilitado', async () => {
+    it('envia ticker, «Desde» vacío como undefined y «Hasta» con el mes actual por defecto; mientras corre el boton esta deshabilitado', async () => {
         let resolve!: (v: { data: DcaBacktest | null; error: string | null }) => void;
         getDcaBacktest.mockReturnValue(new Promise((r) => { resolve = r; }));
         render(<DcaBacktestPanel defaultSymbol="msft" />);
         fireEvent.change(screen.getByLabelText(/desde \(mes\)/i), { target: { value: '' } });
         fireEvent.submit(form());
         await waitFor(() => expect(getDcaBacktest).toHaveBeenCalledTimes(1));
-        expect(getDcaBacktest.mock.calls[0][0]).toEqual({ symbol: 'msft', start: undefined, end: undefined, base: 100 });
+        const now = new Date();
+        const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        expect(getDcaBacktest.mock.calls[0][0]).toEqual({ symbol: 'msft', start: undefined, end: currentMonth, base: 100 });
         await waitFor(() => expect(screen.getByRole('button', { name: /calculando/i })).toBeDisabled());
         resolve({ data: null, error: null });
         await waitFor(() => expect(screen.getByRole('button', { name: /ejecutar$/i })).toBeEnabled());

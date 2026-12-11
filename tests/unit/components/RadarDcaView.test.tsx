@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RadarDcaResult } from '@/lib/actions/propicks-radar-dca.actions';
 
@@ -133,7 +133,31 @@ describe('RadarDcaView', () => {
     it('error honesto sin oportunidades inventadas cuando la acción falla', async () => {
         mockGet.mockRejectedValue(new Error('down'));
         render(<RadarDcaView />);
-        await waitFor(() => expect(screen.getByText(/Radar DCA no disponible/)).toBeInTheDocument());
+        await waitFor(() => expect(screen.getByText(/No se pudo cargar el radar DCA/)).toBeInTheDocument());
         expect(screen.queryByText('T04')).not.toBeInTheDocument();
+    });
+
+    it('retira filas y cobertura durante otra consulta, y no las reactiva si falla', async () => {
+        let fail!: (error: Error) => void;
+        mockGet.mockResolvedValueOnce(RESULT).mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+        render(<RadarDcaView />);
+        await screen.findByText(/25 vigentes · 26 evaluadas de 27/);
+        fireEvent.change(screen.getByRole('combobox', { name: 'Nivel' }), { target: { value: '4' } });
+        expect(screen.queryByText(/25 vigentes · 26 evaluadas de 27/)).not.toBeInTheDocument();
+        expect(screen.queryByText('T04')).not.toBeInTheDocument();
+        await act(async () => fail(new Error('down')));
+        expect(await screen.findByRole('alert')).toHaveTextContent(/No se pudo cargar el radar DCA/);
+        expect(screen.queryByText(/25 vigentes · 26 evaluadas de 27/)).not.toBeInTheDocument();
+    });
+
+    it('el error de carga distingue vacío de fallo y ofrece reintentar', async () => {
+        mockGet.mockRejectedValueOnce(new Error('down')).mockResolvedValueOnce(RESULT);
+        render(<RadarDcaView />);
+        await waitFor(() => expect(screen.getByText(/No se pudo cargar el radar DCA/)).toBeInTheDocument());
+        // El vacío real usa otro texto: el error nunca dice «sin oportunidades».
+        expect(screen.queryByText(/Sin oportunidades vigentes/)).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+        await waitFor(() => expect(screen.getByText('T04')).toBeInTheDocument());
+        expect(mockGet).toHaveBeenCalledTimes(2);
     });
 });

@@ -31,6 +31,14 @@ export function valuationLabel(
         : `valorado al cierre de ${result.valued_at_period ?? 'N/D'}`;
 }
 
+/** Mes actual en «YYYY-MM»: «Hasta» no puede quedar vacío por defecto
+    (auditoría 7, hallazgo 14). Vacío equivalía a «hasta lo último» en el
+    backend, pero el formulario enseñaba un campo sin valor. */
+function currentMonth(): string {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+}
+
 /** Formatos numéricos del panel en el idioma elegido (es-ES por defecto). */
 function panelFormats(locale: Locale) {
     const tag = locale === 'en' ? 'en-US' : 'es-ES';
@@ -73,7 +81,7 @@ function Row({ label, plans, render }: { label: string; plans: DcaBacktestPlan[]
 export default function DcaBacktestPanel({ defaultSymbol = 'UBER' }: { defaultSymbol?: string }) {
     const [symbol, setSymbol] = useState(defaultSymbol);
     const [start, setStart] = useState('2016-01');
-    const [end, setEnd] = useState('');
+    const [end, setEnd] = useState(() => currentMonth());
     const [base, setBase] = useState('100');
     const [result, setResult] = useState<DcaBacktest | null>(null);
     const [error, setError] = useState<string | null>(null);

@@ -84,4 +84,11 @@ describe('DcaBacktestPanel rango de meses', () => {
         expect(getDcaBacktest.mock.calls[0][0]).toMatchObject({ start: '2022-06', end: '2022-06' });
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
+
+    it('«Hasta (mes)» trae el mes actual por defecto, nunca vacío', async () => {
+        render(<DcaBacktestPanel />);
+        const now = new Date();
+        const expected = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        expect((screen.getByLabelText(/hasta \(mes\)/i) as HTMLInputElement).value).toBe(expected);
+    });
 });

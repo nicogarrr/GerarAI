@@ -31,6 +31,7 @@ vi.mock('@/lib/actions/catalysts.actions', () => ({
     },
 }));
 
+import type { ProPick } from '@/lib/actions/proPicks.actions';
 import DiscoverIdeasBlock from '@/components/discover/DiscoverIdeasBlock';
 import DiscoverMarketBlock from '@/components/discover/DiscoverMarketBlock';
 import DiscoverRecommendations from '@/components/discover/DiscoverRecommendations';
@@ -145,7 +146,7 @@ const event = (ticker: string, type: string, title: string, date = '2026-12-01')
     origin: 'cartera',
 });
 
-const topPick = (symbol: string, score: number, confidenceLevel = 'Alta', why = 'Score 96/100 con confianza alta') => ({
+const topPick = (symbol: string, score: number, confidenceLevel: ProPick['confidenceLevel'] = 'Alta', why = 'Score 96/100 con confianza alta') => ({
     symbol,
     company: `${symbol} Corp`,
     score,
@@ -533,8 +534,9 @@ describe('DiscoverRecommendations', () => {
         expect(screen.getByText('Top 2')).toBeTruthy();
         const tickers = screen.getAllByText(/^(ASTS|MSFT)$/).map((element) => element.textContent);
         expect(tickers).toEqual(['ASTS', 'MSFT']);
-        expect(screen.getByText('Score 96/100 con confianza alta')).toBeTruthy();
-        expect(screen.getByText(/Confianza: Alta \(90\/100\)/)).toBeTruthy();
+        expect(screen.getByText('Score 96/100')).toBeTruthy();
+        expect(screen.queryByText(/con confianza alta/)).not.toBeInTheDocument();
+        expect(screen.getByText(/Fuerza de la señal \(heurística\): Alta \(90\/100\)/)).toBeTruthy();
         expect(screen.getAllByText(/Datos al 10 dic 2026/)).toHaveLength(2);
         expect(screen.getByText('Corte de datos: 10 dic 2026')).toBeTruthy();
         const row = screen.getByRole('link', { name: /ASTS Corp/ });
@@ -572,17 +574,33 @@ describe('DiscoverRecommendations', () => {
         expect(screen.getByText('ASTS')).toBeTruthy();
     });
 
+    it.each([
+        ['es', 'Fuerza de la señal (heurística): N/D', 'Fuerza de la señal (heurística): Alta (90/100)'],
+        ['en', 'Signal strength (heuristic): N/A', 'Signal strength (heuristic): High (90/100)'],
+    ] as const)('muestra confianza disponible y cobertura incompleta en %s', async (locale, absent, known) => {
+        mocks.locale = locale;
+        mocks.propicks = propicksResult([
+            { ...topPick('ASTS', 96, null), confidence: null, confidenceReasons: [] },
+            topPick('MSFT', 86),
+        ]);
+        render(await DiscoverRecommendations());
+
+        expect(screen.getByRole('link', { name: /ASTS Corp/ })).toHaveTextContent(absent);
+        expect(screen.getByRole('link', { name: /ASTS Corp/ })).not.toHaveTextContent(/\b0\/100|Alta|High|undefined/);
+        expect(screen.getByRole('link', { name: /MSFT Corp/ })).toHaveTextContent(known);
+    });
+
     it('en inglés traduce título, enlace y motivo', async () => {
         mocks.locale = 'en';
         render(await DiscoverRecommendations());
 
         expect(screen.getByText(enPropicks.page.title)).toBeTruthy();
         expect(screen.getByText(enDiscover.recommendations.open)).toBeTruthy();
-        const why = screen.getByText('Score 96/100 with high confidence');
+        const why = screen.getByText('Score 96/100');
         expect(why).toHaveClass('whitespace-normal', 'wrap-anywhere');
         expect(why).not.toHaveClass('truncate');
-        expect(screen.getByText(/Confidence: High \(90\/100\)/)).toBeTruthy();
-        expect(screen.getByText(/Confidence: Medium \(90\/100\)/)).toBeTruthy();
+        expect(screen.getByText(/Signal strength \(heuristic\): High \(90\/100\)/)).toBeTruthy();
+        expect(screen.getByText(/Signal strength \(heuristic\): Medium \(90\/100\)/)).toBeTruthy();
         expect(screen.queryByText(/Confidence: Alta/)).not.toBeInTheDocument();
         expect(screen.getAllByText(/Data as of Dec 10, 2026/)).toHaveLength(2);
     });

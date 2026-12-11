@@ -134,7 +134,7 @@ export function pickReason(pick: ProPick): TraceableReason {
         return { text: first.text, metric: first.metric, value: first.value };
     }
     return {
-        text: `Score ${formatNumber(pick.score, { maximumFractionDigits: 0 })}/100 con confianza ${pick.confidenceLevel}`,
+        text: `Score ${formatNumber(pick.score, { maximumFractionDigits: 0 })}/100`,
     };
 }
 
@@ -159,8 +159,8 @@ export interface SnapshotPick {
     symbol: string;
     company: string;
     score: number;
-    confidence: number;
-    confidenceLevel: string;
+    confidence: number | null;
+    confidenceLevel: string | null;
     reasons: TraceableReason[];
     facts: Record<string, number | string>;
     asOf: string;
@@ -203,20 +203,15 @@ export function monthLabelEs(month: string): string {
 /** Motivo de quien sale cuando el snapshot anterior no guardó ninguno. */
 export const PREVIOUS_MONTH_REASON = 'Estaba en la selección del mes anterior';
 
-const CONFIDENCE_EN: Record<string, string> = { alta: 'high', media: 'medium', baja: 'low' };
-
 /**
  * Los motivos se guardan tal cual en el snapshot JSON (en español): solo se
  * traducen al pintarlos. Los motivos del backend llegan como vienen.
  */
 export function reasonDisplayText(text: string, locale: Locale = 'es'): string {
+    const legacyScore = /^(Score \S+\/100) con confianza .+$/.exec(text);
+    if (legacyScore) return legacyScore[1];
     if (locale !== 'en') return text;
     if (text === PREVIOUS_MONTH_REASON) return "It was in the previous month's selection";
-    const score = /^Score (\S+)\/100 con confianza (.+)$/.exec(text);
-    if (score) {
-        const level = CONFIDENCE_EN[score[2].trim().toLowerCase()] ?? score[2];
-        return `Score ${score[1]}/100 with ${level} confidence`;
-    }
     for (const [pattern, render] of SIGNAL_REASONS_EN) {
         const m = pattern.exec(text);
         if (m) return render(m);
