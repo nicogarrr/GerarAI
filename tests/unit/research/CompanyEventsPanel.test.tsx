@@ -48,10 +48,10 @@ describe('CompanyEventsPanel', () => {
   it('lista solo formularios de evento, recientes primero, con enlace solo a sec.gov/Archives', () => {
     render(<CompanyEventsPanel data={{ events, filings , materials: null, splits: null}} locale="es" />);
     const items = Array.from(document.querySelectorAll('li:not([data-testid])')).map((li) => li.textContent ?? '');
-    const forms = items.filter((x) => /Abrir en la SEC|sin enlace verificado/.test(x));
+    const forms = items.filter((x) => /Abrir en la SEC|sin enlace de fuente disponible/.test(x));
     expect(forms.map((x) => x.split(' · ')[0])).toEqual(['10-Q', '8-K', 'DEF 14A']);
     expect(screen.getAllByRole('link', { name: 'Abrir en la SEC' })).toHaveLength(3); // 2 en la lista + 1 DEF 14A en Juntas
-    expect(screen.getAllByText('sin enlace verificado')).toHaveLength(1);
+    expect(screen.getAllByText('sin enlace de fuente disponible')).toHaveLength(1);
     expect(screen.queryByText(/^4 ·/)).toBeNull();
   });
   it('estados honestos: fuentes caídas, parcial y sin datos', () => {
@@ -70,7 +70,9 @@ describe('CompanyEventsPanel', () => {
   });
   it('inglés', () => {
     render(<CompanyEventsPanel data={{ events, filings , materials: null, splits: null}} locale="en" />);
-    expect(screen.getByText('Events and results')).toBeInTheDocument();
+    // #7917 quitó el título propio del panel: la ficha ya pinta el h2.
+    // El primer h3 del panel es el de la próxima fecha.
+    expect(screen.getByText('Next results')).toBeInTheDocument();
     expect(screen.getByText(/after market close/)).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'Open on SEC' })).toHaveLength(3);
   });
@@ -216,7 +218,7 @@ describe('Notas y presentaciones (EDGAR en vivo)', () => {
     expect(within(rows[0]).getByRole('link', { name: 'Nota de resultados (EX-99.1)' })).toHaveAttribute('href', SEC);
     expect(within(rows[0]).getByRole('link', { name: 'Presentación (EX-99.2)' })).toHaveAttribute('href', SEC);
     expect(within(rows[0]).queryByRole('link', { name: /EX-99\.3/ })).toBeNull();
-    expect(rows[0].textContent).toMatch(/Documento SEC \(EX-99\.3\): sin enlace verificado/);
+    expect(rows[0].textContent).toMatch(/Documento SEC \(EX-99\.3\): sin enlace de fuente disponible/);
     for (const a of within(rows[0]).getAllByRole('link')) expect(a.getAttribute('rel')).toBe('noopener noreferrer');
   });
   it('estados por resultado: sin periodo verificado, no disponible, parcial y fecha nula N/D', () => {
@@ -269,7 +271,7 @@ describe('juntas: sugerencias del auditor de #6884', () => {
     render(<CompanyEventsPanel data={{ events, filings: data, materials: null, splits: null }} locale="es" />);
     const row = screen.getByTestId('meeting-row');
     expect(within(row).queryByRole('link')).toBeNull();
-    expect(row.textContent).toMatch(/sin enlace verificado/);
+    expect(row.textContent).toMatch(/sin enlace de fuente disponible/);
   });
 });
 
