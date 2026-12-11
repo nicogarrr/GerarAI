@@ -1,5 +1,5 @@
 'use client';
-import { AiAvailabilityNotice, useAiAvailability, type AiAvailabilityBlocks } from '@/components/ai/AiAvailabilityNotice';
+import { AiAvailabilityNotice, aiWaitCopy, useAiAvailability, type AiAvailabilityBlocks } from '@/components/ai/AiAvailabilityNotice';
 import { readBrainChatModel } from '@/lib/brain/chat-model';
 import { TickerSearchInput } from '@/components/search/TickerSearchInput';
 
@@ -370,6 +370,21 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
     const availabilityReason = availability.checking ? t('brain.aiAvailability.checking')
         : availability.status ? blockedCopy(availability.status) : t('brain.aiAvailability.unknown');
 
+    // La burbuja de bloqueo lleva motivo + espera humanizada, igual que el
+    // aviso del pie: solo el motivo ("cuota agotada") no dice cuándo volver.
+    const blockedMessage = (status: NonNullable<typeof availability.status>) => {
+        const reason = blockedCopy(status);
+        return status.state === 'paused' && status.retry_after_seconds
+            ? `${reason} ${aiWaitCopy(t, status.retry_after_seconds)}`
+            : reason;
+    };
+    // 429 con el chat ya lanzado: la acción propaga motivo y espera; la
+    // burbuja los compone aquí con el mismo formateador del pie.
+    const rateLimitedMessage = (result: { quotaExhausted?: boolean; retryAfterSeconds?: number | null }) => {
+        const base = result.quotaExhausted ? t('brain.panel.rateLimitedQuota') : t('brain.panel.rateLimited');
+        return result.retryAfterSeconds ? `${base} ${aiWaitCopy(t, result.retryAfterSeconds)}` : base;
+    };
+
     // El botón deshabilitado se ve deshabilitado (gris, sin morado) y dice
     // por qué: título + aria-label con el motivo, y el aviso visible del pie
     // cuando el bloqueo es la disponibilidad.
@@ -409,7 +424,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
         const text = rawAtSend.trim();
         if (!text || loading || preflightPending.current) return;
         if (availabilityBlocksSend) {
-            setMessages(prev => [...prev, { role: 'assistant', content: availabilityReason }]);
+            setMessages(prev => [...prev, { role: 'assistant', content: availability.status ? blockedMessage(availability.status) : availabilityReason }]);
             return;
         }
         preflightPending.current = true;
@@ -419,7 +434,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                 if (check.kind === 'superseded') return;
                 const block = check.kind === 'known' ? (!check.status.can_start ? check.status : null) : check.lastBlock;
                 if (block) {
-                    setMessages(prev => [...prev, { role: 'assistant', content: blockedCopy(block) }]);
+                    setMessages(prev => [...prev, { role: 'assistant', content: blockedMessage(block) }]);
                     return;
                 }
                 // Si no se pudo leer el estado, el endpoint normal decide si
@@ -496,6 +511,8 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
             if (result.context) setReplyEcho({ contextKey, echo: result.context });
             if (result.success) {
                 setMessages(prev => [...prev, { role: 'assistant', content: result.message, citations: result.citations, viewUsed: view && typeof result.context?.view_used === 'boolean' ? result.context.view_used : undefined, experts: result.experts, expertsTimedOut: result.expertsTimedOut, expertSummary: result.expertSummary, proposedActions: resolveProposedActions(result.proposedActions ?? [], result.proposedActionTargets), confidence: result.confidence ?? null }]);
+            } else if (result.rateLimited) {
+                setMessages(prev => [...prev, { role: 'assistant', content: rateLimitedMessage(result) }]);
             } else {
                 setMessages(prev => [...prev, { role: 'assistant', content: result.message || t('brain.panel.unknownError') }]);
             }
