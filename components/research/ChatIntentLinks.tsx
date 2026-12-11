@@ -1,5 +1,6 @@
 'use client';
 
+import { useId } from 'react';
 import { Button } from '@/components/ui/button';
 import { openBrain } from '@/lib/brain/open-brain';
 import { markEarlyOpenHydrated } from '@/lib/early-open';
@@ -15,16 +16,20 @@ import { CHAT_INTENTS } from '@/lib/research/chat-intents';
  */
 export function ChatIntentLinks({ ticker }: { ticker: string }) {
   const t = useT();
+  const sendHintId = useId();
   return (
     <div className="mb-3 space-y-2">
+      <p id={sendHintId} className="text-xs text-gray-400">{t('research.chatIntents.sendHint')}</p>
       <div className="flex flex-wrap gap-2">
-        {CHAT_INTENTS.map((intent) => (
-          <Button key={intent.key} type="button" variant="outline" ref={markEarlyOpenHydrated} data-early-open="brain" data-early-open-detail={JSON.stringify({ ticker, question: intent.question(ticker) })} onClick={() => openBrain({ ticker, question: intent.question(ticker) })}>
-            {intent.label}
-          </Button>
-        ))}
+        {CHAT_INTENTS.map((intent) => {
+          const detail = { ticker, question: intent.question(ticker), send: true as const };
+          return (
+            <Button key={intent.key} type="button" variant="outline" aria-describedby={sendHintId} ref={markEarlyOpenHydrated} data-early-open="brain" data-early-open-detail={JSON.stringify(detail)} onClick={() => openBrain(detail)}>
+              {intent.label}
+            </Button>
+          );
+        })}
       </div>
-      <p className="text-xs text-gray-500">{t('research.chatIntents.sendHint')}</p>
     </div>
   );
 }
