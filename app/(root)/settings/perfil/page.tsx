@@ -1,0 +1,52 @@
+import { getT } from '@/lib/i18n/server';
+import type { Metadata } from 'next';
+import { getPortfolioCurrencySettings } from '@/lib/actions/portfolio-settings.actions';
+import { requireAuthenticatedUser } from '@/lib/auth/require-user';
+import { redirectToSignIn } from '@/lib/auth/sign-in-redirect';
+import { getAuth } from '@/lib/better-auth/auth';
+import { headers as nextHeaders } from 'next/headers';
+import SettingsNav from '@/components/settings/SettingsNav';
+import SectionRetry from '@/components/settings/SectionRetry';
+import { Panel } from '@/components/ui/panel';
+import BaseCurrencyForm from '@/components/settings/BaseCurrencyForm';
+import LanguageForm from '@/components/settings/LanguageForm';
+import UsernameForm from '@/components/settings/UsernameForm';
+
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t('settings.pages.profile.title') };
+}
+
+export default async function SettingsProfilePage() {
+  try {
+    await requireAuthenticatedUser();
+  } catch {
+    return redirectToSignIn();
+  }
+  // Nombre de usuario público (fase 3): viene del documento de sesión;
+  // las cuentas antiguas no lo tienen y el formulario les deja elegirlo.
+  const session = await getAuth().then(async (auth) => auth.api.getSession({ headers: await nextHeaders() })).catch(() => null);
+  const sessionUser = session?.user as { username?: unknown } | undefined;
+  const username = typeof sessionUser?.username === 'string' ? sessionUser.username : null;
+  const t = await getT();
+  const currency = await getPortfolioCurrencySettings().catch(() => null);
+
+  return (
+    <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-col gap-5">
+      <h1 className="text-3xl font-bold tracking-tight text-gray-100">{t('settings.pages.profile.title')}</h1>
+      <SettingsNav />
+      <Panel title={t('settings.language.title')} description={t('settings.language.description')}>
+        <LanguageForm />
+      </Panel>
+      <Panel title={t('settings.username.title')} description={t('settings.username.description')}>
+        <UsernameForm initial={username} />
+      </Panel>
+      <Panel title={t('settings.currency.title')} description={t('settings.currency.description')}>
+        {currency ? <BaseCurrencyForm initial={currency} /> : <SectionRetry />}
+      </Panel>
+    </main>
+  );
+}

@@ -1006,7 +1006,7 @@ function AlertsManager() {
                                 <Link href="#canales-entrega" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
                                     {ti('alerts.channels.emailPush')}
                                 </Link>
-                                <Link href="/settings#telegram" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
+                                <Link href="/settings/conexiones" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
                                     {telegram?.configured
                                         ? ti('alerts.channels.telegramConfigured')
                                         : ti('alerts.channels.telegramMissing')}

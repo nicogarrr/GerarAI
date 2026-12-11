@@ -696,7 +696,7 @@ export function Modelo720Section({ thresholds, file720, unavailable }: {
                                 ? taxText(file720.reason, locale)
                                 : t('taxes.modelo720.noFileReason')}
                             {' '}
-                            <Link className="inline-flex min-h-[44px] items-center text-teal-300 underline underline-offset-2 sm:min-h-0" href="/settings#fiscal">
+                            <Link className="inline-flex min-h-[44px] items-center text-teal-300 underline underline-offset-2 sm:min-h-0" href="/settings/fiscalidad">
                                 {t('taxes.modelo720.completeData')}
                             </Link>
                         </p>
