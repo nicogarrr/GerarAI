@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ request: vi.fn() }));
 vi.mock('@/lib/research/client', () => ({ researchRequest: mocks.request }));
-import { getCompanyPaperTrades, getPaperTrading } from '@/lib/actions/paper-trading.actions';
+import { closePaperProposal, getCompanyPaperTrades, getPaperTrading } from '@/lib/actions/paper-trading.actions';
 import { AppError } from '@/lib/types/errors';
 
 describe('Company paper trades action', () => {
@@ -48,3 +48,28 @@ describe('Paper trading actions con AppError serializado (sin statusCode)', () =
         mocks.request.mockRejectedValue(new AppError('prohibido', 'RESEARCH_API_ERROR', 403));
         await expect(getPaperTrading()).rejects.toThrow('prohibido');
     });
+
+
+describe('manual simulation close', () => {
+    beforeEach(() => mocks.request.mockReset());
+    it.each([0, -1, 1.1, Infinity, NaN])('does not request invalid ID %s', async (id) => {
+        expect(await closePaperProposal(id)).toEqual({ success: false, reason: 'unknown' });
+        expect(mocks.request).not.toHaveBeenCalled();
+    });
+    it.each([
+        ['Sin precio real reciente para cerrar', 'price_unavailable'],
+        ['No recent real price to close', 'price_unavailable'],
+        ['Falta una cotización posterior a la entrada', 'quote_not_after_entry'],
+        ['Missing a quote after the entry', 'quote_not_after_entry'],
+        ['otra causa', 'unknown'],
+    ])('maps API 409 detail %s independently of the backend locale flag', async (detail, reason) => {
+        mocks.request.mockRejectedValueOnce(new AppError(detail, 'RESEARCH_API_ERROR', 409));
+        expect(await closePaperProposal(42)).toEqual({ success: false, reason });
+    });
+    it('posts a valid ID to the simulated close endpoint', async () => {
+        const trade = { id: 42, status: 'closed' };
+        mocks.request.mockResolvedValueOnce(trade);
+        expect(await closePaperProposal(42)).toEqual({ success: true, trade });
+        expect(mocks.request).toHaveBeenCalledExactlyOnceWith('/api/paper-trading/proposals/42/close', { method: 'POST' });
+    });
+});
