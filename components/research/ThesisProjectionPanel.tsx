@@ -48,7 +48,7 @@ export function ThesisProjectionPanel({ data, locale = DEFAULT_LOCALE }: { data:
             </div>
             {target.precio_actual !== null && target.precio_fecha ? (
               <p className="mt-1 text-xs text-gray-400">
-                {t('research.thesis5y.currentPrice', { price: formatPlain(target.precio_actual, locale), date: formatGeneratedDate(target.precio_fecha, undefined, locale) })}
+                {t('research.thesis5y.currentPrice', { price: formatPlain(target.precio_actual, locale), date: formatGeneratedDate(target.precio_fecha, undefined, locale) ?? '' })}
               </p>
             ) : null}
             {target.base ? <p className="mt-1 text-xs leading-5 text-gray-400">{target.base}</p> : null}
@@ -95,7 +95,7 @@ export function ThesisProjectionPanel({ data, locale = DEFAULT_LOCALE }: { data:
         <p className="text-xs text-gray-400">
           {t('research.thesis5y.persisted', {
             version: data.persistido.version,
-            date: data.persistido.created_at ? formatGeneratedDate(data.persistido.created_at, undefined, locale) : t('research.thesis5y.notAvailable'),
+            date: data.persistido.created_at ? (formatGeneratedDate(data.persistido.created_at, undefined, locale) ?? '') : t('research.thesis5y.notAvailable'),
           })}
         </p>
       ) : null}
