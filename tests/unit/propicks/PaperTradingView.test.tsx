@@ -1,8 +1,8 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PaperState, PaperScore, PaperTradeView } from '@/lib/actions/paper-trading.actions';
-const mocks = vi.hoisted(() => ({ load: vi.fn(), feed: vi.fn() }));
-vi.mock('@/lib/actions/paper-trading.actions', () => ({ getPaperTrading: mocks.load, feedPaperProposalsNow: mocks.feed }));
+const mocks = vi.hoisted(() => ({ load: vi.fn(), feed: vi.fn(), close: vi.fn() }));
+vi.mock('@/lib/actions/paper-trading.actions', () => ({ getPaperTrading: mocks.load, feedPaperProposalsNow: mocks.feed, closePaperProposal: mocks.close }));
 import PaperTradingView, { PaperTradingContent } from '@/components/proPicks/PaperTradingView';
 const empty = (): PaperState => ({ trades: [], score: { groups: [] } });
 const group = (over: Partial<PaperScore['groups'][number]> = {}): PaperScore['groups'][number] => ({
@@ -96,5 +96,60 @@ describe('Paper trading read-only loading and local mocked feed', () => {
         expect(screen.getByRole('article', { name: 'Propuesta simulada LOCAL' })).toBeVisible();
         expect(screen.queryByRole('button')).not.toBeInTheDocument();
         expect(screen.queryByText(/Sin propuestas del modelo/)).not.toBeInTheDocument();
+    });
+});
+
+
+describe('closing a simulated proposal', () => {
+    const trade = (id: number, ticker: string): PaperTradeView => ({ id, ticker, direction: 'long', horizon: 'short', thesis: 'fixture', conviction: '0.5',
+        proposed_entry: '100', stop: '90', target: '120', inference_basis: 'local', status: 'open', currency: 'EUR',
+        created_at: '2026-01-01T00:00:00Z', entry_price: '100', exit_price: null, mark_price: '105', entry_at: null,
+        exit_at: null, mark_at: '2026-01-02T00:00:00Z', realized_pnl: null, unrealized_pnl: '5', close_reason: null });
+    const open = () => ({ ...empty(), trades: [{ ...trade(1, 'AAA'), thesis_version_id: 7, thesis_anchor: { id: 7, version: 2, created_at: null, latest_version: 4, superseded: true } }, trade(2, 'BBB')] });
+
+    it('confirms first, prevents another close, and preserves confirmed close if refreshing totals fails', async () => {
+        mocks.load.mockResolvedValueOnce(open()).mockResolvedValueOnce({ ...empty(), error: 'offline' });
+        let finish!: (value: { success: true; trade: PaperTradeView }) => void;
+        mocks.close.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+        render(<PaperTradingView />);
+        const buttons = await screen.findAllByRole('button', { name: 'Cerrar simulación' });
+        fireEvent.click(buttons[0]);
+        const dialog = screen.getByRole('dialog', { name: '¿Cerrar la simulación de AAA?' });
+        expect(dialog).toHaveTextContent('No se envía una orden real.');
+        expect(mocks.close).not.toHaveBeenCalled();
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+        expect(mocks.close).not.toHaveBeenCalled();
+        fireEvent.click(buttons[0]);
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cerrar simulación' }));
+        expect(buttons[1]).toBeDisabled();
+        fireEvent.click(buttons[1]);
+        expect(mocks.close).toHaveBeenCalledExactlyOnceWith(1);
+        await act(async () => finish({ success: true, trade: { ...trade(1, 'AAA'), thesis_version_id: 7, status: 'closed', close_reason: 'manual' } }));
+        expect(screen.getByText('Motivo de cierre: Cierre anticipado')).toBeVisible();
+        expect(screen.getByText(/los totales todavía/)).toBeVisible();
+        expect(screen.getByRole('link', { name: 'Ver tesis' })).toHaveAttribute('href', '/research/AAA?view=thesis');
+        expect(screen.getByText(/La tesis ha cambiado desde entonces/)).toBeVisible();
+        expect(screen.getByRole('button', { name: 'Cerrar simulación' })).toBeEnabled();
+    });
+
+    it.each([
+        ['price_unavailable', 'There is no recent real price to close the simulation.'],
+        ['quote_not_after_entry', 'A quote after entry is missing. The simulation is still open.'],
+    ])('localizes known close conflict %s in the EN view', async (reason, text) => {
+        mocks.load.mockResolvedValueOnce(open());
+        mocks.close.mockResolvedValueOnce({ success: false, reason });
+        render(<PaperTradingView locale="en" />);
+        fireEvent.click((await screen.findAllByRole('button', { name: 'Close simulation' }))[0]);
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close simulation' }));
+        expect(await screen.findByRole('alert')).toHaveTextContent(text);
+    });
+    it('reports a rejected action in EN and releases the UI lock', async () => {
+        mocks.load.mockResolvedValueOnce(open());
+        mocks.close.mockRejectedValueOnce(new Error('transport'));
+        render(<PaperTradingView locale="en" />);
+        fireEvent.click((await screen.findAllByRole('button', { name: 'Close simulation' }))[0]);
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close simulation' }));
+        expect(await screen.findByRole('alert')).toHaveTextContent('The simulation close could not be confirmed.');
+        expect(screen.getAllByRole('button', { name: 'Close simulation' })[0]).toBeEnabled();
     });
 });

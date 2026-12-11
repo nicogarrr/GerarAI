@@ -1,7 +1,7 @@
 'use server';
 
 import { researchRequest } from '@/lib/research/client';
-import { AppError } from '@/lib/types/errors';
+import { AppError, isNextRedirectError } from '@/lib/types/errors';
 import { backendMessageForRequest } from '@/lib/research/backend-error-locale';
 
 export interface PaperTradeView {
@@ -84,5 +84,31 @@ export async function getPaperTrading(): Promise<PaperState> {
             return { trades: [], score: { groups: [] }, error: 'No se pudo cargar la cartera simulada.' };
         }
         throw error;
+    }
+}
+
+type PaperCloseFailure = 'price_unavailable' | 'quote_not_after_entry' | 'unknown';
+export type PaperCloseResult = { success: true; trade: PaperTradeView } | { success: false; reason: PaperCloseFailure };
+
+/**
+ * Cierra a mano una propuesta abierta (POST /api/paper-trading/proposals/{id}/close):
+ * el backend refresca la cotizacion, exige precio real posterior a la entrada y
+ * cierra con motivo "manual". Idempotente en la practica: si ya estaba cerrada,
+ * devuelve la operacion tal cual. Un 409 (sin precio real para cerrar) llega
+ * como mensaje, nunca como excepcion sin explicar.
+ */
+export async function closePaperProposal(proposalId: number): Promise<PaperCloseResult> {
+    if (!Number.isSafeInteger(proposalId) || proposalId < 1) return { success: false, reason: 'unknown' };
+    try {
+        const trade = await researchRequest<PaperTradeView>(`/api/paper-trading/proposals/${proposalId}/close`, { method: 'POST' });
+        return { success: true, trade };
+    } catch (error) {
+        if (isNextRedirectError(error)) throw error;
+        if (error instanceof AppError && error.statusCode === 409) {
+            const detail = error.message.trim().replace(/[.!]$/, '').toLowerCase();
+            if (['sin precio real reciente para cerrar', 'no recent real price to close', 'no_real_price_to_close'].includes(detail)) return { success: false, reason: 'price_unavailable' };
+            if (['falta una cotización posterior a la entrada', 'missing a quote after the entry', 'missing_quote_after_entry'].includes(detail)) return { success: false, reason: 'quote_not_after_entry' };
+        }
+        return { success: false, reason: 'unknown' };
     }
 }

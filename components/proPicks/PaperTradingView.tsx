@@ -1,9 +1,11 @@
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { isNextRedirectError } from '@/lib/types/errors';
 import { PaperProposalCard } from './PaperProposalCard';
 import { PaperCalibrationView } from './PaperCalibrationView';
-import { feedPaperProposalsNow, getPaperTrading, type PaperState } from '@/lib/actions/paper-trading.actions';
+import { closePaperProposal, feedPaperProposalsNow, getPaperTrading, type PaperState } from '@/lib/actions/paper-trading.actions';
 import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale';
 import { createTranslator, type TranslateFn } from '@/lib/i18n/translate';
 
@@ -46,7 +48,10 @@ function PaperFeedButton({ t }: { t: TranslateFn }) {
     );
 }
 
-export function PaperTradingContent({ data, locale = DEFAULT_LOCALE }: { data: PaperState; locale?: Locale }) {
+export function PaperTradingContent({ data, locale = DEFAULT_LOCALE, onClose, closingId = null, closeError = null, scoreStale = false }: {
+    data: PaperState; locale?: Locale;
+    onClose?: (proposalId: number) => void; closingId?: number | null; closeError?: string | null; scoreStale?: boolean;
+}) {
     const t = createTranslator(locale);
     const number = numberFor(t, locale);
     // El error de la acción es una frase fija en castellano: se pinta la del idioma elegido.
@@ -54,6 +59,10 @@ export function PaperTradingContent({ data, locale = DEFAULT_LOCALE }: { data: P
     return <section className="min-w-0 space-y-4" aria-label={t('propicks.paper.sectionLabel')}>
         <h2 className="text-xl font-semibold text-gray-100">{t('propicks.paper.heading')}</h2>
         <p className="text-sm text-gray-400">{t('propicks.paper.intro')} <Link href="/paper-trading" className="text-teal-300 hover:underline">{t('propicks.paper.demoLink')}</Link>.</p>
+        {closeError ? (
+            <p role="alert" className="text-sm text-red-300">{closeError}</p>
+        ) : null}
+        {scoreStale ? <p role="status" className="text-sm text-gray-400">{t('propicks.paper.closeScoreStale')}</p> : null}
         <div className="grid gap-3 sm:grid-cols-2">
             {data.score.groups.map(group => <article key={`${group.horizon}-${group.currency}`} className="rounded-lg border border-gray-700 bg-gray-800/50 p-4">
                 <h3 className="font-medium text-teal-300">{horizon(group.horizon, t)} · {group.currency === 'sin_datos' ? t('propicks.paper.noCurrency') : group.currency}</h3>
@@ -77,7 +86,7 @@ export function PaperTradingContent({ data, locale = DEFAULT_LOCALE }: { data: P
                 <PaperFeedButton t={t} />
             </div>
         )}
-        {data.trades.map(trade => <PaperProposalCard key={trade.id} trade={trade} locale={locale} />)}
+        {data.trades.map(trade => <PaperProposalCard key={trade.id} trade={trade} locale={locale} onClose={onClose} closing={closingId === trade.id} closeDisabled={closingId !== null} />)}
         <details className="text-xs text-gray-400"><summary className="min-h-11 cursor-pointer py-2 sm:min-h-10">{t('propicks.paper.basisTitle')}</summary><p className="mt-2">{t('propicks.paper.basisText')}</p></details>
     </section>;
 }
@@ -85,6 +94,58 @@ export function PaperTradingContent({ data, locale = DEFAULT_LOCALE }: { data: P
 export default function PaperTradingView({ locale = DEFAULT_LOCALE }: { locale?: Locale }) {
     const t = createTranslator(locale);
     const [data, setData] = useState<PaperState | null>(null);
+    const [closingId, setClosingId] = useState<number | null>(null);
+    const [closeError, setCloseError] = useState<string | null>(null);
     useEffect(() => { let alive = true; getPaperTrading().then(result => { if (alive) setData(result); }).catch(() => { if (alive) setData({ trades: [], score: { groups: [] }, error: createTranslator(locale)('propicks.paper.loadError') }); }); return () => { alive = false; }; }, [locale]);
-    return data ? <PaperTradingContent data={data} locale={locale} /> : <p role="status" className="text-gray-400">{t('propicks.paper.loading')}</p>;
+    const closeLock = useRef(false);
+    const [confirmId, setConfirmId] = useState<number | null>(null);
+    const [scoreStale, setScoreStale] = useState(false);
+    const selected = data?.trades.find((trade) => trade.id === confirmId && trade.status === 'open');
+    const handleClose = async (proposalId: number) => {
+        if (closeLock.current) return;
+        closeLock.current = true;
+        setClosingId(proposalId);
+        setCloseError(null);
+        try {
+            const result = await closePaperProposal(proposalId);
+            if (!result.success) {
+                setCloseError(t(result.reason === 'price_unavailable' ? 'propicks.paper.closePriceUnavailable'
+                    : result.reason === 'quote_not_after_entry' ? 'propicks.paper.closeQuoteAfterEntry'
+                    : 'propicks.paper.closeError'));
+                return;
+            }
+            setData((prev) => prev ? { ...prev, trades: prev.trades.map((trade) => trade.id === proposalId ? {
+                ...result.trade,
+                // POST sends the model row, not the GET-only thesis expansion.
+                thesis_anchor: result.trade.thesis_anchor === undefined && result.trade.thesis_version_id === trade.thesis_version_id
+                    ? trade.thesis_anchor
+                    : result.trade.thesis_anchor,
+            } : trade) } : prev);
+            setScoreStale(true);
+            try {
+                const refreshed = await getPaperTrading();
+                if (!refreshed.error && refreshed.trades.some((trade) => trade.id === proposalId && trade.status === 'closed')) {
+                    setData(refreshed);
+                    setScoreStale(false);
+                }
+            } catch (error) {
+                if (isNextRedirectError(error)) throw error;
+                // The confirmed close is still shown; do not claim a fresh score.
+            }
+        } catch (error) {
+            if (isNextRedirectError(error)) throw error;
+            setCloseError(t('propicks.paper.closeError'));
+        } finally {
+            closeLock.current = false;
+            setClosingId(null);
+        }
+    };
+    return data ? <>
+        <PaperTradingContent data={data} locale={locale} onClose={(id) => { if (!closeLock.current) setConfirmId(id); }} closingId={closingId} closeError={closeError} scoreStale={scoreStale} />
+        {selected ? <ConfirmDialog open onOpenChange={(open) => { if (!open) setConfirmId(null); }}
+            title={t('propicks.paper.closeConfirmTitle', { ticker: selected.ticker })}
+            description={t('propicks.paper.closeConfirmBody')}
+            confirmLabel={t('propicks.paper.closeAction')} cancelLabel={t('common.actions.cancel')}
+            onConfirm={() => { void handleClose(selected.id); }} /> : null}
+    </> : <p role="status" className="text-gray-400">{t('propicks.paper.loading')}</p>;
 }

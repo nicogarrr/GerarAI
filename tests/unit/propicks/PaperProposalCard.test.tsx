@@ -104,6 +104,7 @@ describe('Paper proposal display without real orders', () => {
     it.each([
         [null, /Sin tesis anclada/],
         [undefined, /Tesis de referencia no disponible/],
+        [7, /Tesis de referencia no disponible/],
     ])('does not invent a thesis link when the anchor is %s', (thesis_version_id, text) => {
         render(<PaperProposalCard trade={fixture({ thesis_version_id, thesis_anchor: null })} />);
         expect(screen.getByText(text)).toBeVisible();

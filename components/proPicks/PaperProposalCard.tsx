@@ -1,4 +1,5 @@
 import type { PaperTradeView } from '@/lib/actions/paper-trading.actions';
+import { Button } from '@/components/ui/button';
 import { formatNumber } from '@/lib/format';
 import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale';
 import type { TranslationKey } from '@/lib/i18n/t';
@@ -44,7 +45,7 @@ export function PaperThesisLine({ trade, locale = DEFAULT_LOCALE }: { trade: Pap
     const thesisHref = `/research/${encodeURIComponent(trade.ticker)}?view=thesis`;
     if (!anchor) {
         return <p className="text-xs text-gray-400">
-            {trade.thesis_version_id === undefined
+            {trade.thesis_version_id !== null
                 ? t('propicks.paper.thesisUnavailable')
                 : t('propicks.paper.thesisNotAnchored')}
         </p>;
@@ -58,7 +59,12 @@ export function PaperThesisLine({ trade, locale = DEFAULT_LOCALE }: { trade: Pap
     </p>;
 }
 
-export function PaperProposalCard({ trade, locale = DEFAULT_LOCALE }: { trade: PaperTradeView; locale?: Locale }) {
+export function PaperProposalCard({ trade, locale = DEFAULT_LOCALE, onClose, closing = false, closeDisabled = false }: {
+    trade: PaperTradeView; locale?: Locale;
+    /** Cierre manual (solo lo pasa la vista de paper trading; la ficha no lo ofrece). */
+    onClose?: (proposalId: number) => void;
+    closing?: boolean; closeDisabled?: boolean;
+}) {
     const { t, number, date, conviction } = formatters(locale);
     const direction = t(trade.direction === 'long' ? 'propicks.paper.long' : trade.direction === 'short' ? 'propicks.paper.short' : 'propicks.paper.noDirection');
     const horizon = t(trade.horizon === 'five_years' ? 'propicks.paper.horizonFive' : trade.horizon === 'short' ? 'propicks.paper.horizonShort' : 'propicks.paper.noHorizon');
@@ -100,6 +106,13 @@ export function PaperProposalCard({ trade, locale = DEFAULT_LOCALE }: { trade: P
             {trade.split_adjustments ? <p className="text-xs text-gray-400">{t('propicks.paper.splitAdjusted', { value: trade.last_corporate_action || t('propicks.paper.adjustmentRecorded') })}</p> : null}
             {trade.corporate_action_warning ? <p role="status" className="text-amber-200">{warningLabel[trade.corporate_action_warning] ? t(warningLabel[trade.corporate_action_warning]) : t('propicks.paper.corporateAction', { value: trade.corporate_action_warning })}</p> : null}
             {trade.status === 'closed' && <p>{t('propicks.paper.closeReason', { value: trade.close_reason ? (closeLabel[trade.close_reason] ? t(closeLabel[trade.close_reason]) : t('propicks.paper.otherReason')) : t('propicks.paper.noData') })}</p>}
+            {trade.status === 'open' && onClose ? (
+                <div className="flex flex-wrap items-center gap-2 border-t border-gray-700 pt-3">
+                    <Button onClick={() => onClose(trade.id)} disabled={closeDisabled || closing} aria-busy={closing}>
+                        {t('propicks.paper.closeAction')}
+                    </Button>
+                </div>
+            ) : null}
         </section>
     </article>;
 }
