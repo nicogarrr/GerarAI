@@ -75,7 +75,7 @@ if mg_count < 23 or mig_count < 39:
         f"GATE FAIL-CLOSED: globs adelgazados (mutation_gaps={mg_count} < 23, "
         f"migraciones={mig_count} < 39)"
     )
-missing = [f for f in sorted(files) if not os.path.exists(f)]
+missing = [f for f in sorted(files) if not os.path.exists(f.split("::")[0])]
 if missing:
     # Un test renombrado o borrado no puede adelgazar la puerta en silencio.
     raise SystemExit("GATE FAIL-CLOSED: faltan ficheros de la puerta: " + ", ".join(missing))
