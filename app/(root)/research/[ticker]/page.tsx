@@ -1226,7 +1226,10 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           {moatScore ? (
             <MoatPanel company={company} metric={moatScore} ti={t} fmt={createFormatters(locale)} />
           ) : (
-            <EmptyState title={t('research.fichaNoQualityEval')} />
+            <EmptyState
+              action={<EmptyLink href="#foso">{t('research.fichaViewMoatEval')}</EmptyLink>}
+              title={t('research.fichaNoQualityEval')}
+            />
           )}
         </Panel>
         {/*
@@ -1683,6 +1686,18 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     const locale = await getLocale();
     const peers = await viewData('peers');
     const peerComparison = peers.comparison;
+    // Sin conjunto de comparables, la sección pintaba tres paneles vacíos
+    // seguidos («Sin conjunto · 0 comparables», tabla oculta y «Sin análisis
+    // de comparables persistido») que decían lo mismo tres veces. Un solo
+    // vacío declarado, sin paneles fantasma (A12).
+    if (!peerComparison || (peerComparison.peer_count ?? 0) === 0) {
+      return (
+        <EmptyState
+          description={t('research.fichaNoPeerAnalysis')}
+          title={t('research.fichaNoPeerSet')}
+        />
+      );
+    }
     return (
       <div className="space-y-6">
         <Panel title={t('research.fichaPeerSet')}><p className="text-sm text-gray-300">{peers.comparison?.basis ? peerLabel(t, PEERS_BASIS_KEYS, peers.comparison.basis) : t('research.fichaNoPeerSet')} · {t('research.fichaPeersWithData', { count: peers.comparison?.peer_count ?? 0 })}{(peers.comparison?.peers_without_data ?? []).length > 0 ? t('research.fichaPeersWithoutDataSuffix', { list: (peers.comparison?.peers_without_data ?? []).join(', ') }) : ''}</p><div className="mt-4 flex flex-wrap gap-2">{peers.comparison?.companies.map((peer) => <Badge variant={peer.is_target ? 'default' : 'outline'} key={peer.ticker}>{peer.ticker}</Badge>)}</div></Panel>
