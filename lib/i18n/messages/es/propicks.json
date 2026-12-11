@@ -368,7 +368,8 @@
     "timeout": "El backtest DCA no respondió en 45 segundos. Recarga la página antes de volver a ejecutarlo.",
     "unavailableWalkforward": "El backtest walk-forward está en curso: esta simulación se activa cuando termine.",
     "unavailableReload": "El backtest no respondió y hay que recargar la página para volver a intentarlo.",
-    "unexpectedError": "No se pudo completar el backtest DCA. Vuelve a intentarlo."
+    "unexpectedError": "No se pudo completar el backtest DCA. Vuelve a intentarlo.",
+    "fixedFirstNote": "La primera columna compara con el mismo dinero aportado (presupuesto fijo); la de niveles sin tope aporta más dinero."
   },
   "gems": {
     "reviewDone": "Revisión IA completada: {reviewed} de {total} joyas revisadas.",

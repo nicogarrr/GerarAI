@@ -368,7 +368,8 @@
     "timeout": "The DCA backtest did not respond within 45 seconds. Reload the page before running it again.",
     "unavailableWalkforward": "The walk-forward backtest is running: this simulation activates when it finishes.",
     "unavailableReload": "The backtest didn't respond; reload the page to try again.",
-    "unexpectedError": "The DCA backtest could not be completed. Try again."
+    "unexpectedError": "The DCA backtest could not be completed. Try again.",
+    "fixedFirstNote": "The first column compares with the same money invested (fixed budget); uncapped levels invest more money."
   },
   "gems": {
     "reviewDone": "AI review complete: {reviewed} of {total} gems reviewed.",
