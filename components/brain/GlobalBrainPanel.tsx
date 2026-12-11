@@ -1,5 +1,5 @@
 'use client';
-import { AiAvailabilityNotice, useAiAvailability } from '@/components/ai/AiAvailabilityNotice';
+import { AiAvailabilityNotice, useAiAvailability, type AiAvailabilityBlocks } from '@/components/ai/AiAvailabilityNotice';
 import { readBrainChatModel } from '@/lib/brain/chat-model';
 import { TickerSearchInput } from '@/components/search/TickerSearchInput';
 
@@ -14,6 +14,7 @@ import { BrainGlassesIcon } from '@/components/brain/BrainGlassesIcon';
 import { DialogPortalContainerProvider } from '@/hooks/useDialogPortalContainer';
 import { useT, useLocale } from '@/lib/i18n/client';
 import { chatWithPortfolio } from '@/lib/actions/brain.actions';
+import { aiAvailabilityReasonKey } from '@/lib/ai/availability-reason';
 import { askResearchAssistantAction } from '@/lib/research/assistant-actions';
 import type { AssistantResponse } from '@/lib/research/assistant-contract';
 import { brainHandoffContext, type OpenBrainDetail, type KnowledgeBrainContext } from '@/lib/brain/open-brain';
@@ -120,6 +121,7 @@ export interface BrainMessage {
 
 export interface GlobalBrainPanelProps {
     userId: string;
+    availabilityBlocks?: AiAvailabilityBlocks;
     knowledge: KnowledgeBrainContext | null;
     /** Handoff de apertura (evento gerarai:open-brain o sessionStorage): el
         shell lo recibe siempre montado y lo pasa con un contador para que el
@@ -146,7 +148,7 @@ type ContextEcho = {
  * La pastilla identifica la página abierta, no demuestra qué datos usó el
  * servidor. El chat general puede recibir además una vista permitida.
  */
-export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setMessages, onClose, onClearKnowledge }: GlobalBrainPanelProps) {
+export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDetail, messages, setMessages, onClose, onClearKnowledge }: GlobalBrainPanelProps) {
     const t = useT();
     const locale = useLocale();
     const pathname = usePathname();
@@ -353,33 +355,28 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
         };
     }, []);
 
-    const availability = useAiAvailability(knowledge ? 'analysis' : 'chat');
+    const availability = useAiAvailability(knowledge ? 'analysis' : 'chat', availabilityBlocks);
 
-    // Motivo por el que el envío está bloqueado, en lenguaje claro: sin él el
-    // botón quedaba deshabilitado con aspecto activo y pulsar Enter o una
-    // sugerencia no hacía nada visible (auditoría 6, hallazgo 2). Las claves
-    // ya existen en es/en (las usa AiAvailabilityNotice); no se añade ninguna.
-    const availabilityState = availability.checking
-        ? 'checking'
-        : availability.failed || !availability.status
-            ? 'unknown'
-            : availability.status.state;
-    const availabilityReason =
-        availabilityState === 'checking' ? t('brain.aiAvailability.checking')
-        : availabilityState === 'off' ? t('brain.aiAvailability.off')
-        : availabilityState === 'paused' ? t('brain.aiAvailability.paused')
-        : availabilityState === 'degraded' ? t('brain.aiAvailability.degraded')
-        : availabilityState === 'unverified' ? t('brain.aiAvailability.unverified')
-        : t('brain.aiAvailability.unknown');
+    const preflightPending = useRef(false);
+    const availabilityBlocksSend = availability.checking || (
+        availability.status ? !availability.status.can_start : !availability.canStart && !availability.failed
+    );
+    const blockedCopy = (status: NonNullable<typeof availability.status>) => {
+        const reasonKey = aiAvailabilityReasonKey(status);
+        return reasonKey ? t(reasonKey) : status.state === 'off'
+            ? t('brain.aiAvailability.off') : t('brain.aiAvailability.paused');
+    };
+    const availabilityReason = availability.checking ? t('brain.aiAvailability.checking')
+        : availability.status ? blockedCopy(availability.status) : t('brain.aiAvailability.unknown');
 
     // El botón deshabilitado se ve deshabilitado (gris, sin morado) y dice
     // por qué: título + aria-label con el motivo, y el aviso visible del pie
     // cuando el bloqueo es la disponibilidad.
     const sendTooShort = !!knowledge && (input.trim().length < 3 || input.trim().length > 1200);
-    const sendDisabled = loading || !availability.canStart || !input.trim() || sendTooShort;
+    const sendDisabled = loading || availabilityBlocksSend || !input.trim() || sendTooShort;
     const sendDisabledReason = loading
         ? null
-        : !availability.canStart
+        : availabilityBlocksSend
             ? availabilityReason
             : !input.trim()
                 ? t('brain.panel.sendDisabledEmpty')
@@ -409,14 +406,29 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
     async function handleSend(question?: string) {
         const rawAtSend = question ?? input;
         const text = rawAtSend.trim();
-        if (!text || loading) return;
-        // Sin disponibilidad el envío no sale en silencio: se reintenta la
-        // comprobación y, si sigue bloqueado, el motivo queda como mensaje
-        // del asistente (el contrato de errores sigue siendo ese) y como
-        // aviso visible en el pie (ver CardFooter).
-        if (!availability.canStart && !await availability.refresh()) {
+        if (!text || loading || preflightPending.current) return;
+        if (availabilityBlocksSend) {
             setMessages(prev => [...prev, { role: 'assistant', content: availabilityReason }]);
             return;
+        }
+        preflightPending.current = true;
+        try {
+            if (typeof availability.refreshStatus === 'function') {
+                const check = await availability.refreshStatus();
+                if (check.kind === 'superseded') return;
+                const block = check.kind === 'known' ? (!check.status.can_start ? check.status : null) : check.lastBlock;
+                if (block) {
+                    setMessages(prev => [...prev, { role: 'assistant', content: blockedCopy(block) }]);
+                    return;
+                }
+                // Si no se pudo leer el estado, el endpoint normal decide si
+                // puede responder. No se reintenta la comprobación ni el envío.
+            } else if (!availability.canStart && !await availability.refresh()) {
+                setMessages(prev => [...prev, { role: 'assistant', content: t('brain.aiAvailability.sendCheckBlocked') }]);
+                return;
+            }
+        } finally {
+            preflightPending.current = false;
         }
 
         const userMsg = text;
@@ -688,8 +700,8 @@ export function GlobalBrainPanel({ userId, knowledge, openDetail, messages, setM
                 {/* Sin disponibilidad el panel lo dice aquí, en el pie: el
                     botón de envío queda deshabilitado Y con el motivo visible
                     (auditoría 6, hallazgo 2: antes parecía activo y estaba
-                    muerto, sin explicación). El cartel solo aparece cuando el
-                    envío está bloqueado por disponibilidad; los errores de
+                    muerto, sin explicación). El cartel informa de un bloqueo o de una lectura de estado
+                    fallida; los errores de
                     una respuesta ya enviada siguen saliendo como mensaje del
                     asistente (handleSend), como fijó producto el 17-nov-2026. */}
                 {!loading && !availability.canStart && (

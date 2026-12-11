@@ -1861,9 +1861,20 @@
     "queued": "Queued",
     "generated": "Thesis v{version} generated",
     "view": "View thesis v{version}",
-    "failed": "The generation failed{errorClass}. You can retry.",
+    "failed": "Generation failed.",
     "addEvidence": "Add evidence",
-    "evidenceHint": "Without supporting documents, the thesis may come back with insufficient data. Uploading documents improves traceability."
+    "evidenceHint": "Without supporting documents, the thesis may come back with insufficient data. Uploading documents improves traceability.",
+    "failedCause": {
+      "unavailable": "The configured AI route is unavailable. The server did not specify whether this was a quota or provider problem.",
+      "quota": "AI quota or credit ran out: no new attempts will be sent until it is restored.",
+      "provider": "The AI provider returned an error or a response that could not be processed.",
+      "server": "The server reported an internal error.",
+      "timeout": "The AI service took too long to respond or could not be reached.",
+      "queue": "The job could not be queued after several attempts. Try again later.",
+      "stale": "The previous job was left in an inconsistent state. Retry to start a new generation.",
+      "access": "The server reported an account access problem.",
+      "unknown": "The server did not specify the cause."
+    }
   },
   "companyMenu": {
     "moreActions": "More actions",
