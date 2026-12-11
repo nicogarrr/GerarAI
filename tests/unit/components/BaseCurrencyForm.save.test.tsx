@@ -10,7 +10,12 @@ beforeEach(()=>vi.clearAllMocks());
 describe('base currency save control',()=>{
  it('blocks saving unchanged currency and shows supplied source date',()=>{
   render(<BaseCurrencyForm initial={{id:1,name:'Main',base_currency:'eur',is_default:true,tax_currency:'EUR',fx_source:{source:'BCE',latest_rate_date:'2026-10-27',base_currency:'EUR'}}}/>);
-  expect(screen.getByRole('button',{name:'Guardar'})).toBeDisabled();expect(screen.getByText(/Tipos de cambio: BCE, último del/)).toBeVisible();
+  const save=screen.getByRole('button',{name:'Guardar'});
+  expect(save).toBeDisabled();
+  expect(save).toHaveAccessibleDescription('Elige otra divisa para poder guardar.');
+  expect(screen.getByText('Elige otra divisa para poder guardar.')).toBeVisible();
+  fireEvent.click(save);expect(mocks.save).not.toHaveBeenCalled();
+  expect(screen.getByText(/Tipos de cambio: BCE, último del/)).toBeVisible();
  });
  it('shows default currency and honest missing FX date',()=>{
   render(<BaseCurrencyForm initial={{id:null,name:'Main',base_currency:'',is_default:true,tax_currency:'EUR',fx_source:{source:null,latest_rate_date:null,base_currency:'EUR'}}}/>);
@@ -23,11 +28,14 @@ describe('base currency save control',()=>{
  it('sends selected currency, blocks save while pending and marks confirmed value saved',async()=>{
   let resolve!:(v:unknown)=>void;mocks.save.mockReturnValue(new Promise(r=>resolve=r));
   render(<BaseCurrencyForm initial={{id:1,name:'Main',base_currency:'EUR',is_default:true,tax_currency:'EUR',fx_source:{source:'BCE',latest_rate_date:'2026-10-27',base_currency:'EUR'}}}/>);await selectUsd();
+  expect(screen.getByRole('combobox',{name:'Divisa base'})).toHaveTextContent('USD · Dólar estadounidense');
+  expect(screen.getByRole('button',{name:'Guardar'})).toBeEnabled();
+  expect(screen.queryByText('Elige otra divisa para poder guardar.')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button',{name:'Guardar'}));expect(mocks.save).toHaveBeenCalledWith('USD');
   expect(screen.getByRole('button',{name:'Guardando…'})).toBeDisabled();
   await act(async()=>resolve({id:1,name:'Main',base_currency:'USD',is_default:true}));
   expect(mocks.success).toHaveBeenCalledWith('Divisa base: USD. Cartera revalorada.');
-  expect(screen.getByRole('button',{name:'Guardar'})).toBeDisabled();expect(mocks.error).not.toHaveBeenCalled();
+  expect(screen.getByRole('button',{name:'Guardar'})).toHaveAccessibleDescription('Elige otra divisa para poder guardar.');expect(mocks.error).not.toHaveBeenCalled();
  });
  it('failed save retains unsaved selection, exposes error and permits retry',async()=>{
   mocks.save.mockRejectedValueOnce(new Error('Fallo')).mockResolvedValueOnce({id:1,name:'Main',base_currency:'USD',is_default:true});

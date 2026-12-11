@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { lazyToast as toast } from '@/lib/lazy-toast';
-import { Button } from '@/components/ui/button';
+import { DisabledButton } from '@/components/ui/disabled-button';
 import {
     Select,
     SelectContent,
@@ -78,7 +78,7 @@ export default function BaseCurrencyForm({ initial }: { initial: PortfolioCurren
     return (
         <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-end gap-3">
-                <label className="flex flex-col gap-1 text-sm text-gray-300">
+                <label className="flex min-w-0 max-w-full flex-col gap-1 text-sm text-gray-300">
                     {t('settings.currency.label')}
                     <Select value={currency} onValueChange={(value) => { setCurrency(value); setError(null); }}>
                         <SelectTrigger className="w-64 data-[size=default]:h-11" aria-label={t('settings.currency.label')}>
@@ -92,9 +92,15 @@ export default function BaseCurrencyForm({ initial }: { initial: PortfolioCurren
                         </SelectContent>
                     </Select>
                 </label>
-                <Button disabled={saving || currency === saved} onClick={save} type="button">
+                <DisabledButton
+                    reason={!saving && currency === saved ? t('settings.currency.saveUnchanged') : undefined}
+                    disabled={saving}
+                    aria-busy={saving || undefined}
+                    onClick={save}
+                    type="button"
+                >
                     {saving ? t('settings.common.saving') : t('settings.common.save')}
-                </Button>
+                </DisabledButton>
             </div>
             {error ? <p id="base-currency-error" role="alert" tabIndex={-1} ref={alertRef} className="text-xs text-amber-300">{error}</p> : null}
             <details className="text-xs text-gray-400">

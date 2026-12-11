@@ -38,24 +38,54 @@ const buttonVariants = cva(
   }
 )
 
+type ButtonMode =
+  | { asChild: true; disabledReason?: never }
+  | { asChild?: false; disabledReason?: string }
+
 function Button({
   className,
   variant,
   size,
   asChild = false,
+  disabledReason,
+  children,
   ...props
-}: React.ComponentProps<"button"> &
-  VariantProps<typeof buttonVariants> & {
-    asChild?: boolean
-  }) {
-  const Comp = asChild ? Slot : "button"
+}: React.ComponentProps<"button"> & VariantProps<typeof buttonVariants> & ButtonMode) {
+  const reasonId = React.useId()
+  const classes = cn(
+    buttonVariants({ variant, size }),
+    !asChild && disabledReason && "disabled:pointer-events-auto disabled:cursor-not-allowed",
+    className,
+  )
+
+  // Radix Slot requires one child. A disabled reason is a native-button
+  // feature: it cannot disable navigation on an anchor.
+  if (asChild) {
+    return (
+      <Slot data-slot="button" className={classes} {...props}>
+        {children}
+      </Slot>
+    )
+  }
 
   return (
-    <Comp
+    <button
       data-slot="button"
-      className={cn(buttonVariants({ variant, size, className }))}
+      className={classes}
       {...props}
-    />
+      disabled={props.disabled || Boolean(disabledReason)}
+      title={disabledReason ?? props.title}
+      aria-describedby={
+        disabledReason
+          ? [props["aria-describedby"], reasonId].filter(Boolean).join(" ")
+          : props["aria-describedby"]
+      }
+    >
+      {children}
+      {disabledReason ? (
+        <span id={reasonId} hidden>{disabledReason}</span>
+      ) : null}
+    </button>
   )
 }
 
