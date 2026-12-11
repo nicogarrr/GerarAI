@@ -56,26 +56,26 @@ describe('manual evaluation', () => {
 describe('on-demand DCA card', () => {
     it('fetches on first open, shows loading, and caches a good response across close/reopen', async () => {
         let resolve!: (value: unknown) => void; m.card.mockImplementation(() => new Promise(r => { resolve = r; })); mount(<DcaWatchCardToggle symbol="INTC" />);
-        expect(m.card).not.toHaveBeenCalled(); await click('DCA card'); expect(screen.getByRole('status')).not.toBeEmptyDOMElement(); expect(screen.getByRole('button', { name: 'DCA card' })).toHaveAttribute('aria-expanded', 'true');
+        expect(m.card).not.toHaveBeenCalled(); await click('Levels card (DCA)'); expect(screen.getByRole('status')).not.toBeEmptyDOMElement(); expect(screen.getByRole('button', { name: 'Levels card (DCA)' })).toHaveAttribute('aria-expanded', 'true');
         await act(async () => { resolve(fixture); }); expect(screen.getByTestId('dca-card-current')).not.toBeEmptyDOMElement();
-        await click('DCA card'); expect(screen.queryByTestId('dca-card-current')).not.toBeInTheDocument(); await click('DCA card'); expect(m.card).toHaveBeenCalledTimes(1); expect(m.card).toHaveBeenCalledWith('INTC');
+        await click('Levels card (DCA)'); expect(screen.queryByTestId('dca-card-current')).not.toBeInTheDocument(); await click('Levels card (DCA)'); expect(m.card).toHaveBeenCalledTimes(1); expect(m.card).toHaveBeenCalledWith('INTC');
     });
     it.each(['null', 'throw'])('retries %s on reopen instead of permanently caching failure', async mode => {
         if (mode === 'null') m.card.mockResolvedValueOnce(null); else m.card.mockRejectedValueOnce(new Error('offline'));
-        m.card.mockResolvedValue(fixture); mount(<DcaWatchCardToggle symbol="INTC" />); await click('DCA card');
-        expect(screen.queryByTestId('dca-card-current')).not.toBeInTheDocument(); await click('DCA card'); await click('DCA card');
+        m.card.mockResolvedValue(fixture); mount(<DcaWatchCardToggle symbol="INTC" />); await click('Levels card (DCA)');
+        expect(screen.queryByTestId('dca-card-current')).not.toBeInTheDocument(); await click('Levels card (DCA)'); await click('Levels card (DCA)');
         expect(m.card).toHaveBeenCalledTimes(2); expect(screen.getByTestId('dca-card-current')).not.toBeEmptyDOMElement();
     });
     it('does not duplicate an in-flight read when toggled while loading', async () => {
         let resolve!: (value: unknown) => void; m.card.mockImplementation(() => new Promise(r => { resolve = r; })); mount(<DcaWatchCardToggle symbol="INTC" />);
-        await click('DCA card'); await click('DCA card'); await click('DCA card'); expect(m.card).toHaveBeenCalledOnce(); await act(async () => { resolve(fixture); });
+        await click('Levels card (DCA)'); await click('Levels card (DCA)'); await click('Levels card (DCA)'); expect(m.card).toHaveBeenCalledOnce(); await act(async () => { resolve(fixture); });
     });
 });
 
 describe('on-demand history popover', () => {
     it('does not fetch until opened and retries a failed/null response, then caches data', async () => {
         m.history.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(null).mockResolvedValue({ symbol: 'INTC', available: false, reason: 'No fixture history' });
-        mount(<DcaHitRatesPopover symbol="INTC" />); const name = 'DCA signal history for INTC'; expect(m.history).not.toHaveBeenCalled();
+        mount(<DcaHitRatesPopover symbol="INTC" />); const name = 'Level-signal history (DCA) for INTC'; expect(m.history).not.toHaveBeenCalled();
         for (let i = 0; i < 3; i++) { await click(name); expect(m.history).toHaveBeenCalledTimes(i + 1); await click(name); }
         await click(name); expect(m.history).toHaveBeenCalledTimes(3); expect(screen.getByText('No fixture history')).toBeInTheDocument();
     });
