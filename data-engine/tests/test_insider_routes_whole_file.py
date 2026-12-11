@@ -244,3 +244,15 @@ def test_foreign_issuer_deriva_de_los_formularios(env, forms, expected):
     db.commit()
     assert mod._foreign_issuer(db, "XYZ") is expected
     assert mod._foreign_issuer(db, "NOEXISTE") is None
+
+
+def test_signals_accepts_original_public_limit(env, monkeypatch):
+    client, _ = env
+    seen = {}
+    def signals(ticker, **kwargs):
+        seen.update(kwargs)
+        return {"ticker": ticker, "signals": []}
+    monkeypatch.setattr(mod.insider_service, "get_signals_for_ticker", signals)
+    assert client.get("/api/insider/signals", params={"ticker": "ACME", "limit": 50}).status_code == 200
+    assert (seen["limit"], seen["live_scan"]) == (50, False)
+    assert client.get("/api/insider/signals", params={"ticker": "ACME", "limit": 51}).status_code == 422

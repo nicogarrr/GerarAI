@@ -108,8 +108,7 @@ export function analyzedCountCopy(
  * monitor. Si falla, el `count` que llega es 0 con `status` distinto de `ok`,
  * así que ese 0 no es un recuento sino un «no se pudo leer». Decirlo es lo que
  * separa un fallo de lectura de «no hay Form 4 guardados»; y decir por qué
- * importa lo segundo: las señales de arriba se leen de SEC EDGAR directamente y
- * no dependen de ese histórico.
+ * la lectura no permite saber si hay datos disponibles.
  */
 export function durableReadCopy(fields: InsiderStatusFields, locale: Locale = 'es'): {
     header: string;
@@ -117,8 +116,7 @@ export function durableReadCopy(fields: InsiderStatusFields, locale: Locale = 'e
 } {
     const header = locale === 'en' ? tEn()('insider.statusCopy.durableReadFailed') :
         'No se ha podido leer el histórico de filings guardados por el monitor, así que su número es ' +
-        'desconocido y no cero: es un fallo de esa lectura, no una ausencia de Form 4. Las señales de ' +
-        'arriba se leen de SEC EDGAR directamente y no dependen de ese histórico.';
+        'desconocido y no cero: es un fallo de esa lectura, no una ausencia de Form 4.';
     const detail = typeof fields.reason === 'string' && fields.reason ? fields.reason : null;
     return { header, detail };
 }

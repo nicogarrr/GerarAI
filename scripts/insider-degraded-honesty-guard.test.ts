@@ -107,7 +107,7 @@ test('lectura durable: el 0 de un status no-ok es «desconocido», no un recuent
     const copy = durableReadCopy({ reason: 'OperationalError' });
     assert.match(copy.header, /número es\s+desconocido y no cero/);
     assert.match(copy.header, /es un fallo de esa lectura, no una ausencia de Form 4/);
-    assert.match(copy.header, /Las señales de\s+arriba se leen de SEC EDGAR directamente y no dependen de ese histórico/);
+    assert.doesNotMatch(copy.header, /se leen de SEC EDGAR directamente/);
     assert.equal(copy.detail, 'OperationalError');
     assert.equal(durableReadCopy({}).detail, null);
 });

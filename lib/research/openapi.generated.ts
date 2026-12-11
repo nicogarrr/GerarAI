@@ -24697,6 +24697,7 @@ export interface operations {
                 ticker: string;
                 cik?: string | null;
                 limit?: number;
+                live?: boolean;
                 notify?: boolean;
             };
             header?: {

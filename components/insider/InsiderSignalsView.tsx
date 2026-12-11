@@ -208,6 +208,10 @@ export default function InsiderSignalsView({ initialTicker, initialResult, initi
                 <p className="rounded-lg border border-red-900/50 bg-red-950/20 p-6 text-sm text-red-200">
                     {ti('insider.loadError', { ticker: initialTicker })}
                 </p>
+            ) : initialResult.source === 'persisted' && ['unavailable', 'degraded'].includes(initialResult.status) ? (
+                <p role="status" className="rounded-lg border border-amber-900/60 bg-amber-950/20 p-6 text-sm text-amber-200">
+                    {initialResult.status === 'degraded' ? ti('insider.savedSignalsReadFailed') : ti('insider.savedSignalsUnavailable')}
+                </p>
             ) : initialResult.status === 'unavailable' ? (
                 <div className="rounded-lg border border-amber-900/60 bg-amber-950/20 p-6 text-sm text-amber-200">
                     {/* unavailable solo se devuelve cuando el ticker no resuelve CIK en EDGAR:
@@ -248,7 +252,11 @@ export default function InsiderSignalsView({ initialTicker, initialResult, initi
                 // ok y partial: las señales parseadas son reales; partial las
                 // muestra con su aviso de cobertura incompleta.
                 <>
-                    {initialResult.status === 'partial' ? (
+                    {initialResult.source === 'persisted' ? (
+                        <p role="status" className="rounded-lg border border-amber-900/60 bg-amber-950/20 p-6 text-sm text-amber-200">
+                            {ti('insider.savedSignalsSample')}
+                        </p>
+                    ) : initialResult.status === 'partial' ? (
                         <p className="rounded-lg border border-amber-900/60 bg-amber-950/20 p-6 text-sm text-amber-200">
                             {(initialResult.filings_failed ?? 0) > 0 ? (
                                 <>
@@ -272,8 +280,9 @@ export default function InsiderSignalsView({ initialTicker, initialResult, initi
                     ) : null}
                     {signals.length === 0 ? (
                         <p className="rounded-lg border border-dashed border-gray-800 p-6 text-sm text-gray-500">
-                            {initialTicker}: {ti('insider.noSignals')} (
-                            {analyzedCountCopy(initialResult.status, initialResult, (v) => countText(f, v), f.locale)}).
+                            {initialTicker}: {initialResult.source === 'persisted' ? ti('insider.noSavedSignals') : (
+                                <>{ti('insider.noSignals')} ({analyzedCountCopy(initialResult.status, initialResult, (v) => countText(f, v), f.locale)}).</>
+                            )}
                         </p>
                     ) : (
                 <Card>
