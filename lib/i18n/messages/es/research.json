@@ -2239,6 +2239,21 @@
     "priorClose": "Anterior: {date}",
     "noPrior": "Sin ejercicio anterior consecutivo"
   },
+  "redFlags": {
+    "title": "Red flags contables",
+    "summary": "{alerts} alertas · {missing} sin datos · {notApplicable} no aplican",
+    "noData": "Sin red flags calculables para esta empresa.",
+    "statusAlert": "Alerta",
+    "statusOk": "Correcto",
+    "statusMissing": "Sin datos",
+    "statusNotApplicable": "No aplica",
+    "value": "Valor",
+    "threshold": "Umbral",
+    "formula": "Fórmula",
+    "missingInputs": "Faltan datos de",
+    "detail": "Detalle",
+    "note": "Comprobaciones deterministas sobre los dos últimos ejercicios fiscales comunes. Un hueco se declara, nunca se rellena con cero."
+  },
   "thesisWithheld": {
     "dated": "Texto archivado de v{version}, generada el {date}: resumen y cifras retenidos porque {reason}. No se presentan como análisis actual; el original se conserva guardado.",
     "undated": "Texto archivado de v{version}, sin fecha de generación verificada: resumen y cifras retenidos porque {reason}. No se presentan como análisis actual; el original se conserva guardado.",
