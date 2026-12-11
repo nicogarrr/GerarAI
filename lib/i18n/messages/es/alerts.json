@@ -290,6 +290,8 @@
   "view": {
     "total": "{total} alertas",
     "totalOne": "1 alerta",
+    "totalGroups": "en {groups} valores",
+    "totalGroupsOne": "en 1 valor",
     "fired": "{fired} disparadas",
     "firedOne": "1 disparada",
     "filterAria": "Filtrar alertas",
