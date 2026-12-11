@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+
+import { resolveOverviewThesis, type OverviewThesisLike } from '@/lib/research/overview-thesis';
+
+const snapshotThesis: OverviewThesisLike = {
+  version: 36,
+  status: 'draft',
+  created_at: '2026-12-11T10:00:00Z',
+  executive_summary: 'Resumen de la tesis.',
+  rating: 'buy',
+};
+
+const workspaceThesis: OverviewThesisLike = {
+  version: 36,
+  status: 'draft',
+  created_at: '2026-12-11T10:00:00Z',
+  executive_summary: 'Resumen de la tesis.',
+  rating: 'buy',
+};
+
+describe('resolveOverviewThesis', () => {
+  it('usa el snapshot cuando coincide en versión con el workspace (conserva decision_valuation)', () => {
+    const resolved = resolveOverviewThesis(snapshotThesis, {
+      thesis: workspaceThesis,
+      latestUpdatedAt: '2026-12-11T17:52:00Z',
+    });
+    expect(resolved).toEqual({
+      state: 'ok',
+      thesis: snapshotThesis,
+      updatedAt: '2026-12-11T17:52:00Z',
+      fromWorkspace: false,
+    });
+  });
+
+  it('usa la tesis del workspace cuando el snapshot anuncia otra versión (tesis fantasma)', () => {
+    const resolved = resolveOverviewThesis(
+      { ...snapshotThesis, version: 14 },
+      { thesis: workspaceThesis, latestUpdatedAt: '2026-12-11T17:52:00Z' },
+    );
+    expect(resolved).toEqual({
+      state: 'ok',
+      thesis: workspaceThesis,
+      updatedAt: '2026-12-11T17:52:00Z',
+      fromWorkspace: true,
+    });
+  });
+
+  it('no anuncia tesis cuando el workspace dice que no hay, aunque el snapshot traiga una', () => {
+    expect(
+      resolveOverviewThesis(snapshotThesis, { thesis: null, latestUpdatedAt: null }),
+    ).toEqual({ state: 'none' });
+  });
+
+  it('distingue la lectura fallida del vacío real', () => {
+    expect(resolveOverviewThesis(snapshotThesis, null)).toEqual({ state: 'unknown' });
+    expect(resolveOverviewThesis(null, null)).toEqual({ state: 'unknown' });
+  });
+
+  it('usa created_at cuando el historial no trae fecha', () => {
+    const resolved = resolveOverviewThesis(null, {
+      thesis: workspaceThesis,
+      latestUpdatedAt: null,
+    });
+    expect(resolved).toEqual({
+      state: 'ok',
+      thesis: workspaceThesis,
+      updatedAt: '2026-12-11T10:00:00Z',
+      fromWorkspace: true,
+    });
+  });
+});

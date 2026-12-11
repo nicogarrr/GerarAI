@@ -1,10 +1,12 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useT, useFormat } from '@/lib/i18n/client';
 import type { TranslateFn as TFunction } from '@/lib/i18n/translate';
 import type { Formatters } from '@/lib/format';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import type { InsiderOperationsCompany, InsiderOperationsResult, InsiderOperationsSide } from '@/lib/actions/insider.actions';
@@ -159,10 +161,17 @@ export function CompanyCard({ company }: { company: InsiderOperationsCompany }) 
 export default function InsiderOperationsView({ result, days }: { result: InsiderOperationsResult | null; days: number }) {
     const t = useT();
     const f = useFormat();
+    const router = useRouter();
     if (!result || result.status !== 'ok') {
         return (
             <section aria-label={t('insider.operations.ariaLabel')} className="rounded-xl border border-gray-800 bg-surface-1 p-5 text-sm text-gray-400">
-                {t('insider.operations.errorLoad')}
+                {/* Callejón sin salida antes: el texto decía «Reintenta en unos
+                    minutos» pero no ofrecía ninguna acción. El reintento
+                    re-ejecuta las lecturas de la página. */}
+                <p>{t('insider.operations.errorLoad')}</p>
+                <Button className="mt-3 min-h-11" onClick={() => router.refresh()} type="button" variant="outline">
+                    {t('common.actions.retry')}
+                </Button>
             </section>
         );
     }
