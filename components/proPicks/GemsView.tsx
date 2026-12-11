@@ -81,7 +81,8 @@ export default function GemsView() {
             const result = await withTimeout(reviewGems(), GEMS_REVIEW_TIMEOUT_MS);
             if (request !== requestId.current) return;
             if (result === null) {
-                setError(t('propicks.gems.reviewTimeout'));
+                const hasPreviousReview = gems?.some((gem) => gem.review_status === 'reviewed');
+                setError(t(hasPreviousReview ? 'propicks.gems.reviewTimeoutPrevious' : 'propicks.gems.reviewTimeout'));
             } else if ('error' in result) {
                 setError(t('propicks.gems.reviewError'));
             } else {

@@ -379,7 +379,8 @@
     "notReviewed": "Sin revisión IA",
     "loadError": "No se pudieron cargar las joyas.",
     "timeout": "Las joyas no respondieron en 30 segundos. Puede ser un fallo temporal; reintenta.",
-    "reviewTimeout": "La revisión IA no respondió en 60 segundos. La lista sigue siendo la selección determinista; reintenta.",
+    "reviewTimeoutPrevious": "La revisión IA no respondió en 60 segundos. La lista mantiene los resultados anteriores, no una revisión nueva.",
+    "reviewTimeout": "La revisión IA no respondió en 60 segundos. La selección visible no tiene resultados de esta revisión.",
     "reviewError": "No se pudo completar la revisión.",
     "reviewDisabledHint": "Sin joyas cargadas todavía: la revisión IA se activa cuando la lista tiene al menos una joya."
   },

@@ -126,6 +126,26 @@ describe('GemsView: estados de carga, error y revision', () => {
         expect(document.querySelector('button[aria-busy="true"]')).toBeNull();
     });
 
+    it.each([false, true])('timeout is honest about the visible results (previous review: %s)', async (previousReview) => {
+        getGems.mockResolvedValue([gem()]);
+        if (previousReview) reviewGems.mockResolvedValueOnce([gem({ review_status: 'reviewed', decision: 'keep', thesis: 'Tesis previa' })]);
+        reviewGems.mockImplementationOnce(() => new Promise(() => {}));
+        render(<GemsView />);
+        await screen.findByText('ABC');
+        if (previousReview) {
+            fireEvent.click(reviewButton());
+            await screen.findByText('Tesis previa');
+        }
+        vi.useFakeTimers();
+        try {
+            fireEvent.click(reviewButton());
+            await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+            expect(screen.getByText(previousReview ? /mantiene los resultados anteriores/ : /no tiene resultados de esta revisión/)).toBeInTheDocument();
+            expect(Boolean(screen.queryByText('Tesis previa'))).toBe(previousReview);
+            expect(reviewButton()).not.toBeDisabled();
+        } finally { vi.useRealTimers(); }
+    });
+
     it('una joya sin capitalizacion no pinta el separador de capitalizacion', async () => {
         getGems.mockResolvedValue([gem({ market_cap: undefined, name: 'Solo Nombre' })]);
         render(<GemsView />);
