@@ -540,7 +540,21 @@
     "positionMany": "{n} positions",
     "summaryLine": "{observations} · Cum. return {cumReturn} · Best day {best} · Worst day {worst}",
     "exposurePositions": " · {positions}",
-    "exposureAsOf": " · data as of {date}"
+    "exposureAsOf": " · data as of {date}",
+    "rebuildTitle": "Rebuild the performance history",
+    "rebuildIntro": "Snapshots exist but almost none carry a stored daily return, so Sharpe, maximum drawdown and positive days show as N/D. The rebuild recomputes the series from the trade ledger, closes and FX rates.",
+    "rebuildScope": "Positions only: no cash, margin or dividends. No return is invented.",
+    "rebuildPlanButton": "View rebuild plan",
+    "rebuildChecking": "Checking the rebuild plan…",
+    "rebuildApplying": "Applying the rebuild…",
+    "rebuildApplyButton": "Apply rebuild",
+    "rebuildRange": "{first} to {last} · {rows} new snapshots · {returns} linked returns",
+    "rebuildReplace": "{n} snapshots in the range will be replaced.",
+    "rebuildNotVerified": "Cannot rebuild: {reason}",
+    "rebuildApplied": "History rebuilt: {inserted} new snapshots, {deleted} removed. Backup saved.",
+    "rebuildReload": "Reload the page to see the metrics.",
+    "rebuildError": "The history could not be rebuilt. Try again in a few seconds.",
+    "rebuildRetry": "Retry"
   },
   "navChart": {
     "valueLabel": "Value"
