@@ -19,8 +19,14 @@ export default function PortfolioTearsheet({ tearsheet, loadError }: Props) {
     const formatMetric = (value: number | null, digits = 2): string =>
         f.formatNumber(value, { minimumFractionDigits: digits, maximumFractionDigits: digits });
     // Las métricas del tearsheet llegan como ratios (0.087 -> 8,70 %).
-    const formatRatioPercent = (value: number | null, digits = 2): string =>
-        f.formatPercent(value, { fromRatio: true, digits });
+    // Mejor/peor día con signo explícito (A11, vivo 11-dic): el peor día se
+    // pintaba «3,00 %» sin signo y se leía como un dato sin signo, no como lo
+    // que es — con solo 2 retornos, ambos en positivo, el peor día fue una
+    // GANANCIA del 3 % (1,0488 × 1,03 − 1 ≈ 8,02 % acumulado). Con
+    // signDisplay 'always' un día malo en negativo sale «-x,xx %» y uno en
+    // positivo «+x,xx %»: el signo se muestra, nunca se inventa.
+    const formatRatioPercent = (value: number | null, digits = 2, signDisplay?: 'always'): string =>
+        f.formatPercent(value, { fromRatio: true, digits, ...(signDisplay ? { signDisplay } : {}) });
     const metrics = tearsheet?.metrics ?? null;
 
     if (loadError) {
@@ -102,8 +108,8 @@ export default function PortfolioTearsheet({ tearsheet, loadError }: Props) {
                     {ti('portfolio.tearsheetExtra.summaryLine', {
                         observations: metrics.n_observations === 1 ? ti('portfolio.tearsheetExtra.returnOne') : ti('portfolio.tearsheetExtra.returnMany', { n: metrics.n_observations }),
                         cumReturn: formatRatioPercent(metrics.cumulative_return),
-                        best: formatRatioPercent(metrics.best_day),
-                        worst: formatRatioPercent(metrics.worst_day),
+                        best: formatRatioPercent(metrics.best_day, 2, 'always'),
+                        worst: formatRatioPercent(metrics.worst_day, 2, 'always'),
                     })}
                     {tearsheet.exposure ? ti('portfolio.tearsheetExtra.exposurePositions', { positions: tearsheet.exposure.n_positions === 1 ? ti('portfolio.tearsheetExtra.positionOne') : ti('portfolio.tearsheetExtra.positionMany', { n: tearsheet.exposure.n_positions }) }) : ''}
                     {tearsheet.exposure ? ti('portfolio.tearsheetExtra.exposureAsOf', { date: f.formatDate(tearsheet.exposure.snapshot_date) }) : ''}
