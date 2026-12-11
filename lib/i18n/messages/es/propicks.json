@@ -471,7 +471,9 @@
     "spyThrough": "SPY ({source}) con datos hasta {date}.",
     "spyMissing": "Serie de SPY sin datos todavía: las columnas vs SPY saldrán cuando se ingiera.",
     "loadError": "No se pudo cargar el histórico de selecciones.",
-    "measurementLimits": "Límites de medición"
+    "measurementLimits": "Límites de medición",
+    "showTable": "Ver tabla completa ({count} filas)",
+    "horizonAllPending": "A 90 días: toda la columna está pendiente hasta el {date}; aparecerá cuando haya datos."
   },
   "rebalance": {
     "emptyGroup": "Ningún valor en este grupo.",
