@@ -2606,7 +2606,7 @@
     "empty": "Ningún miembro de la Cámara ha declarado operaciones con {ticker} en los PTR guardados.",
     "loadError": "No se pudieron cargar las operaciones de políticos ahora mismo.",
     "summary": "{trades} operaciones de {members} políticos: {buys} compras y {sells} ventas.",
-    "buysSells": "{buys} compras · {sells} ventas · última {date}",
+    "buysSells": "Compras: {buys} · Ventas: {sells} · última {date}",
     "tradeDates": "Operación {tx} · declarada {filed}",
     "late": "{days} días tarde",
     "onTime": "a tiempo",

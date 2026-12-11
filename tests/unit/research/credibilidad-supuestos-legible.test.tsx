@@ -79,3 +79,17 @@ it.each(['constructor', '__proto__', 'toString'])('treats inherited driver name 
     expect(driverLabel(key, 'es')).toBe(key.replaceAll('_', ' '));
     expect(driverLabel(key, 'en')).toBe(key.replaceAll('_', ' '));
 });
+
+describe('formulario de supuestos plegado por defecto (a9-ux P7)', () => {
+    it('con supuestos va plegado; sin supuestos, abierto', () => {
+        const rows = [
+            { id: 7, driver_id: 1, driver_key: 'revenue_growth', fiscal_year: 2027, scenario: 'base', value: 0.18, source: 'guía', user_override: true, confidence: 0.8, rationale: 'r', previous_version_id: null, created_at: '2026-10-01T00:00:00Z' },
+        ];
+        const withRows = renderToStaticMarkup(<DriverAssumptionsSection ticker="UBER" assumptions={rows as DriverAssumptions} />);
+        expect(withRows).toContain('<details');
+        expect(withRows).not.toContain('<details open');
+        expect(withRows).toContain('Nueva versión');
+        const empty = renderToStaticMarkup(<DriverAssumptionsSection ticker="UBER" assumptions={[]} />);
+        expect(empty).toContain('<details open');
+    });
+});

@@ -2606,7 +2606,7 @@
     "empty": "No House member has disclosed trades in {ticker} in the stored PTRs.",
     "loadError": "Could not load politicians' trades right now.",
     "summary": "{trades} trades by {members} politicians: {buys} buys and {sells} sales.",
-    "buysSells": "{buys} buys · {sells} sales · last {date}",
+    "buysSells": "Buys: {buys} · Sales: {sells} · last {date}",
     "tradeDates": "Traded {tx} · disclosed {filed}",
     "late": "{days} days late",
     "onTime": "on time",
