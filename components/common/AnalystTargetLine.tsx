@@ -146,7 +146,7 @@ function AnalystTargetReading({
                 <button
                     type="button"
                     onClick={retry}
-                    className="mt-0.5 block min-h-6 text-xs font-medium text-teal-400 underline underline-offset-2 hover:text-teal-300"
+                    className="mt-0.5 inline-flex min-h-11 min-w-11 max-w-full items-center rounded text-start text-xs font-medium text-teal-400 underline underline-offset-2 hover:text-teal-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-300"
                 >
                     {t('ui.analystTargets.retry')}
                 </button>

@@ -40,6 +40,9 @@ describe('AnalystTargetLine: reintento tras timeout o error (A11, cartera)', () 
         });
         expect(container.textContent).toContain('N/D');
         const retry = screen.getByRole('button', { name: 'Reintentar' });
+        expect(retry).toHaveClass('min-h-11', 'min-w-11');
+        retry.focus();
+        expect(retry).toHaveFocus();
         await act(async () => {
             fireEvent.click(retry);
         });
