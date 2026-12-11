@@ -1,7 +1,8 @@
 import logging
 import math
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
+from pathlib import Path
 from typing import Annotated, Literal
 from uuid import uuid4
 
@@ -110,6 +111,7 @@ from app.services.transaction_import_service import (
     TransactionImportPreviewResponse,
     TransactionImportService,
 )
+from app.services.twr_rebuild_service import TwrRebuildService
 from app.valuation.currency import canonical_currency_code, is_currency_code
 
 logger = logging.getLogger(__name__)
@@ -968,6 +970,64 @@ def portfolio_tearsheet(db: Session = Depends(get_db)) -> dict:
     métricas llegan a None en lugar de fallar.
     """
     return TearsheetService().build(db)
+
+
+@router.get("/twr/rebuild/plan", response_model=None)
+def twr_rebuild_plan(
+    start: date | None = None,
+    db: Session = Depends(get_db),
+) -> dict:
+    """Dry-run de la reconstrucción TWR del historial de cartera.
+
+    Qué fotos diarias se reemplazarían por la serie reconstruida desde el
+    libro de operaciones, los cierres y los tipos de cambio (solo
+    posiciones, sin caja, margen ni dividendos). No escribe nada: si la
+    reconstrucción no está verificada (status distinto de "ok") el plan
+    trae el motivo y no hay nada que aplicar.
+    """
+    return TwrRebuildService().plan(db, start=start)
+
+
+@router.post("/twr/rebuild", response_model=None)
+def twr_rebuild_apply(
+    start: date | None = None,
+    db: Session = Depends(get_db),
+) -> dict:
+    """Reconstruye la serie TWR del historial de cartera.
+
+    Solo aplica cuando el plan está verificado (status "ok": cantidades
+    iniciales no negativas y valor final dentro del 3 % del guardado);
+    si no, responde el plan con `applied: false` y el motivo, sin tocar
+    nada. Al aplicar escribe antes un backup JSON de las fotos del rango
+    en `data-engine/logs/` (restaurable con
+    `scripts/rebuild_portfolio_twr_snapshots.py --restore`) y registra el
+    evento en auditoría. Tras aplicar, el tearsheet
+    (`GET /api/portfolio/tearsheet`) vuelve a leer los retornos
+    reconstruidos.
+    """
+    backup = (
+        Path(__file__).resolve().parents[3]
+        / "logs"
+        / f"twr_rebuild_backup_{datetime.now(UTC):%Y%m%dT%H%M%SZ}.json"
+    )
+    result = TwrRebuildService().apply(db, backup_path=backup, start=start)
+    if result.get("applied"):
+        record_audit_event(
+            db,
+            action="portfolio_twr_rebuild",
+            resource_type="portfolio",
+            resource_id=str(result.get("portfolio_id")),
+            after_state={
+                "range": result.get("range"),
+                "deleted_snapshots": result.get("deleted_snapshots"),
+                "inserted_snapshots": result.get("inserted_snapshots"),
+                "backup_path": result.get("backup_path"),
+            },
+        )
+        db.commit()
+    else:
+        db.rollback()
+    return result
 
 
 @router.get("/positions", response_model=PaginatedResponse[PortfolioPositionItemOut], response_model_exclude_unset=True)
