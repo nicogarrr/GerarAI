@@ -308,6 +308,15 @@
     }
     .auth-logo {
         @apply pt-8 lg:pt-10 mb-10 lg:mb-14;
+        /* viewport-fit=cover (app/layout.tsx) dibuja bajo la barra de estado:
+         * sin el inset el logo de acceso quedaba oculto tras la isla/notch
+         * del iPhone. Fuera de esos dispositivos env() vale 0 y no cambia nada. */
+        padding-top: calc(2rem + env(safe-area-inset-top, 0px));
+    }
+    @media (min-width: 1024px) {
+        .auth-logo {
+            padding-top: calc(2.5rem + env(safe-area-inset-top, 0px));
+        }
     }
     /* El contenedor de la izquierda lleva el tope de ancho: sin el, en
      * ultrawide el formulario se estiraba a ~1150px. */
