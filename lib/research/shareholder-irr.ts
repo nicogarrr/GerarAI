@@ -10,6 +10,7 @@
  * not_meaningful, not_applicable) se declaran con su motivo, nunca con
  * cifras inventadas.
  */
+import { naFor } from '@/lib/format';
 export type IrrScenario = 'bear' | 'base' | 'bull';
 
 export type ShareholderIrrResponse = {
@@ -46,21 +47,21 @@ export function irrScenarioKey(scenario: IrrScenario): string {
 export function irrStatusKey(status: 'insufficient' | 'not_meaningful' | 'not_applicable'): string {
   switch (status) {
     case 'not_meaningful':
-      return 'research.shareholderIrr.status-not_meaningful';
+      return 'research.shareholderIrr.statusNotMeaningful';
     case 'not_applicable':
-      return 'research.shareholderIrr.status-not_applicable';
+      return 'research.shareholderIrr.statusNotApplicable';
     case 'insufficient':
     default:
-      return 'research.shareholderIrr.status-insufficient';
+      return 'research.shareholderIrr.statusInsufficient';
   }
 }
 
 export function formatPct(value: number | null | undefined, locale: 'es' | 'en'): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return locale === 'en' ? 'N/A' : 'N/D';
+  if (value === null || value === undefined || !Number.isFinite(value)) return naFor(locale);
   return `${new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)} %`;
 }
 
 export function formatPlain(value: number | null | undefined, locale: 'es' | 'en', digits = 2): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return locale === 'en' ? 'N/A' : 'N/D';
+  if (value === null || value === undefined || !Number.isFinite(value)) return naFor(locale);
   return new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-ES', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
 }
