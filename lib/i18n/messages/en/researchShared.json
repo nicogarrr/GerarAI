@@ -27,7 +27,7 @@
     "marginHelp": "(Fair value − price) / fair value. Same currency and publishable value only.",
     "reverseDcf": "Reverse DCF: required growth",
     "perYear": "{pct} a year",
-    "modelPrice": " · model price {price}",
+    "modelPrice": " · market price used {price}",
     "scenarioNote": "A scenario separate from the thesis; not a forecast.",
     "piotroski": "Financial health · Piotroski",
     "piotroskiPartial": "Not assessable ({count}/9 points with data)",
@@ -55,7 +55,8 @@
     "reachEq": "Reached by {pct} of comparable companies over {years} years (SEC base rate, first published figures)",
     "reachLt": "Reached by under {pct} of comparable companies over {years} years (SEC base rate, first published figures)",
     "reachGt": "Reached by over {pct} of comparable companies over {years} years (SEC base rate, first published figures)",
-    "reachNone": "Base rate N/A: {reason}."
+    "reachNone": "Base rate N/A: {reason}.",
+    "reconcileNote": "The margin compares the current price with fair value; the reverse DCF asks what growth would justify the market price used, with its date. They are different questions: a high margin does not contradict high required growth."
   },
   "translate": {
     "reason": {

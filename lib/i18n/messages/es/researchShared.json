@@ -27,7 +27,7 @@
     "marginHelp": "(Valor justo − precio) / valor justo. Solo misma divisa y valor publicable.",
     "reverseDcf": "DCF inverso: crecimiento exigido",
     "perYear": "{pct} anual",
-    "modelPrice": " · precio del modelo {price}",
+    "modelPrice": " · precio de mercado usado {price}",
     "scenarioNote": "Escenario separado de la tesis; no es una previsión.",
     "piotroski": "Salud financiera · Piotroski",
     "piotroskiPartial": "No evaluable ({count}/9 puntos con datos)",
@@ -55,7 +55,8 @@
     "reachEq": "Lo logró el {pct} de empresas comparables en {years} años (tasa base SEC, primera cifra publicada)",
     "reachLt": "Lo logró menos del {pct} de empresas comparables en {years} años (tasa base SEC, primera cifra publicada)",
     "reachGt": "Lo logró más del {pct} de empresas comparables en {years} años (tasa base SEC, primera cifra publicada)",
-    "reachNone": "Tasa base N/D: {reason}."
+    "reachNone": "Tasa base N/D: {reason}.",
+    "reconcileNote": "El margen compara el precio actual con el valor justo; el DCF inverso pregunta qué crecimiento justificaría el precio de mercado usado, con su fecha. Son preguntas distintas: un margen alto no contradice un crecimiento exigido alto."
   },
   "translate": {
     "reason": {
