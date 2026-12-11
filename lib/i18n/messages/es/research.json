@@ -2170,6 +2170,21 @@
     "leasesPartialNote": "El pasivo por arrendamientos puede ser parcial: la ingesta no distingue si el emisor declaró solo la parte no corriente.",
     "noShortTermInvestments": "Sin inversiones a corto plazo declaradas en este cierre: no se resta nada por ese concepto."
   },
+  "nonRecurring": {
+    "title": "Partidas no recurrentes",
+    "noData": "Sin partidas no recurrentes etiquetadas por el emisor en los últimos 10 ejercicios.",
+    "pctOfNet": "{pct} del beneficio neto",
+    "restructuring": "Reestructuración",
+    "goodwill": "Deterioro de fondo de comercio",
+    "asset": "Deterioro de activos",
+    "saleBusiness": "Venta de un negocio",
+    "other": "Partida no recurrente",
+    "directionCharge": "Cargo",
+    "directionGain": "Plusvalía",
+    "directionLoss": "Minusvalía",
+    "directionUnexpected": "Signo inesperado",
+    "directionZero": "Nulo"
+  },
   "marginTrend": {
     "title": "Evolución de márgenes",
     "noData": "Sin márgenes calculables: faltan ingresos y beneficio del mismo cierre en la misma divisa.",
