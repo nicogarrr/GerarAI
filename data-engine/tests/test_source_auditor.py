@@ -183,3 +183,41 @@ def test_derived_claim_with_unreported_component_blocks():
     )
     assert result.passed is False
     assert result.unsupported_claims == ["La deuda neta es 600M"]
+
+
+def test_derived_claim_with_same_close_different_period_label_is_supported():
+    """Mismo cierre con otra etiqueta («2025-12-31» frente a «2025-12-31:FY»)
+    respalda al derivado: el snapshot ya empareja asi los hechos del mismo
+    cierre (`_same_balance_instant`) y el auditor no debe ser mas estricto
+    que el. Sin esto, componentes del mismo filing con distinto sufijo
+    dejaban la claim derivada sin derived_from y la tesis bloqueada."""
+    result = SourceAuditor().audit(
+        [_derived_claim()],
+        {"engine": "dcf"},
+        derived_evidence=_evidence(101, 102, period="2025-12-31"),
+    )
+    assert result.passed is True
+    assert result.unsupported_claims == []
+
+
+def test_derived_claim_with_different_close_still_blocks():
+    """Otro cierre (aunque sea del mismo ejercicio) sigue bloqueando."""
+    result = SourceAuditor().audit(
+        [_derived_claim()],
+        {"engine": "dcf"},
+        derived_evidence=_evidence(101, 102, period="2025-06-30:FY"),
+    )
+    assert result.passed is False
+    assert result.unsupported_claims == ["La deuda neta es 600M"]
+
+
+def test_derived_claim_with_fiscal_year_label_does_not_match_a_date():
+    """«FY2025» no se empareja con una fecha: el ejercicio fiscal no es el ano
+    natural (NVDA FY2026 cierra en enero de 2026)."""
+    result = SourceAuditor().audit(
+        [_derived_claim(period="FY2025")],
+        {"engine": "dcf"},
+        derived_evidence=_evidence(101, 102, period="2025-12-31:FY"),
+    )
+    assert result.passed is False
+    assert result.unsupported_claims == ["La deuda neta es 600M"]
