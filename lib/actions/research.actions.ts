@@ -17,6 +17,7 @@ import type { ShareholderIrrResponse } from '@/lib/research/shareholder-irr';
 import type { ThesisProjectionResponse } from '@/lib/research/thesis-5y';
 import type { NonRecurringResponse } from '@/lib/research/non-recurring';
 import type { MarginTrendResponse } from '@/lib/research/margin-trend';
+import type { RedFlagsResponse } from '@/lib/research/red-flags';
 import type { TrackRecordLike, ValuationMethodLike } from '@/lib/research/valuation-method';
 
 
@@ -965,6 +966,10 @@ export async function getResearchNonRecurring(ticker: string) {
 
 export async function getResearchMarginTrend(ticker: string) {
   return getJson<MarginTrendResponse | null>(`/api/companies/${encodeURIComponent(ticker.toUpperCase())}/margin-trend`, null);
+}
+
+export async function getResearchRedFlags(ticker: string) {
+  return getJson<RedFlagsResponse | null>(`/api/companies/${encodeURIComponent(ticker.toUpperCase())}/red-flags`, null);
 }
 
 export async function getResearchFinancialsWorkspace(ticker: string) {
