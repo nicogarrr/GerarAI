@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import math
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
@@ -200,20 +200,24 @@ def parse_extended_chart(
         ):
             if result.regular_close is not None:
                 selected = (result.regular_close_timestamp, result.regular_close, -1)
-    if session == "regular":
-        result.regular_close = None
-        result.regular_close_timestamp = None
     if selected is None:
+        if session == "regular":
+            result.regular_close = None
+            result.regular_close_timestamp = None
         return result
     result.timestamp, result.price = selected[0], selected[1]
     result.price_session = "overnight" if overnight_at(selected[0]) else session_at(selected[0])
     if selected[2] == -1 and selected[0] == result.regular_close_timestamp:
         result.price_session = "regular"
+    if session == "regular" and result.price_session not in ("post", "overnight"):
+        result.regular_close = None
+        result.regular_close_timestamp = None
     timezone = meta.get("exchangeTimezoneName")
     if not timezone:
         return ExtendedQuote(ticker=ticker, fetched_at=now, session=session)
     tz = ZoneInfo(timezone)
-    result.trading_date = datetime.fromtimestamp(selected[0], tz).date().isoformat()
+    selected_local = datetime.fromtimestamp(selected[0], tz)
+    result.trading_date = selected_local.date().isoformat()
     raw_delay = meta.get("exchangeDataDelayedBy")
     exchange_delay_seconds = (
         int(raw_delay)
@@ -241,7 +245,21 @@ def parse_extended_chart(
     prev_ts = _epoch(meta.get("previousCloseTime"))
     if prev_ts and prev_ts < bounds["regular"][0]:
         result.previous_close_timestamp = prev_ts
-    if session != "cerrado" and result.previous_close is not None:
+    # La variación de la sesión REGULAR (y del premercado, que el bloque
+    # final recalcula contra el cierre verificado) es contra el cierre
+    # anterior. Un precio de POSTMERCADO o nocturno NUNCA se resta contra
+    # el cierre anterior: eso pinta la variación de la sesión como si fuera
+    # la del post-cierre (auditoría 6, hallazgo 4: NVDA 125,15 US$ con
+    # «+2,96 US$ · +2,28 %» cuando el post-cierre real era −5,8 % frente
+    # al cierre regular 132,82 US$). Para esos precios la variación se
+    # calcula al final, contra el cierre regular verificado; sin él queda
+    # N/D, nunca la de la sesión.
+    if (
+        result.price_session in ("regular", "pre")
+        and session == result.price_session
+        and selected_local.date() == datetime.fromtimestamp(bounds["regular"][0], tz).date()
+        and result.previous_close is not None
+    ):
         result.change = result.price - result.previous_close
         result.change_percent = result.change / result.previous_close * 100
     if regular_indices:
@@ -414,7 +432,8 @@ def parse_extended_chart(
     # sesion y no se toca. Si previousClose coincide con el cierre
     # verificado, solo se recalcula la variacion contra la referencia fechada.
     if (
-        result.session == "pre"
+        result.price_session == "pre"
+        and selected_local.date() == session_date
         and result.price is not None
         and result.regular_close is not None
         and result.regular_close > 0
@@ -427,6 +446,22 @@ def parse_extended_chart(
             result.previous_close_date = result.regular_close_date
         result.change = result.price - result.regular_close
         result.change_percent = result.change / result.regular_close * 100
+    # Date the reference from the actual extended candle, not from current
+    # session bounds (which may already describe another trading day). The
+    # 00:00-04:00 ET tail belongs to the night that started the prior evening.
+    # If there was no regular close that day (e.g. Sunday), report no delta.
+    if result.price_session in ("post", "overnight"):
+        close_day = selected_local.date()
+        if result.price_session == "overnight" and selected_local.hour < 4:
+            close_day -= timedelta(days=1)
+        if (
+            result.price is not None
+            and result.regular_close is not None
+            and result.regular_close_date == close_day.isoformat()
+            and (result.regular_close_timestamp is None or result.regular_close_timestamp <= selected[0])
+        ):
+            result.change = result.price - result.regular_close
+            result.change_percent = result.change / result.regular_close * 100
     return result
 
 
