@@ -17,6 +17,7 @@ import { summarizeCandles, toCandleRows, toCandlestickData, toVolumeData } from 
 
 const chart = readFileSync('components/research/CompanyTechnicalChart.tsx', 'utf8');
 const workspace = readFileSync('components/research/CompanyTechnicalWorkspace.tsx', 'utf8');
+const chunks = readFileSync('components/research/technical-chart-chunks.ts', 'utf8');
 const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
 const workspaceActions = readFileSync('lib/actions/market-workspace.actions.ts', 'utf8');
 const finnhub = readFileSync('lib/actions/finnhub.actions.ts', 'utf8');
@@ -28,14 +29,16 @@ const candles = readFileSync('lib/market/candles.ts', 'utf8');
 const STATIC_LW_IMPORT = /^import\s+(?!type)[^;]*?from\s+['"]lightweight-charts['"]/m;
 
 describe('charts: montaje solo-cliente (ESM-only, Next 16)', () => {
-    it('el workspace monta el chart tecnico con dynamic y ssr:false', () => {
-        assert.match(workspace, /dynamic\(\(\) => import\('\.\/CompanyTechnicalChart'\)/);
-        assert.match(workspace, /ssr:\s*false/);
+    it('el workspace monta el chart técnico solo en un efecto del cliente', () => {
+        assert.match(workspace, /^'use client';/m);
+        assert.match(workspace, /useEffect\(\(\) => \{[\s\S]*loadTechnicalChart\(\)/);
+        assert.match(chunks, /loadTechnicalChart = \(\) => import\('\.\/CompanyTechnicalChart'\)/);
     });
 
-    it('el chart es un Client Component que carga la librería por import dinámico', () => {
+    it('el chart no importa la librería ESM hasta el efecto del cliente', () => {
         assert.match(chart, /^'use client';/m);
-        assert.match(chart, /await import\('lightweight-charts'\)/);
+        assert.match(chart, /await loadChartEngine\(\)/);
+        assert.match(chunks, /loadChartEngine = \(\) => import\('lightweight-charts'\)/);
     });
 
     it('ningún fichero de servidor importa la librería de forma estática', () => {
@@ -44,6 +47,7 @@ describe('charts: montaje solo-cliente (ESM-only, Next 16)', () => {
             ['workspace-actions', workspaceActions],
             ['finnhub', finnhub],
             ['quote-route', quoteRoute],
+            ['chart chunks', chunks],
         ] as const) {
             assert.ok(!STATIC_LW_IMPORT.test(source), `${name} no debe importar lightweight-charts en estático`);
         }

@@ -1016,7 +1016,7 @@
     "fibNote": "From the high to the low of the visible range.",
     "canvasAria": "Price from {from} to {to}",
     "canvasAriaEmpty": "Price history: no data",
-    "chartError": "Couldn't load the chart",
+    "chartError": "The chart could not load. Reload the page to try again.",
     "notEnoughData": "Not enough data for this range",
     "loadingChart": "Loading chart",
     "volumeNote": "Red volume: ≥ 2.5× the 60-session average",
@@ -1041,6 +1041,7 @@
     "moveNoNews": "No saved news that day (or the day before or after).",
     "moveTitle": "Why did it move? {parts}",
     "moveSource": "GerarAI calculation from daily prices",
+    "reloadPage": "Reload the page",
     "loadingAria": "Loading price chart",
     "storedEvent": {
       "resultsTitle": "Results",

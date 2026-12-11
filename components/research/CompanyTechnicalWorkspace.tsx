@@ -1,12 +1,30 @@
 'use client';
-import dynamic from 'next/dynamic';
+
+import { useEffect, useState, type ComponentType } from 'react';
 import type { CompanyMarketSnapshot } from '@/lib/actions/market-workspace.actions';
 import { useT } from '@/lib/i18n/client';
-function ChartLoading() {
-    const t = useT();
-    return <div className="h-[400px] animate-pulse rounded-xl border border-gray-800 bg-surface-1" role="status" aria-label={t('research.chart.loadingAria')} />;
-}
-const Chart = dynamic(() => import('./CompanyTechnicalChart'), { ssr: false, loading: ChartLoading });
+import ChartLoadRecovery from './ChartLoadRecovery';
+import { CHART_LOAD_LIMIT_MS, loadTechnicalChart } from './technical-chart-chunks';
+
+type ChartState = { kind: 'loading' | 'failed' } | { kind: 'ready'; Chart: ComponentType<{ snapshot: CompanyMarketSnapshot }> };
+
 export function CompanyTechnicalWorkspace({ snapshot }: { snapshot: CompanyMarketSnapshot }) {
-    return <Chart snapshot={snapshot} />;
+    const t = useT();
+    const [state, setState] = useState<ChartState>({ kind: 'loading' });
+    useEffect(() => {
+        let live = true;
+        const timer = setTimeout(() => {
+            live = false;
+            setState({ kind: 'failed' });
+        }, CHART_LOAD_LIMIT_MS);
+        void loadTechnicalChart().then(
+            ({ default: Chart }) => { if (live) { clearTimeout(timer); setState({ kind: 'ready', Chart }); } },
+            () => { if (live) { clearTimeout(timer); setState({ kind: 'failed' }); } },
+        );
+        return () => { live = false; clearTimeout(timer); };
+    }, []);
+    if (state.kind === 'ready') return <state.Chart snapshot={snapshot} />;
+    const frame = 'h-[400px] rounded-xl border border-gray-800 bg-surface-1';
+    if (state.kind === 'failed') return <div className={frame}><ChartLoadRecovery /></div>;
+    return <div className={`${frame} animate-pulse`} role="status" aria-label={t('research.chart.loadingAria')} />;
 }
