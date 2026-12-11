@@ -49,7 +49,16 @@ def _citations_by_case(
     cases: list[Any],
     search: Callable[[Any], list[dict[str, Any]]],
 ) -> dict[str, list[dict[str, Any]]]:
-    return {case.id: search(case) for case in cases}
+    # Progreso por caso en stderr: la eval carga e5-large (~2 GB) y recorre
+    # todos los casos sin escribir nada hasta el JSON final; en el deploy del
+    # 2026-12-11 parecio colgada ~17 min consumiendo RAM sin salida y bloqueo
+    # el despliegue. Con una linea por caso se sabe si avanza o donde se atasca.
+    total = len(cases)
+    out: dict[str, list[dict[str, Any]]] = {}
+    for index, case in enumerate(cases, start=1):
+        print(f"[{index}/{total}] caso {case.id}", file=sys.stderr, flush=True)
+        out[case.id] = search(case)
+    return out
 
 
 def _rerank_threshold(citations: list[dict[str, Any]], threshold: float | None) -> list[dict[str, Any]]:
@@ -84,6 +93,7 @@ def evaluate_cases(
 
     responses = _citations_by_case(cases, search)
     metrics = score_pilot(cases, responses)
+    print("barrido de umbrales...", file=sys.stderr, flush=True)
     metrics["threshold_sweep"] = threshold_sweep(cases, responses)
     metrics["cases_detail"] = [
         {
@@ -160,7 +170,18 @@ def main(argv: list[str] | None = None) -> int:
         if not (info.points_count or 0):
             print("ABSTENCION: la coleccion esta vacia", file=sys.stderr)
             return 1
+        print(
+            f"cargando embedder ({settings.knowledge_rag_dense_model}, ~2 GB)...",
+            file=sys.stderr,
+            flush=True,
+        )
         embedder = runtime.make_embedder(settings)
+        print(
+            f"embedder listo ({settings.knowledge_rag_dense_model}); "
+            f"{len(cases)} casos",
+            file=sys.stderr,
+            flush=True,
+        )
         postprocessors = []
         if reranker_model:
             from app.services.knowledge_rag.rerank import FastembedReranker, RerankPostprocessor

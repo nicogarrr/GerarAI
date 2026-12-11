@@ -1,5 +1,6 @@
 // Persistencia de la conversación del cerebro global en sessionStorage.
-// Sin imports: se prueba con node --test (scripts/brain-conversation.test.ts).
+// @ts-expect-error Node strip-types requires the explicit TS extension.
+import { sanitizePortfolioChatCitations } from '../chat/citations.ts';
 
 export type StoredBrainMessage = {
     role: 'user' | 'assistant';
@@ -29,10 +30,10 @@ export function brainStorageKey(userId: string): string {
 
 /** Recorta a lo guardable: últimos MAX_MESSAGES, contenido acotado por mensaje. */
 export function trimConversation(messages: StoredBrainMessage[]): StoredBrainMessage[] {
-    return messages.slice(-MAX_MESSAGES).map((message) => ({
-        ...message,
-        content: message.content.slice(0, MAX_CONTENT),
-    }));
+    return messages.slice(-MAX_MESSAGES).map(({ citations, ...message }) => {
+        const safe = message.role === 'assistant' ? sanitizePortfolioChatCitations(citations) : [];
+        return { ...message, content: message.content.slice(0, MAX_CONTENT), ...(safe.length ? { citations: safe } : {}) };
+    });
 }
 
 export function serializeConversation(messages: StoredBrainMessage[]): string {
@@ -53,7 +54,7 @@ export function restoreConversation(raw: string | null): StoredBrainMessage[] | 
     }
     if (!Array.isArray(parsed)) return null;
     const messages: StoredBrainMessage[] = [];
-    for (const item of parsed) {
+    for (const item of parsed.slice(-MAX_MESSAGES)) {
         if (typeof item !== 'object' || item === null) continue;
         const candidate = item as Record<string, unknown>;
         const role = candidate.role;
@@ -61,8 +62,9 @@ export function restoreConversation(raw: string | null): StoredBrainMessage[] | 
         if ((role !== 'user' && role !== 'assistant') || typeof content !== 'string' || !content.trim()) {
             continue;
         }
-        const message: StoredBrainMessage = { role, content };
-        if (Array.isArray(candidate.citations)) message.citations = candidate.citations;
+        const message: StoredBrainMessage = { role, content: content.slice(0, MAX_CONTENT) };
+        const citations = role === 'assistant' ? sanitizePortfolioChatCitations(candidate.citations) : [];
+        if (citations.length) message.citations = citations;
         if (role === 'assistant' && typeof candidate.viewUsed === 'boolean') message.viewUsed = candidate.viewUsed;
         // Acciones y confianza restauradas solo si tienen la forma esperada:
         // lo guardado por una versión vieja o manipulado se descarta, nunca

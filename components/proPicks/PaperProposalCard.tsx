@@ -82,7 +82,14 @@ export function PaperProposalCard({ trade, locale = DEFAULT_LOCALE, onClose, clo
                 <div><dt>{t('propicks.paper.conviction')}</dt><dd>{conviction(trade.conviction)}</dd></div>
             </dl>
             <p className="text-xs text-gray-400">{t('propicks.paper.convictionNote')}</p>
-            <p className="break-words whitespace-pre-wrap">{t('propicks.paper.reasoning', { value: trade.inference_basis || t('propicks.paper.noData') })}</p>
+            {/* El razonamiento interno del modelo no se muestra en crudo
+                (vivo A12: «La direccion corta es inferencia mia...» en
+                primera persona y con dudas, como si fuera una tesis): queda
+                tras un <details> etiquetado como borrador sin verificar. */}
+            <details className="rounded-md border border-gray-800 bg-black/20 px-3 py-2">
+                <summary className="min-h-11 cursor-pointer py-1 text-xs font-medium text-gray-400 sm:min-h-10">{t('propicks.paper.reasoningDetails')}</summary>
+                <p className="mt-2 break-words whitespace-pre-wrap text-xs text-gray-400">{t('propicks.paper.reasoning', { value: trade.inference_basis || t('propicks.paper.noData') })}</p>
+            </details>
             <PaperThesisLine locale={locale} trade={trade} />
             <p className="text-xs text-gray-400">{t('propicks.paper.created', { date: date(trade.created_at) })}</p>
         </section>

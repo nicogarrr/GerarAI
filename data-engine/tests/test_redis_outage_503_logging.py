@@ -1,4 +1,5 @@
-"""Los 503 fail-closed por Redis caído dejan log estructurado (PR #3089).
+"""Los 503 fail-closed por Redis caído dejan log estructurado (PR #3089),
+y las lecturas seguras degradan en vez de caer (A11, fail-open acotado).
 
 La ráfaga de lecturas de una ficha (una llamada por sección a
 ``/api/companies/<ticker>/...``) con el Redis de producción caído devolvía
@@ -7,14 +8,24 @@ acotar la avería a una empresa. El parche registra un warning estructurado
 por 503 (rate_limit_backend_unavailable, auth_nonce_backend_unavailable,
 llm_test y public_feed) con método, ruta, ticker y causa redactada.
 
+Tras el fail-open acotado (A11): una lectura GET estándar con Redis caído
+ya no es 503 — degrada al contador local por proceso y deja un warning
+``rate_limit_degraded_local`` (nonce: ``nonce_backend_degraded_fail_open``).
+El fail-closed se mantiene donde Redis protege la corrección: escrituras,
+lecturas "expensive" (LLM / fan-out externo), el test de LLM y el feed
+público siguen devolviendo 503.
+
 Cobertura de este fichero:
 1. ráfaga de 6 lecturas de la ficha de AMZN con Redis caído en producción:
-   seis 503 y seis eventos con ticker=AMZN y cause=ConnectionError;
-2. el 503 del nonce de auth también queda logueado;
-3. sin avería: 200 y ningún warning;
-4. un DSN con credenciales en la causa llega al log con REDACTED;
-5. tests directos de exc_summary y ticker_from_path;
-6. el fail-closed no cambia: mismo status y mismo detail que antes del log.
+   seis 200 degradados y seis eventos ``rate_limit_degraded_local``;
+2. la misma ráfaga por POST sigue siendo seis 503 fail-closed;
+3. una lectura GET "expensive" con Redis caído sigue siendo 503;
+4. el nonce de auth en GET degrada (200 + ``nonce_backend_degraded_fail_open``)
+   y en POST sigue siendo 503 + auth_nonce_backend_unavailable;
+5. sin avería: 200 y ningún warning;
+6. un DSN con credenciales en la causa llega al log con REDACTED;
+7. tests directos de exc_summary y ticker_from_path;
+8. el fail-closed no cambia: mismo status y mismo detail que antes del log.
 """
 
 from __future__ import annotations
@@ -85,8 +96,16 @@ def _companies_app() -> FastAPI:
     app = FastAPI()
     app.dependency_overrides[get_research_principal] = _principal
 
+    @app.get("/api/research/chat", dependencies=[Depends(enforce_rate_limit)])
+    def research_chat():
+        return {"ok": True}
+
     @app.get("/api/companies/{ticker}/{section}", dependencies=[Depends(enforce_rate_limit)])
     def company_section():
+        return {"ok": True}
+
+    @app.post("/api/companies/{ticker}/{section}", dependencies=[Depends(enforce_rate_limit)])
+    def company_section_write():
         return {"ok": True}
 
     @app.get("/api/settings/llm/test", dependencies=[Depends(enforce_llm_test_rate_limit)])
@@ -105,6 +124,10 @@ def _auth_app() -> FastAPI:
 
     @app.get("/api/companies/{ticker}/{section}")
     def company_section(principal=Depends(auth.get_research_principal)):
+        return {"tenant": principal.tenant_external_id}
+
+    @app.post("/api/companies/{ticker}/{section}")
+    def company_section_write(principal=Depends(auth.get_research_principal)):
         return {"tenant": principal.tenant_external_id}
 
     return app
@@ -139,12 +162,37 @@ def _rate_limit_records(caplog) -> list:
     return [r for r in caplog.records if r.name == "app.core.rate_limit"]
 
 
-def test_rafaga_amzn_con_redis_caido_seis_503_y_seis_eventos(monkeypatch, caplog):
-    """Seis lecturas de la ficha de AMZN: seis 503 y seis warnings con ticker."""
+def test_rafaga_amzn_con_redis_caido_seis_200_degradados(monkeypatch, caplog):
+    """Seis lecturas de la ficha de AMZN: seis 200 degradados al contador local.
+
+    El fail-open acotado (A11): una lectura GET estandar con Redis caido ya
+    no tumba la UI con 503; degrada al contador por proceso y deja un warning
+    por peticion para que la averia siga siendo visible.
+    """
     client = _client(monkeypatch, **PRODUCTION_OVERRIDES)
     paths = [f"/api/companies/AMZN/{section}" for section in AMZN_SECTIONS]
     with caplog.at_level(logging.WARNING, logger="app.core.rate_limit"):
         responses = [client.get(path) for path in paths]
+
+    assert [r.status_code for r in responses] == [200] * len(paths)
+    for response in responses:
+        assert response.json() == {"ok": True}
+        assert response.headers["X-RateLimit-Limit"] == "10"
+
+    records = _rate_limit_records(caplog)
+    assert len(records) == len(paths)
+    for record in records:
+        message = record.getMessage()
+        assert message.startswith("rate_limit_degraded_local ")
+        assert "cause=Connection" in message
+
+
+def test_rafaga_amzn_por_post_con_redis_caido_seis_503(monkeypatch, caplog):
+    """La misma rafaga por POST sigue siendo fail-closed: seis 503."""
+    client = _client(monkeypatch, **PRODUCTION_OVERRIDES)
+    paths = [f"/api/companies/AMZN/{section}" for section in AMZN_SECTIONS]
+    with caplog.at_level(logging.WARNING, logger="app.core.rate_limit"):
+        responses = [client.post(path) for path in paths]
 
     assert [r.status_code for r in responses] == [503] * len(paths)
     for response in responses:
@@ -155,21 +203,56 @@ def test_rafaga_amzn_con_redis_caido_seis_503_y_seis_eventos(monkeypatch, caplog
     for record in records:
         message = record.getMessage()
         assert message.startswith("rate_limit_backend_unavailable ")
-        assert "method=GET" in message
+        assert "method=POST" in message
         assert "ticker=AMZN" in message
         assert "tier=standard" in message
-        assert "cause=ConnectionError:" in message
-    logged_paths = {r.getMessage().split(" path=")[1].split(" ")[0] for r in records}
-    assert logged_paths == set(paths)
+        assert "cause=Connection" in message
 
 
-def test_503_del_nonce_queda_logueado_con_ruta_ticker_y_causa(monkeypatch, caplog):
-    """El almacén de nonces caído en producción: 503 + auth_nonce_backend_unavailable."""
+def test_lectura_expensive_con_redis_caido_sigue_503(monkeypatch, caplog):
+    """Una lectura GET 'expensive' (LLM / fan-out) sigue fallando cerrado."""
+    client = _client(monkeypatch, **PRODUCTION_OVERRIDES)
+    with caplog.at_level(logging.WARNING, logger="app.core.rate_limit"):
+        response = client.get("/api/research/chat")
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Rate limit backend unavailable"}
+    records = _rate_limit_records(caplog)
+    assert len(records) == 1
+    message = records[0].getMessage()
+    assert message.startswith("rate_limit_backend_unavailable ")
+    assert "method=GET" in message
+    assert "tier=expensive" in message
+
+
+def test_nonce_get_con_redis_caido_degrada_y_queda_logueado(monkeypatch, caplog):
+    """El nonce en GET con Redis caido: 200 + nonce_backend_degraded_fail_open.
+
+    La firma (tenant/usuario/timestamp/metodo/ruta/body) ya se verifico, asi
+    que el replay solo puede volver a leer lo mismo dentro de la ventana.
+    """
     monkeypatch.setattr(auth, "get_settings", _production_auth_settings)
     client = TestClient(_auth_app())
     headers = bound_headers(SECRET, "tenant-a", "user-a", method="GET", path="/api/companies/AMZN/overview")
-    with caplog.at_level(logging.WARNING, logger="app.core.auth"):
+    with caplog.at_level(logging.WARNING, logger="app.core.replay"):
         response = client.get("/api/companies/AMZN/overview", headers=headers)
+
+    assert response.status_code == 200
+    assert response.json() == {"tenant": "tenant-a"}
+    records = [r for r in caplog.records if r.name == "app.core.replay"]
+    assert len(records) == 1
+    message = records[0].getMessage()
+    assert message.startswith("nonce_backend_degraded_fail_open ")
+    assert "cause=Connection" in message
+
+
+def test_nonce_post_con_redis_caido_sigue_503(monkeypatch, caplog):
+    """El nonce en POST con Redis caido: 503 + auth_nonce_backend_unavailable."""
+    monkeypatch.setattr(auth, "get_settings", _production_auth_settings)
+    client = TestClient(_auth_app())
+    headers = bound_headers(SECRET, "tenant-a", "user-a", method="POST", path="/api/companies/AMZN/overview")
+    with caplog.at_level(logging.WARNING, logger="app.core.auth"):
+        response = client.post("/api/companies/AMZN/overview", headers=headers)
 
     assert response.status_code == 503
     assert response.json() == {"detail": "Authentication backend unavailable"}
@@ -177,10 +260,10 @@ def test_503_del_nonce_queda_logueado_con_ruta_ticker_y_causa(monkeypatch, caplo
     assert len(records) == 1
     message = records[0].getMessage()
     assert message.startswith("auth_nonce_backend_unavailable ")
-    assert "method=GET" in message
+    assert "method=POST" in message
     assert "path=/api/companies/AMZN/overview" in message
     assert "ticker=AMZN" in message
-    assert "cause=ConnectionError:" in message
+    assert "cause=Connection" in message
 
 
 def test_sin_averia_200_y_sin_ruido_en_logs(monkeypatch, caplog):
@@ -247,25 +330,25 @@ def test_llm_test_y_public_feed_tambien_loguean_su_503(monkeypatch, caplog):
     assert len(llm_messages) == 1
     assert "method=GET" in llm_messages[0]
     assert "path=/api/settings/llm/test" in llm_messages[0]
-    assert "cause=ConnectionError:" in llm_messages[0]
+    assert "cause=Connection" in llm_messages[0]
     assert len(feed_messages) == 1
     assert "method=GET" in feed_messages[0]
     assert "path=/api/public/feed.ics" in feed_messages[0]
     assert "client=" in feed_messages[0]
-    assert "cause=ConnectionError:" in feed_messages[0]
+    assert "cause=Connection" in feed_messages[0]
 
 
 def test_el_fail_closed_no_cambia_mismo_status_y_detail(monkeypatch):
-    """El parche solo añade el log: status y detail del 503 son los de antes."""
+    """El fail-closed (escrituras) no cambia: status y detail del 503 son los de antes."""
     client = _client(monkeypatch, **PRODUCTION_OVERRIDES)
-    response = client.get("/api/companies/AMZN/overview")
+    response = client.post("/api/companies/AMZN/overview")
     assert response.status_code == 503
     assert response.json() == {"detail": "Rate limit backend unavailable"}
     assert "X-RateLimit-Limit" not in response.headers
 
     monkeypatch.setattr(auth, "get_settings", _production_auth_settings)
-    headers = bound_headers(SECRET, "tenant-a", "user-a", method="GET", path="/api/companies/AMZN/overview")
-    auth_response = TestClient(_auth_app()).get("/api/companies/AMZN/overview", headers=headers)
+    headers = bound_headers(SECRET, "tenant-a", "user-a", method="POST", path="/api/companies/AMZN/overview")
+    auth_response = TestClient(_auth_app()).post("/api/companies/AMZN/overview", headers=headers)
     assert auth_response.status_code == 503
     assert auth_response.json() == {"detail": "Authentication backend unavailable"}
 

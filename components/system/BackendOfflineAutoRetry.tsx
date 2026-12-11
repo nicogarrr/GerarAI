@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { useT } from '@/lib/i18n/client';
@@ -10,6 +10,29 @@ import {
   recordBackendRetryAttempt,
   type BackendRetryState,
 } from '@/lib/system/backend-retry';
+
+const ScopedRetryRegistration = createContext<(() => () => void) | null>(null);
+
+/** Independent streamed sections register outages; only the page owns a timer. */
+export function BackendOfflineRetryScope({ children }: { children: ReactNode }) {
+  const [failures, setFailures] = useState(0);
+  const register = useCallback(() => {
+    setFailures((count) => count + 1);
+    return () => setFailures((count) => count - 1);
+  }, []);
+  return (
+    <ScopedRetryRegistration.Provider value={register}>
+      {children}
+      {failures > 0 ? <BackendOfflineAutoRetry /> : null}
+    </ScopedRetryRegistration.Provider>
+  );
+}
+
+export function ScopedBackendOfflineRetry() {
+  const register = useContext(ScopedRetryRegistration);
+  useEffect(() => register?.(), [register]);
+  return register ? null : <BackendOfflineAutoRetry />;
+}
 
 /** Ventana típica de un restart del backend: 10-20 s (observado en prod).
  *  Cuatro reintentos con espera creciente la cruzan sin martillear. */

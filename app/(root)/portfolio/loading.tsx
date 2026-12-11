@@ -1,5 +1,6 @@
 import { getT } from '@/lib/i18n/server';
 import { LoadingShell } from '@/components/ui/loading-shell';
+import { DEGRADED_TIMEOUT_SECONDS, TimedFallback } from '@/components/ui/degraded-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Card } from '@/components/ui/card';
 
@@ -7,10 +8,18 @@ import { Card } from '@/components/ui/card';
  * Esqueleto de /portfolio: la página espera a 6 lecturas del backend antes de
  * pintar; sin esto la pantalla se quedaba en blanco hasta el final.
  * Mismo patrón accesible que components/LoadingState.tsx.
+ *
+ * A12 (flujos): el esqueleto no tenía plazo — con el motor caído la página
+ * se quedaba en «Cargando…» sin error ni reintento. Mismo TimedFallback de
+ * los <Suspense> del workspace (15 s, error declarado con reintento).
  */
 export default async function Loading() {
   const ti = await getT();
   return (
+    <TimedFallback
+      description={ti('ui.system.timedOutBody', { seconds: DEGRADED_TIMEOUT_SECONDS })}
+      retryLabel={ti('common.actions.retry')}
+      skeleton={
     <LoadingShell label={ti('common.states.loading')} className="mx-auto flex w-full min-w-0 max-w-7xl flex-col overflow-x-clip">
         <Skeleton className="mb-2 h-8 w-48" />
         <Skeleton className="mb-6 h-4 w-full max-w-md" />
@@ -29,5 +38,8 @@ export default async function Loading() {
           ))}
         </Card>
      </LoadingShell>
+      }
+      title={ti('ui.system.timedOutTitle')}
+    />
   );
 }

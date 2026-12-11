@@ -8,6 +8,8 @@
   "hintBrain": "Ask the Brain",
   "sources": {
     "aria": "Sources for this answer",
+    "reference": "Source {number}: {document}",
+    "conversationAria": "Sources for this conversation",
     "title": "Sources",
     "page": " · Page {page}",
     "kind": {
@@ -172,6 +174,8 @@
     "sessionExpired": "Session expired. Please sign in again.",
     "libraryError": "The library could not be queried. Please try again.",
     "questionLength": "The question must be between 3 and 2000 characters.",
+    "rateLimited": "There are too many requests right now.",
+    "rateLimitedQuota": "The AI quota ran out while your question was being processed.",
     "guideEmpty": "Guide for {ticker}: answer with no text.",
     "guideError": "The guide could not be fetched. Try again; nothing was changed.",
     "unknownError": "Sorry, an unknown error occurred.",
@@ -261,6 +265,8 @@
     "reasonDisabled": "AI is disabled for this function.",
     "reasonFallback": "An available backup will be used; the answer may be incomplete.",
     "refreshFailedBlocked": "AI status could not be refreshed. The last confirmed block still applies.",
-    "checkFailedHint": "Select “Refresh status” to check availability again."
+    "checkFailedHint": "Select “Refresh status” to check availability again.",
+    "checkFailedAt": "Could not check status at {time}.",
+    "checkedAt": "Status checked at {time}."
   }
 }

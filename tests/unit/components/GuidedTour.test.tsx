@@ -152,9 +152,9 @@ describe('GuidedTour', () => {
         expect(screen.getByRole('button', { name: 'Siguiente' })).toHaveFocus();
     });
 
-    it('el tooltip renderizado es solo móvil (md:hidden en el DOM)', () => {
+    it('el tooltip se muestra también en escritorio (sin md:hidden: en vivo /inicio?tour=1 no mostraba nada a 1920 px)', () => {
         render(<GuidedTour userId="u1" />);
-        expect(screen.getByRole('dialog').className).toContain('md:hidden');
+        expect(screen.getByRole('dialog').className).not.toContain('md:hidden');
         expect(screen.getByRole('dialog').className).toContain('env(safe-area-inset-bottom)');
     });
 
@@ -175,8 +175,8 @@ describe('GuidedTour (pines de fuente)', () => {
         expect(source).toContain('useIsoLayoutEffect(() =>');
     });
 
-    it('el tooltip es solo móvil (md:hidden): la barra de pestañas que guía no existe en escritorio', () => {
+    it('el tooltip NO es solo móvil: en escritorio /inicio?tour=1 no mostraba nada (A12, Persona 1)', () => {
         const source = readFileSync(join(process.cwd(), 'components/GuidedTour.tsx'), 'utf8');
-        expect(source).toContain('md:hidden');
+        expect(source).not.toContain('md:hidden');
     });
 });

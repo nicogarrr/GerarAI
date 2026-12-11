@@ -1,4 +1,4 @@
-"""Track record ProPicks ("Ganadores anteriores") desde propick_snapshots."""
+"""Track record ProPicks ("Selecciones anteriores") desde propick_snapshots."""
 
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -280,7 +280,7 @@ def test_currency_note_del_snapshot_se_reenvia_y_solo_cuando_existe():
 def test_avisos_pit_siempre_presentes_y_declaran_no_medido():
     from app.services.propicks_track_record_service import AVISOS_PIT
 
-    assert len(AVISOS_PIT) == 3
+    assert len(AVISOS_PIT) == 4
     assert AVISOS_PIT[0] == (
         "Solo hacia delante: cada selección se congela una vez al mes (el primer congelado del mes gana) "
         "y no se edita después."
@@ -289,9 +289,14 @@ def test_avisos_pit_siempre_presentes_y_declaran_no_medido():
     assert "se fechan por cuándo los guardamos, no por su fecha de presentación" in AVISOS_PIT[1]
     assert "sin retraso de ejecución" in AVISOS_PIT[2] and "sin costes ni impuestos" in AVISOS_PIT[2]
     assert "al cierre del mes" not in AVISOS_PIT[0]
+    # El historial incluye a todas las selecciones, no solo a las ganadoras:
+    # el titulo honesto es "Selecciones anteriores".
+    assert "no solo las ganadoras" in AVISOS_PIT[3]
+    assert "con retorno negativo sigue en la tabla" in AVISOS_PIT[3]
     with _db() as db:
         vacio = build_track_record(db, today=TODAY)
     assert vacio["avisos_pit"] == AVISOS_PIT
+    assert vacio["history_scope"] == "all_picks"
 
 
 def test_avisos_pit_con_snapshots_y_copia_independiente():
@@ -301,8 +306,9 @@ def test_avisos_pit_con_snapshots_y_copia_independiente():
         _seed_two_months(db)
         out = build_track_record(db, today=TODAY)
     assert out["avisos_pit"] == AVISOS_PIT
+    assert out["history_scope"] == "all_picks"
     out["avisos_pit"].append("x")
-    assert len(AVISOS_PIT) == 3
+    assert len(AVISOS_PIT) == 4
 
 
 def test_avisos_pit_en_ingles_mismo_numero_y_orden():
@@ -312,3 +318,4 @@ def test_avisos_pit_en_ingles_mismo_numero_y_orden():
     assert "first freeze of the month wins" in AVISOS_PIT_EN[0]
     assert "NOT MEASURED" in AVISOS_PIT_EN[1] and "filing date" in AVISOS_PIT_EN[1]
     assert "no costs or taxes" in AVISOS_PIT_EN[2]
+    assert "not just the winners" in AVISOS_PIT_EN[3]
