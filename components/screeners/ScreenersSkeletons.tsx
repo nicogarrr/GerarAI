@@ -19,6 +19,26 @@ export function ResultsSectionSkeleton() {
   );
 }
 
+// Esqueleto de la lista de filtros guardados: dos tarjetas como las reales.
+export function SavedScreensSkeleton() {
+  return (
+    <div aria-hidden="true" className="mt-4 grid gap-3">
+      {[0, 1].map((i) => (
+        <div className="min-w-0 rounded-lg border border-gray-800 bg-black/30 p-4" key={i}>
+          <div className="flex items-start gap-3">
+            <div className="min-w-0 flex-1">
+              <Skeleton className="max-w-full h-4 w-36" />
+              <Skeleton className="max-w-full mt-2 h-3 w-56" />
+            </div>
+            <Skeleton className="max-w-full h-9 w-24" />
+          </div>
+          <Skeleton className="max-w-full mt-3 h-5 w-28" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // Matches the five workspace sections while their data streams in.
 export function ScreenersBodySkeleton() {
   return (

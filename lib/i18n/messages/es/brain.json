@@ -8,6 +8,8 @@
   "hintBrain": "Pregunta al Cerebro",
   "sources": {
     "aria": "Fuentes de esta respuesta",
+    "reference": "Fuente {number}: {document}",
+    "conversationAria": "Fuentes de la conversación",
     "title": "Fuentes",
     "page": " · Página {page}",
     "kind": {
@@ -172,6 +174,8 @@
     "sessionExpired": "Sesión caducada. Vuelve a iniciar sesión.",
     "libraryError": "No se pudo consultar la biblioteca. Inténtalo de nuevo.",
     "questionLength": "La pregunta debe tener entre 3 y 2000 caracteres.",
+    "rateLimited": "Hay demasiadas consultas ahora.",
+    "rateLimitedQuota": "La cuota de IA se agotó mientras se procesaba tu pregunta.",
     "guideEmpty": "Guía de {ticker}: respuesta sin texto.",
     "guideError": "No se pudo obtener la guía. Reintenta; no se ha modificado nada.",
     "unknownError": "Lo siento, hubo un error desconocido.",
@@ -261,6 +265,8 @@
     "reasonDisabled": "La IA está desactivada para esta función.",
     "reasonFallback": "Se usará un respaldo disponible; la respuesta puede quedar incompleta.",
     "refreshFailedBlocked": "No se ha podido actualizar el estado. Se mantiene el último bloqueo confirmado.",
-    "checkFailedHint": "Pulsa «Actualizar estado» para volver a comprobar la disponibilidad."
+    "checkFailedHint": "Pulsa «Actualizar estado» para volver a comprobar la disponibilidad.",
+    "checkFailedAt": "No se pudo comprobar el estado a las {time}.",
+    "checkedAt": "Estado comprobado a las {time}."
   }
 }

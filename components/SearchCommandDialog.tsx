@@ -216,11 +216,20 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
     // ya en `mousedown` (botón primario) hace la selección inmune a ese
     // hueco: el gesto empieza a navegar antes de que nada pueda tragarse
     // el clic. El guard evita navegar dos veces si llegan mousedown y
-    // click/onSelect (o Enter) para el mismo resultado.
-    const navigatedRef = useRef(false);
+    // click/onSelect (o Enter) para el mismo resultado. PERO el guard no
+    // puede bloquear un reintento deliberado: si el primer disparo no
+    // navegó (la URL sigue sin ser el destino), un segundo gesto pasado
+    // el hueco del primero (500 ms) vuelve a intentarlo (A11 vivo: «ASTS
+    // FA» no navegó ni con tap ni con Enter en la misma apertura).
+    const navigatedRef = useRef<{ href: string; at: number } | null>(null);
     const goOnce = useCallback((href: string) => {
-        if (navigatedRef.current) return;
-        navigatedRef.current = true;
+        const prev = navigatedRef.current;
+        if (prev && prev.href === href && Date.now() - prev.at < 500) return;
+        if (prev && prev.href === href) {
+            const current = `${window.location.pathname}${window.location.search}`;
+            if (current === href.split('#')[0]) return;
+        }
+        navigatedRef.current = { href, at: Date.now() };
         go(href);
     }, [go]);
 
@@ -236,7 +245,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
         }
         // Nueva apertura, nuevo disparo: el guard de goOnce solo vale para
         // la apertura en curso.
-        navigatedRef.current = false;
+        navigatedRef.current = null;
         // Carga perezosa de las populares. Si ya hay lista (props o cache
         // compartida resuelta antes), no hace falta pedir nada; si no, se
         // pide a la cache compartida (gratis si otra instancia ya la tiene)
@@ -344,6 +353,22 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                             setSelectedValue("");
                             setLoading(Boolean(value.trim()));
                             if (!value.trim()) setStocks([]);
+                        }}
+                        onKeyDown={(event) => {
+                            // Con un comando exacto tecleado («ASTS FA»)
+                            // Enter lo abre (regla #1518) sin depender de la
+                            // selección interna de cmdk: el hover o las
+                            // flechas la mueven a otro ítem y el `value`
+                            // controlado solo la resincroniza cuando cambia,
+                            // así que Enter podía acabar en otro destino o en
+                            // ninguno (A11 vivo: ni tap ni Enter navegaron).
+                            // Sin comando exacto, Enter sigue el camino
+                            // normal de cmdk.
+                            if (exactCommand && event.key === 'Enter') {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                goOnce(exactCommand.command.href(exactCommand.ticker));
+                            }
                         }}
                         placeholder={t('ui.command.inputPlaceholder')}
                         aria-label={t('ui.command.inputAria')}

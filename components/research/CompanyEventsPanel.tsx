@@ -13,6 +13,8 @@ const num = (v: number | null | undefined, locale: Locale, digits = 2): string |
  * Eventos de la empresa: próxima fecha de resultados, últimos trimestres y filings de evento
  * (8-K, 6-K, DEF 14A, 10-K/10-Q) con enlace a la SEC. Todo con su fuente; la ausencia es un
  * estado dicho, nunca un cero ni una fecha supuesta.
+ * Sin título propio: la ficha ya pinta «Eventos y resultados» como h2 de la
+ * sección (auditoría A10: el título salía dos veces en Datos y fuentes).
  */
 export function CompanyEventsPanel({ data, locale = 'es', ticker, refreshSplitsAction }: {
   data: CompanyEventsHub;
@@ -28,7 +30,7 @@ export function CompanyEventsPanel({ data, locale = 'es', ticker, refreshSplitsA
   const hour = knownHour(next?.hour ?? null);
   const list = eventFilings(filings);
   const meetings = meetingFilings(filings);
-  return <Panel title={t('research.companyEvents.title')}>
+  return <Panel>
     <p className="mb-3 text-sm text-gray-400">{t('research.companyEvents.intro')}</p>
     <section className="mb-4" aria-label={t('research.companyEvents.nextTitle')}>
       <h3 className="text-sm font-medium text-gray-200">{t('research.companyEvents.nextTitle')}</h3>
