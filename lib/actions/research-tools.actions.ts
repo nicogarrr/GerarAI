@@ -259,6 +259,37 @@ function localizedFormNumber(
   return value;
 }
 
+/** La lista de principios no puede tumbar la Biblioteca entera (A12 en
+ *  vivo: un clic en el filtro «aprobados» dejó /knowledge rota ~5 min,
+ *  con el error boundary a pantalla completa y «Reintentar» volviendo a
+ *  romperla, refs. 123169351 y 3907157030). Si la lectura con filtro
+ *  falla, se reintenta sin filtro (la misma llamada que carga la página
+ *  normal); si también falla, la página pinta documentos y colecciones y
+ *  la sección de principios declara el fallo con salida, en vez de
+ *  lanzar. La causa del fallo no se afirma: las dos referencias
+ *  distintas y la degradación del motor de esa hora (17:47–17:50 CET)
+ *  apuntan a saturación del backend, no a un bug determinista de la
+ *  consulta, y el endpoint (principios por estado + offset) no muestra
+ *  un fallo evidente en lectura. */
+type PrinciplesPage = { items: InvestmentPrinciple[]; total: number; proposed_total: number };
+
+async function fetchPrinciplesPage({ principleOffset, status }: { principleOffset: number; status?: string }): Promise<{ page: PrinciplesPage | null; filterFailed: boolean }> {
+  const base = `/api/knowledge/principles/page?limit=50&offset=${principleOffset}`;
+  const filtered = status ? `${base}&status=${encodeURIComponent(status)}` : base;
+  try {
+    return { page: await researchRequest<PrinciplesPage>(filtered), filterFailed: false };
+  } catch (error) {
+    if (!status) return { page: null, filterFailed: false };
+    console.error('[knowledge] principles filter failed, retrying unfiltered', error);
+    try {
+      return { page: await researchRequest<PrinciplesPage>(base), filterFailed: true };
+    } catch (retryError) {
+      console.error('[knowledge] principles unfiltered retry failed', retryError);
+      return { page: null, filterFailed: false };
+    }
+  }
+}
+
 export async function getKnowledgeLibrary(options: { documentOffset?: number; principleOffset?: number; status?: string; q?: string } = {}) {
   const documentOffset = Number.isSafeInteger(options.documentOffset) && options.documentOffset! >= 0 ? options.documentOffset! : 0;
   const principleOffset = Number.isSafeInteger(options.principleOffset) && options.principleOffset! >= 0 ? options.principleOffset! : 0;
@@ -267,10 +298,10 @@ export async function getKnowledgeLibrary(options: { documentOffset?: number; pr
   // la página normal sigue dando el total y los recuentos por colección.
   // Límite 20: la Biblioteca pagina de 20 en 20 (auditoría 5 §7).
   const q = (options.q ?? '').trim().slice(0, 200);
-  const [collections, documentPage, principlePage, jobs, search, thesisSyncFailed] = await Promise.all([
+  const [collections, documentPage, principlesResult, jobs, search, thesisSyncFailed] = await Promise.all([
     researchRequest<KnowledgeCollection[]>('/api/knowledge/collections'),
     researchRequest<{ items: KnowledgeDocument[]; total: number; collection_counts: Record<string, number>; scope?: 'tenant' | 'shared' }>(`/api/knowledge/documents/page?limit=${q ? 1 : 20}&offset=${q ? 0 : documentOffset}`),
-    researchRequest<{ items: InvestmentPrinciple[]; total: number; proposed_total: number }>(`/api/knowledge/principles/page?limit=50&offset=${principleOffset}${status}`),
+    fetchPrinciplesPage({ principleOffset, status: options.status }),
     researchRequest<KnowledgeProcessingJob[]>('/api/knowledge/jobs?limit=100'),
     q
       ? researchRequest<{ items: KnowledgeDocument[]; total: number; query: string; scope?: 'tenant' | 'shared' }>(`/api/knowledge/documents/search?q=${encodeURIComponent(q)}&limit=20&offset=${documentOffset}`)
@@ -279,11 +310,13 @@ export async function getKnowledgeLibrary(options: { documentOffset?: number; pr
     // falla, la pagina sigue sin el panel en vez de caer entera.
     researchRequest<KnowledgeProcessingJob[]>('/api/knowledge/thesis-sync/failed?limit=100').catch(() => null),
   ]);
+  const principlePage = principlesResult.page;
   return { collections, documents: search ? search.items : documentPage.items, documentTotal: documentPage.total,
     documentSearch: search ? { query: q, total: search.total } : null,
     scope: search ? (search.scope ?? 'tenant') : (documentPage.scope ?? 'tenant'),
-    collectionCounts: documentPage.collection_counts, principles: principlePage.items,
-    principleTotal: principlePage.total, proposedTotal: principlePage.proposed_total, jobs,
+    collectionCounts: documentPage.collection_counts, principles: principlePage?.items ?? [],
+    principleTotal: principlePage?.total ?? 0, proposedTotal: principlePage?.proposed_total ?? null,
+    principlesError: principlePage === null, principlesFilterFailed: principlesResult.filterFailed, jobs,
     thesisSyncFailed: thesisSyncFailed ?? [] };
 }
 
