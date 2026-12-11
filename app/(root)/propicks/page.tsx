@@ -6,6 +6,7 @@ import ProPicksTabs from '@/components/proPicks/ProPicksTabs';
 import ProPicksLoadError from '@/components/proPicks/ProPicksLoadError';
 import { MethodologyDisclosure } from '@/components/ui/methodology-disclosure';
 import { AppError } from '@/lib/types/errors';
+import { isProPicksTab } from '@/lib/propicks/tabs';
 import { getLocale, getT } from '@/lib/i18n/server';
 
 // Dinámica (antes `revalidate = 3600`): con ISR, un fallo transitorio del motor
@@ -22,8 +23,15 @@ export async function generateMetadata(): Promise<Metadata> {
     };
 }
 
-export default async function ProPicksPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+export default async function ProPicksPage({ searchParams }: { searchParams: Promise<{ tab?: string | string[] }> }) {
     const { tab } = await searchParams;
+    // `handleTabChange` escribe ?tab= para TODAS las vistas (incluidas las
+    // subvistas de Picks: oportunidades, joyas, deepvalue, radar), pero la
+    // página solo restauraba 'paper' y caía a 'picks' en el resto: un enlace
+    // a /propicks?tab=oportunidades (o el redirect /dca) aterrizaba en Picks
+    // (auditoría 7: la DCA no tenía entrada direccionable). Se restaura
+    // cualquier vista válida; lo demás cae a 'picks' como antes.
+    const initialTab = isProPicksTab(tab) ? tab : 'picks';
     const [locale, t] = await Promise.all([getLocale(), getT()]);
     // El render inicial usa el run persistido: no consulta fuentes externas opcionales.
     let initialResult: Awaited<ReturnType<typeof generateEnhancedProPicksWithRun>>;
@@ -74,7 +82,7 @@ export default async function ProPicksPage({ searchParams }: { searchParams: Pro
             </div>
 
             {/* Picks IA + Backtesting por estrategia */}
-            <ProPicksTabs initialTab={tab === 'paper' ? 'paper' : 'picks'} strategies={strategies} initialPicks={initialResult.picks} generatedAt={generatedAt} passedCount={initialResult.passedCount} initialFollowedSymbols={initialFollowedSymbols} shared={initialResult.shared} />
+            <ProPicksTabs initialTab={initialTab} strategies={strategies} initialPicks={initialResult.picks} generatedAt={generatedAt} passedCount={initialResult.passedCount} initialFollowedSymbols={initialFollowedSymbols} shared={initialResult.shared} />
         </main>
     );
 }

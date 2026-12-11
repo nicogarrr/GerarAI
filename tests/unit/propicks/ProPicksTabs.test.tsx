@@ -2,12 +2,15 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProPick } from '@/lib/actions/proPicks.actions';
 
-const { runWalkForwardBacktest, generateProPicksForStrategy } = vi.hoisted(() => ({
+const { runWalkForwardBacktest, generateProPicksForStrategy, generateEnhancedProPicksWithRun } = vi.hoisted(() => ({
     runWalkForwardBacktest: vi.fn(),
     generateProPicksForStrategy: vi.fn(),
+    generateEnhancedProPicksWithRun: vi.fn(),
 }));
 vi.mock('@/lib/actions/propicks-backtest.actions', () => ({ runWalkForwardBacktest }));
-vi.mock('@/lib/actions/proPicks.actions', () => ({ generateProPicksForStrategy }));
+vi.mock('@/lib/actions/proPicks.actions', () => ({ generateProPicksForStrategy, generateEnhancedProPicksWithRun, getAvailableStrategies: async () => [] }));
+vi.mock('@/lib/actions/watchlist.actions', () => ({ getWatchlistState: async () => ({ items: [] }) }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
 
 // Hijos pesados (cada uno con su propio test o sus propias server actions):
 // aquí solo se comprueba lo que ProPicksTabs les pasa y cuándo los monta.
@@ -19,6 +22,7 @@ vi.mock('@/components/proPicks/EnhancedProPicksContent', () => ({
         </div>
     ),
 }));
+vi.mock('@/components/proPicks/RadarDcaView', () => ({ default: () => <div>vista-oportunidades-DCA</div> }));
 vi.mock('@/components/proPicks/GemsView', () => ({ default: () => <div>vista-joyas</div> }));
 vi.mock('@/components/proPicks/PaperTradingView', () => ({ default: () => <div>vista-paper</div> }));
 vi.mock('@/components/proPicks/TrackRecordView', () => ({ default: () => <div>vista-track-record</div> }));
@@ -50,6 +54,7 @@ vi.mock('@/components/proPicks/MonthlyRebalanceView', () => ({
     ),
 }));
 
+import ProPicksPage from '@/app/(root)/propicks/page';
 import ProPicksTabs from '@/components/proPicks/ProPicksTabs';
 
 const pick = (symbol: string, asOf = '2026-10-27'): ProPick =>
@@ -82,6 +87,14 @@ beforeEach(() => {
 });
 
 describe('ProPicksTabs', () => {
+    it('el deep link abre y renderiza la subvista DCA, no Selección IA', async () => {
+        generateEnhancedProPicksWithRun.mockResolvedValueOnce({ picks: [], passedCount: null });
+        render(await ProPicksPage({ searchParams: Promise.resolve({ tab: 'oportunidades' }) }));
+        expect(screen.getByRole('button', { name: 'Oportunidades DCA', pressed: true })).toBeVisible();
+        expect(await screen.findByText('vista-oportunidades-DCA')).toBeVisible();
+        expect(screen.getByTestId('picks')).not.toBeVisible();
+    });
+
     it('muestra las 8 pestañas y arranca en Selección IA con los datos del servidor', () => {
         render(<ProPicksTabs strategies={strategies} initialPicks={[pick('A'), pick('B')]} generatedAt="2026-10-27" passedCount={7} />);
         expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
