@@ -523,6 +523,7 @@
   "tearsheetExtra": {
     "title": "Estadísticas de rentabilidad",
     "noData": "No hay retornos suficientes para calcular Sharpe, caída máxima o porcentaje de días positivos.",
+    "loadError": "No se pudieron cargar las estadísticas de rentabilidad. Reintenta en unos segundos.",
     "insufficientShort": "Historial insuficiente",
     "insufficientNote": "Sharpe, caída máxima y ratio de acierto se muestran desde {min} sesiones de historial; ahora hay {n}. Con menos, la cifra no tiene sentido estadístico.",
     "sessionOne": "1 sesión",

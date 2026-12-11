@@ -91,8 +91,8 @@ function Stream<T>({ promise, render }: { promise: Promise<T>; render: (value: T
 // gráfico, y use() devuelve siempre el mismo objeto ya resuelto, así que el
 // memo se salta el repintado igual que el useMemo anterior (contrato cubierto
 // por tests/unit/components/PortfolioTabs.render.test.tsx).
-const TearsheetStreamPanel = memo(function TearsheetStreamPanel({ result }: { result: { value: PortfolioTearsheetType | null } }) {
-    return <PortfolioTearsheet tearsheet={result.value} />;
+const TearsheetStreamPanel = memo(function TearsheetStreamPanel({ result }: { result: { value: PortfolioTearsheetType | null; error: string | null } }) {
+    return <PortfolioTearsheet tearsheet={result.value} loadError={result.error} />;
 });
 
 const NAV_PERIODS = ['1S', '1M', '3M', '6M', 'YTD', '1A', 'Todo'] as const;

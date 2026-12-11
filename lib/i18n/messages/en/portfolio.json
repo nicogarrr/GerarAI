@@ -523,6 +523,7 @@
   "tearsheetExtra": {
     "title": "Performance statistics",
     "noData": "There are not enough returns to compute Sharpe, maximum drawdown or the share of positive days.",
+    "loadError": "Performance statistics could not be loaded. Try again in a few seconds.",
     "insufficientShort": "Insufficient history",
     "insufficientNote": "Sharpe, max drawdown and win rate are shown from {min} sessions of history; there are {n} now. With fewer, the figure is not statistically meaningful.",
     "sessionOne": "1 session",

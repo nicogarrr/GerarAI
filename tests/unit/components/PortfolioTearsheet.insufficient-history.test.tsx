@@ -72,3 +72,24 @@ describe('PortfolioTearsheet con historial insuficiente (#6870)', () => {
         expect(screen.queryByTestId('tearsheet-insufficient-history')).not.toBeInTheDocument();
     });
 });
+
+describe('PortfolioTearsheet con error de carga (#7797)', () => {
+    // Un fallo del fetch de riesgo NO es «historial insuficiente»: el panel
+    // del stream pierde result.error y la tarjeta mentia el estado.
+    it('con loadError muestra fallo de carga, no historial insuficiente ni metricas', () => {
+        render(<PortfolioTearsheet tearsheet={tearsheetWith(2)} loadError="boom" />);
+        expect(screen.getByTestId('tearsheet-load-error')).toHaveTextContent(
+            'portfolio.tearsheetExtra.loadError',
+        );
+        expect(screen.queryByText('portfolio.tearsheetExtra.noData')).not.toBeInTheDocument();
+        expect(screen.queryAllByText('portfolio.tearsheetExtra.insufficientShort')).toHaveLength(0);
+        expect(screen.queryByTestId('tearsheet-insufficient-history')).not.toBeInTheDocument();
+        expect(screen.queryByText('N(1.23)')).not.toBeInTheDocument();
+    });
+
+    it('sin error y sin datos mantiene el mensaje de historial insuficiente', () => {
+        render(<PortfolioTearsheet tearsheet={null} loadError={null} />);
+        expect(screen.getByText('portfolio.tearsheetExtra.noData')).toBeInTheDocument();
+        expect(screen.queryByTestId('tearsheet-load-error')).not.toBeInTheDocument();
+    });
+});

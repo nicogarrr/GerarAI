@@ -8,9 +8,12 @@ import { MIN_SESSIONS_FOR_RISK_STATS, hasEnoughRiskHistory } from '@/lib/portfol
 
 type Props = {
     tearsheet: PortfolioTearsheet | null;
+    // Fallo de carga del stream: estado distinto de «historial insuficiente».
+    // Un error de red/servidor no dice nada sobre cuánto historial hay.
+    loadError?: string | null;
 };
 
-export default function PortfolioTearsheet({ tearsheet }: Props) {
+export default function PortfolioTearsheet({ tearsheet, loadError }: Props) {
     const ti = useT();
     const f = useFormat();
     const formatMetric = (value: number | null, digits = 2): string =>
@@ -19,6 +22,21 @@ export default function PortfolioTearsheet({ tearsheet }: Props) {
     const formatRatioPercent = (value: number | null, digits = 2): string =>
         f.formatPercent(value, { fromRatio: true, digits });
     const metrics = tearsheet?.metrics ?? null;
+
+    if (loadError) {
+        return (
+            <Card>
+                <CardHeader className="pb-2">
+                    <CardTitle className="text-lg text-gray-100">{ti('portfolio.tearsheetExtra.title')}</CardTitle>
+                </CardHeader>
+                <CardContent>
+                    <p className="text-sm text-gray-400" data-testid="tearsheet-load-error">
+                        {ti('portfolio.tearsheetExtra.loadError')}
+                    </p>
+                </CardContent>
+            </Card>
+        );
+    }
 
     if (!tearsheet || !metrics || metrics.n_observations < 2) {
         return (
