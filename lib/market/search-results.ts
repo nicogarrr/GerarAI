@@ -109,7 +109,8 @@ export function relevantSearchResults<T extends SearchRow>(rows: T[], query: str
     const needle = foldSearchQuery(effective).toUpperCase();
     return rows.filter((row) => {
         const symbol = foldSearchQuery(row.symbol || '').toUpperCase();
+        const display = foldSearchQuery(row.displaySymbol || '').toUpperCase();
         const name = foldSearchQuery(row.description || '').toUpperCase();
-        return symbol.includes(needle) || name.includes(needle);
+        return symbol.includes(needle) || display.includes(needle) || name.includes(needle);
     });
 }

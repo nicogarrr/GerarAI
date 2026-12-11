@@ -258,7 +258,7 @@ describe('searchStocksWithStatus', () => {
         expect(result.stocks.map((s) => s.symbol)).not.toContain('BBGI');
     });
 
-    it('A11 vivo: «DCA» no pone NVDA primera — el ticker exacto va primero aunque ninguna fuente lo devuelva', async () => {
+    it('A11 vivo: «DCA» no muestra NVDA ni inventa una fila si ninguna fuente la acredita', async () => {
         const { searchStocksWithStatus } = await loadModule('key');
         fetchJSON.mockImplementation(async (url: string) => {
             if (url.includes('/search?')) {
@@ -269,8 +269,7 @@ describe('searchStocksWithStatus', () => {
         });
         const result = await searchStocksWithStatus('DCA');
         expect(result.status).toBe('ok');
-        expect(result.stocks.map((s) => s.symbol)).toEqual(['DCA']);
-        expect(result.stocks[0]?.fichaCoverage).toBe('unknown');
+        expect(result.stocks).toEqual([]);
     });
 
     it('proveedor caído con ticker corto: sigue siendo error (la garantía no tapa el fallo)', async () => {

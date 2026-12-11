@@ -43,6 +43,11 @@ describe('relevantSearchResults (A11 vivo)', () => {
         const rows = [r('BBGI', 'Beasley Broadcast Group Inc'), r('BBG', 'Bill Barrett Corp'), r('AAPL', 'Apple Inc')];
         expect(syms(relevantSearchResults(rows, 'AAPL'))).toEqual(['AAPL']);
     });
+    it('conserva el símbolo acreditado por displaySymbol aunque el proveedor use otro separador', () => {
+        const row = { ...r('BRK-B', 'Berkshire Hathaway'), displaySymbol: 'BRK.B' };
+        expect(relevantSearchResults([r('BBGI', 'Beasley'), row], 'BRK.B')).toEqual([row]);
+        expect(relevantSearchResults([r('BBGI', 'Beasley'), row], 'BRK.B FA')).toEqual([row]);
+    });
     it('ticker corto: «DCA» no deja pasar NVDA, que no contiene «DCA»', () => {
         const rows = [r('NVDA', 'NVIDIA Corp'), r('DCA', 'DCA Corp')];
         expect(syms(relevantSearchResults(rows, 'DCA'))).toEqual(['DCA']);
