@@ -65,7 +65,7 @@ export function CompanyNovelties({ ticker }: { ticker: string }) {
                     <ol className="mt-2 list-decimal space-y-2 pl-5">
                         {data.items.map((item) => (
                             <li key={item.id}>
-                                <span className="text-gray-100">{item.titulo}</span>
+                                <span className="text-gray-100">{item.titulo}</span>{' '}
                                 <span className="ml-2 rounded border border-gray-600 px-1.5 py-0.5 text-[11px] text-gray-300" data-evidence={item.evidencia}>
                                     {t(EVIDENCE_KEYS[item.evidencia])}
                                 </span>

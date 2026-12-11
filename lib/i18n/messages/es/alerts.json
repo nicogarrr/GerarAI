@@ -83,7 +83,7 @@
   },
   "channels": {
     "label": "Canales",
-    "emailPush": "correo y push: según los tipos activos",
+    "emailPush": "correo y push: estado en Canales de entrega",
     "telegramConfigured": "Telegram configurado en el servidor",
     "telegramMissing": "Telegram sin configurar"
   },
@@ -268,7 +268,7 @@
     "noMatch": "Ninguna alerta coincide con el filtro.",
     "clearFilters": "Quitar filtros",
     "paginationLabel": "Lista de alertas",
-    "showing": "Filas {from}-{to} de {total}",
+    "showing": "Filas {from}-{to} de {total} valores",
     "invalidationThreshold": "Umbral de invalidación: {threshold}",
     "groupFiredOne": "{count} disparada",
     "groupFiredMany": "{count} disparadas",

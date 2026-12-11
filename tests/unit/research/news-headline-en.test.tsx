@@ -44,4 +44,15 @@ describe('titulares de noticias con el inglés elegido', () => {
     expect(container.textContent).toContain('Acme gana un gran contrato de la NASA');
     expect(container.textContent).toContain('Ver original');
   });
+
+  it('en español, un titular extranjero sin traducción se etiqueta con su idioma', async () => {
+    // Sin traducción guardada y con el intento fallido: se ve el original y
+    // se dice que lo es, con la etiqueta del idioma.
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ status: 'original' }), { status: 200 }));
+    const noTranslation = { ...event, headline_translation: undefined };
+    render(<NewsHeadline event={noTranslation} />);
+    expect(await screen.findByText(/Titular original \(sin traducir\)/)).toBeInTheDocument();
+    expect(screen.getByText('EN')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });

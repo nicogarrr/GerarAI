@@ -30,6 +30,26 @@ describe('ThesisDecisionCard', () => {
         expect(link).toHaveAttribute('href', '/track-record');
     });
 
+    it('el veredicto lleva junto el aviso de investigación (no asesoramiento) y la fecha es de generación, no de revisión', () => {
+        render(<ThesisDecisionCard thesis={thesis} model={{ publishable: true }} currency="USD" locale="es" />);
+        const card = screen.getByTestId('thesis-decision-card');
+        expect(card).toHaveTextContent('Investigación, no asesoramiento financiero');
+        expect(card).toHaveTextContent(/Generada: /);
+        expect(card).not.toHaveTextContent('Última revisión');
+    });
+
+    it('quema de caja también lleva el aviso junto al veredicto', () => {
+        const row = {
+            ...thesis,
+            status: 'quema_de_caja',
+            executive_summary: 'Quema de caja: en el último ejercicio la empresa consumió caja.',
+            valuation_basis: { insufficient_signature: { reason: 'Quema de caja', engine: 'standard_dcf', method: 'standard_dcf' } },
+        };
+        render(<ThesisDecisionCard thesis={row} model={{ publishable: false }} currency="USD" locale="es" />);
+        expect(screen.getByTestId('thesis-decision-cash-burn')).toBeInTheDocument();
+        expect(screen.getByTestId('thesis-decision-cash-burn').parentElement).toHaveTextContent('Investigación, no asesoramiento financiero');
+    });
+
     it('las cifras no se solapan en tarjetas estrechas: grid auto-fit en vez de 3 columnas fijas', () => {
         // A xl la tarjeta gemela queda a ~297px y sm:grid-cols-3 daba vías de ~70px:
         // «164,69 US$» (99px, NBSP no parte) se montaba sobre la celda vecina
@@ -93,6 +113,8 @@ describe('ThesisDecisionCard', () => {
             expect(card).not.toHaveTextContent('Margen bruto < 40 %');
             expect(card.querySelectorAll('ul')).toHaveLength(0);
             expect(screen.queryByRole('link', { name: /Cómo acertamos/ })).toBeNull();
+            // La variante compacta también lleva el aviso junto al veredicto.
+            expect(card).toHaveTextContent('Investigación, no asesoramiento financiero');
         });
 
         it('la tarjeta completa sigue pintando las listas (contraste con compact)', () => {

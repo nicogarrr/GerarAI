@@ -23,7 +23,6 @@ export default async function TrackRecordPage() {
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-4xl flex-col gap-6">
       <PageHeader
-        kicker={t('research.trackRecordPage.kicker')}
         title={t('research.trackRecordPage.title')}
         description={t('research.trackRecordPage.description')}
       />

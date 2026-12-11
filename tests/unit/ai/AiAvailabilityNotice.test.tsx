@@ -23,6 +23,23 @@ describe('AI readiness before the user sends anything', () => {
         await waitFor(() => expect(m.generate).toHaveBeenCalledTimes(1));
         expect(m.get).toHaveBeenCalledTimes(2);
     });
+    it('la espera del bloqueo se dice en horas o minutos, no en segundos crudos', async () => {
+        // El backend devuelve segundos crudos: «espera al menos 70.682 s» (~19,6 h).
+        m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, retry_after_seconds: 70682 });
+        render(<Demo />);
+        expect(await screen.findByText(/IA en pausa/)).toBeInTheDocument();
+        expect(screen.getByText(/19 horas/)).toBeInTheDocument();
+        expect(screen.queryByText(/70682/)).not.toBeInTheDocument();
+    });
+    it('esperas cortas siguen en segundos y medias en minutos', async () => {
+        m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, retry_after_seconds: 300 });
+        const { unmount } = render(<Demo />);
+        expect(await screen.findByText(/5 minutos/)).toBeInTheDocument();
+        unmount();
+        m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, retry_after_seconds: 45 });
+        render(<Demo />);
+        expect(await screen.findByText(/45 s/)).toBeInTheDocument();
+    });
     it('does not offer retry or send while breaker is active; refresh never generates', async () => {
         m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, retry_after_seconds: 60 });
         render(<Demo />);

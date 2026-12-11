@@ -170,9 +170,8 @@
     "stable": "stable"
   },
   "trackRecordPage": {
-    "metaTitle": "How we did | GerarAI",
+    "metaTitle": "How we did",
     "metaDescription": "Real outcome of published theses at 6 and 12 months, with hits, misses and sample size.",
-    "kicker": "Evidence",
     "title": "How we did",
     "description": "What happened to our published theses: hit rate, median error and sample at 6 and 12 months. If the sample is not mature yet, we say so; we do not invent it.",
     "byCompany": "By company",
@@ -195,8 +194,9 @@
     "margin": "Margin of safety",
     "catalysts": "Catalysts",
     "invalidation": "Thesis breaks if",
-    "reviewed": "Last review: {date}",
-    "open": "Read the full thesis"
+    "generated": "Generated: {date}",
+    "open": "Read the full thesis",
+    "disclaimerShort": "Research, not financial advice."
   },
   "fichaReadFullThesis": "Read full thesis",
   "fichaRegenerateThesis": "Regenerate thesis",

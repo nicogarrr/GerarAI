@@ -83,7 +83,7 @@
   },
   "channels": {
     "label": "Channels",
-    "emailPush": "email and push: according to the enabled types",
+    "emailPush": "email and push: status in Delivery channels",
     "telegramConfigured": "Telegram configured on the server",
     "telegramMissing": "Telegram not configured"
   },
@@ -268,7 +268,7 @@
     "noMatch": "No alert matches the filter.",
     "clearFilters": "Clear filters",
     "paginationLabel": "Alert list",
-    "showing": "Rows {from}-{to} of {total}",
+    "showing": "Rows {from}-{to} of {total} tickers",
     "invalidationThreshold": "Invalidation threshold: {threshold}",
     "groupFiredOne": "{count} triggered",
     "groupFiredMany": "{count} triggered",

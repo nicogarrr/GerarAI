@@ -247,6 +247,10 @@
     "degraded": "IA limitada: se usará un respaldo disponible. La respuesta puede quedar incompleta.",
     "unverified": "IA configurada. Si el proveedor no responde, verás datos con fuente o secciones N/D, no un análisis completo.",
     "wait": "El bloqueo conocido se revisará al actualizar el estado. Espera al menos {seconds} s.",
+    "waitMinute": "El bloqueo conocido se revisará al actualizar el estado. Espera al menos 1 minuto.",
+    "waitMinutes": "El bloqueo conocido se revisará al actualizar el estado. Espera al menos {minutes} minutos.",
+    "waitHour": "El bloqueo conocido se revisará al actualizar el estado. Espera al menos 1 hora.",
+    "waitHours": "El bloqueo conocido se revisará al actualizar el estado. Espera al menos {hours} horas.",
     "localOnly": "Estado local de esta función, sin consultar ni gastar en modelos. No confirma cuota ni disponibilidad del proveedor.",
     "refresh": "Actualizar estado"
   }
