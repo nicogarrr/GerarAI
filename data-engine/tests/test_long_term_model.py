@@ -26,13 +26,13 @@ def _cleanup() -> None:
         db.close()
 
 
-def _fact(db, company, metric: str, value: float, year: int) -> None:
+def _fact(db, company, metric: str, value: float, year: int, *, unit: str = "EUR") -> None:
     db.add(
         FinancialFact(
             company_id=company.id,
             metric=metric,
             value=Decimal(str(value)),
-            unit="shares" if metric == "shares_diluted" else "USD",
+            unit="shares" if metric == "shares_diluted" else unit,
             period=f"FY{year}",
             fiscal_year=year,
             fiscal_quarter="FY",
@@ -43,7 +43,8 @@ def _fact(db, company, metric: str, value: float, year: int) -> None:
     )
 
 
-def test_long_term_model_returns_scenarios_and_source_trace():
+@pytest.mark.parametrize("mixed_metric", [None, "net_debt", "free_cash_flow", "derived_fcf", "revenue", "unknown_currency"])
+def test_long_term_model_returns_scenarios_and_source_trace(mixed_metric):
     _cleanup()
     db = SessionLocal()
     try:
@@ -71,16 +72,18 @@ def test_long_term_model_returns_scenarios_and_source_trace():
             (2024, 146, 31, 9.5),
             (2025, 160, 35, 9.3),
         ]:
-            _fact(db, company, "revenue", revenue, year)
+            _fact(db, company, "revenue", revenue, year, unit="GBP" if mixed_metric == "revenue" and year == 2020 else "EUR")
             _fact(db, company, "gross_profit", revenue * 0.60, year)
             _fact(db, company, "operating_income", revenue * 0.20, year)
             _fact(db, company, "ebitda", revenue * 0.25, year)
             _fact(db, company, "net_income", revenue * 0.15, year)
-            _fact(db, company, "free_cash_flow", fcf, year)
+            if mixed_metric != "derived_fcf" or year != 2024:
+                _fact(db, company, "free_cash_flow", fcf, year, unit="GBP" if mixed_metric == "free_cash_flow" and year == 2024 else "EUR")
             _fact(db, company, "operating_cash_flow", fcf + 8, year)
-            _fact(db, company, "capital_expenditure", -8, year)
+            _fact(db, company, "capital_expenditure", -8, year, unit="GBP" if mixed_metric == "derived_fcf" and year == 2024 else "EUR")
             _fact(db, company, "shares_diluted", shares, year)
-            _fact(db, company, "net_debt", 50 - (year - 2020) * 2, year)
+            debt_unit = {"net_debt": "GBP", "unknown_currency": "XXX"}.get(mixed_metric, "EUR") if year == 2025 else "EUR"
+            _fact(db, company, "net_debt", 50 - (year - 2020) * 2, year, unit=debt_unit)
             _fact(db, company, "total_debt", 100, year)
             _fact(db, company, "total_equity", 300, year)
             _fact(db, company, "cash_and_equivalents", 50, year)
@@ -119,7 +122,15 @@ def test_long_term_model_returns_scenarios_and_source_trace():
     assert payload["historical_review"]["years_covered"] == 6
     assert len(payload["scenarios"]["base"]["forecast"]) == 5
     assert payload["scenarios"]["base"]["year_5"]["free_cash_flow"] > 0
-    assert payload["scenarios"]["base"]["valuation"]["value_per_share"] > 0
+    assert payload["currency"] == "USD"  # Listing currency, not valuation currency.
+    assert sum(scenario["probability"] for scenario in payload["scenarios"].values()) == pytest.approx(1)
+    for scenario in payload["scenarios"].values():
+        if mixed_metric:
+            assert scenario["valuation"] is None
+            assert scenario["valuation_blockers"] == ["valuation_currency_unverified"]
+        else:
+            assert scenario["valuation"]["currency"] == "EUR"
+            assert scenario["valuation"]["value_per_share"] > 0
     assert payload["framework"]["key"] == "generic_fcf"
     assert payload["market_opportunity"]["status"] == "ok"
     assert payload["market_opportunity"]["top_down"]["tam"]["value"] > 0
@@ -128,7 +139,9 @@ def test_long_term_model_returns_scenarios_and_source_trace():
     assert payload["assumptions"]["revenue_growth"]["source_fact_ids"]
     assert payload["scenarios"]["base"]["forecast"][0]["evidence"]["free_cash_flow"]["source_fact_ids"]
     assert payload["driver_formula"]["formula_key"] == "reported_revenue_bridge"
-    assert payload["scenarios"]["base"]["driver_operating_model"]["status"] == "driver_based"
+    assert payload["scenarios"]["base"]["driver_operating_model"]["status"] == (
+        "invalid_driver_dimensions" if mixed_metric == "revenue" else "driver_based"
+    )
     first_forecast = payload["scenarios"]["base"]["forecast"][0]
     assert first_forecast["funding_model"]["debt_trend_status"] == "historical_cagr"
     assert first_forecast["invested_capital"] > 350

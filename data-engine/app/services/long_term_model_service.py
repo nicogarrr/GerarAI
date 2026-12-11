@@ -31,7 +31,7 @@ from app.models import (
 from app.services.company_framework import CompanyFramework, resolve_company_framework
 from app.services.declared_input_service import DeclaredInputService
 from app.services.driver_assumption_service import DriverAssumptionService
-from app.services.driver_dimensions import driver_metadata
+from app.services.driver_dimensions import DRIVER_DIMENSIONS, driver_metadata
 from app.services.driver_operating_model import FORMULAS, DriverOperatingModel
 from app.services.fundamental_model_repository import FundamentalModelRepository
 from app.services.inferred_input_service import MIN_WACC_TERMINAL_SPREAD, InferredInputService
@@ -43,7 +43,7 @@ from app.services.owner_earnings import (
     owner_earnings,
 )
 from app.services.split_adjustment import fact_split_factor, split_after_price
-from app.valuation.currency import fact_currency, resolve_fx
+from app.valuation.currency import fact_currency, monetary_amount_scale, resolve_fx
 from app.valuation.engines.base import (
     adr_ratio,
     default_terminal_growth,
@@ -459,6 +459,23 @@ def _adjust_share_facts(
     return adjusted
 
 
+# These ISO codes are accounting units or metals, not cash-flow currencies.
+_NON_VALUATION_CURRENCIES = frozenset({"XAG", "XAU", "XBA", "XBB", "XBC", "XBD", "XDR", "XPD", "XPT", "XSU", "XUA"})
+
+
+def _valuation_currency(raw_unit: str | None) -> str | None:
+    scale = monetary_amount_scale(raw_unit)
+    if scale is None or scale[1] != 1 or scale[0] in _NON_VALUATION_CURRENCIES:
+        return None
+    return scale[0]
+
+
+def _valuation_driver_currency(unit: str | None) -> str | None:
+    # A price can be per customer, unit, etc., without changing its code.
+    amount = (unit or "").lower().replace("_per_", "/").replace(" per ", "/")
+    return _valuation_currency(amount.split("/", 1)[0])
+
+
 _VALUATION_BLOCKER_PHRASES = {
     "forecast_missing": "driver forecast",
     "current_net_debt_missing": "current net debt",
@@ -650,6 +667,7 @@ class LongTermModelService:
                     assumptions=assumptions,
                     fact_cache=fact_cache,
                     latest_year=latest_year,
+                    driver_forecast=driver_forecast,
                 )
                 scenarios[name]["driver_operating_model"] = driver_forecast
 
@@ -722,6 +740,8 @@ class LongTermModelService:
                         assumptions=assumptions,
                         fact_cache=fact_cache,
                         latest_year=latest_year,
+                        driver_forecast=driver_forecast,
+                        market_opportunity=market_opportunity,
                     )
                     scenarios[name]["driver_operating_model"] = driver_forecast
                 market_opportunity = MarketOpportunityEngine().build(
@@ -781,6 +801,7 @@ class LongTermModelService:
         payload = {
             "ticker": company.ticker,
             "company": company.name,
+            # Listing currency describes the quote, not the forward DCF.
             "currency": company.currency,
             "status": status,
             "publishable": (
@@ -2005,6 +2026,80 @@ class LongTermModelService:
         derived = _derived_fcf(ocf, capex)
         return float(derived) if derived is not None else None
 
+    def _scenario_currency(
+        self,
+        *,
+        fact_cache: dict[str, list[FinancialFact]],
+        latest_year: int,
+        assumptions: dict[str, Assumption],
+        driver_forecast: dict[str, Any] | None,
+        forecast: list[dict[str, Any]],
+        market_opportunity: dict[str, Any] | None,
+        uses_terminal_shares: bool,
+    ) -> str | None:
+        """Prove a single unit for the raw monetary inputs; do not infer FX."""
+        revenue = self._fact_for_year(fact_cache["revenue"], latest_year)
+        debt = self._fact_for_year(fact_cache["net_debt"], latest_year)
+        currency = _valuation_currency(revenue.unit if revenue else None)
+        if currency is None or debt is None or _valuation_currency(debt.unit) != currency:
+            return None
+
+        by_id = {fact.id: fact for facts in fact_cache.values() for fact in facts}
+        assumption_keys = ["revenue_growth", "fcf_margin"]
+        if uses_terminal_shares:
+            # The fallback denominator can use the funding model (cash, debt,
+            # EBITDA and book value), so its monetary inputs must also align.
+            assumption_keys.extend(["capex_to_revenue", "ebitda_margin"])
+            for metric in ("cash_and_equivalents", "total_equity"):
+                fact = self._fact_for_year(fact_cache.get(metric, []), latest_year)
+                if fact is not None and _valuation_currency(fact.unit) != currency:
+                    return None
+            if any(_valuation_currency(fact.unit) != currency for fact in
+                   self._annual_by_year(fact_cache.get("total_debt", [])).values()):
+                return None
+        for key in assumption_keys:
+            assumption = assumptions.get(key)
+            for fact_id in assumption.source_fact_ids if assumption else []:
+                fact = by_id.get(fact_id)
+                if fact is None or _valuation_currency(fact.unit) != currency:
+                    return None
+
+        driver = driver_forecast or {}
+        if driver.get("output_metric") == "revenue" and driver.get("years"):
+            for key, rows in driver["driver_forecasts"].items():
+                if not dict(DRIVER_DIMENSIONS[key].powers).get("currency"):
+                    continue
+                for row in rows:
+                    for fact_id in row["source_fact_ids"]:
+                        fact = by_id.get(fact_id)
+                        if fact is None or _valuation_driver_currency(fact.unit) != currency:
+                            return None
+        if market_opportunity and any(
+            point.get("evidence", {}).get("revenue", {}).get("calculation") == "prior revenue * (1 + scenario revenue growth)"
+            for point in forecast
+        ):
+            top_down = market_opportunity["top_down"]
+            if (_float(top_down["future_market"].get("value")) or 0) > 0:
+                if _valuation_currency(top_down["tam"].get("unit")) != currency:
+                    return None
+            bottom_up = market_opportunity["bottom_up"]
+            if (_float(bottom_up.get("value")) or 0) > 0:
+                used = set(bottom_up["additive_keys"] + bottom_up["ceiling_keys"])
+                for formula in bottom_up["formulas"]:
+                    if formula["key"] not in used:
+                        continue
+                    codes = set()
+                    for fact_id in formula["source_fact_ids"]:
+                        fact = by_id.get(fact_id)
+                        if fact is None:
+                            return None
+                        dimension = DRIVER_DIMENSIONS.get(fact.metric)
+                        if (dimension and dict(dimension.powers).get("currency")) or fact.metric == "revenue_per_trip":
+                            codes.add(_valuation_driver_currency(fact.unit))
+                    if codes != {currency}:
+                        return None
+        return currency
+
     def _scenario_payload(
         self,
         *,
@@ -2014,6 +2109,8 @@ class LongTermModelService:
         assumptions: dict[str, Assumption],
         fact_cache: dict[str, list[FinancialFact]],
         latest_year: int,
+        driver_forecast: dict[str, Any] | None = None,
+        market_opportunity: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         latest_revenue = self._value_for_year(fact_cache["revenue"], latest_year)
         net_debt = self._value_for_year(fact_cache["net_debt"], latest_year)
@@ -2057,6 +2154,17 @@ class LongTermModelService:
                     f"(fcf_margin={spec['fcf_margin']}); a profitability "
                     "transition must be modelled explicitly."
                 )
+            elif (currency := self._scenario_currency(
+                fact_cache=fact_cache,
+                latest_year=latest_year,
+                assumptions=assumptions,
+                driver_forecast=driver_forecast,
+                forecast=forecast,
+                market_opportunity=market_opportunity if spec.get("market_constraint") else None,
+                uses_terminal_shares=current_shares in (None, 0),
+            )) is None:
+                valuation_blockers.append("valuation_currency_unverified")
+                valuation_note = "DCF skipped: valuation inputs have mixed or unverified currencies."
             else:
                 pv_explicit = sum(
                     point["free_cash_flow"] / ((1 + spec["wacc"]) ** index)
@@ -2077,6 +2185,7 @@ class LongTermModelService:
                 # dilution whose cash is not in the numerator.
                 valuation_shares = current_shares if current_shares not in (None, 0) else terminal_shares
                 dcf = {
+                    "currency": currency,
                     "enterprise_value": enterprise_value,
                     "equity_value": equity_value,
                     "value_per_share": equity_value / valuation_shares,

@@ -17,7 +17,7 @@ const model = (over: Record<string, unknown> = {}) =>
         status: 'generated',
         publishable: true,
         as_of_period: 'FY2025',
-        scenarios: { base: { valuation: { value_per_share: 123.45 } } },
+        scenarios: { base: { valuation: { value_per_share: 123.45, currency: 'EUR' } } },
         ...over,
     }) as unknown as ResearchLongTermModel;
 
@@ -79,7 +79,7 @@ describe('QuickGlancePanel', () => {
         expect(screen.getByRole('heading', { name: 'Vistazo rápido' })).toBeVisible();
         expect(screen.getByRole('link', { name: /Escenario base del modelo \(datos a FY2025\)/ }))
             .toHaveAttribute('href', '/research/TEST?view=valoracion#modelo');
-        expect(screen.getByText('123,45 US$')).toBeVisible();
+        expect(screen.getByText('123,45 €')).toBeVisible();
         expect(screen.getByRole('link', { name: /Recompras \(registros SEC\)/ }))
             .toHaveAttribute('href', '/research/TEST?view=valoracion#dilucion');
         expect(screen.getByText('Sí, en 2024')).toBeVisible();
@@ -89,6 +89,11 @@ describe('QuickGlancePanel', () => {
         expect(screen.getByRole('link', { name: /Calidad financiera \(marco de foso\)/ }))
             .toHaveAttribute('href', '/research/TEST#foso'); // #7299: el foso vive en la vista Tesis
         expect(screen.getByText('7/8')).toBeVisible();
+    });
+
+    it('does not price a legacy base valuation in the quote currency', async () => {
+        render(await view({ model: model({ scenarios: { base: { valuation: { value_per_share: 123.45 } } } }) }));
+        expect(screen.queryByRole('link', { name: /Escenario base del modelo/ })).not.toBeInTheDocument();
     });
 
     it('las filas envuelven el valor a su propia línea cuando no cabe con la etiqueta (móvil)', async () => {

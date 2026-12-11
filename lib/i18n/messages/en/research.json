@@ -818,6 +818,7 @@
     "noValuationTag": " · value per share not computable: {causes}",
     "pendingInputs": "Operating inputs pending: {items}.",
     "valuationBlocker": {
+      "currencyUnverified": "valuation inputs use mixed or unverified currencies",
       "forecastMissing": "driver forecast missing",
       "currentNetDebtMissing": "current net debt missing",
       "terminalSharesMissing": "diluted share count missing",

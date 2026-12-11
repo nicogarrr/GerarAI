@@ -358,6 +358,7 @@ def _fact_anual(metric: str, value: float, year: int):
     return FinancialFact(
         metric=metric,
         value=Decimal(str(value)),
+        unit="shares" if metric == "shares_diluted" else "USD",
         period=f"FY{year}",
         fiscal_year=year,
         fiscal_quarter="FY",

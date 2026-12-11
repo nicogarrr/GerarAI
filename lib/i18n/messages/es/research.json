@@ -818,6 +818,7 @@
     "noValuationTag": " · valor/acción no calculable: {causes}",
     "pendingInputs": "Datos operativos pendientes: {items}.",
     "valuationBlocker": {
+      "currencyUnverified": "los datos de valoración usan divisas distintas o sin verificar",
       "forecastMissing": "falta la proyección de drivers",
       "currentNetDebtMissing": "falta la deuda neta actual",
       "terminalSharesMissing": "falta el número de acciones diluidas",
