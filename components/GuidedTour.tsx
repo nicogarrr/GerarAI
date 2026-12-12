@@ -109,7 +109,7 @@ export default function GuidedTour({ userId }: { userId: string }) {
     return (
         <div
             aria-label={t('home.tour.dialogAria')}
-            className="fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 rounded-2xl border border-teal-500/50 bg-surface-1 p-4 shadow-2xl md:inset-x-auto md:bottom-6 md:right-6 md:w-[26rem]"
+            className="fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 rounded-2xl border border-teal-500/50 bg-surface-1 p-4 shadow-2xl md:inset-x-auto md:bottom-[calc(1.5rem+env(safe-area-inset-bottom))] md:right-[calc(1.5rem+env(safe-area-inset-right))] md:w-[26rem]"
             role="dialog"
         >
             <p className="text-xs font-semibold uppercase tracking-wide text-teal-300">
