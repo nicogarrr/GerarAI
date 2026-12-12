@@ -229,7 +229,9 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
         window.setTimeout(() => {
             tickerWrapRef.current?.querySelector('input')?.focus();
         }, 0);
-    }, []);
+        // setShowGuideInput es estable: declararlo deja que React Compiler
+        // preserve la memoizacion (sin el, eslint error y compilacion omitida).
+    }, [setShowGuideInput]);
     // Handoffs de apertura: el shell (GlobalBrain) los recibe siempre montado
     // y pasa el detalle con un contador; cada apertura sustituye el anclaje
     // anterior, incluso sin review_id.
@@ -576,7 +578,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
         if (!lastQuestion || loading) return;
         setTimedOut(false);
         void handleSendRef.current(lastQuestion);
-    }, [lastQuestion, loading]);
+    }, [lastQuestion, loading, setTimedOut]);
 
     // Panel: lateral derecho a toda altura en escritorio; hoja sobre la
     // BottomNav en móvil. En escritorio el drawer era de 420 px y tapaba el
