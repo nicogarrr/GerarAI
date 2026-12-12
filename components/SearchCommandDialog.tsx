@@ -16,6 +16,7 @@ import { closeSearchCommand } from "@/lib/search/search-command-store";
 import { parseTickerCommand } from "@/lib/research/ticker-commands";
 import { hashFromHref, scrollToHashAnchor } from "@/lib/search/scroll-to-hash";
 import { etiquetaTipoInstrumento } from "@/lib/labels";
+import { paletteListMaxHeight } from "@/lib/search/palette-fit";
 
 /**
  * Paleta de busqueda (cmdk + proveedor Finnhub): solo se descarga al abrir
@@ -47,6 +48,29 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
     const [popular, setPopular] = useState<StockWithWatchlistStatus[]>(initialStocks ?? []);
     const [stocks, setStocks] = useState<StockWithWatchlistStatus[]>([]);
     const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+    // Alto de la lista según el viewport VISIBLE: en iOS el teclado no
+    // encoge dvh y la lista (55dvh) quedaba bajo el teclado (A21 móvil,
+    // hueco abierto). Sin visualViewport queda el CSS de siempre.
+    const [listMaxHeight, setListMaxHeight] = useState<number | null>(null);
+    useEffect(() => {
+        if (!open || typeof window === 'undefined') return;
+        const vv = window.visualViewport;
+        if (!vv) return;
+        const measure = () => setListMaxHeight(paletteListMaxHeight({
+            visualHeight: vv.height,
+            offsetTop: vv.offsetTop,
+            layoutHeight: window.innerHeight,
+        }));
+        measure();
+        vv.addEventListener('resize', measure);
+        vv.addEventListener('scroll', measure);
+        window.addEventListener('resize', measure);
+        return () => {
+            vv.removeEventListener('resize', measure);
+            vv.removeEventListener('scroll', measure);
+            window.removeEventListener('resize', measure);
+        };
+    }, [open]);
     const abortControllerRef = useRef<AbortController | null>(null);
 
     const isDialogOpen = open;
@@ -385,7 +409,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                     />
                     {loading && <Loader2 aria-hidden="true" className="search-loader" />}
                 </div>
-                <CommandList className="search-list">
+                <CommandList className="search-list" style={listMaxHeight ? { maxHeight: listMaxHeight } : undefined}>
                     {/* El comando exacto NO depende del proveedor de busqueda:
                         se muestra aunque Finnhub este cargando o haya fallado,
                         porque es una ruta local de la app. */}
