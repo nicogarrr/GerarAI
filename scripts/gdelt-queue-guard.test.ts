@@ -47,12 +47,12 @@ test('el worker default acota la evidencia pesada: hilos por env con defecto 4 m
     );
 });
 
-test('el worker default conserva margen de memoria acotado (4G con 4 hilos)', () => {
-    // 3G era el suelo medido con 1 hilo (OOM previo); con 4 hilos
-    // concurrentes se deja 1G de margen. El techo del stack (16 GiB de 24)
-    // lo vigila test_prod_compose.py.
+test('el worker default conserva margen de memoria acotado (1G con 4 hilos)', () => {
+    // Rebalanceo VM medido #8347: pico cgroup 316 MiB y uso 274 MiB con
+    // 4 hilos I/O-bound; 1G deja >3x de margen y financia postgres/alerts.
+    // La suma de los tres compose la vigila production-cpu-caps-guard.
     const block = compose.slice(compose.indexOf('  worker:'), compose.indexOf('  worker-gdelt:'));
-    assert.match(block, /memory: 4G/);
+    assert.match(block, /memory: 1G/);
 });
 
 test('los jobs periodicos de ingesta llevan coalescencia contra re-encolados redundantes', () => {

@@ -15,7 +15,7 @@ function serviceBlock(source: string, name: string): string {
 function assertDedicatedAlertsWorker(source: string): void {
     const alertsBlock = serviceBlock(source, 'worker-alerts');
     assert.match(alertsBlock, /command: \[[^\]\n]*"-Q", "alerts"/);
-    assert.match(alertsBlock, /memory: 640M/);
+    assert.match(alertsBlock, /memory: 768M/); // rebalanceo VM medido #8347 (antes 640M)
     assert.match(alertsBlock, /TYPESAFE_API_KEY: \$\{TYPESAFE_API_KEY:-}/);
     const merge = alertsBlock.match(/^      <<: \[([^\]\n]+)\]$/m);
     assert.ok(merge, 'worker-alerts necesita merge explicito de environment');
