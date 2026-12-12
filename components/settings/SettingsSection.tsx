@@ -26,10 +26,10 @@ export default function SettingsSection({ id, title, description, children }: {
     };
   }, [id]);
   return (
-    <details className="scroll-mt-24 rounded-xl border border-gray-700/50 bg-surface-1 p-5" id={id} ref={ref}>
+    <details className="scroll-mt-24 rounded-2xl border border-gray-700/50 bg-surface-1 p-5 sm:p-6" id={id} ref={ref}>
       <summary className="min-h-11 cursor-pointer text-gray-100 marker:text-teal-300">
-        <span className="ml-1 text-base font-semibold">{title}</span>
-        <span className="mt-1 block text-sm text-gray-400">{description}</span>
+        <span className="ml-1 text-lg font-semibold">{title}</span>
+        <span className="mt-2 block text-base leading-relaxed text-gray-400">{description}</span>
       </summary>
       <div className="mt-5">{children}</div>
     </details>

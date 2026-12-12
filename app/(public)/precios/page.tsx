@@ -99,12 +99,12 @@ export default async function PricingPage({
     ];
 
     return (
-        <main id="content" tabIndex={-1} className="mx-auto w-full max-w-5xl px-4 py-12">
-            <p className="inline-flex rounded-full border border-teal-800/70 bg-teal-950/30 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-teal-200">
+        <main id="content" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 py-12 sm:py-16">
+            <p className="inline-flex rounded-full border border-teal-800/70 bg-teal-950/30 px-4 py-2 text-sm font-semibold text-teal-200">
                 {t('landing.precios.eyebrow')}
             </p>
-            <h1 className="mt-4 text-3xl font-bold text-gray-100 sm:text-4xl">{t('landing.precios.h1')}</h1>
-            <p className="mt-4 max-w-3xl text-base leading-7 text-gray-300">{t('landing.precios.lead')}</p>
+            <h1 className="mt-5 text-4xl font-bold text-gray-100 sm:text-5xl">{t('landing.precios.h1')}</h1>
+            <p className="mt-5 max-w-3xl text-lg leading-8 text-gray-300">{t('landing.precios.lead')}</p>
 
             <div className="mt-10 grid gap-5 lg:grid-cols-3">
                 {plans.map(({ id, popular, name, tagline, price, annualPrice, cta, features }) => (
@@ -118,28 +118,28 @@ export default async function PricingPage({
                         }`}
                     >
                         {popular ? (
-                            <p className="absolute -top-3 left-6 rounded-full bg-teal-500 px-3 py-1 text-xs font-bold text-gray-950">
+                            <p className="absolute -top-3.5 left-6 rounded-full bg-teal-500 px-4 py-1.5 text-sm font-bold text-gray-950">
                                 {t('landing.precios.popular')}
                             </p>
                         ) : null}
-                        <h2 id={`plan-${id}`} className="text-lg font-semibold text-gray-100">
+                        <h2 id={`plan-${id}`} className="text-xl font-semibold text-gray-100">
                             {name}
                         </h2>
-                        <p className="mt-1 text-sm leading-6 text-gray-400">{tagline}</p>
+                        <p className="mt-2 text-base leading-7 text-gray-400">{tagline}</p>
                         <p className="mt-5 flex items-baseline gap-1">
-                            <span className="text-4xl font-bold text-gray-100">{price}</span>
-                            <span className="text-sm text-gray-400">{t('landing.precios.perMonth')}</span>
+                            <span className="text-5xl font-bold tracking-tight text-gray-100">{price}</span>
+                            <span className="text-base text-gray-400">{t('landing.precios.perMonth')}</span>
                         </p>
                         {annualPrice ? (
-                            <p className="mt-1 text-sm text-gray-400">{annualPrice}</p>
+                            <p className="mt-1.5 text-base text-gray-400">{annualPrice}</p>
                         ) : null}
                         {/* El IVA y el «hoy no se cobra» junto a la cifra, no
                             solo en la nota tras las tres tarjetas (en móvil
                             quedaba tras un scroll largo). */}
-                        <p className="mt-1 text-xs font-medium text-gray-300">
+                        <p className="mt-2 text-base font-semibold text-gray-100">
                             {id === 'free' ? t('landing.precios.priceNoteFree') : t('landing.precios.priceNote')}
                         </p>
-                        <ul className="mt-5 flex-1 space-y-3 text-sm leading-6 text-gray-300">
+                        <ul className="mt-6 flex-1 space-y-3.5 text-base leading-7 text-gray-200">
                             {features.map((feature) => (
                                 <li key={feature} className="flex gap-2">
                                     <span aria-hidden="true" className="mt-0.5 text-teal-300">✓</span>
@@ -149,7 +149,7 @@ export default async function PricingPage({
                         </ul>
                         <a
                             href={`?plan=${id}#solicitar`}
-                            className={`mt-6 inline-flex min-h-11 items-center justify-center rounded-lg px-4 text-sm font-semibold ${
+                            className={`mt-7 inline-flex min-h-12 items-center justify-center rounded-xl px-5 text-base font-semibold ${
                                 popular
                                     ? 'bg-teal-500 text-gray-950 hover:bg-teal-400'
                                     : 'border border-gray-700 text-gray-100 hover:border-gray-500'
@@ -161,8 +161,8 @@ export default async function PricingPage({
                 ))}
             </div>
 
-            <p className="mt-5 text-xs leading-5 text-gray-500">{t('landing.precios.billingNote')}</p>
-            <p className="mt-2 text-xs leading-5 text-gray-500">{t('landing.precios.disclaimer')}</p>
+            <p className="mt-6 max-w-3xl text-base leading-7 text-gray-300">{t('landing.precios.billingNote')}</p>
+            <p className="mt-3 max-w-3xl rounded-xl border border-gray-700/60 bg-surface-1 px-5 py-4 text-base leading-7 text-gray-200">{t('landing.precios.disclaimer')}</p>
 
             <section className="mt-14" aria-labelledby="precios-faq">
                 <h2 id="precios-faq" className="text-xl font-semibold text-gray-100">
@@ -171,8 +171,8 @@ export default async function PricingPage({
                 <div className="mt-4 space-y-3">
                     {faq.map(({ q, a }) => (
                         <details key={q} className="rounded-xl border border-gray-800 bg-surface-1 p-4">
-                            <summary className="cursor-pointer text-sm font-semibold text-gray-100">{q}</summary>
-                            <p className="mt-2 text-sm leading-6 text-gray-400">{a}</p>
+                            <summary className="flex min-h-11 cursor-pointer items-center text-base font-semibold text-gray-100">{q}</summary>
+                            <p className="mt-2 text-base leading-7 text-gray-300">{a}</p>
                         </details>
                     ))}
                 </div>
@@ -181,7 +181,7 @@ export default async function PricingPage({
             <section id="solicitar" className="mt-14 grid gap-8 rounded-2xl border border-gray-800 bg-surface-1 p-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
                 <div>
                     <h2 className="text-xl font-semibold text-gray-100">{t('landing.precios.requestTitle')}</h2>
-                    <p className="mt-2 text-sm leading-6 text-gray-400">{t('landing.precios.requestBody')}</p>
+                    <p className="mt-3 text-base leading-7 text-gray-300">{t('landing.precios.requestBody')}</p>
                 </div>
                 <AccessRequestForm showPlanSelect defaultPlan={requestedPlan} />
             </section>

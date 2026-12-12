@@ -1,0 +1,51 @@
+/**
+ * Ajustes + landing/precios + Ayuda sin texto pequeno inutil
+ * (2026-12-12): cero `text-xs`, cero kickers en versalitas y los avisos
+ * de honestidad (no es broker, IVA/no se cobra, descargo) en letra
+ * grande junto a lo que aclaran, nunca en microcopy al pie.
+ * No toca el patron de pestanas de Ayuda: eso es #8397.
+ */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+const ROOT = join(__dirname, '..', '..', '..');
+const src = (path: string) => readFileSync(join(ROOT, path), 'utf8');
+
+const SURFACES = [
+    'app/(root)/settings/page.tsx',
+    'components/settings/SettingsNav.tsx',
+    'components/settings/SettingsSection.tsx',
+    'components/landing/PublicLanding.tsx',
+    'app/(public)/precios/page.tsx',
+    'components/help/HelpTabs.tsx',
+];
+
+describe('superficies legibles: ajustes, landing, precios, ayuda', () => {
+    it.each(SURFACES)('%s: cero text-xs y cero versalitas decorativas', (path) => {
+        const s = src(path);
+        expect(s).not.toContain('text-xs');
+        expect(s).not.toMatch(/text-\[(?:[0-9]|1[01])px\]/);
+        expect(s).not.toContain('uppercase');
+    });
+
+    it('landing: «no es broker» grande bajo el CTA, en el primer pantallazo', () => {
+        const s = src('components/landing/PublicLanding.tsx');
+        expect(s).toContain("t('landing.hero.notBroker')");
+        expect(s).toContain('text-base font-medium leading-7 text-gray-200');
+    });
+
+    it('precios: IVA/no se cobra y descargo en letra grande, sin activar cobro', () => {
+        const s = src('app/(public)/precios/page.tsx');
+        expect(s).toContain('text-base font-semibold text-gray-100');
+        expect(s).toContain("t('landing.precios.disclaimer')");
+        expect(s).toContain('isPricingPageEnabled()');
+    });
+
+    it('ajustes: tarjeta con titulo grande, estado legible y affordance', () => {
+        const s = src('app/(root)/settings/page.tsx');
+        expect(s).toContain('text-lg font-semibold text-gray-100');
+        expect(s).toContain('aria-hidden="true"');
+    });
+});
