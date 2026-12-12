@@ -603,7 +603,7 @@ class CompanyEventsService:
 # ---------------------------------------------------------------------------
 TIMELINE_INSIDER_MIN_VALUE = 100_000.0
 TIMELINE_NEWS_MIN_MATERIALITY = 5
-TIMELINE_FILING_TYPES = frozenset({"new_filing", "ownership_disclosure", "sec_filing"})
+TIMELINE_FILING_TYPES = frozenset({"new_filing", "ownership_disclosure", "sec_filing", "cnmv_oir"})
 # Tope de eventos por respuesta: acota memoria y tamaño de la respuesta en rangos
 # amplios sin cambiar qué cuenta como evento. Se aplica tras ordenar por fecha
 # (desempate por id), así que conserva los más recientes de forma determinista;

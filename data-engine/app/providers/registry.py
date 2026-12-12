@@ -445,7 +445,7 @@ PROVIDER_INVENTORY += (
         key="cnmv", name="CNMV",
         area="filings", provides="Hechos relevantes y cortos (España)",
         quota_limit="sin clave, sin límite publicado",
-        cadence_ttl="ingesta diaria (ingest_cnmv_nod_daily, ingest_cnmv_ps_daily)",
+        cadence_ttl="NOD/PS diaria; OIR cada 30 min tras flag CNMV_OIR_INGESTION_ENABLED (ingest_cnmv_oir)",
         fallback="ninguno", if_down="sin hechos nuevos, con registro del fallo",
         stale_policy=STALE_DOCUMENTOS,
         source="app/services/connectors/cnmv.py",
