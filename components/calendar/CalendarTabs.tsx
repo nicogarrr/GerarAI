@@ -9,6 +9,12 @@ import type { TranslationKey as Key } from "@/lib/i18n/t";
 
 const TABS: ReadonlyArray<readonly [string, Key]> = [
   ["/calendar", 'calendar.tabs.catalizadores'],
+  // Resultados, dividendos e IPOs son páginas propias del calendario
+  // (A15): sin pestaña, /calendar/ipos no tenía ningún enlace entrante
+  // y las otras dos solo se alcanzaban desde avisos sueltos.
+  ["/calendar/resultados", 'calendar.tabs.resultados'],
+  ["/calendar/dividendos", 'calendar.tabs.dividendos'],
+  ["/calendar/ipos", 'calendar.tabs.ipos'],
   ["/macro-calendar", 'calendar.tabs.macro'],
   ["/calendar/suscripcion", 'calendar.tabs.suscripcion'],
 ] as const;
@@ -17,7 +23,7 @@ export function CalendarTabs() {
   const ti = useT();
   const pathname = usePathname();
   const navRef = useRef<HTMLElement>(null);
-  // Indicador de más pestañas fuera de pantalla: en 390px la tira de 5 pestañas
+  // Indicador de más pestañas fuera de pantalla: en 390px la tira de pestañas
   // se cortaba sin ninguna pista de que había más.
   const [more, setMore] = useState({ left: false, right: false });
   const updateMore = useCallback(() => {
