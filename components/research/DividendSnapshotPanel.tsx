@@ -8,6 +8,9 @@ import type { TranslateFn } from '@/lib/i18n/translate';
 import type { CompanyDividends } from '@/lib/research/dividends';
 import type { KeyStats } from '@/lib/research/key-stats';
 import { dividendYieldReading } from '@/lib/research/canonical-dividend';
+import { canonicalEpsTtm, canonicalPayout } from '@/lib/research/canonical-metrics';
+import { sameTargetUnit } from '@/lib/analyst-target-currency';
+import type { ResearchTtm } from '@/lib/research/ttm-display';
 import { dividendJumpNotice } from '@/lib/research/dividends';
 
 const FREQUENCY_KEYS: Record<number, TranslationKey> = {
@@ -57,6 +60,7 @@ export async function DividendSnapshotPanel({
   dividends,
   livePrice = null,
   liveCurrency,
+  ttm = null,
 }: {
   currency: string | null | undefined;
   keyStats: KeyStats | null;
@@ -64,11 +68,13 @@ export async function DividendSnapshotPanel({
   /**
    * Cotización de la cabecera (misma lectura que Vistazo). Con ella,
    * el yield es DPS / precio vivo, el mismo valor que en Vistazo
-   * (auditoría 7, hallazgo e). Sin ella, el panel usa el yield de Yahoo
-   * como degradado y lo sigue rotulando igual que antes.
+   * (auditoría 7, hallazgo e). Sin ella, la rentabilidad es N/D con
+   * motivo: el ratio de Yahoo es otra definición de otra fecha (A11).
    */
   livePrice?: number | null;
   liveCurrency?: string | null;
+  /** TTM canónico: su BPA alimenta el payout, el mismo que en Vistazo. */
+  ttm?: ResearchTtm | null;
 }) {
   const [ti, f] = await Promise.all([getT(), getFormat()]);
   const statCurrency = keyStats?.currency;
@@ -78,7 +84,15 @@ export async function DividendSnapshotPanel({
   // fecha: 0,41 % frente a 0,80 % en NVDA según llegase la cotización).
   // Sin precio vivo la rentabilidad es N/D con motivo.
   const dividendYield = dividendYieldReading(keyStats, livePrice, liveCurrency, { providerFallback: false });
-  const payoutRatio = keyStats?.payout_ratio ?? null;
+  // Payout canónico = DPS / BPA TTM canónico, el MISMO que pinta Vistazo
+  // (canonicalPayout). Antes este panel pintaba el payout_ratio de Yahoo
+  // bajo la misma etiqueta «Payout»: dos payouts distintos en la misma
+  // ficha (A15, datos-coherencia), el mismo defecto que A7e corrigió en
+  // Vistazo. Sin DPS o sin BPA TTM canónico en la misma divisa: N/D.
+  const eps = canonicalEpsTtm(ttm);
+  const payoutRatio = sameTargetUnit(keyStats?.currency, eps?.currency)
+    ? canonicalPayout(dividendRate, eps?.value)
+    : null;
   const exDividend = keyStats?.ex_dividend ?? null;
   const frequency = frequencyText(dividends, ti, f.na);
   const missingAnnual = ti('research.dividends.noVerifiedDps');
@@ -117,7 +131,7 @@ export async function DividendSnapshotPanel({
             label={ti('research.dividends.payoutLabel')}
             size="sm"
             value={payoutRatio != null ? f.formatPercent(payoutRatio, { digits: 1 }) : f.na}
-            hint={payoutRatio == null ? missingMarket : ti('research.dividends.sourceYahoo')}
+            hint={payoutRatio == null ? missingMarket : undefined}
           />
         </div>
         <div>
@@ -125,7 +139,7 @@ export async function DividendSnapshotPanel({
             label={ti('research.dividends.annualLabel')}
             size="sm"
             value={dividendRate != null && statCurrency ? f.formatPrice(dividendRate, statCurrency) : f.na}
-            hint={dividendRate != null && statCurrency ? ti('research.dividends.perShare') : missingAnnual}
+            hint={dividendRate != null && statCurrency ? ti('research.dividends.sourceYahoo') : missingAnnual}
           />
         </div>
         <div>
