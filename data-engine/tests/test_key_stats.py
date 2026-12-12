@@ -60,16 +60,16 @@ def test_normalize_yahoo_info_keeps_only_real_values():
     assert out["earnings_confirmed"] is False
     assert (out["low_52w"], out["high_52w"]) == (90.5, 150.25)
     assert out["market_cap"] == 5_200_000_000_000
-    assert out["pe_ratio"] == 39.4
-    assert out["eps_ttm"] == 8.98
-    assert out["dividend_yield"] == 0.0044
+    assert out["provider_pe_ratio"] == 39.4
+    assert out["provider_eps_ttm"] == 8.98
+    assert out["provider_dividend_yield"] == 0.0044
     assert out["dividend_rate"] == 1.04
-    assert out["payout_ratio"] == 0.156
+    assert out["provider_payout_ratio"] == 0.156
     assert out["volume"] == 52_000_000
     assert out["avg_volume"] == 48_000_000
     assert out["shares_outstanding"] == 14_720_000_000
     percent_yield = ks.normalize_yahoo_info({"dividendYield": 0.44}, TODAY)
-    assert percent_yield["dividend_yield"] == 0.0044
+    assert percent_yield["provider_dividend_yield"] == 0.0044
     bad = ks.normalize_yahoo_info(
         {
             "beta": float("nan"),
