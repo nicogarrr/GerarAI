@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import math
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
@@ -29,6 +30,8 @@ from app.services.price_freshness import close_is_stale
 from app.services.price_units import close_in_company_currency, listing_price
 from app.services.review_alert_service import ReviewAlertService
 from app.services.trading_sessions import missing_sessions
+
+logger = logging.getLogger(__name__)
 
 # Operators the evaluator understands. `create()` did not validate the operator,
 # so a rule created with "!=" (which the screener's comparator table does accept)
@@ -255,7 +258,16 @@ class AlertRuleService:
     ) -> list[dict[str, Any]]:
         from app.services.thesis_invalidation_rules import sync_all_thesis_rules
 
-        sync_all_thesis_rules(db)
+        # A15 flujos: ni la sincronización de criterios de tesis ni una regla
+        # que revienta pueden tumbar la pasada entera. Sin aislamiento, una
+        # regla envenenada abortaba el bucle antes del commit final, las
+        # reglas siguientes nunca se evaluaban y la pasada de los 5 minutos
+        # repetía el mismo fallo para siempre (ninguna alerta disparaba).
+        try:
+            sync_all_thesis_rules(db)
+        except Exception:
+            logger.exception("thesis rule sync failed; evaluating existing rules")
+            db.rollback()
         rules = list(
             db.scalars(
                 select(AlertRule)
@@ -310,7 +322,36 @@ class AlertRuleService:
                         "market_day": market_day.isoformat(),
                     })
                     continue
-            results.append(self.evaluate(db, rule, commit=False, _prices=prices_by_company))
+            rule_id = rule.id
+            try:
+                results.append(
+                    self.evaluate(db, rule, commit=False, _prices=prices_by_company)
+                )
+            except Exception as exc:
+                # Aislamiento por regla: se deshace solo el trabajo sin
+                # confirmar (lo ya disparado y despachado lo confirmó el
+                # commit interno de NotificationService.dispatch) y la
+                # pasada sigue con el resto. El estado de error queda en la
+                # regla para que /alerts lo enseñe, no solo en el log.
+                logger.exception("alert rule %s evaluation failed", rule_id)
+                db.rollback()
+                results.append({
+                    "rule_id": rule_id,
+                    "status": "error",
+                    "matched": False,
+                    "error": type(exc).__name__,
+                })
+                try:
+                    failed_rule = db.get(AlertRule, rule_id)
+                    if failed_rule is not None:
+                        failed_rule.last_result = results[-1]
+                        failed_rule.last_evaluated_at = datetime.now(UTC)
+                        db.commit()
+                except Exception:
+                    logger.exception(
+                        "could not record alert rule %s error state", rule_id
+                    )
+                    db.rollback()
         db.commit()
         return results
 

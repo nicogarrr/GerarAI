@@ -650,3 +650,36 @@ def test_close_thresholds_keep_distinct_rules_and_evaluate_exact_values(db):
     alert = db.query(ResearchAlert).one()
     assert alert.title == "AAPL: price_above > ≈3,1959"
     assert alert.metadata_["condition"] == {"operator": ">", "value": "3.19591436"}
+
+
+def test_one_rule_raising_does_not_abort_the_evaluation_pass(db, monkeypatch):
+    """A15 flujos: una regla que revienta al evaluarse no puede tumbar la
+    pasada entera (antes abortaba antes del commit y ninguna regla
+    posterior se evaluaba, pasada tras pasada)."""
+    company = _company(db)
+    _price(db, company, day=date.today(), close="210")
+    service = AlertRuleService()
+    poison = service.create(db, company, rule_type="price_above", operator=">", value=100)
+    good = service.create(db, company, rule_type="price_above", operator=">", value=200)
+    assert poison.id < good.id  # la envenenada va primero en la pasada
+
+    original_observe = AlertRuleService._observe
+
+    def exploding_observe(self, session, rule, *, _prices=None):
+        if rule.id == poison.id:
+            raise RuntimeError("dato corrupto de la regla")
+        return original_observe(self, session, rule, _prices=_prices)
+
+    monkeypatch.setattr(AlertRuleService, "_observe", exploding_observe)
+    results = service.evaluate_all(db)
+    by_id = {r["rule_id"]: r for r in results}
+    assert by_id[poison.id]["status"] == "error"
+    assert by_id[poison.id]["matched"] is False
+    # La regla siguiente se evalúa y dispara pese al fallo anterior.
+    assert by_id[good.id]["status"] == "triggered"
+    assert db.query(ResearchAlert).count() == 1
+    # El estado de error queda registrado en la regla, no solo en el log.
+    db.expire_all()
+    stored = db.get(AlertRule, poison.id)
+    assert stored.last_result["status"] == "error"
+    assert stored.last_evaluated_at is not None
