@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { headers } from 'next/headers';
 import { cache } from 'react';
 
 import ThesisMarkdown from '@/components/research/ThesisMarkdown';
@@ -15,7 +16,15 @@ export const dynamic = 'force-dynamic';
 
 type PageProps = { params: Promise<{ token: string }> };
 
-const readPublicThesis = cache(getPublicThesis);
+const cachedPublicThesis = cache(getPublicThesis);
+
+async function readPublicThesis(token: string) {
+  const forwardedFor = ((await headers()).get('x-forwarded-for') ?? '')
+    .split(',')
+    .pop()
+    ?.trim();
+  return cachedPublicThesis(token, forwardedFor || null);
+}
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { token } = await params;
