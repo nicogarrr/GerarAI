@@ -34,7 +34,10 @@ def test_snapshot_is_point_in_time_and_immutable_per_month():
         # second call in the same month returns the first one, unchanged
         again = freeze_monthly_snapshot(db, now=datetime(2026, 10, 30, tzinfo=UTC))
         assert again.id == first.id and again.as_of == first.as_of
-        # a new month creates a new row
+        # a new month creates a new row (con precio fresco: el suelo de
+        # frescura no congela una cohorte que entra con precio viejo)
+        db.add(MarketPrice(company_id=c.id, date=date(2026, 10, 30), close=Decimal("13"), volume=10))
+        db.commit()
         nov = freeze_monthly_snapshot(db, now=datetime(2026, 11, 1, tzinfo=UTC))
         assert nov.id != first.id and nov.month == "2026-11"
 
@@ -105,5 +108,32 @@ def test_low_price_coverage_does_not_burn_the_month(monkeypatch):
             }
 
         monkeypatch.setattr(svc, "run_funnel", fake_funnel)
+        assert freeze_monthly_snapshot(db, now=datetime(2026, 12, 1, tzinfo=UTC)) is None
+        assert db.scalars(select(PropickSnapshot)).all() == []
+
+
+def test_stale_entry_prices_do_not_burn_the_month(monkeypatch):
+    """Precios de entrada de hace 65 dias (visto en prod): no congela."""
+    import app.services.propicks_snapshot_service as svc
+    from app.services.propicks_funnel_service import FunnelResult
+
+    with _db() as db:
+        cs = [_company(f"ST{i}") for i in range(3)]
+        db.add_all(cs)
+        db.flush()
+        for c in cs:
+            db.add(MarketPrice(company_id=c.id, date=date(2026, 9, 27), close=Decimal("10"), volume=10))
+        ids = [c.id for c in cs]
+        db.commit()
+
+        def fake_funnel(db, *, top_n=100):
+            return [FunnelResult(company_id=i, passed=True, score=50.0) for i in ids], {
+                "universe_size": 10,
+                "passed_count": 3,
+                "params": {},
+            }
+
+        monkeypatch.setattr(svc, "run_funnel", fake_funnel)
+        # 2026-12-01: precio de 65 dias. Cobertura de precio 100%, frescura 0%.
         assert freeze_monthly_snapshot(db, now=datetime(2026, 12, 1, tzinfo=UTC)) is None
         assert db.scalars(select(PropickSnapshot)).all() == []
