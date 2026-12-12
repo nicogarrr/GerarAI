@@ -126,7 +126,7 @@
   "payoff": {
     "aria": "Interactive hypothetical options example",
     "title": "Options from scratch, learning by doing",
-    "terms": "Hypothetical example · before fees and taxes · amounts per share unless stated per contract",
+    "terms": "Hypothetical example in US dollars (USD) · before fees and taxes · amounts per share unless stated per contract",
     "chartTitle": "Payoff at expiry of the selected position",
     "chartDesc": "The line shows profit or loss per share against the share price at expiry, with break-even and maximum loss shown in the lab figures.",
     "axis": "Underlying price",
