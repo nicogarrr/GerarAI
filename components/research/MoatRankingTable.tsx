@@ -10,15 +10,15 @@ function EvaluatedRow({ entry, rank }: { entry: ResearchMoatRankingEntry; rank: 
     <tr className="border-b border-gray-900" data-testid={`moat-ranking-evaluated-${entry.ticker}`}>
       <td className="py-3 pr-2">{rank}</td>
       <td className="py-3 px-2">
-        <a href={`/research/${encodeURIComponent(entry.ticker)}`}>{entry.ticker}</a>
-        <span className="text-muted-foreground"> {entry.name}</span>
+        <a className="inline-flex min-h-11 items-center font-semibold text-teal-300 hover:text-teal-200" href={`/research/${encodeURIComponent(entry.ticker)}`}>{entry.ticker}</a>
+        <span className="block text-muted-foreground sm:inline"> {entry.name}</span>
       </td>
       <td className="py-3 px-2 text-right">{entry.aggregate}/100</td>
       <td className="py-3 px-2 text-right">
         {entry.evaluated_categories}/{entry.assessed_categories}
       </td>
       <td className="py-3 px-2">{entry.market_structure.label}</td>
-      <td className="py-3 pl-2">{entry.score_versions.join(', ')}</td>
+      <td className="hidden py-3 pl-2 md:table-cell">{entry.score_versions.join(', ')}</td>
     </tr>
   );
 }
@@ -45,7 +45,7 @@ export function MoatRankingTable({ ranking, ti = esT }: { ranking: ResearchMoatR
         lo mismo. */}
       {ranking.evaluated.length > 0 ? (
         <>
-          <h2>{ti('research.moat.ranking.evaluatedTitle')}</h2>
+          <h2 className="mt-4 text-base font-semibold text-gray-100">{ti('research.moat.ranking.evaluatedTitle')}</h2>
           <div className="scroll-affordance-x overflow-x-auto" role="region" tabIndex={0} aria-label={ti('research.moat.ranking.evaluatedTitle')}>
             <table className="w-full text-left text-xs sm:text-sm">
               <thead className="text-xs uppercase text-gray-500">
@@ -55,7 +55,7 @@ export function MoatRankingTable({ ranking, ti = esT }: { ranking: ResearchMoatR
                   <th className="border-b border-gray-800 px-2 py-2 text-right" scope="col">{ti('research.moat.ranking.colAggregate')}</th>
                   <th className="border-b border-gray-800 px-2 py-2 text-right" scope="col">{ti('research.moat.ranking.colCategories')}</th>
                   <th className="border-b border-gray-800 px-2 py-2" scope="col">{ti('research.moat.ranking.colStructure')}</th>
-                  <th className="border-b border-gray-800 py-2 pl-2" scope="col">{ti('research.moat.ranking.colPolicy')}</th>
+                  <th className="hidden border-b border-gray-800 py-2 pl-2 md:table-cell" scope="col">{ti('research.moat.ranking.colPolicy')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -68,17 +68,24 @@ export function MoatRankingTable({ ranking, ti = esT }: { ranking: ResearchMoatR
         </>
       ) : null}
 
-      <h2>{ti('research.moat.ranking.notEvaluableTitle')}</h2>
+      <h2 className="mt-6 text-base font-semibold text-gray-100">{ti('research.moat.ranking.notEvaluableTitle')}</h2>
+      {/* Sin colapsar, la lista de no evaluables (pueden ser cientos) enterraba
+          el ranking y hacía la página interminable en móvil. */}
+      <details>
+        <summary className="flex min-h-11 cursor-pointer items-center text-sm text-teal-300">
+          {ti('research.moat.ranking.notEvaluableShow', { count: ranking.not_evaluable.length })}
+        </summary>
       <ul>
         {ranking.not_evaluable.map((entry) => (
           <li key={entry.ticker} data-testid={`moat-ranking-not-evaluable-${entry.ticker}`}>
-            <a href={`/research/${encodeURIComponent(entry.ticker)}`}>{entry.ticker}</a>
+            <a className="inline-flex min-h-11 items-center font-semibold text-teal-300 hover:text-teal-200" href={`/research/${encodeURIComponent(entry.ticker)}`}>{entry.ticker}</a>
             {' · '}
             <span>{ti('research.moat.ranking.notEvaluableCell')}</span>
             {entry.reason ? <span className="text-muted-foreground"> · {entry.reason}</span> : null}
           </li>
         ))}
       </ul>
+      </details>
     </section>
   );
 }
