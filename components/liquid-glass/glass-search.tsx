@@ -39,7 +39,7 @@
 // COPY VERBATIM. MIT — https://github.com/bilalgursen/liquid-glass
 
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList, createCommandController } from '@ui-sdk/react/command'
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 
 import { getGlassEngine, stepSpring, type GlassTempo, type Spring } from './engine'
 import { GlassLayer, useGlassTempo, type GlassMaterial, type GlassOptics } from './glass-layer'
@@ -278,7 +278,7 @@ export function GlassSearch({
   const [remote, setRemote] = useState<Record<string, GlassSearchItem[]>>({})
   const [waiting, setWaiting] = useState(0)
   const layersRef = useRef(layers)
-  layersRef.current = layers
+  useLayoutEffect(() => { layersRef.current = layers })
   useEffect(() => {
     if (!active) {
       setRemote({})
@@ -341,9 +341,13 @@ export function GlassSearch({
     setWas(open)
     setLeaving(!open)
   }
-  const last = useRef({ rows, chips, root: !chosen })
-  if (open) last.current = { rows, chips, root: !chosen }
-  const shown = open ? { rows, chips, root: !chosen } : last.current
+  // The last open content, kept as state (adjusted during render, as `was`
+  // above) so closing can keep showing it without reading a ref in render.
+  const [last, setLast] = useState({ rows, chips, root: !chosen })
+  if (open && (last.rows !== rows || last.chips !== chips || last.root !== !chosen)) {
+    setLast({ rows, chips, root: !chosen })
+  }
+  const shown = open ? { rows, chips, root: !chosen } : last
 
   // The results' own height: the field grows by it. And the field's width: it decides how many droplets fit.
   const body = useRef<HTMLDivElement>(null)

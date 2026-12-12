@@ -202,6 +202,21 @@ class Reels {
   /** When a key last went down in a reel: a value that changes just after it is the key's. */
   keyAt = -Infinity
 
+  // The engine's inputs are set through methods, never by assigning to the
+  // instance from a component (react-hooks/immutability: the instance comes
+  // from a hook, its fields are the engine's own state).
+  setCommit(commit: (type: Type, value: number) => void) {
+    this.commit = commit
+  }
+
+  setReduced(reduced: boolean) {
+    this.reduced = reduced
+  }
+
+  markKey() {
+    this.keyAt = performance.now()
+  }
+
   wake() {
     if (this.raf || typeof window === 'undefined') return
     this.last = performance.now()
@@ -395,14 +410,18 @@ export function GlassDateReel({
   const root = useRef<HTMLDivElement>(null)
   const [introState, setIntro] = useState<'wait' | 'play' | 'done'>(intro ? 'wait' : 'done')
 
-  reels.commit = (type, v) => {
-    const next = compose(segmentsRef.current, mode, { [type]: v })
-    ctl.setValue(next)
-  }
+  // Wired before paint: a reel can only commit from a frame or a handler,
+  // both after layout effects, so the latest mode/controller always apply.
+  useLayoutEffect(() => {
+    reels.setCommit((type, v) => {
+      const next = compose(segmentsRef.current, mode, { [type]: v })
+      ctl.setValue(next)
+    })
+  }, [reels, mode, ctl])
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const read = () => (reels.reduced = media.matches)
+    const read = () => reels.setReduced(media.matches)
     read()
     media.addEventListener('change', read)
     return () => {
@@ -745,7 +764,7 @@ function ReelColumn({
   // when the reel is left. The year reel ends where its wheel ends (UI SDK's year runs from 1 to
   // 9999 and goes round): Home and End go to its first and last year, and the arrows stop there.
   const onKeyDownCapture = (e: KeyboardEvent) => {
-    reels.keyAt = performance.now()
+    reels.markKey()
     if (e.key !== 'Shift' && e.target instanceof HTMLElement) delete e.target.dataset.pressed
     if (readOnly || disabled || segment.value === null) return
     const at = index(spec, segment.value)

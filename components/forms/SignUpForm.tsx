@@ -171,7 +171,7 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
                 <AccessRequestForm />
                 <div className="mt-6"><FooterLink text={t('auth.signUp.haveAccount')} linkText={t('auth.signIn.submit')} href="/sign-in" /></div>
             </> : (
-            <form method="post" onSubmit={handleSubmit(onSubmit, onInvalid)} className="space-y-5">
+            <form method="post" onSubmit={(event) => { void handleSubmit(onSubmit, onInvalid)(event); }} className="space-y-5">
                 {/* Campo trampa: fuera de pantalla y fuera del orden de tabulacion. */}
                 <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
                     <label htmlFor="su-website">{t('auth.accessRequest.honeypotLabel')}</label>

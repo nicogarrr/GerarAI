@@ -321,7 +321,7 @@ export function GlassToaster({ children, gather = true, offset = 16, title, labe
   const open = expanded || (listed && count > 1)
   // What the stack measured while it had a header to show (two toasts or more that stay): the
   // header of a list at the bottom stands on the list, and stays up there while the list goes.
-  const held = useRef({ stack: 0, count: 1 })
+  const [held, setHeld] = useState({ stack: 0, count: 1 })
   // The list's own children, counted as they come, begin to leave and go.
   useEffect(() => {
     const list = region?.querySelector('[data-slot="toast-list"]')
@@ -331,7 +331,9 @@ export function GlassToaster({ children, gather = true, offset = 16, title, labe
       setCount(list.children.length)
       setStaying(stay)
       const stack = parseFloat(region.style.getPropertyValue('--toast-stack-height'))
-      if (stay > 1 && stack > 0 && Number(region.style.getPropertyValue('--toast-count')) === stay) held.current = { stack, count: stay }
+      if (stay > 1 && stack > 0 && Number(region.style.getPropertyValue('--toast-count')) === stay) {
+        setHeld((before) => (before.stack === stack && before.count === stay ? before : { stack, count: stay }))
+      }
     }
     read()
     const watch = new MutationObserver(read)
@@ -386,7 +388,7 @@ export function GlassToaster({ children, gather = true, offset = 16, title, labe
     side === 'bottom'
       ? headed
         ? `calc(-1 * (var(--toast-stack-height, 0px) + (var(--toast-count, 1) - 1) * ${GAP}px + ${HEAD - ROW}px))`
-        : `${-(held.current.stack + (held.current.count - 1) * GAP + HEAD - ROW)}px`
+        : `${-(held.stack + (held.count - 1) * GAP + HEAD - ROW)}px`
       : undefined
   // Where the region stands. Written here, not left to the stylesheet: it is a popover, and the
   // browser's own rule for one (`inset: 0; margin: auto`) would otherwise centre it.
