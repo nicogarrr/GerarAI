@@ -1977,6 +1977,37 @@ def ingest_cnmv_ps_daily(tenant_id: int | None = None, user_id: str | None = Non
 
 
 @dramatiq.actor(max_retries=2, min_backoff=30_000, time_limit=300_000)
+@_coalesce_on_success("ingest_cnmv_oir", 25 * 60, ("tenant_id",))
+def ingest_cnmv_oir(tenant_id: int | None = None, user_id: str | None = None) -> dict[str, Any]:
+    """Hechos relevantes CNMV (OIR) a news_events, cada 30 min tras flag.
+
+    Apagado por defecto (CNMV_OIR_INGESTION_ENABLED): sin flag devuelve
+    skipped sin tocar la red. Encendido: 1 GET por tenant y corrida
+    (ventana de 3 días) vía pacer CNMV compartido; dedup idempotente por
+    nº de registro. Alimenta alertas de seguimiento, RAG de noticias y
+    línea temporal de la ficha.
+    """
+    from app.core.config import get_settings
+
+    if not get_settings().cnmv_oir_ingestion_enabled:
+        return {"actor": "ingest_cnmv_oir", "status": "skipped", "reason": "flag_off"}
+    from app.services.cnmv_oir_ingestion import ingest_cnmv_oir as _ingest
+
+    try:
+        db = _session(tenant_id, user_id)
+    except Exception as exc:  # noqa: BLE001
+        return _handle_actor_error("ingest_cnmv_oir", exc, tenant_id=tenant_id)
+    try:
+        result = _ingest(db, db.info["tenant_id"], days=3)
+        return {"actor": "ingest_cnmv_oir", "status": "ok", **result}
+    except Exception as exc:
+        _rollback(db)
+        return _handle_actor_error("ingest_cnmv_oir", exc)
+    finally:
+        db.close()
+
+
+@dramatiq.actor(max_retries=2, min_backoff=30_000, time_limit=300_000)
 @_coalesce_on_success("ingest_uk_pdmr_filings", 330 * 60, ("tenant_id",))
 def ingest_uk_pdmr_filings(tenant_id: int | None = None, user_id: str | None = None) -> dict[str, Any]:
     """Movimientos PDMR del Reino Unido (tracefour, gratis, CC BY 4.0): 1 GET por corrida."""
