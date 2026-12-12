@@ -267,8 +267,15 @@ def _sync(db: Session, company: Company, thesis: ThesisVersion, *, published: bo
             "document_id": None,
         }
     if current is not None:
-        # Aprobacion de la misma version: idempotente, ya estaba indexada.
-        return {"status": "unchanged", "document_id": current.id}
+        # Aprobacion de la misma version: idempotente en legacy, pero la
+        # exportacion a knowledge_rag_v2 se reintenta siempre. Sin esto, las
+        # tesis publicadas antes de encender v2 (Biblioteca legacy llena,
+        # v2 con 2 memos) nunca entraban en v2 ni re-aprobando: el backfill
+        # era imposible por esta via. register_source deduplica por
+        # source_uri+hash, asi que re-exportar lo ya indexado es no-op.
+        markdown = build_memo_markdown(db, company, thesis)
+        rag_v2 = _export_thesis_to_rag_v2(db, company, thesis, markdown)
+        return {"status": "unchanged", "document_id": current.id, "rag_v2": rag_v2}
     collection = _ensure_collection(db, service)
     markdown = build_memo_markdown(db, company, thesis)
     result = service.ingest_bytes(
@@ -290,7 +297,7 @@ def _sync(db: Session, company: Company, thesis: ThesisVersion, *, published: bo
     document_id = result.get("knowledge_document_id")
     if isinstance(document_id, int):
         _mark(document_id, db, thesis, company.ticker)
-    _export_thesis_to_rag_v2(db, company, thesis, markdown)
+    rag_v2 = _export_thesis_to_rag_v2(db, company, thesis, markdown)
     logger.info(
         "tesis %s v%s indexada como conocimiento (doc %s, estado %s)",
         company.ticker, thesis.version, document_id, result.get("status"),
@@ -298,4 +305,5 @@ def _sync(db: Session, company: Company, thesis: ThesisVersion, *, published: bo
     return {
         "status": "indexed",
         "document_id": document_id if isinstance(document_id, int) else None,
+        "rag_v2": rag_v2,
     }

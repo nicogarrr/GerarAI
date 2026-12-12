@@ -19,7 +19,8 @@ from app.models import (
     ThesisVersion,
 )
 from app.services.thesis_approval_service import apply_approval_decision
-from app.services.thesis_knowledge_sync import THESIS_KNOWLEDGE_SYNC_JOB_TYPE
+from app.services import thesis_knowledge_sync
+from app.services.thesis_knowledge_sync import THESIS_KNOWLEDGE_SYNC_JOB_TYPE, sync_thesis_knowledge
 
 
 @pytest.fixture
@@ -236,3 +237,20 @@ def test_exito_de_sync_no_crea_fila_de_panel(db_thesis):
         )
         is None
     )
+
+
+def test_reaprobar_reintenta_exportacion_rag_v2(db_thesis, monkeypatch):
+    """Backfill v2: tesis ya en Biblioteca legacy debe encolarse en v2 al re-sincronizar."""
+    db, company, thesis = db_thesis
+    calls = []
+
+    def fake_export(db_, company_, thesis_, markdown):
+        calls.append((company_.ticker, thesis_.version, bool(markdown.strip())))
+        return {"status": "queued", "source_id": 1, "dispatched": True}
+
+    monkeypatch.setattr(thesis_knowledge_sync, "_export_thesis_to_rag_v2", fake_export)
+    first = sync_thesis_knowledge(db, company, thesis, published=True)
+    assert first["status"] == "indexed" and first["rag_v2"]["status"] == "queued"
+    second = sync_thesis_knowledge(db, company, thesis, published=True)
+    assert second["status"] == "unchanged" and second["rag_v2"]["status"] == "queued"
+    assert len(calls) == 2 and all(c[2] for c in calls)
