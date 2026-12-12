@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { BellOff, BellRing, ChevronDown, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Pagination } from '@/components/ui/pagination';
@@ -79,6 +79,31 @@ function RowMenu({
     const ti = useT();
     const [open, setOpen] = useState(false);
     const root = useRef<HTMLDivElement>(null);
+    const trigger = useRef<HTMLButtonElement>(null);
+    const menu = useRef<HTMLDivElement>(null);
+
+    // Patron de menu APG: al abrir, el foco entra en el primer item (con
+    // Tab a secas el lector anunciaba menu/menuitem sin la navegacion con
+    // flechas que ese rol promete); Escape cierra y devuelve el foco al
+    // boton que lo abrio, en vez de dejarlo en el body.
+    useEffect(() => {
+        if (open) menu.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')?.focus();
+    }, [open]);
+
+    const onMenuKeyDown = (event: KeyboardEvent) => {
+        const items = Array.from(menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? []);
+        if (!items.length) return;
+        const index = items.indexOf(document.activeElement as HTMLButtonElement);
+        const focus = (next: number) => {
+            event.preventDefault();
+            items[(next + items.length) % items.length]?.focus();
+        };
+        if (event.key === 'ArrowDown') focus(index + 1);
+        else if (event.key === 'ArrowUp') focus(index - 1);
+        else if (event.key === 'Home') focus(0);
+        else if (event.key === 'End') focus(items.length - 1);
+        else if (event.key === 'Tab') setOpen(false);
+    };
 
     useEffect(() => {
         if (!open) return undefined;
@@ -86,7 +111,10 @@ function RowMenu({
             if (root.current && !root.current.contains(event.target as Node)) setOpen(false);
         };
         const onKey = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') setOpen(false);
+            if (event.key === 'Escape') {
+                setOpen(false);
+                trigger.current?.focus();
+            }
         };
         document.addEventListener('mousedown', onPointer);
         document.addEventListener('keydown', onKey);
@@ -105,6 +133,7 @@ function RowMenu({
     return (
         <div ref={root} className="relative shrink-0">
             <button
+                ref={trigger}
                 type="button"
                 aria-haspopup="menu"
                 aria-expanded={open}
@@ -116,6 +145,8 @@ function RowMenu({
             </button>
             {open ? (
                 <div
+                    ref={menu}
+                    onKeyDown={onMenuKeyDown}
                     role="menu"
                     aria-label={ti('alerts.view.menuEllipsis')}
                     className="absolute right-0 top-[calc(100%-8px)] z-20 w-56 rounded-lg border border-gray-700 bg-surface-2 p-1 shadow-lg"
