@@ -777,10 +777,14 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                     botón de envío queda deshabilitado Y con el motivo visible
                     (auditoría 6, hallazgo 2: antes parecía activo y estaba
                     muerto, sin explicación). El cartel informa de un bloqueo o de una lectura de estado
-                    fallida; los errores de
+                    fallida. En degradado (A15: cuota de Go agotada con
+                    respaldo disponible, el estado tras sembrar los breakers
+                    de #8051) el aviso tambien se pinta: canStart es true y sin
+                    cartel el usuario creia tener el Cerebro completo hasta leer
+                    el fallback_notice de la respuesta. Los errores de
                     una respuesta ya enviada siguen saliendo como mensaje del
                     asistente (handleSend), como fijó producto el 17-nov-2026. */}
-                {!loading && !availability.canStart && (
+                {!loading && (!availability.canStart || availability.status?.state === 'degraded') && (
                     <>
                         <AiAvailabilityNotice availability={availability} />
                         {knowledge && availability.status?.state === 'paused' ? <p className="w-full text-xs text-slate-400">{t('brain.panel.knowledgePausedNote')}</p> : null}
