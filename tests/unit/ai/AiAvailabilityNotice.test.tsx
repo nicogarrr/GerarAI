@@ -17,7 +17,7 @@ describe('AI readiness before the user sends anything', () => {
     it('shows a caveat and checks only local status, never generates on mount', async () => {
         render(<Demo />);
         expect(await screen.findByText(/IA configurada/)).toBeInTheDocument();
-        expect(screen.getByText(/no puede detectar que la cuota haya vuelto/)).toBeInTheDocument();
+        expect(screen.getByText(/cuota de OpenCode Go, sin gastar cuota de modelos/)).toBeInTheDocument();
         expect(m.generate).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
         await waitFor(() => expect(m.generate).toHaveBeenCalledTimes(1));
@@ -38,12 +38,12 @@ describe('AI readiness before the user sends anything', () => {
         expect(screen.getByText(/1 hora/)).toBeInTheDocument();
         expect(screen.queryByText(/Se renueva/)).not.toBeInTheDocument();
     });
-    it('«Volver a comprobar» dice que es solo lectura local y no puede detectar el retorno de la cuota (A13-H6)', async () => {
+    it('«Volver a comprobar» dice que lee la cuota de Go sin gastar modelos y que el bloqueo dura hasta la renovación (A14)', async () => {
         m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: 3600 });
         render(<Demo />);
         expect(await screen.findByText(/IA está en pausa/)).toBeInTheDocument();
-        expect(screen.getByText(/no puede detectar que la cuota haya vuelto/)).toBeInTheDocument();
-        expect(screen.getByText(/solo se relee el temporizador local/)).toBeInTheDocument();
+        expect(screen.getByText(/cuota de OpenCode Go, sin gastar cuota de modelos/)).toBeInTheDocument();
+        expect(screen.getByText(/sin gastar cuota de modelos\)\. Espera al menos 1 hora/)).toBeInTheDocument();
     });
     it('la espera del bloqueo se dice en horas o minutos, no en segundos crudos', async () => {
         // El backend devuelve segundos crudos: «espera al menos 70.682 s» (~19,6 h).
