@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { barsSince, detectMovements, eventsInRange, markerSize, movementEvents, markersByDay, targetDistancePercent, volumeSpikeFlags, type PriceEvent } from '@/lib/market/price-events';
+import { barsSince, detectMovements, eventsInRange, markerSize, movementEvents, markersByDay, targetDistancePercent, volumeSpikeFlags, type PriceEvent , summarizeDay, barDayChange, chartClickDay } from '@/lib/market/price-events';
 
 const day = (i: number) => new Date(Date.UTC(2026, 0, 1) + i * 86_400_000).toISOString().slice(0, 10);
 
@@ -72,5 +72,41 @@ describe('Precio y eventos: cálculos del gráfico de la ficha', () => {
         expect(third.title).toContain('volumen 3× la media');
         expect(third.detail).toMatch(/^Sin noticias ese día/);
         expect(`${first.title}${first.detail}`).not.toMatch(/porque|causa|debido/i);
+    });
+});
+
+describe('panel del día (puntos clicables)', () => {
+    const many: PriceEvent[] = [
+        ...Array.from({ length: 14 }, (_, i) => ({ id: `n${i}`, date: '2026-12-10', kind: 'news' as const, title: `Noticia ${i}`, source: 'Reuters' })),
+        { id: 'r1', date: '2026-12-10', kind: 'results', title: 'Resultados Q3', source: 'SEC', source_url: 'https://example.com' },
+        { id: 'f1', date: '2026-12-10', kind: 'filing', title: '8-K', source: 'SEC' },
+        { id: 'x1', date: '2026-12-11', kind: 'news', title: 'Otro día', source: 'Reuters' },
+    ];
+    it('agrupa sin ruido: materiales primero y el resto se cuenta, no se lista', () => {
+        const summary = summarizeDay(many, '2026-12-10');
+        expect(summary.total).toBe(16);
+        expect(summary.shown.map((e) => e.id)).toEqual(['r1', 'f1', 'n0', 'n1', 'n2']);
+        expect(summary.rest).toBe(11);
+    });
+    it('día sin eventos: resumen vacío honesto', () => {
+        expect(summarizeDay(many, '2026-12-09')).toEqual({ total: 0, shown: [], rest: 0 });
+    });
+    it('cierre y variación del día desde las velas; sin previa no se inventa', () => {
+        const bars = [{ date: '2026-12-09', close: 25 }, { date: '2026-12-10', close: 23.91 }];
+        expect(barDayChange(bars, '2026-12-10')).toEqual({ close: 23.91, changePct: -4.36 });
+        expect(barDayChange(bars, '2026-12-09')).toEqual({ close: 25, changePct: null });
+        expect(barDayChange(bars, '2026-12-12')).toBeNull();
+    });
+});
+
+describe('chartClickDay', () => {
+    it('acepta string diaria, timestamp horario y BusinessDay; el resto es null', () => {
+        expect(chartClickDay('2026-12-10')).toBe('2026-12-10');
+        expect(chartClickDay({ year: 2026, month: 12, day: 10 })).toBe('2026-12-10');
+        expect(chartClickDay(Date.UTC(2026, 11, 10, 15) / 1000)).toBe('2026-12-10');
+        expect(chartClickDay(null)).toBeNull();
+        expect(chartClickDay('ayer')).toBeNull();
+        expect(chartClickDay({ year: 2026 })).toBeNull();
+        expect(chartClickDay(Number.NaN)).toBeNull();
     });
 });
