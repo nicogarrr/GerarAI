@@ -649,21 +649,30 @@ def _esceptico_context(db: Session | None, ticker: str) -> tuple[float | None, d
 
         from app.models import FinancialFact, ThesisVersion
 
-        mc_fact = db.scalars(
-            select(FinancialFact)
-            .where(
+        # Selección canónica (A21): antes ganaba el id más alto, así que un
+        # hecho viejo reingerido hoy desplazaba a la cap que enseñan ficha/
+        # watchlist/Cerebro y el escéptico contrastaba el consenso contra
+        # otra capitalización. Si la canónica no es USD se convierte con
+        # FX vigente (convert_amount); sin tipo, cae al starting_point.
+        from app.services.derived_market_cap_service import select_canonical_cap_fact
+        from app.services.user_sotp_service import convert_amount
+
+        mc_fact = select_canonical_cap_fact(list(db.scalars(
+            select(FinancialFact).where(
                 FinancialFact.company_id == company.id,
                 FinancialFact.metric == "market_cap",
-                FinancialFact.unit == "USD",
             )
-            .order_by(FinancialFact.id.desc())
-        ).first()
+        ).all()))
         if mc_fact is not None and mc_fact.value is not None and mc_fact.value.is_finite() and mc_fact.value > 0:
-            market_cap_usd = float(mc_fact.value)
-        else:
+            if str(mc_fact.unit or "").upper() == "USD":
+                market_cap_usd = float(mc_fact.value)
+            elif mc_fact.unit:
+                conv = convert_amount(db, float(mc_fact.value), str(mc_fact.unit), "USD", date.today())
+                if conv is not None and conv[0] > 0:
+                    market_cap_usd = float(conv[0])
+        if market_cap_usd is None:
             try:
                 from app.services.shareholder_irr_service import starting_point
-                from app.services.user_sotp_service import convert_amount
 
                 sp, _h, _w, _c = starting_point(db, company, today=date.today())
                 raw_cap = float(sp.market_cap) * 1_000_000.0
