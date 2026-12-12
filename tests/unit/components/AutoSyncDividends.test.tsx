@@ -106,3 +106,13 @@ it('una marca running huérfana de otra página no deja la proyección bloqueada
     expect(syncPortfolioDividends).toHaveBeenCalledTimes(1);
     expect(view.container).toBeEmptyDOMElement();
 });
+
+describe('AutoSyncDividends: cobertura cero no es «hecho» (A15)', () => {
+    it('200 con 0 empresas sincronizadas muestra fallo y no marca done', async () => {
+        syncPortfolioDividends.mockResolvedValue({ companies: 3, synced: 0, unavailable: 3 });
+        render(<AutoSyncDividends userId="u-zero" />);
+        await waitFor(() => expect(screen.getByRole('status')).toHaveClass('text-amber-300'));
+        expect(sessionStorage.getItem('gerarai:dividends-auto-sync:u-zero')).toBeNull();
+        expect(refresh).not.toHaveBeenCalled();
+    });
+});

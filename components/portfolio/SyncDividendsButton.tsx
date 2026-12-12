@@ -17,9 +17,21 @@ export default function SyncDividendsButton({ userId }: { userId: string }) {
     async function run() {
         try {
             setBusy(true);
-            await syncPortfolioDividends(userId);
+            const summary = await syncPortfolioDividends(userId);
             router.refresh();
-            toast.success(ti('portfolio.syncDividends.toast'));
+            // El 200 no es éxito completo: el backend declara cobertura
+            // parcial (unavailable) cuando el proveedor no entrega alguna
+            // empresa. Celebrarlo como sincronizado era mentir (A15).
+            if (summary.companies > 0 && summary.synced === 0) {
+                toast.warning(ti('portfolio.syncDividends.toastNone'));
+            } else if (summary.unavailable > 0) {
+                toast.warning(ti('portfolio.syncDividends.toastPartial', {
+                    synced: summary.synced,
+                    companies: summary.companies,
+                }));
+            } else {
+                toast.success(ti('portfolio.syncDividends.toast'));
+            }
         } catch (error) {
             showErrorToast(error, { onRetry: run });
         } finally {

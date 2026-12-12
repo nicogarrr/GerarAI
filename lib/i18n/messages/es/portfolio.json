@@ -672,6 +672,8 @@
   },
   "syncDividends": {
     "toast": "Dividendos sincronizados",
+    "toastPartial": "Dividendos sincronizados en {synced} de {companies} empresas; el resto no respondió.",
+    "toastNone": "No se pudo sincronizar ninguna empresa; se mantienen los datos guardados.",
     "label": "Sincronizar dividendos"
   },
   "dataNotice": {
