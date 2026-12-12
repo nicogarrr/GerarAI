@@ -71,13 +71,22 @@ describe('/api/backend-status: version y motivo', () => {
     it('backend sin red: {status: down, reason: unreachable}', async () => {
         fetchMock.mockRejectedValueOnce(new Error('ECONNREFUSED'));
         const res = await GET();
-        expect(res.status).toBe(200);
+        expect(res.status).toBe(503);
         expect(await res.json()).toEqual({ status: 'down', reason: 'unreachable' });
     });
 
-    it('backend con HTTP 500: {status: down, reason: unreachable}', async () => {
+    it('backend con HTTP 500: 503 {status: down, reason: unreachable}', async () => {
         fetchMock.mockResolvedValueOnce(upstream(500, { detail: 'boom' }));
         const res = await GET();
+        expect(res.status).toBe(503);
         expect(await res.json()).toEqual({ status: 'down', reason: 'unreachable' });
+    });
+
+    it('lista blanca de version: una cadena ajena al formato no se propaga', async () => {
+        fetchMock.mockResolvedValueOnce(
+            upstream(200, { status: 'ok', database: 'ok', version: 'http://backend:8000/interno', schema: [] }),
+        );
+        const res = await GET();
+        expect(await res.json()).toEqual({ status: 'ok' });
     });
 });
