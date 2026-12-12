@@ -153,9 +153,16 @@ function ProofPanel({ data }: { data: TrackRecordResponse }) {
                 <p className="mt-1">{t('propicks.trackRecord.proofNoMatured', { measured: num(s.picks_measured_90d), total: num(s.picks_total) })}</p>
             ) : (
                 <>
+                    {s.evidence_status === 'insufficient_sample' && (
+                        <p className="mt-1 font-medium text-amber-200">{t('propicks.trackRecord.proofInsufficient', {
+                            cohorts: num(s.cohorts_measured_90d ?? 0),
+                            min: num(s.min_cohorts_for_claim ?? 12),
+                        })}</p>
+                    )}
                     <p className="mt-1">{t('propicks.trackRecord.proofMedian', {
                         n: num(s.picks_measured_90d), missing: num(s.picks_missing_outcome_90d),
                         missingFx: num(s.picks_missing_fx_90d ?? 0),
+                        staleEntry: num(s.picks_stale_entry_90d ?? 0),
                         median: pctFmt(s.median_pct_90d), spy: pctFmt(s.median_spy_pct_90d),
                         excess: pctFmt(s.median_excess_vs_spy_90d),
                         beating: share(s.share_beating_spy_90d), negative: share(s.share_negative_90d),

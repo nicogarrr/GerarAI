@@ -44,6 +44,12 @@ export interface TrackRecordSummary90d {
   picks_missing_outcome_90d: number;
   /** Maduros con retorno local pero sin FX fechado: fuera de toda afirmacion vs SPY. */
   picks_missing_fx_90d?: number;
+  /** Maduros con precio de entrada de mas de 7 dias: fuera de la cifra 90d. */
+  picks_stale_entry_90d?: number;
+  cohorts_matured_90d?: number;
+  cohorts_measured_90d?: number;
+  min_cohorts_for_claim?: number;
+  evidence_status?: 'no_matured_measured' | 'insufficient_sample' | 'descriptive_history';
   distinct_tickers_measured_90d: number;
   median_pct_90d: number | null;
   mean_pct_90d?: number | null;
