@@ -2,13 +2,13 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import AccessRequestForm from '@/components/forms/AccessRequestForm';
-import { isPricingPageEnabled } from '@/lib/config/pricing';
+import { isPricingPageEnabled, parsePricingPlanParam, type PricingPlanId } from '@/lib/config/pricing';
 import { getT } from '@/lib/i18n/server';
 import type { TranslationKey } from '@/lib/i18n/t';
 
 export const dynamic = 'force-dynamic';
 
-type PlanId = 'free' | 'inversor' | 'pro';
+type PlanId = PricingPlanId;
 
 const PLAN_FEATURES: Record<PlanId, TranslationKey[]> = {
     free: [
@@ -43,9 +43,16 @@ export async function generateMetadata(): Promise<Metadata> {
     };
 }
 
-export default async function PricingPage() {
+export default async function PricingPage({
+    searchParams,
+}: {
+    searchParams: Promise<{ plan?: string | string[] }>;
+}) {
     if (!isPricingPageEnabled()) notFound();
     const t = await getT();
+    // El CTA de cada tarjeta enlaza con ?plan=<id>: el formulario nace con
+    // ese plan elegido, no siempre con Núcleo.
+    const requestedPlan = parsePricingPlanParam((await searchParams)?.plan);
     const plans: Array<{
         id: PlanId;
         popular?: boolean;
@@ -126,6 +133,12 @@ export default async function PricingPage() {
                         {annualPrice ? (
                             <p className="mt-1 text-sm text-gray-400">{annualPrice}</p>
                         ) : null}
+                        {/* El IVA y el «hoy no se cobra» junto a la cifra, no
+                            solo en la nota tras las tres tarjetas (en móvil
+                            quedaba tras un scroll largo). */}
+                        <p className="mt-1 text-xs font-medium text-gray-300">
+                            {id === 'free' ? t('landing.precios.priceNoteFree') : t('landing.precios.priceNote')}
+                        </p>
                         <ul className="mt-5 flex-1 space-y-3 text-sm leading-6 text-gray-300">
                             {features.map((feature) => (
                                 <li key={feature} className="flex gap-2">
@@ -135,7 +148,7 @@ export default async function PricingPage() {
                             ))}
                         </ul>
                         <a
-                            href="#solicitar"
+                            href={`?plan=${id}#solicitar`}
                             className={`mt-6 inline-flex min-h-11 items-center justify-center rounded-lg px-4 text-sm font-semibold ${
                                 popular
                                     ? 'bg-teal-500 text-gray-950 hover:bg-teal-400'
@@ -170,7 +183,7 @@ export default async function PricingPage() {
                     <h2 className="text-xl font-semibold text-gray-100">{t('landing.precios.requestTitle')}</h2>
                     <p className="mt-2 text-sm leading-6 text-gray-400">{t('landing.precios.requestBody')}</p>
                 </div>
-                <AccessRequestForm showPlanSelect defaultPlan="inversor" />
+                <AccessRequestForm showPlanSelect defaultPlan={requestedPlan} />
             </section>
         </main>
     );

@@ -26,3 +26,20 @@ export const PLANNED_PLAN_PRICES_EUR = {
     inversor: { monthly: 9.99, annual: 99 },
     pro: { monthly: 19.99, annual: 199 },
 } as const;
+
+export type PricingPlanId = keyof typeof PLANNED_PLAN_PRICES_EUR;
+
+/**
+ * Plan preseleccionado en el formulario de /precios a partir de `?plan=`.
+ * Cada CTA enlaza con su plan (`?plan=pro#solicitar`): sin esto, pulsar
+ * «Quiero el plan Pro» o «Solicitar acceso» en Gratis registraba la
+ * solicitud como Núcleo, que era el valor por defecto del formulario.
+ * Un valor desconocido o ausente cae al plan recomendado, nunca a un
+ * plan inventado que el formulario no sepa enviar.
+ */
+export function parsePricingPlanParam(
+    value: string | string[] | undefined,
+): PricingPlanId {
+    const plan = Array.isArray(value) ? value[0] : value;
+    return plan === 'free' || plan === 'pro' ? plan : 'inversor';
+}

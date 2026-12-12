@@ -121,8 +121,10 @@
     "h1": "Planes claros para invertir con criterio",
     "lead": "GerarAI está en beta por invitación. Estos son los planes previstos para cuando abramos el acceso de pago; hoy no se cobra nada.",
     "billingNote": "Precios en euros, IVA no incluido. Sin permanencia: el plan anual se puede cancelar y no se renueva sin aviso. El cobro no está activo.",
-    "popular": "Recomendado",
+    "popular": "Recomendado para cartera real",
     "perMonth": "/mes",
+    "priceNote": "+ IVA · hoy no se cobra",
+    "priceNoteFree": "Sin coste · hoy no se cobra",
     "disclaimer": "GerarAI es una herramienta de investigación, no asesoramiento financiero: no promete rentabilidad y las decisiones de inversión son tuyas.",
     "free": {
       "name": "Gratis",
