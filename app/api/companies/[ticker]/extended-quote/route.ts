@@ -1,4 +1,5 @@
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
+import { unauthenticatedJsonResponse } from '@/lib/auth/route-auth';
 import { isE2EMarketFixtureEnabled } from '@/lib/e2e-market-fixture';
 import { e2eExtendedQuoteFixture } from '@/lib/e2e-extended-quote-fixture';
 import { researchRequest } from '@/lib/research/client';
@@ -9,10 +10,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ tick
     try {
         await requireAuthenticatedUser();
     } catch {
-        // 401 con el contrato común {"error":"No autenticado"} (ver
-        // lib/auth/route-auth.ts): {"status":"unavailable"} queda reservado
-        // para un fallo real del upstream, no para la falta de sesión (A13 H4).
-        return Response.json({ error: 'No autenticado' }, { status: 401, headers: { 'Cache-Control': 'no-store' } });
+        // 401 con el contrato común de lib/auth/route-auth.ts:
+        // {"status":"unavailable"} queda reservado para un fallo real del
+        // upstream, no para la falta de sesión (A13 H4).
+        return unauthenticatedJsonResponse();
     }
     const { ticker } = await params;
     if (!/^(?!\.+$)[A-Za-z0-9.^=-]{1,32}$/.test(ticker)) return Response.json({ status: 'unavailable' }, { status: 400 });
