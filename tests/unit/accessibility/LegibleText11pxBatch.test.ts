@@ -50,9 +50,9 @@ describe('texto legible lote 11 px: nada de lectura bajo 12 px', () => {
         expect(occurrences).toHaveLength(0);
     });
 
-    it('watchlist: la etiqueta de columna «Precio» (xl:hidden) va a 12 px', () => {
+    it('watchlist: la etiqueta de columna «Precio» (xl:hidden) va a 14 px', () => {
         const s = src('app/(root)/watchlist/page.tsx');
-        expect(s).toContain('text-xs font-normal text-gray-500 xl:hidden">{t(\'watchlist.page.sort.price\')}');
+        expect(s).toContain('text-sm font-normal text-gray-400 xl:hidden">{t(\'watchlist.page.sort.price\')}');
     });
 
     it('knowledge etiqueta de sección a text-xs sin variante sm redundante', () => {
@@ -72,7 +72,10 @@ describe('texto legible lote 11 px: nada de lectura bajo 12 px', () => {
         expect(reachLine).toContain('text-xs');
     });
 
-    it('watchlist mantiene el sup «*» a 10 px como marcador tipográfico', () => {
-        expect(src('app/(root)/watchlist/page.tsx')).toContain('ml-0.5 font-sans text-[10px] text-gray-500');
+    it('watchlist: el sup «*» tambien es legible (14 px) y no queda text-xs en la pagina', () => {
+        const s = src('app/(root)/watchlist/page.tsx');
+        expect(s).toContain('ml-0.5 font-sans text-sm text-gray-400');
+        expect(s).not.toContain('text-xs');
+        expect(s).not.toContain('text-[10px]');
     });
 });
