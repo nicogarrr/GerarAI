@@ -119,7 +119,7 @@ export default function QuickAlertPopoverBody({ ticker, currency }: { ticker: st
       // Aviso siempre visible junto al campo; el toast solo cuando aporta una acción (Reintentar/Recargar) o es informativo.
       setError(getFriendlyErrorMessage(cause, { locale }));
       const kind = classifyError(cause);
-      if (kind === 'offline' || kind === 'stale' || kind === 'duplicate') {
+      if (kind === 'offline' || kind === 'rate_limited' || kind === 'stale' || kind === 'duplicate') {
         showErrorToast(cause, {
           duplicateMessage: t('alerts.quick.duplicate'),
           onRetry: () => void createRef.current(),

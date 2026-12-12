@@ -46,7 +46,7 @@ export function DeleteSotpResultButton({ ticker }: { ticker: string }) {
             setError(getFriendlyErrorMessage(err, { locale }));
             // Toast SOLO cuando aporta una acción (B7), como MutationForm.
             const cause = classifyError(err);
-            if (cause === 'offline' || cause === 'stale' || cause === 'duplicate') {
+            if (cause === 'offline' || cause === 'rate_limited' || cause === 'stale' || cause === 'duplicate') {
                 showErrorToast(err, {
                     onRetry: handleDelete,
                     successMessage: t('research.sotp.deleted'),

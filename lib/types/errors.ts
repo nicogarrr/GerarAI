@@ -201,7 +201,7 @@ const NEXT_PROD_GENERIC_MARKERS = [
 ];
 
 /** Causa accionable de un error, para decidir el toast (reintentar, info...) */
-export type ErrorCause = 'offline' | 'stale' | 'duplicate' | 'validation' | 'auth' | 'not_found' | 'unknown';
+export type ErrorCause = 'offline' | 'rate_limited' | 'stale' | 'duplicate' | 'validation' | 'auth' | 'not_found' | 'unknown';
 
 /**
  * Un despliegue nuevo deja el cliente con chunks o Server Actions viejas:
@@ -240,6 +240,16 @@ const OFFLINE_MARKERS = [
   'fetch fallido',
 ];
 
+/** 429: transitorio y recuperable sin perder pantalla ni datos; se detecta
+ *  antes que `offline` para no decir «sin conexión» cuando hay red de sobra. */
+const RATE_LIMIT_MARKERS = [
+  'rate limit',
+  'too many requests',
+  'demasiadas peticiones',
+  'limite de peticiones',
+  'límite de peticiones',
+];
+
 const DUPLICATE_MARKERS = [
   'already exists',
   'already following',
@@ -273,6 +283,7 @@ export function isNextRedirectError(error: unknown): boolean {
  */
 export function classifyError(error: unknown): ErrorCause {
   if (error instanceof AppError) {
+    if (error.statusCode === 429 || error.code === 'RATE_LIMIT_ERROR') return 'rate_limited';
     if (error.code === 'EXTERNAL_API_ERROR') return 'offline';
     if (error.code === 'RESEARCH_API_ERROR' && error.statusCode >= 500) return 'offline';
     if (error.code === 'VALIDATION_ERROR') return 'validation';
@@ -281,6 +292,7 @@ export function classifyError(error: unknown): ErrorCause {
     if (error.code === 'DUPLICATE_ERROR') return 'duplicate';
   }
   const message = getErrorMessage(error).toLowerCase();
+  if (RATE_LIMIT_MARKERS.some((marker) => message.includes(marker)) || /\b429\b/.test(message)) return 'rate_limited';
   if (STALE_MARKERS.some((marker) => message.includes(marker))) return 'stale';
   if (NEXT_PROD_GENERIC_MARKERS.some((marker) => message.includes(marker))) return 'offline';
   if (OFFLINE_MARKERS.some((marker) => message.includes(marker))) return 'offline';
@@ -315,6 +327,9 @@ export function getFriendlyErrorMessage(
   }
   if (cause === 'offline') {
     return t('errors.friendly.offline');
+  }
+  if (cause === 'rate_limited') {
+    return t('errors.friendly.rateLimit');
   }
   if (cause === 'duplicate') {
     return options.duplicateMessage ?? t('errors.friendly.duplicateTicker');

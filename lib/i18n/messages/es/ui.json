@@ -124,6 +124,7 @@
     "timeout": "El servicio tardó demasiado en responder. Reintenta en unos segundos.",
     "session": "Tu sesión ha caducado. Vuelve a entrar para ver esta sección.",
     "server": "El servicio ha fallado. Reintenta en unos segundos.",
+    "rateLimit": "Demasiadas peticiones seguidas. Espera un momento antes de reintentar; tus datos siguen aquí.",
     "generic": "No se pudieron cargar los datos. Reintenta en unos segundos."
   },
   "rootError": {

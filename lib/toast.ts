@@ -18,7 +18,7 @@ import { documentLocale, type Locale } from '@/lib/i18n/locale';
 import { createTranslator } from '@/lib/i18n/translate';
 
 export interface ErrorToastOptions {
-  /** Se ejecuta con el botón "Reintentar" (causa `offline`) */
+  /** Se ejecuta con el botón "Reintentar" (causas `offline` y `rate_limited`: reintento manual, nunca automático tras un 429) */
   onRetry?: () => void | Promise<void>;
   /** Mensaje específico para el caso "ya existe / duplicado" */
   duplicateMessage?: string;
@@ -53,7 +53,7 @@ export function showErrorToast(error: unknown, options: ErrorToastOptions = {}):
   }
 
   const retry =
-    cause === 'offline' && options.onRetry
+    (cause === 'offline' || cause === 'rate_limited') && options.onRetry
       ? {
           label: t('common.actions.retry'),
           onClick: () => {

@@ -17,6 +17,11 @@ export function sectionErrorKey(error: unknown): TranslationKey {
     if (/timeout|timed out|abort/i.test(message) || name === 'TimeoutError' || name === 'AbortError') {
         return 'ui.sectionError.timeout';
     }
+    // 429 no es un fallo generico ni invita a reintentar «en unos segundos»:
+    // el limite se recupera esperando, y la pantalla conserva su dato.
+    if (/\b429\b|rate.?limit|too many requests/i.test(message)) {
+        return 'ui.sectionError.rateLimit';
+    }
     if (/fetch|network|econn/i.test(message)) {
         return 'ui.sectionError.network';
     }
