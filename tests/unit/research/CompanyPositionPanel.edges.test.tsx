@@ -56,7 +56,7 @@ describe('Company position panel edge branches', () => {
     });
     it('shows N/D and no gain when the value is missing even with a known cost', () => {
         render(<CompanyPositionPanel context={held({ valueMissing: true })} />);
-        expect(screen.getByText('Valor').parentElement).toHaveTextContent('N/D');
+        expect(screen.getByText('Valor actual').parentElement).toHaveTextContent('N/D');
         expect(gainCell()).toHaveTextContent('N/D');
         expect(screen.queryByText(/Coste de adquisición desconocido/)).not.toBeInTheDocument();
         expect(screen.queryByText(/Sin coste en EUR/)).not.toBeInTheDocument();
@@ -73,9 +73,8 @@ describe('Company position panel edge branches', () => {
     });
     it('prints the average price without a symbol when the native currency is not an ISO code', () => {
         render(<CompanyPositionPanel context={held({ nativeCurrency: '??', nativeGain: 500 })} />);
-        const cell = screen.getByText('Coste medio').parentElement!;
-        expect(cell).toHaveTextContent('100');
-        expect(cell).not.toHaveTextContent('$');
+        const line = screen.getByText(/Compraste a 100 por acción; hoy vale 150\./);
+        expect(line).not.toHaveTextContent('$');
         expect(screen.queryByText(/en \?\?/)).not.toBeInTheDocument();
     });
     it('shows only the suspension notice when a suspended valuation also has no value', () => {
