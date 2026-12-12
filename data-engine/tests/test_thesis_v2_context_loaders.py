@@ -266,7 +266,7 @@ def test_context_composes_guidance_analyst_fallback_and_optional_source_failure(
     ctx = thesis.build_context(db, company, today=DAY, tenant_id=1)
     assert (
         ctx.implied_growth == 0.04
-        and ctx.optional["deuda_balance"] == "deuda neta superior a una vez el EBITDA"
+        and ctx.optional["deuda_balance"] == "deuda neta (con arrendamientos) superior a una vez el EBITDA"
     )
     assert ctx.switches == [{"key": "base-switch"}, {"key": "guide-switch"}]
     assert ctx.optional["consenso_guia"] == (
