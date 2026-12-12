@@ -142,12 +142,14 @@ describe('buscador: búsqueda con debounce', () => {
         expect(m.search).toHaveBeenCalledWith('abc');
     });
 
-    it('sin resultados para un texto que no parece ticker dice «sin resultados»', async () => {
+    it('sin empresas para un texto que no parece ticker ofrece la biblioteca, sin falso «sin resultados»', async () => {
+        // A18: la paleta enlaza con /search; ya no hay callejón sin salida.
         mount({ initialStocks: [stock('AAPL')] });
         type('zzz zzz');
         await waitFor(() => expect(m.search).toHaveBeenCalled());
         await waitFor(() => expect(screen.queryByText('AAPL Corp')).toBeNull());
-        expect(await screen.findByText(/\S/, { selector: '.search-list-indicator' })).toBeInTheDocument();
+        expect(await screen.findByRole('option', { name: /Buscar en la biblioteca: «zzz zzz»/ })).toBeInTheDocument();
+        expect(screen.queryByText('Sin resultados')).toBeNull();
     });
 
     it('estado error del proveedor: alerta inline y se conservan los resultados anteriores al reintentar', async () => {
