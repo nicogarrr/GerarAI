@@ -3,6 +3,18 @@
 import { AppError, AuthenticationError } from '../types/errors.ts';
 
 /**
+ * Contrato 401 común de la API: {"error":"No autenticado"} sin caché. Único
+ * sitio donde vive el literal; los handlers que capturan la falta de sesión
+ * por su cuenta deben reutilizar esta respuesta en vez de hardcodearlo.
+ */
+export function unauthenticatedJsonResponse(): Response {
+    return Response.json(
+        { error: 'No autenticado' },
+        { status: 401, headers: { 'Cache-Control': 'no-store' } },
+    );
+}
+
+/**
  * Los route handlers que exigen sesion lanzaban AuthenticationError fuera de un
  * try/catch y el cliente recibia un 500. Este envoltorio lo devuelve como 401
  * JSON sin tocar el resto de errores (esos siguen propagandose).
@@ -26,10 +38,7 @@ export function withAuthErrors<A extends unknown[]>(
                 );
             }
             if (error instanceof AuthenticationError) {
-                return Response.json(
-                    { error: 'No autenticado' },
-                    { status: 401, headers: { 'Cache-Control': 'no-store' } },
-                );
+                return unauthenticatedJsonResponse();
             }
             throw error;
         }
