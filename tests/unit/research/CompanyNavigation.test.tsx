@@ -39,6 +39,19 @@ describe('CompanyNavigation', () => {
     for (const link of screen.getAllByRole('link')) expect(link).toHaveClass('min-h-[44px]');
   });
 
+  it('en escritorio la barra se pega bajo la cabecera y el ticker solo sale al pegarse', () => {
+    render(<CompanyNavigation ticker="ASTS" activeView="overview" />);
+    const nav = screen.getByTestId('company-navigation');
+    expect(nav).toHaveClass('md:sticky');
+    expect(nav.className).toContain('md:top-[var(--shell-top)]');
+    // Sin scroll (jsdom no pega nada) el chip existe pero oculto: el h1 ya
+    // nombra la empresa arriba y duplicarlo en reposo sería ruido.
+    const chip = screen.getByTestId('company-navigation-ticker');
+    expect(chip).toHaveTextContent('ASTS');
+    expect(chip).toHaveClass('hidden');
+    expect(chip.className).not.toContain('md:inline-flex');
+  });
+
   it('codifica el ticker en todos los destinos', () => {
     render(<CompanyNavigation ticker="BRK B" activeView="overview" />);
     expect(screen.getByRole('link', { name: 'Valoración y finanzas' })).toHaveAttribute('href', '/research/BRK%20B?view=valoracion');

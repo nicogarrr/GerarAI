@@ -2312,7 +2312,12 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
       <div className="mx-auto max-w-[1600px]">
         {/* Desde md las migas ya llevan a Research: la flecha solo queda en movil. */}
         <HistoryBackLink className="mb-1 inline-flex min-h-[44px] items-center text-sm text-gray-500 hover:text-gray-200 md:hidden" href="/research" sameDestinationOnly={false} historyChildren={<><ArrowLeft className="mr-2 h-4 w-4" />{t('research.fichaBackHistory')}</>}><ArrowLeft className="mr-2 h-4 w-4" />{t('research.fichaBackResearch')}</HistoryBackLink>
-        <header className="mb-4 flex flex-col gap-2 border-b border-gray-800 pb-4 sm:mb-6 sm:gap-4 sm:pb-6">
+        {/* La barra de pestañas va FUERA del header (A21 escritorio): dentro,
+            el sticky solo pegaría hasta el final del header; como hermana,
+            pega bajo la cabecera durante toda la pestaña. El bloque de
+            precio/novedades/analistas conserva borde y espaciados en el div
+            siguiente, así que el orden visual no cambia. */}
+        <header className="mb-2 flex flex-col gap-2 sm:mb-4 sm:gap-4">
           {/* flex-wrap + acciones a fila propia en <sm: con los 3 botones en la
               misma línea que el logo (shrink-0, ~200px) la columna del ticker se
               quedaba en ~66px a 375px y el h1 elidía hasta tickers de 4 letras
@@ -2337,7 +2342,9 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             <p className="text-sm text-gray-400 sm:text-base">{company.name} · {sectorIndustryLine(company.sector, company.industry, locale)}</p>
             <p className="mt-1 inline-flex items-center gap-1 text-xs text-gray-500"><Target className="h-3.5 w-3.5" />{holdingBadge}</p>
           </div>
-          <CompanyNavigation ticker={ticker} activeView={activeView} locale={locale} />
+        </header>
+        <CompanyNavigation ticker={ticker} activeView={activeView} locale={locale} />
+        <div className="mb-4 mt-2 flex flex-col gap-2 border-b border-gray-800 pb-4 sm:mb-6 sm:mt-4 sm:gap-4 sm:pb-6">
           <Suspense fallback={null}><ListingStaleBanner exchange={company.exchange} priceAsOf={headerPriceAsOfPromise} quote={headerQuotePromise} /></Suspense>
           {/* Ancla del comando GP del buscador (`ASTS GP` -> #grafico). */}
           {/* En móvil la decisión va antes del gráfico: la cabecera de precio
@@ -2370,7 +2377,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             analystHistory={<div className="scroll-mt-6" id="historial-analistas"><MobileCollapse deferMount title={t('research.fichaAnalystHistoryTitle')}><DeferredAnalystHistory symbol={quoteSymbolFor({ exchange: company.exchange ?? undefined, currency: company.currency ?? undefined }, ticker) ?? ticker} quote={headerQuotePromise} /></MobileCollapse></div>}
             dca={<MobileCollapse title={t('research.fichaDcaSignalsTitle')}><Suspense fallback={null}><DcaHitRatesSection ticker={ticker} /></Suspense></MobileCollapse>}
           />
-        </header>
+        </div>
         {sections.filter((section) => section.id && section.title).length > 1 ? (
           // Sumario local de la pestaña (anclas dentro de la página): nunca
           // otra barra global de menús.

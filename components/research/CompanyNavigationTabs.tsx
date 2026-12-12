@@ -30,11 +30,29 @@ const STALLED_NAVIGATION_MS = 10_000;
  * 19-oct-2026). La marca teal fina dice «estás aquí», como la barra del
  * sidebar.
  */
-export function CompanyNavigationTabs({ tabs, activeTab, ariaLabel }: { tabs: CompanyNavigationTab[]; activeTab: TabKey; ariaLabel: string }) {
+export function CompanyNavigationTabs({ tabs, activeTab, ariaLabel, ticker }: { tabs: CompanyNavigationTab[]; activeTab: TabKey; ariaLabel: string; ticker?: string }) {
   const t = useT();
   const nextAttemptId = useRef(0);
   const [attempt, setAttempt] = useState<{ id: number; href: string } | null>(null);
   const [stalledHref, setStalledHref] = useState<string | null>(null);
+  // Escritorio (A21): la barra se pega bajo la cabecera al bajar por una
+  // pestaña larga (Valoración) y enseña el ticker, para no perder de qué
+  // empresa es lo que se lee ni tener que subir a cambiar de pestaña. El
+  // centinela detecta el pegado; en móvil no hay sticky y el chip no sale.
+  const sentinelRef = useRef<HTMLSpanElement>(null);
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    const sentinel = sentinelRef.current;
+    if (!sentinel || typeof IntersectionObserver !== 'function') return;
+    const observer = new IntersectionObserver(
+      ([entry]) => setStuck(!entry.isIntersecting && entry.boundingClientRect.top < 0),
+      // La cabecera mide --header-h (3.5rem = 56px): el centinela «sale»
+      // cuando la barra llega a su posición pegada.
+      { rootMargin: '-57px 0px 0px 0px' },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, []);
 
   // La navegación se confirma cuando la vista activa cambia: limpiar.
   useEffect(() => {
@@ -56,11 +74,21 @@ export function CompanyNavigationTabs({ tabs, activeTab, ariaLabel }: { tabs: Co
 
   return (
     <>
+      <span ref={sentinelRef} aria-hidden="true" className="block h-px" />
       <nav
         aria-label={ariaLabel}
-        className="-mx-1 flex flex-wrap gap-x-1 gap-y-1 border-b border-gray-700/50 px-1 pb-px sm:gap-x-1.5"
+        className="-mx-1 flex flex-wrap items-center gap-x-1 gap-y-1 border-b border-gray-700/50 px-1 pb-px sm:gap-x-1.5 md:sticky md:top-[var(--shell-top)] md:z-30 md:bg-surface-0/95 md:backdrop-blur"
         data-testid="company-navigation"
       >
+        {ticker ? (
+          <span
+            aria-hidden="true"
+            data-testid="company-navigation-ticker"
+            className={`${stuck ? 'md:inline-flex' : ''} hidden min-h-[44px] items-center pr-2 text-sm font-bold tracking-tight text-gray-100`}
+          >
+            {ticker}
+          </span>
+        ) : null}
         {tabs.map((tab) => (
           <Link
             aria-current={tab.active ? 'page' : undefined}

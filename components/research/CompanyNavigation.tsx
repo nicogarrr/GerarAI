@@ -31,6 +31,6 @@ export function CompanyNavigation({ ticker, activeView, locale = 'es' }: { ticke
     active: activeTab === tab.key,
   }));
   return (
-    <CompanyNavigationTabs tabs={tabs} activeTab={activeTab} ariaLabel={t('research.companyNav.aria')} />
+    <CompanyNavigationTabs tabs={tabs} activeTab={activeTab} ariaLabel={t('research.companyNav.aria')} ticker={ticker} />
   );
 }
