@@ -48,6 +48,16 @@ export const RESEARCH_TIMEOUTS = {
   // El backend ya degrada por filing, asi que este es el presupuesto real
   // para completar el escaneo, no un timeout infinito.
   INSIDER_SCAN_MS: 30_000,
+  // Deep value y su radar no caben en el presupuesto "fast" de 8 s que piden
+  // sus actions: el cribado es la consulta del incidente A11 (acotada en SQL
+  // desde #7929, pero con techo de sentencia de 60 s en el backend desde
+  // #8034) y el radar espera a Yahoo con timeout de 20 s por llamada en el
+  // backend. Con 8 s el cliente declaraba error mientras el backend seguia
+  // trabajando (no cancela el intento abortado) y la recarga del usuario
+  // apilaba una segunda ejecucion encima: el amplificador A11 por la puerta
+  // de atras, tras cerrar el reintento automatico en #8048. 30 s, como
+  // insider, y sigue sin reintento de timeout (NO_TIMEOUT_RETRY_PATHS).
+  DEEP_VALUE_MS: 30_000,
   // Las corridas del screener (POST) tardan 15-36 s. Con 15 s cortaban a media
   // corrida y la pagina mostraba "motor desconectado"; el reintento del usuario
   // lanzaba otra corrida pesada encima y agravaba la concurrencia. 50 s cabe en
@@ -121,6 +131,10 @@ export function researchTimeoutFor(
   // El escaneo live de EDGAR no cabe en el presupuesto "fast" de navegacion.
   if (method.toUpperCase() === 'GET' && path.startsWith('/api/insider/signals')) {
     return RESEARCH_TIMEOUTS.INSIDER_SCAN_MS;
+  }
+  // Deep value + radar: presupuesto propio aunque el caller pida fast (A15).
+  if (method.toUpperCase() === 'GET' && /^\/api\/propicks\/deep-value(\/|\?|$)/.test(path)) {
+    return RESEARCH_TIMEOUTS.DEEP_VALUE_MS;
   }
   const fastHomeOrPortfolioPath =
     path.startsWith('/api/portfolio/') ||
