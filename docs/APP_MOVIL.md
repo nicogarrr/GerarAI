@@ -71,3 +71,33 @@ más la comisión sobre suscripciones vendidas dentro de la app (evitable en
 parte vendiendo en web, con las reglas UE citadas). El coste real es tiempo:
 shell Capacitor + revisión + mantenimiento de dos fichas, estimado en
 2–4 semanas de trabajo repartidas, no en dinero.
+
+## Preparado en el repo (2026-12-12, sin cuentas ni gasto)
+
+- `capacitor.config.json`: `appId` provisional `app.gerarai.mobile`
+  (cambiable gratis hasta la primera publicación; decidirlo con el dominio
+  definitivo), `webDir: mobile/www`, sin `server.url` remoto a propósito.
+- `mobile/www/index.html`: shell local honesto («aún no está publicada»)
+  para que `cap sync` tenga un `webDir` real; no es la app ni finge serlo.
+- Guard `tests/unit/pwa/capacitor-prepared.test.ts`: formato de `appId`,
+  prohibición de URL remota y de credenciales en la config.
+- Sin dependencias nuevas: `@capacitor/*` se instala el día que se cree el
+  shell nativo, no antes (peso y superficie sin uso).
+
+## Lista exacta para Nicolás el día de las tiendas
+
+1. Identidad fiscal: autónomo o SL (dictamen legal MiFID antes de cobrar).
+2. D-U-N-S de la entidad (cuello de botella: hasta 30 días en Google).
+3. Apple Developer Program: 99 USD/año, cuenta de organización.
+4. Google Play Console: 25 USD una vez, cuenta de organización
+   (obligatoria en servicios financieros).
+5. Mac con Xcode (o CI macOS) para compilar/firmar iOS; Android Studio
+   para Android. Certificados y keystore fuera del repo.
+6. APNs key (Apple) y proyecto FCM (Google) para push nativo.
+7. Cuenta demo poblada para revisores (Apple 2.1) y declaración de
+   funciones financieras + seguridad de datos (Google Play).
+8. Decidir `appId` definitivo y dominio (sustituir duckdns) antes de la
+   primera ficha: el `appId` no se puede cambiar tras publicar.
+9. Política de privacidad pública y borrado de cuenta en la app
+   (ya existe) enlazados en ambas fichas; capturas reales es/en.
+10. Precio/IAP: vender en web o IAP en la app (comisión UE citada arriba).
