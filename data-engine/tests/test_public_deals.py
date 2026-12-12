@@ -256,3 +256,64 @@ def test_api_404_when_flag_off(monkeypatch):
     client = TestClient(app)
     assert client.get("/api/public-deals").status_code == 404
     assert client.get("/api/public-deals/1").status_code == 404
+
+
+def test_payload_no_spread_across_currencies():
+    # Precio cash USD contra cotizacion EUR: spread seria inventado.
+    db = _session()
+    company = Company(ticker="AYTU", name="Aytu", exchange="NASDAQ", company_type="operating", valuation_model="dcf")
+    db.add(company)
+    db.flush()
+    db.add(
+        MarketPrice(
+            company_id=company.id, date=date(2026, 12, 11), close=Decimal("2.50"),
+            quote_currency="EUR", source="test",
+        )
+    )
+    deal = PublicDeal(
+        dedupe_key="c" * 64, target_ticker="AYTU", cash_price=Decimal("2.70"),
+        currency="USD", status="anunciado", completeness="completo",
+        missing=[], conditions=[], sources=[{"quote": "cita"}],
+    )
+    db.add(deal)
+    db.commit()
+    payload = svc.deal_payload(db, deal, today=date(2026, 12, 12))
+    assert payload["current_price"]["currency"] == "EUR"  # se declara, no se oculta
+    assert payload["math"]["spread_gross_pct"] is None
+    assert payload["math"]["gain_per_1000"] is None
+
+
+def test_api_detail_hides_incomplete_deals(monkeypatch):
+    monkeypatch.setenv(svc.FLAG_ENV, "1")
+    from fastapi import FastAPI
+
+    from app.api.routes import public_deals as routes
+    from app.core.database import get_db
+
+    from sqlalchemy.pool import StaticPool
+
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Base.metadata.create_all(
+        engine, tables=[PublicDeal.__table__, Company.__table__, MarketPrice.__table__]
+    )
+    db = Session(engine)
+    incomplete = PublicDeal(
+        dedupe_key="d" * 64, target_ticker="XXXX", cash_price=None,
+        status="anunciado", completeness="incompleto", missing=["cash_price"],
+        conditions=[], sources=[],
+    )
+    complete = PublicDeal(
+        dedupe_key="e" * 64, target_ticker="AYTU", cash_price=Decimal("2.70"),
+        status="anunciado", completeness="completo", missing=[],
+        conditions=[], sources=[{"quote": "cita"}],
+    )
+    db.add_all([incomplete, complete])
+    db.commit()
+    app = FastAPI()
+    app.include_router(routes.router, prefix="/api/public-deals")
+    app.dependency_overrides[get_db] = lambda: db
+    client = TestClient(app)
+    assert client.get(f"/api/public-deals/{incomplete.id}").status_code == 404
+    assert client.get(f"/api/public-deals/{complete.id}").status_code == 200
