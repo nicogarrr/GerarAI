@@ -235,6 +235,7 @@ class TradeRepublicParser:
                         price=float(price),
                         fees=0.0 if fee_in_account_currency else float(fee_abs),
                         currency=currency,
+                        name=get("name") or symbol,
                     )
                 )
                 if fee_in_account_currency:
@@ -248,6 +249,7 @@ class TradeRepublicParser:
                             price=float(fee_abs),
                             fees=0.0,
                             currency=account_currency,
+                            name=get("name") or symbol,
                         )
                     )
             else:
@@ -273,6 +275,7 @@ class TradeRepublicParser:
                         price=float(amount),
                         fees=0.0,
                         currency=currency,
+                        name=get("name") or symbol,
                     )
                 )
 

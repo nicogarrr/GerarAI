@@ -23,7 +23,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -56,6 +56,18 @@ class ParsedTransaction(BaseModel):
     currency: str = "EUR"
     # Mismo tope que POST /transactions: la nota va al raw_payload de cada pata.
     notes: str | None = Field(default=None, max_length=2000)
+    # Nombre del valor tal como viene en el extracto del broker (Producto /
+    # name / Valor / Description). Solo lo rellenan los importadores de
+    # broker: con ISIN + nombre el commit puede registrar el valor sin
+    # inventar un ticker; sin nombre, un ISIN desconocido sigue fallando.
+    name: str | None = Field(default=None, max_length=200)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _truncate_name(cls, value: object) -> object:
+        # Un Producto/Valor de extracto mas largo que la columna no debe
+        # tumbar la vista previa entera con un ValidationError sin fila.
+        return value[:200] if isinstance(value, str) else value
 
 
 class TransactionImportPreviewResponse(BaseModel):
@@ -903,6 +915,34 @@ class TransactionImportService:
                 if re.match(r"^[A-Z]{2}[A-Z0-9]{9}[0-9]$", tx.ticker.upper()):
                     # Un ISIN no es un ticker: se resuelve a la empresa registrada.
                     company = db.scalar(select(Company).where(Company.isin == tx.ticker.upper()).limit(1))
+                    if company is None and tx.name and tx.name.strip():
+                        # Extracto de broker: ISIN + nombre identifican el valor
+                        # sin inventar nada. Antes la vista previa daba la fila
+                        # por buena y el commit tumbaba el lote entero (atomico)
+                        # si el ISIN no estaba registrado: el primer import de
+                        # DEGIRO/MyInvestor/TR no entraba. Se registra con el
+                        # ISIN como ticker provisional y el nombre del extracto;
+                        # la posicion queda visible y conciliable, y si luego se
+                        # registra el ticker real con ese ISIN habra que fusionar.
+                        isin = tx.ticker.upper()
+                        company = db.scalar(select(Company).where(Company.ticker == isin))
+                        if company is None:
+                            company = Company(
+                                ticker=isin,
+                                name=tx.name.strip()[:200],
+                                exchange="UNKNOWN",
+                                currency=tx.currency.upper(),
+                                isin=isin,
+                                sector="Unknown",
+                                industry="Unknown",
+                                company_type="imported_holding",
+                                valuation_model="unassigned",
+                                special_sources=["broker_import"],
+                                special_risks=[],
+                                factor_tags=[],
+                            )
+                            db.add(company)
+                            db.flush()
                     if company is None:
                         raise ValueError(
                             f"ISIN {tx.ticker} sin empresa registrada (fila {tx.row_number}): "

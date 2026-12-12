@@ -87,7 +87,7 @@ class IbkrActivityParser:
         ]
 
     def parse(self, headers: list[str], rows: list[list[str]]) -> TransactionImportPreviewResponse:
-        isin_by_symbol = self._isins(rows)
+        isin_by_symbol, name_by_symbol = self._isins(rows)
         has_order = any(
             len(r) > 2 and r[0] == "Trades" and r[1] == "Data" and r[2].strip().lower() == "order"
             for r in rows
@@ -225,6 +225,7 @@ class IbkrActivityParser:
                     price=float(price),
                     fees=float(abs(fee)),
                     currency=currency,
+                    name=name_by_symbol.get(symbol) or (ticker if _ISIN_RE.fullmatch(ticker) else None),
                 )
             )
 
@@ -257,8 +258,9 @@ class IbkrActivityParser:
         )
 
     @staticmethod
-    def _isins(rows: list[list[str]]) -> dict[str, str]:
+    def _isins(rows: list[list[str]]) -> tuple[dict[str, str], dict[str, str]]:
         out: dict[str, str] = {}
+        names: dict[str, str] = {}
         head: dict[str, int] | None = None
         for row in rows:
             if len(row) < 2 or row[0] != "Financial Instrument Information":
@@ -271,7 +273,11 @@ class IbkrActivityParser:
                 sid = data[head["security id"]].strip().upper() if head["security id"] < len(data) else ""
                 if sym and _ISIN_RE.fullmatch(sid):
                     out.setdefault(sym, sid)
-        return out
+                    if "description" in head and head["description"] < len(data):
+                        desc = data[head["description"]].strip()
+                        if desc:
+                            names.setdefault(sym, desc[:200])
+        return out, names
 
 
 PARSER = IbkrActivityParser()

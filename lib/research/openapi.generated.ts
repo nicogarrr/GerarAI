@@ -13751,6 +13751,8 @@ export interface components {
              * @default 0
              */
             fees: number;
+            /** Name */
+            name?: string | null;
             /** Notes */
             notes?: string | null;
             /** Price */

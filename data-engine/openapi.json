@@ -15252,6 +15252,18 @@
             "title": "Fees",
             "type": "number"
           },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
           "notes": {
             "anyOf": [
               {
