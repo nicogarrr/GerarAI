@@ -93,6 +93,21 @@ export type ThesisPdfMetadata = {
     valuation_risk: number;
   };
   fingerprint: string | null;
+  /** Puerta de completitud (backend, tras flag): ausente con el flag apagado. */
+  completeness?: {
+    complete: boolean;
+    missing: string[];
+    blocks: Record<string, 'present' | 'missing' | 'not_applicable'>;
+  };
+};
+
+const COMPLETENESS_LABELS: Record<string, { es: string; en: string }> = {
+  verdict_scenarios: { es: 'veredicto y escenarios', en: 'verdict and scenarios' },
+  finances: { es: 'finanzas', en: 'finances' },
+  sources: { es: 'fuentes por afirmación', en: 'sources per claim' },
+  milestones_bottlenecks: { es: 'hitos y cuellos de botella', en: 'milestones and bottlenecks' },
+  risks_invalidation: { es: 'riesgos e invalidación', en: 'risks and invalidation' },
+  position: { es: 'posición declarada', en: 'declared position' },
 };
 
 const METADATA_RE = /^<!-- gerarai-pdf:(.*) -->$/m;
@@ -483,7 +498,12 @@ function renderCover(
   doc.moveDown(0.9);
 
   if (meta) {
+    // Puerta de completitud: incompleto se rotula en portada, antes que el
+    // rating; las cifras publicadas no se ocultan (son las de la ficha),
+    // pero el documento no se presenta como informe profesional completo.
+    const incomplete = meta.completeness !== undefined && !meta.completeness.complete;
     const chips = [
+      incomplete ? (en ? 'Incomplete draft' : 'Borrador incompleto') : null,
       meta.draft ? (en ? 'Draft' : 'Borrador') : meta.rating,
       meta.status,
       `${en ? 'Version' : 'Versión'} ${meta.version}`,
@@ -500,6 +520,18 @@ function renderCover(
       cx += w + 8;
     }
     doc.y = cy + 34;
+
+    if (incomplete) {
+      const missing = (meta.completeness?.missing ?? [])
+        .map((key) => COMPLETENESS_LABELS[key]?.[en ? 'en' : 'es'] ?? key)
+        .join(', ');
+      const warning = en
+        ? `Incomplete draft: core blocks are missing (${missing}). This is not a complete professional report; the body lists what is missing and where it was looked for.`
+        : `Borrador incompleto: faltan bloques núcleo (${missing}). No es un informe profesional completo; el cuerpo lista los faltantes y dónde se buscaron.`;
+      doc.font('Helvetica-Bold').fontSize(9.5).fillColor(INK)
+        .text(warning, left, doc.y, { width, lineGap: 2 });
+      doc.moveDown(0.8);
+    }
 
     if (!meta.draft) {
       // Caja de veredicto: rating + esperado frente a precio + margen.

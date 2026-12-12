@@ -738,6 +738,14 @@ class Settings(BaseSettings):
     # base cuadre con el total de Cartera/Inicio. Apagado por defecto;
     # encender con WHATIF_AGGREGATE_DUPLICATE_POSITIONS_ENABLED=true.
     whatif_aggregate_duplicate_positions_enabled: bool = False
+    # Puerta de completitud del informe de tesis (memo/PDF): con esto
+    # encendido, una version sin bloques nucleo (veredicto/escenarios,
+    # finanzas, fuentes por afirmacion, hitos/cuellos, riesgos/invalidacion,
+    # posicion declarada) se rotula «borrador incompleto» con los faltantes
+    # y donde se buscaron, en vez de presentarse como informe profesional.
+    # No bloquea la descarga ni la publicacion. Apagado por defecto.
+    # Env: THESIS_COMPLETENESS_GATE_ENABLED.
+    thesis_completeness_gate_enabled: bool = False
     # Revisión programada de tesis (docs/REVISION_PROGRAMADA_TESIS.md):
     # meses entre revisiones de una tesis publicada. 6 para empresas en fase
     # temprana (sin ingresos: company_type en la lista), 12 para el resto.

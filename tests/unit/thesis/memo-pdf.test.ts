@@ -299,6 +299,50 @@ describe('buildMemoPdf', () => {
         });
     });
 
+    describe('puerta de completitud en portada', () => {
+        const base = {
+            ticker: 'ITX.MC', name: 'Inditex', currency: 'EUR', version: 3,
+            status: 'publicada', rating: 'mantener', draft: false,
+            generated_at: '2026-12-12T09:00:00Z', updated_at: '2026-12-12T09:00:00Z',
+            price: 58.64, price_as_of: '2026-12-11', bear: 43.91, base: 53.89,
+            bull: 63.87, expected: 53.89, margin_of_safety: -0.0881,
+            probabilities: { bear: 0.25, base: 0.5, bull: 0.25 },
+            scores: { data_confidence: 90, source_coverage: 85, red_team: 70, valuation_risk: 65 },
+            fingerprint: 'huella-completitud',
+        };
+        const memoWith = (meta: object) => [
+            '# Memo de tesis — ITX.MC (Inditex)', '',
+            `<!-- gerarai-pdf:${JSON.stringify(meta)} -->`, '',
+            '## Hipótesis', 'Texto.', '',
+            '## Metodología y límites', 'Not financial advice.', '',
+        ].join('\n');
+
+        it('incompleto: metadatos parsean y la portada gana chip y aviso', async () => {
+            const incomplete = {
+                ...base,
+                completeness: {
+                    complete: false,
+                    missing: ['finances', 'sources'],
+                    blocks: { finances: 'missing', sources: 'missing', position: 'present' },
+                },
+            };
+            const { metadata: parsed } = extractPdfMetadata(memoWith(incomplete));
+            expect(parsed?.completeness?.complete).toBe(false);
+            expect(parsed?.completeness?.missing).toEqual(['finances', 'sources']);
+            const labelled = await buildMemoPdf(memoWith(incomplete), { cover: true, toc: true });
+            const complete = await buildMemoPdf(
+                memoWith({ ...base, completeness: { complete: true, missing: [], blocks: {} } }),
+                { cover: true, toc: true },
+            );
+            const legacy = await buildMemoPdf(memoWith(base), { cover: true, toc: true });
+            expect(pageCount(labelled)).toBe(pageCount(complete));
+            // Chip + aviso de faltantes: la portada incompleta pinta más texto.
+            expect(labelled.length).toBeGreaterThan(complete.length);
+            expect(legacy.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+            expect(inflatedStreams(labelled)).not.toContain('gerarai-pdf');
+        });
+    });
+
     describe('idioma del pie', () => {
         const streams = async (locale?: 'es' | 'en') => inflatedStreams(await buildMemoPdf('# T\n\ncuerpo', locale ? { locale } : {}));
         it('por defecto el pie es el castellano de siempre (las tesis no cambian)', async () => {
