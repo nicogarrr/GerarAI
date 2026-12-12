@@ -5,8 +5,10 @@ import { cachedFetch } from '@/lib/cache/memoryTTL';
 import { marketIndexUnit } from '@/lib/marketIndexUnit';
 
 export type MarketIndex = {
-  /** Timestamp aligned with the last non-null daily candle. Not a final-close guarantee. */
+  /** Observation time of the quote (provider regularMarketTime). Not a final-close guarantee. */
   priceAsOf?: number | null;
+  /** Día de la vela diaria en la zona del mercado (YYYY-MM-DD); la sesión, no la actualización. */
+  sessionDate?: string | null;
   symbol: string;
   name: string;
   price: number;
