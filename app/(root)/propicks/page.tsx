@@ -5,6 +5,7 @@ import { getWatchlistState } from '@/lib/actions/watchlist.actions';
 import ProPicksTabs from '@/components/proPicks/ProPicksTabs';
 import ProPicksLoadError from '@/components/proPicks/ProPicksLoadError';
 import { MethodologyDisclosure } from '@/components/ui/methodology-disclosure';
+import { JourneyHelpLink } from '@/components/help/JourneyHelpLink';
 import { AppError } from '@/lib/types/errors';
 import { isProPicksTab } from '@/lib/propicks/tabs';
 import { getLocale, getT } from '@/lib/i18n/server';
@@ -83,6 +84,7 @@ export default async function ProPicksPage({ searchParams }: { searchParams: Pro
                     <p>{t('propicks.page.methodBacktest')}</p>
                 </MethodologyDisclosure>
                 <Link className="mt-3 inline-block text-sm text-blue-400 underline" href="/propicks/estrategias">{t('propicks.audit.title')}</Link>
+                <span className="ml-4"><JourneyHelpLink journey="propicks" label={t('propicks.helpJourney')} /></span>
                 {/* A13: dos rankings que compiten sin explicarse (ProPicks
                     «Selección IA» y /recomendaciones). Esta página busca
                     ideas nuevas en todo el universo; Recomendaciones ordena

@@ -7,7 +7,8 @@ import { useRouter } from 'next/navigation';
 import { Download, FileText, Receipt, RotateCcw, CheckCircle2, AlertTriangle, Clock, Inbox, RefreshCw, Landmark } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { EmptyState } from '@/components/ui/empty-state';
+import { EmptyState, EmptyLink } from '@/components/ui/empty-state';
+import { JourneyHelpLink } from '@/components/help/JourneyHelpLink';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { taxText } from '@/lib/taxes/tax-text';
 import {
@@ -622,7 +623,7 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
                         </CardHeader>
                         <CardContent className="space-y-5 pt-4">
                             {!displayReport ? (
-                                <EmptyState icon={Inbox} title={ti('taxes.noReport')} />
+                                <EmptyState icon={Inbox} title={ti('taxes.noReport')} description={ti('taxes.noReportNext')} action={<><EmptyLink href="/portfolio">{ti('taxes.noReportAction')}</EmptyLink><JourneyHelpLink journey="fiscalidad" label={ti('taxes.helpJourney')} /></>} />
                             ) : (
                                 <>
                                     <section aria-label={ti('taxes.cockpit.kpiTitle')}>

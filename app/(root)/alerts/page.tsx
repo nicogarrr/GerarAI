@@ -3,6 +3,7 @@ import Link from 'next/link';
 import AlertsManager from '@/components/alerts/AlertsManager';
 import DeliveryChannelsPanel from '@/components/alerts/DeliveryChannelsPanel';
 import { PageHeader } from '@/components/ui/page-header';
+import { JourneyHelpLink } from '@/components/help/JourneyHelpLink';
 import { getT } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
@@ -35,6 +36,7 @@ export default async function AlertsPage() {
                     <div className="flex flex-wrap items-center gap-3">
                         <Link href="/settings/conexiones" className="inline-flex min-h-11 items-center text-sm text-teal-300 transition-colors hover:text-teal-200">{ti('alerts.header.channelsLink')}</Link>
                         <Link href="/calendar/resultados" className="inline-flex min-h-11 items-center text-sm text-gray-400 transition-colors hover:text-teal-200">{ti('alerts.header.resultsLink')}</Link>
+                        <JourneyHelpLink journey="alertas" label={ti('alerts.helpJourney')} />
                     </div>
                 }
             />

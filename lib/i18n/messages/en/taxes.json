@@ -405,5 +405,8 @@
     "modelo720": "Modelo 720",
     "harvest": "Tax-loss harvesting",
     "ariaLabel": "Tax sections"
-  }
+  },
+  "noReportNext": "Next step: check your trades are imported in Portfolio and press \"Regenerate\". Without complete trades, the report cannot reconcile.",
+  "noReportAction": "Review trades in Portfolio",
+  "helpJourney": "Journey: Spanish taxes"
 }

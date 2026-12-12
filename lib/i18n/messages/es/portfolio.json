@@ -1058,7 +1058,8 @@
       "impactPct": "% de la cartera",
       "sinDatos": "Sin datos para este escenario (no es cero).",
       "reconciliation": "Cuadre: las contribuciones suman {sum} y el impacto total es {total}."
-    }
+    },
+    "helpJourney": "Cómo leer un escenario What-If"
   },
   "riskTabs": {
     "aria": "Secciones de riesgo de cartera",
