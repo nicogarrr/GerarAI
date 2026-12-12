@@ -1,6 +1,7 @@
 /**
  * Importación de extractos de bróker (Trade Republic, DEGIRO,
- * MyInvestor/Inversis, XTB, IBKR Activity): piezas puras de la vista previa.
+ * MyInvestor/Inversis, XTB, IBKR Activity, Indexa/Finizens, ING, Renta 4
+ * Norma 43 y banca española/Self Bank): piezas puras de la vista previa.
  *
  * Los parsers viven en el backend (`broker_import`) y detectan el formato por
  * cabeceras; aquí solo se resume lo que entraría para conciliar antes de
@@ -76,6 +77,10 @@ const BROKER_LABELS: Record<string, string> = {
     myinvestor_movimientos: 'MyInvestor/Inversis (Movements)',
     xtb_cash_operations: 'XTB (Cash Operation History)',
     ibkr_activity_statement: 'Interactive Brokers (Activity Statement)',
+    indexa_finizens_transacciones: 'Indexa/Finizens (fund transactions)',
+    ing_movimientos: 'ING (account movements)',
+    norma43_movimientos: 'Norma 43 (Renta 4 / Spanish banks)',
+    banca_es_movimientos: 'Spanish bank (account movements)',
 };
 
 /** Nombre legible del formato detectado; null si es el importador genérico. */
@@ -195,13 +200,13 @@ export function chunkBrokerItems<T extends BrokerPreviewItem>(items: T[], size: 
  * y muriera en la action con un error opaco. Mismo límite que IBKR.
  */
 export const BROKER_MAX_BYTES = 3.5 * 1024 * 1024;
-export const BROKER_ACCEPT = '.csv,.xlsx,.xls';
+export const BROKER_ACCEPT = '.csv,.xlsx,.xls,.txt';
 
 /** Problema del fichero antes de subirlo, o null si puede subirse. */
 export function brokerFileProblem(file: { name: string; size: number }): 'empty' | 'tooBig' | 'extension' | null {
     if (file.size === 0) return 'empty';
     if (file.size > BROKER_MAX_BYTES) return 'tooBig';
-    if (!/\.(csv|xlsx|xls)$/i.test(file.name)) return 'extension';
+    if (!/\.(csv|xlsx|xls|txt)$/i.test(file.name)) return 'extension';
     return null;
 }
 

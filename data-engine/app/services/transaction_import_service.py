@@ -636,6 +636,15 @@ class TransactionImportService:
         if not custom_mapping:
             from app.services.broker_import import preview_html_broker
             from app.services.broker_import.html_table import looks_like_html
+            from app.services.broker_import.spanish_banks import (
+                looks_like_norma43,
+                preview_norma43,
+            )
+
+            # Norma 43 (Renta 4 y banca espanola): texto de ancho fijo .TXT,
+            # sin cabeceras; se reconoce por sus registros 11/22/23/33/88.
+            if looks_like_norma43(file_bytes):
+                return _reconcile(preview_norma43(file_bytes))
 
             if looks_like_html(file_bytes):
                 return _reconcile(preview_html_broker(file_bytes))
@@ -658,6 +667,19 @@ class TransactionImportService:
             from app.services.broker_import import detect_broker_parser
 
             broker = detect_broker_parser(headers)
+            if broker is None:
+                # Extractos con filas previas a la tabla (ING trae los datos
+                # de la cuenta antes de F. VALOR/.../SALDO): la cabecera real
+                # puede estar unas filas mas abajo. Solo se desplaza si un
+                # parser de broker reconoce esa fila; las filas previas se
+                # dejan como huecos para que el numero de fila siga siendo
+                # el del fichero.
+                for offset, candidate in enumerate(data_rows[:15], start=1):
+                    broker = detect_broker_parser(candidate)
+                    if broker is not None:
+                        headers = candidate
+                        data_rows = [[]] * offset + data_rows[offset:]
+                        break
             if broker is not None:
                 return _reconcile(broker.parse(headers, data_rows))
 

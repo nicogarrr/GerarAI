@@ -31,13 +31,16 @@ class BrokerParser(Protocol):
 
 
 def detect_broker_parser(headers: list[str]) -> BrokerParser | None:
-    from app.services.broker_import import degiro, ibkr_activity, trade_republic
+    from app.services.broker_import import degiro, ibkr_activity, spanish_banks, trade_republic
 
     for parser in (
         trade_republic.PARSER,
         degiro.TRANSACTIONS_PARSER,
         degiro.ACCOUNT_PARSER,
         ibkr_activity.PARSER,
+        spanish_banks.FUND_PARSER,
+        spanish_banks.ING_PARSER,
+        spanish_banks.CASH_PARSER,
     ):
         if parser.matches(headers):
             return parser
