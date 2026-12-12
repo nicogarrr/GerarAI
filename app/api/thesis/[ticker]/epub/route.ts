@@ -2,6 +2,8 @@ import { withAuthErrors } from '@/lib/auth/route-auth';
 import { NextResponse } from 'next/server';
 import { researchIdentityHeaders } from '@/lib/auth/research-identity';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
+import { LOCALE_COOKIE, parseLocale } from '@/lib/i18n/locale';
+import { createTranslator } from '@/lib/i18n/translate';
 
 const BACKEND_URL = process.env.FMP_BACKEND_URL ?? 'http://localhost:8000';
 
@@ -12,8 +14,10 @@ type RouteContext = { params: Promise<{ ticker: string }> };
  * El navegador no puede firmar la identidad Research OS, así que esta
  * route la firma en servidor y retransmite el binario del data-engine.
  */
-async function getHandler(_request: Request, { params }: RouteContext) {
+async function getHandler(request: Request, { params }: RouteContext) {
   await requireAuthenticatedUser();
+  const localeCookie = request.headers.get('cookie')?.match(new RegExp(`(?:^|;\\s*)${LOCALE_COOKIE}=([^;]+)`))?.[1];
+  const t = createTranslator(parseLocale(localeCookie ? decodeURIComponent(localeCookie) : undefined));
   const { ticker } = await params;
   const clean = ticker.trim().toUpperCase();
   if (!clean || clean.length > 20) {
@@ -34,7 +38,7 @@ async function getHandler(_request: Request, { params }: RouteContext) {
       signal: AbortSignal.timeout(45_000),
     });
   } catch {
-    return NextResponse.json({ detail: 'Motor de research no disponible' }, { status: 502 });
+    return NextResponse.json({ detail: t('errors.relay.researchEngineUnavailable') }, { status: 502 });
   }
 
   if (upstream.status === 404) {
@@ -53,7 +57,7 @@ async function getHandler(_request: Request, { params }: RouteContext) {
   try {
     buffer = await upstream.arrayBuffer();
   } catch {
-    return NextResponse.json({ detail: 'Motor de research no disponible' }, { status: 502 });
+    return NextResponse.json({ detail: t('errors.relay.researchEngineUnavailable') }, { status: 502 });
   }
   // La marca visible del fichero la fija el frontend (override), no el backend.
   const disposition = `attachment; filename="gerarai-thesis-${encoded}.epub"`;
