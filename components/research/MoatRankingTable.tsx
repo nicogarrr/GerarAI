@@ -46,7 +46,7 @@ export function MoatRankingTable({ ranking, ti = esT }: { ranking: ResearchMoatR
       {ranking.evaluated.length > 0 ? (
         <>
           <h2>{ti('research.moat.ranking.evaluatedTitle')}</h2>
-          <div className="scroll-affordance-x overflow-x-auto">
+          <div className="scroll-affordance-x overflow-x-auto" role="region" tabIndex={0} aria-label={ti('research.moat.ranking.evaluatedTitle')}>
             <table className="w-full text-left text-xs sm:text-sm">
               <thead className="text-xs uppercase text-gray-500">
                 <tr>

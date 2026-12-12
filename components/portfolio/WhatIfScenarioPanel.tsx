@@ -152,14 +152,14 @@ export default function WhatIfScenarioPanel({ holdings }: { holdings: WhatIfHold
                             {ti('portfolio.whatIf.scenario.subject', { ticker: result.subject_ticker })}
                         </p>
                     )}
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-sm">
+                    <div className="scroll-affordance-x overflow-x-auto" role="region" tabIndex={0} aria-label={ti('portfolio.whatIf.results')}>
+                        <table className="w-full min-w-[480px] text-sm">
                             <thead>
                                 <tr className="border-b border-gray-700 text-left">
-                                    <th className="py-2 pr-2 font-medium">{ti('portfolio.whatIf.ticker')}</th>
-                                    <th className="py-2 pr-2 font-medium">{ti('portfolio.whatIf.scenario.weight')}</th>
-                                    <th className="py-2 pr-2 font-medium">{ti('portfolio.whatIf.scenario.impact')}</th>
-                                    <th className="py-2 font-medium">{ti('portfolio.whatIf.scenario.impactPct')}</th>
+                                    <th scope="col" className="py-2 pr-2 font-medium">{ti('portfolio.whatIf.ticker')}</th>
+                                    <th scope="col" className="py-2 pr-2 font-medium">{ti('portfolio.whatIf.scenario.weight')}</th>
+                                    <th scope="col" className="py-2 pr-2 font-medium">{ti('portfolio.whatIf.scenario.impact')}</th>
+                                    <th scope="col" className="py-2 font-medium">{ti('portfolio.whatIf.scenario.impactPct')}</th>
                                 </tr>
                             </thead>
                             <tbody>

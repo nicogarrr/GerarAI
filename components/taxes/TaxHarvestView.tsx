@@ -198,7 +198,7 @@ export default function TaxHarvestView({
                 {candidates.length === 0 ? (
                     <p role="status" className="mt-4 text-sm text-gray-400">{t('taxes.harvest.noCandidates')}</p>
                 ) : (
-                    <div className="scroll-affordance-x mt-4 overflow-x-auto">
+                    <div className="scroll-affordance-x mt-4 overflow-x-auto" role="region" tabIndex={0} aria-label={t('taxes.harvest.candidatesTitle')}>
                         <table className="w-full min-w-[720px] text-left text-sm">
                             <thead>
                                 <tr className="border-b border-gray-700/60 text-xs uppercase tracking-wide text-gray-500">
