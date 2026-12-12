@@ -299,6 +299,24 @@ def _money(value: Decimal | None) -> float | None:
     return float(value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
+def _asset_kind(transaction) -> str:
+    """Tipo fiscal del valor según el extracto: 'etf', 'accion' o 'desconocido'.
+
+    Solo se afirma ETF con identificación positiva del bróker
+    (assetCategory=FUND o subCategory=ETF/ETN, mismo criterio que el libro de
+    divisas); STK sin subcategoría de fondo es acción; sin payload del
+    extracto (alta manual) no se adivina.
+    """
+    payload = transaction.raw_payload if isinstance(transaction.raw_payload, dict) else {}
+    category = str(payload.get("assetCategory") or "").upper()
+    sub = str(payload.get("subCategory") or "").upper()
+    if category == "FUND" or sub in {"ETF", "ETN"}:
+        return "etf"
+    if category == "STK":
+        return "accion"
+    return "desconocido"
+
+
 def _new_cash_bucket(ticker: str, transaction) -> dict:
     return {
         "ticker": ticker,
@@ -1018,6 +1036,7 @@ class TaxReportService:
                 ticker,
                 {
                     "ticker": ticker,
+                    "asset_kind": _asset_kind(year_sales[0]["transaction"]),
                     "currency": year_sales[0]["transaction"].currency,
                     "proceeds_native": Decimal("0"),
                     "cost_native": Decimal("0"),
@@ -1162,6 +1181,7 @@ class TaxReportService:
             realized.append(
                 {
                     "ticker": bucket["ticker"],
+                    "asset_kind": bucket.get("asset_kind", "desconocido"),
                     "currency": bucket["currency"],
                     "proceeds_native": _money(bucket["proceeds_native"]),
                     # Con alguna venta descubierta, el coste y el resultado
