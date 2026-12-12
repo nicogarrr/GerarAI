@@ -11873,6 +11873,17 @@
             ],
             "title": "Payout Ratio"
           },
+          "pe_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pe Kind"
+          },
           "pe_ratio": {
             "anyOf": [
               {
@@ -109237,7 +109248,7 @@
         ]
       },
       "post": {
-        "description": "Execute the funnel now and persist the result (idempotent per call:\nevery call is a new run row; history is the point).",
+        "description": "Execute the funnel now and persist the result (idempotent per call:\nevery call is a new run row; history is the point).\n\nSi ya hay un embudo en curso (otra pesta\u00f1a, reintento tras timeout o el\nrun diario) responde 409 honesto en vez de apilar un segundo recorrido\ncompleto del universo (A16, F-4 de A15).",
         "operationId": "create_run_api_propicks_runs_post",
         "parameters": [
           {
@@ -117945,7 +117956,7 @@
     },
     "/api/settings/llm/availability": {
       "get": {
-        "description": "Only local config/breakers. Never spends tokens or reads another key's quota.",
+        "description": "Breakers locales + cuota real de Go. Nunca gasta tokens.\n\n``resets_at`` (A13-H1) es la fecha REAL de renovaci\u00f3n semanal de Go\ncuando su cuota est\u00e1 agotada, que el breaker local no conoce (tope\n24 h). A14: la consulta a ``/usage`` (cach\u00e9 de 15 min, tambi\u00e9n\nnegativa) se hace SIEMPRE en la cadena de plataforma, no solo cuando\nya hay pausa: los breakers viven en memoria y un reinicio del\nbackend los borra, dejando la disponibilidad en \u00abunverified\u00bb con la\ncuota agotada hasta el domingo. Si /usage dice agotada, se siembran\nlos breakers de Go hasta ``resetsAt`` y se recalcula: chat/debate\nquedan degradados si hay respaldo, tesis/an\u00e1lisis en pausa con la\nfecha real. Con clave propia (BYOK) la cuota de Go no aplica.",
         "operationId": "get_llm_availability_api_settings_llm_availability_get",
         "parameters": [
           {
@@ -139583,7 +139594,7 @@
     },
     "/api/watchlist/metrics/{symbol}": {
       "get": {
-        "description": "Market cap y PER de respaldo para emisoras sin cobertura del\nproveedor US (QA AENA/ASML): market_cap del proveedor o derivado\n(precio x acciones, servicio derived_market_cap) y PER = ultimo cierre\n/ EPS diluido del ultimo ejercicio anual. Nulo honesto cuando no hay\nbase: nunca se fabrica el numero.",
+        "description": "Market cap y PER de respaldo para emisoras sin cobertura del\nproveedor US (QA AENA/ASML): market_cap del proveedor o derivado\n(precio x acciones, servicio derived_market_cap) y PER can\u00f3nico =\nultimo cierre / BPA diluido TTM (el mismo BPA que la ficha, A15-4),\ncon respaldo cierre / EPS diluido del ultimo ejercicio anual cuando\nno hay TTM vigente. Nulo honesto cuando no hay base: nunca se\nfabrica el numero.",
         "operationId": "watchlist_metrics_api_watchlist_metrics__symbol__get",
         "parameters": [
           {
@@ -142473,7 +142484,7 @@
     },
     "/health/ready": {
       "get": {
-        "description": "Readiness concurrente: la BD es la \u00fanica dependencia hard-required local.\n\nRedis, Qdrant y el almacenamiento de objetos se sondean simult\u00e1neamente,\ncon un timeout de un segundo. Una dependencia ca\u00edda se informa en la\nrespuesta, pero no mantiene bloqueada la ruta ni convierte un backend\nSQLite sano en 503. El pool de BD tambi\u00e9n se sondea: un SELECT 1 sano no\ndice si el pool tiene capacidad (A11: pool retenido 278 s con readiness\nen 200); con presi\u00f3n de pool el estado pasa a ``degraded`` pero el c\u00f3digo\nsigue en 200 \u2014 la presi\u00f3n es transitoria y se autocompone, y un 503 aqu\u00ed\nmarcar\u00eda el contenedor como unhealthy (el healthcheck Docker es este\nendpoint) y parar\u00eda los despliegues que esperan a healthy.",
+        "description": "Readiness concurrente: la BD es la \u00fanica dependencia hard-required local.\n\nRedis, Qdrant y el almacenamiento de objetos se sondean simult\u00e1neamente,\ncon un timeout de un segundo. Una dependencia ca\u00edda se informa en la\nrespuesta, pero no mantiene bloqueada la ruta ni convierte un backend\nSQLite sano en 503. El pool de BD tambi\u00e9n se sondea: un SELECT 1 sano no\ndice si el pool tiene capacidad (A11: pool retenido 278 s con readiness\nen 200); con presi\u00f3n de pool el estado pasa a ``degraded`` pero el c\u00f3digo\nsigue en 200 \u2014 la presi\u00f3n es transitoria y se autocompone, y un 503 aqu\u00ed\nmarcar\u00eda el contenedor como unhealthy (el healthcheck Docker es este\nendpoint) y parar\u00eda los despliegues que esperan a healthy.\n\nEl ``status`` agregado es honesto (A14): ``ready`` solo si TODOS los\nchecks est\u00e1n ``ok``. Antes una dependencia opcional ca\u00edda (p. ej.\nobject_storage con error, medido en producci\u00f3n el 12-dic-2026) dejaba\n``status: ready`` y un monitor externo que solo mirase el campo\nagregado \u2014o alertase sobre \u00e9l\u2014 no ve\u00eda la ca\u00edda. El c\u00f3digo HTTP no\ncambia: 503 solo si fallan BD o LLM (hard-required); con una opcional\nca\u00edda es 200 + ``degraded``, as\u00ed el healthcheck Docker (que mira el\nc\u00f3digo) no marca el contenedor unhealthy por una dependencia opcional.",
         "operationId": "health_ready_health_ready_get",
         "responses": {
           "200": {
