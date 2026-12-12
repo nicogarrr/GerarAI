@@ -220,7 +220,13 @@ class KnowledgeGraphService:
         }
         for row in existing_edges.values():
             row.status = "stale"
-        touched_edges: set[int] = set()
+        # Objetos, no ids: una arista nueva no tiene id hasta el flush y
+        # forzar un flush por arista (A15) convertia el sync sincrono en
+        # miles de round-trips contra Postgres dentro de la peticion HTTP
+        # (KPIs + peers + 13D/G por empresa), contra el presupuesto global
+        # de 15 s del frontend. El conjunto de objetos deduplica igual: una
+        # arista repetida devuelve la misma fila de existing_edges.
+        touched_edges: set[KnowledgeGraphEdge] = set()
 
         def edge(
             source_key: str,
@@ -244,8 +250,7 @@ class KnowledgeGraphService:
                 confidence=confidence,
                 provenance=provenance,
             )
-            db.flush()
-            touched_edges.add(row.id)
+            touched_edges.add(row)
 
         edge("concept:capital_intensity", "concept:funding_risk", "increases")
         edge("concept:funding_risk", "concept:dilution", "increases")
