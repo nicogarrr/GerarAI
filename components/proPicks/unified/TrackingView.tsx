@@ -45,7 +45,7 @@ export default function TrackingView({ t, rows }: TrackingViewProps) {
                                 </ul>
                             ) : null}
                             <p className="mt-3">
-                                <Link href={`/research/${encodeURIComponent(row.ticker)}`} className="text-xs text-gray-300 underline-offset-2 hover:underline">
+                                <Link href={`/research/${encodeURIComponent(row.ticker)}`} className="inline-flex min-h-11 items-center text-xs text-gray-300 underline-offset-2 hover:underline">
                                     {t('propicks.unified.openFile')} →
                                 </Link>
                             </p>
