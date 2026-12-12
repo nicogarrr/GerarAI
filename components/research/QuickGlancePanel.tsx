@@ -37,9 +37,9 @@ const GRADE_KEYS = {
 function Row({ href, label, value, note, ariaLabel, explain }: { href?: string; label: React.ReactNode; value: string; note?: string; ariaLabel?: string; explain?: string }) {
   const labelBlock = (
     <span className="min-w-0">
-      <span className="block text-xs text-gray-500">{label}</span>
-      {note ? <span className="mt-0.5 block text-xs leading-4 text-gray-500">{note}</span> : null}
-      {explain ? <span className="mt-0.5 block text-xs leading-4 text-gray-400">{explain}</span> : null}
+      <span className="block text-sm font-medium text-gray-300">{label}</span>
+      {note ? <span className="mt-0.5 block text-sm leading-5 text-gray-400">{note}</span> : null}
+      {explain ? <span className="mt-0.5 block text-sm leading-5 text-gray-400">{explain}</span> : null}
     </span>
   );
   if (!href) {
@@ -47,7 +47,7 @@ function Row({ href, label, value, note, ariaLabel, explain }: { href?: string; 
     return (
       <li className="flex min-h-[44px] flex-wrap items-center justify-between gap-3 border-b border-gray-800/70 py-2 last:border-0">
         {labelBlock}
-        <span className="ml-auto shrink-0 text-sm font-semibold tabular-nums text-gray-100">{value}</span>
+        <span className="ml-auto shrink-0 text-base font-semibold tabular-nums text-gray-50">{value}</span>
       </li>
     );
   }
@@ -60,7 +60,7 @@ function Row({ href, label, value, note, ariaLabel, explain }: { href?: string; 
       <span className="pointer-events-none relative z-10 min-w-0 [&_[tabindex]]:pointer-events-auto">{labelBlock}</span>
       <Link
         aria-label={`${ariaLabel ?? (typeof label === 'string' ? label : '')}: ${value}`}
-        className="ml-auto flex shrink-0 items-center gap-1 text-sm font-semibold tabular-nums text-gray-100 after:absolute after:inset-0 after:content-[''] group-hover:text-teal-200"
+        className="ml-auto flex shrink-0 items-center gap-1 text-base font-semibold tabular-nums text-gray-50 after:absolute after:inset-0 after:content-[''] group-hover:text-teal-200"
         href={href}
         scroll={false}
       >
