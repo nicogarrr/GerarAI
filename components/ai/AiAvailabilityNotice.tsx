@@ -126,7 +126,7 @@ export function AiAvailabilityNotice({ availability }: { availability: ReturnTyp
             {failed && !checking && status ? <p>{t('brain.aiAvailability.refreshFailedBlocked')}</p> : null}
         </div>
         {failed && !checking ? <p>{t('brain.aiAvailability.checkFailedHint')}</p> : null}
-        {!checking && !failed && status?.state === 'paused' && (status.reason === 'quota' || status.reason === 'payment') && status.resets_at
+        {!checking && !failed && (status?.state === 'paused' || status?.state === 'degraded') && status.resets_at
             ? <p>{aiResetsAtCopy(t, locale, status.resets_at) ?? (status.retry_after_seconds ? aiWaitCopy(t, status.retry_after_seconds) : null)}</p>
             : !checking && !failed && status?.state === 'paused' && status.retry_after_seconds
                 ? <p>{aiWaitCopy(t, status.retry_after_seconds)}</p>
