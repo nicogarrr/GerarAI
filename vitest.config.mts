@@ -28,6 +28,12 @@ export default defineConfig({
         // solo en Europa/Madrid escondería un bug de día desplazado.
         env: { TZ: 'UTC' },
         restoreMocks: true,
+        // Los tests de panel del Cerebro (render completo + temporizadores
+        // falsos) miden 5,3-5,8 s en una VM lenta y el techo por defecto de
+        // Vitest (5 s) los tumba por timeout sin que fallen las aserciones
+        // (A13/A14: 3-6 falsos rojos segun la carga). 15 s sigue cazando
+        // cuelgues reales sin convertir la suite en una loteria de CPU.
+        testTimeout: 15000,
         coverage: {
             provider: 'v8',
             // Se mide TODO lib/ y components/ (también lo que ningún test
