@@ -17,11 +17,19 @@ describe('Sidebar (navegación de escritorio)', () => {
         document.cookie = 'cavaai-sidebar-collapsed=;path=/;max-age=0';
     });
 
-    it('los 6 destinos primarios salen con su href', () => {
+    it('los 11 destinos primarios salen con su href', () => {
         render(<Sidebar collapsed={false} />);
         const nav = screen.getByRole('navigation', { name: 'Navegación principal' });
         const hrefs = [...nav.querySelectorAll('a')].map((a) => a.getAttribute('href'));
-        expect(hrefs).toEqual(['/inicio', '/portfolio', '/research', '/discover', '/watchlist', '/knowledge']);
+        expect(hrefs).toEqual(['/inicio', '/portfolio', '/plan', '/research', '/recomendaciones', '/propicks', '/discover', '/screener', '/insider', '/watchlist', '/knowledge']);
+    });
+
+    it('Ayuda vive al pie del lateral, fuera del menú principal (A14)', () => {
+        render(<Sidebar collapsed={false} />);
+        const help = screen.getByRole('link', { name: 'Ayuda' });
+        expect(help).toHaveAttribute('href', '/help');
+        const nav = screen.getByRole('navigation', { name: 'Navegación principal' });
+        expect(nav.contains(help)).toBe(false);
     });
 
     it('la ruta exacta se anuncia como aria-current="page" y solo una', () => {
