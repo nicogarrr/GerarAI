@@ -12347,6 +12347,76 @@ export interface components {
             wacc?: number | null;
         };
         /**
+         * ImportCashDelta
+         * @description Efecto en caja de las patas importadas, por divisa (no es el saldo).
+         */
+        ImportCashDelta: {
+            /** Amount */
+            amount: number;
+            /** Currency */
+            currency: string;
+        };
+        /**
+         * ImportPositionDelta
+         * @description Variacion neta de titulos que aplicaria el lote, por valor y divisa.
+         */
+        ImportPositionDelta: {
+            /** Currency */
+            currency: string;
+            /** Legs */
+            legs: number;
+            /** Quantity Delta */
+            quantity_delta: number;
+            /** Ticker */
+            ticker: string;
+        };
+        /**
+         * ImportReconciliation
+         * @description Resumen de conciliacion de la vista previa: que entraria y que no.
+         *
+         *     ``cash`` es el efecto de las patas importadas, NO el saldo del extracto:
+         *     ingresos, retiradas, intereses y comisiones de cuenta se omiten con aviso
+         *     (el ledger no admite deposit/withdrawal) y ningun parser lee el saldo
+         *     final, asi que ``cash_is_statement_balance`` es siempre False hoy y la
+         *     nota lo declara en vez de fingir un cuadre al centimo contra el extracto.
+         */
+        ImportReconciliation: {
+            /**
+             * Cash
+             * @default []
+             */
+            cash: components["schemas"]["ImportCashDelta"][];
+            /**
+             * Cash Is Statement Balance
+             * @default false
+             */
+            cash_is_statement_balance: boolean;
+            /** Date From */
+            date_from?: string | null;
+            /** Date To */
+            date_to?: string | null;
+            /**
+             * Legs
+             * @default 0
+             */
+            legs: number;
+            /**
+             * Note
+             * @default Posiciones y caja son el efecto de las patas importadas, no el saldo del extracto: los movimientos de efectivo omitidos van en los avisos y la caja de la cartera se ajusta aparte.
+             */
+            note: string;
+            /**
+             * Positions
+             * @default []
+             */
+            positions: components["schemas"]["ImportPositionDelta"][];
+            /**
+             * Rows Without Leg
+             * @default 0
+             */
+            rows_without_leg: number;
+        };
+        /**
          * InferredInputCreate
          * @description Input INFERIDO: base explicita ("dado X, inferimos Y") + URLs https.
          */
@@ -17322,6 +17392,7 @@ export interface components {
             invalid_rows_count: number;
             /** Preview Items */
             preview_items: components["schemas"]["ParsedTransaction"][];
+            reconciliation?: components["schemas"]["ImportReconciliation"] | null;
             /** Success */
             success: boolean;
             /** Total Rows */

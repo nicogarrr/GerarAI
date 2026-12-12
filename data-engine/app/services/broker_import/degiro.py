@@ -28,7 +28,15 @@ import re
 import unicodedata
 from decimal import Decimal
 
-from app.services.broker_import.common import SkipLedger, amount_matches, file_decimal_mark, number_or_none
+from app.services.broker_import.common import (
+    SkipLedger,
+    amount_matches,
+    amount_mismatch,
+    file_decimal_mark,
+    material_mismatch,
+    mismatch_warning,
+    number_or_none,
+)
 from app.services.transaction_import_service import (
     _ISIN_RE,
     _MAX_NUMERIC_20_2,
@@ -214,6 +222,9 @@ class DegiroTransactionsParser:
                     row_idx,
                 )
                 continue
+            diff = amount_mismatch(abs(qty) * price, abs(local_value), Decimal(0))
+            if material_mismatch(abs(qty) * price, diff):
+                warnings.append(mismatch_warning(row_idx, diff, currency))
             fee_raw = number_or_none(_cell(row, 14), mark)
             if fee_raw is None and _cell(row, 14):
                 errors.append(

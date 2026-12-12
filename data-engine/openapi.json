@@ -10795,6 +10795,119 @@
         "title": "ImpliedWacc",
         "type": "object"
       },
+      "ImportCashDelta": {
+        "description": "Efecto en caja de las patas importadas, por divisa (no es el saldo).",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "number"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          }
+        },
+        "required": [
+          "currency",
+          "amount"
+        ],
+        "title": "ImportCashDelta",
+        "type": "object"
+      },
+      "ImportPositionDelta": {
+        "description": "Variacion neta de titulos que aplicaria el lote, por valor y divisa.",
+        "properties": {
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "legs": {
+            "title": "Legs",
+            "type": "integer"
+          },
+          "quantity_delta": {
+            "title": "Quantity Delta",
+            "type": "number"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "currency",
+          "quantity_delta",
+          "legs"
+        ],
+        "title": "ImportPositionDelta",
+        "type": "object"
+      },
+      "ImportReconciliation": {
+        "description": "Resumen de conciliacion de la vista previa: que entraria y que no.\n\n``cash`` es el efecto de las patas importadas, NO el saldo del extracto:\ningresos, retiradas, intereses y comisiones de cuenta se omiten con aviso\n(el ledger no admite deposit/withdrawal) y ningun parser lee el saldo\nfinal, asi que ``cash_is_statement_balance`` es siempre False hoy y la\nnota lo declara en vez de fingir un cuadre al centimo contra el extracto.",
+        "properties": {
+          "cash": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ImportCashDelta"
+            },
+            "title": "Cash",
+            "type": "array"
+          },
+          "cash_is_statement_balance": {
+            "default": false,
+            "title": "Cash Is Statement Balance",
+            "type": "boolean"
+          },
+          "date_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date From"
+          },
+          "date_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date To"
+          },
+          "legs": {
+            "default": 0,
+            "title": "Legs",
+            "type": "integer"
+          },
+          "note": {
+            "default": "Posiciones y caja son el efecto de las patas importadas, no el saldo del extracto: los movimientos de efectivo omitidos van en los avisos y la caja de la cartera se ajusta aparte.",
+            "title": "Note",
+            "type": "string"
+          },
+          "positions": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ImportPositionDelta"
+            },
+            "title": "Positions",
+            "type": "array"
+          },
+          "rows_without_leg": {
+            "default": 0,
+            "title": "Rows Without Leg",
+            "type": "integer"
+          }
+        },
+        "title": "ImportReconciliation",
+        "type": "object"
+      },
       "InferredInputCreate": {
         "description": "Input INFERIDO: base explicita (\"dado X, inferimos Y\") + URLs https.",
         "properties": {
@@ -26604,6 +26717,16 @@
             },
             "title": "Preview Items",
             "type": "array"
+          },
+          "reconciliation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImportReconciliation"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "success": {
             "title": "Success",

@@ -27,7 +27,7 @@ import re
 import unicodedata
 from decimal import Decimal, InvalidOperation
 
-from app.services.broker_import.common import SkipLedger, amount_matches
+from app.services.broker_import.common import SkipLedger, amount_matches, amount_mismatch, material_mismatch, mismatch_warning
 from app.services.broker_import.html_table import Cell
 from app.services.transaction_import_service import (
     _ISIN_RE,
@@ -232,6 +232,9 @@ class MyInvestorFundsParser:
                     row_no,
                 )
                 continue
+            diff = amount_mismatch(shares * price, abs(amount), Decimal(0))
+            if material_mismatch(shares * price, diff):
+                warnings.append(mismatch_warning(row_no, diff, currency))
             if "traspaso" in kind or "switch" in kind:
                 switch_rows += 1
             items.append(
