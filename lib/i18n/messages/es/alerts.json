@@ -72,7 +72,9 @@
     "snoozed": "Alerta silenciada hasta {date}",
     "reactivated": "Alerta reactivada",
     "bulkSnoozed": "{count} alertas silenciadas hasta {date}",
-    "bulkDeleted": "{count} alertas eliminadas"
+    "bulkDeleted": "{count} alertas eliminadas",
+    "bulkSnoozedPartial": "{done} de {total} alertas silenciadas hasta {date}; {failed} fallaron",
+    "bulkDeletedPartial": "{done} de {total} alertas eliminadas; {failed} fallaron"
   },
   "telegram": {
     "configured": "Canal Telegram configurado en el servidor",
