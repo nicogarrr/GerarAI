@@ -4,18 +4,16 @@ import { test } from 'node:test';
 // Los textos de Pro Picks viven en el diccionario es (i18n): se comprueban junto al código.
 const ES_PROPICKS_JSON = readFileSync('lib/i18n/messages/es/propicks.json', 'utf8');
 
-test('ProPicks mobile tablist wraps instead of clipping tabs mid-word', () => {
-    // Tester 4 (2026-10-19): el scroll horizontal sin affordance cortaba
-    // «Estrategia y rebalanc…». Nuevo contrato: las pestañas envuelven a dos
-    // filas; ya no hay region con scroll, asi que tabIndex no aplica.
+test('ProPicks mobile tablist: una fila con scroll e indicio, sin cortar palabras', () => {
+    // Patron unico 8397: el scroll vive en ui/tabs con indicio visible y
+    // pestana activa a la vista; ProPicks no envuelve ni corta a media palabra.
     const source = (readFileSync('components/proPicks/ProPicksTabs.tsx', 'utf8') + ES_PROPICKS_JSON);
     const list = source.match(/<TabsList[\s\S]*?<\/TabsList>/)?.[0];
     assert.ok(list);
-    for (const token of ['w-full', 'min-w-0', 'max-w-full', 'justify-start', 'flex-wrap']) assert.ok(list.includes(token), token);
-    assert.ok(!list.includes('w-max'));
-    assert.ok(!list.includes('min-w-full'));
-    assert.ok(!list.includes('overflow-x-auto'), 'sin scroll horizontal oculto');
-    assert.ok(!list.includes('snap-x'), 'sin snap scroll');
+    for (const token of ['min-w-0', 'whitespace-nowrap', 'snap-start']) assert.ok(list.includes(token), token);
+    assert.ok(!list.includes('flex-wrap'), 'sin wrap: una sola fila');
+    const tabs = readFileSync('components/ui/tabs.tsx', 'utf8');
+    assert.ok(tabs.includes('overflow-x-auto') && tabs.includes('scroll-affordance-x'), 'scroll con indicio en el primitivo');
     assert.ok(source.includes("['paper', 'propicks.tabs.paper']"), 'paper es subvista de Backtest');
     assert.ok(ES_PROPICKS_JSON.includes('"paper": "Resultados simulados de la IA"'));
 });

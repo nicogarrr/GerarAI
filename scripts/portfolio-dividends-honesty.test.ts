@@ -82,12 +82,12 @@ describe('proyección de dividendos: ausente no es cero', () => {
     assert.ok(view.includes('portfolio.dividends.subsetSuffix'), 'la vista referencia el sufijo');
   });
 
-  it('el aviso INFERIDO y las condiciones fiscales son accesibles desde la vista', () => {
+  it('el aviso estimado y las condiciones fiscales son accesibles desde la vista', () => {
     const view = source('components/portfolio/PortfolioDividends.tsx');
     // La vista no pinta un bloque largo de método: la procedencia INFERIDO
     // y el carácter de escenario van en un aviso breve junto al bruto.
     const divEs2 = JSON.parse(source('lib/i18n/messages/es/portfolio.json'));
-    assert.ok(divEs2.dividends.grossInferredNote.includes('INFERIDO: réplica de los dividendos de los últimos 12 meses'), 'aviso INFERIDO visible junto al bruto');
+    assert.ok(divEs2.dividends.grossInferredNote.includes('Estimado: réplica de los dividendos de los últimos 12 meses'), 'aviso estimado visible junto al bruto (textos utiles: nunca codigo en crudo)');
     assert.ok(divEs2.dividends.grossInferredNote.includes('no el neto final'), 'el escenario fiscal se declara como no definitivo junto a las cifras');
     assert.ok(view.includes('portfolio.dividends.grossInferredNote'), 'la vista referencia el aviso');
     assert.equal(view.includes('projection.method'), false, 'el párrafo largo de método ya no se pinta');

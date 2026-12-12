@@ -71,7 +71,8 @@ describe('market index units guard (F152)', () => {
     // menos en el landing. Si vuelve, el índice vuelve a estar en la home.
     assert.equal(overview.includes('getMarketIndices'), false, '/inicio no debe pedir índices: los pinta /screener');
     assert.equal(overview.includes('unit === \'usd\''), false, 'sin ramificación por unidad en el inicio');
-    assert.ok(!overview.includes('Contexto de mercado'), 'la sección duplicada desaparece del inicio');
+    assert.ok(readFileSync('app/(root)/inicio/page.tsx', 'utf8').includes('<HomeMarketStrip />'), 'tira compacta de mercado tras Que ha cambiado (8406)');
+    assert.ok(!overview.includes('MarketIndicesGrid'), 'sin la rejilla grande duplicada de /screener');
     // Y /screener sigue siendo la casa de los índices.
     assert.ok(screener.includes('Índices y macro'), '/screener es la casa de los índices');
   });

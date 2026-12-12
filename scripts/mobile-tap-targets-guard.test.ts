@@ -97,9 +97,9 @@ describe('móvil: 44 px en inicio, índice research, watchlist y ProPicks (recor
         assert.ok(src.includes(HIT14), 'enlace del ticker con área táctil invisible de 44 px');
         assert.ok(src.includes('size-12 rounded-xl'), 'logo de empresa de 48 px en la fila');
     });
-    it('chip de nivel DCA (watchlist/cartera): visible de 24 px, hit de 44 px', () => {
+    it('chip de nivel DCA (watchlist/cartera): visible de 32 px, hit de 44 px', () => {
         const src = readFileSync('components/watchlist/DcaLevelBadge.tsx', 'utf8');
-        assert.ok(src.includes(`${HIT} inline-flex min-h-6`), 'chip DCA con área táctil invisible de 44 px');
+        assert.ok(src.includes(`${HIT} inline-flex min-h-8`), 'chip DCA visible 32px + hit invisible = 44 px (diseno watchlist)');
     });
     it('índice de research: Filtrar y paginación con 44 px en móvil', () => {
         const src = readFileSync('app/(root)/research/page.tsx', 'utf8');

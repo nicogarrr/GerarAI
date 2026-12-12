@@ -59,7 +59,7 @@ test('el resumen del monitor reserva su altura mientras llega por streaming (sin
     // título, botón de alta y tabla: CLS 0.164-0.176 medido en prod a 390x844
     // (17-nov-2026). Las min-h cubren la franja larga medida (167 chars):
     // 4 líneas bajo 344px de contenedor, 3 bajo 640, 2 bajo 1216, 1 por encima.
-    assert.match(page, /const rankSummarySlotClass = "min-h-16 text-xs @min-\[344px\]:min-h-12 @min-\[640px\]:min-h-8 @min-\[1216px\]:min-h-4"/);
+    assert.match(page, /const rankSummarySlotClass = "min-h-20 text-sm leading-5 @min-\[344px\]:min-h-\[60px\] @min-\[640px\]:min-h-10 @min-\[1216px\]:min-h-5"/);
     // La franja resuelta lleva LAS MISMAS min-h: sin ellas, al ser mas corta
     // que la reserva, el contenido subia al llegar (replica medida 17-nov-2026).
     assert.match(page, /className=\{`\$\{rankSummarySlotClass\} font-medium text-gray-400`\}/);

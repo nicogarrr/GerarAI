@@ -64,14 +64,15 @@ describe('formato numérico es-ES', () => {
 });
 
 describe('guardas de UI', () => {
-  it('la lista de ProPicks envuelve en móvil en vez de cortar pestañas', () => {
-    // Tester 4 (2026-10-19): el scroll horizontal sin affordance cortaba
-    // «Estrategia y rebalanc…»; las pestañas envuelven a dos filas.
+  it('la lista de ProPicks: una fila con scroll e indicio, sin cortar pestañas', () => {
+    // Patron unico 8397: scroll con indicio en ui/tabs, activa visible.
     const tabs = source('components/proPicks/ProPicksTabs.tsx');
-    for (const token of ['flex h-auto w-full min-w-0 max-w-full', 'flex-wrap', 'justify-start', 'pb-2', 'sm:inline-flex']) {
+    for (const token of ['min-w-0', 'pb-2', 'whitespace-nowrap', 'snap-start']) {
       assert.ok(tabs.includes(token), `ProPicksTabs debe contener ${token}`);
     }
-    assert.ok(!tabs.includes('snap-x') && !tabs.includes('overflow-x-auto'), 'sin scroll horizontal oculto');
+    assert.ok(!(tabs.match(/<TabsList[\s\S]*?<\/TabsList>/)?.[0] ?? '').includes('flex-wrap'), 'TabsList sin wrap: una sola fila');
+    const primitivo = source('components/ui/tabs.tsx');
+    assert.ok(primitivo.includes('overflow-x-auto') && primitivo.includes('scroll-affordance-x'), 'scroll con indicio');
     const triggers = tabs.slice(tabs.indexOf('<TabsList'), tabs.indexOf('</TabsList>'));
     // «Estrategias» y «Rebalanceo» son la misma estrategia con dos lecturas
     // (el mismo currentStrategy): viven en una sola pestaña. La pestaña

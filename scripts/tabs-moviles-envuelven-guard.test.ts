@@ -20,8 +20,10 @@ test('las tres tiras envuelven en móvil', () => {
     // la lista interna mantiene una fila en movil y wrap solo desde sm.
     assert.ok(SECTION.includes('flex flex-nowrap gap-1.5 sm:flex-wrap'), 'SectionNav: lista desplegada en una fila, wrap solo desde sm');
     assert.ok(SECTION.includes('<OverflowScrollRegion'), 'SectionNav: el scroll lo da la region con pista');
-    assert.ok(PROPICKS.includes('flex-wrap justify-start gap-1'), 'TabsList ProPicks sin wrap');
-    assert.ok(!PROPICKS.includes('snap-x'), 'TabsList ProPicks sigue con snap scroll');
+    // Patron unico 8397: ProPicks usa el TabsList compartido (una fila,
+    // scroll con indicio, activa visible); ya no envuelve a dos filas.
+    assert.ok(PROPICKS.includes('<TabsList'), 'ProPicks usa el TabsList compartido');
+    assert.ok(!(PROPICKS.match(/<TabsList[\s\S]*?<\/TabsList>/)?.[0] ?? '').includes('flex-wrap'), 'TabsList sin wrap: una sola fila con scroll e indicio');
     // Ficha (#8346, «pestañas en una fila»): UNA fila de seis pestañas que se
     // desliza en horizontal en móvil (scroll nativo con fade de pista), sin
     // cortar palabras (whitespace-nowrap + shrink-0 en cada pestaña).
