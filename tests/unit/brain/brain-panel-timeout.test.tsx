@@ -9,7 +9,7 @@ vi.mock('@/components/ai/AiAvailabilityNotice', () => ({
 }));
 import { act } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('react-markdown', () => ({
     default: ({ children }: { children: string }) => <div data-testid="md">{children}</div>,
@@ -21,7 +21,6 @@ vi.mock('@/lib/actions/brain.actions', () => ({ chatWithPortfolio }));
 vi.mock('@/lib/research/assistant-actions', () => ({ askResearchAssistantAction: vi.fn() }));
 
 import { GlobalBrain } from '@/components/brain/GlobalBrain';
-import { brainStorageKey } from '@/lib/brain/conversation';
 
 const QUESTION = '¿Cuánto vale mi cartera hoy?';
 
@@ -29,14 +28,12 @@ async function openPanelAndAsk() {
     window.sessionStorage.clear();
     render(<GlobalBrain userId="u1" />);
     fireEvent.click(screen.getByRole('button', { name: 'Abrir el cerebro' }));
-    // El panel es lazy: en frio (primer test del fichero) el import dinamico
-    // supera el timeout por defecto de findByRole (1 s) en VM cargada y el
-    // test salia rojo sin fallo de aserciones (A16: 1/2 en aislamiento,
-    // el segundo pasa con el modulo ya caliente). Ronda 6: con la VM
-    // compartida en carga ~10, 10 s tampoco bastaron (12,2 s el primer
-    // test); 20 s de espera + 30 s de techo por test siguen cazando un
-    // cuelgue real sin convertir la carga en falso rojo.
-    await screen.findByRole('dialog', { name: 'Cerebro GerarAI' }, { timeout: 20_000 });
+    // El panel es lazy y se precarga en beforeAll: sin eso, en frio el
+    // import dinamico supera cualquier timeout razonable en VM cargada
+    // (A16: 1 s no bastaba; ronda 6: 10 s tampoco; A17: ni 20 s, 21,6 s
+    // el primer test). Precargar el modulo ataca la causa, no el reloj:
+    // findByRole vuelve a su espera normal y un cuelgue real sigue rojo.
+    await screen.findByRole('dialog', { name: 'Cerebro GerarAI' });
     vi.useFakeTimers();
     const box = screen.getByLabelText('Pregunta al cerebro');
     fireEvent.change(box, { target: { value: QUESTION } });
@@ -48,6 +45,12 @@ async function openPanelAndAsk() {
     // panel tiene otra región role="status" estable siempre montada.
     expect(screen.getByText('GerarAI está escribiendo la respuesta.')).not.toBeNull();
 }
+
+// Techo propio del hook: transformar el panel en frio supera los 10 s por
+// defecto del hook en VM cargada (A17); se paga una vez, no por asercion.
+beforeAll(async () => {
+    await import('@/components/brain/GlobalBrainPanel');
+}, 60_000);
 
 beforeEach(() => {
     Element.prototype.scrollTo = vi.fn() as unknown as typeof Element.prototype.scrollTo;
