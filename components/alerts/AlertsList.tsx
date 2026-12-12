@@ -323,8 +323,11 @@ export function AlertsList(props: Props) {
     };
     const runBulkDelete = () => {
         if (selectedCount === 0) return;
+        // No limpiar aquí (A14): el gestor abre un diálogo de confirmación
+        // y si el usuario cancela, la selección debe seguir ahí. Si confirma
+        // y borra, las reglas desaparecen de `alerts` y la selección resuelta
+        // queda vacía sola; si el borrado falla, se puede reintentar.
         props.actions?.onBulkDelete?.(selectedAlerts);
-        setSelected(new Set());
     };
 
     const toggle = (set: Set<string>, key: string) => {

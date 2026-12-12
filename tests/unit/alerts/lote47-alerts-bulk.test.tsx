@@ -84,6 +84,15 @@ describe('AlertsList en lote (A13-F2a)', () => {
         expect(actions.onBulkDelete.mock.calls[0][0].map((a: Alert) => a._id)).toEqual(['a1', 'a2']);
     });
 
+    it('«Eliminar seleccionadas» conserva la selección hasta confirmar (cancelar no la pierde, A14)', () => {
+        const actions = setup([mk('a1', 'SAN'), mk('a2', 'ASTS')]);
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Seleccionar las alertas de esta página' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Eliminar seleccionadas' }));
+        expect(actions.onBulkDelete).toHaveBeenCalledTimes(1);
+        // El gestor aún debe confirmar: la selección sigue visible.
+        expect(screen.getByText('Seleccionadas: 2')).toBeInTheDocument();
+    });
+
     it('sin acciones en lote no hay checkboxes ni barra de lote', () => {
         setup([mk('a1', 'SAN')], { actions: { onEdit: vi.fn(), onSnooze: vi.fn(), onReactivate: vi.fn(), onDelete: vi.fn() } });
         expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
