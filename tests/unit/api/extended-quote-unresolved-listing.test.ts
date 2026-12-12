@@ -37,4 +37,13 @@ describe('extended-quote con resolveListing y listado sin correspondencia', () =
     expect(response.status).toBe(200);
     expect(request.mock.calls[1][0]).toBe('/api/companies/SAN.MC/extended-quote');
   });
+
+  it('sin sesión: 401 con el contrato común {"error":"No autenticado"}, no {"status":"unavailable"} (A13 H4)', async () => {
+    user.mockRejectedValueOnce(new Error('no session'));
+    const response = await call('NVDA');
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: 'No autenticado' });
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(request).not.toHaveBeenCalled();
+  });
 });

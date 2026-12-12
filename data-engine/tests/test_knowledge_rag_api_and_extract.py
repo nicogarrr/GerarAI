@@ -153,3 +153,56 @@ def test_real_docling_markdown_and_epub(tmp_path) -> None:
     out = extract_file(epub)
     assert out.sections[0].heading_path == ("Chapter One",)
     assert "fearful" in out.sections[0].blocks[0].text
+
+
+# A13-H3: /status dice los umbrales EFECTIVOS y si Qdrant responde, no solo
+# los valores configurados (en prod -0.12 / -0.0 sin reranker: gates inactivos).
+def test_status_reports_effective_gates_and_unreachable_qdrant(db, monkeypatch, tmp_path) -> None:
+    client = _client(db, monkeypatch, tmp_path, enabled=False)
+    monkeypatch.setattr(route_module.runtime, "make_store",
+                        lambda s: (_ for _ in ()).throw(RuntimeError("qdrant down")))
+    body = client.get("/api/knowledge-rag/status").json()
+    assert body["enabled"] is False
+    # Defecto en codigo: corte denso 0.12 (> 0) activo; sin reranker el gate
+    # de rerank no aplica aunque haya umbral configurado.
+    assert body["min_dense_score"] == pytest.approx(0.12)
+    assert body["dense_gate_active"] is True
+    assert body["rerank_gate_active"] is False
+    assert "no reranker" in body["rerank_gate_reason"]
+    # Qdrant caido: el estado no rompe (200), dice que no llega.
+    assert body["qdrant_reachable"] is False
+    assert body["collection_points"] is None
+
+
+def test_status_reports_collection_points_when_qdrant_answers(db, monkeypatch, tmp_path) -> None:
+    client = _client(db, monkeypatch, tmp_path, enabled=True)
+    fake_client = SimpleNamespace(count=lambda **kwargs: SimpleNamespace(count=3020))
+    fake_store = SimpleNamespace(client=fake_client, collection="knowledge_rag_v2")
+    monkeypatch.setattr(route_module.runtime, "make_store", lambda s: fake_store)
+    body = client.get("/api/knowledge-rag/status").json()
+    assert body["qdrant_reachable"] is True
+    assert body["collection_points"] == 3020
+
+
+def test_effective_gates_prod_config_both_inactive() -> None:
+    from app.api.routes.knowledge_rag import _effective_gates
+
+    s = Settings(_env_file=None, knowledge_rag_min_dense_score=-0.12,
+                 knowledge_rag_min_rerank_score=-0.0, knowledge_rag_reranker_model="")
+    gates = _effective_gates(s)
+    assert gates["min_dense_score"] == pytest.approx(-0.12)
+    assert gates["dense_gate_active"] is False
+    assert "inactive" in gates["dense_gate_reason"]
+    assert gates["rerank_gate_active"] is False
+    assert "no reranker" in gates["rerank_gate_reason"]
+
+
+def test_effective_gates_active_with_reranker() -> None:
+    from app.api.routes.knowledge_rag import _effective_gates
+
+    s = Settings(_env_file=None, knowledge_rag_min_dense_score=0.12,
+                 knowledge_rag_min_rerank_score=0.5,
+                 knowledge_rag_reranker_model="BAAI/bge-reranker-v2-m3")
+    gates = _effective_gates(s)
+    assert gates["dense_gate_active"] is True
+    assert gates["rerank_gate_active"] is True

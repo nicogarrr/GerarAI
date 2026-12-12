@@ -213,3 +213,63 @@ def test_plain_rate_limit_wait_stays_per_feature(monkeypatch):
     assert 0 < chat['retry_after_seconds'] <= 120
     assert 0 < thesis['retry_after_seconds'] <= 300
     assert chat['retry_after_seconds'] < thesis['retry_after_seconds']
+
+
+# A13-H1: la pausa dice la fecha REAL de renovación (weekly.resetsAt de Go),
+# no solo la espera del breaker (topada a 24 h cuando el reset es el domingo).
+def test_availability_shape_includes_resets_at_none_by_default():
+    with free_only_tenant_scope(8):
+        out = availability('chat', cfg())
+    assert out['resets_at'] is None
+
+
+def test_remember_and_cached_go_resets_at():
+    from app.llm.opencode_usage import cached_go_weekly_resets_at, remember_go_quota
+
+    raw = {"usage": {"weekly": {"status": "rate-limited", "percent": 100,
+                                "resetsAt": "2999-12-13T00:00:00Z"}}}
+    assert remember_go_quota(raw) == "2999-12-13T00:00:00Z"
+    assert cached_go_weekly_resets_at() == "2999-12-13T00:00:00Z"
+    # Payload sin fecha válida no borra la caché ni inventa fecha.
+    assert remember_go_quota({"usage": {"weekly": {"percent": 100}}}) is None
+    assert cached_go_weekly_resets_at() == "2999-12-13T00:00:00Z"
+    assert remember_go_quota(None) is None
+    assert remember_go_quota({"usage": {"weekly": {"resetsAt": "no-es-fecha"}}}) is None
+
+
+def test_availability_endpoint_attaches_cached_resets_at_on_quota_pause(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.api.routes import settings as settings_routes
+    from app.api.routes.settings import get_llm_availability
+
+    paused = {'feature': 'chat', 'state': 'paused', 'can_start': False,
+              'reason': 'quota', 'retry_after_seconds': 3600, 'resets_at': None}
+    monkeypatch.setattr('app.services.llm_availability.availability', lambda feature: dict(paused))
+    monkeypatch.setattr(settings_routes, 'fetch_cached_go_weekly_resets_at',
+                        lambda *a, **k: "2999-12-13T00:00:00Z")
+    monkeypatch.setattr(settings_routes, 'get_settings',
+                        lambda: SimpleNamespace(chat_go_subscription_enabled=True,
+                                                opencode_go_api_key='<redacted>',
+                                                chat_go_subscription_base_url='https://opencode.ai/zen/go/v1',
+                                                opencode_go_session=None))
+    out = get_llm_availability('chat', SimpleNamespace(info={'tenant_id': 8}))
+    assert out['resets_at'] == "2999-12-13T00:00:00Z"
+    assert out['state'] == 'paused' and out['retry_after_seconds'] == 3600
+
+
+def test_availability_endpoint_skips_resets_at_when_not_quota(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.api.routes import settings as settings_routes
+    from app.api.routes.settings import get_llm_availability
+
+    ready = {'feature': 'chat', 'state': 'unverified', 'can_start': True,
+             'reason': 'not_probed', 'retry_after_seconds': None, 'resets_at': None}
+    monkeypatch.setattr('app.services.llm_availability.availability', lambda feature: dict(ready))
+    called = []
+    monkeypatch.setattr(settings_routes, 'fetch_cached_go_weekly_resets_at',
+                        lambda *a, **k: called.append(True) or "2999-12-13T00:00:00Z")
+    out = get_llm_availability('chat', SimpleNamespace(info={'tenant_id': 8}))
+    assert out['resets_at'] is None
+    assert called == []

@@ -58,6 +58,15 @@ export default async function RecomendacionesPage() {
     <main className="mx-auto w-full max-w-3xl px-4 py-6">
       <h1 className="text-xl font-semibold text-gray-50">{t('recommendations.page.title')}</h1>
       <p className="mt-1 text-sm text-gray-400">{t('recommendations.page.description')}</p>
+      {/* A13: dos rankings que compiten sin explicarse (/recomendaciones y
+          ProPicks «Selección IA»). Este ordena solo lo que el usuario ya
+          sigue; ProPicks busca ideas nuevas en todo el universo. */}
+      <p className="mt-2 text-sm text-gray-400">
+        {t('recommendations.page.propicksNote')}{' '}
+        <Link href="/propicks" className="font-medium text-sky-300 hover:underline">
+          {t('nav.items.propicks')}
+        </Link>
+      </p>
       <p className="mt-2 text-sm font-medium text-amber-200">{disclaimer}</p>
       {incompleteSources.length > 0 ? (
         <p role="status" className="mt-2 text-sm text-amber-200">

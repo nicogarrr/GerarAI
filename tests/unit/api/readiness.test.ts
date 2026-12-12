@@ -1,0 +1,97 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// La ruta lee FMP_BACKEND_URL al cargar el módulo (como en el runtime de Next):
+// hay que fijarlo ANTES de importarla.
+vi.hoisted(() => {
+    process.env.FMP_BACKEND_URL = 'http://backend:8000';
+});
+
+import { GET } from '@/app/api/readiness/route';
+
+const fetchMock = vi.fn();
+vi.stubGlobal('fetch', fetchMock);
+
+beforeEach(() => {
+    fetchMock.mockReset();
+});
+
+const upstream = (status: number, body: unknown) =>
+    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+const CHECKS_OK = {
+    database: 'ok',
+    redis: 'ok',
+    qdrant: 'ok',
+    object_storage: 'ok',
+    pool: 'ok',
+    llm: 'ok',
+};
+
+// A13 H1: /health/ready (medición del pool, #7956) era inalcanzable desde
+// fuera (middleware → /sign-in, 307). /api/readiness lo proxea en público,
+// mismo patrón que /api/backend-status, reenviando status + checks tal cual.
+describe('/api/readiness: proxy público de /health/ready', () => {
+    it('motor listo: 200 con status ready y los seis checks', async () => {
+        fetchMock.mockResolvedValueOnce(upstream(200, { status: 'ready', checks: CHECKS_OK }));
+        const res = await GET();
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ status: 'ready', checks: CHECKS_OK });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(String(fetchMock.mock.calls[0][0])).toBe('http://backend:8000/health/ready');
+        expect(res.headers.get('Cache-Control')).toBe('no-store');
+    });
+
+    it('presión de pool: 200 con status degraded y el check de pool marcado', async () => {
+        fetchMock.mockResolvedValueOnce(
+            upstream(200, { status: 'degraded', checks: { ...CHECKS_OK, pool: 'error:PoolTimeout' } }),
+        );
+        const res = await GET();
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.status).toBe('degraded');
+        expect(body.checks.pool).toBe('error:PoolTimeout');
+    });
+
+    it('BD caída: reenvía el 503 del backend con el cuerpo intacto', async () => {
+        fetchMock.mockResolvedValueOnce(
+            upstream(503, { status: 'degraded', checks: { ...CHECKS_OK, database: 'error:OperationalError' } }),
+        );
+        const res = await GET();
+        expect(res.status).toBe(503);
+        const body = await res.json();
+        expect(body.status).toBe('degraded');
+        expect(body.checks.database).toBe('error:OperationalError');
+    });
+
+    it('backend sin red: 503 {status: unavailable, checks: {}}', async () => {
+        fetchMock.mockRejectedValueOnce(new Error('ECONNREFUSED'));
+        const res = await GET();
+        expect(res.status).toBe(503);
+        expect(await res.json()).toEqual({ status: 'unavailable', checks: {} });
+    });
+
+    it('backend con cuerpo ajeno al contrato: 502 {status: unavailable, checks: {}}', async () => {
+        fetchMock.mockResolvedValueOnce(upstream(200, { foo: 1 }));
+        const res = await GET();
+        expect(res.status).toBe(502);
+        expect(await res.json()).toEqual({ status: 'unavailable', checks: {} });
+    });
+
+    it('lista blanca: campos extra y valores con detalle nunca se exponen', async () => {
+        fetchMock.mockResolvedValueOnce(
+            upstream(200, {
+                status: 'degraded',
+                version: 'main-abc',
+                internal_url: 'http://backend:8000',
+                checks: { ...CHECKS_OK, database: 'error:postgres://user:pass@host/db', extra: 'ok' },
+            }),
+        );
+        const res = await GET();
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({
+            status: 'degraded',
+            checks: { ...CHECKS_OK, database: 'error:unknown' },
+        });
+    });
+});

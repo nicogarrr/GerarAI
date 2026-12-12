@@ -106,18 +106,17 @@ describe('TelegramLinkPanel', () => {
         expect(api.confirmTelegramLink).toHaveBeenCalledWith(7, '123456');
     });
 
-    it('sin nombre de bot abre Telegram genérico y lo advierte', async () => {
+    it('sin nombre de bot no pinta el enlace a t.me/ y muestra «bot no configurado» con reintento', async () => {
         panel.fetchTelegramPanel.mockResolvedValue({ status: { ...configured, bot_username: null }, subscriptions: [] });
         render(<TelegramLinkPanel />);
 
         fireEvent.click(await screen.findByRole('button', { name: 'Conectar Telegram' }));
         await screen.findByText('/link token-de-prueba');
 
-        expect(screen.getByRole('link', { name: 'Abrir Telegram' })).toHaveAttribute(
-            'href',
-            'https://t.me/',
-        );
+        expect(screen.queryByRole('link', { name: 'Abrir Telegram' })).not.toBeInTheDocument();
         expect(screen.getByText(/no ha configurado el nombre del bot/)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+        await waitFor(() => expect(panel.fetchTelegramPanel).toHaveBeenCalledTimes(2));
     });
 
     it('muestra la caducidad y ofrece generar otro código', async () => {

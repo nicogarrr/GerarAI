@@ -373,10 +373,18 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
 
     const availability = useAiAvailability(knowledge ? 'analysis' : 'chat', availabilityBlocks);
 
+    // Modo conocimiento (Biblioteca): NO depende de la cuota de IA. El
+    // backend degrada a fragmentos literales con citas cuando la síntesis
+    // no está disponible (knowledge_chat.ask_library, status "fragmentos"),
+    // así que la pausa de cuota no bloquea el envío ni las sugerencias
+    // aquí (A13-H2). El chat general y el modo análisis sí siguen
+    // bloqueados por disponibilidad.
+    const isKnowledgeMode = !!knowledge;
+
     const preflightPending = useRef(false);
-    const availabilityBlocksSend = availability.checking || (
+    const availabilityBlocksSend = !isKnowledgeMode && (availability.checking || (
         availability.status ? !availability.status.can_start : !availability.canStart && !availability.failed
-    );
+    ));
     const blockedCopy = (status: NonNullable<typeof availability.status>) => {
         const reasonKey = aiAvailabilityReasonKey(status);
         return reasonKey ? t(reasonKey) : status.state === 'off'
@@ -434,33 +442,37 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
         // fuente) ya dice el motivo y la espera. Antes se añadía una burbuja
         // por intento y el mensaje salía TRES veces a la vez (burbuja, aviso
         // del pie y motivo dentro del aviso), y al maximizar la burbuja se
-        // duplicaba (auditoría en vivo, 11-dic-2026).
-        if (availabilityBlocksSend) {
-            return;
-        }
-        preflightPending.current = true;
-        try {
-            if (typeof availability.refreshStatus === 'function') {
-                const check = await availability.refreshStatus();
-                if ((handoffSeq !== undefined && latestOpenSeq.current !== handoffSeq) || check.kind === 'superseded') return;
-                const block = check.kind === 'known' ? (!check.status.can_start ? check.status : null) : check.lastBlock;
-                if (block) {
-                    // El aviso del pie ya dice el motivo; no se añade burbuja.
-                    return;
-                }
-                // Si no se pudo leer el estado, el endpoint normal decide si
-                // puede responder. No se reintenta la comprobación ni el envío.
-            } else if (!availability.canStart) {
-                const canStart = await availability.refresh();
-                if (handoffSeq !== undefined && latestOpenSeq.current !== handoffSeq) return;
-                if (!canStart) {
-                    // El aviso del pie ya dice el motivo; no se añade burbuja.
-                    return;
-                }
+        // duplicaba (auditoría en vivo, 11-dic-2026). En modo conocimiento
+        // no hay bloqueo que respetar: la Biblioteca responde con
+        // fragmentos literales aunque la síntesis esté en pausa (A13-H2).
+        if (!isKnowledgeMode) {
+            if (availabilityBlocksSend) {
+                return;
             }
-        } finally {
-            preflightPending.current = false;
-            setPreflightRevision(revision => revision + 1);
+            preflightPending.current = true;
+            try {
+                if (typeof availability.refreshStatus === 'function') {
+                    const check = await availability.refreshStatus();
+                    if ((handoffSeq !== undefined && latestOpenSeq.current !== handoffSeq) || check.kind === 'superseded') return;
+                    const block = check.kind === 'known' ? (!check.status.can_start ? check.status : null) : check.lastBlock;
+                    if (block) {
+                        // El aviso del pie ya dice el motivo; no se añade burbuja.
+                        return;
+                    }
+                    // Si no se pudo leer el estado, el endpoint normal decide si
+                    // puede responder. No se reintenta la comprobación ni el envío.
+                } else if (!availability.canStart) {
+                    const canStart = await availability.refresh();
+                    if (handoffSeq !== undefined && latestOpenSeq.current !== handoffSeq) return;
+                    if (!canStart) {
+                        // El aviso del pie ya dice el motivo; no se añade burbuja.
+                        return;
+                    }
+                }
+            } finally {
+                preflightPending.current = false;
+                setPreflightRevision(revision => revision + 1);
+            }
         }
 
         if (handoffSeq !== undefined && latestOpenSeq.current !== handoffSeq) return;
@@ -769,7 +781,10 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                     una respuesta ya enviada siguen saliendo como mensaje del
                     asistente (handleSend), como fijó producto el 17-nov-2026. */}
                 {!loading && !availability.canStart && (
-                    <AiAvailabilityNotice availability={availability} />
+                    <>
+                        <AiAvailabilityNotice availability={availability} />
+                        {knowledge && availability.status?.state === 'paused' ? <p className="w-full text-xs text-slate-400">{t('brain.panel.knowledgePausedNote')}</p> : null}
+                    </>
                 )}
                 <form
                     className="flex w-full gap-2"

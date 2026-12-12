@@ -6,14 +6,42 @@ import { NextResponse } from 'next/server';
  * un timeout corto. No es la sonda de vida del frontend (app/api/health):
  * esa solo dice que Next responde, y el fallo que hay que detectar es el del
  * motor. Sin sesión y sin datos: solo revela si el backend responde o no.
- * `status: 'degraded'` del motor cuenta como caído: su base de datos no
- * responde y las lecturas de datos fallarían igual.
+ *
+ * Además de `status`, propaga la `version` que ya devuelve el /api/health
+ * del backend (`main-<sha>`) para confirmar desde fuera qué despliegue está
+ * vivo, y un `reason` cuando el estado no es `ok` para distinguir caído de
+ * degradado (A13 H2):
+ * - `ok`: el motor responde y su /api/health dice `ok`.
+ * - `degraded`: el motor responde pero su /api/health no dice `ok`
+ *   (`reason`: `database` si el SELECT 1 falla, `schema` si hay problemas
+ *   de migración a medio aplicar, `degraded` en otro caso).
+ * - `down`: el motor no responde o su /api/health devuelve HTTP de error
+ *   (`reason`: `unreachable`).
+ * La banda de mantenimiento solo distingue `ok` del resto, así que este
+ * contrato ampliado no cambia su comportamiento.
  */
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const BACKEND_URL = process.env.FMP_BACKEND_URL ?? 'http://localhost:8000';
 const PROBE_TIMEOUT_MS = 3_000;
+
+type BackendHealth = {
+  status?: unknown;
+  database?: unknown;
+  schema?: unknown;
+  version?: unknown;
+};
+
+function versionOf(data: BackendHealth): string | undefined {
+  return typeof data.version === 'string' && data.version ? data.version : undefined;
+}
+
+function degradedReason(data: BackendHealth): string {
+  if (data.database !== 'ok') return 'database';
+  if (Array.isArray(data.schema) && data.schema.length > 0) return 'schema';
+  return 'degraded';
+}
 
 export async function GET() {
   try {
@@ -22,18 +50,32 @@ export async function GET() {
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
     });
     const data: unknown = await res.json().catch(() => null);
-    const ok =
-      res.ok &&
-      typeof data === 'object' &&
-      data !== null &&
-      (data as { status?: unknown }).status === 'ok';
+    const backend: BackendHealth =
+      typeof data === 'object' && data !== null ? (data as BackendHealth) : {};
+    const version = versionOf(backend);
+    if (res.ok && backend.status === 'ok') {
+      return NextResponse.json(
+        { status: 'ok', ...(version ? { version } : {}) },
+        { headers: { 'Cache-Control': 'no-store' } },
+      );
+    }
+    if (res.ok) {
+      return NextResponse.json(
+        {
+          status: 'degraded',
+          ...(version ? { version } : {}),
+          reason: degradedReason(backend),
+        },
+        { headers: { 'Cache-Control': 'no-store' } },
+      );
+    }
     return NextResponse.json(
-      { status: ok ? 'ok' : 'down' },
+      { status: 'down', ...(version ? { version } : {}), reason: 'unreachable' },
       { headers: { 'Cache-Control': 'no-store' } },
     );
   } catch {
     return NextResponse.json(
-      { status: 'down' },
+      { status: 'down', reason: 'unreachable' },
       { headers: { 'Cache-Control': 'no-store' } },
     );
   }

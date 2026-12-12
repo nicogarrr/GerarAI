@@ -202,7 +202,7 @@ const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, d
   const ti = useT();
   const locale = useLocale();
   const f = useFormat();
-  const format = (value: number, currency: string) => f.formatMoney(value, currency, { maximumFractionDigits: 2 });
+  const format = (value: number, currency: string) => f.formatMoney(value, currency, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const gainKnown = holdingGainKnown(holding);
   const isPositive = holding.gain >= 0;
 
@@ -256,7 +256,8 @@ const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, d
         <NativePnlLine holding={holding} gainKnown={gainKnown} format={format} ti={ti} f={f} />
         <UnverifiedPnlLine holding={holding} gainKnown={gainKnown} format={format} ti={ti} f={f} />
         {holding.pnlBasis === 'last_sell' && holding.markDate ? <p className="text-xs text-amber-300/90">{ti('portfolio.holdings.estimatedGainNote', { date: f.formatMarketDate(holding.markDate) })}</p> : null}
-        {gainKnown ? <FxEffectLine holding={holding} format={format} ti={ti} /> : null}
+        {/* Efecto FX, DCA, valor justo y analistas viven en el «Detalle»
+            plegado de abajo: la tarjeta muestra 8 datos, no 13. */}
         {/* Dato decisional fiscal reubicado: accesible por fila, nulo honesto. */}
         <div className="flex items-center justify-between gap-2">
           <dt className="text-gray-500">{ti('portfolio.holdings.colFiscal')}</dt>
@@ -279,10 +280,20 @@ const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, d
           </dd>
         </div>
         <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colSince')}</dt><dd className="text-gray-200">{f.formatDate(holding.firstBuyDate)}</dd></div>
-        <div className="flex items-center justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colDca')}</dt><dd><DcaLevelChip symbol={holding.symbol} signals={signals.signals} failed={signals.dcaFailed} /></dd></div>
-        <div className="flex items-start justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colFairValue')}</dt><dd><FairValueLine symbol={holding.symbol} price={holding.currentPrice} priceCurrency={holding.nativeCurrency} signals={signals.signals} failed={signals.fairValuesFailed} /></dd></div>
-        <div className="flex items-center justify-between gap-2"><dt className="text-gray-500" title={ti('portfolio.holdings.analystTitle')}>{ti('portfolio.holdings.colAnalyst')}</dt><dd><AnalystTargetLine symbol={holding.symbol} currency={holding.nativeCurrency} referencePrice={holding.currentPrice !== null && holding.currentPrice > 0 ? holding.currentPrice : null} fxRates={fxRates} baseCurrency={holding.baseCurrency} /></dd></div>
       </dl>
+      {/* «Detalle» plegado: DCA, valor justo, analistas y efecto FX no son
+          el resumen de la posición; en una cartera de 20 posiciones la
+          tarjeta pasaba de 13 datos a 8 visibles, y el resto sigue a un
+          toque, como el menú «Detalle» de la fila de escritorio. */}
+      <details className="mt-3 rounded-lg border border-gray-800 px-3 py-1">
+        <summary className="flex min-h-11 cursor-pointer items-center text-sm text-gray-300 hover:text-gray-100" aria-label={ti('portfolio.holdings.optionsAria', { symbol: holding.symbol })}>{ti('portfolio.holdings.options')}</summary>
+        <dl className="space-y-1.5 pb-2 text-sm">
+          <div className="flex items-center justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colDca')}</dt><dd><DcaLevelChip symbol={holding.symbol} signals={signals.signals} failed={signals.dcaFailed} /></dd></div>
+          <div className="flex items-start justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colFairValue')}</dt><dd><FairValueLine symbol={holding.symbol} price={holding.currentPrice} priceCurrency={holding.nativeCurrency} signals={signals.signals} failed={signals.fairValuesFailed} /></dd></div>
+          <div className="flex items-center justify-between gap-2"><dt className="text-gray-500" title={ti('portfolio.holdings.analystTitle')}>{ti('portfolio.holdings.colAnalyst')}</dt><dd><AnalystTargetLine symbol={holding.symbol} currency={holding.nativeCurrency} referencePrice={holding.currentPrice !== null && holding.currentPrice > 0 ? holding.currentPrice : null} fxRates={fxRates} baseCurrency={holding.baseCurrency} /></dd></div>
+          {gainKnown ? <FxEffectLine holding={holding} format={format} ti={ti} /> : null}
+        </dl>
+      </details>
     </div>
 
   );
@@ -293,7 +304,7 @@ const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, del
   const ti = useT();
   const locale = useLocale();
   const f = useFormat();
-  const format = (value: number, currency: string) => f.formatMoney(value, currency, { maximumFractionDigits: 2 });
+  const format = (value: number, currency: string) => f.formatMoney(value, currency, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const gainKnown = holdingGainKnown(holding);
   const isPositive = holding.gain >= 0;
 
@@ -370,8 +381,8 @@ const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, del
             disponibles» (una por chip), el mismo patrón duplicado que A11
             #7920 quitó en /inicio; y mientras cargaba, dos «…» apilados.
             Con una sola mitad caída, cada chip sigue diciendo lo suyo.
-            (La tarjeta móvil conserva sus dos filas etiquetadas «DCA» y
-            «Valor justo»: allí la etiqueta distingue cada línea.)
+            (La tarjeta móvil pliega DCA, valor justo, analistas y efecto FX
+            en su «Detalle»: allí la etiqueta distingue cada línea.)
           */}
           {signals.signals === null ? (
             <span className="text-xs text-gray-500">…</span>
@@ -418,7 +429,7 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
   const [refreshing, setRefreshing] = useState(false);
   const [sort, setSort] = useState<HoldingSort>('value');
   const [showSmall, setShowSmall] = useState(false);
-  const format = (value: number, currency: string) => f.formatMoney(value, currency, { maximumFractionDigits: 2 });
+  const format = (value: number, currency: string) => f.formatMoney(value, currency, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const cashCurrency = baseCurrency ?? holdings[0]?.baseCurrency ?? 'EUR';
   const showCash = typeof cash === 'number' && cash !== 0;
 

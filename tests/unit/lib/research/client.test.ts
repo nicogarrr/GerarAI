@@ -28,6 +28,14 @@ describe('researchTimeoutFor', () => {
         expect(researchTimeoutFor('/api/screeners/screens', 'POST')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
         expect(researchTimeoutFor('/api/screeners/metric-coverage', 'GET')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
     });
+    it('corrida del embudo ProPicks: POST de 50 s; las lecturas GET no', () => {
+        expect(RESEARCH_TIMEOUTS.PROPPICKS_RUN_MS).toBe(50_000);
+        expect(researchTimeoutFor('/api/propicks/runs', 'POST')).toBe(RESEARCH_TIMEOUTS.PROPPICKS_RUN_MS);
+        expect(researchTimeoutFor('/api/propicks/runs', 'post')).toBe(RESEARCH_TIMEOUTS.PROPPICKS_RUN_MS);
+        expect(researchTimeoutFor('/api/propicks/runs?limit=5', 'GET', { fast: true })).toBe(RESEARCH_TIMEOUTS.GET_FAST_MS);
+        expect(researchTimeoutFor('/api/propicks/runs/12', 'GET')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
+        expect(researchTimeoutFor('/api/propicks/runs/12', 'POST')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
+    });
     it('escaneo de insiders solo en GET', () => {
         expect(researchTimeoutFor('/api/insider/signals?x=1', 'GET')).toBe(RESEARCH_TIMEOUTS.INSIDER_SCAN_MS);
         expect(researchTimeoutFor('/api/insider/signals', 'POST')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
