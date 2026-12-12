@@ -97,17 +97,24 @@ class RerankPostprocessor(BaseNodePostprocessor):
         if self.pool and len(nodes) > self.pool:
             nodes = nodes[: self.pool]
         passages = [n.node.get_content() for n in nodes]
-        all_scores: list[list[float]] = []
-        for q in queries:
-            q_scores = [float(s) for s in self.reranker.score(q, passages)]
-            if len(q_scores) != len(nodes):
-                raise ValueError(
-                    f"reranker returned {len(q_scores)} scores for {len(nodes)} nodes"
-                )
-            all_scores.append(q_scores)
-        scores = [
-            max(q_scores[idx] for q_scores in all_scores) for idx in range(len(nodes))
-        ]
+        # UNA sola query al cross-encoder (A21): antes se rerankeaba por
+        # cada variante (original ES + expansion glosario + traduccion EN)
+        # y se tomaba el maximo: 2-3x el coste dominante de la busqueda
+        # (medido en prod 2026-12-12 a 2 CPU: rerank 32x1024 = 38-42 s en
+        # caliente; pregunta ES realista con 1 variante = 102,6 s con la VM
+        # cargada, frente a deadline de pata de 20 s). Las variantes ya
+        # cumplieron en la recuperacion denso+sparse+RRF, que es donde el
+        # cross-lingual importa para TRAER candidatos; el reranker
+        # (bge-reranker-v2-m3, multilingue) puntua con la ultima variante
+        # —la traduccion completa cuando existe, que es la que search_knowledge
+        # anade al final— y sin variantes con la original, como en la eval
+        # golden A18 (recall@6 0,852 intacto por construccion).
+        rerank_query = queries[-1]
+        scores = [float(s) for s in self.reranker.score(rerank_query, passages)]
+        if len(scores) != len(nodes):
+            raise ValueError(
+                f"reranker returned {len(scores)} scores for {len(nodes)} nodes"
+            )
         out: list[NodeWithScore] = []
         for node, score in zip(nodes, scores, strict=True):
             node.node.metadata["rrf_score"] = node.score
