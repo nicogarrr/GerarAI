@@ -11,7 +11,7 @@ from app.services.macro_source_registry import (
 )
 
 
-def test_registry_has_all_twelve_sources_with_resolvable_fetchers():
+def test_registry_has_all_thirteen_sources_with_resolvable_fetchers():
     ids = {spec.id for spec in MACRO_SOURCES}
     assert ids == {
         "ecb",
@@ -26,6 +26,7 @@ def test_registry_has_all_twelve_sources_with_resolvable_fetchers():
         "oecd",
         "worldbank",
         "bde",
+        "ine",
     }
     for spec in MACRO_SOURCES:
         assert callable(resolve_fetcher(spec))
@@ -83,7 +84,8 @@ def test_routing_us_questions_reach_the_new_live_sources():
     assert [s.id for s in sources_for_question("¿Qué dice el Banco Mundial sobre el PIB de México?")] == [
         "worldbank"
     ]
-    assert [s.id for s in sources_for_question("¿Cómo está el paro en España según la OCDE?")] == ["oecd"]
+    # INE (fuente primaria) y OCDE responden ambas, cada una citada.
+    assert [s.id for s in sources_for_question("¿Cómo está el paro en España según la OCDE?")] == ["ine", "oecd"]
     assert [s.id for s in sources_for_question("¿Cuánta población tiene Estados Unidos según el censo?")] == [
         "census"
     ]

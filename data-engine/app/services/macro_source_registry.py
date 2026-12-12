@@ -113,6 +113,24 @@ MACRO_SOURCES: tuple[MacroSourceSpec, ...] = (
             r"spain(?:'s)?\s+(?:public\s+)?debt",
         ),
     ),
+    MacroSourceSpec(
+        id="ine",
+        nombre="INE",
+        fetcher="app.services.ine_macro_service:get_ine_indicators",
+        ambitos=("cerebro",),
+        panorama=False,  # tras flag apagado: solo pregunta directa, no panorama
+        keywords=(
+            r"ine\b",
+            r"(?:ipc|inflaci[oó]n)\s+(?:de\s+|en\s+)?(?:espa[nñ]a|espa[nñ]ol)",
+            r"paro\s+(?:de\s+|en\s+)?espa[nñ]a",
+            r"tasa\s+de\s+paro\s+(?:de\s+|en\s+)?espa[nñ]a",
+            r"\bepa\b",
+            r"pib\s+(?:de\s+|en\s+)?espa[nñ]a",
+            r"producto\s+interior\s+bruto\s+(?:de\s+)?espa[nñ]a",
+            r"spain(?:'s)?\s+(?:cpi|inflation|unemployment|gdp)",
+            r"(?:cpi|inflation|unemployment|gdp)\s+(?:in\s+|of\s+)?spain",
+        ),
+    ),
     # --- Fuentes oficiales USA/mundiales (ámbito "cerebro": chat en vivo) ---
     # Cada servicio ya existía para /macro-calendar y cumple el contrato del
     # registro; aquí solo se DECLARA la fila. Ninguna entra en "evidencia"
