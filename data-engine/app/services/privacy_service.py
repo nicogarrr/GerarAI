@@ -32,6 +32,7 @@ from app.models import (
     CashDailySnapshot,
     ChatSession,
     ChatTelemetryEvent,
+    ProductEvent,
     Claim,
     ClaimEvidence,
     CriptoPaperTrade,
@@ -204,6 +205,7 @@ EXPORT_TABLES: tuple[tuple[str, Any], ...] = (
     ("research_reviews", ResearchReview),
     ("paper_trades", PaperTrade),
     ("chat_telemetry_events", ChatTelemetryEvent),
+    ("product_events", ProductEvent),
     ("saved_screens", SavedScreen),
     ("custom_metric_definitions", CustomMetricDefinition),
     # Ajustes y consentimientos de canal (antes ausentes: el export decia

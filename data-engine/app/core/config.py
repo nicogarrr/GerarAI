@@ -223,6 +223,11 @@ class Settings(BaseSettings):
     # Retencion de la pregunta cruda de chat (chat_telemetry_events). El
     # evento agregado (ruta/modelo/latencia) no se publica fuera del tenant.
     chat_telemetry_retention_days: int = Field(default=90, ge=1)
+    # Retencion de product_events (medicion de recurrencia propia, actor
+    # seudonimizado y props enumeradas): 400 dias cubre cohortes D30 de un
+    # ano entero; despues la purga de retencion los borra.
+    # Env: PRODUCT_EVENT_RETENTION_DAYS.
+    product_event_retention_days: int = Field(default=400, ge=1)
     # Purga automatica opt-in: apagada por defecto y, cuando se enciende,
     # nace en modo dry-run. El operador la activa en el scheduler.
     retention_job_enabled: bool = False

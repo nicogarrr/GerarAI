@@ -29,6 +29,7 @@ from app.core.database import SessionLocal
 from app.core.tenancy import tenant_filters
 from app.models import (
     ChatTelemetryEvent,
+    ProductEvent,
     ClaimEvidence,
     Document,
     DocumentChunk,
@@ -85,6 +86,7 @@ class RetentionService:
             "documents_examined": 0,
             "chunks_deleted": 0,
             "telemetry_deleted": 0,
+            "product_events_deleted": 0,
             "external_failures": 0,
             "documents_deferred_evidence": 0,
             "database_failures": 0,
@@ -102,6 +104,7 @@ class RetentionService:
                     dry_run=bool(dry_run),
                     retention_days=settings.financial_document_retention_days,
                     telemetry_days=settings.chat_telemetry_retention_days,
+                    product_event_days=settings.product_event_retention_days,
                     limit=settings.retention_batch_limit,
                 )
             totals["tenants"] += 1
@@ -110,6 +113,7 @@ class RetentionService:
                 "documents_tombstoned",
                 "chunks_deleted",
                 "telemetry_deleted",
+                "product_events_deleted",
                 "external_failures",
                 "documents_deferred_evidence",
                 "database_failures",
@@ -137,6 +141,7 @@ class RetentionService:
         dry_run: bool,
         retention_days: int,
         telemetry_days: int,
+        product_event_days: int = 400,
         limit: int = 500,
     ) -> dict[str, int]:
         """Purga un tenant ya vinculado a ``db.info['tenant_id']``."""
@@ -150,6 +155,7 @@ class RetentionService:
             "documents_tombstoned": 0,
             "chunks_deleted": 0,
             "telemetry_deleted": 0,
+            "product_events_deleted": 0,
             "external_failures": 0,
             "documents_deferred_evidence": 0,
             "database_failures": 0,
@@ -251,6 +257,23 @@ class RetentionService:
                 db.execute(
                     delete(ChatTelemetryEvent).where(telemetry_filter)
                 ).rowcount
+            )
+            db.commit()
+
+        product_filter = and_(
+            *tenant_filters(db, ProductEvent),
+            ProductEvent.occurred_at < now - timedelta(days=product_event_days),
+        )
+        if dry_run:
+            result["product_events_deleted"] = int(
+                db.scalar(
+                    select(func.count()).select_from(ProductEvent).where(product_filter)
+                )
+                or 0
+            )
+        else:
+            result["product_events_deleted"] = int(
+                db.execute(delete(ProductEvent).where(product_filter)).rowcount
             )
             db.commit()
         return result

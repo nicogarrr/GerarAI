@@ -2090,6 +2090,21 @@ class ChatTelemetryEvent(TenantOwnedMixin, Base, TimestampMixin):
     error: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
 
+class ProductEvent(TenantOwnedMixin, Base, TimestampMixin):
+    """Evento de producto propio (recurrencia): allowlist cerrada, actor
+    seudonimizado, props solo enumeradas. Ver services/product_metrics."""
+
+    __tablename__ = "product_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    actor_key: Mapped[str] = mapped_column(String(32), index=True)
+    event: Mapped[str] = mapped_column(String(60), index=True)
+    props: Mapped[dict] = mapped_column(JSON, default=dict)
+    occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, index=True
+    )
+
+
 class BudgetUsage(TenantOwnedMixin, Base, TimestampMixin):
     __tablename__ = "budget_usage"
 

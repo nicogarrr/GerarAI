@@ -48,6 +48,7 @@ from app.api.routes import (
     portfolio_images,
     portfolio_moves,
     privacy,
+    product_metrics,
     propicks,
     propicks_radar,
     recommendations,
@@ -115,6 +116,9 @@ api_router.include_router(portfolio.router, prefix="/portfolio", tags=["portfoli
 api_router.include_router(portfolio_images.router, prefix="/portfolio", tags=["portfolio"])
 api_router.include_router(portfolio_moves.router, prefix="/portfolio", tags=["portfolio"])
 api_router.include_router(privacy.router, prefix="/privacy", tags=["privacy"])
+api_router.include_router(
+    product_metrics.router, prefix="/product-metrics", tags=["product-metrics"]
+)
 api_router.include_router(propicks.router, prefix="/propicks", tags=["propicks"])
 api_router.include_router(recommendations.router, prefix="/recommendations", tags=["recommendations"])
 api_router.include_router(propicks_radar.router, prefix="/propicks", tags=["propicks"])
