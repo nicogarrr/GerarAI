@@ -36,7 +36,16 @@ export function buildContentSecurityPolicy(nonce: string, isDev: boolean): strin
         "style-src 'self' 'unsafe-inline'",
         'img-src \'self\' data: https:',
         "font-src 'self' data:",
-        "connect-src 'self' https:",
+        // A18: connect-src solo 'self'. Inventario del cliente: todo fetch
+        // de componentes/hooks va a /api/* same-origin (incl. el fetch(url)
+        // de DeferredAnalystPanels, cuyos callers pasan /api/companies/…),
+        // las server actions y el prefetch RSC son POST/GET al propio
+        // origen, el service worker es /sw.js y no hay WebSocket/EventSource
+        // ni SDK externo en el navegador. El https: anterior dejaba exfiltrar
+        // a cualquier origen si un XSS llegaba a ejecutar; YouTube sigue por
+        // frame-src. Si algún día el cliente llama a un origen externo, se
+        // añade ESE origen aquí, nunca https: a secas.
+        "connect-src 'self'",
         'frame-src https://www.youtube-nocookie.com https://www.youtube.com',
         "frame-ancestors 'self'",
         "base-uri 'self'",
