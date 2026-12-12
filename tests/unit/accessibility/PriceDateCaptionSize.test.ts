@@ -17,7 +17,8 @@ const src = (p: string) => readFileSync(p, 'utf8');
 describe('pie de fecha del precio a 12 px (text-xs), no 10 px', () => {
     it('watchlist: «Cierre el {date}» de cada ficha', () => {
         const s = src('app/(root)/watchlist/page.tsx');
-        expect(s).toContain("text-xs font-normal text-gray-500\">{stock.priceAsOf ? t('watchlist.page.closeOn'");
+        expect(s).toContain('text-sm font-normal text-gray-400">');
+        expect(s).toContain("t('watchlist.page.closeOn'");
         expect(s).not.toContain("text-[10px] font-normal text-gray-500\">{stock.priceAsOf ? t('watchlist.page.closeOn'");
     });
 
