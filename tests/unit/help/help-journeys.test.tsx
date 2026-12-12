@@ -38,6 +38,12 @@ describe('recorridos de ayuda', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Limpiar búsqueda' }));
     expect(screen.getByRole('heading', { name: 'Importar tu cartera' })).toBeInTheDocument();
   });
+  it('junto al tour, la vuelta atrás de «Primeros pasos» enlaza a Inicio', () => {
+    render(<LocaleProvider locale="es"><HelpTabs /></LocaleProvider>);
+    expect(screen.getByRole('link', { name: 'Repetir el tour de primera vez' })).toHaveAttribute('href', '/inicio?tour=1');
+    expect(screen.getByRole('link', { name: 'Volver a ver «Primeros pasos» en Inicio' }))
+      .toHaveAttribute('href', '/inicio?primeros-pasos=1');
+  });
   it('cada recorrido enlaza a su pantalla real', () => {
     render(<LocaleProvider locale="es"><HelpTabs /></LocaleProvider>);
     expect(screen.getByRole('link', { name: 'Ir a Cartera' })).toHaveAttribute('href', '/portfolio');

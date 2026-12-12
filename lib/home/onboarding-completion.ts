@@ -16,3 +16,16 @@ export function isOnboardingComplete(storage: StorageLike, userId: string): bool
 export function markOnboardingComplete(storage: StorageLike, userId: string): void {
     storage.setItem(onboardingCompleteKey(userId), '1');
 }
+
+/** Vuelta atrás desde Ayuda: «/inicio?primeros-pasos=1» vuelve a mostrar la
+ *  tarjeta aunque se hubiera ocultado o completado (mismo patrón que el
+ *  tour, ?tour=1). Ayuda es pública y no conoce al usuario: quien consume
+ *  el parámetro es Inicio, que sí sabe quién es. */
+export const ONBOARDING_RESHOW_PARAM = 'primeros-pasos';
+
+export function clearOnboardingComplete(
+    storage: StorageLike & { removeItem(key: string): void },
+    userId: string,
+): void {
+    storage.removeItem(onboardingCompleteKey(userId));
+}

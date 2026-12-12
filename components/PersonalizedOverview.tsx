@@ -22,7 +22,7 @@ import { alertCardCopy, alertCardIsPublishable } from '@/lib/alerts/card-copy';
 import { ExternalNewsHeadline } from '@/components/research/ExternalNewsHeadline';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import { buildPortfolioInsight } from '@/lib/portfolio-insight';
-import { isOnboardingComplete, markOnboardingComplete } from '@/lib/home/onboarding-completion';
+import { clearOnboardingComplete, isOnboardingComplete, markOnboardingComplete, ONBOARDING_RESHOW_PARAM } from '@/lib/home/onboarding-completion';
 import { importBrokerHref } from '@/lib/portfolio/add-dialog-link';
 import { useHomeSections, MIN_MARKET_CAP, type VisitState } from '@/lib/home/use-home-sections';
 import HomeAlertRuleLabel from '@/components/home/HomeAlertRuleLabel';
@@ -260,9 +260,31 @@ function OnboardingSteps({
     // que se completa. Layout effect: la retirada se aplica ANTES del
     // primer pintado, sin parpadeo de la tarjeta al volver al Inicio.
     const [dismissed, setDismissed] = useState(false);
+    // Vuelta atrás desde Ayuda (?primeros-pasos=1): se limpia la marca y la
+    // tarjeta se muestra en esta sesión aunque los pasos estén completados;
+    // sin esto, el efecto de abajo la retiraría al instante.
+    const [reshown, setReshown] = useState(false);
     const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
-     
+
     useIsoLayoutEffect(() => {
+        if (reshown) return;
+        try {
+            const url = new URL(window.location.href);
+            if (url.searchParams.get(ONBOARDING_RESHOW_PARAM) === '1') {
+                setReshown(true);
+                url.searchParams.delete(ONBOARDING_RESHOW_PARAM);
+                window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+                try {
+                    clearOnboardingComplete(window.localStorage, userId);
+                } catch {
+                    // Sin acceso a storage: se muestra igualmente en esta sesión.
+                }
+                setDismissed(false);
+                return;
+            }
+        } catch {
+            // URL ilegible: se decide con la marca guardada, como siempre.
+        }
         try {
             if (isOnboardingComplete(window.localStorage, userId)) {
                 setDismissed(true);
@@ -279,7 +301,7 @@ function OnboardingSteps({
             }
             setDismissed(true);
         }
-    }, [completed, userId]);
+    }, [completed, reshown, userId]);
      
 
     if (dismissed) return null;
@@ -291,6 +313,23 @@ function OnboardingSteps({
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                 <h3 className="text-base font-semibold text-white">{t('home.steps.title')}</h3>
                 <p className="text-xs text-gray-500" aria-live="polite">{t('home.steps.progress', { done: completed })}</p>
+                {/* Descarte manual: misma marca por usuario que al completar
+                    los 4 pasos («no volver a mostrar»); se deshace desde
+                    Ayuda, junto al enlace del tour. */}
+                <button
+                    type="button"
+                    onClick={() => {
+                        try {
+                            markOnboardingComplete(window.localStorage, userId);
+                        } catch {
+                            // Sin acceso a storage: se oculta en esta sesión.
+                        }
+                        setDismissed(true);
+                    }}
+                    className="inline-flex min-h-[44px] items-center text-xs text-gray-500 underline underline-offset-2 hover:text-gray-300"
+                >
+                    {t('home.steps.hide')}
+                </button>
             </div>
             <p className="mt-1 text-sm text-gray-400">{t('home.steps.subtitle')}</p>
             {onRetryFailedReads ? (

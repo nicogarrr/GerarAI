@@ -134,6 +134,7 @@
     "text": "Los términos técnicos (DCF, WACC, reverse DCF, moat, margen de seguridad, look-ahead, owner earnings, TAM/SAM/SOM, ROIC, VaR, drawdown, Sharpe) llevan un tooltip con su definición dondequiera que aparecen. Los motores de valoración con sus supuestos, las fuentes de datos (Finnhub, Yahoo Finance, SEC EDGAR), los límites y los costes están documentados en"
   },
   "tourReplay": "Repetir el tour de primera vez",
+  "onboardingReplay": "Volver a ver «Primeros pasos» en Inicio",
   "searchLabel": "Buscar en la ayuda",
   "searchPlaceholder": "Busca un recorrido, una duda o un término (p. ej. payout, importar, Modelo 720)…",
   "searchEmpty": "Sin resultados para tu búsqueda. Prueba con otra palabra o revisa los recorridos de abajo.",

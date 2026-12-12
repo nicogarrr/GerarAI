@@ -8,6 +8,7 @@ import { GLOSSARY_KEYS } from '@/lib/glossary-keys.generated';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { SUPPORT_EMAIL_DISPLAY } from '@/lib/config/brand';
 import { useT } from '@/lib/i18n/client';
+import { ONBOARDING_RESHOW_PARAM } from '@/lib/home/onboarding-completion';
 
 
 
@@ -66,6 +67,13 @@ export default function HelpTabs() {
         <p className="mt-2 text-sm text-gray-400">
           <Link href="/inicio?tour=1" className="inline-flex min-h-11 items-center text-teal-400 underline underline-offset-4 hover:text-teal-300">
             {t('help.tourReplay')}
+          </Link>
+          {' · '}
+          {/* Vuelta atrás de «Primeros pasos» si se ocultó en Inicio:
+              ?primeros-pasos=1 limpia la marca al llegar (la consume
+              Inicio, que conoce al usuario; Ayuda es pública). */}
+          <Link href={`/inicio?${ONBOARDING_RESHOW_PARAM}=1`} className="inline-flex min-h-11 items-center text-teal-400 underline underline-offset-4 hover:text-teal-300">
+            {t('help.onboardingReplay')}
           </Link>
         </p>
         {/* Esta página es pública, pero casi todos los módulos que documenta
