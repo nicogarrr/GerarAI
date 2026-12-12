@@ -195,7 +195,7 @@ describe('GlobalBrainPanel: botón de envío deshabilitado', () => {
     });
 
     it('un bloqueo conocido deshabilita Enviar y explica la causa', async () => {
-        avail.current = { ...avail.current, canStart: false, status: { feature: 'chat', can_start: false, state: 'paused', reason: 'origin', retry_after_seconds: 60 } };
+        avail.current = { ...avail.current, canStart: false, status: { feature: 'chat', can_start: false, state: 'paused', reason: 'origin', retry_after_seconds: 60, resets_at: null } };
 
         render(<GlobalBrain userId="u1" />);
         await openPanel();
