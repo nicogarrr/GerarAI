@@ -186,7 +186,8 @@
     "libraryTickerLabel": "Filter by company (ticker)",
     "libraryTickerPlaceholder": "e.g. SAN.MC (empty = whole library)",
     "sendDisabledEmpty": "Type a question to send it.",
-    "knowledgePausedNote": "Synthesis unavailable (quota paused): you will receive the literal library passages with their citations."
+    "knowledgePausedNote": "Synthesis unavailable (quota paused): you will receive the literal library passages with their citations.",
+    "tableAria": "Table"
   },
   "suggested": {
     "general": {
@@ -205,6 +206,11 @@
       "q1": "What does the {ticker} thesis say?",
       "q2": "Is {ticker} expensive or cheap right now?",
       "q3": "What are the risks in {ticker}?"
+    },
+    "followup": {
+      "q1": "What risks do you see in what you just said?",
+      "q2": "What data is missing to be more certain?",
+      "q3": "Summarize your answer in three points"
     }
   },
   "expertTeam": {
