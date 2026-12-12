@@ -13746,6 +13746,8 @@ export interface components {
             currency: string;
             /** Date */
             date: string;
+            /** External Ref */
+            external_ref?: string | null;
             /**
              * Fees
              * @default 0

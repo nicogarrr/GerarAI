@@ -245,6 +245,7 @@ class MyInvestorFundsParser:
                     fees=0.0,
                     currency=currency,
                     name=_cell_text(row, 6) or isin,
+                    external_ref=f"myinvestor:{op_id}" if op_id else None,
                 )
             )
 

@@ -256,6 +256,7 @@ class DegiroTransactionsParser:
                     fees=float(fee_in_row),
                     currency=currency,
                     name=_cell(row, 2) or isin,
+                    external_ref=f"degiro:{_cell(row, 18)}" if _cell(row, 18) else None,
                 )
             )
             if fee_row_currency is not None:
@@ -270,6 +271,7 @@ class DegiroTransactionsParser:
                         fees=0.0,
                         currency=fee_row_currency,
                         name=_cell(row, 2) or isin,
+                        external_ref=f"degiro:{_cell(row, 18)}" if _cell(row, 18) else None,
                     )
                 )
 
@@ -379,6 +381,7 @@ class DegiroAccountParser:
                     fees=0.0,
                     currency=currency,
                     name=_cell(row, 3) or isin,
+                    external_ref=f"degiro:{_cell(row, 11)}" if _cell(row, 11) else None,
                 )
             )
 
