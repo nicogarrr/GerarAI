@@ -392,7 +392,7 @@ export type SearchStocksResult =
  *  tragaba y volvía como []. Aquí el fallo de proveedor/red es `error` y la
  *  UI lo dice en vez de mentir. */
 /** Item del master propio (GET /api/companies/search). */
-type MasterSearchItem = { ticker?: string; name?: string; exchange?: string; currency?: string };
+type MasterSearchItem = { ticker?: string; name?: string; exchange?: string; currency?: string; isin?: string | null };
 
 /**
  * Busqueda en el master propio (backend), SIN cuota de proveedor: primera
@@ -419,6 +419,7 @@ async function searchMasterCompanies(query: string): Promise<StockWithWatchlistS
                 symbol: String(r.ticker).toUpperCase(),
                 name: String(r.name),
                 currency: r.currency ? String(r.currency).toUpperCase() : undefined,
+                isin: r.isin ? String(r.isin).toUpperCase() : undefined,
                 // El master guarda la bolsa en texto largo del proveedor
                 // («NASDAQ NMS - GLOBAL MARKET»); la UI mostraba ese slug
                 // crudo en ingles. exchangeDisplayName lo reduce al mercado
@@ -439,40 +440,52 @@ export const searchStocksWithStatus = cache(async (query?: string): Promise<Sear
     if (typeof query === 'string' && (query.length > 120 || /[<>\x00-\x1f]/.test(query))) {
         return { status: 'ok', stocks: [] };
     }
-    const local = searchSpanishListings(query ?? '');
+    // Clase de accion con barra («BRK/B», «BF/A»): el master y la ficha
+    // usan punto (BRK.B); sin normalizar ninguna fuente local casaba y la
+    // paleta ni ofrecia ir directo (la barra no es forma de ticker).
+    const normalizedQuery = typeof query === 'string'
+        ? query.trim().replace(/^([A-Za-z]{1,6})\/([A-Za-z])$/, '$1.$2')
+        : query;
+    const local = searchSpanishListings(normalizedQuery ?? '');
     // Master propio primero: sin cuota de proveedor y con tickers canonicos.
     // Cuando Finnhub agota su cuota free (60 req/min compartida por toda la
     // app; la quema la propia watchlist, medido 2026-10-30) el buscador
     // seguia fallando para cualquier empresa no espanola («Amzn» -> «fallo
     // del proveedor») pese a tenerla en nuestro registro.
-    const master = await searchMasterCompanies(query ?? '');
+    const master = await searchMasterCompanies(normalizedQuery ?? '');
     const coveredSymbols = new Set(local.map((row) => row.symbol.toUpperCase()));
     const withCoverage = (stocks: StockWithWatchlistStatus[]): StockWithWatchlistStatus[] =>
         stocks.map((stock) => ({
             ...stock,
             fichaCoverage: classifyFichaCoverage(stock.symbol, coveredSymbols.has(stock.symbol.toUpperCase())),
         }));
+    // ISIN exacto con acierto en el master: es LA empresa; el difuso del
+    // proveedor solo anadiria homonimos tras ella.
+    const compactQuery = (normalizedQuery ?? '').replace(/[\s-]+/g, '').toUpperCase();
+    if (/^[A-Z]{2}[A-Z0-9]{9}[0-9]$/.test(compactQuery) && master.length) {
+        return { status: 'ok', stocks: withCoverage(master) };
+    }
     try {
-        const remote = await withFetchDeadline(() => searchStocksOrThrow(query), 4500);
-        const merged = mergeSpanishListings(query ?? '', local, [...master, ...remote]);
+        const remote = await withFetchDeadline(() => searchStocksOrThrow(normalizedQuery), 4500);
+        const merged = mergeSpanishListings(normalizedQuery ?? '', local, [...master, ...remote]);
         if (merged.length === 0) {
             // Nada en local/master/proveedor: registro OFICIAL de la SEC
             // (gratis, sin cuota). Cubre erratas («Antrophic» -> ANT) y
             // emisores tan nuevos que Finnhub aún no indexa (IPO del día).
-            const sec = await searchSecUniverse(query ?? '');
-            if (sec.length) return { status: 'ok', stocks: withCoverage(rankSearchResults(query ?? '', sec)) };
+            const sec = await searchSecUniverse(normalizedQuery ?? '');
+            if (sec.length) return { status: 'ok', stocks: withCoverage(rankSearchResults(normalizedQuery ?? '', sec)) };
         }
         return { status: 'ok', stocks: withCoverage(merged) };
     } catch (err) {
         console.error('Error in stock search:', err);
         // Fallback local + master: ambos caminos conservan la anotacion de
         // cobertura de ficha (withCoverage es idempotente).
-        const fallback = mergeSpanishListings(query ?? '', withCoverage(local), withCoverage(master));
+        const fallback = mergeSpanishListings(normalizedQuery ?? '', withCoverage(local), withCoverage(master));
         if (fallback.length) return { status: 'ok', stocks: fallback };
         // Proveedor caído Y sin nada local: el registro SEC aún puede
         // ofrecer candidatas reales en vez de un error a secas.
-        const sec = await searchSecUniverse(query ?? '');
-        if (sec.length) return { status: 'ok', stocks: withCoverage(rankSearchResults(query ?? '', sec)) };
+        const sec = await searchSecUniverse(normalizedQuery ?? '');
+        if (sec.length) return { status: 'ok', stocks: withCoverage(rankSearchResults(normalizedQuery ?? '', sec)) };
         return { status: 'error', stocks: [] };
     }
 });

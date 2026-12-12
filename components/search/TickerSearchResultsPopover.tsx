@@ -57,7 +57,7 @@ export default function TickerSearchResultsPopover({ anchorRef, open, onOpenChan
                             <TrendingUp aria-hidden="true" className="h-4 w-4 shrink-0 text-teal-400" />
                             <span className="min-w-0">
                                 <span className="block font-medium text-white">{stock.symbol}{disabledSymbols.includes(stock.symbol.toUpperCase()) ? ` · ${ti('search.following')}` : ''}</span>
-                                <span className="block break-words text-sm text-gray-400 line-clamp-2">{formatCompanyName(stock.name, locale)}</span>
+                                <span className="block break-words text-sm text-gray-400 line-clamp-2">{formatCompanyName(stock.name, locale)}{stock.exchange ? ` · ${stock.exchange}` : ''}{stock.isin ? ` · ${stock.isin}` : ''}</span>
                             </span>
                         </button>
                     ))}

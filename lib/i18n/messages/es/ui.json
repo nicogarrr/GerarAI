@@ -9,7 +9,7 @@
     "error": "No se pudo completar la búsqueda. Inténtalo de nuevo.",
     "title": "Buscar acciones",
     "subtitle": "Busca por símbolo o empresa, o salta a una sección de GerarAI",
-    "inputPlaceholder": "Busca NVDA, AAPL o «cartera»…",
+    "inputPlaceholder": "Busca NVDA, Santander, un ISIN o «cartera»…",
     "inputAria": "Buscar acciones o secciones",
     "loading": "Cargando acciones...",
     "noStocks": "No hay acciones disponibles",

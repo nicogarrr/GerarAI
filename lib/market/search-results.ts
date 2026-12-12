@@ -58,7 +58,7 @@ export function exactSymbolFirst<T extends SearchRow>(rows: T[], query: string):
 }
 
 // Mercados con suficiente liquidez para ir antes que el resto de sufijos.
-const LIQUID_SUFFIXES = new Set(['MC', 'L', 'PA', 'AS', 'DE', 'MI', 'SW', 'TO', 'HK', 'T', 'AX']);
+const LIQUID_SUFFIXES = new Set(['MC', 'L', 'PA', 'AS', 'DE', 'MI', 'SW', 'TO', 'HK', 'T', 'AX', 'WA', 'IR']);
 
 function marketRank(r: SearchRow): number {
     const sym = r.symbol.toUpperCase();

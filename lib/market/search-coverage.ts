@@ -34,6 +34,13 @@ export const EXCHANGE_LABEL_BY_SUFFIX: Record<string, string> = {
     JK: 'IDX',
     HM: 'Hamburg',
     SN: 'Santiago',
+    WA: 'GPW Warsaw',
+    IR: 'Euronext Dublin',
+    AT: 'Athens Exchange',
+    IS: 'Borsa Istanbul',
+    LU: 'Luxembourg SE',
+    BD: 'Budapest SE',
+    RO: 'Bucharest SE',
 };
 
 export type FichaCoverage = 'covered' | 'unknown';

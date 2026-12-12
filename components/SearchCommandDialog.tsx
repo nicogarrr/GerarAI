@@ -448,6 +448,10 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                                 goOnce(exactCommand.command.href(exactCommand.ticker));
                             }
                         }}
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        enterKeyHint="search"
                         placeholder={t('ui.command.inputPlaceholder')}
                         aria-label={t('ui.command.inputAria')}
                         className="search-input"
