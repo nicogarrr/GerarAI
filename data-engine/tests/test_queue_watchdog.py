@@ -477,3 +477,26 @@ def test_kpis_redis_falla_al_medir_consumidor_no_afirma_ausencia(redis_client):
     samples = wd.sample_queues(BrokenZcount(), queues=("kpis",), now_ms=NOW.timestamp() * 1000)
     assert samples[0].depth == 1
     assert samples[0].no_consumer is False
+
+
+def test_in_flight_cero_transitorio_se_remuestrea_si_es_candidata(redis_client, monkeypatch):
+    # Prod 2026-12-12 12:38 UTC: sec depth 772, cabeza 1325 s, in_flight
+    # muestreado 0 (real 2 sostenido) -> falso queue_stuck y readiness
+    # degradado un tick. Con cabeza sobre el umbral, un 0 se confirma con
+    # una segunda lectura tras la pausa; el ack que aparece cuenta.
+    _push(redis_client, "sec")
+    t0 = NOW.timestamp() * 1000
+    wd.sample_queues(redis_client, queues=("sec",), now_ms=t0)  # avistamiento
+    monkeypatch.setattr(wd, "_IN_FLIGHT_RESAMPLE_DELAY_SECONDS", 0)
+
+    def ack_durante_la_pausa(_seconds):
+        redis_client.sadd("dramatiq:__acks__.w1.sec", "a", "b")
+        _heartbeat(redis_client, "w1", at_ms=time.time() * 1000)
+
+    monkeypatch.setattr(wd.time, "sleep", ack_durante_la_pausa)
+    # Ticks intermedios: sin ellos el hueco de muestreo reinicia la edad.
+    for paso in range(1, 5):
+        wd.sample_queues(redis_client, queues=("sec",), now_ms=t0 + paso * 300_000)
+    (sample,) = wd.sample_queues(redis_client, queues=("sec",), now_ms=t0 + 1_400_000)
+    assert sample.ready_age_seconds >= 900
+    assert sample.in_flight == 2
