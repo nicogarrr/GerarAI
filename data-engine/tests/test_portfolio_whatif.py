@@ -116,7 +116,10 @@ def test_vender_toda_la_posicion_la_elimina(db):
     assert [p["ticker"] for p in hypo["positions"]] == ["MSFT"]
     assert hypo["concentration"]["weights"] == {"MSFT": pytest.approx(1.0)}
     assert hypo["concentration"]["top_1"] == pytest.approx(1.0)
-    assert hypo["total_value_base"] == pytest.approx(1000.0)
+    # Vender convierte posicion en efectivo: el total no pierde los 1000.
+    assert hypo["positions_value_base"] == pytest.approx(1000.0)
+    assert hypo["cash_value_base"] == pytest.approx(1000.0)
+    assert hypo["total_value_base"] == pytest.approx(2000.0)
     # El dividendo de la posición vendida desaparece del hipotético…
     assert hypo["dividend"]["annual_gross_base"] is None
     # …pero el actual no cambia.
@@ -136,8 +139,10 @@ def test_aportacion_sin_precio_es_sin_datos_no_usa_el_ultimo_cierre(db):
     assert aapl["value_base"] is None
     assert aapl["weight"] is None
     assert "AAPL" in hypo["valuation_sin_datos"]
-    # El total hipotético solo cuenta lo valorado (MSFT), no 1000 + 10×100.
+    # El total hipotético solo cuenta lo valorado (MSFT), no 1000 + 10×100,
+    # y la caja queda SIN_DATOS: sin precio no se sabe cuanto efectivo sale.
     assert hypo["total_value_base"] == pytest.approx(1000.0)
+    assert hypo["cash_value_base"] is None
 
 
 def test_aportacion_con_precio_valora_solo_lo_aportado(db):
@@ -149,7 +154,10 @@ def test_aportacion_con_precio_valora_solo_lo_aportado(db):
     aapl = next(p for p in hypo["positions"] if p["ticker"] == "AAPL")
     assert aapl["quantity"] == pytest.approx(20.0)
     assert aapl["value_base"] == pytest.approx(1800.0)
-    assert hypo["total_value_base"] == pytest.approx(2800.0)
+    # Aportar con precio resta el coste de la caja (negativa = financiacion):
+    # el total no crea dinero, sigue en 2000.
+    assert hypo["cash_value_base"] == pytest.approx(-800.0)
+    assert hypo["total_value_base"] == pytest.approx(2000.0)
     # El dividendo escala con la cantidad: 1 €/acción/año × 20.
     assert hypo["dividend"]["annual_gross_base"] == pytest.approx(20.0)
 

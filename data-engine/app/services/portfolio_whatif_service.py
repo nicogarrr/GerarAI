@@ -40,9 +40,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.local_date import local_today
-from app.models import Company, Position
+from app.core.tenancy import tenant_filters
+from app.models import CashBalance, Company, Position
 from app.services.dividend_projection_service import DividendProjectionService
-from app.services.portfolio_fx_service import PortfolioFXService
+from app.services.portfolio_fx_service import PortfolioFXService, currency_key
 from app.services.portfolio_intelligence_service import PortfolioIntelligenceService
 from app.services.portfolio_scenario import ScenarioError, ScenarioPosition, build_scenario
 
@@ -120,6 +121,9 @@ def _snapshot(
     *,
     positions: list[dict[str, Any]],
     total_value_base: float | None,
+    positions_value_base: float | None = None,
+    cash_value_base: float | None = None,
+    cash_sin_datos: list[str] | None = None,
     base_values: dict[str, float | None],
     rows_for_exposure: list[tuple[Any, Company]],
     dividend_gross_base: float | None,
@@ -128,14 +132,19 @@ def _snapshot(
     valuation_sin_datos: list[str],
     missing_fx: list[str],
 ) -> dict[str, Any]:
+    # Pesos y concentracion sobre lo INVERTIDO (sin caja): vender no diluye
+    # el peso de lo que queda entre el efectivo generado. El total, en
+    # cambio, es posiciones + caja: vender convierte posicion en efectivo,
+    # no hace desaparecer el dinero (fallo navegador 2026-12-12).
+    invested = positions_value_base if positions_value_base is not None else total_value_base
     weights = {
-        item["ticker"]: (item["value_base"] / total_value_base if total_value_base else 0.0)
+        item["ticker"]: (item["value_base"] / invested if invested else 0.0)
         for item in positions
         if item["value_base"] is not None
     }
     exposures = PortfolioIntelligenceService()._exposures(
         rows_for_exposure,
-        total_value_base or 0.0,
+        invested or 0.0,
         {
             # Clave por Position.id (int), que es lo que _exposures busca
             # con base_values.get(position.id); id() de Python no vale.
@@ -146,6 +155,9 @@ def _snapshot(
     )
     return {
         "total_value_base": total_value_base,
+        "positions_value_base": positions_value_base,
+        "cash_value_base": cash_value_base,
+        "cash_sin_datos": sorted(cash_sin_datos or []),
         "positions": [
             {
                 "ticker": item["ticker"],
@@ -165,6 +177,39 @@ def _snapshot(
         "valuation_sin_datos": sorted(valuation_sin_datos),
         "missing_fx": sorted(missing_fx),
     }
+
+
+def _cash_by_currency(db: Session) -> dict[str, Decimal]:
+    """Efectivo agregado por divisa tal cual (GBp no es GBP)."""
+    out: dict[str, Decimal] = {}
+    for cash in db.scalars(select(CashBalance).where(*tenant_filters(db, CashBalance))):
+        key = (cash.currency or "").strip().upper()
+        if key:
+            out[key] = out.get(key, Decimal("0")) + Decimal(str(cash.balance))
+    return {code: balance for code, balance in out.items() if balance}
+
+
+def _cash_base(
+    db: Session, fx: PortfolioFXService, base_currency: str, today: Any
+) -> tuple[float, list[str], dict[str, Decimal]]:
+    """(caja conocida en divisa base, divisas sin FX, saldos por divisa).
+
+    Sin FX guardado una divisa no se convierte a tipo 1: queda fuera de la
+    caja conocida y se declara en sin_datos.
+    """
+    balances = _cash_by_currency(db)
+    rates = fx.rates_for(
+        db, quote_currencies=list(balances), base_currency=base_currency, as_of=today
+    ) if balances else {}
+    known = Decimal("0")
+    sin_datos: list[str] = []
+    for code, balance in sorted(balances.items()):
+        rate = rates.get(currency_key(code))
+        if rate is None:
+            sin_datos.append(code)
+        else:
+            known += balance * rate
+    return float(known), sin_datos, balances
 
 
 class PortfolioWhatIfService:
@@ -204,7 +249,10 @@ class PortfolioWhatIfService:
             ).all()
         ]
         tenant_scope = str(db.info.get("tenant_id") or "")
-        fingerprint = _fingerprint(mods, rows, tenant_scope=tenant_scope)
+        cash_balances = _cash_by_currency(db)
+        fingerprint = _fingerprint(mods, rows, tenant_scope=tenant_scope) + ":" + ",".join(
+            f"{code}={balance}" for code, balance in sorted(cash_balances.items())
+        )
         cached = _cache.get(fingerprint)
         if cached is not None and time.monotonic() - cached[0] < _CACHE_TTL_SECONDS:
             result = dict(cached[1])
@@ -287,6 +335,8 @@ class PortfolioWhatIfService:
             snapshot_rows: list[tuple[Any, Company]],
             *,
             price_missing: set[str] | None = None,
+            cash_value: float | None = None,
+            cash_sin_datos: list[str] | None = None,
         ) -> dict[str, Any]:
             items: list[dict[str, Any]] = []
             exposure_rows: list[tuple[Any, Company]] = []
@@ -329,10 +379,14 @@ class PortfolioWhatIfService:
                         {"ticker": ticker, "annual_gross_base": gross, "label": "INFERIDO"}
                     )
                     dividend_total = (dividend_total or 0.0) + gross
-            total = sum(value for value in values.values() if value is not None)
+            positions_total = sum(value for value in values.values() if value is not None)
+            total = positions_total + (cash_value or 0.0)
             return _snapshot(
                 positions=items,
-                total_value_base=total if items else 0.0,
+                total_value_base=total if items or cash_value else 0.0,
+                positions_value_base=positions_total if items else 0.0,
+                cash_value_base=cash_value,
+                cash_sin_datos=cash_sin_datos,
                 base_values=base_values,
                 rows_for_exposure=exposure_rows,
                 dividend_gross_base=dividend_total,
@@ -349,7 +403,16 @@ class PortfolioWhatIfService:
             )
             for position, company in rows
         }
-        current = build_snapshot(current_quantities, current_values, rows)
+        cash_now, cash_sin_datos, _balances = _cash_base(db, fx, base_currency, today)
+        current = build_snapshot(
+            current_quantities, current_values, rows,
+            cash_value=cash_now, cash_sin_datos=cash_sin_datos,
+        )
+        # La caja hipotetica parte de la real: vender suma el importe,
+        # comprar/aportar lo resta (puede quedar negativa: financiacion
+        # necesaria, se declara en limitations). Si el importe de una pata
+        # no se puede valorar, la caja hipotetica es SIN_DATOS (None).
+        cash_delta: float | None = 0.0
 
         hypothetical_quantities = dict(current_quantities)
         hypothetical_values = dict(current_values)
@@ -361,6 +424,14 @@ class PortfolioWhatIfService:
             old_quantity = hypothetical_quantities.get(key, Decimal("0"))
             old_value = hypothetical_values.get(key)
             if action == "sell":
+                if cash_delta is not None:
+                    if mod.price is not None:
+                        proceeds = convert_to_base(position, mod.quantity * mod.price)
+                    elif old_value is not None and old_quantity > 0:
+                        proceeds = old_value * float(mod.quantity / old_quantity)
+                    else:
+                        proceeds = None
+                    cash_delta = None if proceeds is None else cash_delta + proceeds
                 new_quantity = old_quantity - mod.quantity
                 if new_quantity == 0:
                     hypothetical_quantities.pop(key, None)
@@ -378,6 +449,12 @@ class PortfolioWhatIfService:
                         # un precio; la venta no cambia el precio por acción.
                         hypothetical_values[key] = old_value * float(new_quantity / old_quantity)
             else:  # contribute / buy
+                if cash_delta is not None:
+                    if mod.price is None:
+                        cash_delta = None
+                    else:
+                        cost = convert_to_base(position, mod.quantity * mod.price)
+                        cash_delta = None if cost is None else cash_delta - cost
                 hypothetical_quantities[key] = old_quantity + mod.quantity
                 if mod.price is None:
                     # SIN_DATOS: el último cierre no es el precio de compra.
@@ -398,6 +475,8 @@ class PortfolioWhatIfService:
             hypothetical_values,
             all_rows,
             price_missing=price_missing,
+            cash_value=None if cash_delta is None else cash_now + cash_delta,
+            cash_sin_datos=cash_sin_datos if cash_delta is not None else [*cash_sin_datos, "modificacion_sin_precio"],
         )
 
         serialized_mods = [_serialize_mod(mod) for mod in mods]
@@ -417,6 +496,7 @@ class PortfolioWhatIfService:
                 "No es una predicción: la concentración y el dividendo se recomputan con los datos actuales.",
                 "No incluye impuestos (para el impuesto de una venta, ver la simulación de venta) ni costes de broker.",
                 "Simula hasta dos modificaciones (p. ej. venta de A y compra/aportación en B); sin beta ni correlaciones.",
+                "El total es posiciones + efectivo: vender suma el importe a la caja y comprar lo resta (caja negativa = financiación necesaria). Pesos y concentración van sobre lo invertido, sin caja.",
             ],
         }
         if len(_cache) >= _CACHE_MAX_ENTRIES:
@@ -448,7 +528,32 @@ class PortfolioWhatIfService:
             ).all()
             if position.quantity
         ]
-        base_currency = PortfolioFXService().base_currency(db)
+        fx = PortfolioFXService()
+        base_currency = fx.base_currency(db)
+        # Efectivo por divisa agregado (misma agregacion que la foto de
+        # cartera): sin el, un choque de divisa ignoraba la caja extranjera
+        # y la cobertura podia decir «completa». Sin FX guardado la fila
+        # entra SIN_DATOS, nunca a cero ni a tipo 1 inventado.
+        cash_by_currency = _cash_by_currency(db)
+        cash_rates = fx.rates_for(
+            db,
+            quote_currencies=list(cash_by_currency),
+            base_currency=base_currency,
+            as_of=local_today(),
+        ) if cash_by_currency else {}
+        cash_positions = [
+            ScenarioPosition(
+                ticker=f"Efectivo {code}",
+                currency=code,
+                value_base=(
+                    balance * cash_rates[currency_key(code)]
+                    if cash_rates.get(currency_key(code)) is not None
+                    else None
+                ),
+                is_cash=True,
+            )
+            for code, balance in sorted(cash_by_currency.items())
+        ]
         try:
             result = build_scenario(
                 [
@@ -462,7 +567,7 @@ class PortfolioWhatIfService:
                         ),
                     )
                     for position, company in rows
-                ],
+                ] + cash_positions,
                 kind=kind,
                 base_currency=base_currency,
                 shock_pct=shock_pct,
