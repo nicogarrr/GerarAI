@@ -41,6 +41,20 @@ function WindowCard({ window, ti, f }: { window: StressWindow; ti: TFunction; f:
                 <div className="flex justify-between gap-2"><dt className="text-gray-400">{ti('portfolio.stress.peakTrough')}</dt><dd className="text-right">{day(window.peak_date)}<br />{day(window.trough_date)}</dd></div>
                 <div className="flex justify-between gap-2"><dt className="text-gray-400">{ti('portfolio.stress.recoveryFromPeak')}</dt><dd className="text-right"><span className="whitespace-nowrap">{window.recovery_date ? ti('portfolio.stress.recoveryDays', { days: window.recovery_days ?? '' }) : window.recovery_status === 'history_gaps' ? ti('portfolio.stress.recoveryUnverified') : ti('portfolio.stress.recoveryNone')}</span><br /><span className="whitespace-nowrap">{window.recovery_date ? day(window.recovery_date) : ti('portfolio.stress.recoveryUntil', { date: day(window.last_observation) })}</span></dd></div>
             </dl>
+            {window.attribution?.contributions.length ? <div className="mt-4 border-t border-gray-800 pt-3">
+                <h4 className="text-xs font-semibold text-gray-300">{ti('portfolio.stress.contributionsTitle')}</h4>
+                <ul className="mt-2 space-y-1 text-xs">
+                    {window.attribution.contributions.map(c => <li className="flex justify-between gap-2" key={c.ticker}>
+                        <span className="text-gray-400">{c.ticker} · {f.formatPercent(c.weight)}</span>
+                        <span className={c.contribution === null ? 'text-amber-300' : c.contribution < 0 ? 'text-red-300' : 'text-emerald-300'}>
+                            {c.contribution === null ? ti('portfolio.stress.contributionNoData') : ti('portfolio.stress.contributionValue', { contribution: f.formatPercent(c.contribution), own: f.formatPercent(c.return) })}
+                        </span>
+                    </li>)}
+                </ul>
+                <p className="mt-2 text-xs text-gray-500">{window.attribution.complete
+                    ? ti('portfolio.stress.contributionsSum', { sum: f.formatPercent(window.attribution.sum_contributions) })
+                    : ti('portfolio.stress.contributionsIncomplete', { tickers: window.attribution.sin_datos.join(', ') })}</p>
+            </div> : null}
             <p className="mt-4 border-t border-gray-800 pt-3 text-xs text-gray-500">{ti('portfolio.stress.rangeSessions', {
                 start: day(window.start_date),
                 end: day(window.end_date),

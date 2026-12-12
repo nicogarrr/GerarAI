@@ -5,6 +5,13 @@ export type StressWindow = {
     recovery_date?: string | null; recovery_days?: number | null;
     recovery_status?: 'recovered' | 'history_gaps' | 'not_recovered'; last_observation?: string;
     missing_tickers?: string[];
+    attribution?: {
+        base_date: string; end_date: string;
+        contributions: Array<{ ticker: string; weight: number; return: number | null; contribution: number | null; label: string }>;
+        sum_contributions: number | null; portfolio_return: number | null;
+        difference: number | null; complete: boolean; sin_datos: string[];
+        assumption: string;
+    };
 };
 export type HistoricalStressReport = {
     generated_at: string; mode: 'company' | 'portfolio'; data_kind: string;

@@ -221,3 +221,35 @@ def test_missing_valuation_blocks_portfolio(db, monkeypatch):
     report = asyncio.run(stress.HistoricalStressService().build(db))
     assert report['portfolio'][1]['status'] == 'SIN_DATOS'
     assert 'AAA' in report['portfolio'][1]['missing_tickers']
+
+
+def test_portfolio_attribution_sums_to_portfolio_return():
+    base, end = date(2019, 12, 31), date(2020, 12, 31)
+    weights = {"AAA": 0.6, "BBB": 0.4}
+    prices = {"AAA": {base: 100.0, end: 50.0}, "BBB": {base: 100.0, end: 125.0}}
+    portfolio_return = 0.6 * -0.5 + 0.4 * 0.25
+    out = stress.portfolio_attribution(weights, prices, base=base, end=end,
+                                       portfolio_return=portfolio_return)
+    assert out["complete"] is True
+    assert out["sin_datos"] == []
+    by_ticker = {c["ticker"]: c for c in out["contributions"]}
+    assert by_ticker["AAA"]["contribution"] == -0.3
+    assert by_ticker["BBB"]["contribution"] == 0.1
+    assert abs(out["sum_contributions"] - portfolio_return) < 1e-12
+    assert abs(out["difference"]) < 1e-12
+    # Lo que mas explica la caida, primero.
+    assert out["contributions"][0]["ticker"] == "AAA"
+
+
+def test_portfolio_attribution_missing_price_is_sin_datos_not_zero():
+    base, end = date(2019, 12, 31), date(2020, 12, 31)
+    out = stress.portfolio_attribution(
+        {"AAA": 0.5, "BBB": 0.5},
+        {"AAA": {base: 100.0, end: 80.0}, "BBB": {base: 100.0}},
+        base=base, end=end, portfolio_return=-0.1)
+    assert out["complete"] is False
+    assert out["sin_datos"] == ["BBB"]
+    assert out["sum_contributions"] is None
+    assert out["difference"] is None
+    bbb = next(c for c in out["contributions"] if c["ticker"] == "BBB")
+    assert bbb["contribution"] is None and bbb["label"] == "SIN_DATOS"

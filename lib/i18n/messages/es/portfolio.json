@@ -637,7 +637,12 @@
     "next": "Siguiente",
     "methodTitle": "Método y límites",
     "methodWindows": "Ventanas: años naturales 2008, 2020 y 2022, desde el último cierre del año anterior. Caída máxima desde un pico previo de la ventana. Recuperación: primer cierre que alcanza ese pico; días naturales desde el pico. Precios ajustados por dividendos y splits.",
-    "methodLimits": "Yahoo Finance es un proveedor secundario, no una fuente oficial. Sin sustitutos para compañías que aún no cotizaban. No se excluyen posiciones sin histórico para fabricar un resultado de cartera. Los pesos actuales introducen sesgo de supervivencia; el escenario no predice la próxima crisis."
+    "methodLimits": "Yahoo Finance es un proveedor secundario, no una fuente oficial. Sin sustitutos para compañías que aún no cotizaban. No se excluyen posiciones sin histórico para fabricar un resultado de cartera. Los pesos actuales introducen sesgo de supervivencia; el escenario no predice la próxima crisis.",
+    "contributionsTitle": "Qué posiciones explican el año (peso actual × retorno propio)",
+    "contributionValue": "{contribution} (propio {own})",
+    "contributionNoData": "SIN_DATOS",
+    "contributionsSum": "Las contribuciones suman {sum}, el retorno de cartera de arriba.",
+    "contributionsIncomplete": "Atribución incompleta: sin datos para {tickers}; no se renormaliza."
   },
   "report": {
     "aria": "Descargar informe de cartera en PDF",

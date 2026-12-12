@@ -159,6 +159,68 @@ def calculate_window(prices: dict[date, float], year: int) -> dict[str, Any]:
     }
 
 
+def portfolio_attribution(
+    weights: dict[str, float],
+    prices: dict[str, dict[date, float]],
+    *,
+    base: date,
+    end: date,
+    portfolio_return: float | None,
+) -> dict[str, Any]:
+    """Que posiciones explican el retorno de cartera del año, y cuanto cada una.
+
+    Contribucion = peso actual x retorno propio entre la MISMA base y el
+    MISMO cierre final comunes que usa la ventana de cartera: asi la suma de
+    contribuciones ES el retorno de cartera (cuadre exacto salvo float),
+    no una aproximacion con ventanas distintas por empresa. Sin precio en
+    base o en cierre, la posicion sale SIN_DATOS y la atribucion se declara
+    incompleta: nunca se renormaliza ni se rellena con cero.
+    """
+    contributions: list[dict[str, Any]] = []
+    sin_datos: list[str] = []
+    for ticker in sorted(weights):
+        series = prices.get(ticker) or {}
+        start_price, end_price = series.get(base), series.get(end)
+        if (
+            start_price is None or end_price is None
+            or not math.isfinite(start_price) or not math.isfinite(end_price)
+            or start_price <= 0 or end_price <= 0
+        ):
+            sin_datos.append(ticker)
+            contributions.append({
+                "ticker": ticker, "weight": weights[ticker],
+                "return": None, "contribution": None, "label": "SIN_DATOS",
+            })
+            continue
+        own_return = end_price / start_price - 1
+        contributions.append({
+            "ticker": ticker, "weight": weights[ticker],
+            "return": own_return if math.isfinite(own_return) else None,
+            "contribution": (
+                weights[ticker] * own_return if math.isfinite(own_return) else None
+            ),
+            "label": "INFERIDO" if math.isfinite(own_return) else "SIN_DATOS",
+        })
+        if not math.isfinite(own_return):
+            sin_datos.append(ticker)
+    contributions.sort(
+        key=lambda c: (c["contribution"] is None, c["contribution"] or 0.0, c["ticker"])
+    )
+    total = sum(c["contribution"] for c in contributions if c["contribution"] is not None)
+    complete = not sin_datos and portfolio_return is not None
+    return {
+        "base_date": base.isoformat(),
+        "end_date": end.isoformat(),
+        "contributions": contributions,
+        "sum_contributions": total if not sin_datos else None,
+        "portfolio_return": portfolio_return,
+        "difference": (total - portfolio_return) if complete else None,
+        "complete": complete,
+        "sin_datos": sorted(sin_datos),
+        "assumption": "current_weights_buy_and_hold;common_base_and_end;local_currency;no_fx;no_cash",
+    }
+
+
 def _failed_windows(reason: str) -> list[dict[str, Any]]:
     return [{"year": year, "status": "SIN_DATOS", "reason": reason} for year in YEARS]
 
@@ -323,7 +385,18 @@ class HistoricalStressService:
                 for d in common
                 if d >= base
             }
-            portfolio.append(calculate_window(path, year))
+            window = calculate_window(path, year)
+            if window["status"] == "calculated" and window.get("end_date"):
+                # Atribucion por posicion que suma el retorno de cartera:
+                # sin ella la ventana no dice que explica la caida.
+                window["attribution"] = portfolio_attribution(
+                    weights,
+                    {t: histories[t]["prices"] for t in weights},
+                    base=base,
+                    end=date.fromisoformat(window["end_date"]),
+                    portfolio_return=window.get("return"),
+                )
+            portfolio.append(window)
         return {
             "generated_at": datetime.now(UTC).isoformat(),
             "mode": "company" if ticker else "portfolio",
