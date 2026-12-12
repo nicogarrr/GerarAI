@@ -143,6 +143,14 @@ la guarda pasaba por 96 MB). Ahora:
   antes el anterior como `~/cavaai-pgbackup.sh.bak-<fecha>` (rollback =
   restaurar esa copia); el freshness de la VM vive en
   `/usr/local/lib/gerarai-backup/check-backup-freshness.sh` (root).
+  Automatizado por `scripts/ops/install-vm-backup-scripts.sh`: `--check`
+  audita el drift repo<->VM sin escribir (exit 1 si difieren) y `--install`
+  copia pg/freshness/qdrant con `.bak-<UTC>` previo, negandose si una unit
+  de backup esta en marcha. Medido 2026-12-12 (A19): sin instalador, la
+  cadencia de #8138 estaba fusionada pero no instalada y la VM seguia con
+  la restauracion estricta nocturna de ~86 min. El deploy de la app no
+  toca scripts del host: tras fusionar cambios en `scripts/ops/*backup*`,
+  ejecutar `--check` y, si hay drift, `--install` en ventana.
 - La prueba unitaria usa comandos simulados, no una base real:
   `python -m unittest discover -s scripts -p test_pg_daily_backup.py -v`.
   La prueba real de restauracion sigue siendo obligatoria antes de instalar.
