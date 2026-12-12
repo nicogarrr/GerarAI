@@ -56,6 +56,24 @@ def news_key(url: str | None, title: str | None) -> str | None:
     return f"t:{t}" if t else None
 
 
+def dedup_key(url: str | None, title: str | None, company_id: int | None) -> str | None:
+    """Clave natural persistida en ``news_events.dedup_key`` (índice único
+    parcial por tenant, migración 0172).
+
+    Misma identidad que ya aplica la ingesta en memoria: URL normalizada
+    (independiente de la empresa: la misma URL enlazada a otra empresa ya
+    se descartaba como duplicada) o, sin URL válida, titular normalizado
+    acotado a la empresa (el mismo titular de dos empresas son dos hechos).
+    Sin URL ni titular no hay identidad: ``None`` y la fila queda fuera del
+    índice, como hoy.
+    """
+    u = normalize_url(url)
+    if u:
+        return f"u:{u}"[:1100]
+    t = normalize_headline(title)
+    return f"t:{company_id or 0}:{t}"[:1100] if t else None
+
+
 def _keys_for_alert(
     db: Session, alert: ResearchAlert, news_by_id: dict[int, NewsEvent] | None = None
 ) -> set[str]:
