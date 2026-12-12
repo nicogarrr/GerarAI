@@ -397,6 +397,17 @@ async def enforce_public_ip_rate_limit(request: Request) -> None:
     await _enforce_ip_bucket(request, "public-feed", PUBLIC_FEED_LIMIT_PER_MINUTE)
 
 
+async def enforce_public_thesis_rate_limit(request: Request) -> None:
+    """Limite por IP de la tesis publica, en cubo propio.
+
+    Antes compartia el cubo "public-feed" con el feed ICS: un cliente de
+    calendario agresivo (o muchas visitas a un enlace compartido desde una
+    misma IP) agotaba el presupuesto del otro servicio. Mismo limite,
+    cubos separados.
+    """
+    await _enforce_ip_bucket(request, "public-thesis", PUBLIC_FEED_LIMIT_PER_MINUTE)
+
+
 DIAGNOSTICS_LIMIT_PER_MINUTE = 10
 
 
