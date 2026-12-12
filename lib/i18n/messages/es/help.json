@@ -9,19 +9,19 @@
   "learnTitle": "Aprende",
   "learnText": "La pestaña Documentación explica qué hace cada módulo hoy y cómo usarlo, con enlace a la metodología y las fuentes.",
   "supportTitle": "Soporte",
-  "supportText": "De momento no hay un canal de contacto publicado: esta página lo indicará cuando exista. No hay un plazo de respuesta garantizado.",
+  "supportText": "El contacto publicado está en Privacidad y Términos: escríbenos ahí indicando la página y qué esperabas ver. No hay un plazo de respuesta garantizado.",
   "sourcedTitle": "Datos con fuente",
   "sourcedText": "Las cifras de research indican su fuente y su fecha. Si no hay dato verificable, la app muestra N/D en vez de inventarlo.",
   "faqTitle": "Preguntas frecuentes",
   "docsTitle": "Documentación",
   "docsSubtitle": "Guía práctica por módulo: lo que la app hace hoy y cómo usarla.",
-  "firstStepsTitle": "Primeros pasos: tesis → valoración → decisión",
+  "firstStepsTitle": "Primeros pasos: importar → tesis → valoración → decisión",
   "moduleGuideTitle": "Guía por módulo",
   "glossaryTitle": "Glosario y metodología",
   "contactTitle": "Contacto",
   "emailTo": "Enviar email a",
   "contactWithEmail": "¿Tienes preguntas o sugerencias? Escríbenos por email.",
-  "contactNoEmail": "¿Tienes preguntas o sugerencias? De momento no hay un canal de contacto publicado. Anota la página y lo que esperabas ver para escribir cuando se publique.",
+  "contactNoEmail": "¿Tienes preguntas o sugerencias? El contacto publicado es el de Privacidad y Términos: escríbenos ahí indicando la página y qué esperabas ver.",
   "modules": {
     "item0": {
       "title": "Research",
@@ -83,11 +83,19 @@
     },
     "item3": {
       "question": "¿Qué hago si encuentro un error o tengo una sugerencia?",
-      "answer": "De momento no hay un canal de contacto publicado: la pestaña Contacto lo indicará cuando exista. Anota la página y lo que esperabas ver para cuando puedas escribir. No se garantiza un plazo de respuesta."
+      "answer": "Escríbenos al contacto publicado en Privacidad y Términos (enlace en la pestaña Contacto), indicando la página y qué esperabas ver. No se garantiza un plazo de respuesta."
     },
     "item4": {
       "question": "¿Los datos de mercado son en tiempo real?",
       "answer": "No. Los datos de mercado llegan con retraso en la mayoría de mercados: sirven para análisis, no para operar en intradía. En watchlist y research, cada precio indica la fecha de su cierre."
+    },
+    "item5": {
+      "question": "¿Cómo importo mi cartera?",
+      "answer": "En Cartera, pulsa importar y sube el extracto de tu bróker. Antes de confirmar verás la conciliación previa (posiciones, efectivo y diferencias): confirma solo si cuadra con el extracto. Reimportar el mismo extracto no duplica operaciones."
+    },
+    "item6": {
+      "question": "¿Cómo preparo mis impuestos?",
+      "answer": "En Impuestos tienes el informe orientativo del ejercicio (FIFO, dividendos y retenciones), la checklist de preparación y la cosecha fiscal. No presenta nada por ti ni es asesoramiento fiscal: sirve para revisar y llevar a tu gestor. Tus datos de declarante se editan en Ajustes, Fiscalidad."
     }
   },
   "login": {
@@ -102,19 +110,25 @@
     "public": ". Esta página de ayuda y la metodología se leen sin cuenta."
   },
   "steps": {
-    "thesis": "1. Tesis.",
+    "thesis": "2. Tesis.",
     "thesisText": "elige la compañía, abre la pestaña «Tesis» y pulsa «Generar tesis» (o «Regenerar tesis» si ya hay una). Revisa la hipótesis, los escenarios con probabilidades, los catalizadores con fecha y qué la invalidaría. En la tesis, el menú «Leer / Descargar» ofrece «Leer la tesis», «Descargar PDF» y «Descargar Markdown»; la vista de lectura añade «Imprimir»;",
     "in": "En",
-    "valuation": "2. Valoración.",
+    "valuation": "3. Valoración.",
     "valuationText": "En la misma ficha, abre la pestaña «Valoración» y revisa la sección «Modelo fundamental a largo plazo»: los supuestos (crecimiento, margen FCF y WACC) y los escenarios Bajista / Base / Alcista con sus spreads antes de fiarte del número.",
     "exportText": "es la exportación anual del journal.",
-    "decision": "3. Decisión.",
+    "decision": "4. Decisión.",
     "decisionText": "Registra la decisión en el Diario de decisiones (Comprar / Mantener / Reducir / Vender / Vigilar / Evitar) con la evidencia que la justifica y las condiciones verificables («Qué debe cumplirse»). Más adelante, «Expectativa vs realidad» compara tu previsión con los hechos publicados."
   },
   "firstSteps": {
-    "evidenceTitle": "4. Evidencia.",
+    "evidenceTitle": "5. Evidencia.",
     "evidenceText": "Abre la Biblioteca y su pestaña «Subir» para aportar documentos: sin evidencia, la tesis puede salir con datos insuficientes y subir documentos mejora la trazabilidad.",
-    "evidenceLink": "Ir a la Biblioteca"
+    "evidenceLink": "Ir a la Biblioteca",
+    "importTitle": "1. Importa tu cartera.",
+    "importText": "sube el extracto de tu bróker y revisa la conciliación previa (posiciones y efectivo) antes de confirmar; reimportar el mismo extracto no duplica operaciones.",
+    "importLink": "Ir a Cartera",
+    "taxTitle": "6. Impuestos.",
+    "taxText": "revisa el informe orientativo y la checklist de preparación; no presenta nada por ti, pero deja el ejercicio listo para ti o tu gestor.",
+    "taxLink": "Ir a Impuestos"
   },
   "glossary": {
     "text": "Los términos técnicos (DCF, WACC, reverse DCF, moat, margen de seguridad, look-ahead, owner earnings, TAM/SAM/SOM, ROIC, VaR, drawdown, Sharpe) llevan un tooltip con su definición dondequiera que aparecen. Los motores de valoración con sus supuestos, las fuentes de datos (Finnhub, Yahoo Finance, SEC EDGAR), los límites y los costes están documentados en"
@@ -200,5 +214,7 @@
       "step3": "Si ves «IA en pausa», es cuota del proveedor, no un error de tus datos: vuelve cuando se reactive.",
       "cta": "Abrir el Cerebro"
     }
-  }
+  },
+  "supportLink": "Ver el contacto en Privacidad",
+  "contactPrivacyLink": "Ir a Privacidad para ver el contacto"
 }
