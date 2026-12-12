@@ -60,6 +60,16 @@ describe('researchTimeoutFor', () => {
         expect(researchTimeoutFor('/api/propicks/gems', 'POST')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
         expect(researchTimeoutFor('/api/propicks/gems-extra', 'GET', { fast: true })).toBe(RESEARCH_TIMEOUTS.GET_FAST_MS);
     });
+    it('radar de oportunidades y backtest DCA: 30 s aunque el caller pida fast (A20)', () => {
+        expect(RESEARCH_TIMEOUTS.RADAR_OPPORTUNITIES_MS).toBe(30_000);
+        expect(RESEARCH_TIMEOUTS.DCA_BACKTEST_MS).toBe(30_000);
+        expect(researchTimeoutFor('/api/propicks/radar/opportunities?page=1', 'GET', { fast: true })).toBe(RESEARCH_TIMEOUTS.RADAR_OPPORTUNITIES_MS);
+        expect(researchTimeoutFor('/api/propicks/radar/opportunities', 'POST')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
+        expect(researchTimeoutFor('/api/propicks/radar/opportunities-extra', 'GET', { fast: true })).toBe(RESEARCH_TIMEOUTS.GET_FAST_MS);
+        expect(researchTimeoutFor('/api/watchlist/dca-signals/NVDA/backtest?base=100', 'GET', { fast: true })).toBe(RESEARCH_TIMEOUTS.DCA_BACKTEST_MS);
+        expect(researchTimeoutFor('/api/watchlist/dca-signals/NVDA/backtest', 'POST')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
+        expect(researchTimeoutFor('/api/watchlist/dca-signals/NVDA/card', 'GET')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
+    });
     it('rutas rápidas de portada/cartera solo en GET; fast=true también', () => {
         expect(researchTimeoutFor('/api/portfolio/summary', 'GET')).toBe(RESEARCH_TIMEOUTS.GET_FAST_MS);
         expect(researchTimeoutFor('/api/watchlist', 'GET')).toBe(RESEARCH_TIMEOUTS.GET_FAST_MS);
@@ -158,7 +168,7 @@ describe('researchRequest', () => {
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
     it('timeout en lectura pesada (deep-value/insider) NO reintenta: no apilar trabajo en el motor (A14/A11)', async () => {
-        for (const path of ['/api/propicks/deep-value?pb_max=1&limit=50', '/api/insider/signals?days=90']) {
+        for (const path of ['/api/propicks/deep-value?pb_max=1&limit=50', '/api/insider/signals?days=90', '/api/propicks/radar/opportunities?page=1', '/api/watchlist/dca-signals/NVDA/backtest?base=100', '/api/propicks/unified']) {
             fetchMock.mockClear();
             fetchMock.mockRejectedValue(new DOMException('t', 'TimeoutError'));
             await expect(researchRequest(path, { fast: true })).rejects.toMatchObject({ name: 'ExternalAPIError' });
