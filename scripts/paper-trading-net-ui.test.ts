@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { readFileSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import type { PaperTradeView } from '../lib/actions/paper-trading.actions';
 
@@ -17,11 +17,21 @@ async function render(patch: Partial<PaperTradeView> = {}) {
     const { renderToStaticMarkup } = await import('react-dom/server');
     const dir = 'node_modules/.cache/paper-net-render';
     mkdirSync(dir, { recursive: true });
+        // Alias @/ -> fichero real; un .tsx (p. ej. ui/button) se transpila a la
+    // cache porque node no carga .tsx (antes se apuntaba a button.ts, que no
+    // existe, y los tests de paper morian con ERR_MODULE_NOT_FOUND).
+    const resolveAlias = (p: string): string => {
+        if (existsSync(`${process.cwd()}/${p}.ts`)) return pathToFileURL(`${process.cwd()}/${p}.ts`).href;
+        const out = `${dir}/${p.replaceAll('/', '_')}.mjs`;
+        writeFileSync(out, ts.transpileModule(readFileSync(`${p}.tsx`, 'utf8'), {
+            compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+        }).outputText.replace(/from ['"]@\/([^'"]+)['"]/g, (_m: string, q: string) => `from '${resolveAlias(q)}'`));
+        return pathToFileURL(`${process.cwd()}/${out}`).href;
+    };
     writeFileSync(`${dir}/view.mjs`, ts.transpileModule(readFileSync('components/proPicks/PaperProposalCard.tsx', 'utf8'), {
         compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
     }).outputText
-        // Alias @/ → fichero real (la tarjeta lee formato e idioma de lib/).
-        .replace(/from '@\/([^']+)'/g, (_m, p) => `from '${pathToFileURL(`${process.cwd()}/${p}.ts`).href}'`));
+        .replace(/from ['"]@\/([^'"]+)['"]/g, (_m, p) => `from '${resolveAlias(p)}'`));
     const mod = await import(`${process.cwd()}/${dir}/view.mjs?v=${Date.now()}`);
     return renderToStaticMarkup(createElement(mod.PaperProposalCard, { trade: { ...base, ...patch } }));
 }
