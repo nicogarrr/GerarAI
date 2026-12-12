@@ -129,18 +129,35 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
   // (canonicalAnalystTarget). Antes Vistazo mostraba la mediana (230,00 US$)
   // mientras Valoración mostraba la media (245,24 US$): dos «objetivos»
   // distintos para la misma empresa (auditoría 6, hallazgo 5).
+  // A13 H-5: un solo «objetivo de analistas» arriba, con su fecha; la
+  // media del historial vive solo en el panel de analistas, rotulada como
+  // tal, y no compite con esta cifra. La media es el agregado NO OFICIAL
+  // del proveedor: el nº de firmas que se muestra es el del detalle por
+  // firma (rows, con tope y posible prensa), no el N del consenso, que el
+  // proveedor no declara; atribuírselo inventaría la procedencia.
   const analystTarget = canonicalAnalystTarget(analysts);
   if (analystTarget !== null) {
     const sameUnit = sameTargetUnit(analystTarget.currency, liveCurrency);
     const recorrido = sameUnit && livePrice !== null && Number.isFinite(livePrice) && livePrice > 0
       ? (analystTarget.value - livePrice) / livePrice
       : null;
+    const firms = analysts?.rows?.length ?? 0;
+    const firmsDate = analystTarget.fetchedAt > 0
+      ? t('research.glance.analystsFirmsDate', {
+        count: firms,
+        date: formatMarketDate(analystTarget.fetchedAt * 1000),
+      })
+      : null;
+    const analystNotes = [
+      recorrido !== null ? t('research.glance.meanUpside', { pct: formatPercent(recorrido, { digits: 1, signDisplay: 'always' }) }) : null,
+      firms > 0 ? firmsDate : null,
+    ].filter((note): note is string => note !== null);
     rows.push(
       <Row
         href={`/research/${tk}?view=valoracion#analistas`}
         key="analistas"
         label={t('research.glance.analystsLabel')}
-        note={recorrido !== null ? t('research.glance.meanUpside', { pct: formatPercent(recorrido, { digits: 1, signDisplay: 'always' }) }) : undefined}
+        note={analystNotes.length ? analystNotes.join(' · ') : undefined}
         value={t('research.glance.meanValue', { price: formatPrice(analystTarget.value, analystTarget.currency) })}
       />,
     );

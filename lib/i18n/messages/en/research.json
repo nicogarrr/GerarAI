@@ -361,7 +361,7 @@
     "title": "Quick glance",
     "modelValue": "Model base scenario",
     "modelValueWithPeriod": "Model base scenario (data as of {period})",
-    "analystsLabel": "Analysts (aggregate, unofficial)",
+    "analystsLabel": "Analyst target (consensus mean, unofficial aggregate)",
     "buybacksLabel": "Buybacks (SEC filings)",
     "buybackYes": "Yes, in {year}",
     "buybackNone": "No declared buybacks",
@@ -398,7 +398,8 @@
     "sharesLabel": "Shares outstanding",
     "sourceOwnCloses": "From stored daily closes",
     "meanValue": "Mean {price}",
-    "meanUpside": "Upside to mean: {pct}"
+    "meanUpside": "Upside to mean: {pct}",
+    "analystsFirmsDate": "{count} firms in the detail · {date}"
   },
   "fairValueCard": {
     "title": "Fair value",
@@ -1713,7 +1714,7 @@
     "currencyUndeclared": "Currency not declared: amounts without a verified unit and upside N/A.",
     "currencyAdr": "Targets (ADR, USD): the stock page quotes in {currency}.",
     "currencyOther": "Targets in {target}: the stock page quotes in {currency}.",
-    "consensus": "Aggregate analyst consensus (unofficial): mean {mean} · median {median} · range {low} to {high}",
+    "consensus": "Analyst target (unofficial aggregate consensus mean, {date}; {count} firms in the detail): mean {mean} · median {median} · range {low} to {high}",
     "consensusOnly": "Aggregate consensus only, no per-firm detail.",
     "paginationAria": "Analyst pages",
     "previous": "Previous",
@@ -1760,7 +1761,7 @@
     "relativeTitle": "Error versus the other firms that published around the same dates (±45 days), shrunk toward the stock's average. Negative = more accurate.",
     "noRanked": "No firm has {min} matured targets yet: small sample, no ranking.",
     "smallSample": "{count} firms with fewer than {min} matured targets (small sample) are not ranked.",
-    "consensusLabel": "Simple mean of past targets",
+    "consensusLabel": "History mean ({count} accumulated targets, not the current consensus)",
     "consensusDetail": "mean of {firms} firms · each firm's latest target in 12 months · vs {price}",
     "consensusDetailHeader": "mean of {firms} firms · each firm's latest target in 12 months · vs {price} (header quote)",
     "consensusUpside": "upside {upside}",

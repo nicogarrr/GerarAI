@@ -131,7 +131,7 @@ export function AnalystHistoryView({ data, headerQuote }: { data: AnalystHistory
                     )}
                     {data.consensus ? (
                         <div className="mt-3 border-t border-gray-800 pt-3" data-testid="analyst-history-consensus">
-                            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">{t('research.analystHistory.consensusLabel')}</p>
+                            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">{t('research.analystHistory.consensusLabel', { count: data.targets_total ?? 0 })}</p>
                             <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
                                 <span className="text-xl font-semibold tabular-nums text-gray-50" data-testid="analyst-history-consensus-mean">{money(data.consensus.mean)}</span>
                                 {consensusUpside !== null && consensusUpside !== undefined ? (

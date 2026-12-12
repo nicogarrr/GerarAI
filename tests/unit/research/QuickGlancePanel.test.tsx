@@ -129,9 +129,22 @@ describe('QuickGlancePanel', () => {
         expect(screen.getByText(/Escenario base proyectado · FY2025/)).toBeVisible();
     });
 
+    it('etiqueta el objetivo de analistas como la media del consenso, con firmas y fecha (A13 H-5)', async () => {
+        render(await view({
+            analysts: analysts({
+                fetched_at: 1793120400,
+                rows: [{ firm: 'A' }, { firm: 'B' }, { firm: 'C' }],
+            }),
+        }));
+        expect(screen.getByRole('link', { name: /Objetivo de analistas \(media del consenso, agregado no oficial\)/ }))
+            .toHaveAttribute('href', '/research/TEST?view=valoracion#analistas');
+        expect(screen.getByText('Media 150,00 US$')).toBeVisible();
+        expect(screen.getByText(/Recorrido a la media: \+50,0 % · 3 firmas en el detalle ·/)).toBeVisible();
+    });
+
     it('etiqueta el consenso como agregado no oficial (sin proveedor en el titulo) con su recorrido', async () => {
         render(await view());
-        expect(screen.getByRole('link', { name: /Analistas \(agregado, no oficial\)/ }))
+        expect(screen.getByRole('link', { name: /Objetivo de analistas \(media del consenso, agregado no oficial\)/ }))
             .toHaveAttribute('href', '/research/TEST?view=valoracion#analistas'); // #7299: analistas movidos a Valoracion (enlace con vista explicita)
         expect(screen.getByText('Media 150,00 US$')).toBeVisible();
         // Recorrido de la media contra el precio en vivo: (150-100)/100 = +50 %.
