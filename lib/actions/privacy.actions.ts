@@ -72,9 +72,9 @@ async function sessionProfile(fallback: {
 /** Quita campos internos de un documento Mongo antes de exportarlo. */
 function portableDoc(doc: unknown): Record<string, unknown> | null {
     if (!doc || typeof doc !== 'object') return null;
-    const { _id, __v, ipHash, claimId, processingAt, processingAction, ...rest } =
+    const { _id, __v, ipHash, mailboxKey, claimId, processingAt, processingAction, ...rest } =
         doc as Record<string, unknown>;
-    void _id; void __v; void ipHash; void claimId;
+    void _id; void __v; void ipHash; void mailboxKey; void claimId;
     void processingAt; void processingAction;
     return rest;
 }
@@ -93,12 +93,22 @@ async function mongoAccountData(user: { id: string; email?: string | null }) {
         const mongoose = await connectToDatabase();
         const db = mongoose?.connection?.db;
         if (!db) throw new Error('MongoDB unavailable');
-        const [demoAccount, demoTrades, accessRequest, approval, userDoc] =
+        const mailboxKey = email ? emailMailboxKey(email) : null;
+        const [demoAccount, demoTrades, accessRequest, approval, signupAttempts, userDoc] =
             await Promise.all([
                 ManualDemoAccount.findOne({ userId: user.id }).lean(),
                 ManualDemoTrade.find({ userId: user.id }).lean(),
                 email ? AccessRequest.findOne({ email }).lean() : null,
                 AccountApproval.findOne({ userId: user.id }).lean(),
+                // Intentos de alta del gate: el borrado ya los purgaba
+                // (userId o clave de buzon), pero el export no los llevaba:
+                // el titular no veia una parte de sus datos (resultado y
+                // motivo del alta). ipHash/mailboxKey no viajan (portableDoc).
+                SignupAttempt.find(
+                    mailboxKey
+                        ? { $or: [{ userId: user.id }, { mailboxKey }] }
+                        : { userId: user.id },
+                ).lean(),
                 db.collection('user').findOne(
                     { _id: user.id as never },
                     {
@@ -118,6 +128,7 @@ async function mongoAccountData(user: { id: string; email?: string | null }) {
             },
             accessRequest: portableDoc(accessRequest),
             accountApproval: portableDoc(approval),
+            signupAttempts: signupAttempts.map(portableDoc),
         };
     } catch {
         throw new AppError(
@@ -175,6 +186,7 @@ export async function exportAccountData(): Promise<AccountExportResult> {
             manualDemo: mongo.manualDemo,
             accessRequest: mongo.accessRequest,
             accountApproval: mongo.accountApproval,
+            signupAttempts: mongo.signupAttempts,
         },
         null,
         2,
