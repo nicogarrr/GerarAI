@@ -11,7 +11,7 @@ import PortfolioDataNotice from '@/components/portfolio/PortfolioDataNotice';
 import PortfolioSummary from '@/components/portfolio/PortfolioSummary';
 import PortfolioAtAGlance from '@/components/portfolio/PortfolioAtAGlance';
 import { isBlankPortfolio } from '@/lib/portfolio-blank';
-import { hasCostBasis } from '@/lib/portfolio-insight';
+import { portfolioGainDisplay } from '@/lib/portfolio-insight';
 import { windowNav } from '@/lib/portfolio-nav';
 import AddTransactionButton from '@/components/portfolio/AddTransactionButton';
 import CashBalanceDialog from '@/components/portfolio/CashBalanceDialog';
@@ -421,14 +421,20 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                                             el de la cabecera ya está siempre
                                             visible. */}
                                     </div>
-                                ) : summary.holdings.some((holding) => Boolean(holding.costReviewMessage)) ? (
-                                    <p className="text-sm text-amber-300">
-                                        {ti('portfolio.tabs.costReview')}
-                                    </p>
-                                ) : !hasCostBasis(summary) ? (
-                                    <p className="text-sm text-gray-500">
-                                        {ti('portfolio.tabs.noCostBasis')}
-                                    </p>
+                                ) : !portfolioGainDisplay(summary).displayable ? (
+                                    // Sin ninguna posición valorada: N/D con el motivo
+                                    // (revisión si la hay). Con posiciones valoradas se
+                                    // muestra la G/P parcial, igual que en Inicio (A21:
+                                    // portfolioGainDisplay, una sola regla).
+                                    summary.holdings.some((holding) => Boolean(holding.costReviewMessage)) ? (
+                                        <p className="text-sm text-amber-300">
+                                            {ti('portfolio.tabs.costReview')}
+                                        </p>
+                                    ) : (
+                                        <p className="text-sm text-gray-500">
+                                            {ti('portfolio.tabs.noCostBasis')}
+                                        </p>
+                                    )
                                 ) : (
                                 <p className={`text-sm flex flex-wrap items-center gap-1 ${summary.totalGain >= 0 ? 'text-green-400' : 'text-red-400'}`}>
                                     {summary.totalGain >= 0 ? <TrendingUp aria-hidden="true" className="h-4 w-4" /> : <TrendingDown aria-hidden="true" className="h-4 w-4" />}
@@ -437,6 +443,9 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                                     <span className="text-gray-500">
                                         ({f.formatMoney(summary.totalGain, summary.baseCurrency, { signDisplay: 'auto' })})
                                     </span>
+                                    {portfolioGainDisplay(summary).partial ? (
+                                        <span className="text-xs text-gray-400">{ti('home.portfolio.partial')}</span>
+                                    ) : null}
                                 </p>
                                 )}
                             </div>
