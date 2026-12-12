@@ -473,15 +473,17 @@ app.include_router(
     dependencies=[Depends(enforce_public_ip_rate_limit)],
 )
 
-# Enlace publico de tesis (token en la URL, sin identidad firmada): el mismo
-# limite por IP que el feed ICS. El resto de /api/thesis sigue autenticado.
+# Enlace publico de tesis (token en la URL, sin identidad firmada): limite
+# por IP en cubo propio (no comparte presupuesto con el feed ICS). El
+# resto de /api/thesis sigue autenticado.
 from app.api.routes.thesis import public_router as thesis_public_router  # noqa: E402
+from app.core.rate_limit import enforce_public_thesis_rate_limit  # noqa: E402
 
 app.include_router(
     thesis_public_router,
     prefix="/api/thesis",
     tags=["thesis"],
-    dependencies=[Depends(enforce_public_ip_rate_limit)],
+    dependencies=[Depends(enforce_public_thesis_rate_limit)],
 )
 
 # Diagnostico de memoria: fuera de la firma Research OS (lo invoca el operador
