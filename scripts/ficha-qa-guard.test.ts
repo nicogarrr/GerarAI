@@ -53,7 +53,8 @@ describe('QA ficha: tesis en borrador sin callejon sin salida (4)', () => {
         assert.ok(menu.includes('hasPublished'), 'recibe hasPublished');
         assert.ok(menu.includes('pdf?draft=1'), 'sin publicada baja el borrador');
         const pdfRoute = readFileSync('app/api/thesis/[ticker]/pdf/route.ts', 'utf8');
-        assert.ok(pdfRoute.includes("'draft=1'"), 'el borrador lo compone el backend (lista blanca, sin veredicto ni cifras)');
+        assert.ok(pdfRoute.includes("'draft=1&pdf=1'"), 'el borrador lo compone el backend (lista blanca, sin veredicto ni cifras)');
+        assert.ok(pdfRoute.includes("searchParams.get('draft') === '1'"), 'el borrador solo con draft=1 explicito');
         const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
         assert.ok(page.includes("hasPublished={data.historyDetail.history.some((entry) => entry.status === 'published')}"), 'la ficha lo alimenta');
     });
@@ -80,10 +81,15 @@ describe('QA ficha: navegación sin scrollbar ni niveles extra (10, revisado 29-
     it('una sola fila de seis pestañas; sin barra de módulos', () => {
         const nav = readFileSync('components/research/CompanyNavigation.tsx', 'utf8')
             + readFileSync('components/research/CompanyNavigationTabs.tsx', 'utf8');
-        // Seis pestañas a un toque alimentadas por TABS; en móvil la fila
-        // envuelve (auditoria 5: el scroll horizontal escondia pestañas).
+        // Seis pestañas a un toque alimentadas por TABS; desde #8346 una sola
+        // fila deslizable en móvil con pista de fade (mask) y sin scrollbar
+        // visible: envolver partía la cabecera en dos filas.
         assert.ok(nav.includes('tabs.map'), 'la fila sale del mapa de pestañas');
-        assert.ok(nav.includes('flex flex-wrap'), 'la fila envuelve en móvil, sin scroll que esconda pestañas');
+        assert.ok(nav.includes('flex flex-nowrap'), 'una sola fila de pestañas');
+        assert.ok(nav.includes('overflow-x-auto'), 'la fila se desliza en móvil');
+        assert.ok(nav.includes('[mask-image:linear-gradient(to_right'), 'fade que avisa de que hay más pestañas');
+        assert.ok(nav.includes('[scrollbar-width:none]'), 'sin scrollbar visible');
+        assert.ok(nav.includes('whitespace-nowrap') && nav.includes('shrink-0'), 'ninguna pestaña se corta a media palabra');
         assert.ok(!nav.includes('Módulos de'), 'sin barra de módulos: son secciones ancladas');
     });
 });
