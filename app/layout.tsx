@@ -7,6 +7,7 @@ import ClientErrorListeners from "@/components/errors/ClientErrorListeners";
 import { EARLY_OPEN_CAPTURE_JS } from "@/lib/early-open";
 import { LocaleProvider } from "@/lib/i18n/client";
 import { getLocale, getT } from "@/lib/i18n/server";
+import { metadataBaseUrl } from "@/lib/config/site";
 import "./globals.css";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -19,7 +20,7 @@ export async function generateMetadata(): Promise<Metadata> {
     template: "%s | GerarAI"
   },
   description: t('shell.meta.description'),
-  metadataBase: new URL('https://gerarai.duckdns.org'),
+  metadataBase: new URL(metadataBaseUrl()),
   openGraph: {
     siteName: 'GerarAI',
     title: t('shell.meta.title'),
