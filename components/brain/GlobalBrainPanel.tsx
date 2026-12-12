@@ -3,7 +3,7 @@ import { AiAvailabilityNotice, aiWaitCopy, useAiAvailability, type AiAvailabilit
 import { readBrainChatModel } from '@/lib/brain/chat-model';
 import { TickerSearchInput } from '@/components/search/TickerSearchInput';
 
-import { createContext, memo, useCallback, useContext, useId, useMemo, useState, useRef, useEffect, type ComponentProps } from 'react';
+import { memo, useCallback, useId, useMemo, useState, useRef, useEffect } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
@@ -22,52 +22,10 @@ import { brainCompanyViewHref, brainPageContext, brainPageView, type BrainCompan
 import { BrainGuideAnswer } from './BrainGuideAnswer';
 import dynamic from 'next/dynamic';
 
-// react-markdown (con micromark/mdast, ~110 kB sin comprimir) solo hace falta
-// cuando el Cerebro pinta una respuesta. Importado estático viajaba en el
-// layout autenticado, es decir, en la carga inicial de TODAS las páginas,
-// aunque el panel esté cerrado. Se carga al abrir el panel (ver efecto abajo).
-// remark-gfm viaja en el MISMO import diferido (tablas y autolinks GFM);
-// ni react-markdown ni remark-gfm entran en el grafo estático del panel.
-// Mientras llega el chunk diferido, cada burbuja muestra un esqueleto con
-// FORMA de respuesta (varias líneas que respiran): una cápsula vacía no
-// comunicaba que ahí va contenido (revisión independiente). El aviso para
-// lector de pantalla sale UNA sola vez por carga de página: todo el historial
-// monta el fallback a la vez y anunciar cada burbuja sería ruido; las demás
-// instancias quedan aria-hidden (su esqueleto es decorativo). El chunk se
-// cachea tras la primera carga, así que el fallback apenas vuelve a verse.
-// Registro de fallbacks activos → UNA región role="status" estable DENTRO del
-// diálogo (un nodo en <body> queda fuera del <dialog> modal y puede ser
-// inerte para AT; y un flag de módulo nunca se rearma: StrictMode y
-// cerrar/reabrir durante la carga se quedaban mudos — revisión independiente).
-// El texto depende del nº REAL de burbujas cargando: al llegar el chunk baja
-// a 0 y la región se vacía; una carga posterior la vuelve a llenar.
-const MarkdownLoadingRegisterContext = createContext<() => () => void>(() => () => {});
+import { BrainAnswerMarkdown, MarkdownLoadingRegisterContext } from './BrainAnswerMarkdown';
 
-// Ancho INTRÍNSECO (w-56 max-w-full), no porcentual: la burbuja mide
-// shrink-to-fit y un porcentaje sobre ella se resolvía a 0 px reales a 320 y
-// 390 px (medido en Chromium por la revisión independiente). Con el envoltorio
-// en rem las barras porcentuales sí tienen base y la burbuja crece hasta él.
-function MarkdownLoadingFallback() {
-    const register = useContext(MarkdownLoadingRegisterContext);
-    useEffect(() => register(), [register]);
-    return (
-        <span className="block w-56 max-w-full space-y-2 py-1" aria-hidden="true">
-            <span className="block h-3.5 w-2/3 animate-pulse rounded bg-slate-700/60" />
-            <span className="block h-3.5 w-11/12 animate-pulse rounded bg-slate-700/60" />
-            <span className="block h-3.5 w-1/2 animate-pulse rounded bg-slate-700/60" />
-        </span>
-    );
-}
-
-const ReactMarkdownGfm = dynamic(
-    () => Promise.all([import('react-markdown'), import('remark-gfm')]).then(([rm, gfm]) => {
-        const RM = rm.default;
-        return function ReactMarkdownWithGfm(props: ComponentProps<typeof RM>) {
-            return <RM remarkPlugins={[gfm.default]} {...props} />;
-        };
-    }),
-    { loading: MarkdownLoadingFallback },
-);
+// Re-exportado para las pruebas de DOM del pintado markdown.
+export { BrainAnswerMarkdown } from './BrainAnswerMarkdown';
 import { sanitizePortfolioChatCitations, type PortfolioChatCitation } from '@/lib/chat/citations';
 import type { ExpertName, ExpertSummary } from '@/lib/chat/expert-team';
 import { BrainExpertTeam } from './BrainExpertTeam';
@@ -906,70 +864,16 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                         <Send aria-hidden="true" className="h-4 w-4" />
                     </Button>
                 </form>
+                {/* Descargo siempre visible sin ensuciar cada respuesta: una
+                    línea discreta en el pie del panel (antes no salía en el
+                    chat general; solo en biblioteca/expertos). */}
+                <p className="w-full text-center text-[11px] leading-4 text-slate-500">{t('brain.panel.disclaimer')}</p>
             </CardFooter>
             </DialogPortalContainerProvider>
         </dialog>
         </MarkdownLoadingRegisterContext.Provider>
     );
     return panel;
-}
-
-// Elementos del markdown de las respuestas, fijos a nivel de módulo: un objeto
-// nuevo en cada render obligaba a react-markdown a rehacer todo el árbol.
-const MARKDOWN_COMPONENTS: ComponentProps<typeof ReactMarkdownGfm>['components'] = {
-    h3: ({ node, ...props }) => <h3 className="text-base font-bold text-indigo-300 mt-2 mb-1" {...props} />,
-    ul: ({ node, ...props }) => <ul className="list-disc pl-4 space-y-1" {...props} />,
-    li: ({ node, ...props }) => <li className="text-slate-300" {...props} />,
-    strong: ({ node, ...props }) => <strong className="font-semibold text-white bg-indigo-500/10 px-1 rounded" {...props} />,
-    // w-max min-w-full: la tabla mide su ANCHO INTRINSECO (con w-full se
-    // comprimía a la burbuja y en 390 px una tabla de 8 columnas partía
-    // cifras y palabras en vertical — revisión independiente). El exceso se
-    // desplaza dentro de la burbuja; tabIndex+role+label = teclado y lectores.
-    // La tabla se define en BrainAnswerMarkdown: su aria-label sigue el
-    // locale (antes «Tabla» hardcodeado en espanol, A15 H10 / A17).
-    // nowrap + overflow-wrap normal: dentro de una celda nada se parte por
-    // caracteres (la burbuja madre usa overflow-wrap:anywhere para URLs).
-    th: ({ node, ...props }) => <th className="whitespace-nowrap [overflow-wrap:normal] border-b border-slate-600 px-2 py-1 text-left font-semibold text-slate-200" {...props} />,
-    td: ({ node, ...props }) => <td className="whitespace-nowrap [overflow-wrap:normal] border-b border-slate-700/60 px-2 py-1 tabular-nums text-slate-300" {...props} />,
-    // Los enlaces de la respuesta son navegación real: las rutas internas
-    // de ESTA app (/research/ASTS, /portfolio…, anclas #sección) abren sin
-    // recargar; TODO lo demás es externo y abre en pestaña nueva. Ojo con
-    // «//host/ruta»: empieza por «/» pero es protocol-relative (red externa),
-    // no una ruta interna — revisión independiente. La URL ya viene saneada
-    // por el parser (react-markdown bloquea javascript: por defecto) y no
-    // hay HTML en crudo (sin rehype-raw).
-    a: ({ node, href, children, ...props }) =>
-        href && (/^\/(?!\/)/.test(href) || href.startsWith('#')) ? (
-            <Link href={href} className="text-indigo-300 underline underline-offset-2 hover:text-indigo-200">
-                {children}
-            </Link>
-        ) : (
-            <a href={href} target="_blank" rel="noopener noreferrer" className="text-indigo-300 underline underline-offset-2 hover:text-indigo-200" {...props}>
-                {children}
-            </a>
-        ),
-};
-
-/**
- * La respuesta de texto del Cerebro pintada como markdown (GFM incluido),
- * sobre el texto ORIGINAL: ninguna limpieza por regex (corrompe código
- * cercado —`2 ** 3` en Python—, spans de doble comilla y escapados; lo mal
- * formado lo decide react-markdown). Exportada para las pruebas de DOM.
- */
-export function BrainAnswerMarkdown({ content }: { content: string }) {
-    const t = useT();
-    // Solo la tabla necesita texto (aria-label de su region desplazable):
-    // el resto sigue en el objeto fijo de modulo. useMemo con t (estable por
-    // locale) para no rehacer el arbol de react-markdown en cada render.
-    const components = useMemo<ComponentProps<typeof ReactMarkdownGfm>['components']>(() => ({
-        ...MARKDOWN_COMPONENTS,
-        table: ({ node, ...props }) => (
-            <div className="my-2 max-w-full overflow-x-auto" role="region" aria-label={t('brain.panel.tableAria')} tabIndex={0}>
-                <table className="w-max min-w-full border-collapse text-xs" {...props} />
-            </div>
-        ),
-    }), [t]);
-    return <ReactMarkdownGfm components={components}>{content}</ReactMarkdownGfm>;
 }
 
 /**
@@ -1111,7 +1015,7 @@ const BrainMessageBubble = memo(function BrainMessageBubble({ message: m, index:
                     ) : m.role === 'assistant' && m.guide ? (
                         <BrainGuideAnswer result={m.guide} />
                     ) : m.role === 'assistant' ? (
-                        <div className="prose prose-invert prose-sm max-w-none [&>h3]:text-indigo-400 [&>h3]:font-bold [&>h3]:mt-2 [&>h3]:mb-1 [&>ul]:list-disc [&>ul]:pl-4 [&>strong]:text-white">
+                        <div className="max-w-none text-sm leading-6 text-slate-200">
                             <BrainAnswerMarkdown content={m.content} />
                             {m.viewUsed !== undefined ? (
                                 <p className="my-2 text-xs text-slate-300" data-testid="brain-answer-view-status">
@@ -1121,7 +1025,7 @@ const BrainMessageBubble = memo(function BrainMessageBubble({ message: m, index:
                             <BrainExpertTeam experts={m.experts} timedOut={m.expertsTimedOut} summary={m.expertSummary} />
                         </div>
                     ) : (
-                        m.content
+                        <span className="whitespace-pre-wrap break-words">{m.content}</span>
                     )}
                     {m.role === 'assistant' && sourceRefs ? (
                         <nav aria-label={t('brain.sources.aria')} className="mt-2 text-xs">
