@@ -192,7 +192,13 @@
     "colGainEur": "Resultado (EUR)",
     "colBlockedEur": "Bloqueada 2m (EUR)",
     "statusComplete": "Calculado",
-    "statusIncomplete": "Incompleto"
+    "statusIncomplete": "Incompleto",
+    "sectionEtfTitle": "Ganancias y pérdidas patrimoniales (ETF · IIC art. 75.3.j)",
+    "row2227": "2227 · Transmisión global ETF",
+    "row2229": "2229 · Adquisición global ETF",
+    "row2235": "2235 · Suma de ganancias ETF",
+    "row2236": "2236 · Suma de pérdidas ETF",
+    "kindUnknown": "Tipo de valor sin identificar en el extracto ({tickers}): van en acciones negociadas; si alguno era un ETF, muévelo al bloque 2227/2229."
   },
   "cockpit": {
     "kpiTitle": "Resumen de declaración",
