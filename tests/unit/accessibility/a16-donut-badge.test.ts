@@ -16,6 +16,14 @@ describe('A16: donut sin ruido y badge EN legible', () => {
         expect(src.indexOf('aria-hidden="true"')).toBeLessThan(src.indexOf('<PortfolioAllocationChart'));
     });
 
+    it('el PieChart no deja un focable dentro del aria-hidden', () => {
+        // Recharts 3 activa accessibilityLayer por defecto: SVG con
+        // tabIndex=0 y role=application. Dentro del aria-hidden del donut
+        // eso es un focable oculto al lector (violación aria-hidden-focus).
+        const src = read('components/portfolio/PortfolioAllocationChart.tsx');
+        expect(src).toContain('<PieChart accessibilityLayer={false}>');
+    });
+
     it('ningún titular de noticias pinta texto a 10px', () => {
         for (const path of ['components/research/NewsHeadline.tsx', 'components/research/ExternalNewsHeadline.tsx']) {
             expect(read(path), path).not.toContain('text-[10px]');
