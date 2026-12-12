@@ -39,5 +39,13 @@ export function attentionDcaItems(data: DcaSignalsResponse, now = new Date()): A
         if (state.status !== 'forming' && state.status !== 'confirmed') return [];
         return [{ id: `dca-${item.symbol}`, symbol: item.symbol, level, signalDate: state.signal_date,
             forming: state.status === 'forming', inPortfolio: item.in_portfolio, threshold: min }];
-    }).sort((a, b) => b.level - a.level || a.symbol.localeCompare(b.symbol));
+    })
+    // Priorizacion con cientos de 4X (900, navegador 2026-12-12): nivel,
+    // luego lo que ya esta en Cartera, luego confirmado antes que en
+    // formacion, luego la senal mas reciente; el simbolo solo desempata.
+    .sort((a, b) => b.level - a.level
+        || Number(b.inPortfolio) - Number(a.inPortfolio)
+        || Number(a.forming) - Number(b.forming)
+        || b.signalDate.localeCompare(a.signalDate)
+        || a.symbol.localeCompare(b.symbol));
 }
