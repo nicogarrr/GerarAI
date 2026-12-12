@@ -243,6 +243,11 @@ class Settings(BaseSettings):
     # olvidada en un worker no puede bloquear tablas mas de 2 minutos. Solo
     # Postgres (se pasa via connect_args options); 0 lo desactiva.
     idle_in_transaction_session_timeout_ms: int = Field(default=120000, ge=0)
+    # A14 (leccion A11): techo por consulta para que una sola SQL lenta no
+    # retenga una conexion del pool sin limite. Defecto 0 = desactivado;
+    # el compose lo activa solo en el backend HTTP (60 s) y lo deja a 0 en
+    # workers/scheduler, cuyos backfills legitimos superan ese techo.
+    db_statement_timeout_ms: int = Field(default=0, ge=0)
     thesis_graph_checkpoint_path: Path = Path("./storage/thesis_graph_checkpoints.db")
     redis_url: str = "redis://localhost:6379/0"
     qdrant_url: str = "http://localhost:6333"

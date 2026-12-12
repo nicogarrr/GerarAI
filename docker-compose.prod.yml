@@ -84,6 +84,8 @@ x-app-env: &app-env
 # ~64 conexiones, mas las 30 del backend (20+10): muy por debajo de
 # max_connections=200 de Postgres.
 x-worker-db-env: &worker-db-env
+  # Sin statement_timeout en workers: backfills/ingesta legitimos >60 s.
+  DB_STATEMENT_TIMEOUT_MS: ${WORKER_DB_STATEMENT_TIMEOUT_MS:-0}
   DB_POOL_SIZE: ${WORKER_DB_POOL_SIZE:-4}
   DB_MAX_OVERFLOW: ${WORKER_DB_MAX_OVERFLOW:-2}
   DB_POOL_TIMEOUT: ${DB_POOL_TIMEOUT:-30}
@@ -334,6 +336,9 @@ services:
       RESEARCH_AUTH_REQUIRED: "true"
       RESEARCH_AUTH_SECRET: ${RESEARCH_AUTH_SECRET:?Obligatorio}
       # Pool del backend: 30 conexiones como maximo (20 + 10 de overflow).
+      # A14/A11: techo de 60 s por consulta en el backend HTTP (presupuesto
+      # de pagina); una SQL lenta muere sola en vez de retener el pool.
+      DB_STATEMENT_TIMEOUT_MS: ${DB_STATEMENT_TIMEOUT_MS:-60000}
       DB_POOL_SIZE: ${DB_POOL_SIZE:-20}
       DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-10}
       DB_POOL_TIMEOUT: ${DB_POOL_TIMEOUT:-30}
