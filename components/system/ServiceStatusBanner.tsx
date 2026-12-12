@@ -57,8 +57,18 @@ export function ServiceStatusBanner() {
 
   useEffect(() => {
     void check();
-    const timer = setInterval(() => void check(), POLL_MS);
-    return () => clearInterval(timer);
+    // Pestaña oculta: no gastar red sondeando un estado que nadie ve (mismo
+    // patrón que LiveMarketsPanel/WatchlistRefreshButton); al volver a la
+    // pestaña se comprueba al instante, sin esperar al siguiente ciclo.
+    const tick = () => {
+      if (document.visibilityState === 'visible') void check();
+    };
+    const timer = setInterval(tick, POLL_MS);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', tick);
+    };
   }, [check]);
 
   if (status !== 'down') return null;
