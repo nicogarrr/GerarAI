@@ -253,8 +253,8 @@ services:
           # (uso medido 133 MiB), worker-documents 1G->512M (157 MiB) y
           # qdrant 768M->640M (95 MiB), 2026-12-12. El limite vivo de 3 GiB
           # se conserva en el clon de deploy; 2G es el suelo seguro de compose.
-          cpus: "2.00"
-          memory: 2G
+          cpus: "2.50"
+          memory: 4G
 
   redis:
     # Datos solo en la red Docker. !reset elimina publicaciones heredadas.
@@ -291,8 +291,8 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "0.25"
-          memory: 896M
+          cpus: "0.50"
+          memory: 384M
 
   qdrant:
     image: qdrant/qdrant:v1.19.2
@@ -320,7 +320,7 @@ services:
       resources:
         limits:
           cpus: "0.50"
-          memory: 512M
+          memory: 896M
 
   garage:
     # Garage (S3 compatible, mantenido, nodo unico). Convive con MinIO durante
@@ -352,7 +352,7 @@ services:
       resources:
         limits:
           cpus: "0.10"
-          memory: 192M
+          memory: 320M
 
   backend:
     build:
@@ -611,8 +611,8 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "1.00"
-          memory: 4G
+          cpus: "0.75"
+          memory: 1G
 
   # Dedicated lane: closes must not wait behind RSS/default backpressure.
   worker-official-closes:
@@ -668,7 +668,7 @@ services:
       resources:
         limits:
           cpus: "0.50"
-          memory: 512M
+          memory: 640M
 
   # Carril de APIs externas (plan colas 31-oct): los trabajos que queman
   # cuota HTTP fuera (valoraciones yfinance/Finnhub, backfills Finnhub/SEC y
@@ -707,7 +707,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "0.75"
+          cpus: "0.50"
           memory: 384M
 
   # Carril propio de SEC (3-dic-2026). Compartido con externa, 'sec' corria con
@@ -740,7 +740,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "0.50"
+          cpus: "1.00"
           memory: 768M
 
   # Carriles de ingesta por proveedor (31-oct): una racha de 429 o una
@@ -900,8 +900,8 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "0.50"
-          memory: 1536M
+          cpus: "0.25"
+          memory: 768M
 
   worker-kpis:
     image: cavaai-backend:prod
@@ -972,7 +972,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "0.40"
+          cpus: "0.50"
           memory: 256M
 
   worker-alerts:
@@ -1047,7 +1047,7 @@ services:
       resources:
         limits:
           cpus: "0.75"
-          memory: 640M
+          memory: 768M
 
   worker-gdelt:
     image: cavaai-backend:prod
@@ -1113,7 +1113,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "0.30"
+          cpus: "0.50"
           memory: 384M
 
   worker-knowledge:
@@ -1226,7 +1226,7 @@ services:
           # sentence-transformers (~2,3 GiB medido) llegara a cargar, el
           # cgroup tumba ESE job (reintentos acotados -> DL visible) en vez
           # de swap-ear el host entero como el 5-nov-2026.
-          cpus: "1.00"
+          cpus: "0.50"
           memory: 384M
 
   scheduler:

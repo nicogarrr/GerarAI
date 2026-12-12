@@ -17,11 +17,12 @@ function limits(service: string): string {
 
 test('production backend and default worker preserve measured CPU caps and memory', () => {
     assert.match(limits('backend'), /limits:\s*\n\s*cpus: "2\.00"\s*\n\s*memory: 4608M/);
-    // Worker default: 4G desde 2026-10-31 (3G eran el suelo con 1 hilo; el
-    // salto a 4 hilos I/O-bound se midio con CPU 0,17 % y 8.709 pendientes).
-    assert.match(limits('worker'), /limits:\s*\n\s*cpus: "1\.00"\s*\n\s*memory: 4G/);
+    // Worker default: 1G desde 12-dic-2026 (optimizacion VM medida: pico
+    // cgroup 316 MiB y uso 274 MiB con 4 hilos I/O-bound; los 4G de
+    // 2026-10-31 ya no se justifican y financian postgres/alerts).
+    assert.match(limits('worker'), /limits:\s*\n\s*cpus: "0\.75"\s*\n\s*memory: 1G/);
     // Carril dedicado de prices (frescura intradia 15 min sin el backlog de default).
-    assert.match(limits('worker-prices'), /limits:\s*\n\s*cpus: "0\.50"\s*\n\s*memory: 512M/);
+    assert.match(limits('worker-prices'), /limits:\s*\n\s*cpus: "0\.50"\s*\n\s*memory: 640M/);
     // worker-knowledge: 4G medido por el Piloto (16-nov-2026): e5-large carga
     // con ru_maxrss 1,60 GiB y memory.peak 2,74 GiB; con 512M y con 1,5G el
     // kernel mataba el worker (CONSTRAINT_MEMCG). El guard siguiente limita
@@ -50,8 +51,12 @@ function assertGlobalMemoryBudget(compose: string): void {
     // scheduler por encima de su uso vivo; qdrant/externa/documents/kpis y
     // frontend recortados a su uso) la suma de los tres compose era
     // 24576 MiB; con Caddy 64M->256M (fluidez, #8243: TLS+zstd de todo el
-    // trafico con 0,10 CPU se encolaba) es 24768 MiB: overcommit de
-    // 796 MiB (3,3 %) sobre el host, cubierto por
+    // trafico con 0,10 CPU se encolaba) era 24768 MiB. El rebalanceo
+    // medido de la VM (#8347, aplicado en vivo y verificado readiness
+    // 7/7 oom=0) la deja en 23232 MiB, ya bajo el host de 23972 MiB sin
+    // overcommit; el techo del guard se conserva en 24768 MiB como
+    // trinquete y cualquier aumento sigue exigiendo compensar. Antes el
+    // overcommit era de 796 MiB (3,3 %) sobre el host, cubierto por
     // la swap de 4 GiB y por que los limites son techos, no reservas (uso
     // simultaneo medido ~6 GiB). El techo es esa suma exacta: cualquier
     // aumento exige compensar o subirlo con medida.
@@ -75,5 +80,5 @@ test('global memory budget holds and rejects unbudgeted growth', () => {
     assertGlobalMemoryBudget(source);
     const mutant = source.replace('memory: 4608M', 'memory: 8G');
     assert.notEqual(mutant, source, 'negative control must mutate backend limit');
-    assert.throws(() => assertGlobalMemoryBudget(mutant), /stack memory 28352 MiB exceeds 24768 MiB/);
+    assert.throws(() => assertGlobalMemoryBudget(mutant), /stack memory 26816 MiB exceeds 24768 MiB/);
 });
