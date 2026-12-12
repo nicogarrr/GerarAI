@@ -53,7 +53,14 @@ export async function GET(
             ? new NextResponse('No encontrado', { status: 404 })
             : NextResponse.json({ error: 'Backend no disponible' }, { status: 502 });
     }
-    const body = await upstream.text();
+    // El plazo también cubre la lectura del cuerpo: si vence a mitad del
+    // ICS, text() rechaza y debe salir el mismo 503 honesto, no un 500.
+    let body: string;
+    try {
+        body = await upstream.text();
+    } catch {
+        return NextResponse.json({ error: 'Backend no disponible' }, { status: 503 });
+    }
     return new NextResponse(body, {
         status: 200,
         headers: {
