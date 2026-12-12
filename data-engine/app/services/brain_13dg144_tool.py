@@ -29,6 +29,7 @@ from app.models import Company, Schedule13DGFiling
 from app.models.entities import Form144Notice
 from app.schemas import ChatResponse
 from app.services.brain_data_tools import _number, _source
+from app.services.cnmv_ps_positions import cnmv_ps_positions
 from app.services.brain_technical_tools import _companies_for_technical
 
 _MAX_ROWS = 5  # últimos filings mostrados por sección
@@ -137,7 +138,9 @@ def answer_13dg144_question(
         rows = db.scalars(
             select(Schedule13DGFiling)
             .where(
-                *tenant_filters(db, Schedule13DGFiling), Schedule13DGFiling.issuer_ticker == company.ticker
+                *tenant_filters(db, Schedule13DGFiling), Schedule13DGFiling.issuer_ticker == company.ticker,
+                # PS-ES (CNMV) no es un 13D/G: seccion propia tras flag.
+                Schedule13DGFiling.form != "PS-ES",
             )
             .order_by(Schedule13DGFiling.filing_date.desc().nulls_last())
             .limit(_MAX_ROWS)
@@ -165,6 +168,24 @@ def answer_13dg144_question(
                 if en
                 else f"No tengo ningún 13D/G guardado de {company.ticker} (hueco declarado; la ingesta es el feed SEC/CNMV, no el chat)."
             )
+
+    if wants_dg:
+        ps = cnmv_ps_positions(db, company.ticker)
+        if ps["status"] == "ok":
+            lines.append(
+                "CNMV significant holdings (official Spanish register; % declared, shares N/D):"
+                if en else
+                "Participaciones significativas CNMV (registro oficial; % declarado, acciones N/D):"
+            )
+            for holder in ps["holders"][:_MAX_ROWS]:
+                lines.append(
+                    f"- {holder['holder_name']}: {_fmt_pct(holder['pct_total'], en)}"
+                    f" (registro {holder['registry_date'] or 'N/D'})"
+                )
+            first_url = next((h["source_url"] for h in ps["holders"] if h.get("source_url")), None)
+            if first_url:
+                sources.append(_source("cnmv_ps", company.id,
+                                       f"CNMV PS {company.ticker}", first_url))
 
     if wants_144:
         rows = db.scalars(
