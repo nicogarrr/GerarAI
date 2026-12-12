@@ -212,9 +212,26 @@ def generic_alert_content(payload: dict) -> EmailContent:
     ticker = payload.get("ticker")
     footer = "Open GerarAI to see the alert details." if en else "Abre GerarAI para ver el detalle de la alerta."
     subject = f"[GerarAI] {title}"
+    # Enlace directo al aviso (tesis afectada o bandeja), fuente y cita
+    # exacta: solo si el payload los trae; sin APP_URL no se inventa dominio.
+    deep_link = payload.get("deep_link")
+    deep_link = deep_link if isinstance(deep_link, str) and deep_link.startswith(("http://", "https://")) else None
+    source_url = payload.get("source_url")
+    source_url = source_url if isinstance(source_url, str) and source_url.startswith(("http://", "https://")) else None
+    quote = payload.get("exact_quote")
+    quote = quote.strip() if isinstance(quote, str) and quote.strip() else None
+    thesis_types = {"thesis_broken", "claim_contradicted", "thesis_invalidation", "thesis_invalidation_filing"}
+    cta_label = ("See affected thesis" if en else "Ver tesis afectada") \
+        if payload.get("type") in thesis_types else ("Open in GerarAI" if en else "Abrir en GerarAI")
     lines = [f"[{severity}] {title}", "", message]
     if ticker:
         lines += ["", f"Ticker: {ticker}"]
+    if quote:
+        lines += ["", f"{'Exact quote' if en else 'Cita exacta'}: «{quote}»"]
+    if source_url:
+        lines += ["", f"{'Source' if en else 'Fuente'}: {source_url}"]
+    if deep_link:
+        lines += ["", f"{cta_label}: {deep_link}"]
     lines += ["", footer]
     html = (
         "<div style=\"font-family:Arial,Helvetica,sans-serif;color:#111\">"
@@ -222,6 +239,11 @@ def generic_alert_content(payload: dict) -> EmailContent:
         f"<h2 style=\"margin:0 0 8px\">{escape(title)}</h2>"
         f"<p style=\"white-space:pre-line\">{escape(message)}</p>"
         + (f"<p>Ticker: <strong>{escape(str(ticker))}</strong></p>" if ticker else "")
+        + (f"<blockquote style=\"margin:12px 0;padding:8px 12px;border-left:3px solid #14b8a6\">"
+           f"{escape(quote)}</blockquote>" if quote else "")
+        + (f"<p>{'Source' if en else 'Fuente'}: <a href=\"{escape(source_url, quote=True)}\">"
+           f"{escape(source_url)}</a></p>" if source_url else "")
+        + (f"<p><a href=\"{escape(deep_link, quote=True)}\">{escape(cta_label)}</a></p>" if deep_link else "")
         + f"<p style=\"font-size:12px;color:#555\">{escape(footer)}</p>"
         "</div>"
     )
