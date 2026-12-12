@@ -336,5 +336,6 @@
     "clearSelection": "Quitar selección",
     "bulkProgress": "Procesando {done} de {total}…"
   },
-  "retryAll": "Reintentar todo"
+  "retryAll": "Reintentar todo",
+  "helpJourney": "Cómo funcionan las alertas"
 }

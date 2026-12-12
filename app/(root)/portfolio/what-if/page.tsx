@@ -12,6 +12,7 @@ import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { getT } from '@/lib/i18n/server';
 
 import PortfolioRiskTabs from '@/components/portfolio/PortfolioRiskTabs';
+import { JourneyHelpLink } from '@/components/help/JourneyHelpLink';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
@@ -58,6 +59,7 @@ export default async function PortfolioWhatIfPage() {
             </Link>
           </Button>
           <h1 className="mt-1 text-3xl font-bold text-gray-100">{ti('portfolio.whatIf.title')}</h1>
+          <JourneyHelpLink journey="whatif" label={ti('portfolio.whatIf.helpJourney')} />
         </div>
       </header>
       <WhatIfSimulator holdings={holdings} />

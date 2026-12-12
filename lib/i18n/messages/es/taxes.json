@@ -405,5 +405,8 @@
     "modelo720": "Modelo 720",
     "harvest": "Cosecha fiscal",
     "ariaLabel": "Secciones de impuestos"
-  }
+  },
+  "noReportNext": "Siguiente paso: comprueba que tus operaciones estén importadas en Cartera y pulsa «Regenerar». Sin operaciones completas, el informe no puede cuadrar.",
+  "noReportAction": "Revisar operaciones en Cartera",
+  "helpJourney": "Recorrido: fiscalidad española"
 }
