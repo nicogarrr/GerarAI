@@ -5,6 +5,7 @@
     "empty": "You are not following any company yet.",
     "emptyHint": "Add positions to your portfolio or companies to your watchlist and you will see here what to study first.",
     "missingTickers": "No recommendation for {tickers}: the engine does not know those tickers.",
+    "propicksNote": "This ranking covers only your portfolio and watchlist. For new ideas across the whole market, the AI funnel selection is in",
     "sourcePortfolio": "the portfolio",
     "sourceWatchlist": "the watchlist",
     "summaryLow": "not a priority",
