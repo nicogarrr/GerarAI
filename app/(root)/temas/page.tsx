@@ -380,7 +380,7 @@ async function TemasBody({ order, requestedPage }: TemasBodyProps) {
               {t('themes.page.prev')}
             </Link>
           ) : (
-            <span aria-disabled="true" className="inline-flex min-h-11 items-center px-4 text-sm text-gray-600">{t('themes.page.prev')}</span>
+            <span aria-disabled="true" className="inline-flex min-h-11 items-center px-4 text-sm text-gray-500">{t('themes.page.prev')}</span>
           )}
           <p aria-current="page" className="text-sm tabular-nums text-gray-400">{t('themes.page.page', { page, total: pages })}</p>
           {page < pages ? (
@@ -388,7 +388,7 @@ async function TemasBody({ order, requestedPage }: TemasBodyProps) {
               {t('themes.page.next')}
             </Link>
           ) : (
-            <span aria-disabled="true" className="inline-flex min-h-11 items-center px-4 text-sm text-gray-600">{t('themes.page.next')}</span>
+            <span aria-disabled="true" className="inline-flex min-h-11 items-center px-4 text-sm text-gray-500">{t('themes.page.next')}</span>
           )}
         </nav>
       ) : null}

@@ -35,9 +35,9 @@ function Fact({ fact }: { fact?: CapitalFact }) {
 function Pager({ page, pages, onChange }: { page: number; pages: number; onChange: (value: number) => void }) {
   const t = useT();
   return <nav aria-label={t('research.shareCapital.pages')} className="flex items-center justify-between gap-4 text-sm">
-    <button className="inline-flex min-h-11 min-w-11 items-center justify-center text-teal-300 disabled:text-gray-600" disabled={page === 1} onClick={() => onChange(page - 1)}>{t('research.shareCapital.prev')}</button>
+    <button className="inline-flex min-h-11 min-w-11 items-center justify-center text-teal-300 disabled:text-gray-500" disabled={page === 1} onClick={() => onChange(page - 1)}>{t('research.shareCapital.prev')}</button>
     <span className="inline-flex min-h-11 items-center">{page} / {pages}</span>
-    <button className="inline-flex min-h-11 min-w-11 items-center justify-center text-teal-300 disabled:text-gray-600" disabled={page === pages} onClick={() => onChange(page + 1)}>{t('research.shareCapital.next')}</button>
+    <button className="inline-flex min-h-11 min-w-11 items-center justify-center text-teal-300 disabled:text-gray-500" disabled={page === pages} onClick={() => onChange(page + 1)}>{t('research.shareCapital.next')}</button>
   </nav>;
 }
 export function ShareCapitalPanel({ data }: { data: ShareCapital }) {

@@ -387,7 +387,7 @@ export function ThesisCommunityCard({
                   type="button"
                   disabled={pending || usernameDraft.trim().length === 0}
                   onClick={saveUsernameAndPublish}
-                  className="flex min-h-11 items-center rounded-lg bg-teal-700 px-4 text-sm font-medium text-white hover:bg-teal-600 disabled:opacity-50"
+                  className="flex min-h-11 items-center rounded-lg bg-teal-800 px-4 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50"
                   data-testid="thesis-username-save"
                 >
                   {t('ui.thesisCommunity.saveAndPublish')}
@@ -426,7 +426,7 @@ export function ThesisCommunityCard({
                   type="button"
                   disabled={pending || draft.trim().length === 0}
                   onClick={publish}
-                  className="flex min-h-11 items-center rounded-lg bg-teal-700 px-4 text-sm font-medium text-white hover:bg-teal-600 disabled:opacity-50"
+                  className="flex min-h-11 items-center rounded-lg bg-teal-800 px-4 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50"
                   data-testid="thesis-comment-publish"
                 >
                   {editing ? t('ui.thesisCommunity.save') : t('ui.thesisCommunity.publish')}
