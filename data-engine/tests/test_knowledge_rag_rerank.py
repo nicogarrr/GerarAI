@@ -35,6 +35,29 @@ def test_fastembed_reranker_loads_encoder_once_and_returns_floats(monkeypatch):
     assert second == [1.0]
 
 
+def test_fastembed_reranker_chunks_batches_preserving_order(monkeypatch):
+    # A18: batch=100 con chunks largos OOM-mato la eval en el cgroup de
+    # 4 GiB de la VM; el troceado acota el pico sin cambiar scores ni orden.
+    batches: list[int] = []
+
+    class _RecordingEncoder:
+        def __init__(self, model: str):
+            self.model = model
+
+        def rerank(self, query: str, passages: list[str]):
+            batches.append(len(passages))
+            return iter([float(len(p)) for p in passages])
+
+    monkeypatch.setattr(
+        "fastembed.rerank.cross_encoder.TextCrossEncoder", _RecordingEncoder
+    )
+    reranker = FastembedReranker("modelo-x", batch_size=8)
+    passages = ["x" * i for i in range(20)]
+    assert reranker.score("q", passages) == [float(i) for i in range(20)]
+    assert batches == [8, 8, 4]
+    assert reranker.score("q", []) == []
+
+
 def test_postprocessor_class_name_and_empty_inputs():
     assert RerankPostprocessor.class_name() == "KnowledgeRerankPostprocessor"
     post = RerankPostprocessor(reranker=object(), top_n=3)
