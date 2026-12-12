@@ -42,6 +42,8 @@ interface PersonalizedOverviewProps {
     userId: string;
     /** Bloque de servidor que se pinta entre Alertas y Watchlist (calendario). */
     afterAlerts?: ReactNode;
+    /** Contexto de mercado: tras «Qué ha cambiado», nunca antes (móvil primero). */
+    afterToday?: ReactNode;
     /**
      * La MISMA lectura de resultados seguidos que alimenta la tira de días
      * (EarningsDayStrip), lanzada en el servidor sin esperarla: la fila de
@@ -724,7 +726,7 @@ export default function PersonalizedOverview(props: PersonalizedOverviewProps) {
     return <PersonalizedOverviewForUser key={props.userId} {...props} />;
 }
 
-function PersonalizedOverviewForUser({ userId, afterAlerts, earningsCalendar }: PersonalizedOverviewProps) {
+function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earningsCalendar }: PersonalizedOverviewProps) {
     const t = useT();
     // Cifras y fechas con el formato del idioma elegido (antes siempre es-ES).
     const { formatUserDateTime, formatMarketDate, formatMoney, formatNumber, formatPercent, formatPrice, na: NA } = useFormat();
@@ -1037,6 +1039,8 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, earningsCalendar }: 
                 portfolioStaleAt={portfolioStaleAt}
                 earningsCalendar={earningsCalendar}
             />
+
+            {afterToday}
 
             {allZero ? <>{onboardingCard}{portfolioCard}</> : <>{portfolioCard}{onboardingCard}</>}
 
