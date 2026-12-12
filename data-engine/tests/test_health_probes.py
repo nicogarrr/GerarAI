@@ -156,6 +156,7 @@ def test_ready_reports_ready_even_when_optional_probes_hang(monkeypatch):
     monkeypatch.setattr(main_module, "_probe_redis", _hang)
     monkeypatch.setattr(main_module, "_probe_qdrant", _hang)
     monkeypatch.setattr(main_module, "_probe_minio", _hang)
+    monkeypatch.setattr(main_module, "_probe_queues", lambda _s: "ok")
 
     settings = SimpleNamespace(
         redis_url="redis://127.0.0.1:6399/0",
@@ -214,6 +215,7 @@ def test_ready_reports_object_storage_not_minio(monkeypatch):
     monkeypatch.setattr(main_module, "_probe_qdrant", lambda _s: "ok")
     monkeypatch.setattr(main_module, "_probe_minio", lambda _s: "ok")
     monkeypatch.setattr(main_module, "_probe_pool", lambda _s: "ok")
+    monkeypatch.setattr(main_module, "_probe_queues", lambda _s: "ok")
     monkeypatch.setattr(main_module, "_probe_llm", lambda _s: "ok")
 
     _, status, checks = asyncio.run(_gather_ready_full(main_module))
@@ -233,6 +235,7 @@ def test_ready_degrades_but_stays_200_on_pool_pressure(monkeypatch):
     monkeypatch.setattr(main_module, "_probe_qdrant", lambda _s: "ok")
     monkeypatch.setattr(main_module, "_probe_minio", lambda _s: "ok")
     monkeypatch.setattr(main_module, "_probe_pool", lambda _s: "error:pool_pressure")
+    monkeypatch.setattr(main_module, "_probe_queues", lambda _s: "ok")
     monkeypatch.setattr(main_module, "_probe_llm", lambda _s: "ok")
 
     code, status, checks = asyncio.run(_gather_ready_full(main_module))
@@ -242,7 +245,7 @@ def test_ready_degrades_but_stays_200_on_pool_pressure(monkeypatch):
     assert checks["pool"] == "error:pool_pressure"
 
 
-@pytest.mark.parametrize("failing", ["_probe_redis", "_probe_qdrant", "_probe_minio"])
+@pytest.mark.parametrize("failing", ["_probe_redis", "_probe_qdrant", "_probe_minio", "_probe_queues"])
 def test_ready_degrades_but_stays_200_on_optional_dependency_down(monkeypatch, failing):
     """A14: una opcional caída degrada el status agregado (antes decía
     ``ready`` con object_storage en error, medido en producción), pero el
@@ -254,6 +257,7 @@ def test_ready_degrades_but_stays_200_on_optional_dependency_down(monkeypatch, f
         "_probe_qdrant",
         "_probe_minio",
         "_probe_pool",
+        "_probe_queues",
         "_probe_llm",
     ):
         monkeypatch.setattr(
@@ -318,3 +322,22 @@ def test_public_health_never_serializes_migration_sql_or_labels(monkeypatch):
     assert "private" not in json.dumps(result)
     # Diagnostics remain available to internal callers, unchanged.
     assert health_module.schema_migration_issues() == issues
+
+
+def test_queues_status_from_watchdog_result():
+    """A15: el check de colas traduce el ultimo tick del watchdog, sin
+    revelar que cola ni su profundidad."""
+    import json
+
+    now = 1_000_000.0
+    ok = json.dumps({"ts": now - 60, "queues": 16, "stuck": []})
+    assert main_module._queues_status(ok, now=now) == "ok"
+    stuck = json.dumps({"ts": now - 60, "queues": 16, "stuck": [{"queue": "sec", "depth": 716}]})
+    assert main_module._queues_status(stuck, now=now) == "error:queue_stuck"
+    # Sin resultado o caducado no se afirma salud de las colas.
+    assert main_module._queues_status(None, now=now) == "error:queue_watchdog_no_result"
+    stale = json.dumps({"ts": now - 901, "queues": 16, "stuck": []})
+    assert main_module._queues_status(stale, now=now) == "error:queue_watchdog_stale"
+    assert main_module._queues_status("no-json", now=now) == "error:queue_watchdog_bad_result"
+    # Redis devuelve bytes si el cliente no decodifica.
+    assert main_module._queues_status(ok.encode(), now=now) == "ok"
