@@ -59,6 +59,7 @@ const SECTION_LABELS: Array<[RegExp, BrainSectionKey]> = [
  * cerebro rotulaba /research/news como la empresa "NEWS" y pedía su ficha
  * al catálogo (auditoría v1.0, 2026-10-27). */
 const RESEARCH_RESERVED_ROUTES: Array<[RegExp, BrainSectionKey]> = [
+    [/^\/screener\/fosos(?:\/|$)/i, 'researchMoatRanking'],
     [/^\/research\/moat-ranking(?:\/|$)/i, 'researchMoatRanking'],
     [/^\/research\/news(?:\/|$)/i, 'researchNews'],
     [/^\/research\/sources(?:\/|$)/i, 'researchSources'],

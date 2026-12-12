@@ -34,7 +34,8 @@ describe('typed Brain page view (not permissions or page data)', () => {
         for (const href of ['/research/moat-ranking?view=finanzas', '/research/news', '/research/brk.b', '/research/AAPL?view=financials', '/research/AAPL?view=constructor', '/research/AAPL/filings', '/stocks/AAPL', '/research/AAPL?view=tesis&view=finanzas']) {
             expect(project(href), href).toBeUndefined();
         }
-        expect(brainPageContext('/research/moat-ranking')).toEqual({ path: '/research/moat-ranking', label: 'Ranking de foso', ticker: null });
+        expect(brainPageContext('/screener/fosos')).toEqual({ path: '/screener/fosos', label: 'Ranking de foso', ticker: null });
+        expect(brainPageContext('/research/moat-ranking')?.label).toBe('Ranking de foso');
         expect(brainPageContext('/research/moat-ranking', 'en')?.label).toBe('Moat ranking');
     });
 

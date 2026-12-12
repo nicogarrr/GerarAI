@@ -74,7 +74,7 @@ Clasificar primero bajas que ya tienen evidencia primaria. Para el resto no se i
 - `/research/[ticker]/shorts`
 - `/research/[ticker]/tesis` (matriz)
 - `/research/assistant`
-- `/research/moat-ranking`
+- `/screener/fosos` (antes `/research/moat-ranking`, redirect permanente)
 - `/research/news`
 - `/research`
 - `/research/sources`

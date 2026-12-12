@@ -10,7 +10,7 @@ export type ScreenerTabKey = 'explorar' | 'filtros' | 'fosos';
 const TABS = [
   { href: '/screener', key: 'explorar', labelKey: 'screener.tabs.explore' },
   { href: '/screener?tab=filtros#filtros-guardados', key: 'filtros', labelKey: 'screener.tabs.saved' },
-  { href: '/research/moat-ranking', key: 'fosos', labelKey: 'screener.tabs.moat' },
+  { href: '/screener/fosos', key: 'fosos', labelKey: 'screener.tabs.moat' },
 ] as const;
 
 /**
@@ -33,7 +33,7 @@ export default function ScreenerTabs({ active }: { active?: ScreenerTabKey }) {
   const deduced: ScreenerTabKey =
     pathname === '/screeners' || pathname.startsWith('/screeners/')
       ? 'filtros'
-      : pathname === '/research/moat-ranking' || pathname.startsWith('/research/moat-ranking/')
+      : pathname === '/screener/fosos' || pathname.startsWith('/screener/fosos/')
         ? 'fosos'
         : 'explorar';
   const activeKey = active ?? deduced;

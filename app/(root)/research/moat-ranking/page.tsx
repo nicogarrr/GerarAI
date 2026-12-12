@@ -1,37 +1,11 @@
-import type { Metadata } from 'next';
+import { permanentRedirect } from 'next/navigation';
 
-import { MoatRankingTable } from '@/components/research/MoatRankingTable';
-import ScreenerTabs from '@/components/screener/ScreenerTabs';
-import { PageHeader } from '@/components/ui/page-header';
-import { getResearchMoatRanking } from '@/lib/actions/research.actions';
-import { i18nPageTitle } from '@/lib/i18n/metadata';
-import { getT } from '@/lib/i18n/server';
-
-export const dynamic = 'force-dynamic';
-export const revalidate = 0;
-
-export async function generateMetadata(): Promise<Metadata> {
-  return i18nPageTitle('research.moat.ranking.title');
-}
-
-export default async function MoatRankingPage() {
-  const t = await getT();
-  const ranking = await getResearchMoatRanking();
-
-  return (
-    <main className="mx-auto max-w-5xl space-y-6 p-6">
-      <ScreenerTabs />
-      <PageHeader title={t('research.moat.ranking.title')} />
-      {ranking && (ranking.evaluated.length > 0 || ranking.not_evaluable.length > 0) ? (
-        <>
-          <a className="text-sm underline" href="/api/moat/ranking?format=csv" download>
-            {t('research.moat.ranking.csv')}
-          </a>
-          <MoatRankingTable ranking={ranking} ti={t} />
-        </>
-      ) : (
-        <p className="text-sm text-muted-foreground">{t('research.moat.ranking.empty')}</p>
-      )}
-    </main>
-  );
+/**
+ * A18: Fosos es una pestaña del Screener, así que su URL canónica es
+ * /screener/fosos (antes /research/moat-ranking: la barra decía Screener y
+ * la URL/migas decían Research). Esta ruta queda solo como redirect
+ * permanente para marcadores y enlaces viejos.
+ */
+export default function MoatRankingLegacyPage() {
+  permanentRedirect('/screener/fosos');
 }

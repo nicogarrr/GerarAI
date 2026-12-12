@@ -100,7 +100,7 @@ describe('proxy /api/moat/ranking', () => {
 
   it('la página enlaza al proxy same-origin y el handler existe', () => {
     const page = readFileSync(
-      join(process.cwd(), 'app/(root)/research/moat-ranking/page.tsx'),
+      join(process.cwd(), 'app/(root)/screener/fosos/page.tsx'),
       'utf-8',
     );
     expect(page).toContain('href="/api/moat/ranking?format=csv"');
