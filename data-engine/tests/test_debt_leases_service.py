@@ -365,3 +365,24 @@ def test_fy_wins_over_quarterly_at_same_close_date(setup):
     out = build_debt_leases(db, company, TODAY)
     assert out["period_kind"] == "FY"
     assert out["net_debt_ex_operating_leases"] == 700
+
+
+def test_amendment_wins_over_reingested_original(setup):
+    """A22: manda el filed más reciente; reingerir el original (id mayor,
+    filed anterior) no resucita la cifra corregida."""
+    db, company, _ = setup
+    fact(setup, "total_debt", 900, filed=date(2026, 3, 1))   # corrección
+    fact(setup, "total_debt", 1000, filed=date(2026, 2, 1))  # original reingerido después
+    fact(setup, "cash_and_equivalents", 0, filed=date(2026, 2, 1))
+    out = build_debt_leases(db, company, TODAY)
+    assert out["net_debt_ex_operating_leases"] == 900
+    assert out["parts"]["total_debt"]["reported_on"] == "2026-03-01"
+
+
+def test_negative_or_future_filed_parts_are_not_official(setup):
+    db, company, _ = setup
+    fact(setup, "total_debt", -1000)
+    fact(setup, "cash_and_equivalents", 300)
+    assert build_debt_leases(db, company, TODAY)["reason"] == "sin_deuda_total"
+    fact(setup, "total_debt", 1000, filed=date(2027, 1, 1))
+    assert build_debt_leases(db, company, TODAY)["reason"] == "sin_deuda_total"
