@@ -615,7 +615,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-gray-400" htmlFor="kw-collection">{t('knowledge.colCollection')}</label>
-                <select className="h-11 w-full rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 text-base text-gray-200 transition-colors focus:border-teal-400 focus:outline-none md:text-sm" id="kw-collection" name="collection_id" defaultValue="">
+                <select className="h-11 w-full rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 text-base text-gray-200 transition-colors focus-visible:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-sm" id="kw-collection" name="collection_id" defaultValue="">
                   <option value="">{t('knowledge.noCollection')}</option>
                   {collections.map((collection) => <option key={collection.id} value={collection.id}>{collection.name}</option>)}
                 </select>
@@ -635,7 +635,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
                   KNOWLEDGE_DOCUMENT_TYPES, etiquetados en español. */}
               <div>
                 <label className="mb-1 block text-xs font-medium text-gray-400" htmlFor="kw-doctype">{t('knowledge.typeLabel')}</label>
-                <select className="h-11 w-full rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 text-base text-gray-200 transition-colors focus:border-teal-400 focus:outline-none md:text-sm" id="kw-doctype" name="document_type" defaultValue="book" required>
+                <select className="h-11 w-full rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 text-base text-gray-200 transition-colors focus-visible:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-sm" id="kw-doctype" name="document_type" defaultValue="book" required>
                   <option value="book">{t('knowledge.documentTypes.book')}</option>
                   <option value="fund_letter">{t('knowledge.documentTypes.fundLetter')}</option>
                   <option value="article">{t('knowledge.documentTypes.article')}</option>
@@ -661,7 +661,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
                   inglés (dato prod: 48 en / 26 es). */}
               <div>
                 <label className="mb-1 block text-xs font-medium text-gray-400" htmlFor="kw-language">{t('knowledge.languageLabel')}</label>
-                <select className="h-11 w-full rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 text-base text-gray-200 transition-colors focus:border-teal-400 focus:outline-none md:text-sm" id="kw-language" name="language" defaultValue="en" required>
+                <select className="h-11 w-full rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 text-base text-gray-200 transition-colors focus-visible:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-sm" id="kw-language" name="language" defaultValue="en" required>
                   <option value="en">{t('knowledge.languageEn')}</option>
                   <option value="es">{t('knowledge.languageEs')}</option>
                 </select>
@@ -686,7 +686,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
               <div className="mb-4 flex items-center gap-2"><Library aria-hidden="true" className="h-5 w-5 text-teal-300" /><h2 className="font-semibold text-gray-100">{t('knowledge.newCollection')}</h2></div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="grid min-w-0 content-start gap-1 text-sm text-gray-400"><span>{t('knowledge.collectionNameLabel')}</span><Input className="h-11 w-full" name="name" placeholder={t('knowledge.qualityCompounders')} required /></label>
-                <label className="grid min-w-0 content-start gap-1 text-sm text-gray-400"><span>{t('knowledge.collectionTypeLabel')}</span><select className="h-11 w-full rounded-md border border-gray-700/80 bg-surface-2 px-3 text-base text-gray-200 transition-colors focus:border-teal-400 focus:outline-none md:text-sm" name="collection_type" defaultValue="custom" required><option value="custom">{t('knowledge.collectionTypeCustom')}</option><option value="investor">{t('knowledge.collectionTypeInvestor')}</option><option value="theme">{t('knowledge.collectionTypeTheme')}</option></select></label>
+                <label className="grid min-w-0 content-start gap-1 text-sm text-gray-400"><span>{t('knowledge.collectionTypeLabel')}</span><select className="h-11 w-full rounded-md border border-gray-700/80 bg-surface-2 px-3 text-base text-gray-200 transition-colors focus-visible:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-sm" name="collection_type" defaultValue="custom" required><option value="custom">{t('knowledge.collectionTypeCustom')}</option><option value="investor">{t('knowledge.collectionTypeInvestor')}</option><option value="theme">{t('knowledge.collectionTypeTheme')}</option></select></label>
                 <label className="grid min-w-0 content-start gap-1 text-sm text-gray-400 sm:col-span-2"><span>{t('knowledge.collectionDescriptionLabel')}</span><Textarea className="min-h-[88px] w-full" name="description" placeholder={t('knowledge.collectionDescriptionPlaceholder')} /></label>
                 <Button className="h-11 w-full sm:col-span-2 sm:w-fit" type="submit">{t('knowledge.createCollection')}</Button>
               </div>
