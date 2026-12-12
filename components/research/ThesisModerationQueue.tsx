@@ -7,10 +7,12 @@ import {
   type ThesisModerationItem,
 } from '@/lib/actions/thesis-community.actions';
 
-const REASON_KEYS: Record<string, 'reasonSpam' | 'reasonAbuse' | 'reasonFalseData' | 'reasonOther'> = {
+const REASON_KEYS: Record<string, 'reasonSpam' | 'reasonAbuse' | 'reasonFalseData' | 'reasonPersonalData' | 'reasonReturnPromise' | 'reasonOther'> = {
   spam: 'reasonSpam',
   abuso: 'reasonAbuse',
   datos_falsos: 'reasonFalseData',
+  datos_personales: 'reasonPersonalData',
+  promesa: 'reasonReturnPromise',
   otro: 'reasonOther',
 };
 
