@@ -22,7 +22,13 @@ test('production backend and default worker preserve measured CPU caps and memor
     // 2026-10-31 ya no se justifican y financian postgres/alerts).
     assert.match(limits('worker'), /limits:\s*\n\s*cpus: "0\.75"\s*\n\s*memory: 1G/);
     // Carril dedicado de prices (frescura intradia 15 min sin el backlog de default).
-    assert.match(limits('worker-prices'), /limits:\s*\n\s*cpus: "0\.50"\s*\n\s*memory: 640M/);
+    assert.match(limits('worker-prices'), /limits:\s*\n\s*cpus: "0\.75"\s*\n\s*memory: 640M/);
+    // A24-6 (2026-12-12, deploy 267d3090, 23 min tras arranque): throttling
+    // cgroup medido alerts 107 s (cap 0.75), prices 84 s y yahoo 41 s (cap
+    // 0.50) con load host 1,1/4 OCPU: el techo, no el host, frena. Caps CPU
+    // son techos, no reservas; memoria intacta (suma guard sin cambio).
+    assert.match(limits('worker-alerts'), /limits:\s*\n\s*cpus: "1\.00"\s*\n\s*memory: 768M/);
+    assert.match(limits('worker-yahoo'), /limits:\s*\n\s*cpus: "0\.75"\s*\n\s*memory: 384M/);
     // worker-knowledge: 4G medido por el Piloto (16-nov-2026): e5-large carga
     // con ru_maxrss 1,60 GiB y memory.peak 2,74 GiB; con 512M y con 1,5G el
     // kernel mataba el worker (CONSTRAINT_MEMCG). El guard siguiente limita
