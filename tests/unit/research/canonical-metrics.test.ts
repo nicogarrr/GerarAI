@@ -8,6 +8,7 @@ import {
   canonicalDividendYield,
   canonicalEpsTtm,
   canonicalEpsTtmPeriodEnd,
+  canonicalEpsTtmProvenance,
   canonicalNetDebt,
   canonicalOneYearReturn,
   canonicalPayout,
@@ -36,6 +37,11 @@ describe('canonical-metrics (auditoría 6, hallazgo 5)', () => {
     expect(canonicalEpsTtmPeriodEnd({ ...ttm, metrics: [{ ...eps, basis: 'FY' }] })).toBeNull();
     expect(canonicalEpsTtmPeriodEnd({ ...ttm, metrics: [{ ...eps, period_end: null }] })).toBeNull();
     expect(canonicalEpsTtmPeriodEnd(null)).toBeNull();
+    // Procedencia del mismo hecho (A15-6): OFICIAL/INFERIDO, nunca SIN_DATOS.
+    expect(canonicalEpsTtmProvenance(ttm)).toBe('OFICIAL');
+    expect(canonicalEpsTtmProvenance({ ...ttm, metrics: [{ ...eps, provenance: 'INFERIDO' }] })).toBe('INFERIDO');
+    expect(canonicalEpsTtmProvenance({ ...ttm, metrics: [{ ...eps, provenance: 'SIN_DATOS' }] })).toBeNull();
+    expect(canonicalEpsTtmProvenance(null)).toBeNull();
     expect(canonicalPer(quote, extracted)).toBeCloseTo(15.82, 2);
     expect(canonicalPer(quote, { value: 0, currency: 'USD' })).toBeNull();
     expect(canonicalPer(quote, { value: -3, currency: 'USD' })).toBeNull();
