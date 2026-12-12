@@ -280,11 +280,13 @@ def load_screener_ratios(
                         "provenance": eps_ttm.provenance,
                         "calculation": "close / eps_diluted TTM",
                     }
-            elif years:
-                # Respaldo FY: SOLO el último ejercicio. Antes el bucle
-                # saltaba al último año con beneficio y una empresa en
-                # pérdidas filtraba por el PER de un ejercicio viejo.
-                year = years[0]
+            elif eps_years := [y for (y, m) in facts_for_company if m == "eps_diluted"]:
+                # Respaldo FY: SOLO el último ejercicio con EPS. Antes el
+                # bucle saltaba al último año con beneficio y una empresa en
+                # pérdidas filtraba por el PER de un ejercicio viejo; y el
+                # año salía de cualquier métrica, así que un FY con revenue
+                # pero aún sin EPS tapaba el PER FY anterior (N/D falso).
+                year = max(eps_years)
                 eps = facts_for_company.get((year, "eps_diluted"))
                 if eps and eps.value and eps.value > 0 and _unit_currency(eps.unit) == currency:
                     # El precio es de HOY: si hubo split tras el cierre del
