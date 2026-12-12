@@ -27,6 +27,7 @@ EXPECTED_IDS = {
     "ir_rss",
     "official_fx",
     "macro_calendar",
+    "bde",
 }
 
 
@@ -68,7 +69,9 @@ def test_el_catalogo_no_toca_el_enrutado_macro_del_cerebro():
     assert [spec.id for spec in MACRO_SOURCES] == [
         "ecb",
         "eurostat",
+        "bde",
         "treasury",
+        "fed_h41",
         "nyfed",
         "bls",
         "bea",
