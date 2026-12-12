@@ -35,6 +35,7 @@ from sqlalchemy.orm import Session
 
 from app.models.market_bar import MarketBar, MarketGap
 from app.services.histdata_ingest import Bar, find_gaps
+from app.services.data_source_health import get_data_source_registry
 from app.services.provider_catalog import DATA_PROVIDER_CATALOG
 from app.services.tenant_provider_settings_service import resolve_provider_key
 
@@ -310,6 +311,14 @@ def ingest_twelvedata_fx(
             db.rollback()
             errors.append({"symbol": series_key, "error": type(exc).__name__})
     status = "ok" if series and not errors else ("partial" if series else "failed")
+    # Salud de la fuente: sin esto una caida de Twelve Data (429 de cuota,
+    # clave muerta) solo vivia en el retorno de esta ejecucion y el panel
+    # de fuentes la seguia mostrando como nunca sondeada.
+    registry = get_data_source_registry()
+    if status == "failed":
+        registry.record_failure("twelvedata", f"ingesta FX sin series: {errors[0]['error'] if errors else 'sin detalle'}")
+    else:
+        registry.record_success("twelvedata")
     return {"status": status, "series": series, "errors": errors}
 
 

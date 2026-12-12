@@ -392,6 +392,30 @@ class DataSourceHealthRegistry:
                 is_primary=False,
                 fallback_source=None,
             ),
+            # Alta 2026-12-12 (equipo datos): fichas que existian con
+            # health_key=None y conectores que registraban en el vacio
+            # (amf_vad) o ni registraban (fed_iorb, treasury_auctions,
+            # twelvedata): su caida era invisible en el panel de salud.
+            "fed_iorb": DataSourceStatus(
+                name="Federal Reserve (IORB, H.15/PRATES)",
+                is_primary=False,
+                fallback_source=None,
+            ),
+            "treasury_auctions": DataSourceStatus(
+                name="TreasuryDirect (subastas)",
+                is_primary=False,
+                fallback_source=None,
+            ),
+            "twelvedata": DataSourceStatus(
+                name="Twelve Data (FX BYOK)",
+                is_primary=False,
+                fallback_source=None,
+            ),
+            "amf_vad": DataSourceStatus(
+                name="AMF (ventas en corto, Francia)",
+                is_primary=False,
+                fallback_source=None,
+            ),
         }
 
     def get_status(self, source_key: str) -> DataSourceStatus:

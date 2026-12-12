@@ -72,11 +72,7 @@ def test_pendientes_de_alta_en_salud_declarados() -> None:
     # health_key=None y este test pinea la lista para que dar de alta
     # un circuito sea quitar una fila, no descubrir el hueco.
     assert {card.key for card in providers_without_health_circuit()} == {
-        "fed_iorb",
-        "treasury_auctions",
-        "twelvedata",
         "marketstack",
-        "amf_vad",
         "llm",
     }
 

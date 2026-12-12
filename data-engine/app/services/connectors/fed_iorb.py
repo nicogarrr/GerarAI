@@ -12,7 +12,10 @@ import httpx
 from defusedxml.common import DefusedXmlException
 from defusedxml.ElementTree import fromstring
 
+from app.services.data_source_health import get_data_source_registry
 from app.services.public_fetch import fetch_public_url_async
+
+REGISTRY_KEY = "fed_iorb"
 
 URL = "https://www.federalreserve.gov/releases/prates/data/FRB_prates_xml.zip"
 SOURCE_URL = "https://www.federalreserve.gov/monetarypolicy/reserve-balances.htm"
@@ -85,5 +88,9 @@ class IorbClient:
                 if final_url != URL or content_type not in ("application/zip", "application/x-zip-compressed"):
                     raise ValueError("fuente final o tipo de contenido de PRATES inesperado")
         except (httpx.HTTPError, ValueError) as exc:
+            get_data_source_registry().record_failure(
+                REGISTRY_KEY, f"descarga PRATES: {type(exc).__name__}"
+            )
             raise IorbError("descarga PRATES no disponible") from exc
+        get_data_source_registry().record_success(REGISTRY_KEY)
         return parse_iorb_zip(raw, requested_date)
