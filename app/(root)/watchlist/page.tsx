@@ -837,7 +837,8 @@ export default async function WatchlistPage({
                                         </>)}
                                         <TableCell className="block font-mono text-gray-400 xl:table-cell xl:text-right" title={stock.marketCap === null && stock.metricsNotApplicable && !stock.metricsReadFailed ? t('watchlist.page.noMetricsTitle') : undefined}>
                                             <span className="block font-sans text-xs text-gray-500 xl:hidden">{t('watchlist.page.sort.marketCap')}</span>
-                                            {stock.marketCap !== null ? formatMarketCap(stock.marketCap, stock.currency) : NA}{stock.marketCap !== null && stock.marketCapDerived ? <span className="ml-1 font-sans text-xs text-gray-500">· {t('watchlist.page.derived')}</span> : null}{stock.marketCap === null ? <sup aria-hidden="true" className="ml-0.5 font-sans text-[10px] text-gray-500">*</sup> : null}
+                                            {stock.marketCap !== null ? formatMarketCap(stock.marketCap, stock.marketCapCurrency ?? stock.currency) : NA}{stock.marketCap !== null && stock.marketCapDerived ? <span className="ml-1 font-sans text-xs text-gray-500">· {t('watchlist.page.derived')}</span> : null}{stock.marketCap === null ? <sup aria-hidden="true" className="ml-0.5 font-sans text-[10px] text-gray-500">*</sup> : null}
+                                            {stock.marketCap !== null && stock.marketCapAsOf ? <span className="block font-sans text-xs text-gray-500">{t('watchlist.page.capAsOf', { date: formatMarketDate(stock.marketCapAsOf) })}</span> : null}
                                         </TableCell>
                                         <TableCell className="block xl:table-cell xl:text-right">
                                             <span className="block text-xs text-gray-500 xl:hidden">{stock.peKind === 'fy' ? t('watchlist.page.peFy') : t('watchlist.page.peTtm')}</span>

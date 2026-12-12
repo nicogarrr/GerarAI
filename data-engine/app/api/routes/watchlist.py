@@ -731,6 +731,18 @@ def watchlist_metrics(symbol: str, db: Session = Depends(get_db)) -> dict:
     market_cap = cap["value"] if cap is not None else None
     if cap is not None:
         sources.append(f"Capitalización: {cap['source']}")
+    # Divisa/fecha/fuente PROPIAS del hecho de capitalización (A19): la
+    # lista formateaba el cap con la divisa del listado y sin fecha, así
+    # que un hecho en USD (backfill Finnhub, unit USD siempre) de una
+    # emisora EUR se rotulaba en euros y un cap de hace meses parecía
+    # vigente; la ficha ya enseñaba fuente y fecha y descartaba el hecho
+    # si la divisa no era la del listado.
+    cap_fields = {
+        "market_cap_currency": cap["currency"] if cap is not None else None,
+        "market_cap_source": cap["source"] if cap is not None else None,
+        "market_cap_as_of": cap["as_of"] if cap is not None else None,
+        "market_cap_derived": bool(cap["derived"]) if cap is not None else None,
+    }
 
     price_row = db.execute(
         select(MarketPrice)
@@ -746,7 +758,7 @@ def watchlist_metrics(symbol: str, db: Session = Depends(get_db)) -> dict:
     if ttm_decided:
         if ttm_source:
             sources.append(ttm_source)
-        return {"market_cap": market_cap, "per": ttm_per,
+        return {**cap_fields, "market_cap": market_cap, "per": ttm_per,
                 "currency": company.currency, "sources": sources,
                 "per_eps": _live_per_eps(ttm_eps, price_row, company), "per_price": ttm_close,
                 "per_price_date": price_row.date.isoformat() if price_row else None,
@@ -766,14 +778,14 @@ def watchlist_metrics(symbol: str, db: Session = Depends(get_db)) -> dict:
 
     if eps_row is not None and (reason := fact_quarantine_reason(eps_row)):
         sources.append(f"PER: N/D: {reason}")
-        return {"market_cap": market_cap, "per": None,
+        return {**cap_fields, "market_cap": market_cap, "per": None,
                 "currency": company.currency, "sources": sources}
     # Regla «per-antiguedad-v2»: un BPA anual cuyo ejercicio cerró hace más de 18 meses no es «el último
     # ejercicio»: el informe siguiente ya debería estar publicado y falta en la base (ERF.PA con el PER sobre
     # FY2024 en nov-2026; ASTS citando FY2021). N/D con el motivo, nunca el ratio viejo como si fuera actual.
     if eps_row is not None and (stale := _stale_annual_reason(eps_row, today)):
         sources.append(f"PER: N/D: {stale}")
-        return {"market_cap": market_cap, "per": None,
+        return {**cap_fields, "market_cap": market_cap, "per": None,
                 "currency": company.currency, "sources": sources}
     # Regla «per-ultimo-ejercicio-v1»: el PER es del ÚLTIMO ejercicio, no del último con beneficio. Filtrar
     # EPS > 0 hacía que una empresa en pérdidas tomara el último año positivo (ABCL: PER 23,8 con el BPA de
@@ -781,7 +793,7 @@ def watchlist_metrics(symbol: str, db: Session = Depends(get_db)) -> dict:
     if eps_row is not None and float(eps_row.value) <= 0:
         sources.append(f"PER: N/D: {eps_row.metric} FY{eps_row.fiscal_year} = {float(eps_row.value):g} "
                        f"({eps_row.source_type}): sin beneficio no hay PER")
-        return {"market_cap": market_cap, "per": None,
+        return {**cap_fields, "market_cap": market_cap, "per": None,
                 "currency": company.currency, "sources": sources}
     per = None
     fy_eps = fy_close = None
@@ -809,7 +821,7 @@ def watchlist_metrics(symbol: str, db: Session = Depends(get_db)) -> dict:
                 f"PER: N/D: EPS {eps_row.metric} FY{eps_row.fiscal_year} en "
                 f"{eps_ccy} y cierre del listado en {list_ccy}: mezclar "
                 "divisas fabrica el ratio")
-            return {"market_cap": market_cap, "per": None,
+            return {**cap_fields, "market_cap": market_cap, "per": None,
                     "currency": company.currency, "sources": sources}
 
         # El cierre es de hoy: EPS en acciones actuales o el PER sale
@@ -823,7 +835,7 @@ def watchlist_metrics(symbol: str, db: Session = Depends(get_db)) -> dict:
             sources.append(
                 f"PER: N/D: el último cierre ({price_row.date.isoformat()}) es "
                 "anterior a un split ya efectivo y no se sabe si ya viene ajustado")
-            return {"market_cap": market_cap, "per": None,
+            return {**cap_fields, "market_cap": market_cap, "per": None,
                     "currency": company.currency, "sources": sources}
         split_factor = fact_split_factor(
             split_events,
@@ -846,7 +858,7 @@ def watchlist_metrics(symbol: str, db: Session = Depends(get_db)) -> dict:
             sources.append(
                 f"PER: N/D: cierre en {price_row.quote_currency} sin tipo de cambio "
                 f"a {company.currency} para {price_row.date.isoformat()}")
-            return {"market_cap": market_cap, "per": None,
+            return {**cap_fields, "market_cap": market_cap, "per": None,
                     "currency": company.currency, "sources": sources}
         # ADR (A19): misma regla que el TTM canónico y el screener: cierre
         # por ADR contra BPA por ordinaria exige el ratio; sin ratio válido
@@ -859,7 +871,7 @@ def watchlist_metrics(symbol: str, db: Session = Depends(get_db)) -> dict:
                 "PER: N/D: ADR sin ratio válido (ordinarias por ADR): el "
                 "cierre es por ADR y el BPA por ordinaria, sin el ratio el "
                 "PER sale inflado por ese factor")
-            return {"market_cap": market_cap, "per": None,
+            return {**cap_fields, "market_cap": market_cap, "per": None,
                     "currency": company.currency, "sources": sources}
         ratio = adr_ratio(company) or 1.0
         fy_close = float(close / Decimal(company_divisor))
@@ -876,7 +888,7 @@ def watchlist_metrics(symbol: str, db: Session = Depends(get_db)) -> dict:
             source += "; dato ajustado, PDF anual revisado: " + eps_row.source.source_url
         sources.append(source)
 
-    return {"market_cap": market_cap, "per": per,
+    return {**cap_fields, "market_cap": market_cap, "per": per,
             "currency": company.currency, "sources": sources,
             "per_eps": _live_per_eps(fy_eps, price_row, company), "per_price": fy_close,
             "per_price_date": price_row.date.isoformat() if per is not None and price_row else None,

@@ -22,6 +22,8 @@ export function emptyWatchlistEntry(
         changePercent: null,
         marketCap: null,
         marketCapDerived: false,
+        marketCapCurrency: null,
+        marketCapAsOf: null,
         peRatio: null,
         peKind: null,
         peSource: null,

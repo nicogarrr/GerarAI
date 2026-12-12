@@ -347,8 +347,28 @@ def canonical_market_cap(db: Session, company: Company) -> dict[str, Any] | None
             .limit(1)
         ).scalar_one_or_none()
 
+    def _period_date(row: FinancialFact | None) -> date | None:
+        period = str(getattr(row, "period", "") or "")
+        try:
+            return date.fromisoformat(period[:10])
+        except ValueError:
+            return None
+
     cap_row = _cap_row()
-    if cap_row is None or (not cap_row.is_reported and cap_row.source_type == DERIVED_SOURCE):
+    # Reportada vieja (A19): el orden is_reported primero servía un cap de
+    # proveedor de hace meses como vigente (su periodo es la fecha de la
+    # cotización del backfill, sin cadencia diaria garantizada) tapando el
+    # derivado precio x acciones de esta semana. Con más de 30 días se
+    # refresca el derivado y manda el de periodo más reciente; sin derivado
+    # calculable se sirve la reportada CON su fecha (mejor fechada que N/D).
+    stale_reported = (
+        cap_row is not None and cap_row.is_reported
+        and (period_date := _period_date(cap_row)) is not None
+        and (datetime.now(UTC).date() - period_date).days > 30
+    )
+    if cap_row is None or stale_reported or (
+        not cap_row.is_reported and cap_row.source_type == DERIVED_SOURCE
+    ):
         # Un derivado es un respaldo calculado, no un dato: se REFRESCA en
         # cada lectura (un derivado antiguo erróneo se serviría
         # indefinidamente). Idempotente; nunca pisa un cap de proveedor.
@@ -360,7 +380,24 @@ def canonical_market_cap(db: Session, company: Company) -> dict[str, Any] | None
             db.commit()
         except SQLAlchemyError:
             db.rollback()
-        cap_row = _cap_row()
+        refreshed = _cap_row()
+        if stale_reported:
+            derived_row = db.execute(
+                select(FinancialFact)
+                .where(FinancialFact.company_id == company.id,
+                       FinancialFact.metric == "market_cap",
+                       FinancialFact.source_type == DERIVED_SOURCE)
+                .order_by(desc(FinancialFact.period))
+                .limit(1)
+            ).scalar_one_or_none()
+            derived_date, reported_date = _period_date(derived_row), _period_date(cap_row)
+            if derived_row is not None and derived_date is not None and (
+                reported_date is None or derived_date > reported_date
+            ):
+                cap_row = derived_row
+            # Sin derivado más reciente: se conserva la reportada fechada.
+        else:
+            cap_row = refreshed
     if cap_row is None or cap_row.value is None or float(cap_row.value) <= 0:
         return None
     derived = not cap_row.is_reported

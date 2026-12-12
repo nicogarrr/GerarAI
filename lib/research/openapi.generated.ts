@@ -9499,12 +9499,32 @@ export interface components {
             proposed_action_targets?: components["schemas"]["ProposedActionTarget"][];
             /** Proposed Actions */
             proposed_actions?: string[];
+            /** Risks */
+            risks?: components["schemas"]["ChatRisk"][];
             /** Sections */
             sections?: components["schemas"]["SynthesisSection"][];
             /** Sources */
             sources: {
                 [key: string]: unknown;
             }[];
+        };
+        /**
+         * ChatRisk
+         * @description Riesgo tipado de una respuesta del Cerebro (A19).
+         *
+         *     Derivado en servidor de la evidencia verificada (fuentes, suficiencia),
+         *     nunca declarado por el modelo: igual que la confianza (#8145), un
+         *     modelo puede declarar «sin riesgos» con una sola fuente. ``kind`` es
+         *     el contrato estable para la UI; ``detail`` es el texto visible.
+         */
+        ChatRisk: {
+            /** Detail */
+            detail: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "insufficient_data" | "no_sources" | "single_source" | "no_financial_facts" | "doctrine_not_company_data";
         };
         /**
          * ChatTurn
@@ -17669,6 +17689,14 @@ export interface components {
             currency: string | null;
             /** Market Cap */
             market_cap: number | null;
+            /** Market Cap As Of */
+            market_cap_as_of?: string | null;
+            /** Market Cap Currency */
+            market_cap_currency?: string | null;
+            /** Market Cap Derived */
+            market_cap_derived?: boolean | null;
+            /** Market Cap Source */
+            market_cap_source?: string | null;
             /** Per */
             per: number | null;
             /** Per Eps */

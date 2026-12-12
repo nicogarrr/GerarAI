@@ -187,8 +187,13 @@ def test_watchlist_metrics_endpoint_honest_nulls(db):
     company = _company(db, ticker="NODATA")
     db.commit()
     payload = watchlist_metrics("NODATA", db)
+    # per_* (A18) y market_cap_* (A19) viajan a null: huecos honestos.
     assert payload == {"market_cap": None, "per": None,
-                       "currency": "EUR", "sources": []}
+                       "currency": "EUR", "sources": [],
+                       "per_eps": None, "per_price": None,
+                       "per_price_date": None, "per_kind": None,
+                       "market_cap_currency": None, "market_cap_source": None,
+                       "market_cap_as_of": None, "market_cap_derived": None}
     assert watchlist_metrics("UNKNOWN", db)["market_cap"] is None
 def _split(db, company, effective, ratio):
     db.add(CorporateAction(
@@ -635,3 +640,43 @@ def test_watchlist_per_nd_when_close_before_effective_split(db):
     assert payload["per"] is None
     assert payload["market_cap"] is None
     assert any("anterior a un split ya efectivo" in s for s in payload["sources"])
+
+
+def test_canonical_stale_reported_yields_to_fresh_derived(db):
+    # A19: cap de proveedor con periodo de hace 90 días (backfill sin
+    # cadencia diaria) tapaba el derivado precio x acciones de esta semana
+    # y se servía como vigente. Manda el de periodo más reciente.
+    from app.services.derived_market_cap_service import canonical_market_cap
+
+    company = _company(db, ticker="STAL", currency="EUR")
+    _price(db, company, Decimal("10"), TODAY - timedelta(days=1))
+    _fact(db, company, "shares_outstanding", 100_000_000, year=None, source="SEC")
+    db.add(FinancialFact(
+        company_id=company.id, metric="market_cap", value=Decimal("500000000"),
+        unit="USD", period=(TODAY - timedelta(days=90)).isoformat(),
+        source_type="Finnhub", is_reported=True, tenant_id=1,
+    ))
+    db.commit()
+    cap = canonical_market_cap(db, company)
+    assert cap is not None and cap["derived"] is True, cap
+    assert cap["value"] == pytest.approx(10 * 100_000_000)
+    assert cap["currency"] == "EUR"
+    assert cap["as_of"] == (TODAY - timedelta(days=1)).isoformat()
+
+
+def test_canonical_fresh_reported_still_wins(db):
+    # Reportada reciente: sigue mandando sobre el derivado (A18).
+    from app.services.derived_market_cap_service import canonical_market_cap
+
+    company = _company(db, ticker="FRSH", currency="EUR")
+    _price(db, company, Decimal("10"), TODAY - timedelta(days=1))
+    _fact(db, company, "shares_outstanding", 100_000_000, year=None, source="SEC")
+    db.add(FinancialFact(
+        company_id=company.id, metric="market_cap", value=Decimal("1230000000"),
+        unit="EUR", period=(TODAY - timedelta(days=2)).isoformat(),
+        source_type="Finnhub", is_reported=True, tenant_id=1,
+    ))
+    db.commit()
+    cap = canonical_market_cap(db, company)
+    assert cap is not None and cap["derived"] is False, cap
+    assert cap["value"] == pytest.approx(1_230_000_000)
