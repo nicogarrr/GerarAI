@@ -392,6 +392,8 @@
     "peLabel": "PER (TTM)",
     "perSourceNote": "Precio vivo / BPA TTM · cierre {date}",
     "epsLabel": "BPA (TTM)",
+    "epsNote": "Cierre {date} · {provenance}",
+    "epsInferred": "BPA INFERIDO",
     "dividendYieldLabel": "Rentabilidad por dividendo",
     "payoutNote": "Payout {pct}",
     "dividendRateNote": "Dividendo anual {amount}",
