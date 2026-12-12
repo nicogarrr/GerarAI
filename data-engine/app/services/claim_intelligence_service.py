@@ -502,6 +502,10 @@ class ClaimIntelligenceService:
                         "materiality_score": extracted.materiality_score,
                         "similarity": round(match.similarity, 4) if match else None,
                         "source_tier": source_tier.key,
+                        # La URL exacta del documento: sin ella la evidencia
+                        # aplicada guardaba quote+chunk pero source_url None
+                        # y el aviso no podia abrir la frase del informe.
+                        "source_url": document.source_url,
                         "automatic": True,
                         **({"jev_claim_routing": routing} if routing else {}),
                     },
@@ -742,13 +746,29 @@ class ClaimIntelligenceService:
         claim.last_reviewed_at = datetime.now(UTC)
         suggestion.status = "auto_applied" if automatic else "accepted"
 
-        if status in {"contradicted", "superseded", "stale", "uncertain"}:
+        # Tesis viva: confirmar tambien es un cambio. Antes solo lo negativo
+        # dejaba ThesisChange y «que ha cambiado» nunca decia que supuesto
+        # se confirmo; el resultado solo aparecia si dolia. Lo confirmado se
+        # registra sin exigir revision (no genera aviso: create_from_change
+        # devuelve None sin requires_review), pero queda en el recorrido.
+        # Reaplicar la misma evidencia (mismo chunk y relacion) no es un
+        # suceso nuevo: la evidencia ya estaba y su cambio ya se registro;
+        # sin esta guarda cada reescaneo duplicaba la tarjeta.
+        if duplicate is None and status in {
+            "supported", "contradicted", "superseded", "stale", "uncertain"
+        }:
             change = ThesisChange(
                 company_id=claim.company_id,
                 from_version_id=claim.thesis_version_id,
                 to_version_id=claim.thesis_version_id,
                 change_type=claim_change_type(status),
-                impact_direction="negative" if status in {"contradicted", "stale"} else "mixed",
+                impact_direction=(
+                    "positive"
+                    if status == "supported"
+                    else "negative"
+                    if status in {"contradicted", "stale"}
+                    else "mixed"
+                ),
                 materiality_score=claim.materiality_score,
                 summary=(
                     f"La evidencia automática clasificó la afirmación como "
@@ -756,7 +776,7 @@ class ClaimIntelligenceService:
                 ),
                 affected_claim_ids=[claim.id],
                 affected_metrics=[],
-                requires_review=True,
+                requires_review=status != "supported",
             )
             db.add(change)
             db.flush()

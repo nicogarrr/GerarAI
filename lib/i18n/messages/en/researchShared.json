@@ -97,7 +97,8 @@
       "claimContradiction": "contradicted claim",
       "claimSuperseded": "superseded claim",
       "claimStale": "outdated claim",
-      "claimUncertain": "uncertain claim"
+      "claimUncertain": "uncertain claim",
+      "claimSupported": "supported claim"
     }
   },
   "pageOf": "Page {current} of {total}",

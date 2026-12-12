@@ -13,6 +13,7 @@ const CHANGE_TYPE_KEYS: Record<string, TranslationKey> = {
     news_material_update: 'researchShared.changeCopy.type.newsMaterialUpdate',
     news_potential_invalidation: 'researchShared.changeCopy.type.newsPotentialInvalidation',
     news_material_positive: 'researchShared.changeCopy.type.newsMaterialPositive',
+    claim_supported: 'researchShared.changeCopy.type.claimSupported',
     claim_contradiction: 'researchShared.changeCopy.type.claimContradiction',
     claim_superseded: 'researchShared.changeCopy.type.claimSuperseded',
     claim_stale: 'researchShared.changeCopy.type.claimStale',

@@ -1,4 +1,5 @@
 CLAIM_CHANGE_TYPE_BY_STATUS = {
+    "supported": "claim_supported",
     "contradicted": "claim_contradiction",
     "superseded": "claim_superseded",
     "stale": "claim_stale",
