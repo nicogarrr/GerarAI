@@ -31,6 +31,8 @@ export type CanonicalFairValue = {
   reason: string | null;
   missing_inputs?: string[];
   warnings?: unknown;
+  /** Aviso de banda 0,2x-5x del motor, si la cifra cae fuera (A22). */
+  plausibility_warning?: { code?: string; message_es?: string; ratio_to_price?: number; band?: number[] } | null;
   estimated_inputs?: string[];
   method_label?: string | null;
   currency?: string | null;

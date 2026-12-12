@@ -419,6 +419,7 @@
     "whyNoValue": "Why: {reason}",
     "missingInputs": "Missing: {list}",
     "warnings": "Model warnings",
+    "plausibilityWarning": "Plausibility warning: {message}",
     "estimatedInputs": "With estimated inputs: {list}",
     "precedence": "Precedence: {text}",
     "precedenceFallback": "current published thesis > publishable engine > old thesis > indicative engine",

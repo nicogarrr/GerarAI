@@ -84,6 +84,11 @@ class Candidate:
     # Avisos del motor (tope P/B, NAV llevado a 0...): el valor se sirve con el
     # aviso visible, nunca con el tope escondido.
     warnings: tuple[str, ...] = ()
+    # Aviso de banda de plausibilidad (0,2x-5x el precio) que el motor dejo
+    # en su resultado. Viajaba solo en la vista de valoracion: la tarjeta de
+    # la ficha, el PDF y el resto de consumidores canonicos mostraban la
+    # cifra fuera de banda sin el aviso (A22). Se sirve con la lectura.
+    plausibility_warning: dict | None = None
     # Vigencia de la tesis frente a sus insumos y al motor (solo candidatos
     # tesis). None = sin evidencia en ningún sentido (no desplaza: la cifra
     # revisada no se esconde por no poder comprobar); False = desactualizada
@@ -342,6 +347,8 @@ def _reading(source: str, candidate: Candidate, *, stale: bool, rule: str) -> di
             "low": round(candidate.range_low, 4),
             "high": round(candidate.range_high, 4),
         }
+    if candidate.plausibility_warning:
+        label += " · fuera de banda de plausibilidad"
     return {
         "value": round(candidate.value, 4),
         "scenario_range": scenario_range,
@@ -350,6 +357,7 @@ def _reading(source: str, candidate: Candidate, *, stale: bool, rule: str) -> di
         **({"estimated_inputs": list(candidate.estimated_inputs)} if candidate.estimated_inputs else {}),
         **({"method_label": candidate.method_label} if candidate.method_label else {}),
         **({"warnings": list(candidate.warnings)} if candidate.warnings and source != "tesis" else {}),
+        **({"plausibility_warning": candidate.plausibility_warning} if candidate.plausibility_warning else {}),
         # Una tesis publicada es una cifra final; el motor solo si es publicable.
         "publishable": source != "motor_orientativo",
         "as_of": candidate.as_of.isoformat() if candidate.as_of else None,
@@ -550,6 +558,7 @@ def thesis_candidates(
             thesis_version=int(row.version),
             inputs_fresh=freshness.get(int(row.company_id)),
             model_current=model_current.get(int(row.company_id)),
+            plausibility_warning=_plausibility_warning(basis),
             **_candidate_units(basis),
             **_scenario_range(basis, row.bear_value, row.bull_value),
         )
@@ -699,6 +708,26 @@ def _engine_warnings(payload: object) -> tuple[str, ...]:
         if len(out) >= WARNING_MAX_ITEMS:
             break
     return tuple(out)
+
+
+def _plausibility_warning(payload: object) -> dict | None:
+    """Aviso de banda del resultado del motor, saneado (nunca inventado)."""
+    if not isinstance(payload, dict):
+        return None
+    warning = payload.get("plausibility_warning")
+    if not isinstance(warning, dict):
+        return None
+    message = warning.get("message_es")
+    ratio = warning.get("ratio_to_price")
+    if not isinstance(message, str) or not message.strip():
+        return None
+    out: dict = {"code": "fair_value_far_from_price", "message_es": message.strip()[:400]}
+    if isinstance(ratio, (int, float)) and not isinstance(ratio, bool) and math.isfinite(ratio):
+        out["ratio_to_price"] = float(ratio)
+    band = warning.get("band")
+    if isinstance(band, (list, tuple)) and len(band) == 2:
+        out["band"] = [float(band[0]), float(band[1])]
+    return out
 
 
 def _method_label(payload: object) -> str | None:
@@ -980,6 +1009,7 @@ def persisted_engine_readings(
             estimated_inputs=_estimated_inputs(payload),
             method_label=_method_label(payload),
             warnings=_engine_warnings(payload),
+            plausibility_warning=_plausibility_warning(payload),
             **_candidate_units(payload),
             **_scenario_range(payload, payload.get("bear_value"), payload.get("bull_value")),
         )
@@ -1154,6 +1184,7 @@ def resolve_fair_value(
                     as_of=today,
                     publishable=bool(result.get("publishable")),
                     warnings=_engine_warnings(result),
+                    plausibility_warning=_plausibility_warning(result),
                     **_candidate_units(result),
                     **_scenario_range(result, result.get("bear_value"), result.get("bull_value")),
                 )

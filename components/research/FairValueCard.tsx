@@ -160,6 +160,11 @@ export function FairValueCard({
         </p>
       ) : null}
       <FairValueWarnings label={t('research.fairValueCard.warnings')} warnings={reading.warnings} />
+      {hasValue && reading.plausibility_warning?.message_es ? (
+        <p className="mt-1 text-xs leading-5 text-amber-200/90" data-testid="fair-value-plausibility-warning">
+          {t('research.fairValueCard.plausibilityWarning', { message: reading.plausibility_warning.message_es })}
+        </p>
+      ) : null}
 
       {!hasValue && reading.reason ? (
         <p className="mt-2 text-xs leading-5 text-gray-400">

@@ -419,6 +419,7 @@
     "whyNoValue": "Por qué: {reason}",
     "missingInputs": "Faltan: {list}",
     "warnings": "Avisos del modelo",
+    "plausibilityWarning": "Aviso de plausibilidad: {message}",
     "estimatedInputs": "Con inputs estimados: {list}",
     "precedence": "Precedencia: {text}",
     "precedenceFallback": "tesis publicada vigente > motor publicable > tesis antigua > motor orientativo",
