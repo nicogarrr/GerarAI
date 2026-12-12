@@ -51,7 +51,7 @@ export default function MobileNavDrawer({ onClose, triggerRef, initialStocks }: 
             ref={setDialogRef}
             id="mobile-nav-drawer"
             aria-labelledby="mobile-nav-title"
-            className="fixed left-0 top-0 z-[60] m-0 open:flex h-full max-h-dvh w-[85vw] max-w-xs flex-col border-r border-gray-700/50 bg-gray-900 p-0 text-gray-300 shadow-2xl md:hidden [&:modal]:overscroll-contain backdrop:bg-black/60 backdrop:backdrop-blur-sm backdrop:overscroll-contain backdrop:overflow-hidden"
+            className="fixed left-0 top-0 z-[60] m-0 open:flex h-full max-h-dvh w-[85vw] max-w-xs flex-col border-r border-gray-700/50 bg-gray-900 p-0 pl-[env(safe-area-inset-left)] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-gray-300 shadow-2xl md:hidden [&:modal]:overscroll-contain backdrop:bg-black/60 backdrop:backdrop-blur-sm backdrop:overscroll-contain backdrop:overflow-hidden"
         >
             <DialogPortalContainerProvider value={portalContainer}>
                 <h2 id="mobile-nav-title" className="sr-only">{t('shell.nav.menuTitle')}</h2>
