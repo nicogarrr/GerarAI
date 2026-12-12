@@ -7,10 +7,14 @@ vi.mock('@/components/research/PoliticianCard',()=>({PoliticianCardView:()=>null
 import {CompanyNavigation} from '@/components/research/CompanyNavigation';
 import {CalendarTabs} from '@/components/calendar/CalendarTabs';
 import {PoliticiansListSection} from '@/components/insider/PoliticiansListSection';
-it('company tabs expose the existing horizontal scroll cue',()=>{
+it('company tabs wrap instead of hiding behind a horizontal rail',()=>{
+ // Auditoría 5: la fila con scroll horizontal escondía pestañas; ahora
+ // envuelven (flex-wrap) y las tres se ven en el primer pintado. Este
+ // test seguía esperando el carril antiguo y fallaba en main (A15).
  render(<CompanyNavigation ticker="ASTS" activeView="overview"/>);
- expect(screen.getByTestId('company-navigation')).toHaveClass('scroll-affordance-x','overflow-x-auto');
- expect(screen.getByTestId('company-navigation')).not.toHaveClass('scrollbar-hide');
+ expect(screen.getByTestId('company-navigation')).toHaveClass('flex-wrap');
+ expect(screen.getByTestId('company-navigation')).not.toHaveClass('overflow-x-auto');
+ expect(screen.getAllByRole('link')).toHaveLength(3);
 });
 it('calendar tabs expose the same cue without changing destinations',()=>{
  render(<CalendarTabs/>);expect(screen.getByRole('navigation')).toHaveClass('scroll-affordance-x','overflow-x-auto');
