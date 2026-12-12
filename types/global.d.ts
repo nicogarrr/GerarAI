@@ -85,6 +85,8 @@ declare global {
         type: string;
         /** Divisa verificada del listado (EUR para BME), si la fuente la conoce. */
         currency?: string;
+        /** ISIN real si la fuente lo conoce (master); ausente = sin dato. */
+        isin?: string;
     };
 
     type StockWithWatchlistStatus = Stock & {

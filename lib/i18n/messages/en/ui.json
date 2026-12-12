@@ -9,7 +9,7 @@
     "error": "The search could not be completed. Please try again.",
     "title": "Search stocks",
     "subtitle": "Search by symbol or company, or jump to a GerarAI section",
-    "inputPlaceholder": "Search NVDA, AAPL or “portfolio”…",
+    "inputPlaceholder": "Search NVDA, Santander, an ISIN or “portfolio”…",
     "inputAria": "Search stocks or sections",
     "loading": "Loading stocks...",
     "noStocks": "No stocks available",
