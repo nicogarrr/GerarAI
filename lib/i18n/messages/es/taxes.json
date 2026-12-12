@@ -391,6 +391,36 @@
       "c_valores": "valores",
       "c_cuentas": "cuentas",
       "c_inmuebles": "inmuebles"
+    },
+    "calendar": {
+      "title": "Calendario fiscal y checklist de temporada",
+      "milestones": {
+        "cierre_ejercicio": "Cierre del ejercicio: cosecha de pérdidas",
+        "modelo_720": "Modelo 720 (si aplica)",
+        "campana_renta": "Campaña de Renta (Modelo 100)"
+      },
+      "status": {
+        "pasado": "Plazo cerrado",
+        "en_curso": "En curso",
+        "proximo": "Próximo",
+        "sin_fecha_oficial": "Fechas aún no publicadas por la AEAT"
+      },
+      "window": "Del {from} al {to}",
+      "daysToEnd": "Quedan {days} días",
+      "daysToStart": "Empieza en {days} días",
+      "sellBy": "La venta debe materializarse antes del {date} para contar en este ejercicio.",
+      "domiciliacion": "A ingresar con domiciliación: hasta el {date}. Segundo plazo (40 %): {segundo}.",
+      "habitual": "Habitualmente de abril a junio del año siguiente; la AEAT publica las fechas exactas cada año.",
+      "checklist": {
+        "revisar_cosecha": "Revisa pérdidas latentes cosechables frente a ganancias realizadas del año (pestaña Cosecha fiscal).",
+        "no_recomprar_2_meses": "Si vendes con pérdidas, no recompres valores homogéneos en los dos meses anteriores ni posteriores (art. 33.5.f LIRPF) o la pérdida no se computa este año.",
+        "arrastres_que_caducan": "Comprueba qué arrastres de pérdidas caducan este ejercicio: solo compensan durante los 4 ejercicios siguientes (art. 49.1 LIRPF).",
+        "guardar_extracto_cierre": "Guarda el extracto de cierre a 31 de diciembre (posiciones y efectivo) para cuadrar la declaración y el 720.",
+        "revisar_modelo_720": "Revisa si alguna categoría en el extranjero supera 50.000 EUR o subió más de 20.000 EUR desde tu última declaración.",
+        "contrastar_borrador_aeat": "Contrasta las casillas con el borrador/datos fiscales de la AEAT antes de presentar.",
+        "domiciliacion_a_ingresar": "Si sale a ingresar y domicilias, presenta antes del límite de domiciliación; puedes fraccionar 60/40 sin intereses."
+      },
+      "disclaimer": "Información general, no asesoramiento fiscal: contrasta las fechas con el Calendario del contribuyente de la AEAT."
     }
   },
   "tabs": {
