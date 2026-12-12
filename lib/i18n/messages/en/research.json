@@ -1403,7 +1403,8 @@
     "lowConfidence": "Low confidence",
     "reconciliation": "SEC/FMP reconciliation",
     "reconciliationMissing": "The reported financial figures have not been reconciled with SEC/FMP.",
-    "netDebtMismatch": "The claim “{claim}” does not match the OFFICIAL canonical figure for the same close ({date}): {canonical}. The claim remains unverified."
+    "netDebtMismatch": "The claim “{claim}” does not match the OFFICIAL canonical figure for the same close ({date}): {canonical}. The claim remains unverified.",
+    "netDebtOtherClose": "The claim “{claim}” is from a different close ({claimDate}): the current OFFICIAL canonical figure is {canonical} (close {canonicalDate}). The claim remains unverified."
   },
   "cashBurn": {
     "ariaLabel": "Verdict: no valuation because of cash burn",
