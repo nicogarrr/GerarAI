@@ -66,6 +66,7 @@ POINT_METRICS: tuple[str, ...] = (
     "goodwill",
     "intangible_assets",
     "operating_lease_liabilities",
+    "short_term_investments",
 )
 
 QUARTER_MIN_DAYS = 70

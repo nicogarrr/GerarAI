@@ -178,6 +178,24 @@ def compute_company_ttm(
     results["net_debt"] = combine_ttm(
         "net_debt", results["total_debt"], results["cash_and_equivalents"], op="sub"
     )
+    # Definición única de deuda neta ex-arrendamientos (net_debt.ex_leases.v2,
+    # la del panel oficial de ficha y el puente del DCF): deuda − caja −
+    # inversiones a corto declaradas en el MISMO cierre y divisa. Sin restarlas,
+    # el panel TTM/Cerebro enseñaba otra deuda neta que la ficha para la misma
+    # empresa (STI materiales: PLTR). STI de otro cierre/divisa no se resta.
+    _sti = results.get("short_term_investments")
+    _net = results["net_debt"]
+    if (
+        _net.value is not None and _sti is not None and _sti.value is not None
+        and _sti.period_end == _net.period_end and _sti.unit == _net.unit
+    ):
+        results["net_debt"] = replace(
+            _net,
+            value=_net.value - _sti.value,
+            provenance="INFERIDO" if "INFERIDO" in (_net.provenance, _sti.provenance) else _net.provenance,
+            note="Deuda − caja − inversiones a corto del mismo cierre (net_debt.ex_leases.v2).",
+            fact_ids=sorted(set(_net.fact_ids) | set(_sti.fact_ids)),
+        )
     # Current fundamentals cannot combine a recent reporting window with a
     # metric from years ago. Allow 18 months for annual-only reporters and
     # normal publication lags; this is a display policy, not a revised fact.

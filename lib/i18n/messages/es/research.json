@@ -2036,7 +2036,9 @@
     "open": "Apertura",
     "high": "Máximo",
     "low": "Mínimo",
-    "previousClose": "Cierre anterior"
+    "previousClose": "Cierre anterior",
+    "vsRegularClose": "vs cierre regular",
+    "closeChangeLabel": "Cierre {date}"
   },
   "facts": {
     "unknown": "desconocido",
@@ -2671,11 +2673,12 @@
     "shortVolumeNotQueried": "No hay consulta almacenada de la fuente pública de cortos.",
     "shortVolumeLookup": "Consultar en «Cortos públicos» →",
     "ev": "Valor empresa (EV)",
-    "evNote": "Capitalización + deuda − caja",
+    "evNote": "Capitalización + deuda (sin arrendamientos) − caja e inversiones a corto del mismo cierre",
     "evMissing": "Falta la caja o la deuda",
     "evDates": "Caja y deuda de fechas distintas: no se mezclan",
     "evCurrency": "Caja y deuda en otra divisa que el precio: no se mezclan",
     "evPriceBeforeSplit": "El último cierre es anterior a un split ya efectivo: no se sabe si viene ajustado",
+    "evAdrRatioUnknown": "ADR sin ratio válido (ordinarias por ADR): sin él la capitalización saldría inflada por ese factor",
     "sharesOut": "Acciones en circulación",
     "sharesDiluted": "Acciones diluidas",
     "sharesSotp": "{n} M totalmente diluidas en tu desglose",

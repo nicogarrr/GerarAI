@@ -403,7 +403,12 @@ const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, del
 });
 
 export function sortHoldings(holdings: PortfolioHolding[], sort: HoldingSort, locale: string = 'es'): PortfolioHolding[] {
-  const valueKnown = (h: PortfolioHolding) => !h.valueMissing && !h.fxMissing && h.currentPrice !== null && Number.isFinite(h.value);
+  // «Mayor valor» ordena por VALOR conocido: fxMissing también es true cuando
+  // falta el coste (revisión IBKR) aunque el valor en base exista y se pinte;
+  // usarlo hundía posiciones grandes al final como si no tuvieran valor (A22,
+  // navegador real). Mismo subconjunto que los pesos: valor conocido sin
+  // suspensión. La G/P sí exige coste (holdingGainKnown).
+  const valueKnown = (h: PortfolioHolding) => !h.valueMissing && !h.valuationHold && Number.isFinite(h.value);
   const gainKnown = (h: PortfolioHolding) => valueKnown(h) && holdingGainKnown(h);
   const rows = [...holdings];
   if (sort === 'symbol') return rows.sort((a, b) => a.symbol.localeCompare(b.symbol, locale));

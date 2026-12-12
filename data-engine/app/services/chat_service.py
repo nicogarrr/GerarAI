@@ -251,6 +251,24 @@ def _stale_price_note(as_of: Any, newest: Any, *, english: bool) -> str:
     return f" (precio de {_fmt_date_es(as_of.isoformat())}, desactualizado)"
 
 
+def _cost_under_review_ids(db: Session, positions: list) -> set[int]:
+    """Posiciones cuyo coste IBKR está en revisión (la misma máscara que Cartera).
+
+    Cartera enmascara average_cost/coste/G/P cuando la reconciliación no es
+    «ok» (mask_cost_under_review) y pinta «en revisión»; el Cerebro leía
+    pos.average_cost crudo y listaba costes medios como hechos mientras la
+    G/P salía N/D «sin coste» (A22, navegador real). Misma regla aquí.
+    """
+    try:
+        from app.services.ibkr_cost_reconciliation import reconcile_ibkr_costs
+
+        reviews = reconcile_ibkr_costs(db, positions)
+    except Exception:  # noqa: BLE001 - sin reconciliación no se inventa revisión
+        return set()
+    return {pid for pid, r in reviews.items()
+            if r.get("status") != "ok" or not r.get("cost_unit_verified", True)}
+
+
 def _stale_price_warning(as_of: Any, newest: Any, *, english: bool) -> str:
     if not _is_stale(as_of, newest):
         return ""
@@ -1986,6 +2004,7 @@ class ChatService:
 
             quote_missing = trade_price_fallbacks(db, book + positions, tenant_id=tenant_id)
             bases = {pos.base_currency or "EUR" for pos in book}
+            cost_review = _cost_under_review_ids(db, positions)
             # Un peso necesita TODO el denominador medido, no sumar precios de
             # operaciones ni sustituir valoraciones desconocidas por cero.
             complete = not quote_missing and all(position_base_value(pos) is not None for pos in book)
@@ -1995,6 +2014,9 @@ class ChatService:
                 value = None if unquoted else position_base_value(pos)
                 parts = [
                     (f"{num(float(pos.quantity), 6)} shares" if en else f"{num(float(pos.quantity), 6)} acciones"),
+                    ("average cost under review (unverified, as in Portfolio)" if en
+                     else "coste medio en revisión (sin verificar, como en Cartera)")
+                    if pos.id in cost_review else
                     (f"average cost {(money(float(pos.average_cost)) if pos.average_cost is not None else "N/D")} {pos.currency}"
                      if en else f"coste medio {(money(float(pos.average_cost)) if pos.average_cost is not None else "N/D")} {pos.currency}"),
                 ]
@@ -3332,6 +3354,7 @@ class ChatService:
             return float(raw) if raw is not None else None
 
         rows.sort(key=lambda row: _value(row[0]) or 0.0, reverse=True)
+        cost_review = _cost_under_review_ids(db, [pos for pos, _ in rows])
         total = sum(_value(pos) or 0.0 for pos, _ in rows)
         unvalued = sum(1 for pos, _ in rows if _value(pos) is None)
         as_of = max(pos.as_of for pos, _ in rows)
@@ -3340,7 +3363,7 @@ class ChatService:
         base = rows[0][0].base_currency or "EUR"
         english = _english()
         if english:
-            answer = self._portfolio_overview_en(rows, _value, total, unvalued, mixed, base, as_of.isoformat(), limit)
+            answer = self._portfolio_overview_en(rows, _value, total, unvalued, mixed, base, as_of.isoformat(), limit, cost_review)
             cash_line = self._cash_line(
                 db, tenant_id, base if not mixed else None,
                 positions_total=None if mixed or unvalued else total, english=True, share=cash_share,
@@ -3372,9 +3395,14 @@ class ChatService:
                 if value is not None
                 else _UNVALUED_TEXT.format(base=_currency_display(pos.base_currency or "EUR"))
             )
+            cost_text = (
+                "coste medio en revisión (sin verificar, como en Cartera), "
+                if pos.id in cost_review else
+                f"coste medio {_fmt_money_es(float(pos.average_cost))} {_currency_display(pos.currency)}, "
+            )
             lines.append(
                 f"- {comp.ticker}: {_fmt_number_es(float(pos.quantity), 4)} acciones, "
-                f"coste medio {_fmt_money_es(float(pos.average_cost))} {_currency_display(pos.currency)}, "
+                + cost_text
                 + value_text
                 + _stale_price_note(pos.as_of, as_of, english=False)
             )
@@ -3409,7 +3437,7 @@ class ChatService:
         )
 
     @staticmethod
-    def _portfolio_overview_en(rows, value_of, total, unvalued, mixed, base, as_of, limit) -> str:
+    def _portfolio_overview_en(rows, value_of, total, unvalued, mixed, base, as_of, limit, cost_review=frozenset()) -> str:
         """El mismo resumen de cartera que en español, redactado en inglés."""
         lines = []
         newest = max(pos.as_of for pos, _ in rows)
@@ -3426,9 +3454,14 @@ class ChatService:
                 else _UNVALUED_TEXT_EN.format(base=_currency_display(pos.base_currency or "EUR"))
             )
             quantity = float(pos.quantity)
+            cost_text = (
+                "average cost under review (unverified, as in Portfolio), "
+                if pos.id in cost_review else
+                f"average cost {_fmt_money_en(float(pos.average_cost))} {_currency_display(pos.currency)}, "
+            )
             lines.append(
                 f"- {comp.ticker}: {_fmt_number_en(quantity, 4)} share{'' if quantity == 1 else 's'}, "
-                f"average cost {_fmt_money_en(float(pos.average_cost))} {_currency_display(pos.currency)}, "
+                + cost_text
                 + value_text
                 + _stale_price_note(pos.as_of, newest, english=True)
             )

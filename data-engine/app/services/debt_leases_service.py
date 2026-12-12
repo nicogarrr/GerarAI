@@ -129,6 +129,10 @@ def build_debt_leases(db: Session, company: Company, today: date | None = None) 
         "date": close,
         "period_kind": kind,
         "parts": parts,
+        # Contrato de cifra: deuda − caja − STI si declaradas en el mismo
+        # cierre, ex-arrendamientos (la misma definición del EV del Informe,
+        # el TTM y el puente del DCF; con arrendamientos es otra cifra).
+        "definition_version": "net_debt.ex_leases.v2",
         "net_debt_ex_operating_leases": net_ex,
         "operating_lease_liabilities": lease["value"] if lease else None,
         "net_debt_with_operating_leases": net_ex + lease["value"] if lease else None,

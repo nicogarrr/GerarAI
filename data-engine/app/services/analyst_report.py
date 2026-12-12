@@ -43,6 +43,7 @@ from app.valuation.currency import normalize_currency
 from app.valuation.ebitda_components import DERIVED as EBITDA_DERIVED
 from app.valuation.ebitda_components import ebitda_from_components, pretax_income
 from app.valuation.engines.base import adr_ratio as company_adr_ratio
+from app.valuation.engines.base import is_adr_without_ratio
 
 REPORT_VERSION = "analyst-report-v1"
 AVG_VOLUME_SESSIONS = 63  # ~3 meses de sesiones
@@ -52,7 +53,8 @@ _QUARTERS = ("Q1", "Q2", "Q3", "Q4")
 FLOW_METRICS = ("revenue", "operating_income", "depreciation_amortization", "ebitda")
 # Componentes del EBITDA derivado (sin resultado operativo etiquetado); no abren periodos por sí solos.
 EBITDA_COMPONENT_METRICS = ("income_before_tax", "net_income_total", "income_tax_expense", "finance_income_cost")
-_POINT_METRICS = ("shares_outstanding", "shares_diluted", "cash_and_equivalents", "total_debt")
+_POINT_METRICS = ("shares_outstanding", "shares_diluted", "cash_and_equivalents", "total_debt",
+                  "short_term_investments")
 # Arrendamientos: solo para depurar la deuda de un agregador (regla «caja-deuda-v1»), no son puntos del Informe.
 _LEASE_METRICS = ("operating_lease_liabilities", "lease_liabilities", "lease_liabilities_current",
                   "lease_liabilities_noncurrent")
@@ -244,6 +246,7 @@ def build_market(
     volumes: list[int],
     points: dict[str, Any],
     adr_ratio: float | None = None,
+    adr_ratio_unknown: bool = False,
     cover: dict | None = None,
     adjust_debt: Callable[[dict | None], dict | None] | None = None,
     price_basis_unknown: bool = False,
@@ -274,6 +277,7 @@ def build_market(
         if not ends or all(cover["period_end"] >= e for e in ends):
             shares = cover
     cash = point("cash_and_equivalents")
+    sti = point("short_term_investments")
     debt = point("total_debt")
     if adjust_debt is not None:
         debt = adjust_debt(debt)
@@ -284,8 +288,12 @@ def build_market(
     # Cierre anterior a un split ya efectivo (A20): no se sabe si el precio
     # guardado viene en base vieja o ya ajustado; cap/EV N/D con motivo,
     # como la valoración y el PER, nunca una cap desplazada por el factor.
-    market_cap_reason = "price_before_split" if price_basis_unknown else None
-    if price is not None and price > 0 and not price_basis_unknown:
+    # ADR marcado sin ratio válido: adr_ratio llega None igual que en una
+    # ordinaria, y el else 1.0 de abajo inflaba la cap (y el EV) por el
+    # factor N (BABA x8). Como PER/valoración/ficha: N/D con motivo.
+    market_cap_reason = ("price_before_split" if price_basis_unknown
+                         else "adr_ratio_unknown" if adr_ratio_unknown else None)
+    if price is not None and price > 0 and not price_basis_unknown and not adr_ratio_unknown:
         major_price = price / price_divisor
         per_listed = adr_ratio if adr_ratio is not None and adr_ratio > 0 else 1.0
         if shares and shares["value"] and shares["value"] > 0:
@@ -294,6 +302,7 @@ def build_market(
             market_cap, market_cap_basis = float(major_price) * diluted["value"] / per_listed, "shares_diluted"
     enterprise_value = None
     ev_reason = None
+    sti_included = False
     if market_cap is None:
         ev_reason = market_cap_reason or "no_market_cap"
     elif debt is not None and debt.get("reason") == "currency_mismatch":
@@ -305,9 +314,23 @@ def build_market(
     elif not major_currency or normalize_currency(cash["unit"])[0] != major_currency or normalize_currency(debt["unit"])[0] != major_currency:
         ev_reason = "currency_mismatch"
     else:
+        # Misma definición de deuda neta que el panel oficial y el DCF
+        # (net_debt.ex_leases.v2): deuda ex-arrendamientos − caja −
+        # inversiones a corto del MISMO cierre y divisa mayor. Sin restar
+        # las STI el EV del Informe salía inflado frente a la ficha cuando
+        # eran materiales. STI de otro cierre/divisa no se resta ni se finge.
+        sti_value = 0.0
+        if (sti is not None and sti["value"] is not None
+                and sti["period_end"] == cash["period_end"]
+                and normalize_currency(sti["unit"])[0] == major_currency):
+            sti_value = sti["value"] / normalize_currency(sti["unit"])[1]
+            sti_included = True
+        else:
+            sti_included = False
         enterprise_value = (
             market_cap + debt["value"] / normalize_currency(debt["unit"])[1]
             - cash["value"] / normalize_currency(cash["unit"])[1]
+            - sti_value
         )
     return {
         "price": _num(price),
@@ -327,7 +350,13 @@ def build_market(
         "market_cap_reason": market_cap_reason,
         "enterprise_value_currency": major_currency,
         "cash": cash,
+        "short_term_investments": sti,
         "total_debt": debt,
+        # Contrato de cifra: qué definición es este EV (ver net_debt.ex_leases.v2).
+        "enterprise_value_definition": (
+            "enterprise_value.cap+net_debt.ex_leases.v2" if enterprise_value is not None else None
+        ),
+        "enterprise_value_sti_included": sti_included if enterprise_value is not None else None,
         "enterprise_value": enterprise_value,
         "enterprise_value_reason": ev_reason,
     }
@@ -519,6 +548,7 @@ def build_company_report(db: Session, company: Company, *, today: date | None = 
             volumes=volumes,
             points=points,
             adr_ratio=company_adr_ratio(company),
+            adr_ratio_unknown=is_adr_without_ratio(company),
             cover=latest_cover(facts, split_events, cutoff=last.date if last is not None else today),
             price_basis_unknown=bool(last is not None and split_after_price(split_events, last.date, today)),
             adjust_debt=lambda p: debt_without_operating_leases(

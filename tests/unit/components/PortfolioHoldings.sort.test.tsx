@@ -64,6 +64,15 @@ describe('Posiciones: ordenar', () => {
         expect(sortHoldings(rows, 'symbol').map((h) => h.symbol)).toEqual(['BIG', 'LOSER', 'NOFX', 'WINNER']);
     });
 
+    it('mayor valor: coste en revisión no hunde una posición con valor conocido', () => {
+        const rows2 = [
+            holding({ symbol: 'SMALL', value: 100 }),
+            holding({ symbol: 'BIGREVIEW', value: 9000, fxMissing: true, cost: 0, gainPercent: 0, costReviewMessage: 'en revisión' }),
+            holding({ symbol: 'NOVALUE', value: 0, valueMissing: true, fxMissing: true }),
+        ];
+        expect(sortHoldings(rows2, 'value').map((h) => h.symbol)).toEqual(['BIGREVIEW', 'SMALL', 'NOVALUE']);
+    });
+
     it('con una sola posición no hay selector', () => {
         render(<PortfolioHoldings holdings={[holding()]} userId="u" />);
         expect(screen.queryByLabelText('Ordenar por')).not.toBeInTheDocument();

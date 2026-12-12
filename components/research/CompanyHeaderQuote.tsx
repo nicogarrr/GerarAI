@@ -176,10 +176,26 @@ export function CompanyHeaderQuote({
                             ].filter(Boolean).join(' · ')}
                         </div>
                     ) : null}
-                    {showPrice && quote && quote.session === 'cerrado' && quote.close_change_percent != null && quote.close_change_date && quote.close_change_previous_date ? (
+                    {showPrice && quote && quote.session === 'cerrado' && quote.price_session && quote.price_session !== 'regular' && (quote.change != null || quote.change_percent != null) && signBase !== 0 ? (
+                        // Precio post/pre-cierre con mercado cerrado: la variación
+                        // que cuadra con ESE precio es contra el cierre regular
+                        // (quote.change), etiquetada. Antes se pintaba la del
+                        // cierre diario (close_change) bajo el precio post-cierre
+                        // sin decirlo: UBER 60,49 con −0,18/−0,30 % del cierre (A22).
+                        <div data-testid="extended-change">
+                            <div className={`mt-2 inline-flex w-fit items-center rounded-full px-2.5 py-1 text-sm font-medium ${signBase > 0 ? 'bg-emerald-500/10 text-emerald-300' : 'bg-red-500/10 text-red-300'}`}>
+                                {[
+                                    t('research.headerQuote.vsRegularClose'),
+                                    quote.change != null ? headerChangeMoney(fmt, quote.change, currency) : null,
+                                    quote.change_percent != null ? formatPercent(quote.change_percent, { fromRatio: false, digits: 2, signDisplay: 'always' }) : null,
+                                ].filter(Boolean).join(' · ')}
+                            </div>
+                        </div>
+                    ) : showPrice && quote && quote.session === 'cerrado' && quote.close_change_percent != null && quote.close_change_date && quote.close_change_previous_date ? (
                         <div data-testid="close-change">
                             <div className={`mt-2 inline-flex w-fit items-center rounded-full px-2.5 py-1 text-sm font-medium ${quote.close_change_percent > 0 ? 'bg-emerald-500/10 text-emerald-300' : quote.close_change_percent < 0 ? 'bg-red-500/10 text-red-300' : 'bg-gray-800 text-gray-300'}`}>
                                 {[
+                                    t('research.headerQuote.closeChangeLabel', { date: formatMarketDate(quote.close_change_date) }),
                                     quote.close_change != null ? headerChangeMoney(fmt, quote.close_change, currency) : null,
                                     formatPercent(quote.close_change_percent, { fromRatio: false, digits: 2, signDisplay: 'always' }),
                                 ].filter(Boolean).join(' · ')}
