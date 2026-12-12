@@ -41,10 +41,10 @@ describe('ownership 13F', () => {
         await expect(getManagerHoldings('x')).rejects.toMatchObject({ code: 'EXTERNAL_API_ERROR', message: expect.stringContaining('unavailable') });
     });
 
-    it('sync -> POST y revalida /ownership', async () => {
-        fetchMock.mockResolvedValue({ ok: true, json: async () => ({ results: [] }) } as Response);
-        expect(await syncOwnershipManagers()).toEqual({ results: [] });
+    it('sync -> encola con POST a sync-async (202), sin esperar la descarga SEC', async () => {
+        fetchMock.mockResolvedValue({ ok: true, json: async () => ({ status: 'queued', broker_message_id: 'm1' }) } as Response);
+        expect(await syncOwnershipManagers()).toEqual({ status: 'queued', broker_message_id: 'm1' });
+        expect(String(fetchMock.mock.calls[0][0])).toBe('http://localhost:8000/api/ownership/managers/sync-async');
         expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: 'POST' });
-        expect(revalidatePath).toHaveBeenCalledWith('/ownership');
     });
 });
