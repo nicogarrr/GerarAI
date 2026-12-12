@@ -52,9 +52,11 @@ describe('broker-import', () => {
         expect(summary.legs).toBe(5);
     });
 
-    it('trocea el commit en lotes de 2000 sin partir patas identicas', () => {
+    it('confirma en un solo lote atomico de hasta 20000 patas sin partir identicas', () => {
         const items = Array.from({ length: 4501 }, (_, i) => leg({ row_number: i + 2, price: 100 + i }));
-        expect(chunkBrokerItems(items).map((c) => c.length)).toEqual([2000, 2000, 501]);
+        expect(chunkBrokerItems(items).map((c) => c.length)).toEqual([4501]);
+        const max = Array.from({ length: 20_000 }, (_, i) => leg({ row_number: i + 2, price: 100 + i }));
+        expect(chunkBrokerItems(max).map((c) => c.length)).toEqual([20_000]);
         expect(chunkBrokerItems([])).toEqual([]);
         // Dos compras identicas legitimas a caballo del corte: el contador
         // de ocurrencias del backend vive por lote, partirlas perderia la

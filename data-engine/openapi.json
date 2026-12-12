@@ -26844,7 +26844,7 @@
             "items": {
               "$ref": "#/components/schemas/ParsedTransaction"
             },
-            "maxItems": 2000,
+            "maxItems": 20000,
             "minItems": 1,
             "title": "Transactions",
             "type": "array"
