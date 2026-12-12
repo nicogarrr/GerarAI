@@ -76,7 +76,13 @@ export function FairValueCard({
         <p className="mt-2.5 text-sm font-semibold text-amber-200">{t('research.fairValueCard.noValue')}</p>
       )}
 
-      {hasValue ? <p className="mt-1 text-xs text-gray-400">{sourceLabel}</p> : null}
+      {/* Procedencia honesta como en CanonicalFairValueInline (A14 N-2/A15):
+          un valor justo es INFERIDO y su ausencia SIN_DATOS; esta tarjeta
+          solo decía Publicable/Orientativo, sin procedencia. */}
+      <p className="mt-1 text-xs text-gray-400">
+        <span className="font-medium text-gray-300">{hasValue ? t('researchShared.canonicalFairValue.provInferred') : t('researchShared.canonicalFairValue.provNoData')}</span>
+        {hasValue ? <> · {sourceLabel}</> : null}
+      </p>
       {hasValue && /valor esperado/i.test(reading.label) ? (
         <p className="mt-1 text-xs leading-5 text-gray-500" data-testid="fair-value-expected-note">{t('research.fairValueCard.expectedValueNote')}</p>
       ) : null}
