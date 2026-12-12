@@ -52,6 +52,7 @@ export default async function PricingPage() {
         name: string;
         tagline: string;
         price: string;
+        annualPrice: string;
         cta: string;
         features: string[];
     }> = [
@@ -60,6 +61,7 @@ export default async function PricingPage() {
             name: t('landing.precios.free.name'),
             tagline: t('landing.precios.free.tagline'),
             price: t('landing.precios.free.price'),
+            annualPrice: t('landing.precios.free.annualPrice'),
             cta: t('landing.precios.free.cta'),
             features: PLAN_FEATURES.free.map((key) => t(key)),
         },
@@ -69,6 +71,7 @@ export default async function PricingPage() {
             name: t('landing.precios.inversor.name'),
             tagline: t('landing.precios.inversor.tagline'),
             price: t('landing.precios.inversor.price'),
+            annualPrice: t('landing.precios.inversor.annualPrice'),
             cta: t('landing.precios.inversor.cta'),
             features: PLAN_FEATURES.inversor.map((key) => t(key)),
         },
@@ -77,6 +80,7 @@ export default async function PricingPage() {
             name: t('landing.precios.pro.name'),
             tagline: t('landing.precios.pro.tagline'),
             price: t('landing.precios.pro.price'),
+            annualPrice: t('landing.precios.pro.annualPrice'),
             cta: t('landing.precios.pro.cta'),
             features: PLAN_FEATURES.pro.map((key) => t(key)),
         },
@@ -96,7 +100,7 @@ export default async function PricingPage() {
             <p className="mt-4 max-w-3xl text-base leading-7 text-gray-300">{t('landing.precios.lead')}</p>
 
             <div className="mt-10 grid gap-5 lg:grid-cols-3">
-                {plans.map(({ id, popular, name, tagline, price, cta, features }) => (
+                {plans.map(({ id, popular, name, tagline, price, annualPrice, cta, features }) => (
                     <section
                         key={id}
                         aria-labelledby={`plan-${id}`}
@@ -119,6 +123,9 @@ export default async function PricingPage() {
                             <span className="text-4xl font-bold text-gray-100">{price}</span>
                             <span className="text-sm text-gray-400">{t('landing.precios.perMonth')}</span>
                         </p>
+                        {annualPrice ? (
+                            <p className="mt-1 text-sm text-gray-400">{annualPrice}</p>
+                        ) : null}
                         <ul className="mt-5 flex-1 space-y-3 text-sm leading-6 text-gray-300">
                             {features.map((feature) => (
                                 <li key={feature} className="flex gap-2">
@@ -142,6 +149,7 @@ export default async function PricingPage() {
             </div>
 
             <p className="mt-5 text-xs leading-5 text-gray-500">{t('landing.precios.billingNote')}</p>
+            <p className="mt-2 text-xs leading-5 text-gray-500">{t('landing.precios.disclaimer')}</p>
 
             <section className="mt-14" aria-labelledby="precios-faq">
                 <h2 id="precios-faq" className="text-xl font-semibold text-gray-100">
