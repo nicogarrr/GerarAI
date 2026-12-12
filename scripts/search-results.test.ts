@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { register } from 'node:module';
+// El modulo bajo prueba importa relativos sin extension (../search-query):
+// el loader compartido los resuelve a .ts como hace el bundler.
+register('./research-client-contract.loader.mjs', import.meta.url);
 // @ts-expect-error TS5097
-import { exactSymbolFirst, marketPriority, onePerIssuer } from '../lib/market/search-results.ts';
+const { exactSymbolFirst, marketPriority, onePerIssuer } = await import('../lib/market/search-results.ts');
 
 test('oculta el simbolo desnudo cuando existe el listado base del mismo emisor', () => {
     const rows = [
