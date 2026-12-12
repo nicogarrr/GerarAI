@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ locale: 'es', result: null as unknown }));
 
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: mocks.locale }) }) }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: mocks.locale }) }), headers: async () => ({ get: () => null }) }));
 vi.mock('@/lib/actions/market.actions', () => ({
     getMarketIndicesResult: async () => mocks.result,
 }));
@@ -36,10 +36,9 @@ describe('HomeMarketStrip', () => {
         expect(screen.getByText('S&P 500')).toBeTruthy();
         expect(screen.getByText('5.500,12 ptos.')).toBeTruthy();
         expect(screen.getByText('+1,25 %')).toBeTruthy();
-        expect(screen.getByText('Sesión del 30 nov')).toBeTruthy();
-        // Cada cifra lleva su hora de última
-        // actualización (priceAsOf 1733000000 = 30 nov, 15:53 en NY).
-        expect(screen.getByText('Actualizado 15:53')).toBeTruthy();
+        // Sesión y actualización en una línea, hora de Madrid
+        // (priceAsOf 1733000000 = 30 nov, 21:53 CET).
+        expect(screen.getByText(/Sesión del 30 nov · Actualizado 30 nov, 21:53/)).toBeTruthy();
         expect(screen.queryByText('Nasdaq')).toBeNull();
     });
 
@@ -71,8 +70,7 @@ describe('HomeMarketStrip', () => {
         render(await HomeMarketStrip());
 
         expect(screen.getByText('Market')).toBeTruthy();
-        expect(screen.getByText('Session Nov 30')).toBeTruthy();
-        expect(screen.getByText('Updated 03:53 PM')).toBeTruthy();
+        expect(screen.getByText(/Session Nov 30 · Updated Nov 30, 09:53 PM/)).toBeTruthy();
         expect(screen.getByText('Open screener')).toBeTruthy();
     });
 
