@@ -47,7 +47,14 @@ async function getHandler(_request: Request, { params }: RouteContext) {
     );
   }
 
-  const buffer = await upstream.arrayBuffer();
+  // El plazo también cubre la lectura del cuerpo: si vence a mitad del
+  // EPUB, arrayBuffer() rechaza y debe salir 502 (como en zip-proxy), no 500.
+  let buffer: ArrayBuffer;
+  try {
+    buffer = await upstream.arrayBuffer();
+  } catch {
+    return NextResponse.json({ detail: 'Motor de research no disponible' }, { status: 502 });
+  }
   // La marca visible del fichero la fija el frontend (override), no el backend.
   const disposition = `attachment; filename="gerarai-thesis-${encoded}.epub"`;
   return new NextResponse(buffer, {
