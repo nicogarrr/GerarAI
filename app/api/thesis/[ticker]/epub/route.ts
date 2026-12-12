@@ -29,6 +29,9 @@ async function getHandler(_request: Request, { params }: RouteContext) {
         path: `/api/thesis/${encoded}/epub`,
       }),
       cache: 'no-store',
+      // A16 rendimiento: mismo plazo que el proxy zip (45 s); sin el, un
+      // backend colgado retenia la descarga del EPUB sin limite.
+      signal: AbortSignal.timeout(45_000),
     });
   } catch {
     return NextResponse.json({ detail: 'Motor de research no disponible' }, { status: 502 });
