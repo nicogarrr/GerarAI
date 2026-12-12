@@ -43,9 +43,30 @@ export function cachedPublicProbe(
     const now = Date.now();
     const hit = cache.get(key);
     if (hit && hit.expiresAt > now) return hit.result;
-    const result = probe();
-    cache.set(key, { expiresAt: now + ttlMs, result });
-    return result;
+    // El TTL corre desde que la sonda TERMINA, no desde que arranca (A15):
+    // la sonda de readiness tiene timeout de 5 s, igual que el TTL, asi que
+    // con el backend en apuros la entrada expiraba con la sonda aun en vuelo
+    // y la siguiente peticion lanzaba una segunda sonda en paralelo contra
+    // el backend que se intentaba proteger: el coalescing fallaba justo
+    // cuando hacia falta. Mientras esta en vuelo, la entrada no expira.
+    const entry: CacheEntry = {
+        expiresAt: Number.POSITIVE_INFINITY,
+        result: (async () => probe())(),
+    };
+    cache.set(key, entry);
+    void entry.result.then(
+        () => {
+            entry.expiresAt = Date.now() + ttlMs;
+        },
+        () => {
+            // Un rechazo no se cachea: las sondas actuales capturan sus
+            // errores y devuelven 502/503 cacheables, pero si una futura
+            // sonda rechazara, cachear el rechazo dejaria la ruta rota
+            // durante todo el TTL sin volver a sondear.
+            if (cache.get(key) === entry) cache.delete(key);
+        },
+    );
+    return entry.result;
 }
 
 /** Solo para tests: cada caso parte sin caché de la sonda anterior. */
