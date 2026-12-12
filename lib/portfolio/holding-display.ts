@@ -10,12 +10,21 @@ export type HoldingDisplayInput = {
     valueMissing: boolean;
     fxMissing: boolean;
     quoteMissing?: boolean;
+    /** Valoración en suspensión: el `value` que viaja es el último guardado,
+     *  no una cotización vigente; nunca se muestra como valor (A21). */
+    valuationHold?: { reason: string; effectiveDate: string | null } | null;
+    /** Coste en revisión: la G/P por posición es N/D (como en Cartera). */
+    costReviewMessage?: string | null;
 };
 
 export type HoldingDisplayMode = 'gain' | 'value' | 'na';
 
 export function holdingDisplayMode(h: HoldingDisplayInput): HoldingDisplayMode {
-    if (h.cost > 0 && !h.fxMissing && !h.quoteMissing) return 'gain';
+    // En suspensión no hay precio vigente: Cartera pinta la etiqueta de
+    // suspensión y excluye la posición del total; Inicio mostraba el valor
+    // guardado (rancio) con su peso sobre un total que ya la excluía (A21).
+    if (h.valuationHold) return 'na';
+    if (h.cost > 0 && !h.fxMissing && !h.quoteMissing && !h.costReviewMessage) return 'gain';
     if (!h.valueMissing && h.value > 0) return 'value';
     return 'na';
 }
