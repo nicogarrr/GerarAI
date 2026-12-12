@@ -128,7 +128,8 @@ function parseInline(input: string): InlineToken[] {
     } else if (raw.startsWith('[')) {
       const label = raw.slice(1, raw.indexOf(']'));
       const url = raw.slice(raw.indexOf('](') + 2, -1);
-      tokens.push({ text: label, url });
+      // Solo http(s) es enlace clicable en el PDF; otro esquema queda texto.
+      tokens.push(/^https?:\/\//i.test(url) ? { text: label, url } : { text: label });
     } else if (raw.startsWith('`')) {
       tokens.push({ text: raw.slice(1, -1) });
     } else {
@@ -243,6 +244,168 @@ function columnWidths(rows: string[][], total: number): number[] {
   return widths.map((w) => (w / sum) * total);
 }
 
+/** Gráfico declarado en el memo: bloque cercado ```gerarai-chart con JSON. */
+export type MemoChart = {
+  type: 'bar' | 'line';
+  title: string;
+  labels: string[];
+  series: Array<{ name: string; values: number[] }>;
+  unit: string;
+};
+
+/**
+ * Valida el JSON de un bloque gerarai-chart. Inválido = null y el bloque se
+ * omite sin romper el documento: un gráfico mal declarado nunca tumba el PDF
+ * ni se rellena con ceros.
+ */
+export function parseMemoChart(raw: string): MemoChart | null {
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!data || typeof data !== 'object') return null;
+  const chart = data as Record<string, unknown>;
+  if (chart.type !== 'bar' && chart.type !== 'line') return null;
+  if (!Array.isArray(chart.labels) || chart.labels.length === 0) return null;
+  const labels = chart.labels.map((label) => String(label));
+  if (!Array.isArray(chart.series) || chart.series.length === 0) return null;
+  const series: MemoChart['series'] = [];
+  for (const item of chart.series) {
+    if (!item || typeof item !== 'object') return null;
+    const entry = item as Record<string, unknown>;
+    if (!Array.isArray(entry.values) || entry.values.length !== labels.length) return null;
+    const values = entry.values.map((value) => Number(value));
+    if (values.some((value) => !Number.isFinite(value))) return null;
+    series.push({ name: String(entry.name ?? ''), values });
+  }
+  return {
+    type: chart.type,
+    title: typeof chart.title === 'string' ? chart.title : '',
+    labels,
+    series,
+    unit: typeof chart.unit === 'string' ? chart.unit : '',
+  };
+}
+
+const CHART_COLORS = [ACCENT, '#2563eb', BEAR, BULL, '#9333ea', '#d97706'];
+
+/** Número de eje/etiqueta en es-ES (o en-US), sin decimales de relleno. */
+function fmtChartValue(value: number, unit: string, locale: 'es' | 'en'): string {
+  const text = new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-ES', {
+    maximumFractionDigits: Math.abs(value) >= 100 ? 0 : 2,
+  }).format(value);
+  return unit ? `${text} ${unit}` : text;
+}
+
+/** Pinta un gráfico de barras o líneas con ejes, etiquetas y leyenda. */
+function renderChart(
+  doc: PDFKit.PDFDocument,
+  chart: MemoChart,
+  left: number,
+  width: number,
+  locale: 'es' | 'en',
+) {
+  const height = 196;
+  if (doc.y + height > doc.page.height - doc.page.margins.bottom) doc.addPage();
+  const top = doc.y;
+  if (chart.title) {
+    doc.font('Helvetica-Bold').fontSize(11).fillColor(INK)
+      .text(chart.title, left, top, { width });
+  }
+  const plotX = left + 58;
+  const plotW = width - 70;
+  const plotY = top + (chart.title ? 24 : 6);
+  const plotH = 128;
+  const all = chart.series.flatMap((entry) => entry.values);
+  let lo = Math.min(0, ...all);
+  let hi = Math.max(0, ...all);
+  if (hi === lo) hi = lo + 1;
+  const pad = (hi - lo) * 0.08;
+  hi += pad;
+  if (lo < 0) lo -= pad;
+  const yFor = (value: number) => plotY + plotH - ((value - lo) / (hi - lo)) * plotH;
+
+  // Rejilla horizontal + etiquetas del eje Y.
+  for (let i = 0; i <= 4; i += 1) {
+    const value = lo + ((hi - lo) * i) / 4;
+    const y = yFor(value);
+    doc.moveTo(plotX, y).lineTo(plotX + plotW, y).lineWidth(0.4).strokeColor(RULE).stroke();
+    doc.font('Helvetica').fontSize(7.5).fillColor(MUTED)
+      .text(fmtChartValue(value, chart.unit, locale), left, y - 4, { width: 52, align: 'right' });
+  }
+  // Eje cero destacado cuando hay negativos.
+  if (lo < 0) {
+    doc.moveTo(plotX, yFor(0)).lineTo(plotX + plotW, yFor(0))
+      .lineWidth(0.8).strokeColor(MUTED).stroke();
+  }
+
+  const groupW = plotW / chart.labels.length;
+  if (chart.type === 'bar') {
+    const barW = Math.min(34, (groupW * 0.72) / chart.series.length);
+    chart.labels.forEach((label, gi) => {
+      const groupX = plotX + gi * groupW + (groupW - barW * chart.series.length) / 2;
+      chart.series.forEach((entry, si) => {
+        const value = entry.values[gi];
+        const x = groupX + si * barW;
+        const y = yFor(Math.max(value, 0));
+        const h = Math.max(1, Math.abs(yFor(value) - yFor(0)));
+        doc.rect(x + 1, value >= 0 ? y : yFor(0), barW - 2, h)
+          .fill(CHART_COLORS[si % CHART_COLORS.length]);
+        if (chart.series.length === 1) {
+          doc.font('Helvetica-Bold').fontSize(7.5).fillColor(INK).text(
+            fmtChartValue(value, '', locale),
+            x - 8,
+            (value >= 0 ? y : yFor(0) + h) + (value >= 0 ? -11 : 3),
+            { width: barW + 16, align: 'center' },
+          );
+        }
+      });
+      doc.font('Helvetica').fontSize(8).fillColor(MUTED).text(
+        label, plotX + gi * groupW, plotY + plotH + 5,
+        { width: groupW, align: 'center', lineBreak: false, ellipsis: true },
+      );
+    });
+  } else {
+    chart.series.forEach((entry, si) => {
+      const color = CHART_COLORS[si % CHART_COLORS.length];
+      entry.values.forEach((value, gi) => {
+        const x = plotX + gi * groupW + groupW / 2;
+        const y = yFor(value);
+        if (gi === 0) doc.moveTo(x, y);
+        else doc.lineTo(x, y);
+      });
+      doc.lineWidth(1.8).strokeColor(color).stroke();
+      entry.values.forEach((value, gi) => {
+        const x = plotX + gi * groupW + groupW / 2;
+        doc.circle(x, yFor(value), 2.6).fill(color);
+      });
+    });
+    chart.labels.forEach((label, gi) => {
+      doc.font('Helvetica').fontSize(8).fillColor(MUTED).text(
+        label, plotX + gi * groupW, plotY + plotH + 5,
+        { width: groupW, align: 'center', lineBreak: false, ellipsis: true },
+      );
+    });
+  }
+
+  // Leyenda (solo si aporta: varias series o serie con nombre).
+  const legendY = plotY + plotH + 22;
+  if (chart.series.length > 1 || chart.series[0]?.name) {
+    let lx = plotX;
+    chart.series.forEach((entry, si) => {
+      const name = entry.name || `${locale === 'en' ? 'Series' : 'Serie'} ${si + 1}`;
+      doc.rect(lx, legendY + 1, 10, 7).fill(CHART_COLORS[si % CHART_COLORS.length]);
+      doc.font('Helvetica').fontSize(8.5).fillColor(INK)
+        .text(name, lx + 14, legendY, { lineBreak: false });
+      lx += 14 + doc.widthOfString(name) + 18;
+    });
+  }
+  doc.y = top + height;
+  doc.x = left;
+}
+
 type Heading = { title: string; level: 2 | 3; page: number };
 
 type RenderResult = { buffer: Buffer; headings: Heading[]; pages: number };
@@ -339,8 +502,36 @@ function renderCover(
     doc.y = cy + 34;
 
     if (!meta.draft) {
-      // KPIs: precio del modelo, valor esperado y margen, con su fecha.
+      // Caja de veredicto: rating + esperado frente a precio + margen.
+      const vsPrice =
+        meta.expected !== null && meta.price !== null && meta.price !== 0
+          ? meta.expected / meta.price - 1
+          : null;
+      const verdictY = doc.y;
+      doc.roundedRect(left, verdictY, width, 56, 6).fill(ACCENT);
+      doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#ccfbf1')
+        .text((en ? 'Verdict' : 'Veredicto').toUpperCase(), left + 14, verdictY + 9);
+      doc.font('Display').fontSize(19).fillColor('#ffffff')
+        .text(meta.rating ?? (en ? 'no rating' : 'sin rating'), left + 14, verdictY + 21, {
+          width: width * 0.34, ...SIN_LIGADURAS,
+        });
+      const verdictLines = [
+        `${en ? 'Expected' : 'Esperado'} ${fmtMoney(meta.expected, meta.currency, locale)}` +
+          ` ${en ? 'vs price' : 'frente a precio'} ${fmtMoney(meta.price, meta.currency, locale)}` +
+          (vsPrice !== null ? ` (${fmtPct(vsPrice, locale)})` : ''),
+        `${en ? 'Margin of safety' : 'Margen de seguridad'} ${fmtPct(meta.margin_of_safety, locale)} (V − P) / V`,
+      ];
+      verdictLines.forEach((line, i) => {
+        doc.font(i === 0 ? 'Helvetica-Bold' : 'Helvetica').fontSize(10).fillColor('#ffffff')
+          .text(line, left + width * 0.38, verdictY + 14 + i * 18, { width: width * 0.58 });
+      });
+      doc.y = verdictY + 68;
+
+      // KPIs ampliados: precio/esperado/margen + bajista/base/alcista con
+      // su probabilidad. Sin cifras (borrador) no se llega aquí.
       const priceDate = fmtDate(meta.price_as_of, locale);
+      const probNote = (prob: number | null) =>
+        prob !== null ? `${fmtPct(prob, locale, 0)} ${en ? 'probability' : 'de probabilidad'}` : en ? 'probability not stored' : 'probabilidad no persistida';
       const kpis: Array<[string, string, string]> = [
         [
           en ? 'Model price' : 'Precio del modelo',
@@ -357,63 +548,70 @@ function renderCover(
           fmtPct(meta.margin_of_safety, locale),
           '(V − P) / V',
         ],
+        [en ? 'Bear' : 'Bajista', fmtMoney(meta.bear, meta.currency, locale), probNote(meta.probabilities.bear)],
+        ['Base', fmtMoney(meta.base, meta.currency, locale), probNote(meta.probabilities.base)],
+        [en ? 'Bull' : 'Alcista', fmtMoney(meta.bull, meta.currency, locale), probNote(meta.probabilities.bull)],
       ];
       const cardW = (width - 16) / 3;
       const cardY = doc.y;
       kpis.forEach(([label, value, note], i) => {
-        const x = left + i * (cardW + 8);
-        doc.roundedRect(x, cardY, cardW, 64, 6).fill(ZEBRA);
+        const x = left + (i % 3) * (cardW + 8);
+        const y = cardY + Math.floor(i / 3) * 60;
+        doc.roundedRect(x, y, cardW, 52, 6).fill(ZEBRA);
         doc.font('Helvetica-Bold').fontSize(8).fillColor(MUTED)
-          .text(label.toUpperCase(), x + 10, cardY + 9, { width: cardW - 20 });
-        doc.font('Display').fontSize(17).fillColor(INK)
-          .text(value, x + 10, cardY + 22, { width: cardW - 20, ...SIN_LIGADURAS });
+          .text(label.toUpperCase(), x + 10, y + 8, { width: cardW - 20 });
+        doc.font('Display').fontSize(16).fillColor(INK)
+          .text(value, x + 10, y + 20, { width: cardW - 20, ...SIN_LIGADURAS });
         doc.font('Helvetica').fontSize(8).fillColor(MUTED)
-          .text(note, x + 10, cardY + 46, { width: cardW - 20 });
+          .text(note, x + 10, y + 40, { width: cardW - 20 });
       });
-      doc.y = cardY + 82;
+      doc.y = cardY + 128;
 
-      // Grafico de escenarios: barras bear/base/bull y marca del precio.
-      const scenarios: Array<[string, number | null, number | null, string]> = [
-        [en ? 'Bear' : 'Bajista', meta.bear, meta.probabilities.bear, BEAR],
-        ['Base', meta.base, meta.probabilities.base, ACCENT],
-        [en ? 'Bull' : 'Alcista', meta.bull, meta.probabilities.bull, BULL],
-      ];
-      const values = scenarios.map((s) => s[1]).filter((v): v is number => v !== null);
-      if (values.length > 0) {
+      // Barra de rango bajista–alcista con marcador de precio y esperado.
+      const rangeValues = [meta.bear, meta.base, meta.bull, meta.expected, meta.price]
+        .filter((v): v is number => v !== null);
+      if (meta.bear !== null && meta.bull !== null && rangeValues.length >= 3) {
         doc.font('Helvetica-Bold').fontSize(10).fillColor(INK)
-          .text(en ? 'Scenarios' : 'Escenarios', left, doc.y);
-        doc.moveDown(0.35);
-        const labelW = 86;
-        const barX = left + labelW;
-        const barW = width - labelW - 92;
-        const max = Math.max(...values, meta.price ?? 0) * 1.05;
-        for (const [label, value, prob, color] of scenarios) {
-          const y = doc.y;
-          doc.font('Helvetica').fontSize(9.5).fillColor(INK).text(label, left, y + 1, {
-            width: labelW - 6,
-          });
-          if (value !== null && max > 0) {
-            doc.roundedRect(barX, y, Math.max(3, (value / max) * barW), 13, 3).fill(color);
-          }
-          doc.font('Helvetica').fontSize(9.5).fillColor(MUTED).text(
-            `${fmtMoney(value, meta.currency, locale)}${prob !== null ? ` · ${fmtPct(prob, locale, 0)}` : ''}`,
-            barX + barW + 8,
-            y + 1,
-            { width: 84 },
+          .text(en ? 'Bear–bull range' : 'Rango bajista–alcista', left, doc.y);
+        doc.moveDown(0.9);
+        const barY = doc.y;
+        const lo = Math.min(...rangeValues);
+        const hi = Math.max(...rangeValues);
+        const pad = (hi - lo || Math.abs(hi) || 1) * 0.06;
+        const scale = (v: number) => left + ((v - (lo - pad)) / (hi - lo + pad * 2)) * width;
+        doc.roundedRect(left, barY, width, 10, 5).fill(RULE);
+        doc.roundedRect(scale(meta.bear), barY, Math.max(4, scale(meta.bull) - scale(meta.bear)), 10, 5)
+          .fill('#5eead4');
+        const tick = (value: number | null, color: string, label: string, above: boolean) => {
+          if (value === null) return;
+          const x = scale(value);
+          doc.moveTo(x, barY - 5).lineTo(x, barY + 15).lineWidth(2).strokeColor(color).stroke();
+          const text = `${label} ${fmtMoney(value, meta.currency, locale)}`;
+          doc.font('Helvetica-Bold').fontSize(8).fillColor(color);
+          const w = doc.widthOfString(text);
+          doc.text(text, Math.max(left, Math.min(x - w / 2, left + width - w)), above ? barY - 18 : barY + 19);
+        };
+        tick(meta.price, INK, en ? 'price' : 'precio', true);
+        tick(meta.expected, ACCENT_DARK, en ? 'expected' : 'esperado', false);
+        const endLabel = (value: number, label: string, align: 'left' | 'right') => {
+          doc.font('Helvetica').fontSize(8.5).fillColor(MUTED).text(
+            `${label} ${fmtMoney(value, meta.currency, locale)}`,
+            align === 'left' ? left : left + width - 150,
+            barY + 34,
+            { width: 150, align },
           );
-          doc.y = y + 21;
-        }
-        if (meta.price !== null && max > 0) {
-          const px = barX + (meta.price / max) * barW;
-          const top = doc.y - 21 * scenarios.length;
-          doc.moveTo(px, top - 4).lineTo(px, doc.y - 6).lineWidth(1.2).strokeColor(INK).stroke();
-          doc.font('Helvetica-Bold').fontSize(8).fillColor(INK).text(
-            `${en ? 'price' : 'precio'} ${fmtMoney(meta.price, meta.currency, locale)}`,
-            Math.min(px + 4, left + width - 110),
-            doc.y - 4,
+        };
+        endLabel(meta.bear, en ? 'Bear' : 'Bajista', 'left');
+        endLabel(meta.bull, en ? 'Bull' : 'Alcista', 'right');
+        if (meta.base !== null) {
+          doc.font('Helvetica').fontSize(8.5).fillColor(MUTED).text(
+            `Base ${fmtMoney(meta.base, meta.currency, locale)}`,
+            Math.max(left, Math.min(scale(meta.base) - 60, left + width - 120)),
+            barY + 34,
+            { width: 120, align: 'center' },
           );
-          doc.moveDown(0.9);
         }
+        doc.y = barY + 52;
       }
 
       // Puntuaciones de calidad de la evidencia.
@@ -434,7 +632,8 @@ function renderCover(
         const y = scoresY + Math.floor(i / 2) * 26;
         doc.font('Helvetica').fontSize(8.5).fillColor(MUTED).text(label, x, y, { width: half - 44 });
         doc.font('Helvetica-Bold').fontSize(8.5).fillColor(INK)
-          .text(`${score}/100`, x + half - 40, y, { width: 40, align: 'right' });
+          .text(score === 0 ? (en ? 'no data' : 'sin dato') : `${score}/100`,
+            x + half - 52, y, { width: 52, align: 'right' });
         doc.roundedRect(x, y + 12, half, 5, 2).fill(RULE);
         doc.roundedRect(x, y + 12, (Math.max(0, Math.min(100, score)) / 100) * half, 5, 2)
           .fill(ACCENT);
@@ -444,7 +643,7 @@ function renderCover(
   }
 
   // Aviso legal visible en portada, no escondido en el pie.
-  const boxY = Math.max(doc.y + 18, doc.page.height - 190);
+  const boxY = Math.max(doc.y + 14, doc.page.height - 168);
   doc.roundedRect(left, boxY, width, 74, 6).fill(WARN_BG);
   doc.font('Helvetica-Bold').fontSize(9.5).fillColor(WARN_INK).text(
     en ? 'Not financial advice' : 'No es asesoramiento financiero',
@@ -486,15 +685,18 @@ function renderToc(
   doc.moveDown(0.3);
   doc.moveTo(left, doc.y).lineTo(left + width, doc.y).lineWidth(0.75).strokeColor(ACCENT).stroke();
   doc.moveDown(0.8);
+  let sectionNumber = 0;
   for (const heading of headings) {
     if (doc.y > doc.page.height - doc.page.margins.bottom - 24) doc.addPage();
     const indent = heading.level === 3 ? 18 : 0;
     const y = doc.y;
+    if (heading.level === 2) sectionNumber += 1;
+    const label = heading.level === 2 ? `${sectionNumber}. ${heading.title}` : heading.title;
     doc
       .font(heading.level === 2 ? 'Helvetica-Bold' : 'Helvetica')
       .fontSize(heading.level === 2 ? 10.5 : 9.5)
       .fillColor(INK)
-      .text(heading.title, left + indent, y, { width: width - indent - 44, lineBreak: false, ellipsis: true });
+      .text(label, left + indent, y, { width: width - indent - 44, lineBreak: false, ellipsis: true });
     doc.font('Helvetica').fontSize(10).fillColor(MUTED)
       .text(String(heading.page - pageOffset), left + width - 40, y, { width: 40, align: 'right' });
     doc.y = y + (heading.level === 2 ? 22 : 18);
@@ -556,6 +758,7 @@ async function renderMemo(
     const rawLine = lines[i];
     const line = rawLine.trimEnd();
     if (line.startsWith('```')) {
+      const isChart = line.trim() === '```gerarai-chart';
       const code: string[] = [];
       i += 1;
       while (i < lines.length && !lines[i].trimEnd().startsWith('```')) {
@@ -563,6 +766,12 @@ async function renderMemo(
         i += 1;
       }
       i += 1;
+      if (isChart) {
+        // Gráfico declarado: válido se pinta; inválido se omite sin romper.
+        const chart = parseMemoChart(code.join('\n'));
+        if (chart) renderChart(doc, chart, left, contentWidth, locale);
+        continue;
+      }
       for (const codeLine of code) {
         if (doc.y > doc.page.height - doc.page.margins.bottom - 16) doc.addPage();
         const y = doc.y;
@@ -733,9 +942,11 @@ async function renderMemo(
     });
     const shown = options.cover ? p : p + 1;
     const shownTotal = options.cover ? total - 1 : total;
-    doc.font('Helvetica').fontSize(9).fillColor(MUTED).text(`${shown} / ${shownTotal}`, 56, bottom, {
-      width: contentWidth, align: 'right', lineBreak: false,
-    });
+    const footerDate = fmtDate(metadata?.generated_at ?? new Date().toISOString(), locale);
+    doc.font('Helvetica').fontSize(9).fillColor(MUTED).text(
+      `${footerDate ? `${footerDate} · ` : ''}${shown} / ${shownTotal}`,
+      56, bottom, { width: contentWidth, align: 'right', lineBreak: false },
+    );
     doc.page.margins.bottom = bottomMargin;
     doc.page.margins.top = topMargin;
   }

@@ -105,13 +105,13 @@ def test_full_thesis_renders_every_section(db):
     assert "| Bajista | $150.00 | 20 % |" in memo
     assert "| Base | $220.00 | 55 % |" in memo
     assert "| Alcista | $300.00 | 25 % |" in memo
-    assert "Precio del modelo: $200.00 · Valor esperado: $235.00 · Margen de seguridad: 15,0 %" in memo
+    assert "Precio del modelo: $200.00 · Valor esperado (base por acción no verificada): $235.00 · Margen de seguridad: 15,0 %" in memo
     # Catalysts: dict form renders title + date; string form renders verbatim.
-    assert "- Próximos resultados (2026-11-05)" in memo
-    assert "- Resultados Q4 (2026-10-30)" in memo
+    assert "| 5 nov 2026 | Próximos resultados | no consta si está confirmado |" in memo
+    assert "| 30 oct 2026 | Resultados Q4 | no consta si está confirmado |" in memo
     # El dict crudo de Python no puede aparecer jamas en el documento.
     assert "{'label'" not in memo
-    assert "- Ciclo de renovacion de iPhone" in memo
+    assert "| — | Ciclo de renovacion de iPhone | no consta |" in memo
     assert "- Crecimiento de servicios < 5%" in memo
     # Evidence quality scores.
     assert "Confianza de datos 82/100 · cobertura de fuentes 74/100 · red-team 61/100 · riesgo de valoración 35/100" in memo
@@ -119,7 +119,8 @@ def test_full_thesis_renders_every_section(db):
     assert memo.index("### Foso competitivo") < memo.index("### Riesgos")
     assert "Ecosistema cerrado." in memo
     # Sources with tier + url.
-    assert "[primaria] Servicios crecen a doble digito interanual" in memo
+    assert "1. [primaria]" in memo
+    assert "Servicios crecen a doble digito interanual" in memo
     assert "[fuente](https://www.sec.gov/Archives/example)" in memo
     # Footer + disclaimer always close the memo.
     assert "fingerprint fp-abc123" in memo
@@ -142,7 +143,7 @@ def test_sparse_thesis_marks_everything_pendiente_never_fabricates(db):
     assert "| Bajista | pendiente | pendiente |" in memo
     assert "Margen de seguridad: pendiente" in memo
     assert memo.count("_Pendiente._") >= 3  # hipotesis, resumen, catalizadores, invalidacion
-    assert "## Fuentes" not in memo  # no persisted evidence: section omitted, not invented
+    assert "## Fuentes" in memo and "bibliografía está vacía" in memo  # hueco declarado
     assert "fingerprint n/a" in memo
     assert "NO es asesoramiento financiero" in memo
 
@@ -188,7 +189,8 @@ def test_evidence_without_url_is_excluded(db):
     db.add(ClaimEvidence(claim_id=claim.id, source_url=None, summary="x"))
     db.commit()
     memo = build_memo_markdown(db, company, thesis)
-    assert "## Fuentes" not in memo
+    assert "bibliografía está vacía" in memo
+    assert "Sin url" not in memo
 
 
 def test_draft_memo_is_a_whitelist_without_verdict_or_figures(db):
@@ -213,7 +215,7 @@ def test_draft_memo_is_a_whitelist_without_verdict_or_figures(db):
     ):
         assert forbidden not in memo, forbidden
     # Lo que si queda.
-    assert "- Próximos resultados (2026-11-05)" in memo
+    assert "| 5 nov 2026 | Próximos resultados |" in memo
     assert "## Criterios de invalidación" in memo
     assert "Confianza de datos 82/100" in memo
     assert memo.rstrip().endswith("ni recomendación de compra o venta.")
@@ -398,7 +400,7 @@ def test_memo_money_uses_listing_currency_never_bare_dollar(db):
 
     assert "| Bajista | 2,90 EUR | 20 % |" in memo
     assert "| Base | 3,60 EUR | 60 % |" in memo
-    assert "Precio del modelo: 3,58 EUR · Valor esperado: 3,62 EUR · Margen de seguridad: 1,1 %" in memo
+    assert "Precio del modelo: 3,58 EUR · Valor esperado (base por acción no verificada): 3,62 EUR · Margen de seguridad: 1,1 %" in memo
     assert "$" not in memo
 
 
@@ -515,9 +517,8 @@ def test_memo_dates_use_web_short_spanish_format_not_iso(db):
     assert "2026-10-20" not in memo
     assert "2026-10-24" not in memo
     assert "2026-10-27" not in memo
-    # La fecha del catalizador se conserva tal cual está persistida: la ficha
-    # la muestra igual y el memo no reescribe datos.
-    assert "- Próximos resultados (2026-11-05)" in memo
+    # La fecha del catalizador se formatea es-ES como el resto del memo.
+    assert "| 5 nov 2026 | Próximos resultados |" in memo
 
 
 def test_full_thesis_memo_in_english_keeps_stored_content(db):
@@ -533,8 +534,8 @@ def test_full_thesis_memo_in_english_keeps_stored_content(db):
     assert "| Scenario | Value | Probability |" in memo
     assert "| Bear | $150.00 | 20% |" in memo
     assert "| Bull | $300.00 | 25% |" in memo
-    assert "Model price: $200.00 · Expected value: $235.00 · Margin of safety: 15.0%" in memo
-    assert "## Catalysts" in memo and "- Próximos resultados (2026-11-05)" in memo
+    assert "Model price: $200.00 · Expected value (per-share basis not verified): $235.00 · Margin of safety: 15.0%" in memo
+    assert "## Catalysts" in memo and "| Nov 5, 2026 | Próximos resultados | confirmation not stated |" in memo
     assert "## Invalidation criteria" in memo
     assert "Data confidence 82/100 · source coverage 74/100 · red-team 61/100 · valuation risk 35/100" in memo
     assert "## Sections" in memo and "### Foso competitivo" in memo

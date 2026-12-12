@@ -719,7 +719,8 @@ def thesis_memo(
     comportamiento historico (ultima version, sea cual sea su estado).
     ``draft=1`` devuelve la version de borrador sin veredicto, hipotesis,
     resumen, valoracion ni secciones (ver ``build_memo_markdown``).
-    La descarga es del propio usuario: lleva su posición y peso en cartera.
+    La descarga es del propio usuario: lleva su posición y peso en cartera
+    y la última corrida del grupo de expertos (anexo vivo fechado, borrador).
     ``pdf=1`` añade además los metadatos estructurados de portada que consume
     el maquetador PDF del frontend (no van en el .md que descarga el usuario).
     """
@@ -755,7 +756,7 @@ def thesis_memo(
     markdown = build_memo_markdown(
         db, company, thesis, stale=stale, latest_data_at=latest_data_at, draft=draft,
         language=language, engine_stale=engine_stale(getattr(thesis, "valuation_basis", None)),
-        include_position=True, pdf_metadata=pdf,
+        include_position=True, include_expert_panel=True, pdf_metadata=pdf,
     )
     prefix = "thesis" if language == "en" else "tesis"
     return PlainTextResponse(

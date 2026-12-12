@@ -14,7 +14,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.tenancy import session_tenant_id, tenant_filters
@@ -22,6 +22,7 @@ from app.models import (
     Claim,
     ClaimEvidence,
     Company,
+    Document,
     Portfolio,
     Position,
     SourceAudit,
@@ -143,6 +144,118 @@ def _full_analysis_lines(markdown: str) -> list[str]:
             out.append(f"### {line[3:]}")
         else:
             out.append(line)
+    return _dedupe_and_reorder_analysis(out)
+
+
+# Apartados numerados del productor (thesis_service._render_markdown) que el
+# frente estructurado del memo ya cubre con dato estructurado y fechado. Solo
+# se suprimen por título EXACTO (número + título): si el título no casa
+# (versión vieja, otro productor, borrador de expertos), fail-open y el
+# apartado se imprime entero. Lo suprimido deja una línea de remisión visible:
+# la omisión es auditable y el original íntegro sigue en la ficha.
+_ANALYSIS_DEDUP: dict[str, str] = {
+    "1. Resumen ejecutivo": "Resumen ejecutivo",
+    "2. Hipótesis": "Hipótesis",
+    "15. Bear / Base / Bull": "Valoración y escenarios",
+    "17. Qué invalidaría la tesis": "Criterios de invalidación",
+}
+# §20 del productor es el inventario de ingesta, no la bibliografía: se
+# renombra para que «Fuentes» sea solo la bibliografía numerada del frente.
+_ANALYSIS_RENAME: dict[str, str] = {
+    "20. Fuentes": "20. Cobertura de ingesta",
+}
+# Orden profesional de los apartados supervivientes: negocio/moat ->
+# resultados/histórico -> caja/balance -> dirección -> noticias -> riesgos ->
+# valoración -> insiders/consenso -> cobertura/pendientes/procedencia ->
+# contexto documental como anexo. Solo se reordena si TODOS los apartados
+# numerados son títulos conocidos del productor; si aparece uno desconocido
+# se conserva el orden original (fail-open).
+_ANALYSIS_ORDER: tuple[str, ...] = (
+    "3. Modelo de negocio",
+    "12. Competencia y foso",
+    "26. Inventario de impulsores de valor",
+    "4. Últimos resultados",
+    "5. Histórico financiero",
+    "6. Flujo de caja libre",
+    "7. Balance",
+    "8. Asignación de capital",
+    "9. Equipo directivo y calls",
+    "10. Noticias y catalizadores",
+    "11. Riesgos",
+    "16. Red team",
+    "18. Qué vigilar",
+    "13. Valoración",
+    "14. DCF inverso",
+    "24. Insiders (Form 4) y fondos (13F)",
+    "25. Contraste con el consenso de analistas",
+    "19. Auditoría de fuentes",
+    "20. Fuentes",
+    "21. Datos pendientes",
+    "22. Procedencia de los inputs",
+    "23. Contexto y citas documentales",
+    "27. Pipeline de expertos",
+)
+_ANALYSIS_KNOWN = frozenset(_ANALYSIS_ORDER) | frozenset(_ANALYSIS_DEDUP)
+
+
+def _dedupe_and_reorder_analysis(lines: list[str]) -> list[str]:
+    """Suprime apartados duplicados del frente y reordena el resto.
+
+    Estructura solamente: el texto persistido de los apartados que quedan no
+    se toca. Los apartados son los encabezados «### N. Título» que deja
+    ``_full_analysis_lines`` al bajar un nivel los «##» del productor.
+    """
+    preamble: list[str] = []
+    blocks: list[tuple[str, list[str]]] = []
+    current: tuple[str, list[str]] | None = None
+    for line in lines:
+        # Todo «###» aquí fue un «##» del productor (los «###» originales ya
+        # bajaron a negrita): es frontera de apartado, numerado o no.
+        title = line[4:].strip() if line.startswith("### ") else None
+        if title is not None:
+            current = (title, [line])
+            blocks.append(current)
+        elif current is None:
+            preamble.append(line)
+        else:
+            current[1].append(line)
+    if not blocks:
+        return lines
+    remissions: list[str] = []
+    survivors: list[tuple[str, list[str]]] = []
+    for title, block in blocks:
+        target = _ANALYSIS_DEDUP.get(title)
+        if target is not None:
+            remissions.append(
+                f"- Apartado «{title}» del texto persistido: ver «{target}» "
+                "en el frente de este documento (mismo contenido, dato "
+                "estructurado; el original íntegro está en la ficha)."
+            )
+            continue
+        renamed = _ANALYSIS_RENAME.get(title)
+        if renamed is not None:
+            block = [f"### {renamed}", *block[1:]]
+        survivors.append((title, block))
+    titles = [title for title, _ in blocks]
+    # Apartados sin número conocidos (macro y la salvedad de cierre) van al
+    # final en su orden; cualquier título desconocido bloquea la reordenación.
+    tail_titles = {"Contexto macro oficial", "Salvedad"}
+    if all(title in _ANALYSIS_KNOWN or title in tail_titles for title in titles):
+        rank = {title: i for i, title in enumerate(_ANALYSIS_ORDER)}
+        numbered = [item for item in survivors if item[0] in rank]
+        tail = [item for item in survivors if item[0] not in rank]
+        numbered.sort(key=lambda item: rank[item[0]])
+        survivors = numbered + tail
+    out = list(preamble)
+    if remissions:
+        out.extend([
+            "**Apartados remitidos al frente (sin duplicar)**",
+            "",
+            *remissions,
+            "",
+        ])
+    for _title, block in survivors:
+        out.extend(block)
     return out
 
 
@@ -223,7 +336,7 @@ def _num_es(value, decimals: int = 4) -> str:
     return text
 
 
-def _position_lines(db: Session, company: Company, *, money, day, pct, tr) -> list[str]:
+def _position_lines(db: Session, company: Company, *, money, day, pct, tr, scenario_values=None, scenario_currency=None) -> list[str]:
     """Posición del tenant que descarga el memo y su peso en cartera.
 
     Solo con contexto de tenant (fail-closed: sin tenant no se lee ninguna
@@ -270,9 +383,13 @@ def _position_lines(db: Session, company: Company, *, money, day, pct, tr) -> li
         out.append(tr("| Concepto | Valor |", "| Item | Value |"))
         out.append("|---|---|")
         out.append(f"| {tr('Cantidad', 'Quantity')} | {_num_es(position.quantity)} |")
+        # Coste medio 0/nulo = no consta (p. ej. posición declarada sin
+        # coste): imprimir 0,00 sería inventar una plusvalía.
         out.append(
             f"| {tr('Coste medio', 'Average cost')} | "
-            f"{money(position.average_cost, position.currency)} |"
+            + (money(position.average_cost, position.currency)
+               if position.average_cost else tr("no consta", "not recorded"))
+            + " |"
         )
         if position.valuation_hold_reason:
             out.append(
@@ -302,6 +419,7 @@ def _position_lines(db: Session, company: Company, *, money, day, pct, tr) -> li
             )
         # Peso: denominador completo o nada (misma cifra que Cartera o ninguna).
         weight = None
+        total_base = None
         if position.portfolio_id is not None and position.market_value_base is not None:
             siblings = db.scalars(
                 select(Position).where(
@@ -317,6 +435,7 @@ def _position_lines(db: Session, company: Company, *, money, day, pct, tr) -> li
                 total = sum(float(p.market_value_base) for p in live)
                 if total > 0:
                     weight = float(position.market_value_base) / total
+                    total_base = total
         out.append(
             f"| {tr('Peso en cartera', 'Portfolio weight')} | "
             + (pct(weight, decimals=2) if weight is not None else tr(
@@ -333,6 +452,67 @@ def _position_lines(db: Session, company: Company, *, money, day, pct, tr) -> li
                 f"| {tr('Fecha del extracto', 'Statement as of')} | "
                 f"{day(position.statement_as_of)} |"
             )
+        # Impacto en cartera por escenario (derivado etiquetado): cantidad x
+        # valor del escenario persistido. El peso solo con denominador
+        # completo, como el peso actual; el importe no lo necesita.
+        scenario_values = [
+            (tr("Bajista", "Bear"), (scenario_values or {}).get("bear")),
+            ("Base", (scenario_values or {}).get("base")),
+            (tr("Alcista", "Bull"), (scenario_values or {}).get("bull")),
+            (tr("Esperado", "Expected"), (scenario_values or {}).get("expected")),
+        ]
+        if any(value is not None for _label, value in scenario_values):
+            out.append("")
+            out.append(tr(
+                "#### Impacto en cartera por escenario (derivado)",
+                "#### Portfolio impact by scenario (derived)",
+            ))
+            if (position.currency or "") != (scenario_currency or company.currency or ""):
+                out.append(tr(
+                    "No calculado: la posición está en otra divisa que los "
+                    "escenarios y este documento no convierte divisas.",
+                    "Not computed: the position is in a different currency than "
+                    "the scenarios and this document does not convert currencies.",
+                ))
+            else:
+                out.append(tr(
+                    "Aritmética etiquetada: importe = cantidad x valor del "
+                    "escenario de esta versión; peso solo si el denominador de "
+                    "la cartera está completo (misma guarda que el peso actual).",
+                    "Labelled arithmetic: amount = quantity x this version's "
+                    "scenario value; weight only when the portfolio denominator "
+                    "is complete (same guard as the current weight).",
+                ))
+                out.append("")
+                out.append(tr(
+                    "| Escenario | Valor por acción | Importe de la posición | Peso en cartera |",
+                    "| Scenario | Value per share | Position amount | Portfolio weight |",
+                ))
+                out.append("|---|---|---|---|")
+                fx = None
+                if position.market_value_native and position.market_value_base is not None:
+                    fx = float(position.market_value_base) / float(position.market_value_native)
+                for label, value in scenario_values:
+                    if value is None:
+                        out.append(f"| {label} | {tr('pendiente', 'pending')} | "
+                                   f"{tr('pendiente', 'pending')} | {tr('pendiente', 'pending')} |")
+                        continue
+                    amount = float(position.quantity) * float(value)
+                    scenario_weight = None
+                    if weight is not None and fx is not None and total_base:
+                        amount_base = amount * fx
+                        scenario_total = total_base - float(position.market_value_base) + amount_base
+                        if scenario_total > 0:
+                            scenario_weight = amount_base / scenario_total
+                    out.append(
+                        f"| {label} | {money(value, position.currency)} | "
+                        f"{money(amount, position.currency)} | "
+                        + (pct(scenario_weight, decimals=2) if scenario_weight is not None else tr(
+                            "no disponible (denominador incompleto)",
+                            "not available (incomplete denominator)"))
+                        + " |"
+                    )
+            out.append("")
         out.append("")
     out.append(tr(
         "Cifras de la posición persistida del usuario (misma fuente que Cartera); "
@@ -344,7 +524,7 @@ def _position_lines(db: Session, company: Company, *, money, day, pct, tr) -> li
     return out
 
 
-def _sensitivity_lines(thesis: ThesisVersion, probs: dict, *, money, pct, tr) -> list[str]:
+def _sensitivity_lines(values: dict, probs: dict, *, money, pct, tr, currency=None, price=None) -> list[str]:
     """Sensibilidad aritmética de los escenarios persistidos frente al precio.
 
     No es un modelo nuevo: cada fila deriva de valor/probabilidad/precio ya
@@ -352,13 +532,12 @@ def _sensitivity_lines(thesis: ThesisVersion, probs: dict, *, money, pct, tr) ->
     Lo que falta se marca pendiente; la suma de contribuciones se contrasta
     con el valor esperado persistido para que el lector vea si cuadra.
     """
-    price = float(thesis.current_price) if thesis.current_price else None
     rows = []
     contributions = []
     for key, label, value in (
-        ("bear", tr("Bajista", "Bear"), thesis.bear_value),
-        ("base", "Base", thesis.base_value),
-        ("bull", tr("Alcista", "Bull"), thesis.bull_value),
+        ("bear", tr("Bajista", "Bear"), values.get("bear")),
+        ("base", "Base", values.get("base")),
+        ("bull", tr("Alcista", "Bull"), values.get("bull")),
     ):
         prob = probs.get(key)
         prob = float(prob) if isinstance(prob, (int, float)) else None
@@ -396,15 +575,449 @@ def _sensitivity_lines(thesis: ThesisVersion, probs: dict, *, money, pct, tr) ->
         *rows,
         "",
     ]
-    if len(contributions) == 3 and thesis.expected_value is not None:
+    if len(contributions) == 3 and values.get("expected") is not None:
         total = sum(contributions)
         out.append(tr(
             f"Suma de contribuciones: {money(total)} · valor esperado persistido: "
-            f"{money(thesis.expected_value)}.",
+            f"{money(values['expected'])}.",
             f"Sum of contributions: {money(total)} · stored expected value: "
-            f"{money(thesis.expected_value)}.",
+            f"{money(values['expected'])}.",
         ))
         out.append("")
+    # Gráfico de escenarios para el maquetador PDF (bloque gerarai-chart):
+    # mismas cifras persistidas de la tabla, sin modelo nuevo. Si falta alguna
+    # cifra no se emite gráfico: nunca se rellena un hueco con un cero.
+    scenario_values = [values.get("bear"), values.get("base"), values.get("bull"),
+                       values.get("expected")]
+    if all(value is not None for value in scenario_values):
+        chart = {
+            "type": "bar",
+            "title": tr("Escenarios y valor esperado", "Scenarios and expected value"),
+            "labels": [tr("Bajista", "Bear"), "Base", tr("Alcista", "Bull"),
+                       tr("Esperado", "Expected")],
+            "series": [{
+                "name": tr("Valor por acción", "Value per share"),
+                "values": [float(value) for value in scenario_values],
+            }],
+            "unit": {"EUR": "€", "USD": "$"}.get(currency or "", currency or ""),
+        }
+        out.append("```gerarai-chart")
+        out.append(json.dumps(chart, ensure_ascii=False))
+        out.append("```")
+        out.append("")
+    return out
+
+
+_SESSION_ES = {
+    "time-pre-market": "antes de la apertura",
+    "time-after-hours": "tras el cierre",
+    "time-not-supplied": "hora no indicada",
+    "before-market": "antes de la apertura",
+    "after-market": "tras el cierre",
+    "bmo": "antes de la apertura",
+    "amc": "tras el cierre",
+}
+_SESSION_EN = {
+    "antes de la apertura": "before market open",
+    "tras el cierre": "after market close",
+    "hora no indicada": "time not supplied",
+}
+
+
+def _cell(value) -> str:
+    """Texto seguro para una celda de tabla Markdown."""
+    return " ".join(str(value).split()).replace("|", "\\|")
+
+
+def _safe_source_link(url, tr) -> str | None:
+    """Enlace Markdown solo http(s) y sin caracteres que rompan el destino.
+
+    Las URL vienen de evidencia/documentos ingeridos: un esquema tipo
+    javascript: o un parentesis en la URL no deben convertirse en enlace
+    clicable en el PDF ni romper el Markdown del memo.
+    """
+    text = str(url or "").strip()
+    if not text.startswith(("https://", "http://")):
+        return None
+    if any(ch in text for ch in " \t\r\n()<>"):
+        return None
+    return f"[{tr('fuente', 'source')}]({text})"
+
+def _catalyst_lines(catalysts: list, *, draft: bool, day, tr) -> list[str]:
+    """Catalizadores con TODOS los campos persistidos, sin tirar ninguno.
+
+    confirmado/estimado se rotula siempre: una fecha estimada nunca se vende
+    como firme y, si la fuente no dice si está confirmada, se dice que no
+    consta. En borrador se retienen importe y BPA estimado (cifras), como el
+    resto de la lista blanca.
+    """
+    if not catalysts:
+        return [tr("_Pendiente._", "_Pending._"), ""]
+    out = [
+        tr("| Fecha | Catalizador | Estado | Detalle |",
+           "| Date | Catalyst | Status | Detail |"),
+        "|---|---|---|---|",
+    ]
+    for item in catalysts:
+        if not isinstance(item, dict):
+            out.append(f"| — | {_cell(item)} | {tr('no consta', 'not stated')} | — |")
+            continue
+        label = item.get("label") or item.get("title") or item.get("name") or tr(
+            "Catalizador sin etiqueta", "Unlabelled catalyst")
+        when_raw = item.get("date") or item.get("when") or ""
+        when = day(str(when_raw)) if when_raw else tr("sin fecha", "no date")
+        if item.get("confirmed") is True:
+            status = tr("confirmado", "confirmed")
+        elif item.get("confirmed") is False or item.get("estimated") is True:
+            status = tr("estimado", "estimated")
+        else:
+            status = tr("no consta si está confirmado", "confirmation not stated")
+        detail: list[str] = []
+        if item.get("fiscal_label"):
+            detail.append(_cell(item["fiscal_label"]))
+        if item.get("time"):
+            session = _SESSION_ES.get(str(item["time"]), str(item["time"]))
+            detail.append(_SESSION_EN.get(session, session) if tr("es", "en") == "en" else session)
+        if not draft and item.get("eps_forecast") is not None:
+            eps = f"{float(item['eps_forecast']):,.2f}"
+            if tr("es", "en") == "es":
+                eps = eps.replace(",", "@").replace(".", ",").replace("@", ".")
+            detail.append(tr(f"BPA estimado {eps}", f"EPS forecast {eps}"))
+        if not draft and item.get("amount") not in (None, ""):
+            amount = item["amount"]
+            detail.append(tr(f"importe {_cell(amount)}", f"amount {_cell(amount)}"))
+        if item.get("basis"):
+            detail.append(_cell(item["basis"]))
+        link = _safe_source_link(item.get("url"), tr)
+        if link:
+            detail.append(link)
+        out.append(
+            f"| {_cell(when)} | {_cell(label)} | {status} | "
+            f"{' · '.join(detail) if detail else '—'} |"
+        )
+    out.append("")
+    return out
+
+
+_RULE_METRIC_ES = {
+    "precio": "precio",
+    "margen_seguridad_pct": "margen de seguridad (%)",
+    "variacion_desde_tesis_pct": "variación desde la tesis (%)",
+}
+_RULE_OPERATOR = {">": ">", "<": "<", ">=": "≥", "<=": "≤", "==": "=", "!=": "≠"}
+
+
+def _invalidation_rule_lines(thesis: ThesisVersion, *, tr) -> list[str]:
+    """Reglas de invalidación medibles persistidas (las que vigilan las alertas)."""
+    rules = [r for r in (thesis.invalidation_rules or []) if isinstance(r, dict)]
+    if not rules:
+        return []
+    out = [
+        tr("### Reglas medibles que vigila GerarAI", "### Measurable rules GerarAI watches"),
+        tr(
+            "Criterios estructurados persistidos en esta versión; el evaluador de "
+            "alertas los comprueba y avisa si uno salta. Sin dato no dispara nunca.",
+            "Structured criteria stored in this version; the alert evaluator checks "
+            "them and warns if one triggers. With no data it never triggers.",
+        ),
+        "",
+        tr("| Métrica | Operador | Umbral | Descripción |",
+           "| Metric | Operator | Threshold | Description |"),
+        "|---|---|---|---|",
+    ]
+    for rule in rules:
+        metric = str(rule.get("metric") or "")
+        if metric.startswith("metrica:"):
+            metric_label = metric[len("metrica:"):].strip() or metric
+        else:
+            metric_label = _RULE_METRIC_ES.get(metric, metric)
+        operator = _RULE_OPERATOR.get(str(rule.get("operator") or ""), str(rule.get("operator") or ""))
+        threshold = rule.get("threshold")
+        threshold_text = (
+            _num_es(threshold, decimals=4) if isinstance(threshold, (int, float)) else _cell(threshold or "—")
+        )
+        description = _cell(rule.get("description") or "—")
+        out.append(f"| {_cell(metric_label)} | {operator} | {threshold_text} | {description} |")
+    out.append("")
+    return out
+
+
+_EXPERT_NAME_ES = {
+    "fundamental": "Fundamental", "valuation": "Valoración", "risk": "Riesgo",
+    "news": "Noticias", "tax": "Fiscal",
+}
+_EXPERT_STANCE_ES = {
+    "positive": "a favor", "negative": "en contra", "bullish": "a favor",
+    "bearish": "en contra", "neutral": "neutral",
+}
+_EXPERT_STATUS_ES = {
+    "ok": "respondió", "no_data": "sin datos suficientes",
+    "timeout": "no respondió a tiempo", "error": "no disponible",
+}
+
+
+def _expert_panel_lines(
+    db: Session, company: Company, thesis: ThesisVersion, *, day, tr
+) -> list[str]:
+    """Última corrida persistida del grupo de expertos de la compañía.
+
+    Vía B (anexo vivo fechado): la corrida es un borrador propio
+    (``ThesisSection`` con ``section_key="expert_team"`` y su traza en
+    ``metadata_``), no parte de esta versión de la tesis; se rotula con su
+    fecha y su estado borrador y nunca se fusiona con el rating. Sin corrida
+    registrada se declara; jamás se inventa un veredicto. Fail-closed: sin
+    contexto de tenant no se lee ninguna corrida.
+    """
+    header = tr("## Grupo de expertos", "## Expert panel")
+    if session_tenant_id(db) is None:
+        return [header, tr(
+            "Panel no disponible en este documento: se generó sin contexto de "
+            "usuario, así que no se ha leído ninguna corrida del grupo de expertos.",
+            "Panel not available in this document: it was generated without a "
+            "user context, so no expert-panel run was read.",
+        ), ""]
+    section = db.scalars(
+        select(ThesisSection)
+        .where(
+            ThesisSection.company_id == company.id,
+            ThesisSection.section_key == "expert_team",
+            *tenant_filters(db, ThesisSection),
+        )
+        .order_by(ThesisSection.created_at.desc(), ThesisSection.id.desc())
+        .limit(1)
+    ).first()
+    if section is None:
+        return [header, tr(
+            "Sin corrida del panel registrada para esta compañía: el grupo de "
+            "expertos aún no ha dejado un veredicto persistido. No se inventa "
+            "ninguna postura.",
+            "No panel run recorded for this company: the expert panel has not "
+            "left a stored verdict yet. No stance is invented.",
+        ), ""]
+    meta = section.metadata_ if isinstance(section.metadata_, dict) else {}
+    out = [header]
+    run_date = day(section.created_at) if section.created_at else tr("fecha no registrada", "date not recorded")
+    out.append(tr(
+        f"Última corrida persistida del panel: {run_date}. Estado: borrador no "
+        "aprobado, sin valoración propia; no es el rating de esta tesis ni la "
+        "sustituye. Anexo vivo al descargar: la corrida puede ser posterior a "
+        f"la versión {thesis.version} de la tesis.",
+        f"Latest stored panel run: {run_date}. Status: unapproved draft, with "
+        "no valuation of its own; it is not this thesis's rating and does not "
+        "replace it. Live annex at download time: the run may postdate thesis "
+        f"version {thesis.version}.",
+    ))
+    out.append("")
+    verdict = meta.get("verdict") if isinstance(meta.get("verdict"), dict) else None
+    out.append(tr("### Veredicto del juez", "### Judge's verdict"))
+    if verdict is None:
+        out.append(tr(
+            "Sin veredicto del juez: los expertos no discreparon en postura o el "
+            "conflicto quedó sin resolver.",
+            "No judge verdict: the experts did not disagree on stance or the "
+            "conflict was left unresolved.",
+        ))
+    elif verdict.get("source") == "timeout" or meta.get("judge_timed_out"):
+        out.append(tr(
+            "El juez no respondió a tiempo: sin veredicto, quedan las posturas "
+            "de cada experto.",
+            "The judge did not answer in time: no verdict, each expert's stance stands.",
+        ))
+    elif verdict.get("source") == "judge":
+        label = _EXPERT_STANCE_ES.get(str(verdict.get("label") or ""), str(verdict.get("label") or ""))
+        rationale = str(verdict.get("rationale") or "").strip()
+        out.append(tr(f"Veredicto del juez: **{label}**.", f"Judge's verdict: **{label}**."))
+        if rationale:
+            out.append(rationale)
+    else:
+        out.append(tr(
+            "Sin veredicto del juez: el conflicto quedó sin resolver.",
+            "No judge verdict: the conflict was left unresolved.",
+        ))
+    out.append("")
+
+    sources = [s for s in meta.get("sources") or [] if isinstance(s, dict) and s.get("id")]
+    numbers = {str(s["id"]): n for n, s in enumerate(sources, start=1)}
+    experts = [e for e in meta.get("experts") or [] if isinstance(e, dict)]
+    if experts:
+        out.append(tr("### Postura de cada experto", "### Each expert's stance"))
+        out.append(tr("| Experto | Postura | Estado | Afirmaciones validadas | Descartadas |",
+                      "| Expert | Stance | Status | Validated claims | Dropped |"))
+        out.append("|---|---|---|---|---|")
+        for expert in experts:
+            name = _EXPERT_NAME_ES.get(str(expert.get("name") or ""), str(expert.get("name") or "—"))
+            stance = _EXPERT_STANCE_ES.get(str(expert.get("stance") or ""), str(expert.get("stance") or "—"))
+            status = _EXPERT_STATUS_ES.get(str(expert.get("status") or ""), str(expert.get("status") or "—"))
+            claims = [c for c in expert.get("claims") or [] if isinstance(c, dict)]
+            dropped = [c for c in expert.get("dropped") or [] if isinstance(c, dict)]
+            out.append(f"| {_cell(name)} | {_cell(stance)} | {_cell(status)} | {len(claims)} | {len(dropped)} |")
+        out.append("")
+        for expert in experts:
+            name = _EXPERT_NAME_ES.get(str(expert.get("name") or ""), str(expert.get("name") or "—"))
+            stance = _EXPERT_STANCE_ES.get(str(expert.get("stance") or ""), str(expert.get("stance") or "—"))
+            out.append(f"#### {name} — {stance}")
+            summary = str(expert.get("summary") or "").strip()
+            if summary:
+                out.append(summary)
+                out.append("")
+            claims = [c for c in expert.get("claims") or [] if isinstance(c, dict) and str(c.get("text") or "").strip()]
+            if not claims:
+                out.append(tr("Sin afirmaciones validadas en esta corrida.",
+                              "No validated claims in this run."))
+            for claim in claims:
+                refs = "".join(
+                    f"[{numbers[str(cid)]}]"
+                    for cid in claim.get("citations") or []
+                    if str(cid) in numbers
+                )
+                out.append(f"- {claim['text']}{(' ' + refs) if refs else ''}")
+            dropped = [
+                c for c in expert.get("dropped") or []
+                if isinstance(c, dict) and str(c.get("text") or "").strip()
+            ]
+            if dropped:
+                out.append(tr(
+                    f"Descartadas por el validador de citas: {len(dropped)} "
+                    "(no se muestran como evidencia).",
+                    f"Dropped by the citation validator: {len(dropped)} "
+                    "(not shown as evidence).",
+                ))
+            out.append("")
+
+    conflicts = [c for c in meta.get("conflicts") or [] if isinstance(c, dict)]
+    out.append(tr("### Disenso entre expertos", "### Disagreement between experts"))
+    if not conflicts:
+        out.append(tr("Sin conflictos registrados entre expertos en esta corrida.",
+                      "No conflicts recorded between experts in this run."))
+    for conflict in conflicts:
+        if conflict.get("type") == "stance":
+            pos = ", ".join(
+                _EXPERT_NAME_ES.get(str(e), str(e)) for e in conflict.get("positive") or []
+            )
+            neg = ", ".join(
+                _EXPERT_NAME_ES.get(str(e), str(e)) for e in conflict.get("negative") or []
+            )
+            out.append(tr(f"- {pos} a favor y {neg} en contra.",
+                          f"- {pos} lean positive and {neg} negative."))
+        else:
+            metric = conflict.get("metric") or tr("métrica sin nombre", "unnamed metric")
+            values = conflict.get("values")
+            suffix = f": {values}" if values else ""
+            out.append(tr(f"- {metric}: cifras distintas según el experto{suffix}.",
+                          f"- {metric}: different figures depending on the expert{suffix}."))
+    out.append("")
+
+    if sources:
+        out.append(tr("### Fuentes del panel", "### Panel sources"))
+        for src in sources:
+            title = str(src.get("title") or src.get("label") or src.get("source") or src.get("table") or "—")
+            url = str(src.get("url") or "").strip()
+            date_part = str(src.get("date") or src.get("period") or "").strip()
+            if date_part:
+                date_part = day(date_part)
+            entry = f"{numbers[str(src['id'])]}. {_cell(title)}"
+            if date_part:
+                entry += f" ({_cell(date_part)})"
+            link = _safe_source_link(url, tr)
+            if link:
+                entry += f" — {link}"
+            out.append(entry)
+        out.append("")
+    validated = meta.get("validated_claims")
+    dropped_total = meta.get("dropped_claims")
+    if validated is not None or dropped_total is not None:
+        out.append(tr(
+            f"Trazabilidad: {validated if validated is not None else '—'} afirmaciones "
+            f"validadas y {dropped_total if dropped_total is not None else '—'} descartadas "
+            "por falta de cita en esta corrida"
+            + (f"; corrida del workflow {meta['workflow_run_id']}." if meta.get("workflow_run_id") else "."),
+            f"Traceability: {validated if validated is not None else '—'} validated claims "
+            f"and {dropped_total if dropped_total is not None else '—'} dropped for lack of "
+            "a citation in this run"
+            + (f"; workflow run {meta['workflow_run_id']}." if meta.get("workflow_run_id") else "."),
+        ))
+        out.append("")
+    return out
+
+
+_TIER_ES = {
+    "primary": "primaria", "secondary": "secundaria", "official": "oficial",
+    "inferred": "inferida", "tier_unknown": "nivel desconocido",
+    "unknown": "nivel desconocido",
+}
+
+
+def _sources_lines(rows: list, total: int, *, day, tr) -> list[str]:
+    """Bibliografía numerada [1]..[n], una entrada por fuente (sin duplicar).
+
+    Cada fila trae la afirmación y su evidencia; el título, la fecha de
+    publicación y el enlace salen de la evidencia o, si no los trae, del
+    ``Document`` enlazado (join en la consulta). La cita exacta se imprime
+    cuando existe; si no existe, no se inventa.
+    """
+    out = [
+        tr("## Fuentes", "## Sources"),
+        tr(
+            "Bibliografía numerada de esta versión: cada fuente una sola vez, con "
+            "su nivel, fecha de publicación cuando consta, enlace y las "
+            "afirmaciones que respalda con su cita exacta registrada cuando existe.",
+            "Numbered bibliography for this version: each source once, with its "
+            "tier, publication date when recorded, link and the claims it backs "
+            "with their exact stored quote when one exists.",
+        ),
+        "",
+    ]
+    entries: dict[str, dict] = {}
+    order: list[str] = []
+    for row in rows:
+        (statement, url, tier, quote, recorded_at,
+         doc_title, doc_url, doc_published, doc_source_type) = row
+        link = url or doc_url
+        key = link or f"doc:{doc_title}:{doc_published}"
+        if key not in entries:
+            entries[key] = {
+                "title": doc_title, "url": link, "tier": tier,
+                "published": doc_published, "source_type": doc_source_type,
+                "claims": [],
+            }
+            order.append(key)
+        entries[key]["claims"].append((statement, quote, recorded_at))
+    for n, key in enumerate(order, start=1):
+        entry = entries[key]
+        tier_label = entry["tier"] if tr("es", "en") == "en" else _TIER_ES.get(
+            str(entry["tier"] or ""), str(entry["tier"] or "nivel desconocido"))
+        title = " ".join(str(entry["title"] or "").split()) or tr(
+            "Fuente sin título registrado", "Source with no recorded title")
+        head = f"{n}. [{tier_label}] **{_cell(title)}**"
+        if entry["published"] is not None:
+            head += tr(f" — publicado el {day(entry['published'])}",
+                       f" — published {day(entry['published'])}")
+        link = _safe_source_link(entry["url"], tr)
+        if link:
+            head += f" — {link}"
+        out.append(head)
+        for statement, quote, recorded_at in entry["claims"]:
+            text = " ".join((statement or "").split())
+            if len(text) > 300:
+                text = text[:297].rstrip() + "…"
+            claim_line = f"   - {text}"
+            if quote and str(quote).strip():
+                exact = " ".join(str(quote).split())
+                if len(exact) > 280:
+                    exact = exact[:277].rstrip() + "…"
+                claim_line += f" — «{exact}»"
+            if recorded_at is not None:
+                claim_line += tr(f" (registrada el {day(recorded_at)})",
+                                 f" (recorded {day(recorded_at)})")
+            out.append(claim_line)
+    if total > len(rows):
+        out.append(tr(
+            f"- … y {total - len(rows)} evidencias más registradas en esta versión "
+            "(se muestran las 30 primeras; el resto está en la ficha).",
+            f"- … and {total - len(rows)} more evidence records in this version "
+            "(first 30 shown; the rest is on the company page).",
+        ))
+    out.append("")
     return out
 
 
@@ -421,10 +1034,24 @@ def _pdf_metadata_comment(
         return float(value) if value is not None else None
 
     probs = thesis.scenario_probabilities or {}
+    # Misma base que la tabla de valoración del cuerpo: valores por unidad
+    # cotizada (listed_share_values, p. ej. por ADR) y divisa declarada; la
+    # portada no puede dar un esperado distinto al de la ficha.
+    basis = thesis.valuation_basis if isinstance(thesis.valuation_basis, dict) else {}
+    listed = basis.get("listed_share_values")
+    listed = listed if isinstance(listed, dict) else None
+
+    def scenario_num(key, raw):
+        if listed is not None:
+            value = listed.get(key)
+            return float(value) if isinstance(value, (int, float)) else None
+        return num(raw)
+
+    value_ccy = str(basis.get("value_currency") or "").strip().upper() or company.currency
     payload = {
         "ticker": company.ticker,
         "name": company.name or company.ticker,
-        "currency": company.currency,
+        "currency": value_ccy,
         "version": thesis.version,
         "status": _english_label(thesis.status) if en else label_es(STATUS_ES, thesis.status),
         "rating": None if draft else (
@@ -435,10 +1062,10 @@ def _pdf_metadata_comment(
         "updated_at": thesis.updated_at.isoformat() if thesis.updated_at else None,
         "price": None if draft else num(thesis.current_price),
         "price_as_of": (thesis.valuation_basis or {}).get("price_as_of"),
-        "bear": None if draft else num(thesis.bear_value),
-        "base": None if draft else num(thesis.base_value),
-        "bull": None if draft else num(thesis.bull_value),
-        "expected": None if draft else num(thesis.expected_value),
+        "bear": None if draft else scenario_num("bear", thesis.bear_value),
+        "base": None if draft else scenario_num("base", thesis.base_value),
+        "bull": None if draft else scenario_num("bull", thesis.bull_value),
+        "expected": None if draft else scenario_num("expected", thesis.expected_value),
         "margin_of_safety": None if draft else num(thesis.margin_of_safety),
         "probabilities": {
             key: (float(probs[key]) if isinstance(probs.get(key), (int, float)) else None)
@@ -469,6 +1096,7 @@ def build_memo_markdown(
     language: str = "es",
     engine_stale: bool = False,
     include_position: bool = False,
+    include_expert_panel: bool = False,
     pdf_metadata: bool = False,
 ) -> str:
     """``draft=True``: memo de un borrador sin publicar, por lista blanca.
@@ -480,6 +1108,9 @@ def build_memo_markdown(
     ``include_position=True`` (solo la descarga del propio usuario) añade su
     posición y peso en cartera; por defecto no, para que la sincronización a
     conocimiento y el audio nunca lleven datos privados de cartera.
+    ``include_expert_panel=True`` (misma descarga del usuario) añade la última
+    corrida persistida del grupo de expertos como anexo vivo fechado y en
+    estado borrador; nunca en borrador, conocimiento ni audio.
     ``pdf_metadata=True`` añade el comentario estructurado que consume la
     portada del PDF; por defecto no, para no ensuciar el .md ni el RAG.
     """
@@ -507,6 +1138,15 @@ def build_memo_markdown(
             .order_by(ThesisSection.order_index, ThesisSection.id)
         ).all()
     )
+    # Fuentes reales: la evidencia de la generación suele traer document_id
+    # sin source_url ni quote; el join con Document recupera título, fecha de
+    # publicación y enlace. El filtro de tenant del documento va en el ON del
+    # outer join: un documento de otro tenant no se lee y la evidencia sin
+    # documento no se pierde.
+    evidence_filter = or_(
+        ClaimEvidence.source_url.is_not(None),
+        ClaimEvidence.document_id.is_not(None),
+    )
     evidence_query = (
         select(
             Claim.statement,
@@ -514,13 +1154,25 @@ def build_memo_markdown(
             ClaimEvidence.source_tier,
             ClaimEvidence.quote,
             ClaimEvidence.created_at,
+            Document.title,
+            Document.source_url,
+            Document.published_at,
+            Document.source_type,
         )
         .join(ClaimEvidence, ClaimEvidence.claim_id == Claim.id)
+        .outerjoin(
+            Document,
+            and_(
+                Document.id == ClaimEvidence.document_id,
+                *tenant_filters(db, Document),
+            ),
+        )
         .where(
             Claim.thesis_version_id == thesis.id,
-            ClaimEvidence.source_url.is_not(None),
+            evidence_filter,
             *tenant_filters(db, Claim, ClaimEvidence),
         )
+        .order_by(ClaimEvidence.id)
     )
     evidence_rows = db.execute(evidence_query.limit(30)).all()
     evidence_total = db.scalar(
@@ -529,7 +1181,7 @@ def build_memo_markdown(
         .join(Claim, ClaimEvidence.claim_id == Claim.id)
         .where(
             Claim.thesis_version_id == thesis.id,
-            ClaimEvidence.source_url.is_not(None),
+            evidence_filter,
             *tenant_filters(db, Claim, ClaimEvidence),
         )
     ) or len(evidence_rows)
@@ -552,6 +1204,8 @@ def build_memo_markdown(
         return _date_en(value) if en else fecha_es(value)
 
     pending = tr("_Pendiente._", "_Pending._")
+    scenario_values_resolved: dict = {}
+    scenario_currency_resolved: list = [company.currency]
 
     def _prob(key: str) -> str:
         value = probs.get(key)
@@ -731,21 +1385,31 @@ def build_memo_markdown(
             + (pct(float(thesis.margin_of_safety)) if thesis.margin_of_safety is not None else tr("pendiente", "pending"))
         )
         lines.append("")
-        lines.extend(_sensitivity_lines(thesis, probs, money=money, pct=pct, tr=tr))
+        # Misma base que la tabla: valores por unidad cotizada y su divisa;
+        # frente al precio solo si la divisa del precio es la misma.
+        resolved_values = {
+            key: scenario_value(key, raw)
+            for key, raw in (
+                ("bear", thesis.bear_value), ("base", thesis.base_value),
+                ("bull", thesis.bull_value), ("expected", thesis.expected_value),
+            )
+        }
+        scenario_values_resolved.update(resolved_values)
+        scenario_currency_resolved[0] = value_ccy
+        lines.extend(_sensitivity_lines(
+            resolved_values, probs,
+            money=lambda value: (
+                _money_en(value, value_ccy) if en else _money(value, value_ccy)
+            ),
+            pct=pct, tr=tr, currency=value_ccy,
+            price=(float(thesis.current_price)
+                   if thesis.current_price and price_ccy == value_ccy else None),
+        ))
 
     lines.append(tr("## Catalizadores", "## Catalysts"))
-    catalysts = thesis.catalysts or []
-    if catalysts:
-        for item in catalysts:
-            if isinstance(item, dict):
-                label = item.get("label") or item.get("title") or item.get("name") or str(item)
-                when = item.get("date") or item.get("when") or ""
-                lines.append(f"- {label}" + (f" ({when})" if when else ""))
-            else:
-                lines.append(f"- {item}")
-    else:
-        lines.append(pending)
-    lines.append("")
+    lines.extend(_catalyst_lines(
+        thesis.catalysts or [], draft=draft, day=day, tr=tr,
+    ))
 
     lines.append(tr("## Criterios de invalidación", "## Invalidation criteria"))
     criteria = thesis.invalidation_criteria or []
@@ -759,15 +1423,22 @@ def build_memo_markdown(
     else:
         lines.append(pending)
     lines.append("")
+    if not draft:
+        lines.extend(_invalidation_rule_lines(thesis, tr=tr))
 
     lines.append(tr("## Calidad de la evidencia", "## Evidence quality"))
+
+    def _score(value) -> str:
+        # Un 0 persistido es ausencia de dato/corrida, no una medición de cero.
+        return f"{value}/100" if value else tr("sin dato", "no data")
+
     lines.append(tr(
-        f"Confianza de datos {thesis.data_confidence_score}/100 · cobertura de fuentes "
-        f"{thesis.source_coverage_score}/100 · red-team {thesis.red_team_score}/100 · "
-        f"riesgo de valoración {thesis.valuation_risk_score}/100",
-        f"Data confidence {thesis.data_confidence_score}/100 · source coverage "
-        f"{thesis.source_coverage_score}/100 · red-team {thesis.red_team_score}/100 · "
-        f"valuation risk {thesis.valuation_risk_score}/100",
+        f"Confianza de datos {_score(thesis.data_confidence_score)} · cobertura de fuentes "
+        f"{_score(thesis.source_coverage_score)} · red-team {_score(thesis.red_team_score)} · "
+        f"riesgo de valoración {_score(thesis.valuation_risk_score)}",
+        f"Data confidence {_score(thesis.data_confidence_score)} · source coverage "
+        f"{_score(thesis.source_coverage_score)} · red-team {_score(thesis.red_team_score)} · "
+        f"valuation risk {_score(thesis.valuation_risk_score)}",
     ))
     lines.append("")
 
@@ -775,15 +1446,26 @@ def build_memo_markdown(
         lines.append(tr("## Posición y peso en cartera", "## Position and portfolio weight"))
         lines.extend(_position_lines(
             db, company,
+            scenario_values=scenario_values_resolved,
+            scenario_currency=scenario_currency_resolved[0],
             money=lambda value, currency: (
                 _money_en(value, currency) if en else _money(value, currency)
             ),
             day=day, pct=pct, tr=tr,
         ))
 
+    if include_expert_panel and not draft:
+        lines.extend(_expert_panel_lines(db, company, thesis, day=day, tr=tr))
+
     if not draft:
         # La aprobación por Telegram es un registro operativo, no análisis.
-        sections = [sec for sec in sections if sec.title != APPROVAL_SECTION_TITLE]
+        # La sección del grupo de expertos no sale por aquí: tiene su propia
+        # sección con puerta (solo descarga del usuario, ver
+        # _expert_panel_lines); en conocimiento/audio no viaja.
+        sections = [
+            sec for sec in sections
+            if sec.title != APPROVAL_SECTION_TITLE and sec.section_key != "expert_team"
+        ]
         narrative = _narrative_lines(thesis.narrative_sections)
         if narrative:
             lines.append(tr("## Análisis narrativo", "## Narrative analysis"))
@@ -817,47 +1499,15 @@ def build_memo_markdown(
             lines.append("")
 
         if evidence_rows:
+            lines.extend(_sources_lines(evidence_rows, evidence_total, day=day, tr=tr))
+        else:
             lines.append(tr("## Fuentes", "## Sources"))
             lines.append(tr(
-                "Cada afirmación con su nivel de fuente, la cita exacta registrada "
-                "cuando existe y el enlace a la fuente. La fecha es la de registro "
-                "de la evidencia en GerarAI, no necesariamente la de publicación.",
-                "Each claim with its source tier, the exact stored quote when one "
-                "exists and a link to the source. The date is when the evidence was "
-                "recorded in GerarAI, not necessarily its publication date.",
+                "Sin evidencias con enlace o documento registrado en esta versión: "
+                "la bibliografía está vacía y se declara, no se rellena.",
+                "No evidence with a link or recorded document in this version: "
+                "the bibliography is empty and is declared as such, not filled in.",
             ))
-            lines.append("")
-            tier_es = {
-                "primary": "primaria", "secondary": "secundaria",
-                "official": "oficial", "inferred": "inferida",
-            }
-            for statement, url, tier, quote, recorded_at in evidence_rows:
-                text = " ".join((statement or "").split())
-                if len(text) > 300:
-                    text = text[:297].rstrip() + "…"
-                tier_label = tier if en else tier_es.get(tier, tier)
-                entry = f"- [{tier_label}] {text}"
-                if quote and str(quote).strip():
-                    exact = " ".join(str(quote).split())
-                    if len(exact) > 280:
-                        exact = exact[:277].rstrip() + "…"
-                    entry += f" — «{exact}»"
-                entry += f" — [{tr('fuente', 'source')}]({url})"
-                if recorded_at is not None:
-                    entry += tr(
-                        f" (registrada el {day(recorded_at)})",
-                        f" (recorded {day(recorded_at)})",
-                    )
-                lines.append(entry)
-            if evidence_total > len(evidence_rows):
-                lines.append(tr(
-                    f"- … y {evidence_total - len(evidence_rows)} evidencias más con "
-                    "enlace registradas en esta versión (se muestran las 30 primeras; "
-                    "el resto está en la ficha).",
-                    f"- … and {evidence_total - len(evidence_rows)} more linked "
-                    "evidence records in this version (first 30 shown; the rest is "
-                    "on the company page).",
-                ))
             lines.append("")
 
     if not draft:
@@ -879,6 +1529,59 @@ def build_memo_markdown(
             "The price is the one the model used when this version was generated, not "
             "today's quote, and scenarios are model outputs under assumptions, not "
             "guaranteed price targets.",
+        ))
+        lines.append("")
+        lines.append(tr(
+            "Procedencia de cada cifra: oficial es lo publicado por la compañía o "
+            "un organismo (nivel primaria/oficial en Fuentes); inferido es una "
+            "estimación o interpretación etiquetada como tal en el texto; derivado "
+            "es aritmética sobre cifras persistidas (sensibilidad de escenarios e "
+            "impacto en cartera por escenario), sin modelo nuevo. Ninguna cifra se "
+            "completa de memoria: lo que falta se declara pendiente o sin datos.",
+            "Provenance of each figure: official is what the company or a public "
+            "body published (primary/official tier in Sources); inferred is an "
+            "estimate or interpretation labelled as such in the text; derived is "
+            "arithmetic on stored figures (scenario sensitivity and portfolio "
+            "impact by scenario), with no new model. No figure is filled in from "
+            "memory: what is missing is declared pending or as no data.",
+        ))
+        lines.append("")
+        lines.append(tr(
+            "Dos vías de datos: la vía A es lo persistido en esta versión de la "
+            "tesis (hipótesis, escenarios, catalizadores, invalidación, análisis "
+            "completo y bibliografía); la vía B es el anexo vivo fechado que solo "
+            "lleva la descarga del propio usuario (posición y peso en cartera y "
+            "última corrida del grupo de expertos, en estado borrador). La vía B "
+            "se rotula con su fecha y nunca se mezcla sin rótulo con el veredicto "
+            "de la versión. Los apartados del análisis completo que duplican el "
+            "frente estructurado se remiten a su sección en vez de repetirse; el "
+            "texto original íntegro está en la ficha.",
+            "Two data paths: path A is what this thesis version stored (hypothesis, "
+            "scenarios, catalysts, invalidation, full analysis and bibliography); "
+            "path B is the dated live annex that only the user's own download "
+            "carries (portfolio position and weight, and the expert panel's latest "
+            "run, in draft status). Path B is labelled with its date and never "
+            "mixed unlabelled with the version's verdict. Full-analysis sections "
+            "that duplicate the structured front matter refer to their section "
+            "instead of repeating; the full original text is on the company page.",
+        ))
+        lines.append("")
+        lines.append(tr(
+            "Huecos declarados de esta versión: la traza completa del DCF "
+            "(WACC, crecimiento terminal y camino de supuestos por escenario) no "
+            "queda persistida en la versión, así que este documento no puede "
+            "auditarla cifra a cifra; sin datos ESG ni de gobierno corporativo "
+            "formal en GerarAI para esta versión salvo lo que el análisis "
+            "persistido declare expresamente; la cita exacta solo existe donde "
+            "la evidencia la guardó. Declarar el hueco es parte del informe: no "
+            "se rellena con estimaciones sin etiquetar.",
+            "Declared gaps in this version: the full DCF trace (WACC, terminal "
+            "growth and the assumption path per scenario) is not stored in the "
+            "version, so this document cannot audit it figure by figure; no ESG "
+            "or formal corporate-governance data in GerarAI for this version "
+            "beyond what the stored analysis expressly declares; the exact quote "
+            "exists only where the evidence stored it. Declaring the gap is part "
+            "of the report: it is not filled with unlabelled estimates.",
         ))
         lines.append("")
         lines.append(tr(

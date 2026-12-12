@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import {
     buildMemoPdf,
     extractPdfMetadata,
+    parseMemoChart,
     FOOTER_TEXT,
     HEADING_MIN_ROOM,
     headingNeedsNewPage,
@@ -218,6 +219,83 @@ describe('buildMemoPdf', () => {
             const pdf = await buildMemoPdf(md);
             expect(pdf.subarray(0, 5).toString('latin1')).toBe('%PDF-');
             expect(pageCount(pdf)).toBe(1);
+        });
+    });
+
+
+    describe('v2: portada con veredicto/rango y gráficos gerarai-chart', () => {
+        const metadata = {
+            ticker: 'ITX.MC', name: 'Inditex', currency: 'EUR', version: 3,
+            status: 'publicada', rating: 'mantener', draft: false,
+            generated_at: '2026-12-12T09:00:00Z', updated_at: '2026-12-12T09:00:00Z',
+            price: 58.64, price_as_of: '2026-12-11', bear: 43.91, base: 53.89,
+            bull: 63.87, expected: 53.89, margin_of_safety: -0.0881,
+            probabilities: { bear: 0.25, base: 0.5, bull: 0.25 },
+            scores: { data_confidence: 90, source_coverage: 85, red_team: 70, valuation_risk: 65 },
+            fingerprint: 'huella-v2',
+        };
+        const chart = {
+            type: 'bar', title: 'Ventas y beneficio neto',
+            labels: ['FY2021', 'FY2022', 'FY2023'],
+            series: [
+                { name: 'Ventas', values: [27716, 32569, 35947] },
+                { name: 'Beneficio neto', values: [3243, 4130, 5381] },
+            ],
+            unit: 'M€',
+        };
+
+        it('parseMemoChart acepta válido y rechaza inválido sin lanzar', () => {
+            expect(parseMemoChart(JSON.stringify(chart))?.series).toHaveLength(2);
+            expect(parseMemoChart('no-json')).toBeNull();
+            expect(parseMemoChart(JSON.stringify({ ...chart, type: 'pie' }))).toBeNull();
+            expect(parseMemoChart(JSON.stringify({
+                ...chart, series: [{ name: 'x', values: [1, 2] }],
+            }))).toBeNull();
+            expect(parseMemoChart(JSON.stringify({
+                ...chart, series: [{ name: 'x', values: [1, 'a', 3] }],
+            }))).toBeNull();
+            expect(parseMemoChart(JSON.stringify({ ...chart, labels: [] }))).toBeNull();
+        });
+
+        it('gráfico válido se pinta; inválido se omite y no rompe', async () => {
+            const withChart = ['# T', '', '```gerarai-chart', JSON.stringify(chart), '```', '', 'Texto.'].join('\n');
+            const lineChart = {
+                type: 'line', title: 'Márgenes', labels: ['FY2021', 'FY2022'],
+                series: [{ name: 'Margen bruto', values: [57.1, 57.0] }], unit: '%',
+            };
+            const withLine = ['# T', '', '```gerarai-chart', JSON.stringify(lineChart), '```'].join('\n');
+            const invalid = ['# T', '', '```gerarai-chart', '{roto', '```', '', 'Texto.'].join('\n');
+            const plain = await buildMemoPdf('# T\n\nTexto.');
+            const chartPdf = await buildMemoPdf(withChart);
+            const linePdf = await buildMemoPdf(withLine);
+            const invalidPdf = await buildMemoPdf(invalid);
+            expect(pageCount(chartPdf)).toBe(1);
+            expect(pageCount(linePdf)).toBe(1);
+            expect(pageCount(invalidPdf)).toBe(1);
+            // El gráfico aporta operadores de dibujo: el PDF crece frente al plano
+            // y frente al bloque inválido omitido.
+            expect(chartPdf.length).toBeGreaterThan(plain.length);
+            expect(chartPdf.length).toBeGreaterThan(invalidPdf.length);
+            expect(inflatedStreams(invalidPdf)).not.toContain('gerarai-chart');
+        });
+
+        it('portada v2 con veredicto y rango; borrador sin cifras no rompe', async () => {
+            const memo = [
+                '# Memo de tesis — ITX.MC (Inditex)', '',
+                `<!-- gerarai-pdf:${JSON.stringify(metadata)} -->`, '',
+                '## Hipótesis', 'Texto.', '', '## Fuentes', '1. [primaria] Nota.', '',
+                '## Metodología y límites', 'Not financial advice.', '',
+            ].join('\n');
+            const full = await buildMemoPdf(memo, { cover: true, toc: true });
+            expect(pageCount(full)).toBe(3);
+            const draftMeta = {
+                ...metadata, draft: true, rating: null, price: null, bear: null,
+                base: null, bull: null, expected: null, margin_of_safety: null,
+            };
+            const draftMemo = memo.replace(JSON.stringify(metadata), JSON.stringify(draftMeta));
+            const draftPdf = await buildMemoPdf(draftMemo, { cover: true, toc: true });
+            expect(pageCount(draftPdf)).toBe(3);
+            expect(draftPdf.subarray(0, 5).toString('latin1')).toBe('%PDF-');
         });
     });
 
