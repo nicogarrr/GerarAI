@@ -28,6 +28,7 @@ import type { Locale } from '@/lib/i18n/locale';
 import { getFormat, getLocale, getT } from '@/lib/i18n/server';
 import type { TranslateFn } from '@/lib/i18n/translate';
 import { Badge } from '@/components/ui/badge';
+import { Explained } from '@/components/ui/explained';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyLink, EmptyState } from '@/components/ui/empty-state';
 import { DEGRADED_TIMEOUT_SECONDS, TimedFallback } from '@/components/ui/degraded-state';
@@ -254,8 +255,13 @@ function CompanyCard({
 
     return (
         <li>
+            {/* A24-2: la tarjeta ya no es un solo <Link>: las explicaciones
+                a un toque (Explained, <button>) no pueden vivir dentro de
+                un enlace (interactivo dentro de interactivo). Enlaza la
+                cabecera ticker/nombre; meta y precio quedan fuera. */}
+            <div className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-4 transition-all hover:border-teal-500/40 hover:bg-surface-2/40">
             <Link
-                className="surface-card block rounded-xl border border-gray-700/60 bg-surface-1 p-4 transition-all hover:border-teal-500/40 hover:bg-surface-2/40"
+                className="block"
                 href={`/research/${encodeURIComponent(company.ticker)}`}
                 // Sin prefetch: la página muestra hasta 40 tarjetas y cada
                 // prefetch dispara el render RSC completo de la ficha (la
@@ -284,6 +290,7 @@ function CompanyCard({
                         ) : null}
                     </div>
                 </div>
+            </Link>
                 <div className="mt-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                         {unreadable ? (
@@ -293,40 +300,31 @@ function CompanyCard({
                         ) : (
                             <>
                                 {reason ? (
-                                    <span
-                                        className="text-xs text-gray-500"
-                                        title={t('research.reasonTitle')}
-                                    >
+                                    <Explained className="text-xs text-gray-500" explanation={t('research.reasonTitle')}>
                                         {researchValuabilityReasonLabel(reason, t)}
-                                    </span>
+                                    </Explained>
                                 ) : null}
                                 {rating ? <Badge>{ratingLabel(rating, t)}</Badge> : null}
                                 {margin ? (
-                                    <span
-                                        className="text-xs text-gray-400"
-                                        title={t('research.marginTitle')}
-                                    >
+                                    <Explained className="text-xs text-gray-400" explanation={t('research.marginTitle')}>
                                         {t('research.margin', {
                                             pct: fmt.formatPercent(margin.value, { digits: 1, signDisplay: 'always' }),
                                         })}
                                         {margin.indicative ? ` · ${t('research.marginIndicative')}` : ''}
-                                    </span>
+                                    </Explained>
                                 ) : reason === null ? (
-                                    <span className="text-xs text-gray-500" title={t('research.marginTitle')}>
+                                    <Explained className="text-xs text-gray-500" explanation={t('research.marginTitle')}>
                                         {t('research.marginMissing')}
-                                    </span>
+                                    </Explained>
                                 ) : null}
                                 {thesis ? (
                                     <span className="text-xs text-gray-500">
                                         v{formatNumber(thesis.version, undefined, undefined, locale)} · {formatDate(thesis.created_at, undefined, undefined, locale)}
                                     </span>
                                 ) : null}
-                                <span
-                                    className="text-xs text-gray-500"
-                                    title={t('research.layersTitle')}
-                                >
+                                <Explained className="text-xs text-gray-500" explanation={t('research.layersTitle')}>
                                     {t('research.layersAvailable', { score: formatNumber(health?.score, undefined, undefined, locale) })}
-                                </span>
+                                </Explained>
                             </>
                         )}
                     </div>
@@ -360,7 +358,7 @@ function CompanyCard({
                         </p>
                     </div>
                 </div>
-            </Link>
+            </div>
         </li>
     );
 }
