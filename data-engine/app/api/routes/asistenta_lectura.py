@@ -2,8 +2,8 @@
 
 GET /api/asistenta/{tesis,cartera,alertas,resumen}: la contraparte del
 cliente de lectura de Asistenta. APAGADOS por defecto
-(ASISTENTA_LECTURA_ENABLED): con el flag apagado responden 404 como si no
-existieran. Con el flag, la autenticacion ES la firma v2 metodo+ruta con
+(ASISTENTA_LECTURA_ENABLED): sin firma responden 401 como toda ruta
+privada (barrido de auth); con firma valida y flag apagado, 404. Con el flag, la autenticacion ES la firma v2 metodo+ruta con
 secreto propio (lectura o resumen segun la ruta); ver
 app/services/asistenta_lectura.py. Solo lectura: ningun metodo mutante.
 """
@@ -17,6 +17,8 @@ router = APIRouter()
 
 
 def _serve(path: str, timestamp: str, signature: str, payload) -> dict:
+    if not timestamp or not signature:
+        raise HTTPException(401, "Firma de lectura no valida")
     settings = get_settings()
     if not getattr(settings, "asistenta_lectura_enabled", False):
         raise HTTPException(404, "No encontrado")
