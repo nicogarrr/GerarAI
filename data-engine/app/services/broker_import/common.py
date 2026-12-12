@@ -64,3 +64,33 @@ def amount_matches(expected: Decimal, value: Decimal, fee: Decimal) -> bool:
     """``value`` cuadra con cantidad x precio, con la comision dentro, fuera o sin ella."""
     tolerance = Decimal("0.02") + expected * Decimal("0.005")
     return any(abs(value - (expected + delta)) <= tolerance for delta in (Decimal(0), fee, -fee))
+
+
+def amount_mismatch(expected: Decimal, value: Decimal, fee: Decimal) -> Decimal:
+    """Diferencia minima entre el importe del extracto y cantidad x precio.
+
+    ``amount_matches`` tolera hasta 0,02 + 0,5 % (redondeos de precio neto,
+    FX): dentro de esa tolerancia la diferencia no puede entrar en silencio,
+    porque la caja importada difiere de la del extracto en esa cantidad.
+    """
+    return min(abs(value - (expected + delta)) for delta in (Decimal(0), fee, -fee))
+
+
+def material_mismatch(expected: Decimal, diff: Decimal) -> bool:
+    """Diferencia que merece aviso: mas de 1 unidad y mas del 0,1 %.
+
+    Por debajo es el redondeo habitual del precio neto (MyInvestor redondea
+    a ~0,1 EUR por fila: avisar de cada una ahogaria las excepciones reales).
+    """
+    return diff > max(Decimal("1.00"), expected * Decimal("0.001"))
+
+
+def mismatch_warning(row_number: int, diff: Decimal, currency: str) -> RowValidationError:
+    return RowValidationError(
+        row_number=row_number,
+        field="amount",
+        message=(
+            f"El importe del extracto difiere de cantidad x precio en {diff:.2f} "
+            f"{currency}: se importa cantidad x precio y esa diferencia no entra en caja"
+        ),
+    )

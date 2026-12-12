@@ -28,7 +28,7 @@ import io
 import re
 from decimal import Decimal, InvalidOperation
 
-from app.services.broker_import.common import SkipLedger, amount_matches
+from app.services.broker_import.common import SkipLedger, amount_matches, amount_mismatch, material_mismatch, mismatch_warning
 from app.services.transaction_import_service import (
     _MAX_NUMERIC_20_6,
     _MIN_STORED_QUANTITY,
@@ -288,6 +288,9 @@ def parse_xtb_sheet(rows: list[list[object]]) -> TransactionImportPreviewRespons
                 row_no,
             )
             continue
+        diff = amount_mismatch(shares * price, abs(amount), Decimal(0))
+        if material_mismatch(shares * price, diff):
+            warnings.append(mismatch_warning(row_no, diff, currency))
         items.append(
             ParsedTransaction(
                 row_number=row_no,

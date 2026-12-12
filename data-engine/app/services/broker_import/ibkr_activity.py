@@ -30,7 +30,14 @@ import re
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
-from app.services.broker_import.common import SkipLedger, amount_matches, header_index
+from app.services.broker_import.common import (
+    SkipLedger,
+    amount_matches,
+    amount_mismatch,
+    header_index,
+    material_mismatch,
+    mismatch_warning,
+)
 from app.services.transaction_import_service import (
     _ISIN_RE,
     _MAX_NUMERIC_20_6,
@@ -98,6 +105,7 @@ class IbkrActivityParser:
         skipped = SkipLedger()
         section_rows: dict[str, list[int]] = {}
         symbol_fallback = 0
+        mismatch_warnings: list[RowValidationError] = []
         trade_header: dict[str, int] | None = None
         counted = 0
 
@@ -207,6 +215,9 @@ class IbkrActivityParser:
                     row_no,
                 )
                 continue
+            diff = amount_mismatch(shares * price, abs(proceeds), Decimal(0))
+            if material_mismatch(shares * price, diff):
+                mismatch_warnings.append(mismatch_warning(row_no, diff, currency))
             symbol = cell("symbol")
             ticker = isin_by_symbol.get(symbol)
             if ticker is None:
@@ -229,7 +240,7 @@ class IbkrActivityParser:
                 )
             )
 
-        warnings = skipped.warnings()
+        warnings = skipped.warnings() + mismatch_warnings
         if symbol_fallback:
             warnings.append(
                 RowValidationError(

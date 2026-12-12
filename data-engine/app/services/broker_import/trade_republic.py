@@ -21,6 +21,9 @@ from decimal import Decimal
 from app.services.broker_import.common import (
     SkipLedger,
     amount_matches,
+    amount_mismatch,
+    material_mismatch,
+    mismatch_warning,
     cell_getter,
     file_decimal_mark,
     header_index,
@@ -198,7 +201,9 @@ class TradeRepublicParser:
                 account_currency = currency
                 fee_in_account_currency = False
                 if amount_matches(expected, abs(amount), fee_abs):
-                    pass
+                    diff = amount_mismatch(expected, abs(amount), fee_abs)
+                    if material_mismatch(expected, diff):
+                        warnings.append(mismatch_warning(row_idx, diff, currency))
                 elif (
                     original is not None
                     and original_ccy

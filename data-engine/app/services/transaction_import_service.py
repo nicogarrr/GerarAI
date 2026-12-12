@@ -80,6 +80,46 @@ class ParsedTransaction(BaseModel):
         return value[:120] if isinstance(value, str) else value
 
 
+class ImportPositionDelta(BaseModel):
+    """Variacion neta de titulos que aplicaria el lote, por valor y divisa."""
+
+    ticker: str
+    currency: str
+    quantity_delta: float
+    legs: int
+
+
+class ImportCashDelta(BaseModel):
+    """Efecto en caja de las patas importadas, por divisa (no es el saldo)."""
+
+    currency: str
+    amount: float
+
+
+class ImportReconciliation(BaseModel):
+    """Resumen de conciliacion de la vista previa: que entraria y que no.
+
+    ``cash`` es el efecto de las patas importadas, NO el saldo del extracto:
+    ingresos, retiradas, intereses y comisiones de cuenta se omiten con aviso
+    (el ledger no admite deposit/withdrawal) y ningun parser lee el saldo
+    final, asi que ``cash_is_statement_balance`` es siempre False hoy y la
+    nota lo declara en vez de fingir un cuadre al centimo contra el extracto.
+    """
+
+    positions: list[ImportPositionDelta] = []
+    cash: list[ImportCashDelta] = []
+    date_from: str | None = None
+    date_to: str | None = None
+    legs: int = 0
+    rows_without_leg: int = 0
+    cash_is_statement_balance: bool = False
+    note: str = (
+        "Posiciones y caja son el efecto de las patas importadas, no el saldo "
+        "del extracto: los movimientos de efectivo omitidos van en los avisos "
+        "y la caja de la cartera se ajusta aparte."
+    )
+
+
 class TransactionImportPreviewResponse(BaseModel):
     success: bool
     total_rows: int
@@ -89,6 +129,7 @@ class TransactionImportPreviewResponse(BaseModel):
     preview_items: list[ParsedTransaction]
     errors: list[RowValidationError]
     warnings: list[RowValidationError] = []
+    reconciliation: ImportReconciliation | None = None
 
 
 # Topes de Transaction (Numeric(20, 6) / Numeric(20, 2)): los mismos que
@@ -536,6 +577,50 @@ def parse_file_rows(file_bytes: bytes, filename: str = "") -> tuple[list[str], l
     return headers, data_rows
 
 
+def _reconcile(response: TransactionImportPreviewResponse) -> TransactionImportPreviewResponse:
+    """Adjunta el resumen de conciliacion calculado desde las patas."""
+    positions: dict[tuple[str, str], list] = {}
+    cash: dict[str, Decimal] = {}
+    for tx in response.preview_items:
+        action = tx.action.lower()
+        qty, price, fees = Decimal(str(tx.quantity)), Decimal(str(tx.price)), Decimal(str(tx.fees))
+        if action in ("buy", "sell"):
+            key = (tx.ticker.upper(), tx.currency.upper())
+            entry = positions.setdefault(key, [Decimal(0), 0])
+            entry[0] += qty if action == "buy" else -qty
+            entry[1] += 1
+            delta = -(qty * price + fees) if action == "buy" else qty * price - fees
+        elif action in ("dividend", "interest", "cash_misc"):
+            delta = price
+        elif action in ("withholding", "fee"):
+            delta = -price
+        else:
+            continue
+        cash[tx.currency.upper()] = cash.get(tx.currency.upper(), Decimal(0)) + delta
+    dates = sorted(tx.date for tx in response.preview_items)
+    rows_with_leg = {tx.row_number for tx in response.preview_items}
+    response.reconciliation = ImportReconciliation(
+        positions=[
+            ImportPositionDelta(
+                ticker=ticker, currency=ccy,
+                quantity_delta=float(delta), legs=legs,
+            )
+            for (ticker, ccy), (delta, legs) in sorted(positions.items())
+        ],
+        cash=[
+            ImportCashDelta(currency=ccy, amount=float(amount.quantize(Decimal("0.01"))))
+            for ccy, amount in sorted(cash.items())
+        ],
+        date_from=dates[0] if dates else None,
+        date_to=dates[-1] if dates else None,
+        legs=len(response.preview_items),
+        rows_without_leg=max(
+            response.total_rows - len(rows_with_leg) - response.invalid_rows_count, 0
+        ),
+    )
+    return response
+
+
 class TransactionImportService:
     """Gestiona la validación y confirmación de transacciones importadas."""
 
@@ -553,7 +638,7 @@ class TransactionImportService:
             from app.services.broker_import.html_table import looks_like_html
 
             if looks_like_html(file_bytes):
-                return preview_html_broker(file_bytes)
+                return _reconcile(preview_html_broker(file_bytes))
 
             # xlsx de XTB: el libro trae varias hojas, la de operaciones de
             # efectivo se busca por sus cabeceras. Si no es XTB, sigue el
@@ -563,7 +648,7 @@ class TransactionImportService:
 
                 xtb = preview_xtb_workbook(file_bytes)
                 if xtb is not None:
-                    return xtb
+                    return _reconcile(xtb)
 
         headers, data_rows = parse_file_rows(file_bytes, filename)
 
@@ -574,7 +659,7 @@ class TransactionImportService:
 
             broker = detect_broker_parser(headers)
             if broker is not None:
-                return broker.parse(headers, data_rows)
+                return _reconcile(broker.parse(headers, data_rows))
 
         detected_mapping = auto_detect_columns(headers)
         if custom_mapping:
@@ -823,7 +908,7 @@ class TransactionImportService:
                 )
 
         invalid_count = len({e.row_number for e in errors if e.row_number > 0})
-        return TransactionImportPreviewResponse(
+        return _reconcile(TransactionImportPreviewResponse(
             success=len(errors) == 0,
             total_rows=len(data_rows),
             valid_rows_count=len(preview_items),
@@ -832,7 +917,7 @@ class TransactionImportService:
             preview_items=preview_items,
             errors=errors,
             warnings=warnings,
-        )
+        ))
 
     def commit_import(
         self,
