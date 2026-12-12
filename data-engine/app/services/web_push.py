@@ -101,15 +101,18 @@ def build_payload(alert: ResearchAlert, ticker: str | None = None) -> str:
     body = " ".join((alert.message or "").split())
     if len(body) > MAX_BODY_CHARS:
         body = body[: MAX_BODY_CHARS - 1].rstrip() + "…"
-    # Al tocar la notificacion, una alerta de tesis abre la tesis afectada
-    # (mismo destino que la tarjeta en la app); el resto, la bandeja.
+    # Al tocar la notificacion, una alerta de tesis abre la tarjeta
+    # decidible del aviso (mismo destino que la tarjeta en la app,
+    # alertThesisHref); la vista de tesis a secas no tiene botones de
+    # decision. El resto, la bandeja.
     import re
     from urllib.parse import quote
 
     primary = re.split(r"[,\s]+", ticker.strip())[0] if ticker else ""
     url = "/alerts"
     if alert.alert_type in THESIS_ALERT_TYPES and re.fullmatch(r"[A-Za-z0-9.\-]{1,20}", primary or ""):
-        url = f"/research/{quote(primary, safe='.-')}?view=thesis"
+        anchor = f"#thesis-alert-{alert.id}" if isinstance(alert.id, int) and alert.id > 0 else "#cambios"
+        url = f"/research/{quote(primary, safe='.-')}?view=fuentes{anchor}"
     return json.dumps({"title": (alert.title or "GerarAI")[:120], "body": body,
                        "url": url, "tag": f"alert-{alert.id}"}, ensure_ascii=False)
 

@@ -144,10 +144,11 @@ def test_company_missing_ranking_metric_counts_and_creates_match_and_alert(db: S
     )
     assert match is not None
     assert match.active is True
-    alerts = db.scalars(
-        select(ResearchAlert).where(ResearchAlert.company_id == norank.id)
-    ).all()
-    assert [alert.alert_type for alert in alerts] == ["new_screen_match"]
+    # run_saved ya no emite: el unico emisor es el aviso agregado
+    # screen_new_matches de screener_alerts (categoria saliente). Sin
+    # duplicado in-app mudo fuera de la app.
+    alerts = db.scalars(select(ResearchAlert)).all()
+    assert alerts == []
 
 
 def test_losing_the_ranking_metric_never_deactivates_an_existing_match(db: Session):

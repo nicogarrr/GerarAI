@@ -33,7 +33,6 @@ from app.models import (
     SavedScreenMatch,
 )
 from app.services.metric_plausibility import is_extraordinary
-from app.services.review_alert_service import ReviewAlertService
 from app.services.screener_context_metrics import context_metrics_with_data, context_observations
 
 logger = logging.getLogger(__name__)
@@ -470,22 +469,12 @@ class ScreenerService:
             match.last_matched_at = now
             match.result = by_company[company_id]
             if is_new:
+                # Sin emision aqui: el unico emisor es el aviso agregado
+                # screener_alerts.notify_new_matches (screen_new_matches,
+                # la categoria que outbound_alerts reconoce fuera de la
+                # app). El antiguo new_screen_match por empresa nunca
+                # salia por Telegram/push/email y duplicaba el in-app.
                 new_company_ids.append(company_id)
-                if screen.alerts_enabled:
-                    company = db.get(Company, company_id)
-                    ReviewAlertService().emit_alert(
-                        db,
-                        company_id=company_id,
-                        alert_type="new_screen_match",
-                        severity="medium",
-                        title=f"Nueva coincidencia: {screen.name}",
-                        message=f"{company.ticker if company else company_id} ahora cumple {screen.name}",
-                        fingerprint_parts=["saved_screen", str(screen.id), str(company_id)],
-                        metadata={
-                            "saved_screen_id": screen.id,
-                            "result": by_company[company_id],
-                        },
-                    )
         for company_id, match in existing.items():
             if match.active and company_id not in matched_ids:
                 match.active = False
