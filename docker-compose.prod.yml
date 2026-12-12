@@ -23,6 +23,17 @@
 # valor alinea el compose para un recreate por compose. Hoy la suma esta
 # EXACTAMENTE en el techo: cualquier aumento nuevo exige compensar o
 # subir el guard con medida.
+# A22 (2026-12-12): el guard solo sumaba este fichero, pero en la misma VM
+# viven tambien el frontend (docker-compose.frontend.yml) y worker-ibkr-sync
+# (docker-compose.ibkr-sync.yml, activo en prod pese al 'opt-in'): la suma
+# real era 25.664 MiB > host 23.972. Rebalanceo medido en prod ese dia:
+# worker-alerts 320M->640M (uso vivo 401 MiB: un recreate por compose lo
+# OOM-eaba), scheduler 128M->256M (uso 122 MiB, 95 % del limite), compensado
+# con qdrant 640M->512M (94 MiB), worker-externa 512M->384M (108 MiB),
+# worker-documents 512M->384M (147 MiB) y worker-kpis 384M->256M (147 MiB,
+# pico 151). Frontend 2g->1g (uso 172 MiB). Suma prod 23.168 MiB; suma de
+# los tres compose 24.576 MiB (overcommit 604 MiB, 2,5 %, con swap 4 GiB):
+# el guard de scripts/production-cpu-caps-guard.test.ts suma los tres.
 # El resto de la VM queda para el kernel, page cache y una swap de
 # 2-4 GB (ver docs/oracle-setup.md). Los `cpus` son techos por servicio, no
 # reservas: la VM tiene 4 OCPU y varios servicios pueden turnarse. No se
@@ -303,7 +314,7 @@ services:
       resources:
         limits:
           cpus: "0.50"
-          memory: 640M
+          memory: 512M
 
   garage:
     # Garage (S3 compatible, mantenido, nodo unico). Convive con MinIO durante
@@ -691,7 +702,7 @@ services:
       resources:
         limits:
           cpus: "0.75"
-          memory: 512M
+          memory: 384M
 
   # Carril propio de SEC (3-dic-2026). Compartido con externa, 'sec' corria con
   # 1 hilo efectivo (prefetch 1 = 1 mensaje en vuelo por cola; ocupacion 38 %,
@@ -956,7 +967,7 @@ services:
       resources:
         limits:
           cpus: "0.40"
-          memory: 384M
+          memory: 256M
 
   worker-alerts:
     image: cavaai-backend:prod
@@ -1030,7 +1041,7 @@ services:
       resources:
         limits:
           cpus: "0.75"
-          memory: 320M
+          memory: 640M
 
   worker-gdelt:
     image: cavaai-backend:prod
@@ -1210,7 +1221,7 @@ services:
           # cgroup tumba ESE job (reintentos acotados -> DL visible) en vez
           # de swap-ear el host entero como el 5-nov-2026.
           cpus: "1.00"
-          memory: 512M
+          memory: 384M
 
   scheduler:
     image: cavaai-backend:prod
@@ -1248,7 +1259,7 @@ services:
       resources:
         limits:
           cpus: "0.10"
-          memory: 128M
+          memory: 256M
 
   # El frontend NO va aqui: se despliega aparte en la misma VM con
   # docker-compose.frontend.yml (ver docs/frontend-oracle.md). Tenerlo en este

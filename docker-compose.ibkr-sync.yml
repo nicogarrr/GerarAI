@@ -1,4 +1,6 @@
-# Opt-in only. Adds 384 MiB: requires a measured rebalance before activation.
+# Opt-in en el repo, pero ACTIVO en produccion (medido A22). Sus 384 MiB
+# entran en el presupuesto global que suma los tres compose
+# (scripts/production-cpu-caps-guard.test.ts).
 services:
   scheduler:
     environment:
