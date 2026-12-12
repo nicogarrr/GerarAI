@@ -211,9 +211,16 @@ async function SavedScreensSection({ savedPromise, retryHref }: {
             <input type="hidden" name="screen_id" value={screen.id} />
             <label className="text-sm">{t('screener.screens.name')}<Input className="min-h-11" name="name" defaultValue={screen.name} required /></label>
             <label className="text-sm">{t('screener.screens.description')}<Input className="min-h-11" name="description" defaultValue={screen.description} /></label>
-            <label className="text-sm">{t('screener.screens.criteriaJson')}<textarea className="mt-1 w-full rounded border border-gray-700 bg-black p-2 font-mono text-base sm:text-xs" name="criteria_json" defaultValue={JSON.stringify(screen.criteria, null, 2)} rows={6} required /></label>
-            <label className="text-sm">{t('screener.screens.orderBy')}<Input className="min-h-11" name="ranking_formula" defaultValue={screen.ranking_formula ?? ''} /></label>
-            <label className="text-sm">{t('screener.screens.direction')}<select className="ml-3 min-h-11 rounded bg-black p-2" name="ranking_direction" defaultValue={screen.ranking_direction}><option value="desc">{t('screener.screens.desc')}</option><option value="asc">{t('screener.screens.asc')}</option></select></label>
+            {/* Editar usa el mismo constructor visual que crear: antes era un
+                textarea con el JSON de criterios en crudo (A15 H3), ilegible
+                y fácil de romper con una coma. Se renderizan al menos 3
+                huecos y tantos como criterios tenga el filtro, para que un
+                filtro con más de 3 no pierda ninguno al guardar. */}
+            <div className="grid gap-4">{Array.from({ length: Math.max(3, screen.criteria.length) }, (_, index) => {
+              const criterion = screen.criteria[index];
+              return <CriterionFields initialLeft={criterion?.left ?? ''} initialOperator={criterion?.operator ?? '>='} initialRight={criterion?.right ?? ''} key={index} number={index + 1} required={index === 0} suffix={index === 0 ? '' : `_${index + 1}`} />;
+            })}</div>
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(150px,190px)]"><FormulaField initial={screen.ranking_formula ?? ''} name="ranking_formula" title={t('screener.screens.rankMetric')} /><div><label className="mb-1.5 block text-sm font-medium text-gray-200" htmlFor={`saved-order-${screen.id}`}>{t('screener.screens.orderDirection')}</label><select className="min-h-11 w-full rounded-md border border-gray-700 bg-black px-3 text-base text-gray-200 sm:text-sm" id={`saved-order-${screen.id}`} name="ranking_direction" defaultValue={screen.ranking_direction}><option value="desc">{t('screener.screens.desc')}</option><option value="asc">{t('screener.screens.asc')}</option></select></div></div>
             <label className="flex min-h-11 items-center gap-2 text-sm"><input className="size-5" type="checkbox" name="alerts_enabled" defaultChecked={screen.alerts_enabled} /> {t('screener.screens.notify')}</label>
             <Button type="submit" variant="outline">{t('screener.screens.saveChanges')}</Button>
           </MutationForm>

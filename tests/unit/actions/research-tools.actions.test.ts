@@ -282,6 +282,27 @@ describe('screeners', () => {
         await expect(updateSavedScreen(form({ screen_id: '0', name: 'n', criteria_json: '[]' }))).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
     });
 
+    it('updateSavedScreen acepta los campos visuales (sin JSON) y no trunca a 3 criterios', async () => {
+        await updateSavedScreen(form({
+            screen_id: '4', name: 'n',
+            left: 'pe', operator: '<', right: '10',
+            left_2: 'roe', operator_2: '>', right_2: '0.1',
+            left_3: 'roic', right_3: '0.15',
+            left_4: 'deuda', operator_4: '<=', right_4: '1',
+            // Sin tope fijo: el criterio 13 tampoco se trunca en silencio.
+            left_13: 'margen', operator_13: '>', right_13: '0.2',
+        }));
+        const body = lastBody();
+        expect(body.criteria).toHaveLength(5);
+        expect(body.criteria[4]).toEqual({ left: 'margen', operator: '>', right: '0.2' });
+        expect(body.criteria[0]).toEqual({ left: 'pe', operator: '<', right: '10' });
+        expect(body.criteria[3]).toEqual({ left: 'deuda', operator: '<=', right: '1' });
+        // Criterio a medias en la edición visual: error de validación, no PUT.
+        fetchMock.mockClear();
+        await expect(updateSavedScreen(form({ screen_id: '4', name: 'n', left: 'pe' }))).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
     it('deleteSavedScreen exige confirmación explícita', async () => {
         await expect(deleteSavedScreen(form({ screen_id: '4' }))).rejects.toThrow('Confirma');
         expect(fetchMock).not.toHaveBeenCalled();

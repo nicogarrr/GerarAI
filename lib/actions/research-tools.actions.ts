@@ -600,7 +600,18 @@ export async function searchResearchLibrary(input: {
 
 function criteriaFromForm(formData: FormData): ScreenCriterion[] {
   const criteria: ScreenCriterion[] = [];
-  for (const suffix of ['', '_2', '_3']) {
+  // Crear ofrece 3; editar renderiza tantos como tenga el filtro guardado
+  // (un filtro importado con 5 criterios no debe perder 2 al guardarlo).
+  // Sin tope fijo: se leen los huecos presentes en el formulario, para que
+  // un filtro con más criterios que el tope anterior no se truncara en
+  // silencio al guardarlo.
+  let maxIndex = 1;
+  for (const key of formData.keys()) {
+    const match = /^(?:left|right)_(\d+)$/.exec(key);
+    if (match) maxIndex = Math.max(maxIndex, Number(match[1]));
+  }
+  for (let index = 1; index <= maxIndex; index += 1) {
+    const suffix = index === 1 ? '' : `_${index}`;
     const left = String(formData.get(`left${suffix}`) ?? '').trim();
     const right = String(formData.get(`right${suffix}`) ?? '').trim();
     if (!left && !right) continue;
@@ -669,7 +680,12 @@ export async function updateSavedScreen(formData: FormData) {
     body: JSON.stringify({
       name: required(formData, 'name', 'Nombre'),
       description: String(formData.get('description') ?? ''),
-      criteria: JSON.parse(required(formData, 'criteria_json', 'Criterios')),
+      // La UI edita con los mismos campos visuales que crear (left/operator/
+      // right por criterio); criteria_json queda solo como compatibilidad
+      // para clientes antiguos, ya no se le enseña JSON en crudo al usuario.
+      criteria: formData.get('criteria_json')
+        ? JSON.parse(required(formData, 'criteria_json', 'Criterios'))
+        : criteriaFromForm(formData),
       ranking_formula: String(formData.get('ranking_formula') ?? '').trim() || null,
       ranking_direction: String(formData.get('ranking_direction') ?? 'desc'),
       alerts_enabled: formData.get('alerts_enabled') === 'on',
@@ -878,6 +894,11 @@ export async function createSavedScreenResult(formData: FormData): Promise<FormM
 export async function updateSavedScreenResult(formData: FormData): Promise<FormMutationResult> {
   return formMutationResult(() => updateSavedScreen(formData), {
     name: 'Ponle un nombre al filtro.',
+    // Editar puede traer más de 3 criterios: el aviso debe cubrirlos todos.
+    ...Object.fromEntries(Array.from({ length: 24 }, (_, i) => [
+      i === 0 ? 'left' : `left_${i + 1}`,
+      'Cada criterio necesita los dos lados.',
+    ])),
   });
 }
 
