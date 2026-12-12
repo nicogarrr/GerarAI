@@ -53,8 +53,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.tenancy import tenant_filters
 from app.models import (
     Company,
+    CorporateAction,
     FxConversion,
     Position,
     TaxReport,
@@ -660,6 +662,34 @@ def flag_cancelled_lot_sales(events, year_sales: list[dict]) -> None:
         )
 
 
+def flag_pending_split_sales(events, year_sales: list[dict], pending_split_dates) -> None:
+    """Marca ``pending_split`` en ventas cuyo coste FIFO puede estar sin reescalar.
+
+    Un split (o reverse split) registrado pero NO aplicado deja las patas
+    anteriores a su fecha efectiva en términos pre-split: una venta
+    posterior consume lotes con cantidad/precio antiguos y el coste sale
+    mal en silencio (p. ej. compra 10×100, split 4:1 pendiente, venta
+    10×30 post-split: el motor daría coste 1.000 y pérdida −700 cuando el
+    coste real es 250 y la ganancia +50). Hasta aplicar la acción
+    corporativa (``CorporateActionService.apply_action`` reescala las
+    patas conservando el coste total) la venta no es declarable: N/D y
+    revisión manual, mismo patrón que ``cancelled_lot``. Un split
+    pendiente anterior a la primera compra ya está reflejado en las patas
+    (histórico) y no marca nada; tampoco una venta anterior a la fecha
+    efectiva, cuyas patas se reescalarían en la misma proporción.
+    """
+    buy_dates = [
+        t.trade_date for t in events if (t.action or "").lower() in BUY_ACTIONS
+    ]
+    for entry in year_sales:
+        sale_date = entry["transaction"].trade_date
+        entry["pending_split"] = any(
+            effective <= sale_date
+            and any(day < effective for day in buy_dates)
+            for effective in pending_split_dates
+        )
+
+
 def sanitize_realized_over_sells(realized: list[dict]) -> list[dict]:
     """Read-time copy for legacy reports, never rewrite persisted JSON."""
     from copy import deepcopy
@@ -1052,10 +1082,32 @@ class TaxReportService:
         last_data_date = tx_rows[-1][0].trade_date if tx_rows else end
 
         events_by_ticker: dict[str, list] = {}
+        company_id_by_ticker: dict[str, int] = {}
         for transaction, company in tx_rows:
             events_by_ticker.setdefault(company.ticker, []).append(transaction)
+            company_id_by_ticker[company.ticker] = company.id
 
         zero_cost_buys = zero_cost_buys_for_review(events_by_ticker, start, end)
+
+        # Splits registrados pero no aplicados: las patas pre-split no están
+        # reescaladas y una venta post-split consumiría lotes con coste
+        # erróneo en silencio. Se marcan para revisión (ver
+        # flag_pending_split_sales), nunca se declara la cifra tal cual.
+        pending_splits_by_company: dict[int, list[date]] = {}
+        if company_id_by_ticker:
+            for action_row in db.scalars(
+                select(CorporateAction).where(
+                    CorporateAction.company_id.in_(
+                        sorted(set(company_id_by_ticker.values()))
+                    ),
+                    CorporateAction.action_type.in_(("split", "reverse_split")),
+                    CorporateAction.applied.is_(False),
+                    *tenant_filters(db, CorporateAction),
+                )
+            ):
+                pending_splits_by_company.setdefault(
+                    action_row.company_id, []
+                ).append(action_row.effective_date)
 
         realized_by_company = {}
         for ticker, events in events_by_ticker.items():
@@ -1064,6 +1116,13 @@ class TaxReportService:
             # la cubria pudo ser el anulado, asi que el coste no es fiable. No se
             # recalcula: se marca para revision manual.
             flag_cancelled_lot_sales(events, year_sales)
+            flag_pending_split_sales(
+                events,
+                year_sales,
+                pending_splits_by_company.get(
+                    company_id_by_ticker.get(ticker), []
+                ),
+            )
 
             # Aggregate the bucket only after the full event loop so that
             # forward-window repurchases (which can postdate the sale) are
@@ -1090,6 +1149,7 @@ class TaxReportService:
                     "cost_unknown": False,
                     "cancelled_lot": False,
                     "mixed_currency": False,
+                    "pending_split": False,
                     "currencies": set(),
                     "sales": [],
                 },
@@ -1141,6 +1201,8 @@ class TaxReportService:
                     bucket["cost_unknown"] = True
                 if entry.get("cancelled_lot"):
                     bucket["cancelled_lot"] = True
+                if entry.get("pending_split"):
+                    bucket["pending_split"] = True
                 bucket["wash_sale_window_open"] = bucket["wash_sale_window_open"] or window_open
                 bucket["sale_count"] += 1
                 if entry["over_sell"]:
@@ -1157,9 +1219,12 @@ class TaxReportService:
                 # de una venta descubierta (coste inventado heredado).
                 sale_cancelled_lot = bool(entry.get("cancelled_lot"))
                 sale_mixed_currency = bool(entry.get("mixed_currency"))
+                # Mismo N/D con un split pendiente sin aplicar: el coste
+                # FIFO puede estar en términos pre-split.
+                sale_pending_split = bool(entry.get("pending_split"))
                 nd = (
                     sale_over_sell or sale_cost_unknown or sale_cancelled_lot
-                    or sale_mixed_currency
+                    or sale_mixed_currency or sale_pending_split
                 )
                 bucket["sales"].append(
                     {
@@ -1185,7 +1250,11 @@ class TaxReportService:
                         "cost_unknown": sale_cost_unknown,
                         "cancelled_lot": sale_cancelled_lot,
                         "mixed_currency": sale_mixed_currency,
-                        "manual_review": sale_cancelled_lot or sale_mixed_currency,
+                        "pending_split": sale_pending_split,
+                        "manual_review": (
+                            sale_cancelled_lot or sale_mixed_currency
+                            or sale_pending_split
+                        ),
                         "warning": (
                             "over_sell: sold more shares than the recorded lots; "
                             "gain not computed (cost unknown), verify the ledger"
@@ -1201,10 +1270,17 @@ class TaxReportService:
                                 "cost not recomputed, review manually"
                                 if sale_cancelled_lot
                                 else (
-                                    "cost_unknown: the lot sold carries a loss deferred "
-                                    "from an over_sell sale; acquisition cost unknown"
-                                    if sale_cost_unknown
-                                    else None
+                                    "pending_split: a split/reverse split is "
+                                    "registered but not applied, so FIFO cost may "
+                                    "be in pre-split terms; apply it in Corporate "
+                                    "actions before declaring this sale"
+                                    if sale_pending_split
+                                    else (
+                                        "cost_unknown: the lot sold carries a loss deferred "
+                                        "from an over_sell sale; acquisition cost unknown"
+                                        if sale_cost_unknown
+                                        else None
+                                    )
                                 )
                                 )
                             )
@@ -1251,11 +1327,11 @@ class TaxReportService:
                     # del ticker mezclan una base desconocida (el exceso se
                     # valoro a coste cero): N/D, nunca la suma parcial. La
                     # transmision si es un dato observado y se conserva.
-                    "cost_native": None if mixed_sales or bucket["over_sell"] or bucket["cost_unknown"] or bucket["mixed_currency"] else _money(bucket["cost_native"]),
-                    "gain_native": None if mixed_sales or bucket["over_sell"] or bucket["cost_unknown"] or bucket["mixed_currency"] else _money(bucket["gain_native"]),
+                    "cost_native": None if mixed_sales or bucket["over_sell"] or bucket["cost_unknown"] or bucket["mixed_currency"] or bucket["pending_split"] else _money(bucket["cost_native"]),
+                    "gain_native": None if mixed_sales or bucket["over_sell"] or bucket["cost_unknown"] or bucket["mixed_currency"] or bucket["pending_split"] else _money(bucket["gain_native"]),
                     "gain_base": (
                         None
-                        if bucket["missing_fx"] or bucket["over_sell"] or bucket["cost_unknown"] or bucket["mixed_currency"]
+                        if bucket["missing_fx"] or bucket["over_sell"] or bucket["cost_unknown"] or bucket["mixed_currency"] or bucket["pending_split"]
                         else _money(bucket["gain_base"])
                     ),
                     "blocked_loss_native": None if mixed_sales else _money(bucket["blocked_loss_native"]),
@@ -1268,6 +1344,7 @@ class TaxReportService:
                     "cost_unknown": bucket["cost_unknown"],
                     "cancelled_lot": bucket["cancelled_lot"],
                     "mixed_currency": bucket["mixed_currency"],
+                    "pending_split": bucket["pending_split"],
                     "sales": bucket["sales"],
                 }
             )
@@ -1291,7 +1368,7 @@ class TaxReportService:
         # cifra parcial con pinta de exacta (misma regla que los demás totales).
         realized_unreliable = realized_incomplete or any(
             b.get("over_sell") or b.get("cost_unknown") or b.get("cancelled_lot")
-            or b.get("mixed_currency") for b in realized
+            or b.get("mixed_currency") or b.get("pending_split") for b in realized
         )
 
         total_dividends = sum(
@@ -1379,6 +1456,9 @@ class TaxReportService:
             "cancelled_lot": sorted(
                 b["ticker"] for b in realized if b.get("cancelled_lot")
             ),
+            "pending_split": sorted(
+                b["ticker"] for b in realized if b.get("pending_split")
+            ),
             "method": FIFO_METHOD,
             "securities_fx_criterion": SECURITIES_FX_CRITERION,
             "currency_ledger_criterion": currency_ledger["criterion"],
@@ -1408,7 +1488,8 @@ class TaxReportService:
                 b["ticker"] for b in realized if b.get("mixed_currency")
             ),
             "manual_review": dividend_ambiguous or bool(unclassified_rows) or any(
-                b.get("cancelled_lot") or b.get("mixed_currency") for b in realized
+                b.get("cancelled_lot") or b.get("mixed_currency")
+                or b.get("pending_split") for b in realized
             ),
             # Compras a precio 0 (regalo, spin-off, acciones liberadas...): se
             # aceptan y entran al FIFO con coste 0 como siempre, pero se listan
