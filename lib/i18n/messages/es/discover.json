@@ -1,6 +1,5 @@
 {
   "title": "Descubrir",
-  "kicker": "Empresas y señales",
   "metaTitle": "Descubrir",
   "market": {
     "title": "Hoy en el mercado",
@@ -22,10 +21,7 @@
     "unavailable": "No se pudieron cargar las ideas de ProPicks.",
     "retry": "Reintentar",
     "partial": "ProPicks devolvió datos parciales; se muestran las ideas disponibles.",
-    "followHint": "Para seguir una idea, abre la ficha de la empresa y pulsa Seguir.",
-    "openWatchlist": "Ir a mi watchlist",
     "margin": "Margen {pct}",
-    "explain": "Margen: cuánto por debajo de su valor justo cotiza (más margen, más colchón si la valoración acierta). Calidad: nota de 0 a 100 de la empresa. Ninguna de las dos es una recomendación de compra.",
     "quality": "Calidad {score}/100",
     "missing": "No disponible",
     "asOf": "Corte de datos: {date}"

@@ -58,7 +58,6 @@
   },
   "fair": {
     "none": "No fair value",
-    "inferred": "estimated",
     "abbr": "Fair value",
     "title": "Fair value · {label}",
     "source": {
@@ -69,7 +68,6 @@
   },
   "steps": {
     "title": "First steps",
-    "subtitle": "Four steps to move from watching to deciding with data.",
     "progress": "{done} of 4 steps completed.",
     "next": "Best next action",
     "allDone": "You have completed all four steps.",
@@ -125,12 +123,10 @@
     "info": "informational"
   },
   "overview": {
-    "kicker": "Your research today",
     "title": "What changed"
   },
   "changes": {
     "title": "What changed today",
-    "subtitle": "What deserves your attention before you scroll: each row links to its detail.",
     "alerts24h": "{n} in 24 h",
     "alerts24hAtLeast": "at least {n} in 24 h",
     "noAlertsTriggered": "No alerts triggered yet",
@@ -152,7 +148,6 @@
     "title": "Your portfolio today",
     "details": "View details",
     "gainLoss": "Gain/Loss since purchase",
-    "weightsNote": "Weights over the gross value of the positions.",
     "empty": "You have no positions yet. Add your first investment to see here what changed since the purchase.",
     "noCostBasis": "We don't have the cost basis of your positions yet. Once it's loaded, you'll see here how your portfolio is doing since the purchase.",
     "noCostBasisAction": "Add the cost basis in your portfolio",

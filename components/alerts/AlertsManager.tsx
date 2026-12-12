@@ -1033,7 +1033,6 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
                                             {ti('alerts.list.viewResearch')}
                                         </Link>
                                     ) : null}
-                            </div>
             </div>
         );
     };

@@ -1,6 +1,5 @@
 {
   "title": "Discover",
-  "kicker": "Companies and signals",
   "metaTitle": "Discover",
   "market": {
     "title": "Today in the market",
@@ -22,10 +21,7 @@
     "unavailable": "ProPicks ideas could not be loaded.",
     "retry": "Retry",
     "partial": "ProPicks returned partial data; available ideas are shown.",
-    "followHint": "To follow an idea, open the company page and select Follow.",
-    "openWatchlist": "Go to my watchlist",
     "margin": "Margin {pct}",
-    "explain": "Margin: how far below its fair value it trades (more margin, more cushion if the valuation is right). Quality: a 0–100 score for the company. Neither is a buy recommendation.",
     "quality": "Quality {score}/100",
     "missing": "Not available",
     "asOf": "Data as of: {date}"
