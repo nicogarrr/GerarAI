@@ -7,7 +7,7 @@ import { getTickerContext } from '@/lib/actions/ticker-context.actions';
 import { MoversTable } from '@/components/market/MoversTable';
 import BackendOffline from '@/components/system/BackendOffline';
 import { getSavedScreenerEngines, getScreenerStocksRealWithStatus } from '@/lib/actions/screener.actions';
-import { changeToneClass, formatMarketCapUsd, formatMarketDate, formatNumber, formatPercent, formatPrice, formatUserDateTime, isValidCurrencyCode, naFor } from '@/lib/format';
+import { changeToneClass, formatMarketCap, formatMarketDate, formatNumber, formatPercent, formatPrice, formatUserDateTime, isValidCurrencyCode, naFor } from '@/lib/format';
 import { etiquetaSector } from '@/lib/labels';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { indicesCardState } from '@/lib/market/indices-card-state';
@@ -58,8 +58,10 @@ const sectorEn = (value: string) =>
 // En inglés el sector va con su nombre GICS original (el valor del backend).
 const sectorEs = (value: string, locale: Locale = 'es') => (locale === 'en' ? value : etiquetaSector(value));
 
-function screenerMarketCap(value: number, locale: Locale = 'es'): string {
-  return value > 0 ? formatMarketCapUsd(value, undefined, locale) : naFor(locale);
+function screenerMarketCap(value: number, currency: string | null | undefined, locale: Locale = 'es'): string {
+  // Divisa propia del hecho/perfil (A19): asumir USD rotulaba mal un
+  // respaldo en otra divisa; sin divisa, número pelado (formatMarketCap).
+  return value > 0 ? formatMarketCap(value, currency ?? null, undefined, locale) : naFor(locale);
 }
 
 // Solo el proveedor confirma la divisa, nunca se infiere del ticker.
@@ -399,7 +401,8 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                         <td data-col="mktcap" className="flex items-center justify-between gap-3 py-1 md:table-cell md:py-3 md:pr-4 md:text-right">
                           <span className="text-xs text-gray-500 md:hidden">{t('screener.colMarketCap')}</span>
                           <span className="tabular-nums font-mono text-gray-300">
-                            {r.marketCap != null && r.marketCap > 0 ? screenerMarketCap(r.marketCap, locale) : naFor(locale)}
+                            {r.marketCap != null && r.marketCap > 0 ? screenerMarketCap(r.marketCap, r.marketCapCurrency, locale) : naFor(locale)}
+                            {r.marketCap != null && r.marketCap > 0 && r.marketCapSource ? <span className="block font-sans text-xs text-gray-500">{r.marketCapAsOf ? t('screener.capNote', { source: r.marketCapSource, date: formatMarketDate(r.marketCapAsOf, undefined, undefined, locale) }) : r.marketCapSource}</span> : null}
                           </span>
                         </td>
                         <td data-col="follow" className="mt-2 flex items-center justify-between gap-3 border-t border-gray-800/60 pt-3 md:table-cell md:mt-0 md:border-0 md:py-3 md:pt-3 md:text-right">

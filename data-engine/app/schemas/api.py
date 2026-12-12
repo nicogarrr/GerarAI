@@ -2495,6 +2495,12 @@ class ScreenerRealItemOut(BaseModel):
     change: float | None
     changePercent: float | None
     marketCap: float | None
+    # A19: procedencia de la capitalización (hecho canónico de la base,
+    # como ficha/watchlist, o perfil Finnhub de respaldo) con su fecha y
+    # divisa; antes la celda no declaraba ni fuente ni fecha.
+    marketCapSource: str | None = None
+    marketCapAsOf: str | None = None
+    marketCapCurrency: str | None = None
     volume: float | None
     prevClose: float | None
     sector: str
