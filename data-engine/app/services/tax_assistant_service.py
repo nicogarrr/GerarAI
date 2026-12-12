@@ -12,7 +12,11 @@ decidir), ``pendiente`` (acción del usuario esperada).
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
+
+from app.core.local_date import local_today
+from app.services.tax_calendar_service import build_tax_calendar
 
 ASSISTANT_DISCLAIMER = (
     "Orientativo, no es asesoramiento fiscal ni una declaración lista para "
@@ -176,7 +180,9 @@ def _guide_720(fiscal_year: int, step: dict) -> dict | None:
     }
 
 
-def build_assistant(fiscal_year: int, report: dict, thresholds720: dict | None) -> dict:
+def build_assistant(
+    fiscal_year: int, report: dict, thresholds720: dict | None, today: date | None = None
+) -> dict:
     """Pasos del asistente para ``fiscal_year`` a partir de datos ya calculados."""
     summary = report.get("summary") or {}
     filing = report.get("filing") or {}
@@ -253,5 +259,6 @@ def build_assistant(fiscal_year: int, report: dict, thresholds720: dict | None) 
         "steps": steps,
         "review_queue": queue,
         "guide_720": _guide_720(fiscal_year, step_720),
+        "calendar": build_tax_calendar(fiscal_year, today or local_today()),
         "disclaimer": ASSISTANT_DISCLAIMER,
     }
