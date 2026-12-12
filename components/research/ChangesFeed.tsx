@@ -129,6 +129,15 @@ function EventCard({ event, ticker, open, onToggle, holding }: { event: ChangeEv
       ) : holding?.status === 'not_held' ? (
         <p className="mt-1 text-xs text-gray-500">{t('research.changesFeed.notInPortfolio')}</p>
       ) : null}
+      {[...new Map(event.changes.flatMap((c) => c.evidence ?? []).map((e) => [`${e.claim_id}:${e.quote ?? ''}`, e])).values()].map((e) => (
+        <figure className="mt-2 rounded border border-gray-800 p-2 text-xs" key={`${e.claim_id}-${e.created_at}`}>
+          <figcaption className="text-gray-500">{t('research.changesFeed.affectedClaim', { statement: e.claim_statement })}</figcaption>
+          {e.quote ? <blockquote className="mt-1 break-words text-gray-300">«{e.quote}»</blockquote> : null}
+          {e.source_url && /^https?:\/\//i.test(e.source_url) ? (
+            <a className="mt-1 inline-flex min-h-11 items-center text-teal-300 underline decoration-gray-700 underline-offset-4 hover:text-teal-200 sm:min-h-0" href={e.source_url} rel="noreferrer" target="_blank">{t('research.changesFeed.openExactSource')}</a>
+          ) : <span className="mt-1 block text-amber-300">{t('research.changesFeed.noSourceLink')}</span>}
+        </figure>
+      ))}
       {event.sourceUrls.length ? (
         <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-500">
           <span>{t('research.changesFeed.sources')}</span>

@@ -132,7 +132,12 @@ export function buildChangeEvents(input: {
     // Fuentes del suceso, ya canónicas: la misma noticia con y sin tracking
     // no sale dos veces en «Fuentes:». Solo http(s): una source_url con otro
     // esquema (javascript:, data:) no se pinta como enlace.
-    const urls = [...new Set(b.alerts.map((a) => normalizeAlertSourceUrl(a.source_url)).filter((u): u is string => !!u && /^https?:\/\//i.test(u)))];
+    // Tambien la fuente de la evidencia del cambio: un claim_supported no
+    // genera alerta, y su tarjeta quedaba sin enlace a la frase exacta.
+    const urls = [...new Set([
+      ...b.alerts.map((a) => normalizeAlertSourceUrl(a.source_url)),
+      ...b.changes.flatMap((c) => (c.evidence ?? []).map((e) => normalizeAlertSourceUrl(e.source_url))),
+    ].filter((u): u is string => !!u && /^https?:\/\//i.test(u)))];
     const claims = new Set(b.changes.flatMap((x) => x.affected_claim_ids));
     events.push({
       key,

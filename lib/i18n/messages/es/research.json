@@ -1492,7 +1492,10 @@
     "inPortfolio": "En Cartera: {amount} · peso {weight}",
     "inPortfolioNoValue": "En Cartera, sin valor conocido ahora mismo.",
     "notInPortfolio": "Sin posición en Cartera.",
-    "decisionSaved": "Decisión guardada."
+    "decisionSaved": "Decisión guardada.",
+    "affectedClaim": "Afirmación afectada: {statement}",
+    "openExactSource": "Abrir la fuente exacta",
+    "noSourceLink": "Sin enlace a la fuente guardado; la cita es lo que hay."
   },
   "documentsList": {
     "searchAria": "Buscar documentos",

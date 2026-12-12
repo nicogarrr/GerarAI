@@ -25418,6 +25418,65 @@
         "title": "ThesisChangeCreate",
         "type": "object"
       },
+      "ThesisChangeEvidenceOut": {
+        "description": "Prueba exacta de un cambio de tesis: afirmacion, cita y fuente.\n\nSin esto la tarjeta de un claim_supported (sin aviso, porque confirmar\nno interrumpe) no podia abrir la frase del informe que lo confirmo.",
+        "properties": {
+          "claim_id": {
+            "title": "Claim Id",
+            "type": "integer"
+          },
+          "claim_statement": {
+            "title": "Claim Statement",
+            "type": "string"
+          },
+          "claim_status": {
+            "title": "Claim Status",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "evidence_type": {
+            "title": "Evidence Type",
+            "type": "string"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          }
+        },
+        "required": [
+          "claim_id",
+          "claim_statement",
+          "claim_status",
+          "evidence_type",
+          "quote",
+          "source_url",
+          "created_at"
+        ],
+        "title": "ThesisChangeEvidenceOut",
+        "type": "object"
+      },
       "ThesisChangeOut": {
         "properties": {
           "affected_claim_ids": {
@@ -25453,6 +25512,13 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/ThesisChangeEvidenceOut"
+            },
+            "title": "Evidence",
+            "type": "array"
           },
           "from_version_id": {
             "anyOf": [
