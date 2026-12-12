@@ -392,6 +392,8 @@
     "peLabel": "P/E (TTM)",
     "perSourceNote": "Live price / TTM EPS · period end {date}",
     "epsLabel": "EPS (TTM)",
+    "epsNote": "Period end {date} · {provenance}",
+    "epsInferred": "EPS INFERRED",
     "dividendYieldLabel": "Dividend yield",
     "payoutNote": "Payout {pct}",
     "dividendRateNote": "Annual dividend {amount}",
