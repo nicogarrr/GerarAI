@@ -33,7 +33,7 @@ describe('moatLabel', () => {
 });
 
 describe('glosario de cifras clave (ayuda contextual)', () => {
-    const KEY_FIGURES = ['valor_justo', 'deuda_neta', 'per', 'bpa', 'payout', 'dividend_yield', 'peso_cartera', 'ganancia_perdida'] as const;
+    const KEY_FIGURES = ['valor_justo', 'deuda_neta', 'per', 'bpa', 'payout', 'dividend_yield', 'peso_cartera', 'ganancia_perdida', 'beta', 'capitalizacion', 'flujo_caja_libre'] as const;
     it('cada cifra clave tiene definición y fuente/fecha en es y en', () => {
         const enT = createTranslator('en');
         for (const key of KEY_FIGURES) {
@@ -45,6 +45,10 @@ describe('glosario de cifras clave (ayuda contextual)', () => {
                 expect(entry.term).not.toContain('glossary.');
             }
         }
+    });
+    it('deuda neta negativa se explica como más caja que deuda, en es y en', () => {
+        expect(glossaryEntry('deuda_neta', esT).short).toContain('negativa = más caja que deuda');
+        expect(glossaryEntry('deuda_neta', createTranslator('en')).short).toContain('negative = more cash than debt');
     });
     it('ninguna definición promete rentabilidad', () => {
         for (const key of KEY_FIGURES) {

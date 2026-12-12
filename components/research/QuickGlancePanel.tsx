@@ -16,6 +16,7 @@ import type { ResearchTtm } from '@/lib/research/ttm-display';
 import { canonical52WeekRange, canonicalAnalystTarget, canonicalEpsTtm, canonicalEpsTtmPeriodEnd, canonicalEpsTtmProvenance, canonicalPayout, canonicalPer, adrBasis } from '@/lib/research/canonical-metrics';
 import { ttmProvenanceLabel } from '@/lib/research/ttm-display';
 import { dividendYieldReading } from '@/lib/research/canonical-dividend';
+import { GlossaryTerm } from '@/components/GlossaryTerm';
 
 const GRADE_KEYS = {
   high: 'research.credibility.grade.high',
@@ -30,35 +31,41 @@ const GRADE_KEYS = {
 // su propia línea alineado a la derecha y la etiqueta deja de comprimirse a
 // ~73px hasta desbordar su caja (medido en prod, 3 dic 2026). Las filas que
 // sí caben quedan en una línea como antes.
-// `explain`: qué significa la cifra en lenguaje llano (auditoría visual
-// 2026-12-12). Línea propia bajo la nota de procedencia: visible en móvil,
-// nunca en un title= de hover, y sin mezclar significado con origen.
-function Row({ href, label, value, note, explain }: { href?: string; label: string; value: string; note?: string; explain?: string }) {
+// `explain`: que significa la cifra en lenguaje llano (auditoria visual
+// 2026-12-12), linea propia bajo la nota; el glosario de la etiqueta
+// (8354) explica el termino al tocarlo. Union de ambas en ronda 13.
+function Row({ href, label, value, note, ariaLabel, explain }: { href?: string; label: React.ReactNode; value: string; note?: string; ariaLabel?: string; explain?: string }) {
+  const labelBlock = (
+    <span className="min-w-0">
+      <span className="block text-xs text-gray-500">{label}</span>
+      {note ? <span className="mt-0.5 block text-xs leading-4 text-gray-500">{note}</span> : null}
+      {explain ? <span className="mt-0.5 block text-xs leading-4 text-gray-400">{explain}</span> : null}
+    </span>
+  );
   if (!href) {
     // Dato de mercado sin sección propia en la ficha: fila informativa, sin enlace.
     return (
       <li className="flex min-h-[44px] flex-wrap items-center justify-between gap-3 border-b border-gray-800/70 py-2 last:border-0">
-        <span className="min-w-0">
-          <span className="block text-xs text-gray-500">{label}</span>
-          {note ? <span className="mt-0.5 block text-xs leading-4 text-gray-500">{note}</span> : null}
-          {explain ? <span className="mt-0.5 block text-xs leading-4 text-gray-400">{explain}</span> : null}
-        </span>
+        {labelBlock}
         <span className="ml-auto shrink-0 text-sm font-semibold tabular-nums text-gray-100">{value}</span>
       </li>
     );
   }
+  // Enlace estirado (after:inset-0) en vez de envolver la fila: la etiqueta
+  // puede llevar un GlossaryTerm enfocable sin anidar interactivos dentro
+  // del <a>. La etiqueta va sobre el enlace pero sin capturar clics, salvo
+  // el disparador del glosario ([tabindex]), que sí los recibe.
   return (
-    <li>
-      <Link className="group flex min-h-[44px] flex-wrap items-center justify-between gap-3 border-b border-gray-800/70 py-2 last:border-0" href={href} scroll={false}>
-        <span className="min-w-0">
-          <span className="block text-xs text-gray-500">{label}</span>
-          {note ? <span className="mt-0.5 block text-xs leading-4 text-gray-500">{note}</span> : null}
-          {explain ? <span className="mt-0.5 block text-xs leading-4 text-gray-400">{explain}</span> : null}
-        </span>
-        <span className="ml-auto flex shrink-0 items-center gap-1 text-sm font-semibold tabular-nums text-gray-100 group-hover:text-teal-200">
-          {value}
-          <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 text-gray-600 group-hover:text-teal-300" />
-        </span>
+    <li className="group relative flex min-h-[44px] flex-wrap items-center justify-between gap-3 border-b border-gray-800/70 py-2 last:border-0">
+      <span className="pointer-events-none relative z-10 min-w-0 [&_[tabindex]]:pointer-events-auto">{labelBlock}</span>
+      <Link
+        aria-label={`${ariaLabel ?? (typeof label === 'string' ? label : '')}: ${value}`}
+        className="ml-auto flex shrink-0 items-center gap-1 text-sm font-semibold tabular-nums text-gray-100 after:absolute after:inset-0 after:content-[''] group-hover:text-teal-200"
+        href={href}
+        scroll={false}
+      >
+        {value}
+        <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 text-gray-600 group-hover:text-teal-300" />
       </Link>
     </li>
   );
@@ -123,7 +130,8 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
       <Row
         href={`/research/${tk}?view=valoracion#modelo`}
         key="roic"
-        label={t('research.glance.roicLabel')}
+        ariaLabel={t('research.glance.roicLabel')}
+        label={<GlossaryTerm k="roic">{t('research.glance.roicLabel')}</GlossaryTerm>}
         explain={t('research.glance.roicExplain')}
         note={model?.as_of_period ? t('research.glance.roicNote', { period: model.as_of_period }) : undefined}
         value={modelWacc !== null && Number.isFinite(modelWacc)
@@ -236,7 +244,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
     rows.push(
       <Row
         key="beta"
-        label={t('research.glance.betaLabel')}
+        label={<GlossaryTerm k="beta">{t('research.glance.betaLabel')}</GlossaryTerm>}
         explain={t('research.glance.betaExplain')}
         note={t('research.glance.betaNote')}
         value={formatNumber(beta.value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -268,7 +276,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
     rows.push(
       <Row
         key="marketcap"
-        label={t('research.glance.marketCapLabel')}
+        label={<GlossaryTerm k="capitalizacion">{t('research.glance.marketCapLabel')}</GlossaryTerm>}
         explain={t('research.glance.marketCapExplain')}
         note={capNote}
         value={formatMarketCap(keyStats.market_cap, statCurrency)}
@@ -299,7 +307,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
     rows.push(
       <Row
         key="per"
-        label={t('research.glance.peLabel')}
+        label={<GlossaryTerm k="per">{t('research.glance.peLabel')}</GlossaryTerm>}
         explain={t('research.glance.peExplain')}
         note={perNote}
         value={`${formatNumber(canonicalPe, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}x`}
@@ -313,7 +321,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
     rows.push(
       <Row
         key="bpa"
-        label={t('research.glance.epsLabel')}
+        label={<GlossaryTerm k="bpa">{t('research.glance.epsLabel')}</GlossaryTerm>}
         explain={t('research.glance.epsExplain')}
         note={epsPeriodEnd && epsProvenance
           ? t('research.glance.epsNote', {
@@ -353,7 +361,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
     rows.push(
       <Row
         key="dividendyield"
-        label={t('research.glance.dividendYieldLabel')}
+        label={<GlossaryTerm k="dividend_yield">{t('research.glance.dividendYieldLabel')}</GlossaryTerm>}
         explain={payout != null ? t('research.glance.payoutExplain') : undefined}
         note={dividendNote}
         value={formatPercent(dividendYield.value, { digits: 2 })}

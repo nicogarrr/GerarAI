@@ -151,7 +151,7 @@
   },
   "deuda_neta": {
     "term": "Net debt",
-    "short": "Total debt minus cash and equivalents. Positive: the company owes more than its cash; negative: net cash. Watch what each source includes (leases, pensions): two 'net debts' with different definitions are not comparable.",
+    "short": "Total debt minus cash and equivalents. Positive: it owes more than its cash; negative = more cash than debt (net cash). Watch what each source includes (leases, pensions): two 'net debts' with different definitions are not comparable.",
     "source": "From the latest filed balance sheet; check the period date next to the figure, not today's date."
   },
   "per": {
@@ -183,6 +183,21 @@
     "term": "P/L (gain / loss)",
     "short": "Difference between current value and purchase cost, in your base currency and %. It includes the currency effect since each purchase, so it differs from how the share moved in its own currency. Without verified cost or conversion, N/A is shown.",
     "source": "Cost from your recorded and imported trades; if cost comes from an unverified statement, the app flags it."
+  },
+  "beta": {
+    "term": "Beta (sensitivity to the market)",
+    "short": "Measures how much a share moves when the overall market moves. Beta 1: it moves with the market; above 1 it amplifies moves; below 1 it dampens them. It is a picture of the past, not a prediction of tomorrow.",
+    "source": "Computed from price history against a benchmark index; it changes with the period and index the source uses."
+  },
+  "capitalizacion": {
+    "term": "Market capitalisation (market cap)",
+    "short": "What the whole company is worth on the stock market: share price multiplied by the number of shares. It compares sizes: a large company is not better or worse than a small one, just bigger.",
+    "source": "Market price times shares outstanding; if the price is hours old, the figure may not match the live price."
+  },
+  "flujo_caja_libre": {
+    "term": "Free cash flow (FCF)",
+    "short": "The money left over after paying for day-to-day operations and the investment needed to maintain and grow the business. It is the cash available for dividends, buybacks or paying down debt; a single year can mislead, look at several.",
+    "source": "From the filed cash-flow statement; the date that matters is the period, not the download date."
   },
   "source_label": "Source and date"
 }

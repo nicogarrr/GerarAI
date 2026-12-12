@@ -151,7 +151,7 @@
   },
   "deuda_neta": {
     "term": "Deuda neta",
-    "short": "Deuda total menos caja y equivalentes. Positiva: la empresa debe más de lo que tiene en caja; negativa: tiene caja neta. Ojo con qué incluye cada fuente (arrendamientos, pensiones): dos «deudas netas» con definiciones distintas no son comparables.",
+    "short": "Deuda total menos caja y equivalentes. Positiva: debe más de lo que tiene en caja; negativa = más caja que deuda (caja neta). Ojo con qué incluye cada fuente (arrendamientos, pensiones): dos «deudas netas» con definiciones distintas no son comparables.",
     "source": "Sale del último balance presentado; comprueba la fecha del periodo junto a la cifra, no la de hoy."
   },
   "per": {
@@ -183,6 +183,21 @@
     "term": "G/P (ganancia / pérdida)",
     "short": "Diferencia entre el valor actual y el coste de compra, en tu divisa base y en %. Incluye el efecto divisa desde cada compra, así que no coincide con lo que se movió la acción en su moneda. Sin coste verificado o sin conversión, se muestra N/D.",
     "source": "Coste de tus operaciones registradas e importadas; si el coste viene de un extracto sin verificar, la app lo marca como tal."
+  },
+  "beta": {
+    "term": "Beta (sensibilidad al mercado)",
+    "short": "Mide cuánto se mueve una acción cuando se mueve el mercado en conjunto. Beta 1: se mueve como el mercado; mayor que 1, amplifica los movimientos; menor que 1, los amortigua. Es una foto del pasado, no una predicción de lo que hará mañana.",
+    "source": "Se calcula con el historial de precios frente a un índice de referencia; cambia según el periodo y el índice que use la fuente."
+  },
+  "capitalizacion": {
+    "term": "Capitalización (valor en bolsa)",
+    "short": "Lo que vale en bolsa toda la empresa: precio de la acción multiplicado por el número de acciones. Sirve para comparar tamaños: una empresa grande no es mejor ni peor que una pequeña, solo es más grande.",
+    "source": "Precio de mercado por acciones en circulación; si el precio es de hace horas, la cifra puede no cuadrar con el precio en vivo."
+  },
+  "flujo_caja_libre": {
+    "term": "Flujo de caja libre (FCF)",
+    "short": "El dinero que le sobra a la empresa después de pagar su actividad y las inversiones para mantenerla y hacerla crecer. Es el dinero disponible para dividendos, recompras o reducir deuda; un año suelto puede engañar, mira varios.",
+    "source": "Sale del estado de flujos de efectivo presentado; la fecha que importa es la del periodo, no la de descarga."
   },
   "source_label": "Fuente y fecha"
 }
