@@ -244,9 +244,14 @@ class Settings(BaseSettings):
     # Postgres (se pasa via connect_args options); 0 lo desactiva.
     idle_in_transaction_session_timeout_ms: int = Field(default=120000, ge=0)
     # A14 (leccion A11): techo por consulta para que una sola SQL lenta no
-    # retenga una conexion del pool sin limite. Defecto 0 = desactivado;
-    # el compose lo activa solo en el backend HTTP (60 s) y lo deja a 0 en
-    # workers/scheduler, cuyos backfills legitimos superan ese techo.
+    # retenga una conexion del pool sin limite. El compose lo activa en el
+    # backend HTTP (60 s) y lo deja a 0 en workers/scheduler, cuyos
+    # backfills legitimos superan ese techo. A16: medido en produccion que
+    # la variable NO llegaba al contenedor backend (compose de la VM
+    # desactualizado respecto al repo) y el techo llevaba apagado desde
+    # #8034 sin que nada lo delatara hasta la sonda de #8081
+    # (statement_timeout_ms: 0). Por eso el defecto ya no es 0 a secas:
+    # ver apply_statement_timeout_default.
     db_statement_timeout_ms: int = Field(default=0, ge=0)
     thesis_graph_checkpoint_path: Path = Path("./storage/thesis_graph_checkpoints.db")
     redis_url: str = "redis://localhost:6379/0"
@@ -1007,6 +1012,22 @@ class Settings(BaseSettings):
             text = value.strip()
             return json.loads(text) if text else {}
         return value
+
+    @model_validator(mode="after")
+    def apply_statement_timeout_default(self) -> Self:
+        """Techo SQL de 60 s por defecto en el proceso HTTP, no en workers.
+
+        El backend HTTP es el unico servicio con WORKERS_ENABLED=false (el
+        scheduler corre aparte); workers y scheduler lo dejan en true.
+        Si DB_STATEMENT_TIMEOUT_MS no viene declarado, el proceso HTTP
+        arranca con el techo de #8034 aunque el compose que lo lanza sea
+        viejo o pierda la variable. Un valor explicito (incluido 0, la
+        via de escape del operador) se respeta siempre, y los workers sin
+        declarar siguen sin techo para sus backfills >60 s.
+        """
+        if "db_statement_timeout_ms" not in self.model_fields_set and not self.workers_enabled:
+            self.db_statement_timeout_ms = 60_000
+        return self
 
     @model_validator(mode="after")
     def validate_production_security(self) -> Self:
