@@ -22,7 +22,19 @@ export default function PortfolioNavChart({ data, positive, currency = 'USD' }: 
     const ti = useT();
     const f = useFormat();
     const color = positive ? '#14b8a6' : '#ef4444';
+    const values = data.map((point) => point.value);
+    const summary = data.length
+        ? ti('portfolio.navChart.summaryAria', {
+            firstDate: data[0].date,
+            firstValue: f.formatMoney(data[0].value, currency),
+            lastDate: data[data.length - 1].date,
+            lastValue: f.formatMoney(data[data.length - 1].value, currency),
+            minValue: f.formatMoney(Math.min(...values), currency),
+            maxValue: f.formatMoney(Math.max(...values), currency),
+        })
+        : undefined;
     return (
+        <div className="h-full w-full" role="img" aria-label={summary}>
         <ResponsiveContainer
             width="100%"
             height="100%"
@@ -70,5 +82,6 @@ export default function PortfolioNavChart({ data, positive, currency = 'USD' }: 
                 />
             </AreaChart>
         </ResponsiveContainer>
+        </div>
     );
 }

@@ -1,4 +1,4 @@
-import { render, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import PortfolioNavChart from '@/components/portfolio/PortfolioNavChart';
 
@@ -32,6 +32,13 @@ describe('PortfolioNavChart', () => {
     it('renderiza el gráfico de área con los puntos del NAV', async () => {
         const { container } = render(<PortfolioNavChart data={data} positive currency="EUR" />);
         await waitFor(() => expect(container.querySelector('svg')).not.toBeNull());
+    });
+    it('A15: el gráfico se anuncia con resumen textual (inicio, fin, mínimo, máximo)', () => {
+        render(<PortfolioNavChart data={data} positive currency="EUR" />);
+        const chart = screen.getByRole('img');
+        expect(chart.getAttribute('aria-label')).toContain('Gráfico del valor de la cartera');
+        expect(chart.getAttribute('aria-label')).toContain('2026-10-01');
+        expect(chart.getAttribute('aria-label')).toContain('2026-10-03');
     });
     it('en positivo el trazo es teal y en negativo rojo', async () => {
         const up = render(<PortfolioNavChart data={data} positive />);

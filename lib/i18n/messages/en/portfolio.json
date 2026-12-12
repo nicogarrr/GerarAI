@@ -560,7 +560,8 @@
     "rebuildRetry": "Retry"
   },
   "navChart": {
-    "valueLabel": "Value"
+    "valueLabel": "Value",
+    "summaryAria": "Portfolio value chart: from {firstDate} ({firstValue}) to {lastDate} ({lastValue}); minimum {minValue}, maximum {maxValue}."
   },
   "stress": {
     "reason_history_gaps": "History with gaps",
