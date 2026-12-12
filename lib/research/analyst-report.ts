@@ -37,6 +37,9 @@ export type AnalystReportData = {
     market_cap_basis: 'shares_outstanding' | 'shares_diluted' | null;
     /** Acciones ordinarias por ADR cuando el precio es de un ADR (capitalización = precio × acciones / ratio). */
     market_cap_adr_ratio?: number | null;
+    /** Fecha del precio que entra en la capitalización (A20). */
+    market_cap_as_of?: string | null;
+    market_cap_reason?: string | null;
     cash: ReportPoint;
     total_debt: ReportPoint;
     enterprise_value: number | null;
