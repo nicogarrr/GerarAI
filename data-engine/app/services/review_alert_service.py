@@ -209,6 +209,10 @@ class ReviewAlertService:
                 existing.resolved_at = None
             existing.message = message
             existing.severity = severity
+            # Filas heredadas sin canal (749 en prod): un re-disparo las deja
+            # con el canal por defecto en vez de seguir sin entregar a nadie.
+            if not existing.channels:
+                existing.channels = channels or self._default_channels()
             existing.metadata_ = {**(existing.metadata_ or {}), **(metadata or {})}
             # Re-disparo de la misma huella: la hora exhibida debe ser la de
             # este disparo, no la de la creacion de la fila.
