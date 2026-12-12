@@ -120,6 +120,27 @@ def _money(value: Decimal | None) -> float | None:
     return float(value.quantize(Decimal("0.01")))
 
 
+def _year_end(fiscal_year: int, today: date) -> dict[str, Any]:
+    """Cuenta atrás al cierre: la venta debe materializarse en el ejercicio.
+
+    Art. 14.1.c LIRPF (imputación al período de la alteración patrimonial):
+    vender el 2 de enero ya es otro ejercicio y no compensa las ganancias
+    de este. Sin prometer ahorro: solo la fecha y los días que quedan.
+    """
+    sell_by = date(fiscal_year, 12, 31)
+    return {
+        "sell_by": sell_by.isoformat(),
+        "days_left": max(0, (sell_by - today).days),
+        "note": (
+            "La pérdida solo compensa ganancias de este ejercicio si la "
+            f"venta se materializa antes del {sell_by.isoformat()} "
+            "(art. 14.1.c LIRPF); y no recompres valores homogéneos en "
+            "los dos meses anteriores ni posteriores a la venta "
+            "(art. 33.5.f LIRPF)."
+        ),
+    }
+
+
 class TaxHarvestService:
     """Escaneo de candidatos a cosecha fiscal. Solo lectura."""
 
@@ -155,6 +176,7 @@ class TaxHarvestService:
                 "forced": False,
                 "season_months": list(HARVEST_SEASON_MONTHS),
                 "next_season": date(fiscal_year, HARVEST_SEASON_MONTHS[0], 1).isoformat(),
+                "year_end": _year_end(fiscal_year, today),
                 "disclaimer": DISCLAIMER,
                 "method": METHOD_NOTE,
                 "sources": SOURCES,
@@ -351,6 +373,7 @@ class TaxHarvestService:
             "as_of": today.isoformat(),
             "in_season": in_season,
             "forced": force,
+            "year_end": _year_end(fiscal_year, today),
             "base_currency": base_currency,
             "fiscal_available": fiscal_ok and compensable is not None,
             "fiscal_unavailable_reason": fiscal_reason,
@@ -362,6 +385,11 @@ class TaxHarvestService:
                 "prior_losses_applied_base": _money(prior_applied),
                 "compensable_gains_base": _money(compensable),
                 "pending_losses_remaining_base": _money(pending_remaining),
+                "expiring_carryforward_base": (
+                    None
+                    if loss_comp.get("expiring_this_year_base") is None
+                    else float(loss_comp["expiring_this_year_base"])
+                ),
                 "loss_compensation_estimativo": bool(loss_comp.get("estimativo")),
                 "loss_compensation_excluded_years": loss_comp.get("excluded_years") or [],
                 "wash_sale_window_open": summary.get("wash_sale_window_open") or [],

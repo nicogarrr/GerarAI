@@ -403,6 +403,20 @@ export function FilingSection({ filing, year, dividends = [], realized = [], onP
                             }
                         />
                     )}
+                    {Array.isArray(lc.prior_losses) ? (lc.prior_losses as DataRecord[])
+                        .filter((i) => typeof i.remaining_base === 'number' && i.remaining_base > 0)
+                        .map((i) => (
+                            <Row
+                                key={String(i.year)}
+                                label={t('taxes.filing.lossCompYear', {
+                                    year: String(i.year),
+                                    amount: money(i.remaining_base, f, t),
+                                })}
+                                value={i.expires_this_year === true
+                                    ? t('taxes.filing.lossCompExpires', { year: String(i.last_usable_year) })
+                                    : t('taxes.filing.lossCompUntil', { year: String(i.last_usable_year) })}
+                            />
+                        )) : null}
                 </CasillaGroup>
             </div>
             <DoubleTaxationByCountry countries={Array.isArray(dt.countries) ? dt.countries as DataRecord[] : []} />

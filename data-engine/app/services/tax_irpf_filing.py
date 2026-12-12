@@ -1022,6 +1022,13 @@ def build_loss_compensation(
                 "applied_to_gains_base": _money(i["applied_gyp"]),
                 "applied_to_income_base": _money(i["applied_rcm"]),
                 "remaining_base": _money(i["pending"]),
+                # Art. 49.1.b LIRPF: compensable en los 4 ejercicios
+                # siguientes al de origen; pasado el último, se pierde.
+                "last_usable_year": i["year"] + CARRYFORWARD_WINDOW_YEARS,
+                "years_remaining": i["year"] + CARRYFORWARD_WINDOW_YEARS - fiscal_year,
+                "expires_this_year": (
+                    i["year"] + CARRYFORWARD_WINDOW_YEARS == fiscal_year and i["pending"] > 0
+                ),
                 "casilla_integracion": i["casilla_integracion"],
                 "casilla_resto": i["casilla_resto"],
             }
@@ -1040,6 +1047,13 @@ def build_loss_compensation(
         "cross_used_by_current_year_base": _money(applied_0446),
         "applied_to_income_total_base": _money(applied_rcm_total),
         "remaining_to_carry_base": _money(sum((i["pending"] for i in pending), Decimal("0"))),
+        # Lo que caduca si este ejercicio no lo absorbe: el aviso que hay
+        # que dar ANTES del 31 de diciembre, no en la campaña siguiente.
+        "expiring_this_year_base": _money(sum(
+            (i["pending"] for i in pending
+             if i["year"] + CARRYFORWARD_WINDOW_YEARS == fiscal_year),
+            Decimal("0"),
+        )),
         "incomplete": incomplete,
         "notas": [
             "Los saldos pendientes reales los fija la última declaración "
