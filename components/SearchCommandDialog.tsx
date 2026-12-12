@@ -4,7 +4,7 @@ import { formatCompanyName } from '@/lib/format';
 import { useEffect, useState, useCallback, useMemo, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
-import { BookOpen, CornerDownLeft, Loader2, Terminal, TrendingUp } from "lucide-react";
+import { BookOpen, CornerDownLeft, History, Loader2, Terminal, TrendingUp } from "lucide-react";
 import { searchStocksWithStatus } from "@/lib/actions/finnhub.actions";
 import { loadPopularStocks } from "@/lib/popular-stocks-loader";
 import { fetchPopularStocks } from "@/lib/search/popular-stocks-fetch";
@@ -17,6 +17,8 @@ import { parseTickerCommand } from "@/lib/research/ticker-commands";
 import { hashFromHref, scrollToHashAnchor } from "@/lib/search/scroll-to-hash";
 import { etiquetaTipoInstrumento } from "@/lib/labels";
 import { paletteListMaxHeight } from "@/lib/search/palette-fit";
+import { boostPriorityStocks, loadRecentStocks, saveRecentStock, type RecentStock } from "@/lib/search/recent-stocks";
+import { fetchPrioritySymbols } from "@/lib/search/priority-symbols-fetch";
 
 /**
  * Paleta de busqueda (cmdk + proveedor Finnhub): solo se descarga al abrir
@@ -47,6 +49,13 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
     // siguiente apertura (la lista vacia tras fallo nunca es permanente).
     const [popular, setPopular] = useState<StockWithWatchlistStatus[]>(initialStocks ?? []);
     const [stocks, setStocks] = useState<StockWithWatchlistStatus[]>([]);
+    // Lo tuyo primero: recientes (localStorage, solo fichas abiertas de
+    // verdad desde aqui) y simbolos de cartera/seguimiento (una llamada
+    // al abrir, no por tecla). Sin ellos el buscador funciona igual.
+    const [recents, setRecents] = useState<RecentStock[]>([]);
+    const [priority, setPriority] = useState<{ portfolio: Set<string>; watchlist: Set<string> }>(
+        { portfolio: new Set(), watchlist: new Set() },
+    );
     const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
     // Alto de la lista según el viewport VISIBLE: en iOS el teclado no
     // encoge dvh y la lista (55dvh) quedaba bajo el teclado (A21 móvil,
@@ -77,7 +86,26 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
 
     const isSearchMode = !!searchTerm.trim();
 
-    const displayStocks = isSearchMode ? stocks : popular.slice(0, 10);
+    const recentStocks: StockWithWatchlistStatus[] = recents.map((row) => ({
+        ...row, isInWatchlist: priority.watchlist.has(row.symbol),
+    }));
+    const popularStocks = popular
+        .filter((stock) => !recentStocks.some((recent) => recent.symbol === stock.symbol.toUpperCase()))
+        .slice(0, 10);
+    const displayStocks = isSearchMode
+        ? boostPriorityStocks(stocks, searchTerm, {
+            portfolio: priority.portfolio,
+            watchlist: priority.watchlist,
+            recents: recents.map((row) => row.symbol),
+        })
+        : popularStocks;
+    const priorityLabel = (symbol: string): string | null => {
+        const sym = symbol.toUpperCase();
+        if (priority.portfolio.has(sym)) return t('ui.command.inPortfolio');
+        if (priority.watchlist.has(sym)) return t('ui.command.inWatchlist');
+        if (isSearchMode && recents.some((row) => row.symbol === sym)) return t('ui.command.recentBadge');
+        return null;
+    };
     const providerLoading = isSearchMode ? loading : popularLoading;
     const providerError = isSearchMode ? searchError : popularError;
     const visibleRoutes = ROUTE_CATALOG.flatMap((section) => {
@@ -145,11 +173,11 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                     setSearchError(true);
                 } else {
                     setStocks(result.stocks);
-                    // Con un comando exacto tecleado ("ASTS FA") el comando es
-                    // el primer resultado: no pisar la seleccion con un stock.
-                    if (!parseTickerCommand(query.trim())?.exact) {
-                        setSelectedValue(result.stocks[0] ? `stock:${result.stocks[0].symbol}` : "");
-                    }
+                    // No fijar la seleccion aqui: el valor por defecto del
+                    // Command ya apunta al primer resultado VISIBLE (con el
+                    // impulso cartera/seguimiento/reciente aplicado y el
+                    // comando exacto primero si lo hay). Fijarla al primer
+                    // resultado crudo dejaria Enter en otra fila.
                 }
             }
         } catch (error: unknown) {
@@ -270,11 +298,23 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
         // Nueva apertura, nuevo disparo: el guard de goOnce solo vale para
         // la apertura en curso.
         navigatedRef.current = null;
+        setRecents(loadRecentStocks());
+        // GET propio (patron populares): si falla, degrada a sin impulso.
+        let priorityActive = true;
+        fetchPrioritySymbols()
+            .then((symbols) => {
+                if (!priorityActive) return;
+                setPriority({
+                    portfolio: new Set(symbols.portfolio),
+                    watchlist: new Set(symbols.watchlist),
+                });
+            })
+            .catch(() => { /* sin impulso: el buscador sigue igual */ });
         // Carga perezosa de las populares. Si ya hay lista (props o cache
         // compartida resuelta antes), no hace falta pedir nada; si no, se
         // pide a la cache compartida (gratis si otra instancia ya la tiene)
         // y cualquier fallo se reintenta en la proxima apertura.
-        if (popular.length > 0) return;
+        if (popular.length > 0) return () => { priorityActive = false; };
         let active = true;
         // El estado de carga arranca fuera del cuerpo síncrono del efecto.
         queueMicrotask(() => {
@@ -302,10 +342,15 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
             });
         return () => {
             active = false;
+            priorityActive = false;
         };
     }, [isDialogOpen, popular.length]);
 
-    const handleSelectStock = useCallback((symbol: string) => {
+    const handleSelectStock = useCallback((symbol: string, stock?: RecentStock) => {
+        // Guardar sin tocar el estado: el dialogo se cierra al navegar y
+        // la proxima apertura lee los recientes; re-renderizar aqui
+        // moveria la fila de grupo bajo el mismo gesto (mousedown+click).
+        if (stock) saveRecentStock(stock);
         goOnce(`/research/${symbol.toUpperCase()}`);
     }, [goOnce]);
 
@@ -314,9 +359,9 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
         if (event.button !== 0) return;
         goOnce(href);
     }, [goOnce]);
-    const handleMouseDownStock = useCallback((event: React.MouseEvent, symbol: string) => {
+    const handleMouseDownStock = useCallback((event: React.MouseEvent, symbol: string, stock?: RecentStock) => {
         if (event.button !== 0) return;
-        handleSelectStock(symbol);
+        handleSelectStock(symbol, stock);
     }, [handleSelectStock]);
 
     // Prefetch de la ficha al pasar el cursor o enfocar: navegación instantánea
@@ -365,7 +410,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
     return (
             <CommandDialog
                 open={open}
-                commandProps={{shouldFilter:false, value:selectedValue || (exactCommand ? `cmd:${exactCommand.command.code}` : displayStocks[0] ? `stock:${displayStocks[0].symbol}` : directSymbol && !loading ? `direct:${directSymbol}` : undefined), onValueChange:setSelectedValue}}
+                commandProps={{shouldFilter:false, value:selectedValue || (exactCommand ? `cmd:${exactCommand.command.code}` : !isSearchMode && recentStocks[0] ? `stock:${recentStocks[0].symbol}` : displayStocks[0] ? `stock:${displayStocks[0].symbol}` : directSymbol && !loading ? `direct:${directSymbol}` : undefined), onValueChange:setSelectedValue}}
                 onOpenChange={(nextOpen) => { if (!nextOpen) closeSearchCommand(); }}
                 onCloseAutoFocus={(event) => {
                     event.preventDefault();
@@ -438,11 +483,32 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                     {providerError ? (
                         <div role="alert" className="search-list-indicator">{t('ui.command.error')}</div>
                     ) : null}
-                    {!providerLoading && !providerError && companyCount === 0 && !exactCommand && !libraryHref
+                    {!providerLoading && !providerError && companyCount === 0 && recentStocks.length === 0 && !exactCommand && !libraryHref
                         && (!isSearchMode || visibleRoutes.length === 0) ? (
                         <div className="search-list-indicator">
                             {isSearchMode ? t('ui.search.noResults') : t('ui.command.noStocks')}
                         </div>
+                    ) : null}
+                    {!isSearchMode && recentStocks.length > 0 ? (
+                        <CommandGroup className="[&_[cmdk-group-heading]]:text-gray-400" heading={t('ui.command.recentGroup')}>
+                            {recentStocks.map(stock => (
+                                <CommandItem
+                                    key={`recent:${stock.symbol}`}
+                                    value={`stock:${stock.symbol}`}
+                                    onSelect={() => handleSelectStock(stock.symbol, stock)}
+                                    onMouseDown={(event) => handleMouseDownStock(event, stock.symbol, stock)}
+                                    onMouseEnter={() => handlePrefetchStock(stock.symbol)}
+                                    className="search-item-link min-h-11 w-full text-left aria-selected:bg-teal-950/60 aria-selected:ring-1 aria-selected:ring-inset aria-selected:ring-teal-700"
+                                >
+                                    <History aria-hidden="true" className="h-4 w-4 text-gray-500" />
+                                    <div className="min-w-0 flex-1">
+                                        <div className="search-item-name line-clamp-2 break-words" title={formatCompanyName(stock.name, locale)}>{formatCompanyName(stock.name, locale)}</div>
+                                        <div className="text-sm text-gray-500">{stock.symbol}{stock.exchange ? ` | ${stock.exchange}` : ''}{priorityLabel(stock.symbol) ? ` | ${priorityLabel(stock.symbol)}` : ''}</div>
+                                    </div>
+                                    <CornerDownLeft aria-hidden="true" className="h-3.5 w-3.5 text-gray-600" />
+                                </CommandItem>
+                            ))}
+                        </CommandGroup>
                     ) : null}
                     {companyCount > 0 ? (
                         <CommandGroup className="[&_[cmdk-group-heading]]:text-gray-400" heading={t('ui.command.companiesCount', { n: companyCount })}>
@@ -450,15 +516,15 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                                 <CommandItem
                                     key={stock.symbol}
                                     value={`stock:${stock.symbol}`}
-                                    onSelect={() => handleSelectStock(stock.symbol)}
-                                    onMouseDown={(event) => handleMouseDownStock(event, stock.symbol)}
+                                    onSelect={() => handleSelectStock(stock.symbol, stock)}
+                                    onMouseDown={(event) => handleMouseDownStock(event, stock.symbol, stock)}
                                     onMouseEnter={() => handlePrefetchStock(stock.symbol)}
                                     className="search-item-link min-h-11 w-full text-left aria-selected:bg-teal-950/60 aria-selected:ring-1 aria-selected:ring-inset aria-selected:ring-teal-700"
                                 >
                                     <TrendingUp aria-hidden="true" className="h-4 w-4 text-gray-500" />
                                     <div className="min-w-0 flex-1">
                                         <div className="search-item-name line-clamp-2 break-words" title={formatCompanyName(stock.name, locale)}>{formatCompanyName(stock.name, locale)}</div>
-                                        <div className="text-sm text-gray-500">{stock.symbol} | {stock.exchange} | {etiquetaTipoInstrumento(stock.type, locale)}</div>
+                                        <div className="text-sm text-gray-500">{stock.symbol} | {stock.exchange} | {etiquetaTipoInstrumento(stock.type, locale)}{priorityLabel(stock.symbol) ? ` | ${priorityLabel(stock.symbol)}` : ''}</div>
                                         {stock.fichaCoverage === 'unknown' ? (
                                             <div className="mt-0.5 text-xs text-gray-500">{t('ui.command.unverifiedCoverage')}</div>
                                         ) : null}

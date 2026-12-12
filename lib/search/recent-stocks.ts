@@ -1,0 +1,134 @@
+/**
+ * Recientes y prioridad del buscador global: lo tuyo primero.
+ *
+ * Antes la paleta abría siempre con las populares del proveedor y un
+ * resultado en tu cartera/seguimiento competía en igualdad con cualquier
+ * homónimo («SAN» podía quedar tras listados que no te importan). Aquí:
+ * - recientes: últimas fichas abiertas desde el buscador, en localStorage
+ *   del propio navegador (sin servidor, sin inventar: solo lo que el
+ *   usuario abrió de verdad);
+ * - impulso: cartera > seguimiento > reciente, estable dentro de cada
+ *   grupo y sin desplazar nunca el ticker exacto tecleado (Enter debe
+ *   seguir abriendo lo escrito).
+ */
+
+export type RecentStock = {
+    symbol: string;
+    name: string;
+    exchange: string;
+    type: string;
+};
+
+export const RECENT_STOCKS_KEY = 'gerarai:search-recents:v1';
+export const RECENT_STOCKS_MAX = 8;
+
+function cleanSymbol(symbol: unknown): string {
+    return typeof symbol === 'string' ? symbol.trim().toUpperCase() : '';
+}
+
+export function parseRecentStocks(raw: string | null): RecentStock[] {
+    if (!raw) return [];
+    try {
+        const parsed: unknown = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return [];
+        const seen = new Set<string>();
+        const out: RecentStock[] = [];
+        for (const item of parsed) {
+            if (!item || typeof item !== 'object') continue;
+            const row = item as Record<string, unknown>;
+            const symbol = cleanSymbol(row.symbol);
+            if (!symbol || seen.has(symbol)) continue;
+            seen.add(symbol);
+            out.push({
+                symbol,
+                name: typeof row.name === 'string' && row.name ? row.name : symbol,
+                exchange: typeof row.exchange === 'string' ? row.exchange : '',
+                type: typeof row.type === 'string' && row.type ? row.type : 'Common Stock',
+            });
+            if (out.length >= RECENT_STOCKS_MAX) break;
+        }
+        return out;
+    } catch {
+        return [];
+    }
+}
+
+export function addRecentStock(
+    list: readonly RecentStock[],
+    stock: RecentStock,
+): RecentStock[] {
+    const symbol = cleanSymbol(stock.symbol);
+    if (!symbol) return [...list];
+    return [
+        { ...stock, symbol },
+        ...list.filter((row) => cleanSymbol(row.symbol) !== symbol),
+    ].slice(0, RECENT_STOCKS_MAX);
+}
+
+type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
+
+function defaultStorage(): StorageLike | null {
+    try {
+        return typeof window === 'undefined' ? null : window.localStorage;
+    } catch {
+        return null;
+    }
+}
+
+export function loadRecentStocks(storage: StorageLike | null = defaultStorage()): RecentStock[] {
+    try {
+        return parseRecentStocks(storage?.getItem(RECENT_STOCKS_KEY) ?? null);
+    } catch {
+        return [];
+    }
+}
+
+export function saveRecentStock(
+    stock: RecentStock,
+    storage: StorageLike | null = defaultStorage(),
+): RecentStock[] {
+    const next = addRecentStock(loadRecentStocks(storage), stock);
+    try {
+        storage?.setItem(RECENT_STOCKS_KEY, JSON.stringify(next));
+    } catch {
+        // Almacenamiento lleno o bloqueado: los recientes son una ayuda,
+        // nunca un motivo para romper la navegación.
+    }
+    return next;
+}
+
+export type SearchPriority = {
+    portfolio: ReadonlySet<string>;
+    watchlist: ReadonlySet<string>;
+    recents: readonly string[];
+};
+
+function priorityRank(symbol: string, priority: SearchPriority): number {
+    const sym = cleanSymbol(symbol);
+    if (priority.portfolio.has(sym)) return 0;
+    if (priority.watchlist.has(sym)) return 1;
+    if (priority.recents.some((recent) => cleanSymbol(recent) === sym)) return 2;
+    return 3;
+}
+
+/**
+ * Reordena resultados poniendo lo tuyo primero. El ticker exacto tecleado
+ * conserva el primer puesto (regla Enter); el resto es estable.
+ */
+export function boostPriorityStocks<T extends { symbol: string }>(
+    stocks: readonly T[],
+    query: string,
+    priority: SearchPriority,
+): T[] {
+    const exact = cleanSymbol(query);
+    return stocks
+        .map((stock, index) => ({
+            stock,
+            index,
+            rank: exact && cleanSymbol(stock.symbol) === exact
+                ? -1
+                : priorityRank(stock.symbol, priority),
+        }))
+        .sort((a, b) => a.rank - b.rank || a.index - b.index)
+        .map(({ stock }) => stock);
+}
