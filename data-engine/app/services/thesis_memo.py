@@ -1138,7 +1138,7 @@ def build_memo_markdown(
     Estándar profesional (flag ``THESIS_PROFESSIONAL_STANDARD_ENABLED``,
     apagado por defecto): añade los bloques de calidad del benchmark a la
     puerta (encenderlo enciende la puerta completa) y la plantilla/rúbrica
-    de 12 secciones tras la sección de completitud.
+    de 11 secciones v7 tras la sección de completitud.
     """
     reason = thesis_withheld_reason(db, thesis)
     if reason and language == "en":

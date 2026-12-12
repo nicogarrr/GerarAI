@@ -1,34 +1,24 @@
 """Estándar profesional de tesis GerarAI: plantilla, rúbrica y puerta de calidad.
 
 Benchmark 2026-12-12 (referencias Idafe/Hermès, nota oficial Hermès y BN,
-contra nuestra v4; ejemplo v5 ASTS): lo que separa una tesis profesional de
-un resumen bonito no es la extensión, es que la decisión se pueda auditar
-en la primera página y que cada afirmación, cada puente de valoración y
-cada regla de actuación estén escritos con su fuente, su umbral y su
-acción. Este módulo convierte ese benchmark en estándar del generador:
+contra nuestra v4→v7 ASTS): lo que separa una tesis profesional de un
+resumen bonito es estructura completa y decisión auditable: introducción
+de la empresa, historia con promesa contra entrega y directivos con
+trayectoria son bloques núcleo (orden de Nicolás 2026-12-12 sobre la v6),
+junto a valoración con puente, riesgos con regla y cartera con importe.
+Este módulo convierte ese benchmark en estándar del generador:
 
-- ``STANDARD_TEMPLATE``: las 12 secciones de la plantilla, en orden, con
-  los elementos obligatorios de cada una. Se imprime en el memo (tras
-  flag) como rúbrica visible y se inyecta como instrucción en la
+- ``STANDARD_TEMPLATE``: las 11 secciones v7 de la plantilla, en orden,
+  con los elementos obligatorios de cada una. Se imprime en el memo
+  (tras flag) como rúbrica visible y se inyecta como instrucción en la
   narrativa profunda del generador (tras el mismo flag).
 - ``evaluate_professional_standard``: amplía la puerta de completitud
-  (#8390) de presencia a calidad. La puerta de presencia comprueba que
-  hay veredicto, finanzas, fuentes, hitos, riesgos y posición; esta
-  comprueba que esos bloques cumplen el estándar (tarjeta de decisión,
-  dos preguntas, puente EV→equity con dilución, citas inline por
-  afirmación, kill switches completos, foso falsable, pre-mortem,
-  bandas, sensibilidad, revisión/caducidad, regla de cartera,
-  consistencia una-cifra-por-métrica y aritmética sellada). Sin esos
-  bloques el documento es «borrador incompleto», igual que sin los
-  bloques núcleo: se declara, no se rellena.
+  (#8390) de presencia a calidad, incluidos introducción, historia y
+  directivos/gobierno. Sin esos bloques el documento es «borrador
+  incompleto»: se declara, no se rellena.
 
 Tras flag apagado por defecto (``THESIS_PROFESSIONAL_STANDARD_ENABLED``):
-apagado, ningún consumidor cambia (ni memo, ni PDF, ni prompt). Encendido,
-la evaluación de calidad se suma a la de presencia aunque la puerta de
-presencia esté apagada: encender el estándar es encender la puerta
-completa. Solo se evalúa lo persistido en la versión; nada se recalcula
-salvo la aritmética de consistencia sobre cifras persistidas (probabili-
-dades, esperado ponderado, margen), que es exactamente lo que se audita.
+apagado, ningún consumidor cambia (ni memo, ni PDF, ni prompt).
 """
 
 from __future__ import annotations
@@ -62,111 +52,63 @@ class TemplateSection:
     requires_en: str
 
 
-# Orden del ejemplo v5 (benchmark): decisión primero, evidencia después,
-# cartera y seguimiento al final. Cada sección responde una pregunta.
+# Orden v7 (orden de Nicolás 2026-12-12: introducción, historia y
+# directivos son núcleo, no anexo). Cada sección responde una pregunta.
 STANDARD_TEMPLATE: tuple[TemplateSection, ...] = (
     TemplateSection(
-        "decision_card", "1. Tarjeta de decisión (página 1)", "1. Decision card (page 1)",
-        "precio con fecha y mercado, valor esperado y rango de escenarios, rentabilidad "
-        "implícita, veredicto, peso real, tamaño máximo, bandas de precio, invalidación "
-        "principal, revisión/caducidad y confianza con rúbrica publicada",
-        "price with date and market, expected value and scenario range, implied return, "
-        "verdict, actual weight, maximum size, price bands, main invalidation, "
-        "review/expiry and confidence with a published rubric",
+        "decision_card", "1. Portada y tarjeta de decisión", "1. Cover and decision card",
+        "precio con fecha, esperado y rango, veredicto, peso, tamaño máximo, bandas, invalidación, revisión/caducidad y confianza con rúbrica",
+        "dated price, expected value and range, verdict, weight, maximum size, bands, invalidation, review/expiry and confidence rubric",
     ),
     TemplateSection(
-        "two_questions", "2. La pregunta precio contra valor", "2. The price-versus-value question",
-        "dos preguntas separadas (¿empresa valiosa? ≠ ¿oportunidad hoy a este precio?), "
-        "qué tiene que pasar en orden, qué NO necesita la tesis y contratesis mediocre "
-        "sin catástrofe cuantificada",
-        "two separate questions (valuable company? ≠ opportunity today at this price?), "
-        "what must happen in order, what the thesis does NOT need, and a quantified "
-        "mediocre counter-thesis without catastrophe",
+        "company_introduction", "2. Introducción de la empresa", "2. Company introduction",
+        "qué es, qué vende, a quién, quién pone qué en la cadena de valor, cómo cobra hoy y cómo cobraría, mix de ingresos actual, escala, estructura societaria, dos preguntas separadas y glosario llano",
+        "what it is, what it sells, to whom, who provides what in the value chain, how it charges today and would charge, current revenue mix, scale, corporate structure, two separate questions and plain glossary",
     ),
     TemplateSection(
-        "business_accounting", "3. Qué vende y cómo leer su contabilidad",
-        "3. What it sells and how to read its accounting",
-        "modelo de negocio con conductores físicos (volumen × precio × mix) y qué métrica "
-        "manda y cuáles engañan en esta empresa antes de valorar",
-        "business model with physical drivers (volume × price × mix) and which metric "
-        "rules and which mislead in this company before valuing it",
+        "history", "3. Historia y promesa contra entrega", "3. History and promise versus delivery",
+        "fundación, hitos año a año con fuente fechada, giros y cicatrices con doble lectura, financiación y dilución histórica y tabla promesa contra entrega con retrasos",
+        "founding, year-by-year milestones with dated sources, pivots and scars with both readings, historical financing and dilution, and a promise-versus-delivery table with delays",
     ),
     TemplateSection(
-        "moat", "4. Foso: mecanismos falsables y competencia medida",
-        "4. Moat: falsifiable mechanisms and measured competition",
-        "cada ventaja como mecanismo causal con su condición de erosión observable y "
-        "tabla comparativa cuantitativa con lo no comparable declarado",
-        "each advantage as a causal mechanism with its observable erosion condition and "
-        "a quantitative comparison table with the non-comparable declared",
+        "management_governance", "4. Directivos y gobierno", "4. Management and governance",
+        "equipo con trayectoria verificada, consejo con nombres e independencia, control accionarial, incentivos y métricas, insiders, partes relacionadas, sucesión y veredicto de gobierno que mueva tamaño o regla",
+        "team with verified track records, board with names and independence, shareholding control, incentives and metrics, insiders, related parties, succession, and a governance verdict that moves size or a rule",
     ),
     TemplateSection(
-        "finances", "5. Finanzas: serie, segmentos, runway y deuda",
-        "5. Finances: series, segments, runway and debt",
-        "serie histórica en tabla con doble lente (publicado/subyacente), runway en meses "
-        "con las dos lecturas, vencimientos por tramo y coste de la dilución (SBC)",
-        "historical series in a table with a double lens (reported/underlying), runway in "
-        "months with both readings, maturities by tranche and dilution cost (SBC)",
+        "product_moat", "5. Producto, tecnología, competencia y foso", "5. Product, technology, competition and moat",
+        "producto y segmentos, clientes y acuerdos, competencia medida y foso como mecanismos falsables con condición de erosión",
+        "product and segments, customers and agreements, measured competition, and moat as falsifiable mechanisms with erosion conditions",
     ),
     TemplateSection(
-        "bottlenecks", "6. Cuellos de botella e hitos verificados",
-        "6. Bottlenecks and verified milestones",
-        "cuello marginal y estructural, hitos con fecha, estado y fuente, y la señal de "
-        "que el cuello sigue atascado",
-        "marginal and structural bottleneck, milestones with date, state and source, and "
-        "the signal that the bottleneck is still stuck",
+        "finances", "6. Finanzas históricas, caja, deuda y guía", "6. Historical finances, cash, debt and guidance",
+        "serie histórica con doble lente, segmentos, runway en meses, vencimientos por tramo, guía y coste de la dilución",
+        "historical series with double lens, segments, runway in months, maturities by tranche, guidance and dilution cost",
     ),
     TemplateSection(
-        "annual_model", "7. Modelo anual por escenario",
-        "7. Annual model per scenario",
-        "conductores físicos → ingresos → margen → capex → flujo libre por año y escenario, "
-        "con unit economics y huecos físicos declarados",
-        "physical drivers → revenue → margin → capex → free cash flow per year and "
-        "scenario, with unit economics and declared physical gaps",
+        "bottlenecks_catalysts", "7. Cuellos de botella, hitos y catalizadores", "7. Bottlenecks, milestones and catalysts",
+        "cuello marginal y estructural, hitos operativos con estado, ventana, dependencia y fuente, catalizadores fechados con probabilidad e impacto",
+        "marginal and structural bottleneck, operating milestones with state, window, dependency and source, dated catalysts with probability and impact",
     ),
     TemplateSection(
-        "valuation_bridge", "8. Valoración: puente completo y sensibilidad",
-        "8. Valuation: full bridge and sensitivity",
-        "puente EV→equity por escenario con deuda neta futura, waterfall de dilución, "
-        "comparables con fuente, descuento único justificado, cálculo inverso (qué "
-        "descuenta el precio), descomposición del retorno y sensibilidad/heatmap",
-        "EV→equity bridge per scenario with future net debt, dilution waterfall, sourced "
-        "comparables, a single justified discount rate, reverse calculation (what the "
-        "price discounts), return decomposition and sensitivity/heatmap",
+        "valuation", "8. Valoración por escenarios", "8. Scenario valuation",
+        "modelo anual por escenario, puente EV a equity con deuda neta futura, waterfall de dilución, comparables con fuente, sensibilidad, cálculo inverso y probabilidades coherentes",
+        "annual model per scenario, EV-to-equity bridge with future net debt, dilution waterfall, sourced comparables, sensitivity, reverse calculation and coherent probabilities",
     ),
     TemplateSection(
-        "catalysts", "9. Catalizadores con fecha, probabilidad e impacto",
-        "9. Catalysts with date, probability and impact",
-        "cada catalizador fechado con probabilidad rotulada como juicio e impacto en el "
-        "valor esperado si ocurre y si falla",
-        "each catalyst dated with probability labelled as judgement and impact on the "
-        "expected value if it happens and if it fails",
+        "risks", "9. Riesgos, kill switches y pre-mortem", "9. Risks, kill switches and pre-mortem",
+        "kill switches métrica, umbral, fuente, acción y segundo orden, regla de decisión, pre-mortem, contratesis mediocre e invalidación",
+        "kill switches with metric, threshold, source, action and second order, decision rule, pre-mortem, mediocre counter-thesis and invalidation",
     ),
     TemplateSection(
-        "kill_switches", "10. Kill switches, riesgos y pre-mortem",
-        "10. Kill switches, risks and pre-mortem",
-        "kill switches con métrica + umbral + fuente + acción + segundo orden, regla de "
-        "decisión ante activaciones y pre-mortem con cadenas de fracaso sin catástrofe",
-        "kill switches with metric + threshold + source + action + second order, a "
-        "decision rule for triggers and a pre-mortem with failure chains without catastrophe",
+        "portfolio", "10. Posición, peso, bandas y decisión", "10. Position, weight, bands and decision",
+        "posición y peso reales, impacto por escenario en divisa base, tamaño máximo con pérdida tolerable, bandas, importe de la decisión, divisa y fiscalidad",
+        "actual position and weight, scenario impact in base currency, maximum size with tolerable loss, bands, decision amount, currency and tax",
     ),
     TemplateSection(
-        "portfolio", "11. Cartera: impacto, tamaño máximo y bandas",
-        "11. Portfolio: impact, maximum size and bands",
-        "posición y peso reales, impacto por escenario en divisa base y %, regla de tamaño "
-        "máximo con pérdida tolerable declarada, bandas añadir/mantener/recortar/salir, "
-        "divisa y fiscalidad",
-        "actual position and weight, scenario impact in base currency and %, maximum-size "
-        "rule with declared tolerable loss, add/hold/trim/exit bands, currency and tax",
-    ),
-    TemplateSection(
-        "follow_up", "12. Seguimiento, glosario, metodología y fuentes",
-        "12. Follow-up, glossary, methodology and sources",
-        "qué vigilar, dónde y con qué frecuencia, revisión obligatoria y caducidad de la "
-        "versión, glosario llano, metodología con límites y bibliografía enlazada con "
-        "citas inline numeradas por afirmación",
-        "what to watch, where and how often, mandatory review and version expiry, plain "
-        "glossary, methodology with limits and linked bibliography with numbered inline "
-        "citations per claim",
+        "follow_up", "11. Expertos, seguimiento y bibliografía", "11. Experts, follow-up and bibliography",
+        "expertos y disenso sin inventar, qué vigilar y dónde, revisión y caducidad, metodología con límites y bibliografía enlazada con citas inline por afirmación",
+        "experts and dissent without inventing, what to watch and where, review and expiry, methodology with limits, and linked bibliography with inline citations per claim",
     ),
 )
 
@@ -220,7 +162,21 @@ def professional_standard_prompt_block() -> str:
         + sections
         + ". Dentro de tus secciones cubre expresamente: las dos preguntas "
         "separadas (empresa valiosa no es lo mismo que oportunidad hoy a este "
-        "precio); el foso como mecanismos falsables con su condición de "
+        "precio); la introducción de la empresa (qué vende, a quién, quién "
+        "pone qué y cómo cobra); la historia año a año con promesa contra "
+        "entrega; los directivos con trayectoria, control, incentivos, "
+        "insiders y sucesión; y el estilo: prosa narrativa cohesionada, "
+        "cada bloque abre con la idea en texto, la cifra la prueba dentro "
+        "del argumento y cierra con qué significa para la tesis; la lógica "
+        "de la empresa (qué hace, por qué ganaría dinero, qué tiene que "
+        "salir bien y qué puede romperlo) antes que las tablas, nunca "
+        "cifras sueltas sin interpretación; criterio de aceptación: un "
+        "lector que no conoce la empresa entiende empresa, historia, "
+        "directivos, negocio, situación actual con las noticias "
+        "relevantes integradas en el relato (no lista de titulares), "
+        "valoración y decisión sin salir del documento, con toda la "
+        "información recopilada de fuentes primarias y noticias fechadas "
+        "integrada en prosa narrativa y tablas solo como apoyo; el foso como mecanismos falsables con su condición de "
         "erosión, no como adjetivo; la contratesis mediocre sin catástrofe; "
         "el pre-mortem (cadenas de fracaso plausibles); y qué tendría que "
         "pasar, en orden, para que la tesis gane. Cada afirmación material "
@@ -462,6 +418,113 @@ def _kill_switches_block(thesis: ThesisVersion, corpus: str) -> CompletenessBloc
         "structured invalidation_rules (metric/threshold/source/action) and the decision "
         "rule in the stored text",
     )
+
+
+def _introduction_block(corpus: str) -> CompletenessBlock:
+    missing_es, missing_en = [], []
+    if not _has(corpus, "introduccion", "esto es", "company introduction", "what it sells"):
+        missing_es.append("sección de introducción de la empresa")
+        missing_en.append("company introduction section")
+    if not _has(corpus, "que vende", "what it sells", "modelo de negocio", "business model"):
+        missing_es.append("qué vende, a quién y modelo de negocio en lenguaje llano")
+        missing_en.append("what it sells, to whom, and the business model in plain language")
+    if not _has(corpus, "cadena de valor", "quien pone que", "value chain", "who provides what"):
+        missing_es.append("cadena de valor: quién pone qué y quién se lleva qué")
+        missing_en.append("value chain: who provides what and who keeps what")
+    if not _has(corpus, "como cobra", "how it charges", "reparto de ingresos", "revenue share", "revenue-share"):
+        missing_es.append("cómo cobra hoy y cómo cobraría")
+        missing_en.append("how it charges today and would charge")
+    return _block(
+        "quality_company_introduction",
+        "Calidad: introducción de la empresa", "Quality: company introduction",
+        missing_es, missing_en,
+        "sección de introducción persistida", "stored introduction section",
+    )
+
+
+def _history_block(corpus: str) -> CompletenessBlock:
+    missing_es, missing_en = [], []
+    if not _has(corpus, "historia", "history", "fundacion", "founded", "founding"):
+        missing_es.append("sección de historia con fundación")
+        missing_en.append("history section with founding")
+    if not _has(corpus, "promesa contra entrega", "promise versus delivery",
+                "promesa frente a entrega", "cumplio", "deslizado", "delayed"):
+        missing_es.append("tabla promesa contra entrega con retrasos")
+        missing_en.append("promise-versus-delivery table with delays")
+    if not _has(corpus, "dilucion historica", "historical dilution",
+                "financiacion y dilucion", "financing and dilution"):
+        missing_es.append("financiación y dilución históricas")
+        missing_en.append("historical financing and dilution")
+    if not _has(corpus, "doble lectura", "both readings", "cicatriz", "scar"):
+        missing_es.append("al menos una cicatriz con doble lectura")
+        missing_en.append("at least one scar with both readings")
+    return _block(
+        "quality_history",
+        "Calidad: historia y promesa contra entrega",
+        "Quality: history and promise versus delivery",
+        missing_es, missing_en,
+        "sección de historia persistida", "stored history section",
+    )
+
+
+def _management_block(corpus: str) -> CompletenessBlock:
+    missing_es, missing_en = [], []
+    if not _has(corpus, "directivos", "management team", "equipo directivo"):
+        missing_es.append("sección de directivos con trayectoria verificada")
+        missing_en.append("management section with verified track records")
+    if not _has(corpus, "consejo", "board of directors", "independientes", "independent directors"):
+        missing_es.append("consejo con nombres e independencia")
+        missing_en.append("board with names and independence")
+    if not _has(corpus, "control", "poder de voto", "voting power", "controlled company"):
+        missing_es.append("control accionarial y coste para el minoritario")
+        missing_en.append("shareholding control and cost to minorities")
+    if not _has(corpus, "incentivos", "incentives", "compensacion en acciones", "stock compensation"):
+        missing_es.append("incentivos y métricas de la cúpula")
+        missing_en.append("executive incentives and metrics")
+    if not _has(corpus, "insider", "ventas de directivos", "insider sales", "form 4"):
+        missing_es.append("insiders: compromiso costoso contra señal simbólica")
+        missing_en.append("insiders: costly commitment versus symbolic signal")
+    if not _has(corpus, "sucesion", "succession"):
+        missing_es.append("sucesión explícita o declaración de que no consta")
+        missing_en.append("explicit succession or a declaration that none is on record")
+    return _block(
+        "quality_management_governance",
+        "Calidad: directivos y gobierno", "Quality: management and governance",
+        missing_es, missing_en,
+        "sección de directivos/gobierno persistida (proxy/10-K)",
+        "stored management/governance section (proxy/10-K)",
+    )
+
+
+def _narrative_style_block(corpus: str) -> CompletenessBlock:
+    """Estilo Numantia (orden de Nicolás 2026-12-12): prosa cohesionada.
+
+    Cada bloque abre con la idea en texto, la cifra la prueba dentro del
+    argumento y cierra con qué significa para la tesis. Nada de cifras
+    sueltas sin interpretación.
+    """
+    missing_es, missing_en = [], []
+    if not _has(corpus, "la logica", "the logic", "por que ganaria dinero",
+                "why it would make money", "que tiene que salir bien",
+                "what has to go right"):
+        missing_es.append("frase-espina causal: la lógica de la empresa en prosa")
+        missing_en.append("causal spine sentence: the company's logic in prose")
+    if not _has(corpus, "que significa para la tesis", "what it means for the thesis",
+                "la consecuencia", "the consequence"):
+        missing_es.append("cierres con qué significa para la tesis, no cifras sueltas")
+        missing_en.append("closings stating what it means for the thesis, no loose figures")
+    if not _has(corpus, "que puede romperlo", "what can break it",
+                "puede romper", "can break"):
+        missing_es.append("qué puede romper la lógica, dentro del argumento")
+        missing_en.append("what can break the logic, inside the argument")
+    return _block(
+        "quality_narrative_style",
+        "Calidad: prosa cohesionada, lógica antes que cifras",
+        "Quality: cohesive prose, logic before figures",
+        missing_es, missing_en,
+        "texto narrativo persistido de la tesis", "stored narrative thesis text",
+    )
+
 
 
 def _moat_block(corpus: str, headings: list[str]) -> CompletenessBlock:
@@ -739,6 +802,10 @@ def evaluate_professional_standard(
     return (
         _decision_card_block(thesis, corpus),
         _two_questions_block(corpus),
+        _introduction_block(corpus),
+        _history_block(corpus),
+        _management_block(corpus),
+        _narrative_style_block(corpus),
         _bridge_block(corpus),
         _inline_citations_block(db, thesis, corpus),
         _kill_switches_block(thesis, corpus),

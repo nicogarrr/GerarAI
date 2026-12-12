@@ -6,7 +6,7 @@ Encendido: la puerta de completitud (#8390) pasa de presencia a calidad
 citas inline por afirmación, kill switches completos, foso falsable,
 pre-mortem, bandas, sensibilidad, revisión/caducidad, regla de cartera,
 una cifra por métrica y aritmética sellada— y el memo lleva la
-plantilla/rúbrica de 12 secciones. Sin esos bloques: borrador incompleto.
+plantilla/rúbrica de 11 secciones v7. Sin esos bloques: borrador incompleto.
 """
 
 import json
@@ -54,7 +54,7 @@ TABLES = [
 # rúbrica, sin dos preguntas, sin puente, sin citas inline, etc.
 PRESENCE_ONLY_MARKDOWN = """# Tesis
 
-## 4. Últimos resultados
+## 4b. Últimos resultados
 Ventas y beneficio del último ejercicio, con fuente oficial.
 
 ## 5. Histórico financiero
@@ -84,7 +84,24 @@ Primera: ¿es una empresa valiosa? Segunda: ¿es una oportunidad hoy a
 este precio? Qué NO necesita la tesis: no necesita ganar en todas las
 categorías. Contratesis mediocre sin catástrofe cuantificada [1].
 
-## 4. Últimos resultados
+## 2b. Introducción de la empresa
+Esto es la empresa: qué vende, a quién, cadena de valor con quién pone
+qué, modelo de negocio y cómo cobra hoy y cómo cobraría [1].
+
+## 3. Historia
+Fundación e historia año a año; tabla promesa contra entrega con
+retrasos; financiación y dilución histórica; una cicatriz con doble
+lectura [1][2].
+
+## 4. Directivos y gobierno
+Equipo directivo con trayectoria; consejo con independientes; control
+y poder de voto; incentivos y compensación en acciones; insiders y
+Form 4; sucesión explícita [3].
+
+La lógica de la empresa: por qué ganaría dinero y qué tiene que
+salir bien; qué puede romperlo; y qué significa para la tesis.
+
+## 4b. Últimos resultados
 Ventas y beneficio del último ejercicio, con fuente oficial [1].
 
 ## 5. Histórico financiero
@@ -230,14 +247,16 @@ def test_flag_apagado_por_defecto_y_sin_estandar_en_memo_ni_prompt(monkeypatch):
     assert "ESTÁNDAR PROFESIONAL" not in request.messages[0].content
 
 
-def test_plantilla_doce_secciones_y_bloque_de_prompt():
+def test_plantilla_once_secciones_v7_y_bloque_de_prompt():
     assert [s.key for s in STANDARD_TEMPLATE] == [
-        "decision_card", "two_questions", "business_accounting", "moat",
-        "finances", "bottlenecks", "annual_model", "valuation_bridge",
-        "catalysts", "kill_switches", "portfolio", "follow_up",
+        "decision_card", "company_introduction", "history",
+        "management_governance", "product_moat", "finances",
+        "bottlenecks_catalysts", "valuation", "risks", "portfolio",
+        "follow_up",
     ]
     block = professional_standard_prompt_block().lower()
-    for needle in ("dos preguntas", "puente ev a equity", "kill switches",
+    for needle in ("dos preguntas", "introducción de la empresa", "historia",
+                   "directivos", "puente ev a equity", "kill switches",
                    "pre-mortem", "una sola cifra por métrica", "hueco"):
         assert needle in block
 
@@ -254,13 +273,15 @@ def test_presencia_completa_pero_calidad_incompleta_es_borrador(monkeypatch):
     assert "BORRADOR INCOMPLETO" in memo
     assert "estándar profesional" in memo
     assert "## Estándar profesional de tesis (plantilla y rúbrica)" in memo
-    assert "| 1. Tarjeta de decisión (página 1) |" in memo
+    assert "| 1. Portada y tarjeta de decisión |" in memo
     raw = memo.split("<!-- gerarai-pdf:", 1)[1].split(" -->", 1)[0]
     meta = json.loads(raw)
     assert meta["completeness"]["complete"] is False
     missing = meta["completeness"]["missing"]
     for key in (
         "quality_decision_card", "quality_two_questions",
+        "quality_company_introduction", "quality_history",
+        "quality_management_governance", "quality_narrative_style",
         "quality_ev_equity_bridge", "quality_inline_citations",
         "quality_kill_switches", "quality_moat_falsifiable",
         "quality_premortem", "quality_price_bands", "quality_sensitivity",
