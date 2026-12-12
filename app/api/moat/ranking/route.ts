@@ -41,7 +41,7 @@ async function getHandler(request: Request) {
   }
   if (!response.ok) {
     return NextResponse.json(
-      { detail: `Moat ranking failed (${response.status})` },
+      { detail: `${t('errors.relay.researchEngineUnavailable')} (${response.status})` },
       { status: response.status },
     );
   }

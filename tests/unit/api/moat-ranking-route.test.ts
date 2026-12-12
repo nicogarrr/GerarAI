@@ -75,7 +75,7 @@ describe('proxy /api/moat/ranking', () => {
     const res = await GET(new Request('http://localhost/api/moat/ranking') as never);
     expect(res.status).toBe(status);
     const body = (await res.json()) as { detail: string };
-    expect(body.detail).toContain(`Moat ranking failed (${status})`);
+    expect(body.detail).toContain(`Motor de research no disponible (${status})`);
   });
 
   it('sin format: pide JSON y propaga filtros sector y min_confidence', async () => {
