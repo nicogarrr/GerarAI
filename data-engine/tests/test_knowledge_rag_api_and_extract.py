@@ -172,16 +172,31 @@ def test_status_reports_effective_gates_and_unreachable_qdrant(db, monkeypatch, 
     # Qdrant caido: el estado no rompe (200), dice que no llega.
     assert body["qdrant_reachable"] is False
     assert body["collection_points"] is None
+    assert body["collection_exists"] is None
 
 
 def test_status_reports_collection_points_when_qdrant_answers(db, monkeypatch, tmp_path) -> None:
     client = _client(db, monkeypatch, tmp_path, enabled=True)
-    fake_client = SimpleNamespace(count=lambda **kwargs: SimpleNamespace(count=3020))
+    fake_client = SimpleNamespace(collection_exists=lambda name: True,
+                                  count=lambda **kwargs: SimpleNamespace(count=3020))
     fake_store = SimpleNamespace(client=fake_client, collection="knowledge_rag_v2")
     monkeypatch.setattr(route_module.runtime, "make_store", lambda s: fake_store)
     body = client.get("/api/knowledge-rag/status").json()
     assert body["qdrant_reachable"] is True
+    assert body["collection_exists"] is True
     assert body["collection_points"] == 3020
+
+
+def test_status_missing_collection_is_not_qdrant_down(db, monkeypatch, tmp_path) -> None:
+    """A14: sin colección creada Qdrant está sano; no debe decir caído."""
+    client = _client(db, monkeypatch, tmp_path, enabled=False)
+    fake_client = SimpleNamespace(collection_exists=lambda name: False)
+    fake_store = SimpleNamespace(client=fake_client, collection="knowledge_rag_v2")
+    monkeypatch.setattr(route_module.runtime, "make_store", lambda s: fake_store)
+    body = client.get("/api/knowledge-rag/status").json()
+    assert body["qdrant_reachable"] is True
+    assert body["collection_exists"] is False
+    assert body["collection_points"] is None
 
 
 def test_effective_gates_prod_config_both_inactive() -> None:
