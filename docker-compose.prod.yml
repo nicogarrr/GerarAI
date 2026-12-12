@@ -667,7 +667,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "0.50"
+          cpus: "0.75"
           memory: 640M
 
   # Carril de APIs externas (plan colas 31-oct): los trabajos que queman
@@ -809,7 +809,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "0.50"
+          cpus: "0.75"
           memory: 384M
 
   # Interactive manual DCA never waits behind RSS/default or price ingestion.
@@ -1046,7 +1046,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "0.75"
+          cpus: "1.00"
           memory: 768M
 
   worker-gdelt:
