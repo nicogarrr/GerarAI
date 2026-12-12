@@ -38,6 +38,7 @@ const ttm: ResearchTtm = {
 
 const keyStats: KeyStats = {
   symbol: 'TEST',
+  adr_ratio_unknown: false,
   fetched_at: 0,
   currency: 'USD',
   provider_dividend_yield: 0.0234,
