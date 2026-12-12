@@ -45,11 +45,11 @@ describe('GET /api/thesis/[ticker]/pdf', () => {
 
         expect(response.status).toBe(200);
         expect(fetchMock).toHaveBeenCalledWith(
-            'https://backend.example/api/thesis/PDFT/memo.md?draft=1',
+            'https://backend.example/api/thesis/PDFT/memo.md?draft=1&pdf=1',
             { headers: { 'x-research-user': 'u1' }, cache: 'no-store' },
         );
         expect(buildMemoPdf).toHaveBeenCalledTimes(1);
-        expect(buildMemoPdf).toHaveBeenCalledWith(fixture);
+        expect(buildMemoPdf).toHaveBeenCalledWith(fixture, { cover: true, toc: true, locale: 'es' });
         expect(Buffer.from(await response.arrayBuffer()).toString('latin1')).toBe('%PDF');
         expect(response.headers.get('Content-Type')).toBe('application/pdf');
         expect(response.headers.get('Content-Disposition')).toBe('attachment; filename="tesis-pdft-v1-borrador.pdf"');
@@ -67,7 +67,7 @@ describe('GET /api/thesis/[ticker]/pdf', () => {
         );
 
         expect(response.status).toBe(200);
-        expect(buildMemoPdf).toHaveBeenCalledWith(english);
+        expect(buildMemoPdf).toHaveBeenCalledWith(english, { cover: true, toc: true, locale: 'en' });
         expect(response.headers.get('Content-Disposition')).toBe('attachment; filename="thesis-pdft-v3.pdf"');
     });
 
