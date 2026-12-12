@@ -135,10 +135,14 @@ export function FairValueCard({
       {/* Procedencia honesta como en CanonicalFairValueInline (A14 N-2/A15):
           un valor justo es INFERIDO y su ausencia SIN_DATOS; esta tarjeta
           solo decía Publicable/Orientativo, sin procedencia. */}
-      <p className="mt-1 text-sm text-gray-400">
-        <span className="font-medium text-gray-300">{hasValue ? t('researchShared.canonicalFairValue.provInferred') : t('researchShared.canonicalFairValue.provNoData')}</span>
-        {hasValue ? <> · {sourceLabel}</> : null}
-      </p>
+      {/* Sin cifra, el titular ya dice que no hay valor justo: repetirlo
+          como código interno (SIN_DATOS) no aporta y ensucia la decisión. */}
+      {hasValue ? (
+        <p className="mt-1 text-sm text-gray-400">
+          <span className="font-medium text-gray-300">{t('researchShared.canonicalFairValue.provInferred')}</span>
+          {' · '}{sourceLabel}
+        </p>
+      ) : null}
       {hasValue && /valor esperado/i.test(reading.label) ? (
         <p className="mt-1 text-sm leading-6 text-gray-500" data-testid="fair-value-expected-note">{t('research.fairValueCard.expectedValueNote')}</p>
       ) : null}

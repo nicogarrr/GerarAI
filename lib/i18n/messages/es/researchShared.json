@@ -186,9 +186,9 @@
     "statusIndicative": "Orientativo",
     "statusStale": "Desactualizado",
     "statusNoData": "Sin datos",
-    "provOfficial": "OFICIAL",
-    "provInferred": "INFERIDO",
-    "provNoData": "SIN_DATOS",
+    "provOfficial": "fuente oficial",
+    "provInferred": "estimado",
+    "provNoData": "sin datos",
     "noDate": "Fecha s/d",
     "warningsCount": "{count} aviso(s)"
   },
