@@ -106,6 +106,35 @@ def breaker_snapshot() -> list[dict[str, object]]:
     collect(_free_tier_breaker, _free_tier_breaker_until, "origin")
     collect(_payment_required_breaker, _payment_required_breaker_until, "payment_required")
     return out
+
+
+def seed_quota_breakers(
+    pairs: list[tuple[str, str]], api_key: str, until_epoch: float
+) -> None:
+    """Siembra breakers de cuota hasta una fecha REAL del proveedor (A14).
+
+    Los breakers viven en memoria: un reinicio del backend (cada deploy)
+    los borra y la disponibilidad vuelve a «unverified» con la cuota
+    todavía agotada, así que el panel deja enviar, la llamada recibe otro
+    429 y la pausa «renace» con el tope de 24 h. Cuando /usage de Go dice
+    que la cuota semanal está agotada hasta ``resetsAt``, sembrar los
+    breakers de esos (proveedor, modelo) hasta esa fecha restaura la
+    pausa honesta sin esperar al 429. Solo EXTIENDE: nunca acorta un
+    breaker ya abierto más tiempo, y una fecha pasada no siembra nada.
+    """
+    seconds = until_epoch - time.time()
+    if seconds <= 0 or not api_key.strip():
+        return
+    fingerprint = _credential_fingerprint({"Authorization": f"Bearer {api_key}"})
+    for provider, model in pairs:
+        if not provider or not model:
+            continue
+        for registry, wallclock, key in (
+            (_interactive_quota_breaker, _interactive_quota_breaker_until, (provider, model)),
+            (_free_quota_breaker, _free_quota_breaker_until, (provider, model, fingerprint)),
+        ):
+            if registry.get(key, 0.0) < time.monotonic() + seconds:
+                _set_breaker(registry, wallclock, key, seconds)
 _QUOTA_429_BODY_MARKERS = (
     "exhausted", "quota", "insufficient credit", "billing",
     # OpenCode: "GoUsageLimitError: weekly usage limit reached",
