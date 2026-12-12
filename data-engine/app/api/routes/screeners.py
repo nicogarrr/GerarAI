@@ -434,6 +434,86 @@ def _load_screener_ratios(
         return {}
 
 
+def _load_canonical_caps(tenant_id: int | None = None) -> dict[str, dict]:
+    """Capitalización canónica del universo en UNA lectura (A19).
+
+    El screener real enseñaba la cap del perfil Finnhub (caché 6 h, sin
+    fuente ni fecha en la celda) mientras ficha y watchlist leen el hecho
+    canónico de la base (A18): la misma empresa, dos capitalizaciones
+    según la pantalla, y el filtro/orden del screener por la otra cifra.
+    Aquí se lee el mismo hecho con la misma selección que
+    ``canonical_market_cap`` (reportado primero; reportado de >30 días
+    cede ante un derivado más reciente), pero en lote y solo lectura: el
+    refresco del screener corre cada minuto y no puede refrescar/commit
+    35 derivados por pasada; la fecha del hecho viaja en la fila para que
+    su frescura se vea. Solo hechos en USD: el universo es US y el filtro
+    marketCapMoreThan y el formato de la celda son USD; otra divisa cae
+    al respaldo Finnhub declarado. Best effort como los ratios.
+    """
+    try:
+        from datetime import date as _date
+        from datetime import timedelta as _timedelta
+
+        from app.core.database import SessionLocal
+        from app.models import Company, FinancialFact
+
+        symbols = [symbol for symbol, _, _ in _REAL_UNIVERSE]
+        with SessionLocal() as db:
+            if tenant_id is not None:
+                db.info["tenant_id"] = tenant_id
+            companies = {
+                str(c.ticker).upper(): c
+                for c in db.scalars(
+                    select(Company).where(Company.ticker.in_(symbols))
+                ).all()
+            }
+            if not companies:
+                return {}
+            facts = db.scalars(
+                select(FinancialFact).where(
+                    FinancialFact.company_id.in_([c.id for c in companies.values()]),
+                    FinancialFact.metric == "market_cap",
+                    FinancialFact.value.isnot(None),
+                    FinancialFact.value > 0,
+                )
+            ).all()
+        by_company: dict[int, list] = {}
+        for fact in facts:
+            by_company.setdefault(fact.company_id, []).append(fact)
+        today = _date.today()
+        out: dict[str, dict] = {}
+        for symbol, company in companies.items():
+            rows = by_company.get(company.id, [])
+            if not rows:
+                continue
+            rows.sort(key=lambda f: (bool(f.is_reported), str(f.period or "")), reverse=True)
+            chosen = rows[0]
+            if chosen.is_reported:
+                try:
+                    period_date = _date.fromisoformat(str(chosen.period)[:10])
+                except ValueError:
+                    period_date = None
+                if period_date is not None and today - period_date > _timedelta(days=30):
+                    derived = [f for f in rows if f.source_type == "derived"]
+                    if derived and str(derived[0].period or "") > str(chosen.period or ""):
+                        chosen = derived[0]
+            if str(chosen.unit or "").upper() != "USD":
+                continue
+            period = str(chosen.period or "")
+            out[symbol] = {
+                "value": float(chosen.value),
+                "source": (
+                    f"{chosen.source_type}"
+                    + (" (derivada: precio x acciones)" if not chosen.is_reported else "")
+                ),
+                "as_of": period[:10] if len(period) >= 10 and period[4] == "-" else None,
+                "currency": "USD",
+            }
+        return out
+    except Exception:  # noqa: BLE001 — sin base de datos, respaldo Finnhub
+        return {}
+
+
 class ScreenQuoteVendor(Protocol):
     """Fuente intercambiable de quotes/profile para el screener (Finnhub ↔ Yahoo).
 
@@ -729,6 +809,10 @@ def _fetch_profile(
     try:
         data = active.fetch_profile(client, symbol)
         if data:
+            # Fecha de obtención para declarar la frescura de la cap de
+            # respaldo (A19): la caché vive 6 h y sin sello la celda no
+            # podía fecharla.
+            data = {**data, "_fetched_at": time.time()}
             with _real_cache_lock:
                 _real_profile_cache[cache_key] = {"at": time.monotonic(), "data": data}
         return data
@@ -1038,6 +1122,7 @@ def _refetch_real_items(
         if quote.get("price")
     }
     ratios = _load_screener_ratios(live_prices=live_prices, tenant_id=tenant_id)
+    canonical_caps = _load_canonical_caps(tenant_id=tenant_id)
 
     profiles: dict[str, dict] = {}
     profile_symbols = [symbol for symbol, _, _ in _REAL_UNIVERSE if symbol in quotes]
@@ -1086,6 +1171,23 @@ def _refetch_real_items(
             if db_row
             else (profile["sector"] if profile and profile["sector"] else sector_fb)
         )
+        # Cap canónica primero (A19, mismo hecho que ficha/watchlist);
+        # Finnhub solo de respaldo declarado con su fecha de obtención.
+        cap = canonical_caps.get(symbol)
+        if cap is not None:
+            market_cap, cap_source = cap["value"], cap["source"]
+            cap_as_of, cap_currency = cap["as_of"], cap["currency"]
+        elif profile and profile.get("marketCap"):
+            fetched_at = profile.get("_fetched_at")
+            market_cap = profile["marketCap"]
+            cap_source = "Finnhub (perfil)"
+            cap_as_of = (
+                datetime.fromtimestamp(float(fetched_at), UTC).date().isoformat()
+                if fetched_at else None
+            )
+            cap_currency = profile.get("currency")
+        else:
+            market_cap, cap_source, cap_as_of, cap_currency = None, None, None, None
         items.append(
             {
                 "symbol": symbol,
@@ -1097,9 +1199,12 @@ def _refetch_real_items(
                 "currency": quote.get("currency"),
                 "change": quote["change"],
                 "changePercent": quote["changePercent"],
-                # None sin perfil real: la UI muestra N/D; un 0.0 inventado
-                # falseaba ademas los filtros marketCapMoreThan y el orden.
-                "marketCap": (profile or {}).get("marketCap"),
+                # None sin hecho canónico ni perfil: la UI muestra N/D; un
+                # 0.0 inventado falseaba ademas los filtros y el orden.
+                "marketCap": market_cap,
+                "marketCapSource": cap_source,
+                "marketCapAsOf": cap_as_of,
+                "marketCapCurrency": cap_currency,
                 "volume": quote["volume"],
                 "prevClose": quote["prevClose"],
                 "sector": sector_value,

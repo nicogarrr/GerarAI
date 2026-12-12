@@ -46,6 +46,7 @@
   "colFollow": "Seguir",
   "currencyMissing": "Divisa N/D: proveedor sin divisa",
   "dailyData": "Dato diario del {date}",
+  "capNote": "{source} · {date}",
   "indicesTitle": "Índices y macro",
   "indicesUnavailable": "Índices no disponibles",
   "indexPoints": "ptos.",

@@ -22971,6 +22971,39 @@
             ],
             "title": "Marketcap"
           },
+          "marketCapAsOf": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Marketcapasof"
+          },
+          "marketCapCurrency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Marketcapcurrency"
+          },
+          "marketCapSource": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Marketcapsource"
+          },
           "name": {
             "title": "Name",
             "type": "string"

@@ -16106,6 +16106,12 @@ export interface components {
             has_fundamentals: boolean;
             /** Marketcap */
             marketCap: number | null;
+            /** Marketcapasof */
+            marketCapAsOf?: string | null;
+            /** Marketcapcurrency */
+            marketCapCurrency?: string | null;
+            /** Marketcapsource */
+            marketCapSource?: string | null;
             /** Name */
             name: string;
             /** Pb */

@@ -46,6 +46,7 @@
   "colFollow": "Follow",
   "currencyMissing": "Currency N/A: provider has no currency",
   "dailyData": "Daily data from {date}",
+  "capNote": "{source} · {date}",
   "indicesTitle": "Indices and macro",
   "indicesUnavailable": "Indices unavailable",
   "indexPoints": "pts.",
