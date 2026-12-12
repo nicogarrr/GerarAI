@@ -8,12 +8,14 @@ vi.hoisted(() => {
 });
 
 import { GET } from '@/app/api/readiness/route';
+import { resetPublicProbeCacheForTests } from '@/lib/system/public-probe-cache';
 
 const fetchMock = vi.fn();
 vi.stubGlobal('fetch', fetchMock);
 
 beforeEach(() => {
     fetchMock.mockReset();
+    resetPublicProbeCacheForTests();
 });
 
 const upstream = (status: number, body: unknown) =>
@@ -93,5 +95,15 @@ describe('/api/readiness: proxy público de /health/ready', () => {
             status: 'degraded',
             checks: { ...CHECKS_OK, database: 'error:unknown' },
         });
+    });
+
+    it('anti-amplificación A14: peticiones repetidas en 5 s no re-sondean el backend', async () => {
+        fetchMock.mockResolvedValueOnce(upstream(200, { status: 'ready', checks: CHECKS_OK }));
+        const [a, b] = await Promise.all([GET(), GET()]);
+        const c = await GET();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(await a.json()).toEqual({ status: 'ready', checks: CHECKS_OK });
+        expect(await b.json()).toEqual({ status: 'ready', checks: CHECKS_OK });
+        expect(await c.json()).toEqual({ status: 'ready', checks: CHECKS_OK });
     });
 });

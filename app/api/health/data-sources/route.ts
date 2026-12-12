@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { cachedPublicProbe, type PublicProbeResult } from '@/lib/system/public-probe-cache';
 
 /**
  * Salud agregada de las fuentes de datos (A13 H5): proxy de
@@ -39,7 +40,7 @@ function aggregatedStatus(data: unknown): string | null {
   return typeof status === 'string' && AGGREGATED_STATUSES.has(status) ? status : null;
 }
 
-export async function GET() {
+async function probeBackend(): Promise<PublicProbeResult> {
   try {
     const res = await fetch(`${BACKEND_URL}/api/health/data-sources`, {
       cache: 'no-store',
@@ -47,20 +48,19 @@ export async function GET() {
     });
     const data: unknown = await res.json().catch(() => null);
     const overallStatus = res.ok ? aggregatedStatus(data) : null;
-    if (overallStatus) {
-      return NextResponse.json(
-        { overall_status: overallStatus },
-        { headers: { 'Cache-Control': 'no-store' } },
-      );
-    }
-    return NextResponse.json(
-      { overall_status: 'unknown' },
-      { status: 502, headers: { 'Cache-Control': 'no-store' } },
-    );
+    if (overallStatus) return { status: 200, body: { overall_status: overallStatus } };
+    return { status: 502, body: { overall_status: 'unknown' } };
   } catch {
-    return NextResponse.json(
-      { overall_status: 'unknown' },
-      { status: 503, headers: { 'Cache-Control': 'no-store' } },
-    );
+    return { status: 503, body: { overall_status: 'unknown' } };
   }
+}
+
+export async function GET() {
+  // Coalescing + caché de 5 s (A14): la sonda anónima no puede
+  // amplificarse contra el backend (ver lib/system/public-probe-cache).
+  const result = await cachedPublicProbe('health-data-sources', probeBackend);
+  return NextResponse.json(result.body, {
+    status: result.status,
+    headers: { 'Cache-Control': 'no-store' },
+  });
 }

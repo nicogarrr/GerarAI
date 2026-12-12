@@ -8,12 +8,14 @@ vi.hoisted(() => {
 });
 
 import { GET } from '@/app/api/backend-status/route';
+import { resetPublicProbeCacheForTests } from '@/lib/system/public-probe-cache';
 
 const fetchMock = vi.fn();
 vi.stubGlobal('fetch', fetchMock);
 
 beforeEach(() => {
     fetchMock.mockReset();
+    resetPublicProbeCacheForTests();
 });
 
 const upstream = (status: number, body: unknown) =>

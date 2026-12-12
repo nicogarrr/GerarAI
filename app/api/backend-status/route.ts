@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { cachedPublicProbe, type PublicProbeResult } from '@/lib/system/public-probe-cache';
 
 /**
  * Sonda del backend FastAPI para la banda global de mantenimiento
@@ -43,7 +44,7 @@ function degradedReason(data: BackendHealth): string {
   return 'degraded';
 }
 
-export async function GET() {
+async function probeBackend(): Promise<PublicProbeResult> {
   try {
     const res = await fetch(`${BACKEND_URL}/api/health`, {
       cache: 'no-store',
@@ -54,29 +55,33 @@ export async function GET() {
       typeof data === 'object' && data !== null ? (data as BackendHealth) : {};
     const version = versionOf(backend);
     if (res.ok && backend.status === 'ok') {
-      return NextResponse.json(
-        { status: 'ok', ...(version ? { version } : {}) },
-        { headers: { 'Cache-Control': 'no-store' } },
-      );
+      return { status: 200, body: { status: 'ok', ...(version ? { version } : {}) } };
     }
     if (res.ok) {
-      return NextResponse.json(
-        {
+      return {
+        status: 200,
+        body: {
           status: 'degraded',
           ...(version ? { version } : {}),
           reason: degradedReason(backend),
         },
-        { headers: { 'Cache-Control': 'no-store' } },
-      );
+      };
     }
-    return NextResponse.json(
-      { status: 'down', ...(version ? { version } : {}), reason: 'unreachable' },
-      { headers: { 'Cache-Control': 'no-store' } },
-    );
+    return {
+      status: 200,
+      body: { status: 'down', ...(version ? { version } : {}), reason: 'unreachable' },
+    };
   } catch {
-    return NextResponse.json(
-      { status: 'down', reason: 'unreachable' },
-      { headers: { 'Cache-Control': 'no-store' } },
-    );
+    return { status: 200, body: { status: 'down', reason: 'unreachable' } };
   }
+}
+
+export async function GET() {
+  // Coalescing + caché de 5 s (A14): la sonda anónima no puede
+  // amplificarse contra el backend (ver lib/system/public-probe-cache).
+  const result = await cachedPublicProbe('backend-status', probeBackend);
+  return NextResponse.json(result.body, {
+    status: result.status,
+    headers: { 'Cache-Control': 'no-store' },
+  });
 }
