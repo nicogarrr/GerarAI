@@ -95,6 +95,24 @@ describe('/screener?tab=filtros: sección «Filtros guardados»', () => {
     expect(section.textContent).not.toContain('Aún no hay filtros guardados.');
   });
 
+  it('editar un filtro guardado usa el constructor visual, sin JSON en crudo', async () => {
+    mocks.getSavedScreens.mockResolvedValue([screenOf({
+      criteria: [
+        { left: 'roic', operator: '>', right: '0.15' },
+        { left: 'pe', operator: '<', right: '15' },
+      ],
+    })]);
+    const doc = await renderWorkspace();
+    const section = doc.querySelector('section#filtros-guardados')!;
+    expect(section.querySelector('textarea[name="criteria_json"]')).toBeNull();
+    expect(section.textContent).not.toContain('Criterios (JSON)');
+    // Los dos criterios vienen precargados en campos left/operator/right.
+    expect(section.querySelector('input[name="left"]')?.getAttribute('value')).toBe('roic');
+    expect(section.querySelector('input[name="left_2"]')?.getAttribute('value')).toBe('pe');
+    expect(section.querySelector('input[name="right"]')?.getAttribute('value')).toBe('0.15');
+    expect(section.querySelector('input[name="ranking_formula"]')?.getAttribute('value')).toBe('roic');
+  });
+
   it.each([['es', 'No se pudieron cargar los filtros guardados.', 'No se pudo cargar el constructor de filtros.'], ['en', 'Could not load saved filters.', 'Could not load the filter builder.']])('un error de guardados es local (%s)', async (locale, savedError, builderError) => {
     mocks.locale = locale;
     mocks.getSavedScreens.mockRejectedValue(new Error('synthetic saved-screen failure'));
