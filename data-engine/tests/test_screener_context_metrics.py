@@ -460,3 +460,54 @@ def test_margin_price_read_picks_latest_positive_close(db, monkeypatch):
     assert "cierre 2026-12-01" in obs[a.id].source
     assert obs[b.id].value == Decimal("0.75")  # (200 - 50) / 200
     assert "cierre 2026-12-03" in obs[b.id].source
+
+
+def test_margin_outside_plausibility_band_is_missing_not_ranked(db, monkeypatch):
+    """A22: la banda 0,2x-5x de niveles (#8180) tambien manda en el screener.
+
+    Un valor justo a 26x el precio (PRM en prod: 322 frente a 12, margen
+    96 %) coronaba cualquier ranking por margen_seguridad; y uno a 0,1x
+    (margen -900 %) hundia el extremo contrario. Fuera de banda el dato
+    falta (la empresa no casa), nunca se recorta al borde. Los bordes
+    exactos 5x (mos 0,8) y 0,2x (mos -4) siguen dentro.
+    """
+    fuera_alto = _company(db, "BNDHI")
+    fuera_bajo = _company(db, "BNDLO")
+    borde_alto = _company(db, "BNDEH")
+    borde_bajo = _company(db, "BNDEL")
+    for company in (fuera_alto, fuera_bajo, borde_alto, borde_bajo):
+        _price(db, company, date(2026, 12, 3), Decimal("12"))
+    readings = {
+        fuera_alto.id: "322",   # 26,8x
+        fuera_bajo.id: "1.2",   # 0,1x
+        borde_alto.id: "60",    # 5x exacto
+        borde_bajo.id: "2.4",   # 0,2x exacto
+    }
+    monkeypatch.setattr(scm, "resolve_fair_values", lambda _db, _c: {
+        cid: {"value": Decimal(v), "currency": "USD", "publishable": True,
+              "as_of": "2026-12-03", "label": "motor", "source": "motor"}
+        for cid, v in readings.items()
+    })
+    scm._margin_cache.clear()
+    obs = scm._margin_of_safety(db)
+    assert fuera_alto.id not in obs
+    assert fuera_bajo.id not in obs
+    assert obs[borde_alto.id].value == Decimal("0.8")
+    assert obs[borde_bajo.id].value == Decimal("-4")
+
+
+def test_fallback_margin_outside_band_is_missing(db):
+    """Sin cierre en BD manda el margen persistido: la misma banda en
+    terminos de margen (mos en [-4, 0,8]) y la sonda de existencia."""
+    fuera = _company(db, "FBOUT")
+    _valuation(db, fuera, version=1, status="final", mos=0.963)
+    scm._margin_cache.clear()
+    obs = context_observations(db, {"margen_seguridad"})
+    assert "margen_seguridad" not in obs.get(fuera.id, {})
+    assert not scm._any_margin_of_safety(db)
+    dentro = _company(db, "FBIN")
+    _valuation(db, dentro, version=1, status="final", mos=0.8)
+    scm._margin_cache.clear()
+    obs = context_observations(db, {"margen_seguridad"})
+    assert obs[dentro.id]["margen_seguridad"].value == Decimal("0.8")
+    assert scm._any_margin_of_safety(db)

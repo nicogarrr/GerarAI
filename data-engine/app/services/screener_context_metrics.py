@@ -179,6 +179,13 @@ def _margin_of_safety(db: Session) -> dict[int, Any]:
             )
             if price_major is None or price_major <= 0:
                 continue
+            # Misma banda 0,2x-5x que niveles (#8180) y recomendacion: un
+            # valor justo a 26x el precio (PRM en prod, margen 96 %) no
+            # corona el ranking del screener; el dato falta, no se recorta.
+            # En Decimal: 2,4/12 en binario es 0,19999... y el borde
+            # exacto 0,2x quedaria fuera con float.
+            if not Decimal("0.2") <= fair_val / price_major <= Decimal("5"):
+                continue
             mos = (fair_val - price_major) / fair_val
             confidence = Decimal("0.70") if reading.get("publishable") else Decimal("0.50")
             period = str(reading.get("as_of") or mp.date.isoformat())
@@ -253,7 +260,10 @@ def _margin_of_safety(db: Session) -> dict[int, Any]:
             payload = output.output_payload or {}
             if payload.get("adr_ratio") and not isinstance(payload.get("listed_share_values"), dict):
                 continue
-            if not margin_convention_known(payload.get("trace")):
+            trace = payload.get("trace") if isinstance(payload.get("trace"), dict) else {}
+            if not _margin_candidate_accepted(
+                payload.get("margin_of_safety"), trace.get("margin_of_safety_convention")
+            ):
                 continue
             value = _decimal(payload.get("margin_of_safety"))
             if value is not None:
@@ -457,8 +467,14 @@ def _margin_candidate_accepted(margin: Any, convention: Any) -> bool:
     Lo usan la rama ORM (sqlite) y la sonda PG para que ambas acepten y
     rechacen exactamente los mismos valores.
     """
-    return margin_convention_known({"margin_of_safety_convention": convention}) and (
-        _decimal(margin) is not None
+    value = _decimal(margin)
+    # Banda de plausibilidad 0,2x-5x en terminos de margen: mos = 1 - P/V,
+    # asi que V/P = 5 equivale a mos = 0,8 y V/P = 0,2 a mos = -4. Fuera
+    # de ahi el margen no es candidato (misma regla que niveles #8180).
+    return (
+        margin_convention_known({"margin_of_safety_convention": convention})
+        and value is not None
+        and Decimal("-4") <= value <= Decimal("0.8")
     )
 
 
