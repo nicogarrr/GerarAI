@@ -830,7 +830,7 @@ def prune_old_runs(
     return {"runs": len(old_ids), "candidates": candidates}
 
 
-def _todays_completed_run(db: Session) -> ProPickRun | None:
+def _todays_completed_run(db: Session, *, top_n: int) -> ProPickRun | None:
     from datetime import UTC, datetime
 
     start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
@@ -840,6 +840,10 @@ def _todays_completed_run(db: Session) -> ProPickRun | None:
             *tenant_filters(db, ProPickRun),
             ProPickRun.status == "completed",
             ProPickRun.funnel_version == FUNNEL_VERSION,
+            # Un run manual de hoy con top_n menor (defecto 20) no cubre al
+            # actor diario (top_n=100: ranks para el refresco de precios):
+            # reutilizarlo dejaria la banda 21-100 sin rank todo el dia.
+            ProPickRun.top_n >= top_n,
             ProPickRun.as_of >= start,
         )
         .order_by(ProPickRun.as_of.desc(), ProPickRun.id.desc())
@@ -861,7 +865,7 @@ def execute_run(
     from datetime import UTC, datetime
 
     if reuse_same_day:
-        existing = _todays_completed_run(db)
+        existing = _todays_completed_run(db, top_n=top_n)
         if existing is not None:
             return existing
     results, stats = run_funnel(db, top_n=top_n)
