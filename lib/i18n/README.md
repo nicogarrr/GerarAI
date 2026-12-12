@@ -14,8 +14,13 @@ Use `await getT()` / `await getFormat()` from `lib/i18n/server` in server compon
 Use `useT()` / `useFormat()` from `lib/i18n/client` in client components.
 The legacy `t()` export remains Spanish while callers migrate.
 
-English areas that are still empty fall back to Spanish. Populated areas must
-match Spanish keys and interpolation placeholders; `npm run check:i18n` checks this.
+Every Spanish area must have an English file with identical leaf keys and
+interpolation placeholders; there is no empty-area exemption. The guard also
+rejects English values identical to Spanish-looking source text (proper nouns
+excepted) and a stale generated `en.compact.json` (regenerate it with
+`node scripts/i18n-compact-en.mjs`, never edit it by hand).
+`npm run check:i18n` checks all of this. Runtime fallback to Spanish remains
+only as a safety net, not as a translation state.
 Missing keys or interpolation variables throw in development. Production preserves
 unresolved keys or placeholders so evidence of missing copy is not hidden.
 

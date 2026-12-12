@@ -127,7 +127,6 @@
   "journeysTitle": "Recorridos guiados",
   "journeysSubtitle": "Cada recorrido termina en la pantalla real donde se hace, en tres pasos.",
   "glossaryListTitle": "Glosario",
-  "sourceLabel": "Fuente y fecha",
   "journeys": {
     "importar": {
       "title": "Importar tu cartera",
