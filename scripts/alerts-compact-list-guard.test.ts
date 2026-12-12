@@ -33,7 +33,9 @@ test('objetivos táctiles de 44 px: fila de 72, chips, menú y botón ⋯', () =
 });
 
 test('el menú ⋯ ofrece solo Editar, Silenciar/Reactivar y Eliminar', () => {
-    assert.equal((list.match(/role="menuitem"/g) ?? []).length, 4);
+    // Solo los botones del menú: los querySelector('[role="menuitem"]') de la
+    // navegación por teclado (#8247) no son opciones del menú.
+    assert.equal((list.match(/^\s+role="menuitem"$/gm) ?? []).length, 4);
     assert.doesNotMatch(list, /onReview|reviewing/);
 });
 
