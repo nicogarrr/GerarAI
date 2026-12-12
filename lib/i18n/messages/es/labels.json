@@ -120,7 +120,13 @@
     "legal_solicitation": "Ruido: captación legal",
     "macro": "Macro",
     "opinion": "Opinión",
-    "unknown": "Desconocido"
+    "unknown": "Desconocido",
+    "produccion": "Producción",
+    "lanzamiento": "Lanzamiento",
+    "permiso": "Permiso",
+    "capacidad": "Capacidad",
+    "cliente": "Cliente",
+    "financiacion": "Financiación"
   },
   "attributionComponents": {
     "fundamental_growth": "Crecimiento fundamental",

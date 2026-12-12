@@ -895,6 +895,21 @@ class NewsService:
             # gate Jev/LLM otra vez en vez de detectarla como duplicada.
             db.commit()
 
+        if company and not jev_light:
+            # Tesis viva al dia (flag apagado = no-op): la noticia se contrasta
+            # solo contra los hitos de la version publicada vigente. CNMV OIR
+            # entra por esta misma via (ya ingiere como noticia, #8324).
+            try:
+                from app.services.thesis_watch import evaluate_watch_evidence
+
+                evaluate_watch_evidence(
+                    db, company, text=text, source_url=url,
+                    news_event_id=news.id,
+                    observed_date=(published_at.date() if published_at else None),
+                )
+            except Exception:
+                db.rollback()
+
         if requires_update and company:
             # Cableado por evento (A22): la tesis se revisa al llegar la
             # noticia material, no en el barrido diario de las 07:00 UTC.

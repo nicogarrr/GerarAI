@@ -205,6 +205,13 @@ class ReviewAlertService:
         now = datetime.now(UTC)
         if existing:
             if existing.status == "resolved":
+                # Tesis viva: un aviso cerrado con identidad de evidencia es
+                # terminal para esa prueba; la misma evidencia no lo reabre.
+                # Solo evidencia distinta (otra huella) crea aviso nuevo.
+                if (metadata or {}).get("evidence_identity") or (
+                    existing.metadata_ or {}
+                ).get("evidence_identity"):
+                    return existing
                 existing.status = "open"
                 existing.resolved_at = None
             existing.message = message

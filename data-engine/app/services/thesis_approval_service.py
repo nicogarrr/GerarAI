@@ -393,6 +393,16 @@ def apply_approval_decision(
     )
 
     company = db.get(Company, thesis.company_id)
+    if company is not None and decision == DECISION_APPROVE:
+        # Tesis viva al dia: derivar hitos de lo declarado al publicar.
+        # Flag apagado = no-op; un fallo aqui nunca rompe la aprobacion.
+        try:
+            from app.services.thesis_watch import derive_watch_items
+
+            derive_watch_items(db, thesis)
+            db.commit()
+        except Exception:
+            db.rollback()
     if company is not None:
         knowledge_sync = sync_thesis_knowledge(
             db, company, thesis, published=decision == DECISION_APPROVE

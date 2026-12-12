@@ -1981,6 +1981,101 @@ class ThesisChange(TenantOwnedMixin, Base, TimestampMixin):
     requires_review: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
+class ThesisWatchItem(TenantOwnedMixin, Base, TimestampMixin):
+    """Hito operativo declarado por una tesis publicada (tesis viva al dia).
+
+    Generico para cualquier empresa: el kind sale de lo que la propia tesis
+    declara (claims/catalizadores/reglas), nunca de una plantilla por ticker.
+    Sin hitos declarados no se crea ninguna fila: no se inventan supuestos.
+    """
+
+    __tablename__ = "thesis_watch_items"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id", "thesis_version_id", "watch_key",
+            name="uq_thesis_watch_item_version_key",
+        ),
+        Index("ix_thesis_watch_items_company_state", "company_id", "state"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)
+    thesis_version_id: Mapped[int] = mapped_column(
+        ForeignKey("thesis_versions.id", ondelete="CASCADE"), index=True
+    )
+    watch_key: Mapped[str] = mapped_column(String(160))
+    kind: Mapped[str] = mapped_column(String(40), default="otro", index=True)
+    label: Mapped[str] = mapped_column(String(300))
+    expected_window: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    state: Mapped[str] = mapped_column(String(40), default="sin_datos", index=True)
+    claim_id: Mapped[int | None] = mapped_column(
+        ForeignKey("claims.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    driver_key: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    depends_on_watch_key: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    source_quote: Mapped[str] = mapped_column(Text, default="")
+    source_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    materiality_score: Mapped[int] = mapped_column(Integer, default=5)
+    metadata_: Mapped[dict] = mapped_column("metadata", JSON, default=dict)
+
+
+class ThesisWatchEvent(TenantOwnedMixin, Base, TimestampMixin):
+    """Evidencia nueva contrastada contra un hito, con cita exacta.
+
+    La unicidad (tenant, item, evidence_identity) es la que hace terminal el
+    aviso cerrado en todas las vias: la misma evidencia reingerida (otra URL
+    sindicada, documento + noticia) no crea segundo evento ni reabre aviso;
+    solo una evidencia distinta crea evento nuevo.
+    """
+
+    __tablename__ = "thesis_watch_events"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id", "watch_item_id", "evidence_identity",
+            name="uq_thesis_watch_event_identity",
+        ),
+        Index("ix_thesis_watch_events_company_created", "company_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)
+    watch_item_id: Mapped[int] = mapped_column(
+        ForeignKey("thesis_watch_items.id", ondelete="CASCADE"), index=True
+    )
+    evidence_identity: Mapped[str] = mapped_column(String(200), index=True)
+    relation: Mapped[str] = mapped_column(String(40), default="actualiza")
+    quote: Mapped[str] = mapped_column(Text)
+    source_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    news_event_id: Mapped[int | None] = mapped_column(
+        ForeignKey("news_events.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    document_id: Mapped[int | None] = mapped_column(
+        ForeignKey("documents.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    financial_fact_id: Mapped[int | None] = mapped_column(
+        ForeignKey("financial_facts.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    thesis_change_id: Mapped[int | None] = mapped_column(
+        ForeignKey("thesis_changes.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    review_id: Mapped[int | None] = mapped_column(
+        ForeignKey("research_reviews.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    alert_id: Mapped[int | None] = mapped_column(
+        ForeignKey("research_alerts.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    observed_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    observed_value: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    state_before: Mapped[str] = mapped_column(String(40), default="sin_datos")
+    state_after: Mapped[str] = mapped_column(String(40), default="sin_datos")
+    decision: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    decided_by: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    metadata_: Mapped[dict] = mapped_column("metadata", JSON, default=dict)
+
+
 class ResearchSession(TenantOwnedMixin, Base, TimestampMixin):
     __tablename__ = "research_sessions"
 

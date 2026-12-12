@@ -71,6 +71,7 @@ from app.api.routes import (
     thesis_scenarios,
     thesis_track_record,
     thesis_v2,
+    thesis_watch,
     valuation,
     watchlist,
     work_products,
@@ -105,6 +106,7 @@ api_router.include_router(claim_freshness.router, prefix="/companies", tags=["co
 api_router.include_router(non_recurring.router, prefix="/companies", tags=["companies"])
 api_router.include_router(estimates.router, prefix="/companies", tags=["companies"])
 api_router.include_router(thesis_v2.router, prefix="/companies", tags=["companies"])
+api_router.include_router(thesis_watch.router, prefix="/companies", tags=["companies"])
 api_router.include_router(thesis_arguments.router, prefix="/companies", tags=["companies"])
 api_router.include_router(
     corporate_actions.router, prefix="/corporate-actions", tags=["corporate-actions"]
