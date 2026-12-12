@@ -20,10 +20,12 @@ const TABS = [
  * producto y marca la activa también en subrutas de filtros guardados.
  *
  * `active` permite corregir la pestaña cuando la ruta no dice lo que el
- * usuario está haciendo: ejecutar un filtro de un clic en /screeners es
- * explorar, no gestionar filtros guardados, así que esa página pasa
- * active="explorar" mientras hay un filtro en la URL. Sin prop, la activa
- * se deduce de la ruta, como antes.
+ * usuario está haciendo: ejecutar un filtro de un clic con la query en
+ * /screener es explorar, no gestionar filtros guardados, así que esa vista
+ * pasa active="explorar" mientras hay un filtro en la URL. Sin prop, la
+ * activa se deduce de la ruta, como antes. La ruta /screeners redirige a
+ * /screener?tab=filtros; solo su detalle /screeners/[id] sigue existiendo
+ * como ruta propia y deduce «filtros».
  */
 export default function ScreenerTabs({ active }: { active?: ScreenerTabKey }) {
   const pathname = usePathname();

@@ -39,7 +39,9 @@ void test('regresión: pestaña de calendario mantiene cadena y etiqueta propia'
 
 void test('regresión: hijo declarado del mismo hub conserva a su padre por URL', () => {
     assert.deepEqual(labels('/research/news'), ['nav.items.inicio', 'nav.research', 'nav.items.noticias']);
-    assert.deepEqual(labels('/screener'), ['nav.items.inicio', 'nav.screeners', 'nav.screener']);
+    // A13-F2b: /screener es el único destino (pestañas Explorar / Mis
+    // filtros); /screeners redirige allí, sin nivel intermedio en las migas.
+    assert.deepEqual(labels('/screener'), ['nav.items.inicio', 'nav.screener']);
 });
 
 void test('regresión: /inversores a secas no se mueve', () => {

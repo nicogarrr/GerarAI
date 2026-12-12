@@ -22,7 +22,7 @@ describe('breadcrumb route behaviour', () => {
         ['/portfolio/intelligence', ['nav.items.inicio', 'nav.items.inteligencia']],
         ['/calendar/resultados', ['nav.items.inicio', 'nav.items.calendario', 'nav.subroutes.resultados']],
         ['/calendar/suscripcion', ['nav.items.inicio', 'nav.items.calendario', 'nav.subroutes.suscripcion']],
-        ['/screener', ['nav.items.inicio', 'nav.screeners', 'nav.screener']],
+        ['/screener', ['nav.items.inicio', 'nav.screener']],
         ['/discover', ['nav.items.inicio', 'nav.items.discover']],
         // Sin nivel de sección inventado.
         ['/recomendaciones', ['nav.items.inicio', 'nav.items.recomendaciones']],

@@ -645,7 +645,6 @@ export async function createCustomMetric(formData: FormData) {
     }),
   });
   revalidatePath('/screener');
-  revalidatePath('/screeners');
 }
 
 export async function createSavedScreen(formData: FormData) {
@@ -661,7 +660,6 @@ export async function createSavedScreen(formData: FormData) {
     }),
   });
   revalidatePath('/screener');
-  revalidatePath('/screeners');
 }
 
 export async function updateSavedScreen(formData: FormData) {
@@ -678,7 +676,6 @@ export async function updateSavedScreen(formData: FormData) {
     }),
   });
   revalidatePath('/screener');
-  revalidatePath('/screeners');
 }
 
 export async function deleteSavedScreen(formData: FormData) {
@@ -686,7 +683,6 @@ export async function deleteSavedScreen(formData: FormData) {
   const id = assertPositiveInt(Number(formData.get('screen_id')), 'screen_id');
   await researchRequest(`/api/screeners/screens/${id}`, { method: 'DELETE' });
   revalidatePath('/screener');
-  revalidatePath('/screeners');
 }
 
 export async function getScreenerMetricCoverage(): Promise<string[] | null> {

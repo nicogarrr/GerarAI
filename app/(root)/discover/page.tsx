@@ -17,7 +17,8 @@ export const revalidate = 0;
 // Curaduría de Descubrir (A12 en vivo): 11 tarjetas con solapes. El
 // catálogo (lib/constants.ts) sigue siendo la única fuente para menú,
 // migas y buscador; aquí solo se decide qué tiene tarjeta en Descubrir:
-// - «Explorar acciones» (/screener) se pliega en «Screeners» (/screeners).
+// - El screener es un solo destino (/screener, pestañas Explorar / Mis
+//   filtros): su tarjeta es la del catálogo, no una segunda ruta.
 // - «Panorama de mercado» (/mercados) es la misma vista que el bloque
 //   «Hoy en el mercado» de arriba.
 // - «13F» (/ownership) se pliega en «Inversores»: ambas son carteras
@@ -27,7 +28,7 @@ export const revalidate = 0;
 // - «Cripto» sale hasta tener una fuente con licencia (su propia
 //   descripción lo dice: es una promesa condicionada, no una herramienta).
 // Las rutas siguen existiendo y se encuentran por menú, migas y buscador.
-const DISCOVER_HIDDEN_TOOLS = new Set(['/screener', '/mercados', '/ownership', '/propicks', '/cripto']);
+const DISCOVER_HIDDEN_TOOLS = new Set(['/mercados', '/ownership', '/propicks', '/cripto']);
 const tools = flattenNavItems().filter(
   (item) => item.hub === '/discover' && item.href !== '/discover' && item.descriptionKey && !DISCOVER_HIDDEN_TOOLS.has(item.href),
 );

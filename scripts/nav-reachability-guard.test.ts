@@ -1,8 +1,9 @@
 /**
- * Auditoría de flujo: las rutas de apoyo y /screeners deben ser alcanzables
+ * Auditoría de flujo: las rutas de apoyo y /screener deben ser alcanzables
  * desde el catálogo compartido (migas, buscador y tarjetas de /discover).
  * Sin catálogo, Breadcrumbs y SectionNav las omitían y /discover no pintaba
- * la tarjeta de Screeners aunque la página existía.
+ * la tarjeta del screener aunque la página existía. (A13-F2b: /screeners
+ * redirige a /screener?tab=filtros; el destino del catálogo es /screener.)
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -41,11 +42,12 @@ void test('las rutas de apoyo generan migas legibles sin niveles inventados', ()
   }
 });
 
-void test('/screeners vuelve a mostrar tarjeta en el hub /discover', () => {
-  const item = catalogItem('/screeners');
-  assert.equal(item?.descriptionKey, 'nav.descriptions.screeners');
+void test('/screener (destino único, A13-F2b) muestra tarjeta en el hub /discover', () => {
+  const item = catalogItem('/screener');
+  assert.equal(item?.descriptionKey, 'nav.descriptions.screener');
+  assert.equal(catalogItem('/screeners'), undefined, '/screeners ya no es destino del catálogo: redirige a /screener?tab=filtros');
   const tools = flattenNavItems().filter(
     (node) => node.hub === '/discover' && node.href !== '/discover' && node.descriptionKey,
   );
-  assert.ok(tools.some((node) => node.href === '/screeners'), '/screeners debe aparecer entre las tarjetas');
+  assert.ok(tools.some((node) => node.href === '/screener'), '/screener debe aparecer entre las tarjetas');
 });

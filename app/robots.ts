@@ -26,7 +26,6 @@ const DISALLOWED = [
   '/research',
   '/portfolio',
   '/propicks',
-  '/screeners',
   '/screener',
   '/alerts',
   '/insider',
