@@ -22,24 +22,62 @@
  * sueltan al recargar). Para reactivarlo, despliega otra versión con false:
  * ServiceWorkerRegister lo vuelve a registrar en cada carga.
  */
-const SW_VERSION = '2026-12-12.1';
+const SW_VERSION = '2026-12-12.2';
 const KILL_SWITCH = false;
 const CACHE = `cavaai-static-${SW_VERSION}`;
-const OFFLINE_HTML =
-  '<!doctype html><html lang="es"><meta charset="utf-8">' +
-  '<meta name="viewport" content="width=device-width, initial-scale=1">' +
-  '<title>GerarAI — sin conexión</title>' +
-  '<body style="background:#0a0a0b;color:#d1d5db;font-family:system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0">' +
-  // <main>: el aviso es el contenido de la página y debe estar dentro de un
-  // landmark (axe «region», visto en el barrido móvil de la ronda 3).
-  '<main style="text-align:center;padding:24px">' +
-  '<h1 style="font-size:20px;color:#f3f4f6">Sin conexión</h1>' +
-  '<p style="font-size:14px;color:#9ca3af">GerarAI necesita red para leer tus tesis y datos de mercado.<br>Sin lectura offline: reconecta y vuelve a intentarlo.</p>' +
-  // Al volver la red la pagina se recarga sola: en 3G flojo el usuario no
-  // tiene que estar mirando el aviso para pulsar Reintentar.
-  '<script>addEventListener("online",function(){location.reload()})</' + 'script>' +
-  '<button type="button" onclick="location.reload()" style="margin-top:16px;min-height:44px;min-width:44px;padding:10px 20px;border-radius:8px;border:1px solid #374151;background:#1f2937;color:#f3f4f6;font-size:14px;font-weight:600;cursor:pointer">Reintentar</button>' +
-  '</main></body></html>';
+// El aviso offline sigue el idioma del navegador (Accept-Language de la
+// navegación): la app es es/en y un usuario en inglés no debe caer en un
+// aviso solo en español justo cuando pierde la red. Sin cabecera o con
+// cualquier otro idioma, español (idioma por defecto del producto).
+const OFFLINE_COPY = {
+  es: {
+    title: 'GerarAI — sin conexión',
+    heading: 'Sin conexión',
+    body: 'GerarAI necesita red para leer tus tesis y datos de mercado.<br>Sin lectura offline: reconecta y vuelve a intentarlo.',
+    retry: 'Reintentar',
+  },
+  en: {
+    title: 'GerarAI — offline',
+    heading: 'You are offline',
+    body: 'GerarAI needs a network connection to read your theses and market data.<br>No offline reading: reconnect and try again.',
+    retry: 'Retry',
+  },
+};
+
+function offlineHtml(lang) {
+  const copy = OFFLINE_COPY[lang] || OFFLINE_COPY.es;
+  return (
+    '<!doctype html><html lang="' + lang + '"><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+    '<title>' + copy.title + '</title>' +
+    // Foco visible AA para quien reintenta con teclado: el botón es la única
+    // acción de la página y no puede depender del outline por defecto sobre
+    // fondo oscuro.
+    '<style>button:focus-visible{outline:3px solid #2dd4bf;outline-offset:2px}</style>' +
+    '<body style="background:#0a0a0b;color:#d1d5db;font-family:system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0">' +
+    // <main>: el aviso es el contenido de la página y debe estar dentro de un
+    // landmark (axe «region», visto en el barrido móvil de la ronda 3).
+    '<main style="text-align:center;padding:24px">' +
+    '<h1 style="font-size:20px;color:#f3f4f6">' + copy.heading + '</h1>' +
+    '<p style="font-size:14px;color:#9ca3af">' + copy.body + '</p>' +
+    // Al volver la red la pagina se recarga sola: en 3G flojo el usuario no
+    // tiene que estar mirando el aviso para pulsar Reintentar.
+    '<script>addEventListener("online",function(){location.reload()})</' + 'script>' +
+    '<button type="button" onclick="location.reload()" style="margin-top:16px;min-height:44px;min-width:44px;padding:10px 20px;border-radius:8px;border:1px solid #374151;background:#1f2937;color:#f3f4f6;font-size:14px;font-weight:600;cursor:pointer">' + copy.retry + '</button>' +
+    '</main></body></html>'
+  );
+}
+
+function offlineLang(request) {
+  const header = request.headers?.get?.('accept-language') || '';
+  // Primer idioma de la lista que sea es o en manda; el resto no se sirve.
+  for (const part of header.split(',')) {
+    const tag = part.trim().split(';')[0].toLowerCase();
+    if (tag === 'en' || tag.startsWith('en-')) return 'en';
+    if (tag === 'es' || tag.startsWith('es-')) return 'es';
+  }
+  return 'es';
+}
 
 self.addEventListener('install', (event) => {
   // Sin precache: nada que preinstalar. skipWaiting CONTROLADO: una versión
@@ -123,7 +161,10 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request, { signal: controller.signal })
         .catch(
-          () => new Response(OFFLINE_HTML, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
+          () =>
+            new Response(offlineHtml(offlineLang(request)), {
+              headers: { 'Content-Type': 'text/html; charset=utf-8' },
+            })
         )
         .finally(() => clearTimeout(timer))
     );
