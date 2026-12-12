@@ -18,6 +18,12 @@ const API = join(root, 'app', 'api');
 //   no tienen sesión); sus propiedades se auditan en el describe de abajo.
 // - health: sonda de vida pública a propósito (balanceador y monitorización);
 //   respuesta constante sin sesión, DB, secretos ni llamadas a terceros.
+// - readiness, backend-status y health/data-sources: sondas públicas de
+//   observabilidad (A13/A14) para monitores externos sin sesión; respuesta
+//   reconstruida con lista blanca y coalescing/caché de 5 s
+//   (lib/system/public-probe-cache). Sus propiedades se auditan abajo.
+//   (A15: faltaban en esta lista y el guard llevaba en rojo en main —
+//   7 fallos —, con lo que dejó de ser señal.)
 // - client-errors: relé público de errores del navegador al backend (que es público
 //   a propósito: sendBeacon no lleva firma); sin sesión, cookies ni datos de vuelta,
 //   tope de 8 KB. Sus propiedades se auditan en el describe de abajo.
@@ -40,6 +46,9 @@ const PUBLIC_ROUTES = new Set([
     'app/api/auth/[...all]/route.ts',
     'app/api/calendar-feed/[token]/route.ts',
     'app/api/health/route.ts',
+    'app/api/readiness/route.ts',
+    'app/api/backend-status/route.ts',
+    'app/api/health/data-sources/route.ts',
     'app/api/client-errors/route.ts',
     'app/api/telegram/link-proof/route.ts',
     'app/api/[...rest]/route.ts',
@@ -77,7 +86,9 @@ describe('app/api/**/route.ts exige sesión (401 sin ella)', () => {
 
         it(`${rel}: un fallo de sesión sale como 401, no como 500`, () => {
             const wrapped = /export const (GET|POST|PUT|PATCH|DELETE) = withAuthErrors\(/.test(source);
-            const manual401 = /catch[\s\S]{0,200}status: 401/.test(source);
+            const manual401 = /catch[\s\S]{0,200}status: 401/.test(source)
+                // Contrato común de 401 (lib/auth/route-auth.ts), p. ej. extended-quote.
+                || /catch[\s\S]{0,400}unauthenticatedJsonResponse\(\)/.test(source);
             assert.ok(wrapped || manual401, 'ni withAuthErrors ni catch con 401');
         });
     }
@@ -189,8 +200,14 @@ describe('excepción pública app/api/calendar-feed: propiedades exigidas', () =
         assert.match(source, /\^gfc_\[A-Za-z0-9_-\]\{43\}\\\.ics\$/);
     });
 
-    it('no reenvía cabeceras del cliente al backend', () => {
-        assert.doesNotMatch(source, /request\.headers|headers:\s*request/);
+    it('no reenvía cabeceras del cliente al backend salvo la última IP de XFF', () => {
+        // Sin la IP real, el límite por IP del backend agrupa todo el feed
+        // en la IP del frontend (un cliente agota el cubo de todos). Solo
+        // viaja la última entrada de X-Forwarded-For, como client-errors;
+        // nunca cookie/authorization ni el objeto de cabeceras entero.
+        assert.match(source, /request\.headers\.get\('x-forwarded-for'\)/);
+        assert.doesNotMatch(source, /request\.headers\.get\('(cookie|authorization)'/i);
+        assert.doesNotMatch(source, /headers:\s*request\.headers/);
     });
 
     it('solo el 404 upstream es 404; 5xx/401/red son 502/503', () => {
@@ -202,5 +219,35 @@ describe('excepción pública app/api/calendar-feed: propiedades exigidas', () =
     it('sirve con X-Robots-Tag noindex y Referrer-Policy no-referrer', () => {
         assert.match(source, /'X-Robots-Tag': 'noindex'/);
         assert.match(source, /'Referrer-Policy': 'no-referrer'/);
+    });
+});
+
+describe('excepciones públicas sondas de observabilidad: propiedades exigidas', () => {
+    const probes = [
+        'app/api/readiness/route.ts',
+        'app/api/backend-status/route.ts',
+        'app/api/health/data-sources/route.ts',
+    ];
+    for (const rel of probes) {
+        const source = files.find((f) => f.rel === rel)?.source ?? '';
+        it(`${rel}: existe, sin sesión/cookies y con coalescing anti-amplificación`, () => {
+            assert.ok(source, `falta la sonda pública ${rel}`);
+            assert.doesNotMatch(source, /requireAuthenticatedUser|cookies\(|researchIdentityHeaders/);
+            assert.match(source, /cachedPublicProbe\(/, 'sin coalescing/caché de sonda');
+            assert.match(source, /export const dynamic = 'force-dynamic'/);
+            assert.match(source, /'Cache-Control': 'no-store'/);
+            assert.doesNotMatch(source, /export (async function|const) (POST|PUT|PATCH|DELETE)/);
+        });
+    }
+    it('readiness reconstruye con lista blanca de checks; data-sources solo el agregado', () => {
+        const readiness = files.find((f) => f.rel === 'app/api/readiness/route.ts')?.source ?? '';
+        assert.match(readiness, /CHECK_KEYS/);
+        assert.match(readiness, /CHECK_VALUE/);
+        const dataSources = files.find((f) => f.rel === 'app/api/health/data-sources/route.ts')?.source ?? '';
+        assert.match(dataSources, /AGGREGATED_STATUSES/);
+        // El proxy nunca reenvía credenciales del cliente al backend.
+        assert.doesNotMatch(dataSources, /request\.headers/);
+        const backendStatus = files.find((f) => f.rel === 'app/api/backend-status/route.ts')?.source ?? '';
+        assert.match(backendStatus, /VERSION_PATTERN/, 'versión pública sin lista blanca');
     });
 });

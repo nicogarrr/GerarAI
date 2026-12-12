@@ -14,7 +14,7 @@ const TOKEN_RE = /^gfc_[A-Za-z0-9_-]{43}\.ics$/;
  * (/api/calendar/feed/<token>.ics), incluido su 404 uniforme.
  */
 export async function GET(
-    _request: NextRequest,
+    request: NextRequest,
     { params }: { params: Promise<{ token: string }> },
 ) {
     const { token } = await params;
@@ -24,9 +24,20 @@ export async function GET(
     if (!BACKEND_URL) {
         return NextResponse.json({ error: 'Backend no configurado' }, { status: 503 });
     }
+    // La IP real la ve este proxy, no el backend: sin reenviarla, el límite
+    // por IP del backend (enforce_public_ip_rate_limit, 60/min) agrupa TODO
+    // el tráfico del feed en la IP del contenedor frontend — un solo cliente
+    // puede agotar el cubo y dejar sin feed a todos. Se reenvía solo la
+    // última entrada de X-Forwarded-For (la añade el proxy más cercano,
+    // Caddy), mismo patrón que app/api/client-errors; el backend solo la
+    // acepta de peers en forwarded_allow_ips.
+    const forwarded = (request.headers.get('x-forwarded-for') ?? '').split(',').pop()?.trim();
     let upstream: Response;
     try {
-        upstream = await fetch(`${BACKEND_URL}/api/calendar/feed/${token}`, { cache: 'no-store' });
+        upstream = await fetch(`${BACKEND_URL}/api/calendar/feed/${token}`, {
+            cache: 'no-store',
+            ...(forwarded ? { headers: { 'X-Forwarded-For': forwarded } } : {}),
+        });
     } catch {
         return NextResponse.json({ error: 'Backend no disponible' }, { status: 503 });
     }
