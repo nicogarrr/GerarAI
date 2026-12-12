@@ -57,7 +57,7 @@ test('/research/workflows eliminado (pagina sin uso)', () => {
 test('«Vista de mercado» pasa a «Mercado»', () => {
     assert.equal(navEs.screener, 'Explorar acciones');
     assert.ok(!constants.includes('Vista de mercado'), 'queda el nombre antiguo');
-    assert.match(constants, /\{ href: '\/screener', labelKey: 'nav.screener', icon: LineChart, hub: '\/discover'/);
+    assert.match(constants, /href: '\/screener',\s*labelKey: 'nav.screener',\s*icon: LineChart,\s*hub: '\/discover',/);
 });
 
 test('el árbol del sidebar encoge con min-h-0: el pie queda alcanzable', () => {
@@ -143,9 +143,12 @@ const CATALOG_EXCEPTIONS: Record<string, string> = {
     '/settings/fiscalidad': 'subpágina de Ajustes (SettingsNav); aloja el declarante fiscal',
     '/settings/ia': 'subpágina de Ajustes (SettingsNav); aloja LLM y cuota',
     '/settings/perfil': 'subpágina de Ajustes (SettingsNav); aloja idioma, usuario y divisa',
+    '/screeners': 'redirect de compatibilidad a /screener?tab=filtros (A13-F2b, un solo destino)',
+    '/settings/dca': 'redirect de compatibilidad a /settings/dca-alertas (la URL adivinada no cae en 404)',
+    '/knowledge-graph': 'fuera del catalogo a proposito (A12 en vivo: el grafo rompia; ver comentario en lib/constants.ts junto a /knowledge)',
 };
 
-const HUBS = new Set(['/inicio', '/portfolio', '/research', '/discover', '/watchlist', '/knowledge']);
+const HUBS = new Set(['/inicio', '/portfolio', '/research', '/discover', '/watchlist', '/knowledge', '/alerts']); // /alerts es su propio hub (subnavHide: sin subnav, seccion propia)
 
 test('toda ruta estática de app/(root) está en el ROUTE_CATALOG o excepción documentada', () => {
     const routes = listRoutes('app/(root)', '')

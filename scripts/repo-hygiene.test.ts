@@ -68,6 +68,12 @@ function isIgnored(path: string, exec: typeof execFileSync = execFileSync) {
     // como GitEnvError por git(): propaga, nunca se cuenta como categoria
     // sin cubrir.
     if ((err as { status?: number }).status === 1) return false;
+    // Worktree con node_modules symlinkado al clon: git se niega a mirar
+    // dentro ('beyond a symbolic link'). La categoria sigue probandose
+    // contra el primer componente, que es lo que .gitignore ignora.
+    if (path.includes('/') && String((err as Error).message).includes('beyond a symbolic link')) {
+      return isIgnored(path.split('/')[0], exec);
+    }
     throw err;
   }
 }
@@ -235,8 +241,8 @@ const DOCKERIGNORE_SAMPLES = [
  * Deleting an entry from this list before adding the rule also fails, because
  * the sample then shows up as uncovered.
  */
-const KNOWN_DOCKERIGNORE_GAPS = new Set([
-  'tsconfig.tsbuildinfo',
+const KNOWN_DOCKERIGNORE_GAPS = new Set<string>([
+  // tsconfig.tsbuildinfo ya esta cubierto en .dockerignore (2026-12-12).
 ]);
 
 function dockerignoreCovers(sample: string, rules: string[]): boolean {
