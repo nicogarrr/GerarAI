@@ -25,12 +25,15 @@
     "followHint": "Para seguir una idea, abre la ficha de la empresa y pulsa Seguir.",
     "openWatchlist": "Ir a mi watchlist",
     "margin": "Margen {pct}",
+    "explain": "Margen: cuánto por debajo de su valor justo cotiza (más margen, más colchón si la valoración acierta). Calidad: nota de 0 a 100 de la empresa. Ninguna de las dos es una recomendación de compra.",
     "quality": "Calidad {score}/100",
     "missing": "No disponible",
     "asOf": "Corte de datos: {date}"
   },
   "recommendations": {
     "open": "Ver ProPicks",
+    "scoreLabel": "Puntuación",
+    "scoreExplain": "La cifra de la derecha es la puntuación ProPicks de 0 a 100 (más alta, mejor encaja en el embudo); la letra es su grado. No es una recomendación de compra.",
     "confidence": {
       "high": "Alta",
       "medium": "Media",

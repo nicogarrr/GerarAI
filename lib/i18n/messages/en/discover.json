@@ -25,12 +25,15 @@
     "followHint": "To follow an idea, open the company page and select Follow.",
     "openWatchlist": "Go to my watchlist",
     "margin": "Margin {pct}",
+    "explain": "Margin: how far below its fair value it trades (more margin, more cushion if the valuation is right). Quality: a 0–100 score for the company. Neither is a buy recommendation.",
     "quality": "Quality {score}/100",
     "missing": "Not available",
     "asOf": "Data as of: {date}"
   },
   "recommendations": {
     "open": "Open ProPicks",
+    "scoreLabel": "Score",
+    "scoreExplain": "The figure on the right is the 0–100 ProPicks score (higher fits the funnel better); the letter is its grade. It is not a buy recommendation.",
     "confidence": {
       "high": "High",
       "medium": "Medium",
