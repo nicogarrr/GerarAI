@@ -459,15 +459,15 @@ export default function TelegramLinkPanel() {
                                 <div className="flex flex-wrap items-end gap-3">
                                     <label className="text-xs text-gray-300">
                                         {t('settings.telegram.quietStart')}
-                                        <input type="time" value={quietStart} onChange={(e) => setQuietStart(e.target.value)} className="mt-1 block min-h-11 rounded border border-gray-600 bg-transparent px-2 text-sm" />
+                                        <input type="time" value={quietStart} onChange={(e) => setQuietStart(e.target.value)} className="mt-1 block min-h-11 rounded border border-gray-600 bg-transparent px-2 text-base sm:text-sm" />
                                     </label>
                                     <label className="text-xs text-gray-300">
                                         {t('settings.telegram.quietEnd')}
-                                        <input type="time" value={quietEnd} onChange={(e) => setQuietEnd(e.target.value)} className="mt-1 block min-h-11 rounded border border-gray-600 bg-transparent px-2 text-sm" />
+                                        <input type="time" value={quietEnd} onChange={(e) => setQuietEnd(e.target.value)} className="mt-1 block min-h-11 rounded border border-gray-600 bg-transparent px-2 text-base sm:text-sm" />
                                     </label>
                                     <label className="text-xs text-gray-300">
                                         {t('settings.telegram.maxPerHour')}
-                                        <input type="number" min={1} max={200} value={maxPerHour} onChange={(e) => setMaxPerHour(Number(e.target.value))} className="mt-1 block min-h-11 w-24 rounded border border-gray-600 bg-transparent px-2 text-sm" />
+                                        <input type="number" min={1} max={200} value={maxPerHour} onChange={(e) => setMaxPerHour(Number(e.target.value))} className="mt-1 block min-h-11 w-24 rounded border border-gray-600 bg-transparent px-2 text-base sm:text-sm" />
                                     </label>
                                     <button type="button" onClick={() => void savePreferences()} className="min-h-11 rounded border border-teal-600 px-3 text-xs text-teal-300">
                                         {t('settings.telegram.quietSave')}
