@@ -1,5 +1,11 @@
 import { render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('@/lib/actions/expert-thesis.actions', () => ({
+    startExpertTeamJob: vi.fn(),
+    getLatestExpertTeamJob: vi.fn(),
+}));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 import { ExpertThesisPanel } from '@/components/research/ExpertThesisPanel';
 import type { ExpertThesis } from '@/lib/actions/expert-thesis.actions';
 import { createTranslator } from '@/lib/i18n/translate';
@@ -179,5 +185,27 @@ describe('tesis guardada del equipo de expertos', () => {
     it('sin tesis (flag apagado o ninguna guardada) no pinta nada', () => {
         const { container } = render(<ExpertThesisPanel thesis={null} t={createTranslator('es')} />);
         expect(container).toBeEmptyDOMElement();
+    });
+
+    it('sin corridas pero con ticker: estado vacío honesto y botón para generar (A21)', () => {
+        render(<ExpertThesisPanel thesis={null} t={createTranslator('es')} ticker="MSFT" />);
+        expect(screen.getByTestId('expert-thesis-empty')).toHaveTextContent('Todavía no hay ninguna corrida');
+        expect(screen.getByRole('button', { name: 'Generar con expertos' })).toBeInTheDocument();
+        expect(screen.getByTestId('expert-team-run')).toHaveTextContent('Not financial advice');
+    });
+
+    it('postura, confianza derivada y aviso de investigación por experto', () => {
+        const withMeta: ExpertThesis = {
+            ...thesis,
+            sections: thesis.sections?.map((section) => section.expert === 'fundamental'
+                ? { ...section, stance: 'positive', cited: 2, dropped: 1, confidence: 'medium' }
+                : section),
+        };
+        render(<ExpertThesisPanel thesis={withMeta} t={createTranslator('es')} ticker="MSFT" />);
+        expect(screen.getByTestId('expert-thesis-fundamental-meta')).toHaveTextContent(
+            'a favor · confianza media · 2 de 3 afirmaciones con fuente',
+        );
+        expect(screen.getByTestId('expert-thesis-disclaimer')).toHaveTextContent('Not financial advice');
+        expect(screen.getByRole('button', { name: 'Regenerar con expertos' })).toBeInTheDocument();
     });
 });
