@@ -57,7 +57,7 @@ function HomeFairValueHint({ holding, signals, failed = false }: { holding: Port
     return (
         <span className="whitespace-nowrap text-xs text-gray-400 tabular-nums" title={t('home.fair.title', { label: fair.label })}>
             {t('home.fair.abbr')} {gap !== null ? formatPercent(gap, { fromRatio: false, digits: 0, signDisplay: 'always' }) : formatNumber(fair.value)}
-            <span className="text-gray-500"> · {fair.source === 'tesis' ? t('home.fair.source.tesis') : fair.source === 'motor' ? t('home.fair.source.motor') : t('home.fair.source.orient')}</span>
+            <span className="text-gray-500"> · {fair.source === 'tesis' ? t('home.fair.source.tesis') : fair.source === 'motor' ? t('home.fair.source.motor') : t('home.fair.source.orient')} · {t('home.fair.inferred')}</span>
         </span>
     );
 }

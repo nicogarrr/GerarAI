@@ -59,6 +59,7 @@
   },
   "fair": {
     "none": "Sin valor justo",
+    "inferred": "INFERIDO",
     "abbr": "VJ",
     "title": "Valor justo · {label}",
     "source": {

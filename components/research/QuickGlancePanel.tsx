@@ -81,7 +81,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
 }) {
   // Cifras y fechas con el idioma activo: con los formateadores sueltos de
   // lib/format la ficha en inglés salía «+87,2 %», «630,00 US$», «19 nov 2026».
-  const [t, locale, { formatCompact, formatMarketCap, formatMarketDate, formatNumber, formatPrice, formatPercent }] = await Promise.all([getT(), getLocale(), getFormat()]);
+  const [t, locale, { formatCompact, formatMarketCap, formatMarketDate, formatMarketDateTime, formatNumber, formatPrice, formatPercent }] = await Promise.all([getT(), getLocale(), getFormat()]);
   const fairValue = await getCanonicalFairValue(ticker);
   const tk = encodeURIComponent(ticker);
   const rows: React.ReactNode[] = [];
@@ -237,6 +237,13 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
   // Bloque de tamaño, valoración e ingresos: el inversor debe poder responder
   // «qué tamaño tiene, a qué múltiplo cotiza y cuánto reparte» sin salir.
   const statCurrency = rangeCurrency ?? keyStats?.currency ?? currency ?? null;
+  // Frescura de key-stats (A16-5/A17): Yahoo se cachea hasta 6 h y
+  // fetched_at ya viajaba sin pintarse; sin hora de lectura, capitalización
+  // ≠ precio vivo × acciones parecía un error de cálculo.
+  const keyStatsReadAt = keyStats && keyStats.fetched_at > 0
+    ? t('research.glance.readAt', { when: formatMarketDateTime(keyStats.fetched_at * 1000) })
+    : null;
+  const yahooNote = [t('research.dividends.sourceYahoo'), keyStatsReadAt].filter(Boolean).join(' · ');
   if (keyStats?.market_cap != null) {
     rows.push(
       <Row
@@ -245,7 +252,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
         // Yahoo no oficial con caché de hasta 6 h (key_stats_service): sin
         // fuente parecía cifra oficial y no cuadraba con precio x acciones
         // de esta misma tabla (A15, datos-coherencia).
-        note={t('research.dividends.sourceYahoo')}
+        note={yahooNote}
         value={formatMarketCap(keyStats.market_cap, statCurrency)}
       />,
     );
@@ -337,9 +344,9 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
       <Row
         key="volume"
         label={t('research.glance.volumeLabel')}
-        note={keyStats.avg_volume != null
+        note={[keyStats.avg_volume != null
           ? t('research.glance.volumeAvgNote', { amount: formatCompact(keyStats.avg_volume, { maximumFractionDigits: 1 }) })
-          : t('research.dividends.sourceYahoo')}
+          : t('research.dividends.sourceYahoo'), keyStatsReadAt].filter(Boolean).join(' · ')}
         value={formatCompact(keyStats.volume, { maximumFractionDigits: 1 })}
       />,
     );
@@ -349,7 +356,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
       <Row
         key="shares"
         label={t('research.glance.sharesLabel')}
-        note={t('research.dividends.sourceYahoo')}
+        note={yahooNote}
         value={formatCompact(keyStats.shares_outstanding, { maximumFractionDigits: 1 })}
       />,
     );
