@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 // Server component asíncrono (getT lee la cookie de locale).
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => ({ get: () => null }) }));
 vi.mock('@/lib/research/fair-value', () => ({ getCanonicalFairValue: async () => null }));
 
 import { QuickGlancePanel } from '@/components/research/QuickGlancePanel';
@@ -50,6 +50,8 @@ describe('QuickGlancePanel · datos clave (estilo Stock Analysis)', () => {
         expect(screen.getByText('80,00 US$ – 130,50 US$')).toBeVisible();
         expect(screen.getByText('Con los cierres diarios guardados')).toBeVisible();
         expect(screen.getByText('Beta')).toBeVisible();
+        // La jerga lleva explicación en lenguaje llano (glosario, enfocable).
+        expect(screen.getByText('Beta').closest('[tabindex]')).not.toBeNull();
         expect(screen.getByText('1,23')).toBeVisible();
         // Filas informativas: no enlazan a ninguna sección.
         expect(screen.queryByRole('link', { name: /Beta/ })).toBeNull();
@@ -96,6 +98,9 @@ describe('QuickGlancePanel · datos clave (estilo Stock Analysis)', () => {
             }),
         }));
         expect(screen.getByText('Capitalización')).toBeVisible();
+        for (const jerga of ['Capitalización', 'PER (TTM)', 'BPA (TTM)', 'Rentabilidad por dividendo']) {
+            expect(screen.getByText(jerga).closest('[tabindex]'), jerga).not.toBeNull();
+        }
         expect(screen.getByText('PER (TTM)')).toBeVisible();
         expect(screen.getByText('10,0x')).toBeVisible();
         // El PER lleva su fuente y su fecha: precio vivo / BPA TTM a 30 sept 2026.
@@ -145,9 +150,15 @@ describe('QuickGlancePanel · datos clave (estilo Stock Analysis)', () => {
 describe('QuickGlancePanel: filas opcionales sin relleno', () => {
     const only = (over: Partial<KeyStats>) => stats({ range_52w: null, next_earnings: null, ex_dividend: null, beta: null, ...over });
 
-    it.each([0, null, undefined])('provider_dividend_yield %s no crea fila de dividendo', async (provider_dividend_yield) => {
+    it.each([null, undefined])('provider_dividend_yield %s no crea fila de dividendo', async (provider_dividend_yield) => {
         render(await QuickGlancePanel({ ...base, keyStats: only({ provider_dividend_yield, provider_eps_ttm: 1 }) }));
         expect(screen.queryByText('Rentabilidad por dividendo')).toBeNull();
+    });
+
+    it('provider_dividend_yield 0 es un cero real del proveedor y se pinta como tal (A22)', async () => {
+        render(await QuickGlancePanel({ ...base, keyStats: only({ provider_dividend_yield: 0, provider_eps_ttm: 1 }) }));
+        expect(screen.getByText('Rentabilidad por dividendo')).toBeVisible();
+        expect(screen.getByText(/0,00\s*%/)).toBeVisible();
     });
 
     it('sin payout, dividend_rate y divisa crean la nota anual con importe monetario', async () => {

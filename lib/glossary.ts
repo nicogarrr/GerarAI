@@ -50,7 +50,10 @@ export type GlossaryKey =
   | 'payout'
   | 'dividend_yield'
   | 'peso_cartera'
-  | 'ganancia_perdida';
+  | 'ganancia_perdida'
+  | 'beta'
+  | 'capitalizacion'
+  | 'flujo_caja_libre';
 
 export interface GlossaryEntry {
   /** Etiqueta visible corta (se muestra en el tooltip como título). */

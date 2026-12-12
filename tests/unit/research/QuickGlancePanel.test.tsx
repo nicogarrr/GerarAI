@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 // QuickGlancePanel es un server component asincrono (getT lee la cookie de locale).
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => ({ get: () => null }) }));
 // La tarjeta canónica tiene su propio test; aquí no se llama al backend.
 vi.mock('@/lib/research/fair-value', () => ({ getCanonicalFairValue: async () => null }));
 
@@ -105,10 +105,14 @@ describe('QuickGlancePanel', () => {
         render(await view({
             keyStats: { next_earnings: { date: '2026-02-05', confirmed: true } } as unknown as Props['keyStats'],
         }));
-        // Fila con enlace: el contenedor envuelve y el valor cae a la derecha.
+        // Fila con enlace: el <li> envuelve y el valor (enlace estirado a
+        // toda la fila) cae a la derecha; la etiqueta queda fuera del <a>
+        // para poder llevar glosario enfocable sin anidar interactivos.
         const link = screen.getByRole('link', { name: /Compromisos de la directiva/ });
-        expect(link.className).toContain('flex-wrap');
-        expect(link.querySelector('span.ml-auto')).not.toBeNull();
+        const row = link.closest('li');
+        expect(row!.className).toContain('flex-wrap');
+        expect(link.className).toContain('ml-auto');
+        expect(link.className).toContain('after:absolute');
         // Fila informativa (sin enlace): mismo comportamiento.
         const infoRow = screen.getByText('Próximos resultados').closest('li');
         expect(infoRow).not.toBeNull();
@@ -127,6 +131,10 @@ describe('QuickGlancePanel', () => {
         expect(screen.getByRole('link', { name: /ROIC \(modelo, proyectado\) \/ WACC/ }))
             .toHaveAttribute('href', '/research/TEST?view=valoracion#modelo');
         expect(screen.getByText(/Escenario base proyectado · FY2025/)).toBeVisible();
+        // ROIC lleva glosario enfocable, fuera del enlace de la fila.
+        const roicLabel = screen.getByText('ROIC (modelo, proyectado) / WACC');
+        expect(roicLabel.closest('[tabindex]')).not.toBeNull();
+        expect(roicLabel.closest('a')).toBeNull();
     });
 
     it('etiqueta el objetivo de analistas como la media del consenso, con firmas y fecha (A13 H-5)', async () => {

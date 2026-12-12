@@ -13,6 +13,18 @@ import {
   ttmQuartersText,
 } from '@/lib/research/ttm-display';
 import { ttmFormulaText, ttmNoteText } from '@/lib/research/ttm-note-text';
+import { GlossaryTerm } from '@/components/GlossaryTerm';
+import type { GlossaryKey } from '@/lib/glossary';
+
+// Métricas con jerga que el glosario explica en lenguaje llano (tooltip).
+const METRIC_GLOSSARY: Record<string, GlossaryKey> = {
+  free_cash_flow: 'flujo_caja_libre',
+  net_debt: 'deuda_neta',
+  eps: 'bpa',
+  eps_diluted: 'bpa',
+  market_cap: 'capitalizacion',
+  roic: 'roic',
+};
 
 /**
  * Fundamentales actuales en TTM (últimos 4 trimestres) con respaldo FY.
@@ -35,7 +47,9 @@ export function TtmPanel({ ttm, locale = DEFAULT_LOCALE }: { ttm: ResearchTtm | 
           return (
             <div className="rounded-lg border border-gray-800 p-4" key={metric.metric}>
               <div className="flex items-center justify-between gap-3">
-                <span className="min-w-0 break-words font-medium text-gray-200">{metricLabel(metric.metric, locale)}</span>
+                <span className="min-w-0 break-words font-medium text-gray-200">{METRIC_GLOSSARY[metric.metric]
+                  ? <GlossaryTerm k={METRIC_GLOSSARY[metric.metric]}>{metricLabel(metric.metric, locale)}</GlossaryTerm>
+                  : metricLabel(metric.metric, locale)}</span>
                 <Badge className="shrink-0" variant="outline">{ttmProvenanceLabel(metric.provenance, locale)}</Badge>
               </div>
               <div className="mt-2 text-xl text-teal-300">
