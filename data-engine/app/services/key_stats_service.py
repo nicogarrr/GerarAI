@@ -73,6 +73,9 @@ class KeyStats(BaseModel):
     beta: Beta | None = None
     market_cap: float | None = None
     pe_ratio: float | None = None
+    # 'trailing' | 'forward': sin esto un consumidor de la API (Cerebro)
+    # leía el PER forward de Yahoo como si fuera TTM (A16-6/A17).
+    pe_kind: str | None = None
     eps_ttm: float | None = None
     dividend_yield: float | None = None
     dividend_rate: float | None = None
@@ -161,8 +164,12 @@ def normalize_yahoo_info(info: dict[str, Any], today: date) -> dict[str, Any]:
         if percent_yield is not None:
             raw_yield = percent_yield / 100
     pe_ratio = _finite(info.get("trailingPE"))
+    pe_kind = "trailing" if pe_ratio is not None else None
     if pe_ratio is None:
         pe_ratio = _finite(info.get("forwardPE"))
+        pe_kind = "forward" if pe_ratio is not None else None
+    if pe_ratio is None or pe_ratio <= 0:
+        pe_ratio, pe_kind = None, None
     return {
         "beta": round(beta, 2) if beta is not None else None,
         "ex_dividend": ex_dividend.isoformat() if ex_dividend else None,
@@ -172,7 +179,8 @@ def normalize_yahoo_info(info: dict[str, Any], today: date) -> dict[str, Any]:
         "high_52w": high if low is not None and high is not None and low <= high else None,
         "currency": currency,
         "market_cap": _positive(info.get("marketCap")),
-        "pe_ratio": pe_ratio if pe_ratio is not None and pe_ratio > 0 else None,
+        "pe_ratio": pe_ratio,
+        "pe_kind": pe_kind,
         "eps_ttm": _finite(info.get("trailingEps")),
         "dividend_yield": raw_yield if raw_yield is not None and raw_yield >= 0 else None,
         # Yahoo supplies no separate DPS currency. Accept only an explicit
@@ -332,6 +340,7 @@ class KeyStatsService:
         if yahoo:
             stats.market_cap = yahoo.get("market_cap") if same_currency else None
             stats.pe_ratio = yahoo.get("pe_ratio")
+            stats.pe_kind = yahoo.get("pe_kind")
             stats.eps_ttm = yahoo.get("eps_ttm") if same_currency else None
             stats.dividend_yield = yahoo.get("dividend_yield")
             stats.dividend_rate = yahoo.get("dividend_rate") if same_currency else None
