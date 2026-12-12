@@ -770,6 +770,8 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
   );
 }
 
+const PRINCIPLE_PAGE_SIZE = 50;
+
 // Principios siguen paginando a 50 (así los sirve el backend); los
 // documentos usan LibraryPagination (20, con números). Esta envoltura solo
 // traduce los parámetros de PageNavigation a LibraryPagination.
@@ -782,7 +784,7 @@ function PageNavigation({ offset, count, total, parameter, tab, status, q, t }: 
       offset={offset}
       count={count}
       total={total}
-      pageSize={50}
+      pageSize={PRINCIPLE_PAGE_SIZE}
       href={href}
       ariaLabel={tab === 'principios' ? t('knowledge.pagesPrinciples') : t('knowledge.pagesDocuments')}
       t={t}

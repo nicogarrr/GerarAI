@@ -77,6 +77,27 @@ const APP_EXCEPTIONS: Record<string, string> = {};
  * directiva y el detector la siga justificando.
  */
 const JUSTIFIED_USE_CLIENT: Record<string, string> = {
+  // Altas 2026-12-12 (ronda enfocada guards): directivas justificadas que
+  // entraron en las rondas A12-A15 sin listar; cada motivo es la senal real.
+  'components/PrivateViewCacheScope.tsx': 'createContext + useState/useEffect/useRef: cache de vistas privadas por usuario en el cliente.',
+  'components/alerts/AlertChannelSummary.tsx': 'onClick + useT: resumen de canales de alerta interactivo.',
+  'components/knowledge/KnowledgeCacheWriter.tsx': 'useEffect: escribe la cache de Biblioteca en el cliente tras hidratar.',
+  'components/knowledge/KnowledgeCachedView.tsx': 'useState/useEffect + useT/useFormat/useLocale: vista cacheada de Biblioteca.',
+  'components/layout/HeaderAlertsLink.tsx': 'usePathname: marca aria-current en la campana de alertas de la cabecera.',
+  'components/layout/PublicShell.tsx': 'usePathname: shell publico que resalta la ruta activa.',
+  'components/plan/PlanCachedView.tsx': 'useState/useEffect + useT: vista cacheada del plan.',
+  'components/portfolio/PortfolioMoves.tsx': 'useT/useFormat: movimientos de cartera con formato e idioma del cliente.',
+  'components/portfolio/TwrRebuildSection.tsx': 'useState + onClick: reconstruye el TWR bajo demanda.',
+  'components/research/ChartLoadRecovery.tsx': 'onClick + useT: boton de recarga cuando el grafico no carga (directiva anadida 2026-12-12, faltaba).',
+  'components/research/CompanyNavigationTabs.tsx': 'useState/useEffect/useRef + window: pestanas de la ficha con scroll horizontal.',
+  'components/research/sections/ResearchRetryButton.tsx': 'useRouter/useTransition + onClick: reintenta la seccion de la ficha.',
+  'components/screeners/SaveFilterForm.tsx': 'useState + onClick: guarda filtros del screener.',
+  'components/settings/HubRetry.tsx': 'useRouter + onClick: reintenta el hub de Ajustes.',
+  'components/settings/SectionRetry.tsx': 'useRouter + onClick: reintenta una seccion de Ajustes.',
+  'components/settings/SettingsLegacyHashRedirect.tsx': 'useEffect/useRouter + window: redirige los #hash antiguos de Ajustes.',
+  'components/settings/SettingsNav.tsx': 'usePathname + useT: navegacion de Ajustes con ruta activa.',
+  'components/ui/ExportCsvButton.tsx': 'onClick: genera y descarga el CSV en el navegador.',
+  'components/ui/stale-data-banner.tsx': 'useRouter + onClick: banner de datos obsoletos con reintento.',
   'components/home/HomeOpportunitiesSection.tsx':
     'chunk dynamic(ssr:false) del inicio (#7758): useT/useFormat leen el locale del cliente y renderiza las tarjetas DCF tras hidratar.',
   'components/home/home-section-states.tsx':

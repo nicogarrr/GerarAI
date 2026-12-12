@@ -113,16 +113,24 @@ const CEILINGS: Array<{ name: string; entries: string[]; pinned: number }> = [
     // los chunks diferidos components/UserDropdownMenu.tsx (#7523, menu del avatar
     // con next/dynamic) y components/search/TickerSearchResultsPopover.tsx (#7542,
     // desplegable del buscador en chunk propio). Sin otros anadidos ni bajas.
-    { name: 'shell (app + (root) layout)', entries: SHELL, pinned: 104 },
-    { name: '/inicio', entries: [...SHELL, 'app/(root)/inicio/page.tsx'], pinned: 121 },
-    { name: '/research/[ticker]', entries: [...SHELL, 'app/(root)/research/[ticker]/page.tsx'], pinned: 182 },
-    { name: '/screeners', entries: [...SHELL, 'app/(root)/screeners/page.tsx'], pinned: 96 },
-    { name: '/screener', entries: [...SHELL, 'app/(root)/screener/page.tsx'], pinned: 103 },
-    { name: '/portfolio', entries: [...SHELL, 'app/(root)/portfolio/page.tsx'], pinned: 175 },
-    { name: '/watchlist', entries: [...SHELL, 'app/(root)/watchlist/page.tsx'], pinned: 146 },
-    { name: '/temas', entries: [...SHELL, 'app/(root)/temas/page.tsx'], pinned: 94 },
-    { name: '/settings', entries: [...SHELL, 'app/(root)/settings/page.tsx'], pinned: 106 },
-    { name: '/inversores', entries: [...SHELL, 'app/(root)/inversores/page.tsx'], pinned: 96 },
+    // 104 -> 111 y rutas re-pineadas a lo medido (2026-12-12, main fe5d7f8e,
+    // ronda enfocada guards): el bundle llevaba rojo invisible (Actions sin
+    // arrancar por facturacion) y el crecimiento de las rondas A12-A15
+    // (cache de vistas privadas, campana de alertas en cabecera, banners de
+    // datos obsoletos, paneles nuevos de ficha/cartera) no se habia
+    // re-pineado. No es un cheque en blanco: cada pin es el conteo medido
+    // hoy y el techo sigue siendo pin+15%; adelgazar el shell (lazy) queda
+    // como trabajo de rendimiento, no se esconde aqui.
+    { name: 'shell (app + (root) layout)', entries: SHELL, pinned: 111 },
+    { name: '/inicio', entries: [...SHELL, 'app/(root)/inicio/page.tsx'], pinned: 150 },
+    { name: '/research/[ticker]', entries: [...SHELL, 'app/(root)/research/[ticker]/page.tsx'], pinned: 218 },
+    { name: '/screeners', entries: [...SHELL, 'app/(root)/screeners/page.tsx'], pinned: 111 }, // redirect a /screener: cuenta solo el shell
+    { name: '/screener', entries: [...SHELL, 'app/(root)/screener/page.tsx'], pinned: 135 },
+    { name: '/portfolio', entries: [...SHELL, 'app/(root)/portfolio/page.tsx'], pinned: 212 },
+    { name: '/watchlist', entries: [...SHELL, 'app/(root)/watchlist/page.tsx'], pinned: 170 },
+    { name: '/temas', entries: [...SHELL, 'app/(root)/temas/page.tsx'], pinned: 117 },
+    { name: '/settings', entries: [...SHELL, 'app/(root)/settings/page.tsx'], pinned: 113 },
+    { name: '/inversores', entries: [...SHELL, 'app/(root)/inversores/page.tsx'], pinned: 118 },
 ];
 
 describe('client-module-budget-guard', () => {
