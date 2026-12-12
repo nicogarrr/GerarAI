@@ -427,7 +427,9 @@ class AlertRuleService:
                     alert_title as thesis_alert_title,
                 )
 
-                alert_message = thesis_alert_message(company, rule, observed, language)
+                alert_message = thesis_alert_message(
+                    company, rule, observed, language, observation
+                )
                 alert_title = thesis_alert_title(company, rule, language)
             news_event = None
             if observation.get("kind") == "news_event" and observation.get("news_event_id"):
@@ -461,6 +463,11 @@ class AlertRuleService:
                 alert_metadata["news_event_id"] = news_event.id
                 if news_event.url:
                     alert_metadata["source_url"] = news_event.url
+            # Tesis viva: la fuente exacta del hecho que disparo el criterio
+            # viaja en metadata.source_url, que la ruta de alertas ya expone
+            # como source_url (F172). Sin fuente conocida no se inventa.
+            if observation.get("kind") == "thesis_metric" and observation.get("source_url"):
+                alert_metadata["source_url"] = observation["source_url"]
             # Correlación para el digest visual. No suprime la entrega:
             # una similitud de texto no prueba que dos fuentes sean idénticas.
             # nosemgrep: gerarai-broad-except-pass -- marca opcional de Jev (best-effort); no decide la alerta
@@ -481,23 +488,59 @@ class AlertRuleService:
                 pass
             if jev_urgency is not None:
                 alert_metadata["jev_urgency"] = jev_urgency
-            alert = ReviewAlertService().emit_alert(
-                db,
-                company_id=company.id,
-                alert_type=rule.rule_type,
-                severity=rule.severity,
-                title=alert_title,
-                message=alert_message,
-                fingerprint_parts=[
-                    "alert_rule",
-                    str(rule.id),
-                    # Una huella por ocurrencia: tras el cooldown, un nuevo cruce
-                    # crea una alerta nueva y se entrega otra vez.
-                    str((rule.trigger_count or 0) + 1),
-                ],
-                channels=rule.channels,
-                metadata=alert_metadata,
+            # Huella: por ocurrencia en reglas de precio/noticias (F374: tras
+            # el cooldown un nuevo cruce avisa otra vez), pero por EVIDENCIA
+            # en criterios de tesis: el mismo hecho anual o el mismo cierre
+            # no es un suceso nuevo cada dia (cero duplicados, tesis viva).
+            # Una prueba nueva (otro periodo/cierre) si genera aviso nuevo.
+            fingerprint_parts = [
+                "alert_rule",
+                str(rule.id),
+                str((rule.trigger_count or 0) + 1),
+            ]
+            thesis_identity = None
+            if observation.get("kind") == "thesis_metric":
+                from app.services.thesis_invalidation_rules import evidence_identity
+
+                thesis_identity = evidence_identity(observation)
+                if thesis_identity is not None:
+                    fingerprint_parts = ["alert_rule", str(rule.id), thesis_identity]
+            review_alerts = ReviewAlertService()
+            existing_alert = db.scalar(
+                select(ResearchAlert).where(
+                    ResearchAlert.fingerprint
+                    == review_alerts.fingerprint_for(db, fingerprint_parts)
+                )
             )
+            # Misma evidencia ya avisada: se refresca la fila pero no se
+            # re-entrega ni se reabre. La decision del usuario sobre esa
+            # prueba (reconocida o cerrada en la tarjeta de cambio) es
+            # terminal para esa evidencia; solo una prueba nueva avisa otra
+            # vez. emit_alert reabriria una alerta resuelta, asi que el
+            # refresco se hace aqui sin tocar su estado.
+            already_delivered = thesis_identity is not None and existing_alert is not None
+            if already_delivered:
+                assert existing_alert is not None
+                existing_alert.message = alert_message
+                existing_alert.severity = rule.severity
+                existing_alert.metadata_ = {
+                    **(existing_alert.metadata_ or {}),
+                    **alert_metadata,
+                }
+                existing_alert.last_triggered_at = now
+                alert = existing_alert
+            else:
+                alert = review_alerts.emit_alert(
+                    db,
+                    company_id=company.id,
+                    alert_type=rule.rule_type,
+                    severity=rule.severity,
+                    title=alert_title,
+                    message=alert_message,
+                    fingerprint_parts=fingerprint_parts,
+                    channels=rule.channels,
+                    metadata=alert_metadata,
+                )
             # Deliver on the channels the rule asked for. `emit_alert` only
             # records the alert; the only caller of `NotificationService
             # .dispatch` was the manual `POST /alerts/{id}/dispatch` endpoint,
@@ -505,9 +548,14 @@ class AlertRuleService:
             # anything until they found the alert in the UI and pressed
             # "dispatch" by hand. Two implementations of the same "deliver on
             # these channels" contract existed and only one was wired.
-            deliveries = NotificationService().dispatch(db, alert)
-            alert_metadata["deliveries"] = deliveries
-            alert.metadata_ = {**(alert.metadata_ or {}), "deliveries": deliveries}
+            deliveries = (
+                {}
+                if already_delivered
+                else NotificationService().dispatch(db, alert)
+            )
+            if deliveries:
+                alert_metadata["deliveries"] = deliveries
+                alert.metadata_ = {**(alert.metadata_ or {}), "deliveries": deliveries}
             rule.last_triggered_at = now
             rule.trigger_count += 1
         result = {
