@@ -66,12 +66,26 @@ def dedup_key(url: str | None, title: str | None, company_id: int | None) -> str
     acotado a la empresa (el mismo titular de dos empresas son dos hechos).
     Sin URL ni titular no hay identidad: ``None`` y la fila queda fuera del
     índice, como hoy.
+
+    Claves largas (>1000 bytes UTF-8: URL de hasta 1000 caracteres o
+    titular multibyte) se resumen con sha1 en vez de truncarse: truncar
+    haria colisionar claves distintas con el mismo prefijo y una clave
+    multibyte sin acotar puede superar el maximo de fila de indice btree
+    de Postgres (~2704 bytes) y tumbar el insert.
     """
     u = normalize_url(url)
     if u:
-        return f"u:{u}"[:1100]
-    t = normalize_headline(title)
-    return f"t:{company_id or 0}:{t}"[:1100] if t else None
+        key = f"u:{u}"
+    else:
+        t = normalize_headline(title)
+        if not t:
+            return None
+        key = f"t:{company_id or 0}:{t}"
+    if len(key.encode()) > 1000:
+        import hashlib
+
+        return f"{key[:2]}h:{hashlib.sha1(key.encode()).hexdigest()}"
+    return key
 
 
 def _keys_for_alert(
