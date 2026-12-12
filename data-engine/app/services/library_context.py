@@ -283,13 +283,32 @@ def _phrases(expanded: str) -> list[str]:
 
 
 def retrieve_library_context(
-    db: Session, question: str, limit: int = 3, *, vector: bool = True, lexical_fallback: bool = False
+    db: Session,
+    question: str,
+    limit: int = 3,
+    *,
+    vector: bool = True,
+    lexical_fallback: bool = False,
+    diagnostics: dict | None = None,
 ) -> list[dict]:
+    """Doctrina para el chat; ``diagnostics`` recibe notes/degraded (A20).
+
+    La frontera unificada ya registra que pata fallo u omitio (memoria,
+    deadline, single-flight, indice caido), pero este llamante lo tiraba:
+    en prod la pata v2 se omite en CADA pregunta (guarda de memoria) y la
+    respuesta legacy salia como si fuera la busqueda completa, sin riesgo
+    visible ni penalizacion de confianza. Quien pasa ``diagnostics``
+    recibe ``{"notes": [...], "degraded": [...]}`` para declararlo.
+    """
     tenant_id = db.info.get("tenant_id")
     if type(tenant_id) is not int or tenant_id <= 0:
         return []
     investors = named_investors(question)
-    contexts = _vector_library_context(db, question, limit, tenant_id) if vector else []
+    contexts = (
+        _vector_library_context(db, question, limit, tenant_id, diagnostics=diagnostics)
+        if vector
+        else []
+    )
     if investors and not any(
         any(name in _fold(str(item.get("author") or "")) for name in investors) for item in contexts
     ):
@@ -301,7 +320,9 @@ def retrieve_library_context(
     return contexts
 
 
-def _vector_library_context(db: Session, question: str, limit: int, tenant_id: int) -> list[dict]:
+def _vector_library_context(
+    db: Session, question: str, limit: int, tenant_id: int, *, diagnostics: dict | None = None
+) -> list[dict]:
     """Doctrina por la frontera unificada (v2 verificado + legacy + nada mas).
 
     La recuperacion vectorial siempre se intenta cuando el llamante la pide
@@ -333,8 +354,16 @@ def _vector_library_context(db: Session, question: str, limit: int, tenant_id: i
             include_lexical=False,
             query_variants=[expanded] if expanded else [],
         )
-    except Exception:
+    except Exception as exc:  # noqa: BLE001 - degradar a lexico, no tumbar el chat
+        if diagnostics is not None:
+            diagnostics.setdefault("notes", []).append(
+                f"frontera unificada no disponible ({type(exc).__name__})"
+            )
+            diagnostics.setdefault("degraded", []).append("unified_retrieval")
         return []
+    if diagnostics is not None:
+        diagnostics.setdefault("notes", []).extend(result.notes)
+        diagnostics.setdefault("degraded", []).extend(result.degraded)
     hits = [to_library_row(p) for p in result.passages]
     if not hits:
         return []

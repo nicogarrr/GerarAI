@@ -259,3 +259,71 @@ def test_synthesis_response_carries_derived_risks():
     ))
     assert result.risks, "la respuesta debe llevar riesgos tipados derivados"
     assert all(r.detail for r in result.risks)
+
+
+def test_derived_risks_declara_busqueda_parcial():
+    """A20: pata degradada = riesgo tipado visible, no silencio."""
+    risks = ChatSynthesisService._derived_risks(
+        [{"type": "knowledge_chunk", "author": "Buffett", "title": "Carta 2020"}],
+        insufficient=False,
+        degraded=["knowledge_rag_v2"],
+    )
+    kinds = [r.kind for r in risks]
+    assert "retrieval_degraded" in kinds
+    detail = next(r.detail for r in risks if r.kind == "retrieval_degraded")
+    assert "knowledge_rag_v2" in detail
+    # Sin degradacion no se inventa el riesgo.
+    kinds = [
+        r.kind
+        for r in ChatSynthesisService._derived_risks(
+            [{"type": "financial_fact"}], insufficient=False
+        )
+    ]
+    assert "retrieval_degraded" not in kinds
+
+
+def test_general_fallback_conserva_degradacion_visible():
+    """Ronda 11: con el proveedor caido, la busqueda parcial no se pierde.
+
+    _general_fallback reescribia riesgos y llm_trace sin el diagnostico:
+    justo en el camino de cuota agotada la respuesta parecia completa.
+    """
+    baseline = ChatResponse(
+        answer="datos guardados",
+        sources=[{"type": "financial_fact", "id": 1}],
+        llm_trace={"retrieval_degraded": ["knowledge_rag_v2"],
+                   "retrieval_notes": ["v2 omitido: sin margen de memoria"]},
+    )
+    result = ChatSynthesisService._general_fallback(
+        baseline, reason="quota", question="que tal el mercado"
+    )
+    assert "retrieval_degraded" in [r.kind for r in result.risks]
+    assert result.llm_trace["retrieval_degraded"] == ["knowledge_rag_v2"]
+    assert result.llm_trace["retrieval_notes"]
+    # Sin fuentes tambien se declara (no solo en trace).
+    bare = ChatResponse(answer="", sources=[], llm_trace=baseline.llm_trace)
+    result = ChatSynthesisService._general_fallback(
+        bare, reason="quota", question="que tal el mercado"
+    )
+    assert "retrieval_degraded" in [r.kind for r in result.risks]
+    assert result.llm_trace["retrieval_degraded"] == ["knowledge_rag_v2"]
+    # Sin degradacion no se inventan riesgos en el fallback sin fuentes.
+    clean = ChatSynthesisService._general_fallback(
+        ChatResponse(answer="", sources=[]), reason="quota",
+        question="que tal el mercado",
+    )
+    assert clean.risks == []
+    assert "retrieval_degraded" not in (clean.llm_trace or {})
+
+
+def test_autor_ausente_con_busqueda_parcial_lo_declara():
+    """No hallar al autor con la pata v2 caida no es ausencia segura."""
+    baseline = _baseline()
+    baseline.llm_trace = {"retrieval_degraded": ["knowledge_rag_v2"]}
+    service = ChatSynthesisService(provider=StubProvider(payload=_llm_payload()))
+    result = asyncio.run(service.synthesize(
+        question="Que diria Buffett de esta empresa?",
+        ticker="TEST", baseline=baseline,
+    ))
+    assert "retrieval_degraded" in [r.kind for r in result.risks]
+    assert result.llm_trace["retrieval_degraded"] == ["knowledge_rag_v2"]

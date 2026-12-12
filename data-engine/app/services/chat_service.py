@@ -1564,6 +1564,32 @@ def _asks_performance(question: str) -> bool:
 _INSIDER_SYNC_TIMEOUT_S = 22
 
 
+def _attach_retrieval_diagnostics(response: ChatResponse, diagnostics: dict) -> None:
+    """Declara la busqueda parcial en trace + riesgo tipado (A20)."""
+    degraded = list(diagnostics.get("degraded") or [])
+    if not degraded:
+        return
+    response.llm_trace = {
+        **(response.llm_trace or {}),
+        "retrieval_degraded": degraded,
+        "retrieval_notes": list(diagnostics.get("notes") or []),
+    }
+    if not any(risk.kind == "retrieval_degraded" for risk in response.risks):
+        from app.schemas.api import ChatRisk
+
+        response.risks = [
+            *response.risks,
+            ChatRisk(
+                kind="retrieval_degraded",
+                detail=(
+                    "Busqueda parcial: parte del indice de la biblioteca no "
+                    f"corrio ({', '.join(sorted(set(degraded)))}); la respuesta "
+                    "se apoya solo en las fuentes restantes."
+                ),
+            ),
+        ]
+
+
 class ChatService:
     def __init__(self, provider: LLMProvider | None = None) -> None:
         self.memory = MemoryService()
@@ -4848,6 +4874,10 @@ class ChatService:
         # cada chunk, asi que una respuesta sobre ASTS salia con "Fuentes:
         # Numantia Patrimonio - Carta 2020" sin relacion alguna con ASTS.
         vector_chat = os.getenv("CAVAAI_ENABLE_VECTOR_CHAT") == "1"
+        # Diagnostico de recuperacion (A20): que patas se omitieron/fallaron
+        # viaja en llm_trace y como riesgo visible; antes se tiraba y la
+        # respuesta legacy parecia la busqueda completa.
+        retrieval_diagnostics: dict = {}
         # Con el vectorial apagado (kill-switch legacy) la doctrina llega por
         # texto SQL (lexical_fallback). En una pregunta general (sin empresa)
         # se busca siempre: exigir palabras como
@@ -4856,7 +4886,13 @@ class ChatService:
         # umbral lexico (dos terminos juntos, una frase o una entidad) evita
         # traer fragmentos a un "hola".
         library_context = (
-            retrieve_library_context(db, question, vector=vector_chat, lexical_fallback=True)
+            retrieve_library_context(
+                db,
+                question,
+                vector=vector_chat,
+                lexical_fallback=True,
+                diagnostics=retrieval_diagnostics,
+            )
             if company is None or _is_doctrine_question(question or "")
             else []
         )
@@ -5424,6 +5460,7 @@ class ChatService:
             # confidence=0 aunque la respuesta tuviera fuentes. La síntesis la
             # sobrescribe en el camino normal.
             response.confidence = ChatSynthesisService._baseline_confidence(response)
+            _attach_retrieval_diagnostics(response, retrieval_diagnostics)
             return response
 
         portfolio_memories = [retrieved.item for retrieved in retrieved_memory]
@@ -5516,4 +5553,5 @@ class ChatService:
         )
         # Misma confianza del baseline que en el camino de empresa (ver arriba).
         general_response.confidence = ChatSynthesisService._baseline_confidence(general_response)
+        _attach_retrieval_diagnostics(general_response, retrieval_diagnostics)
         return general_response

@@ -804,6 +804,7 @@ class ChatRisk(BaseModel):
         "single_source",
         "no_financial_facts",
         "doctrine_not_company_data",
+        "retrieval_degraded",
     ]
     detail: str = Field(min_length=1, max_length=500)
 

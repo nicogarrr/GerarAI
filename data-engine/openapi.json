@@ -2572,7 +2572,8 @@
               "no_sources",
               "single_source",
               "no_financial_facts",
-              "doctrine_not_company_data"
+              "doctrine_not_company_data",
+              "retrieval_degraded"
             ],
             "title": "Kind",
             "type": "string"
