@@ -26,6 +26,15 @@ if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
 import { DividendSnapshotPanel } from '@/components/research/DividendSnapshotPanel';
 import type { CompanyDividends } from '@/lib/research/dividends';
 import type { KeyStats } from '@/lib/research/key-stats';
+import type { ResearchTtm } from '@/lib/research/ttm-display';
+
+// BPA TTM canónico: payout = DPS 1,20 / 2,6667 = 45,0 % (el payout_ratio
+// de Yahoo del fixture vale lo mismo a propósito: si el panel volviera a
+// pintar el de Yahoo, el caso sin TTM de abajo lo delataría).
+const ttm: ResearchTtm = {
+  ticker: 'TEST', as_of: '2026-11-30', formula: 'TTM',
+  metrics: [{ metric: 'eps_diluted', value: 2.6667, unit: 'USD/shares', basis: 'TTM', label: 'BPA diluido', provenance: 'OFICIAL', period_end: '2026-09-30' }],
+};
 
 const keyStats: KeyStats = {
   symbol: 'TEST',
@@ -54,12 +63,16 @@ const dividends: CompanyDividends = {
   last_fetched_at: '2026-11-20T12:00:00',
 };
 
-const show = async (over: Partial<{ keyStats: KeyStats | null; dividends: CompanyDividends | null }> = {}) =>
+const show = async (over: Partial<{ keyStats: KeyStats | null; dividends: CompanyDividends | null; ttm: ResearchTtm | null; livePrice: number | null; liveCurrency: string | null }> = {}) =>
   render(
     await DividendSnapshotPanel({
       currency: 'USD',
       keyStats: over.keyStats === undefined ? keyStats : over.keyStats,
       dividends: over.dividends === undefined ? dividends : over.dividends,
+      ttm: over.ttm === undefined ? ttm : over.ttm,
+      // Precio vivo por defecto: yield derivado 1,20 / 51,28 = 2,34 %.
+      livePrice: over.livePrice === undefined ? 51.28 : over.livePrice,
+      liveCurrency: over.liveCurrency === undefined ? 'USD' : over.liveCurrency,
     }),
   );
 
@@ -100,14 +113,14 @@ describe('DividendSnapshotPanel', () => {
     expect(linkTokens).toContain('sm:min-h-0');
   });
 
-  it('muestra el yield de la cotización verificada o el fallback de Yahoo rotulado', async () => {
+  it('yield derivado del precio vivo; sin precio en la misma divisa es N/D, nunca el ratio de Yahoo (A11/A15)', async () => {
     const view = render(await DividendSnapshotPanel({ currency: 'EUR', keyStats, dividends, livePrice: 100, liveCurrency: 'USD' }));
     const yieldStat = () => screen.getByText('Rentabilidad por dividendo').parentElement!;
     expect(within(yieldStat()).getByText(/1,20\s*%/)).toBeVisible();
     expect(within(yieldStat()).queryByText(/Yahoo Finance/)).toBeNull();
     view.rerender(await DividendSnapshotPanel({ currency: 'USD', keyStats, dividends, livePrice: 100, liveCurrency: 'EUR' }));
-    expect(within(yieldStat()).getByText(/2,34\s*%/)).toBeVisible();
-    expect(within(yieldStat()).getByText('Yahoo Finance (no oficial)')).toBeVisible();
+    expect(within(yieldStat()).getByText('N/D')).toBeVisible();
+    expect(within(yieldStat()).queryByText(/2,34\s*%/)).toBeNull();
     view.rerender(await DividendSnapshotPanel({ currency: 'USD', keyStats: { ...keyStats, currency: null, dividend_yield: null }, dividends, livePrice: 100, liveCurrency: 'USD' }));
     expect(within(yieldStat()).getByText('N/D')).toBeVisible();
     expect(screen.queryByText('1,20 US$')).toBeNull();
@@ -195,6 +208,15 @@ describe('DividendSnapshotPanel', () => {
     const table = screen.getByRole('table');
     expect(within(table).getByText('Yahoo Finance (no oficial)')).toBeVisible();
     expect(within(table).queryByText('yahoo_finance')).toBeNull();
+  });
+
+  it('payout canónico DPS/BPA TTM como en Vistazo; sin TTM es N/D, nunca el payout_ratio de Yahoo (A15)', async () => {
+    const view = await show();
+    const payoutStat = () => screen.getByText('Payout').parentElement!;
+    expect(within(payoutStat()).getByText(/45,0\s*%/)).toBeVisible();
+    view.rerender(await DividendSnapshotPanel({ currency: 'USD', keyStats, dividends, livePrice: 51.28, liveCurrency: 'USD', ttm: null }));
+    expect(within(payoutStat()).getByText('N/D')).toBeVisible();
+    expect(within(payoutStat()).queryByText(/45,0\s*%/)).toBeNull();
   });
 
   it('sin datos de mercado pinta N/D con motivo, sin ceros fabricados', async () => {

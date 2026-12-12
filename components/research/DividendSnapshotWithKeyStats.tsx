@@ -3,6 +3,7 @@ import type { ExtendedQuote } from '@/lib/market/extended-quote';
 import { DividendSnapshotPanel } from '@/components/research/DividendSnapshotPanel';
 import type { CompanyDividends } from '@/lib/research/dividends';
 import type { KeyStats } from '@/lib/research/key-stats';
+import type { ResearchTtm } from '@/lib/research/ttm-display';
 
 /**
  * Altura (px) del esqueleto del Suspense a 375 px, según el histórico ya
@@ -30,13 +31,16 @@ export async function DividendSnapshotWithKeyStats({
   dividends,
   keyStatsPromise,
   quotePromise,
+  ttmPromise,
 }: {
   currency: string | null | undefined;
   dividends: CompanyDividends | null;
   keyStatsPromise: Promise<KeyStats | null>;
   quotePromise?: Promise<ExtendedQuote | null>;
+  /** TTM canónico para el payout (mismo BPA que Vistazo, A15). */
+  ttmPromise?: Promise<ResearchTtm | null>;
 }) {
-  const [keyStats, headerQuote] = await Promise.all([keyStatsPromise, quotePromise]);
+  const [keyStats, headerQuote, ttm] = await Promise.all([keyStatsPromise, quotePromise, ttmPromise]);
   const quote = headerPriceOf(headerQuote);
-  return <DividendSnapshotPanel currency={currency} dividends={dividends} keyStats={keyStats} liveCurrency={quote?.currency} livePrice={quote?.price} />;
+  return <DividendSnapshotPanel currency={currency} dividends={dividends} keyStats={keyStats} liveCurrency={quote?.currency} livePrice={quote?.price} ttm={ttm ?? null} />;
 }

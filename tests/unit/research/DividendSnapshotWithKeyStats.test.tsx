@@ -26,6 +26,13 @@ if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
 import { DividendSnapshotWithKeyStats, dividendSkeletonHeightPx, DIVIDEND_SKELETON_CLASS } from '@/components/research/DividendSnapshotWithKeyStats';
 import type { CompanyDividends } from '@/lib/research/dividends';
 import type { KeyStats } from '@/lib/research/key-stats';
+import type { ResearchTtm } from '@/lib/research/ttm-display';
+import type { ExtendedQuote } from '@/lib/market/extended-quote';
+
+// Yield derivado 1,20/51,28 = 2,34 % y payout canónico 1,20/2,6667 = 45,0 %:
+// sin cotización ni TTM serían N/D (nunca los ratios de Yahoo, A11/A15).
+const quote = { price: 51.28, currency: 'USD', status: 'ok' } as unknown as ExtendedQuote;
+const ttm: ResearchTtm = { ticker: 'TEST', as_of: '2026-11-30', formula: 'TTM', metrics: [{ metric: 'eps_diluted', value: 2.6667, unit: 'USD/shares', basis: 'TTM', label: 'BPA diluido', provenance: 'OFICIAL', period_end: '2026-09-30' }] };
 
 const keyStats: KeyStats = {
   symbol: 'TEST',
@@ -60,7 +67,7 @@ import { readFileSync } from 'node:fs';
 // El wrapper devuelve <DividendSnapshotPanel keyStats=…/>: se resuelve esa capa a mano
 // (jsdom no renderiza server components asíncronos anidados) y se pinta el resultado.
 const show = async (keyStatsPromise: Promise<KeyStats | null>) => {
-  const element = await DividendSnapshotWithKeyStats({ currency: 'USD', dividends, keyStatsPromise });
+  const element = await DividendSnapshotWithKeyStats({ currency: 'USD', dividends, keyStatsPromise, quotePromise: Promise.resolve(quote), ttmPromise: Promise.resolve(ttm) });
   const panel = element as unknown as { type: (props: unknown) => Promise<React.ReactElement>; props: unknown };
   return render(await panel.type(panel.props));
 };

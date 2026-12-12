@@ -418,7 +418,7 @@ async function FinancialsDividendPanel({ currency, ticker, quotePromise }: {
 }) {
   const keyStatsPromise = getKeyStats(ticker);
   const dividends = await getCompanyDividends(ticker);
-  return <DividendSnapshotWithKeyStats currency={currency} dividends={dividends} keyStatsPromise={keyStatsPromise} quotePromise={quotePromise} />;
+  return <DividendSnapshotWithKeyStats currency={currency} dividends={dividends} keyStatsPromise={keyStatsPromise} quotePromise={quotePromise} ttmPromise={getResearchTtm(ticker).catch(() => null)} />;
 }
 
 async function QuickGlanceWithKeyStats({
@@ -1329,6 +1329,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             dividends={glanceDividends}
             keyStatsPromise={overviewKeyStatsPromise ?? Promise.resolve(null)}
             quotePromise={headerQuotePromise}
+            ttmPromise={overviewTtmPromise ?? Promise.resolve(null)}
           />
         </Suspense>
         {/*
