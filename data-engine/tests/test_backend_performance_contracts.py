@@ -40,6 +40,8 @@ def test_health_ready_times_out_dependencies_without_serial_wait(monkeypatch):
     monkeypatch.setattr(main, "_probe_redis", slow_optional_probe)
     monkeypatch.setattr(main, "_probe_qdrant", slow_optional_probe)
     monkeypatch.setattr(main, "_probe_minio", slow_optional_probe)
+    monkeypatch.setattr(main, "_probe_pool", lambda _settings: "ok")
+    monkeypatch.setattr(main, "_probe_queues", slow_optional_probe)
 
     started = time.perf_counter()
     response = asyncio.run(main.health_ready())
@@ -57,7 +59,9 @@ def test_health_ready_times_out_dependencies_without_serial_wait(monkeypatch):
         "database": "ok",
         "redis": "error:TimeoutError",
         "qdrant": "error:TimeoutError",
-        "minio": "error:TimeoutError",
+        "object_storage": "error:TimeoutError",
+        "pool": "ok",
+        "queues": "error:TimeoutError",
         "llm": "ok",
     }
 
