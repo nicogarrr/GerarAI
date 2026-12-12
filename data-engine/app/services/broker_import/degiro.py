@@ -255,6 +255,7 @@ class DegiroTransactionsParser:
                     price=float(price),
                     fees=float(fee_in_row),
                     currency=currency,
+                    name=_cell(row, 2) or isin,
                 )
             )
             if fee_row_currency is not None:
@@ -268,6 +269,7 @@ class DegiroTransactionsParser:
                         price=float(fee),
                         fees=0.0,
                         currency=fee_row_currency,
+                        name=_cell(row, 2) or isin,
                     )
                 )
 
@@ -376,6 +378,7 @@ class DegiroAccountParser:
                     price=float(abs(amount)),
                     fees=0.0,
                     currency=currency,
+                    name=_cell(row, 3) or isin,
                 )
             )
 

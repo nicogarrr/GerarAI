@@ -244,6 +244,7 @@ class MyInvestorFundsParser:
                     price=float(price),
                     fees=0.0,
                     currency=currency,
+                    name=_cell_text(row, 6) or isin,
                 )
             )
 
