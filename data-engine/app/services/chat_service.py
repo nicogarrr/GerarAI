@@ -2691,6 +2691,20 @@ class ChatService:
         if dg144_answer is not None:
             dg144_answer.context = context_echo
             return dg144_answer
+        # Public Deals (merger-arb cash EDGAR) tras PUBLIC_DEALS_ENABLED:
+        # tool estructurada con cita al filing, nunca corpus; flag apagado
+        # devuelve None y el chat no cambia.
+        from app.services.brain_public_deals_tool import answer_public_deals_question
+
+        try:
+            deals_answer = answer_public_deals_question(db, question or "")
+        except Exception:  # noqa: BLE001 - una herramienta rota no rompe el chat
+            logger.warning("brain public deals tool failed", exc_info=True)
+            db.rollback()
+            deals_answer = None
+        if deals_answer is not None:
+            deals_answer.context = context_echo
+            return deals_answer
         # Catalizadores abiertos guardados (fuentes oficiales: resultados,
         # fechas regulatorias, IR): determinista sobre la tabla, sin LLM.
         from app.services.brain_catalysts_tool import answer_catalysts_question
