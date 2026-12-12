@@ -608,6 +608,14 @@ class Settings(BaseSettings):
     # URL publica para el CTA de los correos (p. ej. https://gerarai.duckdns.org).
     # Vacia = el correo se manda sin boton, nunca con un enlace inventado.
     app_url: str = ""
+    # Silencio nocturno de la entrega externa (Telegram/push/correo): ventana
+    # diaria HH:MM en hora local; la alerta se difiere al fin de la ventana,
+    # nunca se pierde, y la severidad critical lo atraviesa. Vacio = apagado.
+    # Env: ALERT_QUIET_HOURS_START / ALERT_QUIET_HOURS_END /
+    # ALERT_QUIET_HOURS_TIMEZONE (p. ej. 23:00, 08:00, Europe/Madrid).
+    alert_quiet_hours_start: str | None = None
+    alert_quiet_hours_end: str | None = None
+    alert_quiet_hours_timezone: str = "Europe/Madrid"
     # Los destinos GLOBALES (ALERT_EMAIL_TO por SMTP, ALERT_EMAIL_WEBHOOK_URL,
     # ALERT_PUSH_WEBHOOK_URL y el TELEGRAM_CHAT_ID de aprobacion de tesis) son
     # del propietario: con varios usuarios, solo las alertas de SU cuenta
