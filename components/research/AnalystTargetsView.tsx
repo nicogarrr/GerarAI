@@ -4,7 +4,7 @@ import { analystRatingEs } from '@/lib/research/analyst-rating-es';
 import { sameTargetUnit } from '@/lib/analyst-target-currency';
 import { analystTargetsNote, referencePriceSourceText } from '@/lib/research/analyst-targets-copy';
 import { analystPrice, analystUpside } from '@/lib/research/analyst-upside';
-import type { ExtendedQuote } from '@/lib/market/extended-quote';
+import { extendedQuoteLabel, type ExtendedQuote } from '@/lib/market/extended-quote';
 import type { components } from '@/lib/research/openapi.generated';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 type AnalystTargets = components['schemas']['AnalystTargets'];
@@ -116,7 +116,7 @@ export function AnalystTargetsView({data,currency,headerQuote}:{data:AnalystTarg
                     ) : null}
                     <p className="mt-2 text-xs text-gray-500">
                         {t('research.analystTargets.fetched', { date: fmt.formatUserDateTime(data.fetched_at * 1000) })}
-                        {cur && basePrice ? t('research.analystTargets.upsideVs', { price: fmtTarget(basePrice.price), source: basePrice.basis === 'header' ? t('research.analystTargets.headerPrice') : (referencePriceSourceText(data, t) ?? t('research.analystTargets.referencePrice')) }) : t('research.analystTargets.noReference')}
+                        {cur && basePrice ? t('research.analystTargets.upsideVs', { price: fmtTarget(basePrice.price), source: basePrice.basis === 'header' ? `${t('research.analystTargets.headerPrice')} · ${extendedQuoteLabel(headerQuote ?? null, locale)}` : (referencePriceSourceText(data, t) ?? t('research.analystTargets.referencePrice')) }) : t('research.analystTargets.noReference')}
                         {t('research.analystTargets.thirdParty')}
                     </p>
                 </>
