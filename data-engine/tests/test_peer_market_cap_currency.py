@@ -54,3 +54,31 @@ def test_market_cap_sin_tipo_de_cambio_no_puntua_tamano():
     # 300.000 M JPY no son 300.000 M USD: sin tipo, sin dimension de tamaño.
     assert "market_cap" not in row["dimensions"]
 
+
+
+def test_cap_canonica_no_gana_el_hecho_viejo_reingerido():
+    # A21: la selección ordenaba por fiscal_year/created_at; un reportado
+    # de 2020 reingerido hoy (created_at posterior, fiscal_year mayor en
+    # la fila) ganaba al derivado fresco y pares usaba otra cap que la
+    # ficha. La canónica: reportado >30 días cede ante derivado reciente.
+    from datetime import UTC, datetime, timedelta
+
+    _engine, db, companies = _session(1)
+    (company,) = companies
+    db.query(FinancialFact).filter(FinancialFact.company_id == company.id).delete()
+    today = date.today()
+    db.add(FinancialFact(
+        tenant_id=1, company_id=company.id, metric="market_cap",
+        period=(today - timedelta(days=1)).isoformat(), fiscal_year=None,
+        value=Decimal("300000000000"), unit="USD", source_type="derived",
+        is_reported=False, created_at=datetime.now(UTC) - timedelta(days=1),
+    ))
+    db.add(FinancialFact(
+        tenant_id=1, company_id=company.id, metric="market_cap",
+        period="2020-12-31", fiscal_year=2020,
+        value=Decimal("100000000000"), unit="USD", source_type="Finnhub",
+        is_reported=True, created_at=datetime.now(UTC),
+    ))
+    db.commit()
+    caps = PeerComparisonService()._latest_market_caps_usd(db, [company.id])
+    assert caps[company.id] == Decimal("300000000000")
