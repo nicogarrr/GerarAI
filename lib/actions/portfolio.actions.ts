@@ -14,7 +14,6 @@ import { cachedFetch } from '@/lib/cache/memoryTTL';
 import { requestCache } from '@/lib/cache/requestCache';
 import { AppError, AuthorizationError, ValidationError } from '@/lib/types/errors';
 import { sumCashByCurrency } from '@/lib/portfolio-cash';
-import { buildAllocationSlices } from '@/lib/portfolio-allocation';
 import { partitionSettledRefreshes } from '@/lib/portfolio/refresh-settled';
 import { importRejection, type ImportRejection } from '@/lib/portfolio/import-rejection';
 import { transactionCurrencyCode } from '@/lib/portfolio/transaction-currency';
@@ -470,15 +469,52 @@ export async function getCompanyHolding(ticker: string): Promise<CompanyHoldingC
     try {
         const summary = await getPortfolioSummary(user.id);
         const symbol = ticker.trim().toUpperCase();
-        const holding = summary.holdings.find((item) => item.symbol.toUpperCase() === symbol);
-        if (!holding) return { status: 'not_held' };
+        // A24: Position no tiene unicidad (portfolio, company) y Cartera suma
+        // TODAS las filas del tenant; la ficha cogia solo la primera fila
+        // (find) y su cantidad/valor/peso quedaban por debajo de Cartera.
+        // Se agregan las filas del mismo simbolo; si alguna esta en
+        // suspension o sin valor, se declara ese estado para el conjunto
+        // en vez de pintar la fila buena como si fuera toda la posicion.
+        const rows = summary.holdings.filter((item) => item.symbol.toUpperCase() === symbol);
+        if (rows.length === 0) return { status: 'not_held' };
+        const first = rows[0];
+        const holding: PortfolioHolding = rows.length === 1 ? first : {
+            ...first,
+            quantity: rows.reduce((sum, item) => sum + item.quantity, 0),
+            value: rows.reduce((sum, item) => sum + item.value, 0),
+            cost: rows.reduce((sum, item) => sum + item.cost, 0),
+            gain: rows.reduce((sum, item) => sum + item.gain, 0),
+            gainPercent: 0,
+            avgPrice: 0,
+            valueMissing: rows.some((item) => item.valueMissing),
+            fxMissing: rows.some((item) => item.fxMissing),
+            quoteMissing: rows.some((item) => item.quoteMissing),
+            valuationHold: rows.find((item) => item.valuationHold)?.valuationHold ?? null,
+            costReviewMessage: rows.find((item) => item.costReviewMessage)?.costReviewMessage ?? null,
+            asOf: rows.map((item) => item.asOf).filter(Boolean).sort()[0] ?? first.asOf ?? null,
+        };
+        if (rows.length > 1) {
+            holding.gainPercent = holding.cost > 0 ? (holding.gain / holding.cost) * 100 : 0;
+            // Precio medio ponderado solo si todas las filas comparten divisa
+            // nativa y cantidad positiva; si no, 0 = sin dato (la UI ya lo
+            // trata como N/D junto a costReviewMessage/fxMissing).
+            const sameCurrency = rows.every((item) => item.nativeCurrency === first.nativeCurrency);
+            holding.avgPrice = sameCurrency && holding.quantity > 0
+                ? rows.reduce((sum, item) => sum + item.avgPrice * item.quantity, 0) / holding.quantity
+                : 0;
+        }
         // Misma regla que el donut de cartera: el coste pendiente de
         // conciliación no excluye del peso; la valoración suspendida sí.
+        // Peso agregado del simbolo sobre el mismo denominador conocido.
         const known = summary.holdings.filter((item) => !item.valueMissing && !item.valuationHold);
-        const slice = known.includes(holding)
-            ? buildAllocationSlices(known).find((item) => item.symbol === holding.symbol)
-            : undefined;
-        return { status: 'held', holding, weightPercent: slice?.percentage ?? null, positionsAsOf: holding.asOf ?? summary.positionsAsOf ?? null };
+        const knownTotal = known.reduce((sum, item) => sum + item.value, 0);
+        const knownSymbol = known
+            .filter((item) => item.symbol.toUpperCase() === symbol)
+            .reduce((sum, item) => sum + item.value, 0);
+        const weightPercent = !holding.valueMissing && !holding.valuationHold && knownTotal > 0
+            ? (knownSymbol / knownTotal) * 100
+            : null;
+        return { status: 'held', holding, weightPercent, positionsAsOf: holding.asOf ?? summary.positionsAsOf ?? null };
     } catch (error) {
         if (error instanceof AppError && [401, 403].includes(error.statusCode)) throw error;
         return { status: 'error', message: 'No se pudo cargar tu posición en esta empresa.' };
