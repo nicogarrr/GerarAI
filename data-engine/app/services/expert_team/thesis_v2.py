@@ -377,12 +377,20 @@ def kill_switches(val: Mapping[str, Any], hist_rows: Sequence[Mapping[str, Any]]
     base = (scen.get("base") or {}).get("drivers") or {}
     last = hist_rows[-1] if hist_rows else {}
     prev = hist_rows[-2] if len(hist_rows) > 1 else {}
-    # A13 H-2: la deuda neta de este kill switch es CON arrendamientos por
-    # construcción (StartingPoint.net_debt = deuda + arrendamientos − caja;
-    # history_rows calcula igual la net_debt), así que el rótulo lo dice y
-    # lleva el ejercicio que mide; sin año no se inventa fecha.
+    # A13 H-2 + coherencia de cifra: StartingPoint.net_debt solo suma los
+    # arrendamientos bajo IFRS 16 (el EBITDA ya excluye el alquiler); en
+    # US GAAP el alquiler resta en el EBITDA y la deuda neta va SIN ellos.
+    # El rótulo dice la definición que de verdad se calculó (citations.
+    # ifrs16_leases_in_debt, el mismo flag que usa history_rows para el
+    # umbral del ejercicio anterior: numerador y umbral, misma definición)
+    # y lleva el ejercicio que mide; sin año no se inventa fecha. Sin flag
+    # (payload antiguo) no se afirma ninguna de las dos definiciones.
     lev_year = last.get("year") if isinstance(last, Mapping) else None
-    lev_metric = "Deuda neta (con arrendamientos) / EBITDA" + (
+    leases_in = (val.get("citations") or {}).get("ifrs16_leases_in_debt")
+    lev_label = ("Deuda neta (con arrendamientos)" if leases_in is True
+                 else "Deuda neta (sin arrendamientos operativos)" if leases_in is False
+                 else "Deuda neta")
+    lev_metric = lev_label + " / EBITDA" + (
         f" (ejercicio {lev_year})" if lev_year else "")
     out: list[dict[str, Any]] = []
 
@@ -510,13 +518,23 @@ def history_rows(cites: Mapping[str, Any], basis: str, points: Mapping[str, Mapp
         cash = (points.get("cash_and_equivalents") or {}).get(y)
         sti = (points.get("short_term_investments") or {}).get(y)
         leases = (points.get("operating_lease_liabilities") or {}).get(y)
-        # Deuda neta canónica, la misma del punto de partida (StartingPoint.net_debt
-        # = deuda + arrendamientos − (caja + inversiones a corto)): el kill switch
-        # de apalancamiento compara el ejercicio actual (canónico) con el umbral
-        # del ejercicio anterior, y con (deuda − caja) el umbral salía sistemáticamente
-        # más alto. Sin alguna pieza en ese ejercicio: N/D (no se supone cero).
-        net_debt = ((debt + leases - (cash + sti)) if (debt is not None and leases is not None
-                                                       and cash is not None and sti is not None) else None)
+        # Deuda neta canónica, la MISMA definición del punto de partida
+        # (StartingPoint.net_debt = deuda + arrendamientos − (caja +
+        # inversiones a corto), con arrendamientos SOLO bajo IFRS 16): el
+        # kill switch compara el ejercicio actual con el umbral del
+        # anterior y ambas cifras deben ser la misma definición. Antes el
+        # histórico sumaba los arrendamientos operativos siempre, así que
+        # en US GAAP el umbral (con) y el numerador (sin) eran dos deudas
+        # netas distintas bajo un solo rótulo. Sin flag en las citas
+        # (payload antiguo) se conserva el comportamiento anterior.
+        # Sin alguna pieza exigida en ese ejercicio: N/D (no se supone cero).
+        leases_in = cites.get("ifrs16_leases_in_debt")
+        if leases_in is False:
+            net_debt = ((debt - (cash + sti)) if (debt is not None and cash is not None
+                                                  and sti is not None) else None)
+        else:
+            net_debt = ((debt + leases - (cash + sti)) if (debt is not None and leases is not None
+                                                           and cash is not None and sti is not None) else None)
         tax = 0.25
         # ROIC canónico (lib/research/canonical-metrics.ts: NOPAT / capital
         # invertido medio): la misma definición que el terminal
@@ -1365,8 +1383,8 @@ def _extra_markers(m: dict[str, str], ctx: ThesisContext, ccy: str) -> None:
     dl = ctx.debt_leases or {}
     if dl.get("status") == "OFICIAL":
         dl_ccy = str(dl.get("unit") or ccy)
-        # Sin importe no hay marcador: un hueco nunca se convierte en 0 en
-        # el texto de la tesis (las filas de al lado ya exigen is not None).
+        # Un hueco no es un cero: sin cifra oficial no hay marcador (antes
+        # ``or 0.0`` convertía la ausencia en «0 M» dentro de la tesis).
         if dl.get("net_debt_ex_operating_leases") is not None:
             m["deuda.neta_sin_alquileres"] = millions(float(dl["net_debt_ex_operating_leases"]) / 1e6, dl_ccy)
         if dl.get("operating_lease_liabilities") is not None:
@@ -1754,7 +1772,10 @@ def tables(ctx: ThesisContext) -> dict[str, dict[str, Any]]:
          "IFRS 16: el EBITDA ya excluye los alquileres" if cites.get("ifrs16_leases_in_debt") else "US GAAP: alquiler operativo en gastos"],
         ["Híbridos", millions(sp["hybrids"], ccy), "como deuda económica"],
         ["Minoritarios", millions(sp["minorities"], ccy), "por delante del accionista"],
-        ["Valor de empresa (EV)", millions(sp["enterprise_value"], ccy), "capitalización + deuda neta (con arrendamientos) + híbridos + minoritarios"],
+        ["Valor de empresa (EV)", millions(sp["enterprise_value"], ccy),
+         "capitalización + deuda neta (" + ("con arrendamientos, IFRS 16" if cites.get("ifrs16_leases_in_debt") is True
+                                            else "sin arrendamientos operativos, US GAAP" if cites.get("ifrs16_leases_in_debt") is False
+                                            else "arrendamientos según régimen contable") + ") + híbridos + minoritarios"],
         [lab["earnings"],
          millions({"pe": sp["net_income"], "pb": sp["revenue"]}.get(sp["basis"], sp["ebitda"]), ccy),
          lab["earnings_formula"]],
@@ -1807,10 +1828,13 @@ def tables(ctx: ThesisContext) -> dict[str, dict[str, Any]]:
                               millions(r["buybacks"], ccy), millions(r["acquisitions"], ccy)] for r in ctx.history[-6:]]}
     t["ajustes"] = {"title": "Ajustes y huecos de datos que señala el código", "head": ["Ajuste o hueco", "Efecto"], "rows": [
         [w.split(":", 1)[0].strip(), (w.split(":", 1)[1].strip() if ":" in w else "")] for w in val.get("warnings") or []]}
-    # A13 H-2: el apalancamiento de cada comparable es sp.net_debt / EBITDA,
-    # con arrendamientos por construcción (ver _peer_rows): el rótulo lo dice.
+    # A13 H-2 + coherencia: el apalancamiento de cada comparable es
+    # sp.net_debt / EBITDA, con arrendamientos solo si ese comparable
+    # reporta bajo IFRS 16 (en US GAAP van fuera, como en su EBITDA): el
+    # rótulo no puede afirmar «con arrendamientos» para todos.
     t["comparables"] = {"title": "Comparables (calculados con la misma fórmula)", "head": [
-        "Empresa", "Múltiplo", "Margen", "Crec. 3 años", "Deuda neta (con arrendamientos) / EBITDA", "Nota"], "rows": [
+        "Empresa", "Múltiplo", "Margen", "Crec. 3 años",
+        "Deuda neta / EBITDA (arrendamientos según régimen contable)", "Nota"], "rows": [
         [f"{p.get('name') or p['ticker']} ({p['ticker']})", times(p.get("multiple")), pct(p.get("margin")),
          pct(p.get("growth")), times(p.get("leverage")), p.get("note") or ""] for p in ctx.peers]}
     if (val.get("pre_revenue") or {}).get("peers"):
@@ -2346,7 +2370,7 @@ def _payload_for_part(
                 # Tipo de cierre (FY/Q1-Q4, A17): la cifra puede ser del
                 # ultimo trimestre publicado, no solo del ejercicio anual.
                 "periodo": ctx.debt_leases.get("period_kind"),
-                "deuda_neta_sin_alquileres": "{{deuda.neta_sin_alquileres}}",
+                "deuda_neta_sin_alquileres": "{{deuda.neta_sin_alquileres}}" if ctx.debt_leases.get("net_debt_ex_operating_leases") is not None else None,
                 "arrendamientos_operativos": "{{deuda.arrendamientos_op}}" if ctx.debt_leases.get("operating_lease_liabilities") is not None else None,
                 "deuda_neta_con_alquileres": "{{deuda.neta_con_alquileres}}" if ctx.debt_leases.get("net_debt_with_operating_leases") is not None else None,
                 # A13 H-2: si las inversiones a corto no están declaradas en

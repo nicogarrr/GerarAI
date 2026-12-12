@@ -358,8 +358,20 @@ def _build_decision_summary(db: Session, company, thesis: ThesisVersion) -> list
         mos_pct = float(thesis.margin_of_safety) * 100.0
         summary.append(f"Margen de seguridad: {num_es(mos_pct)} %")
     elif isinstance(fv, (int, float)) and fv > 0 and thesis.current_price and float(thesis.current_price) > 0:
-        upside_pct = (float(fv) / float(thesis.current_price) - 1.0) * 100.0
-        summary.append(f"Potencial frente a cotización de referencia: {num_es(upside_pct)} %")
+        # Coherencia de cifra: el potencial cruza el valor justo canónico
+        # de HOY con el precio guardado en la tesis. Solo se publica si
+        # ambas cifras declaran la misma divisa y el precio lleva fecha;
+        # sin eso es un cruce de divisas/fechas sin declarar y se omite
+        # (antes se dividía sin comprobar ni una cosa ni la otra).
+        basis = thesis.valuation_basis if isinstance(thesis.valuation_basis, dict) else {}
+        price_ccy = str(basis.get("price_currency") or "").strip().upper()
+        fv_ccy = str((reading.get("currency") if isinstance(reading, dict) else None) or "").strip().upper()
+        price_as_of = str(basis.get("price_as_of") or "").strip()
+        if price_ccy and fv_ccy and price_ccy == fv_ccy and price_as_of:
+            upside_pct = (float(fv) / float(thesis.current_price) - 1.0) * 100.0
+            summary.append(
+                f"Potencial frente al precio del modelo ({price_as_of}, {price_ccy}): {num_es(upside_pct)} %"
+            )
 
     catalysts = [_summary_item_text(c) for c in (thesis.catalysts or [])]
     catalysts = [c for c in catalysts if c][:2]

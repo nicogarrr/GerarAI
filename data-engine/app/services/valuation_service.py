@@ -748,6 +748,12 @@ def _fair_value_range(result: dict, cross: dict) -> dict | None:
         )
     if len(components) < 2:
         return None
+    # Coherencia de cifra: sin divisa verificada no hay rango publicable.
+    # Con la puerta de divisa bloqueada, cross.value_currency es None y los
+    # componentes quedan en la divisa de las cuentas sin escalar: pintar
+    # ese rango sin divisa lo hace leer en la divisa del listado.
+    if not cross.get("value_currency"):
+        return None
     values = [item["value"] for item in components]
     low_item = min(components, key=lambda item: item["value"])
     high_item = max(components, key=lambda item: item["value"])
