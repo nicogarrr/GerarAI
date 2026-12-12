@@ -132,6 +132,34 @@ def test_error_result_releases_claim_for_retry(monkeypatch):
     assert "coalesce:job" not in client.store
 
 
+def test_partial_keeps_claim_when_declared_ok(monkeypatch):
+    """Chunk SEC: "partial" = chunk hecho + continuacion encolada, no fallo.
+
+    Regresion prod 2026-12-12: refresh_sec_filings devolvia "partial" por
+    chunk y el claim se liberaba, asi que cada copia duplicada del mismo
+    chunk se re-ejecutaba y encolaba otra continuacion (cola sec de 754
+    mensajes con variacion neta 0). Con ok_statuses=("ok", "partial") la
+    copia duplicada skippea y su cadena muere; otro chunk (otro cursor)
+    sigue trabajando.
+    """
+    client = FakeRedis()
+    _patch_client(monkeypatch, client)
+    calls = []
+
+    @_coalesce_on_success(
+        "refresh_sec_filings", 210 * 60, ("tenant_id", "ticker", "start_after"),
+        ok_statuses=("ok", "partial"),
+    )
+    def job(tenant_id=None, ticker=None, start_after=None):
+        calls.append(start_after)
+        return {"status": "partial", "truncated": True}
+
+    assert job(tenant_id=1, start_after="ACIW")["status"] == "partial"
+    assert job(tenant_id=1, start_after="ACIW")["status"] == "skipped"
+    assert job(tenant_id=1, start_after="ADP")["status"] == "partial"
+    assert calls == ["ACIW", "ADP"]
+
+
 def test_exception_releases_claim_and_reraises(monkeypatch):
     client = FakeRedis()
     _patch_client(monkeypatch, client)
