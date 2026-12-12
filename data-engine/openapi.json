@@ -11794,28 +11794,6 @@
             ],
             "title": "Dividend Rate"
           },
-          "dividend_yield": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Dividend Yield"
-          },
-          "eps_ttm": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Eps Ttm"
-          },
           "ex_dividend": {
             "anyOf": [
               {
@@ -11862,7 +11840,7 @@
             ],
             "title": "Note"
           },
-          "payout_ratio": {
+          "provider_dividend_yield": {
             "anyOf": [
               {
                 "type": "number"
@@ -11871,9 +11849,31 @@
                 "type": "null"
               }
             ],
-            "title": "Payout Ratio"
+            "title": "Provider Dividend Yield"
           },
-          "pe_kind": {
+          "provider_eps_ttm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Eps Ttm"
+          },
+          "provider_payout_ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Payout Ratio"
+          },
+          "provider_pe_kind": {
             "anyOf": [
               {
                 "type": "string"
@@ -11882,9 +11882,9 @@
                 "type": "null"
               }
             ],
-            "title": "Pe Kind"
+            "title": "Provider Pe Kind"
           },
-          "pe_ratio": {
+          "provider_pe_ratio": {
             "anyOf": [
               {
                 "type": "number"
@@ -11893,7 +11893,7 @@
                 "type": "null"
               }
             ],
-            "title": "Pe Ratio"
+            "title": "Provider Pe Ratio"
           },
           "range_52w": {
             "anyOf": [
