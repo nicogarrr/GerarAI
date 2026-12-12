@@ -802,7 +802,7 @@
     "abruptJump": "Salto brusco · posible split no registrado · no comparable",
     "noComparable": "Sin dos balances comparables",
     "unadjusted": "Saldos sin ajustar por splits. El cambio neto no identifica emisiones ni recompras.",
-    "chartTitle": "Evolución de acciones · OFICIAL",
+    "chartTitle": "Evolución de acciones",
     "chartLabel": "Evolución de los saldos de acciones publicados; cifras exactas en la tabla de saldos",
     "history": "Historial",
     "historyType": "Tipo de historial",
@@ -1475,8 +1475,8 @@
     "lowConfidence": "Baja confianza",
     "reconciliation": "Conciliación SEC/FMP",
     "reconciliationMissing": "Falta conciliar con SEC/FMP las cifras financieras reportadas.",
-    "netDebtMismatch": "La afirmación «{claim}» no concuerda con la cifra canónica OFICIAL para el mismo cierre ({date}): {canonical}. La afirmación sigue sin verificar.",
-    "netDebtOtherClose": "La afirmación «{claim}» es de otro cierre ({claimDate}): la cifra canónica OFICIAL vigente es {canonical} (cierre {canonicalDate}). La afirmación sigue sin verificar."
+    "netDebtMismatch": "La afirmación «{claim}» no concuerda con la cifra oficial para el mismo cierre ({date}): {canonical}. La afirmación sigue sin verificar.",
+    "netDebtOtherClose": "La afirmación «{claim}» es de otro cierre ({claimDate}): la cifra oficial vigente es {canonical} (cierre {canonicalDate}). La afirmación sigue sin verificar."
   },
   "cashBurn": {
     "ariaLabel": "Veredicto: sin valoración por quema de caja",
@@ -2073,8 +2073,8 @@
     "lastLookup": "Última consulta con datos: {date}. Máximo una consulta por hora.",
     "officialSource": "Fuente oficial · {source}",
     "publicTotal": "Suma pública: {percent}",
-    "derived": "DERIVADO",
-    "official": "OFICIAL",
+    "derived": "Calculado",
+    "official": "Oficial",
     "noNotifications": "Sin notificaciones en la tabla pública consultada. No implica ausencia de cortos por debajo del umbral.",
     "positionDate": "Fecha de posición: {date}",
     "pagesLabel": "Páginas de posiciones",
@@ -2082,8 +2082,8 @@
     "next": "Siguiente",
     "tradeDate": "Fecha de negociación",
     "shortRatio": "Volumen corto / volumen FINRA",
-    "shortVolume": "Volumen corto · OFICIAL",
-    "finraVolume": "Volumen FINRA · OFICIAL"
+    "shortVolume": "Volumen corto",
+    "finraVolume": "Volumen FINRA"
   },
   "ownershipSignals": {
     "title": "Qué compran y venden directivos y grandes fondos",
@@ -3100,8 +3100,8 @@
     "lastVersion": "Última versión {version} · {status} · {date}",
     "missingData": "Datos que faltan",
     "noneDeclared": "Ninguno declarado.",
-    "official": "OFICIAL",
-    "inferred": "INFERIDO",
+    "official": "Oficial",
+    "inferred": "Estimado",
     "source": "Fuente",
     "date": "Fecha",
     "note": "Una fecha inferida no es una confirmación. Si no hay fuente y fecha, la app lo dice.",
