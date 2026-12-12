@@ -33,6 +33,8 @@ export type AlertListBusy = {
     deleting: string | null;
     /** Una acción en lote está en curso: los botones del lote se bloquean. */
     bulk?: boolean;
+    /** Progreso del lote en curso, para anunciarlo en la barra de lote. */
+    bulkProgress?: { done: number; total: number } | null;
 };
 
 type Props = {
@@ -410,6 +412,11 @@ export function AlertsList(props: Props) {
                         />
                         {ti('alerts.view.selectPage')}
                     </label>
+                    {props.busy.bulkProgress ? (
+                        <span className="text-sm text-gray-300" role="status">
+                            {ti('alerts.view.bulkProgress', { done: props.busy.bulkProgress.done, total: props.busy.bulkProgress.total })}
+                        </span>
+                    ) : null}
                     {selectedCount > 0 ? (
                         <>
                             <span className="text-sm text-gray-200" role="status">

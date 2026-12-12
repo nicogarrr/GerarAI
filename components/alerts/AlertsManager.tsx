@@ -48,6 +48,7 @@ import { alertCardCopy } from '@/lib/alerts/card-copy';
 import { etiquetaCanal, etiquetaErrorEntrega, etiquetaEstadoEntrega } from '@/lib/alerts/delivery-labels';
 import { alertSkipNote } from '@/lib/alerts/skip-note';
 import { AlertsList } from '@/components/alerts/AlertsList';
+import { runBulk } from '@/lib/alerts/bulk-run';
 
 const isAlertType = (value: string | null | undefined): value is AlertType =>
     value === 'price_above' || value === 'price_below' || value === 'price_change' || value === 'news' || value === 'earnings';
@@ -366,6 +367,9 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
     const [confirmBulk, setConfirmBulk] = useState<Alert[] | null>(null);
     /** Una acción en lote está en curso: bloquea los botones del lote. */
     const [bulkWorking, setBulkWorking] = useState(false);
+    /** Progreso del lote en curso (n de m): con 50 por página, un lote sin
+     *  progreso parecía colgado. */
+    const [bulkProgress, setBulkProgress] = useState<{ done: number; total: number } | null>(null);
     /** Alta en curso: igual que el borrado, doble click = alerta duplicada. */
     const [creating, setCreating] = useState(false);
     // Fallo de ALTA con el motor caído: se muestra y se reintenta DENTRO del
@@ -818,33 +822,52 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
         const until = endOfLocalDay(localDateAfter(7));
         if (!until) return;
         setBulkWorking(true);
+        setBulkProgress({ done: 0, total: targets.length });
         try {
-            for (const target of targets) {
-                await setAlertSnooze(target._id, until);
-            }
+            const result = await runBulk(targets, (target) => setAlertSnooze(target._id, until), {
+                onProgress: (done, total) => setBulkProgress({ done, total }),
+                shouldRethrow: isNextRedirectError,
+            });
             await loadAlerts(true);
-            toast.success(ti('alerts.toast.bulkSnoozed', { count: targets.length, date: f.formatUserDate(localDateAfter(7)) }));
-        } catch (error) {
-            if (isNextRedirectError(error)) throw error;
-            showErrorToast(error, { onRetry: () => void bulkSnoozeRef.current(targets) });
+            if (result.failed.length === 0) {
+                toast.success(ti('alerts.toast.bulkSnoozed', { count: targets.length, date: f.formatUserDate(localDateAfter(7)) }));
+            } else {
+                // Parcial honesto (unión #8095+#8098): aviso si algo se hizo,
+                // error si falló todo; conteos, fecha, causa del primer fallo
+                // y reintento solo de las fallidas, nunca del lote entero.
+                const announce = result.done.length > 0 ? toast.warning : toast.error;
+                announce(ti('alerts.toast.bulkPartialSnoozed', { done: result.done.length, total: targets.length, failed: result.failed.length, date: f.formatUserDate(localDateAfter(7)) }), {
+                    description: getFriendlyErrorMessage(result.firstError, { locale }),
+                    action: { label: ti('common.actions.retry'), onClick: () => void bulkSnoozeRef.current(result.failed) },
+                });
+            }
         } finally {
             setBulkWorking(false);
+            setBulkProgress(null);
         }
     };
     const handleBulkDelete = async (targets: Alert[]) => {
         if (!mayMutate() || targets.length === 0 || bulkWorking) return;
         setBulkWorking(true);
+        setBulkProgress({ done: 0, total: targets.length });
         try {
-            for (const target of targets) {
-                await deleteAlert(target._id);
-            }
+            const result = await runBulk(targets, (target) => deleteAlert(target._id), {
+                onProgress: (done, total) => setBulkProgress({ done, total }),
+                shouldRethrow: isNextRedirectError,
+            });
             await loadAlerts(true);
-            toast.success(ti('alerts.toast.bulkDeleted', { count: targets.length }));
-        } catch (error) {
-            if (isNextRedirectError(error)) throw error;
-            showErrorToast(error, { onRetry: () => void bulkDeleteRef.current(targets) });
+            if (result.failed.length === 0) {
+                toast.success(ti('alerts.toast.bulkDeleted', { count: targets.length }));
+            } else {
+                const announce = result.done.length > 0 ? toast.warning : toast.error;
+                announce(ti('alerts.toast.bulkPartialDeleted', { done: result.done.length, total: targets.length, failed: result.failed.length }), {
+                    description: getFriendlyErrorMessage(result.firstError, { locale }),
+                    action: { label: ti('common.actions.retry'), onClick: () => void bulkDeleteRef.current(result.failed) },
+                });
+            }
         } finally {
             setBulkWorking(false);
+            setBulkProgress(null);
         }
     };
     useEffect(() => {
@@ -1289,7 +1312,7 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
                             onBulkSnooze: (targets) => void handleBulkSnooze(targets),
                             onBulkDelete: (targets) => setConfirmBulk(targets),
                         }}
-                        busy={{ snoozing, deleting, bulk: bulkWorking }}
+                        busy={{ snoozing, deleting, bulk: bulkWorking, bulkProgress }}
                         channelsNotice={showingCache ? null :
                             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500" data-testid="alerts-channels-once">
                                 <span>{ti('alerts.channels.label')}: {etiquetaCanal('in_app', ti)}</span>
@@ -1482,7 +1505,7 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
                             onBulkSnooze: (targets) => void handleBulkSnooze(targets),
                             onBulkDelete: (targets) => setConfirmBulk(targets),
                         }}
-                        busy={{ snoozing, deleting, bulk: bulkWorking }}
+                        busy={{ snoozing, deleting, bulk: bulkWorking, bulkProgress }}
                         channelsNotice={showingCache ? null :
                             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500" data-testid="alerts-channels-once">
                                 <span>{ti('alerts.channels.label')}: {etiquetaCanal('in_app', ti)}</span>
