@@ -1,6 +1,7 @@
 'use client';
 
 import { CompanyLogo } from '@/components/calendar/CompanyLogo';
+import { GlossaryTerm } from '@/components/GlossaryTerm';
 import { nativePnlIfContradicts } from '@/lib/portfolio-native-pnl';
 import { buildAllocationSlices } from '@/lib/portfolio-allocation';
 import { formatNumber } from '@/lib/format';
@@ -239,9 +240,9 @@ const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, d
         <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colCurrent')}</dt><dd className="font-medium text-gray-200">{holding.currentPrice === null ? ti('common.na') : format(holding.currentPrice, holding.nativeCurrency)}</dd></div>
         <div className="-mt-1 flex justify-end"><ExtendedHoursLine symbol={holding.symbol} currency={holding.nativeCurrency} /></div>
         <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colValue')}</dt><dd className="font-semibold text-gray-100">{holding.valuationHold ? valuationHoldLabel(holding.valuationHold, locale) : holding.costReviewMessage ? (holding.valueMissing ? ti('common.na') : format(holding.value, holding.baseCurrency)) : holding.fxMissing ? ti('portfolio.holdings.valueNoConversion') : format(holding.value, holding.baseCurrency)}</dd></div>
-        <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colWeight')}</dt><dd className="font-semibold text-gray-100">{weightLabel}</dd></div>
+        <div className="flex justify-between gap-2"><dt className="text-gray-500"><GlossaryTerm k="peso_cartera">{ti('portfolio.holdings.colWeight')}</GlossaryTerm></dt><dd className="font-semibold text-gray-100">{weightLabel}</dd></div>
         <div className="flex items-center justify-between gap-2">
-          <dt className="text-gray-500">{ti('portfolio.holdings.colGain')}</dt>
+          <dt className="text-gray-500"><GlossaryTerm k="ganancia_perdida">{ti('portfolio.holdings.colGain')}</GlossaryTerm></dt>
           <dd className="flex items-center gap-2">
             <span className={`font-semibold ${!gainKnown ? 'text-gray-400' : isPositive ? 'text-green-400' : 'text-red-400'}`}>
               {gainKnown ? format(holding.gain, holding.baseCurrency) : ti('common.na')}
@@ -679,8 +680,8 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
                   <TableHead className="text-right text-gray-400">{ti('portfolio.holdings.colAverage')}</TableHead>
                   <TableHead className="text-right text-gray-400">{ti('portfolio.holdings.colCurrent')}</TableHead>
                   <TableHead className="text-right text-gray-400">{ti('portfolio.holdings.colValue')}</TableHead>
-                  <TableHead className="text-right text-gray-400">{ti('portfolio.holdings.colWeight')}</TableHead>
-                  <TableHead className="text-right text-gray-400">{ti('portfolio.holdings.colGain')}</TableHead>
+                  <TableHead className="text-right text-gray-400"><GlossaryTerm k="peso_cartera">{ti('portfolio.holdings.colWeight')}</GlossaryTerm></TableHead>
+                  <TableHead className="text-right text-gray-400"><GlossaryTerm k="ganancia_perdida">{ti('portfolio.holdings.colGain')}</GlossaryTerm></TableHead>
                   <TableHead className="text-right text-gray-400" title={ti('portfolio.holdings.analystTitle')}>{ti('portfolio.holdings.colAnalyst')}</TableHead>
                   <TableHead className="text-right text-gray-400" title={ti('portfolio.holdings.dcaFairTitle')}>{ti('portfolio.holdings.colDcaFair')}</TableHead>
 

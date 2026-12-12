@@ -42,10 +42,12 @@ export function GlossaryTerm({ k, children, icon = true }: GlossaryTermProps) {
 
 /** Contenido del tooltip: definición y, si la entrada los trae, ventaja, fragilidad y ejemplo genérico. Sin esos campos no se inventa nada. */
 export function GlossaryEntryContent({ entry }: { entry: GlossaryEntry }) {
+  const t = useT();
   return (
     <>
       <p className="font-semibold text-gray-100">{entry.term}</p>
       <p className="mt-1 text-gray-300">{entry.short}</p>
+      {entry.source ? <p className="mt-2 text-xs text-gray-400"><span className="font-medium text-teal-300">{t('glossary.source_label')}: </span>{entry.source}</p> : null}
       {entry.advantages ? <p className="mt-2 text-xs text-gray-400"><span className="font-medium text-teal-300">+ </span>{entry.advantages}</p> : null}
       {entry.disadvantages ? <p className="mt-2 text-xs text-gray-400"><span className="font-medium text-rose-400">− </span>{entry.disadvantages}</p> : null}
       {entry.example ? <p className="mt-2 text-xs italic text-gray-500">{entry.example}</p> : null}

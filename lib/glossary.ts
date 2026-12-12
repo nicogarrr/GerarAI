@@ -42,13 +42,23 @@ export type GlossaryKey =
   | 'moat_data'
   | 'moat_ecosystem'
   | 'moat_capital_barrier'
-  | 'moat_process_advantage';
+  | 'moat_process_advantage'
+  | 'valor_justo'
+  | 'deuda_neta'
+  | 'per'
+  | 'bpa'
+  | 'payout'
+  | 'dividend_yield'
+  | 'peso_cartera'
+  | 'ganancia_perdida';
 
 export interface GlossaryEntry {
   /** Etiqueta visible corta (se muestra en el tooltip como título). */
   term: string;
   /** Definición didáctica en 2-3 líneas. */
   short: string;
+  /** De dónde sale la cifra y qué fecha mirar. Solo cifras clave. */
+  source?: string;
   /** Qué aporta el foso (1 línea). Solo entradas moat_*. */
   advantages?: string;
   /** Fragilidad principal del foso (1 línea). Solo entradas moat_*. */
@@ -63,6 +73,7 @@ export function glossaryEntry(key: GlossaryKey, t: TranslateFn): GlossaryEntry {
   return {
     term: t(map.term),
     short: t(map.short),
+    ...(map.source ? { source: t(map.source) } : {}),
     ...(map.advantages ? { advantages: t(map.advantages) } : {}),
     ...(map.disadvantages ? { disadvantages: t(map.disadvantages) } : {}),
     ...(map.example ? { example: t(map.example) } : {}),

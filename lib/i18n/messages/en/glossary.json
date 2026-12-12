@@ -143,5 +143,46 @@
     "advantages": "The edge lives in the organization, not in a patent: hard to see and to copy from outside.",
     "disadvantages": "It dilutes if key people leave or the company grows messy.",
     "example": "A factory producing with half the defect rate of its sector average."
-  }
+  },
+  "valor_justo": {
+    "term": "Fair value",
+    "short": "Estimated value per share from the model (published thesis or valuation engine), not the market price. Read it as a range with assumptions: change growth, margin or WACC and the value moves. The gap to price is the margin of safety, not a promise of return.",
+    "source": "The figure states which source rules (published thesis or engine) and its date; if missing, treat it as an undated estimate and check it in Valuation."
+  },
+  "deuda_neta": {
+    "term": "Net debt",
+    "short": "Total debt minus cash and equivalents. Positive: the company owes more than its cash; negative: net cash. Watch what each source includes (leases, pensions): two 'net debts' with different definitions are not comparable.",
+    "source": "From the latest filed balance sheet; check the period date next to the figure, not today's date."
+  },
+  "per": {
+    "term": "P/E (price / earnings)",
+    "short": "Share price divided by earnings per share (EPS). It says how much you pay per unit of annual earnings. Only compare similar companies on the same EPS basis (trailing 12 months or estimated): a low P/E can mean cheap or earnings about to fall.",
+    "source": "Price is market data (with its date/time) and EPS is for the stated period; if currencies mix, the app shows N/A instead of a false P/E."
+  },
+  "bpa": {
+    "term": "EPS (earnings per share)",
+    "short": "Net income divided by share count. It is the denominator of P/E and payout. Check whether it is trailing 12 months or estimated, its currency and whether it is diluted: changing the basis changes every ratio that uses it.",
+    "source": "From filed results; the date that matters is the period and its publication, not the download date."
+  },
+  "payout": {
+    "term": "Payout (dividend / earnings)",
+    "short": "Share of earnings paid as dividend: dividend per share divided by EPS. Near or above 100% the dividend is not covered by the period's earnings and may rely on cash or debt. For cyclicals, look at several years, not one.",
+    "source": "Dividend and EPS must share period and currency; if they do not match, N/A is shown."
+  },
+  "dividend_yield": {
+    "term": "Dividend yield",
+    "short": "Annual dividend per share divided by price. It rises when price falls, so a very high yield can warn of an expected cut, not a bargain. It excludes taxes and does not guarantee the dividend will hold.",
+    "source": "Dividend is declared/annualised and price is market data with its date; a special dividend inflates the figure."
+  },
+  "peso_cartera": {
+    "term": "Portfolio weight",
+    "short": "Position value divided by total portfolio value, in %. It is your real exposure to that company: a thesis alert matters in proportion to this weight. If a quote or currency conversion is missing, weight may be N/A instead of an invented number.",
+    "source": "Computed from the prices and FX rates of the portfolio snapshot you are viewing; reload to refresh its date."
+  },
+  "ganancia_perdida": {
+    "term": "P/L (gain / loss)",
+    "short": "Difference between current value and purchase cost, in your base currency and %. It includes the currency effect since each purchase, so it differs from how the share moved in its own currency. Without verified cost or conversion, N/A is shown.",
+    "source": "Cost from your recorded and imported trades; if cost comes from an unverified statement, the app flags it."
+  },
+  "source_label": "Source and date"
 }
