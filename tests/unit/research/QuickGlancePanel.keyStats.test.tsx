@@ -28,6 +28,7 @@ const ttm: ResearchTtm = {
 
 const stats = (over: Partial<KeyStats> = {}): KeyStats => ({
     symbol: 'TEST',
+    adr_ratio_unknown: false,
     fetched_at: 0,
     currency: 'USD',
     range_52w: { low: 80, high: 130.5, source: 'Cierres diarios guardados en GerarAI', sessions: 250 },
