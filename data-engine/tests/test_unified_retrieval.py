@@ -423,3 +423,77 @@ def test_variantes_una_sola_busqueda_v2_y_legacy_por_variante():
         "pasaje de margen de seguridad",
         "pasaje de margin of safety",
     ]
+
+
+def test_single_flight_compartido_chat_y_query(monkeypatch):
+    """A20: /query y la pata v2 del chat comparten lock y deadline.
+
+    Antes /query no tenia ni deadline ni single-flight: N consultas
+    simultaneas apilaban N reranks en el backend, el OOM que #8161 cerro
+    en el chat seguia abierto por esa puerta.
+    """
+    import threading
+    import time
+
+    from app.services.knowledge_rag import runtime
+    from app.services.unified_retrieval import _KnowledgeDegraded, _run_v2_with_deadline
+
+    en_curso = threading.Event()
+    liberar = threading.Event()
+
+    def primera():
+        en_curso.set()
+        liberar.wait(timeout=5)
+        return "ok"
+
+    hilo = threading.Thread(
+        target=lambda: runtime.run_search_bounded(primera, timeout_s=5), daemon=True
+    )
+    hilo.start()
+    assert en_curso.wait(timeout=5)
+    inicio = time.monotonic()
+    with pytest.raises(_KnowledgeDegraded, match="single-flight"):
+        _run_v2_with_deadline(lambda: "nunca", timeout_s=5)
+    assert time.monotonic() - inicio < 1.0
+    liberar.set()
+    hilo.join(timeout=5)
+
+
+def test_no_marca_caliente_sin_modelos_cargados(monkeypatch):
+    """A20: un fallo antes de cargar modelos no desactiva la guarda.
+
+    mark_models_warm en finally tras cualquier intento dejaba la guarda de
+    memoria apagada para siempre aunque no se hubiera cargado nada.
+    """
+    from app.core.config import Settings
+    from app.services import hybrid_retrieval
+    from app.services.knowledge_rag import runtime
+
+    settings = Settings(_env_file=None, knowledge_rag_reranker_model="")
+    monkeypatch.setattr(runtime, "_models_warm", False)
+    monkeypatch.setattr(hybrid_retrieval, "_MODEL_CACHE", {})
+    assert runtime.mark_models_warm_if_loaded(settings) is False
+    assert runtime._models_warm is False
+    monkeypatch.setattr(
+        hybrid_retrieval,
+        "_MODEL_CACHE",
+        {("dense", object, settings.knowledge_rag_dense_model): object()},
+    )
+    assert runtime.mark_models_warm_if_loaded(settings) is True
+    assert runtime._models_warm is True
+
+
+def test_search_capacity_status_dice_la_verdad(monkeypatch):
+    """A20: /status expone si la busqueda puede correr en este proceso."""
+    from app.core.config import Settings
+    from app.services.knowledge_rag import runtime
+
+    settings = Settings(_env_file=None, knowledge_rag_min_headroom_gb=2.4)
+    monkeypatch.setattr(runtime, "_models_warm", False)
+    monkeypatch.setattr(runtime, "cgroup_headroom_bytes", lambda: int(1.67 * (1 << 30)))
+    status = runtime.search_capacity_status(settings)
+    assert status["search_available_in_this_process"] is False
+    assert status["headroom_gib"] == pytest.approx(1.67, abs=0.01)
+    assert status["search_timeout_s"] == 20.0
+    monkeypatch.setattr(runtime, "cgroup_headroom_bytes", lambda: int(3.9 * (1 << 30)))
+    assert runtime.search_capacity_status(settings)["search_available_in_this_process"] is True
