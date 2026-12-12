@@ -17,11 +17,14 @@ import {
   Filter,
   CalendarDays,
   Gauge,
+  Globe,
   Home,
+  Layers,
   Library,
   Lightbulb,
   LineChart,
   Newspaper,
+  PiggyBank,
   Receipt,
   Settings,
   Shield,
@@ -117,6 +120,9 @@ export const NAV_SECTIONS: NavSection[] = [{
     // vive en /recomendaciones (página en main desde #7766) y cuelga del hub
     // Research; sin entrada aquí solo se llegaba por URL o por el buscador.
     { href: '/recomendaciones', labelKey: 'nav.items.recomendaciones', icon: Sparkles },
+    // Iconos distintos también dentro de cada subnav (A15): en Descubrir
+    // LineChart se repetía en Screener/Mercados/Temas y CalendarDays en
+    // DCA/Calendario macro; Mercados=Globe, Temas=Layers, DCA=PiggyBank.
     // Iconos distintos (A14): Recomendaciones y ProPicks compartían
     // Lightbulb uno junto al otro en el menú; dos rankings que compiten
     // no deben parecer el mismo destino. ProPicks conserva Lightbulb.
@@ -195,7 +201,7 @@ export const ROUTE_CATALOG: NavSection[] = [
       {
         href: '/mercados',
         labelKey: 'nav.items.panoramaMercado',
-        icon: LineChart,
+        icon: Globe,
         hub: '/discover',
         descriptionKey: 'nav.descriptions.panoramaMercado',
       },
@@ -253,8 +259,8 @@ export const ROUTE_CATALOG: NavSection[] = [
       // y subnav. Sin descriptionKey a propósito: no hay texto de tarjeta
       // para la DCA y la tarjeta de Descubrir queda para cuando exista una
       // clave i18n nueva (con en.compact.json).
-      { href: '/dca', labelKey: 'propicks.tabs.dca', icon: CalendarDays, hub: '/discover' },
-      { href: '/temas', labelKey: 'nav.items.temas', icon: LineChart, hub: '/discover', descriptionKey: 'nav.descriptions.temas' },
+      { href: '/dca', labelKey: 'propicks.tabs.dca', icon: PiggyBank, hub: '/discover' },
+      { href: '/temas', labelKey: 'nav.items.temas', icon: Layers, hub: '/discover', descriptionKey: 'nav.descriptions.temas' },
       { href: '/cuellos', labelKey: 'nav.items.cuellos', icon: Gauge, hub: '/discover', descriptionKey: 'nav.descriptions.cuellos' },
       { href: '/macro-calendar', labelKey: 'nav.items.calendarioMacro', icon: CalendarDays, hub: '/discover', descriptionKey: 'nav.descriptions.calendarioMacro' },
       { href: '/cripto', labelKey: 'nav.items.cripto', icon: Bitcoin, hub: '/discover', descriptionKey: 'nav.descriptions.cripto' },
