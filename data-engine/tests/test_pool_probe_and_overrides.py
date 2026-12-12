@@ -204,3 +204,62 @@ def test_catalogs_cover_real_route_values():
     assert set(pol.group(1).split("|")) <= pool_probe._QUERY_CATALOG["sort"]
     news = re.search(r"lane: Literal\[([^\]]+)\]", (routes / "news.py").read_text())
     assert set(re.findall(r'"(\w+)"', news.group(1))) <= pool_probe._QUERY_CATALOG["lane"]
+
+
+def test_latency_summary_aggregates_by_route_template(caplog):
+    import asyncio
+    from types import SimpleNamespace
+
+    async def app(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+
+    async def run():
+        mw = pool_probe.SlowRequestMiddleware(
+            app, threshold_s=60, pool_out=lambda: 1,
+            summary_interval_s=0, summary_every=3,
+        )
+        for ticker in ("AAPL", "MSFT"):
+            scope = {
+                "type": "http", "method": "GET",
+                "path": f"/api/watchlist/dca-signals/{ticker}/backtest",
+                "query_string": b"",
+                "route": SimpleNamespace(
+                    path="/api/watchlist/dca-signals/{symbol}/backtest"
+                ),
+            }
+            await mw(scope, None, lambda m: asyncio.sleep(0))
+        scope = {
+            "type": "http", "method": "GET", "path": "/api/propicks/gems",
+            "query_string": b"",
+            "route": SimpleNamespace(path="/api/propicks/gems"),
+        }
+        await mw(scope, None, lambda m: asyncio.sleep(0))
+
+    with caplog.at_level(logging.WARNING, logger=pool_probe.logger.name):
+        asyncio.run(run())
+    assert "latency summary" in caplog.text
+    assert "GET /api/watchlist/dca-signals/{symbol}/backtest n=2" in caplog.text
+    assert "GET /api/propicks/gems n=1" in caplog.text
+    # La plantilla nunca lleva el ticker concreto.
+    assert "AAPL" not in caplog.text and "MSFT" not in caplog.text
+
+
+def test_latency_summary_unmatched_route_and_no_summary_before_due(caplog):
+    import asyncio
+
+    async def app(scope, receive, send):
+        await send({"type": "http.response.start", "status": 404, "headers": []})
+
+    async def run():
+        mw = pool_probe.SlowRequestMiddleware(
+            app, threshold_s=60, pool_out=lambda: 1,
+            summary_interval_s=0, summary_every=2,
+        )
+        scope = {"type": "http", "method": "GET", "path": "/nope", "query_string": b""}
+        await mw(scope, None, lambda m: asyncio.sleep(0))
+        assert "latency summary" not in caplog.text
+        await mw(scope, None, lambda m: asyncio.sleep(0))
+
+    with caplog.at_level(logging.WARNING, logger=pool_probe.logger.name):
+        asyncio.run(run())
+    assert "GET unmatched n=2" in caplog.text
