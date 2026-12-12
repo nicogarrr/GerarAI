@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, mkdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import type { PaperCalibration } from '../lib/actions/paper-trading.actions';
@@ -18,11 +18,21 @@ async function render(data?: PaperCalibration): Promise<string> {
     const dir = 'node_modules/.cache/paper-calibration-render';
     mkdirSync(dir, { recursive: true });
     try {
+    // Alias @/ -> fichero real; un .tsx (p. ej. ui/button) se transpila a la
+    // cache porque node no carga .tsx (antes se apuntaba a button.ts, que no
+    // existe, y los tests de paper morian con ERR_MODULE_NOT_FOUND).
+    const resolveAlias = (p: string): string => {
+        if (existsSync(`${process.cwd()}/${p}.ts`)) return pathToFileURL(`${process.cwd()}/${p}.ts`).href;
+        const out = `${dir}/${p.replaceAll('/', '_')}.mjs`;
+        writeFileSync(out, ts.transpileModule(readFileSync(`${p}.tsx`, 'utf8'), {
+            compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+        }).outputText.replace(/from ['"]@\/([^'"]+)['"]/g, (_m: string, q: string) => `from '${resolveAlias(q)}'`));
+        return pathToFileURL(`${process.cwd()}/${out}`).href;
+    };
         writeFileSync(`${dir}/view.mjs`, ts.transpileModule(readFileSync('components/proPicks/PaperCalibrationView.tsx', 'utf8'), {
             compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
         }).outputText
-            // Alias @/ → fichero real (formato e idioma de lib/).
-            .replace(/from '@\/([^']+)'/g, (_m, p) => `from '${pathToFileURL(`${process.cwd()}/${p}.ts`).href}'`));
+            .replace(/from ['"]@\/([^'"]+)['"]/g, (_m, p) => `from '${resolveAlias(p)}'`));
         const mod = await import(`${process.cwd()}/${dir}/view.mjs`);
         return renderToStaticMarkup(createElement(mod.PaperCalibrationView, { data }));
     } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -46,7 +56,7 @@ test('empty or tiny sample keeps warning and missing bins rates', async () => {
 });
 test('zero Brier remains a real zero, non-finite remains N/D', async () => {
     const html=await render({...payload,brier:0,brier_referencia_sin_informacion:Number.NaN});
-    assert.match(html,/Error Brier<\/dt><dd>0<\/dd>/);assert.match(html,/Referencia sin información<\/dt><dd>N\/D<\/dd>/);
+    assert.match(html,/Error Brier<\/dt><dd>0 \(n=30\)<\/dd>/);assert.match(html,/Referencia sin información<\/dt><dd>N\/D<\/dd>/);
 });
 
 test('real backend decimal bins become explicit percentages without changing values', async () => {
