@@ -256,8 +256,17 @@ async def query(payload: QueryRequest, db: Session = Depends(get_db)) -> dict:
                 min_rerank_score=min_rerank_score,
             )
 
+    # Guarda de memoria (A19): sin margen en el cgroup, cargar e5-large +
+    # reranker en el backend (cap 2,5 GiB en prod) arriesga OOM de la API
+    # entera. 503 honesto con el motivo, no un 500 ni un proceso muerto.
+    try:
+        runtime.ensure_search_capacity(settings)
+    except runtime.KnowledgeSearchUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
     try:
         result = await run_in_threadpool(run)
+        runtime.mark_models_warm()
     except Exception as exc:
         _logger.exception("knowledge query failed")
         raise HTTPException(status_code=503, detail="Knowledge index unavailable") from exc
