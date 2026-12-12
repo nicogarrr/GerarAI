@@ -86,7 +86,7 @@ export default async function FilingsYoyPage({ params, searchParams }: {
               </dl>
             </section>)}</div>
             <div className="hidden overflow-x-auto md:block print:block"><table className="w-full text-sm">
-            <thead className="text-left text-xs text-gray-500"><tr><th className="py-1 pr-3">{t('research.filingsYoy.colMetric')}</th><th className="pr-3">{t('research.filingsYoy.colCurrent')}</th><th className="pr-3">{t('research.filingsYoy.colPrevious')}</th><th>{t('research.filingsYoy.colChange')}</th></tr></thead>
+            <thead className="text-left text-xs text-gray-500"><tr><th scope="col" className="py-1 pr-3">{t('research.filingsYoy.colMetric')}</th><th scope="col" className="pr-3">{t('research.filingsYoy.colCurrent')}</th><th scope="col" className="pr-3">{t('research.filingsYoy.colPrevious')}</th><th scope="col">{t('research.filingsYoy.colChange')}</th></tr></thead>
             <tbody>{data.figures.map((fig) => <tr className="border-t border-gray-800" key={`${fig.metric}-${fig.unit}`}>
               <td className="py-1.5 pr-3">{metricLabel(fig.metric, locale)}{fig.outflow ? <span className="block text-xs text-gray-500">{t('research.filingsYoy.outflowNote')}</span> : null}</td>
               <td className="pr-3">{fig.current ? <>{money(fig.current.value, fig.unit, fig.metric, fmt, t, fig.outflow)} {sourceLink(fig.current.source.url)}</> : fmt.na}</td>

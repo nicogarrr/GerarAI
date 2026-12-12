@@ -267,10 +267,10 @@ export default function PortfolioDividends({ projection, userId, ti = esT, f = e
                                 <table className="w-full text-left text-sm">
                                     <thead>
                                         <tr className="border-b border-gray-800 text-xs uppercase tracking-wide text-gray-500">
-                                            <th className="py-2 pr-4">{ti('portfolio.dividends.thMonth')}</th>
-                                            <th className="py-2 pr-4">{ti('portfolio.dividends.thGross')}</th>
-                                            <th className="py-2 pr-4">{ti('portfolio.dividends.thWithholding')}</th>
-                                            <th className="py-2">{ti('portfolio.dividends.thPositions')}</th>
+                                            <th scope="col" className="py-2 pr-4">{ti('portfolio.dividends.thMonth')}</th>
+                                            <th scope="col" className="py-2 pr-4">{ti('portfolio.dividends.thGross')}</th>
+                                            <th scope="col" className="py-2 pr-4">{ti('portfolio.dividends.thWithholding')}</th>
+                                            <th scope="col" className="py-2">{ti('portfolio.dividends.thPositions')}</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -324,12 +324,12 @@ export default function PortfolioDividends({ projection, userId, ti = esT, f = e
                             <table className="w-full text-left text-sm">
                                 <thead>
                                     <tr className="border-b border-gray-800 text-xs uppercase tracking-wide text-gray-500">
-                                        <th className="py-2 pr-4">{ti('portfolio.dividends.thPosition')}</th>
-                                        <th className="py-2 pr-4">{ti('portfolio.dividends.thShares')}</th>
-                                        <th className="py-2 pr-4">{ti('portfolio.dividends.thPayments')}</th>
-                                        <th className="py-2 pr-4">{ti('portfolio.dividends.thGrossCur', { currency: baseCurrency })}</th>
-                                        <th className="py-2 pr-4">{ti('portfolio.dividends.thWithholding')}</th>
-                                        <th className="py-2">{ti('portfolio.dividends.thWithheldCur', { currency: baseCurrency })}</th>
+                                        <th scope="col" className="py-2 pr-4">{ti('portfolio.dividends.thPosition')}</th>
+                                        <th scope="col" className="py-2 pr-4">{ti('portfolio.dividends.thShares')}</th>
+                                        <th scope="col" className="py-2 pr-4">{ti('portfolio.dividends.thPayments')}</th>
+                                        <th scope="col" className="py-2 pr-4">{ti('portfolio.dividends.thGrossCur', { currency: baseCurrency })}</th>
+                                        <th scope="col" className="py-2 pr-4">{ti('portfolio.dividends.thWithholding')}</th>
+                                        <th scope="col" className="py-2">{ti('portfolio.dividends.thWithheldCur', { currency: baseCurrency })}</th>
                                     </tr>
                                 </thead>
                                 <tbody>

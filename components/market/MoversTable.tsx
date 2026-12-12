@@ -44,7 +44,7 @@ export async function MoversTable({ rows, caption, tickerSets, showVolume = fals
           {rows.map((row) => (
             <tr className="block rounded-xl border border-gray-700/60 bg-surface-2/50 p-4 md:table-row md:rounded-none md:border-0 md:border-b md:border-gray-900 md:bg-transparent md:p-0" key={row.ticker}>
               <th className="flex items-center justify-between gap-3 py-1 text-left text-sm font-normal md:table-cell md:py-3 md:pr-2" scope="row">
-                {/* Etiqueta visual de la tarjeta: duplica la cabecera <th>,
+                {/* Etiqueta visual de la tarjeta: duplica la cabecera de columna,
                     que el lector de pantalla ya anuncia. Sin aria-hidden, el
                     nombre accesible de la fila empezaba por «Empresa» y los
                     tests que buscan la fila por ticker dejaban de encontrarla. */}

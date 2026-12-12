@@ -195,13 +195,13 @@ export default function PortfolioForecast({ forecast, ti = esT, f = esF }: { for
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-gray-800 text-xs uppercase tracking-wide text-gray-500">
-                <th className="py-2 pr-4">{ti('portfolio.forecast.thPosition')}</th>
-                <th className="py-2 pr-4">{ti('portfolio.forecast.thWeight')}</th>
-                <th className="py-2 pr-4">{ti('portfolio.forecast.thBear')}</th>
-                <th className="py-2 pr-4">{ti('portfolio.forecast.thBase')}</th>
-                <th className="py-2 pr-4">{ti('portfolio.forecast.thBull')}</th>
-                <th className="py-2 pr-4">{ti('portfolio.forecast.thExpected')}</th>
-                <th className="py-2">{ti('portfolio.forecast.thBasis')}</th>
+                <th scope="col" className="py-2 pr-4">{ti('portfolio.forecast.thPosition')}</th>
+                <th scope="col" className="py-2 pr-4">{ti('portfolio.forecast.thWeight')}</th>
+                <th scope="col" className="py-2 pr-4">{ti('portfolio.forecast.thBear')}</th>
+                <th scope="col" className="py-2 pr-4">{ti('portfolio.forecast.thBase')}</th>
+                <th scope="col" className="py-2 pr-4">{ti('portfolio.forecast.thBull')}</th>
+                <th scope="col" className="py-2 pr-4">{ti('portfolio.forecast.thExpected')}</th>
+                <th scope="col" className="py-2">{ti('portfolio.forecast.thBasis')}</th>
               </tr>
             </thead>
             <tbody>

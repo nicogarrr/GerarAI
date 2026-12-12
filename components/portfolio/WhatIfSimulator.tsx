@@ -185,9 +185,9 @@ export default function WhatIfSimulator({ holdings }: { holdings: WhatIfHolding[
                     <table className="w-full text-sm">
                         <thead>
                             <tr className="border-b border-gray-700 text-left">
-                                <th className="py-2 pr-2 font-medium" />
-                                <th className="py-2 pr-2 font-medium">{ti('portfolio.whatIf.current')}</th>
-                                <th className="py-2 font-medium">{ti('portfolio.whatIf.hypothetical')}</th>
+                                <th scope="col" className="py-2 pr-2 font-medium" />
+                                <th scope="col" className="py-2 pr-2 font-medium">{ti('portfolio.whatIf.current')}</th>
+                                <th scope="col" className="py-2 font-medium">{ti('portfolio.whatIf.hypothetical')}</th>
                             </tr>
                         </thead>
                         <tbody>
