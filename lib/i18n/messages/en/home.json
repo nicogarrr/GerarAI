@@ -60,12 +60,12 @@
   "fair": {
     "none": "No fair value",
     "inferred": "INFERRED",
-    "abbr": "FV",
+    "abbr": "Fair value",
     "title": "Fair value · {label}",
     "source": {
       "tesis": "thesis",
       "motor": "engine",
-      "orient": "engine orient."
+      "orient": "engine (indicative)"
     }
   },
   "steps": {
