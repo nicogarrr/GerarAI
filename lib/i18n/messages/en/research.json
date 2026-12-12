@@ -381,6 +381,7 @@
     "range52wDates": "Low {low} · High {high}",
     "range52wToday": "today",
     "range52wExtended": "extended by the live price",
+    "range52wYahooNoDates": "Yahoo range, no extreme dates",
     "roicLabel": "ROIC (model, projected) / WACC",
     "roicNote": "Projected base scenario · {period}",
     "betaLabel": "Beta",

@@ -174,7 +174,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
   // en NVDA) y parece un rango roto. La nota dice ahora de qué fecha es
   // cada extremo y si el vivo lo amplió («hoy»): un mínimo nuevo es un
   // dato, no un bug. Sin fechas guardadas (rango de Yahoo) no se inventa
-  // ninguna.
+  // ninguna: la nota lo dice explícitamente (A13 H-4).
   const storedRange = keyStats?.range_52w ?? null;
   const rangeCurrency = keyStats?.currency;
   const range = canonical52WeekRange(storedRange, livePrice, rangeCurrency, liveCurrency);
@@ -193,7 +193,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
         ? t('research.glance.range52wDates', { low: lowLabel, high: highLabel })
         : null,
       range.extended ? t('research.glance.range52wExtended') : null,
-      storedRange.source.startsWith('Yahoo') ? null : t('research.glance.sourceOwnCloses'),
+      storedRange.source.startsWith('Yahoo') ? t('research.glance.range52wYahooNoDates') : t('research.glance.sourceOwnCloses'),
     ].filter((note): note is string => note !== null);
     rows.push(
       <Row
