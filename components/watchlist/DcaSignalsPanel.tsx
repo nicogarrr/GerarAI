@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import { Card, CardContent } from '@/components/ui/card';
-import DcaAlertSettingsList from '@/components/watchlist/DcaAlertSettingsList';
 // Los controles siguen diferidos; el disclosure nativo funciona antes de hidratar.
 import {
+    LazyDcaAlertSettingsList as DcaAlertSettingsList,
     LazyDcaEvaluateButton as DcaEvaluateButton,
 } from '@/components/watchlist/LazyDcaControls';
 import { dcaRunSummary } from '@/lib/dca/format';
