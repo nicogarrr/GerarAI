@@ -1363,12 +1363,14 @@ class ChatSynthesisService:
                     or produced_nothing
                     or states_no_data
                 )
-                confidence = declared_confidence
-                if insufficient:
-                    # No evidence, or the model itself said there is none: a
-                    # confident answer would be the most misleading output the
-                    # system can produce.
-                    confidence = min(confidence, MAX_CONFIDENCE_WITHOUT_FACTS)
+                # La confianza visible se DERIVA de la evidencia verificada
+                # (fuentes + citas que sobrevivieron a la verificacion), no
+                # de lo que el modelo declara de si mismo: un modelo puede
+                # declarar 0,99 con una sola fuente. Lo declarado queda solo
+                # en llm_trace para auditar la divergencia (A18).
+                confidence = self._derived_confidence(
+                    baseline, sections, insufficient=insufficient
+                )
 
                 baseline.sections = sections
                 # Lo visible es la prosa natural; las secciones verificadas
@@ -1391,6 +1393,8 @@ class ChatSynthesisService:
                     "citation_verification": True,
                     "json_validity": True,
                     "evaluation_score": confidence,
+                    "declared_confidence": declared_confidence,
+                    "confidence_source": "derived_from_verified_evidence",
                     "request_id": response.request_id,
                     # Que miembros fallaron antes de responder este (vacio = el primero).
                     "fallback_trail": list(response.fallback_trail),
@@ -1893,6 +1897,32 @@ class ChatSynthesisService:
         if not baseline.sources:
             return 0.0
         return min(0.75, 0.20 + facts * 0.06 + primary * 0.04)
+
+    @classmethod
+    def _derived_confidence(
+        cls, baseline: ChatResponse, sections: list, *, insufficient: bool
+    ) -> float:
+        """Confianza de la sintesis LLM derivada de evidencia verificada.
+
+        Base: la misma formula determinista del fallback (fuentes
+        financieras/primarias, techo 0,75). Suma solo por citas DISTINTAS
+        que sobrevivieron a ``_verified_sections`` (+0,02, techo +0,10 y
+        0,85 total: ni con todo citado se promete certeza). Sin fuentes, 0.
+        Con insuficiencia re-derivada, techo MAX_CONFIDENCE_WITHOUT_FACTS:
+        una respuesta sin evidencia no puede sonar segura (A18).
+        """
+        base = cls._baseline_confidence(baseline)
+        if base == 0.0:
+            return 0.0
+        cited = {
+            citation
+            for section in sections
+            for citation in (getattr(section, "citations", None) or [])
+        }
+        confidence = min(0.85, base + min(0.10, 0.02 * len(cited)))
+        if insufficient:
+            confidence = min(confidence, MAX_CONFIDENCE_WITHOUT_FACTS)
+        return round(confidence, 4)
 
     @staticmethod
     def _debate_enabled(enable_debate: bool | None) -> bool:
