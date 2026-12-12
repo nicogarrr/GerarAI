@@ -62,15 +62,17 @@ export default async function Home() {
             */}
             {/* El calendario (logos grandes, lectura rápida) va entre Alertas y
                 Watchlist: PersonalizedOverview lo pinta en su sitio. */}
-            {/* El contexto de mercado no bloquea el resto del inicio: los
-                índices llegan por streaming y el dashboard personal ya pinta
-                sus propios esqueletos. */}
-            <Suspense fallback={<div aria-hidden="true" className="h-28 animate-pulse rounded-lg bg-gray-900/40" />}>
-                <HomeMarketStrip />
-            </Suspense>
             <PersonalizedOverview
                 userId={userId}
                 earningsCalendar={earningsCalendar}
+                afterToday={(
+                    /* El contexto de mercado va tras «Qué ha cambiado», no
+                       antes: en móvil la primera pantalla es lo personal.
+                       No bloquea el resto: llega por streaming. */
+                    <Suspense fallback={<div aria-hidden="true" className="h-24 animate-pulse rounded-lg bg-gray-900/40" />}>
+                        <HomeMarketStrip />
+                    </Suspense>
+                )}
                 afterAlerts={(
                     <Suspense fallback={null}>
                         <EarningsDayStrip calendarPromise={earningsCalendar} />
