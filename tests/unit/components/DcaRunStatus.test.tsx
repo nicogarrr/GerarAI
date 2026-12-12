@@ -136,7 +136,7 @@ describe('DcaSignalsPanel última ejecución', () => {
 describe('DcaSignalsPanel concordancia', () => {
     it('una sola empresa no dice «1 empresas»', () => {
         render(<DcaSignalsPanel data={panel([item()], null)} unavailable={false} />);
-        expect(screen.getByTestId('dca-signals').textContent).toContain('(1 empresa)');
+        expect(screen.getByTestId('dca-signals').textContent).toContain('(1 empresa · watchlist y cartera)');
         expect(screen.getByTestId('dca-signals').textContent).not.toContain('1 empresas');
     });
     it('un solo omitido va en singular', () => {
