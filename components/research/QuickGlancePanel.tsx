@@ -241,6 +241,10 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
       <Row
         key="marketcap"
         label={t('research.glance.marketCapLabel')}
+        // Yahoo no oficial con caché de hasta 6 h (key_stats_service): sin
+        // fuente parecía cifra oficial y no cuadraba con precio x acciones
+        // de esta misma tabla (A15, datos-coherencia).
+        note={t('research.dividends.sourceYahoo')}
         value={formatMarketCap(keyStats.market_cap, statCurrency)}
       />,
     );
@@ -318,7 +322,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
         label={t('research.glance.volumeLabel')}
         note={keyStats.avg_volume != null
           ? t('research.glance.volumeAvgNote', { amount: formatCompact(keyStats.avg_volume, { maximumFractionDigits: 1 }) })
-          : undefined}
+          : t('research.dividends.sourceYahoo')}
         value={formatCompact(keyStats.volume, { maximumFractionDigits: 1 })}
       />,
     );
@@ -328,6 +332,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
       <Row
         key="shares"
         label={t('research.glance.sharesLabel')}
+        note={t('research.dividends.sourceYahoo')}
         value={formatCompact(keyStats.shares_outstanding, { maximumFractionDigits: 1 })}
       />,
     );
