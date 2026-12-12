@@ -6164,6 +6164,10 @@ export interface paths {
          * Create Run
          * @description Execute the funnel now and persist the result (idempotent per call:
          *     every call is a new run row; history is the point).
+         *
+         *     Si ya hay un embudo en curso (otra pestaña, reintento tras timeout o el
+         *     run diario) responde 409 honesto en vez de apilar un segundo recorrido
+         *     completo del universo (A16, F-4 de A15).
          */
         post: operations["create_run_api_propicks_runs_post"];
         delete?: never;
@@ -6690,7 +6694,18 @@ export interface paths {
         };
         /**
          * Get Llm Availability
-         * @description Only local config/breakers. Never spends tokens or reads another key's quota.
+         * @description Breakers locales + cuota real de Go. Nunca gasta tokens.
+         *
+         *     ``resets_at`` (A13-H1) es la fecha REAL de renovación semanal de Go
+         *     cuando su cuota está agotada, que el breaker local no conoce (tope
+         *     24 h). A14: la consulta a ``/usage`` (caché de 15 min, también
+         *     negativa) se hace SIEMPRE en la cadena de plataforma, no solo cuando
+         *     ya hay pausa: los breakers viven en memoria y un reinicio del
+         *     backend los borra, dejando la disponibilidad en «unverified» con la
+         *     cuota agotada hasta el domingo. Si /usage dice agotada, se siembran
+         *     los breakers de Go hasta ``resetsAt`` y se recalcula: chat/debate
+         *     quedan degradados si hay respaldo, tesis/análisis en pausa con la
+         *     fecha real. Con clave propia (BYOK) la cuota de Go no aplica.
          */
         get: operations["get_llm_availability_api_settings_llm_availability_get"];
         put?: never;
@@ -8329,9 +8344,11 @@ export interface paths {
          * Watchlist Metrics
          * @description Market cap y PER de respaldo para emisoras sin cobertura del
          *     proveedor US (QA AENA/ASML): market_cap del proveedor o derivado
-         *     (precio x acciones, servicio derived_market_cap) y PER = ultimo cierre
-         *     / EPS diluido del ultimo ejercicio anual. Nulo honesto cuando no hay
-         *     base: nunca se fabrica el numero.
+         *     (precio x acciones, servicio derived_market_cap) y PER canónico =
+         *     ultimo cierre / BPA diluido TTM (el mismo BPA que la ficha, A15-4),
+         *     con respaldo cierre / EPS diluido del ultimo ejercicio anual cuando
+         *     no hay TTM vigente. Nulo honesto cuando no hay base: nunca se
+         *     fabrica el numero.
          */
         get: operations["watchlist_metrics_api_watchlist_metrics__symbol__get"];
         put?: never;
@@ -8631,6 +8648,15 @@ export interface paths {
          *     sigue en 200 — la presión es transitoria y se autocompone, y un 503 aquí
          *     marcaría el contenedor como unhealthy (el healthcheck Docker es este
          *     endpoint) y pararía los despliegues que esperan a healthy.
+         *
+         *     El ``status`` agregado es honesto (A14): ``ready`` solo si TODOS los
+         *     checks están ``ok``. Antes una dependencia opcional caída (p. ej.
+         *     object_storage con error, medido en producción el 12-dic-2026) dejaba
+         *     ``status: ready`` y un monitor externo que solo mirase el campo
+         *     agregado —o alertase sobre él— no veía la caída. El código HTTP no
+         *     cambia: 503 solo si fallan BD o LLM (hard-required); con una opcional
+         *     caída es 200 + ``degraded``, así el healthcheck Docker (que mira el
+         *     código) no marca el contenedor unhealthy por una dependencia opcional.
          */
         get: operations["health_ready_health_ready_get"];
         put?: never;
@@ -12592,6 +12618,8 @@ export interface components {
             note?: string | null;
             /** Payout Ratio */
             payout_ratio?: number | null;
+            /** Pe Kind */
+            pe_kind?: string | null;
             /** Pe Ratio */
             pe_ratio?: number | null;
             range_52w?: components["schemas"]["Range52w"] | null;
