@@ -78,7 +78,7 @@ export default async function DiscoverWeekBlock() {
         <section aria-labelledby="discover-week-title" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5">
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <div className="min-w-0">
-                    <h2 id="discover-week-title" className="text-lg font-semibold tracking-tight text-gray-100">{t('discover.week.title')}</h2>
+                    <h2 id="discover-week-title" className="text-xl font-semibold tracking-tight text-gray-100">{t('discover.week.title')}</h2>
                     <p className="mt-1 text-sm text-gray-400">{t('discover.week.subtitle')}</p>
                 </div>
                 <Link className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200" href="/calendar">
@@ -91,7 +91,7 @@ export default async function DiscoverWeekBlock() {
                 cuando en realidad faltan fuentes o días (auditoría 6, hallazgo
                 10). Con eventos, el aviso va encima de la lista como antes. */}
             {partial ? (
-                <p className="mb-3 text-xs text-warn">
+                <p className="mb-3 text-sm text-warn">
                     {staleDays.length > 0
                         ? t('discover.week.partialStale', { days: staleDays.map((day) => fmt.formatMarketDate(day)).join(', ') })
                         : t('discover.week.partial')}
@@ -114,16 +114,16 @@ export default async function DiscoverWeekBlock() {
                     {visible.map((event) => {
                         const origin = originLabel(event, t);
                         return (
-                            <li key={`${event.date}-${event.ticker}-${event.type}`} className="flex items-start justify-between gap-3 py-2.5">
+                            <li key={`${event.date}-${event.ticker}-${event.type}`} className="flex items-start justify-between gap-3 py-3.5">
                                 <div className="min-w-0">
-                                    <p className="text-xs text-gray-500">
+                                    <p className="text-sm text-gray-400">
                                         {fmt.formatMarketDate(event.date)} · {eventTypeLabel(event, t)}
                                         {origin ? ` · ${origin}` : ''}
                                     </p>
-                                    <Link className="relative text-sm font-semibold text-teal-300 hover:text-teal-200 before:absolute before:-inset-3.5 before:content-['']" href={`/research/${encodeURIComponent(event.ticker)}`}>
+                                    <Link className="relative text-base font-semibold text-teal-300 hover:text-teal-200 before:absolute before:-inset-3.5 before:content-['']" href={`/research/${encodeURIComponent(event.ticker)}`}>
                                         {event.ticker}
                                     </Link>
-                                    <p className="line-clamp-1 text-xs text-gray-400" title={event.title}>{event.title}</p>
+                                    <p className="line-clamp-1 text-sm text-gray-400" title={event.title}>{event.title}</p>
                                 </div>
                             </li>
                         );
@@ -132,8 +132,8 @@ export default async function DiscoverWeekBlock() {
             )}
 
             {events.length > visible.length ? (
-                <p className="mt-3 text-xs text-gray-500">
-                    <Link className="text-teal-300 hover:text-teal-200" href="/calendar">
+                <p className="mt-3 text-sm text-gray-400">
+                    <Link className="inline-flex min-h-11 items-center text-teal-300 hover:text-teal-200" href="/calendar">
                         {t('discover.week.more', { count: events.length - visible.length })}
                     </Link>
                 </p>
