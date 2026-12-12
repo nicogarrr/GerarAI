@@ -9,8 +9,8 @@ flag. Dato publico oficial (SEC), sin tenant, como market_prices.
 
 Deploy: el carril de ensayo Alembic (reh-rapido.sh) es fail-closed ante
 migraciones nuevas; necesita ensayo manual/marcador reh-approved como el de
-0171/0172/0173/0174. Renumerada 0174->0175->0176 al ocupar product_events y news_url_trgm los
-anteriores en main; si otra PR ocupa 0176, renumerar antes de fusionar.
+0171/0172/0173/0174. Numeracion verificada contra main vivo al fusionar
+(0173/0174/0175/0176 ocupadas): esta es la 0177 y cuelga de 0176.
 """
 
 import sqlalchemy as sa

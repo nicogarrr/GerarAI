@@ -35,7 +35,9 @@ def list_public_deals(
 def get_public_deal(deal_id: int, db: Session = Depends(get_db)) -> dict:
     _require_enabled()
     row = db.get(PublicDeal, deal_id)
-    if row is None:
+    # Fail-closed tambien por id: un incompleto no se publica ni adivinando
+    # la URL; solo completos (anunciado/cerrado/roto, con su estado).
+    if row is None or row.completeness != "completo":
         raise HTTPException(status_code=404, detail="deal_not_found")
     payload = service.deal_payload(db, row, today=datetime.now(UTC).date())
     payload["disclaimer"] = service.DISCLAIMER
