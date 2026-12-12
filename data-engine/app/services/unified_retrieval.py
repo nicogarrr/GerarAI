@@ -98,6 +98,16 @@ class UnifiedResult:
     # caida". Una pata omitida por configuracion (kill-switch, sin sesion)
     # NO es degradacion y no aparece aqui.
     degraded: list[str] = field(default_factory=list)
+    # Patas verificadas que CORRIERON y se abstuvieron (0 pasajes sobre el
+    # corte, A21): la abstencion de la v2 es informacion, no ausencia de
+    # busqueda. Medido en prod 2026-12-12: «¿Que dice Buffett sobre el
+    # margen de seguridad?» puntua top -3,43 en el reranker (corte 2,0) y
+    # la pata legacy rellenaba en silencio con doctrina sin verificar por
+    # hash, confianza plena y sin riesgo visible. Quien rellena tras una
+    # abstencion verificada debe declararla (va tambien en ``degraded``
+    # como ``<pata>_abstained`` para que riesgo/confianza existentes la
+    # recojan sin un canal nuevo).
+    abstained_legs: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         self.abstain = not self.passages
@@ -593,6 +603,7 @@ def retrieve_unified(
         return UnifiedResult(notes=["sin tenant valido: no se recupera nada"])
     notes: list[str] = []
     degraded: list[str] = []
+    abstained_legs: list[str] = []
     merged: list[RetrievedPassage] = []
     dropped_unverified = 0
 
@@ -615,6 +626,16 @@ def retrieve_unified(
                 )
             merged.extend(found)
             dropped_unverified += dropped
+            if not found:
+                # La pata verificada corrio y se abstuvo (A21): sin esto,
+                # el relleno legacy parecia doctrina verificada.
+                abstained_legs.append("knowledge_rag_v2")
+                degraded.append("knowledge_rag_v2_abstained")
+                notes.append(
+                    "knowledge_rag_v2 se abstuvo: ningun pasaje verificado "
+                    "supero el corte de relevancia; lo que sigue es respaldo "
+                    "sin verificar por hash"
+                )
         except _KnowledgeDegraded as exc:
             logger.warning("Unified retrieval: %s", exc)
             notes.append(str(exc))
@@ -697,6 +718,7 @@ def retrieve_unified(
         notes=notes,
         dropped_unverified=dropped_unverified,
         degraded=degraded,
+        abstained_legs=abstained_legs,
     )
 
 
