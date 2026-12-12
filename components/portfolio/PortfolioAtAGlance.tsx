@@ -2,7 +2,7 @@
 
 import { Suspense, use, useMemo } from 'react';
 import { useT, useFormat } from '@/lib/i18n/client';
-import { hasCostBasis } from '@/lib/portfolio-insight';
+import { portfolioGainDisplay } from '@/lib/portfolio-insight';
 import { isBlankPortfolio } from '@/lib/portfolio-blank';
 import { buildAllocationSlices } from '@/lib/portfolio-allocation';
 import { MIN_SESSIONS_FOR_RISK_STATS, hasEnoughRiskHistoryForTearsheet, verifiedRiskCount } from '@/lib/portfolio/risk-history';
@@ -46,16 +46,18 @@ function RiskCell({ promise }: { promise: TearsheetStream }) {
  * Resumen fijo de la cartera, encima de las pestañas: valor total,
  * rentabilidad, mayor peso y riesgo. Se ve igual en todas las pestañas;
  * el detalle (coste, ganancia, donut, estadísticas) sigue en Resumen.
- * Sin base de coste verificada la rentabilidad es N/D, no 0 (misma regla
- * que PortfolioSummary); el mayor peso usa el denominador del donut
+ * Sin ninguna posición valorada la rentabilidad es N/D, no 0 (misma regla
+ * que Inicio y PortfolioSummary: portfolioGainDisplay); el mayor peso usa el denominador del donut
  * (solo posiciones con valor conocido, sin caja).
  */
 export default function PortfolioAtAGlance({ summary, tearsheet }: { summary: PortfolioSummaryType; tearsheet: TearsheetStream }) {
     const ti = useT();
     const f = useFormat();
     const isEmpty = summary.holdings.length === 0;
-    const costReview = summary.holdings.some((holding) => Boolean(holding.costReviewMessage));
-    const noData = isEmpty || costReview || !hasCostBasis(summary);
+    // Misma regla que Inicio (portfolioGainDisplay, A21): parcial declarado
+    // en cuanto hay posiciones valoradas; N/D solo sin ninguna.
+    const gainDisplay = portfolioGainDisplay(summary);
+    const noData = isEmpty || !gainDisplay.displayable;
     const nothingYet = isBlankPortfolio(summary);
     const isPositive = summary.totalGain >= 0;
     const largest = useMemo(() => {
@@ -97,6 +99,7 @@ export default function PortfolioAtAGlance({ summary, tearsheet }: { summary: Po
                 {!noData ? (
                     <p className="mt-1 text-xs text-gray-500">
                         {f.formatMoney(summary.totalGain, summary.baseCurrency, { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'auto' })}
+                        {gainDisplay.partial ? ` · ${ti('home.portfolio.partial')}` : ''}
                     </p>
                 ) : null}
             </div>
