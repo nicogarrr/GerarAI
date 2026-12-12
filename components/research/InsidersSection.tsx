@@ -8,6 +8,7 @@ import { createTranslator } from '@/lib/i18n/translate';
 import { compactUsd, displayInsiderName, type InsiderNature, type InsiderRow, type InsiderSummary, type InsiderWindow } from '@/lib/research/insiders-politicians';
 
 const MAX_ROWS = 15;
+const PREVIEW_ROWS = 5;
 
 const NATURE_KEYS = {
   compra_mercado: 'research.insidersV2.nature.compraMercado',
@@ -96,12 +97,25 @@ export function InsidersSection({ ticker, summary, locale = DEFAULT_LOCALE }: { 
   const year = windows.find((w) => w.days === 365);
   const excluded = Object.entries(year?.excluded ?? {}).filter(([, n]) => (n ?? 0) > 0);
   // Primero lo que importa: compras y ventas en mercado. Si no hay, todo.
+  // Divulgación progresiva: 5 filas con acciones declaradas a la vista, el
+  // resto cargado plegado y las filas sin acciones como «sin verificar»
+  // (no se borran: quedan agrupadas fuera del flujo principal).
   const market = summary.transactions.filter((row) => row.nature === 'compra_mercado' || row.nature === 'venta_mercado');
-  const rows = (market.length ? market : summary.transactions).slice(0, MAX_ROWS);
+  const pool = market.length ? market : summary.transactions;
+  const verifiedRows = pool.filter((row) => row.shares !== null).slice(0, MAX_ROWS);
+  const rows = verifiedRows.slice(0, PREVIEW_ROWS);
+  const moreRows = verifiedRows.slice(PREVIEW_ROWS);
+  const unverifiedRows = pool.filter((row) => row.shares === null);
+  const shownRows = rows.length + moreRows.length + unverifiedRows.length;
   return (
     <div className="grid min-w-0 grid-cols-1 gap-4 [overflow-wrap:anywhere]" data-testid="insiders-section">
       <section>
         <h3 className="mb-2 text-sm font-semibold text-gray-200">{t('research.insidersV2.netTitle')}</h3>
+        {year ? (
+          <p className="mb-2 text-sm text-gray-200">
+            {t('research.insidersV2.summaryLine', { net: compactUsd(year.net_value, locale), buys: year.buys.trades, sells: year.sells.trades })}
+          </p>
+        ) : null}
         <div aria-label={t('research.insidersV2.netTitle')} className="min-w-0 overflow-x-auto focus-visible:outline-2 focus-visible:outline-teal-400" role="region" tabIndex={0}>
           <table className="w-full min-w-[320px] text-left text-sm">
             <thead className="text-xs text-gray-500">
@@ -163,13 +177,32 @@ export function InsidersSection({ ticker, summary, locale = DEFAULT_LOCALE }: { 
         </section>
       ) : null}
       <section>
-        <h3 className="mb-2 text-sm font-semibold text-gray-200">{market.length ? t('research.insidersV2.recentMarketTitle') : t('research.insidersV2.recentTitle')}</h3>
-        <ul className="grid gap-2 md:grid-cols-2">
-          {rows.map((row, index) => <RowCard key={`${row.accession_number}-${index}`} locale={locale} row={row} />)}
-        </ul>
-        {(summary.transactions_total ?? summary.transactions.length) > rows.length ? (
+        <h3 className="mb-1 text-sm font-semibold text-gray-200">{market.length ? t('research.insidersV2.recentMarketTitle') : t('research.insidersV2.recentTitle')}</h3>
+        <p className="mb-2 text-xs text-gray-500">{t('research.insidersV2.formGloss')}</p>
+        {rows.length ? (
+          <ul className="grid gap-2 md:grid-cols-2">
+            {rows.map((row, index) => <RowCard key={`${row.accession_number}-${index}`} locale={locale} row={row} />)}
+          </ul>
+        ) : null}
+        {moreRows.length ? (
+          <details className="mt-2">
+            <summary className="flex min-h-11 cursor-pointer items-center text-sm text-teal-300">{t('research.insidersV2.showMore', { count: moreRows.length })}</summary>
+            <ul className="mt-2 grid gap-2 md:grid-cols-2">
+              {moreRows.map((row, index) => <RowCard key={`${row.accession_number}-${index}`} locale={locale} row={row} />)}
+            </ul>
+          </details>
+        ) : null}
+        {unverifiedRows.length ? (
+          <details className="mt-2">
+            <summary className="flex min-h-11 cursor-pointer items-center text-sm text-gray-400">{t('research.insidersV2.unverifiedGroup', { count: unverifiedRows.length })}</summary>
+            <ul className="mt-2 grid gap-2 md:grid-cols-2">
+              {unverifiedRows.map((row, index) => <RowCard key={`${row.accession_number}-${index}`} locale={locale} row={row} />)}
+            </ul>
+          </details>
+        ) : null}
+        {(summary.transactions_total ?? summary.transactions.length) > shownRows ? (
           <p className="mt-2 text-xs text-gray-500">
-            {t('research.insidersV2.showing', { shown: rows.length, total: summary.transactions_total ?? rows.length })}{' '}
+            {t('research.insidersV2.showing', { shown: shownRows, total: summary.transactions_total ?? shownRows })}{' '}
             <Link className="relative whitespace-nowrap text-teal-300 underline underline-offset-2 before:absolute before:-inset-x-2 before:-inset-y-4 before:content-['']" href={`/insider?ticker=${encodeURIComponent(ticker)}`}>Form 4 →</Link>
           </p>
         ) : null}
