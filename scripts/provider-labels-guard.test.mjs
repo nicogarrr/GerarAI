@@ -37,7 +37,9 @@ test('vistazo: solo el rendimiento de respaldo muestra Yahoo; las notas de calid
     // El payout no vuelve al payout_ratio del proveedor: rendimiento sin
     // fallback de proveedor y payout canonico DPS/BPA.
     assert.match(panel, /providerFallback: false/);
-    assert.match(panel, /canonicalPayout\(keyStats\?\.dividend_rate, eps\?\.value\)/);
+    // A19 (#8160): payout canonico con base ADR (mismo motivo que el PER:
+    // sin dividir por el ratio salia inflado en ADR); pin actualizado.
+    assert.match(panel, /canonicalPayout\(keyStats\?\.dividend_rate, eps\?\.value, adrBasis\(keyStats\)\)/);
 });
 
 test('notas visibles del backend (analistas y key stats) sin nombre de proveedor', () => {
