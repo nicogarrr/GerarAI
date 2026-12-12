@@ -91,12 +91,27 @@ def devices_for(db: Session, tenant_id: int, user_id: str) -> list[PushSubscript
     ).order_by(PushSubscription.id)))
 
 
-def build_payload(alert: ResearchAlert) -> str:
+THESIS_ALERT_TYPES = frozenset({
+    "thesis_broken", "claim_contradicted", "thesis_invalidation",
+    "thesis_invalidation_filing",
+})
+
+
+def build_payload(alert: ResearchAlert, ticker: str | None = None) -> str:
     body = " ".join((alert.message or "").split())
     if len(body) > MAX_BODY_CHARS:
         body = body[: MAX_BODY_CHARS - 1].rstrip() + "…"
+    # Al tocar la notificacion, una alerta de tesis abre la tesis afectada
+    # (mismo destino que la tarjeta en la app); el resto, la bandeja.
+    import re
+    from urllib.parse import quote
+
+    primary = re.split(r"[,\s]+", ticker.strip())[0] if ticker else ""
+    url = "/alerts"
+    if alert.alert_type in THESIS_ALERT_TYPES and re.fullmatch(r"[A-Za-z0-9.\-]{1,20}", primary or ""):
+        url = f"/research/{quote(primary, safe='.-')}?view=thesis"
     return json.dumps({"title": (alert.title or "GerarAI")[:120], "body": body,
-                       "url": "/alerts", "tag": f"alert-{alert.id}"}, ensure_ascii=False)
+                       "url": url, "tag": f"alert-{alert.id}"}, ensure_ascii=False)
 
 
 def _send(info: dict[str, Any], data: str, settings) -> None:
@@ -137,7 +152,13 @@ def send_to_user(db: Session, settings, alert: ResearchAlert) -> dict:
     devices = devices_for(db, tenant_id, user_id) if tenant_id is not None and user_id else []
     if not devices:
         return {"status": "skipped", "error": "Sin dispositivos con notificaciones activadas"}
-    data = build_payload(alert)
+    ticker = None
+    if alert.company_id is not None:
+        from app.models import Company
+
+        company = db.get(Company, alert.company_id)
+        ticker = company.ticker if company else None
+    data = build_payload(alert, ticker)
     delivered = 0
     worst: tuple[str, int | None] | None = None
     order = {"failed": 0, "unknown": 1, "throttled": 2}
