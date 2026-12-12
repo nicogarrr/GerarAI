@@ -305,6 +305,17 @@ def build_casillas(dividends: list[dict], realized: list[dict], fiscal_year: int
     Las ventas entran con su resultado COMPUTABLE del año (gain_base ya neto
     de la pérdida bloqueada por la regla de los 2 meses: lo bloqueado no es
     pérdida computable del ejercicio, se difiere al lote recomprado).
+    Una venta con pérdida parcialmente bloqueada se parte en DOS filas de
+    Renta Web: la parte computable y la parte bloqueada con
+    ``no_imputacion_recompra=True`` (la opción «No imputación de pérdidas
+    por recompra de valores homogéneos» de la pantalla de acciones
+    negociadas, art. 33.5.f LIRPF). Sin partirla, la fila única no cuadra
+    (transmisión − adquisición = pérdida bruta, no la computable) y al
+    teclearla Renta Web computaría la pérdida entera. La parte bloqueada
+    suma en 0328/0331 (se declara y cuantifica) pero NO en 0340 (no se
+    imputa este ejercicio). El reparto transmisión/adquisición es
+    proporcional a la fracción bloqueada de la pérdida bruta, en céntimos,
+    y las dos filas suman exactamente la venta original.
     Totales None cuando falta FX en algún componente (un total parcial
     parecería definitivo y sería incorrecto).
     """
@@ -343,25 +354,69 @@ def build_casillas(dividends: list[dict], realized: list[dict], fiscal_year: int
                 gain_base = None
             if gain_base is None or proceeds_base is None or cost_base is None:
                 group["incomplete"] = True
-            row = {
+            sale_rows = [{
                 "ticker": bucket["ticker"],
                 "date": sale["date"],
                 "transmission_base": _money(Decimal(str(proceeds_base))) if proceeds_base is not None else None,
                 "acquisition_base": _money(Decimal(str(cost_base))) if cost_base is not None else None,
                 "gain_base": _money(Decimal(str(gain_base))) if gain_base is not None else None,
                 "over_sell": over_sell,
-            }
-            group["rows"].append(row)
-            if row["transmission_base"] is not None:
-                group["transmission"] += Decimal(str(row["transmission_base"]))
-            if row["acquisition_base"] is not None:
-                group["acquisition"] += Decimal(str(row["acquisition_base"]))
-            if row["gain_base"] is not None:
-                row_gain = Decimal(str(row["gain_base"]))
-                if row_gain >= 0:
-                    group["gains"] += row_gain
-                else:
-                    group["losses"] += -row_gain
+                "no_imputacion_recompra": False,
+                "blocked_loss_base": 0.0,
+            }]
+            blocked_raw = sale.get("blocked_loss_base")
+            if (
+                not over_sell
+                and blocked_raw is not None
+                and sale_rows[0]["transmission_base"] is not None
+                and sale_rows[0]["acquisition_base"] is not None
+                and sale_rows[0]["gain_base"] is not None
+            ):
+                trans_c = Decimal(str(sale_rows[0]["transmission_base"]))
+                acq_c = Decimal(str(sale_rows[0]["acquisition_base"]))
+                blocked_c = Decimal(str(_money(Decimal(str(blocked_raw)))))
+                raw_loss_c = acq_c - trans_c
+                if blocked_c > 0 and raw_loss_c > 0:
+                    # Parte bloqueada proporcional; adquisición bloqueada =
+                    # transmisión bloqueada + pérdida bloqueada, así cada
+                    # fila cuadra transmisión − adquisición = resultado.
+                    trans_blocked = _money(trans_c * blocked_c / raw_loss_c)
+                    acq_blocked = _money(Decimal(str(trans_blocked)) + blocked_c)
+                    blocked_row = {
+                        "ticker": bucket["ticker"],
+                        "date": sale["date"],
+                        "transmission_base": trans_blocked,
+                        "acquisition_base": acq_blocked,
+                        "gain_base": _money(-blocked_c),
+                        "over_sell": False,
+                        "no_imputacion_recompra": True,
+                        "blocked_loss_base": _money(blocked_c),
+                    }
+                    computable_trans = _money(trans_c - Decimal(str(trans_blocked)))
+                    computable_acq = _money(acq_c - Decimal(str(acq_blocked)))
+                    if computable_trans == 0.0 and computable_acq == 0.0:
+                        sale_rows = [blocked_row]
+                    else:
+                        sale_rows[0]["transmission_base"] = computable_trans
+                        sale_rows[0]["acquisition_base"] = computable_acq
+                        sale_rows.append(blocked_row)
+            group["rows"].extend(sale_rows)
+            # Las sumas 0328/0331/0339/0340 son la suma de las filas tal como
+            # se teclean en Renta Web (en céntimos), no del importe sin
+            # redondear: así el total cuadra con lo que calcula el programa.
+            # La fila bloqueada suma en 0328/0331 pero su pérdida no entra
+            # en 0340: no se imputa este ejercicio (art. 33.5.f LIRPF).
+            for row in sale_rows:
+                if row["transmission_base"] is not None:
+                    group["transmission"] += Decimal(str(row["transmission_base"]))
+                if row["acquisition_base"] is not None:
+                    group["acquisition"] += Decimal(str(row["acquisition_base"]))
+                if row["gain_base"] is not None and not row["no_imputacion_recompra"]:
+                    row_gain = Decimal(str(row["gain_base"]))
+                    if row_gain >= 0:
+                        group["gains"] += row_gain
+                    else:
+                        group["losses"] += -row_gain
 
     dividends_total = sum(
         # nosemgrep: gerarai-money-none-to-zero -- el total se publica como None si algun bloque es incompleto (dividend_incomplete, abajo)
@@ -413,6 +468,12 @@ def build_casillas(dividends: list[dict], realized: list[dict], fiscal_year: int
             "La casilla 0327 es la denominación de los valores (texto), no "
             "un importe: en Renta Web se cumplimenta una fila por valor con "
             "los datos de 'rows'.",
+            "Filas con no_imputacion_recompra=True: pérdida bloqueada por "
+            "la regla de los 2 meses (art. 33.5.f LIRPF). En Renta Web se "
+            "teclea como fila aparte marcando «No imputación de pérdidas "
+            "por recompra de valores homogéneos»; se declara y cuantifica "
+            "pero no se imputa este ejercicio, y aflorará al transmitir "
+            "definitivamente los valores recomprados.",
         ],
     }
 
