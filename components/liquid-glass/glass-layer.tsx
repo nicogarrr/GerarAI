@@ -523,20 +523,20 @@ export function GlassLayer({
   const canvasRef = useRef<HTMLCanvasElement>(null)
   // The droplet mode changes without rebuilding the glass, so the change itself animates.
   const dropletRef = useRef(droplet)
-  dropletRef.current = droplet
+  useLayoutEffect(() => { dropletRef.current = droplet })
   // The room in the picture of the page, each way (`slack`), as two numbers: an object written in place is a new one on every render.
   const roomX = Math.max(0, typeof slack === 'number' ? slack : (slack.x ?? 0))
   const roomY = Math.max(0, typeof slack === 'number' ? slack : (slack.y ?? 0))
   const fixedWidth = typeof slack === 'object' && !!slack.fixedWidth
   // Tint, frost and optics are read on every frame: changing them redraws, never rebuilds.
   const tuneRef = useRef({ tint, blur, optics, restHeight })
-  tuneRef.current = { tint, blur, optics, restHeight }
+  useLayoutEffect(() => { tuneRef.current = { tint, blur, optics, restHeight } })
   const pokeRef = useRef<(() => void) | null>(null)
   useEffect(() => pokeRef.current?.(), [droplet, tint, blur, optics, restHeight])
   // A pulse plays when the value changes, never for the one the glass was mounted with.
   const pulseRef = useRef<(() => void) | null>(null)
   const pulseHoldRef = useRef(pulseHold)
-  pulseHoldRef.current = pulseHold
+  useLayoutEffect(() => { pulseHoldRef.current = pulseHold })
   // The droplet splitting off or melting in: the glass swells once, as under a hover.
   const nodRef = useRef<(() => void) | null>(null)
   const lastDroplet = useRef(droplet)
