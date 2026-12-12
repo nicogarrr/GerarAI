@@ -55,6 +55,11 @@ describe('RouteErrorView', () => {
         expect(screen.getByText('Reference: abc123')).toBeInTheDocument();
     });
 
+    it('con fallback contextual enlaza además a ese destino (Grafo → Biblioteca, A19)', () => {
+        render(<LocaleProvider locale="es"><RouteErrorView error={new Error('x')} reset={vi.fn()} fallback={{ href: '/knowledge', labelKey: 'nav.items.knowledge' }} /></LocaleProvider>);
+        expect(screen.getByRole('link', { name: 'Biblioteca' })).toHaveAttribute('href', '/knowledge');
+    });
+
     it('Reintentar llama a reset', () => {
         const reset = vi.fn();
         view(new Error('x'), reset);
