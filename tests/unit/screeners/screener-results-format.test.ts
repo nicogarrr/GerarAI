@@ -14,6 +14,14 @@ describe('formato de resultados del screener', () => {
         expect(formatScreenCriterionValue('5140000000000', 'market_cap')).toBe('5,14 billones');
     });
 
+    it('importe monetario con la divisa real del hecho, no USD (A19)', () => {
+        expect(formatScreenCriterionValue('5000000000', 'revenue', 'es', 'EUR')).toContain('€');
+        expect(formatScreenCriterionValue('5000000000', 'revenue', 'es', 'USD')).toContain('US$');
+        expect(formatScreenCriterionValue('5000000000', 'revenue')).not.toContain('$');
+        // Peniques no son libras: GBp no debe salir rotulado como GBP.
+        expect(formatScreenCriterionValue('5000000000', 'revenue', 'es', 'GBp')).not.toContain('GBP');
+    });
+
     it('usa los símbolos matemáticos en lugar de ASCII', () => {
         expect(formatScreenOperator('>=')).toBe('≥');
         expect(formatScreenOperator('<=')).toBe('≤');

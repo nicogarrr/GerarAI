@@ -18,6 +18,9 @@ export type EngineScreenRow = {
   coverage_percent: number;
   confidence: string;
   latest_data_at: string | null;
+  /** Dato más viejo que entra en la fila (A19): la frescura real del
+   *  criterio más antiguo, no solo la del más reciente. */
+  oldest_data_at?: string | null;
   missing_fields: string[];
 };
 
@@ -25,6 +28,8 @@ export type EngineScreenRow = {
 export type ScreenResultRow = EngineScreenRow & {
   criteria: Array<ScreenCriterion & {
     left_value?: string;
+    /** Divisa/unidad real del hecho evaluado (A19). */
+    left_unit?: string;
     right_value?: string;
     passed: boolean;
     missing_fields?: string[];
