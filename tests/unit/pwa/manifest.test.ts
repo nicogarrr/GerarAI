@@ -4,6 +4,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import manifest from '@/app/manifest';
+import { APPLE_SPLASH_IMAGES } from '@/lib/pwa/apple-splash';
 
 // Instalabilidad (Chrome/Android): nombre, start_url, display standalone e iconos 192 y 512.
 // Maskable: iconos propios para que Android recorte sin bordes blancos.
@@ -77,5 +78,35 @@ describe('manifest de la PWA', () => {
         const layout = readFileSync('app/layout.tsx', 'utf8');
         expect(layout).toContain("url: '/assets/icons/apple-touch-icon.png'");
         expect(layout).toMatch(/appleWebApp:\s*\{\s*capable:\s*true/);
+    });
+
+    it('accesos directos del icono: rutas reales dentro del alcance, con icono existente', () => {
+        const shortcuts = m.shortcuts ?? [];
+        expect(shortcuts.map((sc) => sc.url)).toEqual(['/portfolio', '/alerts', '/search']);
+        for (const sc of shortcuts) {
+            expect(sc.name).toBeTruthy();
+            expect(sc.url.startsWith(m.scope ?? '/')).toBe(true);
+            // La ruta existe en el App Router (grupo (root) no forma parte de la URL).
+            expect(existsSync(path.join(process.cwd(), 'app', '(root)', sc.url, 'page.tsx')), sc.url).toBe(true);
+            for (const icon of sc.icons ?? []) {
+                expect(existsSync(pub(icon.src)), icon.src).toBe(true);
+            }
+        }
+        expect(m.launch_handler).toEqual({ client_mode: 'navigate-existing' });
+    });
+
+    it('splash de iOS: cada entrada tiene PNG real a su tamaño y el layout lo declara', () => {
+        expect(APPLE_SPLASH_IMAGES.length).toBeGreaterThanOrEqual(8);
+        const seen = new Set<string>();
+        for (const img of APPLE_SPLASH_IMAGES) {
+            expect(seen.has(img.media), img.media).toBe(false);
+            seen.add(img.media);
+            expect(img.media).toContain('orientation: portrait');
+            const file = pub(img.url);
+            expect(existsSync(file), img.url).toBe(true);
+            expect(pngSize(file), img.url).toEqual({ w: img.width, h: img.height });
+        }
+        const layout = readFileSync('app/layout.tsx', 'utf8');
+        expect(layout).toContain('startupImage: APPLE_SPLASH_IMAGES');
     });
 });
