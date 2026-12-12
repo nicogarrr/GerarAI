@@ -261,6 +261,7 @@
     "waitMinutes": "El bloqueo conocido se revisará al actualizar el estado. Espera al menos {minutes} minutos.",
     "waitHour": "El bloqueo conocido se revisará al actualizar el estado. Espera al menos 1 hora.",
     "waitHours": "El bloqueo conocido se revisará al actualizar el estado. Espera al menos {hours} horas.",
+    "resetsAt": "Cuota agotada. Se renueva el {date}.",
     "localOnly": "Vuelve a leer el estado del servidor, sin gastar cuota de modelos y sin preguntar al proveedor.",
     "refresh": "Volver a comprobar",
     "sendCheckBlocked": "No se ha podido comprobar la IA. No se ha enviado ninguna consulta.",

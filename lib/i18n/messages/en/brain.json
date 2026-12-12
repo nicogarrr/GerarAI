@@ -261,6 +261,7 @@
     "waitMinutes": "Refresh to check the known block. Wait at least {minutes} minutes.",
     "waitHour": "Refresh to check the known block. Wait at least 1 hour.",
     "waitHours": "Refresh to check the known block. Wait at least {hours} hours.",
+    "resetsAt": "Quota exhausted. It renews on {date}.",
     "localOnly": "Re-reads the server state, without spending model quota or asking the provider.",
     "refresh": "Check again",
     "sendCheckBlocked": "AI status could not be checked. No question was sent.",

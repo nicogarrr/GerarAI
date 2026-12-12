@@ -114,7 +114,13 @@ def availability(feature: Feature, settings=None):
     except (RuntimeError, ValueError):
         candidates = []
     result = {'feature': feature, 'state': 'off', 'can_start': False,
-              'reason': 'disabled', 'retry_after_seconds': None}
+              'reason': 'disabled', 'retry_after_seconds': None,
+              # Fecha real de renovación de la cuota semanal (Go), cuando el
+              # endpoint la conoce (A13-H1). None = no disponible: el aviso
+              # cae al fallback de espera del breaker («al menos N horas»).
+              # availability() es solo local y nunca la consulta: la rellena
+              # GET /llm/availability a partir de la caché de /llm/usage.
+              'resets_at': None}
     if not candidates:
         return result
     states = [_paused(leaf, model) for leaf, model in candidates]

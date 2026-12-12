@@ -28,5 +28,7 @@ export async function fetchAiAvailability(feature: AiFeature): Promise<AiAvailab
     if (data.feature !== feature || expectedCanStart === null || data.can_start !== expectedCanStart) {
         throw new Error('ai_availability_invalid');
     }
-    return data;
+    // resets_at es opcional en el cuerpo (el backend solo lo rellena en
+    // pausa por cuota/pago cuando conoce la fecha): normalizar a null.
+    return { ...data, resets_at: typeof data.resets_at === 'string' ? data.resets_at : null };
 }
