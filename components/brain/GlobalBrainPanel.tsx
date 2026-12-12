@@ -866,7 +866,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                 {/* Descargo siempre visible sin ensuciar cada respuesta: una
                     línea discreta en el pie del panel (antes no salía en el
                     chat general; solo en biblioteca/expertos). */}
-                <p className="w-full text-center text-xs leading-4 text-gray-500">{t('brain.panel.disclaimer')}</p>
+                <p className="w-full text-center text-xs leading-4 text-slate-400">{t('brain.panel.disclaimer')}</p>
             </CardFooter>
             </DialogPortalContainerProvider>
         </dialog>

@@ -31,7 +31,7 @@ function links(t: ReturnType<typeof useT>, cite: Citation) {
 function Cited({ point }: { point: CitedPoint }) {
   const t = useT();
   return <div className="min-w-0">
-    <div className="break-words text-sm leading-6">{point.nombre && <strong>{point.nombre}: </strong>}<ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{point.text}</ReactMarkdown></div>
+    <div className="min-w-0 break-words text-sm leading-6">{point.nombre && <strong>{point.nombre}: </strong>}<ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{point.text}</ReactMarkdown></div>
     <blockquote className="mt-1 min-w-0 break-words border-l-2 border-teal-300 pl-3 text-sm leading-6 text-gray-300"><ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{point.citation.quote}</ReactMarkdown></blockquote>
     <p className="mt-1 text-xs text-gray-500">{citationLine(t, point.citation)}</p>
     {links(t, point.citation)}
@@ -69,7 +69,7 @@ export function BrainLibraryAnswer({ result }: { result: LibraryAnswer }) {
     {result.retrieval === 'solo_texto' && <p className="text-xs text-gray-500">{t('brain.library.textOnlyNote')}</p>}
     <Analysis result={result} />
     {result.answers.map((answer, index) => <article key={`${answer.citation.chunk_id}-${index}`} className="min-w-0 border-t border-gray-800 pt-3">
-      {answer.text && <div className="mb-2 break-words text-sm leading-6"><ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{answer.text}</ReactMarkdown></div>}
+      {answer.text && <div className="mb-2 min-w-0 break-words text-sm leading-6"><ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{answer.text}</ReactMarkdown></div>}
       <blockquote className="min-w-0 break-words border-l-2 border-teal-300 pl-3 text-sm leading-6 text-gray-300"><ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{answer.citation.quote}</ReactMarkdown></blockquote>
       <p className="mt-2 text-xs text-gray-500">{citationLine(t, answer.citation)}</p>
       {links(t, answer.citation)}

@@ -126,7 +126,7 @@
   "payoff": {
     "aria": "Ejemplo hipotético interactivo de opciones",
     "title": "Opciones desde cero, aprendiendo haciendo",
-    "terms": "Ejemplo hipotético · sin comisiones ni impuestos · importes por acción salvo que se indique por contrato",
+    "terms": "Ejemplo hipotético en dólares (USD) · sin comisiones ni impuestos · importes por acción salvo que se indique por contrato",
     "chartTitle": "Resultado al vencimiento de la posición elegida",
     "chartDesc": "La línea muestra la ganancia o pérdida por acción según el precio de la acción al vencimiento, con el punto de equilibrio y la pérdida máxima marcados en las cifras del laboratorio.",
     "axis": "Precio del subyacente",
