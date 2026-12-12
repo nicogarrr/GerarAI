@@ -71,7 +71,7 @@ describe('normalizeCboeChainRich', () => {
             sourceTimestamp: '2026-11-17 15:47:43',
             underlyingPrice: 42.5,
         });
-        expect(chain!.provenance.disclaimer).toContain('no precio ejecutable');
+        expect(chain!.provenance.disclaimerKey).toBe('research.optionsChainRich.disclaimer');
         expect(chain!.contracts).toHaveLength(3);
         const call = chain!.contracts.find((c) => c.callPut === 'call' && c.strike === 45)!;
         expect(call).toMatchObject({

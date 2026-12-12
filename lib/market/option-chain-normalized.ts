@@ -70,14 +70,13 @@ export type NormalizedOptionChain = {
         sourceTimestamp: string | null;
         /** Spot diferido del subyacente según la fuente; null si no venía. */
         underlyingPrice: number | null;
-        disclaimer: string;
+        /** Clave i18n del aviso; la UI la traduce, el modulo no lleva texto. */
+        disclaimerKey: string;
     };
     contracts: NormalizedOptionContract[];
 };
 
-const DISCLAIMER =
-    'Cadena diferida de CBOE (>=15 min, puede ser de la sesión anterior fuera de horario): ' +
-    'referencia educativa, no precio ejecutable ni recomendación. IV y griegas son de la fuente.';
+const DISCLAIMER_KEY = 'research.optionsChainRich.disclaimer';
 
 const MAX_CHAIN_ROWS = 20_000;
 
@@ -157,7 +156,7 @@ export function normalizeCboeChainRich(
             fetchedAt,
             sourceTimestamp: typeof rawTimestamp === 'string' ? rawTimestamp : null,
             underlyingPrice: numOrNull(data.current_price, 0, 1e7),
-            disclaimer: DISCLAIMER,
+            disclaimerKey: DISCLAIMER_KEY,
         },
         contracts,
     };
