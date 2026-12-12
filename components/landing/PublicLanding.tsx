@@ -55,6 +55,12 @@ export default async function PublicLanding() {
         { icon: Compass, title: t('landing.product.features.discovery.title'), body: t('landing.product.features.discovery.body') },
         { icon: Library, title: t('landing.product.features.library.title'), body: t('landing.product.features.library.body') },
     ];
+    const journeySteps = [
+        { title: t('landing.journey.steps.s1.title'), body: t('landing.journey.steps.s1.body') },
+        { title: t('landing.journey.steps.s2.title'), body: t('landing.journey.steps.s2.body') },
+        { title: t('landing.journey.steps.s3.title'), body: t('landing.journey.steps.s3.body') },
+        { title: t('landing.journey.steps.s4.title'), body: t('landing.journey.steps.s4.body') },
+    ];
     const ctaLabel = signUpOpen ? t('landing.hero.ctaStart') : t('landing.hero.ctaAccess');
     const transparency = [
         { tag: 'OFICIAL', badgeClass: 'text-teal-300', body: t('landing.product.transparency.official') },
@@ -90,8 +96,9 @@ export default async function PublicLanding() {
 
                 <nav aria-labelledby="landing-tour-title" className="mx-auto mb-6 mt-10 max-w-3xl rounded-2xl border border-gray-800 bg-surface-1 px-4 py-4 sm:px-6">
                     <h2 id="landing-tour-title" className="text-sm font-semibold text-gray-200">{t('landing.tour.title')}</h2>
-                    <ul className={`mt-1 grid gap-x-4 ${showPricing ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+                    <ul className={`mt-1 grid gap-x-4 ${showPricing ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
                         <li><a className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#landing-product">{t('landing.tour.product')}</a></li>
+                        <li><a className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#landing-journey">{t('landing.tour.journey')}</a></li>
                         <li><a className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#landing-transparency">{t('landing.tour.transparency')}</a></li>
                         {showPricing && (
                             <li><Link className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href="/precios" prefetch={false}>{t('landing.tour.pricing')}</Link></li>
@@ -124,6 +131,31 @@ export default async function PublicLanding() {
                             </LandingGlassCard>
                         ))}
                     </div>
+                </div>
+            </section>
+
+            <section id="landing-journey" className="scroll-mt-24 py-16 sm:py-24">
+                <div className="container">
+                    <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-300">{t('landing.journey.kicker')}</p>
+                    <h2 className="mt-3 max-w-3xl text-balance text-3xl font-semibold tracking-tight text-gray-100 sm:text-4xl">
+                        {t('landing.journey.title')}
+                    </h2>
+                    <p className="mt-4 max-w-2xl text-base leading-7 text-gray-400">{t('landing.journey.subtitle')}</p>
+                    <ol className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                        {journeySteps.map(({ title, body }) => (
+                            <li key={title}>
+                                <LandingGlassCard className="h-full rounded-2xl border-gray-800 bg-black/20 p-5" material="tinted">
+                                    <h3 className="text-base font-semibold text-gray-100">{title}</h3>
+                                    <p className="mt-2 text-sm leading-6 text-gray-400">{body}</p>
+                                </LandingGlassCard>
+                            </li>
+                        ))}
+                    </ol>
+                    <div className="mt-6 rounded-2xl border border-teal-400/20 bg-teal-400/5 p-5 sm:p-6">
+                        <h3 className="text-lg font-semibold text-gray-100">{t('landing.journey.portfolioTitle')}</h3>
+                        <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-400">{t('landing.journey.portfolioBody')}</p>
+                    </div>
+                    <p className="mt-5 max-w-2xl text-xs leading-5 text-gray-500">{t('landing.journey.note')}</p>
                 </div>
             </section>
 

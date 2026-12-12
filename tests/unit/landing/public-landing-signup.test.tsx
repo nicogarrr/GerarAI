@@ -36,10 +36,11 @@ describe('PublicLanding: registro abierto o cerrado', () => {
             const nav = within(screen.getByRole('navigation', { name: tour.title }));
             expect(nav.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
                 [tour.product, '#landing-product'],
+                [tour.journey, '#landing-journey'],
                 [tour.transparency, '#landing-transparency'],
                 ...(pricingFlag === '1' ? [[tour.pricing, '/precios']] : []),
             ]);
-            for (const id of ['landing-product', 'landing-transparency']) {
+            for (const id of ['landing-product', 'landing-journey', 'landing-transparency']) {
                 expect(container.querySelectorAll(`section#${id} h2`)).toHaveLength(1);
             }
         },
