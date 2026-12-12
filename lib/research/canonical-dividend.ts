@@ -51,5 +51,5 @@ export function dividendYieldReading(
   const value = canonicalDividendYield(stats?.dividend_rate, price, stats?.currency, quoteCurrency);
   if (value !== null) return { value, kind: 'derived' };
   if (options?.providerFallback === false) return null;
-  return positive(stats?.dividend_yield) ? { value: stats.dividend_yield, kind: 'provider' } : null;
+  return positive(stats?.provider_dividend_yield) ? { value: stats.provider_dividend_yield, kind: 'provider' } : null;
 }
