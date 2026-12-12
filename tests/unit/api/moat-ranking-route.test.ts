@@ -60,6 +60,14 @@ describe('proxy /api/moat/ranking', () => {
     expect(init.signal).toBeInstanceOf(AbortSignal);
   });
 
+  it('plazo vencido a mitad del cuerpo: 502 honesto, no 500 sin tratar', async () => {
+    const cortada = new Response('{}', { status: 200 });
+    vi.spyOn(cortada, 'arrayBuffer').mockRejectedValueOnce(new DOMException('timed out', 'TimeoutError'));
+    fetchMock.mockResolvedValueOnce(cortada);
+    const res = await GET(new Request('http://localhost/api/moat/ranking') as never);
+    expect(res.status).toBe(502);
+  });
+
   it.each([500, 401])('upstream %i se propaga como error, nunca pasa con cuerpo', async (status) => {
     fetchMock.mockResolvedValue(
       new Response('{"detail":"boom"}', { status, headers: { 'Content-Type': 'application/json' } }),
