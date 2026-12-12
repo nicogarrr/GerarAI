@@ -48,8 +48,8 @@ from app.core.tenancy import session_tenant_id, tenant_filters
 from app.models import Company, FundamentalModelVersion, ThesisVersion, ValuationModel
 from app.schemas.api import VALUATION_WITHHELD_REASON, valuation_uses_inferred_inputs
 from app.services.date_format import readable_date
-from app.services.thesis_publication_gate import thesis_withheld_reasons
 from app.services.decision_valuation_units import listed_basis, positive_value, value_currency
+from app.services.thesis_publication_gate import thesis_withheld_reasons
 
 logger = logging.getLogger(__name__)
 
@@ -95,6 +95,11 @@ class Candidate:
     value_per_share_basis: str | None = None
     adr_ratio: float | None = None
     used_listed_value: bool = False
+    # Rango de escenarios (bajista-alcista) DE LA MISMA corrida/tesis que da
+    # la cifra, en la misma base por accion cotizada. None si la fuente no
+    # trae ambos extremos positivos: nunca se reconstruye ni se estima.
+    range_low: float | None = None
+    range_high: float | None = None
 
 
 
@@ -219,6 +224,7 @@ def choose(
         missing_inputs = []
     return {
         "value": None,
+        "scenario_range": None,
         "source": None,
         "label": "No fair value" if current_language() == "en" else "Sin valor justo",
         "publishable": False,
@@ -326,8 +332,19 @@ def _reading(source: str, candidate: Candidate, *, stale: bool, rule: str) -> di
         label += f" · {candidate.method_label}"
     if candidate.warnings and source != "tesis":
         label += " · con avisos del modelo"
+    scenario_range = None
+    if (
+        candidate.range_low is not None
+        and candidate.range_high is not None
+        and 0 < candidate.range_low < candidate.range_high
+    ):
+        scenario_range = {
+            "low": round(candidate.range_low, 4),
+            "high": round(candidate.range_high, 4),
+        }
     return {
         "value": round(candidate.value, 4),
+        "scenario_range": scenario_range,
         "source": source,
         "label": label,
         **({"estimated_inputs": list(candidate.estimated_inputs)} if candidate.estimated_inputs else {}),
@@ -534,6 +551,7 @@ def thesis_candidates(
             inputs_fresh=freshness.get(int(row.company_id)),
             model_current=model_current.get(int(row.company_id)),
             **_candidate_units(basis),
+            **_scenario_range(basis, row.bear_value, row.bull_value),
         )
     return out
 
@@ -579,7 +597,8 @@ def _canonical_projection(reading: dict, company: Company, thesis: Candidate | N
             "Valor justo retenido: su divisa/base por acción no está verificada "
             "y no se puede comparar con el precio cotizado."
         )
-        return {**reading, 'value': None, 'currency': None, 'share_basis': None,
+        return {**reading, 'value': None, 'scenario_range': None,
+                'currency': None, 'share_basis': None,
                 'publishable': False, 'reason': reason}
     return {**reading, 'currency': candidate.currency, 'share_basis': share_basis}
 
@@ -628,6 +647,22 @@ def listed_scenario_value(
         if source.get("adr_ratio"):
             return None
     return _positive(fallback_value)
+
+
+def _scenario_range(
+    payload: object, bear_fallback: object, bull_fallback: object
+) -> dict:
+    """Extremos bajista/alcista comparables con el precio cotizado.
+
+    Misma regla ADR que el valor: con ``adr_ratio`` solo cuentan los
+    ``listed_share_values`` ya convertidos; sin ellos no hay rango (nunca
+    el rango por ordinaria junto a un precio de ADR).
+    """
+    low = listed_scenario_value(payload, "bear", bear_fallback)
+    high = listed_scenario_value(payload, "bull", bull_fallback)
+    if low is None or high is None or not low < high:
+        return {"range_low": None, "range_high": None}
+    return {"range_low": low, "range_high": high}
 
 
 def _estimated_inputs(payload: object) -> tuple[str, ...]:
@@ -946,6 +981,7 @@ def persisted_engine_readings(
             method_label=_method_label(payload),
             warnings=_engine_warnings(payload),
             **_candidate_units(payload),
+            **_scenario_range(payload, payload.get("bear_value"), payload.get("bull_value")),
         )
     if gaps is not None:
         models_by_company = {int(model.company_id): model for model in models}
@@ -1119,6 +1155,7 @@ def resolve_fair_value(
                     publishable=bool(result.get("publishable")),
                     warnings=_engine_warnings(result),
                     **_candidate_units(result),
+                    **_scenario_range(result, result.get("bear_value"), result.get("bull_value")),
                 )
             elif result.get("status") in ("insufficient_data", "quema_de_caja"):
                 # El motor respondio: con los datos actuales no hay cifra (o hay
