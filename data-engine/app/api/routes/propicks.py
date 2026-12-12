@@ -12,11 +12,17 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.core.database import get_db
 from app.models import Company, MarketPrice, ProPickCandidate, ProPickRun
 from app.schemas.propicks_unified import UnifiedResult
-from app.services.propicks_funnel_service import ProPickRunBusy, execute_run, run_funnel
+from app.services.propicks_funnel_service import (
+    ProPickRunBusy,
+    execute_run,
+    funnel_lease,
+    run_funnel,
+)
 from app.services.propicks_gems_service import find_gems
 
 router = APIRouter()
@@ -258,16 +264,32 @@ class GemOut(BaseModel):
     reasons: list[dict]
 
 
+def _funnel_gems(db: Session, *, limit: int):
+    """Embudo + joyas bajo el lease global del embudo (A17).
+
+    Joyas y revision corrian run_funnel sin candado: cada carga apilaba
+    un recorrido completo del universo (~43 s en A11) encima del que ya
+    estuviera en curso (corrida manual, worker diario u otra pestana).
+    Con el lease, el segundo recibe ProPickRunBusy -> 409 honesto.
+    """
+    with funnel_lease(db):
+        results, _ = run_funnel(db, top_n=limit)
+        return find_gems(db, results, limit=limit)
+
+
 @router.get("/gems", response_model=list[GemOut])
 def list_gems(
     limit: int = Query(default=20, ge=1, le=50),
     db: Session = Depends(get_db),
 ) -> list[GemOut]:
     """Joyas ocultas: calidad (embudo) + valor + insiders + 13F, con fuente y fecha por dato."""
-    results, _ = run_funnel(db, top_n=limit)
+    try:
+        gems = _funnel_gems(db, limit=limit)
+    except ProPickRunBusy as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     return [
         GemOut(ticker=g.ticker, name=g.name, score=g.score, market_cap=g.market_cap, reasons=g.reasons)
-        for g in find_gems(db, results, limit=limit)
+        for g in gems
     ]
 
 
@@ -324,8 +346,14 @@ async def review_gems(
         review_shortlist,
     )
 
-    results, _ = run_funnel(db, top_n=limit)
-    gems = find_gems(db, results, limit=limit)
+    # A17: el embudo es sincrono y dura decenas de segundos; en el handler
+    # async bloqueaba el event loop del unico proceso uvicorn (health y
+    # readiness incluidos) durante todo el recorrido. Al threadpool, bajo
+    # el mismo lease que la corrida: 409 honesto si ya hay un embudo.
+    try:
+        gems = await run_in_threadpool(_funnel_gems, db, limit=limit)
+    except ProPickRunBusy as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     cands = [
         ReviewCandidate(
             g.ticker, g.name, g.score,

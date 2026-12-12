@@ -97,6 +97,11 @@ def _run_lease(db: Session):
                 raise
 
 
+# Nombre publico para las rutas que corren el embudo fuera de execute_run
+# (joyas y revision IA, A17): mismo candado global, misma semantica 409.
+funnel_lease = _run_lease
+
+
 # --- Funnel constants (declared; tune only with an explicit decision) -------
 
 # Quality metrics whose presence counts towards coverage (wacc excluded: it

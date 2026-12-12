@@ -25,6 +25,8 @@ def test_review_route_with_mocked_free_provider_only(monkeypatch, enabled):
     from app.services.budget import BudgetController
 
     gem = SimpleNamespace(ticker='QA', name='Fixture', score=50, reasons=[], price=10, price_date='2026-11-15', market_cap=100)
+    from contextlib import nullcontext
+    monkeypatch.setattr(propicks, 'funnel_lease', lambda db: nullcontext())
     monkeypatch.setattr(propicks, 'run_funnel', lambda *args, **kwargs: ([], {}))
     monkeypatch.setattr(propicks, 'find_gems', lambda *args, **kwargs: [gem])
     monkeypatch.setattr(llm, 'create_llm_provider', lambda: SimpleNamespace(name='mock' if enabled else 'disabled'))
@@ -38,3 +40,24 @@ def test_review_route_with_mocked_free_provider_only(monkeypatch, enabled):
     db = SimpleNamespace(get_bind=lambda: None, info={}, commit=lambda: None)
     result = asyncio.run(propicks.review_gems(limit=1, db=db))
     assert result[0]['ticker'] == 'QA'
+
+
+def test_gems_y_review_409_si_el_embudo_ya_esta_en_curso(monkeypatch):
+    """A17: joyas/revision no apilan un segundo embudo; 409 honesto."""
+    import asyncio
+    from contextlib import contextmanager
+
+    from app.services.propicks_funnel_service import ProPickRunBusy
+
+    @contextmanager
+    def busy_lease(db):
+        raise ProPickRunBusy('Ya hay una selección ProPicks en curso.')
+        yield  # pragma: no cover
+
+    monkeypatch.setattr(propicks, 'funnel_lease', busy_lease)
+    with pytest.raises(HTTPException) as exc:
+        propicks.list_gems(limit=20, db=object())
+    assert exc.value.status_code == 409
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(propicks.review_gems(limit=20, db=object()))
+    assert exc.value.status_code == 409

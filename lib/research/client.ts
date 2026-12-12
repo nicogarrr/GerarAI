@@ -70,6 +70,14 @@ export const RESEARCH_TIMEOUTS = {
   // encima. Mismo presupuesto que el screener: 50 s cabe en el presupuesto
   // de pagina de 60 s y un POST nunca se reintenta aqui.
   PROPPICKS_RUN_MS: 50_000,
+  // Joyas (GET /api/propicks/gems) corre el MISMO embudo completo que la
+  // corrida (~43 s en A11) mas find_gems, pero su action pedia fast (8 s)
+  // y la ruta no estaba en NO_TIMEOUT_RETRY_PATHS: error declarado a los
+  // 8 s y reintento automatico = dos embudos completos en paralelo sin
+  // candado (A17, el amplificador A11 que deep-value ya cerro en A15).
+  // Mismo presupuesto que la corrida y sin reintento; el backend ademas
+  // toma el lease del embudo y responde 409 si ya hay uno en curso.
+  PROPPICKS_GEMS_MS: 50_000,
   // La sincronizacion de dividendos (POST /api/portfolio/dividends/sync)
   // ingiere los dividendos declarados de cada posicion y cada valor en
   // seguimiento llamando al proveedor por empresa, dentro de la misma
@@ -105,7 +113,7 @@ const PROPPICKS_RUN_PATH = /^\/api\/propicks\/runs$/;
 // cuando el motor ya va lento (amplificador del incidente A11: deep-value
 // con presupuesto fast de 8 s + reintento de 8 s = dos cribados en paralelo
 // reteniendo pool; insider/signals = dos escaneos EDGAR de hasta 20 Form 4).
-const NO_TIMEOUT_RETRY_PATHS = [/^\/api\/propicks\/deep-value(\/|\?|$)/, /^\/api\/insider\/signals(\?|$)/];
+const NO_TIMEOUT_RETRY_PATHS = [/^\/api\/propicks\/deep-value(\/|\?|$)/, /^\/api\/insider\/signals(\?|$)/, /^\/api\/propicks\/gems(\?|$)/];
 const DIVIDENDS_SYNC_PATH = /^\/api\/portfolio\/dividends\/sync$/;
 
 export function researchTimeoutFor(
@@ -131,6 +139,10 @@ export function researchTimeoutFor(
   // El escaneo live de EDGAR no cabe en el presupuesto "fast" de navegacion.
   if (method.toUpperCase() === 'GET' && path.startsWith('/api/insider/signals')) {
     return RESEARCH_TIMEOUTS.INSIDER_SCAN_MS;
+  }
+  // Joyas: embudo completo, presupuesto de corrida aunque pida fast (A17).
+  if (method.toUpperCase() === 'GET' && /^\/api\/propicks\/gems(\?|$)/.test(path)) {
+    return RESEARCH_TIMEOUTS.PROPPICKS_GEMS_MS;
   }
   // Deep value + radar: presupuesto propio aunque el caller pida fast (A15).
   if (method.toUpperCase() === 'GET' && /^\/api\/propicks\/deep-value(\/|\?|$)/.test(path)) {
