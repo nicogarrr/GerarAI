@@ -58,7 +58,9 @@
     "concepts": "Concepts",
     "conceptsText": "The key ideas of value investing, explained.",
     "channels": "Channels",
-    "channelsText": "Analysis channels worth following."
+    "channelsText": "Analysis channels worth following.",
+    "videos": "Videos",
+    "videosText": "Talks and interviews from the investors you follow."
   },
   "letters": {
     "metaTitle": "Investor letters",
