@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -238,19 +239,52 @@ def _build_knowledge_filters(
     )
 
 
-def _translate_query(question: str, settings: Any) -> list[str]:
+# Presupuesto de la pata v2 (A22): la traduccion ES->EN corre ANTES de la
+# busqueda y hasta hoy fuera del deadline (timeout propio 12 s + 1 de
+# puente): una pregunta en espanol podia comerse 13 s de traduccion + 20 s
+# de deadline = 33 s de los 45 s del chat antes de sintetizar nada, y el
+# deadline no acotaba la pata, solo su segunda mitad. Ahora el presupuesto
+# es UNO: la traduccion recibe como mucho el 30 % y la busqueda el resto;
+# si la traduccion no llega, se busca solo con la original (el reranker es
+# multilingue y las variantes son expansion, no requisito).
+TRANSLATION_BUDGET_FRACTION = 0.3
+
+
+def _translation_cap_s(search_timeout_s: float, configured_s: float) -> float:
+    """Tope de la traduccion dentro del presupuesto de la pata v2."""
+    return max(0.1, min(float(configured_s), float(search_timeout_s) * TRANSLATION_BUDGET_FRACTION))
+
+
+def _deadline_remaining_s(timeout_s: float, started_monotonic: float, now: float | None = None) -> float:
+    """Segundos que quedan del presupuesto de la pata v2 (nunca negativo)."""
+    elapsed = (time.monotonic() if now is None else now) - started_monotonic
+    return max(0.0, float(timeout_s) - elapsed)
+
+
+def _translate_query(question: str, settings: Any, *, cap_s: float | None = None) -> list[str]:
     if not getattr(settings, "knowledge_rag_query_translation", True):
         return []
     from app.services.knowledge_rag import query_translation
 
+    # El tope tiene que entrar en english_variant: en el camino sync el
+    # puente ignora su timeout (asyncio.run) y quien acota la llamada LLM
+    # es el wait_for interno con este setting. Sin esto, capar solo el
+    # puente dejaria la traduccion corriendo (y gastando cuota) en fondo.
+    effective = settings
+    if cap_s is not None and hasattr(settings, "model_copy"):
+        effective = settings.model_copy(
+            update={"knowledge_rag_query_translation_timeout_s": cap_s}
+        )
+
     async def _run() -> tuple[str | None, str | None]:
-        return await query_translation.english_variant(question, settings=settings)
+        return await query_translation.english_variant(question, settings=effective)
 
     # Por el puente compartido: asyncio.run() crudo lanzaria RuntimeError con un
     # loop activo en el hilo (y el except de abajo se lo comeria en silencio).
     from app.services.async_bridge import run_from_any_context
 
-    timeout = float(getattr(settings, "knowledge_rag_query_translation_timeout_s", 12.0)) + 1.0
+    configured = float(getattr(settings, "knowledge_rag_query_translation_timeout_s", 12.0))
+    timeout = (min(configured, cap_s) if cap_s is not None else configured) + 1.0
     try:
         variant, _note = run_from_any_context(_run(), timeout=timeout)
     except Exception:  # noqa: BLE001 - la traduccion es expansion opcional, nunca rompe
@@ -391,8 +425,14 @@ def _default_knowledge_search(
     # Variantes del llamante (expansion EN sin LLM) + traduccion ES->EN si
     # aplica, deduplicadas: search_knowledge fusiona rankings y rerankea
     # UNA vez (A19; antes eran dos busquedas v2 completas por pregunta).
+    search_timeout_s = float(getattr(settings, "knowledge_rag_search_timeout_s", 20.0) or 20.0)
+    leg_started = time.monotonic()
     query_variants = list(extra_variants)
-    for variant in _translate_query(question, settings):
+    translation_cap = _translation_cap_s(
+        search_timeout_s,
+        float(getattr(settings, "knowledge_rag_query_translation_timeout_s", 12.0)),
+    )
+    for variant in _translate_query(question, settings, cap_s=translation_cap):
         if variant.casefold() not in {v.casefold() for v in query_variants}:
             query_variants.append(variant)
     min_dense_score = float(
@@ -454,10 +494,13 @@ def _default_knowledge_search(
             # ausentes) desactivaba la guarda de memoria para siempre.
             runtime.mark_models_warm_if_loaded(settings)
 
-    result = _run_v2_with_deadline(
-        _run_own_session,
-        timeout_s=float(getattr(settings, "knowledge_rag_search_timeout_s", 20.0) or 20.0),
-    )
+    remaining_s = _deadline_remaining_s(search_timeout_s, leg_started)
+    if remaining_s < 1.0:
+        raise _KnowledgeDegraded(
+            "presupuesto de la pata v2 agotado antes de buscar "
+            f"({search_timeout_s:.0f} s entre traduccion y preparacion)"
+        )
+    result = _run_v2_with_deadline(_run_own_session, timeout_s=remaining_s)
 
     passages = [
         RetrievedPassage(
