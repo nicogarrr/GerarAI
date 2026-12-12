@@ -127,6 +127,16 @@
     "kicker": "Your research today",
     "title": "What changed"
   },
+  "changes": {
+    "title": "What changed today",
+    "subtitle": "What deserves your attention before you scroll: each row links to its detail.",
+    "alerts24h": "{n} in 24 h",
+    "alerts24hAtLeast": "at least {n} in 24 h",
+    "noAlertsTriggered": "No alerts triggered yet",
+    "watchlistMover": "Watchlist · biggest move",
+    "watchlistMoverText": "{symbol} {value} today",
+    "watchlistScope": "Among the {n} most recently added of {total}"
+  },
   "portfolio": {
     "title": "Your portfolio today",
     "details": "View details",
