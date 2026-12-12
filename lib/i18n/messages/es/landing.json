@@ -85,7 +85,10 @@
     "transparency": {
       "kicker": "Transparencia",
       "title": "Transparencia, no magia",
-      "body": "Cada cifra declara su origen. Si falta un dato, la app lo marca como SIN_DATOS en lugar de rellenarlo con una estimación.",
+      "body": "Cada cifra declara su origen. Si falta un dato, la app dice «sin datos» en lugar de rellenarlo con una estimación.",
+      "tagOfficial": "Oficial",
+      "tagEstimated": "Estimado",
+      "tagMissing": "Sin datos",
       "cta": "Ver metodología y fuentes",
       "official": "Dato reportado por una fuente primaria o un proveedor identificado, con fecha.",
       "inferred": "Cálculo, escenario o réplica declarada como tal; no es un hecho reportado.",
@@ -160,7 +163,7 @@
       "annualPrice": "",
       "tagline": "Para probar la metodología y la biblioteca pública.",
       "features": {
-        "f1": "Fichas con datos oficiales y etiquetas OFICIAL / INFERIDO / SIN_DATOS",
+        "f1": "Fichas con la procedencia de cada cifra: oficial, estimada o sin datos",
         "f2": "Biblioteca pública de tesis y cartas",
         "f3": "Cartera demo, watchlist y alertas in-app",
         "f4": "Resumen diario de tu cartera en la app"

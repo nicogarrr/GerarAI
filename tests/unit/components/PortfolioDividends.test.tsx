@@ -76,7 +76,7 @@ describe('PortfolioDividends bruto proyectado', () => {
             coverage: { with_data: 1, sin_datos: ['ZZZ'], fx_missing: ['A', 'B'], unknown_source_withholding: [] },
         })} />);
         const p = screen.getByText(/Bruto proyectado/).closest('p')!;
-        expect(p.textContent).toContain('INFERIDO');
+        expect(p.textContent).toContain('Estimado:');
         expect(p.textContent).toMatch(/de ellos .*200.* con retención en origen no ver/);
         expect(p.textContent).toMatch(/No incluye: 2 posiciones/);
         expect(p.textContent).toContain('Sin dividendos registrados: ZZZ');

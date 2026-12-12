@@ -58,7 +58,7 @@
   },
   "fair": {
     "none": "Sin valor justo",
-    "inferred": "INFERIDO",
+    "inferred": "estimado",
     "abbr": "Valor justo",
     "title": "Valor justo · {label}",
     "source": {

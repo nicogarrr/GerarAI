@@ -9,7 +9,7 @@
     "aiLinkPre": "This is your manual practice account, separate from the AI proposals. ",
     "aiLink": "View simulated AI results",
     "loadError": "Could not load the demo account: {error}",
-    "fixtureNotice": "Sample data for visual QA: without MONGODB_URI the account is not connected and recording trades will fail."
+    "fixtureNotice": "Sample data: the account is not connected and recording trades will fail."
   },
   "panel": {
     "intro": "Practice account with a fictitious balance. You record trades with the price you enter: it is not a market execution and there is no broker connection.",

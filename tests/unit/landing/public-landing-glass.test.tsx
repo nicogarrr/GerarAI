@@ -53,7 +53,7 @@ describe('PublicLanding: acentos Liquid Glass', () => {
         const badges = container.querySelectorAll('span[data-glass-host]');
         expect(badges).toHaveLength(3);
         const texts = [...badges].map((badge) => badge.textContent ?? '');
-        for (const tag of ['OFICIAL', 'INFERIDO', 'SIN_DATOS']) {
+        for (const tag of ['Oficial', 'Estimado', 'Sin datos']) {
             expect(texts.some((text) => text.includes(tag))).toBe(true);
         }
         for (const badge of badges) {

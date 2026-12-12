@@ -9,7 +9,7 @@
     "aiLinkPre": "Esta es tu cuenta de práctica manual, separada de las propuestas de la IA. ",
     "aiLink": "Ver resultados simulados de la IA",
     "loadError": "No se pudo cargar la cuenta demo: {error}",
-    "fixtureNotice": "Datos de ejemplo para QA visual: sin MONGODB_URI la cuenta no está conectada y registrar operaciones fallará."
+    "fixtureNotice": "Datos de ejemplo: la cuenta no está conectada y registrar operaciones fallará."
   },
   "panel": {
     "intro": "Cuenta de práctica con saldo ficticio. Registras operaciones con el precio que introduces tú: no es una ejecución de mercado ni hay conexión con un broker.",

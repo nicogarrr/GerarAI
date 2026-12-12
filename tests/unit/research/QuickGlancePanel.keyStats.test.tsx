@@ -222,6 +222,6 @@ describe('QuickGlancePanel · BPA inferido (A15-6)', () => {
         };
         render(await QuickGlancePanel({ ...base, ttm: inferred, livePrice: 100, liveCurrency: 'USD', keyStats: stats() }));
         expect(screen.getByText('Cierre 30 sept 2026 · INFERIDO')).toBeVisible();
-        expect(screen.getByText('Precio vivo / BPA TTM · cierre 30 sept 2026 · BPA INFERIDO')).toBeVisible();
+        expect(screen.getByText('Precio vivo / BPA TTM · cierre 30 sept 2026 · BPA estimado')).toBeVisible();
     });
 });
