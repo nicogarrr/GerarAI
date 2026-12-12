@@ -287,7 +287,7 @@ export function ManualDemoPanel({ account, ledger, submitFill, submitFx, submitS
             {account ? <AccountSummary account={account} /> : null}
 
             <Tabs defaultValue="operar">
-                <TabsList className="h-auto min-h-[50px] w-full flex-wrap">
+                <TabsList className="min-h-[50px]">
                     <TabsTrigger className="min-h-11" value="operar">{ti('paperTrading.panel.tabTrade')}</TabsTrigger>
                     <TabsTrigger className="min-h-11" value="divisas" onPointerEnter={preloadDivisas} onFocus={preloadDivisas}>{ti('paperTrading.panel.tabFx')}</TabsTrigger>
                     <TabsTrigger className="min-h-11" value="posiciones" onPointerEnter={preloadPosiciones} onFocus={preloadPosiciones}>{ti('paperTrading.panel.tabPositions')}</TabsTrigger>

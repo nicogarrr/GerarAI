@@ -335,7 +335,7 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                 <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
                 {/* Con teclado no hay barra de scroll: la region enfocable deja las
                     pestañas alcanzables con las flechas (WCAG 2.1.1). */}
-                <div ref={tabViewportRef} role="region" aria-label={ti('portfolio.tabs.region')} tabIndex={0} className="-mx-4 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
+                <div ref={tabViewportRef} role="region" aria-label={ti('portfolio.tabs.region')} tabIndex={0} className="scroll-affordance-x -mx-4 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
                     <TabsList className="mb-6 flex w-max max-w-none flex-nowrap gap-1">
                     <TabsTrigger
                         value="resumen"

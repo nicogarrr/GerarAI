@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import * as TabsPrimitive from "@radix-ui/react-tabs"
+import { ChevronRight } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 
@@ -18,19 +19,80 @@ function Tabs({
   )
 }
 
+/**
+ * UNICO patron de pestanas del producto (A24-2, P1 «tres patrones»):
+ * fila unica sin envolver, scroll horizontal con indicio visible
+ * (scroll-affordance-x + flecha cuando queda contenido a la derecha) y
+ * pestana activa siempre a la vista al montar/cambiar (scroll solo de la
+ * lista, nunca de la pagina ni del foco). Antes cada consumidor elegia:
+ * flex-wrap que partia en dos filas (Mercado, paper-trading, ProPicks),
+ * scroll sin indicio (Ayuda con scrollbar-hide) o scroll con indicio
+ * (Cartera/Renta). Los consumidores ya no deben pasar flex-wrap,
+ * overflow-* ni scrollbar-hide: solo margenes/ancho.
+ */
 function TabsList({
   className,
+  children,
   ...props
 }: React.ComponentProps<typeof TabsPrimitive.List>) {
+  const listRef = React.useRef<HTMLDivElement>(null)
+  const [moreRight, setMoreRight] = React.useState(false)
+
+  const update = React.useCallback(() => {
+    const el = listRef.current
+    if (!el) return
+    const remaining = el.scrollWidth - el.clientWidth - el.scrollLeft
+    setMoreRight(el.scrollWidth > el.clientWidth + 1 && remaining > 1)
+    const active = el.querySelector<HTMLElement>('[data-state="active"]')
+    if (active) {
+      const outer = el.getBoundingClientRect()
+      const inner = active.getBoundingClientRect()
+      const left = outer.left + el.clientLeft
+      const right = left + el.clientWidth
+      const offset = inner.left < left ? Math.floor(inner.left - left)
+        : inner.right > right ? Math.ceil(inner.right - right) : 0
+      if (offset) el.scrollLeft += offset
+    }
+  }, [])
+
+  React.useEffect(() => {
+    update()
+    const el = listRef.current
+    if (!el) return
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    const mo = new MutationObserver(update)
+    mo.observe(el, { attributes: true, attributeFilter: ["data-state"], subtree: true })
+    el.addEventListener("scroll", update, { passive: true })
+    return () => {
+      ro.disconnect()
+      mo.disconnect()
+      el.removeEventListener("scroll", update)
+    }
+  }, [update])
+
   return (
-    <TabsPrimitive.List
-      data-slot="tabs-list"
-      className={cn(
-        "inline-flex h-auto w-fit items-center justify-center rounded-xl border border-gray-700/60 bg-surface-1 p-1 text-muted-foreground",
-        className
-      )}
-      {...props}
-    />
+    <div className="relative max-w-full">
+      <TabsPrimitive.List
+        ref={listRef}
+        data-slot="tabs-list"
+        className={cn(
+          "scroll-affordance-x flex h-auto w-full max-w-full snap-x flex-nowrap items-center justify-start gap-1 overflow-x-auto rounded-xl border border-gray-700/60 bg-surface-1 p-1 text-muted-foreground",
+          className
+        )}
+        {...props}
+      >
+        {children}
+      </TabsPrimitive.List>
+      {moreRight ? (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 right-0 flex items-center bg-gradient-to-l from-surface-1 via-surface-1/80 to-transparent pl-6 pr-1 text-gray-400"
+        >
+          <ChevronRight className="h-4 w-4" />
+        </span>
+      ) : null}
+    </div>
   )
 }
 
@@ -42,7 +104,7 @@ function TabsTrigger({
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
       className={cn(
-        "data-[state=active]:bg-surface-2 data-[state=active]:text-teal-300 data-[state=active]:ring-1 data-[state=active]:ring-teal-500/30 data-[state=active]:shadow-xs focus-visible:border-ring focus-visible:ring-ring focus-visible:outline-ring text-muted-foreground inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 rounded-lg border border-transparent px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-[color,background-color,box-shadow] hover:text-gray-200 focus-visible:ring-[3px] focus-visible:outline-1 disabled:pointer-events-none disabled:opacity-50 max-sm:min-h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "data-[state=active]:bg-surface-2 data-[state=active]:text-teal-300 data-[state=active]:ring-1 data-[state=active]:ring-teal-500/30 data-[state=active]:shadow-xs focus-visible:border-ring focus-visible:ring-ring focus-visible:outline-ring text-muted-foreground inline-flex h-[calc(100%-1px)] min-w-fit flex-1 snap-start items-center justify-center gap-1.5 rounded-lg border border-transparent px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-[color,background-color,box-shadow] hover:text-gray-200 focus-visible:ring-[3px] focus-visible:outline-1 disabled:pointer-events-none disabled:opacity-50 max-sm:min-h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className
       )}
       {...props}
