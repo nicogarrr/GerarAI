@@ -9,6 +9,7 @@ import pytest
 from qdrant_client import QdrantClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
 
 from app.core.config import Settings
 from app.models.entities import Base, Company
@@ -24,7 +25,15 @@ CFG = ChunkConfig(child_max_tokens=60, child_overlap_tokens=10, parent_max_token
 
 
 def _db() -> Session:
-    engine = create_engine("sqlite:///:memory:")
+    # StaticPool (A20): la pata v2 corre en un hilo con sesion propia desde
+    # #8161; con el pool por defecto cada hilo ve una BD en memoria distinta
+    # y la resolucion de padres fallaba con OperationalError (test rojo en
+    # main, invisible con Actions bloqueado por facturacion).
+    engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
     Base.metadata.create_all(engine)
     session = Session(engine)
     session.info["tenant_id"] = 1
