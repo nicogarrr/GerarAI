@@ -92,7 +92,8 @@ if (untranslatedErrors.length) {
 }
 // El compacto EN es generado, nunca a mano (leccion #7966): si no coincide
 // byte a byte con el generador, la UI inglesa sirve claves desalineadas.
-if (readFileSync(join(ROOT, 'lib/i18n/messages/en.compact.json'), 'utf8') !== compactEnglish()) {
+const compactPath = join(ROOT, 'lib/i18n/messages/en.compact.json');
+if (!existsSync(compactPath) || readFileSync(compactPath, 'utf8') !== compactEnglish(join(ROOT, 'lib/i18n/messages'))) {
   console.error('i18n: lib/i18n/messages/en.compact.json desactualizado; regenera con `node scripts/i18n-compact-en.mjs` (nunca a mano).');
   process.exit(1);
 }
