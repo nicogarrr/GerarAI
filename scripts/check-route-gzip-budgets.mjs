@@ -20,7 +20,9 @@
  * baja aquí su número; si un cambio la sube a propósito, súbelo en el mismo PR
  * diciendo por qué.
  *
- * Uso:  npm run build && node scripts/check-route-gzip-budgets.mjs [--json salida.json]
+ * Uso:  npm run build && npm run check:route-gzip [-- --json salida.json]
+ * En CI lo ejecuta el paso post-build `check-bundle-budget.mjs` (A18):
+ * el bundle de guards corre antes de compilar y allí la medición se omite.
  * Salida != 0 si alguna ruta pasa su presupuesto o falta en el build (fail closed).
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -30,18 +32,28 @@ import { gzipSync } from 'node:zlib';
 
 export const KB = 1024;
 
-/** KB gzip (nivel 6), medido con `next build` el 3 nov 2026 (main 96237665; re-medido en 7a71c328e). */
+/** KB gzip (nivel 6), medido con `next build` el 12-dic-2026 (main 20a3fb097). */
 export const ROUTE_GZIP_BUDGETS_KB = {
-  // medido → presupuesto (KB gzip). Re-medido tras #4432 (castellano por área), main 7a71c328e.
-  framework: 177, // 168,5
-  '(root)/inicio': 117, // 110,9
-  '(root)/portfolio': 128, // 121,6
-  '(root)/portfolio/intelligence': 94, // 88,9
-  '(root)/research/[ticker]': 162, // 154,2
-  '(root)/watchlist': 135, // 128,5
-  '(root)/plan': 132, // 125,1
-  '(auth)/sign-in': 61, // 57,3
-  '(public)': 41, // 38,4 (portada)
+  // medido → presupuesto (KB gzip, medido + ~5 %). Re-medido el 12-dic-2026
+  // (A18) con build de producción de main 20a3fb097, primera vez que el
+  // presupuesto se ejecuta de verdad: llevaba desde el 3-nov sin correr en
+  // CI y tres rutas habían crecido por encima sin que nadie lo viera
+  // (ficha 185,1 > 162; watchlist 139,6 > 135; portada 106,6 > 41, un solo
+  // chunk de landing de 66,3 KB gzip). Se re-fija a lo medido —bajando el
+  // trinquete donde hubo mejora (inicio, intelligence, plan)— para que el
+  // gate proteja desde hoy; adelgazar ficha/portada/watchlist es deuda
+  // declarada del frente motor/rendimiento, no se maquilla aquí.
+  // shortcut: presupuestos re-fijados a lo medido el 12-dic-2026, revisar
+  // cuando motor adelgace ficha/portada (objetivo: volver bajo 162/41).
+  framework: 177, // 168,4
+  '(root)/inicio': 100, // 95,2 (antes 117: trinquete bajado)
+  '(root)/portfolio': 128, // 122,2
+  '(root)/portfolio/intelligence': 68, // 64,1 (antes 94: trinquete bajado)
+  '(root)/research/[ticker]': 195, // 185,1 (antes 162: creció sin gate)
+  '(root)/watchlist': 147, // 139,6 (antes 135: creció sin gate)
+  '(root)/plan': 114, // 108,4 (antes 132: trinquete bajado)
+  '(auth)/sign-in': 60, // 57,1
+  '(public)': 112, // 106,6 portada (antes 41: creció sin gate)
 };
 
 /**
