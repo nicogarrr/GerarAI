@@ -25,10 +25,13 @@ export const revalidate = 0;
 //   declaradas en filings.
 // - «ProPicks» vive en el bloque «Ideas» de arriba y en el menú; la
 //   tercera tarjeta sobra.
-// - «Cripto» sale hasta tener una fuente con licencia (su propia
-//   descripción lo dice: es una promesa condicionada, no una herramienta).
+// - «Cripto» tiene tarjeta: la página ya sirve sentimiento y mercado con
+//   fuente y hora (alternative.me, Kraken, Coinbase) y ya estaba en el
+//   subnav y el buscador; esconder solo la tarjeta y describirla como
+//   «cuando una fuente con licencia lo permita» era una promesa muerta
+//   que contradecía la página viva.
 // Las rutas siguen existiendo y se encuentran por menú, migas y buscador.
-const DISCOVER_HIDDEN_TOOLS = new Set(['/mercados', '/ownership', '/propicks', '/cripto']);
+const DISCOVER_HIDDEN_TOOLS = new Set(['/mercados', '/ownership', '/propicks']);
 const tools = flattenNavItems().filter(
   (item) => item.hub === '/discover' && item.href !== '/discover' && item.descriptionKey && !DISCOVER_HIDDEN_TOOLS.has(item.href),
 );

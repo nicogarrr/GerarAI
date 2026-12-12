@@ -58,7 +58,7 @@
     "temas": "YTD and 1M returns of market themes.",
     "cuellos": "Data in short supply, and companies that could provide it.",
     "calendarioMacro": "FOMC, CPI and jobs, plus summaries of your 8‑Ks.",
-    "cripto": "Crypto sentiment and market data, once a licensed source allows it.",
+    "cripto": "Crypto sentiment and market data with source and reading time.",
     "recomendaciones": "What to study today: verdict, score and confidence for your portfolio and watchlist."
   },
   "subroutes": {

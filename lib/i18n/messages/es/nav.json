@@ -58,7 +58,7 @@
     "temas": "Rentabilidad YTD y 1M de temas de mercado.",
     "cuellos": "Datos que escasean y empresas que podrían aportarlos.",
     "calendarioMacro": "FOMC, IPC y empleo, y resúmenes de tus 8‑K.",
-    "cripto": "Sentimiento y mercado cripto, cuando una fuente con licencia lo permita.",
+    "cripto": "Sentimiento y mercado cripto con fuente y hora de lectura.",
     "recomendaciones": "Qué estudiar hoy: veredicto, puntuación y confianza de tu cartera y tu watchlist."
   },
   "subroutes": {
