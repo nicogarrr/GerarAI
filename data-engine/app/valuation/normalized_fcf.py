@@ -603,7 +603,9 @@ def plausibility_warning(value: float | None, price: float | None) -> dict | Non
         return None
     ratio = value / price
     low, high = PLAUSIBILITY_BAND
-    if low <= ratio <= high:
+    # Mismo epsilon que valuation_level_provider.fair_value_plausible:
+    # el borde exacto 0,2x/5x no avisa por error de representacion binaria.
+    if low * (1 - 1e-9) <= ratio <= high * (1 + 1e-9):
         return None
     side = "por debajo" if ratio < low else "por encima"
     return {

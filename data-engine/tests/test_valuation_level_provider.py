@@ -149,7 +149,9 @@ def test_provider_returns_none_outside_plausibility_band() -> None:
 
 def test_provider_reading_at_plausibility_band_edges() -> None:
     # Bordes incluidos, como plausibility_warning: 5x y 0,2x dan lectura.
-    for fair_value, price, level in [(500.0, 100.0, 4), (20.0, 100.0, 1)]:
+    # 2,4/12 es 0,2x exacto pero 0,19999999999999998 en binario: el borde
+    # documentado como incluido no puede depender de la representacion.
+    for fair_value, price, level in [(500.0, 100.0, 4), (20.0, 100.0, 1), (2.4, 12.0, 1)]:
         provider = ValuationLevelProvider(
             load_snapshot=lambda _t, fv=fair_value, p=price: _snap(fair_value=fv, price=p),
             today=D,
