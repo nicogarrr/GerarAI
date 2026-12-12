@@ -4,6 +4,7 @@ import IntentLink from '@/components/layout/IntentLink'
 import {usePathname} from 'next/navigation'
 import {isNavItemActive, isNavItemExact, NAV_SECTIONS, showsNavSectionTitle, type NavItem} from '@/lib/constants'
 import {useT} from '@/lib/i18n/client'
+import {CircleHelp} from 'lucide-react'
 
 /**
  * Version movil del menu. Comparte arbol, reglas de estado activo y titulos con
@@ -32,6 +33,18 @@ const NavItems = () => {
                     </ul>
                 </li>
             ))}
+            {/* Ayuda al final del cajón móvil (A14): mismo motivo que el pie
+                del Sidebar de escritorio; solo vivía en el menú del avatar. */}
+            <li className="shrink-0 border-t border-gray-700/50 pt-2 mt-2">
+                <IntentLink
+                    href="/help"
+                    aria-current={pathname === '/help' ? 'page' : undefined}
+                    className={classes(pathname === '/help', 'text-base')}
+                >
+                    <CircleHelp aria-hidden="true" className="h-4 w-4 shrink-0" />
+                    <span className="truncate">{t('nav.items.ayuda')}</span>
+                </IntentLink>
+            </li>
         </ul>
     )
 }

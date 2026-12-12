@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import IntentLink from '@/components/layout/IntentLink';
 import { usePathname } from 'next/navigation';
-import { ChevronsLeft, ChevronsRight } from 'lucide-react';
+import { ChevronsLeft, ChevronsRight, CircleHelp } from 'lucide-react';
 import { isNavItemActive, isNavItemExact, NAV_SECTIONS, showsNavSectionTitle, type NavItem } from '@/lib/constants';
 
 import { SIDEBAR_COLLAPSED_COOKIE } from '@/lib/ui/sidebar-preference';
@@ -81,6 +81,21 @@ export default function Sidebar({ collapsed: initiallyCollapsed }: { collapsed: 
                 </ul>
             </nav>
 
+            {/* Ayuda al pie (A14): solo vivía en el menú del avatar; quien
+                busca «Ayuda» en el menú lateral no la encontraba. Fuera de
+                NAV_SECTIONS a propósito: es apoyo, no un destino principal. */}
+            <div className="border-t border-gray-700/50 px-2 py-2">
+                <IntentLink
+                    href="/help"
+                    aria-label={t('nav.items.ayuda')}
+                    title={collapsed ? t('nav.items.ayuda') : undefined}
+                    aria-current={pathname === '/help' ? 'page' : undefined}
+                    className={linkClasses(pathname === '/help', collapsed, 'text-sm')}
+                >
+                    <CircleHelp aria-hidden="true" className={`h-4 w-4 shrink-0 ${pathname === '/help' ? 'text-teal-400' : ''}`} />
+                    {!collapsed && <span className="truncate">{t('nav.items.ayuda')}</span>}
+                </IntentLink>
+            </div>
         </aside>
     );
 }
