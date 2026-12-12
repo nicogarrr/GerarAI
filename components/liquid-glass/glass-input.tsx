@@ -333,19 +333,19 @@ export function GlassInputError({ children, match, hideAfter = INPUT_ERROR.hideA
   // Every pill showing goes, and, with `content`, a new one comes in its place.
   const born = useRef(-Infinity)
   const content = useRef(children)
-  content.current = children
+  useLayoutEffect(() => { content.current = children })
   const replace = (next?: ReactNode) => {
     if (next !== undefined) born.current = performance.now()
     setPills((before) => [...before.map((p) => (p.leaving ? p : { ...p, leaving: true })), ...(next !== undefined ? [{ key: ++count.current, content: next, leaving: false }] : [])])
   }
   const replaceRef = useRef(replace)
-  replaceRef.current = replace
+  useLayoutEffect(() => { replaceRef.current = replace })
 
   // A failed submit (the field's `invalid`) brings the pill in at once, on the same frame as the
   // field's shake, when this message is the one for what is wrong (`match`, read off the input's
   // own validity); also when the pill showed already, or had gone.
   const matchRef = useRef(match)
-  matchRef.current = match
+  useLayoutEffect(() => { matchRef.current = match })
   useEffect(() => {
     const control = anchor.current?.closest('[data-slot="field"]')?.querySelector<HTMLInputElement>('input, textarea, select')
     if (!control) return
@@ -377,7 +377,7 @@ export function GlassInputError({ children, match, hideAfter = INPUT_ERROR.hideA
   // Whether a pill is showing (one that is not on its way out), told as it changes, before paint.
   const shown = pills.some((p) => !p.leaving)
   const tell = useRef(onShownChange)
-  tell.current = onShownChange
+  useLayoutEffect(() => { tell.current = onShownChange })
   const told = useRef(false)
   useLayoutEffect(() => {
     if (shown === told.current) return
@@ -404,7 +404,7 @@ function ErrorPill({ content, leaving, className, onGone }: { content: ReactNode
   const el = useRef<HTMLSpanElement>(null)
   const arrival = useRef<Animation | null>(null)
   const gone = useRef(onGone)
-  gone.current = onGone
+  useLayoutEffect(() => { gone.current = onGone })
 
   // In: from below, a little small and blurred, on the spring (INPUT_ERROR).
   useLayoutEffect(() => {
