@@ -10,8 +10,12 @@
 # borra, crea ni modifica nada.
 #
 # Pilares y contratos (medidos en el repo):
-#   - postgres: solo cuentan dumps con marca .verified de
-#     scripts/ops/pg-daily-backup.sh (un dump sin restaurar no es un backup).
+#   - postgres: cuentan dumps con marca .verified (restauracion estricta) o
+#     .verified-light (verificacion ligera diaria) de
+#     scripts/ops/pg-daily-backup.sh; un dump sin marca no es un backup.
+#     Ademas se vigila aparte la edad de la ultima restauracion ESTRICTA
+#     (postgres-full, PG_FULL_MAX_AGE_H defecto 192 = semanal + 1 dia): la
+#     verificacion ligera diaria no debe tapar que la estricta dejo de correr.
 #   - mongo: artefactos mongo-*.archive.gz.age de scripts/mongo-backup.sh.
 #   - garage: el backup diario vive hoy SOLO en la VM (sin script en el repo),
 #     asi que hay que declarar GARAGE_DIR (y si hace falta GARAGE_PATTERN).
@@ -36,6 +40,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PG_DIR="${PG_DIR:-$HOME/backups}"
 MONGO_DIR="${MONGO_DIR:-$REPO_ROOT/backups-mongo}"
 PG_MAX_AGE_H="${PG_MAX_AGE_H:-26}"
+PG_FULL_MAX_AGE_H="${PG_FULL_MAX_AGE_H:-192}"
 MONGO_MAX_AGE_H="${MONGO_MAX_AGE_H:-192}"
 GARAGE_MAX_AGE_H="${GARAGE_MAX_AGE_H:-26}"
 GARAGE_DIR="${GARAGE_DIR:-}"
@@ -46,7 +51,7 @@ QDRANT_PATTERN="${QDRANT_PATTERN:-*.snapshot}"
 QDRANT_MAX_AGE_H="${QDRANT_MAX_AGE_H:-26}"
 QDRANT_CHECK="${QDRANT_CHECK:-on}"
 
-for var in PG_MAX_AGE_H MONGO_MAX_AGE_H GARAGE_MAX_AGE_H QDRANT_MAX_AGE_H; do
+for var in PG_MAX_AGE_H PG_FULL_MAX_AGE_H MONGO_MAX_AGE_H GARAGE_MAX_AGE_H QDRANT_MAX_AGE_H; do
   eval "valor=\${${var}}"
   es_entero "${valor}" || { echo "[backup-freshness] ${var} debe ser un entero de horas (p. ej. 26)"; exit 2; }
 done
@@ -78,7 +83,30 @@ check_pillar() {
   return 0
 }
 
-check_pillar postgres "${PG_DIR}" 'pg-daily-*.sql.gz.verified' "${PG_MAX_AGE_H}" || fail=1
+check_pillar postgres "${PG_DIR}" 'pg-daily-*.sql.gz.verified*' "${PG_MAX_AGE_H}" || fail=1
+# Ultima restauracion estricta: marca .verified (no -light) con strict_restore=ok.
+check_postgres_full() {
+  local ahora corte linea ts edad_h reciente
+  ahora=$(date +%s)
+  corte=$(( ahora - PG_FULL_MAX_AGE_H * 3600 ))
+  linea=$(find "${PG_DIR}" -maxdepth 1 -type f -name 'pg-daily-*.sql.gz.verified' -printf '%T@ %p\n' 2>/dev/null | sort -rn | while read -r t p; do
+    if grep -q '^strict_restore=ok' "$p" 2>/dev/null; then echo "$t $p"; break; fi
+  done)
+  if [ -z "${linea}" ]; then
+    echo "[backup-freshness] ALERTA postgres-full: ninguna restauracion estricta verificada en ${PG_DIR}"
+    return 1
+  fi
+  ts="${linea%% *}"; ts="${ts%.*}"
+  reciente="${linea#* }"
+  edad_h=$(( (ahora - ts) / 3600 ))
+  if [ "${ts}" -lt "${corte}" ]; then
+    echo "[backup-freshness] ALERTA postgres-full: la ultima restauracion estricta tiene ${edad_h} h (max ${PG_FULL_MAX_AGE_H} h): ${reciente}"
+    return 1
+  fi
+  echo "[backup-freshness] OK postgres-full: ${edad_h} h desde la ultima restauracion estricta (max ${PG_FULL_MAX_AGE_H} h)"
+  return 0
+}
+check_postgres_full || fail=1
 check_pillar mongo "${MONGO_DIR}" 'mongo-*.archive.gz.age' "${MONGO_MAX_AGE_H}" || fail=1
 if [ "${GARAGE_CHECK}" = "off" ]; then
   echo "[backup-freshness] garage: chequeo desactivado explicitamente (GARAGE_CHECK=off)"
