@@ -34,8 +34,16 @@ type BackendHealth = {
   version?: unknown;
 };
 
+// Lista blanca de versión (A14), mismo criterio que readiness/data-sources:
+// solo se propaga en público el formato que el deploy realmente produce
+// (`main-<sha corto>`, o `main-unknown` sin git). Cualquier otra cadena del
+// backend (una URL interna, un detalle de error) no sale por esta ruta.
+const VERSION_PATTERN = /^main-([0-9a-f]{7,40}|unknown)$/;
+
 function versionOf(data: BackendHealth): string | undefined {
-  return typeof data.version === 'string' && data.version ? data.version : undefined;
+  return typeof data.version === 'string' && VERSION_PATTERN.test(data.version)
+    ? data.version
+    : undefined;
 }
 
 function degradedReason(data: BackendHealth): string {
@@ -67,12 +75,17 @@ async function probeBackend(): Promise<PublicProbeResult> {
         },
       };
     }
+    // `down` es 503, no 200 (A14): un monitor externo estándar alerta por
+    // código HTTP; con 200 la caída del motor era invisible para él (la
+    // banda sí lo veía porque parsea el cuerpo y exige res.ok + status ok).
+    // `degraded` se queda en 200, como readiness con presión de pool. El
+    // 503 también se cachea 5 s (#8049): no enmascara la caída, la repite.
     return {
-      status: 200,
+      status: 503,
       body: { status: 'down', ...(version ? { version } : {}), reason: 'unreachable' },
     };
   } catch {
-    return { status: 200, body: { status: 'down', reason: 'unreachable' } };
+    return { status: 503, body: { status: 'down', reason: 'unreachable' } };
   }
 }
 
