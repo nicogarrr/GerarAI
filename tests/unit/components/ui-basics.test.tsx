@@ -7,6 +7,7 @@ import { Pagination, PagedList } from '@/components/ui/pagination';
 import { Slider } from '@/components/ui/slider';
 import { NameAvatar } from '@/components/ui/name-avatar';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { LocaleProvider } from '@/lib/i18n/client';
 
 describe('Skeleton', () => {
     it('renderiza el placeholder con animate-pulse y acepta clases extra', () => {
@@ -46,6 +47,13 @@ describe('Pagination', () => {
         expect(screen.getByText('Página 3 de 3')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Página anterior: Historial' }));
         expect(onPageChange).toHaveBeenCalledWith(2); // 3-1, no 98
+    });
+    it('en inglés pinta Previous/Next, no el literal en español (A20)', () => {
+        render(<LocaleProvider locale="en"><Pagination page={2} pages={3} onPageChange={vi.fn()} label="History" /></LocaleProvider>);
+        expect(screen.getByRole('button', { name: 'Previous page: History' })).toHaveTextContent('Previous');
+        expect(screen.getByRole('button', { name: 'Next page: History' })).toHaveTextContent('Next');
+        expect(screen.queryByText('Anterior')).not.toBeInTheDocument();
+        expect(screen.queryByText('Siguiente')).not.toBeInTheDocument();
     });
     it('navega con Anterior/Siguiente', () => {
         const onPageChange = vi.fn();
