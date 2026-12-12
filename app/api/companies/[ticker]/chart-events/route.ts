@@ -13,6 +13,7 @@ const EMPTY_EVENTS: ChartEvents = {
     eventsNotice: null,
     target: null,
     targetCurrency: null,
+    fairValue: null,
 };
 
 /** Eventos del tramo visible del gráfico de la ficha: GET propio para correr

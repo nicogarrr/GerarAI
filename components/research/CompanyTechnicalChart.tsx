@@ -131,10 +131,16 @@ export default function CompanyTechnicalChart({ snapshot }: { snapshot: CompanyM
     // «¿Por qué se movió?»: los días de movimiento fuerte se listan con lo que pasó alrededor.
     const rangeEvents = useMemo(() => hourly ? storedEvents : eventsInRange([...storedEvents, ...movementEvents(detectMovements(visible), storedEvents, t, fmt.locale)], firstDay, lastDay), [storedEvents, visible, hourly, firstDay, lastDay, t, fmt.locale]);
     const markers = useMemo(() => hourly ? [] : markersByDay(rangeEvents, hiddenKinds), [rangeEvents, hiddenKinds, hourly]);
+    // Valor justo canónico (tesis/motor) como línea propia: solo si su divisa
+    // es la del tramo visible; sin tipo de cambio inventado no se pinta.
+    const fairValue = eventData?.fairValue && eventData.fairValue.currency === visibleCurrency
+        ? eventData.fairValue : null;
+    const fairDistance = fairValue ? targetDistancePercent(fairValue.value, lastClose) : null;
     const priceLines = useMemo(() => [
+        ...(fairValue ? [fairValuePriceLine(fairValue.value, fairValue.label, fairDistance, t, fmt)] : []),
         ...(target != null ? [targetPriceLine(target, targetDistance, t, fmt)] : []),
         ...(averageCost != null ? [{ label: t('research.chart.lineAverageCost'), price: averageCost, color: '#fbbf24' }] : []),
-    ], [target, targetDistance, averageCost, t, fmt]);
+    ], [fairValue, fairDistance, target, targetDistance, averageCost, t, fmt]);
 
     const levels = useMemo(() => dailyPivots(bars), [bars]);
     const fib = useMemo(() => fibonacci(visible), [visible]);
@@ -241,6 +247,28 @@ export function targetPriceLine(target: number, distance: number | null, t: Tran
         narrowLabel: value,
         price: target,
         color: TARGET_LINE_COLOR,
+        axisLabelColor: distance > 0 ? UPSIDE_COLOR : distance < 0 ? DOWNSIDE_COLOR : undefined,
+    };
+}
+
+const FAIR_VALUE_LINE_COLOR = '#2dd4bf';
+
+/**
+ * Línea «Valor justo · <procedencia> · ±x %»: la cifra canónica (tesis
+ * publicada o motor, con su etiqueta de origen tal cual la declara el
+ * backend —«antigua»/«orientativo» incluidos—) sobre el mismo gráfico que
+ * el objetivo de analistas, para que precio, tesis y consenso se lean
+ * juntos sin confundirlos. La distancia usa la misma cuenta que el objetivo.
+ */
+export function fairValuePriceLine(value: number, sourceLabel: string, distance: number | null, t: TranslateFn, fmt: Pick<Formatters, 'formatNumber'>): CanvasPriceLine {
+    if (distance == null) return { label: t('research.chart.lineFairValue', { source: sourceLabel }), narrowLabel: '', price: value, color: FAIR_VALUE_LINE_COLOR };
+    const sign = distance > 0 ? '+' : '';
+    const pct = t('research.chart.fibRatio', { value: `${sign}${fmt.formatNumber(distance, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` });
+    return {
+        label: t('research.chart.lineFairValueDistance', { source: sourceLabel, distance: pct }),
+        narrowLabel: pct,
+        price: value,
+        color: FAIR_VALUE_LINE_COLOR,
         axisLabelColor: distance > 0 ? UPSIDE_COLOR : distance < 0 ? DOWNSIDE_COLOR : undefined,
     };
 }
