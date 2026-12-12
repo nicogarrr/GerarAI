@@ -13,7 +13,10 @@ from urllib.parse import urlencode
 import httpx
 
 from app.services.connectors.base import UpstreamRateLimited, get_with_retry
+from app.services.data_source_health import get_data_source_registry
 from app.services.public_fetch import fetch_public_url_async
+
+REGISTRY_KEY = "treasury_auctions"
 
 URL = "https://www.treasurydirect.gov/TA_WS/securities/auctioned"
 WINDOW_DAYS = 7
@@ -115,5 +118,9 @@ class TreasuryAuctionsClient:
                     raise ValueError("fuente final o tipo de contenido de TreasuryDirect inesperado")
                 payload = json.loads(data)
         except (httpx.HTTPError, ValueError, UpstreamRateLimited) as exc:
+            get_data_source_registry().record_failure(
+                REGISTRY_KEY, f"TreasuryDirect: {type(exc).__name__}"
+            )
             raise TreasuryAuctionError("respuesta de TreasuryDirect no disponible") from exc
+        get_data_source_registry().record_success(REGISTRY_KEY)
         return parse_auctions(payload, today)
