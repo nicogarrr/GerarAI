@@ -241,3 +241,25 @@ def test_simulate_pasa_tenant_scope_al_fingerprint(db, monkeypatch):
         db, WhatIfModification(ticker="AAPL", action="sell", quantity=Decimal("1"))
     )
     assert seen["tenant_scope"] == "tenant-test"
+
+
+def test_whatif_agrega_filas_duplicadas_del_mismo_ticker_con_flag(db, monkeypatch):
+    """Cableado total equipo 2: dos filas Position del mismo ticker (sin
+    unicidad portfolio+company) suman en el caso base, igual que en el
+    resumen de cartera; sin agregar, la última fila ganaba."""
+    from app.core.config import get_settings
+
+    monkeypatch.setenv("WHATIF_AGGREGATE_DUPLICATE_POSITIONS_ENABLED", "true")
+    get_settings.cache_clear()
+    try:
+        aapl, _msft = _seed(db)
+        _position(db, aapl, 5, 500)
+        out = PortfolioWhatIfService().simulate(
+            db, WhatIfModification(ticker="AAPL", action="sell", quantity=Decimal("1"))
+        )
+        current = {item["ticker"]: item for item in out["current"]["positions"]}
+        assert current["AAPL"]["quantity"] == 15
+        assert current["AAPL"]["value_base"] == 1500
+        assert out["current"]["positions_value_base"] == 2500
+    finally:
+        get_settings.cache_clear()

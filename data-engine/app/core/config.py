@@ -729,6 +729,11 @@ class Settings(BaseSettings):
     # que no compila no se publica. Independiente del sello y apagado por
     # defecto. Env: THESIS_LEAN_GATE_ENABLED.
     thesis_lean_gate_enabled: bool = False
+    # Cableado total equipo 2: el What-If agrega filas Position duplicadas
+    # del mismo ticker (sin unicidad portfolio+company) para que su caso
+    # base cuadre con el total de Cartera/Inicio. Apagado por defecto;
+    # encender con WHATIF_AGGREGATE_DUPLICATE_POSITIONS_ENABLED=true.
+    whatif_aggregate_duplicate_positions_enabled: bool = False
     # Revisión programada de tesis (docs/REVISION_PROGRAMADA_TESIS.md):
     # meses entre revisiones de una tesis publicada. 6 para empresas en fase
     # temprana (sin ingresos: company_type en la lista), 12 para el resto.
