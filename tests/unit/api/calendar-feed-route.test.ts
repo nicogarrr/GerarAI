@@ -83,6 +83,13 @@ describe('proxy público del feed ICS', () => {
         expect(await res.text()).toContain('VCALENDAR');
     });
 
+    it('plazo vencido a mitad del cuerpo: 503 honesto, no 500 sin tratar', async () => {
+        const cortada = new Response('BEGIN:VCALENDAR', { status: 200 });
+        vi.spyOn(cortada, 'text').mockRejectedValueOnce(new DOMException('timed out', 'TimeoutError'));
+        fetchMock.mockResolvedValueOnce(cortada);
+        expect((await GET(req(), params(VALID))).status).toBe(503);
+    });
+
     it('reenvía solo la última IP de X-Forwarded-For para el límite por IP del backend', async () => {
         fetchMock.mockResolvedValueOnce(upstream(200, 'BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n'));
         const res = await GET(req('203.0.113.9, 198.51.100.7'), params(VALID));
