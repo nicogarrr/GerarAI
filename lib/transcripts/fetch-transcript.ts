@@ -42,7 +42,20 @@ export async function fetchLatestTranscript(args: {
   }
   const path = `/api/sources/transcripts/${encodeURIComponent(tickerRaw.toUpperCase())}/latest`;
   const identity = await researchIdentityHeaders({ method: 'GET', path });
-  const upstream = await fetch(`${BACKEND_URL}${path}`, { headers: identity, cache: 'no-store' });
+  // Sin techo ni catch, un motor colgado dejaba la ruta esperando para
+  // siempre y un fallo de red salia como 500 generico de Next en vez del
+  // JSON de error que el boton sabe enseñar. 20 s: es una lectura, no un
+  // calculo; el cliente ya espera 60 s para construir el PDF.
+  let upstream: Response;
+  try {
+    upstream = await fetch(`${BACKEND_URL}${path}`, {
+      headers: identity,
+      cache: 'no-store',
+      signal: AbortSignal.timeout(20_000),
+    });
+  } catch {
+    return { ok: false, response: NextResponse.json({ error: backendDownError }, { status: 503 }) };
+  }
   if (!upstream.ok) {
     return {
       ok: false,
@@ -52,5 +65,9 @@ export async function fetchLatestTranscript(args: {
       ),
     };
   }
-  return { ok: true, transcript: (await upstream.json()) as TranscriptPayload };
+  try {
+    return { ok: true, transcript: (await upstream.json()) as TranscriptPayload };
+  } catch {
+    return { ok: false, response: NextResponse.json({ error: unavailableError }, { status: 502 }) };
+  }
 }
