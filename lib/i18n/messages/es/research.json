@@ -1478,6 +1478,9 @@
     "keepThesis": "Lo he revisado, mantengo la tesis",
     "closeNotice": "Cerrar el aviso",
     "decisionError": "No se pudo guardar tu decisión; el aviso sigue abierto.",
+    "inPortfolio": "En Cartera: {amount} · peso {weight}",
+    "inPortfolioNoValue": "En Cartera, sin valor conocido ahora mismo.",
+    "notInPortfolio": "Sin posición en Cartera.",
     "decisionSaved": "Decisión guardada."
   },
   "documentsList": {
