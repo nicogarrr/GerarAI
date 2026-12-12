@@ -441,7 +441,10 @@ class NewsService:
         # sigue cubriendo el histórico sin backfill.
         key = dedup_key(
             url,
-            headline if title_is_identity else None,
+            # El titular persistido (y su clave al insertar) se recorta a
+            # 500: la clave del chequeo debe recortarse igual o un titular
+            # mas largo nunca casa con la fila ya guardada.
+            headline[:500] if headline and title_is_identity else None,
             company.id if company else None,
         )
         if key is not None and db.scalar(
@@ -1075,11 +1078,18 @@ class NewsService:
                                 citation_text=citation_text,
                             )
                         )
-                    except IntegrityError:
+                    except IntegrityError as exc:
                         # Carrera entre workers: otro insertó la misma clave
                         # natural (uq_news_events_tenant_dedup_key) entre el
                         # chequeo y el flush. Es un duplicado, no un fallo del
                         # lote: rollback del item y a seguir con el resto.
+                        # Cualquier otro IntegrityError (FK, otra unica) es un
+                        # bug real: no se disfraza de duplicado.
+                        # Postgres nombra el indice; SQLite nombra las
+                        # columnas (tenant_id, dedup_key). Ningun otro
+                        # IntegrityError de esta ruta menciona dedup_key.
+                        if "dedup_key" not in str(exc.orig):
+                            raise
                         db.rollback()
                         skipped_duplicates += 1
         finally:
