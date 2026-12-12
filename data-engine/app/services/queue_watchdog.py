@@ -58,6 +58,9 @@ _SEEN_PREFIX = "queue_watchdog:seen:"      # hash ready_id -> primer avistamient
 _SEEN_WINDOW = 1000
 _TICK_LOCK_KEY = "queue_watchdog:tick_lock"
 _RESULT_KEY = "queue_watchdog:last_result"
+# Clave publica del ultimo resultado: la lee la sonda de readiness (A15)
+# para que una cola atascada se vea desde fuera sin muestrear Redis aqui.
+QUEUE_WATCHDOG_RESULT_KEY = _RESULT_KEY
 
 # Ventana del tick: menor que la cadencia del scheduler (5 min) para que el
 # siguiente tick vuelva a muestrear; los tenants del mismo tick reutilizan.

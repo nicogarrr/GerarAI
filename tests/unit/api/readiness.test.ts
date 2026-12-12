@@ -27,6 +27,7 @@ const CHECKS_OK = {
     qdrant: 'ok',
     object_storage: 'ok',
     pool: 'ok',
+    queues: 'ok',
     llm: 'ok',
 };
 
@@ -34,7 +35,7 @@ const CHECKS_OK = {
 // fuera (middleware → /sign-in, 307). /api/readiness lo proxea en público,
 // mismo patrón que /api/backend-status, reenviando status + checks tal cual.
 describe('/api/readiness: proxy público de /health/ready', () => {
-    it('motor listo: 200 con status ready y los seis checks', async () => {
+    it('motor listo: 200 con status ready y los siete checks', async () => {
         fetchMock.mockResolvedValueOnce(upstream(200, { status: 'ready', checks: CHECKS_OK }));
         const res = await GET();
         expect(res.status).toBe(200);

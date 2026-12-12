@@ -15,7 +15,7 @@ import { cachedPublicProbe, type PublicProbeResult } from '@/lib/system/public-p
  *
  * Contrato (tal cual lo devuelve el backend):
  * - 200 `{status: 'ready', checks: {database, redis, qdrant,
- *   object_storage, pool, llm}}`: motor listo.
+ *   object_storage, pool, queues, llm}}`: motor listo.
  * - 200 `{status: 'degraded', checks}`: motor responde pero con presión
  *   de pool o una dependencia opcional caída (por diseño del backend, la
  *   presión de pool no tira 503: es transitoria y el healthcheck Docker
@@ -27,7 +27,7 @@ import { cachedPublicProbe, type PublicProbeResult } from '@/lib/system/public-p
  *   algo que no es el contrato de readiness.
  * Sin sesión y sin datos: solo salud del motor, nunca cifras ni contenido.
  * El cuerpo NO se reenvía tal cual: se reconstruye con lista blanca
- * (status ready/degraded + los seis checks conocidos con valores
+ * (status ready/degraded + los siete checks conocidos con valores
  * `ok`/`error:<código>`), así un campo nuevo del backend nunca se
  * expone en público por accidente (auditoría ronda 3).
  */
@@ -42,7 +42,7 @@ type ReadinessBody = {
   checks?: unknown;
 };
 
-const CHECK_KEYS = ['database', 'redis', 'qdrant', 'object_storage', 'pool', 'llm'] as const;
+const CHECK_KEYS = ['database', 'redis', 'qdrant', 'object_storage', 'pool', 'queues', 'llm'] as const;
 const CHECK_VALUE = /^(ok|error:[A-Za-z0-9_]+)$/;
 
 function sanitizeReadiness(
