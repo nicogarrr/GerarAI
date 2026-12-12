@@ -80,8 +80,24 @@ def _company_data(db: Session, company: Company) -> tuple[list[str], list[dict]]
     if price is None:
         lines.append("Precio: sin cotización válida almacenada.")
     else:
-        lines.append(f"Último precio almacenado: {_money(price.close, company.currency)} "
-                     f"({_fecha_es(price.date)}, {_source_label(price.source)}). No es una cotización en directo.")
+        # Unidad real de la cotización (A19): el cierre guardado puede venir
+        # en peniques (GBp) o en otra divisa que las cuentas (SHEL.L); se
+        # rotulaba con company.currency tal cual (2500 GBp como «2.500 GBP»,
+        # x100 frente a la ficha). listing_price pasa a la divisa principal
+        # de SU cotización; sin unidad verificable no se enseña con divisa
+        # supuesta, como ya hace chat_service.
+        from app.services.price_units import listing_price
+
+        shown = listing_price(
+            Decimal(str(price.close)), quote_currency=price.quote_currency, company=company,
+        )
+        if shown is None:
+            lines.append(f"Último precio almacenado: sin unidad verificable "
+                         f"({_fecha_es(price.date)}, {_source_label(price.source)}); "
+                         "no lo muestro con una divisa supuesta.")
+        else:
+            lines.append(f"Último precio almacenado: {_money(shown[0], shown[1])} "
+                         f"({_fecha_es(price.date)}, {_source_label(price.source)}). No es una cotización en directo.")
         sources.append(_source("market_price", price.id, f"Precio {company.ticker} · {price.date}", _link(company)))
     ratio = load_screener_ratios(db, {company.ticker}).get(company.ticker, {}) if price else {}
     pe = ratio.get("pe")
@@ -89,15 +105,20 @@ def _company_data(db: Session, company: Company) -> tuple[list[str], list[dict]]
         lines.append("PER: sin dato calculable guardado; hace falta un precio reciente y un BPA TTM o anual positivo, verificado y en la misma moneda.")
     else:
         fact = ratio.get("ratioProvenance", {}).get("facts", {}).get("pe", {})
+        # Fecha del precio que entra en el PER (A19): la línea decía
+        # «cierre {period_end}» con el cierre del BPA, que se lee como la
+        # fecha del precio; son dos fechas distintas y se nombran las dos.
+        price_date = ratio.get("ratioProvenance", {}).get("price", {}).get("date")
+        price_note = f"precio del {str(price_date)[:10]}; " if price_date else ""
         if fact.get("kind") == "ttm":
             # PER canónico TTM (A17): no es anual ni previsto; etiquetarlo
             # como BPA anual sería falso.
-            lines.append(f"PER TTM: {_number(pe)} veces (cierre {fact.get('period_end')}); "
+            lines.append(f"PER TTM: {_number(pe)} veces ({price_note}BPA TTM con cierre {fact.get('period_end')}); "
                          "precio / beneficio diluido por acción de los últimos doce meses, "
                          "misma definición que la ficha. No es un PER previsto.")
             sources.append(_source("financial_fact", None, f"BPA TTM {company.ticker} · {fact.get('period_end')}", _link(company)))
         else:
-            lines.append(f"PER sobre BPA anual: {_number(pe)} veces (ejercicio {fact.get('year')}); "
+            lines.append(f"PER sobre BPA anual: {_number(pe)} veces ({price_note}ejercicio {fact.get('year')}); "
                          "precio / beneficio diluido por acción. No es un PER previsto ni de los últimos doce meses.")
             sources.append(_source("financial_fact", fact.get("id"), f"BPA anual {company.ticker} · {fact.get('year')}", _link(company)))
     return lines, sources
