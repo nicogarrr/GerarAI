@@ -4,7 +4,7 @@ import type {TrackRecordPick,TrackRecordResponse} from '@/lib/actions/propicks-t
 const mocks=vi.hoisted(()=>({load:vi.fn()}));
 vi.mock('@/lib/actions/propicks-track-record.actions',()=>({getTrackRecord:mocks.load}));
 import TrackRecordView from '@/components/proPicks/TrackRecordView';
-const pick=(over:Partial<TrackRecordPick>={}):TrackRecordPick=>({ticker:'TEST',name:'Synthetic',currency:'EUR',entry_month:'2026-01',entry_price:100,entry_price_date:'2026-01-02',status:'activo',exit_month:null,exit_price:null,exit_price_date:null,exit_pct:null,spy_pct_exit:null,current_price:110,current_price_date:'2026-10-27',current_stale:false,pct_since_entry:0.1,spy_pct_since_entry:0.02,horizon_date:'2026-04-02',pct_90d:null,spy_pct_90d:null,...over});
+const pick=(over:Partial<TrackRecordPick>={}):TrackRecordPick=>({ticker:'TEST',name:'Synthetic',currency:'EUR',entry_month:'2026-01',entry_price:100,entry_price_date:'2026-01-02',status:'activo',exit_month:null,exit_price:null,exit_price_date:null,exit_pct:null,spy_pct_exit:null,current_price:110,current_price_date:'2026-10-27',current_stale:false,pct_since_entry:0.1,pct_since_entry_usd:0.1,spy_pct_since_entry:0.02,horizon_date:'2026-04-02',pct_90d:null,spy_pct_90d:null,...over});
 const data=(picks:TrackRecordPick[]=[],over:Partial<TrackRecordResponse>={}):TrackRecordResponse=>({snapshots_count:1,history_label:'Histórico corto',months:['2026-01'],stale_threshold_days:7,horizon_days:90,spy:{available:true,source:'local-fixture',latest_date:'2026-10-27'},picks,...over});
 beforeEach(()=>vi.clearAllMocks());
 describe('ProPicks track record display',()=>{
@@ -22,7 +22,7 @@ describe('ProPicks track record display',()=>{
  it('shows active, exited and stale records with same-window SPY and missing values',async()=>{
   mocks.load.mockResolvedValue(data([
    pick(),
-   pick({ticker:'EXIT',status:'salio',exit_month:'2026-05',exit_price:80,exit_price_date:'2026-05-02',exit_pct:-0.2,spy_pct_exit:0,pct_90d:0.03}),
+   pick({ticker:'EXIT',status:'salio',exit_month:'2026-05',exit_price:80,exit_price_date:'2026-05-02',exit_pct:-0.2,exit_pct_usd:-0.2,spy_pct_exit:0,pct_90d:0.03}),
    pick({ticker:'STALE',current_stale:true,current_price_date:'2026-02-03',pct_since_entry:null,spy_pct_since_entry:null,entry_price:null}),
   ]));render(<TrackRecordView/>);
   const table=await screen.findByRole('table');expect(table).toHaveAccessibleName(/Track record de selecciones ProPicks/);
@@ -35,7 +35,7 @@ describe('ProPicks track record display',()=>{
  it('does not invent exit/current prices or SPY when unavailable',async()=>{
   mocks.load.mockResolvedValue(data([
    pick({ticker:'EXIT',status:'salio',currency:null,entry_price:null,exit_price:null,exit_pct:null,horizon_date:null}),
-   pick({ticker:'ZERO',current_price:null,pct_since_entry:0,horizon_date:null}),
+   pick({ticker:'ZERO',current_price:null,pct_since_entry:0,pct_since_entry_usd:0,horizon_date:null}),
   ],{spy:{available:false,source:'',latest_date:null}}));render(<TrackRecordView/>);
   // La tabla vive colapsada por defecto (#7971): abrirla antes de afirmar visibilidad.
   fireEvent.click(await screen.findByText(/Ver tabla completa/));
@@ -68,5 +68,27 @@ describe('ProPicks track record display',()=>{
   mocks.load.mockResolvedValueOnce(data([pick()],{avisos_pit:['Aviso A.']})).mockResolvedValueOnce({error:'No se pudo cargar el histórico de selecciones.'});render(<TrackRecordView/>);
   await screen.findByRole('list',{name:'Límites de medición'});fireEvent.click(screen.getByRole('button',{name:'Actualizar'}));
   expect(await screen.findByText('No se pudo cargar el histórico de selecciones.')).toBeVisible();expect(screen.queryByRole('list',{name:'Límites de medición'})).not.toBeInTheDocument();
+ });
+
+ it('sin retorno USD no empareja el retorno local con SPY',async()=>{
+  mocks.load.mockResolvedValue(data([pick({ticker:'EURX',pct_since_entry:0.5,pct_since_entry_usd:null,spy_pct_since_entry:0.02})]));
+  render(<TrackRecordView/>);
+  fireEvent.click(await screen.findByText(/Ver tabla completa/));
+  const row=within(await screen.findByRole('table')).getByRole('row',{name:/^EURX/});
+  expect(row).toHaveTextContent('+50,0 %');
+  expect(row).toHaveTextContent(/sin FX fechado, no comparable/);
+  expect(row).not.toHaveTextContent('SPY +2,0 %');
+ });
+ it('panel de pruebas: sin FX aplicado no publica bate a SPY; con FX, mediana USD y sin-FX aparte',async()=>{
+  const summary={currency:'USD',picks_total:5,picks_matured_90d:5,picks_measured_90d:4,picks_missing_outcome_90d:0,picks_missing_fx_90d:1,distinct_tickers_measured_90d:4,median_pct_90d:0.1125,mean_pct_90d:0.09375,median_spy_pct_90d:0.1,median_excess_vs_spy_90d:0.0125,share_beating_spy_90d:0.5,share_negative_90d:0.25,median_pct_90d_net_est:0.11,median_excess_vs_spy_90d_net_est:0.01};
+  mocks.load.mockResolvedValueOnce(data([pick()],{summary_90d:summary,benchmark:{symbol:'SPY',currency:'USD',fx_applied:false}}));
+  const {unmount}=render(<TrackRecordView/>);
+  expect(await screen.findByText(/no se publica comparación con SPY/)).toBeVisible();
+  expect(screen.queryByText(/bate a SPY/)).not.toBeInTheDocument();unmount();
+  mocks.load.mockResolvedValueOnce(data([pick()],{summary_90d:summary,benchmark:{symbol:'SPY',currency:'USD',fx_applied:true,comparison_currency:'USD'},cost_model:{version:'costs-v1-assumed',basis:'supuesto',round_trip_bps_usd:30,round_trip_bps_non_usd_incl_fx:80,round_trip_bps_benchmark:5}}));
+  render(<TrackRecordView/>);
+  expect(await screen.findByText(/Mediana a 90 días en USD \(n=4, 0 sin resultado y 1 sin FX fechado/)).toBeVisible();
+  expect(screen.getByText(/Comparación en USD: cada retorno se convierte con el FX fechado/)).toBeVisible();
+  expect(screen.getByText(/30 bps ida y vuelta en USD, 80 bps fuera de USD/)).toBeVisible();
  });
 });

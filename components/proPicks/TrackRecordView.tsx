@@ -35,13 +35,28 @@ function pct(v: number | null, formatPercent: Formatters['formatPercent']): stri
     return formatPercent(v, { digits: 1, signDisplay: 'always' });
 }
 
-/** Celda % con la cifra de SPY de la misma ventana debajo. */
-function PctWithSpy({ value, spy }: { value: number | null; spy: number | null }) {
+/** Celda % con la cifra de SPY de la misma ventana debajo.
+    Solo se empareja con SPY el retorno EN USD (convertido con FX fechado
+    entrada/salida; un pick en USD ya va en USD). Sin retorno USD el local
+    se muestra sin SPY y rotulado no comparable: una advertencia no hace
+    comparable un numero en divisa local frente a SPY en dolares. */
+function PctWithSpy({ value, valueUsd, spy, currency }: {
+    value: number | null; valueUsd?: number | null; spy: number | null; currency: string | null;
+}) {
+    const t = useT();
     const { formatPercent } = useFormat();
+    const comparable = valueUsd ?? ((currency ?? '').toUpperCase() === 'USD' ? value : null);
+    const shown = comparable ?? value;
     return (
         <div className="text-right tabular-nums">
-            <span className={value === null ? 'text-gray-500' : signedClass(value)}>{pct(value, formatPercent)}</span>
-            <span className="block text-xs text-gray-500">SPY {pct(spy, formatPercent)}</span>
+            <span className={shown === null ? 'text-gray-500' : signedClass(shown)}>{pct(shown, formatPercent)}</span>
+            {comparable !== null ? (
+                <span className="block text-xs text-gray-500">SPY {pct(spy, formatPercent)}</span>
+            ) : value !== null && spy !== null ? (
+                <span className="block text-xs text-gray-500">{t('propicks.trackRecord.spyNoFx')}</span>
+            ) : (
+                <span className="block text-xs text-gray-500">SPY {pct(spy, formatPercent)}</span>
+            )}
         </div>
     );
 }
@@ -96,20 +111,85 @@ function PickRow({ pick, showHorizon }: { pick: TrackRecordPick; showHorizon: bo
             </td>
             <td className="py-2 pr-3">
                 {salio ? (
-                    <PctWithSpy value={pick.exit_pct} spy={pick.spy_pct_exit} />
+                    <PctWithSpy value={pick.exit_pct} valueUsd={pick.exit_pct_usd} spy={pick.spy_pct_exit} currency={pick.currency} />
                 ) : (
-                    <PctWithSpy value={pick.pct_since_entry} spy={pick.spy_pct_since_entry} />
+                    <PctWithSpy value={pick.pct_since_entry} valueUsd={pick.pct_since_entry_usd} spy={pick.spy_pct_since_entry} currency={pick.currency} />
                 )}
             </td>
             {showHorizon && (
             <td className="py-2">
-                <PctWithSpy value={pick.pct_90d} spy={pick.spy_pct_90d} />
+                <PctWithSpy value={pick.pct_90d} valueUsd={pick.pct_90d_usd} spy={pick.spy_pct_90d} currency={pick.currency} />
                 {pick.horizon_date && pick.pct_90d === null && (
                     <span className="block text-right text-xs text-gray-500">{t('propicks.trackRecord.pending', { date: formatMarketDate(pick.horizon_date) })}</span>
                 )}
             </td>
             )}
         </tr>
+    );
+}
+
+/** Panel de rendición de cuentas: denominadores, alcance real, costes
+    declarados y comparabilidad FX antes que la tabla. Si el backend es
+    antiguo y no trae resumen, no se pinta nada (nada inventado); si trae
+    resumen sin FX aplicado, no se publica ninguna afirmacion vs SPY. */
+function ProofPanel({ data }: { data: TrackRecordResponse }) {
+    const t = useT();
+    const { formatNumber, formatPercent } = useFormat();
+    const s = data.summary_90d;
+    if (!s) return null;
+    const fxComparable = data.benchmark?.fx_applied === true;
+    const top = data.summary_90d_top20;
+    const num = (v: number) => formatNumber(v, { maximumFractionDigits: 0 });
+    const pctFmt = (v: number | null) => (v === null ? '—' : formatPercent(v, { digits: 1, signDisplay: 'always' }));
+    const share = (v: number | null) => (v === null ? '—' : formatPercent(v, { digits: 0 }));
+    return (
+        <div className="mt-4 rounded-lg border border-gray-700/60 bg-surface-2/40 p-3 text-xs leading-5 text-gray-400">
+            <p className="font-medium text-gray-200">{t('propicks.trackRecord.proofTitle')}</p>
+            <p className="mt-1">{t('propicks.trackRecord.proofScope')}</p>
+            {!fxComparable ? (
+                <p className="mt-1">{t('propicks.trackRecord.proofNotComparable')}</p>
+            ) : s.picks_measured_90d === 0 ? (
+                <p className="mt-1">{t('propicks.trackRecord.proofNoMatured', { measured: num(s.picks_measured_90d), total: num(s.picks_total) })}</p>
+            ) : (
+                <>
+                    <p className="mt-1">{t('propicks.trackRecord.proofMedian', {
+                        n: num(s.picks_measured_90d), missing: num(s.picks_missing_outcome_90d),
+                        missingFx: num(s.picks_missing_fx_90d ?? 0),
+                        median: pctFmt(s.median_pct_90d), spy: pctFmt(s.median_spy_pct_90d),
+                        excess: pctFmt(s.median_excess_vs_spy_90d),
+                        beating: share(s.share_beating_spy_90d), negative: share(s.share_negative_90d),
+                    })}</p>
+                    {top && top.picks_measured_90d > 0 && (
+                        <p className="mt-1">{t('propicks.trackRecord.proofMedianTop20', {
+                            median: pctFmt(top.median_pct_90d), spy: pctFmt(top.median_spy_pct_90d),
+                            excess: pctFmt(top.median_excess_vs_spy_90d), n: num(top.picks_measured_90d),
+                        })}</p>
+                    )}
+                    {data.cost_model && (
+                        <p className="mt-1">{t('propicks.trackRecord.proofNet', {
+                            version: data.cost_model.version, net: pctFmt(s.median_pct_90d_net_est),
+                            excessNet: pctFmt(s.median_excess_vs_spy_90d_net_est),
+                            bpsUsd: num(data.cost_model.round_trip_bps_usd ?? 0),
+                            bpsNonUsd: num(data.cost_model.round_trip_bps_non_usd_incl_fx ?? 0),
+                            bpsSpy: num(data.cost_model.round_trip_bps_benchmark ?? 0),
+                        })}</p>
+                    )}
+                </>
+            )}
+            {fxComparable && (
+                <p className="mt-1">{t('propicks.trackRecord.proofFx')}</p>
+            )}
+            {data.cohorts && data.cohorts.length > 0 && (
+                <ul className="mt-2 list-disc space-y-0.5 pl-5">
+                    {data.cohorts.map((c) => (
+                        <li key={c.month}>{t('propicks.trackRecord.proofCohort', {
+                            month: c.month, passed: num(c.passed_count), universe: num(c.universe_size),
+                            version: c.funnel_version, stale: num(c.entry_price_stale_gt_7d), nonUsd: num(c.non_usd_picks),
+                        })}</li>
+                    ))}
+                </ul>
+            )}
+        </div>
     );
 }
 
@@ -177,6 +257,8 @@ export default function TrackRecordView() {
                     </p>
                 </div>
             )}
+
+            {data && !error && data.snapshots_count > 0 && <ProofPanel data={data} />}
 
             {allHorizonPending && horizonDate && (
                 <p className="mt-4 text-xs text-gray-500">
