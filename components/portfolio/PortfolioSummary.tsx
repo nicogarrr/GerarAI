@@ -5,6 +5,7 @@ import { TrendingUp, TrendingDown, DollarSign, PiggyBank } from 'lucide-react';
 import { useT, useFormat } from '@/lib/i18n/client';
 import { portfolioGainDisplay } from '@/lib/portfolio-insight';
 import { isBlankPortfolio } from '@/lib/portfolio-blank';
+import { duplicateHoldingSymbols } from '@/lib/portfolio-scope';
 import type { PortfolioSummary as PortfolioSummaryType } from '@/lib/actions/portfolio.actions';
 
 type Props = {
@@ -30,6 +31,10 @@ export default function PortfolioSummary({ summary }: Props) {
   const emptyNote = <p className="text-xs text-gray-500 mt-1">{ti('portfolio.summary.emptyNote')}</p>;
   const isPositive = summary.totalGain >= 0;
   const excluded = summary.totalsExcluded ?? 0;
+  // Ámbito declarado (discrepancia A23): el total suma todas las filas del
+  // tenant sin selector de cuenta/cartera; si una empresa tiene varias
+  // filas, se dice junto al total en vez de escalarlo en silencio.
+  const duplicateSymbols = duplicateHoldingSymbols(summary.holdings);
   const marginDebt = summary.marginDebt ?? 0;
   const cashAssets = summary.cashAssets ?? summary.cash;
   // Motivo del N/D (W11 / auditoría 8 §3): un «N/D» pelado no dice nada.
@@ -73,6 +78,11 @@ export default function PortfolioSummary({ summary }: Props) {
           {ti(summary.valuationHold.length === 1 ? 'portfolio.valuationHoldNotice.one' : 'portfolio.valuationHoldNotice.other', { n: summary.valuationHold.length, tickers: summary.valuationHold.map((h) => h.ticker).join(', ') })}
         </div>
       ) : null}
+      {duplicateSymbols.length > 0 ? (
+        <div role="status" className="rounded-lg border border-amber-800/70 bg-amber-950/30 p-3 text-sm text-amber-200" data-testid="portfolio-duplicate-positions">
+          {ti('portfolio.summary.duplicatePositions', { tickers: duplicateSymbols.join(', ') })}
+        </div>
+      ) : null}
       {summary.status === 'incomplete_fx' ? (
         <div className="rounded-lg border border-amber-800/70 bg-amber-950/30 p-3 text-sm text-amber-200">
           {ti(summary.missingFx.length === 1 ? 'portfolio.fxMissingNotice.one' : 'portfolio.fxMissingNotice.other', { n: summary.missingFx.length })}
@@ -113,6 +123,13 @@ export default function PortfolioSummary({ summary }: Props) {
         {!nothingYet && summary.valuedAt ? (
           <p className="text-xs text-gray-500 mt-1" data-testid="portfolio-valued-at">
             {ti('portfolio.summary.valuedAt', { time: f.formatUserDateTime(summary.valuedAt) })}
+          </p>
+        ) : null}
+        {!nothingYet ? (
+          <p className="text-xs text-gray-500 mt-1" data-testid="portfolio-scope">
+            {summary.holdings.length === 1
+              ? ti('portfolio.summary.scopeOne')
+              : ti('portfolio.summary.scopeMany', { n: summary.holdings.length })}
           </p>
         ) : null}
       </div>
