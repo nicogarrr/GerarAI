@@ -86,7 +86,9 @@ def _is_segment(fact: FinancialFact) -> bool:
 # con trimestres posteriores mezclaba bases (un 10:1 con 3 trimestres viejos
 # daba un BPA TTM ~7x). Regla unica fact_split_factor (consciente de `filed`).
 _SPLIT_DIVIDE = frozenset({"eps_diluted"})
-_SPLIT_MULTIPLY = frozenset({"shares_diluted"})
+# shares_outstanding tambien (A20): el Informe multiplicaba precio de hoy
+# por el recuento pre-split y la cap/EV salian divididas por el factor.
+_SPLIT_MULTIPLY = frozenset({"shares_diluted", "shares_outstanding"})
 
 
 def _split_adjusted(fact: FinancialFact, split_events, cutoff: date | None) -> Decimal:
