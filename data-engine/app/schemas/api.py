@@ -341,6 +341,9 @@ class CompanySearchItemOut(BaseModel):
     name: str
     exchange: str
     currency: str
+    # ISIN real del master cuando existe (capturado de IBKR); None = sin
+    # dato, nunca se fabrica. Permite buscar y mostrar por ISIN.
+    isin: str | None = None
 
 
 class CompanySearchOut(BaseModel):
