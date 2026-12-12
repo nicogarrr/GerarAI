@@ -594,7 +594,9 @@ def _daily_change_payload(db: Session) -> dict | None:
         select(func.max(PortfolioDailySnapshot.snapshot_date))
         .where(*tenant_filters(db, PortfolioDailySnapshot))
     )
-    if latest_date is None:
+    # Una foto fechada en el futuro no es «la última foto guardada»: pintarla
+    # como variación ya ocurrida sería inventar. Sin cifra hasta que llegue.
+    if latest_date is None or latest_date > local_today():
         return None
     latest = db.scalars(
         select(PortfolioDailySnapshot).where(
