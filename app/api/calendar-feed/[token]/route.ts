@@ -36,6 +36,10 @@ export async function GET(
     try {
         upstream = await fetch(`${BACKEND_URL}/api/calendar/feed/${token}`, {
             cache: 'no-store',
+            // A16 rendimiento: sin plazo, un backend colgado retenia la
+            // peticion del cliente de calendario sin limite (y su reintento
+            // apilaba otra). 15 s = presupuesto global de researchRequest.
+            signal: AbortSignal.timeout(15_000),
             ...(forwarded ? { headers: { 'X-Forwarded-For': forwarded } } : {}),
         });
     } catch {
