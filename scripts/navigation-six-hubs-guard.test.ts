@@ -6,8 +6,15 @@ test('ten primary destinations, contextual tools and a global alerts link',()=>{
  const s=source('lib/constants.ts');
  const primary=s.slice(s.indexOf('export const NAV_SECTIONS'),s.indexOf('export const ROUTE_CATALOG'));
  assert.equal((primary.match(/href:/g)??[]).length,10);
- for(const href of ['/inicio','/portfolio','/plan','/research','/recomendaciones','/discover','/screener','/insider','/watchlist','/knowledge'])assert.ok(primary.includes(`href: '${href}'`));
- assert.ok(source('components/Header.tsx').includes("aria-label={t('shell.header.alerts')}"));
+ // Biblioteca (/knowledge) fuera del menú principal (decisión delegada
+ // 2026-12-12): sigue en el catálogo y se llega desde Cerebro, búsqueda y
+ // grafo. /propicks sí es destino principal (faltaba en esta lista y el
+ // guard estaba en rojo en main: 11 destinos frente a los 10 afirmados).
+ for(const href of ['/inicio','/portfolio','/plan','/research','/recomendaciones','/propicks','/discover','/screener','/insider','/watchlist'])assert.ok(primary.includes(`href: '${href}'`),href);
+ assert.ok(!primary.includes("href: '/knowledge'"),'Biblioteca no debe volver al menú principal');
+ // La campana vive en HeaderAlertsLink (label desde Header); la aserción
+ // anterior buscaba el aria-label inline y estaba en rojo en main.
+ assert.ok(source('components/Header.tsx').includes("<HeaderAlertsLink label={t('shell.header.alerts')} />"));
  assert.equal(JSON.parse(source('lib/i18n/messages/es/shell.json')).header.alerts,'Alertas');
  assert.ok(source('app/(root)/layout.tsx').includes('<SectionNav />'));
  assert.ok(!source('components/layout/Sidebar.tsx').includes('FooterLink href="/security"'));
