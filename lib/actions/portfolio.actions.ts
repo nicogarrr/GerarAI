@@ -1129,6 +1129,29 @@ export async function simulatePortfolioWhatIf(input: {
     });
 }
 
+export type PortfolioWhatIfScenario = components['schemas']['PortfolioWhatIfScenarioOut'];
+
+/** Choque divisa/concentración/tipos con atribución por posición, sin
+ * persistir nada: qué posiciones explican el impacto y cuáles quedan sin
+ * datos, comparado con el caso base (la cartera tal cual). */
+export async function simulatePortfolioWhatIfScenario(input: {
+    kind: 'currency' | 'concentration' | 'rates';
+    shockPct?: number | null;
+    currency?: string | null;
+    shockPp?: number | null;
+}): Promise<PortfolioWhatIfScenario> {
+    await requireAuthenticatedUser();
+    return researchRequest<PortfolioWhatIfScenario>('/api/portfolio/what-if/scenario', {
+        method: 'POST',
+        body: jsonBody({
+            kind: input.kind,
+            shock_pct: input.shockPct ?? null,
+            currency: input.currency ? input.currency.toUpperCase() : null,
+            shock_pp: input.shockPp ?? null,
+        }),
+    });
+}
+
 export async function getPortfolioDividendProjection(): Promise<PortfolioDividendProjection> {
   // Sin cache: la proyección depende de la última sincronización IBKR y de
   // los dividendos ingeridos, que cambian con cada sync.

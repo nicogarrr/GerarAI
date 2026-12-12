@@ -5918,6 +5918,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portfolio/what-if/scenario": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Portfolio What If Scenario
+         * @description Escenario divisa/concentracion/tipos sobre la cartera real: que
+         *     posiciones explican el impacto, cuales no se pueden estimar y que
+         *     supuesto se uso. Compara con el caso base sin tocar la cartera.
+         */
+        post: operations["portfolio_what_if_scenario_api_portfolio_what_if_scenario_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/portfolio/{portfolio_id}/pdf": {
         parameters: {
             query?: never;
@@ -15136,6 +15158,43 @@ export interface components {
             /** Not Persisted */
             not_persisted: boolean;
         };
+        /** PortfolioWhatIfScenarioOut */
+        PortfolioWhatIfScenarioOut: {
+            /** As Of */
+            as_of: string;
+            /** Assumptions */
+            assumptions: string[];
+            /** Base Currency */
+            base_currency: string;
+            /** Base Total Known Base */
+            base_total_known_base: number;
+            /** Contributions */
+            contributions: components["schemas"]["WhatIfScenarioContributionOut"][];
+            coverage: components["schemas"]["WhatIfScenarioCoverageOut"];
+            /** Currency */
+            currency: string | null;
+            /** Estimable Value Base */
+            estimable_value_base: number;
+            /** Kind */
+            kind: string;
+            /** Limitations */
+            limitations: string[];
+            /** Not Persisted */
+            not_persisted: boolean;
+            reconciliation: components["schemas"]["WhatIfScenarioReconciliationOut"];
+            /** Scenario Total Estimable Base */
+            scenario_total_estimable_base: number | null;
+            /** Shock Pct */
+            shock_pct: number | null;
+            /** Shock Pp */
+            shock_pp: number | null;
+            /** Subject Ticker */
+            subject_ticker: string | null;
+            /** Total Impact Base */
+            total_impact_base: number | null;
+            /** Total Impact Pct */
+            total_impact_pct: number | null;
+        };
         /** PortfolioXrayRuleOut */
         PortfolioXrayRuleOut: {
             /** Id */
@@ -18088,6 +18147,77 @@ export interface components {
             quantity: number | string;
             /** Ticker */
             ticker: string;
+        };
+        /** WhatIfScenarioContributionOut */
+        WhatIfScenarioContributionOut: {
+            /** Currency */
+            currency: string;
+            /** Estimable */
+            estimable: boolean;
+            /** Impact Base */
+            impact_base: number | null;
+            /** Impact Pct Of Portfolio */
+            impact_pct_of_portfolio: number | null;
+            /** Label */
+            label: string;
+            /** Reason */
+            reason: string | null;
+            /** Scenario Value Base */
+            scenario_value_base: number | null;
+            /** Ticker */
+            ticker: string;
+            /** Value Base */
+            value_base: number | null;
+            /** Weight */
+            weight: number | null;
+        };
+        /** WhatIfScenarioCoverageOut */
+        WhatIfScenarioCoverageOut: {
+            /** Complete */
+            complete: boolean;
+            /** Estimable Positions */
+            estimable_positions: number;
+            /** Estimable Value Base */
+            estimable_value_base: number;
+            /** Known Value Base */
+            known_value_base: number;
+            /** Pct Of Known Value */
+            pct_of_known_value: number | null;
+            /** Sin Datos */
+            sin_datos: string[];
+            /** Total Positions */
+            total_positions: number;
+        };
+        /** WhatIfScenarioReconciliationOut */
+        WhatIfScenarioReconciliationOut: {
+            /** Difference Base */
+            difference_base: number | null;
+            /** Sum Contributions Base */
+            sum_contributions_base: number | null;
+            /** Total Impact Base */
+            total_impact_base: number | null;
+        };
+        /**
+         * WhatIfScenarioRequest
+         * @description Choque de riesgo con atribucion por posicion, sin persistir nada.
+         *
+         *     ``currency``: la divisa extranjera se mueve ``shock_pct`` % frente a la
+         *     base. ``concentration``: la mayor posicion cae ``shock_pct`` %.
+         *     ``rates``: choque de ``shock_pp`` puntos; sin sensibilidad por posicion
+         *     guardada, todo sale SIN_DATOS declarado, nunca una cifra inventada.
+         */
+        WhatIfScenarioRequest: {
+            /** Currency */
+            currency?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "currency" | "concentration" | "rates";
+            /** Shock Pct */
+            shock_pct?: number | string | null;
+            /** Shock Pp */
+            shock_pp?: number | string | null;
         };
         /** WhatIfSnapshotOut */
         WhatIfSnapshotOut: {
@@ -32978,6 +33108,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PortfolioWhatIfOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    portfolio_what_if_scenario_api_portfolio_what_if_scenario_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WhatIfScenarioRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioWhatIfScenarioOut"];
                 };
             };
             /** @description Validation Error */

@@ -44,6 +44,7 @@ from app.models import Company, Position
 from app.services.dividend_projection_service import DividendProjectionService
 from app.services.portfolio_fx_service import PortfolioFXService
 from app.services.portfolio_intelligence_service import PortfolioIntelligenceService
+from app.services.portfolio_scenario import ScenarioError, ScenarioPosition, build_scenario
 
 MAX_MODIFICATIONS_PER_SIMULATION = 2
 _CACHE_TTL_SECONDS = 120
@@ -421,4 +422,54 @@ class PortfolioWhatIfService:
         if len(_cache) >= _CACHE_MAX_ENTRIES:
             _cache.pop(next(iter(_cache)))
         _cache[fingerprint] = (time.monotonic(), dict(result))
+        return result
+
+
+    def simulate_scenario(
+        self,
+        db: Session,
+        *,
+        kind: str,
+        shock_pct: Decimal | None = None,
+        currency: str | None = None,
+        shock_pp: Decimal | None = None,
+    ) -> dict[str, Any]:
+        """Choque divisa/concentración/tipos con atribución por posición.
+
+        Misma foto y misma regla que ``simulate``: solo lee posiciones y la
+        divisa base, no persiste nada y compara contra el caso base (la
+        cartera tal cual). La aritmética y los contratos de honestidad
+        viven en ``portfolio_scenario.build_scenario``.
+        """
+        rows: list[tuple[Position, Company]] = [
+            (position, company)
+            for position, company in db.execute(
+                select(Position, Company).join(Company, Position.company_id == Company.id)
+            ).all()
+            if position.quantity
+        ]
+        base_currency = PortfolioFXService().base_currency(db)
+        try:
+            result = build_scenario(
+                [
+                    ScenarioPosition(
+                        ticker=company.ticker,
+                        currency=(position.currency or base_currency).upper(),
+                        value_base=(
+                            Decimal(str(position.market_value_base))
+                            if position.market_value_base is not None
+                            else None
+                        ),
+                    )
+                    for position, company in rows
+                ],
+                kind=kind,
+                base_currency=base_currency,
+                shock_pct=shock_pct,
+                currency=currency,
+                shock_pp=shock_pp,
+            )
+        except ScenarioError as exc:
+            raise WhatIfError(str(exc)) from exc
+        result["as_of"] = local_today().isoformat()
         return result

@@ -1,0 +1,159 @@
+"""Escenarios what-if (divisa/concentración/tipos): atribución que cuadra.
+
+Contratos: las contribuciones suman el impacto total al céntimo, lo no
+estimable es SIN_DATOS con motivo (nunca cero inventado), la cobertura se
+declara sobre el valor conocido y el caso base no se toca.
+"""
+
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from app.models.entities import Base, Company, Portfolio, Position, Transaction
+from app.schemas.api import PortfolioWhatIfScenarioOut
+from app.services.portfolio_scenario import ScenarioError, ScenarioPosition, build_scenario
+from app.services.portfolio_whatif_service import PortfolioWhatIfService, WhatIfError
+
+POSITIONS = [
+    ScenarioPosition("USD1", "USD", Decimal("1000.005")),
+    ScenarioPosition("USD2", "USD", Decimal("333.33")),
+    ScenarioPosition("EUR1", "EUR", Decimal("2000")),
+    ScenarioPosition("SINFX", "GBP", None),
+]
+
+
+def test_divisa_atribuye_solo_a_la_divisa_chocada_y_cuadra_al_centimo():
+    out = build_scenario(
+        POSITIONS, kind="currency", base_currency="EUR",
+        currency="USD", shock_pct=Decimal("-10"),
+    )
+    by_ticker = {c["ticker"]: c for c in out["contributions"]}
+    assert by_ticker["USD1"]["impact_base"] == pytest.approx(-100.00)
+    assert by_ticker["USD2"]["impact_base"] == pytest.approx(-33.33)
+    # Otra divisa: cero por supuesto declarado, estimable.
+    assert by_ticker["EUR1"]["impact_base"] == 0.0
+    assert by_ticker["EUR1"]["estimable"] is True
+    # Sin valor en divisa base: SIN_DATOS, no cero.
+    assert by_ticker["SINFX"]["impact_base"] is None
+    assert by_ticker["SINFX"]["label"] == "SIN_DATOS"
+    assert by_ticker["SINFX"]["reason"] == "sin_valor_en_divisa_base"
+    # Cuadre exacto: suma de contribuciones = impacto total, diferencia 0.
+    total = sum(c["impact_base"] for c in out["contributions"] if c["estimable"])
+    assert total == pytest.approx(out["total_impact_base"], abs=0.001)
+    assert out["reconciliation"]["difference_base"] == 0.0
+    assert out["coverage"]["sin_datos"] == ["SINFX"]
+    assert out["coverage"]["complete"] is False
+    assert out["coverage"]["pct_of_known_value"] == pytest.approx(1.0)
+    assert out["assumptions"] and "USD" in out["assumptions"][0]
+    # Lo que más explica el impacto va primero; lo sin datos, al final.
+    assert out["contributions"][0]["ticker"] == "USD1"
+    assert out["contributions"][-1]["ticker"] == "SINFX"
+
+
+def test_concentracion_solo_cae_la_mayor_posicion():
+    out = build_scenario(
+        POSITIONS, kind="concentration", base_currency="EUR", shock_pct=Decimal("-30"),
+    )
+    assert out["subject_ticker"] == "EUR1"
+    by_ticker = {c["ticker"]: c for c in out["contributions"]}
+    assert by_ticker["EUR1"]["impact_base"] == pytest.approx(-600.0)
+    assert by_ticker["USD1"]["impact_base"] == 0.0
+    assert out["total_impact_base"] == pytest.approx(-600.0)
+    assert out["total_impact_pct"] == pytest.approx(-600 / 3333.34, rel=1e-3)
+
+
+def test_concentracion_mismo_ticker_dos_carteras_solo_cae_una_fila():
+    positions = [
+        ScenarioPosition("AAA", "USD", Decimal("3000")),
+        ScenarioPosition("AAA", "USD", Decimal("1000")),
+        ScenarioPosition("BBB", "EUR", Decimal("2000")),
+    ]
+    out = build_scenario(
+        positions, kind="concentration", base_currency="EUR", shock_pct=Decimal("-30"),
+    )
+    impacts = sorted(c["impact_base"] for c in out["contributions"] if c["ticker"] == "AAA")
+    assert impacts == [-900.0, 0.0]
+    assert out["total_impact_base"] == pytest.approx(-900.0)
+
+
+def test_concentracion_mayor_exposicion_corta_gana_si_cae_su_precio():
+    positions = [
+        ScenarioPosition("CORTO", "USD", Decimal("-5000")),
+        ScenarioPosition("LARGO", "EUR", Decimal("3000")),
+    ]
+    out = build_scenario(
+        positions, kind="concentration", base_currency="EUR", shock_pct=Decimal("-30"),
+    )
+    assert out["subject_ticker"] == "CORTO"
+    assert out["total_impact_base"] == pytest.approx(1500.0)
+
+
+def test_tipos_no_inventa_sensibilidad_todo_sin_datos():
+    out = build_scenario(
+        POSITIONS, kind="rates", base_currency="EUR", shock_pp=Decimal("1"),
+    )
+    assert out["total_impact_base"] is None
+    assert out["scenario_total_estimable_base"] is None
+    assert out["coverage"]["estimable_positions"] == 0
+    assert out["coverage"]["pct_of_known_value"] == 0.0
+    assert set(out["coverage"]["sin_datos"]) == {"USD1", "USD2", "EUR1", "SINFX"}
+    reasons = {c["ticker"]: c["reason"] for c in out["contributions"]}
+    assert reasons["USD1"] == "sin_sensibilidad_a_tipos_por_posicion"
+    assert all(c["impact_base"] is None for c in out["contributions"])
+
+
+def test_supuestos_invalidos_son_error_no_cifra():
+    with pytest.raises(ScenarioError):
+        build_scenario(POSITIONS, kind="currency", base_currency="EUR",
+                       currency="EUR", shock_pct=Decimal("-10"))
+    with pytest.raises(ScenarioError):
+        build_scenario(POSITIONS, kind="concentration", base_currency="EUR",
+                       shock_pct=Decimal("10"))
+    with pytest.raises(ScenarioError):
+        build_scenario(POSITIONS, kind="rates", base_currency="EUR", shock_pp=Decimal("0"))
+
+
+@pytest.fixture
+def db():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        session.info["tenant_id"] = "tenant-test"
+        yield session
+
+
+def test_servicio_no_persiste_y_valida_contra_schema(db):
+    portfolio = Portfolio(name="Main", base_currency="EUR", is_default=True)
+    db.add(portfolio)
+    db.commit()
+    for ticker, currency, value in (("AAA", "USD", "1000"), ("BBB", "EUR", "3000")):
+        company = Company(
+            ticker=ticker, name=ticker, exchange="NASDAQ", currency=currency,
+            sector="Tech", industry="Tech", company_type="holding",
+            valuation_model="unassigned", domicile_country="US",
+            special_sources=[], special_risks=[], factor_tags=[],
+        )
+        db.add(company)
+        db.commit()
+        db.add(Position(
+            portfolio_id=portfolio.id, company_id=company.id,
+            quantity=Decimal("10"), average_cost=Decimal("90"),
+            market_price=Decimal("100"), market_value=Decimal(value),
+            market_value_base=Decimal(value), currency=currency, as_of=date.today(),
+        ))
+        db.commit()
+    out = PortfolioWhatIfService().simulate_scenario(
+        db, kind="currency", currency="USD", shock_pct=Decimal("-10"),
+    )
+    PortfolioWhatIfScenarioOut.model_validate(out)
+    assert out["not_persisted"] is True
+    assert out["total_impact_base"] == pytest.approx(-100.0)
+    assert db.query(Transaction).count() == 0
+    assert not db.new and not db.dirty
+    with pytest.raises(WhatIfError):
+        PortfolioWhatIfService().simulate_scenario(
+            db, kind="currency", currency="EUR", shock_pct=Decimal("-10"),
+        )

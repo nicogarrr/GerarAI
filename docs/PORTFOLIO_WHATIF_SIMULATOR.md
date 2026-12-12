@@ -65,3 +65,36 @@ estado de la cartera.
   explícito en la aportación o sin historial de dividendos se listan en
   `valuation_sin_datos`, `missing_fx` o `dividend.sin_datos` y se excluyen
   de los totales.
+
+## Escenarios de riesgo con atribución (divisa, concentración, tipos)
+
+`POST /api/portfolio/what-if/scenario` amplía el simulador sin duplicarlo:
+mismo principio (foto real, en memoria, `not_persisted: true`, comparación
+con el caso base sin tocar la cartera), pero el choque es de mercado, no
+una operación.
+
+```json
+{"kind": "currency", "currency": "USD", "shock_pct": -10}
+{"kind": "concentration", "shock_pct": -30}
+{"kind": "rates", "shock_pp": 1}
+```
+
+- **Divisa**: la divisa extranjera se mueve `shock_pct` % frente a la base
+  con el precio nativo constante; solo las posiciones en esa divisa
+  aportan impacto, el resto es cero *por supuesto declarado*.
+- **Concentración**: solo cae la mayor posición `shock_pct` %; mide cuánto
+  del riesgo es una sola posición, sin correlación con el resto.
+- **Tipos**: no hay sensibilidad WACC ni duración guardada por posición,
+  así que ninguna posición es estimable: todo sale **SIN_DATOS** con motivo
+  `sin_sensibilidad_a_tipos_por_posicion` y el impacto total es `null`,
+  nunca una cifra con duración inventada.
+
+Respuesta: contribuciones por posición ordenadas por impacto absoluto
+(peso, impacto en divisa base y % de la cartera), cobertura estimable
+sobre el valor conocido (posiciones y %), lista `sin_datos`, supuestos y
+límites. **Cuadre**: cada contribución se redondea a céntimos y el impacto
+total es la suma de las contribuciones redondeadas
+(`reconciliation.difference_base = 0`). Una posición sin valor en divisa
+base es SIN_DATOS: no cuenta como cero y la cobertura lo declara.
+Investigación, no asesoramiento financiero: el choque es un supuesto del
+usuario, no una predicción.

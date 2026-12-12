@@ -1703,6 +1703,62 @@ class PortfolioWhatIfOut(BaseModel):
     limitations: list[str]
 
 
+# --- POST /api/portfolio/what-if/scenario ---------------------------------
+# Choque divisa/concentracion/tipos con atribucion por posicion: las
+# contribuciones suman el impacto total al centimo y lo no estimable es
+# SIN_DATOS con motivo, nunca cero inventado.
+
+
+class WhatIfScenarioContributionOut(BaseModel):
+    ticker: str
+    currency: str
+    value_base: float | None
+    weight: float | None
+    impact_base: float | None
+    impact_pct_of_portfolio: float | None
+    scenario_value_base: float | None
+    estimable: bool
+    label: str
+    reason: str | None
+
+
+class WhatIfScenarioCoverageOut(BaseModel):
+    estimable_value_base: float
+    known_value_base: float
+    pct_of_known_value: float | None
+    estimable_positions: int
+    total_positions: int
+    sin_datos: list[str]
+    complete: bool
+
+
+class WhatIfScenarioReconciliationOut(BaseModel):
+    sum_contributions_base: float | None
+    total_impact_base: float | None
+    difference_base: float | None
+
+
+class PortfolioWhatIfScenarioOut(BaseModel):
+    as_of: str
+    kind: str
+    base_currency: str
+    shock_pct: float | None
+    shock_pp: float | None
+    currency: str | None
+    subject_ticker: str | None
+    not_persisted: bool
+    base_total_known_base: float
+    estimable_value_base: float
+    total_impact_base: float | None
+    total_impact_pct: float | None
+    scenario_total_estimable_base: float | None
+    coverage: WhatIfScenarioCoverageOut
+    reconciliation: WhatIfScenarioReconciliationOut
+    contributions: list[WhatIfScenarioContributionOut]
+    assumptions: list[str]
+    limitations: list[str]
+
+
 # --- GET /api/portfolio/risk-matrix ----------------------------------------
 # Formas medidas contra PortfolioRiskMatrixService.build (servicio real):
 # claves siempre presentes en el sobre; estimator/covariance_annualized/
