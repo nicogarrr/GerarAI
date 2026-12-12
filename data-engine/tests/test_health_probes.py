@@ -339,5 +339,7 @@ def test_queues_status_from_watchdog_result():
     stale = json.dumps({"ts": now - 901, "queues": 16, "stuck": []})
     assert main_module._queues_status(stale, now=now) == "error:queue_watchdog_stale"
     assert main_module._queues_status("no-json", now=now) == "error:queue_watchdog_bad_result"
+    malformed = json.dumps({"ts": now - 60, "queues": 16, "stuck": "sec"})
+    assert main_module._queues_status(malformed, now=now) == "error:queue_watchdog_bad_result"
     # Redis devuelve bytes si el cliente no decodifica.
     assert main_module._queues_status(ok.encode(), now=now) == "ok"
