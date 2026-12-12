@@ -178,3 +178,39 @@ def test_key_stats_route_survives_yahoo_failure(monkeypatch):
     assert body["range_52w"] is None and body["beta"] is None and body["ex_dividend"] is None
     assert body["next_earnings"] is None
     assert body["note"]
+
+
+def test_key_stats_market_cap_is_the_canonical_backend_fact(monkeypatch):
+    """A18: la ficha lee la MISMA capitalización que las listas (hecho
+    market_cap de la base), no la de Yahoo; Yahoo solo respalda sin hecho."""
+    from decimal import Decimal
+
+    from app.models import FinancialFact
+
+    _seed("KSCAP")
+    db = SessionLocal()
+    try:
+        company = db.query(Company).filter(Company.ticker == "KSCAP").first()
+        db.query(FinancialFact).filter(
+            FinancialFact.company_id == company.id,
+            FinancialFact.metric == "market_cap",
+        ).delete()
+        db.add(FinancialFact(
+            company_id=company.id, metric="market_cap",
+            value=Decimal("123000000000"), unit="USD",
+            period=date.today().isoformat(), source_type="FMP_profile",
+            is_reported=True,
+        ))
+        db.commit()
+    finally:
+        db.close()
+
+    def fake_info(symbol: str) -> dict:
+        return {"currency": "USD", "marketCap": 999_000_000_000}
+
+    monkeypatch.setattr(ks, "_fetch_yahoo_info", fake_info)
+    ks.key_stats_service.clear()
+    body = TestClient(main.app).get("/api/companies/kscap/key-stats").json()
+    assert body["market_cap"] == 123_000_000_000
+    assert body["market_cap_source"] == "FMP_profile"
+    assert body["market_cap_as_of"] == date.today().isoformat()

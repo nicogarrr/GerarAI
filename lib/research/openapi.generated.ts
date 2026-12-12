@@ -12609,6 +12609,10 @@ export interface components {
             fetched_at: number;
             /** Market Cap */
             market_cap?: number | null;
+            /** Market Cap As Of */
+            market_cap_as_of?: string | null;
+            /** Market Cap Source */
+            market_cap_source?: string | null;
             next_earnings?: components["schemas"]["KeyDate"] | null;
             /** Note */
             note?: string | null;

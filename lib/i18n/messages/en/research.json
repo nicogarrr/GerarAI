@@ -389,6 +389,7 @@
     "betaLabel": "Beta",
     "betaNote": "Volatility vs the market, 5 years (unofficial)",
     "readAt": "read {when}",
+    "marketCapCanonicalNote": "{source} · {date}",
     "marketCapLabel": "Market cap",
     "peLabel": "P/E (TTM)",
     "perSourceNote": "Live price / TTM EPS · period end {date}",

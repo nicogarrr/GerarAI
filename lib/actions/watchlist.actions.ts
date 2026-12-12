@@ -357,20 +357,20 @@ export async function getWatchlistEntryData(
     const priceAsOf = priceKind === 'close'
         ? quote?.closeDate ?? (quote?.t ? sessionDateEt(quote.t) : null)
         : null;
-    const metrics = light?.metrics?.metric ?? {};
-    const marketCapM = typeof metrics.marketCapitalization === 'number' ? metrics.marketCapitalization : null;
     // PER solo canónico del backend (A17): el respaldo Finnhub peTTM pintaba
     // un PER «· TTM» indistinguible del canónico justo cuando el backend
     // había decidido N/D con motivo (pérdidas TTM, split, BPA viejo) o no
     // tenía BPA — la watchlist enseñaba una cifra que la ficha niega. Sin
-    // PER canónico, N/D con el motivo del backend. La capitalización sigue
-    // prefiriendo Finnhub en línea US (fresca) con respaldo backend,
-    // declarado igual («· derivado»).
+    // PER canónico, N/D con el motivo del backend. Capitalización también
+    // solo canónica del backend (A18): preferir Finnhub en línea US hacía
+    // que la watchlist enseñara otra cifra que la ficha (Yahoo) y que el
+    // propio backend; ahora ficha y listas leen el mismo hecho con su
+    // fuente y fecha, y sin él N/D con motivo, nunca otro proveedor.
     const backendRead = backend;
     const backendAll = backendRead?.data ?? null;
     const backendCap = backendAll && typeof backendAll.market_cap === 'number' ? backendAll.market_cap : null;
     const backendDerived = (backendAll?.sources ?? []).some((src) => src.toLowerCase().includes('derivada'));
-    const finalMarketCap = marketCapM !== null ? marketCapM * 1e6 : backendCap;
+    const finalMarketCap = backendCap;
     const live = livePer(backendAll, price, priceKind);
     const finalPe = live.peRatio;
 
@@ -401,8 +401,8 @@ export async function getWatchlistEntryData(
                 : typeof quote?.dp === 'number' && Number.isFinite(quote.dp)
                   ? quote.dp
                   : null,
-        marketCap: finalMarketCap, // Finnhub devuelve M USD
-        marketCapDerived: marketCapM === null && backendCap !== null && backendDerived,
+        marketCap: finalMarketCap,
+        marketCapDerived: backendCap !== null && backendDerived,
         peRatio: finalPe,
         peKind: finalPe !== null ? backendPeKind(live.peSource) : null,
         pePriceKind: live.pePriceKind,
@@ -416,8 +416,7 @@ export async function getWatchlistEntryData(
         priceAsOf,
         metricsNotApplicable: !usListing,
         // Solo es «no se pudo leer» si falta alguna cifra que el backend
-        // debía dar: con cap de Finnhub y PER canónico, un fallo del
-        // backend no convierte la fila en N/D.
+        // debía dar.
         metricsReadFailed: (backendRead?.failed ?? false) && (finalMarketCap === null || finalPe === null),
         quoteTimedOut: quoteRead.timedOut,
     };

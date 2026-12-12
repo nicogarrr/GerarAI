@@ -43,7 +43,6 @@ from app.services.dca_on_add import (
     is_news_preparing,
     is_preparing,
 )
-from app.services.derived_market_cap_service import DERIVED_SOURCE
 from app.services.earnings_dates_service import is_fresh
 from app.services.fair_value_service import resolve_fair_values
 from app.services.fundamentals_seed_service import enqueue_fundamentals_seed
@@ -703,48 +702,15 @@ def watchlist_metrics(symbol: str, db: Session = Depends(get_db)) -> dict:
     today = _today()
     sources: list[str] = []
 
-    def _cap_row() -> FinancialFact | None:
-        return db.execute(
-            select(FinancialFact)
-            .where(FinancialFact.company_id == company.id,
-                   FinancialFact.metric == "market_cap")
-            .order_by(desc(FinancialFact.is_reported), desc(FinancialFact.period))
-            .limit(1)
-        ).scalar_one_or_none()
+    # Capitalización canónica única (A18): la misma lectura que la ficha
+    # (key-stats); antes la watchlist prefería Finnhub en línea US y la
+    # ficha Yahoo, y la misma empresa enseñaba dos cifras.
+    from app.services.derived_market_cap_service import canonical_market_cap
 
-    cap_row = _cap_row()
-    if cap_row is None or (
-        # Un derivado es un respaldo calculado, no un dato: se REFRESCA en
-        # cada lectura (revisión auditor 19-oct-2026: un derivado antiguo
-        # erróneo - cap de AENA 10x bajo por split - se serviría
-        # indefinidamente). Es idempotente y nunca pisa un cap de proveedor.
-        not cap_row.is_reported
-        and cap_row.source_type == DERIVED_SOURCE
-    ):
-        # Respaldo bajo demanda (QA Tester 6, 19-oct-2026: AENA/CGEO.L con
-        # cap N/D en la watchlist porque el barrido de métricas aún no lo
-        # había derivado): precio x acciones, idempotente. Sin base (sin
-        # precio fresco o sin acciones) no escribe nada: None honesto.
-        from app.services.derived_market_cap_service import (
-            refresh_derived_market_cap,
-        )
-        refresh_derived_market_cap(db, company)
-        # get_db cierra TODA request con rollback (database.py): sin commit
-        # el derivado recalculado no se persistiría jamás y cada lectura
-        # re-derivaría lo mismo. Si el commit falla, rollback y se sirve el
-        # estado anterior (None o el derivado viejo): degradación honesta.
-        try:
-            db.commit()
-        except SQLAlchemyError:
-            db.rollback()
-        cap_row = _cap_row()
-    market_cap = float(cap_row.value) if cap_row is not None else None
-    if cap_row is not None:
-        sources.append(
-            f"Capitalización: {cap_row.source_type}"
-            + ("" if cap_row.is_reported else " (derivada: precio x acciones)")
-            + (" · acciones ajustadas por split"
-               if not cap_row.is_reported and cap_row.is_adjusted else ""))
+    cap = canonical_market_cap(db, company)
+    market_cap = cap["value"] if cap is not None else None
+    if cap is not None:
+        sources.append(f"Capitalización: {cap['source']}")
 
     price_row = db.execute(
         select(MarketPrice)
