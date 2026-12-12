@@ -738,6 +738,13 @@ class Settings(BaseSettings):
     # base cuadre con el total de Cartera/Inicio. Apagado por defecto;
     # encender con WHATIF_AGGREGATE_DUPLICATE_POSITIONS_ENABLED=true.
     whatif_aggregate_duplicate_positions_enabled: bool = False
+    # A24 datos: declaracion de ambito de cartera en los productores de
+    # total (todas las filas del tenant frente a cartera predeterminada,
+    # caja incluida/excluida/de cuenta). No cambia ninguna cifra: hace
+    # visible que hoy conviven ambitos distintos bajo el mismo nombre
+    # total_value, hasta que se decida el ambito canonico unico.
+    # Apagado por defecto. Env: PORTFOLIO_SCOPE_DECLARATION_ENABLED.
+    portfolio_scope_declaration_enabled: bool = False
     # Puerta de completitud del informe de tesis (memo/PDF): con esto
     # encendido, una version sin bloques nucleo (veredicto/escenarios,
     # finanzas, fuentes por afirmacion, hitos/cuellos, riesgos/invalidacion,
