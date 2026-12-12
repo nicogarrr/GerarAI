@@ -47,6 +47,13 @@ describe('researchTimeoutFor', () => {
         expect(researchTimeoutFor('/api/insider/signals?x=1', 'GET')).toBe(RESEARCH_TIMEOUTS.INSIDER_SCAN_MS);
         expect(researchTimeoutFor('/api/insider/signals', 'POST')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
     });
+    it('deep value y radar: 30 s aunque el caller pida fast (A15, amplificador A11)', () => {
+        expect(RESEARCH_TIMEOUTS.DEEP_VALUE_MS).toBe(30_000);
+        expect(researchTimeoutFor('/api/propicks/deep-value?pb_max=1&limit=50', 'GET', { fast: true })).toBe(RESEARCH_TIMEOUTS.DEEP_VALUE_MS);
+        expect(researchTimeoutFor('/api/propicks/deep-value/radar?regions=us', 'GET', { fast: true })).toBe(RESEARCH_TIMEOUTS.DEEP_VALUE_MS);
+        expect(researchTimeoutFor('/api/propicks/deep-value', 'POST')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
+        expect(researchTimeoutFor('/api/propicks/deep-value-extra', 'GET', { fast: true })).toBe(RESEARCH_TIMEOUTS.GET_FAST_MS);
+    });
     it('rutas rápidas de portada/cartera solo en GET; fast=true también', () => {
         expect(researchTimeoutFor('/api/portfolio/summary', 'GET')).toBe(RESEARCH_TIMEOUTS.GET_FAST_MS);
         expect(researchTimeoutFor('/api/watchlist', 'GET')).toBe(RESEARCH_TIMEOUTS.GET_FAST_MS);
