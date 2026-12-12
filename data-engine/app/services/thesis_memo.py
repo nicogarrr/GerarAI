@@ -671,12 +671,47 @@ def build_memo_markdown(
             lines.append(thesis.executive_summary or pending)
             lines.append("")
 
+        # Coherencia de cifra con la pantalla de tesis (thesisScenarioDisplay):
+        # el motor valora por acción ordinaria y la tesis persiste los
+        # valores por unidad cotizada (listed_share_values, p. ej. por ADR)
+        # y la divisa declarada (value_currency). El memo pintaba los
+        # valores ordinarios crudos con company.currency: para un ADR el
+        # PDF daba un valor esperado distinto (÷ ratio) al de la ficha y
+        # al valor justo canónico. Misma elección y mismo rótulo de base
+        # que la pantalla; sin base persistida se dice no verificada.
+        basis = thesis.valuation_basis if isinstance(thesis.valuation_basis, dict) else None
+        listed = (basis or {}).get("listed_share_values")
+        listed = listed if isinstance(listed, dict) else None
+        ratio = (basis or {}).get("adr_ratio")
+        ratio_ok = isinstance(ratio, (int, float)) and not isinstance(ratio, bool) and ratio > 0
+
+        def scenario_value(key: str, raw):
+            if listed is not None:
+                value = listed.get(key)
+                return float(value) if isinstance(value, (int, float)) else None
+            return raw
+
+        if listed is not None:
+            basis_label = tr(" (por ADR", " (per ADR") + (f", ×{ratio:g})" if ratio_ok else ")")
+        elif basis is None or (ratio_ok and ratio != 1):
+            basis_label = tr(" (base por acción no verificada)", " (per-share basis not verified)")
+        else:
+            basis_label = ""
+        value_ccy = str((basis or {}).get("value_currency") or "").strip().upper() or company.currency
+
+        def scenario_money(key: str, raw) -> str:
+            value = scenario_value(key, raw)
+            if value is None:
+                return tr("pendiente", "pending")
+            return _money_en(value, value_ccy) if en else _money(value, value_ccy)
+
         lines.append(tr("## Valoración y escenarios", "## Valuation and scenarios"))
-        lines.append(tr("| Escenario | Valor | Probabilidad |", "| Scenario | Value | Probability |"))
+        lines.append(tr(f"| Escenario | Valor{basis_label} | Probabilidad |",
+                        f"| Scenario | Value{basis_label} | Probability |"))
         lines.append("|---|---|---|")
-        lines.append(f"| {tr('Bajista', 'Bear')} | {money(thesis.bear_value)} | {_prob('bear')} |")
-        lines.append(f"| Base | {money(thesis.base_value)} | {_prob('base')} |")
-        lines.append(f"| {tr('Alcista', 'Bull')} | {money(thesis.bull_value)} | {_prob('bull')} |")
+        lines.append(f"| {tr('Bajista', 'Bear')} | {scenario_money('bear', thesis.bear_value)} | {_prob('bear')} |")
+        lines.append(f"| Base | {scenario_money('base', thesis.base_value)} | {_prob('base')} |")
+        lines.append(f"| {tr('Alcista', 'Bull')} | {scenario_money('bull', thesis.bull_value)} | {_prob('bull')} |")
         # El precio guardado es el que usó el modelo al generar la versión,
         # no la cotización de hoy: se rotula como tal, con la fecha de la
         # cotización solo si quedó persistida (nunca una fecha inventada).
@@ -684,9 +719,15 @@ def build_memo_markdown(
         price_label = tr("Precio del modelo", "Model price") + (
             f" {tr('al', 'as of')} {day(price_as_of)}" if price_as_of else ""
         )
+        price_ccy = str((basis or {}).get("price_currency") or "").strip().upper() or value_ccy
+        price_text = (
+            tr("pendiente", "pending") if thesis.current_price is None
+            else _money_en(thesis.current_price, price_ccy) if en
+            else _money(thesis.current_price, price_ccy)
+        )
         lines.append(
-            f"\n{price_label}: {money(thesis.current_price)} · {tr('Valor esperado', 'Expected value')}: "
-            f"{money(thesis.expected_value)} · {tr('Margen de seguridad', 'Margin of safety')}: "
+            f"\n{price_label}: {price_text} · {tr('Valor esperado', 'Expected value')}{basis_label}: "
+            f"{scenario_money('expected', thesis.expected_value)} · {tr('Margen de seguridad', 'Margin of safety')}: "
             + (pct(float(thesis.margin_of_safety)) if thesis.margin_of_safety is not None else tr("pendiente", "pending"))
         )
         lines.append("")

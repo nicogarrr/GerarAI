@@ -700,7 +700,11 @@ def _company_margin_answer(db: Session, company: Company) -> str:
         )
     price = float(listed[0])
     quote_major = listed[1]
-    fair_major = normalize_currency(company.currency)[0]
+    # Coherencia de cifra: la divisa del valor justo es la que declara la
+    # lectura canónica (resolve_fair_values, verificada en #8196), no la
+    # de la ficha (company.currency puede ser la de las cuentas o un
+    # defecto del enriquecimiento). Sin divisa declarada no se cruza.
+    fair_major = normalize_currency(reading.get("currency"))[0]
     if fair_major is None or quote_major != fair_major:
         return (
             f"I won't cross {ticker}'s saved fair value ({fair_major or 'unverified currency'}) "
@@ -729,15 +733,20 @@ def _company_margin_answer(db: Session, company: Company) -> str:
             if en
             else f"No puedo medir el margen de seguridad de {ticker} con los datos guardados."
         )
+    as_of = str(reading.get("as_of") or "").strip()
     if en:
         return (
-            f"With the saved fair value ({label_en}: {_price_display(value, fair_major)}) and "
+            f"With the saved fair value ({label_en}: {_price_display(value, fair_major)}"
+            + (f", as of {as_of}" if as_of else "")
+            + ") and "
             f"the last saved close ({_price_display(price, quote_major)} on "
             f"{latest.date.isoformat()}), the margin of safety is {mos * 100:+.1f} % "
             "((value − price) / value). These are saved figures, not a live quote."
         )
     return (
-        f"Con el valor justo guardado ({label_es}: {_price_display(value, fair_major)}) y el "
+        f"Con el valor justo guardado ({label_es}: {_price_display(value, fair_major)}"
+        + (f", a {_fmt_date_es(as_of)}" if as_of else "")
+        + ") y el "
         f"último cierre guardado ({_price_display(price, quote_major)} del "
         f"{_fmt_date_es(latest.date.isoformat())}), el margen de seguridad es "
         f"{pct_es(mos, signed=True)} ((valor − precio) / valor). Son datos guardados, no una "
