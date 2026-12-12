@@ -345,8 +345,18 @@ def _handle_actor_error(actor: str, exc: Exception, **context: Any) -> dict[str,
     keep the previous behavior: a structured result the scheduler can log.
     """
     from app.services.connectors.sec_pacing import SecQuotaDeferred
+    from app.services.propicks_funnel_service import ProPickRunBusy
     from app.workers.rate_limit_retry import RateLimitRetriesExhausted
 
+    if isinstance(exc, ProPickRunBusy):
+        # El run diario (top-100) chocó con un embudo manual en curso: no es
+        # un fallo permanente ni debe perderse el día. Se difiere en el
+        # broker más allá de lo que dura un embudo (~43 s medidos en A11);
+        # el presupuesto de reintentos del actor acota el total.
+        raise dramatiq.Retry(
+            "ProPicks funnel busy: deferred until the running funnel finishes",
+            delay=120_000,
+        ) from exc
     if isinstance(exc, SecQuotaDeferred):
         # Accepted document work is NOT discarded. Defer on the broker,
         # keeping its normal retry budget and failure trace when exhausted.

@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.models import Company, MarketPrice, ProPickCandidate, ProPickRun
 from app.schemas.propicks_unified import UnifiedResult
-from app.services.propicks_funnel_service import execute_run, run_funnel
+from app.services.propicks_funnel_service import ProPickRunBusy, execute_run, run_funnel
 from app.services.propicks_gems_service import find_gems
 
 router = APIRouter()
@@ -86,8 +86,15 @@ def create_run(
     db: Session = Depends(get_db),
 ) -> ProPickRunOut:
     """Execute the funnel now and persist the result (idempotent per call:
-    every call is a new run row; history is the point)."""
-    return _run_out(execute_run(db, top_n=top_n))
+    every call is a new run row; history is the point).
+
+    Si ya hay un embudo en curso (otra pestaña, reintento tras timeout o el
+    run diario) responde 409 honesto en vez de apilar un segundo recorrido
+    completo del universo (A16, F-4 de A15)."""
+    try:
+        return _run_out(execute_run(db, top_n=top_n))
+    except ProPickRunBusy as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @router.get("/runs", response_model=list[ProPickRunOut])

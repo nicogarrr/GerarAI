@@ -73,6 +73,16 @@ def test_handler_reraises_transient_so_dramatiq_retries():
         _handle_actor_error("some_actor", ConnectionError("db down"), ticker="MSFT")
 
 
+def test_handler_defers_propicks_busy_instead_of_losing_the_daily_run():
+    import dramatiq
+
+    from app.services.propicks_funnel_service import ProPickRunBusy
+
+    with pytest.raises(dramatiq.Retry) as raised:
+        _handle_actor_error("run_propicks_funnel", ProPickRunBusy("en curso"))
+    assert raised.value.delay == 120_000
+
+
 def test_handler_returns_structured_payload_for_permanent_errors():
     result = _handle_actor_error("some_actor", ValueError("not found"), ticker="MSFT")
     assert result["status"] == "error"
