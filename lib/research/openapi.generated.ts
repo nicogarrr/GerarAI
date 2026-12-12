@@ -12604,10 +12604,6 @@ export interface components {
             currency?: string | null;
             /** Dividend Rate */
             dividend_rate?: number | null;
-            /** Dividend Yield */
-            dividend_yield?: number | null;
-            /** Eps Ttm */
-            eps_ttm?: number | null;
             ex_dividend?: components["schemas"]["KeyDate"] | null;
             /** Fetched At */
             fetched_at: number;
@@ -12616,12 +12612,16 @@ export interface components {
             next_earnings?: components["schemas"]["KeyDate"] | null;
             /** Note */
             note?: string | null;
-            /** Payout Ratio */
-            payout_ratio?: number | null;
-            /** Pe Kind */
-            pe_kind?: string | null;
-            /** Pe Ratio */
-            pe_ratio?: number | null;
+            /** Provider Dividend Yield */
+            provider_dividend_yield?: number | null;
+            /** Provider Eps Ttm */
+            provider_eps_ttm?: number | null;
+            /** Provider Payout Ratio */
+            provider_payout_ratio?: number | null;
+            /** Provider Pe Kind */
+            provider_pe_kind?: string | null;
+            /** Provider Pe Ratio */
+            provider_pe_ratio?: number | null;
             range_52w?: components["schemas"]["Range52w"] | null;
             /** Shares Outstanding */
             shares_outstanding?: number | null;
