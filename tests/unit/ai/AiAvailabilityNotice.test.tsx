@@ -31,6 +31,14 @@ describe('AI readiness before the user sends anything', () => {
         expect(screen.getByText(/13 dic/)).toBeInTheDocument();
         expect(screen.queryByText(/24 horas/)).not.toBeInTheDocument();
     });
+    it('en degradado con fecha de renovación muestra la fecha aunque se pueda enviar (A15)', async () => {
+        m.get.mockResolvedValue({ ...ready, state: 'degraded', can_start: true, reason: 'fallback', resets_at: '2999-12-13T00:00:00Z' });
+        render(<Demo />);
+        expect(await screen.findByText(/IA limitada/)).toBeInTheDocument();
+        expect(screen.getByText(/Se renueva el/)).toBeInTheDocument();
+        expect(screen.getByText(/13 dic/)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Generate' })).not.toBeDisabled();
+    });
     it('sin fecha de renovación conocida cae al fallback de espera del breaker', async () => {
         m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: 3600, resets_at: null });
         render(<Demo />);
