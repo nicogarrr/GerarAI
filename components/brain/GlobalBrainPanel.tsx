@@ -92,14 +92,17 @@ const COMPANY_TAB_LABELS = {
 } as const satisfies Record<BrainCompanyViewKey, string>;
 const LIBRARY_SUGGESTION_KEYS = ['brain.suggested.library.q1', 'brain.suggested.library.q2', 'brain.suggested.library.q3', 'brain.suggested.library.q4'] as const;
 
-// Timeout de espera sin contenido: la primera
-// respuesta llega en ~3 s, pero la segunda se quedó en "escribiendo" más
-// de 45 s. Sin ningún token no hay forma de saber si sigue llegando algo:
-// a los 30 s el panel lo dice y ofrece reintentar. El análisis de doctrina
-// avisa de que puede tardar hasta 90 s, así que ahí el plazo es 120 s.
-// Solo estado de espera del frontend: no toca el motor, los flags ni el
-// streaming del backend.
-const BRAIN_RESPONSE_TIMEOUT_MS = 30_000;
+// Timeout de espera sin contenido: sin ningún token no hay forma de saber
+// si sigue llegando algo, así que pasado el plazo el panel lo dice y
+// ofrece reintentar. A15 flujos: el plazo NO puede ser menor que el
+// presupuesto de la acción de servidor (chat 55 s en
+// RESEARCH_TIMEOUTS.CHAT_MS, Biblioteca «respuesta» 60 s en
+// askKnowledge): con 30 s el panel declaraba timeout y ofrecía reintentar
+// mientras la primera pregunta seguía viva en el backend, y reintentar
+// lanzaba una segunda llamada LLM en paralelo (doble cuota, dos
+// respuestas entrelazadas). 65 s cubre el mayor presupuesto no-análisis
+// con margen; el análisis de doctrina presupuesta 90 s y su plazo es 120 s.
+const BRAIN_RESPONSE_TIMEOUT_MS = 65_000;
 const BRAIN_ANALYSIS_TIMEOUT_MS = 120_000;
 
 const BrainLibraryAnswer = dynamic(() => import('./BrainLibraryAnswer').then(m => m.BrainLibraryAnswer));
