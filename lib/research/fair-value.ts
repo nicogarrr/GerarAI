@@ -35,7 +35,8 @@ export type CanonicalFairValue = {
   precedence?: string;
 };
 
-/** Isolated decision-card contract. Other consumers retain the legacy reading. */
+/** Misma lectura canónica que el resto de consumidores (A21): el parámetro
+ *  decision_units ya no cambia la respuesta; se conserva por compatibilidad. */
 export const getDecisionFairValue = cache(async (ticker: string): Promise<CanonicalFairValue | null> => {
   try {
     return await researchRequest<CanonicalFairValue>(

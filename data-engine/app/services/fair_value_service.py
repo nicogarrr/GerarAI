@@ -50,7 +50,6 @@ from app.schemas.api import VALUATION_WITHHELD_REASON, valuation_uses_inferred_i
 from app.services.date_format import readable_date
 from app.services.thesis_publication_gate import thesis_withheld_reasons
 from app.services.decision_valuation_units import listed_basis, positive_value, value_currency
-from app.valuation.currency import listing_currency, normalize_currency
 
 logger = logging.getLogger(__name__)
 
@@ -534,27 +533,37 @@ def _candidate_units(payload: dict) -> dict:
     }
 
 
-def _fair_value_currency(company: Company) -> str | None:
-    """Legacy label for non-decision consumers; not evidence of the source unit."""
-    raw = getattr(company, "currency", None)
-    if raw is None:
-        return None
-    major, divisor = normalize_currency(raw)
-    if divisor != 1:
-        return major
-    return listing_currency(getattr(company, "ticker", None), raw)
+def _canonical_projection(reading: dict, company: Company, thesis: Candidate | None, engine: Candidate | None) -> dict:
+    """La ÚNICA proyección del valor justo canónico (A21, cifra a cifra).
 
-
-def _decision_projection(reading: dict, company: Company, thesis: Candidate | None, engine: Candidate | None) -> dict:
+    Antes había dos lecturas del mismo «valor justo»: la legacy (Vistazo,
+    Cartera/Inicio por lotes, screener) servía el número con la divisa del
+    listado asumida, y la de decisión (tarjeta de tesis) exigía divisa y
+    base por acción verificadas y anulaba el valor sin ellas. En la misma
+    ficha, Vistazo podía pintar un valor justo que la tarjeta de decisión
+    declaraba N/D, y para un ADR sin ratio el valor por ordinaria se
+    servía como si fuera por ADR. Ahora TODOS los consumidores reciben la
+    misma lectura: valor solo con divisa y base verificadas; sin ellas,
+    ``value=None`` con el motivo, nunca una unidad asumida.
+    """
     candidate = thesis if reading['source'] == 'tesis' else engine if reading['source'] else None
-    if candidate is None or candidate.currency is None:
-        return {**reading, 'value': None, 'currency': None, 'share_basis': None}
+    if candidate is None:
+        return {**reading, 'currency': None, 'share_basis': None}
     share_basis = listed_basis(
         company, candidate.value_per_share_basis, candidate.adr_ratio,
         used_listed_value=candidate.used_listed_value,
-    )
-    return {**reading, 'value': reading['value'] if share_basis else None,
-            'currency': candidate.currency, 'share_basis': share_basis}
+    ) if candidate.currency is not None else None
+    if share_basis is None:
+        reason = (
+            "Fair value withheld: its currency/share basis is not verified, "
+            "so it cannot be compared with the listed price."
+            if current_language() == "en" else
+            "Valor justo retenido: su divisa/base por acción no está verificada "
+            "y no se puede comparar con el precio cotizado."
+        )
+        return {**reading, 'value': None, 'currency': None, 'share_basis': None,
+                'publishable': False, 'reason': reason}
+    return {**reading, 'currency': candidate.currency, 'share_basis': share_basis}
 
 
 def listed_value(source: object, *, fallback: dict | None) -> float | None:
@@ -958,8 +967,8 @@ def resolve_fair_values(
             ),
         )
         reading["ticker"] = str(company.ticker).upper()
-        reading["currency"] = _fair_value_currency(company)
-        out[company_id] = reading
+        out[company_id] = _canonical_projection(
+            reading, company, theses.get(company_id), engines.get(company_id))
     return out
 
 
@@ -1002,7 +1011,7 @@ def resolve_fair_value_cached(
     try:
         client = _redis_client()
         if client is not None:
-            key = _live_cache_key(db, company) + (":decision-v1" if decision_units else "")
+            key = _live_cache_key(db, company) + ":canonical-v2"
             raw = client.get(key)
             if raw is not None:
                 return _json.loads(raw)
@@ -1100,7 +1109,7 @@ def resolve_fair_value(
         absence=_no_candidate_reason(thesis_gaps.get(int(company.id)), engine_gap),
     )
     reading["ticker"] = str(company.ticker).upper()
-    if decision_units:
-        return _decision_projection(reading, company, thesis, engine)
-    reading["currency"] = _fair_value_currency(company)
-    return reading
+    # ``decision_units`` se conserva por compatibilidad de la API, pero ya
+    # no cambia la lectura: hay UNA sola proyección canónica (A21).
+    _ = decision_units
+    return _canonical_projection(reading, company, thesis, engine)

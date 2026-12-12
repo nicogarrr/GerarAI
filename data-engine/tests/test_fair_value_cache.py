@@ -67,8 +67,8 @@ def test_miss_calcula_y_hit_no_recalcula(monkeypatch):
 
     assert calls == [7], "el hit NO debe recalcular el motor"
     assert first == second == _reading()
-    key = fvs._live_cache_key(db, company)
-    assert key in client.store and key.endswith(date.today().isoformat())
+    key = fvs._live_cache_key(db, company) + ":canonical-v2"
+    assert key in client.store
 
 
 def test_clave_separa_tenant_y_empresa(monkeypatch):
@@ -95,7 +95,8 @@ def test_redis_caido_es_fail_open(monkeypatch):
     assert calls == [7, 7], "sin cache se recalcula cada vez, sin lanzar"
 
 
-def test_legacy_and_decision_quotes_never_share_cached_units(monkeypatch):
+def test_legacy_and_decision_quotes_share_the_single_canonical_reading(monkeypatch):
+    """A21: decision_units ya no es otra lectura; misma cifra, misma caché."""
     import app.core.cache as core_cache
 
     client = FakeRedis()
@@ -104,14 +105,11 @@ def test_legacy_and_decision_quotes_never_share_cached_units(monkeypatch):
 
     def resolve(db, company, *, live=True, decision_units=False):
         calls.append(decision_units)
-        return {'value': 100, 'currency': 'EUR', 'share_basis': 'ordinary_share'} if decision_units else {'value': 100, 'currency': 'USD'}
+        return {'value': 100, 'currency': 'EUR', 'share_basis': 'ordinary_share'}
 
     monkeypatch.setattr(fvs, 'resolve_fair_value', resolve)
     db, company = _db(2), _company()
     legacy = fvs.resolve_fair_value_cached(db, company)
     explicit = fvs.resolve_fair_value_cached(db, company, decision_units=True)
-    assert explicit['currency'] == 'EUR' and explicit['share_basis'] == 'ordinary_share'
-    assert legacy['currency'] == 'USD' and 'share_basis' not in legacy
-    assert fvs.resolve_fair_value_cached(db, company) == legacy
-    assert fvs.resolve_fair_value_cached(db, company, decision_units=True) == explicit
-    assert calls == [False, True]
+    assert legacy == explicit == {'value': 100, 'currency': 'EUR', 'share_basis': 'ordinary_share'}
+    assert calls == [False], "la segunda lectura sale de la misma caché canónica"

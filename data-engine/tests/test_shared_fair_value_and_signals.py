@@ -94,6 +94,7 @@ def world():
                 executive_summary="Pub",
                 thesis_markdown="# Pub",
                 expected_value=Decimal("250.00"),
+                valuation_basis={"value_currency": "USD", "value_per_share_basis": "ordinary_share"},
                 created_at=now,
                 updated_at=now,
             )
@@ -138,12 +139,12 @@ def world():
                 ValuationOutput(
                     valuation_model_id=vm_final.id,
                     tenant_id=1,
-                    output_payload={"expected_value": 145.5, "base_value": 145.5},
+                    output_payload={"expected_value": 145.5, "base_value": 145.5, "value_currency": "USD", "value_per_share_basis": "ordinary_share"},
                 ),
                 ValuationOutput(
                     valuation_model_id=vm_draft.id,
                     tenant_id=1,
-                    output_payload={"expected_value": 777.0, "base_value": 777.0},
+                    output_payload={"expected_value": 777.0, "base_value": 777.0, "value_currency": "USD", "value_per_share_basis": "ordinary_share"},
                 ),
             ]
         )
@@ -296,6 +297,7 @@ def test_shared_fair_value_only_exposes_published_theses_and_final_models(world:
             executive_summary="Own",
             thesis_markdown="# Own",
             expected_value=Decimal("310.00"),
+            valuation_basis={"value_currency": "USD", "value_per_share_basis": "ordinary_share"},
             created_at=datetime.now(UTC),
             updated_at=datetime.now(UTC),
         )

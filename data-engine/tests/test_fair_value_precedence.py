@@ -172,7 +172,8 @@ def _thesis(db, company, *, basis=None, stamp=THESIS_STAMP):
     _publishable_model(db, company)
     thesis = ThesisVersion(
         company_id=company.id, version=1, status="published", expected_value=150,
-        thesis_markdown="t", executive_summary="s", valuation_basis=basis,
+        thesis_markdown="t", executive_summary="s",
+        valuation_basis={"value_currency": "USD", "value_per_share_basis": "ordinary_share", **(basis or {})},
     )
     db.add(thesis)
     db.flush()
@@ -188,7 +189,7 @@ def _engine_output(db, company, *, status, expected, version=1):
     db.flush()
     db.add(ValuationOutput(valuation_model_id=model.id, scenario="base",
                            value_per_share=expected,
-                           output_payload={"expected_value": expected, "base_value": expected}))
+                           output_payload={"expected_value": expected, "base_value": expected, "value_currency": "USD", "value_per_share_basis": "ordinary_share"}))
     db.flush()
 
 
@@ -266,7 +267,7 @@ def test_single_resolve_recalculates_live_only_when_thesis_is_displaced(db, monk
 
     def fake_value_company(self, db_, company_):
         calls.append(company_.ticker)
-        return {"publishable": True, "expected_value": 90.0, "base_value": 90.0}
+        return {"publishable": True, "expected_value": 90.0, "base_value": 90.0, "value_currency": "USD", "value_per_share_basis": "ordinary_share"}
 
     from app.services.valuation_service import ValuationService
 
@@ -290,6 +291,7 @@ def test_live_engine_warnings_reach_user_reading_and_thesis_label_is_unchanged(d
     def fake_value_company(self, db_, company_):
         return {
             "publishable": True, "expected_value": 90.0, "base_value": 90.0,
+            "value_currency": "USD", "value_per_share_basis": "ordinary_share",
             "warnings": [
                 {"detail": " P/B acotado a 3,00x. "}, {"detail": "P/B acotado a 3,00x."},
                 {"detail": 7}, {"detail": "   "}, {"detail": long_detail}, "bad",
