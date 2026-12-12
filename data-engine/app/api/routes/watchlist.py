@@ -216,6 +216,10 @@ def upsert_watch_item(
         enqueue_market_data_on_add(db, symbol)
     # Alta o cambio de ticker: el listado DCA cacheado incluye la watchlist.
     invalidate_dca_cache(db=db)
+    if created:
+        from app.services.product_metrics import emit_product_event
+
+        emit_product_event(db, "watchlist_item_added")
     return _payload(item)
 
 

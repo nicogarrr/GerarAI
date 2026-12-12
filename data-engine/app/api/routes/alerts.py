@@ -159,13 +159,23 @@ def create_alert(
         # /companies/ensure crea una ficha minima para cualquier ticker con formato valido;
         # si Finnhub no la reconocio (sigue sin nombre ni bolsa), no se crean alertas sobre ella.
         raise ui_error(422, "symbol_not_recognized", ticker=company.ticker)
-    return AlertRuleService().create(
+    rule = AlertRuleService().create(
         db,
         company,
         rule_type=payload.alert_type,
         operator=payload.operator,
         value=payload.value,
     )
+    from app.services.product_metrics import emit_product_event
+
+    kind = {
+        "price_above": "precio",
+        "price_below": "precio",
+        "price_change": "precio",
+        "earnings": "resultados",
+    }.get(payload.alert_type, "otra")
+    emit_product_event(db, "alert_created", {"kind": kind})
+    return rule
 
 
 @router.get("/rules", response_model=list[AlertRuleOut])

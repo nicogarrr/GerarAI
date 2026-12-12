@@ -78,3 +78,48 @@ def test_dia_local_madrid_no_utc():
     # 23:30 UTC en invierno = 00:30 del dia siguiente en Madrid.
     rows = [EventRow("a", "app_opened", datetime(2026, 12, 11, 23, 30, tzinfo=UTC))]
     assert summarize(rows, today=TODAY)["dau"] == 1
+
+
+def test_activacion_en_minutos_objetivo_5():
+    base = datetime(2026, 12, 2, 10, 0, tzinfo=UTC)
+    rows = [
+        EventRow("rapido", "account_created", base),
+        EventRow("rapido", "portfolio_reconciled", base + timedelta(minutes=2)),
+        EventRow("rapido", "thesis_published", base + timedelta(minutes=4)),
+        EventRow("rapido", "decision_saved", base + timedelta(minutes=6)),
+        EventRow("lento", "account_created", base),
+        EventRow("lento", "portfolio_reconciled", base + timedelta(days=2)),
+        EventRow("lento", "thesis_published", base + timedelta(days=3)),
+    ]
+    out = summarize(rows, today=TODAY)
+    act = out["activation"]
+    assert act["activated"] == 2
+    assert act["activated_within_5min"] == 1
+    assert act["activated_within_5min_rate"] == 0.5
+    assert act["median_minutes_to_activate"] == (4 + 3 * 24 * 60) / 2
+    assert out["first_decision"]["actors"] == 1
+    assert out["first_decision"]["activated_with_decision_rate"] == 0.5
+    assert out["first_decision"]["median_minutes_to_first_decision"] == 6.0
+
+
+def test_embudo_onboarding_y_retencion_por_activacion():
+    rows = [
+        _row("a", "account_created", 40),
+        EventRow("a", "onboarding_step_completed",
+                 datetime(2026, 11, 2, 10, tzinfo=UTC), {"step": "cartera"}),
+        EventRow("a", "onboarding_step_completed",
+                 datetime(2026, 11, 2, 11, tzinfo=UTC), {"step": "cartera"}),
+        EventRow("a", "onboarding_step_completed",
+                 datetime(2026, 11, 2, 12, tzinfo=UTC), {"step": "tesis"}),
+        _row("a", "portfolio_reconciled", 40),
+        _row("a", "thesis_published", 40),
+        _row("a", "app_opened", 33),  # D7 de la cohorte de hace 40 dias
+        _row("b", "account_created", 40),
+        _row("b", "app_opened", 10),  # no activado y no retenido en D7
+    ]
+    out = summarize(rows, today=TODAY)
+    assert out["onboarding_funnel_first_time"]["cartera"] == 1  # no duplica
+    assert out["onboarding_funnel_first_time"]["tesis"] == 1
+    assert out["onboarding_funnel_first_time"]["alertas"] == 0
+    assert out["retention_by_activation"]["activated"]["d7"]["rate"] == 1.0
+    assert out["retention_by_activation"]["not_activated"]["d7"]["rate"] == 0.0
