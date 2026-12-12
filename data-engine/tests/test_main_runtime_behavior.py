@@ -167,8 +167,7 @@ def test_pdf_warmup_is_background_and_failure_is_nonfatal(monkeypatch, import_fa
         assert sys.modules.get("matplotlib.pyplot") is not None
 
 
-@pytest.mark.parametrize("probe,status", [("_probe_qdrant", 200), ("_probe_qdrant", 503),
-                                         ("_probe_minio", 200), ("_probe_minio", 503)])
+@pytest.mark.parametrize("probe,status", [("_probe_qdrant", 200), ("_probe_qdrant", 503)])
 def test_http_probe_reports_actual_response_status(monkeypatch, probe, status):
     import urllib.request
     response = SimpleNamespace(status=status)
@@ -176,15 +175,47 @@ def test_http_probe_reports_actual_response_status(monkeypatch, probe, status):
     monkeypatch.setattr(urllib.request, "urlopen", read)
     settings = SimpleNamespace(qdrant_url="http://qdrant.test/", minio_endpoint="minio.test:9000")
     assert getattr(main, probe)(settings) == ("ok" if status < 500 else "error:status_503")
-    expected = "http://qdrant.test/healthz" if probe == "_probe_qdrant" else "http://minio.test:9000"
-    read.assert_called_once_with(expected, timeout=main.HEALTH_READY_TIMEOUT_SECONDS)
+    read.assert_called_once_with("http://qdrant.test/healthz", timeout=main.HEALTH_READY_TIMEOUT_SECONDS)
 
 
-@pytest.mark.parametrize("status", [403, 503])
-def test_minio_http_exception_distinguishes_live_service_from_failure(monkeypatch, status):
-    import urllib.request
-    monkeypatch.setattr(urllib.request, "urlopen", Mock(side_effect=HTTPError("http://minio.test", status, "test", {}, None)))
-    assert main._probe_minio(SimpleNamespace(minio_endpoint="http://minio.test")) == ("ok" if status < 500 else "error:status_503")
+@pytest.mark.parametrize("outcome", ["exists", "missing", "rejected"])
+def test_object_storage_probe_authenticates_against_the_bucket(monkeypatch, outcome):
+    """A22: un 403 por claves viejas ya no cuenta como ok (clase Garage A16).
+
+    La sonda hace HEAD autenticado del bucket: existe -> ok; ausente ->
+    error:bucket_missing; claves rechazadas -> error:<clase>, sin texto.
+    """
+    import minio
+
+    seen = {}
+
+    class _FakeClient:
+        def __init__(self, endpoint, **kwargs):
+            seen["endpoint"] = endpoint
+            seen.update(kwargs)
+
+        def bucket_exists(self, bucket):
+            seen["bucket"] = bucket
+            if outcome == "rejected":
+                raise PermissionError("claves rechazadas: no filtrar este texto")
+            return outcome == "exists"
+
+    monkeypatch.setattr(minio, "Minio", _FakeClient)
+    settings = SimpleNamespace(
+        minio_endpoint="http://garage:3900",
+        minio_access_key="clave-acceso",
+        minio_secret_key="clave-secreta",
+        minio_bucket="research",
+        minio_region="garage",
+    )
+    result = main._probe_minio(settings)
+    expected = {"exists": "ok", "missing": "error:bucket_missing",
+                "rejected": "error:PermissionError"}[outcome]
+    assert result == expected
+    assert seen["endpoint"] == "garage:3900"
+    assert seen["access_key"] == "clave-acceso"
+    assert seen["bucket"] == "research"
+    assert "clave-secreta" not in result
 
 
 @pytest.mark.parametrize("outcome", ["invalid_config", "official_provider", "bridge_ok", "bridge_503", "bridge_403", "network"])
