@@ -311,7 +311,9 @@ def test_screener_facts_query_is_filtered_and_capped(db: Session, monkeypatch):
         "la consulta de financial_facts no filtra por métrica"
     )
     assert "unrelated_kpi" not in fact_sql
-    assert "row_number() over (partition by financial_facts.company_id" in fact_sql
+    # A14: claves de particion en orden del indice 0171 (metric, company_id)
+    # para que Postgres sirva la ventana desde el indice sin ordenar el slice.
+    assert "row_number() over (partition by financial_facts.metric, financial_facts.company_id" in fact_sql
     assert "rn <= ?" in fact_sql, "no hay tope de filas por (compañía, métrica)"
     # Mismo resultado con la acotación: el último hecho sigue siendo el valor actual.
     row = response["results"][0]
