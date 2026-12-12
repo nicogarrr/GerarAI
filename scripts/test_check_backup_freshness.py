@@ -28,7 +28,9 @@ class FreshnessTests(unittest.TestCase):
             d.mkdir()
 
     def _touch(self, path: Path, age_hours: float):
-        path.write_bytes(b'artefacto')
+        # La marca .verified de pg lleva strict_restore=ok; el resto, relleno.
+        path.write_bytes(b'strict_restore=ok\n' if path.name.endswith('.verified')
+                         else b'artefacto')
         viejo = time.time() - age_hours * HORA
         os.utime(path, (viejo, viejo))
 
@@ -86,6 +88,17 @@ class FreshnessTests(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn('ALERTA postgres', r.stdout)
         self.assertIn('ningun artefacto', r.stdout)
+
+    def test_light_reciente_no_tapa_estricta_vieja(self):
+        # Verificacion ligera diaria fresca, pero la ultima restauracion
+        # estricta tiene 9 dias: postgres OK, postgres-full ALERTA.
+        self._fresh_set()
+        self._touch(self.pg / 'pg-daily-20261118T020000-1.sql.gz.verified', 216)
+        self._touch(self.pg / 'pg-daily-20261125T020000-1.sql.gz.verified-light', 5)
+        r = self.run_case()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('OK postgres:', r.stdout)
+        self.assertIn('ALERTA postgres-full', r.stdout)
 
     def test_directorio_mongo_inexistente_alerta(self):
         self._fresh_set()
