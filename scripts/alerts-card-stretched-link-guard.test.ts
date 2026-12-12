@@ -5,7 +5,9 @@
  * secundario por encima (relative z-10) con su propio destino, sin enlaces
  * anidados ni roles duplicados. El destino principal lo decide
  * alertCardDestination: investigación del ticker > documento fuente > no
- * navegable.
+ * navegable. Desde #8300 el destino del ticker es la tarjeta decidible de
+ * «Qué ha cambiado» (?view=fuentes#cambios, o #thesis-alert-<id> con id),
+ * no la vista de tesis a secas: aterrizar sin botones de decisión era el fallo.
  * Ejecución: node --experimental-strip-types --test scripts/alerts-card-stretched-link-guard.test.ts
  */
 import test from 'node:test';
@@ -18,7 +20,7 @@ import { alertCardDestination, alertThesisHref } from '../lib/alerts/card-destin
 void test('el destino principal prioriza la investigación del ticker', () => {
     assert.deepEqual(
         alertCardDestination({ ticker: 'AAPL', sourceUrl: 'https://sec.gov/x' }),
-        { href: '/research/AAPL?view=thesis', external: false },
+        { href: '/research/AAPL?view=fuentes#cambios', external: false },
     );
     assert.deepEqual(
         alertCardDestination({ ticker: null, sourceUrl: 'https://sec.gov/x' }),
@@ -55,10 +57,12 @@ void test('la tarjeta estira exactamente un enlace y protege el secundario', () 
 console.log('alerts-card-stretched-link-guard: ok');
 
 void test('varias clases de acciones ("LEN, LEN.B") enlazan a la primera ficha, sin coma ni espacio', () => {
-    assert.equal(alertThesisHref('LEN, LEN.B'), '/research/LEN?view=thesis');
-    assert.equal(alertThesisHref('BRK.B'), '/research/BRK.B?view=thesis');
+    assert.equal(alertThesisHref('LEN, LEN.B'), '/research/LEN?view=fuentes#cambios');
+    assert.equal(alertThesisHref('BRK.B'), '/research/BRK.B?view=fuentes#cambios');
+    // Con id de alerta el ancla salta a su suceso en «Qué ha cambiado» (#8300).
+    assert.equal(alertThesisHref('AAPL', 42), '/research/AAPL?view=fuentes#thesis-alert-42');
     assert.deepEqual(
         alertCardDestination({ ticker: 'LEN, LEN.B', sourceUrl: null }),
-        { href: '/research/LEN?view=thesis', external: false },
+        { href: '/research/LEN?view=fuentes#cambios', external: false },
     );
 });

@@ -34,7 +34,7 @@ describe('alerts source link guard (F172)', () => {
         assert.ok(src.includes('target="_blank"'), 'documento externo en pestaña nueva');
         assert.ok(src.includes('eventSource ?'), 'el enlace solo se muestra con URL válida');
         assert.ok(
-            src.includes("href={alertThesisHref(item.ticker)}"),
+            src.includes("href={alertThesisHref(item.ticker, item.id)}"),
             'el enlace a la investigación se conserva',
         );
     });
