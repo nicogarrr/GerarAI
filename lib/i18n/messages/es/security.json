@@ -77,7 +77,9 @@
     "forgotLink": "restablecer contraseña",
     "noSmtp": "El restablecimiento por correo no está configurado en este despliegue (falta SMTP). Usa el cambio autenticado de arriba o contacta con soporte.",
     "dataTitle": "Datos y cuenta",
-    "dataDescription": "Exporta una copia o elimina la cuenta y todos sus datos."
+    "dataDescription": "Exporta una copia o elimina la cuenta y todos sus datos.",
+    "sessionsTitle": "Sesiones y dispositivos",
+    "sessionsDescription": "Dónde está abierta tu cuenta. Cierra las sesiones que no reconozcas; la actual se termina cerrando sesión."
   },
   "password": {
     "currentLabel": "Contraseña actual",
@@ -104,5 +106,17 @@
     "checkCurrent": "No se pudo cambiar la contraseña. Revisa que la actual sea correcta.",
     "changeFailed": "No se pudo cambiar la contraseña. Inténtalo de nuevo.",
     "formAria": "Cambiar contraseña"
+  },
+  "sessions": {
+    "loading": "Cargando sesiones…",
+    "empty": "No hay sesiones activas registradas.",
+    "unknownDevice": "Dispositivo desconocido",
+    "current": "Esta sesión",
+    "lastActive": "Última actividad",
+    "expires": "Caduca",
+    "revoke": "Cerrar sesión",
+    "revokeOthers": "Cerrar las demás sesiones",
+    "revoking": "Cerrando…",
+    "failed": "No se pudo completar la acción. Inténtalo de nuevo."
   }
 }

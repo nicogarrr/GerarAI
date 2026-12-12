@@ -77,7 +77,9 @@
     "forgotLink": "reset password",
     "noSmtp": "Email password reset is not configured on this deployment (SMTP is missing). Use the authenticated change above or contact support.",
     "dataTitle": "Data and account",
-    "dataDescription": "Export a copy or delete the account and all its data."
+    "dataDescription": "Export a copy or delete the account and all its data.",
+    "sessionsTitle": "Sessions and devices",
+    "sessionsDescription": "Where your account is signed in. Close any session you do not recognise; the current one ends by signing out."
   },
   "password": {
     "currentLabel": "Current password",
@@ -104,5 +106,17 @@
     "checkCurrent": "Couldn't change the password. Check that your current password is correct.",
     "changeFailed": "Couldn't change the password. Please try again.",
     "formAria": "Change password"
+  },
+  "sessions": {
+    "loading": "Loading sessions…",
+    "empty": "No active sessions on record.",
+    "unknownDevice": "Unknown device",
+    "current": "This session",
+    "lastActive": "Last active",
+    "expires": "Expires",
+    "revoke": "Sign out",
+    "revokeOthers": "Sign out other sessions",
+    "revoking": "Signing out…",
+    "failed": "The action could not be completed. Try again."
   }
 }
