@@ -250,9 +250,11 @@ class PortfolioWhatIfService:
         ]
         tenant_scope = str(db.info.get("tenant_id") or "")
         cash_balances = _cash_by_currency(db)
+        from app.core.config import get_settings as _get_settings
+
         fingerprint = _fingerprint(mods, rows, tenant_scope=tenant_scope) + ":" + ",".join(
             f"{code}={balance}" for code, balance in sorted(cash_balances.items())
-        )
+        ) + f":aggdup={int(_get_settings().whatif_aggregate_duplicate_positions_enabled)}"
         cached = _cache.get(fingerprint)
         if cached is not None and time.monotonic() - cached[0] < _CACHE_TTL_SECONDS:
             result = dict(cached[1])
@@ -262,6 +264,40 @@ class PortfolioWhatIfService:
         fx = PortfolioFXService()
         base_currency = fx.base_currency(db)
         today = local_today()
+        # Cableado total equipo 2 (tras flag apagado): Position no tiene
+        # unicidad (portfolio, company) y el resumen de cartera suma TODAS
+        # las filas del tenant. Sin agregar, by_ticker/sim_quantities/
+        # current_values colapsaban filas duplicadas del mismo ticker (la
+        # última ganaba) y el caso base del What-If no cuadraba con el
+        # total de Cartera/Inicio. Con el flag, las filas del mismo ticker
+        # se agregan (cantidad y valor base sumados; valor SIN_DATOS si
+        # alguna fila no tiene valor base) antes de cualquier cálculo.
+        if _get_settings().whatif_aggregate_duplicate_positions_enabled:
+            aggregated: dict[str, tuple[Any, Company]] = {}
+            for position, company in rows:
+                key = company.ticker.upper()
+                if key not in aggregated:
+                    aggregated[key] = (
+                        SimpleNamespace(
+                            id=position.id,
+                            currency=position.currency,
+                            quantity=Decimal(str(position.quantity)),
+                            market_value_base=(
+                                Decimal(str(position.market_value_base))
+                                if position.market_value_base is not None
+                                else None
+                            ),
+                        ),
+                        company,
+                    )
+                    continue
+                merged, _company = aggregated[key]
+                merged.quantity += Decimal(str(position.quantity))
+                if merged.market_value_base is None or position.market_value_base is None:
+                    merged.market_value_base = None
+                else:
+                    merged.market_value_base += Decimal(str(position.market_value_base))
+            rows = list(aggregated.values())
         by_ticker: dict[str, tuple[Any, Company]] = {
             company.ticker.upper(): (position, company) for position, company in rows
         }
