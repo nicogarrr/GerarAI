@@ -31,6 +31,8 @@ from app.services.expert_team.service import provider_reasoner
 USABLE_STATUSES: frozenset[str] = frozenset(
     {"stored", "full_data", "no_assumptions", "no_firms", "no_data"}
 )
+#: Cuota/presupuesto: no es un error del experto, es una pausa (A21).
+PAUSED_STATUSES: frozenset[str] = frozenset({"paused"})
 
 
 @dataclass
@@ -86,6 +88,8 @@ def _pipeline_status(
     statuses = (recopilador.get("status"), analista.get("status"))
     stage_error = "error" in statuses
     usable = any(status in USABLE_STATUSES for status in statuses)
+    if not errors and not stage_error and any(status in PAUSED_STATUSES for status in statuses):
+        return "partial" if usable else "paused"
     if not errors and not stage_error:
         return "ok"
     if usable:
