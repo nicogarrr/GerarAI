@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { History, Loader2, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { OverflowScrollRegion } from '@/components/ui/overflow-scroll-region';
 import { useFormat, useT } from '@/lib/i18n/client';
 import { isValidCurrencyCode, type Formatters } from '@/lib/format';
 import { getTrackRecord, type TrackRecordPick, type TrackRecordResponse } from '@/lib/actions/propicks-track-record.actions';
@@ -247,7 +248,7 @@ export default function TrackRecordView() {
                 </Button>
             </div>
 
-            {error && <p className="mt-4 rounded-lg border border-red-700 bg-red-900/20 p-3 text-sm text-red-400">{error}</p>}
+            {error && <p role="alert" className="mt-4 rounded-lg border border-red-700 bg-red-900/20 p-3 text-sm text-red-400">{error}</p>}
 
             {data && data.snapshots_count === 0 && !error && (
                 <div className="mt-4 rounded-lg border border-gray-700/60 bg-surface-2/40 p-6 text-center">
@@ -271,7 +272,10 @@ export default function TrackRecordView() {
                     <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium text-teal-300 hover:text-teal-200 sm:min-h-10">
                         {t('propicks.trackRecord.showTable', { count: formatNumber(data.picks.length, { maximumFractionDigits: 0 }) })}
                     </summary>
-                <div className="scroll-affordance-x mt-2 overflow-x-auto" role="region" tabIndex={0} aria-label={t('propicks.trackRecord.caption')}>
+                {/* Región de scroll anunciada y enfocable: la tabla mide
+                    640 px y en móvil deslizaba muda, sin pista ni acceso
+                    por teclado a las columnas de la derecha. */}
+                <OverflowScrollRegion className="mt-2" label={t('propicks.trackRecord.caption')}>
                     <table className="w-full min-w-[640px]">
                         <caption className="sr-only">
                             {t('propicks.trackRecord.caption')}
@@ -293,6 +297,7 @@ export default function TrackRecordView() {
                             ))}
                         </tbody>
                     </table>
+                </OverflowScrollRegion>
                     {data.spy.available && data.spy.latest_date && (
                         <p className="mt-2 text-xs text-gray-500">
                             {t('propicks.trackRecord.spyThrough', { source: data.spy.source, date: formatMarketDate(data.spy.latest_date) })}
@@ -301,7 +306,6 @@ export default function TrackRecordView() {
                     {!data.spy.available && (
                         <p className="mt-2 text-xs text-gray-500">{t('propicks.trackRecord.spyMissing')}</p>
                     )}
-                </div>
                 </details>
             )}
 

@@ -16,7 +16,7 @@ describe('ProPicks track record display',()=>{
  });
  it('shows action error and recovers on explicit refresh',async()=>{
   mocks.load.mockResolvedValueOnce({error:'No se pudo cargar el histórico de selecciones.'}).mockResolvedValueOnce(data([],{snapshots_count:0}));render(<TrackRecordView/>);
-  expect(await screen.findByText('No se pudo cargar el histórico de selecciones.')).toBeVisible();fireEvent.click(screen.getByRole('button',{name:'Actualizar'}));
+  expect((await screen.findByText('No se pudo cargar el histórico de selecciones.')).getAttribute('role')).toBe('alert');fireEvent.click(screen.getByRole('button',{name:'Actualizar'}));
   expect(await screen.findByText('Aún no hay histórico')).toBeVisible();expect(screen.queryByText('No se pudo cargar el histórico de selecciones.')).not.toBeInTheDocument();
  });
  it('shows active, exited and stale records with same-window SPY and missing values',async()=>{
@@ -25,7 +25,7 @@ describe('ProPicks track record display',()=>{
    pick({ticker:'EXIT',status:'salio',exit_month:'2026-05',exit_price:80,exit_price_date:'2026-05-02',exit_pct:-0.2,exit_pct_usd:-0.2,spy_pct_exit:0,pct_90d:0.03}),
    pick({ticker:'STALE',current_stale:true,current_price_date:'2026-02-03',pct_since_entry:null,spy_pct_since_entry:null,entry_price:null}),
   ]));render(<TrackRecordView/>);
-  const table=await screen.findByRole('table');expect(table).toHaveAccessibleName(/Track record de selecciones ProPicks/);
+  const table=await screen.findByRole('table');expect(table).toHaveAccessibleName(/Track record de selecciones ProPicks/);const region=screen.getByRole('region',{name:/Track record de selecciones ProPicks/});expect(region.getAttribute('tabindex')).toBe('0');expect(region.className).toContain('scroll-affordance-x');
   // La tabla vive colapsada por defecto (#7971): abrirla antes de afirmar visibilidad.
   fireEvent.click(await screen.findByText(/Ver tabla completa/));
   const row=within(table).getByRole('row',{name:/^TEST/});expect(row).toHaveTextContent('activo');expect(row).toHaveTextContent('+10,0 %');expect(row).toHaveTextContent('SPY +2,0 %');expect(row).toHaveTextContent('pendiente');
@@ -67,7 +67,7 @@ describe('ProPicks track record display',()=>{
  it('hides the notices when a refresh fails',async()=>{
   mocks.load.mockResolvedValueOnce(data([pick()],{avisos_pit:['Aviso A.']})).mockResolvedValueOnce({error:'No se pudo cargar el histórico de selecciones.'});render(<TrackRecordView/>);
   await screen.findByRole('list',{name:'Límites de medición'});fireEvent.click(screen.getByRole('button',{name:'Actualizar'}));
-  expect(await screen.findByText('No se pudo cargar el histórico de selecciones.')).toBeVisible();expect(screen.queryByRole('list',{name:'Límites de medición'})).not.toBeInTheDocument();
+  expect((await screen.findByText('No se pudo cargar el histórico de selecciones.')).getAttribute('role')).toBe('alert');expect(screen.queryByRole('list',{name:'Límites de medición'})).not.toBeInTheDocument();
  });
 
  it('sin retorno USD no empareja el retorno local con SPY',async()=>{
