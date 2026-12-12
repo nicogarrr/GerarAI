@@ -110,4 +110,18 @@ describe('canonical-metrics (auditoría 6, hallazgo 5)', () => {
     expect(canonicalDividendYield(1.0, null)).toBeNull();
     expect(canonicalPayout(1.0, 0)).toBeNull();
   });
+
+  it('ADR (A19): precio y DPS por ADR contra BPA por ordinaria dividen por el ratio', () => {
+    // TSM-like: 1 ADR = 5 ordinarias. Precio ADR 250, BPA ordinaria 2,50:
+    // PER = (250/5)/2,50 = 20x, no 100x (el del screener/Cerebro es 20x).
+    const quote = { price: 250, currency: 'USD' };
+    const eps = { value: 2.5, currency: 'USD' };
+    expect(canonicalPer(quote, eps, 5)).toBeCloseTo(20, 9);
+    expect(canonicalPer(quote, eps)).toBeCloseTo(100, 9);
+    // DPS por ADR 5,00: payout = (5/5)/2,50 = 40 %, no 200 %.
+    expect(canonicalPayout(5.0, 2.5, 5)).toBeCloseTo(0.4, 9);
+    // ADR sin ratio válido: N/D, nunca el múltiplo inflado.
+    expect(canonicalPer(quote, eps, 'unknown')).toBeNull();
+    expect(canonicalPayout(5.0, 2.5, 'unknown')).toBeNull();
+  });
 });

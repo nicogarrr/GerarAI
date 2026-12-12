@@ -69,18 +69,46 @@ function positive(value: unknown): value is number {
 }
 
 /**
+ * Base ADR del listado (A19): ordinarias por ADR cuando el precio cotiza
+ * por ADR y el BPA de los hechos es por ordinaria (la base que ya usan
+ * screener, Cerebro, motores y watchlist). Sin dividir por el ratio, el
+ * PER y el payout de la ficha salían N veces inflados frente al screener
+ * (BABA x8, TSM x5, TM x10). `undefined` = sin información ADR (p. ej.
+ * key-stats no cargó): se asume acción ordinaria, como hasta ahora.
+ * `'unknown'` = ADR marcado sin ratio válido: no hay PER/payout, nunca el
+ * múltiplo inflado.
+ */
+export type AdrBasis = number | 'unknown' | undefined;
+
+export function adrBasis(
+  keyStats: { adr_ratio?: number | null; adr_ratio_unknown?: boolean } | null | undefined,
+): AdrBasis {
+  if (!keyStats) return undefined;
+  if (keyStats.adr_ratio_unknown) return 'unknown';
+  return positive(keyStats.adr_ratio) ? keyStats.adr_ratio : undefined;
+}
+
+function adrDivisor(adr: AdrBasis): number | null {
+  if (adr === 'unknown') return null;
+  return positive(adr) ? adr : 1;
+}
+
+/**
  * PER canónico = precio vivo / BPA TTM.
  * `price` es la cotización viva de la cabecera; `epsTtm`, el BPA TTM de
  * los hechos canónicos. Con BPA <= 0 o sin precio no hay PER (pérdidas o
- * sin dato), no un PER negativo ni inventado.
+ * sin dato), no un PER negativo ni inventado. Con ADR, el precio por ADR
+ * se pasa a precio por ordinaria (precio / ratio) antes de dividir.
  */
 export function canonicalPer(
   quote: { price: number; currency: string } | null,
   epsTtm: { value: number; currency: string } | null,
+  adr?: AdrBasis,
 ): number | null {
-  if (!quote || !epsTtm || !sameTargetUnit(quote.currency, epsTtm.currency)
+  const divisor = adrDivisor(adr);
+  if (divisor === null || !quote || !epsTtm || !sameTargetUnit(quote.currency, epsTtm.currency)
     || !positive(quote.price) || !positive(epsTtm.value)) return null;
-  return quote.price / epsTtm.value;
+  return quote.price / divisor / epsTtm.value;
 }
 
 /** El hecho canónico de BPA diluido TTM: sin FY/trimestre, sin SIN_DATOS y con cierre de periodo. */
@@ -224,8 +252,11 @@ export function canonicalDividendYield(dividendPerShare: unknown, price: unknown
  * Payout canónico = dividendo anual por acción / BPA TTM, con el MISMO
  * BPA canónico que alimenta el PER. Un payout que no reconcilia con
  * ninguno de los dos BPA es síntoma de mezclar BPA de periodos distintos.
+ * Con ADR, el DPS cotizado es por ADR y el BPA por ordinaria: DPS / ratio
+ * antes de dividir, o el payout sale N veces inflado (A19).
  */
-export function canonicalPayout(dividendPerShare: unknown, epsTtm: unknown): number | null {
-  if (!positive(dividendPerShare) || !finite(epsTtm) || (epsTtm as number) <= 0) return null;
-  return (dividendPerShare as number) / (epsTtm as number);
+export function canonicalPayout(dividendPerShare: unknown, epsTtm: unknown, adr?: AdrBasis): number | null {
+  const divisor = adrDivisor(adr);
+  if (divisor === null || !positive(dividendPerShare) || !finite(epsTtm) || (epsTtm as number) <= 0) return null;
+  return (dividendPerShare as number) / divisor / (epsTtm as number);
 }

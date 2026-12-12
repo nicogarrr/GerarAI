@@ -13,7 +13,7 @@ import { chartPriceUnit } from '@/lib/market/chart-price-units';
 import { FairValueCard } from '@/components/research/FairValueCard';
 import { getCanonicalFairValue } from '@/lib/research/fair-value';
 import type { ResearchTtm } from '@/lib/research/ttm-display';
-import { canonical52WeekRange, canonicalAnalystTarget, canonicalEpsTtm, canonicalEpsTtmPeriodEnd, canonicalEpsTtmProvenance, canonicalPayout, canonicalPer } from '@/lib/research/canonical-metrics';
+import { canonical52WeekRange, canonicalAnalystTarget, canonicalEpsTtm, canonicalEpsTtmPeriodEnd, canonicalEpsTtmProvenance, canonicalPayout, canonicalPer, adrBasis } from '@/lib/research/canonical-metrics';
 import { ttmProvenanceLabel } from '@/lib/research/ttm-display';
 import { dividendYieldReading } from '@/lib/research/canonical-dividend';
 
@@ -273,7 +273,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
   const epsPeriodEnd = canonicalEpsTtmPeriodEnd(ttm);
   const epsProvenance = canonicalEpsTtmProvenance(ttm);
   const quote = livePrice !== null && liveCurrency ? { price: livePrice, currency: liveCurrency } : null;
-  const canonicalPe = canonicalPer(quote, eps);
+  const canonicalPe = canonicalPer(quote, eps, adrBasis(keyStats));
   if (canonicalPe !== null) {
     // Un solo PER con fuente y fecha (vivo 2026-12-11: «15,9x» sin decir de
     // dónde salía, frente a «14,1x» en la misma ficha). La nota dice que es
@@ -325,7 +325,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
     // canónico o con divisas distintas no hay payout: cae a la nota de
     // dividendo anual, nunca al payout de Yahoo.
     const payout = sameTargetUnit(keyStats?.currency, eps?.currency)
-      ? canonicalPayout(keyStats?.dividend_rate, eps?.value)
+      ? canonicalPayout(keyStats?.dividend_rate, eps?.value, adrBasis(keyStats))
       : null;
     const dividendCurrency = keyStats?.currency;
     const dividendRate = keyStats?.dividend_rate;

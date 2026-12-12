@@ -57,7 +57,7 @@ import { cache, Suspense, type ComponentProps, type CSSProperties } from 'react'
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { canonicalRedirectTicker } from '@/lib/research/canonical-ticker';
-import { canonicalEpsTtm, canonicalPer } from '@/lib/research/canonical-metrics';
+import { adrBasis, canonicalEpsTtm, canonicalPer } from '@/lib/research/canonical-metrics';
 import {
   ArrowLeft,
   FileText,
@@ -1154,14 +1154,17 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   // pie ya no finge que sea la cifra vigente.
   const overviewCanonicalPerPromise = activeView === 'overview'
     ? (async (): Promise<{ value: number | null; note: string | null }> => {
-      const [ttm, headerQuote] = await Promise.all([
+      const [ttm, headerQuote, keyStats] = await Promise.all([
         overviewTtmPromise ?? Promise.resolve(null),
         headerQuotePromise,
+        // Base ADR (A19): sin el ratio este PER salía N veces el de
+        // Vistazo/screener para un ADR (precio por ADR / BPA ordinaria).
+        overviewKeyStatsPromise ?? Promise.resolve(null),
       ]);
       const eps = canonicalEpsTtm(ttm);
       const quote = headerPriceOf(headerQuote);
       const value = quote && eps
-        ? canonicalPer({ price: quote.price, currency: quote.currency }, eps)
+        ? canonicalPer({ price: quote.price, currency: quote.currency }, eps, adrBasis(keyStats))
         : null;
       if (value === null) return { value: null, note: t('research.fichaPerUnavailable') };
       const epsMetric = ttm?.metrics.find((metric) => metric.metric === 'eps_diluted' && metric.basis === 'TTM');

@@ -653,12 +653,32 @@ def _canonical_ttm_per(
     )
     if close is None:
         return None, None, False, None, None
-    per = float(close / Decimal(company_divisor)) / float(eps.value)
+    # ADR (A19): el cierre es por ADR (N ordinarias) y el BPA del filing es
+    # por ordinaria, la misma base que ya usan screener/Cerebro/motores
+    # (screener_fundamentals divide el precio entre el ratio). Sin dividir,
+    # ficha y watchlist enseñaban un PER N veces el del screener para el
+    # mismo emisor (BABA x8, TSM x5, TM x10). Marcado ADR sin ratio válido:
+    # N/D con motivo, nunca el múltiplo inflado. El eps devuelto va por
+    # acción COTIZADA (ordinaria x ratio) para que el recomputo con precio
+    # vivo de la lista (precio ADR / per_eps) dé el mismo PER.
+    from app.valuation.engines.base import adr_ratio, is_adr_without_ratio
+
+    if is_adr_without_ratio(company):
+        return None, (
+            "PER: N/D: ADR sin ratio válido (ordinarias por ADR): el cierre "
+            "es por ADR y el BPA por ordinaria, sin el ratio el PER sale "
+            "inflado por ese factor"
+        ), True, None, None
+    ratio = adr_ratio(company) or 1.0
+    listed_close = float(close / Decimal(company_divisor))
+    per = listed_close / (float(eps.value) * ratio)
     source = (
         f"PER: cierre {price_row.date.isoformat()} / eps_diluted TTM "
         f"(cierre {eps.period_end.isoformat()}, {eps.provenance})"
     )
-    return per, source, True, float(eps.value), float(close / Decimal(company_divisor))
+    if ratio != 1.0:
+        source += f"; 1 ADR = {ratio:g} ordinarias, BPA por ADR"
+    return per, source, True, float(eps.value) * ratio, listed_close
 
 
 def _live_per_eps(eps: float | None, price_row: MarketPrice | None, company: Company) -> float | None:
@@ -828,11 +848,27 @@ def watchlist_metrics(symbol: str, db: Session = Depends(get_db)) -> dict:
                 f"a {company.currency} para {price_row.date.isoformat()}")
             return {"market_cap": market_cap, "per": None,
                     "currency": company.currency, "sources": sources}
+        # ADR (A19): misma regla que el TTM canónico y el screener: cierre
+        # por ADR contra BPA por ordinaria exige el ratio; sin ratio válido
+        # N/D con motivo. fy_eps va por acción cotizada (x ratio) para el
+        # recomputo con precio vivo.
+        from app.valuation.engines.base import adr_ratio, is_adr_without_ratio
+
+        if is_adr_without_ratio(company):
+            sources.append(
+                "PER: N/D: ADR sin ratio válido (ordinarias por ADR): el "
+                "cierre es por ADR y el BPA por ordinaria, sin el ratio el "
+                "PER sale inflado por ese factor")
+            return {"market_cap": market_cap, "per": None,
+                    "currency": company.currency, "sources": sources}
+        ratio = adr_ratio(company) or 1.0
         fy_close = float(close / Decimal(company_divisor))
-        fy_eps = float(eps_row.value) / float(split_factor)
+        fy_eps = float(eps_row.value) / float(split_factor) * ratio
         per = fy_close / fy_eps
         source = (f"PER: cierre {price_row.date.isoformat()} / "
                   f"{eps_row.metric} FY{eps_row.fiscal_year} ({eps_row.source_type})")
+        if ratio != 1.0:
+            source += f"; 1 ADR = {ratio:g} ordinarias, BPA por ADR"
         if split_factor != 1:
             source += (", EPS ajustado por split acumulado x"
                   f"{format(split_factor.normalize(), "f")}")

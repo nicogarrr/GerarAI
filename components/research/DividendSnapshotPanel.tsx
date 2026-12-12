@@ -8,7 +8,7 @@ import type { TranslateFn } from '@/lib/i18n/translate';
 import type { CompanyDividends } from '@/lib/research/dividends';
 import type { KeyStats } from '@/lib/research/key-stats';
 import { dividendYieldReading } from '@/lib/research/canonical-dividend';
-import { canonicalEpsTtm, canonicalPayout } from '@/lib/research/canonical-metrics';
+import { adrBasis, canonicalEpsTtm, canonicalPayout } from '@/lib/research/canonical-metrics';
 import { sameTargetUnit } from '@/lib/analyst-target-currency';
 import type { ResearchTtm } from '@/lib/research/ttm-display';
 import { dividendJumpNotice } from '@/lib/research/dividends';
@@ -91,7 +91,7 @@ export async function DividendSnapshotPanel({
   // Vistazo. Sin DPS o sin BPA TTM canónico en la misma divisa: N/D.
   const eps = canonicalEpsTtm(ttm);
   const payoutRatio = sameTargetUnit(keyStats?.currency, eps?.currency)
-    ? canonicalPayout(dividendRate, eps?.value)
+    ? canonicalPayout(dividendRate, eps?.value, adrBasis(keyStats))
     : null;
   const exDividend = keyStats?.ex_dividend ?? null;
   const frequency = frequencyText(dividends, ti, f.na);
