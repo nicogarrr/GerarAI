@@ -79,7 +79,7 @@ export default function WhatIfScenarioPanel({ holdings }: { holdings: WhatIfHold
                             setShock(next === 'concentration' ? '-30' : next === 'rates' ? '1' : '-10');
                             setResultStale(true);
                         }}
-                        className="w-full rounded-md border border-gray-600 bg-gray-800 px-3 py-2 text-gray-100"
+                        className="min-h-11 w-full rounded-md border border-gray-600 bg-gray-800 px-3 py-2 text-base text-gray-100 sm:text-sm"
                     >
                         <option value="currency">{ti('portfolio.whatIf.scenario.kindCurrency')}</option>
                         <option value="concentration">{ti('portfolio.whatIf.scenario.kindConcentration')}</option>
@@ -92,7 +92,7 @@ export default function WhatIfScenarioPanel({ holdings }: { holdings: WhatIfHold
                         <select
                             value={currency}
                             onChange={(e) => { setCurrency(e.target.value); setResultStale(true); }}
-                            className="w-full rounded-md border border-gray-600 bg-gray-800 px-3 py-2 text-gray-100"
+                            className="min-h-11 w-full rounded-md border border-gray-600 bg-gray-800 px-3 py-2 text-base text-gray-100 sm:text-sm"
                         >
                             {currencies.map((c) => (
                                 <option key={c} value={c}>{c}</option>
