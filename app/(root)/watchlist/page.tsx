@@ -76,7 +76,7 @@ type DatedMap = Record<string, DatedChange>;
 function applyDated<T extends WatchlistEntryData>(entry: T, dated: DatedMap): T {
     if (entry.priceKind === 'live') return entry;
     const d = dated[entry.symbol.trim().toUpperCase()];
-    return d ? { ...entry, price: d.price, change: d.change, changePercent: d.changePercent, priceKind: 'close' as const, priceAsOf: d.date } : entry;
+    return d ? { ...entry, price: d.price, change: d.change, changePercent: d.changePercent, previousClose: d.previousClose, priceKind: 'close' as const, priceAsOf: d.date } : entry;
 }
 
 /** Repinta la fila entera con el cierre datado cuando llega la promesa compartida. */
@@ -424,7 +424,7 @@ export default async function WatchlistPage({
             byEngine > 0 ? t('watchlist.page.fairValue.byEngine', { count: byEngine }) : null,
         ].filter(Boolean).join(', ');
 
-        return rankSummary.ranked > 0 ? <p className={`${rankSummarySlotClass} text-gray-500`}>{t('watchlist.page.fairValue.summary', { source: fairValueSourceNote, peers: rankSummary.peers, cheap: rankSummary.cheap, dear: rankSummary.dear })}</p> : rankSummarySlot;
+        return rankSummary.ranked > 0 ? <p className={`${rankSummarySlotClass} font-medium text-gray-400`}>{t('watchlist.page.fairValue.summary', { source: fairValueSourceNote, peers: rankSummary.peers, cheap: rankSummary.cheap, dear: rankSummary.dear })}</p> : rankSummarySlot;
     };
     const monitorEl = (render: (data: MonitorData) => ReactNode, fallback: ReactNode = null) => metricSort ? render(monitorData) : <Suspense fallback={fallback}><MonitorStockStream promise={monitorPromise} render={render} /></Suspense>;
 
@@ -458,6 +458,15 @@ export default async function WatchlistPage({
     const earningsReadOk = (data: MonitorData) => data.earningsStatus === 'stored' || data.earningsStatus === 'ok';
     const formatPriceCell = (price: number | null, currency: string | null) =>
         price === null ? NA : currency ? formatPrice(price, currency) : formatNumber(price);
+    // Variación absoluta con signo (patrón Investing: precio, variación
+    // absoluta y %, cierre anterior). Sin divisa verificada, número pelado
+    // con signo: nunca un «US$» asumido (F253).
+    const formatChangeCell = (change: number | null, currency: string | null) => {
+        if (change === null || !Number.isFinite(change)) return null;
+        const sign = change > 0 ? '+' : change < 0 ? '−' : '';
+        const abs = Math.abs(change);
+        return `${sign}${currency ? formatPrice(abs, currency) : formatNumber(abs, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    };
 
     // Cifras del backtest: del artefacto medido que manda el backend, nunca fijas en el texto.
     const listJoin = new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' });
@@ -764,6 +773,9 @@ export default async function WatchlistPage({
                                         <TableCell className="block font-mono font-medium text-gray-200 xl:table-cell xl:text-right">
                                             <span className="block font-sans text-xs font-normal text-gray-500 xl:hidden">{t('watchlist.page.sort.price')}</span>
                                             {formatPriceCell(stock.price, stock.currency)}
+                                            {stock.previousClose !== null && stock.previousClose !== undefined && Number.isFinite(stock.previousClose) ? (
+                                                <div className="font-sans text-xs font-normal text-gray-500">{t('research.headerQuote.previousClose')}: <span className="font-mono">{formatPriceCell(stock.previousClose, stock.currency)}</span></div>
+                                            ) : null}
                                             {stock.priceKind === 'close' ? (
                                                 <div className="text-xs font-normal text-gray-500">{stock.priceAsOf ? t('watchlist.page.closeOn', { date: formatMarketDate(stock.priceAsOf) }) : t('watchlist.page.closeUndated')}</div>
                                             ) : null}
@@ -777,7 +789,7 @@ export default async function WatchlistPage({
                                                 <div className={`flex items-center gap-1 xl:justify-end ${changeToneClass(stock.changePercent)}`}>
                                                     {changeDirection(stock.changePercent) === 'neutral' ? null : stock.changePercent >= 0 ? <TrendingUp aria-hidden="true" className="h-3 w-3" /> : <TrendingDown aria-hidden="true" className="h-3 w-3" />}
                                                     <span className="font-mono">
-                                                        {formatChangePercent(stock.changePercent)}
+                                                        {formatChangeCell(stock.change, stock.currency) ? <>{formatChangeCell(stock.change, stock.currency)}{' '}</> : null}{formatChangePercent(stock.changePercent)}
                                                     </span>
                                                 </div>
                                             )}
