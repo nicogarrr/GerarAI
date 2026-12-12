@@ -30,6 +30,7 @@ sin tocar el registro**: la tabla se genera a partir de él.
 | `ecb` | Tipos del BCE, euríbor, bono AAA | sin clave, sin límite publicado | periódica oficial; en vivo | `cached_fx` (declarado, mecanismo inexistente) | no | sin cifra, `no_disponible` con aviso |
 | `ecb_data` | Series del BCE Data Portal | sin clave, sin límite publicado | periódica oficial; en vivo | ninguno | no | sin cifra, `no_disponible` con aviso |
 | `eurostat` | Paro y PIB del área euro | sin clave, sin límite publicado | periódica oficial; en vivo | ninguno | no | sin cifra, `no_disponible` con aviso |
+| `ine` | IPC, PIB y EPA/paro de España (Tempus, tras flag) | sin clave; CC BY 4.0 citando al INE | mensual/trimestral; apagado por defecto | ninguno | no | error explícito (fail-closed) |
 | `bls` | Paro, nóminas, CPI de EE. UU. | API pública v1 sin registro | mensual; en vivo | ninguno | no | sin cifra, `no_disponible` con aviso |
 | `bea` | PIB de EE. UU. (NIPA) | sin clave, sin límite publicado | trimestral; en vivo | ninguno | no | sin cifra, `no_disponible` con aviso |
 | `census` | Población, ingresos, vivienda (ACS) | sin clave, sin límite publicado | anual; en vivo | ninguno | no | sin cifra, `no_disponible` con aviso |
