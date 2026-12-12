@@ -154,3 +154,23 @@ def test_fastembed_reranker_truncates_passages(monkeypatch):
     reranker = FastembedReranker("modelo-x", passage_chars=5)
     assert reranker.score("q", ["123456789", "ab"]) == [1.0, 1.0]
     assert seen == [["12345", "ab"]]
+
+
+def test_postprocessor_rerankea_con_una_sola_query_la_ultima_variante():
+    """A21: variantes ES+EN no multiplican el coste del cross-encoder."""
+    seen_queries: list[str] = []
+
+    def score(q, ps):
+        seen_queries.append(q)
+        return [1.0] * len(ps)
+
+    stub = type("Stub", (), {"score": lambda self, q, ps: score(q, ps)})()
+    nodes = [NodeWithScore(node=TextNode(text="pasaje", id_="id-0"), score=0.5)]
+    post = RerankPostprocessor(reranker=stub, top_n=1)
+    bundle = QueryBundle(
+        query_str="margen de seguridad",
+        custom_embedding_strs=["margen de seguridad", "margin of safety"],
+    )
+    out = post._postprocess_nodes(nodes, bundle)
+    assert seen_queries == ["margin of safety"]
+    assert out[0].node.metadata["rerank_score"] == 1.0
