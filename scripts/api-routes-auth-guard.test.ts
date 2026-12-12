@@ -42,6 +42,23 @@ const API = join(root, 'app', 'api');
 //   `gate` firmado con BETTER_AUTH_SECRET (denyGateAdmin en
 //   lib/auth/signup-gate-admin.ts: 401 + límite de intentos 429), no una
 //   cookie de sesión. Sus propiedades se auditan en el describe de abajo.
+// - analytics: ingesta de la analítica agregada propia (beacon del
+//   navegador, sin sesión posible ni deseable: un contador con sesión
+//   reidentificaría). Apagada por defecto (204 sin guardar nada), tope
+//   512 B, freno anti-abuso por IP hasheada en memoria y lista blanca
+//   {event, path} sin PII (lib/analytics/aggregate.ts). Sus propiedades
+//   se auditan abajo.
+// - billing/webhook: Stripe no tiene sesión; la autenticación ES la firma
+//   del webhook (HMAC sobre el cuerpo crudo, tolerancia 5 min, comparación
+//   en tiempo constante en lib/billing/stripe.ts). Con el cobro apagado o
+//   sin secreto responde 503 para que Stripe reintente. Sus propiedades
+//   se auditan abajo.
+// - asistenta/{tesis,cartera,alertas,resumen}: relay de lectura de
+//   Asistenta, hermano del de telegram/link-proof; la autenticación ES la
+//   firma HMAC v2 (método+ruta) que verifica el backend tras su flag
+//   ASISTENTA_LECTURA_ENABLED (apagado por defecto: sin firma 401, con
+//   firma y flag apagado 404). El relay solo reenvía las dos cabeceras de
+//   firma, nunca cookie ni Authorization. Sus propiedades se auditan abajo.
 const PUBLIC_ROUTES = new Set([
     'app/api/auth/[...all]/route.ts',
     'app/api/calendar-feed/[token]/route.ts',
@@ -56,6 +73,12 @@ const PUBLIC_ROUTES = new Set([
     'app/api/admin/approvals/decide/route.ts',
     'app/api/admin/signup-gate/route.ts',
     'app/api/admin/signup-gate/auto-approved/route.ts',
+    'app/api/analytics/route.ts',
+    'app/api/billing/webhook/route.ts',
+    'app/api/asistenta/tesis/route.ts',
+    'app/api/asistenta/cartera/route.ts',
+    'app/api/asistenta/alertas/route.ts',
+    'app/api/asistenta/resumen/route.ts',
 ]);
 
 function routes(dir: string): string[] {
@@ -258,5 +281,91 @@ describe('excepciones públicas sondas de observabilidad: propiedades exigidas',
         assert.doesNotMatch(dataSources, /request\.headers/);
         const backendStatus = files.find((f) => f.rel === 'app/api/backend-status/route.ts')?.source ?? '';
         assert.match(backendStatus, /VERSION_PATTERN/, 'versión pública sin lista blanca');
+    });
+});
+
+describe('excepción pública app/api/analytics: propiedades exigidas', () => {
+    const source = files.find((f) => f.rel === 'app/api/analytics/route.ts')?.source ?? '';
+    it('existe, solo POST y no usa sesión, cookies ni identidad de usuario', () => {
+        assert.ok(source, 'falta la ruta pública analytics');
+        assert.match(source, /export async function POST/);
+        assert.doesNotMatch(source, /export (async function|const) (GET|PUT|PATCH|DELETE)/);
+        assert.doesNotMatch(source, /requireAuthenticatedUser|cookies\(|researchIdentityHeaders|request\.headers\.get\('(cookie|authorization)'/i);
+        assert.match(source, /export const dynamic = 'force-dynamic'/);
+    });
+    it('apagada por defecto antes de leer el cuerpo; tope 512 B y freno anti-abuso', () => {
+        const gate = source.indexOf('analyticsEnabled(process.env)');
+        const read = source.indexOf('request.text()');
+        assert.ok(gate >= 0 && read > gate, 'el flag se comprueba antes de leer el cuerpo');
+        assert.match(source, /MAX_BODY_BYTES = 512/);
+        assert.match(source, /rateLimited\(request\)/);
+        assert.match(source, /status: 429/);
+        assert.match(source, /status: 413/);
+    });
+    it('solo guarda el hit de lista blanca, sin cuerpo de vuelta', () => {
+        assert.match(source, /parseAnalyticsHit\(body\)/);
+        assert.doesNotMatch(source, /NextResponse\.json/);
+        assert.match(source, /new NextResponse\(null, \{ status: 204 \}\)/);
+    });
+});
+
+describe('excepción pública app/api/billing/webhook: propiedades exigidas', () => {
+    const source = files.find((f) => f.rel === 'app/api/billing/webhook/route.ts')?.source ?? '';
+    it('existe, solo POST y no usa sesión ni cookies', () => {
+        assert.ok(source, 'falta la ruta pública billing/webhook');
+        assert.match(source, /export async function POST/);
+        assert.doesNotMatch(source, /export (async function|const) (GET|PUT|PATCH|DELETE)/);
+        assert.doesNotMatch(source, /requireAuthenticatedUser|cookies\(|researchIdentityHeaders/);
+    });
+    it('sin cobro o sin secreto: 503 antes de leer el cuerpo', () => {
+        const gate = source.indexOf('!config.enabled || !config.webhookSecret');
+        const read = source.indexOf('request.text()');
+        assert.ok(gate >= 0 && read > gate, 'el gate de cobro va antes de leer el cuerpo');
+        assert.match(source, /billing_not_enabled/);
+        assert.match(source, /status: 503/);
+    });
+    it('verifica la firma sobre el cuerpo crudo antes de parsear o aplicar', () => {
+        const verify = source.indexOf('verifyWebhookSignature(payload, signature, config.webhookSecret)');
+        const parse = source.indexOf('JSON.parse(payload)');
+        const apply = source.indexOf('applySubscriptionUpdate(update)');
+        assert.ok(verify >= 0, 'sin verificación de firma');
+        assert.ok(parse > verify, 'parsea antes de verificar la firma');
+        assert.ok(apply > verify, 'aplica antes de verificar la firma');
+        assert.match(source, /invalid_signature/);
+        assert.match(source, /'Cache-Control': 'no-store'/);
+        const stripe = readFileSync(join(root, 'lib', 'billing', 'stripe.ts'), 'utf8');
+        assert.match(stripe, /timingSafeEqual/, 'la comparación de firma no es en tiempo constante');
+        assert.match(stripe, /toleranceMs/, 'sin tolerancia anti-replay');
+    });
+});
+
+describe('excepciones públicas app/api/asistenta/*: propiedades exigidas', () => {
+    const expected = new Map([
+        ['app/api/asistenta/tesis/route.ts', '/api/asistenta/tesis'],
+        ['app/api/asistenta/cartera/route.ts', '/api/asistenta/cartera'],
+        ['app/api/asistenta/alertas/route.ts', '/api/asistenta/alertas'],
+        ['app/api/asistenta/resumen/route.ts', '/api/asistenta/resumen'],
+    ]);
+    for (const [rel, path] of expected) {
+        const source = files.find((f) => f.rel === rel)?.source ?? '';
+        it(`${rel}: solo GET, relay a su ruta exacta y sin sesión ni cookies`, () => {
+            assert.ok(source, `falta la ruta pública ${rel}`);
+            assert.match(source, /export async function GET/);
+            assert.doesNotMatch(source, /export (async function|const) (POST|PUT|PATCH|DELETE)/);
+            assert.ok(source.includes(`relayAsistentaLectura(request, '${path}')`),
+                'el relay no apunta a su ruta exacta (la firma ata método+ruta)');
+            assert.doesNotMatch(source, /requireAuthenticatedUser|cookies\(|researchIdentityHeaders/);
+            assert.match(source, /export const dynamic = 'force-dynamic'/);
+        });
+    }
+    it('el relay solo reenvía las cabeceras de firma, con timeout y no-store', () => {
+        const relay = readFileSync(join(root, 'lib', 'asistenta-lectura-relay.ts'), 'utf8');
+        assert.match(relay, /request\.headers\.get\('x-asistenta-timestamp'\)/);
+        assert.match(relay, /request\.headers\.get\('x-asistenta-signature'\)/);
+        assert.doesNotMatch(relay, /request\.headers\.get\('(cookie|authorization)'/i);
+        assert.doesNotMatch(relay, /headers:\s*request\.headers/);
+        assert.match(relay, /AbortSignal\.timeout\(RELAY_TIMEOUT_MS\)/);
+        assert.match(relay, /'Cache-Control': 'no-store'/);
+        assert.match(relay, /method: 'GET'/);
     });
 });
