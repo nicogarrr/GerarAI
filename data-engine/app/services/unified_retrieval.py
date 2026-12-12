@@ -429,8 +429,14 @@ def _default_knowledge_search(
         # que el llamante ejecuta despues sobre esa misma sesion.
         from app.core.database import SessionLocal
 
+        # Mismo bind que el llamante (A20): sesion propia no significa otra
+        # base de datos. SessionLocal() a secas ignoraba el bind del
+        # llamante (rompio test_unified_retrieval_routing en main desde
+        # #8161: la sesion nueva no veia la BD en memoria del test; en un
+        # despliegue con bind distinto leeria la BD equivocada).
+        bind = db.get_bind() if db is not None and hasattr(db, "get_bind") else None
         try:
-            with SessionLocal() as session:
+            with SessionLocal(bind=bind) as session:
                 return _run_with_session(session)
         finally:
             # Calientes solo si los modelos se cargaron DE VERDAD (A20):
