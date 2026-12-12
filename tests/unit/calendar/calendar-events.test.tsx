@@ -1,6 +1,8 @@
 // Server component traducido con getT(): lib/i18n/server lee la cookie de
 // locale vía next/headers; sin cookie el locale es «es».
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
+// El aviso 429 (ResearchRateLimited) reintenta con router.refresh().
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -101,11 +103,12 @@ describe('CalendarEvents', () => {
         expect(alert).toHaveTextContent('Demasiadas peticiones');
         expect(screen.queryByText(/caído: /)).not.toBeInTheDocument();
 
-        // El reintento es un enlace al calendario con diana táctil de 44px
-        // (min-h-11): token exacto, un substring daría falsos positivos.
-        const retry = await screen.findByRole('link', { name: 'Reintentar' });
-        expect(retry).toHaveAttribute('href', '/calendar');
-        expect((retry.getAttribute('class') ?? '').split(/\s+/)).toContain('min-h-11');
+        // La cuenta atrás prometida por el texto existe y bloquea el
+        // reintento hasta que acaba: nada de enlace inmediato que vuelva
+        // a chocar con el mismo 429.
+        const retry = await screen.findByRole('button', { name: /Reintentar en \d+ s/ });
+        expect(retry).toBeDisabled();
+        expect(screen.queryByRole('link', { name: 'Reintentar' })).not.toBeInTheDocument();
     });
 
     it('otro error del backend se propaga, no se disfraza', async () => {

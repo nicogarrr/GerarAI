@@ -4,6 +4,8 @@ import { Badge } from '@/components/ui/badge';
 import BackendOffline from '@/components/system/BackendOffline';
 import type { CatalystCalendar, CatalystEvent } from '@/lib/actions/catalysts.actions';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
+import { randomUUID } from 'node:crypto';
+import ResearchRateLimited from '@/components/research/ResearchRateLimited';
 import { researchRateLimitWaitSeconds } from '@/lib/research/rate-limit';
 import { catalystActionTitle, catalystDetailText } from '@/lib/calendar/catalyst-text';
 import { getT, getFormat } from '@/lib/i18n/server';
@@ -39,16 +41,15 @@ export async function CalendarEvents({ calendarPromise }: { calendarPromise: Pro
         // Un 429 del gate de admisión es transitorio: la pantalla completa de
         // error hacía parecer roto el calendario. Se ofrece reintento sin
         // disfrazarlo de backend caído ni de calendario vacío.
-        if (researchRateLimitWaitSeconds(error) !== null) {
-            return (
-                <div role="alert" className="rounded-lg border border-amber-900/50 bg-amber-950/20 p-4 text-sm">
-                    <p className="font-medium text-amber-100">{ti('ui.rateLimit.title')}</p>
-                    <p className="mt-1 text-amber-200">{ti('ui.rateLimit.message')}</p>
-                    <Link href="/calendar" className="mt-3 inline-flex min-h-11 items-center rounded-lg px-3 font-medium text-amber-100 underline-offset-4 hover:underline">
-                        {ti('ui.rootError.retry')}
-                    </Link>
-                </div>
-            );
+        const waitSeconds = researchRateLimitWaitSeconds(error);
+        if (waitSeconds !== null) {
+            // Misma cuenta atrás que la ficha y las subpáginas del
+            // calendario: el texto dice «espera a que termine la cuenta
+            // atrás», así que tiene que haber cuenta atrás y el reintento
+            // debe esperar a que acabe (antes era un enlace inmediato que
+            // volvía a chocar con el 429). Clave fresca: cada 429 del
+            // servidor rearma su propio plazo, como en renderWithRateLimit.
+            return <ResearchRateLimited key={randomUUID()} waitSeconds={waitSeconds} inline />;
         }
         if (isBackendUnavailableError(error)) {
             return <BackendOffline feature={ti('calendar.catalysts.offlineFeature')} retryHref="/calendar" />;
