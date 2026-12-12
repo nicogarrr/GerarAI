@@ -108,23 +108,23 @@ export function FairValueCard({
       id="valor-justo"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-400">{t('research.fairValueCard.title')}</h2>
+        <h2 className="text-base font-semibold text-gray-100">{t('research.fairValueCard.title')}</h2>
         <Badge variant={hasValue && reading.publishable && !reading.stale ? 'default' : 'outline'}>{status}</Badge>
       </div>
 
       {hasValue ? (
-        <p className="mt-2.5 text-2xl font-bold tracking-tight tabular-nums text-gray-100">≈ {valueText}</p>
+        <p className="mt-2.5 text-3xl sm:text-4xl font-bold tracking-tight tabular-nums text-gray-50">≈ {valueText}</p>
       ) : (
-        <p className="mt-2.5 text-sm font-semibold text-amber-200">{t('research.fairValueCard.noValue')}</p>
+        <p className="mt-2.5 text-lg font-semibold text-amber-200">{t('research.fairValueCard.noValue')}</p>
       )}
 
       {range ? (
-        <p className="mt-1 text-xs tabular-nums text-gray-400" data-testid="fair-value-range">
+        <p className="mt-1 text-sm tabular-nums text-gray-400" data-testid="fair-value-range">
           {t('research.fairValueCard.range', { low: money(range.low), high: money(range.high) })}
         </p>
       ) : null}
       {margin !== null && livePrice !== null ? (
-        <p className="mt-1 text-sm font-semibold tabular-nums text-gray-200" data-testid="fair-value-margin">
+        <p className="mt-1 text-base font-semibold tabular-nums text-gray-100" data-testid="fair-value-margin">
           {t('research.fairValueCard.marginVsPrice', {
             price: money(livePrice),
             pct: formatPercent(margin, { digits: 0, signDisplay: 'always' }),
@@ -135,14 +135,14 @@ export function FairValueCard({
       {/* Procedencia honesta como en CanonicalFairValueInline (A14 N-2/A15):
           un valor justo es INFERIDO y su ausencia SIN_DATOS; esta tarjeta
           solo decía Publicable/Orientativo, sin procedencia. */}
-      <p className="mt-1 text-xs text-gray-400">
+      <p className="mt-1 text-sm text-gray-400">
         <span className="font-medium text-gray-300">{hasValue ? t('researchShared.canonicalFairValue.provInferred') : t('researchShared.canonicalFairValue.provNoData')}</span>
         {hasValue ? <> · {sourceLabel}</> : null}
       </p>
       {hasValue && /valor esperado/i.test(reading.label) ? (
-        <p className="mt-1 text-xs leading-5 text-gray-500" data-testid="fair-value-expected-note">{t('research.fairValueCard.expectedValueNote')}</p>
+        <p className="mt-1 text-sm leading-6 text-gray-500" data-testid="fair-value-expected-note">{t('research.fairValueCard.expectedValueNote')}</p>
       ) : null}
-      <p className="mt-0.5 text-xs text-gray-500">
+      <p className="mt-0.5 text-sm text-gray-500">
         {reading.as_of
           ? t('research.fairValueCard.asOf', { date: formatMarketDate(reading.as_of) })
             + (ageText ? ` · ${ageText}` : '')
@@ -150,45 +150,45 @@ export function FairValueCard({
       </p>
 
       {estimated.length ? (
-        <p className="mt-1 text-xs leading-5 text-amber-200/90">
+        <p className="mt-1 text-sm leading-6 text-amber-200/90">
           {t('research.fairValueCard.estimatedInputs', { list: estimated.join(', ') })}
         </p>
       ) : null}
       {hasValue ? (
-        <p className="mt-1 text-xs leading-5 text-gray-500">
+        <p className="mt-1 text-sm leading-6 text-gray-500">
           {solidBasis ? t('research.fairValueCard.basisStrong') : t('research.fairValueCard.basisLimited')}
         </p>
       ) : null}
       <FairValueWarnings label={t('research.fairValueCard.warnings')} warnings={reading.warnings} />
       {hasValue && reading.plausibility_warning?.message_es ? (
-        <p className="mt-1 text-xs leading-5 text-amber-200/90" data-testid="fair-value-plausibility-warning">
+        <p className="mt-1 text-sm leading-6 text-amber-200/90" data-testid="fair-value-plausibility-warning">
           {t('research.fairValueCard.plausibilityWarning', { message: reading.plausibility_warning.message_es })}
         </p>
       ) : null}
 
       {!hasValue && reading.reason ? (
-        <p className="mt-2 text-xs leading-5 text-gray-400">
+        <p className="mt-2 text-sm leading-6 text-gray-400">
           {t('research.fairValueCard.whyNoValue', { reason: reading.reason })}
         </p>
       ) : null}
       {!hasValue && missing.length ? (
-        <p className="mt-1 text-xs leading-5 text-gray-400">
+        <p className="mt-1 text-sm leading-6 text-gray-400">
           {t('research.fairValueCard.missingInputs', { list: missing.join(', ') })}
         </p>
       ) : null}
 
       {!hasValue ? (
-        <p className="mt-1 text-xs leading-5 text-gray-500">{t('research.fairValueCard.noValueHint')}</p>
+        <p className="mt-1 text-sm leading-6 text-gray-500">{t('research.fairValueCard.noValueHint')}</p>
       ) : null}
 
-      <p className="mt-3 border-t border-gray-700/40 pt-2.5 text-xs leading-5 text-gray-500">
+      <p className="mt-3 border-t border-gray-700/40 pt-2.5 text-sm leading-6 text-gray-500">
         {t('research.fairValueCard.precedence', { text: precedence })}
       </p>
       <span className="mt-1 flex flex-wrap gap-x-4">
-        <Link className="inline-flex min-h-11 items-center text-xs font-medium text-teal-300 transition-colors hover:text-teal-200 sm:min-h-0" href={assumptionsHref}>
+        <Link className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 transition-colors hover:text-teal-200" href={assumptionsHref}>
           {t('research.fairValueCard.viewAssumptions')}
         </Link>
-        <Link className="inline-flex min-h-11 items-center text-xs font-medium text-teal-300 transition-colors hover:text-teal-200 sm:min-h-0" href={valuationHref}>
+        <Link className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 transition-colors hover:text-teal-200" href={valuationHref}>
           {t('research.fairValueCard.viewValuation')}
         </Link>
       </span>
