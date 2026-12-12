@@ -118,3 +118,42 @@ export async function setTelegramSubscription(
         },
     );
 }
+
+export interface TelegramPreferences {
+    quiet_start: string | null;
+    quiet_end: string | null;
+    timezone: string;
+    max_per_hour: number;
+}
+
+/** DELETE /api/alerts/telegram-link — desvincula y apaga suscripciones. */
+export async function unlinkTelegram(): Promise<{ linked: boolean; unlinked: boolean }> {
+    await requireAuthenticatedUser();
+    return researchRequest('/api/alerts/telegram-link', { method: 'DELETE' });
+}
+
+/** GET /api/alerts/telegram-preferences — silencio nocturno y techo horario. */
+export async function getTelegramPreferences(): Promise<TelegramPreferences> {
+    await requireAuthenticatedUser();
+    return researchRequest<TelegramPreferences>('/api/alerts/telegram-preferences');
+}
+
+/** PUT /api/alerts/telegram-preferences — guarda silencio/techo (ambas horas o ninguna). */
+export async function setTelegramPreferences(
+    prefs: TelegramPreferences,
+): Promise<TelegramPreferences> {
+    await requireAuthenticatedUser();
+    const hhmm = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
+    if ((prefs.quiet_start === null) !== (prefs.quiet_end === null)) {
+        throw new ValidationError('El silencio necesita inicio y fin', 'quiet');
+    }
+    if (prefs.quiet_start && !hhmm.test(prefs.quiet_start)) throw new ValidationError('Hora no válida', 'quiet_start');
+    if (prefs.quiet_end && !hhmm.test(prefs.quiet_end)) throw new ValidationError('Hora no válida', 'quiet_end');
+    if (!Number.isInteger(prefs.max_per_hour) || prefs.max_per_hour < 1 || prefs.max_per_hour > 200) {
+        throw new ValidationError('Techo horario no válido', 'max_per_hour');
+    }
+    return researchRequest<TelegramPreferences>('/api/alerts/telegram-preferences', {
+        method: 'PUT',
+        body: jsonBody(prefs),
+    });
+}

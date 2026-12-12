@@ -2280,6 +2280,26 @@ class TelegramChatBinding(TenantOwnedMixin, Base, TimestampMixin):
     chat_id: Mapped[str] = mapped_column(String(32), unique=True)
 
 
+class TelegramPreference(TenantOwnedMixin, Base, TimestampMixin):
+    """Preferencias del bot por usuario: silencio nocturno y techo horario.
+
+    Los tipos de aviso (incl. resumen diario) viven en AlertSubscription;
+    aqui solo va lo transversal al canal. Sin fila = sin silencio y techo
+    por defecto del servicio (nunca envio ilimitado).
+    """
+
+    __tablename__ = "telegram_preferences"
+    __table_args__ = (UniqueConstraint("tenant_id", "user_id", name="uq_telegram_preference_owner"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(160))
+    # "HH:MM" local; ambos o ninguno. start > end = cruza medianoche.
+    quiet_start: Mapped[str | None] = mapped_column(String(5), nullable=True)
+    quiet_end: Mapped[str | None] = mapped_column(String(5), nullable=True)
+    timezone: Mapped[str] = mapped_column(String(64), default="Europe/Madrid")
+    max_per_hour: Mapped[int] = mapped_column(Integer, default=20)
+
+
 class AlertSubscription(TenantOwnedMixin, Base, TimestampMixin):
     """One Telegram destination per authenticated personal workspace/type."""
 

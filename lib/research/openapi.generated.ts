@@ -280,7 +280,11 @@ export interface paths {
         put?: never;
         /** Start */
         post: operations["start_api_alerts_telegram_link_post"];
-        delete?: never;
+        /**
+         * Unlink
+         * @description Desvincula el chat y apaga las suscripciones (idempotente).
+         */
+        delete: operations["unlink_api_alerts_telegram_link_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -314,6 +318,24 @@ export interface paths {
         put?: never;
         /** Confirm */
         post: operations["confirm_api_alerts_telegram_link__challenge_id__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/alerts/telegram-preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Preferences */
+        get: operations["get_preferences_api_alerts_telegram_preferences_get"];
+        /** Put Preferences */
+        put: operations["put_preferences_api_alerts_telegram_preferences_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7309,6 +7331,30 @@ export interface paths {
         put?: never;
         /** Relay */
         post: operations["relay_api_telegram_link_proof_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/telegram/webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Webhook
+         * @description Webhook directo de Telegram (alternativa al relay de Asistenta).
+         *
+         *     Fail-closed: sin TELEGRAM_WEBHOOK_SECRET (>=32) responde 503 y sin
+         *     token/canal activo no se responde al chat. Solo comandos de chat
+         *     privado; ningun dato de cuenta sale por aqui.
+         */
+        post: operations["webhook_api_telegram_webhook_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -16870,6 +16916,34 @@ export interface components {
             /** N Snapshots */
             n_snapshots?: number | null;
         };
+        /** TelegramPreferenceIn */
+        TelegramPreferenceIn: {
+            /**
+             * Max Per Hour
+             * @default 20
+             */
+            max_per_hour: number;
+            /** Quiet End */
+            quiet_end?: string | null;
+            /** Quiet Start */
+            quiet_start?: string | null;
+            /**
+             * Timezone
+             * @default Europe/Madrid
+             */
+            timezone: string;
+        };
+        /** TelegramPreferenceOut */
+        TelegramPreferenceOut: {
+            /** Max Per Hour */
+            max_per_hour: number;
+            /** Quiet End */
+            quiet_end: string | null;
+            /** Quiet Start */
+            quiet_start: string | null;
+            /** Timezone */
+            timezone: string;
+        };
         /** TelegramSubscriptionIn */
         TelegramSubscriptionIn: {
             /**
@@ -17749,6 +17823,13 @@ export interface components {
             statuses?: string[];
             /** Ticker */
             ticker?: string | null;
+        };
+        /** UnlinkOut */
+        UnlinkOut: {
+            /** Linked */
+            linked: boolean;
+            /** Unlinked */
+            unlinked: boolean;
         };
         /** UrlIngestRequest */
         UrlIngestRequest: {
@@ -19091,6 +19172,48 @@ export interface operations {
             };
         };
     };
+    unlink_api_alerts_telegram_link_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnlinkOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     status_api_alerts_telegram_link__challenge_id__get: {
         parameters: {
             query?: never;
@@ -19170,6 +19293,94 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LinkConfirmOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_preferences_api_alerts_telegram_preferences_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramPreferenceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_preferences_api_alerts_telegram_preferences_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TelegramPreferenceIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramPreferenceOut"];
                 };
             };
             /** @description Validation Error */
@@ -36937,6 +37148,37 @@ export interface operations {
                 "application/json": components["schemas"]["BotLinkIn"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    webhook_api_telegram_webhook_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-telegram-bot-api-secret-token"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

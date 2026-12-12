@@ -42,6 +42,9 @@ _EXCLUDED_PATH_PREFIXES = (
 _EXCLUDED_METHOD_PATHS = frozenset(
     {
         ("POST", "/api/telegram/link-proof"),
+        # Webhook directo de Telegram: auth por secret_token propio
+        # (X-Telegram-Bot-Api-Secret-Token, fail-closed sin secreto).
+        ("POST", "/api/telegram/webhook"),
         # Errores del navegador (sendBeacon no puede llevar cabeceras): ruta sin
         # auth ni datos, con tope de 8KB y limite por IP.
         ("POST", "/api/client-errors"),

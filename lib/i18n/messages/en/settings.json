@@ -145,7 +145,18 @@
     "subscriptionsLegend": "Telegram alert types",
     "subscriptionsLoadError": "Could not load Telegram preferences.",
     "subscriptionsSaveError": "Could not save the Telegram preference.",
-    "reconnect": "Switch chat"
+    "reconnect": "Switch chat",
+    "unlink": "Unlink Telegram",
+    "unlinking": "Unlinking…",
+    "unlinkError": "Could not unlink. Try again.",
+    "quietTitle": "Quiet hours",
+    "quietStart": "From",
+    "quietEnd": "Until",
+    "quietSave": "Save quiet hours",
+    "quietOff": "No quiet hours",
+    "quietSaved": "Preferences saved.",
+    "quietError": "Could not save preferences.",
+    "maxPerHour": "Maximum alerts per hour"
   },
   "dca": {
     "title": "Level alerts (DCA)",

@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 
 from app.core.config import get_settings
 from app.core.database import SessionLocal, get_db
-from app.services import telegram_link as service
+from app.services import telegram_bot, telegram_link as service, telegram_preferences
 
 router = APIRouter()
 relay_router = APIRouter()
@@ -70,3 +70,80 @@ async def relay(
     with SessionLocal() as db:
         service.receive_bot_link(db, payload.token, payload.chat_id)
     return {"status": "received"}
+
+
+class TelegramPreferenceIn(BaseModel):
+    quiet_start: str | None = Field(default=None, pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
+    quiet_end: str | None = Field(default=None, pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
+    timezone: str = Field(default="Europe/Madrid", max_length=64)
+    max_per_hour: int = Field(default=20, ge=1, le=200)
+
+
+class TelegramPreferenceOut(BaseModel):
+    quiet_start: str | None
+    quiet_end: str | None
+    timezone: str
+    max_per_hour: int
+
+
+class UnlinkOut(BaseModel):
+    linked: bool
+    unlinked: bool
+
+
+@router.delete("/telegram-link", response_model=UnlinkOut)
+def unlink(db=Depends(get_db)):
+    """Desvincula el chat y apaga las suscripciones (idempotente)."""
+    return service.unlink(db)
+
+
+@router.get("/telegram-preferences", response_model=TelegramPreferenceOut)
+def get_preferences(db=Depends(get_db)):
+    tenant, user = service.require_owner(db)
+    return telegram_preferences.as_dict(
+        telegram_preferences.preference_for(db, tenant, user)
+    )
+
+
+@router.put("/telegram-preferences", response_model=TelegramPreferenceOut)
+def put_preferences(payload: TelegramPreferenceIn, db=Depends(get_db)):
+    tenant, user = service.require_owner(db)
+    try:
+        row = telegram_preferences.upsert_preference(
+            db, tenant_id=tenant, user_id=user,
+            quiet_start=payload.quiet_start, quiet_end=payload.quiet_end,
+            timezone=payload.timezone, max_per_hour=payload.max_per_hour,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return telegram_preferences.as_dict(row)
+
+
+@relay_router.post("/api/telegram/webhook")
+async def webhook(
+    request: Request,
+    x_telegram_bot_api_secret_token: str = Header(default=""),
+):
+    """Webhook directo de Telegram (alternativa al relay de Asistenta).
+
+    Fail-closed: sin TELEGRAM_WEBHOOK_SECRET (>=32) responde 503 y sin
+    token/canal activo no se responde al chat. Solo comandos de chat
+    privado; ningun dato de cuenta sale por aqui.
+    """
+    settings = get_settings()
+    telegram_bot.verify_webhook_secret(
+        getattr(settings, "telegram_webhook_secret", None),
+        x_telegram_bot_api_secret_token,
+    )
+    try:
+        update = await request.json()
+    except ValueError:
+        return {"status": "ignored"}
+    if not isinstance(update, dict):
+        return {"status": "ignored"}
+    with SessionLocal() as db:
+        result = telegram_bot.handle_update(
+            db, update,
+            reply=lambda chat_id, text: telegram_bot.send_bot_message(settings, chat_id, text),
+        )
+    return {"status": result["action"]}
