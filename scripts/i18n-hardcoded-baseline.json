@@ -113,7 +113,6 @@
   "lib/research/listed-share-values.ts": 2,
   "lib/research/metric-labels-en.ts": 3,
   "lib/research/metric-labels.ts": 102,
-  "lib/research/openapi.generated.ts": 1,
   "lib/research/ownership-signals.ts": 17,
   "lib/research/provenance-format.ts": 2,
   "lib/research/provenance-groups.ts": 7,
