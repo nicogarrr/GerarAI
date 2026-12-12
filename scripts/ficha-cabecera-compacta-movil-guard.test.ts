@@ -11,12 +11,12 @@ const src = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
 
 test('la cabecera de la ficha usa huecos compactos en móvil y los de siempre desde sm', () => {
   const header = src.match(/<header className="([^"]+)">/)?.[1] ?? '';
+  // A21: la barra de pestañas salió del header (sticky de toda la pestaña) y
+  // el header quedó aún más compacto: mb-2/gap-2 en móvil, sm:mb-4/sm:gap-4.
   assert.match(header, /(^|\s)gap-2(\s|$)/);
   assert.match(header, /sm:gap-4/);
-  assert.match(header, /(^|\s)pb-4(\s|$)/);
-  assert.match(header, /sm:pb-6/);
-  assert.match(header, /(^|\s)mb-4(\s|$)/);
-  assert.match(header, /sm:mb-6/);
+  assert.match(header, /(^|\s)mb-2(\s|$)/);
+  assert.match(header, /sm:mb-4/);
 });
 
 test('la fila logo/ticker/acciones no suma hueco vertical extra en móvil', () => {
