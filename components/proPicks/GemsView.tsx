@@ -8,9 +8,10 @@ import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import { getGems, reviewGems, type GemItem, type PropicksLoadCause } from '@/lib/actions/propicks-gems.actions';
 import { gemReasonLabel, gemReasonValue } from './gemsFormat';
 
-/** Presupuesto de la lectura de joyas: la acción usa la lectura rápida
-    del backend (~17 s en el peor caso: 8 s + reintento de 8 s). */
-const GEMS_LOAD_TIMEOUT_MS = 30_000;
+/** Presupuesto de la lectura de joyas: el backend corre el embudo
+    completo y la acción espera hasta 50 s sin reintento (A17); la vista
+    da 5 s de margen de transporte sobre ese presupuesto. */
+const GEMS_LOAD_TIMEOUT_MS = 55_000;
 /** Presupuesto de la revisión IA: la acción fija 55 s en el servidor. */
 const GEMS_REVIEW_TIMEOUT_MS = 60_000;
 
