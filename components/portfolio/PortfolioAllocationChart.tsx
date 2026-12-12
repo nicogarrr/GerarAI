@@ -25,7 +25,12 @@ export default function PortfolioAllocationChart({ chartData, currency }: { char
             // montar.
             initialDimension={{ width: 200, height: 200 }}
         >
-            <PieChart>
+            {/* accessibilityLayer=false: Recharts 3 lo activa por defecto y
+                pinta el SVG con tabIndex=0 y role=application; el donut va
+                dentro de un aria-hidden (la leyenda ya da símbolo y % en
+                texto), así que sin esto el tabulador caía en un elemento
+                focable oculto al lector de pantalla. */}
+            <PieChart accessibilityLayer={false}>
                 <Pie
                     data={chartData}
                     cx="50%"
