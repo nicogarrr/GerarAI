@@ -589,13 +589,86 @@ def _stale_annual_reason(eps_row: FinancialFact, today: date) -> str | None:
             f"más de {PER_MAX_ANNUAL_AGE_MONTHS}): falta en la base el informe anual más reciente y un PER sobre "
             "ese ejercicio no es el actual")
 
+def _canonical_ttm_per(
+    db: Session, company: Company, price_row: MarketPrice | None, today: date,
+) -> tuple[float | None, str | None, bool]:
+    """PER canónico de la ficha en la watchlist (A15-4): último cierre /
+    BPA diluido TTM de los hechos canónicos (``compute_company_ttm``, la
+    misma fórmula que alimenta el PER de Vistazo), con cierre y
+    procedencia en la cadena de fuente.
+
+    Devuelve ``(per, fuente, bloqueado)``. ``bloqueado=True`` = hay BPA TTM
+    vigente y la respuesta es N/D con motivo (pérdidas, cierre anterior a
+    un split): no se cae al FY, que sería un PER de otro periodo compitiendo
+    con el canónico. Sin BPA TTM vigente (sin 4 trimestres, viejo, otra
+    divisa, sin cierre convertible) devuelve ``(None, None, False)`` y la
+    ruta sigue con el respaldo FY de siempre, etiquetado «· FY» en la UI.
+    Solo se leen los hechos de ``eps_diluted``: el TTM completo de la ficha
+    por fila de watchlist sería N lecturas pesadas contra el pool.
+    """
+    if price_row is None:
+        return None, None, False
+    from decimal import Decimal
+
+    from app.services.price_units import close_in_company_currency
+    from app.services.screener_fundamentals import _unit_currency
+    from app.services.split_adjustment import split_after_price, split_events_by_company
+    from app.services.ttm_service import compute_company_ttm
+    from app.valuation.currency import normalize_currency
+
+    facts = db.execute(
+        select(FinancialFact).options(selectinload(FinancialFact.source))
+        .where(FinancialFact.company_id == company.id,
+               FinancialFact.metric == "eps_diluted",
+               FinancialFact.value.isnot(None))
+    ).scalars().all()
+    if not facts:
+        return None, None, False
+    split_events = split_events_by_company(db, [company.id]).get(company.id, [])
+    eps = compute_company_ttm(facts, split_events, today).get("eps_diluted")
+    if eps is None or eps.basis != "TTM" or eps.value is None or eps.period_end is None:
+        return None, None, False
+    # BPA TTM viejo: no es el actual; el respaldo FY aplica su propia
+    # regla de antigüedad (per-antiguedad-v2) y decide.
+    if today > eps.period_end and _whole_months_and_days(eps.period_end, today) > (PER_MAX_ANNUAL_AGE_MONTHS, 0):
+        return None, None, False
+    if eps.value <= 0:
+        return None, (
+            f"PER: N/D: eps_diluted TTM (cierre {eps.period_end.isoformat()}) = "
+            f"{float(eps.value):g}: sin beneficio no hay PER"
+        ), True
+    eps_ccy = _unit_currency(eps.unit)
+    list_ccy, company_divisor = normalize_currency(company.currency)
+    if eps_ccy and list_ccy and eps_ccy != list_ccy:
+        return None, None, False
+    if split_after_price(split_events, price_row.date, today):
+        return None, (
+            f"PER: N/D: el último cierre ({price_row.date.isoformat()}) es "
+            "anterior a un split ya efectivo y no se sabe si ya viene ajustado"
+        ), True
+    close = close_in_company_currency(
+        db, Decimal(str(price_row.close)), quote_currency=price_row.quote_currency,
+        company=company, on=price_row.date,
+    )
+    if close is None:
+        return None, None, False
+    per = float(close / Decimal(company_divisor)) / float(eps.value)
+    source = (
+        f"PER: cierre {price_row.date.isoformat()} / eps_diluted TTM "
+        f"(cierre {eps.period_end.isoformat()}, {eps.provenance})"
+    )
+    return per, source, True
+
+
 @router.get("/metrics/{symbol}", response_model=WatchlistMetricsOut)
 def watchlist_metrics(symbol: str, db: Session = Depends(get_db)) -> dict:
     """Market cap y PER de respaldo para emisoras sin cobertura del
     proveedor US (QA AENA/ASML): market_cap del proveedor o derivado
-    (precio x acciones, servicio derived_market_cap) y PER = ultimo cierre
-    / EPS diluido del ultimo ejercicio anual. Nulo honesto cuando no hay
-    base: nunca se fabrica el numero.
+    (precio x acciones, servicio derived_market_cap) y PER canónico =
+    ultimo cierre / BPA diluido TTM (el mismo BPA que la ficha, A15-4),
+    con respaldo cierre / EPS diluido del ultimo ejercicio anual cuando
+    no hay TTM vigente. Nulo honesto cuando no hay base: nunca se
+    fabrica el numero.
     """
     from datetime import timedelta
 
@@ -656,6 +729,15 @@ def watchlist_metrics(symbol: str, db: Session = Depends(get_db)) -> dict:
                MarketPrice.close.isnot(None), MarketPrice.close > 0)
         .order_by(desc(MarketPrice.date)).limit(1)
     ).scalar_one_or_none()
+    # PER canónico TTM primero (A15-4): la watchlist enseñaba el PER de
+    # Finnhub o cierre/BPA FY mientras la ficha enseña precio/BPA TTM
+    # canónico — dos PER distintos para la misma empresa según la pantalla.
+    ttm_per, ttm_source, ttm_decided = _canonical_ttm_per(db, company, price_row, today)
+    if ttm_decided:
+        if ttm_source:
+            sources.append(ttm_source)
+        return {"market_cap": market_cap, "per": ttm_per,
+                "currency": company.currency, "sources": sources}
     eps_candidates = db.execute(
         select(FinancialFact).options(selectinload(FinancialFact.source))
         .where(FinancialFact.company_id == company.id,

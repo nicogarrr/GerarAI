@@ -184,9 +184,9 @@ export type WatchlistEntryData = {
     /** True cuando el cap lo deriva el backend (precio x acciones): se marca «· derivado». */
     marketCapDerived: boolean;
     peRatio: number | null;
-    /** 'ttm' = Finnhub peTTM (línea US); 'fy' = respaldo backend cierre/EPS diluido FY. */
+    /** 'ttm' = PER canónico backend cierre/BPA TTM (o Finnhub peTTM de respaldo); 'fy' = respaldo backend cierre/EPS diluido FY. */
     peKind: 'ttm' | 'fy' | null;
-    /** Procedencia del PER (title de la celda): Finnhub (TTM, línea US) o la cadena del backend («PER: cierre … / eps_diluido FY…»). Null sin PER. */
+    /** Procedencia del PER (title de la celda): la cadena del backend («PER: cierre … / eps_diluted TTM…») o Finnhub de respaldo. Null sin PER. */
     peSource: string | null;
     // F358: frescura del precio: 'live' = sesión en curso; 'close' = último
     // cierre fechado (con fecha en priceAsOf si se conoce). Un cierre NUNCA
@@ -225,6 +225,11 @@ function fetchBackendMetrics(symbol: string, budgetMs: number = WATCHLIST_BACKEN
 /** Cap y PER del backend cuando no hay línea de cotización validada: son
  *  cifras de su propia base (cap del proveedor o precio x acciones, PER
  *  cierre/BPA FY) y no dependen del símbolo de cotización. */
+/** Base del PER del backend según su cadena de fuente: TTM canónico o FY. */
+function backendPeKind(source: string | null): 'ttm' | 'fy' {
+    return source?.includes(' TTM') ? 'ttm' : 'fy';
+}
+
 function withBackendMetrics(base: WatchlistEntryData, read: BackendMetricsRead): WatchlistEntryData {
     const metrics = read.data;
     const cap = metrics && typeof metrics.market_cap === 'number' && Number.isFinite(metrics.market_cap) ? metrics.market_cap : null;
@@ -236,7 +241,7 @@ function withBackendMetrics(base: WatchlistEntryData, read: BackendMetricsRead):
         marketCap: cap,
         marketCapDerived: cap !== null && sources.some((src) => src.toLowerCase().includes('derivada')),
         peRatio: per,
-        peKind: per !== null ? 'fy' : null,
+        peKind: per !== null ? backendPeKind(sources.find((src) => src.startsWith('PER:')) ?? null) : null,
         peSource: sources.find((src) => src.startsWith('PER:')) ?? null,
         metricsNotApplicable: true,
         metricsReadFailed: read.failed,
@@ -248,7 +253,6 @@ export async function getWatchlistEntryData(
     precomputedBasics?: ResearchCompanyBasics | null,
 ): Promise<WatchlistEntryData> {
     const normalized = symbol.trim().toUpperCase();
-    const startedAt = Date.now();
     // La página de watchlist resuelve el master en su propia oleada para
     // conservar nombre/divisa aunque la cotización agote su presupuesto;
     // el resto de consumidores (inicio) la leen aquí como siempre.
@@ -284,9 +288,11 @@ export async function getWatchlistEntryData(
         usListing
             ? withinBudget(getStockValuationBasics(normalized), WATCHLIST_QUOTE_BUDGET_MS)
             : Promise.resolve({ value: null, timedOut: false }),
-        !usListing
-            ? fetchBackendMetrics(normalized)
-            : Promise.resolve(null),
+        // Backend SIEMPRE en paralelo (A15-4): su PER canónico cierre/BPA
+        // TTM es el de la ficha y manda sobre el peTTM de Finnhub; antes
+        // solo se pedía para no-US o si Finnhub fallaba, y la watchlist
+        // enseñaba otro PER que la ficha para la misma empresa.
+        fetchBackendMetrics(normalized),
     ]);
     const quote = quoteRead.value;
     const light = lightRead.value;
@@ -313,24 +319,18 @@ export async function getWatchlistEntryData(
     const metrics = light?.metrics?.metric ?? {};
     const marketCapM = typeof metrics.marketCapitalization === 'number' ? metrics.marketCapitalization : null;
     const peRatio = typeof metrics.peTTM === 'number' && Number.isFinite(metrics.peTTM) ? metrics.peTTM : null;
-    // Línea US con Finnhub sin cap o PER (caída, 429 u otro hueco del
-    // proveedor — QA Tester 6 final, 19-oct-2026: megacaps N/D en una
-    // ventana de despliegues con el proveedor sano): mismo respaldo del
-    // backend que las no-US (cap proveedor o derivado precio x acciones,
-    // PER cierre/EPS FY), declarado igual («· derivado», «· FY»).
-    // Lo que queda hasta el tope del backend (nunca más allá del corte de la fila).
-    const backendUs = usListing && (marketCapM === null || peRatio === null)
-        ? await fetchBackendMetrics(normalized, WATCHLIST_BACKEND_DEADLINE_MS - (Date.now() - startedAt))
-        : null;
-    const backendRead = backend ?? backendUs;
+    // PER canónico del backend primero (A15-4); Finnhub peTTM solo de
+    // respaldo si el backend no tiene PER (sin BPA TTM/FY vigente o lectura
+    // fallida). La capitalización sigue prefiriendo Finnhub en línea US
+    // (fresca) con respaldo backend, declarado igual («· derivado»).
+    const backendRead = backend;
     const backendAll = backendRead?.data ?? null;
     const backendCap = backendAll && typeof backendAll.market_cap === 'number' ? backendAll.market_cap : null;
     const backendPer = backendAll && typeof backendAll.per === 'number' && Number.isFinite(backendAll.per) ? backendAll.per : null;
     const backendDerived = (backendAll?.sources ?? []).some((src) => src.toLowerCase().includes('derivada'));
     const backendPerSource = (backendAll?.sources ?? []).find((src) => src.startsWith('PER:')) ?? null;
-    // Etiqueta corta de la fuente del PER de respaldo: la cadena «PER: …»
-    // termina con la fuente entre paréntesis («(SEC)», «(ESEF)»…); sin ella,
-    // sin etiqueta (nunca se inventa la procedencia).
+    const finalMarketCap = marketCapM !== null ? marketCapM * 1e6 : backendCap;
+    const finalPe = backendPer ?? peRatio;
 
     return {
         ...base,
@@ -359,21 +359,22 @@ export async function getWatchlistEntryData(
                 : typeof quote?.dp === 'number' && Number.isFinite(quote.dp)
                   ? quote.dp
                   : null,
-        marketCap: marketCapM !== null
-            ? marketCapM * 1e6 // Finnhub devuelve M USD
-            : backendCap,
+        marketCap: finalMarketCap, // Finnhub devuelve M USD
         marketCapDerived: marketCapM === null && backendCap !== null && backendDerived,
-        peRatio: peRatio ?? backendPer,
-        peKind: peRatio !== null ? 'ttm' : backendPer !== null ? 'fy' : null,
+        peRatio: finalPe,
+        peKind: backendPer !== null ? backendPeKind(backendPerSource) : peRatio !== null ? 'ttm' : null,
         // Trazabilidad del número en el title: sin ella un PER erróneo (QA
         // 2026-10-19: AENA 2,0x por EPS FY mal cargado) parece dato oficial.
         // Sin etiqueta visible junto al número (decisión del dueño 2026-10-31:
         // nada de etiquetas de fuente en la UI).
-        peSource: peRatio !== null ? 'PER TTM (Finnhub)' : backendPerSource,
+        peSource: backendPer !== null ? backendPerSource : peRatio !== null ? 'PER TTM (Finnhub)' : backendPerSource,
         priceKind,
         priceAsOf,
         metricsNotApplicable: !usListing,
-        metricsReadFailed: backendRead?.failed ?? false,
+        // Solo es «no se pudo leer» si falta alguna cifra que el backend
+        // debía dar: con cap y PER de Finnhub, un fallo del backend no
+        // convierte la fila en N/D.
+        metricsReadFailed: (backendRead?.failed ?? false) && (finalMarketCap === null || finalPe === null),
         quoteTimedOut: quoteRead.timedOut,
     };
 }
