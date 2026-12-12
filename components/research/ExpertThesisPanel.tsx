@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import ExpertTeamRunButton from '@/components/research/ExpertTeamRunButton';
 import type { ExpertThesis } from '@/lib/actions/expert-thesis.actions';
 import { isInternalSourcePath } from '@/lib/chat/citations';
 import type { TranslateFn } from '@/lib/i18n/translate';
@@ -10,6 +11,20 @@ const EXPERT_KEYS: Record<string, TranslationKey> = {
     risk: 'brain.expertTeam.experts.risk',
     news: 'brain.expertTeam.experts.news',
     tax: 'brain.expertTeam.experts.tax',
+};
+
+const STANCE_KEYS: Record<string, TranslationKey> = {
+    positive: 'brain.expertTeam.stance.positive',
+    bullish: 'brain.expertTeam.stance.positive',
+    negative: 'brain.expertTeam.stance.negative',
+    bearish: 'brain.expertTeam.stance.negative',
+    neutral: 'brain.expertTeam.stance.neutral',
+};
+
+const CONFIDENCE_KEYS: Record<string, TranslationKey> = {
+    high: 'brain.expertTeam.confidence.high',
+    medium: 'brain.expertTeam.confidence.medium',
+    low: 'brain.expertTeam.confidence.low',
 };
 
 const STATUS_KEYS: Record<string, TranslationKey> = {
@@ -46,14 +61,28 @@ export function ExpertThesisPanel({
     t,
     formatDate,
     basePath,
+    ticker,
 }: {
     thesis: ExpertThesis | null;
     t: TranslateFn;
     formatDate?: (iso: string) => string;
     /** Ruta de la pantalla de la tesis; sin ella el historial no enlaza. */
     basePath?: string;
+    /** Con ticker, el panel se pinta también sin corridas: estado vacío honesto + botón. */
+    ticker?: string;
 }) {
-    if (!thesis || !thesis.sections?.length) return null;
+    if (!thesis || !thesis.sections?.length) {
+        if (!ticker) return null;
+        return (
+            <section id="expert-thesis" data-testid="expert-thesis" aria-labelledby="expert-thesis-title" className="mt-12 border-t border-gray-800 pt-8">
+                <h2 id="expert-thesis-title" className="text-2xl text-gray-50">{t('brain.expertTeam.thesis.title')}</h2>
+                <p className="mt-2 text-sm leading-6 text-gray-400" data-testid="expert-thesis-empty">
+                    {t('brain.expertTeam.thesis.empty')}
+                </p>
+                <ExpertTeamRunButton ticker={ticker} hasRun={false} />
+            </section>
+        );
+    }
     const sources = thesis.sources ?? [];
     const known = new Set(sources.map((source) => source.n));
     const anchor = (n: number) => `expert-source-${thesis.run_id}-${n}`;
@@ -85,6 +114,17 @@ export function ExpertThesisPanel({
                     return (
                         <div key={section.expert} data-testid={`expert-thesis-${section.expert}`}>
                             <h3 className="text-lg font-semibold text-gray-100">{name}</h3>
+                            {claims.length > 0 ? (
+                                <p className="mt-1 text-xs text-gray-400" data-testid={`expert-thesis-${section.expert}-meta`}>
+                                    {t(STANCE_KEYS[section.stance ?? 'neutral'] ?? STANCE_KEYS.neutral)}
+                                    {section.confidence && CONFIDENCE_KEYS[section.confidence]
+                                        ? ` · ${t(CONFIDENCE_KEYS[section.confidence])}`
+                                        : null}
+                                    {typeof section.cited === 'number'
+                                        ? ` · ${t('brain.expertTeam.sourced', { cited: section.cited, total: section.cited + (section.dropped ?? 0) })}`
+                                        : null}
+                                </p>
+                            ) : null}
                             {claims.length === 0 ? (
                                 <p className="mt-1 text-sm text-gray-500">
                                     {t(STATUS_KEYS[section.status ?? ''] ?? STATUS_KEYS.error)}
@@ -185,6 +225,10 @@ export function ExpertThesisPanel({
                     </ol>
                 </div>
             ) : null}
+            <p className="mt-6 text-xs leading-5 text-gray-500" data-testid="expert-thesis-disclaimer">
+                {t('brain.expertTeam.thesis.disclaimer')}
+            </p>
+            {ticker ? <ExpertTeamRunButton ticker={ticker} hasRun /> : null}
         </section>
     );
 }
