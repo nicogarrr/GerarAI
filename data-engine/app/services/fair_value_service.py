@@ -452,13 +452,31 @@ def thesis_candidates(
         # Consulta unica para propia + fallback compartido publico de solo lectura:
         # conserva 1 round-trip en frio sin tesis visibles y respeta que una
         # tesis publicada propia del tenant siempre prevalece sobre la compartida.
+        # A22 rendimiento: solo la ultima publicada POR (empresa, tenant).
+        # Antes se hidrataban TODAS las versiones publicadas de TODOS los
+        # tenants para las empresas pedidas (la via por lotes del screener
+        # pide el universo entero: ~95 s en frio medidos el 5-dic) y el
+        # descarte era en Python. La ventana deja como mucho una fila por
+        # tenant y empresa; la eleccion propia/compartida no cambia.
+        ranked = select(
+            ThesisVersion.id,
+            func.row_number().over(
+                partition_by=(ThesisVersion.company_id, ThesisVersion.tenant_id),
+                order_by=(
+                    desc(ThesisVersion.version),
+                    desc(ThesisVersion.updated_at),
+                    desc(ThesisVersion.id),
+                ),
+            ).label("rank"),
+        ).where(
+            ThesisVersion.company_id.in_(ids),
+            ThesisVersion.status == "published",
+            ThesisVersion.expected_value.isnot(None),
+        ).subquery()
         all_published = db.scalars(
             select(ThesisVersion)
-            .where(
-                ThesisVersion.company_id.in_(ids),
-                ThesisVersion.status == "published",
-                ThesisVersion.expected_value.isnot(None),
-            )
+            .join(ranked, ThesisVersion.id == ranked.c.id)
+            .where(ranked.c.rank == 1)
             .order_by(
                 ThesisVersion.company_id,
                 desc(ThesisVersion.version),
@@ -715,17 +733,23 @@ def shared_final_valuation_models(
         return {}
     # Solo modelos ``final`` publicados por el motor son compartibles entre
     # tenants; nunca borradores (``draft``) ni ``insufficient_data`` ajenos.
+    # A22 rendimiento: solo el ultimo final por empresa (ventana), no
+    # todos los finales de todos los tenants hidratados para descartar
+    # en Python en cada lectura por lotes.
+    ranked = select(
+        ValuationModel.id,
+        func.row_number().over(
+            partition_by=ValuationModel.company_id,
+            order_by=(desc(ValuationModel.created_at), desc(ValuationModel.id)),
+        ).label("rank"),
+    ).where(
+        ValuationModel.company_id.in_(ids),
+        ValuationModel.status == "final",
+    ).subquery()
     shared_candidates = db.scalars(
         select(ValuationModel)
-        .where(
-            ValuationModel.company_id.in_(ids),
-            ValuationModel.status == "final",
-        )
-        .order_by(
-            ValuationModel.company_id,
-            desc(ValuationModel.created_at),
-            desc(ValuationModel.id),
-        )
+        .join(ranked, ValuationModel.id == ranked.c.id)
+        .where(ranked.c.rank == 1)
         .execution_options(include_all_tenants=True)
     ).all()
     shared_by_company: dict[int, ValuationModel] = {}
