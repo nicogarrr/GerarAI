@@ -198,7 +198,10 @@
     "row2229": "2229 · Global ETF acquisition",
     "row2235": "2235 · Sum of ETF gains",
     "row2236": "2236 · Sum of ETF losses",
-    "kindUnknown": "Security type not identified in the statement ({tickers}): shown under listed shares; if any was an ETF, move it to the 2227/2229 block."
+    "kindUnknown": "Security type not identified in the statement ({tickers}): shown under listed shares; if any was an ETF, move it to the 2227/2229 block.",
+    "lossCompYear": "Carry-forward from {year}: {amount} left",
+    "lossCompExpires": "expires this year if not absorbed (last usable year: {year})",
+    "lossCompUntil": "usable until {year}"
   },
   "cockpit": {
     "kpiTitle": "Filing summary",
@@ -305,7 +308,9 @@
     "methodTitle": "Method and sources",
     "backToTaxes": "Back to Taxes",
     "loading": "Loading tax-loss harvesting…",
-    "loadError": "Tax-loss harvesting could not be loaded. Try again."
+    "loadError": "Tax-loss harvesting could not be loaded. Try again.",
+    "yearEnd": "{days} days left until year end ({date}): the sale must happen before that date to offset this year's gains, without buying back homogeneous securities in the two months before or after.",
+    "expiringCarry": "Carried-forward losses expiring this year if not absorbed: {amount}"
   },
   "notice": {
     "title": "Indicative only, not tax advice",

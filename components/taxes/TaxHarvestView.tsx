@@ -118,6 +118,7 @@ export default function TaxHarvestView({
     }
 
     const realized = asRecord(harvest.realized);
+    const yearEnd = asRecord(harvest.year_end);
     const savingBand = asRecord(harvest.saving_band_eur);
     const candidates = asCandidates(harvest.candidates);
     const sinDatos = asSinDatos(harvest.sin_datos);
@@ -160,6 +161,16 @@ export default function TaxHarvestView({
                         <dd className="text-lg font-semibold text-gray-100">{eur(asNumber(realized?.pending_losses_remaining_base))}</dd>
                     </div>
                 </dl>
+                {yearEnd && typeof yearEnd.days_left === 'number' && typeof yearEnd.sell_by === 'string' ? (
+                    <p role="status" className="mt-2 text-sm text-amber-200">
+                        {t('taxes.harvest.yearEnd', { days: yearEnd.days_left, date: yearEnd.sell_by })}
+                    </p>
+                ) : null}
+                {typeof realized?.expiring_carryforward_base === 'number' && realized.expiring_carryforward_base > 0 ? (
+                    <p role="status" className="mt-2 text-sm text-amber-200">
+                        {t('taxes.harvest.expiringCarry', { amount: eur(realized.expiring_carryforward_base) })}
+                    </p>
+                ) : null}
                 {realized?.loss_compensation_estimativo === true ? (
                     <p className="mt-2 text-xs text-gray-500">{t('taxes.harvest.lossEstimative')}</p>
                 ) : null}
