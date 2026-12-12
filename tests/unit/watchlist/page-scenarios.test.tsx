@@ -122,7 +122,7 @@ beforeEach(() => {
 describe('/watchlist escenarios', () => {
   it('metadatos', async () => {
     const { generateMetadata } = await import('@/app/(root)/watchlist/page');
-    expect(await generateMetadata()).toMatchObject({ title: 'Watchlist' });
+    expect(await generateMetadata()).toMatchObject({ title: 'watchlist.page.overview.listTitle' });
   });
 
   it('lista vacía y lista no disponible devuelven página', async () => {
