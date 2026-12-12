@@ -72,6 +72,33 @@ def test_sin_pasajes_abstencion_con_nota():
     assert any("abstenerse" in note for note in result.notes)
 
 
+def test_abstencion_v2_declarada_cuando_legacy_rellena():
+    """A21: v2 corrio y se abstuvo; el relleno legacy no parece verificado."""
+    result = retrieve_unified(
+        "margen de seguridad",
+        tenant_id=1,
+        knowledge_search=lambda q, t, n: ([], 0),
+        legacy_search=lambda q, t, n: [_legacy()],
+        lexical_search=lambda q, n: [],
+    )
+    assert not result.abstain
+    assert result.abstained_legs == ["knowledge_rag_v2"]
+    assert result.degraded == ["knowledge_rag_v2_abstained"]
+    assert any("se abstuvo" in note for note in result.notes)
+
+
+def test_v2_con_pasajes_no_es_abstencion():
+    result = retrieve_unified(
+        "margen de seguridad",
+        tenant_id=1,
+        knowledge_search=lambda q, t, n: ([_v2()], 0),
+        legacy_search=lambda q, t, n: [],
+        lexical_search=lambda q, n: [],
+    )
+    assert result.abstained_legs == []
+    assert result.degraded == []
+
+
 def test_pata_caida_no_tumba_la_consulta():
     def _boom(q, t, n):
         raise ConnectionError("qdrant caido")

@@ -364,6 +364,9 @@ def _vector_library_context(
     if diagnostics is not None:
         diagnostics.setdefault("notes", []).extend(result.notes)
         diagnostics.setdefault("degraded", []).extend(result.degraded)
+        # Abstencion verificada (A21): viaja aparte para el trace y dentro
+        # de degraded (``knowledge_rag_v2_abstained``) para riesgo/confianza.
+        diagnostics.setdefault("abstained", []).extend(result.abstained_legs)
     hits = [to_library_row(p) for p in result.passages]
     if not hits:
         return []
