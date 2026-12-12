@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { consumeOpenParam } from '@/hooks/useOpenFromQuery';
-import { addTransactionHref } from '@/lib/portfolio/add-dialog-link';
+import { addTransactionHref, importBrokerHref } from '@/lib/portfolio/add-dialog-link';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }) }));
 // Contenido mínimo con el DialogContent real: solo se ve si el diálogo está abierto.
@@ -12,8 +12,15 @@ vi.mock('@/components/portfolio/AddTransactionDialog', () => ({
 vi.mock('@/components/watchlist/WatchlistAddDialog', () => ({
     default: () => <DialogContent><DialogTitle>Añadir a la watchlist</DialogTitle></DialogContent>,
 }));
+// El importador real, sin sus server actions: aquí solo importa que el
+// enlace directo lo abra una sola vez.
+vi.mock('@/lib/actions/broker-import.actions', () => ({
+    previewBrokerImport: vi.fn(),
+    commitBrokerImport: vi.fn(),
+}));
 import AddTransactionButton from '@/components/portfolio/AddTransactionButton';
 import WatchlistAddButton from '@/components/watchlist/WatchlistAddButton';
+import ImportBrokerButton from '@/components/portfolio/ImportBrokerButton';
 
 function goTo(url: string) {
     window.history.replaceState(null, '', url);
@@ -43,6 +50,15 @@ describe('enlaces «…?anadir=1» de Primeros pasos', () => {
         render(<><AddTransactionButton userId="u" /><AddTransactionButton userId="u" /></>);
         await waitFor(() => expect(screen.getAllByRole('dialog')).toHaveLength(1));
         expect(screen.getByText('Nueva inversión')).toBeInTheDocument();
+        expect(window.location.search).toBe('');
+    });
+
+    it('/portfolio?importar=1 abre el importador una sola vez aunque haya dos botones y consume el parámetro', async () => {
+        goTo(importBrokerHref());
+        expect(window.location.search).toBe('?importar=1');
+        render(<><ImportBrokerButton /><ImportBrokerButton /></>);
+        await waitFor(() => expect(screen.getAllByRole('dialog')).toHaveLength(1));
+        expect(screen.getByText('Importar extracto de bróker')).toBeInTheDocument();
         expect(window.location.search).toBe('');
     });
 

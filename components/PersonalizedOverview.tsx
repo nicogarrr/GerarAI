@@ -23,6 +23,7 @@ import { ExternalNewsHeadline } from '@/components/research/ExternalNewsHeadline
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import { buildPortfolioInsight } from '@/lib/portfolio-insight';
 import { isOnboardingComplete, markOnboardingComplete } from '@/lib/home/onboarding-completion';
+import { importBrokerHref } from '@/lib/portfolio/add-dialog-link';
 import { useHomeSections, MIN_MARKET_CAP, type VisitState } from '@/lib/home/use-home-sections';
 import HomeAlertRuleLabel from '@/components/home/HomeAlertRuleLabel';
 import { InlineSectionError, SectionSkeleton } from '@/components/home/home-section-states';
@@ -89,6 +90,7 @@ interface OnboardingStep {
     cta: string;
     sr?: string;
     secondary?: { href: string; label: string };
+    extra?: { href: string; label: string };
 }
 
 interface OnboardingStepsProps {
@@ -243,6 +245,9 @@ function OnboardingSteps({
             href: holdingsDone ? '/portfolio' : '/portfolio?anadir=1',
             cta: holdingsDone ? t('home.steps.viewPortfolio') : t('home.steps.positionCta'),
             secondary: { href: '/alerts', label: alertsDone ? t('home.steps.viewAlerts') : t('home.steps.createAlert') },
+            // Quien ya invierte llega a valor en minutos importando el
+            // extracto de su bróker: la vía rápida, junto al alta manual.
+            extra: holdingsDone ? undefined : { href: importBrokerHref(), label: t('home.steps.importBroker') },
         },
     ];
 
@@ -303,6 +308,7 @@ function OnboardingSteps({
                             {next.cta}
                         </IntentLink>
                         {next.secondary ? <IntentLink href={next.secondary.href} className={secondaryLinkClass}>{next.secondary.label}</IntentLink> : null}
+                        {next.extra ? <IntentLink href={next.extra.href} className={secondaryLinkClass}>{next.extra.label}</IntentLink> : null}
                     </div>
                 </div>
             ) : (
@@ -342,6 +348,7 @@ function OnboardingSteps({
                                 </IntentLink>
                             )}
                             {step.secondary ? <IntentLink href={step.secondary.href} className={secondaryLinkClass}>{step.secondary.label}</IntentLink> : null}
+                            {step.extra ? <IntentLink href={step.extra.href} className={secondaryLinkClass}>{step.extra.label}</IntentLink> : null}
                         </div>
                     </li>
                 ))}
@@ -948,9 +955,16 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, earningsCalendar }: 
                             {/* Misma salida que la tarjeta gemela de watchlist y que /risk:
                                 el alta vive en /portfolio (?anadir=1 la abre al llegar), así
                                 la primera posición se registra donde la lista se refresca. */}
-                            <IntentLink href="/portfolio?anadir=1" className="mt-2 inline-flex min-h-[44px] items-center justify-center rounded-lg border border-blue-400/30 px-4 text-sm text-blue-400 hover:bg-blue-950/30">
-                                {t('portfolio.addButton.label')}
-                            </IntentLink>
+                            <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+                                <IntentLink href="/portfolio?anadir=1" className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-blue-400/30 px-4 text-sm text-blue-400 hover:bg-blue-950/30">
+                                    {t('portfolio.addButton.label')}
+                                </IntentLink>
+                                {/* La vía rápida de quien ya tiene cartera en su
+                                    bróker: ?importar=1 abre el importador al llegar. */}
+                                <IntentLink href={importBrokerHref()} className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-blue-400/30 px-4 text-sm text-blue-400 hover:bg-blue-950/30">
+                                    {t('home.steps.importBroker')}
+                                </IntentLink>
+                            </div>
                         </div>
                     )}
                 </CardContent>

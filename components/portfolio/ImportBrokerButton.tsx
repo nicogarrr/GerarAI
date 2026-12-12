@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { commitBrokerImport, previewBrokerImport } from '@/lib/actions/broker-import.actions';
 import { useFormat, useT } from '@/lib/i18n/client';
+import { useOpenFromQuery } from '@/hooks/useOpenFromQuery';
+import { OPEN_IMPORT_DIALOG_PARAM } from '@/lib/portfolio/add-dialog-link';
 import { lazyToast as toast } from '@/lib/lazy-toast';
 import {
     BROKER_ACCEPT,
@@ -36,6 +38,10 @@ export default function ImportBrokerButton() {
     const [preview, setPreview] = useState<BrokerPreview | null>(null);
     const [filename, setFilename] = useState('');
     const lock = useRef(false);
+    // Enlace directo «/portfolio?importar=1» (Primeros pasos y tarjeta vacía
+    // de Inicio): abre el importador al llegar. El botón se pinta dos veces
+    // en Cartera; el consumo único de useOpenFromQuery abre solo un diálogo.
+    useOpenFromQuery(() => setOpen(true), OPEN_IMPORT_DIALOG_PARAM);
     const fileInput = useRef<HTMLInputElement>(null);
 
     const summary = useMemo(

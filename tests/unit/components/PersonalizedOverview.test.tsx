@@ -300,6 +300,8 @@ describe('PersonalizedOverview', () => {
         expect(within(next).getByText('Registra una posición o crea una alerta')).toBeInTheDocument();
         expect(within(next).getByRole('link', { name: 'Añadir posición' })).toHaveAttribute('href', '/portfolio?anadir=1');
         expect(within(next).getByRole('link', { name: 'Crear alerta' })).toHaveAttribute('href', '/alerts');
+        // La vía rápida de quien ya invierte: importar el extracto a un toque.
+        expect(within(next).getByRole('link', { name: 'Importar extracto de tu bróker' })).toHaveAttribute('href', '/portfolio?importar=1');
     });
 
     it('tesis ilegible: el paso 3 queda sin marcar y dice sin datos', async () => {
@@ -342,6 +344,10 @@ describe('PersonalizedOverview', () => {
         const empty = within(portfolioCard).getByText(/Todavía no tienes posiciones/);
         const cta = within(empty.parentElement as HTMLElement).getByRole('link', { name: 'Añadir posición' });
         expect(cta).toHaveAttribute('href', '/portfolio?anadir=1');
+        // Sin posiciones, la tarjeta vacía también ofrece importar el
+        // extracto del bróker (?importar=1 abre el importador al llegar).
+        expect(within(portfolioCard).getByRole('link', { name: 'Importar extracto de tu bróker' }))
+            .toHaveAttribute('href', '/portfolio?importar=1');
     });
 
     it('con cartera: el paso 4 se marca con posición y alerta, y la siguiente acción es la watchlist', async () => {
@@ -942,8 +948,9 @@ describe('PersonalizedOverview', () => {
         expect(within(priority).getByRole('heading', { name: 'Qué ha cambiado hoy' })).toBeInTheDocument();
         const rows = priority.querySelectorAll('ul > li');
         expect(rows).toHaveLength(2);
-        // 1 alerta accionable: la disparada, a su tesis.
-        expect(within(priority).getByRole('link', { name: /AST SpaceMobile · 8-K/ })).toHaveAttribute('href', '/research/ASTS?view=thesis');
+        // 1 alerta accionable: la disparada, a la tarjeta decidible de su
+        // tesis (destino de #8300; la expectativa anterior quedó obsoleta).
+        expect(within(priority).getByRole('link', { name: /AST SpaceMobile · 8-K/ })).toHaveAttribute('href', '/research/ASTS?view=fuentes#thesis-alert-1');
         // Sin fila de cartera en la columna: el enlace a la posición que más
         // se mueve vive UNA sola vez, en la tarjeta de cartera de abajo
         // (auditoría A10: «Revisar tu cartera» salía dos veces en /inicio).
