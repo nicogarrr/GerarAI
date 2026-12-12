@@ -425,7 +425,16 @@
     "scenariosNote": "The scenarios below are not the canonical fair value.",
     "viewCanonical": "View the canonical fair value",
     "viewValuation": "View the valuation and its scenarios",
-    "expectedValueNote": "Expected value: the average of the Bear, Base and Bull scenarios weighted by probability. It is not the Base scenario, which is a different figure."
+    "expectedValueNote": "Expected value: the average of the Bear, Base and Bull scenarios weighted by probability. It is not the Base scenario, which is a different figure.",
+    "range": "Bear–bull scenarios: {low} – {high}",
+    "marginVsPrice": "Margin vs live price ({price}): {pct}",
+    "ageToday": "from today",
+    "ageOneDay": "1 day ago",
+    "ageDays": "{days} days ago",
+    "basisStrong": "Solid basis: publishable and current, with no estimated inputs or warnings.",
+    "basisLimited": "Limited basis: read the status, date and warnings before using it.",
+    "viewAssumptions": "Assumptions in one tap",
+    "noValueHint": "No figure, no conclusion: it is not filled in with the analyst target or another model."
   },
   "dividends": {
     "title": "Dividends",

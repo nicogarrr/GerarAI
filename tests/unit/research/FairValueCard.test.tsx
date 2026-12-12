@@ -140,7 +140,10 @@ describe('FairValueCard', () => {
         const card = screen.getByTestId('fair-value-card');
         expect(card.className).toContain('p-3');
         expect(card.className).not.toContain('p-4');
-        expect(card.querySelector('a')).toHaveAttribute('href', '/research/A%20B?view=valoracion');
+        const hrefs = [...card.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+        expect(hrefs).toContain('/research/A%20B?view=valoracion');
+        // Supuestos a un toque: el primer enlace abre la sección de supuestos.
+        expect(hrefs[0]).toBe('/research/A%20B?view=valoracion#supuestos');
     });
 
     it('el modo normal usa el padding completo', () => {
@@ -159,5 +162,36 @@ describe('FairValueCard', () => {
         const card = screen.getByTestId('fair-value-card');
         expect(card).not.toHaveTextContent('motivo interno');
         expect(card).not.toHaveTextContent('Faltan:');
+    });
+
+    it('cifra de 1 segundo: ≈, rango de escenarios y margen entero frente al precio vivo', () => {
+        render(<FairValueCard liveCurrency="USD" livePrice={128.4} reading={{ ...base, value: 171.22, scenario_range: { low: 120, high: 230 } }} ticker="TEST" />);
+        const card = screen.getByTestId('fair-value-card');
+        expect(card).toHaveTextContent('≈ 171,22 US$');
+        expect(screen.getByTestId('fair-value-range')).toHaveTextContent('Escenarios bajista–alcista: 120,00 US$ – 230,00 US$');
+        // (171,22 − 128,4) / 171,22 = 25,0 % → entero, sin precisión fingida.
+        expect(screen.getByTestId('fair-value-margin')).toHaveTextContent('Margen frente al precio vivo (128,40 US$): +25 %');
+        expect(card).toHaveTextContent('Base sólida');
+    });
+
+    it('sin rango de la fuente no se inventa ninguno', () => {
+        render(<FairValueCard reading={{ ...base, scenario_range: null }} ticker="TEST" />);
+        expect(screen.queryByTestId('fair-value-range')).toBeNull();
+    });
+
+    it('no compara con un precio en otra divisa o subunidad', () => {
+        const { unmount } = render(<FairValueCard liveCurrency="EUR" livePrice={128.4} reading={base} ticker="TEST" />);
+        expect(screen.queryByTestId('fair-value-margin')).toBeNull();
+        unmount();
+        render(<FairValueCard liveCurrency="GBp" livePrice={12840} reading={{ ...base, currency: 'GBP' }} ticker="TEST" />);
+        expect(screen.queryByTestId('fair-value-margin')).toBeNull();
+    });
+
+    it('base limitada con inputs estimados y estado vacío que explica', () => {
+        const { unmount } = render(<FairValueCard reading={{ ...base, estimated_inputs: ['tax_rate'] }} ticker="TEST" />);
+        expect(screen.getByTestId('fair-value-card')).toHaveTextContent('Base limitada');
+        unmount();
+        render(<FairValueCard reading={{ ...base, value: null, reason: 'Sin tesis ni motor.' }} ticker="TEST" />);
+        expect(screen.getByTestId('fair-value-card')).toHaveTextContent('no se rellena con el objetivo de analistas');
     });
 });
