@@ -38,8 +38,8 @@ const keyStats: KeyStats = {
   symbol: 'TEST',
   fetched_at: 0,
   currency: 'USD',
-  dividend_yield: 0.0234,
-  payout_ratio: 0.45,
+  provider_dividend_yield: 0.0234,
+  provider_payout_ratio: 0.45,
   dividend_rate: 1.2,
   ex_dividend: { date: '2026-12-10', upcoming: true, source: 'Yahoo Finance (no oficial)' },
 };
