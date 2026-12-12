@@ -263,7 +263,6 @@ const KNOWN_ORPHANS = {
   'common.states.backendOfflineTitle': 'estado canonico de backend caido, sin componente que lo consuma hoy',
   'common.labels.company': 'etiqueta canonica de tabla, sin tabla que la consuma hoy',
   'common.labels.sector': 'etiqueta canonica de tabla, sin tabla que la consuma hoy',
-  'common.labels.price': 'etiqueta canonica de tabla, sin tabla que la consuma hoy',
   'common.labels.score': 'etiqueta canonica de tabla, sin tabla que la consuma hoy',
   'common.labels.coverage': 'etiqueta canonica de tabla, sin tabla que la consuma hoy',
   'common.labels.missing': 'etiqueta canonica de tabla, sin tabla que la consuma hoy',

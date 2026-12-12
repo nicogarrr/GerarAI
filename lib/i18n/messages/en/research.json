@@ -2296,7 +2296,6 @@
     "threshold": "Threshold",
     "formula": "Formula",
     "missingInputs": "Missing inputs",
-    "detail": "Detail",
     "note": "Deterministic checks over the last two common fiscal years. A gap is declared, never filled with zero."
   },
   "thesisWithheld": {

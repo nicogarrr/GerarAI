@@ -265,7 +265,6 @@
     "resetsAt": "Cuota agotada. Se renueva el {date}.",
     "localOnly": "Solo vuelve a leer el estado del servidor, sin gastar cuota de modelos: no puede detectar que la cuota haya vuelto antes de que expire el temporizador.",
     "refresh": "Volver a comprobar",
-    "sendCheckBlocked": "No se ha podido comprobar la IA. No se ha enviado ninguna consulta.",
     "reasonQuota": "Cuota o saldo del proveedor de IA agotado: no se enviarán nuevos intentos hasta que se reponga.",
     "reasonPayment": "Problema de pago o de saldo del proveedor de IA.",
     "reasonOrigin": "El proveedor de IA no responde ahora mismo.",

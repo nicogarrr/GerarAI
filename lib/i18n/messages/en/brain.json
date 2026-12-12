@@ -265,7 +265,6 @@
     "resetsAt": "Quota exhausted. It renews on {date}.",
     "localOnly": "Only re-reads the server state, without spending model quota: it cannot detect that the quota is back before the timer expires.",
     "refresh": "Check again",
-    "sendCheckBlocked": "AI status could not be checked. No question was sent.",
     "reasonQuota": "AI provider quota or credit exhausted: no new attempts will be sent until it is restored.",
     "reasonPayment": "Payment or credit problem with the AI provider.",
     "reasonOrigin": "The AI provider is not responding right now.",
