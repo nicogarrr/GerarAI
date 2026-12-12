@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFormatters, formatMoney } from '@/lib/format';
-import { parseLocale } from '@/lib/i18n/locale';
+import { negotiateLocale, parseLocale } from '@/lib/i18n/locale';
 import { createTranslator, translateMessage } from '@/lib/i18n/translate';
 
 afterEach(() => vi.unstubAllEnvs());
@@ -11,6 +11,18 @@ describe('locale runtime', () => {
     expect(parseLocale('ES-es')).toBe('es');
     expect(parseLocale('fr')).toBe('es');
     expect(parseLocale(null)).toBe('es');
+  });
+  it('negotiates Accept-Language only when there is no valid cookie', () => {
+    expect(negotiateLocale('es', 'en-US,en;q=0.9')).toBe('es');
+    expect(negotiateLocale('en', 'es-ES,es;q=0.9')).toBe('en');
+    expect(negotiateLocale(null, 'en-US,en;q=0.9,es;q=0.8')).toBe('en');
+    expect(negotiateLocale(null, 'fr-FR,fr;q=0.9,en;q=0.5')).toBe('en');
+    expect(negotiateLocale(null, 'es;q=0.4,en;q=0.9')).toBe('en');
+    expect(negotiateLocale(null, 'en;q=0,es;q=0.5')).toBe('es');
+    expect(negotiateLocale(null, 'fr-FR,de;q=0.9')).toBe('es');
+    expect(negotiateLocale('fr', 'en-GB')).toBe('en');
+    expect(negotiateLocale(null, null)).toBe('es');
+    expect(negotiateLocale(null, '')).toBe('es');
   });
   it('keeps legacy Spanish output and binds English output explicitly', () => {
     expect(createFormatters('es').formatMoney(1234.56)).toBe(formatMoney(1234.56));
