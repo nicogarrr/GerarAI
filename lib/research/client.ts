@@ -60,6 +60,15 @@ export const RESEARCH_TIMEOUTS = {
   // encima. Mismo presupuesto que el screener: 50 s cabe en el presupuesto
   // de pagina de 60 s y un POST nunca se reintenta aqui.
   PROPPICKS_RUN_MS: 50_000,
+  // La sincronizacion de dividendos (POST /api/portfolio/dividends/sync)
+  // ingiere los dividendos declarados de cada posicion y cada valor en
+  // seguimiento llamando al proveedor por empresa, dentro de la misma
+  // peticion. Con el presupuesto global (15 s, sin reintento en POST) una
+  // cartera con varias posiciones acababa en error declarado aunque la
+  // ingesta siguiera en el backend, y el boton de reintento relanzaba la
+  // ingesta encima. Mismo presupuesto que screener/embudo: 50 s cabe en el
+  // presupuesto de pagina de 60 s.
+  DIVIDENDS_SYNC_MS: 50_000,
 } as const;
 
 export type ResearchRequestInit = RequestInit & {
@@ -87,6 +96,7 @@ const PROPPICKS_RUN_PATH = /^\/api\/propicks\/runs$/;
 // con presupuesto fast de 8 s + reintento de 8 s = dos cribados en paralelo
 // reteniendo pool; insider/signals = dos escaneos EDGAR de hasta 20 Form 4).
 const NO_TIMEOUT_RETRY_PATHS = [/^\/api\/propicks\/deep-value(\/|\?|$)/, /^\/api\/insider\/signals(\?|$)/];
+const DIVIDENDS_SYNC_PATH = /^\/api\/portfolio\/dividends\/sync$/;
 
 export function researchTimeoutFor(
   path: string,
@@ -104,6 +114,9 @@ export function researchTimeoutFor(
   }
   if (method.toUpperCase() === 'POST' && PROPPICKS_RUN_PATH.test(path)) {
     return RESEARCH_TIMEOUTS.PROPPICKS_RUN_MS;
+  }
+  if (method.toUpperCase() === 'POST' && DIVIDENDS_SYNC_PATH.test(path)) {
+    return RESEARCH_TIMEOUTS.DIVIDENDS_SYNC_MS;
   }
   // El escaneo live de EDGAR no cabe en el presupuesto "fast" de navegacion.
   if (method.toUpperCase() === 'GET' && path.startsWith('/api/insider/signals')) {
