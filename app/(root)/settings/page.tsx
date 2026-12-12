@@ -35,12 +35,12 @@ function HubCard({ href, title, description, status }: {
   return (
     <Link
       href={href}
-      className="block rounded-lg border border-gray-700/70 bg-surface-1/80 p-4 transition-colors hover:border-teal-500/50 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-teal-400"
+      className="group flex min-h-11 flex-col rounded-2xl border border-gray-700/70 bg-surface-1/80 p-5 transition-colors hover:border-teal-500/50 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-teal-400 sm:p-6"
     >
-      <span className="block text-base font-medium text-gray-100">{title}</span>
-      <span className="mt-1 block text-sm text-gray-400">{description}</span>
+      <span className="flex items-center justify-between gap-3 text-lg font-semibold text-gray-100">{title}<span aria-hidden="true" className="text-xl leading-none text-gray-500 transition-colors group-hover:text-teal-300">›</span></span>
+      <span className="mt-2 block text-base leading-relaxed text-gray-400">{description}</span>
       {status ? (
-        <span className={`mt-2 block text-sm ${status.tone === 'warn' ? 'text-amber-300' : 'text-gray-300'}`}>
+        <span className={`mt-3 block text-base font-medium ${status.tone === 'warn' ? 'text-amber-300' : 'text-gray-200'}`}>
           {status.text}
         </span>
       ) : null}
@@ -121,16 +121,16 @@ export default async function SettingsPage() {
       : { text: t('settings.hub.taxMissing'), tone: 'plain' };
 
   return (
-    <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-5xl flex-col gap-5">
+    <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-5xl flex-col gap-6 pb-10">
       <SettingsLegacyHashRedirect />
-      <h1 className="text-3xl font-bold tracking-tight text-gray-100">{t('settings.title')}</h1>
+      <h1 className="text-4xl font-bold tracking-tight text-gray-100">{t('settings.title')}</h1>
       {/* Sin SettingsNav aquí: las tarjetas de abajo YA son la navegación;
           las pastillas la duplicaban destino por destino. Las subpáginas
           conservan su nav. Seguridad y Ayuda también tienen tarjeta: quien
           busca «contraseña», «exportar/borrar mis datos» o «ayuda» entra
           por Ajustes, no adivinando /security o /help. */}
-      <p className="text-sm text-gray-400">{t('settings.hub.intro')}</p>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <p className="max-w-3xl text-base leading-relaxed text-gray-400">{t('settings.hub.intro')}</p>
+      <div className="grid gap-5 sm:grid-cols-2">
       <HubCard
         href="/settings/perfil"
         title={t('settings.pages.profile.title')}
@@ -176,7 +176,7 @@ export default async function SettingsPage() {
       {declarant === null || llmUsage === null || ibkr === null || dca === null ? <HubRetry /> : null}
       </div>
       {APP_VERSION || APP_BUILD_SHA_SHORT ? (
-        <p className="text-center text-xs text-gray-500">
+        <p className="text-center text-sm text-gray-500">
           GerarAI
           {APP_VERSION ? (<>{' · '}v{APP_VERSION}</>) : null}
           {APP_BUILD_SHA_SHORT ? (<>{' · '}{APP_BUILD_SHA_SHORT}</>) : null}
