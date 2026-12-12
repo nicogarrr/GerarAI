@@ -45,7 +45,7 @@ export function MarginTrendPanel({ data, locale = DEFAULT_LOCALE }: { data: Marg
                   {formatGeneratedDate(close.date, undefined, locale)}
                   <span className="block text-xs text-gray-500">
                     {close.prior_date
-                      ? t('research.marginTrend.priorClose', { date: formatGeneratedDate(close.prior_date, undefined, locale) })
+                      ? t('research.marginTrend.priorClose', { date: formatGeneratedDate(close.prior_date, undefined, locale) ?? '' })
                       : t('research.marginTrend.noPrior')}
                   </span>
                 </th>

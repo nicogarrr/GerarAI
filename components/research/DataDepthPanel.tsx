@@ -32,8 +32,8 @@ export function DataDepthPanel({ data, locale = DEFAULT_LOCALE }: { data: DataDe
         data.prices.days > 0
           ? t('research.dataDepth.days', {
               count: data.prices.days,
-              first: data.prices.first_date ? formatGeneratedDate(data.prices.first_date, undefined, locale) : t('research.dataDepth.statusMissing'),
-              last: data.prices.last_date ? formatGeneratedDate(data.prices.last_date, undefined, locale) : t('research.dataDepth.statusMissing'),
+              first: data.prices.first_date ? (formatGeneratedDate(data.prices.first_date, undefined, locale) ?? '') : t('research.dataDepth.statusMissing'),
+              last: data.prices.last_date ? (formatGeneratedDate(data.prices.last_date, undefined, locale) ?? '') : t('research.dataDepth.statusMissing'),
             })
           : t('research.dataDepth.statusMissing'),
       note: data.prices.note,

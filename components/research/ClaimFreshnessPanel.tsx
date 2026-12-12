@@ -39,7 +39,7 @@ export function ClaimFreshnessPanel({ data, locale = DEFAULT_LOCALE }: { data: C
         {t('research.claimFreshness.age', { days: claim.age_days })}
         {claim.age_basis === 'created_at' ? ` (${t('research.claimFreshness.ageBasisCreated')})` : ''}
         {claim.last_reviewed_at
-          ? ` · ${t('research.claimFreshness.lastReviewed', { date: formatGeneratedDate(claim.last_reviewed_at, undefined, locale) })}`
+          ? ` · ${t('research.claimFreshness.lastReviewed', { date: formatGeneratedDate(claim.last_reviewed_at, undefined, locale) ?? '' })}`
           : ` · ${t('research.claimFreshness.neverReviewed')}`}
       </p>
     </li>
