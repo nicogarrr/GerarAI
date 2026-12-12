@@ -37,7 +37,7 @@ export function buildContentSecurityPolicy(nonce: string, isDev: boolean): strin
         'img-src \'self\' data: https:',
         "font-src 'self' data:",
         // A18: connect-src solo 'self'. Inventario del cliente: todo fetch
-        // de componentes/hooks va a /api/* same-origin (incl. el fetch(url)
+        // de componentes/hooks va a /api/* same-origin (incl. la llamada con URL variable
         // de DeferredAnalystPanels, cuyos callers pasan /api/companies/…),
         // las server actions y el prefetch RSC son POST/GET al propio
         // origen, el service worker es /sw.js y no hay WebSocket/EventSource

@@ -81,6 +81,7 @@ const JUSTIFIED_USE_CLIENT: Record<string, string> = {
   // entraron en las rondas A12-A15 sin listar; cada motivo es la senal real.
   'components/PrivateViewCacheScope.tsx': 'createContext + useState/useEffect/useRef: cache de vistas privadas por usuario en el cliente.',
   'components/alerts/AlertChannelSummary.tsx': 'onClick + useT: resumen de canales de alerta interactivo.',
+  'components/landing/LandingGlass.tsx': 'useState/useEffect + requestIdleCallback: importa el cristal Liquid Glass diferido tras hidratar (A18 #8149).',
   'components/knowledge/KnowledgeCacheWriter.tsx': 'useEffect: escribe la cache de Biblioteca en el cliente tras hidratar.',
   'components/knowledge/KnowledgeCachedView.tsx': 'useState/useEffect + useT/useFormat/useLocale: vista cacheada de Biblioteca.',
   'components/layout/HeaderAlertsLink.tsx': 'usePathname: marca aria-current en la campana de alertas de la cabecera.',
