@@ -19,6 +19,7 @@ import {
 } from "@/lib/auth/delete-reauth";
 import {deleteAuthAccountResidue} from "@/lib/better-auth/account-residue";
 import {buildAuthRateLimit} from "@/lib/better-auth/rate-limit";
+import {buildSessionPolicy} from "@/lib/better-auth/session-policy";
 import {createAuthMiddleware} from "better-auth/api";
 import {
     isEmailAllowedToSignUp,
@@ -269,6 +270,9 @@ export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>)
             },
         },
     },
+    // Caducidad/renovación de sesión fijadas en código, no a merced de los
+    // valores por defecto de la librería (ver lib/better-auth/session-policy.ts).
+    session: buildSessionPolicy(),
     // Contadores compartidos entre instancias (ver lib/better-auth/rate-limit.ts).
     rateLimit: buildAuthRateLimit({
         hasDatabase: Boolean(database),

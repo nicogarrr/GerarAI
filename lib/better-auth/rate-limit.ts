@@ -32,6 +32,22 @@ export function buildAuthRateLimit(
             '/change-password': { window: 10, max: 3 },
             '/verify-password': { window: 60, max: 10 },
             '/delete-user': { window: 60, max: 3 },
+            // 2FA: el código TOTP tiene 10^6 combinaciones y vive 30 s;
+            // sin regla propia heredaba el cupo general (100/min por IP),
+            // suficiente para barrer códigos contra una cuenta con la
+            // contraseña ya robada. 5/min por IP deja margen a un error
+            // de tecleo y corta el barrido. Activar/desactivar 2FA y
+            // regenerar códigos de respaldo exigen contraseña, pero se
+            // acotan igual: son operaciones de seguridad, no de uso diario.
+            '/two-factor/verify-totp': { window: 60, max: 5 },
+            '/two-factor/verify-backup-code': { window: 60, max: 5 },
+            '/two-factor/enable': { window: 60, max: 5 },
+            '/two-factor/disable': { window: 60, max: 5 },
+            '/two-factor/generate-backup-codes': { window: 60, max: 5 },
+            // Acceso por username: misma dureza que el integrado de
+            // /sign-in/email (3/10 s por IP); sin regla propia caía al
+            // cupo general y era la vía blanda de credential stuffing.
+            '/sign-in/username': { window: 10, max: 3 },
         },
     };
 }
