@@ -747,10 +747,127 @@ def run_funnel(
 
 # --- Persistence ------------------------------------------------------------
 
-def execute_run(db: Session, *, top_n: int = 20) -> ProPickRun:
-    """Run the funnel over the whole universe and persist run + candidates."""
+# Retencion de runs: cada run persiste el universo entero (pasadas y
+# falladas) y propick_candidates llego a ~1,05 M filas / 1,4 GB sin
+# techo (auditoria VM 2026-12-12 A3; 606.619 filas borradas el 11-dic y
+# de vuelta >1 M en ~21 h). Todos los lectores usan el ultimo run
+# completado (rutas, Cerebro, precios, radar, data-health) y el
+# snapshot mensual congela su propia copia: conservar los ultimos 30
+# runs por tenant (~un mes de runs diarios, de sobra para diffs y
+# auditoria) acota la tabla a 30 x universo por tenant.
+RETENTION_KEEP_RUNS = 30
+
+
+def prune_old_runs(
+    db: Session,
+    *,
+    tenant_id: int | None,
+    keep: int = RETENTION_KEEP_RUNS,
+    batch_size: int = 5000,
+    apply: bool = True,
+) -> dict[str, int]:
+    """Borra runs viejos de un tenant y sus candidatos, por lotes.
+
+    Conserva los ``keep`` runs mas recientes y siempre el ultimo
+    completado (aunque ``keep`` sea menor). Commit por lote de
+    candidatos para no bloquear la app con un DELETE de ~1 M filas.
+    Con ``apply=False`` solo cuenta (dry-run del script de limpieza).
+    """
+    from sqlalchemy import delete, func
+
+    keep = max(1, keep)
+    tenant_pred = (
+        ProPickRun.tenant_id.is_(None) if tenant_id is None
+        else ProPickRun.tenant_id == tenant_id
+    )
+    ordered_ids = list(db.scalars(
+        select(ProPickRun.id).where(tenant_pred)
+        .order_by(ProPickRun.as_of.desc(), ProPickRun.id.desc())
+        .execution_options(include_all_tenants=True)
+    ))
+    keep_ids = set(ordered_ids[:keep])
+    latest_completed = db.scalar(
+        select(ProPickRun.id)
+        .where(tenant_pred, ProPickRun.status == "completed")
+        .order_by(ProPickRun.as_of.desc(), ProPickRun.id.desc())
+        .limit(1)
+        .execution_options(include_all_tenants=True)
+    )
+    if latest_completed is not None:
+        keep_ids.add(latest_completed)
+    old_ids = [run_id for run_id in ordered_ids if run_id not in keep_ids]
+    if not old_ids:
+        return {"runs": 0, "candidates": 0}
+    candidates = int(db.scalar(
+        select(func.count()).select_from(ProPickCandidate)
+        .where(ProPickCandidate.run_id.in_(old_ids))
+        .execution_options(include_all_tenants=True)
+    ) or 0)
+    if not apply:
+        db.rollback()
+        return {"runs": len(old_ids), "candidates": candidates}
+    while True:
+        batch = list(db.scalars(
+            select(ProPickCandidate.id)
+            .where(ProPickCandidate.run_id.in_(old_ids))
+            .limit(batch_size)
+            .execution_options(include_all_tenants=True)
+        ))
+        if not batch:
+            break
+        db.execute(
+            delete(ProPickCandidate)
+            .where(ProPickCandidate.id.in_(batch))
+            .execution_options(include_all_tenants=True)
+        )
+        db.commit()
+    db.execute(
+        delete(ProPickRun)
+        .where(ProPickRun.id.in_(old_ids))
+        .execution_options(include_all_tenants=True)
+    )
+    db.commit()
+    return {"runs": len(old_ids), "candidates": candidates}
+
+
+def _todays_completed_run(db: Session, *, top_n: int) -> ProPickRun | None:
     from datetime import UTC, datetime
 
+    start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    return db.scalar(
+        select(ProPickRun)
+        .where(
+            *tenant_filters(db, ProPickRun),
+            ProPickRun.status == "completed",
+            ProPickRun.funnel_version == FUNNEL_VERSION,
+            # Un run manual de hoy con top_n menor (defecto 20) no cubre al
+            # actor diario (top_n=100: ranks para el refresco de precios):
+            # reutilizarlo dejaria la banda 21-100 sin rank todo el dia.
+            ProPickRun.top_n >= top_n,
+            ProPickRun.as_of >= start,
+        )
+        .order_by(ProPickRun.as_of.desc(), ProPickRun.id.desc())
+        .limit(1)
+    )
+
+
+def execute_run(
+    db: Session, *, top_n: int = 20, reuse_same_day: bool = False,
+) -> ProPickRun:
+    """Run the funnel over the whole universe and persist run + candidates.
+
+    ``reuse_same_day`` (actor diario programado): si hoy ya hay un run
+    completado de este tenant y version, se devuelve sin re-ejecutar el
+    embudo ni persistir otro universo entero de candidatos. Cubre
+    reintentos del actor tras el commit y re-encolados por reinicio del
+    scheduler. El POST manual no lo usa: pedir un run crea un run.
+    """
+    from datetime import UTC, datetime
+
+    if reuse_same_day:
+        existing = _todays_completed_run(db, top_n=top_n)
+        if existing is not None:
+            return existing
     results, stats = run_funnel(db, top_n=top_n)
     run = ProPickRun(
         as_of=datetime.now(UTC),
@@ -789,4 +906,11 @@ def execute_run(db: Session, *, top_n: int = 20) -> ProPickRun:
     from app.services.propicks_rag_export import export_hook
 
     export_hook(db, run)
+    # Retencion: acota propick_candidates a RETENTION_KEEP_RUNS runs por
+    # tenant. Best-effort como el export: un fallo de poda no invalida
+    # el run recien persistido; la siguiente corrida lo reintenta.
+    try:
+        prune_old_runs(db, tenant_id=run.tenant_id)
+    except Exception:  # noqa: BLE001 — la poda nunca rompe el embudo
+        db.rollback()
     return run

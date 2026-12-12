@@ -3154,7 +3154,8 @@ def run_propicks_funnel(
     except Exception as exc:  # noqa: BLE001
         return _handle_actor_error("run_propicks_funnel", exc, tenant_id=tenant_id)
     try:
-        run = execute_run(db, top_n=100)
+        # reuse_same_day: reintento/re-encolado no persiste otro universo.
+        run = execute_run(db, top_n=100, reuse_same_day=True)
         # Bootstrap del track record: el congelado mensual corre el dia 1, asi
         # que un despliegue a mitad de mes dejaba propick_snapshots vacio
         # hasta el mes siguiente. freeze_monthly_snapshot es idempotente: el
