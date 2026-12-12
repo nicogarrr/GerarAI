@@ -7,10 +7,12 @@ import pytest
 from app.api.routes.market import _fetch_index
 
 
-def fetch(closes, *, timestamps=None, status=200):
+def fetch(closes, *, timestamps=None, status=200, meta=None):
     node = {"indicators": {"quote": [{"close": closes}]}}
     if timestamps is not None:
         node["timestamp"] = timestamps
+    if meta is not None:
+        node["meta"] = meta
     response = SimpleNamespace(status_code=status, json=lambda: {"chart": {"result": [node]}})
     client = SimpleNamespace(get=lambda *args, **kwargs: response)
     return _fetch_index(client, "^GSPC")
@@ -34,8 +36,23 @@ def test_finite_inputs_cannot_publish_infinite_derived_change():
 
 def test_null_gaps_preserve_timestamp_alignment_and_real_variation():
     quote = fetch([100, None, 101, None], timestamps=[10, 20, 30, 40])
-    assert quote == {"symbol": "^GSPC", "priceAsOf": 30, "price": 101.0,
-                     "change": 1.0, "changePercent": 1.0}
+    assert quote == {"symbol": "^GSPC", "priceAsOf": 30, "sessionDate": None,
+                     "price": 101.0, "change": 1.0, "changePercent": 1.0}
+
+
+def test_price_as_of_is_market_observation_not_candle_start():
+    # Captura 12-dic-2026: BTC del sábado salía «Actualizado 19:00» bajo
+    # «Sesión del 11 dic» porque priceAsOf era el inicio de la vela diaria
+    # (00:00 UTC = 19:00 NY). La observación es regularMarketTime y la
+    # sesión, el día de la vela en la zona del mercado.
+    candle = 1_797_033_600  # 12 dic 2026, 00:00 UTC
+    quote = fetch(
+        [46_962.88, 47_711.25],
+        timestamps=[candle - 86_400, candle],
+        meta={"regularMarketTime": candle + 68_400, "exchangeTimezoneName": "UTC"},
+    )
+    assert quote["priceAsOf"] == candle + 68_400
+    assert quote["sessionDate"] == "2026-12-12"
 
 
 def test_missing_timestamp_is_not_fabricated():
