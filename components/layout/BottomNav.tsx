@@ -30,7 +30,7 @@ export default function BottomNav() {
                             <IntentLink
                                 href={item.href}
                                 aria-current={active ? (isNavItemExact(pathname, item.href) ? 'page' : 'true') : undefined}
-                                className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium min-[360px]:text-xs transition-colors ${
+                                className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs font-medium transition-colors ${
                                     active
                                         ? 'text-teal-300 before:absolute before:top-0 before:h-0.5 before:w-6 before:rounded-full before:bg-teal-400'
                                         : 'text-gray-500 hover:text-gray-300'

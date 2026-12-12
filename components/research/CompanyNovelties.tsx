@@ -86,7 +86,7 @@ export function CompanyNovelties({ ticker }: { ticker: string }) {
                                         estructural: no colapsa al partir. */}
                                     <span className="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
                                         <span className="text-gray-100">{item.titulo}</span>{' '}
-                                        <span className="max-w-full whitespace-normal wrap-anywhere rounded border border-gray-600 px-1.5 py-0.5 text-[11px] text-gray-300" data-evidence={evidence ?? undefined}>
+                                        <span className="max-w-full whitespace-normal wrap-anywhere rounded border border-gray-600 px-1.5 py-0.5 text-xs text-gray-300" data-evidence={evidence ?? undefined}>
                                             {t(evidence ? EVIDENCE_KEYS[evidence] : 'research.companyNovelties.evidenceUnknown')}
                                         </span>
                                     </span>
