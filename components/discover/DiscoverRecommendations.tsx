@@ -63,6 +63,8 @@ export default async function DiscoverRecommendations() {
                 </p>
             ) : null}
 
+            <p className="mb-3 text-xs text-gray-400">{t('discover.recommendations.scoreExplain')}</p>
+
             {picks.length === 0 ? (
                 <p className="text-sm text-gray-500">{t('discover.ideas.empty')}</p>
             ) : (
@@ -92,7 +94,7 @@ export default async function DiscoverRecommendations() {
                                     </span>
                                     <span className="shrink-0 rounded-lg border border-teal-500/20 bg-teal-500/10 px-2.5 py-1 text-right">
                                         <span className="block text-base font-bold tabular-nums text-teal-300">{fmt.formatNumber(pick.score, { maximumFractionDigits: 1 })}</span>
-                                        <span className="block text-[11px] text-gray-400">{pick.grade}</span>
+                                        <span className="block text-xs text-gray-400">{t('discover.recommendations.scoreLabel')} · {pick.grade}</span>
                                     </span>
                                 </Link>
                             </li>

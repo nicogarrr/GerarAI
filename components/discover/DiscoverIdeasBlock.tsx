@@ -62,6 +62,7 @@ export default async function DiscoverIdeasBlock() {
                 <div className="min-w-0">
                     <h2 id="discover-ideas-title" className="text-lg font-semibold tracking-tight text-gray-100">{t('discover.ideas.title')}</h2>
                     <p className="mt-1 text-sm text-gray-400">{t('discover.ideas.subtitle')}</p>
+                    <p className="mt-1 text-xs text-gray-400">{t('discover.ideas.explain')}</p>
                 </div>
                 <Link className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200" href="/propicks">
                     {t('discover.ideas.open')}
