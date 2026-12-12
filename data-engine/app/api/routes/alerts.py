@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator, model_validator
-from sqlalchemy import case, desc, func, or_, select
+from sqlalchemy import desc, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -405,29 +405,12 @@ def list_alerts(
                 ResearchAlert.snoozed_until <= now,
             )
         )
-    # Priorizacion (749 alertas, navegador 2026-12-12): con limite 100 y
-    # orden solo por recencia, una critica abierta de ayer quedaba fuera
-    # tras 100 avisos menores de hoy. Primero lo accionable (abierta >
-    # reconocida > snoozed > resuelta), luego severidad, luego el ultimo
-    # disparo real. Filas antiguas sin last_triggered_at caen a created_at.
-    status_rank = case(
-        (ResearchAlert.status == "open", 0),
-        (ResearchAlert.status == "acknowledged", 1),
-        (ResearchAlert.status == "snoozed", 2),
-        else_=3,
-    )
-    severity_rank = case(
-        (ResearchAlert.severity == "critical", 0),
-        (ResearchAlert.severity == "high", 1),
-        (ResearchAlert.severity == "medium", 2),
-        (ResearchAlert.severity == "low", 3),
-        else_=4,
-    )
+    # «Ultimos disparos» se ordena por el ultimo disparo real: un re-disparo
+    # reciente de una huella antigua debe salir primero. Filas antiguas sin
+    # last_triggered_at caen al unico instante conocido (created_at).
     alerts = list(
         db.scalars(
             statement.order_by(
-                status_rank,
-                severity_rank,
                 desc(func.coalesce(ResearchAlert.last_triggered_at, ResearchAlert.created_at)),
                 desc(ResearchAlert.id),
             ).limit(limit)
@@ -913,6 +896,33 @@ def remove_push_device(payload: PushEndpointIn, db: Session = Depends(get_db)) -
         db.delete(row)
         db.commit()
     return {"removed": row is not None}
+
+
+class DeliveryTestIn(BaseModel):
+    channel: Literal["telegram", "email", "push"]
+
+
+class DeliveryTestOut(BaseModel):
+    channel: str
+    status: str
+    error: str | None = None
+    retry_after_seconds: int | None = None
+
+
+@router.post("/delivery-test", response_model=DeliveryTestOut)
+def delivery_test(payload: DeliveryTestIn, db: Session = Depends(get_db)) -> dict:
+    """Prueba de entrega al destino propio verificado, 1/hora y canal.
+
+    Acredita que el canal llega sin crear alertas ni tocar el outbox; el
+    mensaje va rotulado como prueba. Sin destino/configuracion no envia
+    nada y no consume el enfriamiento.
+    """
+    from app.services.delivery_test import send_delivery_test
+
+    tenant, user = db.info.get("tenant_id"), db.info.get("user_id")
+    if not tenant or not user:
+        raise ui_error(401, "verified_identity_required")
+    return send_delivery_test(db, get_settings(), payload.channel)
 
 
 @router.put("/push/preferences/{event_type}", response_model=PushPreferenceOut)
