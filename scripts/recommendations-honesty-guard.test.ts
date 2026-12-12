@@ -25,7 +25,7 @@ void test('el motor incluye el aviso en cada recomendación', () => {
   assert.ok(dict.includes('"disclaimer"'), 'to_dict incluye el disclaimer');
 });
 
-void test('el aviso vive junto a cada veredicto del ranking (vista recuperada, UX-4/UX-5)', () => {
+void test('el aviso vive una vez en la cabecera del ranking, no por fila (textos utiles 8450)', () => {
   // La vista volvió: /recomendaciones ya no redirige a /research, pinta el
   // ranking del cerebro (API por lotes) y el aviso junto a cada veredicto.
   // El «Not financial advice» se sigue exigiendo donde vive la decisión
@@ -35,7 +35,7 @@ void test('el aviso vive junto a cada veredicto del ranking (vista recuperada, U
   assert.ok(page.includes('getRecommendations'), 'la vista usa la API por lotes');
   assert.ok(page.includes('disclaimer'), 'la vista pinta el aviso junto a los veredictos');
   const ranking = source('components/research/RecommendationsRanking.tsx');
-  assert.ok(ranking.includes('disclaimerShort'), 'cada fila lleva el aviso junto al veredicto');
+  assert.ok(!ranking.includes('disclaimerShort'), 'sin descargo repetido por fila: una sola indicacion donde se decide');
   assert.ok(ranking.includes('bloques de datos'), 'la confianza se explica como cobertura de datos');
   assert.ok(ranking.includes('mainGap'), 'cada fila muestra su hueco principal');
   const thesis = source('app/(root)/research/[ticker]/tesis/page.tsx');

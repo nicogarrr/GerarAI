@@ -26,9 +26,9 @@ test('Inicio: bruto, saldos positivos, deuda y neto tienen etiquetas distintas',
         assert.ok(breakdown.includes(`portfolio.breakdown.${key}`), `referencia a ${key}`);
         assert.equal(breakdownEs.breakdown[key], label, label);
     }
-    assert.ok(source.includes('home.portfolio.weightsNote'));
-    const dictHome = JSON.parse(readFileSync('lib/i18n/messages/es/home.json', 'utf8'));
-    assert.equal(dictHome.portfolio.weightsNote, 'Pesos sobre el valor bruto de las posiciones.');
+    // home.portfolio.weightsNote retirada (diseno 8419: microcopy que no
+    // servia); el denominador sigue fijado por buildAllocationSlices abajo.
+    assert.ok(!source.includes('home.portfolio.weightsNote'));
     // Peso con el MISMO denominador que Cartera (buildAllocationSlices, A21),
     // no h.value/equityValue: el mismo peso salía distinto en las dos pantallas.
     assert.ok(source.includes('buildAllocationSlices('));
