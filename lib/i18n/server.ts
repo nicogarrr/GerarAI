@@ -12,18 +12,23 @@
  */
 
 import { cache } from 'react';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 // @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
 import { createFormatters, type Formatters } from '../format.ts';
 // @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
-import { LOCALE_COOKIE, parseLocale, type Locale } from './locale.ts';
+import { LOCALE_COOKIE, negotiateLocale, type Locale } from './locale.ts';
 // @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
 import { createTranslator, type TranslateFn } from './translate.ts';
 
-/** Locale de la request actual (cookie `gerarai_locale`; por defecto `es`). */
+/**
+ * Locale de la request actual: cookie `gerarai_locale` si existe; si no,
+ * negociacion con `Accept-Language`; por defecto `es`.
+ */
 export const getLocale = cache(async (): Promise<Locale> => {
   const store = await cookies();
-  return parseLocale(store.get(LOCALE_COOKIE)?.value);
+  const cookieValue = store.get(LOCALE_COOKIE)?.value;
+  if (cookieValue) return negotiateLocale(cookieValue, null);
+  return negotiateLocale(null, (await headers()).get('accept-language'));
 });
 
 /** t() ligada al locale de la request. */
