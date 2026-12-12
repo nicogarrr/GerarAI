@@ -709,6 +709,14 @@ class Settings(BaseSettings):
     # vencen, la tesis y la v2 quedan igual.
     # Env THESIS_EXPERTS_ENABLED. Nico, 8-nov-2026: «Soluciona todo, que no se pierda ningún dato».
     thesis_experts_enabled: bool = True
+    # Sello Lean 4 de tesis (app/services/thesis_lean): al publicar, job que
+    # genera y compila la prueba de coherencia; sello solo si compila.
+    # Apagado por defecto. Env: THESIS_LEAN_SEAL_ENABLED.
+    thesis_lean_seal_enabled: bool = False
+    # Puerta de publicacion Lean (Fase 2): con esto encendido, una version
+    # que no compila no se publica. Independiente del sello y apagado por
+    # defecto. Env: THESIS_LEAN_GATE_ENABLED.
+    thesis_lean_gate_enabled: bool = False
     # Revisión programada de tesis (docs/REVISION_PROGRAMADA_TESIS.md):
     # meses entre revisiones de una tesis publicada. 6 para empresas en fase
     # temprana (sin ingresos: company_type en la lista), 12 para el resto.
