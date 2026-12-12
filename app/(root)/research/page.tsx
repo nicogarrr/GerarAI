@@ -781,7 +781,7 @@ async function ResearchIndexSection({
                         {scope !== 'mine' ? <input name="scope" type="hidden" value={scope} /> : null}
                         {sort !== 'relevance' ? <input name="sort" type="hidden" value={sort} /> : null}
                         <TickerSearchInput
-                            className="min-w-0 flex-1 rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 py-2 text-sm text-gray-100 placeholder:text-gray-500 focus-visible:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:max-w-xs sm:flex-none"
+                            className="min-h-11 min-w-0 flex-1 rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 py-2 text-base text-gray-100 placeholder:text-gray-500 focus-visible:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:max-w-xs sm:flex-none sm:text-sm"
                             defaultValue={query}
                             id="research-index-q"
                             name="q"
@@ -796,7 +796,7 @@ async function ResearchIndexSection({
                         </button>
                         {query ? (
                             <Link prefetch={false}
-                                className="text-sm text-teal-300 hover:text-teal-200"
+                                className="inline-flex min-h-11 items-center px-2 text-sm text-teal-300 hover:text-teal-200"
                                 href={researchIndexHref('', 1, scope, sort)}
                             >
                                 {t('research.filterClear')}
