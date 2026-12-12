@@ -5,15 +5,14 @@
   },
   "market": {
     "title": "Mercado",
-    "subtitle": "Niveles de referencia de la última vela diaria; no es cotización en vivo.",
+    "subtitle": "Última vela diaria; no es cotización en vivo.",
     "openScreener": "Ver screener",
     "unavailable": "No se pudieron cargar los índices ahora mismo. El resto del inicio sigue disponible.",
     "empty": "Sin datos de índices en este momento.",
     "changeMissing": "Variación N/D",
     "session": "Sesión del {date}",
-    "mixedSessions": "Sesión de referencia: {date}. Las tarjetas de otras sesiones indican su fecha.",
-    "sessionUpdated": "Sesión del {date} · {time}",
-    "updatedAt": "Actualizado {time}",
+    "mixedSessions": "Sesión de referencia: {date}; otra sesión junto al nombre",
+    "updatedDateTime": "Actualizado {date}, {time}",
     "dateMissing": "Fecha N/D"
   },
   "news": {
