@@ -88,6 +88,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/alerts/delivery-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delivery Test
+         * @description Prueba de entrega al destino propio verificado, 1/hora y canal.
+         *
+         *     Acredita que el canal llega sin crear alertas ni tocar el outbox; el
+         *     mensaje va rotulado como prueba. Sin destino/configuracion no envia
+         *     nada y no consume el enfriamiento.
+         */
+        post: operations["delivery_test_api_alerts_delivery_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/alerts/email-preferences": {
         parameters: {
             query?: never;
@@ -11085,6 +11109,25 @@ export interface components {
                 [key: string]: number;
             };
         };
+        /** DeliveryTestIn */
+        DeliveryTestIn: {
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "telegram" | "email" | "push";
+        };
+        /** DeliveryTestOut */
+        DeliveryTestOut: {
+            /** Channel */
+            channel: string;
+            /** Error */
+            error?: string | null;
+            /** Retry After Seconds */
+            retry_after_seconds?: number | null;
+            /** Status */
+            status: string;
+        };
         /** DiscoveriesOut */
         DiscoveriesOut: {
             /** Has More */
@@ -18475,6 +18518,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AlertRuleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delivery_test_api_alerts_delivery_test_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeliveryTestIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryTestOut"];
                 };
             };
             /** @description Validation Error */
