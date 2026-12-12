@@ -121,10 +121,16 @@ const CEILINGS: Array<{ name: string; entries: string[]; pinned: number }> = [
     // re-pineado. No es un cheque en blanco: cada pin es el conteo medido
     // hoy y el techo sigue siendo pin+15%; adelgazar el shell (lazy) queda
     // como trabajo de rendimiento, no se esconde aqui.
-    { name: 'shell (app + (root) layout)', entries: SHELL, pinned: 111 },
+    // 111 -> 116 (A24, 2026-12-12, diff de listados del caminante entre
+    // fe5d7f8e y main 267d3090): +5 modulos cliente legitimos del shell, sin
+    // bajas: components/brain/BrainAnswerMarkdown.tsx +
+    // components/research/MarkdownImage.tsx (markdown del Cerebro) y
+    // lib/search/palette-fit.ts + lib/search/priority-symbols-fetch.ts +
+    // lib/search/recent-stocks.ts (buscador Ctrl+K de la ronda 13).
+    { name: 'shell (app + (root) layout)', entries: SHELL, pinned: 116 },
     { name: '/inicio', entries: [...SHELL, 'app/(root)/inicio/page.tsx'], pinned: 150 },
     { name: '/research/[ticker]', entries: [...SHELL, 'app/(root)/research/[ticker]/page.tsx'], pinned: 218 },
-    { name: '/screeners', entries: [...SHELL, 'app/(root)/screeners/page.tsx'], pinned: 111 }, // redirect a /screener: cuenta solo el shell
+    { name: '/screeners', entries: [...SHELL, 'app/(root)/screeners/page.tsx'], pinned: 116 }, // redirect a /screener: cuenta solo el shell
     { name: '/screener', entries: [...SHELL, 'app/(root)/screener/page.tsx'], pinned: 135 },
     { name: '/portfolio', entries: [...SHELL, 'app/(root)/portfolio/page.tsx'], pinned: 212 },
     { name: '/watchlist', entries: [...SHELL, 'app/(root)/watchlist/page.tsx'], pinned: 170 },

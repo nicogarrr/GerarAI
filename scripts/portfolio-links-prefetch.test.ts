@@ -21,8 +21,16 @@ for (const file of FILES) {
     test(`${file}: todos los <Link> van sin prefetch`, () => {
         const source = readFileSync(file, 'utf8');
         const links = source.match(/<Link\b/g)?.length ?? 0;
-        assert.ok(links > 0, 'el fichero deberia tener enlaces');
+        // IntentLink precarga solo con intencion (hover/foco/toque), nunca al
+        // montar: es el equivalente sin-prefetch de SectionNav.
+        const intentLinks = source.match(/<IntentLink\b/g)?.length ?? 0;
+        assert.ok(links + intentLinks > 0, 'el fichero deberia tener enlaces');
         const withoutPrefetch = source.match(/<Link prefetch=\{false\}/g)?.length ?? 0;
         assert.equal(withoutPrefetch, links);
     });
 }
+
+test('IntentLink solo prefetchea con intencion del usuario', () => {
+    const source = readFileSync('components/layout/IntentLink.tsx', 'utf8');
+    assert.ok(source.includes('prefetch={intent ? true : false}'));
+});
