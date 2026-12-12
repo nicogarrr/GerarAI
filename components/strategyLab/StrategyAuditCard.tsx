@@ -18,12 +18,12 @@ export async function StrategyAuditCard({ audit }: { audit: StrategyAudit }) {
     const stateLabel = (s: AuditCheck['state']) =>
         s === 'pasa' ? t('propicks.audit.state.pasa') : s === 'falla' ? t('propicks.audit.state.falla') : t('propicks.audit.state.nd');
     return (
-        <article className="rounded-xl border border-zinc-800 p-4" data-testid="strategy-audit-card">
-            <h2 className="text-base font-semibold">{audit.key}</h2>
-            <p className="text-xs text-zinc-400">
+        <article className="rounded-xl border border-zinc-800 p-4 sm:p-5" data-testid="strategy-audit-card">
+            <h2 className="text-lg font-semibold">{audit.key}</h2>
+            <p className="mt-1 text-base font-medium text-zinc-200">
                 {t('propicks.audit.verdict', { verdict: audit.verdict })} · {t('propicks.audit.asOf', { date: audit.asOf ?? nd })}
             </p>
-            <section className="mt-3 text-sm" data-testid="audit-prereg">
+            <section className="mt-4 text-sm leading-6" data-testid="audit-prereg">
                 <h3 className="font-medium">{t('propicks.audit.prereg')}</h3>
                 {p && p.registered ? (
                     <p>
@@ -38,9 +38,9 @@ export async function StrategyAuditCard({ audit }: { audit: StrategyAudit }) {
                     <p className="text-amber-300" data-testid="audit-exploratory">{t('propicks.audit.exploratory')}</p>
                 )}
             </section>
-            <section className="mt-3 text-sm">
+            <section className="mt-4 text-sm leading-6">
                 <h3 className="font-medium">{t('propicks.audit.exploration')}</h3>
-                <ul>
+                <ul className="mt-1 space-y-1">
                     <li>{t('propicks.audit.variants', { n: audit.variants === null ? nd : String(audit.variants) })}</li>
                     <li>{t('propicks.audit.sharpe', { v: num(audit.metrics.sharpe) })}</li>
                     <li>{t('propicks.audit.annualReturn', { v: pct(audit.metrics.annualReturn) })}</li>
@@ -57,9 +57,9 @@ export async function StrategyAuditCard({ audit }: { audit: StrategyAudit }) {
                     ) : null}
                 </ul>
             </section>
-            <section className="mt-3 text-sm" data-testid="audit-checks">
+            <section className="mt-4 text-sm leading-6" data-testid="audit-checks">
                 <h3 className="font-medium">{t('propicks.audit.checks')}</h3>
-                <ul>
+                <ul className="mt-1 space-y-1.5">
                     {sortChecks(audit.checks).map((c) => (
                         <li
                             className={c.state === 'falla' ? 'text-red-400' : c.state === 'nd' ? 'text-zinc-400' : ''}
@@ -72,13 +72,13 @@ export async function StrategyAuditCard({ audit }: { audit: StrategyAudit }) {
                 </ul>
             </section>
             {audit.warnings.length > 0 ? (
-                <ul className="mt-3 text-xs text-amber-300">
+                <ul className="mt-3 space-y-1 text-sm text-amber-200">
                     {audit.warnings.map((w) => (
                         <li key={w}>{w}</li>
                     ))}
                 </ul>
             ) : null}
-            <p className="mt-3 text-xs text-gray-500">{t('propicks.audit.notAdvice')}</p>
+            <p className="mt-3 text-sm text-gray-400">{t('propicks.audit.notAdvice')}</p>
         </article>
     );
 }
