@@ -30,7 +30,7 @@
 // Space or Enter glides it to the end. Colour the fill with `fillClassName`. Without WebGL2
 // or with reduced motion the thumb is a plain white disc that follows the finger. COPY VERBATIM. MIT.
 
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 
 import { drawAround, drawDom } from './dom-snapshot'
 import { GlassStyles } from './glass-layer'
@@ -224,7 +224,7 @@ export function GlassSlideToConfirm({
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const controller = useRef<Controller | null>(null)
   const alive = useRef(true)
-  const lastStatus = useRef('')
+  const [lastStatus, setLastStatus] = useState('')
 
   const toIdle = (didFail: boolean) => {
     setState('idle')
@@ -248,7 +248,7 @@ export function GlassSlideToConfirm({
   const shimmers = shimmer && !failed && !disabled
   // What the gesture reads: always the latest props, without rebuilding the glass.
   const live = useRef({ run, threshold, hint, disabled, state, fill, mirror, shimmers })
-  live.current = { run, threshold, hint, disabled, state, fill, mirror, shimmers }
+  useLayoutEffect(() => { live.current = { run, threshold, hint, disabled, state, fill, mirror, shimmers } })
 
   useEffect(() => {
     alive.current = true
@@ -996,7 +996,7 @@ export function GlassSlideToConfirm({
   const swap = touched ? { 'data-glass-in': '' } : {}
   const statusText = state === 'pending' ? (pendingLabel ?? '') : state === 'success' ? (successLabel ?? '') : ''
   // The last status stays written while the track opens again, so it leaves with the track's edge.
-  if (statusText) lastStatus.current = statusText
+  if (statusText && statusText !== lastStatus) setLastStatus(statusText)
   const centered = 'absolute flex items-center justify-center overflow-hidden px-2'
   const stacked = 'absolute inset-0 flex items-center justify-center opacity-0'
 
@@ -1025,8 +1025,8 @@ export function GlassSlideToConfirm({
         {/* The success disc is rounded, not clipped: a clip-path leaves a dark seam on its edge. */}
         <span data-glass-slide="done" className={`absolute inset-0 rounded-full opacity-0 ${fillClassName}`} />
         <span data-glass-slide="status" className="absolute top-0 right-full flex h-full items-center pr-3 text-neutral-900 opacity-0 dark:text-white">
-          <span key={lastStatus.current} {...swap}>
-            {lastStatus.current}
+          <span key={lastStatus} {...swap}>
+            {lastStatus}
           </span>
         </span>
       </span>
