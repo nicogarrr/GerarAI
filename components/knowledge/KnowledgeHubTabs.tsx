@@ -7,14 +7,12 @@ import { useT } from '@/lib/i18n/client';
 const TABS = [
   { href: '/knowledge', key: 'nav.items.knowledge' },
   { href: '/inversores/aprender', key: 'investors.nav.learn' },
-  // Sin Grafo (decisión A19, con evidencia en el informe ux-ui de A19):
-  // /knowledge-graph rompía de forma determinista en A12 (referencia
-  // 1174495047) y nadie lo ha reverificado con sesión en producción; sus
-  // tests locales pasan (69/69) pero eso no prueba el dato real. No se
-  // re-enlaza a ciegas ni se retira (superficie completa y única: no la
-  // duplican paleta ni Biblioteca). Vuelve aquí, como pestaña del hub,
-  // tras la checklist con sesión; mientras, la ruta existe por URL
-  // directa con límite de error propio hacia Biblioteca.
+  // Grafo re-enlazado en A22: el recorrido con navegador real lo marcó
+  // como fallo («grafo sin entrada visible») — la ruta existía solo por
+  // URL directa desde la decisión A19. Es superficie única (no la
+  // duplican paleta ni Biblioteca) y tiene límite de error propio hacia
+  // Biblioteca si el dato real falla.
+  { href: '/knowledge-graph', key: 'nav.items.grafo' },
   { href: '/inversores/canales', key: 'nav.items.canales' },
 ] as const;
 
