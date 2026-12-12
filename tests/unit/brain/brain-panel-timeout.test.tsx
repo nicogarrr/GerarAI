@@ -29,7 +29,11 @@ async function openPanelAndAsk() {
     window.sessionStorage.clear();
     render(<GlobalBrain userId="u1" />);
     fireEvent.click(screen.getByRole('button', { name: 'Abrir el cerebro' }));
-    await screen.findByRole('dialog', { name: 'Cerebro GerarAI' });
+    // El panel es lazy: en frio (primer test del fichero) el import dinamico
+    // supera el timeout por defecto de findByRole (1 s) en VM cargada y el
+    // test salia rojo sin fallo de aserciones (A16: 1/2 en aislamiento,
+    // el segundo pasa con el modulo ya caliente).
+    await screen.findByRole('dialog', { name: 'Cerebro GerarAI' }, { timeout: 10_000 });
     vi.useFakeTimers();
     const box = screen.getByLabelText('Pregunta al cerebro');
     fireEvent.change(box, { target: { value: QUESTION } });
