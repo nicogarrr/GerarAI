@@ -1042,6 +1042,32 @@ describe('PersonalizedOverview', () => {
         expect(within(screen.getByTestId('today-priority')).queryByText(/Resultados hoy/)).not.toBeInTheDocument();
     });
 
+    it('P0 A22: la promesa de resultados llega como thenable de Flight (then sin retorno) y no tumba /inicio', async () => {
+        // Regresión 753d707d: en producción earningsCalendar no es una
+        // Promise nativa, es el ReactPromise de Flight que el servidor pasa
+        // al cliente: su then(resolve, reject) NO devuelve promesa (ver
+        // react-server-dom-webpack-client: ReactPromise.prototype.then sin
+        // return). Encadenar .then(...).catch(...) lanzaba TypeError en el
+        // efecto y el ErrorBoundary dejaba /inicio en «No se pudo completar
+        // la operación» en cada carga. El test anterior usaba
+        // Promise.resolve (nativa) y por eso no lo vio.
+        const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date());
+        const calendar = {
+            desde: today, hasta: today, followed_count: 1, count: 1,
+            days: [{ date: today, events: [{ ticker: 'NVDA', company: 'NVDA', origin: 'cartera', date: today, session: 'after_market', fiscal_label: null, confirmed: true, source: 'test', source_url: null }] }],
+            without_date_in_range: [],
+        };
+        const flightThenable = {
+            then: (resolve: (value: typeof calendar) => void) => { resolve(calendar); },
+        } as unknown as Promise<typeof calendar>;
+        setup({ portfolio: summary([holding('NVDA')]), alerts: [rule('1')], trig: [], opps: [] });
+        await renderHome({ earningsCalendar: flightThenable });
+        const priority = screen.getByTestId('today-priority');
+        const row = await within(priority).findByRole('link', { name: /NVDA/ });
+        expect(row).toHaveAttribute('href', `/calendar/resultados#d-${today}`);
+        expect(screen.getByRole('heading', { name: 'Tu cartera hoy' })).toBeInTheDocument();
+    });
+
     it('hoy: la cartera cacheada declara su hora en su tarjeta, no en la columna de prioridad', async () => {
         // Regresión (revisión del candidato combinado): el dato guardado se
         // declaraba en la fila de prioridad; esa fila ya no existe (el enlace
