@@ -56,6 +56,38 @@ def news_key(url: str | None, title: str | None) -> str | None:
     return f"t:{t}" if t else None
 
 
+def dedup_key(url: str | None, title: str | None, company_id: int | None) -> str | None:
+    """Clave natural persistida en ``news_events.dedup_key`` (índice único
+    parcial por tenant, migración 0172).
+
+    Misma identidad que ya aplica la ingesta en memoria: URL normalizada
+    (independiente de la empresa: la misma URL enlazada a otra empresa ya
+    se descartaba como duplicada) o, sin URL válida, titular normalizado
+    acotado a la empresa (el mismo titular de dos empresas son dos hechos).
+    Sin URL ni titular no hay identidad: ``None`` y la fila queda fuera del
+    índice, como hoy.
+
+    Claves largas (>1000 bytes UTF-8: URL de hasta 1000 caracteres o
+    titular multibyte) se resumen con sha1 en vez de truncarse: truncar
+    haria colisionar claves distintas con el mismo prefijo y una clave
+    multibyte sin acotar puede superar el maximo de fila de indice btree
+    de Postgres (~2704 bytes) y tumbar el insert.
+    """
+    u = normalize_url(url)
+    if u:
+        key = f"u:{u}"
+    else:
+        t = normalize_headline(title)
+        if not t:
+            return None
+        key = f"t:{company_id or 0}:{t}"
+    if len(key.encode()) > 1000:
+        import hashlib
+
+        return f"{key[:2]}h:{hashlib.sha1(key.encode()).hexdigest()}"
+    return key
+
+
 def _keys_for_alert(
     db: Session, alert: ResearchAlert, news_by_id: dict[int, NewsEvent] | None = None
 ) -> set[str]:

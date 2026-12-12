@@ -1631,9 +1631,26 @@ class NewsEvent(TenantOwnedMixin, Base, TimestampMixin):
             "tenant_id", "company_id", desc("date"), desc("id"),
         ),
         UniqueConstraint("sec_filing_identity", name="uq_news_sec_filing_identity"),
+        # 0172: dedup en origen. La ingesta ya deduplicaba en memoria
+        # (news_identity), pero check-then-insert entre workers en paralelo
+        # dejaba pasar duplicados (news_events volvió a >1 M filas en ~21 h
+        # tras la limpieza del 11-dic-2026). Clave natural persistida
+        # (u:<host/path> o t:<company_id>:<titular>) con único parcial por
+        # tenant: las filas sin identidad (NULL: manuales/privadas y
+        # escritores con identidad propia, p.ej. sec_filing_identity) quedan
+        # fuera. tenant_id NULL (legacy) no colisiona en Postgres: esas
+        # filas las sigue cubriendo el chequeo en memoria.
+        Index(
+            "uq_news_events_tenant_dedup_key",
+            "tenant_id", "dedup_key",
+            unique=True,
+            postgresql_where=text("dedup_key IS NOT NULL"),
+            sqlite_where=text("dedup_key IS NOT NULL"),
+        ),
     )
 
     sec_filing_identity: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    dedup_key: Mapped[str | None] = mapped_column(String(1100), nullable=True)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     company_id: Mapped[int | None] = mapped_column(
