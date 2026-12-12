@@ -222,13 +222,20 @@ def gap_entry(db: Session, company: Company) -> dict[str, Any] | None:
 
 
 def refresh_gaps_from_yahoo(
-    db: Session, company: Company, *, fetcher: Any = _fetch_yahoo, commit: bool = True
+    db: Session,
+    company: Company,
+    *,
+    fetcher: Any = _fetch_yahoo,
+    commit: bool = True,
+    contrast_enabled: bool | None = None,
 ) -> dict[str, Any]:
     """Modo huecos para cualquier emisor (ver GAP_METRICS)."""
     entry = gap_entry(db, company)
     if entry is None:
         raise RuntimeError(f"Sin listado Yahoo seguro para {company.ticker}")
-    return _refresh(db, company, entry, fetcher=fetcher, commit=commit)
+    return _refresh(
+        db, company, entry, fetcher=fetcher, commit=commit, contrast_enabled=contrast_enabled
+    )
 
 
 # Modo COMPLETO sin mapa revisado (nov 2026, BFIT.AS): para un emisor sin
@@ -307,8 +314,59 @@ def refresh_from_yahoo(
     return _refresh(db, company, entry, fetcher=fetcher, commit=commit)
 
 
+def _contrast_witness(
+    entry: dict[str, Any],
+    data: dict[str, Any],
+    *,
+    gap_only: bool,
+    currency: str | None,
+    symbol: str,
+    retrieved_at: str,
+) -> list[dict[str, Any]]:
+    """Testigo Yahoo de fundamentales clave para contrastar con EDGAR.
+
+    Solo se graba con el flag de contraste encendido y SOLO en el metadata
+    del documento (ver edgar_contrast): nunca como FinancialFact, para que
+    ninguna lectura pueda elegir la cifra no oficial. Respeta la lista
+    blanca revisada del mapa (p. ej. CGEO.L excluye ingresos sintetizados
+    por Yahoo); en modo huecos la lista es GAP_METRICS y el testigo es
+    justo lo que falta: ingresos/beneficio que ya tienen hecho oficial.
+    """
+    from app.services.edgar_contrast import KEY_METRICS
+
+    allowed = entry.get("metrics")
+    if allowed and not gap_only:
+        metrics = [m for m in KEY_METRICS if m in allowed]
+    else:
+        metrics = list(KEY_METRICS)
+    rows = {row[0]: row for row in [*YAHOO_METRIC_MAP, *GAP_EXTRA_ROWS]}
+    witness: list[dict[str, Any]] = []
+    for metric in metrics:
+        row = rows.get(metric)
+        if row is None:
+            continue
+        _metric, statement, labels, per_share = row
+        by_period = _row_by_period(data.get(statement), labels)
+        for period_date, val in sorted(by_period.items(), reverse=True)[:3]:
+            witness.append({
+                "metric": metric,
+                "value": float(val),
+                "unit": "shares" if per_share == "shares" else currency,
+                "period": f"{period_date}:FY",
+                "symbol": symbol,
+                "retrieved_at": retrieved_at,
+            })
+    return witness
+
+
 def _refresh(
-    db: Session, company: Company, entry: dict[str, Any], *, fetcher: Any, commit: bool
+    db: Session,
+    company: Company,
+    entry: dict[str, Any],
+    *,
+    fetcher: Any,
+    commit: bool,
+    contrast_enabled: bool | None = None,
 ) -> dict[str, Any]:
     ticker = company.ticker.upper()
     gap_only = bool(entry.get("gap_only"))
@@ -434,9 +492,26 @@ def _refresh(
             if metric == "total_debt"
         }
 
+    # Testigo de contraste EDGAR vs Yahoo (flag apagado por defecto): se
+    # graba aunque todo tenga hecho oficial, porque contrastar exige el
+    # segundo testigo del MISMO periodo que la regla de complemento descarta.
+    if contrast_enabled is None:
+        from app.services.edgar_contrast import contrast_enabled as _flag
+
+        contrast_enabled = _flag()
+    witness = (
+        _contrast_witness(
+            entry, data, gap_only=gap_only, currency=currency,
+            symbol=symbol, retrieved_at=retrieved_at,
+        )
+        if contrast_enabled
+        else []
+    )
+
     # Complemento, nunca sustituto: si TODA la cobertura posible ya tiene
-    # hecho oficial, no hay nada que aportar desde una fuente no oficial.
-    if official_pairs and not any(
+    # hecho oficial, no hay nada que aportar desde una fuente no oficial
+    # (salvo el testigo de contraste, que no es una cifra publicable).
+    if official_pairs and not witness and not any(
         (metric, int(period[:4])) not in official_pairs
         for metric, periods in coverage.items()
         for period in periods
@@ -484,6 +559,7 @@ def _refresh(
         "last_refreshed_at": retrieved_at,
         "verified_against": list(entry.get("verified_against") or []),
         **({"gap_only": True, "single_source": True, "note": SINGLE_SOURCE_NOTE} if gap_only else {}),
+        **({"contrast_witness": witness} if witness else {}),
         **({"shares_diluted_fallback": GAP_SHARES_FALLBACK_NOTE} if shares_fallback_used else {}),
         **(
             {"mode": "full_unreviewed", "single_source": True, "note": SINGLE_SOURCE_NOTE}
@@ -491,12 +567,23 @@ def _refresh(
             else {}
         ),
     }
+    if not witness and "contrast_witness" in (document.metadata_ or {}):
+        # Sin testigo nuevo (flag apagado o Yahoo sin datos) el viejo no se
+        # queda: su vintage mentiria en el contraste.
+        document.metadata_ = {
+            k: v for k, v in document.metadata_.items() if k != "contrast_witness"
+        }
     drop_shadowed_facts(db, company.id, document.id, tenant_condition(db))
     sync_company_fact_chunks(db, company)
     if commit:
         db.commit()
     else:
         db.flush()
+    contrast_block = None
+    if witness:
+        from app.services.edgar_contrast import contrast_for_company
+
+        contrast_block = contrast_for_company(db, company)
     return {
         "status": "ingested",
         "ticker": ticker,
@@ -512,4 +599,5 @@ def _refresh(
         "source_url": document.source_url,
         "verified_against": list(entry.get("verified_against") or []),
         **({"single_source": True, "note": SINGLE_SOURCE_NOTE} if strict else {}),
+        **({"contrast": contrast_block} if contrast_block is not None else {}),
     }
