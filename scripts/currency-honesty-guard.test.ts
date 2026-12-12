@@ -215,8 +215,12 @@ describe('ThesisMemo: los importes de la tesis usan la divisa del listado', () =
     });
 
     it('la página le pasa la divisa de la compañía, la misma que usa la valoración', () => {
-        assert.match(page, /<ThesisMemo[\s\S]{0,200}currency=\{company\.currency\}/);
-        assert.match(page, /<ValuationView[\s\S]{0,200}currency=\{company\.currency\}/);
+        assert.match(page, /<ThesisMemo[\s\S]{0,300}currency=\{company\.currency\}/);
+        // ValuationView ya no recibe divisa por prop: la lee de las unidades
+        // verificadas del trace (readScenarioMoney) y solo pinta rango si
+        // la divisa coincide; sin unidades verificadas no hay simbolo.
+        assert.match(page, /const verifiedUnits = readScenarioMoney\(valuation\.trace\?\.valuation_units\);/);
+        assert.match(page, /methodView\?\.range\?\.currency === verifiedUnits\.currency/);
     });
 
     it('todos los escenarios reciben la divisa (ninguna celda se queda sin moneda)', () => {
@@ -262,7 +266,7 @@ describe('alertas: el umbral no es un importe en dólares', () => {
         // i18n: la nota vive en messages/<locale>/alerts.json; el código referencia la clave.
         assert.match(src, /alerts\.list\.thresholdNote/, 'la lista referencia la nota que declara el hueco');
         const alertsEs = JSON.parse(readFileSync(join(root, 'lib/i18n/messages/es/alerts.json'), 'utf8'));
-        assert.match(alertsEs.list.thresholdNote, /no guarda la divisa/, 'la nota declara que la regla no guarda la divisa');
+        assert.match(alertsEs.list.thresholdNote, /sin divisa/, 'la nota declara que la regla no guarda la divisa');
     });
 
     it('el input no rotula una divisa que el usuario no puede elegir', () => {

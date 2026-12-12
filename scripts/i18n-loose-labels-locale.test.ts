@@ -22,11 +22,11 @@ test('XIRR «N/D» reason follows the chosen language', () => {
 });
 
 test('alert channel and delivery labels follow the chosen language', () => {
-  assert.equal(etiquetaCanal('in_app', en), 'in the app');
-  assert.equal(etiquetaCanal('email', en), 'email');
+  assert.equal(etiquetaCanal('in_app', en), 'In the app');
+  assert.equal(etiquetaCanal('email', en), 'Email');
   assert.equal(etiquetaEstadoEntrega('delivered', en), 'delivered');
   assert.equal(etiquetaEstadoEntrega('sin registro', en), 'no delivery record');
-  assert.equal(etiquetaCanal('in_app'), 'en la app');
+  assert.equal(etiquetaCanal('in_app'), 'En la app');
   assert.equal(etiquetaEstadoEntrega('failed'), 'fallida');
   assert.equal(etiquetaCanal('sms', en), 'sms');
   assert.equal(etiquetaCanal('constructor', en), 'constructor');

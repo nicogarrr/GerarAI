@@ -25,6 +25,6 @@ test('ExtendedHoursLine deduplica por símbolo vía requestCache con TTL', () =>
 test('AnalystTargetLine deduplica por símbolo y listado vía requestCache con TTL', () => {
     assert.match(targets, /import \{ requestCache \} from '@\/lib\/cache\/requestCache'/);
     assert.match(targets, /requestCache\.get\(/);
-    assert.match(targets, /`analyst-targets:\$\{symbol\.toUpperCase\(\)\}:/);
+    assert.match(targets, /`analyst-targets:\$\{listingKey\}`/); assert.match(targets, /const listingKey = `\$\{props\.symbol\.toUpperCase\(\)\}:/);
     assert.match(targets, /ANALYST_TARGETS_TTL_S = 300/);
 });

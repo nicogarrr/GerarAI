@@ -74,5 +74,5 @@ test('watchlist does not wait for the slowest extended quote', () => {
     // pintado, pero las filas de una página viajan en UNA acción batch
     // (medido en prod: 12 POSTs de acción por carga -> 1 por ventana).
     assert.match(client, /batchedSymbol\('extended-quote'/);
-    assert.match(client, /getExtendedQuotes\(symbols\)/);
+    assert.match(client, /fetchExtendedQuotes\(symbols\)/);
 });

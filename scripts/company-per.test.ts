@@ -25,7 +25,9 @@ test('un listado no-US o sin mapear no usa el PER del ADR/homónimo', () => {
 test('la ficha enseña el PER con su motivo', async () => {
   const { readFileSync } = await import('node:fs');
   const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
-  assert.match(page, /getCompanyPer\(/);
+  // PER canonico unico (precio vivo / BPA TTM): ya no el peTTM del proveedor.
+  assert.match(page, /canonicalPer\(\{ price: quote\.price, currency: quote\.currency \}, eps\)/);
+  assert.doesNotMatch(page, /getCompanyPer\(/);
   assert.match(page, /research\.fichaPerTtm/);
   assert.match(page, /research\.fichaPerUnavailable/);
 });

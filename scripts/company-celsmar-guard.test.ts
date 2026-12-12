@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const quote = readFileSync('components/research/CompanyHeaderQuote.tsx', 'utf8');
 const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
-const navigation = readFileSync('components/research/CompanyNavigation.tsx', 'utf8');
+const navigation = readFileSync('components/research/CompanyNavigationTabs.tsx', 'utf8');
 describe('ficha: cifra grande y métricas compactas', () => {
     it('precio grande y variación en píldora, neutro si es cero', () => {
         assert.match(quote, /text-4xl/);
@@ -26,9 +26,9 @@ describe('ficha: cifra grande y métricas compactas', () => {
     it('pestañas limpias sin borrar rutas ni módulos', () => {
         // Una fila de seis pestañas (29-oct-2026): la activa lleva la marca teal.
         // #6289 restyled the active tab (teal-400 + surface fill); the contract is a teal border plus light text on the active branch.
-        assert.match(navigation, /activeTab === tab\.key \? '[^']*border-teal-[34]00[^']*text-gray-(?:50|100)(?![0-9])[^']*'/);
+        assert.match(navigation, /tab\.active \? 'border-teal-400[^']*text-gray-50'/);
         const views = readFileSync('lib/research/research-views.ts', 'utf8');
-        for (const view of ['resumen', 'tesis', 'finanzas', 'valoracion', 'seguimiento', 'fuentes']) assert.ok(views.includes(`key: '${view}'`));
+        for (const view of ['resumen', 'valoracion', 'fuentes']) assert.ok(views.includes(`key: '${view}'`)); // 3 pestañas (auditoria 5)
         // Las claves de grupo antiguas siguen abriendo su módulo (compat ?view=), en un Map (sin prototipo).
         for (const legacy of ['resumen', 'numeros', 'mas', 'financieros', 'modelo', 'evidencia', 'entender', 'valorar', 'seguir']) assert.ok(views.includes(`['${legacy}',`));
         // Ninguna ruta borrada: las subrutas históricas redirigen a su sección.

@@ -19,10 +19,10 @@ test('la página no espera datos: el índice va en una sección async hija', () 
 
 test('cabecera y Panel fuera de Suspense con skeleton de tarjetas', () => {
   const page = src.slice(src.indexOf('export default async function ResearchPage'));
-  assert.ok(page.indexOf('<PageHeader') < page.indexOf('<Suspense fallback'), 'PageHeader antes del Suspense');
-  assert.match(page, /<Suspense fallback=\{<ResearchIndexSkeleton \/>\}>/);
+  assert.ok(page.indexOf('<PageHeader') < page.indexOf('<Suspense'), 'PageHeader antes del Suspense');
+  assert.match(page, /skeleton=\{<ResearchIndexSkeleton \/>\}/);
   assert.match(page, /<ResearchIndexSection query=\{query\} requestedPage=\{requestedPage\} scope=\{scope\} sort=\{sort\} \/>/);
-  assert.ok(page.indexOf("title={t('research.registryTitle')}") < page.indexOf('<Suspense fallback'), 'Panel antes del Suspense');
+  assert.ok(page.indexOf("title={t('research.registryTitle')}") < page.indexOf('<Suspense'), 'Panel antes del Suspense');
 });
 
 test('BackendOffline sigue inline dentro de la sección', () => {

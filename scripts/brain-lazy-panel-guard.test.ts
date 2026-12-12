@@ -24,7 +24,7 @@ describe('cerebro: panel diferido fuera del bundle inicial', () => {
     it('el gatillo precarga el chunk antes del click y los handoffs también', () => {
         assert.match(shell, /onPointerDown=\{\(\) => void loadBrainPanel\(\)\}/);
         assert.match(shell, /onFocus=\{\(\) => void loadBrainPanel\(\)\}/);
-        assert.match(shell, /function openWithDetail[\s\S]{0,320}void loadBrainPanel\(\);/);
+        assert.match(shell, /const openWithDetail = useCallback[\s\S]{0,400}void loadBrainPanel\(\);/);
     });
 
     it('la conversación sobrevive a cerrar el panel (estado en el shell)', () => {
@@ -36,7 +36,8 @@ describe('cerebro: panel diferido fuera del bundle inicial', () => {
 
     it('los oyentes de apertura (evento, sessionStorage, slot) viven en el shell siempre montado', () => {
         assert.match(shell, /window\.addEventListener\('gerarai:open-brain'/);
-        assert.match(shell, /OPEN_BRAIN_PENDING_KEY/);
+        assert.match(shell, /takeBrainOpen\(userId, pathname\)/);
+        assert.match(readFileSync('lib/brain/open-brain.ts', 'utf8'), /OPEN_BRAIN_PENDING_KEY/);
         assert.match(shell, /getElementById\(BRAIN_LIBRARY_CONTEXT_ID\)/);
         assert.ok(!panel.includes("addEventListener('gerarai:open-brain'"), 'el panel no duplica oyentes');
     });

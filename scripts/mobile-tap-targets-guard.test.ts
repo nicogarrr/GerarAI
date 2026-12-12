@@ -49,7 +49,7 @@ describe('ficha movil: objetivos tactiles de al menos 44px', () => {
         }
         const shorts = readFileSync('app/(root)/research/[ticker]/shorts/page.tsx', 'utf8');
         assert.ok(shorts.includes(`inline-flex ${AREA} items-center text-teal-300 sm:min-h-0`), 'shorts: enlace de retorno con area tactil');
-        const nav = readFileSync('components/research/CompanyNavigation.tsx', 'utf8');
+        const nav = readFileSync('components/research/CompanyNavigationTabs.tsx', 'utf8');
         assert.ok(nav.includes(`min-h-[44px]`), 'pestañas con area tactil');
     });
     it('historial de versiones de supuestos con area tactil', () => {
@@ -74,7 +74,7 @@ describe('móvil: 44 px en biblioteca, estados vacíos y enlaces de panel (audit
     });
     it('enlaces de acción de los paneles de la ficha', () => {
         const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
-        for (const key of ['fichaViewAll', 'fichaViewAllChanges']) {
+        for (const key of ['fichaViewAllChanges']) {
             const i = page.indexOf(`              {t('research.${key}')}\n`);
             assert.ok(i > 0, `${key} existe`);
             assert.ok(page.slice(page.lastIndexOf('<Link', i), i).includes(AREA), `${key} con area tactil`);
@@ -105,7 +105,7 @@ describe('móvil: 44 px en inicio, índice research, watchlist y ProPicks (recor
         const src = readFileSync('app/(root)/research/page.tsx', 'utf8');
         assert.ok(src.includes('min-h-[44px] rounded-lg border border-gray-700 px-3 py-2'), 'Filtrar con 44 px');
         const pagers = src.match(/inline-flex min-h-\[44px\] items-center rounded-lg border border-gray-700 px-3 py-1\.5/g) ?? [];
-        assert.equal(pagers.length, 2, 'Anterior y Siguiente con 44 px');
+        assert.equal(pagers.length, 3, 'Anterior, Siguiente y enlace a Biblioteca con 44 px (conteo exacto)');
     });
     it('tira de tickers relacionados: enlaces con 44 px', () => {
         const src = readFileSync('components/research/RelatedTickersStrip.tsx', 'utf8');

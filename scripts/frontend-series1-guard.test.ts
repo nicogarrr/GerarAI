@@ -25,7 +25,7 @@ test('desktop portfolio and watchlist keep destructive action within symbol menu
   // i18n: la etiqueta del menú vive en messages/<locale>/portfolio.json.
   assert.match(portfolio, /<summary[^>]*>\{ti\('portfolio\.holdings\.options'\)\}<\/summary>/);
   const portfolioEs = JSON.parse(readFileSync('lib/i18n/messages/es/portfolio.json', 'utf8'));
-  assert.equal(portfolioEs.holdings.options, 'Opciones');
+  assert.equal(portfolioEs.holdings.options, 'Detalle');
   assert.match(portfolio, /setConfirmSymbol\(holding\.symbol\)/, 'la acción destructiva abre la confirmación');
   assert.match(portfolio, /onConfirm=\{\(\) => \{ if \(confirmSymbol\) handleDelete\(confirmSymbol\); \}\}/, 'la mutación solo corre al confirmar');
   assert.match(watchlist, /<summary[^>]*>\{t\('watchlist\.page\.options'\)\}<\/summary>/);

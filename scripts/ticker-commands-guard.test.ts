@@ -70,7 +70,7 @@ describe('integración en el buscador Ctrl+K', () => {
         assert.ok(search.includes('if (!parseTickerCommand(query.trim())?.exact) {'));
     });
     it('el comando exacto no depende del proveedor: se pinta antes del estado de carga/error', () => {
-        assert.ok(search.indexOf('heading="Comando"') < search.indexOf('searchError ? ('));
+        assert.ok(search.indexOf("heading={t('search.command.heading')}") < search.indexOf('providerError ? ('));
     });
     it('los resultados de acciones siguen participando en la selección', () => {
         assert.ok(search.includes('value={`stock:${stock.symbol}`}'));

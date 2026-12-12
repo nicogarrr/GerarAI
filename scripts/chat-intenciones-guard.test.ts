@@ -29,7 +29,7 @@ describe('chat de la ficha: asistente por intención', () => {
     });
     it('los atajos abren el Cerebro con el ticker y la pregunta, no un chat propio', () => {
         assert.match(links, /CHAT_INTENTS\.map/);
-        assert.match(links, /openBrain\(\{ ticker, question: intent\.question\(ticker\) \}\)/);
+        assert.match(links, /const detail = \{ ticker, question: intent\.question\(ticker\), send: true as const \};[\s\S]*?onClick=\{\(\) => openBrain\(detail\)\}/);
         assert.doesNotMatch(links, /next\/link/);
     });
     it('la ficha monta atajos y formulario que abren el Cerebro; no queda formulario GET ni llamada al motor', () => {

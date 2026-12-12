@@ -30,7 +30,9 @@ test('inicio watchlist etiqueta los cierres con su fecha, como /watchlist', () =
     assert.match(source, /fetchDatedChanges\(pageSymbols\)/);
     assert.match(source, /entry && entry\.priceKind === 'live'[\s\S]{0,40}undefined[\s\S]{0,80}datedChanges\[/);
     assert.match(source, /priceKind: 'close',\s*\n\s*priceAsOf: dated\.date,/);
-    assert.match(source, /ENTRY_DATA_BUDGET_MS = 3000/);
+    assert.match(readFileSync('lib/watchlist/read-budget.ts', 'utf8'), /WATCHLIST_ROW_BUDGET_MS = 3000/);
+    assert.match(action, /import \{ WATCHLIST_ROW_BUDGET_MS, withinBudget \} from '@\/lib\/watchlist\/read-budget'/);
+    assert.match(action, /await withinBudget\([\s\S]{0,220}?WATCHLIST_ROW_BUDGET_MS,/);
     assert.match(source, /stock\.priceKind === 'close'/);
     assert.match(source, /formatMarketDate\(stock\.priceAsOf\)/);
     assert.match(source, /home\.watchlist\.closeNoDate/);

@@ -21,7 +21,7 @@ import { readFileSync } from 'node:fs';
 // Los textos de Pro Picks viven en el diccionario es (i18n): se comprueban junto al código.
 const ES_PROPICKS_JSON = readFileSync('lib/i18n/messages/es/propicks.json', 'utf8');
 
-const factsheet = (readFileSync('components/proPicks/StrategyFactsheet.tsx', 'utf8') + ES_PROPICKS_JSON);
+const factsheet = (readFileSync('components/proPicks/StrategyFactsheet.tsx', 'utf8') + JSON.stringify(JSON.parse(ES_PROPICKS_JSON).factsheet ?? {}, null, 2));
 const walkForward = (readFileSync('components/proPicks/WalkForwardResults.tsx', 'utf8') + ES_PROPICKS_JSON);
 const rebalance = (readFileSync('components/proPicks/MonthlyRebalanceView.tsx', 'utf8') + ES_PROPICKS_JSON);
 

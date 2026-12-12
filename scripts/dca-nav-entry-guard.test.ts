@@ -25,7 +25,7 @@ describe('dca nav entry guard', () => {
   });
 
   it('el catálogo registra la DCA para migas, buscador y subnav', () => {
-    assert.match(constants, /\{ href: '\/dca', labelKey: 'propicks\.tabs\.dca', icon: CalendarDays, hub: '\/discover' \}/);
+    assert.match(constants, /\{ href: '\/dca', labelKey: 'propicks\.tabs\.dca', icon: PiggyBank, hub: '\/discover' \}/);
   });
 
   it('la página de ProPicks restaura la subvista del ?tab= al cargar', () => {

@@ -40,15 +40,16 @@ void test('el filtro encuentra por ticker o nombre sin distinguir mayúsculas', 
 });
 
 void test('la paginación acota la página y cuenta lo visible de verdad', () => {
+    assert.equal(RESEARCH_INDEX_PAGE_SIZE, 20, 'tamaño de página pineado: cambiarlo es decisión, no deriva');
     const items = Array.from({ length: 95 }, (_, i) => ({ ticker: `T${i}`, name: `Empresa ${i}` }));
     const first = paginateResearchIndex(items, 1);
     assert.equal(first.rows.length, RESEARCH_INDEX_PAGE_SIZE);
-    assert.deepEqual([first.from, first.to, first.total, first.pages], [1, RESEARCH_INDEX_PAGE_SIZE, 95, 3]);
-    const last = paginateResearchIndex(items, 3);
-    assert.equal(last.rows.length, 95 - 2 * RESEARCH_INDEX_PAGE_SIZE);
+    assert.deepEqual([first.from, first.to, first.total, first.pages], [1, RESEARCH_INDEX_PAGE_SIZE, 95, Math.ceil(95 / RESEARCH_INDEX_PAGE_SIZE)]);
+    const last = paginateResearchIndex(items, Math.ceil(95 / RESEARCH_INDEX_PAGE_SIZE));
+    assert.equal(last.rows.length, 95 - (Math.ceil(95 / RESEARCH_INDEX_PAGE_SIZE) - 1) * RESEARCH_INDEX_PAGE_SIZE);
     assert.equal(last.to, 95);
     const outOfRange = paginateResearchIndex(items, 99);
-    assert.equal(outOfRange.page, 3, 'una página fuera de rango cae en la última, nunca en una página vacía');
+    assert.equal(outOfRange.page, Math.ceil(95 / RESEARCH_INDEX_PAGE_SIZE), 'una página fuera de rango cae en la última, nunca en una página vacía');
     assert.equal(outOfRange.rows.length, last.rows.length);
     const empty = paginateResearchIndex([], 4);
     assert.deepEqual([empty.from, empty.to, empty.pages, empty.rows.length], [0, 0, 1, 0]);

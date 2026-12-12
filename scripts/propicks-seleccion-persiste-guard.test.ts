@@ -31,9 +31,10 @@ describe('ProPicks: la selección persiste al volver a la pestaña «Selección 
     );
   });
 
-  it('solo el panel de Selección IA usa forceMount (el resto sigue perezoso)', () => {
+  it('solo Selección IA y Backtest usan forceMount, ambos con hidden (el resto sigue perezoso)', () => {
     const matches = tabs.match(/<TabsContent[^>]*\sforceMount/g) ?? [];
-    assert.equal(matches.length, 1, `esperaba 1 TabsContent con forceMount y hay ${matches.length}`);
+    assert.equal(matches.length, 2, `esperaba 2 TabsContent con forceMount y hay ${matches.length}`);
+    assert.match(tabs, /<TabsContent value="backtest" forceMount hidden=\{topTab !== 'backtest'\}/);
   });
 
   it('el panel monta EnhancedProPicksContent con la semilla del SSR', () => {

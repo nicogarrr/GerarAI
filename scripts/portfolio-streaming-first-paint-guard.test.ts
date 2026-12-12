@@ -39,7 +39,7 @@ describe('portfolio: primer pintado solo con la lectura esencial', () => {
         assert.ok(tabs.includes('use(promise)'), 'PortfolioTabs desenvuelve las lecturas con use()');
         const boundaries = (tabs.match(/<Suspense /g) ?? []).length;
         assert.ok(boundaries >= 8, `esperaba >= 8 límites <Suspense> (aviso, botonera, gráfico, tearsheet, previsión, dividendos, movimientos y factores), hay ${boundaries}`);
-        assert.ok(tabs.includes('fallback={<TabFallback />}'), 'los paneles tolerantes reservan sitio con TabFallback');
+        assert.ok(tabs.includes('loading: TabFallback') && tabs.includes('skeleton={<TabFallback />}'), 'los paneles tolerantes reservan sitio con TabFallback');
     });
 
     it('el gráfico NAV reserva su altura fija mientras llega la lectura', () => {

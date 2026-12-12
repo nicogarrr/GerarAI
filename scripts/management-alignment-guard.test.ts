@@ -16,7 +16,8 @@ test('new aggregation has no downloads, paid provider or protected analysis depe
   const actor = read('data-engine/app/workers/dramatiq_app.py').slice(read('data-engine/app/workers/dramatiq_app.py').indexOf('def recompute_management_alignment('));
   assert.doesNotMatch(actor, /(?:https?:\/\/(?:data\.|www\.)?sec\.gov|httpx\.|requests\.|thesis_service|dca_signal_service)/);
   assert.match(actor, /recompute_alignment\(db, company\)/);
-  assert.match(service, /\*tenant_filters\(db, InsiderTransaction, InsiderFiling\)/);
+  assert.match(service, /load_insider_pairs\(db, company\.ticker/);
+  assert.match(read('data-engine/app/services/insider_summary.py'), /\*tenant_filters\(db, InsiderTransaction, InsiderFiling\)/);
   assert.match(service, /\*tenant_filters\(db, FinancialFact\)/);
   assert.match(service, /\*tenant_filters\(db, ManagementAlignmentSnapshot\)/);
 });
@@ -44,7 +45,8 @@ test('parser adds an explicit nullable flag without changing the shared legacy B
   assert.match(form4, /\{"1": True, "true": True, "0": False, "false": False\}\.get\(raw\.strip\(\)\.lower\(\)\)/);
   assert.match(form4, /"rule_10b5_1": _rule_10b5_1\(node, footnotes\)/);
   assert.match(form4, /"alignment_10b5_1": alignment_plan_flag\(\s*node, root_flag=root\.findtext\("aff10b5One"\)/);
-  assert.match(service, /plan = plan if type\(plan\) is bool else None/);
+  assert.match(read('data-engine/app/services/insider_summary.py'), /"_plan": plan,/);
+  assert.match(read('data-engine/app/services/insider_summary.py'), /"rule_10b5_1": plan is True,/);
   assert.match(service, /t\["code"\] == "S" and t\["plan"\] is False/);
   assert.match(service, /if not groups\["unknown_sales"\]:/);
 });

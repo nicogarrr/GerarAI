@@ -110,7 +110,7 @@ describe('buildAllocationSlices: datos del donut', () => {
         const allocation = source('components/portfolio/PortfolioAllocation.tsx');
         assert.ok(allocation.includes('portfolio.allocation.weightsNote'), 'etiqueta que declara la base vía i18n');
         const dictBase = JSON.parse(readFileSync(join(root, 'lib/i18n/messages/es/portfolio.json'), 'utf8'));
-        assert.equal(dictBase.allocation.weightsNote, 'Pesos sobre el valor bruto de las posiciones', 'valor es de la etiqueta de base');
+        assert.equal(dictBase.allocation.weightsNote, 'Peso entre posiciones, sin caja', 'valor es de la etiqueta de base');
         assert.ok(allocation.includes('holdings.length === 0 && !hasCash'), 'estado vacío solo cuando tampoco hay caja');
         assert.ok(allocation.includes('buildAllocationSlices(knownHoldings)'), 'datos vía el helper probado');
     });

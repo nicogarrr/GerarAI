@@ -11,7 +11,7 @@ import test from 'node:test';
 import { etiquetaCanal, etiquetaEstadoEntrega } from '../lib/alerts/delivery-labels.ts';
 
 test('canal y estado de entrega en español, desconocido tal cual', () => {
-    assert.equal(etiquetaCanal('in_app'), 'en la app');
+    assert.equal(etiquetaCanal('in_app'), 'En la app');
     assert.equal(etiquetaEstadoEntrega('delivered'), 'entregada');
     assert.equal(etiquetaEstadoEntrega('failed'), 'fallida');
     assert.equal(etiquetaEstadoEntrega('sin registro'), 'sin registro de entrega');

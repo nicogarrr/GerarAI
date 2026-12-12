@@ -28,7 +28,7 @@ test('el alta offline se reintenta inline dentro del diálogo, sin toast acciona
     // que relanza el alta; se limpia al reintentar y al cerrar el diálogo.
     assert.match(source, /role="alert"/);
     assert.match(source, /createErrorRef/);
-    assert.match(source, /if \(!next\) setCreateError\(null\);/);
+    assert.match(source, /setOpen\(false\); setCreateError\(null\);/);
     // El alta ya no pasa onRetry al toast: esa acción bajo el modal no era
     // usable (overlay interceptaba el click, focus-trap bloqueaba el Tab).
     const createCatch = source.match(/const handleCreateAlert = async \(\) => \{[\s\S]*?\n    \};/);
@@ -37,7 +37,7 @@ test('el alta offline se reintenta inline dentro del diálogo, sin toast acciona
 });
 
 test('borrar conserva showErrorToast con reintento y la tarjeta ya no lanza revisiones de expectativas', () => {
-    assert.match(source, /onRetry: \(\) => handleDeleteAlert\(alertId\)/);
+    assert.match(source, /onRetry: \(\) => deleteRef\.current\(alertId\)/);
     // «Ejecutar revisión» llamaba al módulo de fundamentales, no evaluaba la alerta: se retiró.
     assert.doesNotMatch(source, /handleReview|reviewResearchExpectations/);
     assert.match(source, /duplicateMessage: ti\('alerts\.errors\.duplicate'\)/);

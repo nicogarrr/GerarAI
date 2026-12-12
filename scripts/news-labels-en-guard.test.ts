@@ -44,7 +44,7 @@ test('NewsEventsFlow pasa el locale a etiquetas, fechas relativas y badges; el a
   assert.match(second, /\{t\('research\.flow\.second\.error'\)\}/);
   const es = JSON.parse(readFileSync('lib/i18n/messages/es/research.json', 'utf8')).flow.second;
   assert.equal(es.error, 'No disponible ahora. Vuelve a abrir para reintentar.');
-  assert.equal(es.none, 'Sin empresas del universo expuestas a esta noticia.');
+  assert.equal(es.none, 'Sin hipótesis por reglas para esta noticia.');
   assert.equal(es.more, 'y {count} más');
 });
 

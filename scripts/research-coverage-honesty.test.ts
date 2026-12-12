@@ -27,7 +27,7 @@ test('index and overview use coverage and a separate evidence state', () => {
       // semántica de valorabilidad que sigue usando la ficha.
       assert.match(source, /researchValuabilityReason\(/);
     } else {
-      assert.match(source, /researchValuability\(snapshot\)/);
+      assert.match(source, /researchValuabilityReason\(snapshot\)/);
     }
     assert.doesNotMatch(source, /Salud del research|Salud \{/);
   }
