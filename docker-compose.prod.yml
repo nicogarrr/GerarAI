@@ -5,13 +5,24 @@
 # Frontend Oracle aparte en docker-compose.frontend.yml; auth en Atlas.
 # Comprobar tarifa real OCI: una cuota o presupuesto no es un tope monetario.
 #
-# Presupuesto de memoria: la suma de `memory` de los servicios es 20.992 MiB
-# (20,5 GiB); worker default con 4 GiB tras OOM medido (3 GiB con
+# Presupuesto de memoria: la suma de `memory` de los servicios es 23.232 MiB
+# (22,7 GiB); worker default con 4 GiB tras OOM medido (3 GiB con
 # 1 hilo + margen por concurrencia). El guard
-# test_memory_limits_fit_the_24gb_vm_with_host_reserve fija el techo en 20.992 MiB
-# (host medido 23.972 MiB, margen 2.980 MiB; antes 20.480 y 3.492, subido 3-dic-2026
-# al pasar worker-thesis de 1G a 1,5G). Hoy la suma esta EXACTAMENTE en el techo:
-# cualquier aumento nuevo exige compensar o subir el guard con medida.
+# test_memory_limits_fit_the_24gb_vm_with_host_reserve fija el techo en 23.232 MiB
+# (host medido 23.972 MiB, margen 740 MiB + swap de 4 GiB; antes 20.992 y
+# margen 2.980, subido 12-dic-2026 A21: backend 1472M->4608M para que la
+# busqueda RAG v2 del Cerebro quepa en el proceso del chat -guarda de
+# 2,4 GiB libres de #8161, modelos ~2,6-2,9 GiB medidos-, compensado en
+# parte con uso medido en prod ese dia: worker-externa 1G->512M (107 MiB),
+# worker-gdelt 640M->384M (187 MiB, pico 216) y worker-kpis 512M->384M
+# (108 MiB, pico 151). Medido antes del cambio: host con 14-17 GiB
+# disponibles y ~6,2 GiB anon simultaneos de contenedores; los limites son
+# techos, no reservas, y el single-flight de #8161 acota el nuevo
+# consumidor a una busqueda. El limite VIVO del backend ya es 4,5 GiB
+# (docker update 12-dic-2026, sin reinicio) y el deploy lo clona; este
+# valor alinea el compose para un recreate por compose. Hoy la suma esta
+# EXACTAMENTE en el techo: cualquier aumento nuevo exige compensar o
+# subir el guard con medida.
 # El resto de la VM queda para el kernel, page cache y una swap de
 # 2-4 GB (ver docs/oracle-setup.md). Los `cpus` son techos por servicio, no
 # reservas: la VM tiene 4 OCPU y varios servicios pueden turnarse. No se
@@ -455,10 +466,15 @@ services:
       resources:
         limits:
           cpus: "2.00"
-          # KPI +576 MiB reasignados del backend: stack total 19.712 MiB
-          # (19,25 GiB), bajo el guard de 20.992 MiB (cifra historica, hoy la suma es 20.992).
-          # Pico backend 965.8 MiB en ~3 h, no 24 h; validar antes de deploy.
-          memory: 1472M
+          # A21 12-dic-2026: 1472M->4608M. La busqueda RAG v2 del Cerebro
+          # corre en ESTE proceso (chat): base ~754 MiB + e5-large y
+          # reranker ~2,6-2,9 GiB medidos; con el cap vivo anterior de
+          # 2,5 GiB la guarda de #8161 (2,4 GiB libres) omitia la pata v2
+          # siempre y la doctrina respondia solo por legacy. 4608M deja
+          # ~3,7 GiB libres al arrancar la busqueda y margen tras cargar
+          # modelos. Vivo ya en 4,5 GiB (docker update sin reinicio);
+          # compensaciones y techo nuevo en la cabecera del fichero.
+          memory: 4608M
 
   # worker: 1 thread evita solapar reconciliaciones de evidencia.
   # OOM confirmado 30-oct-2026 con 3 refresh_bottlenecks y limite 1280M.
@@ -675,7 +691,7 @@ services:
       resources:
         limits:
           cpus: "0.75"
-          memory: 1G
+          memory: 512M
 
   # Carril propio de SEC (3-dic-2026). Compartido con externa, 'sec' corria con
   # 1 hilo efectivo (prefetch 1 = 1 mensaje en vuelo por cola; ocupacion 38 %,
@@ -940,7 +956,7 @@ services:
       resources:
         limits:
           cpus: "0.40"
-          memory: 512M
+          memory: 384M
 
   worker-alerts:
     image: cavaai-backend:prod
@@ -1081,7 +1097,7 @@ services:
       resources:
         limits:
           cpus: "0.30"
-          memory: 640M
+          memory: 384M
 
   worker-knowledge:
     image: cavaai-backend:prod

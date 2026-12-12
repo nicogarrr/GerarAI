@@ -64,10 +64,10 @@ def test_worker_externa_consume_la_cola_con_claves_de_fuente():
     # El worker general NO consume externa: el aislamiento del carril es real.
     general = compose["services"]["worker"]["command"]
     assert "externa" not in general
-    # Techo 20992 MiB frente a host23972; margen2980, no garantia de capacidad.
+    # Techo 23232 MiB frente a host23972; margen740+swap, no garantia de capacidad (A21).
     _assert_memory_budget(compose)
-    compose["services"]["backend"]["deploy"]["resources"]["limits"]["memory"] = "3G"
-    with pytest.raises(AssertionError, match="20992"):
+    compose["services"]["backend"]["deploy"]["resources"]["limits"]["memory"] = "8G"
+    with pytest.raises(AssertionError, match="23232"):
         _assert_memory_budget(compose)
 
 
@@ -99,4 +99,4 @@ def _assert_memory_budget(compose):
         memory = str(limits["memory"])
         value = float(memory.rstrip("MG"))
         total += int(value * 1024) if memory.endswith("G") else int(value)
-    assert total <= 20992, f"los limites suman {total} MiB (>20992 MiB)"
+    assert total <= 23232, f"los limites suman {total} MiB (>23232 MiB)"

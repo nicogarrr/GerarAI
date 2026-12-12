@@ -28,7 +28,9 @@ test('la cola gdelt la consume EXACTAMENTE UN proceso dedicado (pacing por IP in
     // pacerian por su cuenta y la tasa combinada romperia el limite por IP.
     assert.match(compose, /worker-gdelt:[\s\S]{0,900}"--processes", "1", "--threads", "2", "-Q", "gdelt"/);
     const gdeltBlock = compose.slice(compose.indexOf('worker-gdelt:'));
-    assert.match(gdeltBlock, /memory: 640M/);
+    // A21: 640M->384M por uso medido en prod (187 MiB, pico 216) para
+    // compensar el backend 4608M del RAG v2; sigue >1,7x el pico medido.
+    assert.match(gdeltBlock, /memory: 384M/);
     const workerCmd = compose.match(/worker:\n[\s\S]{0,200}command: \[[^\]]*\]/)?.[0] ?? '';
     assert.ok(workerCmd && !workerCmd.includes('gdelt'), 'el worker general NO consume gdelt');
 });
