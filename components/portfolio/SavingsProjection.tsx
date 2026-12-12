@@ -8,7 +8,10 @@ import { parseLocalizedNumber, parseLocalizedNumberDetailed } from '@/lib/i18n/p
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import type { SavingsProjection as Projection } from '@/lib/plan/savings-projection';
 
-const control = 'min-h-[44px] w-full rounded-lg border border-gray-600 bg-gray-950 px-3 py-2 text-gray-100';
+// text-base en móvil: sin tamaño propio el campo heredaba el text-sm de la
+// etiqueta (14 px) y iOS hacía zoom al enfocar; sm:text-sm como el resto
+// de campos artesanales (ui/Input, ThesisHumanInputForm).
+const control = 'min-h-[44px] w-full rounded-lg border border-gray-600 bg-gray-950 px-3 py-2 text-base text-gray-100 sm:text-sm';
 // Divisas habituales; la del plan (SEK, DKK, NOK...) se añade si no está, como en PlanSetupDialog.
 const CURRENCY_OPTIONS = ['EUR', 'USD', 'GBP', 'CHF', 'JPY'];
 const panel = 'rounded-xl border border-gray-800 bg-gray-900/40 p-4';
