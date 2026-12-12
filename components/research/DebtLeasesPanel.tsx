@@ -10,6 +10,7 @@ import {
   debtLeasesHeadline,
   debtLeasesPartLabelKey,
   debtLeasesParts,
+  debtLeasesPeriodKind,
   debtLeasesReasonKey,
   type DebtLeasesResponse,
 } from '@/lib/research/debt-leases';
@@ -26,11 +27,12 @@ export function DebtLeasesPanel({ data, locale = DEFAULT_LOCALE }: { data: DebtL
   if (!debtLeasesHasData(data)) {
     const reasonKey = data ? debtLeasesReasonKey(data.reason) : null;
     const close = debtLeasesCloseDate(data, locale);
+    const kind = debtLeasesPeriodKind(data);
     return (
       <div>
         <p className="text-sm text-gray-400">{t('research.debtLeases.noData')}</p>
         {reasonKey ? <p className="mt-1 text-xs leading-5 text-gray-400">{t(reasonKey)}</p> : null}
-        {close ? <p className="mt-1 text-xs text-gray-400">{t('research.debtLeases.closeDate', { date: close })}</p> : null}
+        {close ? <p className="mt-1 text-xs text-gray-400">{t('research.debtLeases.closeDate', { date: kind ? `${close} · ${kind}` : close })}</p> : null}
       </div>
     );
   }
@@ -40,6 +42,7 @@ export function DebtLeasesPanel({ data, locale = DEFAULT_LOCALE }: { data: DebtL
   }
   const unit = data.unit;
   const close = debtLeasesCloseDate(data, locale);
+  const kind = debtLeasesPeriodKind(data);
   const parts = debtLeasesParts(data);
   return (
     <div>
@@ -50,7 +53,7 @@ export function DebtLeasesPanel({ data, locale = DEFAULT_LOCALE }: { data: DebtL
       <div className="mt-2 text-xl text-teal-300">
         {formatResearchMetric(headline.value, unit, locale)}
       </div>
-      {close ? <div className="mt-2 text-xs text-gray-400">{t('research.debtLeases.closeDate', { date: close })}</div> : null}
+      {close ? <div className="mt-2 text-xs text-gray-400">{t('research.debtLeases.closeDate', { date: kind ? `${close} · ${kind}` : close })}</div> : null}
       {headline.withLeases !== null ? (
         <div className="mt-2 text-sm text-gray-300">
           {t('research.debtLeases.headlineWith')}: <span className="whitespace-nowrap tabular-nums">{formatResearchMetric(headline.withLeases, unit, locale)}</span>
