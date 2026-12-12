@@ -54,6 +54,12 @@ describe('researchTimeoutFor', () => {
         expect(researchTimeoutFor('/api/propicks/deep-value', 'POST')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
         expect(researchTimeoutFor('/api/propicks/deep-value-extra', 'GET', { fast: true })).toBe(RESEARCH_TIMEOUTS.GET_FAST_MS);
     });
+    it('joyas: embudo completo, 50 s aunque el caller pida fast (A17)', () => {
+        expect(RESEARCH_TIMEOUTS.PROPPICKS_GEMS_MS).toBe(50_000);
+        expect(researchTimeoutFor('/api/propicks/gems?limit=20', 'GET', { fast: true })).toBe(RESEARCH_TIMEOUTS.PROPPICKS_GEMS_MS);
+        expect(researchTimeoutFor('/api/propicks/gems', 'POST')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
+        expect(researchTimeoutFor('/api/propicks/gems-extra', 'GET', { fast: true })).toBe(RESEARCH_TIMEOUTS.GET_FAST_MS);
+    });
     it('rutas rápidas de portada/cartera solo en GET; fast=true también', () => {
         expect(researchTimeoutFor('/api/portfolio/summary', 'GET')).toBe(RESEARCH_TIMEOUTS.GET_FAST_MS);
         expect(researchTimeoutFor('/api/watchlist', 'GET')).toBe(RESEARCH_TIMEOUTS.GET_FAST_MS);
