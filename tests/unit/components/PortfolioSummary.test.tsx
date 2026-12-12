@@ -75,6 +75,19 @@ describe('PortfolioSummary', () => {
         expect(links).toHaveLength(4); // aviso global + 3 tarjetas
         links.forEach((link) => expect(link).toHaveAttribute('href', '/settings'));
     });
+    it('mixta (A21): una posición en revisión no convierte en N/D la G/P de las valoradas, igual que Inicio', () => {
+        render(<PortfolioSummary summary={summary({
+            totalsExcluded: 1,
+            holdings: [
+                holding(),
+                holding({ symbol: 'REVISAR', cost: 0, gain: 0, gainPercent: 0, fxMissing: true, costReviewMessage: 'Revisión IBKR' }),
+            ],
+        })} />);
+        expect(cardValue('Coste de las posiciones')).toHaveTextContent(money(1000));
+        expect(cardValue('Ganancia/Pérdida')).toHaveTextContent(money(200));
+        expect(screen.getByText(/no incluye las demás/)).toBeInTheDocument();
+        expect(screen.getByText(/No incluye 1 posición/)).toBeInTheDocument();
+    });
     it('sin base de coste y sin revisión: motivo genérico con enlace, sin inventar la causa', () => {
         render(
             <PortfolioSummary

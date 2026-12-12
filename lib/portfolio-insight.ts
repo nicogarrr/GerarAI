@@ -68,3 +68,25 @@ export function buildPortfolioInsight(summary: PortfolioInsightSummary | null | 
 export function hasCostBasis(summary: PortfolioInsightSummary | null | undefined): boolean {
     return buildPortfolioInsight(summary).kind === 'movement';
 }
+
+/**
+ * Regla canónica ÚNICA de «G/P y rendimiento mostrables» para Inicio y
+ * Cartera (A21, cifra a cifra): se muestra la cifra parcial —calculada solo
+ * sobre las posiciones valoradas, con la exclusión declarada— en cuanto hay
+ * al menos una posición con base de coste válida. Una posición con el coste
+ * en revisión queda FUERA del cálculo (su coste llega enmascarado a 0), pero
+ * no convierte en N/D la ganancia de las demás: Cartera pintaba N/D e Inicio
+ * el porcentaje parcial sobre el MISMO resumen. N/D solo sin ninguna
+ * posición valorada. Todas las superficies deben usar esta función, nunca
+ * una copia local de la condición.
+ */
+export function portfolioGainDisplay(summary: PortfolioInsightSummary | null | undefined): {
+    displayable: boolean;
+    /** true si alguna posición quedó fuera del cálculo parcial. */
+    partial: boolean;
+} {
+    const insight = buildPortfolioInsight(summary);
+    return insight.kind === 'movement'
+        ? { displayable: true, partial: insight.partial }
+        : { displayable: false, partial: false };
+}
