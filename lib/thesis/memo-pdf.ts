@@ -53,6 +53,168 @@ export function headingNeedsNewPage(y: number, pageHeight: number, bottomMargin:
   return y > pageHeight - bottomMargin - HEADING_MIN_ROOM;
 }
 
+/**
+ * Maqueta del PDF. La heredada (cuerpo 10 pt, líneas de ~105 caracteres)
+ * es la de siempre; la legible (tras flag del backend, queja 2026-12-12
+ * «muchísimo texto y pequeño») pone el cuerpo a 11,5 pt en una columna
+ * de 392 pt (~74 caracteres/línea), interlineado 1,55, párrafos cortos
+ * con blanco, tablas a 10 pt con relleno y gráficos grandes, aunque
+ * salgan más páginas. Espeja `thesis_pdf_readability.py` del backend.
+ */
+export type PdfLayout = {
+  readable: boolean;
+  marginX: number;
+  marginY: number;
+  /** Ancho de la columna de texto (tablas/gráficos usan todo el ancho útil). */
+  textWidth: number | null;
+  bodyPt: number;
+  lineGap: number;
+  leadingRatio: number;
+  tablePt: number;
+  tablePadX: number;
+  tablePadY: number;
+  h1Pt: number;
+  h2Pt: number;
+  h3Pt: number;
+  h4Pt: number;
+  listPt: number;
+  quotePt: number;
+  codePt: number;
+  chartHeight: number;
+  chartPlotHeight: number;
+  chartTitlePt: number;
+  chartAxisPt: number;
+  chartLabelPt: number;
+  chartLegendPt: number;
+  paragraphSpace: number;
+  blankSpace: number;
+  listSpace: number;
+  headingMinRoom: number;
+};
+
+export const LEGACY_LAYOUT: PdfLayout = {
+  readable: false, marginX: 56, marginY: 56, textWidth: null,
+  bodyPt: 10, lineGap: 3, leadingRatio: 1.46,
+  tablePt: 9.5, tablePadX: 6, tablePadY: 4,
+  h1Pt: 22, h2Pt: 16, h3Pt: 11, h4Pt: 10,
+  listPt: 10, quotePt: 9.5, codePt: 8.5,
+  chartHeight: 196, chartPlotHeight: 128, chartTitlePt: 11,
+  chartAxisPt: 7.5, chartLabelPt: 8, chartLegendPt: 8.5,
+  paragraphSpace: 0.12, blankSpace: 0.3, listSpace: 0.14,
+  headingMinRoom: HEADING_MIN_ROOM,
+};
+
+export const READABLE_LAYOUT: PdfLayout = {
+  readable: true, marginX: 72, marginY: 64, textWidth: 392,
+  bodyPt: 11.5, lineGap: 4.5, leadingRatio: 1.55,
+  tablePt: 10, tablePadX: 9, tablePadY: 7,
+  h1Pt: 26, h2Pt: 20, h3Pt: 13.5, h4Pt: 11.5,
+  listPt: 11.5, quotePt: 11, codePt: 9.5,
+  chartHeight: 272, chartPlotHeight: 184, chartTitlePt: 13,
+  chartAxisPt: 9.5, chartLabelPt: 10, chartLegendPt: 10,
+  paragraphSpace: 0.55, blankSpace: 0.35, listSpace: 0.32,
+  headingMinRoom: 130,
+};
+
+/** Caracteres por línea estimados: Helvetica promedia ~0,457 em/carácter
+ *  en castellano (medido con pdfkit sobre prosa real). */
+export const AVG_CHAR_EM = 0.457;
+export const MAX_CHARS_PER_PAGE = 3200;
+export const MAX_PARAGRAPH_CHARS = 560;
+
+export type ReadabilityReport = {
+  ok: boolean;
+  issues: string[];
+  metrics: {
+    bodyPt: number; tablePt: number; leadingRatio: number;
+    lineChars: number; charsPerPage: number;
+    headings2: number; headings3: number; longestParagraphChars: number;
+  };
+};
+
+/** Parte un párrafo-muro en párrafos cortos por frases, sin tocar palabras. */
+export function splitReadableParagraph(text: string, maxChars = MAX_PARAGRAPH_CHARS): string[] {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (clean.length <= maxChars) return clean ? [clean] : [];
+  const sentences = clean.split(/(?<=[.!?…])\s+(?=[¿¡"«(A-ZÁÉÍÓÚÑ0-9])/u);
+  const parts: string[] = [];
+  let current = '';
+  for (const sentence of sentences) {
+    if (current && current.length + 1 + sentence.length > maxChars) {
+      parts.push(current);
+      current = sentence;
+    } else {
+      current = current ? `${current} ${sentence}` : sentence;
+    }
+  }
+  if (current) parts.push(current);
+  return parts;
+}
+
+/**
+ * Puerta de legibilidad: fuente mínima de cuerpo/tablas, densidad máxima
+ * de caracteres por página, jerarquía presente y longitud de línea. Si
+ * no cumple, el PDF se rotula y no se presenta como informe profesional
+ * (no bloquea la descarga ni oculta cifras).
+ */
+export function evaluatePdfReadability(
+  markdown: string,
+  layout: PdfLayout = READABLE_LAYOUT,
+  pageWidth = 595.28,
+  pageHeight = 841.89,
+): ReadabilityReport {
+  const contentWidth = pageWidth - layout.marginX * 2;
+  const textWidth = layout.textWidth ?? contentWidth;
+  const lineChars = textWidth / (layout.bodyPt * AVG_CHAR_EM);
+  const linesPerPage = Math.floor(
+    (pageHeight - layout.marginY * 2) / (layout.bodyPt * layout.leadingRatio),
+  );
+  const charsPerPage = Math.round(linesPerPage * lineChars);
+  let headings2 = 0;
+  let headings3 = 0;
+  let longest = 0;
+  let inFence = false;
+  for (const line of markdown.split('\n')) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith('```')) { inFence = !inFence; continue; }
+    if (inFence || !trimmed) continue;
+    if (trimmed.startsWith('## ')) headings2 += 1;
+    else if (trimmed.startsWith('### ')) headings3 += 1;
+    else if (/^(# |\||>|[-*] )/.test(trimmed)) continue;
+    else {
+      for (const part of splitReadableParagraph(trimmed)) {
+        longest = Math.max(longest, part.length);
+      }
+    }
+  }
+  const issues: string[] = [];
+  if (layout.bodyPt < 11) issues.push(`cuerpo a ${layout.bodyPt} pt (< 11 pt)`);
+  if (layout.tablePt < 9.5) issues.push(`tablas a ${layout.tablePt} pt (< 9,5 pt)`);
+  if (layout.leadingRatio < 1.45) issues.push(`interlineado ${layout.leadingRatio} (< 1,45)`);
+  if (lineChars < 65 || lineChars > 75) {
+    issues.push(`línea de ${Math.round(lineChars)} caracteres (fuera de 65-75)`);
+  }
+  if (charsPerPage > MAX_CHARS_PER_PAGE) {
+    issues.push(`densidad de ${charsPerPage} caracteres/página (> ${MAX_CHARS_PER_PAGE})`);
+  }
+  if (headings2 < 3) issues.push(`jerarquía insuficiente: ${headings2} secciones (mínimo 3)`);
+  if (headings2 >= 5 && headings3 === 0) {
+    issues.push('sin subtítulos: secciones largas sin jerarquía interna');
+  }
+  if (longest > MAX_PARAGRAPH_CHARS) {
+    issues.push(`párrafo de ${longest} caracteres sin corte de frase (máximo ${MAX_PARAGRAPH_CHARS})`);
+  }
+  return {
+    ok: issues.length === 0,
+    issues,
+    metrics: {
+      bodyPt: layout.bodyPt, tablePt: layout.tablePt,
+      leadingRatio: layout.leadingRatio, lineChars: Math.round(lineChars * 10) / 10,
+      charsPerPage, headings2, headings3, longestParagraphChars: longest,
+    },
+  };
+}
+
 export type MemoPdfOptions = {
   /** Idioma del pie de página. Por defecto castellano (las tesis no cambian). */
   locale?: 'es' | 'en';
@@ -60,6 +222,8 @@ export type MemoPdfOptions = {
   cover?: boolean;
   /** Índice con páginas reales tras la portada (si hay secciones suficientes). */
   toc?: boolean;
+  /** Maqueta legible; por defecto manda el flag del backend en los metadatos. */
+  readable?: boolean;
 };
 
 export const FOOTER_TEXT = {
@@ -99,6 +263,8 @@ export type ThesisPdfMetadata = {
     missing: string[];
     blocks: Record<string, 'present' | 'missing' | 'not_applicable'>;
   };
+  /** Legibilidad (backend, tras flag): ausente con el flag apagado. */
+  readability?: { enabled: boolean; body_pt?: number; table_pt?: number };
 };
 
 const COMPLETENESS_LABELS: Record<string, { es: string; en: string }> = {
@@ -209,7 +375,7 @@ function writeInline(
   tokens: InlineToken[],
   size: number,
   color: string,
-  opts: { x?: number; width?: number } = {},
+  opts: { x?: number; width?: number; lineGap?: number } = {},
 ) {
   tokens.forEach((token, index) => {
     const last = index === tokens.length - 1;
@@ -219,7 +385,7 @@ function writeInline(
       .fillColor(token.url ? ACCENT_DARK : token.italic ? MUTED : color);
     const options: PDFKit.Mixins.TextOptions = {
       continued: !last,
-      lineGap: 3,
+      lineGap: opts.lineGap ?? 3,
       ...(token.url ? { link: token.url, underline: true } : { underline: false }),
       ...(opts.width ? { width: opts.width } : {}),
     };
@@ -241,11 +407,14 @@ function tableRow(
   x: number,
   header: boolean,
   zebra: boolean,
+  layout: PdfLayout = LEGACY_LAYOUT,
 ) {
   const plain = cells.map(plainCell);
-  doc.font(header ? 'Helvetica-Bold' : 'Helvetica').fontSize(9.5);
+  doc.font(header ? 'Helvetica-Bold' : 'Helvetica').fontSize(layout.tablePt);
   const rowHeight =
-    Math.max(...plain.map((cell, i) => doc.heightOfString(cell.text, { width: widths[i] - 12 }))) + 8;
+    Math.max(...plain.map((cell, i) => doc.heightOfString(cell.text, {
+      width: widths[i] - layout.tablePadX * 2, lineGap: layout.readable ? 2 : 0,
+    }))) + layout.tablePadY * 2;
   const y = doc.y;
   if (header) {
     doc.rect(x, y - 2, widths.reduce((a, b) => a + b, 0), rowHeight).fill(ACCENT);
@@ -257,10 +426,11 @@ function tableRow(
     const numeric = !header && NUMERIC_CELL.test(cell.text.trim());
     doc
       .font(header ? 'Helvetica-Bold' : 'Helvetica')
-      .fontSize(9.5)
+      .fontSize(layout.tablePt)
       .fillColor(header ? '#ffffff' : cell.url ? ACCENT_DARK : INK)
-      .text(cell.text, cx + 6, y + 2, {
-        width: widths[i] - 12,
+      .text(cell.text, cx + layout.tablePadX, y + layout.tablePadY - 2, {
+        width: widths[i] - layout.tablePadX * 2,
+        lineGap: layout.readable ? 2 : 0,
         align: numeric ? 'right' : 'left',
         ...(cell.url ? { link: cell.url, underline: true } : {}),
       });
@@ -360,18 +530,19 @@ function renderChart(
   left: number,
   width: number,
   locale: 'es' | 'en',
+  layout: PdfLayout = LEGACY_LAYOUT,
 ) {
-  const height = 196;
+  const height = layout.chartHeight;
   if (doc.y + height > doc.page.height - doc.page.margins.bottom) doc.addPage();
   const top = doc.y;
   if (chart.title) {
-    doc.font('Helvetica-Bold').fontSize(11).fillColor(INK)
+    doc.font('Helvetica-Bold').fontSize(layout.chartTitlePt).fillColor(INK)
       .text(chart.title, left, top, { width });
   }
   const plotX = left + 58;
   const plotW = width - 70;
-  const plotY = top + (chart.title ? 24 : 6);
-  const plotH = 128;
+  const plotY = top + (chart.title ? (layout.readable ? 30 : 24) : 6);
+  const plotH = layout.chartPlotHeight;
   const all = chart.series.flatMap((entry) => entry.values);
   let lo = Math.min(0, ...all);
   let hi = Math.max(0, ...all);
@@ -386,7 +557,7 @@ function renderChart(
     const value = lo + ((hi - lo) * i) / 4;
     const y = yFor(value);
     doc.moveTo(plotX, y).lineTo(plotX + plotW, y).lineWidth(0.4).strokeColor(RULE).stroke();
-    doc.font('Helvetica').fontSize(7.5).fillColor(MUTED)
+    doc.font('Helvetica').fontSize(layout.chartAxisPt).fillColor(MUTED)
       .text(fmtChartValue(value, chart.unit, locale), left, y - 4, { width: 52, align: 'right' });
   }
   // Eje cero destacado cuando hay negativos.
@@ -397,7 +568,7 @@ function renderChart(
 
   const groupW = plotW / chart.labels.length;
   if (chart.type === 'bar') {
-    const barW = Math.min(34, (groupW * 0.72) / chart.series.length);
+    const barW = Math.min(layout.readable ? 46 : 34, (groupW * 0.72) / chart.series.length);
     chart.labels.forEach((label, gi) => {
       const groupX = plotX + gi * groupW + (groupW - barW * chart.series.length) / 2;
       chart.series.forEach((entry, si) => {
@@ -408,7 +579,7 @@ function renderChart(
         doc.rect(x + 1, value >= 0 ? y : yFor(0), barW - 2, h)
           .fill(CHART_COLORS[si % CHART_COLORS.length]);
         if (chart.series.length === 1) {
-          doc.font('Helvetica-Bold').fontSize(7.5).fillColor(INK).text(
+          doc.font('Helvetica-Bold').fontSize(layout.chartAxisPt).fillColor(INK).text(
             fmtChartValue(value, '', locale),
             x - 8,
             (value >= 0 ? y : yFor(0) + h) + (value >= 0 ? -11 : 3),
@@ -416,7 +587,7 @@ function renderChart(
           );
         }
       });
-      doc.font('Helvetica').fontSize(8).fillColor(MUTED).text(
+      doc.font('Helvetica').fontSize(layout.chartLabelPt).fillColor(MUTED).text(
         label, plotX + gi * groupW, plotY + plotH + 5,
         { width: groupW, align: 'center', lineBreak: false, ellipsis: true },
       );
@@ -437,7 +608,7 @@ function renderChart(
       });
     });
     chart.labels.forEach((label, gi) => {
-      doc.font('Helvetica').fontSize(8).fillColor(MUTED).text(
+      doc.font('Helvetica').fontSize(layout.chartLabelPt).fillColor(MUTED).text(
         label, plotX + gi * groupW, plotY + plotH + 5,
         { width: groupW, align: 'center', lineBreak: false, ellipsis: true },
       );
@@ -445,13 +616,13 @@ function renderChart(
   }
 
   // Leyenda (solo si aporta: varias series o serie con nombre).
-  const legendY = plotY + plotH + 22;
+  const legendY = plotY + plotH + (layout.readable ? 28 : 22);
   if (chart.series.length > 1 || chart.series[0]?.name) {
     let lx = plotX;
     chart.series.forEach((entry, si) => {
       const name = entry.name || `${locale === 'en' ? 'Series' : 'Serie'} ${si + 1}`;
       doc.rect(lx, legendY + 1, 10, 7).fill(CHART_COLORS[si % CHART_COLORS.length]);
-      doc.font('Helvetica').fontSize(8.5).fillColor(INK)
+      doc.font('Helvetica').fontSize(layout.chartLegendPt).fillColor(INK)
         .text(name, lx + 14, legendY, { lineBreak: false });
       lx += 14 + doc.widthOfString(name) + 18;
     });
@@ -501,6 +672,8 @@ function renderCover(
   title: string,
   meta: ThesisPdfMetadata | null,
   locale: 'es' | 'en',
+  layout: PdfLayout = LEGACY_LAYOUT,
+  readability: ReadabilityReport | null = null,
 ) {
   const left = doc.page.margins.left;
   const width = doc.page.width - left - doc.page.margins.right;
@@ -512,7 +685,7 @@ function renderCover(
   doc.moveDown(0.4);
   doc
     .font('Helvetica')
-    .fontSize(10)
+    .fontSize(layout.readable ? 11 : 10)
     .fillColor(MUTED)
     .text(en ? 'Investment thesis memo' : 'Memo de tesis de inversión', left, doc.y);
   doc.moveDown(1.6);
@@ -541,8 +714,10 @@ function renderCover(
     // rating; las cifras publicadas no se ocultan (son las de la ficha),
     // pero el documento no se presenta como informe profesional completo.
     const incomplete = meta.completeness !== undefined && !meta.completeness.complete;
+    const unreadable = readability !== null && !readability.ok;
     const chips = [
       incomplete ? (en ? 'Incomplete draft' : 'Borrador incompleto') : null,
+      unreadable ? (en ? 'Readability not verified' : 'Legibilidad no verificada') : null,
       meta.draft ? (en ? 'Draft' : 'Borrador') : meta.rating,
       meta.status,
       `${en ? 'Version' : 'Versión'} ${meta.version}`,
@@ -550,7 +725,7 @@ function renderCover(
     ].filter(Boolean) as string[];
     let cx = left;
     const cy = doc.y;
-    doc.font('Helvetica-Bold').fontSize(9.5);
+    doc.font('Helvetica-Bold').fontSize(layout.readable ? 10 : 9.5);
     for (const chip of chips) {
       const w = doc.widthOfString(chip) + 18;
       if (cx + w > left + width) break;
@@ -567,8 +742,18 @@ function renderCover(
       const warning = en
         ? `Incomplete draft: core blocks are missing (${missing}). This is not a complete professional report; the body lists what is missing and where it was looked for.`
         : `Borrador incompleto: faltan bloques núcleo (${missing}). No es un informe profesional completo; el cuerpo lista los faltantes y dónde se buscaron.`;
-      doc.font('Helvetica-Bold').fontSize(9.5).fillColor(INK)
+      doc.font('Helvetica-Bold').fontSize(layout.readable ? 10.5 : 9.5).fillColor(INK)
         .text(warning, left, doc.y, { width, lineGap: 2 });
+      doc.moveDown(0.8);
+    }
+    if (unreadable) {
+      const warning = en
+        ? `Readability not verified (${readability.issues.join('; ')}). ` +
+          'This is not presented as a complete professional report.'
+        : `Legibilidad no verificada (${readability.issues.join('; ')}). ` +
+          'No se presenta como informe profesional completo.';
+      doc.font('Helvetica-Bold').fontSize(layout.readable ? 10.5 : 9.5).fillColor(INK)
+        .text(warning, left, doc.y, { width, lineGap: layout.readable ? 4 : 2 });
       doc.moveDown(0.8);
     }
 
@@ -721,7 +906,7 @@ function renderCover(
     left + 14,
     boxY + 12,
   );
-  doc.font('Helvetica').fontSize(9).fillColor(WARN_INK).text(
+  doc.font('Helvetica').fontSize(layout.readable ? 10 : 9).fillColor(WARN_INK).text(
     en
       ? 'Informational research document composed from the stored thesis version. ' +
           'Scenarios are model outputs under assumptions, not guaranteed price targets ' +
@@ -748,10 +933,11 @@ function renderToc(
   headings: Heading[],
   locale: 'es' | 'en',
   pageOffset: number,
+  layout: PdfLayout = LEGACY_LAYOUT,
 ) {
   const left = doc.page.margins.left;
   const width = doc.page.width - left - doc.page.margins.right;
-  doc.font('Display').fontSize(22).fillColor(INK)
+  doc.font('Display').fontSize(layout.readable ? 24 : 22).fillColor(INK)
     .text(locale === 'en' ? 'Contents' : 'Índice', left, doc.y, { ...SIN_LIGADURAS });
   doc.moveDown(0.3);
   doc.moveTo(left, doc.y).lineTo(left + width, doc.y).lineWidth(0.75).strokeColor(ACCENT).stroke();
@@ -765,12 +951,12 @@ function renderToc(
     const label = heading.level === 2 ? `${sectionNumber}. ${heading.title}` : heading.title;
     doc
       .font(heading.level === 2 ? 'Helvetica-Bold' : 'Helvetica')
-      .fontSize(heading.level === 2 ? 10.5 : 9.5)
+      .fontSize(heading.level === 2 ? (layout.readable ? 11.5 : 10.5) : (layout.readable ? 10.5 : 9.5))
       .fillColor(INK)
       .text(label, left + indent, y, { width: width - indent - 44, lineBreak: false, ellipsis: true });
     doc.font('Helvetica').fontSize(10).fillColor(MUTED)
       .text(String(heading.page - pageOffset), left + width - 40, y, { width: 40, align: 'right' });
-    doc.y = y + (heading.level === 2 ? 22 : 18);
+    doc.y = y + (heading.level === 2 ? (layout.readable ? 27 : 22) : (layout.readable ? 23 : 18));
   }
 }
 
@@ -781,12 +967,15 @@ async function renderMemo(
 ): Promise<RenderResult> {
   const locale = options.locale === 'en' ? 'en' : 'es';
   const { metadata, markdown: body } = extractPdfMetadata(markdown);
+  const readable = options.readable ?? metadata?.readability?.enabled === true;
+  const layout = readable ? READABLE_LAYOUT : LEGACY_LAYOUT;
+  const readability = readable ? evaluatePdfReadability(body, layout) : null;
   const title = body.split('\n')[0]?.replace(/^#\s*/, '') ?? 'Tesis';
   const doc = new PDFDocument({
     size: 'A4',
     // bufferPages: cabecera/pie se escriben al final en todas las paginas.
     bufferPages: true,
-    margins: { top: 56, bottom: 56, left: 56, right: 56 },
+    margins: { top: layout.marginY, bottom: layout.marginY, left: layout.marginX, right: layout.marginX },
     info: {
       Title: title,
       Author: 'GerarAI',
@@ -805,21 +994,39 @@ async function renderMemo(
   doc.registerFont('Display', DISPLAY);
   doc.registerFont('DisplayItalic', DISPLAY_ITALIC);
 
-  const contentWidth = doc.page.width - 112;
+  const contentWidth = doc.page.width - layout.marginX * 2;
   const left = doc.page.margins.left;
+  const textWidth = layout.textWidth ?? contentWidth;
+  const textLeft = left + (contentWidth - textWidth) / 2;
   const headings: Heading[] = [];
   let outlineSection: PDFKit.PDFOutline | null = null;
   const currentPage = () => doc.bufferedPageRange().start + doc.bufferedPageRange().count;
 
   let coverPages = 0;
   if (options.cover) {
-    renderCover(doc, title, metadata, locale);
+    renderCover(doc, title, metadata, locale, layout, readability);
     coverPages = 1;
     doc.addPage();
   }
   if (options.toc && tocHeadings && tocHeadings.length >= 3) {
-    renderToc(doc, tocHeadings, locale, coverPages);
+    renderToc(doc, tocHeadings, locale, coverPages, layout);
     doc.addPage();
+  }
+
+  if (readability && !readability.ok && !options.cover) {
+    const warning = locale === 'en'
+      ? `Readability not verified (${readability.issues.join('; ')}). ` +
+        'This is not presented as a complete professional report.'
+      : `Legibilidad no verificada (${readability.issues.join('; ')}). ` +
+        'No se presenta como informe profesional completo.';
+    doc.font('Helvetica-Bold').fontSize(10.5);
+    const height = doc.heightOfString(warning, { width: textWidth - 24, lineGap: 4 }) + 14;
+    const y = doc.y;
+    doc.rect(textLeft, y - 2, textWidth, height).fill(WARN_BG);
+    doc.rect(textLeft, y - 2, 3, height).fill(WARN_INK);
+    doc.fillColor(WARN_INK).text(warning, textLeft + 12, y + 5, { width: textWidth - 24, lineGap: 4 });
+    doc.y = y + height + 10;
+    doc.x = left;
   }
 
   const lines = body.split('\n');
@@ -840,16 +1047,17 @@ async function renderMemo(
       if (isChart) {
         // Gráfico declarado: válido se pinta; inválido se omite sin romper.
         const chart = parseMemoChart(code.join('\n'));
-        if (chart) renderChart(doc, chart, left, contentWidth, locale);
+        if (chart) renderChart(doc, chart, left, contentWidth, locale, layout);
         continue;
       }
       for (const codeLine of code) {
         if (doc.y > doc.page.height - doc.page.margins.bottom - 16) doc.addPage();
         const y = doc.y;
-        doc.rect(left, y - 1, contentWidth, 13).fill(ZEBRA);
-        doc.font('Courier').fontSize(8.5).fillColor(INK)
+        const codeH = layout.readable ? 16 : 13;
+        doc.rect(left, y - 1, contentWidth, codeH).fill(ZEBRA);
+        doc.font('Courier').fontSize(layout.codePt).fillColor(INK)
           .text(codeLine || ' ', left + 6, y + 1, { width: contentWidth - 12, lineBreak: false, ellipsis: true });
-        doc.y = y + 13;
+        doc.y = y + codeH;
         doc.x = left;
       }
       doc.moveDown(0.4);
@@ -874,30 +1082,33 @@ async function renderMemo(
       const widths = columnWidths(rows, contentWidth);
       const bottom = () => doc.page.height - doc.page.margins.bottom;
       const rowHeight = (cells: string[], bold: boolean) => {
-        doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(9.5);
+        doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(layout.tablePt);
         return (
           Math.max(
             ...cells.map((cell, c) =>
-              doc.heightOfString(plainCell(cell).text, { width: widths[c] - 12 }),
+              doc.heightOfString(plainCell(cell).text, {
+                width: widths[c] - layout.tablePadX * 2,
+                lineGap: layout.readable ? 2 : 0,
+              }),
             ),
-          ) + 8
+          ) + layout.tablePadY * 2
         );
       };
       if (header) {
         if (doc.y + rowHeight(header, true) + (bodyRows[0] ? rowHeight(bodyRows[0], false) : 0) > bottom()) {
           doc.addPage();
         }
-        tableRow(doc, header, widths, left, true, false);
+        tableRow(doc, header, widths, left, true, false, layout);
       }
       bodyRows.forEach((row, index) => {
         if (doc.y + rowHeight(row, false) > bottom()) {
           doc.addPage();
           // La cabecera se repite: una tabla partida nunca queda sin contexto.
-          if (header) tableRow(doc, header, widths, left, true, false);
+          if (header) tableRow(doc, header, widths, left, true, false, layout);
         }
-        tableRow(doc, row, widths, left, false, index % 2 === 1);
+        tableRow(doc, row, widths, left, false, index % 2 === 1, layout);
       });
-      doc.moveDown(0.5);
+      doc.moveDown(layout.readable ? 0.8 : 0.5);
       continue;
     }
     if (line.startsWith('# ')) {
@@ -909,47 +1120,51 @@ async function renderMemo(
       }
       firstTitle = false;
       doc.moveDown(0.4);
-      doc.font('Display').fontSize(22).fillColor(INK).text(line.slice(2), { lineGap: 2, ...SIN_LIGADURAS });
+      doc.font('Display').fontSize(layout.h1Pt).fillColor(INK)
+        .text(line.slice(2), textLeft, doc.y, { width: textWidth, lineGap: layout.readable ? 3 : 2, ...SIN_LIGADURAS });
       doc.moveDown(0.2);
-      doc.moveTo(left, doc.y).lineTo(left + contentWidth, doc.y).lineWidth(0.75).strokeColor(ACCENT).stroke();
-      doc.moveDown(0.5);
+      doc.moveTo(textLeft, doc.y).lineTo(textLeft + textWidth, doc.y).lineWidth(0.75).strokeColor(ACCENT).stroke();
+      doc.moveDown(layout.readable ? 0.8 : 0.5);
     } else if (line.startsWith('## ')) {
       // Un título de sección nunca queda solo al pie de página.
-      if (headingNeedsNewPage(doc.y, doc.page.height, doc.page.margins.bottom)) doc.addPage();
-      doc.moveDown(0.8);
+      if (doc.y > doc.page.height - doc.page.margins.bottom - layout.headingMinRoom) doc.addPage();
+      doc.moveDown(layout.readable ? 1.1 : 0.8);
       const heading = plainCell(line.slice(3)).text;
       headings.push({ title: heading, level: 2, page: currentPage() });
       outlineSection = doc.outline.addItem(heading);
-      doc.font('Display').fontSize(16).fillColor(ACCENT).text(heading, { lineGap: 2, ...SIN_LIGADURAS });
-      doc.moveDown(0.25);
+      doc.font('Display').fontSize(layout.h2Pt).fillColor(ACCENT)
+        .text(heading, textLeft, doc.y, { width: textWidth, lineGap: layout.readable ? 3 : 2, ...SIN_LIGADURAS });
+      doc.moveDown(layout.readable ? 0.45 : 0.25);
     } else if (line.startsWith('### ') || line.startsWith('#### ')) {
       const level4 = line.startsWith('#### ');
-      if (doc.y > doc.page.height - doc.page.margins.bottom - 54) doc.addPage();
-      doc.moveDown(0.5);
+      if (doc.y > doc.page.height - doc.page.margins.bottom - (layout.readable ? 76 : 54)) doc.addPage();
+      doc.moveDown(layout.readable ? 0.8 : 0.5);
       const heading = plainCell(line.slice(level4 ? 5 : 4)).text;
       if (!level4) {
         headings.push({ title: heading, level: 3, page: currentPage() });
         (outlineSection ?? doc.outline).addItem(heading);
       }
-      doc.font('Helvetica-Bold').fontSize(level4 ? 10 : 11).fillColor(INK)
-        .text(heading, { lineGap: 2 });
-      doc.moveDown(0.15);
+      doc.font('Helvetica-Bold').fontSize(level4 ? layout.h4Pt : layout.h3Pt).fillColor(INK)
+        .text(heading, textLeft, doc.y, { width: textWidth, lineGap: layout.readable ? 3 : 2 });
+      doc.moveDown(layout.readable ? 0.35 : 0.15);
     } else if (/^\s*[-*] /.test(line) || /^\s*\d+[.)] /.test(line)) {
       const indentMatch = line.match(/^(\s*)/)?.[1].length ?? 0;
       const level = Math.min(3, Math.floor(indentMatch / 2));
       const numbered = line.trimStart().match(/^(\d+[.)])\s+(.*)$/);
       const marker = numbered ? numbered[1] : '•';
       const content = numbered ? numbered[2] : line.trimStart().slice(2);
-      const x = left + 12 + level * 16;
+      const x = textLeft + 12 + level * 16;
       // Marcador y texto juntos: si el item no cabe al pie, salta entero
       // (antes el marcador quedaba solo en una pagina casi en blanco).
-      if (doc.y > doc.page.height - doc.page.margins.bottom - 34) doc.addPage();
+      if (doc.y > doc.page.height - doc.page.margins.bottom - (layout.readable ? 44 : 34)) doc.addPage();
       const y = doc.y;
-      doc.font('Helvetica').fontSize(10).fillColor(ACCENT).text(marker, x, y, { width: 16 });
+      doc.font('Helvetica').fontSize(layout.listPt).fillColor(ACCENT).text(marker, x, y, { width: 16 });
       doc.y = y;
-      writeInline(doc, parseInline(content), 10, INK, { x: x + 16, width: contentWidth - 28 - level * 16 });
+      writeInline(doc, parseInline(content), layout.listPt, INK, {
+        x: x + 16, width: textWidth - 28 - level * 16, lineGap: layout.lineGap,
+      });
       doc.x = left;
-      doc.moveDown(0.14);
+      doc.moveDown(layout.listSpace);
     } else if (line.startsWith('> ')) {
       // Avisos como caja con barra lateral, no cursiva marron suelta.
       const quoteLines: string[] = [];
@@ -963,28 +1178,39 @@ async function renderMemo(
         if (!quoteLine.trim()) continue;
         const isBullet = quoteLine.startsWith('- ');
         const text = isBullet ? `•  ${quoteLine.slice(2)}` : quoteLine;
-        doc.font('Helvetica').fontSize(9.5);
-        const height = doc.heightOfString(plainCell(text).text, { width: contentWidth - 24 }) + 6;
+        doc.font('Helvetica').fontSize(layout.quotePt);
+        const height = doc.heightOfString(plainCell(text).text, {
+          width: textWidth - 24, lineGap: layout.readable ? layout.lineGap : 0,
+        }) + (layout.readable ? 12 : 6);
         if (doc.y + height > doc.page.height - doc.page.margins.bottom) doc.addPage();
         const y = doc.y;
-        doc.rect(left, y - 2, contentWidth, height).fill(WARN_BG);
-        doc.rect(left, y - 2, 3, height).fill(WARN_INK);
-        doc.y = y + 1;
-        writeInline(doc, parseInline(text), 9.5, WARN_INK, { x: left + 12, width: contentWidth - 24 });
+        doc.rect(textLeft, y - 2, textWidth, height).fill(WARN_BG);
+        doc.rect(textLeft, y - 2, 3, height).fill(WARN_INK);
+        doc.y = y + (layout.readable ? 4 : 1);
+        writeInline(doc, parseInline(text), layout.quotePt, WARN_INK, {
+          x: textLeft + 12, width: textWidth - 24, lineGap: layout.lineGap,
+        });
         doc.y = Math.max(doc.y, y + height);
         doc.x = left;
       }
-      doc.moveDown(0.35);
+      doc.moveDown(layout.readable ? 0.6 : 0.35);
     } else if (line === '---') {
-      doc.moveDown(0.6);
-      doc.moveTo(left, doc.y).lineTo(left + contentWidth, doc.y).lineWidth(0.5).strokeColor(RULE).stroke();
-      doc.moveDown(0.6);
+      doc.moveDown(layout.readable ? 0.9 : 0.6);
+      doc.moveTo(textLeft, doc.y).lineTo(textLeft + textWidth, doc.y).lineWidth(0.5).strokeColor(RULE).stroke();
+      doc.moveDown(layout.readable ? 0.9 : 0.6);
     } else if (line.trim() !== '') {
-      writeInline(doc, parseInline(line), 10, INK, { x: left, width: contentWidth });
-      doc.x = left;
-      doc.moveDown(0.12);
+      // Legible: el párrafo-muro se parte por frases con blanco entre
+      // partes (mismas palabras, otra respiración). Heredado: tal cual.
+      const parts = layout.readable ? splitReadableParagraph(line) : [line];
+      for (const part of parts) {
+        writeInline(doc, parseInline(part), layout.bodyPt, INK, {
+          x: textLeft, width: textWidth, lineGap: layout.lineGap,
+        });
+        doc.x = left;
+        doc.moveDown(layout.paragraphSpace);
+      }
     } else {
-      doc.moveDown(0.3);
+      doc.moveDown(layout.blankSpace);
     }
     i += 1;
   }
@@ -1001,22 +1227,22 @@ async function renderMemo(
     doc.page.margins.top = 0;
     if (options.cover) {
       const header = metadata ? `${metadata.ticker} · ${metadata.name}` : title;
-      doc.font('Helvetica').fontSize(8).fillColor(MUTED)
-        .text(header, 56, 34, { width: contentWidth - 70, lineBreak: false, ellipsis: true });
-      doc.font('Helvetica-Bold').fontSize(8).fillColor(ACCENT)
-        .text('GERARAI', 56, 34, { width: contentWidth, align: 'right', lineBreak: false });
+      doc.font('Helvetica').fontSize(layout.readable ? 9 : 8).fillColor(MUTED)
+        .text(header, left, 34, { width: contentWidth - 70, lineBreak: false, ellipsis: true });
+      doc.font('Helvetica-Bold').fontSize(layout.readable ? 9 : 8).fillColor(ACCENT)
+        .text('GERARAI', left, 34, { width: contentWidth, align: 'right', lineBreak: false });
       doc.moveTo(left, 48).lineTo(left + contentWidth, 48).lineWidth(0.4).strokeColor(RULE).stroke();
     }
     const bottom = doc.page.height - 40;
-    doc.font('DisplayItalic').fontSize(9).fillColor(MUTED).text(FOOTER_TEXT[locale], 56, bottom, {
+    doc.font('DisplayItalic').fontSize(layout.readable ? 9.5 : 9).fillColor(MUTED).text(FOOTER_TEXT[locale], left, bottom, {
       width: contentWidth, align: 'left', lineBreak: false, ...SIN_LIGADURAS,
     });
     const shown = options.cover ? p : p + 1;
     const shownTotal = options.cover ? total - 1 : total;
     const footerDate = fmtDate(metadata?.generated_at ?? new Date().toISOString(), locale);
-    doc.font('Helvetica').fontSize(9).fillColor(MUTED).text(
+    doc.font('Helvetica').fontSize(layout.readable ? 9.5 : 9).fillColor(MUTED).text(
       `${footerDate ? `${footerDate} · ` : ''}${shown} / ${shownTotal}`,
-      56, bottom, { width: contentWidth, align: 'right', lineBreak: false },
+      left, bottom, { width: contentWidth, align: 'right', lineBreak: false },
     );
     doc.page.margins.bottom = bottomMargin;
     doc.page.margins.top = topMargin;
