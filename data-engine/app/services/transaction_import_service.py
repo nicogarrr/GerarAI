@@ -31,7 +31,7 @@ from app.core.local_date import local_today
 from app.core.tenancy import tenant_filters
 from app.models.entities import Company, Transaction
 from app.services.audit_service import record_audit_event
-from app.services.document_ingestion_service import guard_ooxml_zip
+from app.services.document_ingestion_service import guard_ooxml_zip, guard_xlsx_dimensions
 from app.services.number_parsing import parse_localized_number
 from app.services.portfolio_ledger_service import PortfolioLedgerService, PortfolioOversellError
 from app.services.tax_report_service import CASH_UNIT_QUANTITIES
@@ -496,9 +496,12 @@ def parse_file_rows(file_bytes: bytes, filename: str = "") -> tuple[list[str], l
         # cientos de MB en memoria (zip bomb). Misma guarda que la ingesta de
         # documentos, aplicada antes de abrir con openpyxl.
         guard_ooxml_zip(file_bytes)
+        # Hoja dispersa: el ZIP puede pesar KB y declarar millones de
+        # filas/columnas; sin esta guarda iter_rows las recorre en memoria.
+        guard_xlsx_dimensions(file_bytes)
         try:
             import openpyxl
-            wb = openpyxl.load_workbook(io.BytesIO(file_bytes), data_only=True)
+            wb = openpyxl.load_workbook(io.BytesIO(file_bytes), data_only=True, read_only=True)
             # La pestaña activa puede ser un gráfico (Chartsheet, sin filas) si
             # el libro se guardó con ella seleccionada: entonces se leen las
             # hojas de cálculo en orden y gana la primera con datos.

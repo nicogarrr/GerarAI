@@ -119,6 +119,52 @@ def _guard_ooxml_zip(content: bytes) -> None:
 guard_ooxml_zip = _guard_ooxml_zip
 
 
+def guard_xlsx_dimensions(content: bytes) -> None:
+    """Rechaza XLSX cuyas hojas declaran dimensiones desproporcionadas.
+
+    El tamaño ZIP no limita una hoja dispersa: dos celdas (A1 y XFD1048576)
+    en un fichero de pocos KB hacen que ``iter_rows`` recorra millones de
+    filas por miles de columnas en memoria. Se comprueban las coordenadas
+    XML de cada hoja ANTES de abrir con openpyxl (con dimension ausente,
+    openpyxl puede expandir una fila enorme antes de devolverla).
+    defusedxml: el XLSX lo sube el usuario; sus XML internos no pueden
+    declarar entidades (billion laughs) - se rechazan sin expandir.
+
+    La debe aplicar todo servicio que recorra un XLSX subido por el
+    usuario (ingesta de documentos, importación de transacciones, XTB),
+    junto a guard_ooxml_zip.
+    """
+    from defusedxml.ElementTree import iterparse
+    from openpyxl.utils.cell import coordinate_to_tuple
+
+    total_area = 0
+    with zipfile.ZipFile(BytesIO(content)) as archive:
+        sheets = [name for name in archive.namelist()
+                  if re.fullmatch(r"xl/worksheets/[^/]+\.xml", name)]
+        if len(sheets) > MAX_XLSX_SHEETS:
+            raise ValueError("El XLSX tiene demasiadas hojas para ingerirlo")
+        for name in sheets:
+            height = width = 0
+            with archive.open(name) as stream:
+                for _, element in iterparse(stream, events=("end",)):
+                    tag = element.tag.rsplit("}", 1)[-1]
+                    coordinates = []
+                    if tag == "dimension" and element.get("ref"):
+                        coordinates = element.get("ref").split(":")
+                    elif tag == "c" and element.get("r"):
+                        coordinates = [element.get("r")]
+                    elif tag == "row" and element.get("r"):
+                        height = max(height, int(element.get("r")))
+                    for coordinate in coordinates:
+                        row, column = coordinate_to_tuple(coordinate)
+                        height, width = max(height, row), max(width, column)
+                    if (height > MAX_XLSX_ROWS or width > MAX_XLSX_COLUMNS
+                            or total_area + height * width > MAX_XLSX_CELLS):
+                        raise ValueError("Las dimensiones del XLSX superan el limite de ingesta")
+                    element.clear()
+            total_area += height * width
+
+
 @dataclass
 class ParsedBlock:
     text: str
@@ -629,40 +675,10 @@ class DocumentIngestionService:
         return ParsedDocument(blocks=blocks, parser="python_docx")
 
     def _parse_xlsx(self, content: bytes) -> ParsedDocument:
-        # Comprobar coordenadas XML ANTES de iter_rows: con dimension ausente
-        # openpyxl puede expandir una fila enorme antes de devolverla.
-        # defusedxml: el XLSX lo sube el usuario; sus XML internos no pueden
-        # declarar entidades (billion laughs) - se rechazan sin expandir.
-        from defusedxml.ElementTree import iterparse
+        # Coordenadas XML antes de iter_rows (ver guard_xlsx_dimensions).
         from openpyxl import load_workbook
-        from openpyxl.utils.cell import coordinate_to_tuple
 
-        total_area = 0
-        with zipfile.ZipFile(BytesIO(content)) as archive:
-            sheets = [name for name in archive.namelist()
-                      if re.fullmatch(r"xl/worksheets/[^/]+\.xml", name)]
-            if len(sheets) > MAX_XLSX_SHEETS:
-                raise ValueError("El XLSX tiene demasiadas hojas para ingerirlo")
-            for name in sheets:
-                height = width = 0
-                with archive.open(name) as stream:
-                    for _, element in iterparse(stream, events=("end",)):
-                        tag = element.tag.rsplit("}", 1)[-1]
-                        coordinates = []
-                        if tag == "dimension" and element.get("ref"):
-                            coordinates = element.get("ref").split(":")
-                        elif tag == "c" and element.get("r"):
-                            coordinates = [element.get("r")]
-                        elif tag == "row" and element.get("r"):
-                            height = max(height, int(element.get("r")))
-                        for coordinate in coordinates:
-                            row, column = coordinate_to_tuple(coordinate)
-                            height, width = max(height, row), max(width, column)
-                        if (height > MAX_XLSX_ROWS or width > MAX_XLSX_COLUMNS
-                                or total_area + height * width > MAX_XLSX_CELLS):
-                            raise ValueError("Las dimensiones del XLSX superan el limite de ingesta")
-                        element.clear()
-                total_area += height * width
+        guard_xlsx_dimensions(content)
         workbook = load_workbook(BytesIO(content), read_only=True, data_only=True)
         blocks = []
         cells = 0
