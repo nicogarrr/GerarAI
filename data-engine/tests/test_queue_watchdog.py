@@ -331,7 +331,8 @@ def test_primer_tick_solo_guarda_muestra(db, redis_client):
     stats = wd.emit_queue_stuck_alerts(db, client=redis_client, now=NOW)
     assert stats["status"] == "ok"
     assert stats["created"] == []
-    assert wd.load_previous(redis_client, "prices") == {"ts": NOW.timestamp(), "depth": 1.0}
+    assert wd.load_previous(redis_client, "prices") == {
+        "ts": NOW.timestamp(), "depth": 1.0, "deadletter": 0.0}
     assert db.scalars(select(ResearchAlert)).all() == []
 
 
@@ -500,3 +501,32 @@ def test_in_flight_cero_transitorio_se_remuestrea_si_es_candidata(redis_client, 
     (sample,) = wd.sample_queues(redis_client, queues=("sec",), now_ms=t0 + 1_400_000)
     assert sample.ready_age_seconds >= 900
     assert sample.in_flight == 2
+
+
+def test_deadletter_solo_alerta_por_crecimiento_no_por_acumulado(redis_client, db, monkeypatch):
+    # A21: XQ acumulada 7.711 sin oyente. El acumulado historico no alerta;
+    # una rafaga >= umbral entre ticks si, con alerta interna idempotente.
+    monkeypatch.setenv("QUEUE_WATCHDOG_DEADLETTER_GROWTH_THRESHOLD", "10")
+    for i in range(100):
+        redis_client.zadd("dramatiq:sec.XQ", {f"viejo-{i}": i})
+    primero = wd.sample_tick(redis_client, namespace="dramatiq", queues=("sec",), now=NOW)
+    assert primero["deadletter_growth"] == []
+    for i in range(9):
+        redis_client.zadd("dramatiq:sec.XQ", {f"nuevo-{i}": 100 + i})
+    bajo = wd.sample_tick(redis_client, namespace="dramatiq", queues=("sec",),
+                          now=NOW + timedelta(seconds=300))
+    assert bajo["deadletter_growth"] == []
+    for i in range(15):
+        redis_client.zadd("dramatiq:sec.XQ", {f"rafaga-{i}": 200 + i})
+    rafaga = wd.sample_tick(redis_client, namespace="dramatiq", queues=("sec",),
+                            now=NOW + timedelta(seconds=600))
+    assert rafaga["deadletter_growth"] == [
+        {"queue": "sec", "deadletter": 124, "growth": 15}]
+    # La alerta interna se persiste una vez por dia aunque el tick se repita.
+    redis_client.set(wd._RESULT_KEY, json.dumps(rafaga), ex=900)
+    redis_client.set(wd._TICK_LOCK_KEY, "1", ex=240)
+    stats = wd.emit_queue_stuck_alerts(db, client=redis_client, now=NOW + timedelta(seconds=600))
+    assert stats["deadletter_growth"] == 1
+    alert = db.scalars(select(ResearchAlert)).one()
+    assert alert.alert_type == "queue_deadletter_growth"
+    assert alert.metadata_["audience"] == "internal_ops"

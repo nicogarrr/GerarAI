@@ -346,3 +346,10 @@ def test_queues_status_from_watchdog_result():
     assert main_module._queues_status(malformed, now=now) == "error:queue_watchdog_bad_result"
     # Redis devuelve bytes si el cliente no decodifica.
     assert main_module._queues_status(ok.encode(), now=now) == "ok"
+    # A22: rafaga de dead-letter degrada; el acumulado sin crecimiento no.
+    growth = json.dumps({"ts": now - 60, "queues": 16, "stuck": [],
+                         "deadletter_growth": [{"queue": "sec", "growth": 15}]})
+    assert main_module._queues_status(growth, now=now) == "error:queue_deadletter_growth"
+    bad_growth = json.dumps({"ts": now - 60, "queues": 16, "stuck": [],
+                             "deadletter_growth": "sec"})
+    assert main_module._queues_status(bad_growth, now=now) == "error:queue_watchdog_bad_result"
