@@ -205,11 +205,48 @@ export default function TaxHarvestView({
                     <p className="mt-2 text-sm text-gray-300">{savingBand.label}</p>
                 ) : null}
                 <p className="mt-1 text-xs text-gray-500">{t('taxes.harvest.savingNote')}</p>
+                {/* Glosario en pantalla: latente/bloqueada/computable sin
+                    salir a buscar la regla de los 2 meses. */}
+                <div className="mt-3 rounded-lg border border-gray-800 bg-surface-1/60 p-3">
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-400">{t('taxes.harvest.glossaryTitle')}</h3>
+                    <dl className="mt-2 space-y-1.5 text-sm leading-6 text-gray-300">
+                        <div><dt className="inline font-medium text-gray-100">{t('taxes.harvest.glossaryLatentTerm')}: </dt><dd className="inline">{t('taxes.harvest.glossaryLatentDef')}</dd></div>
+                        <div><dt className="inline font-medium text-gray-100">{t('taxes.harvest.glossaryBlockedTerm')}: </dt><dd className="inline">{t('taxes.harvest.glossaryBlockedDef')}</dd></div>
+                        <div><dt className="inline font-medium text-gray-100">{t('taxes.harvest.glossaryComputableTerm')}: </dt><dd className="inline">{t('taxes.harvest.glossaryComputableDef')}</dd></div>
+                    </dl>
+                </div>
 
                 {candidates.length === 0 ? (
                     <p role="status" className="mt-4 text-sm text-gray-400">{t('taxes.harvest.noCandidates')}</p>
                 ) : (
-                    <div className="scroll-affordance-x mt-4 overflow-x-auto" role="region" tabIndex={0} aria-label={t('taxes.harvest.candidatesTitle')}>
+                    <>
+                    {/* Móvil: tarjeta por candidato con lo decisivo primero
+                        (computable y fecha de recompra), sin scroll lateral
+                        de 720px que dejaba esas columnas fuera de vista. */}
+                    <div className="mt-4 space-y-3 sm:hidden">
+                        {candidates.map((candidate) => (
+                            <article key={candidate.ticker} className="rounded-lg border border-gray-800 bg-surface-1/60 p-3">
+                                <div className="flex items-baseline justify-between gap-3">
+                                    <h3 className="font-semibold text-gray-100">{candidate.ticker}</h3>
+                                    <p className="text-right">
+                                        <span className="block text-xs text-gray-500">{t('taxes.harvest.colComputable')}</span>
+                                        <span className="text-lg font-semibold text-gray-100">{eur(candidate.computable_loss_eur)}</span>
+                                    </p>
+                                </div>
+                                <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 text-sm text-gray-300">
+                                    <div><dt className="text-xs text-gray-500">{t('taxes.harvest.colDeadline')}</dt><dd>{candidate.repurchase_deadline || '—'}</dd></div>
+                                    <div><dt className="text-xs text-gray-500">{t('taxes.harvest.colLatentLoss')}</dt><dd>{eur(candidate.latent_loss_eur)}</dd></div>
+                                    <div><dt className="text-xs text-gray-500">{t('taxes.harvest.colBlocked')}</dt><dd>{eur(candidate.blocked_loss_eur)}</dd></div>
+                                    <div><dt className="text-xs text-gray-500">{t('taxes.harvest.colQuantity')}</dt><dd>{candidate.quantity}</dd></div>
+                                    <div><dt className="text-xs text-gray-500">{t('taxes.harvest.colPrice')}</dt><dd>{f.formatPrice(candidate.price_native, candidate.currency)}<span className="block text-xs text-gray-500">{candidate.price_source === 'cotizacion' ? t('taxes.harvest.priceSourceQuote', { date: candidate.price_date }) : t('taxes.harvest.priceSourceSaved', { date: candidate.price_date })}{candidate.price_stale ? ` · ${t('taxes.harvest.priceStale')}` : ''}</span></dd></div>
+                                    <div><dt className="text-xs text-gray-500">{t('taxes.harvest.colProceeds')}</dt><dd>{eur(candidate.proceeds_eur)}</dd></div>
+                                    <div><dt className="text-xs text-gray-500">{t('taxes.harvest.colCost')}</dt><dd>{eur(candidate.cost_eur)}</dd></div>
+                                </dl>
+                                {candidate.note ? <p className="mt-2 text-xs text-gray-500">{candidate.note}</p> : null}
+                            </article>
+                        ))}
+                    </div>
+                    <div className="scroll-affordance-x mt-4 hidden overflow-x-auto sm:block" role="region" tabIndex={0} aria-label={t('taxes.harvest.candidatesTitle')}>
                         <table className="w-full min-w-[720px] text-left text-sm">
                             <thead>
                                 <tr className="border-b border-gray-700/60 text-xs uppercase tracking-wide text-gray-500">
@@ -252,6 +289,7 @@ export default function TaxHarvestView({
                             </tbody>
                         </table>
                     </div>
+                    </>
                 )}
             </section>
 

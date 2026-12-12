@@ -310,7 +310,14 @@
     "loading": "Cargando cosecha fiscal…",
     "loadError": "No se pudo cargar la cosecha fiscal. Inténtalo de nuevo.",
     "yearEnd": "Quedan {days} días para el cierre del ejercicio ({date}): la venta debe materializarse antes de esa fecha para compensar ganancias de este año, sin recomprar valores homogéneos en los dos meses anteriores ni posteriores.",
-    "expiringCarry": "Arrastres que caducan este ejercicio si no se absorben: {amount}"
+    "expiringCarry": "Arrastres que caducan este ejercicio si no se absorben: {amount}",
+    "glossaryTitle": "Qué significan estas cifras",
+    "glossaryLatentTerm": "Minusvalía latente",
+    "glossaryLatentDef": "lo que perderías si vendieras hoy a ese precio; aún no es real porque no has vendido.",
+    "glossaryBlockedTerm": "Bloqueada (2 meses)",
+    "glossaryBlockedDef": "la parte que no podrías compensar este año si recompras valores homogéneos dentro de los 2 meses anteriores o posteriores a la venta.",
+    "glossaryComputableTerm": "Computable",
+    "glossaryComputableDef": "la parte de la minusvalía que sí compensaría ganancias de este año si vendieras y no recompraras hasta la fecha indicada."
   },
   "notice": {
     "title": "Orientativo, no es asesoramiento fiscal",
