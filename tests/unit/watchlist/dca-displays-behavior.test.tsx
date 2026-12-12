@@ -8,7 +8,7 @@ import DcaLevelBadge from '@/components/watchlist/DcaLevelBadge';
 import DcaSignalsPanel from '@/components/watchlist/DcaSignalsPanel';
 import type { DcaHitRates, DcaSignalItem, DcaSignalState, DcaSignalsResponse } from '@/lib/dca/types';
 import { TooltipProvider } from '@/components/ui/tooltip';
-vi.mock('@/components/watchlist/LazyDcaControls', () => ({ LazyDcaHitRatesPopover: ({ symbol }: { symbol: string }) => <button>History {symbol}</button>, LazyDcaWatchCardToggle: ({ symbol }: { symbol: string }) => <button>Card {symbol}</button>, LazyDcaEvaluateButton: () => <button>Run fixture</button> }));
+vi.mock('@/components/watchlist/LazyDcaControls', () => ({ LazyDcaHitRatesPopover: ({ symbol }: { symbol: string }) => <button>History {symbol}</button>, LazyDcaWatchCardToggle: ({ symbol }: { symbol: string }) => <button>Card {symbol}</button>, LazyDcaEvaluateButton: () => <button>Run fixture</button>, LazyDcaAlertSettingsList: ({ items }: { items: unknown[] }) => <div>{items.length}</div> }));
 const ti = createTranslator('en');
 const state: DcaSignalState = { level: 2, previous_level: 1, key: '2x', label: '2X DCA', zone: '2X DCA', color: '#FFFFFF', fg: '#000000', status: 'forming', period: '2026-11', signal_date: '2026-10-30', close: 100, currency: 'USD', currency_label: null, metrics: { rsi: 35 }, level_prices: { '2x': 100, '3x': 90, '4x': 80 }, params_version: 'fixture', data_source: 'fixture', evaluated_at: '2026-11-01', last_alerted_level: null, last_alerted_period: null };
 const item = (i: number, extra: Partial<DcaSignalItem> = {}): DcaSignalItem => ({ symbol: `T${i}`, company_name: `Company ${i}`, sources: [], in_watchlist: true, in_portfolio: false, min_level_override: null, effective_min_level: 2, alerts_on: true, state: null, ...extra });
