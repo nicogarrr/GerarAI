@@ -723,6 +723,15 @@ async def health_ready():
     sigue en 200 — la presión es transitoria y se autocompone, y un 503 aquí
     marcaría el contenedor como unhealthy (el healthcheck Docker es este
     endpoint) y pararía los despliegues que esperan a healthy.
+
+    El ``status`` agregado es honesto (A14): ``ready`` solo si TODOS los
+    checks están ``ok``. Antes una dependencia opcional caída (p. ej.
+    object_storage con error, medido en producción el 12-dic-2026) dejaba
+    ``status: ready`` y un monitor externo que solo mirase el campo
+    agregado —o alertase sobre él— no veía la caída. El código HTTP no
+    cambia: 503 solo si fallan BD o LLM (hard-required); con una opcional
+    caída es 200 + ``degraded``, así el healthcheck Docker (que mira el
+    código) no marca el contenedor unhealthy por una dependencia opcional.
     """
     settings = get_settings()
     # La BD va a un executor propio: es la unica que puede tirar el 503, y no
@@ -746,16 +755,17 @@ async def health_ready():
     # producto. Redis, Qdrant y el almacenamiento de objetos se reportan sin
     # convertir una caída opcional en un 503 ni alargar la ruta.
     ready = checks.get("database") == "ok" and checks.get("llm") == "ok"
-    # Presión de pool: el estado ya no miente, pero no se tira 503 (ver
-    # docstring): el healthcheck Docker y los despliegues dependen de él.
-    pool_pressure = checks.get("pool", "ok") != "ok"
+    # Estado agregado honesto (A14): cualquier check que no esté ok
+    # (presión de pool u opcional caída) degrada el status, sin tirar 503
+    # si las hard-required responden (ver docstring).
+    all_ok = all(value == "ok" for value in checks.values())
 
     from fastapi.responses import JSONResponse
 
     return JSONResponse(
         status_code=200 if ready else 503,
         content={
-            "status": "ready" if ready and not pool_pressure else "degraded",
+            "status": "ready" if ready and all_ok else "degraded",
             "checks": checks,
         },
     )

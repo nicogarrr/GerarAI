@@ -242,6 +242,33 @@ def test_ready_degrades_but_stays_200_on_pool_pressure(monkeypatch):
     assert checks["pool"] == "error:pool_pressure"
 
 
+@pytest.mark.parametrize("failing", ["_probe_redis", "_probe_qdrant", "_probe_minio"])
+def test_ready_degrades_but_stays_200_on_optional_dependency_down(monkeypatch, failing):
+    """A14: una opcional caída degrada el status agregado (antes decía
+    ``ready`` con object_storage en error, medido en producción), pero el
+    código sigue en 200: el healthcheck Docker mira el código y una
+    opcional no debe marcar el contenedor unhealthy."""
+    for probe in (
+        "_probe_database",
+        "_probe_redis",
+        "_probe_qdrant",
+        "_probe_minio",
+        "_probe_pool",
+        "_probe_llm",
+    ):
+        monkeypatch.setattr(
+            main_module,
+            probe,
+            lambda _s, probe=probe: "error:URLError" if probe == failing else "ok",
+        )
+
+    code, status, checks = asyncio.run(_gather_ready_full(main_module))
+
+    assert code == 200
+    assert status == "degraded"
+    assert "error:URLError" in checks.values()
+
+
 @pytest.mark.parametrize("path", ["/api/health", "/health/live", "/", "/health/ready"])
 def test_ops_endpoints_stay_reachable(path):
     from fastapi.testclient import TestClient
