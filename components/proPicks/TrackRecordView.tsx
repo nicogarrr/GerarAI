@@ -271,7 +271,7 @@ export default function TrackRecordView() {
                     <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium text-teal-300 hover:text-teal-200 sm:min-h-10">
                         {t('propicks.trackRecord.showTable', { count: formatNumber(data.picks.length, { maximumFractionDigits: 0 }) })}
                     </summary>
-                <div className="mt-2 overflow-x-auto">
+                <div className="scroll-affordance-x mt-2 overflow-x-auto" role="region" tabIndex={0} aria-label={t('propicks.trackRecord.caption')}>
                     <table className="w-full min-w-[640px]">
                         <caption className="sr-only">
                             {t('propicks.trackRecord.caption')}
