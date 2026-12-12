@@ -47,8 +47,8 @@ describe('Conceptos de inversión en inglés', () => {
         expect(screen.getByRole('heading', { name: 'Risk' })).toBeTruthy();
         expect(screen.getByText(/^Editorial summary/)).toBeTruthy();
         withLocale(await OptionPayoff());
-        expect(screen.getByRole('region', { name: 'Hypothetical example of buying options' })).toBeTruthy();
-        expect(screen.getByText('Long call')).toBeTruthy();
+        expect(screen.getByRole('region', { name: 'Interactive hypothetical options example' })).toBeTruthy();
+        expect(screen.getAllByText('Long call').length).toBeGreaterThan(0);
         expect(screen.getByText('Underlying price')).toBeTruthy();
     });
 
