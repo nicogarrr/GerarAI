@@ -53,13 +53,17 @@ def test_ev_resta_inversiones_a_corto_como_el_panel_oficial():
 
 
 def test_ev_no_resta_sti_de_otro_cierre_ni_otra_divisa():
+    # Unión #8313+#8267: con STI declaradas de otro cierre/divisa el EV es
+    # N/D con motivo; publicar sin restarlas inflaría el EV frente a la
+    # deuda neta del panel oficial bajo la misma nota.
     m = build_market(price=Decimal("20"), price_date=date(2026, 12, 11), price_currency="USD",
                      volumes=[], points=_points(short_term_investments=_P(5_753_000_000, end=date(2025, 9, 30))))
-    assert m["enterprise_value"] == pytest.approx(2_000_000_000 + 230_000_000 - 1_424_000_000)
-    assert m["enterprise_value_sti_included"] is False
+    assert m["enterprise_value"] is None
+    assert m["enterprise_value_reason"] == "cash_debt_different_dates"
     m2 = build_market(price=Decimal("20"), price_date=date(2026, 12, 11), price_currency="USD",
                       volumes=[], points=_points(short_term_investments=_P(5_753_000_000, unit="EUR")))
-    assert m2["enterprise_value_sti_included"] is False
+    assert m2["enterprise_value"] is None
+    assert m2["enterprise_value_reason"] == "currency_mismatch"
 
 
 def test_adr_sin_ratio_cap_y_ev_nd_con_motivo():

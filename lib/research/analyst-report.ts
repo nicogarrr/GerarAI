@@ -41,6 +41,8 @@ export type AnalystReportData = {
     market_cap_as_of?: string | null;
     market_cap_reason?: string | null;
     cash: ReportPoint;
+    /** Inversiones a corto del mismo cierre: el EV las resta como el motor (A22). */
+    short_term_investments?: ReportPoint;
     total_debt: ReportPoint;
     enterprise_value: number | null;
     enterprise_value_reason: string | null;

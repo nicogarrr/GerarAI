@@ -142,3 +142,38 @@ def test_cap_nd_si_el_cierre_es_anterior_al_split(db):
     assert market["market_cap_reason"] == "price_before_split"
     assert market["enterprise_value"] is None
     assert market["enterprise_value_reason"] == "price_before_split"
+
+
+def _market_points(sti_end=date(2026, 9, 30), sti_unit="USD", sti_value=5_753e6):
+    class _P:
+        def __init__(self, value, unit, end):
+            self.value, self.unit, self.period_end, self.provenance = Decimal(str(value)), unit, end, "OFICIAL"
+
+    end = date(2026, 9, 30)
+    return {
+        "shares_outstanding": _P(100e6, "shares", end),
+        "cash_and_equivalents": _P(1_424e6, "USD", end),
+        "short_term_investments": _P(sti_value, sti_unit, sti_end),
+        "total_debt": _P(230e6, "USD", end),
+    }
+
+
+def test_ev_resta_inversiones_a_corto_del_mismo_cierre():
+    """A22: el EV del Informe ignoraba las inversiones a corto que la deuda
+    neta del motor y del panel oficial sí restan (PLTR: 5.753 M)."""
+    market = build_market(price=Decimal("10"), price_date=date(2026, 11, 6), price_currency="USD",
+                          volumes=[], points=_market_points())
+    assert market["short_term_investments"]["value"] == 5_753e6
+    assert market["enterprise_value"] == 100e6 * 10 + 230e6 - 1_424e6 - 5_753e6
+
+
+def test_ev_nd_si_inversiones_de_otro_cierre_o_divisa():
+    for points, reason in (
+        (_market_points(sti_end=date(2026, 6, 30)), "cash_debt_different_dates"),
+        (_market_points(sti_unit="EUR"), "currency_mismatch"),
+        (_market_points(sti_value=-1), "missing_cash_or_debt"),
+    ):
+        market = build_market(price=Decimal("10"), price_date=date(2026, 11, 6), price_currency="USD",
+                              volumes=[], points=points)
+        assert market["enterprise_value"] is None
+        assert market["enterprise_value_reason"] == reason
