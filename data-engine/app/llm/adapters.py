@@ -499,6 +499,8 @@ class OpenAICompatibleProvider(LLMProvider):
             last = messages[-1] if messages else None
             if last and last.get("role") == "user" and isinstance(last.get("content"), str):
                 last["content"] = f"{last['content']}\n\n{instruction}"
+            elif last and last.get("role") == "user" and isinstance(last.get("content"), list):
+                last["content"] = [*last["content"], {"type": "text", "text": instruction}]
             else:
                 messages.append({"role": "user", "content": instruction})
         elif request.response_format is not None:
@@ -719,7 +721,7 @@ ANTHROPIC_API_VERSION = "2026-10-21"
 #: estructurada por contrato en el prompt (la Messages API no tiene
 #: `response_format`). Sin tool calling ni reasoning (fail closed: quien
 #: necesite esas capacidades no debe enrutar aqui).
-ANTHROPIC_CAPABILITIES: frozenset[str] = frozenset({"text", "structured_output"})
+ANTHROPIC_CAPABILITIES: frozenset[str] = frozenset({"text", "structured_output", "vision"})
 
 
 class AnthropicMessagesProvider(OpenAICompatibleProvider):
@@ -744,7 +746,7 @@ class AnthropicMessagesProvider(OpenAICompatibleProvider):
                 "anthropic_no_tool_calling: el adaptador de Anthropic no soporta tools"
             )
         system_parts: list[str] = []
-        messages: list[dict[str, str]] = []
+        messages: list[dict[str, Any]] = []
         for message in request.messages:
             role = message.role.value if hasattr(message.role, "value") else str(message.role)
             if role == "system":
@@ -754,12 +756,36 @@ class AnthropicMessagesProvider(OpenAICompatibleProvider):
                 raise ProviderDisabledError(
                     f"anthropic_no_role_{role}: la Messages API solo admite user/assistant"
                 )
+            content: Any = message.content
+            if message.images:
+                content = [
+                    {
+                        "type": "image",
+                        "source": {
+                            "type": "base64",
+                            "media_type": image.media_type,
+                            "data": image.data_base64,
+                        },
+                    }
+                    for image in message.images
+                ] + [{"type": "text", "text": message.content}]
             # La Messages API exige turnos alternos: se fusionan los
             # consecutivos del mismo rol con un separador explicito.
             if messages and messages[-1]["role"] == role:
-                messages[-1]["content"] = f"{messages[-1]['content']}\n\n{message.content}"
+                prior = messages[-1]["content"]
+                if isinstance(prior, str) and isinstance(content, str):
+                    messages[-1]["content"] = f"{prior}\n\n{content}"
+                else:
+                    blocks = (
+                        [{"type": "text", "text": prior}] if isinstance(prior, str) else list(prior)
+                    ) + (
+                        [{"type": "text", "text": content}]
+                        if isinstance(content, str)
+                        else list(content)
+                    )
+                    messages[-1]["content"] = blocks
             else:
-                messages.append({"role": role, "content": message.content})
+                messages.append({"role": role, "content": content})
         if not messages:
             raise ProviderDisabledError("anthropic_sin_mensajes: no hay turnos de usuario")
         if request.response_format is not None:
@@ -772,8 +798,10 @@ class AnthropicMessagesProvider(OpenAICompatibleProvider):
                     dict(response_format.schema), ensure_ascii=False, sort_keys=True
                 )
             last = messages[-1]
-            if last["role"] == "user":
+            if last["role"] == "user" and isinstance(last["content"], str):
                 last["content"] = f"{last['content']}\n\n{instruction}"
+            elif last["role"] == "user":
+                last["content"] = [*last["content"], {"type": "text", "text": instruction}]
             else:
                 messages.append({"role": "user", "content": instruction})
         requested = request.max_tokens if request.max_tokens is not None else self._max_output_tokens

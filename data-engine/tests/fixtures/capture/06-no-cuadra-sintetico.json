@@ -1,0 +1,223 @@
+{
+  "schema_version": "capture-extraction/1",
+  "fixture_id": "no-cuadra-sintetico",
+  "kind": "synthetic",
+  "description_es": "Sintético que NO cuadra: valor de una fila incompatible con cantidad×precio y total incompatible con la suma. Debe bloquear la confirmación hasta que el usuario corrija el campo erróneo; el sistema no elige qué cifra está mal ni la ajusta.",
+  "extraction": {
+    "broker": {
+      "id": "degiro",
+      "label_raw": "DEGIRO",
+      "confidence": 0.95,
+      "evidence_es": [
+        "marca visible"
+      ]
+    },
+    "screen": {
+      "kind": "portfolio_positions",
+      "language": "es",
+      "number_format": {
+        "thousands_separator": ".",
+        "decimal_separator": ",",
+        "evidence_es": "es-ES"
+      },
+      "completeness": {
+        "declared_positions_count": 2,
+        "visible_positions_count": 2,
+        "complete": true,
+        "truncated_columns": false,
+        "notes_es": []
+      }
+    },
+    "captured": {
+      "date": null,
+      "time_raw": "12:00",
+      "datetime": null,
+      "timezone": null,
+      "confidence": {
+        "time_raw": 0.99
+      },
+      "notes_es": []
+    },
+    "base_currency": {
+      "value": "EUR",
+      "confidence": 0.96,
+      "notes_es": []
+    },
+    "positions": [
+      {
+        "row_id": "pos-1",
+        "ticker": "AAA",
+        "name": "Sintética A",
+        "isin": null,
+        "exchange": "XAMS",
+        "currency": "EUR",
+        "quantity": "10",
+        "price": "100.00",
+        "price_currency": "EUR",
+        "avg_price": "80.00",
+        "market_value": "1200.00",
+        "market_value_currency": "EUR",
+        "weight_pct_netliq": "60.00",
+        "pnl_pct": "50.00",
+        "pnl_amount": "400.00",
+        "daily_pnl_pct": null,
+        "raw_text": "AAA 10 100,00 1.200,00 +400,00 (+50,00 %)",
+        "confidence": {
+          "ticker": 0.98,
+          "quantity": 0.98,
+          "price": 0.98,
+          "market_value": 0.98
+        },
+        "rounding_units": {
+          "quantity": "1",
+          "price": "0.01",
+          "market_value": "0.01"
+        }
+      },
+      {
+        "row_id": "pos-2",
+        "ticker": "BBB",
+        "name": "Sintética B",
+        "isin": null,
+        "exchange": "XAMS",
+        "currency": "EUR",
+        "quantity": "5",
+        "price": "50.00",
+        "price_currency": "EUR",
+        "avg_price": "50.00",
+        "market_value": "250.00",
+        "market_value_currency": "EUR",
+        "weight_pct_netliq": "12.50",
+        "pnl_pct": "0.00",
+        "pnl_amount": "0.00",
+        "daily_pnl_pct": null,
+        "raw_text": "BBB 5 50,00 250,00 0,00 (0,00 %)",
+        "confidence": {
+          "ticker": 0.98,
+          "quantity": 0.98,
+          "price": 0.98,
+          "market_value": 0.98
+        },
+        "rounding_units": {
+          "quantity": "1",
+          "price": "0.01",
+          "market_value": "0.01"
+        }
+      }
+    ],
+    "cash": [
+      {
+        "currency": "EUR",
+        "amount": "100.00",
+        "amount_kind": "native_balance",
+        "exact": true,
+        "raw_text": "Saldo 100,00",
+        "confidence": {
+          "amount": 0.98
+        },
+        "rounding_units": {
+          "amount": "0.01"
+        }
+      }
+    ],
+    "totals": {
+      "currency": "EUR",
+      "total_value": "2000.00",
+      "positions_value": "1450.00",
+      "cash_total": "100.00",
+      "cash_total_exact": true,
+      "unrealized_pnl": "400.00",
+      "realized_pnl": null,
+      "daily_pnl_amount": null,
+      "daily_pnl_pct": null,
+      "buying_power": null,
+      "excess_liquidity": null,
+      "raw_texts": {
+        "total_value": "Total 2.000,00"
+      },
+      "confidence": {
+        "total_value": 0.98
+      },
+      "rounding_units": {
+        "total_value": "0.01"
+      }
+    },
+    "warnings_es": []
+  },
+  "expected_checks": [
+    {
+      "id": "qty-price-value",
+      "severity": "blocking",
+      "formula_es": "cantidad × precio ≈ valor (fila AAA)",
+      "computed": {
+        "computed": "10 × 100.00 = 1000.00",
+        "displayed_value": "1200.00",
+        "diff": "200.00",
+        "diff_pct_of_value": "16.67"
+      },
+      "tolerance_es": "Intervalo de redondeo ±0,06; banda de aviso 0,5 % del valor (6,00). 200 está 33× por encima de la banda: bloqueo.",
+      "verdict": "fail",
+      "explanation_es": "Posibles causas: cantidad mal leída (12 en vez de 10), precio de otro instante/divisa, o captura manipulada. El sistema no decide: señala la fila y pide corrección o nueva captura."
+    },
+    {
+      "id": "positions-plus-cash-total",
+      "severity": "blocking",
+      "formula_es": "Σ valores + efectivo ≈ total",
+      "computed": {
+        "sum": "1200.00 + 250.00 + 100.00 = 1550.00",
+        "total_displayed": "2000.00",
+        "diff": "450.00",
+        "diff_pct_of_total": "22.50"
+      },
+      "tolerance_es": "Intervalos de redondeo ±0,02; residuo admisible declarado ≤1 % del total. 22,5 %: bloqueo.",
+      "verdict": "fail",
+      "explanation_es": "Falta una partida, sobra total, o hay una posición no visible pese a declarar 2: no se importa como cartera completa."
+    },
+    {
+      "id": "weight-vs-total",
+      "severity": "warning",
+      "formula_es": "peso = valor/total",
+      "computed": {
+        "aaa": "1200/2000 = 60.00 (coincide con lo mostrado)",
+        "bbb": "250/2000 = 12.50 (coincide)"
+      },
+      "tolerance_es": "±0,01 pp.",
+      "verdict": "pass",
+      "explanation_es": "Que un cotejo pase no salva los que fallan: los pesos son coherentes con el valor y el total erróneos, señal de que el error puede estar en cantidad/precio o de captura fabricada con aritmética parcial. Por eso hacen falta cotejos independientes."
+    },
+    {
+      "id": "pnl-pct-implied-cost",
+      "severity": "blocking",
+      "formula_es": "coste = cantidad × precio medio = 800; valor - coste = PyG mostrada 400; precio implícito por valor/cantidad = 120 ≠ precio 100",
+      "computed": {
+        "cost": "800.00",
+        "value_minus_cost": "400.00",
+        "pnl_pct": "50.00",
+        "implied_price": "120.00",
+        "displayed_price": "100.00"
+      },
+      "tolerance_es": "±0,01 pp / intervalos de redondeo.",
+      "verdict": "fail",
+      "explanation_es": "PyG y coste cuadran entre sí pero no con el precio: el conjunto es internamente inconsistente."
+    }
+  ],
+  "expected_decision": {
+    "status": "blocked",
+    "can_confirm_after_user_review": false,
+    "importable": {
+      "positions": [],
+      "cash_exact": []
+    },
+    "not_importable": [
+      {
+        "field": "todo hasta corregir",
+        "reason_es": "cotejos bloqueantes fallidos"
+      }
+    ],
+    "user_must_confirm_es": [
+      "corregir el campo erróneo (queda como corregido por el usuario, con el valor leído visible) o subir otra captura; al corregir se recalculan los cotejos"
+    ],
+    "residual_declared_es": "450,00 sin explicar (22,5 % del total): no admisible como residuo, bloquea.",
+    "ui_es": "«Las cifras no cuadran: AAA 10 × 100,00 = 1.000,00, pero la captura dice 1.200,00. Y las posiciones + efectivo suman 1.550,00 frente a un total de 2.000,00. Corrige el dato erróneo o repite la captura. No hemos ajustado nada.» Sin acuse expreso que salte el bloqueo en cartera; para seguimiento (watchlist) sí se puede guardar el instrumento sin cantidades."
+  }
+}

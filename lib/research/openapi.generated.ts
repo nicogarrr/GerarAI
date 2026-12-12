@@ -5498,6 +5498,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portfolio/image/vision-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Vision Preview
+         * @description Extraccion con el LLM BYOK del tenant; sin clave, OCR local declarado.
+         *
+         *     Limites (los mismos que la UI debe anunciar): PNG/JPEG/WebP sin animacion,
+         *     maximo 2 MB y 12 megapixeles, minimo 100 px de lado. La imagen se sanea
+         *     (EXIF fuera) en memoria y no se conserva tras extraer.
+         */
+        post: operations["vision_preview_api_portfolio_image_vision_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/portfolio/import/commit": {
         parameters: {
             query?: never;
@@ -10332,12 +10356,33 @@ export interface components {
             /** Review Id */
             review_id: number;
         };
+        /** ConfirmedCashRow */
+        ConfirmedCashRow: {
+            /** Amount */
+            amount: string;
+            /** Confirmed */
+            confirmed: boolean;
+            /** Currency */
+            currency: string;
+            /**
+             * Exact
+             * @default true
+             */
+            exact: boolean;
+        };
         /** ConfirmedImageRow */
         ConfirmedImageRow: {
             /** Confirmed */
             confirmed: boolean;
             /** Currency */
             currency: string;
+            /** Declared Avg Price */
+            declared_avg_price?: string | null;
+            /**
+             * Destination
+             * @default portfolio
+             */
+            destination: string;
             /** Quantity */
             quantity: string;
             /** Ticker */
@@ -12462,6 +12507,11 @@ export interface components {
         };
         /** ImageInput */
         ImageInput: {
+            /**
+             * Allow Unknown Vision
+             * @default false
+             */
+            allow_unknown_vision: boolean;
             /** Image Base64 */
             image_base64: string;
         };
@@ -16150,8 +16200,25 @@ export interface components {
         };
         /** ReviewInput */
         ReviewInput: {
+            /**
+             * Broker Id
+             * @default unknown
+             */
+            broker_id: string;
+            /** Captured Date */
+            captured_date?: string | null;
+            /** Cash */
+            cash?: components["schemas"]["ConfirmedCashRow"][];
+            /** Extraction */
+            extraction?: {
+                [key: string]: unknown;
+            } | null;
             /** Image Hash */
             image_hash: string;
+            /** Provenance Detail */
+            provenance_detail?: {
+                [key: string]: unknown;
+            };
             /** Rows */
             rows: components["schemas"]["ConfirmedImageRow"][];
         };
@@ -32345,6 +32412,54 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ReviewInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    vision_preview_api_portfolio_image_vision_preview_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImageInput"];
             };
         };
         responses: {

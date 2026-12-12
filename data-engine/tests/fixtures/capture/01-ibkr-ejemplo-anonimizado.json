@@ -1,0 +1,378 @@
+{
+  "schema_version": "capture-extraction/1",
+  "fixture_id": "ibkr-captura-ejemplo-anonimizada",
+  "kind": "recorded_example_anonymized",
+  "description_es": "Extracción esperada de la captura móvil de ejemplo (Interactive Brokers, pantalla Cartera/Posiciones). Anonimizada: sin cuenta, sin nombre, sin imagen. La hora visible es la del reloj del móvil (16:47); la fecha NO se ve en la captura y no se infiere del EXIF.",
+  "extraction": {
+    "broker": {
+      "id": "interactive_brokers",
+      "label_raw": null,
+      "confidence": 0.93,
+      "evidence_es": [
+        "«Valor de liquidación neto», «%netliq», «PyG n rlzdas %», «EXCESO LIQ.», «SMA»: vocabulario de IBKR",
+        "pestañas Posiciones/Opciones/Balances/Órdenes y «Datos facilitados por: GFIS»",
+        "no se ve logotipo ni nombre del bróker: identificación INFERIDA, el usuario la confirma"
+      ]
+    },
+    "screen": {
+      "kind": "portfolio_positions",
+      "language": "es",
+      "number_format": {
+        "thousands_separator": ",",
+        "decimal_separator": ".",
+        "evidence_es": "«2,839», «7,054.97», «700.85» con etiquetas en español: formato anglosajón, no es-ES"
+      },
+      "completeness": {
+        "declared_positions_count": 2,
+        "visible_positions_count": 2,
+        "complete": true,
+        "truncated_columns": true,
+        "notes_es": [
+          "«2 posiciones» declarado y 2 filas visibles: lista completa",
+          "columnas de la derecha recortadas (cabeceras «S…», «Z…», «% PyG» cortado): esos campos no se extraen ni se adivinan"
+        ]
+      }
+    },
+    "captured": {
+      "date": null,
+      "time_raw": "16:47",
+      "datetime": null,
+      "timezone": null,
+      "confidence": {
+        "time_raw": 0.99
+      },
+      "notes_es": [
+        "solo se ve la hora del reloj; fecha y zona horaria SIN_DATOS hasta que el usuario las confirme",
+        "el EXIF no se usa como fecha de captura (se elimina antes de enviar y puede no corresponder a la captura)"
+      ]
+    },
+    "base_currency": {
+      "value": null,
+      "confidence": null,
+      "notes_es": [
+        "la divisa base no se ve; los totales se cotejan en «unidades de la captura». El usuario confirma la divisa base (por defecto, la de su cartera, etiquetada como confirmada por él, no leída)"
+      ]
+    },
+    "positions": [
+      {
+        "row_id": "pos-1",
+        "ticker": "UBER",
+        "name": null,
+        "isin": null,
+        "exchange": "NYSE",
+        "currency": null,
+        "quantity": "15",
+        "price": null,
+        "price_currency": null,
+        "avg_price": null,
+        "market_value": null,
+        "market_value_currency": null,
+        "weight_pct_netliq": "29.64",
+        "pnl_pct": "-17.6",
+        "pnl_amount": null,
+        "daily_pnl_pct": "-0.03",
+        "raw_text": "UBER NYSE 15 29.64% -17.6% -0.03%",
+        "confidence": {
+          "ticker": 0.99,
+          "exchange": 0.98,
+          "quantity": 0.99,
+          "weight_pct_netliq": 0.98,
+          "pnl_pct": 0.97,
+          "daily_pnl_pct": 0.9
+        },
+        "rounding_units": {
+          "quantity": "1",
+          "weight_pct_netliq": "0.01",
+          "pnl_pct": "0.1",
+          "daily_pnl_pct": "0.01"
+        },
+        "notes_es": [
+          "sin precio ni valor por fila en pantalla: el valor se deriva de %netliq × neto (INFERIDO, solo para cotejo)",
+          "divisa del instrumento no visible: la resuelve el catálogo al casar ticker+mercado (NYSE→USD), no la captura"
+        ]
+      },
+      {
+        "row_id": "pos-2",
+        "ticker": "ASTS",
+        "name": null,
+        "isin": null,
+        "exchange": "NASDAQ.NMS",
+        "currency": null,
+        "quantity": "279",
+        "price": null,
+        "price_currency": null,
+        "avg_price": null,
+        "market_value": null,
+        "market_value_currency": null,
+        "weight_pct_netliq": "218.88",
+        "pnl_pct": "-46.7",
+        "pnl_amount": null,
+        "daily_pnl_pct": "-8.18",
+        "raw_text": "ASTS NASDAQ.NMS 279 218.88% -46.7% -8.18%",
+        "confidence": {
+          "ticker": 0.99,
+          "exchange": 0.97,
+          "quantity": 0.99,
+          "weight_pct_netliq": 0.98,
+          "pnl_pct": 0.97,
+          "daily_pnl_pct": 0.9
+        },
+        "rounding_units": {
+          "quantity": "1",
+          "weight_pct_netliq": "0.01",
+          "pnl_pct": "0.1",
+          "daily_pnl_pct": "0.01"
+        },
+        "notes_es": [
+          "%netliq 218,88 % > 100 %: apalancamiento con margen, legítimo; nunca se normaliza a 100 ni se recorta",
+          "«NASDAQ.NMS» se conserva literal; el casado con catálogo normaliza el mercado, no la extracción"
+        ]
+      }
+    ],
+    "cash": [
+      {
+        "currency": "EUR",
+        "amount": "700.85",
+        "amount_kind": "native_balance",
+        "exact": true,
+        "raw_text": "EUR Efectivo 700.85",
+        "confidence": {
+          "currency": 0.99,
+          "amount": 0.99
+        },
+        "rounding_units": {
+          "amount": "0.01"
+        }
+      },
+      {
+        "currency": "USD",
+        "amount": "-5300",
+        "amount_kind": "unknown",
+        "exact": false,
+        "raw_text": "USD Efectivo -5.30K",
+        "confidence": {
+          "currency": 0.99,
+          "amount": 0.95
+        },
+        "rounding_units": {
+          "amount": "10"
+        },
+        "notes_es": [
+          "«-5.30K» es una cifra abreviada: el importe exacto está en un intervalo de ±5 (redondeo) o hasta 10 (truncamiento); no es importable como saldo exacto",
+          "amount_kind desconocido en la imagen: ¿saldo nativo en USD o valor de mercado en divisa base? Lo discrimina el cotejo cash-fx (ver expected_checks), no el LLM"
+        ]
+      }
+    ],
+    "totals": {
+      "currency": null,
+      "total_value": "2839",
+      "positions_value": "7054.97",
+      "cash_total": "-4210",
+      "cash_total_exact": false,
+      "unrealized_pnl": "-5629",
+      "realized_pnl": "-335",
+      "daily_pnl_amount": "-254",
+      "daily_pnl_pct": "-8.20",
+      "buying_power": "0.00",
+      "excess_liquidity": "71.23",
+      "raw_texts": {
+        "total_value": "Valor de liquidación neto 2,839",
+        "positions_value": "VAL. MDO. 7,054.97",
+        "cash_total": "Total efectivo -4.21K",
+        "unrealized_pnl": "PyG NO REALIZADAS -5,629",
+        "daily_pnl": "PyG diarias -254 -8.20%"
+      },
+      "confidence": {
+        "total_value": 0.99,
+        "positions_value": 0.99,
+        "cash_total": 0.95,
+        "unrealized_pnl": 0.98,
+        "daily_pnl_amount": 0.98,
+        "daily_pnl_pct": 0.98
+      },
+      "rounding_units": {
+        "total_value": "1",
+        "positions_value": "0.01",
+        "cash_total": "10",
+        "unrealized_pnl": "1",
+        "daily_pnl_amount": "1",
+        "daily_pnl_pct": "0.01"
+      }
+    },
+    "warnings_es": [
+      "cuenta con margen: exposición bruta 248,52 % del neto y efectivo total negativo",
+      "columnas recortadas a la derecha: hay datos en pantalla que la captura no muestra"
+    ]
+  },
+  "expected_checks": [
+    {
+      "id": "netliq-weights-vs-positions-value",
+      "severity": "blocking",
+      "formula_es": "Σ(%netliq_i/100 × neto) ≈ valor de mercado total",
+      "computed": {
+        "uber_value_implied": "841.4796",
+        "asts_value_implied": "6214.0032",
+        "sum_implied": "7055.4828",
+        "positions_value": "7054.97",
+        "diff": "0.5128",
+        "diff_pct_of_positions_value": "0.0073",
+        "net_implied_by_positions_value": "2838.7937"
+      },
+      "tolerance_es": "Intervalos por redondeo: neto ±0,5 (unidad 1) × Σ%netliq 248,52 % aporta ±1,24; cada %netliq ±0,005 pp × neto aporta ±0,14 por fila. Tolerancia total ≈ ±1,6. La diferencia 0,51 está dentro; el neto implícito 2.838,79 redondea al 2.839 mostrado.",
+      "verdict": "pass",
+      "explanation_es": "El %netliq es sobre el neto (no sobre el valor de mercado) y las dos filas explican todo el valor de mercado: no falta ninguna posición."
+    },
+    {
+      "id": "implied-price-vs-market",
+      "severity": "warning",
+      "formula_es": "precio implícito en divisa base = (%netliq × neto) / cantidad; se compara con cotización × FX cercanas a la hora de captura",
+      "computed": {
+        "uber_implied_price_base": "56.0986",
+        "asts_implied_price_base": "22.2724",
+        "market_quote": null
+      },
+      "tolerance_es": "Solo cotejo si hay cotización con marca temporal cercana a la captura: ±2 % si la cotización es de ±15 min, ±5 % en la misma sesión; fuera de eso, insufficient_data. Nunca bloquea por sí solo (el mercado se mueve entre captura e importación); bloquea solo un error de orden de magnitud (×10, GBp/GBP, split sin ajustar).",
+      "verdict": "insufficient_data",
+      "explanation_es": "En el fixture no hay cotización grabada: el backend la consulta al revisar (como hoy review_rows) y declara el resultado; el precio implícito es INFERIDO y no se importa como precio."
+    },
+    {
+      "id": "cash-total-vs-net",
+      "severity": "blocking",
+      "formula_es": "valor de mercado + efectivo total ≈ neto; el residuo se declara, no se enchufa a ninguna partida",
+      "computed": {
+        "positions_value": "7054.97",
+        "cash_total_displayed": "-4210",
+        "sum": "2844.97",
+        "net": "2839",
+        "residual": "-5.97",
+        "residual_pct_of_net": "-0.2103",
+        "cash_total_implied_if_residual_zero": "-4215.97"
+      },
+      "tolerance_es": "«-4.21K» tiene unidad de redondeo 10 y modo desconocido (redondeo al más cercano: [-4215,-4205]; truncamiento hacia cero: [-4220,-4210]; unión [-4220,-4205]). Con esa unión, 7.054,97 + efectivo ∈ [2.834,97, 2.849,97] solapa el neto 2.839 ±0,5: pasa con residuo declarado de -5,97 (-0,21 % del neto), compatible con el truncamiento de la abreviatura K y/o partidas no visibles (intereses devengados, comisiones). Residuo >1 % del neto tras intervalos = fail.",
+      "verdict": "pass_with_residual",
+      "explanation_es": "Se muestra «residuo no explicado: -5,97» en la revisión. No se ajusta el efectivo ni el neto para que cuadre."
+    },
+    {
+      "id": "cash-fx-semantics",
+      "severity": "warning",
+      "formula_es": "¿El efectivo USD es saldo nativo o valor en divisa base? Si fuera valor en base: 700,85 + (-5.300) = -4.599,15 ≠ -4.210 (dif. 389,15). Si es saldo nativo: efectivo USD en base implícito = -4.215,97 - 700,85 = -4.916,82; tipo implícito 0,9277 EUR/USD (EURUSD 1,0779) si la base es EUR",
+      "computed": {
+        "naive_sum_if_base_value": "-4599.15",
+        "cash_total_displayed": "-4210",
+        "diff_if_base_value": "389.15",
+        "usd_cash_base_implied": "-4916.82",
+        "implied_eur_per_usd": "0.9277",
+        "implied_eurusd": "1.0779"
+      },
+      "tolerance_es": "La interpretación nativa pasa si el tipo implícito está a ±2 % del FX de mercado cercano a la captura; la interpretación en base falla por 389,15 (13,7 % del neto), muy fuera de cualquier intervalo de redondeo K (±10).",
+      "verdict": "pass",
+      "explanation_es": "Semántica INFERIDA por cotejo: filas de efectivo = saldo nativo por divisa, total = convertido a divisa base. El usuario la confirma en revisión; el LLM no la afirma. Condicional a que la divisa base sea EUR: si el usuario declara otra base, se recalcula."
+    },
+    {
+      "id": "pnl-pct-implied-cost",
+      "severity": "blocking",
+      "formula_es": "coste implícito_i = valor_i / (1 + PyG%_i/100); PyG implícita_i = valor_i - coste_i; Σ PyG implícita ≈ PyG no realizadas total. Discrimina el denominador: si PyG% fuera sobre valor, Σ sería ≈ -3.050, no -5.629",
+      "computed": {
+        "uber_cost_implied": "1021.2131",
+        "uber_pnl_implied": "-179.7335",
+        "uber_cost_per_share_base": "68.0809",
+        "asts_cost_implied": "11658.5426",
+        "asts_pnl_implied": "-5444.5394",
+        "asts_cost_per_share_base": "41.7869",
+        "pnl_implied_sum": "-5624.2729",
+        "unrealized_pnl_total": "-5629",
+        "diff": "4.7271",
+        "cost_total_from_totals": "12683.97"
+      },
+      "tolerance_es": "PyG% con unidad 0,1 pp: sensibilidad d(PyG) ≈ valor × 0,0005/(1+p)² → ASTS ±10,9, UBER ±0,6; más el redondeo del total ±0,5 y del neto. Tolerancia ≈ ±12. Diferencia 4,73: dentro.",
+      "verdict": "pass",
+      "explanation_es": "PyG% es sobre coste (denominador confirmado por el total). El coste implícito es INFERIDO con intervalo: se muestra para cotejo y NO se importa como coste fiscal ni como average_cost (sin fecha, sin lotes, sin divisa de coste confirmada)."
+    },
+    {
+      "id": "daily-pnl-contribution",
+      "severity": "info",
+      "formula_es": "Σ daily_pnl_pct por fila ≈ PyG diaria % total; importe ≈ % × neto previo (neto - PyG diaria = 3.093)",
+      "computed": {
+        "sum_daily_pct": "-8.21",
+        "daily_pnl_pct_total": "-8.20",
+        "prior_net_implied": "3093",
+        "daily_pct_on_prior_net": "-8.2121",
+        "asts_amount_implied": "-253.0074",
+        "uber_amount_implied": "-0.9279",
+        "sum_amount_implied": "-253.9353",
+        "daily_pnl_amount": "-254"
+      },
+      "tolerance_es": "±0,02 pp por redondeo de cada % (unidad 0,01) y del total. Diferencia 0,01 pp: dentro.",
+      "verdict": "pass",
+      "explanation_es": "La columna recortada «% PyG» es contribución diaria al neto, no variación del precio: si fuera variación de precio, ASTS (-8,18 % × 218,88 % de peso) implicaría ≈ -17,9 % del neto, incompatible con el -8,20 % total. Semántica INFERIDA; la PyG diaria no se importa."
+    },
+    {
+      "id": "leverage-declared",
+      "severity": "info",
+      "formula_es": "exposición bruta = Σ%netliq; efectivo/neto; suma ≈ 100 % salvo residuo",
+      "computed": {
+        "gross_exposure_pct": "248.52",
+        "cash_pct_of_net": "-148.29",
+        "sum_pct": "100.23"
+      },
+      "tolerance_es": "Sin tolerancia de «cuadre a 100»: >100 % es apalancamiento legítimo con margen. Solo se declara.",
+      "verdict": "pass",
+      "explanation_es": "UI: «Exposición 248,5 % del neto (margen). Efectivo negativo: préstamo del bróker.» Nunca normalizar pesos a 100."
+    }
+  ],
+  "expected_decision": {
+    "status": "ready_for_review",
+    "can_confirm_after_user_review": true,
+    "importable": {
+      "positions": [
+        {
+          "ticker": "UBER",
+          "exchange": "NYSE",
+          "quantity": "15"
+        },
+        {
+          "ticker": "ASTS",
+          "exchange": "NASDAQ.NMS",
+          "quantity": "279"
+        }
+      ],
+      "cash_exact": [
+        {
+          "currency": "EUR",
+          "amount": "700.85"
+        }
+      ]
+    },
+    "not_importable": [
+      {
+        "field": "cash USD -5.30K",
+        "reason_es": "cifra abreviada, sin importe exacto: el usuario teclea el exacto (procedencia: corregido por el usuario) o se importa sin ese saldo declarándolo SIN_DATOS"
+      },
+      {
+        "field": "cash_total -4.21K",
+        "reason_es": "total convertido y abreviado: es cotejo, no un saldo"
+      },
+      {
+        "field": "coste implícito por PyG%",
+        "reason_es": "INFERIDO, sin fecha ni lotes: no es coste fiscal"
+      },
+      {
+        "field": "PyG realizadas -335 / diarias -254",
+        "reason_es": "sin operaciones detrás: no se fabrican transacciones"
+      },
+      {
+        "field": "poder adquisitivo / exceso de liquidez",
+        "reason_es": "métricas de margen del bróker, no activos importables"
+      }
+    ],
+    "user_must_confirm_es": [
+      "bróker (inferido)",
+      "fecha y zona horaria de la captura (solo se ve 16:47)",
+      "divisa base",
+      "instrumento exacto de cada fila en el catálogo",
+      "semántica del efectivo por divisa (saldo nativo)",
+      "residuo no explicado de -5,97 aceptado tal cual, sin ajuste"
+    ],
+    "residual_declared_es": "-5,97 (-0,21 % del neto) entre valor de mercado + efectivo mostrado y neto; se declara, no se corrige."
+  }
+}

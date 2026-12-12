@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.tenancy import tenant_filters
-from app.models import Company, Position, Tenant, Transaction, WorkflowRun
+from app.models import CashBalance, Company, Position, Tenant, Transaction, WatchItem, WorkflowRun
 from app.services.extended_quote_service import extended_quote_service
 from app.services.portfolio_fx_service import PortfolioFXService
 from app.services.portfolio_ledger_service import PortfolioLedgerService
@@ -36,6 +36,19 @@ class ConfirmedImageRow(BaseModel):
     quantity: str = Field(pattern=r"^\d+(?:\.\d{1,6})?$", max_length=18)
     currency: str = Field(pattern=r"^[A-Z]{3}$")
     confirmed: bool
+    # Precio medio declarado en la captura: se muestra en la revision, NO se
+    # persiste como coste fiscal (sin fecha ni lotes FIFO no hay coste).
+    declared_avg_price: str | None = Field(default=None, pattern=r"^\d+(?:\.\d{1,6})?$", max_length=18)
+    destination: str = Field(default="portfolio", pattern=r"^(portfolio|watchlist|both)$")
+
+
+class ConfirmedCashRow(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    currency: str = Field(pattern=r"^[A-Z]{3}$")
+    amount: str = Field(pattern=r"^-?\d+(?:\.\d{1,2})?$", max_length=20)
+    confirmed: bool
+    # exact=false (abreviatura tipo -5.30K) no es importable como saldo.
+    exact: bool = True
 
 
 def _same_money(company_currency: str | None, row_currency: str) -> bool:
@@ -66,18 +79,56 @@ def validate_rows(db: Session, rows: list[ConfirmedImageRow]) -> list[tuple[Comp
             raise ValueError(f"{row.ticker}: elige un instrumento identificado en el catálogo")
         if not _same_money(company.currency, row.currency):
             raise ValueError(f"{row.ticker}: la divisa no coincide con el instrumento")
+        if row.declared_avg_price is not None and Decimal(row.declared_avg_price) <= 0:
+            raise ValueError(f"{row.ticker}: el precio medio debe ser positivo")
         existing = db.scalar(select(Position.id).where(Position.company_id == company.id, *tenant_filters(db, Position)))
         history = db.scalar(select(Transaction.id).where(Transaction.company_id == company.id, *tenant_filters(db, Transaction)).limit(1))
-        if existing or history:
+        if row.destination != "watchlist" and (existing or history):
             raise ValueError(f"{row.ticker}: ya existe en tu cartera o historial. Usa el fichero del bróker para conciliar; no se sumará ni sobrescribirá")
         found.append((company, row))
     return found
 
 
-async def review_rows(db: Session, image_hash: str, rows: list[ConfirmedImageRow]) -> dict:
+async def review_rows(
+    db: Session,
+    image_hash: str,
+    rows: list[ConfirmedImageRow],
+    cash: list[ConfirmedCashRow] | None = None,
+    provenance_detail: dict | None = None,
+    captured_date: str | None = None,
+    broker_id: str = "unknown",
+    extraction: dict | None = None,
+) -> dict:
     if not db.info.get("tenant_id"):
         raise ValueError("Falta la sesión de cartera")
-    key = hashlib.sha256(json.dumps({"image": image_hash, "rows": [r.model_dump() for r in rows]}, sort_keys=True).encode()).hexdigest()
+    cash = cash or []
+    if len({c.currency for c in cash}) != len(cash) or any(not c.confirmed for c in cash):
+        raise ValueError("Confirma el efectivo por divisa, sin divisas repetidas")
+    if any(not c.exact for c in cash):
+        raise ValueError("Efectivo abreviado no importable como saldo exacto: teclea el importe exacto o impórtalo sin ese saldo")
+    wants_portfolio = any(r.destination != "watchlist" for r in rows)
+    if extraction is not None and wants_portfolio and not captured_date:
+        raise ValueError("Confirma la fecha de la captura para importar en cartera")
+    if extraction is not None and wants_portfolio:
+        # El servidor recalcula los cotejos: un fallo bloqueante impide
+        # confirmar en cartera, sin acuse que lo salte (diseno §5).
+        from app.services.portfolio_image_vision import ScreenshotExtraction, reconcile
+
+        decision = reconcile(ScreenshotExtraction.model_validate(extraction))["decision"]
+        if not decision["can_confirm_portfolio"]:
+            raise ValueError(
+                "La captura no cuadra (cotejos bloqueantes: "
+                + ", ".join(decision["blocking_check_ids"])
+                + "). Corrige el campo o guarda solo en seguimiento."
+            )
+    from app.services.portfolio_image_vision import snapshot_fingerprint
+
+    fingerprint = snapshot_fingerprint(
+        broker_id, captured_date or "",
+        [{"ticker": r.ticker, "quantity": r.quantity} for r in rows],
+        [{"currency": c.currency, "amount": c.amount} for c in cash],
+    ) if captured_date else image_hash
+    key = hashlib.sha256(json.dumps({"fingerprint": fingerprint, "rows": [r.model_dump() for r in rows], "cash": [c.model_dump() for c in cash]}, sort_keys=True).encode()).hexdigest()
     prior = db.scalar(select(WorkflowRun).where(WorkflowRun.workflow_name == WORKFLOW, WorkflowRun.idempotency_key == key, *tenant_filters(db, WorkflowRun)))
     if prior is not None and prior.status == "succeeded":
         return {"review_id": prior.id, **(prior.result_payload or {}), "already_imported": True}
@@ -114,8 +165,17 @@ async def review_rows(db: Session, image_hash: str, rows: list[ConfirmedImageRow
     complete = all(item["value_base"] is not None for item in reviewed)
     for item in reviewed:
         item["weight_percent"] = str(Decimal(item["value_base"]) / total * 100) if complete and total > 0 else None
-    payload = {"rows": reviewed, "base_currency": base, "cash": None, "margin": None,
-               "can_confirm": all(item["price"] is not None for item in reviewed),
+    cash_review = []
+    for item in cash:
+        existing_cash = db.scalar(select(CashBalance).where(CashBalance.currency == item.currency, *tenant_filters(db, CashBalance)))
+        cash_review.append({**item.model_dump(),
+                            "existing_amount": str(existing_cash.balance) if existing_cash else None})
+    payload = {"rows": reviewed, "base_currency": base,
+               "cash": cash_review or None, "margin": None,
+               "provenance_detail": provenance_detail or {},
+               "captured_date": captured_date, "broker_id": broker_id,
+               "snapshot_fingerprint": fingerprint,
+               "can_confirm": all(item["price"] is not None for item in reviewed if item["destination"] != "watchlist"),
                "expires_at": (datetime.now(UTC) + timedelta(minutes=10)).isoformat()}
     tenant_id = db.info["tenant_id"]
     # Serialize creation by tenant to enforce idempotency, including concurrent retries.
@@ -139,31 +199,61 @@ def confirm_review(db: Session, review_id: int, confirmed: bool) -> dict:
     if not run:
         raise ValueError("La revisión no existe en tu cartera")
     if run.status == "succeeded":
-        return {"status": "already_imported", "positions_imported": 0}
+        return {"status": "already_imported", "positions_imported": 0,
+                "watchlist_added": 0, "cash_imported": 0}
     payload = run.result_payload or {}
     if not payload.get("can_confirm") or datetime.fromisoformat(payload["expires_at"]) < datetime.now(UTC):
         raise ValueError("Faltan cotizaciones o la revisión ha caducado. Vuelve a revisar")
-    rows = [ConfirmedImageRow.model_validate({k: item[k] for k in ("ticker", "quantity", "currency", "confirmed")}) for item in payload["rows"]]
+    row_keys = ("ticker", "quantity", "currency", "confirmed", "declared_avg_price", "destination")
+    rows = [ConfirmedImageRow.model_validate({k: item.get(k) for k in row_keys if item.get(k) is not None}) for item in payload["rows"]]
     pairs = validate_rows(db, rows)
     fx = PortfolioFXService()
     portfolio = fx.ensure_portfolio(db)
     ledger = PortfolioLedgerService()
+    positions_imported = watchlist_added = 0
     for (company, row), item in zip(pairs, payload["rows"], strict=True):
+        if row.destination in {"watchlist", "both"}:
+            existing_watch = db.scalar(select(WatchItem).where(WatchItem.symbol == row.ticker, *tenant_filters(db, WatchItem)))
+            if existing_watch is None:
+                db.add(WatchItem(tenant_id=tenant_id, symbol=row.ticker, company=company.name))
+                watchlist_added += 1
+        if row.destination == "watchlist":
+            continue
         if not item["timestamp"] or not 0 <= time.time() - item["timestamp"] < QUOTE_MAX_AGE_SECONDS:
             raise ValueError("Cotización caducada. Vuelve a revisar")
+        # source siempre screenshot_confirmed: las guardas de cartera sin
+        # historial lo buscan literalmente; el detalle LLM va en el lote.
         position = Position(tenant_id=tenant_id, company_id=company.id, portfolio_id=portfolio.id,
                             quantity=Decimal(row.quantity), average_cost=Decimal("0"), currency=row.currency,
                             base_currency=portfolio.base_currency, source="screenshot_confirmed",
+                            statement_as_of=date.fromisoformat(payload["captured_date"]) if payload.get("captured_date") else None,
                             cost_basis_native=None, cost_basis_base=None)
         db.add(position)
         db.flush()
         ledger.update_market_price(db, company_id=company.id, position=position,
                                    price=Decimal(item["price"]), as_of=datetime.fromtimestamp(item["timestamp"], UTC).date())
-        # No purchase cost, tax date, realized gain or cash is derived from a screenshot.
+        # Ni el precio medio declarado ni el coste implicito por PyG% crean
+        # coste fiscal: sin fecha ni lotes, cost_basis sigue SIN_DATOS.
         position.cost_basis_native = None
         position.cost_basis_base = None
         position.realized_pnl_base = None
+        positions_imported += 1
+    cash_imported = 0
+    for item in payload.get("cash") or []:
+        cash_row = ConfirmedCashRow.model_validate(
+            {k: item[k] for k in ("currency", "amount", "confirmed", "exact") if k in item}
+        )
+        balance = db.scalar(select(CashBalance).where(CashBalance.currency == cash_row.currency, *tenant_filters(db, CashBalance)))
+        if balance is None:
+            balance = CashBalance(tenant_id=tenant_id, currency=cash_row.currency)
+            db.add(balance)
+        balance.balance = Decimal(cash_row.amount)
+        balance.settled_cash = Decimal(cash_row.amount)
+        balance.source = "screenshot_confirmed"
+        balance.as_of = date.today()
+        cash_imported += 1
     run.status = "succeeded"
     run.finished_at = datetime.now(UTC)
     db.commit()
-    return {"status": "imported", "positions_imported": len(rows)}
+    return {"status": "imported", "positions_imported": positions_imported,
+            "watchlist_added": watchlist_added, "cash_imported": cash_imported}
