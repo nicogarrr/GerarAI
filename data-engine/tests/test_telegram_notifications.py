@@ -220,6 +220,20 @@ def test_news_telegram_in_english_when_alert_language_is_english():
     assert "Documento 8-K asociado a Visa" in spanish and "detectada 28/10/2025" in spanish
 
 
+def test_digest_and_thesis_disclaimer_follow_alert_language():
+    from app.services.notification_service import NotificationService
+    digest = {"type": "daily_digest", "title": "Daily summary",
+              "digest_items": [{"title": "AAPL"}], "app_url": "https://gerarai.example"}
+    english = NotificationService._telegram_text({**digest, "language": "en"})
+    assert "Research, not financial advice." in english
+    assert "Open GerarAI: https://gerarai.example/inicio" in english
+    spanish = NotificationService._telegram_text(digest)
+    assert "Investigación, no asesoramiento financiero." in spanish
+    thesis = NotificationService._telegram_text(
+        {"type": "thesis_broken", "title": "t", "ticker": "AAPL", "language": "en"})
+    assert "Research, not financial advice." in thesis
+
+
 def test_generic_alert_email_in_english_when_alert_language_is_english():
     from app.services.email_delivery import generic_alert_content
 

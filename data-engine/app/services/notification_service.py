@@ -795,8 +795,14 @@ class NotificationService:
                 lines.append(str(payload.get("message") or ""))
             app_url = str(payload.get("app_url") or "").rstrip("/")
             if app_url.startswith("https://"):
-                lines.append(f"Abrir GerarAI: {app_url}/inicio")
-            lines.append("Investigación, no asesoramiento financiero.")
+                label = "Open GerarAI" if en else "Abrir GerarAI"
+                lines.append(f"{label}: {app_url}/inicio")
+            # El descargo sigue el idioma de la alerta, como el resto de
+            # avisos (antes siempre en español con la UI en inglés).
+            lines.append(
+                "Research, not financial advice." if en
+                else "Investigación, no asesoramiento financiero."
+            )
             return "\n".join(lines)[:4090]
         # Non-filing/non-news alerts retain their established delivery format.
         text = (
@@ -878,7 +884,11 @@ class NotificationService:
             safe = False
         if safe:
             lines.append(f"Fuente: {source}")
-        lines.append("Investigación, no asesoramiento financiero.")
+        lines.append(
+            "Research, not financial advice."
+            if payload.get("language") == "en"
+            else "Investigación, no asesoramiento financiero."
+        )
         return "\n".join(line for line in lines if line)[:4090]
 
     def _result(
