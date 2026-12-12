@@ -429,14 +429,20 @@ def _default_knowledge_search(
         # que el llamante ejecuta despues sobre esa misma sesion.
         from app.core.database import SessionLocal
 
-        with SessionLocal() as session:
-            return _run_with_session(session)
+        try:
+            with SessionLocal() as session:
+                return _run_with_session(session)
+        finally:
+            # Calientes aunque venza el deadline o falle la busqueda: el
+            # hilo ya cargo (o intento cargar) los modelos y el margen del
+            # cgroup ya lo consumen ellos; sin esto, tras un timeout la
+            # guarda bloquearia la pata v2 para siempre en este proceso.
+            runtime.mark_models_warm()
 
     result = _run_v2_with_deadline(
         _run_own_session,
         timeout_s=float(getattr(settings, "knowledge_rag_search_timeout_s", 20.0) or 20.0),
     )
-    runtime.mark_models_warm()
 
     passages = [
         RetrievedPassage(
