@@ -13,7 +13,7 @@ import { getProfile } from '@/lib/actions/finnhub.actions';
 import { isTickerNotFound } from '@/lib/watchlist/lookup-status';
 import { type ValueRank, valueRankEvidenceParams, valueRankKey, valueRankSummary } from '@/lib/watchlist/value-rank';
 import { fetchDatedChanges } from '@/lib/market/dated-change';
-import { Eye, TrendingUp, TrendingDown } from 'lucide-react';
+import { BarChart3, Eye, LayoutList, Newspaper, TrendingUp, TrendingDown } from 'lucide-react';
 import Link from 'next/link';
 import { Suspense, type ReactNode } from 'react';
 import type { DatedChange } from '@/lib/market/dated-change';
@@ -23,6 +23,8 @@ import WatchlistBuyAction from '@/components/watchlist/WatchlistBuyAction';
 import WatchlistAddButton from '@/components/watchlist/WatchlistAddButton';
 import WatchlistRefreshButton from '@/components/watchlist/WatchlistRefreshButton';
 import DcaLevelBadge from '@/components/watchlist/DcaLevelBadge';
+import PortfolioWeightBadge from '@/components/watchlist/PortfolioWeightBadge';
+import { contextualTags, valuationBreakdown } from '@/lib/watchlist/list-overview';
 import { sortWatchlistRows } from '@/lib/watchlist/sort-rows';
 import { peNdNote } from '@/lib/watchlist/pe-nd-reason';
 import { WATCHLIST_ROW_BUDGET_MS } from '@/lib/watchlist/read-budget';
@@ -55,7 +57,7 @@ export const revalidate = 0;
 
 export async function generateMetadata(): Promise<Metadata> {
     const t = await getT();
-    return { title: 'Watchlist', description: t('watchlist.page.metaDescription') };
+    return { title: t('watchlist.page.overview.listTitle'), description: t('watchlist.page.metaDescription') };
 }
 
 // Los 16 campos de cotización/métricas son los de WatchlistEntryData (la
@@ -203,6 +205,13 @@ export default async function WatchlistPage({
     // (la ruta /api/market/changes no bloquea el documento).
     const datedChangesPromise = fetchDatedChanges(pageSymbols);
     const monitorPromise = getWatchlistMonitor(pageSymbols);
+    // Resumen de valoración de la LISTA ENTERA (no solo de la página visible):
+    // una segunda lectura batch del monitor con todos los símbolos, por
+    // streaming como el resto. Con orden por métrica el monitor ya cubre
+    // toda la lista y se reutiliza la misma promesa.
+    const overviewMonitorPromise = !metricSort && watchlistItems.length > pageSymbols.length
+        ? getWatchlistMonitor(watchlistItems.map((item) => item.symbol))
+        : monitorPromise;
     // La línea pre/post-mercado (decorativa) NO se espera en el render:
     // la pide el cliente tras el primer pintado (components/watchlist/
     // ExtendedHoursLine). Antes cada carga en frío pagaba el tope de 700 ms
@@ -428,6 +437,69 @@ export default async function WatchlistPage({
     };
     const monitorEl = (render: (data: MonitorData) => ReactNode, fallback: ReactNode = null) => metricSort ? render(monitorData) : <Suspense fallback={fallback}><MonitorStockStream promise={monitorPromise} render={render} /></Suspense>;
 
+    // Barra sobre/infravalorados de la lista (patrón de la captura de Nicolás,
+    // identidad propia): conteos solo con valor justo PUBLICABLE y su
+    // procedencia (tesis/motor + etiqueta OFICIAL/INFERIDO); el resto se
+    // declara «sin valoración» y no se reparte. Convive con el puesto
+    // relativo medido de arriba, que es la cifra con evidencia a 24 meses.
+    const overviewEl = (data: MonitorData) => {
+        const breakdown = valuationBreakdown(watchlistItems.map((item) => data.items[item.symbol.trim().toUpperCase()] ?? null));
+        if (breakdown.total === 0) return null;
+        const sourceNote = [
+            breakdown.byThesis > 0 ? t('watchlist.page.fairValue.byThesis', { count: breakdown.byThesis }) : null,
+            breakdown.byEngine > 0 ? t('watchlist.page.fairValue.byEngine', { count: breakdown.byEngine }) : null,
+        ].filter(Boolean).join(', ');
+        const segment = (count: number, className: string) => count > 0 ? (
+            <span aria-hidden="true" className={`block h-full ${className}`} style={{ width: `${(count / breakdown.total) * 100}%` }} />
+        ) : null;
+        return (
+            <section aria-label={t('watchlist.page.overview.riskTitle')} data-testid="watchlist-valuation-overview" className="rounded-xl border border-gray-700/60 bg-surface-1 px-4 py-3">
+                <h2 className="text-sm font-semibold text-gray-200">{t('watchlist.page.overview.riskTitle')}</h2>
+                <div className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
+                    <span className="font-medium text-red-300">{t('watchlist.page.overview.overvalued', { count: breakdown.overvalued })}</span>
+                    <span className="font-medium text-emerald-300">{t('watchlist.page.overview.undervalued', { count: breakdown.undervalued })}</span>
+                    <span className="text-gray-400">{t('watchlist.page.overview.unrated', { count: breakdown.unrated })}</span>
+                </div>
+                <div
+                    role="img"
+                    aria-label={t('watchlist.page.overview.barLabel', { over: breakdown.overvalued, under: breakdown.undervalued, unrated: breakdown.unrated })}
+                    className="mt-2 flex h-2.5 w-full overflow-hidden rounded-full bg-gray-700/70"
+                >
+                    {segment(breakdown.overvalued, 'bg-red-400')}
+                    {segment(breakdown.undervalued, 'bg-emerald-400')}
+                    {segment(breakdown.unrated, 'bg-gray-500')}
+                </div>
+                {breakdown.overvalued + breakdown.undervalued > 0 ? (
+                    <p className="mt-2 text-xs leading-relaxed text-gray-400">
+                        {t('watchlist.page.overview.sourceNote', { labels: breakdown.labels.join(' / '), source: sourceNote })}
+                    </p>
+                ) : null}
+            </section>
+        );
+    };
+    const overviewSlot = <div aria-hidden="true" className="min-h-[104px] rounded-xl border border-gray-700/60 bg-surface-1" />;
+    const overviewStreamEl = metricSort
+        ? overviewEl(monitorData)
+        : <Suspense fallback={overviewSlot}><MonitorStockStream promise={overviewMonitorPromise} render={overviewEl} /></Suspense>;
+
+    // Accesos de la lista: Noticias de tus valores (carril «para ti», que ya
+    // filtra por cartera + seguimiento), Detalles (la tabla) y Análisis (el
+    // grid de valoraciones). Anclas a superficies existentes, sin duplicarlas.
+    const chipClass = 'inline-flex min-h-[44px] items-center gap-2 rounded-full border border-gray-700/70 bg-surface-1 px-4 text-sm text-gray-200 transition-colors hover:border-teal-400/40 hover:text-teal-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-300';
+    const sectionsNavEl = (
+        <nav aria-label={t('watchlist.page.overview.sectionsNav')} className="flex flex-wrap gap-2">
+            <Link prefetch={false} href="/research/news?lane=para-ti" className={chipClass}>
+                <Newspaper className="h-4 w-4" aria-hidden="true" />{t('watchlist.page.overview.news')}
+            </Link>
+            <a href="#watchlist-detalles" className={chipClass}>
+                <LayoutList className="h-4 w-4" aria-hidden="true" />{t('watchlist.page.overview.details')}
+            </a>
+            <a href="#watchlist-analisis" className={chipClass}>
+                <BarChart3 className="h-4 w-4" aria-hidden="true" />{t('watchlist.page.overview.analysis')}
+            </a>
+        </nav>
+    );
+
     // Un único formateador para móvil y desktop: sin dato -> NA ('N/D'),
     // nunca un número interpolado sin guarda.
     const formatPeRatio = (peRatio: number | null) => {
@@ -590,8 +662,15 @@ export default async function WatchlistPage({
                         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-purple-500/20 bg-purple-500/10">
                             <Eye className="h-5 w-5 text-purple-300" aria-hidden="true" />
                         </span>
-                        Watchlist
+                        {t('watchlist.page.overview.listTitle')}
                     </h1>
+                    {!unavailable ? (
+                        <p className="mt-1 text-sm text-gray-400">
+                            {watchlistItems.length === 1
+                                ? t('watchlist.page.overview.instrumentsOne')
+                                : t('watchlist.page.overview.instrumentsMany', { count: watchlistItems.length })}
+                        </p>
+                    ) : null}
                     {/* Con watchlist vacia no hay franja posible (se sabe sin el
                         stream): no se reserva nada. */}
                     {watchlistStocks.length > 0 && monitorEl(rankSummaryEl, rankSummarySlot)}
@@ -603,6 +682,13 @@ export default async function WatchlistPage({
                     {!unavailable ? <WatchlistAddButton followedSymbols={watchlistItems.map((item) => item.symbol)} /> : null}
                 </div>
             </div>
+
+            {!unavailable && watchlistItems.length > 0 ? (
+                <>
+                    {overviewStreamEl}
+                    {sectionsNavEl}
+                </>
+            ) : null}
 
             {unavailable ? (
                 <Card className="border-amber-900/60 bg-amber-950/20" role="alert" data-testid="watchlist-unavailable">
@@ -678,7 +764,7 @@ export default async function WatchlistPage({
                         dos veces en el payload RSC y en el HTML (661.831 B en 44 chunks
                         medido en prod, 2026-11-14). El contenido visible en cada
                         viewport es el de antes. */}
-                    <div className="surface-card overflow-hidden rounded-xl border-gray-700/60 bg-surface-1 max-xl:border-0 xl:border">
+                    <div id="watchlist-detalles" className="surface-card scroll-mt-24 overflow-hidden rounded-xl border-gray-700/60 bg-surface-1 max-xl:border-0 xl:border">
                         <Table className="block xl:table" regionLabel={t('watchlist.page.tableRegion')} regionClassName="xl:max-h-[80vh] xl:overflow-y-auto">
                             <TableCaption className="sr-only">{t('watchlist.page.tableCaption')}</TableCaption>
                             {/* Cabecera fija al hacer scroll dentro de la region en xl
@@ -729,23 +815,42 @@ export default async function WatchlistPage({
                                                     <div className="flex min-w-0 items-center gap-1">
                                                         <Link prefetch={false}
                                                             href={`/research/${stock.symbol}`}
-                                                            className="flex min-h-11 min-w-0 items-center truncate text-base font-bold text-gray-200 transition-colors hover:text-blue-400 xl:min-h-0 -mr-5 pr-5 xl:-mr-0 xl:pr-0"
+                                                            className="flex min-h-11 min-w-0 items-center truncate text-base font-bold text-gray-200 transition-colors hover:text-blue-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-300 xl:min-h-0 -mr-5 pr-5 xl:-mr-0 xl:pr-0"
+                                                            title={stock.name}
                                                         >
-                                                            {stock.symbol}
+                                                            {stock.name.trim() ? stock.name : stock.symbol}
                                                         </Link>
                                                     </div>
-                                                    {stock.name.trim().toUpperCase() !== stock.symbol.toUpperCase() ? <p className="max-w-[220px] truncate text-xs text-gray-500 xl:max-w-[150px]" title={stock.name}>{stock.name}</p> : null}<TrackedAnalysisStatus analysis={stock.analysis} locale={locale} /><Suspense fallback={null}><DcaBadgeStream promise={dcaPromise} symbol={stock.symbol.trim().toUpperCase()} /></Suspense>{notFoundBadge(stock, 'mt-1 border-amber-800/60 text-amber-300/90', 'mt-1 border-gray-700 text-gray-400')}
+                                                    <p className="truncate text-xs text-gray-400">
+                                                        {stock.priceKind === 'close' && stock.priceAsOf ? `${formatMarketDate(stock.priceAsOf)} | ` : null}{stock.symbol}{stock.exchange ? ` · ${stock.exchange}` : null}
+                                                    </p><TrackedAnalysisStatus analysis={stock.analysis} locale={locale} /><Suspense fallback={null}><DcaBadgeStream promise={dcaPromise} symbol={stock.symbol.trim().toUpperCase()} /></Suspense><Suspense fallback={null}><PortfolioWeightBadge userId={userId} symbol={stock.symbol} /></Suspense>{notFoundBadge(stock, 'mt-1 border-amber-800/60 text-amber-300/90', 'mt-1 border-gray-700 text-gray-400')}
                                                     {monitorEl(data => {
                                                         const monitored = stock.monitorSkipped ? stock : {...stock, monitor: data.items[stock.symbol.trim().toUpperCase()] ?? null};
                                                         const { monitor } = monitored;
                                                         const range = rangeInPriceUnit(monitor?.low_52w, monitor?.high_52w, monitor?.currency, monitored.currency);
-                                                        const nearLow = rangeDistances(monitored.price, range.low, range.high).fromLowPct;
+                                                        const tags = contextualTags({
+                                                            price: monitored.price,
+                                                            low52w: range.low,
+                                                            high52w: range.high,
+                                                            has52wHistory: has52WeekRangeHistory(monitor),
+                                                            nextEarningsDate: monitor?.next_earnings_date,
+                                                            todayIso: new Date().toISOString().slice(0, 10),
+                                                        });
+                                                        const rangePrice = (value: number) => monitored.currency ? formatPrice(value, monitored.currency) : formatNumber(value);
                                                         return <>{valueRankNote(monitored)}
-                                                    {monitor && has52WeekRangeHistory(monitor) && nearLow !== null && nearLow <= 2 && range.low !== null ? (
-                                                        <Badge variant="outline" className="ml-1 border-amber-800/60 font-normal text-amber-300/90" title={t('watchlist.page.low52Title', { price: monitored.currency ? formatPrice(range.low, monitored.currency) : formatNumber(range.low), sessions: monitor.low_52w_sessions })}>
+                                                    {tags.map((tag) => tag.kind === 'near-low-52w' && monitor && range.low !== null ? (
+                                                        <Badge key={tag.kind} variant="outline" className="ml-1 border-amber-800/60 font-normal text-amber-300/90" title={t('watchlist.page.low52Title', { price: rangePrice(range.low), sessions: monitor.low_52w_sessions })}>
                                                             {t('watchlist.page.low52')}
                                                         </Badge>
-                                                    ) : null}</>;
+                                                    ) : tag.kind === 'near-high-52w' && monitor && range.high !== null ? (
+                                                        <Badge key={tag.kind} variant="outline" className="ml-1 border-sky-800/60 font-normal text-sky-300/90" title={t('watchlist.page.overview.high52Title', { price: rangePrice(range.high), sessions: monitor.low_52w_sessions })}>
+                                                            {t('watchlist.page.overview.high52')}
+                                                        </Badge>
+                                                    ) : tag.kind === 'earnings-soon' ? (
+                                                        <Badge key={tag.kind} variant="outline" className="ml-1 border-purple-800/60 font-normal text-purple-300/90" title={monitor?.next_earnings_date ? formatMarketDate(monitor.next_earnings_date) : undefined}>
+                                                            {tag.days === 0 ? t('watchlist.page.overview.earningsToday') : tag.days === 1 ? t('watchlist.page.overview.earningsTomorrow') : t('watchlist.page.overview.earningsInDays', { days: tag.days })}
+                                                        </Badge>
+                                                    ) : null)}</>;
                                                     })}
                                                 </div>
                                             </div>
@@ -910,6 +1015,7 @@ export default async function WatchlistPage({
                 <DcaPanelStream promise={dcaPromise} ti={t} locale={locale} />
             </Suspense>
             <Suspense fallback={null}><New13fSection promise={new13fPromise} t={t} /></Suspense>
+        <section id="watchlist-analisis" className="scroll-mt-24">
         {metricSort ? (
             <ValuationSummaryGrid quotes={watchlistStocks.map(s => ({ symbol: s.symbol, price: s.price, currency: s.currency }))} />
         ) : (
@@ -917,6 +1023,7 @@ export default async function WatchlistPage({
                 <StocksStream promise={entriesStocksPromise} render={(stocks) => <DatedValuationGrid stocks={stocks} promise={datedChangesPromise} />} />
             </Suspense>
         )}
+        </section>
         </main>
         </WatchlistMembership>
     );
