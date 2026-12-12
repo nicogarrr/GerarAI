@@ -598,6 +598,15 @@ class Settings(BaseSettings):
     # SHA del build desplegado (APP_BUILD_SHA): /client-errors descarta ChunkLoadError de builds viejos.
     app_build_sha: str = ""
     telegram_link_secret: str | None = Field(default=None, repr=False)
+    # Lectura de Asistenta (GET /api/asistenta/*): APAGADA por defecto.
+    # Encenderla exige ademas el flag y el secreto espejo en Asistenta
+    # (PA_GERARAI_LECTURA_V2 + vault gerarai:lectura-secret/resumen-secret)
+    # y el chat vinculado confirmado. Secretos propios, distintos del de
+    # vinculacion. Env: ASISTENTA_LECTURA_ENABLED / ASISTENTA_LECTURA_SECRET
+    # / ASISTENTA_RESUMEN_SECRET.
+    asistenta_lectura_enabled: bool = False
+    asistenta_lectura_secret: str | None = Field(default=None, repr=False)
+    asistenta_resumen_secret: str | None = Field(default=None, repr=False)
     telegram_enabled: bool = False
     telegram_bot_token: str | None = Field(default=None, repr=False)
     # Nombre publico del bot (sin @) para abrirlo desde Ajustes. No es secreto.
@@ -1229,6 +1238,8 @@ class Settings(BaseSettings):
             ("TELEGRAM_BOT_TOKEN", self.telegram_bot_token),
             ("TELEGRAM_LINK_SECRET", self.telegram_link_secret),
             ("TELEGRAM_WEBHOOK_SECRET", self.telegram_webhook_secret),
+            ("ASISTENTA_LECTURA_SECRET", self.asistenta_lectura_secret),
+            ("ASISTENTA_RESUMEN_SECRET", self.asistenta_resumen_secret),
             ("VAPID_PRIVATE_KEY", self.vapid_private_key),
             ("SMTP_PASSWORD", self.smtp_password),
         ):
