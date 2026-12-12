@@ -13,6 +13,8 @@ vi.mock('@/lib/i18n/server', () => ({ getT: async () => (key: string) => key }))
 vi.mock('@/components/PersonalizedOverview', () => ({ default: () => null }));
 vi.mock('@/components/market/HomeMarketStrip', () => ({ default: () => null }));
 vi.mock('@/components/calendar/EarningsDayStrip', () => ({ default: () => null }));
+const { followedEarnings } = vi.hoisted(() => ({ followedEarnings: vi.fn(async () => null) }));
+vi.mock('@/lib/actions/catalysts.actions', () => ({ getFollowedEarnings: followedEarnings }));
 vi.mock('@/components/NewsSection', () => ({ default: (props: { symbols?: string[] }) => props }));
 vi.mock('@/components/LoadingState', () => ({ NewsLoadingSkeleton: () => null }));
 
@@ -25,6 +27,18 @@ describe('/inicio sin esperar a los tickers de la cartera', () => {
       new Promise((resolve) => setTimeout(() => resolve('bloqueada'), 300)),
     ]);
     expect(page).not.toBe('bloqueada');
+  });
+
+  it('devuelve la página aunque la lectura de resultados seguidos no haya respondido (una sola, compartida)', async () => {
+    tickerContext.mockResolvedValue({ portfolioTickers: [], watchlistTickers: [], availability: { portfolio: true, watchlist: true } });
+    followedEarnings.mockReturnValue(new Promise(() => {}));
+    const { default: Home } = await import('@/app/(root)/inicio/page');
+    const page = await Promise.race([
+      Home(),
+      new Promise((resolve) => setTimeout(() => resolve('bloqueada'), 300)),
+    ]);
+    expect(page).not.toBe('bloqueada');
+    expect(followedEarnings).toHaveBeenCalledTimes(1);
   });
 
   it('monta el contexto de mercado (HomeMarketStrip) en su propio Suspense', async () => {

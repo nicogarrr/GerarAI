@@ -10,6 +10,7 @@ import { PortfolioNews } from './PortfolioNews';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { redirectToSignIn } from '@/lib/auth/sign-in-redirect';
 import { getT } from '@/lib/i18n/server';
+import { getFollowedEarnings } from '@/lib/actions/catalysts.actions';
 
 // Forzar renderizado dinámico porque requiere datos de usuario
 export const dynamic = 'force-dynamic';
@@ -35,6 +36,12 @@ async function getUserId(): Promise<string> {
 
 export default async function Home() {
     const userId = await getUserId();
+    // Una sola lectura de resultados seguidos para la fila «resultados de
+    // hoy» del resumen y la tira de días (A21). Se lanza sin esperarla: el
+    // primer pantallazo no depende de ella y cada bloque la suma al llegar
+    // (la tira ya vivía en su propio Suspense). Si falla, null y ambos
+    // bloques se omiten, como hacía la tira sola.
+    const earningsCalendar = getFollowedEarnings().catch(() => null);
 
     return (
         <main id="content" tabIndex={-1} className="flex w-full max-w-full min-w-0 flex-col gap-6 overflow-x-clip sm:gap-8">
@@ -58,9 +65,10 @@ export default async function Home() {
             </Suspense>
             <PersonalizedOverview
                 userId={userId}
+                earningsCalendar={earningsCalendar}
                 afterAlerts={(
                     <Suspense fallback={null}>
-                        <EarningsDayStrip />
+                        <EarningsDayStrip calendarPromise={earningsCalendar} />
                         <DiscoverWeekBlock />
                     </Suspense>
                 )}

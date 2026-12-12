@@ -141,7 +141,11 @@
     "portfolioVs": "Today's snapshot vs {date}; not a live quote",
     "portfolioLastSnapshot": "Last saved snapshot: {date}, vs {previous}; no snapshot for today yet",
     "portfolioCoverage": "Only {pct} of positions had a price",
-    "portfolioFlowExcluded": "Excluding deposits and withdrawals"
+    "portfolioFlowExcluded": "Excluding deposits and withdrawals",
+    "earnings": "Earnings today",
+    "earningsMore": "+{n} more",
+    "earningsHeld": "{n} from your portfolio",
+    "earningsWatch": "{n} from your watchlist"
   },
   "portfolio": {
     "title": "Your portfolio today",

@@ -497,7 +497,9 @@ describe('PersonalizedOverview', () => {
         expect(screen.getAllByText('N/D', { selector: 'span.font-mono' })).toHaveLength(2);
         expect(screen.getByText(/Todavía no tenemos la base de coste/)).toBeInTheDocument();
         const aaa = screen.getByRole('link', { name: /^AAA/ });
-        expect(aaa.textContent).toMatch(/1\.?000,00\s*€\s·\s25,0\s?%/);
+        // Peso con el denominador canónico de Cartera (#8189): valores
+        // conocidos sin suspensión (1000 de 1000+500), no equityValue.
+        expect(aaa.textContent).toMatch(/1\.?000,00\s*€\s·\s66,7\s?%/);
         const portfolioCard = cardWithHeading('Tu cartera hoy');
         expect(within(portfolioCard).getByRole('link', { name: 'Revisar tu cartera' })).toHaveAttribute('href', '/portfolio');
         expect(screen.getAllByText('N/D').length).toBeGreaterThanOrEqual(3);
@@ -1011,6 +1013,33 @@ describe('PersonalizedOverview', () => {
         const priority = screen.getByTestId('today-priority');
         expect(within(priority).getByRole('link', { name: /Ninguna alerta disparada todavía/ })).toHaveAttribute('href', '/alerts');
         expect(within(priority).queryByText(/mayor movimiento/)).not.toBeInTheDocument();
+    });
+
+    it('qué ha cambiado hoy: resultados de hoy de la misma lectura que la tira, y sin resultados hoy no hay fila', async () => {
+        const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date());
+        const event = (ticker: string, origin: 'cartera' | 'watchlist', session: 'pre_market' | 'after_market' | null) => ({
+            ticker, company: ticker, origin, date: today, session,
+            fiscal_label: null, confirmed: true, source: 'test', source_url: null,
+        });
+        const calendar = {
+            desde: today, hasta: today, followed_count: 5, count: 4,
+            days: [{ date: today, events: [event('NVDA', 'cartera', 'after_market'), event('MSFT', 'cartera', 'after_market'), event('AAPL', 'watchlist', 'after_market'), event('META', 'watchlist', 'after_market')] }],
+            without_date_in_range: [],
+        };
+        setup({ portfolio: summary([holding('NVDA')]), alerts: [rule('1')], trig: [], opps: [] });
+        const { unmount } = await renderHome({ earningsCalendar: Promise.resolve(calendar) });
+        const priority = screen.getByTestId('today-priority');
+        const row = await within(priority).findByRole('link', { name: /NVDA · MSFT · AAPL \+1 más/ });
+        expect(row).toHaveAttribute('href', `/calendar/resultados#d-${today}`);
+        expect(within(priority).getByText(/2 de tu cartera · 2 de tu watchlist/)).toBeInTheDocument();
+        unmount();
+        // Sin resultados hoy (solo mañana) la fila no aparece: la tira
+        // semanal de abajo ya cuenta la semana.
+        const tomorrow = new Date(`${today}T00:00:00Z`); tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+        const tomorrowIso = tomorrow.toISOString().slice(0, 10);
+        setup({ portfolio: summary([holding('NVDA')]), alerts: [rule('1')], trig: [], opps: [] });
+        await renderHome({ earningsCalendar: Promise.resolve({ ...calendar, days: [{ date: tomorrowIso, events: calendar.days[0].events }] }) });
+        expect(within(screen.getByTestId('today-priority')).queryByText(/Resultados hoy/)).not.toBeInTheDocument();
     });
 
     it('hoy: la cartera cacheada declara su hora en su tarjeta, no en la columna de prioridad', async () => {
