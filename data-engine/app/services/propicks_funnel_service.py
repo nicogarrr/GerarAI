@@ -910,6 +910,50 @@ def _todays_completed_run(db: Session, *, top_n: int) -> ProPickRun | None:
     )
 
 
+def load_todays_passed_results(db: Session) -> list[FunnelResult] | None:
+    """Aptos del run completado de hoy (UTC), o None si no hay uno util.
+
+    Joyas/revision re-ejecutaban el embudo completo en cada carga
+    (medido en prod 2026-12-12: embudo 21,2 s + find_gems 1,3 s) aunque
+    el actor diario ya persiste el universo entero de candidatos y la
+    pantalla de seleccion sirve ese mismo run. find_gems solo necesita
+    los aptos y sus metricas (roic/wacc/net_debt_to_ebitda), todo
+    persistido en ProPickCandidate; precios, insiders y FCF se siguen
+    leyendo en vivo dentro de find_gems. La cadencia de gates/score
+    pasa a ser la del run de hoy, la misma que ya sirve /runs.
+
+    Un run de hoy con 0 aptos no es reutilizable (misma regla que
+    list_runs: no es una seleccion util; el embudo en vivo puede pasar
+    empresas que a primera hora no pasaban). Sin run util -> None y el
+    llamante ejecuta el embudo bajo lease como hasta ahora.
+    """
+    run = _todays_completed_run(db, top_n=0)
+    if run is None or run.passed_count <= 0:
+        return None
+    rows = db.execute(
+        select(
+            ProPickCandidate.company_id,
+            ProPickCandidate.score,
+            ProPickCandidate.metrics,
+        ).where(
+            *tenant_filters(db, ProPickCandidate),
+            ProPickCandidate.run_id == run.id,
+            ProPickCandidate.passed.is_(True),
+        )
+    ).all()
+    if not rows:
+        return None
+    return [
+        FunnelResult(
+            company_id=row.company_id,
+            passed=True,
+            score=row.score,
+            metrics=dict(row.metrics or {}),
+        )
+        for row in rows
+    ]
+
+
 def execute_run(
     db: Session, *, top_n: int = 20, reuse_same_day: bool = False,
 ) -> ProPickRun:
