@@ -3,7 +3,7 @@
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
-from app.models import MarketPrice
+from app.models import FXRate, MarketPrice
 from app.models.benchmark_price import BenchmarkPrice
 from app.models.propick_snapshot import PropickSnapshot
 from app.services.propicks_track_record_service import (
@@ -43,6 +43,12 @@ def _price(db, company, day: date, close: str) -> None:
             source="yfinance",
         )
     )
+
+
+def _fx(db, base: str, quote: str, day: date, rate: str) -> None:
+    # Convencion fx_rates: importe en quote x rate = importe en base.
+    # Filas BCE: base EUR (EUR por 1 unidad de quote).
+    db.add(FXRate(base_currency=base, quote_currency=quote, rate=Decimal(rate), rate_date=day, source="ECB"))
 
 
 def _spy(db, day: date, close: str) -> None:
@@ -280,7 +286,7 @@ def test_currency_note_del_snapshot_se_reenvia_y_solo_cuando_existe():
 def test_avisos_pit_siempre_presentes_y_declaran_no_medido():
     from app.services.propicks_track_record_service import AVISOS_PIT
 
-    assert len(AVISOS_PIT) == 4
+    assert len(AVISOS_PIT) == 5
     assert AVISOS_PIT[0] == (
         "Solo hacia delante: cada selección se congela una vez al mes (el primer congelado del mes gana) "
         "y no se edita después."
@@ -293,6 +299,7 @@ def test_avisos_pit_siempre_presentes_y_declaran_no_medido():
     # el titulo honesto es "Selecciones anteriores".
     assert "no solo las ganadoras" in AVISOS_PIT[3]
     assert "con retorno negativo sigue en la tabla" in AVISOS_PIT[3]
+    assert "se convierte a USD con el FX" in AVISOS_PIT[4] and "no se compara" in AVISOS_PIT[4]
     with _db() as db:
         vacio = build_track_record(db, today=TODAY)
     assert vacio["avisos_pit"] == AVISOS_PIT
@@ -308,7 +315,7 @@ def test_avisos_pit_con_snapshots_y_copia_independiente():
     assert out["avisos_pit"] == AVISOS_PIT
     assert out["history_scope"] == "all_picks"
     out["avisos_pit"].append("x")
-    assert len(AVISOS_PIT) == 4
+    assert len(AVISOS_PIT) == 5
 
 
 def test_avisos_pit_en_ingles_mismo_numero_y_orden():
@@ -319,3 +326,128 @@ def test_avisos_pit_en_ingles_mismo_numero_y_orden():
     assert "NOT MEASURED" in AVISOS_PIT_EN[1] and "filing date" in AVISOS_PIT_EN[1]
     assert "no costs or taxes" in AVISOS_PIT_EN[2]
     assert "not just the winners" in AVISOS_PIT_EN[3]
+    assert "converted to USD" in AVISOS_PIT_EN[4] and "not compared" in AVISOS_PIT_EN[4]
+
+
+def test_summary_90d_counts_losers_missing_and_costs():
+    with _db() as db:
+        win = _company("WIN")
+        lose = _company("LOSE")
+        gone = _company("GONE")
+        db.add_all([win, lose, gone])
+        db.flush()
+        # Cohorte madura (entrada 2026-06-01, horizonte 2026-08-30): un
+        # ganador, un perdedor en EUR y uno sin precio al horizonte.
+        _snapshot(
+            db,
+            "2026-06",
+            datetime(2026, 6, 1, tzinfo=UTC),
+            [
+                {"ticker": "WIN", "name": "WIN", "currency": "USD", "score": 90, "price": 100.0, "price_date": "2026-06-01"},
+                {"ticker": "LOSE", "name": "LOSE", "currency": "EUR", "score": 80, "price": 100.0, "price_date": "2026-05-20"},
+                {"ticker": "GONE", "name": "GONE", "currency": "USD", "score": 70, "price": 10.0, "price_date": "2026-06-01"},
+            ],
+        )
+        _price(db, win, date(2026, 8, 30), "120")
+        _price(db, lose, date(2026, 8, 18), "80")  # horizonte de LOSE: entrada 05-20 + 90d
+        _spy(db, date(2026, 6, 1), "500")
+        _spy(db, date(2026, 5, 20), "500")
+        _spy(db, date(2026, 8, 18), "550")
+        _spy(db, date(2026, 8, 30), "550")
+        # EUR/USD sin cambio (1 EUR = 1 USD en entrada y salida): el retorno
+        # en USD de LOSE es el mismo -20% local.
+        _fx(db, "EUR", "USD", date(2026, 5, 20), "1.0")
+        _fx(db, "EUR", "USD", date(2026, 8, 18), "1.0")
+        db.commit()
+        out = build_track_record(db, today=date(2026, 10, 19))
+        s = out["summary_90d"]
+        assert s["picks_total"] == 3 and s["picks_matured_90d"] == 3
+        assert s["picks_measured_90d"] == 2 and s["picks_missing_outcome_90d"] == 1
+        assert s["distinct_tickers_measured_90d"] == 2
+        assert abs(s["median_pct_90d"] - 0.0) < 1e-9  # mediana de +20% y -20%
+        assert s["share_negative_90d"] == 0.5 and s["share_beating_spy_90d"] == 0.5
+        # Neto estimado por debajo del bruto (costes declarados, no cero).
+        assert s["median_pct_90d_net_est"] < s["median_pct_90d"]
+        assert out["cost_model"]["version"] == "costs-v1-assumed"
+        assert out["benchmark"]["fx_applied"] is True and out["benchmark"]["comparison_currency"] == "USD"
+        assert s["currency"] == "USD" and s["picks_missing_fx_90d"] == 0
+        assert out["selection_scope"] == "all_funnel_passers_not_top_n"
+        cohort = out["cohorts"][0]
+        assert cohort["funnel_version"] == "test-v1" and cohort["passed_count"] == 3
+        assert cohort["non_usd_picks"] == 1 and cohort["entry_price_stale_gt_7d"] == 1
+        lose_row = next(p for p in out["picks"] if p["ticker"] == "LOSE")
+        assert lose_row["rank"] == 2 and lose_row["score"] == 80
+        assert lose_row["entry_price_age_days"] == 12
+        # EUR: 80 bps ida y vuelta sobre el -20% bruto en USD.
+        assert abs(lose_row["pct_90d_usd"] - (-0.20)) < 1e-9
+        assert abs(lose_row["pct_90d_net_est"] - (0.8 * 0.992 - 1)) < 1e-9
+
+
+def test_summary_90d_multidivisa_convertida_a_usd_con_fx_fechado():
+    """EUR/GBp/JPY vs SPY USD con FX de entrada y salida; cuadre a mano.
+
+    Entrada 2026-06-01, horizonte 2026-08-30, SPY 500->550 (+10%).
+    - EUR: 100->90 EUR (-10% local); 1 EUR pasa de 1,00 a 1,25 USD:
+      USD = 0,90 x 1,25/1,00 - 1 = +12,5% (bate a SPY pese a caer en EUR).
+    - GBp: 10000p->11000p (+10%); 1 GBP = 1,20 USD en ambas fechas:
+      USD = +10,0% (empata, no bate).
+    - JPY: 10000->11000 JPY (+10%); 1 JPY pasa de 0,010 a 0,008 USD:
+      USD = 1,10 x 0,8 - 1 = -12,0% (pierde y es negativo en USD).
+    - USD: 100->120 = +20%.
+    - CHF: +50% local pero SIN filas FX: no comparable, fuera de toda
+      afirmacion vs SPY y contado en picks_missing_fx_90d.
+    Medidos=4; mediana USD de (-12, +10, +12,5, +20) = +11,25%;
+    exceso mediano vs SPY = +1,25%; bate 2/4; negativo 1/4.
+    Filas FX en convencion BCE (base EUR, EUR por 1 quote):
+    EUR/USD entrada 1,00 (1 EUR=1 USD), salida 0,80 (1 EUR=1,25 USD);
+    EUR/GBP entrada 1,20 (1 GBP=1,20 EUR=1,20 USD),
+    salida 0,96 (1 GBP=0,96 EUR x 1,25 USD/EUR=1,20 USD);
+    EUR/JPY entrada 0,010, salida 0,0064 (0,0064 x 1,25 = 0,008 USD).
+    """
+    with _db() as db:
+        companies = {t: _company(t) for t in ["EURP", "GBPP", "JPYP", "USDP", "CHFP"]}
+        db.add_all(companies.values())
+        db.flush()
+        entry, horizon = date(2026, 6, 1), date(2026, 8, 30)
+        picks = [
+            {"ticker": "EURP", "name": "EURP", "currency": "EUR", "score": 90, "price": 100.0, "price_date": "2026-06-01"},
+            {"ticker": "GBPP", "name": "GBPP", "currency": "GBp", "score": 85, "price": 10000.0, "price_date": "2026-06-01"},
+            {"ticker": "JPYP", "name": "JPYP", "currency": "JPY", "score": 80, "price": 10000.0, "price_date": "2026-06-01"},
+            {"ticker": "USDP", "name": "USDP", "currency": "USD", "score": 75, "price": 100.0, "price_date": "2026-06-01"},
+            {"ticker": "CHFP", "name": "CHFP", "currency": "CHF", "score": 70, "price": 100.0, "price_date": "2026-06-01"},
+        ]
+        _snapshot(db, "2026-06", datetime(2026, 6, 1, tzinfo=UTC), picks)
+        for ticker, close in [("EURP", "90"), ("GBPP", "11000"), ("JPYP", "11000"), ("USDP", "120"), ("CHFP", "150")]:
+            _price(db, companies[ticker], horizon, close)
+        _spy(db, entry, "500")
+        _spy(db, horizon, "550")
+        _fx(db, "EUR", "USD", entry, "1.0")
+        _fx(db, "EUR", "USD", horizon, "0.8")
+        _fx(db, "EUR", "GBP", entry, "1.2")
+        _fx(db, "EUR", "GBP", horizon, "0.96")
+        _fx(db, "EUR", "JPY", entry, "0.01")
+        _fx(db, "EUR", "JPY", horizon, "0.0064")
+        db.commit()
+        out = build_track_record(db, today=date(2026, 10, 19))
+        by = {p["ticker"]: p for p in out["picks"]}
+        assert abs(by["EURP"]["pct_90d"] - (-0.10)) < 1e-9
+        assert abs(by["EURP"]["pct_90d_usd"] - 0.125) < 1e-9
+        assert by["EURP"]["fx_90d"]["usd_per_unit_entry"] == 1.0
+        assert by["EURP"]["fx_90d"]["usd_per_unit_exit"] == 1.25
+        assert by["EURP"]["fx_90d"]["fx_rate_dates_entry"] == ["2026-06-01"]
+        assert by["EURP"]["fx_90d"]["fx_rate_dates_exit"] == ["2026-08-30"]
+        assert abs(by["GBPP"]["pct_90d_usd"] - 0.10) < 1e-9
+        assert abs(by["GBPP"]["fx_90d"]["usd_per_unit_entry"] - 0.012) < 1e-12
+        assert abs(by["JPYP"]["pct_90d_usd"] - (-0.12)) < 1e-9
+        assert abs(by["USDP"]["pct_90d_usd"] - 0.20) < 1e-9
+        # Sin FX fechado no hay retorno comparable ni afirmacion vs SPY.
+        assert abs(by["CHFP"]["pct_90d"] - 0.50) < 1e-9
+        assert by["CHFP"]["pct_90d_usd"] is None and by["CHFP"]["fx_90d"] is None
+        s = out["summary_90d"]
+        assert s["picks_total"] == 5 and s["picks_matured_90d"] == 5
+        assert s["picks_measured_90d"] == 4
+        assert s["picks_missing_fx_90d"] == 1 and s["picks_missing_outcome_90d"] == 0
+        assert abs(s["median_pct_90d"] - 0.1125) < 1e-9
+        assert abs(s["median_spy_pct_90d"] - 0.10) < 1e-9
+        assert abs(s["median_excess_vs_spy_90d"] - 0.0125) < 1e-9
+        assert s["share_beating_spy_90d"] == 0.5 and s["share_negative_90d"] == 0.25

@@ -30,6 +30,7 @@ from bisect import bisect_right
 from collections.abc import Callable
 from datetime import date, timedelta
 from decimal import Decimal
+from statistics import mean, median
 from typing import Any
 
 from sqlalchemy import select
@@ -45,6 +46,160 @@ HORIZON_DAYS = 90
 # Un cruce "a fecha de" acepta el ultimo cierre dentro de esta ventana; mas
 # alla seria vender un precio de otro momento como el de esa fecha.
 MATCH_TOLERANCE_DAYS = 10
+
+# Modelo de costes DECLARADO (sensibilidad, no una tarifa de broker): ida y
+# vuelta en bps sobre el nocional. La cifra principal sigue siendo bruta; la
+# neta estimada existe para que "sin costes" no se lea como "coste cero".
+# No-USD incluye un colchon de conversion FX.
+#
+# Comparabilidad de divisa (orden 2026-12-12): SPY va en USD, asi que el
+# retorno que se compara con SPY va convertido a USD con el FX fechado de
+# entrada y de salida de CADA pick (fx_rates, point-in-time <= fecha, max
+# FX_MAX_AGE_DAYS). Sin FX fechado en alguna de las dos fechas el pick NO
+# entra en ninguna afirmacion vs SPY (ni exceso, ni % que bate): se cuenta
+# aparte como missing_fx. Una advertencia no basta para publicar un numero
+# no comparable.
+COST_MODEL_VERSION = "costs-v1-assumed"
+COST_ROUND_TRIP_BPS_USD = 30.0
+COST_ROUND_TRIP_BPS_NON_USD = 80.0
+COST_ROUND_TRIP_BPS_BENCHMARK = 5.0
+TOP_N_ACCOUNTABILITY = 20
+FX_MAX_AGE_DAYS = 10
+COMPARISON_CURRENCY = "USD"
+
+
+def _net_est(pct: float | None, round_trip_bps: float) -> float | None:
+    if pct is None:
+        return None
+    return (1.0 + pct) * (1.0 - round_trip_bps / 10_000.0) - 1.0
+
+
+def _cost_bps(currency: str | None) -> float:
+    return COST_ROUND_TRIP_BPS_USD if (currency or "").upper() == "USD" else COST_ROUND_TRIP_BPS_NON_USD
+
+
+def _summary_90d(rows: list[dict[str, Any]], today: date) -> dict[str, Any]:
+    """Agregado honesto a 90 dias en USD: denominadores siempre visibles.
+
+    picks_matured = horizonte cumplido; picks_measured = con retorno EN USD
+    (convertido con FX fechado entrada/salida) y SPY: solo esos sostienen
+    exceso y % que bate a SPY. Un pick maduro con retorno local y SPY pero
+    sin FX fechado es picks_missing_fx (no comparable, no se afirma nada);
+    el resto de maduros sin medir es outcome ausente. Ninguno se excluye en
+    silencio. Las cohortes mensuales se solapan (mismo ticker en meses
+    seguidos): N no son observaciones independientes, se expone
+    distinct_tickers_measured junto al N.
+    """
+    matured = [r for r in rows if r["horizon_date"] and date.fromisoformat(r["horizon_date"]) <= today]
+    measured = [r for r in matured if r.get("pct_90d_usd") is not None and r["spy_pct_90d"] is not None]
+    missing_fx = [
+        r for r in matured
+        if r["pct_90d"] is not None and r["spy_pct_90d"] is not None and r.get("pct_90d_usd") is None
+    ]
+    excess = [r["pct_90d_usd"] - r["spy_pct_90d"] for r in measured]
+    excess_net = [
+        r["pct_90d_net_est"] - r["spy_pct_90d_net_est"]
+        for r in measured
+        if r["pct_90d_net_est"] is not None and r["spy_pct_90d_net_est"] is not None
+    ]
+    net_values = [r["pct_90d_net_est"] for r in measured if r["pct_90d_net_est"] is not None]
+    return {
+        "currency": COMPARISON_CURRENCY,
+        "picks_total": len(rows),
+        "picks_matured_90d": len(matured),
+        "picks_measured_90d": len(measured),
+        "picks_missing_fx_90d": len(missing_fx),
+        "picks_missing_outcome_90d": len(matured) - len(measured) - len(missing_fx),
+        "distinct_tickers_measured_90d": len({r["ticker"] for r in measured}),
+        "median_pct_90d": median([r["pct_90d_usd"] for r in measured]) if measured else None,
+        "mean_pct_90d": mean([r["pct_90d_usd"] for r in measured]) if measured else None,
+        "median_spy_pct_90d": median([r["spy_pct_90d"] for r in measured]) if measured else None,
+        "median_excess_vs_spy_90d": median(excess) if excess else None,
+        "share_beating_spy_90d": (sum(1 for e in excess if e > 0) / len(excess)) if excess else None,
+        "share_negative_90d": (
+            sum(1 for r in measured if r["pct_90d_usd"] < 0) / len(measured)
+        ) if measured else None,
+        "median_pct_90d_net_est": median(net_values) if net_values else None,
+        "median_excess_vs_spy_90d_net_est": median(excess_net) if excess_net else None,
+    }
+
+
+def _fx_leg(table, *, base: str, quote: str, as_of: date):
+    """(base por 1 quote, rate_date) point-in-time o None; max FX_MAX_AGE_DAYS."""
+    from app.services.portfolio_fx_service import PortfolioFXService
+
+    point = PortfolioFXService.latest_point_from_table(
+        table, base=base, quote=quote, as_of=as_of, max_age_days=FX_MAX_AGE_DAYS
+    )
+    if point is None:
+        return None
+    rate_date, rate, inverted = point
+    return (Decimal(1) / rate if inverted else rate), rate_date
+
+
+def _usd_per_unit(table, currency: str | None, as_of: date):
+    """USD por 1 unidad de `currency` en `as_of` (FX fechado) o None.
+
+    Directo contra USD o cruce por EUR (la convencion guardada del BCE es
+    base EUR); subunidades (GBp) dividen por su divisor. Divisa ausente o
+    desconocida = None: no comparable, nunca se adivina 1.
+    Devuelve (rate, [rate_dates usados]).
+    """
+    from app.valuation.currency import normalize_currency
+
+    major, divisor = normalize_currency(currency)
+    if major is None:
+        return None
+    factor = Decimal(1) / Decimal(divisor)
+    if major == COMPARISON_CURRENCY:
+        return factor, []
+    direct = _fx_leg(table, base=COMPARISON_CURRENCY, quote=major, as_of=as_of)
+    if direct is not None:
+        return direct[0] * factor, [direct[1]]
+    leg_in = _fx_leg(table, base="EUR", quote=major, as_of=as_of) if major != "EUR" else None
+    leg_out = _fx_leg(table, base=COMPARISON_CURRENCY, quote="EUR", as_of=as_of)
+    if leg_out is None:
+        return None
+    if major == "EUR":
+        return leg_out[0] * factor, [leg_out[1]]
+    if leg_in is None:
+        return None
+    return leg_in[0] * leg_out[0] * factor, [leg_in[1], leg_out[1]]
+
+
+def _pct_usd(table, currency, pct_local, entry_date, end_date):
+    """Retorno local -> USD con FX de entrada y salida. (pct_usd, fx_info)."""
+    if pct_local is None or entry_date is None or end_date is None:
+        return None, None
+    fx_entry = _usd_per_unit(table, currency, entry_date)
+    fx_end = _usd_per_unit(table, currency, end_date)
+    if fx_entry is None or fx_end is None or fx_entry[0] <= 0:
+        return None, None
+    # Decimal: con float, un empate exacto con SPY (FX sin cambio) salia
+    # 0,020000000000000018 > 0,02 y contaba como "bate" sin batir.
+    pct_usd = float((Decimal(1) + Decimal(str(pct_local))) * (fx_end[0] / fx_entry[0]) - 1)
+    info = {
+        "usd_per_unit_entry": float(fx_entry[0]),
+        "usd_per_unit_exit": float(fx_end[0]),
+        "fx_rate_dates_entry": [d.isoformat() for d in fx_entry[1]],
+        "fx_rate_dates_exit": [d.isoformat() for d in fx_end[1]],
+        "fx_max_age_days": FX_MAX_AGE_DAYS,
+    }
+    return pct_usd, info
+
+
+def _benchmark_block() -> dict[str, Any]:
+    return {
+        "symbol": SPY_SYMBOL,
+        "currency": COMPARISON_CURRENCY,
+        "comparison_currency": COMPARISON_CURRENCY,
+        "fx_applied": True,
+        "fx_basis": (
+            "retorno del pick convertido a USD con FX fechado de entrada y salida "
+            f"(fx_rates point-in-time, max {FX_MAX_AGE_DAYS} dias); sin FX fechado "
+            "el pick no se compara con SPY"
+        ),
+    }
 
 
 def ingest_spy_prices(
@@ -317,6 +472,9 @@ AVISOS_PIT = [
     "sin costes ni impuestos.",
     "Incluye todas las selecciones del embudo, no solo las ganadoras: un pick "
     "con retorno negativo sigue en la tabla y cuenta igual que uno positivo.",
+    "Comparación con SPY en USD: el retorno de cada pick se convierte a USD con el FX "
+    "fechado de su entrada y su salida; sin FX fechado en alguna fecha no se compara "
+    "con SPY (se cuenta aparte), porque un retorno en divisa local no es comparable.",
 ]
 # Misma lista para el chat en inglés (mismo orden, mismo contenido).
 AVISOS_PIT_EN = [
@@ -328,6 +486,9 @@ AVISOS_PIT_EN = [
     "no costs or taxes.",
     "It lists every funnel pick, not just the winners: a pick with a negative "
     "return stays in the table and counts the same as a positive one.",
+    "Comparison with SPY is in USD: each pick return is converted to USD with the dated "
+    "FX at its entry and exit; without dated FX at either date it is not compared with "
+    "SPY (counted separately), because a local-currency return is not comparable.",
 ]
 
 def _exit_index(picks_by_month: list[dict[str, dict]], idx: int, ticker: str) -> int | None:
@@ -341,6 +502,16 @@ def _exit_index(picks_by_month: list[dict[str, dict]], idx: int, ticker: str) ->
         if ticker not in picks_by_month[later]:
             return later
     return None
+
+
+def _cost_model() -> dict[str, Any]:
+    return {
+        "version": COST_MODEL_VERSION,
+        "basis": "supuesto declarado de sensibilidad, no tarifa de broker; la cifra principal es bruta",
+        "round_trip_bps_usd": COST_ROUND_TRIP_BPS_USD,
+        "round_trip_bps_non_usd_incl_fx": COST_ROUND_TRIP_BPS_NON_USD,
+        "round_trip_bps_benchmark": COST_ROUND_TRIP_BPS_BENCHMARK,
+    }
 
 
 def build_track_record(
@@ -359,12 +530,24 @@ def build_track_record(
             "horizon_days": HORIZON_DAYS,
             "spy": {"available": False, "source": "sin_datos", "latest_date": None},
             "picks": [],
+            "cohorts": [],
+            "summary_90d": _summary_90d([], today),
+            "summary_90d_top20": _summary_90d([], today),
+            "selection_scope": "all_funnel_passers_not_top_n",
+            "benchmark": _benchmark_block(),
+            "cost_model": _cost_model(),
             "avisos_pit": list(AVISOS_PIT),
         }
 
     months = [s.month for s in snapshots]
+    # El payload se congela ordenado por score descendente: la posicion en
+    # el array ES el rank ex ante (el campo rank se excluye al congelar).
     picks_by_month: list[dict[str, dict]] = [
-        {p["ticker"]: p for p in (s.payload.get("picks") or []) if p.get("ticker")}
+        {
+            p["ticker"]: {**p, "_rank": i + 1}
+            for i, p in enumerate(s.payload.get("picks") or [])
+            if p.get("ticker")
+        }
         for s in snapshots
     ]
     tickers = sorted({t for picks in picks_by_month for t in picks})
@@ -403,6 +586,20 @@ def build_track_record(
         min(price_targets) if price_targets else today,
     )
 
+    # Tabla FX en bloque (1 query) para convertir cada retorno a USD con el
+    # tipo fechado de su entrada/salida; cruce por EUR incluido.
+    from app.services.portfolio_fx_service import PortfolioFXService
+
+    fx_currencies = {
+        str(pick.get("currency"))
+        for picks in picks_by_month
+        for pick in picks.values()
+        if pick.get("currency")
+    } | {"EUR"}
+    fx_table = PortfolioFXService().fx_table(
+        db, currencies=fx_currencies, base_currency=COMPARISON_CURRENCY, as_of_max=today
+    )
+
     rows: list[dict[str, Any]] = []
     for idx, snapshot in enumerate(snapshots):
         for ticker, pick in sorted(picks_by_month[idx].items()):
@@ -415,6 +612,7 @@ def build_track_record(
             status = "activo" if exit_snapshot is None else "salio"
             exit_month = exit_price = exit_price_date = None
             exit_pct = spy_pct_exit = None
+            exit_end_date = None
             if exit_snapshot is not None:
                 exit_month = exit_snapshot.month
                 exit_target = exit_snapshot.as_of.date()
@@ -423,6 +621,7 @@ def build_track_record(
                     if row is not None:
                         exit_price = float(row.close)
                         exit_price_date = row.date.isoformat()
+                        exit_end_date = row.date
                         exit_pct = _pick_return(
                             lambda target, cid=company.id: _series_price_at(
                                 series.get(cid, []), target
@@ -437,6 +636,7 @@ def build_track_record(
                             spy_pct_exit = _pct(spy_point[1], spy_entry[1])
 
             current_price = current_price_date = None
+            current_end_date = None
             current_stale = False
             pct_since_entry = spy_pct_since_entry = None
             # En un pick que ya salio, el retorno "desde entrada" es el de la
@@ -448,6 +648,7 @@ def build_track_record(
                     if not current_stale:
                         current_price = float(latest.close)
                         current_price_date = latest.date.isoformat()
+                        current_end_date = latest.date
                         pct_since_entry = _pick_return(
                             lambda target, cid=company.id: _series_price_at(
                                 series.get(cid, []), target
@@ -465,12 +666,14 @@ def build_track_record(
 
             pct_90d = spy_pct_90d = None
             horizon_date = None
+            horizon_end_date = None
             if entry_price_date is not None:
                 horizon_target = entry_price_date + timedelta(days=HORIZON_DAYS)
                 horizon_date = horizon_target.isoformat()
                 if horizon_target <= today and company is not None:
                     row = _series_price_at(series.get(company.id, []), horizon_target)
                     if row is not None:
+                        horizon_end_date = row.date
                         pct_90d = _pick_return(
                             lambda target, cid=company.id: _series_price_at(
                                 series.get(cid, []), target
@@ -484,9 +687,23 @@ def build_track_record(
                         if spy_point and spy_entry:
                             spy_pct_90d = _pct(spy_point[1], spy_entry[1])
 
+            currency = pick.get("currency")
+            exit_pct_usd, _ = _pct_usd(fx_table, currency, exit_pct, entry_price_date, exit_end_date)
+            pct_since_entry_usd, _ = _pct_usd(
+                fx_table, currency, pct_since_entry, entry_price_date, current_end_date
+            )
+            pct_90d_usd, fx_90d = _pct_usd(
+                fx_table, currency, pct_90d, entry_price_date, horizon_end_date
+            )
+            # Rank ex ante explicito si el snapshot lo congela (8203); si no,
+            # la posicion en el array congelado ordenado por score.
+            explicit_rank = pick.get("rank")
+            rank = explicit_rank if isinstance(explicit_rank, int) and explicit_rank > 0 else pick.get("_rank")
+
             rows.append(
                 {
                     "ticker": ticker,
+                    "company_id": pick.get("company_id"),
                     "name": pick.get("name") or (company.name if company else ticker),
                     "currency": pick.get("currency"),
                     **({"currency_note": pick["currency_note"]} if pick.get("currency_note") else {}),
@@ -498,15 +715,27 @@ def build_track_record(
                     "exit_price": exit_price,
                     "exit_price_date": exit_price_date,
                     "exit_pct": exit_pct,
+                    "exit_pct_usd": exit_pct_usd,
                     "spy_pct_exit": spy_pct_exit,
                     "current_price": current_price,
                     "current_price_date": current_price_date,
                     "current_stale": current_stale,
                     "pct_since_entry": pct_since_entry,
+                    "pct_since_entry_usd": pct_since_entry_usd,
                     "spy_pct_since_entry": spy_pct_since_entry,
                     "horizon_date": horizon_date,
                     "pct_90d": pct_90d,
+                    "pct_90d_usd": pct_90d_usd,
+                    "fx_90d": fx_90d,
                     "spy_pct_90d": spy_pct_90d,
+                    "score": pick.get("score"),
+                    "rank": rank,
+                    "entry_price_age_days": (
+                        (snapshot.as_of.date() - entry_price_date).days
+                        if entry_price_date else None
+                    ),
+                    "pct_90d_net_est": _net_est(pct_90d_usd, _cost_bps(currency)),
+                    "spy_pct_90d_net_est": _net_est(spy_pct_90d, COST_ROUND_TRIP_BPS_BENCHMARK),
                 }
             )
 
@@ -524,5 +753,45 @@ def build_track_record(
             "latest_date": spy_latest_date,
         },
         "picks": rows,
+        # Pruebas visibles por cohorte: reglas congeladas (version + params),
+        # universo, cuantos pasaron y calidad del precio de entrada. Sin
+        # esto la tabla no permite reproducir ni auditar la seleccion.
+        "cohorts": [
+            {
+                "month": s.month,
+                "as_of": s.as_of.isoformat(),
+                "funnel_version": s.funnel_version,
+                "universe_size": s.universe_size,
+                "passed_count": s.passed_count,
+                "params": (s.payload or {}).get("params") or {},
+                "rules_fingerprint": (s.payload or {}).get("rules_fingerprint"),
+                "completeness": (s.payload or {}).get("completeness"),
+                "picks_with_entry_price": sum(
+                    1 for p in picks_by_month[i].values() if p.get("price") is not None
+                ),
+                "entry_price_stale_gt_7d": sum(
+                    1
+                    for p in picks_by_month[i].values()
+                    if p.get("price_date")
+                    and (s.as_of.date() - date.fromisoformat(p["price_date"])).days > STALE_DAYS
+                ),
+                "non_usd_picks": sum(
+                    1
+                    for p in picks_by_month[i].values()
+                    if (p.get("currency") or "").upper() != "USD"
+                ),
+            }
+            for i, s in enumerate(snapshots)
+        ],
+        "summary_90d": _summary_90d(rows, today),
+        # La seleccion que el usuario ve arriba es el top por score, no los
+        # ~400 que pasan el embudo: mismo resumen para el top-20 ex ante.
+        "summary_90d_top20": _summary_90d(
+            [r for r in rows if r["rank"] is not None and r["rank"] <= TOP_N_ACCOUNTABILITY],
+            today,
+        ),
+        "selection_scope": "all_funnel_passers_not_top_n",
+        "benchmark": _benchmark_block(),
+        "cost_model": _cost_model(),
         "avisos_pit": list(AVISOS_PIT),
     }

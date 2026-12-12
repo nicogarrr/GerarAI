@@ -10,7 +10,7 @@ from decimal import Decimal
 
 import pytest
 
-from app.models import MarketPrice
+from app.models import FXRate, MarketPrice
 from app.models.benchmark_price import BenchmarkPrice
 from app.models.propick_snapshot import PropickSnapshot
 from app.services import brain_propicks_track_tool as tool
@@ -202,14 +202,17 @@ def test_pick_fuera_de_usd_lo_dice_con_su_nota(db):
     pick["currency_note"] = "Cotiza en euros."
     _snap(db, today.strftime("%Y-%m"), datetime.combine(today, datetime.min.time(), UTC), [pick])
     _px(db, c, today, "11")
+    # FX fechado de hoy (1 EUR = 1 USD): el retorno se convierte a USD,
+    # la misma moneda que SPY, y asi se dice.
+    db.add(FXRate(base_currency="EUR", quote_currency="USD", rate=Decimal("1.0"), rate_date=today, source="ECB"))
     db.commit()
     r = _ask(db)
-    assert "Retorno en EUR; SPY va en USD. Cotiza en euros." in r.answer
+    assert "Retorno convertido de EUR a USD con FX fechado. Cotiza en euros." in r.answer
 
 
 def test_pick_en_usd_no_anade_aviso_de_moneda(db):
     _seed(db)
-    assert "Retorno en" not in _ask(db).answer
+    assert "Retorno convertido" not in _ask(db).answer
 
 
 def test_sin_spy_no_compara(db):
@@ -236,7 +239,7 @@ def test_precio_viejo_no_es_retorno_actual(db):
     db.commit()
     r = _ask(db)
     assert "sin precio actual (último cierre" in r.answer
-    assert "1 picks no tienen retorno utilizable" in r.answer
+    assert "1 picks no tienen retorno comparable en USD" in r.answer
     assert "+20,0 %" not in r.answer
 
 
@@ -388,13 +391,13 @@ def test_sin_divisa_pero_con_nota_muestra_la_nota(db):
     r = _una_fila(db, currency=None, note="divisa no declarada")
     fila = next(ln for ln in r.answer.splitlines() if ln.startswith("- CUR1"))
     assert fila.endswith("divisa no declarada")
-    assert "Retorno en" not in fila
+    assert "Retorno convertido" not in fila
 
 
 def test_sin_divisa_y_sin_nota_no_anade_nada(db):
     r = _una_fila(db, currency=None, note=None)
     fila = next(ln for ln in r.answer.splitlines() if ln.startswith("- CUR1"))
-    assert "Retorno en" not in fila
+    assert "Retorno convertido" not in fila
     assert "divisa" not in fila
 
 
@@ -407,14 +410,14 @@ def test_fila_sin_precio_actual_no_lleva_aviso_de_moneda(db):
     r = _una_fila(db, currency="EUR", note="Cotiza en euros.", price_day_offset=20)
     fila = next(ln for ln in r.answer.splitlines() if ln.startswith("- CUR1"))
     assert "sin precio actual" in fila
-    assert "Retorno en" not in fila and "Cotiza" not in fila
+    assert "Retorno convertido" not in fila and "Cotiza" not in fila
 
 
 def test_fila_sin_dato_de_precio_no_lleva_aviso_de_moneda(db):
     r = _una_fila(db, currency="EUR", note="Cotiza en euros.", close=None)
     fila = next(ln for ln in r.answer.splitlines() if ln.startswith("- CUR1"))
     assert "sin dato de precio" in fila
-    assert "Retorno en" not in fila and "Cotiza" not in fila
+    assert "Retorno convertido" not in fila and "Cotiza" not in fila
 
 
 def test_chat_incluye_los_limites_de_medicion_en_espanol(db):

@@ -11,8 +11,10 @@ Reglas:
   con la fecha de su precio. Retorno ausente = N/D, nunca 0.
 - Un pick activo cuyo último cierre es viejo (``current_stale``) no tiene
   retorno actual: se declara «sin precio actual» con la fecha del último cierre.
-- El «batió a SPY» solo se cuenta donde hay retorno del pick Y de SPY en su
-  misma ventana; sin SPY no se compara.
+- El «batió a SPY» solo se cuenta donde hay retorno del pick EN USD
+  (convertido con FX fechado entrada/salida por el servicio) Y de SPY en su
+  misma ventana; sin SPY o sin FX fechado no se compara: un retorno en
+  divisa local frente a SPY en USD no es comparable y no se afirma.
 - Sin agregado anual ni compuesto. Con menos de 12 snapshots se dice que no es
   muestra suficiente para concluir.
 - Routing acotado: «propicks» + palabra de historial. Con UNA compañía
@@ -61,10 +63,21 @@ def _day(iso: str | None, en: bool) -> str:
 
 
 def _pick_window(row: dict) -> tuple[float | None, float | None, str | None]:
-    """Retorno del pick, retorno de SPY y fecha del precio final de SU ventana."""
+    """Retorno del pick EN USD, retorno de SPY y fecha final de SU ventana.
+
+    Solo el retorno convertido a USD (FX fechado) es comparable con SPY;
+    si el servicio no pudo convertir (sin FX fechado) sale None y la fila
+    no entra en ninguna afirmacion vs SPY.
+    """
     if row["status"] == "activo":
-        return row["pct_since_entry"], row["spy_pct_since_entry"], row["current_price_date"]
-    return row["exit_pct"], row["spy_pct_exit"], row["exit_price_date"]
+        return row.get("pct_since_entry_usd"), row["spy_pct_since_entry"], row["current_price_date"]
+    return row.get("exit_pct_usd"), row["spy_pct_exit"], row["exit_price_date"]
+
+
+def _pick_window_local(row: dict) -> float | None:
+    if row["status"] == "activo":
+        return row["pct_since_entry"]
+    return row["exit_pct"]
 
 
 def _row_core(row: dict, en: bool, spy_ok: bool) -> str:
@@ -82,6 +95,14 @@ def _row_core(row: dict, en: bool, spy_ok: bool) -> str:
             f"no current price (last close {last})." if en else f"sin precio actual (último cierre {last})."
         )
     if ret is None:
+        if _pick_window_local(row) is not None:
+            note = (row.get("currency_note") or "").strip()
+            text = head + (
+                "return not comparable with SPY (no dated FX to convert it to USD)."
+                if en
+                else "retorno no comparable con SPY (sin FX fechado para pasarlo a USD)."
+            )
+            return f"{text} {note}" if note else text
         return head + ("no price data for the window." if en else "sin dato de precio en la ventana.")
     at = _day(end_date, en)
     text = head + (f"{_pct(ret, en)} at {at}" if en else f"{_pct(ret, en)} a {at}")
@@ -95,18 +116,23 @@ def _row_core(row: dict, en: bool, spy_ok: bool) -> str:
 
 
 def _currency_suffix(row: dict, en: bool) -> str:
-    """Pick fuera de USD: su retorno va en su moneda y SPY en USD; se dice.
+    """Pick fuera de USD: el retorno mostrado va convertido a USD con FX
+    fechado de entrada/salida (misma moneda que SPY); se dice.
 
     Sin divisa declarada pero con nota, la nota es lo único que se sabe y se
     muestra (el caso más dudoso no se calla).
     """
-    currency = (row.get("currency") or "").strip().upper()
+    currency = (row.get("currency") or "").strip()
     note = (row.get("currency_note") or "").strip()
-    if currency == "USD":
+    if currency.upper() == "USD":
         return ""
     if not currency:
         return f" {note}" if note else ""
-    text = f" Return in {currency}; SPY is in USD." if en else f" Retorno en {currency}; SPY va en USD."
+    text = (
+        f" Return converted from {currency} to USD with dated FX."
+        if en
+        else f" Retorno convertido de {currency} a USD con FX fechado."
+    )
     return f"{text} {note}" if note else text
 
 
@@ -182,9 +208,9 @@ def answer_propicks_track_question(db: Session, question: str) -> ChatResponse |
     omitted = len(picks) - len(with_return)
     if omitted:
         lines.append(
-            f"{omitted} picks have no usable return (stale price or missing data); they are not counted."
+            f"{omitted} picks have no USD-comparable return (stale price, missing data or no dated FX); they are not counted against SPY."
             if en
-            else f"{omitted} picks no tienen retorno utilizable (precio viejo o sin dato); no se cuentan."
+            else f"{omitted} picks no tienen retorno comparable en USD (precio viejo, sin dato o sin FX fechado); no se cuentan frente a SPY."
         )
     lines.append("Most recent entries:" if en else "Últimas entradas:")
     lines.extend(_row_line(p, en, spy_ok) for p in picks[:_MAX_ROWS])
