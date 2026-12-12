@@ -949,6 +949,25 @@ def resolve_fair_values(
 ) -> dict[int, dict]:
     """Valor justo por empresa (por lotes, sin recalcular el motor)."""
     companies = list(companies)
+    # Misma cifra que la ficha: si el single-ticker ya calculó la lectura en
+    # vivo (cache Redis 15 min), el lote la sirve tal cual en vez de la
+    # persistida orientativa de otra fecha (UBER 160,54 «sin publicar» en
+    # Cartera frente a 160,13 canónico en ficha, A22). Sin cache no se
+    # recalcula por lotes (coste): queda la persistida, fechada en la UI.
+    cached_live: dict[int, dict] = {}
+    try:
+        import json as _json
+
+        from app.core.cache import _redis_client
+
+        client = _redis_client()
+        if client is not None:
+            for company in companies:
+                raw = client.get(_live_cache_key(db, company) + ":canonical-v2")
+                if raw is not None:
+                    cached_live[int(company.id)] = _json.loads(raw)
+    except Exception:  # noqa: BLE001 - cache best-effort, fail-open
+        cached_live = {}
     ids = [int(company.id) for company in companies]
     thesis_gaps: dict[int, str] = {}
     engine_gaps: dict[int, EngineGap] = {}
@@ -967,7 +986,7 @@ def resolve_fair_values(
             ),
         )
         reading["ticker"] = str(company.ticker).upper()
-        out[company_id] = _canonical_projection(
+        out[company_id] = cached_live.get(company_id) or _canonical_projection(
             reading, company, theses.get(company_id), engines.get(company_id))
     return out
 

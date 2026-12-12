@@ -22,5 +22,8 @@ describe('canonical-dividend', () => {
     expect(dividendYieldReading(stats, 100, 'EUR')).toEqual({ value: 0.004, kind: 'provider' });
     expect(dividendYieldReading({ ...stats, provider_dividend_yield: null }, 100, 'EUR')).toBeNull();
     expect(dividendYieldReading(null, 100, 'USD')).toBeNull();
+    // Sin dividendo: 0 real del proveedor (como el screener), no N/D.
+    expect(dividendYieldReading({ ...stats, dividend_rate: null, provider_dividend_yield: 0 }, 100, 'USD', { providerFallback: false }))
+      .toEqual({ value: 0, kind: 'provider' });
   });
 });

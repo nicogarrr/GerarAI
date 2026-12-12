@@ -2036,7 +2036,9 @@
     "open": "Open",
     "high": "High",
     "low": "Low",
-    "previousClose": "Previous close"
+    "previousClose": "Previous close",
+    "vsRegularClose": "vs regular close",
+    "closeChangeLabel": "Close {date}"
   },
   "facts": {
     "unknown": "unknown",
@@ -2671,11 +2673,12 @@
     "shortVolumeNotQueried": "No stored lookup of the public short-selling source.",
     "shortVolumeLookup": "Look it up on the Public shorts page →",
     "ev": "Enterprise value (EV)",
-    "evNote": "Market cap + debt − cash",
+    "evNote": "Market cap + debt (ex-leases) − cash and short-term investments at the same close",
     "evMissing": "Cash or debt missing",
     "evDates": "Cash and debt from different dates: not mixed",
     "evCurrency": "Cash and debt in a currency other than the price: not mixed",
     "evPriceBeforeSplit": "The latest close predates an effective split: whether it is already adjusted is unknown",
+    "evAdrRatioUnknown": "ADR with no valid ratio (ordinary shares per ADR): without it market cap would be inflated by that factor",
     "sharesOut": "Shares outstanding",
     "sharesDiluted": "Diluted shares",
     "sharesSotp": "{n} M fully diluted in your breakdown",

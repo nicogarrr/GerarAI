@@ -50,6 +50,13 @@ export function dividendYieldReading(
 ): { value: number; kind: 'derived' | 'provider' } | null {
   const value = canonicalDividendYield(stats?.dividend_rate, price, stats?.currency, quoteCurrency);
   if (value !== null) return { value, kind: 'derived' };
+  // Sin dividendo declarado por el proveedor (yield trailing 0 y sin DPS):
+  // es un 0 real, no un hueco. El screener ya escribe dividend_yield_ttm=0
+  // sin dividendos en 12m; la ficha pintaba N/D para la misma empresa
+  // (UBER, A22). Se rotula como proveedor (Yahoo), nunca derivado.
+  if (stats && stats.provider_dividend_yield === 0 && !positive(stats.dividend_rate)) {
+    return { value: 0, kind: 'provider' };
+  }
   if (options?.providerFallback === false) return null;
   return positive(stats?.provider_dividend_yield) ? { value: stats.provider_dividend_yield, kind: 'provider' } : null;
 }

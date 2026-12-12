@@ -1365,7 +1365,10 @@ def _extra_markers(m: dict[str, str], ctx: ThesisContext, ccy: str) -> None:
     dl = ctx.debt_leases or {}
     if dl.get("status") == "OFICIAL":
         dl_ccy = str(dl.get("unit") or ccy)
-        m["deuda.neta_sin_alquileres"] = millions((dl.get("net_debt_ex_operating_leases") or 0.0) / 1e6, dl_ccy)
+        # Sin importe no hay marcador: un hueco nunca se convierte en 0 en
+        # el texto de la tesis (las filas de al lado ya exigen is not None).
+        if dl.get("net_debt_ex_operating_leases") is not None:
+            m["deuda.neta_sin_alquileres"] = millions(float(dl["net_debt_ex_operating_leases"]) / 1e6, dl_ccy)
         if dl.get("operating_lease_liabilities") is not None:
             m["deuda.arrendamientos_op"] = millions(float(dl["operating_lease_liabilities"]) / 1e6, dl_ccy)
         if dl.get("net_debt_with_operating_leases") is not None:

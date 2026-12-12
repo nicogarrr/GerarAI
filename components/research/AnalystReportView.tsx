@@ -226,6 +226,7 @@ function evReason(t: T, reason: string | null | undefined): string | undefined {
     case 'cash_debt_different_dates': return t('research.informe.evDates');
     case 'currency_mismatch': return t('research.informe.evCurrency');
     case 'price_before_split': return t('research.informe.evPriceBeforeSplit');
+    case 'adr_ratio_unknown': return t('research.informe.evAdrRatioUnknown');
     default: return undefined;
   }
 }
@@ -395,6 +396,7 @@ function ConsensusTable({ t, fmt, big, rows, unit }: { t: T; fmt: Formatters; bi
 function marketCapNote(t: T, market: NonNullable<ReportInputs['report']>['market'] | undefined, fmt: { formatMarketDate: (d: string) => string }): string | undefined {
   const notes: string[] = [];
   if (market?.market_cap_reason === 'price_before_split') notes.push(t('research.informe.evPriceBeforeSplit'));
+  else if (market?.market_cap_reason === 'adr_ratio_unknown') notes.push(t('research.informe.evAdrRatioUnknown'));
   else if (market?.market_cap != null && market.market_cap_as_of) notes.push(t('research.informe.marketCapAsOf', { date: fmt.formatMarketDate(market.market_cap_as_of) }));
   if (market?.market_cap_basis === 'shares_diluted') notes.push(t('research.informe.marketCapDiluted'));
   if (market?.market_cap != null && market.market_cap_adr_ratio) notes.push(t('research.informe.marketCapAdr', { ratio: market.market_cap_adr_ratio }));
