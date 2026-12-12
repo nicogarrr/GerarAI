@@ -194,4 +194,24 @@ describe('FairValueCard', () => {
         render(<FairValueCard reading={{ ...base, value: null, reason: 'Sin tesis ni motor.' }} ticker="TEST" />);
         expect(screen.getByTestId('fair-value-card')).toHaveTextContent('no se rellena con el objetivo de analistas');
     });
+
+    it('muestra el aviso de banda de plausibilidad junto a la cifra (A22)', () => {
+        render(<FairValueCard reading={{
+            ...base,
+            value: 322.04,
+            plausibility_warning: {
+                code: 'fair_value_far_from_price',
+                ratio_to_price: 26.84,
+                band: [0.2, 5],
+                message_es: 'El valor del DCF es 26,84 veces el precio.',
+            },
+        }} ticker="PRM" />);
+        expect(screen.getByTestId('fair-value-plausibility-warning'))
+            .toHaveTextContent('26,84 veces el precio');
+    });
+
+    it('sin aviso de banda no pinta la línea de plausibilidad', () => {
+        render(<FairValueCard reading={base} ticker="TEST" />);
+        expect(screen.queryByTestId('fair-value-plausibility-warning')).toBeNull();
+    });
 });

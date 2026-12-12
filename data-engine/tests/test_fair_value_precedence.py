@@ -314,3 +314,20 @@ def test_engine_warnings_cap_count_and_ignore_non_text():
     items = [{"detail": f"aviso {i}"} for i in range(20)]
     assert len(fvs._engine_warnings({"warnings": items})) == fvs.WARNING_MAX_ITEMS
     assert fvs._engine_warnings({"warnings": [{"detail": 7}, {"detail": None}]}) == ()
+
+
+def test_plausibility_warning_travels_with_canonical_reading():
+    # A22: el aviso de banda 0,2x-5x vivia solo en la vista de valoracion;
+    # la lectura canonica (ficha, PDF, watchlist) servia la cifra sin el.
+    warning = {"code": "fair_value_far_from_price", "ratio_to_price": 26.84,
+               "band": [0.2, 5.0], "message_es": "El valor del DCF es 26,84 veces el precio."}
+    engine = Candidate(value=322.04, as_of=TODAY, publishable=True,
+                       plausibility_warning=fvs._plausibility_warning({"plausibility_warning": warning}))
+    out = choose(None, engine, today=TODAY)
+    assert out["plausibility_warning"]["ratio_to_price"] == 26.84
+    assert out["label"].endswith("fuera de banda de plausibilidad")
+    # Sin aviso no se inventa la clave; un aviso malformado se descarta.
+    clean = choose(None, Candidate(value=100.0, as_of=TODAY), today=TODAY)
+    assert "plausibility_warning" not in clean
+    assert fvs._plausibility_warning({"plausibility_warning": {"message_es": ""}}) is None
+    assert fvs._plausibility_warning({"plausibility_warning": "x"}) is None

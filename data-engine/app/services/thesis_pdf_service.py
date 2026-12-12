@@ -353,6 +353,9 @@ def _build_decision_summary(db: Session, company, thesis: ThesisVersion) -> list
         if prov_parts:
             fv_line += f" ({' · '.join(prov_parts)})"
         summary.append(fv_line)
+        warning = reading.get("plausibility_warning") if isinstance(reading, dict) else None
+        if isinstance(warning, dict) and warning.get("message_es"):
+            summary.append(f"Aviso de plausibilidad: {warning['message_es']}")
 
     if thesis.margin_of_safety is not None and margin_convention_known(thesis.valuation_basis):
         mos_pct = float(thesis.margin_of_safety) * 100.0
