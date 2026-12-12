@@ -91,10 +91,6 @@
     "limits": "Límites de este dato"
   },
   "sync": {
-    "done": "Sincronización completada.",
-    "unknownError": "error desconocido",
-    "failed": "No se pudo sincronizar {manager}: {reason}",
-    "theManager": "el gestor",
     "error": "No se pudo completar la sincronización. Inténtalo de nuevo.",
     "syncing": "Sincronizando…"
   },

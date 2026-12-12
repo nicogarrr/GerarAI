@@ -1,6 +1,5 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
 
 import { researchRequest } from '@/lib/research/client';
 
@@ -95,11 +94,20 @@ export async function getManagerChanges(cik: string): Promise<ManagerChanges> {
 }
 
 export interface OwnershipSyncResult {
-    results: Array<{ cik: string; manager: string; status: string; reason?: string | null }>;
+    status: string;
+    broker_message_id?: string;
 }
 
+/**
+ * Encola la sincronizacion 13F (202) en vez de esperarla: el POST sincrono
+ * /managers/sync descarga los informes de todos los gestores revisados de la
+ * SEC dentro de la peticion (minutos, segun el propio backend) y corria
+ * contra el presupuesto global de researchRequest (15 s, sin reintento en
+ * POST): el boton acababa en error declarado aunque el trabajo siguiera en
+ * el backend, y reintentar lanzaba otra descarga encima. El endpoint
+ * sync-async ya existia y lo usa syncInvestorPortfoliosNow; el actor hace el
+ * trabajo con el contexto de tenant del solicitante.
+ */
 export async function syncOwnershipManagers(): Promise<OwnershipSyncResult> {
-    const result = await researchRequest<OwnershipSyncResult>('/api/ownership/managers/sync', { method: 'POST' });
-    revalidatePath('/ownership');
-    return result;
+    return researchRequest<OwnershipSyncResult>('/api/ownership/managers/sync-async', { method: 'POST' });
 }
