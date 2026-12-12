@@ -89,7 +89,7 @@ export default function ImportImageButton() {
                 </ol>
             </DialogHeader>
             <div className="min-h-0 min-w-0 overflow-x-hidden overflow-y-auto px-5 py-5 sm:px-6">
-            <input ref={fileInput} aria-label={ti('portfolio.importImage.chooseAria')} type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} className="sr-only" onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void selectFile(file); }} />
+            <input ref={fileInput} tabIndex={-1} aria-hidden="true" type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} className="sr-only" onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void selectFile(file); }} />
             {!preview ? <button type="button" disabled={busy} onClick={() => fileInput.current?.click()} className="group flex min-h-48 w-full flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-gray-600 bg-gray-800/40 px-5 py-6 text-center transition-colors hover:border-emerald-400/60 hover:bg-gray-800 focus-visible:outline-2 focus-visible:outline-emerald-400 disabled:opacity-50">
                 <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-400/10 text-emerald-300"><Upload className="h-6 w-6" aria-hidden="true" /></span>
                 <span className="font-semibold">{ti('portfolio.importImage.chooseCta')}</span><span className="max-w-64 text-sm text-gray-400">{ti('portfolio.importImage.chooseHint')}</span><span className="text-xs text-gray-500">{ti('portfolio.importImage.chooseFormats')}</span>

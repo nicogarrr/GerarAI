@@ -30,6 +30,8 @@
   "fichaUploadPrimarySource": "Upload a primary source",
   "fichaDocUploaded": "Document uploaded",
   "fichaDocTitlePh": "Document title",
+  "fichaDocUrlLabel": "Document URL",
+  "fichaDocSourceTypeLabel": "Source type",
   "fichaUpload": "Upload",
   "fichaImportFromUrl": "Import from a URL",
   "fichaDocImported": "Document imported",

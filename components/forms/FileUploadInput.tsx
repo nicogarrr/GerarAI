@@ -130,7 +130,7 @@ export function FileUploadInput({ maxMB = MAX_UPLOAD_MB, className, id, name, ..
   }, [tooBig, warning]);
 
   return (
-    <div ref={rootRef} className={cn('w-full', className)}>
+    <div ref={rootRef} className={cn('group w-full', className)}>
       {/* <input> nativo a propósito: ui/Input impone w-full/h-10/borde en la
           base y, con sr-only, el width:100% ganaba a width:1px (sr-only se
           ordena antes en el stylesheet), dejando una caja invisible al 100%
@@ -150,7 +150,7 @@ export function FileUploadInput({ maxMB = MAX_UPLOAD_MB, className, id, name, ..
         <label
           htmlFor={inputId}
           className={cn(
-            'inline-flex cursor-pointer items-center rounded-md border border-gray-700 bg-gray-900 px-3 py-2 text-sm font-medium text-gray-200 hover:border-gray-500 hover:text-white',
+            'inline-flex min-h-11 cursor-pointer items-center rounded-md border border-gray-700 bg-gray-900 px-3 py-2 text-sm font-medium text-gray-200 hover:border-gray-500 hover:text-white group-has-[:focus-visible]:outline-2 group-has-[:focus-visible]:outline-offset-2 group-has-[:focus-visible]:outline-teal-400',
             warning ? 'border-red-500' : null,
           )}
         >
