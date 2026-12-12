@@ -173,6 +173,25 @@ def run_job(run_id: int, *, reasoner=None, session_factory=None) -> None:
         team = build_team(db, reasoner=reasoner)
         ctx = run_context(db, ticker=ticker, mode="thesis")
         result = asyncio.run(team.run(ctx)).to_dict()
+        answered = any(
+            isinstance(c, dict) and not c.get("reason") and str(c.get("text") or "").strip()
+            for r in result.get("reports") or []
+            if isinstance(r, dict)
+            for c in r.get("claims") or []
+        )
+        if not answered:
+            # Sin ninguna afirmación con fuente (cuota en pausa, presupuesto
+            # o sin datos) la corrida NO se marca completed: la vista lee la
+            # última completed y una corrida vacía taparía el veredicto bueno
+            # anterior. Queda failed con la traza guardada para diagnóstico;
+            # el botón declara que no se guardó veredicto nuevo.
+            run.result_payload = {"status": "failed", "result": result}
+            run.status = "failed"
+            run.error_class = "NoExpertAnswered"
+            run.error_message = "Ningún experto respondió con afirmaciones con fuente"
+            run.finished_at = datetime.now(UTC)
+            db.commit()
+            return
         # La vista (expert_team.view) lee status="completed" y result_payload["result"].
         run.result_payload = {"status": "completed", "result": result}
         run.status = "completed"
