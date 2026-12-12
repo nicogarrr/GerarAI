@@ -60,7 +60,7 @@ def test_followup_metric_resuelve_empresa_desde_el_hilo(db):
         ChatService().answer(db, "¿cuánta deuda tiene?", "portfolio", None,
                              history=history, use_jev=False)
     )
-    assert resp.prompt_version != "chat-general-v4"
+    assert resp.prompt_version != "chat-general-v5"
     assert "ASTS" in resp.answer and "euda" in resp.answer
 
 
@@ -81,7 +81,7 @@ def test_sin_historial_el_seguimiento_sigue_absteniendose(db):
     resp = asyncio.run(
         ChatService().answer(db, "¿cuánta deuda tiene?", "portfolio", None, use_jev=False)
     )
-    assert resp.prompt_version == "chat-general-v4"
+    assert resp.prompt_version == "chat-general-v5"
 
 
 def test_no_arrastra_empresa_si_el_ultimo_tramo_es_de_cartera(db):
@@ -191,7 +191,7 @@ def test_seguimiento_metrica_con_contexto_de_pagina(db):
         ChatService().answer(db, "¿y su deuda?", "research", None, page=page, use_jev=False)
     )
     assert "ASTS" in resp.answer and "euda" in resp.answer
-    assert resp.prompt_version != "chat-general-v4"
+    assert resp.prompt_version != "chat-general-v5"
 
 
 def test_que_es_gerarai_tras_saludo_es_capacidades(db):

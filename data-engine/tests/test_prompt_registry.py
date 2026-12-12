@@ -77,7 +77,7 @@ def test_migrated_services_use_registry_text():
         kpi_extraction_service,
     )
 
-    assert chat_synthesis_service.PROMPT_VERSION == "source-aware-synthesis-v6"
+    assert chat_synthesis_service.PROMPT_VERSION == "source-aware-synthesis-v7"
     assert kpi_extraction_service.PROMPT_VERSION == "company-kpi-extraction-v1"
     assert (
         knowledge_library_service.PRINCIPLE_PROMPT_VERSION
@@ -172,7 +172,7 @@ def test_knowledge_analysis_prompt_version_and_hash_are_pinned():
 def test_knowledge_chat_prompt_version_and_hash_are_pinned():
     resolved = prompt_registry.get_prompt("knowledge_chat", allow_remote=False)
     assert (resolved.version, resolved.content_hash, resolved.task) == (
-        "knowledge-chat-v1",
+        "knowledge-chat-v2",
         "1950e02e5e39",
         "chat",
     )
@@ -298,3 +298,29 @@ def test_prefetch_marks_every_prompt_as_code_when_remote_unavailable():
     sources = prompt_registry.prefetch()
     assert set(sources) == set(prompt_registry.PROMPTS)
     assert set(sources.values()) == {"code"}
+
+
+def test_chat_prompts_carry_clean_format_contract():
+    """Formato limpio del Cerebro (12-dic-2026): sin contrato en el prompt el
+    modelo emitía titulares #, tablas anchas y cifras en-US que la burbuja
+    pintaba sucias. El contrato vive en el prompt, no en regex de limpieza."""
+    general = prompt_registry.get_prompt("chat_general", allow_remote=False)
+    assert general.version == "chat-general-v5"
+    for needle in ("FORMATO LIMPIO", "### Por qué", "### Qué lo invalidaría",
+                   "1.234,56", "12,5 %", "nada de titulares '#'"):
+        assert needle in general.text, needle
+    general_en = prompt_registry.get_prompt(
+        "chat_general", allow_remote=False, lang="en")
+    assert "CLEAN FORMAT" in general_en.text
+    assert "### What would invalidate it" in general_en.text
+
+    synthesis = prompt_registry.get_prompt(
+        "chat_source_synthesis", allow_remote=False)
+    assert synthesis.version == "source-aware-synthesis-v7"
+    for needle in ("FIRST sentence answers", "es-ES", "no markdown tables",
+                   "Do not add a disclaimer"):
+        assert needle in synthesis.text, needle
+
+    knowledge = prompt_registry.get_prompt("knowledge_chat", allow_remote=False)
+    assert knowledge.version == "knowledge-chat-v2"
+    assert "texto plano y limpio" in knowledge.text
