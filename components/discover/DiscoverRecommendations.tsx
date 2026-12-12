@@ -34,7 +34,7 @@ export default async function DiscoverRecommendations() {
     } catch {
         return (
             <section aria-labelledby="discover-recommendations-title" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5">
-                <h2 id="discover-recommendations-title" className="text-lg font-semibold tracking-tight text-gray-100">{t('propicks.page.title')}</h2>
+                <h2 id="discover-recommendations-title" className="text-xl font-semibold tracking-tight text-gray-100">{t('propicks.page.title')}</h2>
                 <p className="mt-2 text-sm text-gray-500">
                     <span>{t('discover.ideas.unavailable')}</span>{' '}
                     <Link className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-2 hover:text-teal-200" href="/propicks">{t('discover.recommendations.open')}</Link>
@@ -47,7 +47,7 @@ export default async function DiscoverRecommendations() {
         <section aria-labelledby="discover-recommendations-title" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5">
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <div className="min-w-0">
-                    <h2 id="discover-recommendations-title" className="text-lg font-semibold tracking-tight text-gray-100">{t('propicks.page.title')}</h2>
+                    <h2 id="discover-recommendations-title" className="text-xl font-semibold tracking-tight text-gray-100">{t('propicks.page.title')}</h2>
                     {picks.length > 0 ? (
                         <p className="mt-1 text-sm text-gray-400">{t('propicks.content.top', { count: fmt.formatNumber(picks.length, { maximumFractionDigits: 0 }) })}</p>
                     ) : null}
@@ -63,29 +63,28 @@ export default async function DiscoverRecommendations() {
                 </p>
             ) : null}
 
-            <p className="mb-3 text-xs text-gray-400">{t('discover.recommendations.scoreExplain')}</p>
+            <p className="mb-4 text-sm leading-relaxed text-gray-400">{t('discover.recommendations.scoreExplain')}</p>
 
             {picks.length === 0 ? (
                 <p className="text-sm text-gray-500">{t('discover.ideas.empty')}</p>
             ) : (
                 <ol className="divide-y divide-gray-700/40">
-                    {picks.map((pick, index) => {
+                    {picks.map((pick) => {
                         const why = pick.confidenceReasons[0];
                         const confidence = pick.confidence === null || pick.confidenceLevel === null
                             ? t('common.na')
                             : `${t(CONFIDENCE_KEYS[pick.confidenceLevel])} (${fmt.formatNumber(pick.confidence, { maximumFractionDigits: 0 })}/100)`;
                         return (
-                            <li key={pick.symbol} className="py-2.5">
+                            <li key={pick.symbol} className="py-3.5">
                                 <Link href={`/research/${encodeURIComponent(pick.symbol)}`} className="group flex items-start justify-between gap-3">
                                     <span className="flex min-w-0 items-start gap-2">
-                                        <span aria-hidden="true" className="mt-0.5 w-4 shrink-0 text-xs text-gray-500">{index + 1}</span>
                                         <span className="min-w-0">
-                                            <span className="block text-sm font-semibold text-teal-300 group-hover:text-teal-200">{pick.symbol}</span>
-                                            <span className="block truncate text-xs text-gray-500" title={fmt.formatCompanyName(pick.company)}>{fmt.formatCompanyName(pick.company)}</span>
+                                            <span className="block text-base font-semibold text-teal-300 group-hover:text-teal-200">{pick.symbol}</span>
+                                            <span className="block truncate text-sm text-gray-400" title={fmt.formatCompanyName(pick.company)}>{fmt.formatCompanyName(pick.company)}</span>
                                             {why ? (
-                                                <span className="mt-0.5 block whitespace-normal wrap-anywhere text-xs text-gray-400">{reasonDisplayText(why.text, locale)}</span>
+                                                <span className="mt-0.5 block whitespace-normal wrap-anywhere text-sm leading-relaxed text-gray-300">{reasonDisplayText(why.text, locale)}</span>
                                             ) : null}
-                                            <span className="mt-0.5 block text-xs text-gray-500">
+                                            <span className="mt-1 block text-sm text-gray-400">
                                                 {t('propicks.content.confidence')} {confidence}
                                                 {' · '}
                                                 {t('signals.asOf', { date: fmt.formatUserDate(pick.asOf) })}
@@ -93,8 +92,8 @@ export default async function DiscoverRecommendations() {
                                         </span>
                                     </span>
                                     <span className="shrink-0 rounded-lg border border-teal-500/20 bg-teal-500/10 px-2.5 py-1 text-right">
-                                        <span className="block text-base font-bold tabular-nums text-teal-300">{fmt.formatNumber(pick.score, { maximumFractionDigits: 1 })}</span>
-                                        <span className="block text-xs text-gray-400">{t('discover.recommendations.scoreLabel')} · {pick.grade}</span>
+                                        <span className="block text-2xl font-bold tabular-nums text-teal-300">{fmt.formatNumber(pick.score, { maximumFractionDigits: 1 })}</span>
+                                        <span className="block text-sm text-gray-400">{t('discover.recommendations.scoreLabel')} · {pick.grade}</span>
                                     </span>
                                 </Link>
                             </li>
@@ -104,7 +103,7 @@ export default async function DiscoverRecommendations() {
             )}
 
             {runAsOf ? (
-                <p className="mt-3 text-xs text-gray-500">{t('discover.ideas.asOf', { date: fmt.formatMarketDate(runAsOf) })}</p>
+                <p className="mt-3 text-sm text-gray-400">{t('discover.ideas.asOf', { date: fmt.formatMarketDate(runAsOf) })}</p>
             ) : null}
         </section>
     );
