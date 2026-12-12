@@ -54,6 +54,12 @@ _PERCENT_CHECKS = {
 }
 
 
+def _fact_ids(value: Any) -> list[int]:
+    if not isinstance(value, list):
+        return []
+    return [fact_id for fact_id in value if isinstance(fact_id, int) and fact_id > 0]
+
+
 def moat_context(db: Session, tenant: int, company: Company) -> dict[str, Any]:
     """Contexto estructurado del marco MOAT V2 guardado (solo lectura)."""
     row = db.scalars(
@@ -78,8 +84,9 @@ def moat_context(db: Session, tenant: int, company: Company) -> dict[str, Any]:
             "note": "Sin marco de calidad MOAT V2 guardado para esta empresa: "
             "no se da ningún score.",
         }
-    trace = row.calculation_trace or {}
-    raw_checks = trace.get("checks") if isinstance(trace.get("checks"), list) else []
+    trace = row.calculation_trace if isinstance(row.calculation_trace, dict) else {}
+    checks_value = trace.get("checks")
+    raw_checks: list[Any] = checks_value if isinstance(checks_value, list) else []
     checks: list[dict[str, Any]] = []
     for raw in raw_checks:
         if not isinstance(raw, dict) or not raw.get("check"):
@@ -92,11 +99,7 @@ def moat_context(db: Session, tenant: int, company: Company) -> dict[str, Any]:
                 "threshold": raw.get("threshold"),
                 "passed": raw.get("passed") if isinstance(raw.get("passed"), bool) else None,
                 "reason": raw.get("reason"),
-                "source_fact_ids": [
-                    fact_id
-                    for fact_id in (raw.get("source_fact_ids") or [])
-                    if isinstance(fact_id, int) and fact_id > 0
-                ],
+                "source_fact_ids": _fact_ids(raw.get("source_fact_ids")),
             }
         )
     evaluable = [c for c in checks if c["passed"] is not None]
@@ -121,9 +124,7 @@ def moat_context(db: Session, tenant: int, company: Company) -> dict[str, Any]:
         "metric_status": row.status,
         "profile": trace.get("profile"),
         "interpretation": trace.get("interpretation"),
-        "source_fact_ids": [
-            fact_id for fact_id in (row.source_fact_ids or []) if isinstance(fact_id, int) and fact_id > 0
-        ],
+        "source_fact_ids": _fact_ids(row.source_fact_ids),
         "calculated_metric_id": row.id,
         "updated_at": row.updated_at.isoformat() if row.updated_at else None,
         "note": (
