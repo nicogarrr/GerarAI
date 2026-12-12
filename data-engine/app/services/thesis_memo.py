@@ -42,6 +42,7 @@ from app.services.thesis_professional_standard import (
     professional_standard_enabled,
     standard_template_lines,
 )
+from app.services.thesis_pdf_readability import readability_enabled, readability_metadata
 from app.services.thesis_publication_gate import archived_thesis_notice, thesis_withheld_reason
 from app.valuation.margin_convention import (
     MARGIN_OF_SAFETY_CONVENTION,
@@ -1034,6 +1035,7 @@ def _sources_lines(rows: list, total: int, *, day, tr) -> list[str]:
 def _pdf_metadata_comment(
     company: Company, thesis: ThesisVersion, *, en: bool, draft: bool,
     completeness: dict | None = None,
+    readability: dict | None = None,
 ) -> str:
     """Metadatos estructurados para la portada/gráficos del PDF.
 
@@ -1094,6 +1096,10 @@ def _pdf_metadata_comment(
     # flag apagado los metadatos son idénticos a los de antes.
     if completeness is not None:
         payload["completeness"] = completeness
+    # Legibilidad (tras flag): el interruptor viaja al maquetador del
+    # frontend; con el flag apagado los metadatos son los de antes.
+    if readability is not None:
+        payload["readability"] = readability
     raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
     # Un «-->» dentro de un texto cerraría el comentario antes de tiempo.
     return f"<!-- gerarai-pdf:{raw.replace('-->', '-- >')} -->"
@@ -1256,6 +1262,7 @@ def build_memo_markdown(
         lines.append(_pdf_metadata_comment(
             company, thesis, en=en, draft=draft,
             completeness=completeness.to_metadata() if completeness else None,
+            readability=readability_metadata() if readability_enabled() else None,
         ))
         lines.append("")
     if en:

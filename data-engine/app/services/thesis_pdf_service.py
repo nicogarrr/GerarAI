@@ -124,8 +124,242 @@ def _new_page() -> tuple[Figure, Axes]:
     return fig, ax
 
 
-def build_thesis_pdf(data: ThesisPdfData) -> bytes:
-    """Construye un documento PDF vectorial de alta calidad con branding GerarAI."""
+
+def _build_readable_pdf(data: ThesisPdfData) -> bytes:
+    """Maqueta legible (tras flag): cuerpo 11 pt, línea de 70 caracteres,
+    interlineado 1,5, párrafos cortos con blanco y paginación completa.
+
+    A diferencia de la maqueta heredada (2 páginas fijas que truncaban
+    secciones y citas), aquí todo el contenido fluye y salta de página:
+    más páginas si hace falta, nada recortado en silencio.
+    """
+    import matplotlib.pyplot as plt
+    from matplotlib.backends.backend_pdf import PdfPages
+    from matplotlib.patches import Rectangle
+
+    from app.services.thesis_pdf_readability import (
+        BACKEND_BODY_PT,
+        BACKEND_LEADING,
+        BACKEND_TABLE_PT,
+        BACKEND_WRAP_CHARS,
+        split_paragraph,
+    )
+
+    left, right = 0.11, 0.89
+    top, bottom = 0.93, 0.07
+    # Alto de línea en fracción de página: pt / (11,69 in * 72 pt/in).
+    line_h = (BACKEND_BODY_PT * BACKEND_LEADING) / 841.68
+    buf = io.BytesIO()
+    page_no = 0
+    fig = ax = None
+    y = top
+
+    def new_page(first: bool = False) -> None:
+        nonlocal fig, ax, y, page_no
+        if fig is not None:
+            pdf.savefig(fig)
+            plt.close(fig)
+        page_no += 1
+        fig, ax = _new_page()
+        y = top
+        if not first:
+            ax.plot([left, right], [0.955, 0.955], color="#0f172a", lw=1.5)
+            ax.text(left, 0.968, "GerarAI", fontsize=10, weight="bold", color="#0f766e")
+            ax.text(right, 0.968, f"Página {page_no}", fontsize=9.5, color="#64748b", ha="right")
+
+    def ensure(lines: int = 1) -> None:
+        if y - lines * line_h < bottom:
+            new_page()
+
+    def block(
+        text: str,
+        *,
+        size: float = BACKEND_BODY_PT,
+        weight: str = "normal",
+        color: str = "#1e293b",
+        wrap: int = BACKEND_WRAP_CHARS,
+        indent: float = 0.0,
+        space_after: float = 0.012,
+        leading: float = BACKEND_LEADING,
+    ) -> None:
+        nonlocal y
+        wrapped = textwrap.fill(text, width=wrap) if wrap else text
+        lines = wrapped.split("\n")
+        lh = (size * leading) / 841.68
+        # Un bloque que no cabe entero salta si es corto; si es largo se
+        # parte por líneas entre páginas (nunca se sale del lienzo).
+        for line in lines:
+            if y - lh < bottom:
+                new_page()
+            ax.text(left + indent, y, line, fontsize=size, weight=weight,
+                    color=color, va="top", linespacing=leading)
+            y -= lh
+        y -= space_after
+
+    def paragraphs(text: str, **kw) -> None:
+        for chunk in re.split(r"\n\s*\n", text.strip()):
+            chunk = " ".join(chunk.split())
+            if not chunk:
+                continue
+            for part in split_paragraph(chunk):
+                block(part, space_after=0.014, **kw)
+
+    with PdfPages(buf) as pdf:
+        new_page(first=True)
+        # Portada sobria: marca, título grande, metadatos legibles.
+        ax.add_patch(Rectangle((0, 0.90), 1, 0.10, facecolor="#0f172a", edgecolor="none"))
+        ax.text(left, 0.962, "GERARAI", fontsize=18, weight="bold", color="#38bdf8", va="center")
+        ax.text(left, 0.928, "Informe de tesis de inversión", fontsize=11, color="#cbd5e1", va="center")
+        date_str = data.generated_on or "Fecha no especificada"
+        ax.text(right, 0.945, date_str, fontsize=10, color="#cbd5e1", ha="right", va="center")
+        y = 0.865
+        if data.ticker and data.company_name:
+            main_title = f"{data.company_name} ({data.ticker})"
+        elif data.portfolio_name:
+            main_title = f"Cartera: {data.portfolio_name}"
+        else:
+            main_title = data.company_name or data.ticker or "Informe de Inversión"
+        block(main_title, size=20, weight="bold", wrap=42, space_after=0.006, leading=1.25)
+        meta_parts = [f"Versión v{data.version}"]
+        if data.rating:
+            meta_parts.append(f"Rating: {data.rating}")
+        if data.status:
+            meta_parts.append(f"Estado: {data.status}")
+        if data.provenance:
+            meta_parts.append(f"Procedencia: {data.provenance}")
+        block(" · ".join(meta_parts), size=10, color="#64748b", space_after=0.02)
+        ax.plot([left, right], [y + 0.008, y + 0.008], color="#0f766e", lw=1.5)
+
+        block("Resumen ejecutivo", size=15, weight="bold", wrap=0, space_after=0.01, leading=1.3)
+        paragraphs(data.executive_summary.strip() or "Sin resumen ejecutivo disponible.")
+
+        if data.decision_summary:
+            ensure(3)
+            block("Resumen de decisión", size=15, weight="bold", wrap=0,
+                  space_after=0.01, leading=1.3)
+            for item in data.decision_summary:
+                for part in split_paragraph(item):
+                    block(f"•  {part}", wrap=BACKEND_WRAP_CHARS - 3,
+                          indent=0.015, space_after=0.012)
+
+        if data.holdings:
+            ensure(4)
+            block("Composición de la cartera", size=15, weight="bold", wrap=0,
+                  space_after=0.012, leading=1.3)
+
+            def _fmt(v: float | None, ccy: str, is_cost: bool = False) -> str:
+                if v is None:
+                    return "n/d"
+                return (f"{num_es(v)} {ccy}".strip()) + (" *" if is_cost else "")
+
+            rows = [["Activo", "Títulos", "Precio", "Valor", "Peso"]]
+            for h in data.holdings:
+                rows.append([h.ticker, num_es(h.shares),
+                             _fmt(h.price, h.currency, h.price_is_cost),
+                             _fmt(h.value, h.value_currency), h.weight])
+            # Tabla con relleno: filas de 0,034 de página (~28 pt) a 9,5 pt.
+            row_h = 0.034
+            idx = 0
+            while idx < len(rows):
+                fit = max(2, int((y - bottom) / row_h))
+                chunk = [rows[0]] + rows[max(1, idx): idx + fit] if idx else rows[:fit]
+                if len(chunk) < 2:
+                    new_page()
+                    continue
+                tbl = ax.table(
+                    cellText=chunk,
+                    colWidths=[0.18, 0.16, 0.24, 0.24, 0.18],
+                    loc="center",
+                    bbox=[left, y - row_h * len(chunk), right - left, row_h * len(chunk)],
+                )
+                tbl.auto_set_font_size(False)
+                tbl.set_fontsize(BACKEND_TABLE_PT)
+                for (r, _c), cell in tbl.get_celld().items():
+                    cell.set_edgecolor("#cbd5e1")
+                    cell.PAD = 0.06
+                    if r == 0:
+                        cell.set_facecolor("#0f766e")
+                        cell.set_text_props(weight="bold", color="white")
+                    else:
+                        cell.set_facecolor("#ffffff" if r % 2 == 1 else "#f3f4f6")
+                        cell.set_text_props(color="#1e293b")
+                y -= row_h * len(chunk) + 0.016
+                idx += len(chunk) - (1 if idx else 0)
+                if idx < len(rows):
+                    new_page()
+            if any(h.price_is_cost for h in data.holdings):
+                block("* Sin cotización disponible: valorado al coste de adquisición "
+                      "o al precio de la última operación.",
+                      size=9.5, color="#64748b")
+
+        for sec in data.sections:
+            ensure(4)
+            block(sec.title, size=15, weight="bold", wrap=52,
+                  space_after=0.01, leading=1.3)
+            for raw in re.split(r"\n\s*\n", (sec.body or "").strip()):
+                chunk = raw.strip()
+                if not chunk:
+                    continue
+                for line in chunk.splitlines():
+                    stripped = line.strip()
+                    if not stripped or re.fullmatch(r"\|?[\s:|-]+\|?", stripped):
+                        continue
+                    if stripped.startswith("### "):
+                        ensure(3)
+                        block(stripped[4:], size=12.5, weight="bold", wrap=58,
+                              space_after=0.008, leading=1.3)
+                    elif stripped.startswith(("## ", "# ")):
+                        ensure(3)
+                        block(stripped.lstrip("# ").strip(), size=13.5,
+                              weight="bold", wrap=54, space_after=0.008, leading=1.3)
+                    elif stripped.startswith(("- ", "* ")):
+                        for part in split_paragraph(stripped[2:]):
+                            block(f"•  {part}", wrap=BACKEND_WRAP_CHARS - 3,
+                                  indent=0.015, space_after=0.01)
+                    elif stripped.startswith("|"):
+                        cells = [c.strip() for c in stripped.strip("|").split("|")]
+                        block(" · ".join(cells), size=BACKEND_TABLE_PT,
+                              wrap=BACKEND_WRAP_CHARS, space_after=0.008)
+                    else:
+                        for part in split_paragraph(" ".join(stripped.split())):
+                            block(part, space_after=0.014)
+
+        if data.citations:
+            ensure(4)
+            block("Fuentes y evidencias consultadas", size=15, weight="bold",
+                  wrap=0, space_after=0.01, leading=1.3)
+            for cit in data.citations:
+                block(f"•  {cit}", size=9.5, wrap=BACKEND_WRAP_CHARS - 2,
+                      indent=0.015, space_after=0.01)
+
+        ensure(5)
+        y -= 0.01
+        ax.add_patch(Rectangle((left, y - 0.075), right - left, 0.075,
+                               facecolor="#fffbeb", edgecolor="#f59e0b"))
+        disclaimer = (
+            "Aviso legal: este informe tiene fines exclusivamente informativos. "
+            "No constituye asesoramiento financiero personalizado ni recomendación "
+            "de inversión. Rentabilidades pasadas no garantizan rendimientos futuros."
+        )
+        ax.text(left + 0.02, y - 0.012, textwrap.fill(disclaimer, width=66),
+                fontsize=9.5, color="#92400e", va="top", linespacing=1.45)
+        y -= 0.09
+        ax.text(left, 0.035, "GerarAI — documento informativo, no es asesoramiento financiero",
+                fontsize=9, color="#94a3b8", va="bottom")
+        pdf.savefig(fig)
+        plt.close(fig)
+        fig = None
+    return buf.getvalue()
+
+
+def build_thesis_pdf(data: ThesisPdfData, *, readable: bool = False) -> bytes:
+    """Construye un documento PDF vectorial de alta calidad con branding GerarAI.
+
+    ``readable`` (flag de legibilidad) usa la maqueta amplia paginada;
+    apagado, la maqueta heredada de dos páginas, idéntica a la de antes.
+    """
+    if readable:
+        return _build_readable_pdf(data)
     # Import perezoso (mismo motivo que _new_page): el arranque del API no paga
     # matplotlib; tras el primer import estas líneas son una consulta a
     # sys.modules.
@@ -570,8 +804,27 @@ def export_thesis_pdf_for_ticker(db: Session, ticker: str) -> tuple[bytes, str]:
         decision_summary=decision_summary,
     )
 
+    from app.services.thesis_pdf_readability import (
+        evaluate_pdf_readability,
+        readability_enabled,
+    )
+
+    readable = readability_enabled()
+    if readable and not reason and not shared_thesis:
+        report = evaluate_pdf_readability(
+            headings2=len(pdf_sections),
+            headings3=sum((s.body or "").count("\n### ") for s in pdf_sections),
+            paragraphs=[data.executive_summary]
+            + [chunk for s in pdf_sections for chunk in (s.body or "").split("\n\n")],
+        )
+        if not report.ok:
+            data.decision_summary = [
+                "LEGIBILIDAD NO VERIFICADA: " + "; ".join(report.issues)
+                + ". No se presenta como informe profesional completo.",
+                *data.decision_summary,
+            ]
     filename = f"gerarai-tesis-{sanitize_pdf_filename(company.ticker)}-v{thesis.version}.pdf"
-    content = build_thesis_pdf(data)
+    content = build_thesis_pdf(data, readable=readable)
     return content, filename
 
 

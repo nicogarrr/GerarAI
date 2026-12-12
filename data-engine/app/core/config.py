@@ -759,6 +759,15 @@ class Settings(BaseSettings):
     # apagada. Apagado por defecto = comportamiento identico.
     # Env: THESIS_PROFESSIONAL_STANDARD_ENABLED.
     thesis_professional_standard_enabled: bool = False
+    # Legibilidad del PDF de tesis (queja 2026-12-12: «muchisimo texto y
+    # pequeno»): cuerpo >= 11 pt, linea de 65-75 caracteres, interlineado
+    # >= 1,45, parrafos cortos con blanco, tablas >= 9,5 pt con relleno,
+    # graficos grandes y margenes amplios, con puerta de legibilidad que
+    # rotula el documento si no cumple (no se presenta como profesional).
+    # Viaja en los metadatos del memo para la maqueta del frontend y se
+    # aplica tambien al PDF backend legado. Apagado = PDF identico.
+    # Env: THESIS_PDF_READABILITY_ENABLED.
+    thesis_pdf_readability_enabled: bool = False
     # Revisión programada de tesis (docs/REVISION_PROGRAMADA_TESIS.md):
     # meses entre revisiones de una tesis publicada. 6 para empresas en fase
     # temprana (sin ingresos: company_type en la lista), 12 para el resto.
