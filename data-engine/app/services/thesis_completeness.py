@@ -384,8 +384,15 @@ def evaluate_thesis_completeness(
     *,
     sections: list[ThesisSection] | None = None,
     include_position: bool = False,
+    quality: bool = False,
 ) -> CompletenessReport:
-    """Evalúa los bloques núcleo sobre lo persistido; no escribe ni recalcula."""
+    """Evalúa los bloques núcleo sobre lo persistido; no escribe ni recalcula.
+
+    ``quality=True`` (estándar profesional tras su flag) añade los bloques
+    de calidad del benchmark a los de presencia: la puerta pasa de «está
+    el bloque» a «el bloque cumple el estándar». Sin ``quality`` el
+    informe es exactamente el de antes.
+    """
     if sections is None:
         sections = list(
             db.scalars(
@@ -395,14 +402,25 @@ def evaluate_thesis_completeness(
             ).all()
         )
     headings = _headings(thesis, sections)
-    return CompletenessReport(blocks=(
+    blocks = (
         _verdict_block(thesis),
         _finance_block(headings),
         _sources_block(db, thesis),
         _milestones_block(db, thesis, headings),
         _risks_block(thesis, headings),
         _position_block(db, company, include_position=include_position),
-    ))
+    )
+    if quality:
+        # Import perezoso: el estándar importa CompletenessBlock de aquí.
+        from app.services.thesis_professional_standard import (
+            evaluate_professional_standard,
+        )
+
+        blocks = blocks + evaluate_professional_standard(
+            db, company, thesis, sections=sections,
+            include_position=include_position,
+        )
+    return CompletenessReport(blocks=blocks)
 
 
 def completeness_lines(report: CompletenessReport, *, en: bool = False) -> list[str]:
@@ -412,7 +430,16 @@ def completeness_lines(report: CompletenessReport, *, en: bool = False) -> list[
 
     out = [tr("## Completitud del informe", "## Report completeness"), ""]
     if report.complete:
+        quality = any(b.key.startswith("quality_") for b in report.blocks)
         out.append(tr(
+            ("Bloques núcleo y de calidad del estándar profesional presentes "
+             "en esta versión (tarjeta de decisión, dos preguntas, puente "
+             "EV→equity y dilución, citas inline, kill switches, foso "
+             "falsable, pre-mortem, bandas, sensibilidad, revisión/caducidad, "
+             "regla de cartera, una cifra por métrica y aritmética sellada). "
+             "Completitud no es acierto: sigue siendo investigación, no "
+             "asesoramiento financiero.")
+            if quality else
             "Bloques núcleo presentes en esta versión (veredicto y escenarios, "
             "finanzas, fuentes por afirmación, hitos y cuellos, riesgos e "
             "invalidación"
@@ -420,6 +447,13 @@ def completeness_lines(report: CompletenessReport, *, en: bool = False) -> list[
                 b.key == "position" and b.applicable for b in report.blocks) else "")
             + "). Completitud no es acierto: sigue siendo investigación, no "
             "asesoramiento financiero.",
+            ("Core and professional-standard quality blocks present in this "
+             "version (decision card, two questions, EV→equity bridge and "
+             "dilution, inline citations, kill switches, falsifiable moat, "
+             "pre-mortem, bands, sensitivity, review/expiry, portfolio rule, "
+             "one figure per metric and sealed arithmetic). Completeness is "
+             "not correctness: this remains research, not financial advice.")
+            if quality else
             "Core blocks present in this version (verdict and scenarios, "
             "finances, sources per claim, milestones and bottlenecks, risks "
             "and invalidation"
@@ -430,13 +464,20 @@ def completeness_lines(report: CompletenessReport, *, en: bool = False) -> list[
         ))
         out.append("")
         return out
+    quality = any(b.key.startswith("quality_") for b in report.blocks)
     out.append(tr(
-        "> BORRADOR INCOMPLETO: faltan bloques núcleo, así que este documento "
-        "no se presenta como informe profesional completo. Lo que hay se "
+        ("> BORRADOR INCOMPLETO: faltan bloques núcleo o de calidad del "
+         "estándar profesional, así que este documento "
+         if quality else
+         "> BORRADOR INCOMPLETO: faltan bloques núcleo, así que este documento ")
+        + "no se presenta como informe profesional completo. Lo que hay se "
         "conserva tal cual está persistido; lo que falta se lista abajo con "
         "dónde se buscó, y no se rellena.",
-        "> INCOMPLETE DRAFT: core blocks are missing, so this document is not "
-        "presented as a complete professional report. What exists is kept as "
+        ("> INCOMPLETE DRAFT: core or professional-standard quality blocks "
+         "are missing, so this document is not "
+         if quality else
+         "> INCOMPLETE DRAFT: core blocks are missing, so this document is not ")
+        + "presented as a complete professional report. What exists is kept as "
         "stored; what is missing is listed below with where it was looked "
         "for, and is not filled in.",
     ))

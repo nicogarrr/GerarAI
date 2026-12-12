@@ -55,6 +55,10 @@ from app.services.prompt_registry import get_prompt
 from app.services.text_clip import clip_words
 from app.services.thesis_narrative_common import narrative_reasoning_effort as _effort
 from app.services.thesis_narrative_llm import _source_locator
+from app.services.thesis_professional_standard import (
+    professional_standard_enabled,
+    professional_standard_prompt_block,
+)
 from app.valuation.engines.base import margin_of_safety_reference
 
 logger = logging.getLogger(__name__)
@@ -1220,9 +1224,15 @@ def _build_request(facts: list[dict], extra_note: str | None = None) -> LLMReque
     user: dict = {"hechos": visible}
     if extra_note:
         user["nota"] = extra_note
+    # Estándar profesional tras flag: la rúbrica del benchmark se suma a la
+    # instrucción del generador sin cambiar el esquema de salida; apagado,
+    # el prompt es byte a byte el de antes.
+    system = _prompt().text
+    if professional_standard_enabled():
+        system += professional_standard_prompt_block()
     return LLMRequest(
         messages=[
-            Message("system", _prompt().text),
+            Message("system", system),
             Message("user", json.dumps(user, ensure_ascii=False)),
         ],
         task="deep_thesis",
