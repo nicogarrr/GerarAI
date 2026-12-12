@@ -37,7 +37,7 @@ from app.models.entities import MarketPrice
 from app.services.esef_fact_quarantine import fact_quarantine_reason
 from app.services.financial_ingestion_service import SOURCE_PRIORITY
 from app.services.holding_nav import latest_published_nav
-from app.services.split_adjustment import split_events_by_company
+from app.services.split_adjustment import split_after_price, split_events_by_company
 from app.services.ttm_service import _is_segment, _period_end, compute_company_ttm
 from app.valuation.currency import normalize_currency
 from app.valuation.ebitda_components import DERIVED as EBITDA_DERIVED
@@ -246,6 +246,7 @@ def build_market(
     adr_ratio: float | None = None,
     cover: dict | None = None,
     adjust_debt: Callable[[dict | None], dict | None] | None = None,
+    price_basis_unknown: bool = False,
 ) -> dict:
     """Bloque de datos de mercado. ``points`` = TtmValue de acciones, caja y deuda.
 
@@ -280,7 +281,11 @@ def build_market(
     major_currency, price_divisor = normalize_currency(price_currency)
     market_cap = None
     market_cap_basis = None
-    if price is not None and price > 0:
+    # Cierre anterior a un split ya efectivo (A20): no se sabe si el precio
+    # guardado viene en base vieja o ya ajustado; cap/EV N/D con motivo,
+    # como la valoración y el PER, nunca una cap desplazada por el factor.
+    market_cap_reason = "price_before_split" if price_basis_unknown else None
+    if price is not None and price > 0 and not price_basis_unknown:
         major_price = price / price_divisor
         per_listed = adr_ratio if adr_ratio is not None and adr_ratio > 0 else 1.0
         if shares and shares["value"] and shares["value"] > 0:
@@ -290,7 +295,7 @@ def build_market(
     enterprise_value = None
     ev_reason = None
     if market_cap is None:
-        ev_reason = "no_market_cap"
+        ev_reason = market_cap_reason or "no_market_cap"
     elif debt is not None and debt.get("reason") == "currency_mismatch":
         ev_reason = "currency_mismatch"
     elif cash is None or debt is None:
@@ -316,6 +321,10 @@ def build_market(
         "market_cap_basis": market_cap_basis,
         "market_cap_adr_ratio": adr_ratio if market_cap is not None and adr_ratio is not None and adr_ratio > 0 else None,
         "market_cap_currency": major_currency,
+        # Fecha del precio que entra en la cap (A20): sin ella una cap con
+        # cierre de hace meses parecía vigente junto a la canónica fechada.
+        "market_cap_as_of": price_date.isoformat() if market_cap is not None and price_date else None,
+        "market_cap_reason": market_cap_reason,
         "enterprise_value_currency": major_currency,
         "cash": cash,
         "total_debt": debt,
@@ -324,7 +333,9 @@ def build_market(
     }
 
 
-def latest_cover(facts: list[FinancialFact]) -> dict | None:
+def latest_cover(
+    facts: list[FinancialFact], split_events=None, cutoff: date | None = None
+) -> dict | None:
     """La portada más reciente del último informe (regla «acciones-vigentes-v1», la de la valoración), en el
     formato de los puntos del Informe: la suma de TODAS las clases (hecho derivado de dei:EntityCommonStock-
     SharesOutstanding por clase, con su procedencia en el documento) o la portada SEC sin desglose
@@ -357,11 +368,21 @@ def latest_cover(facts: list[FinancialFact]) -> dict | None:
     if best is None:
         return None
     end, by_class, fact = best
-    out = {"value": _num(Decimal(fact.value)), "unit": "shares", "period_end": end, "provenance": "OFICIAL",
-           "basis": "class_sum" if by_class else "cover"}
+    # Portada anterior a un split (A20): el recuento va a la base actual con
+    # la regla única fact_split_factor (consciente del filed), como las
+    # acciones diluidas; sin ajuste la cap del Informe salía dividida por
+    # el factor del split frente a la canónica.
+    from app.services.split_adjustment import fact_split_factor
+
+    factor = fact_split_factor(split_events or [], period=fact.period, filed=fact.filed, cutoff=cutoff)
+    out = {"value": _num(Decimal(fact.value) * factor), "unit": "shares", "period_end": end,
+           "provenance": "OFICIAL", "basis": "class_sum" if by_class else "cover"}
+    if factor != 1:
+        out["split_factor"] = float(factor)
     if by_class:
         members = cs.class_members(meta(fact), fact.period) or {}
-        out["class_members"] = {cs.short(k): v for k, v in sorted(members.items())}
+        out["class_members"] = {cs.short(k): float(Decimal(str(v)) * factor)
+                                for k, v in sorted(members.items())}
     return out
 
 
@@ -472,9 +493,10 @@ def build_company_report(db: Session, company: Company, *, today: date | None = 
         .options(selectinload(FinancialFact.source))
     ).all())
     flow = [fact for fact in facts if fact.metric in FLOW_METRICS + EBITDA_COMPONENT_METRICS]
+    split_events = split_events_by_company(db, [company.id]).get(company.id, [])
     points = compute_company_ttm(
         [fact for fact in facts if fact.metric in _POINT_METRICS],
-        split_events_by_company(db, [company.id]).get(company.id, []),
+        split_events,
         today,
     )
     prices = list(db.scalars(
@@ -497,7 +519,8 @@ def build_company_report(db: Session, company: Company, *, today: date | None = 
             volumes=volumes,
             points=points,
             adr_ratio=company_adr_ratio(company),
-            cover=latest_cover(facts),
+            cover=latest_cover(facts, split_events, cutoff=last.date if last is not None else today),
+            price_basis_unknown=bool(last is not None and split_after_price(split_events, last.date, today)),
             adjust_debt=lambda p: debt_without_operating_leases(
                 p, facts, getattr(points.get("total_debt"), "fact_ids", None)),
         ),
