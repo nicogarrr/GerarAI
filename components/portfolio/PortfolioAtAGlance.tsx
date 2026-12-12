@@ -23,8 +23,8 @@ function RiskCell({ promise }: { promise: TearsheetStream }) {
     if (!enough) {
         return (
             <>
-                <p className="text-base font-bold text-gray-500 sm:text-lg">{ti('common.na')}</p>
-                <p className="mt-1 text-xs text-gray-500">{error ? ti('portfolio.glance.riskUnavailable') : !metrics ? ti('portfolio.glance.riskInsufficient') : snapshotCount === null
+                <p className="text-xl font-bold text-gray-500 sm:text-2xl">{ti('common.na')}</p>
+                <p className="mt-1 text-sm text-gray-500">{error ? ti('portfolio.glance.riskUnavailable') : !metrics ? ti('portfolio.glance.riskInsufficient') : snapshotCount === null
                     ? ti('portfolio.tearsheetExtra.snapshotCountUnavailable', { min: MIN_SESSIONS_FOR_RISK_STATS })
                     : ti('portfolio.tearsheetExtra.insufficientNote', { n: snapshotCount, returns: metrics.n_observations, min: MIN_SESSIONS_FOR_RISK_STATS })}</p>
             </>
@@ -32,10 +32,10 @@ function RiskCell({ promise }: { promise: TearsheetStream }) {
     }
     return (
         <>
-            <p className="text-base font-bold text-gray-100 sm:text-lg">
+            <p className="text-xl font-bold text-gray-100 sm:text-2xl">
                 {f.formatPercent(metrics.max_drawdown, { fromRatio: true, digits: 2 })}
             </p>
-            <p className="mt-1 text-xs text-gray-500">
+            <p className="mt-1 text-sm text-gray-500">
                 {ti('portfolio.tearsheetExtra.returnMany', { n: metrics.n_observations })}
             </p>
         </>
@@ -74,12 +74,12 @@ export default function PortfolioAtAGlance({ summary, tearsheet }: { summary: Po
     return (
         <section aria-label={ti('portfolio.glance.title')} className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
             <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4">
-                <p className="text-gray-500 text-xs uppercase tracking-wider font-medium mb-1">{ti('portfolio.summary.totalValue')}</p>
-                <p className="text-base font-bold text-gray-100 sm:text-lg">
+                <p className="text-sm font-medium text-gray-400 mb-1">{ti('portfolio.summary.totalValue')}</p>
+                <p className="text-xl font-bold text-gray-100 sm:text-2xl">
                     {nothingYet ? ti('common.na') : format(summary.totalValue)}
                 </p>
                 {!nothingYet ? (
-                    <p className="mt-1 text-xs text-gray-500">
+                    <p className="mt-1 text-sm text-gray-500">
                         {marginDebt > 0
                             ? ti('portfolio.summary.netWorthWithDebt', {
                                 equity: format(summary.equityValue),
@@ -92,12 +92,12 @@ export default function PortfolioAtAGlance({ summary, tearsheet }: { summary: Po
             </div>
 
             <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4">
-                <p className="text-gray-500 text-xs uppercase tracking-wider font-medium mb-1">{ti('portfolio.summary.returnTitle')}</p>
-                <p className={`text-base font-bold sm:text-lg ${noData ? 'text-gray-500' : isPositive ? 'text-good' : 'text-bad'}`}>
+                <p className="text-sm font-medium text-gray-400 mb-1">{ti('portfolio.summary.returnTitle')}</p>
+                <p className={`text-xl font-bold sm:text-2xl ${noData ? 'text-gray-500' : isPositive ? 'text-good' : 'text-bad'}`}>
                     {noData ? ti('common.na') : f.formatPercent(summary.totalGainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
                 </p>
                 {!noData ? (
-                    <p className="mt-1 text-xs text-gray-500">
+                    <p className="mt-1 text-sm text-gray-500">
                         {f.formatMoney(summary.totalGain, summary.baseCurrency, { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'auto' })}
                         {gainDisplay.partial ? ` · ${ti('home.portfolio.partial')}` : ''}
                     </p>
@@ -105,22 +105,22 @@ export default function PortfolioAtAGlance({ summary, tearsheet }: { summary: Po
             </div>
 
             <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4">
-                <p className="text-gray-500 text-xs uppercase tracking-wider font-medium mb-1">{ti('portfolio.glance.largestWeight')}</p>
+                <p className="text-sm font-medium text-gray-400 mb-1">{ti('portfolio.glance.largestWeight')}</p>
                 {largest ? (
                     <>
-                        <p className="text-base font-bold text-gray-100 sm:text-lg">
+                        <p className="text-xl font-bold text-gray-100 sm:text-2xl">
                             {largest.symbol} · {f.formatPercent(largest.percentage, { fromRatio: false, digits: 1 })}
                         </p>
-                        <p className="mt-1 text-xs text-gray-500">{format(largest.value)}</p>
+                        <p className="mt-1 text-sm text-gray-500">{format(largest.value)}</p>
                     </>
                 ) : (
-                    <p className="text-base font-bold text-gray-500 sm:text-lg">{ti('portfolio.glance.empty')}</p>
+                    <p className="text-xl font-bold text-gray-500 sm:text-2xl">{ti('portfolio.glance.empty')}</p>
                 )}
             </div>
 
             <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4">
-                <p className="text-gray-500 text-xs uppercase tracking-wider font-medium mb-1">{ti('portfolio.glance.risk')}</p>
-                <Suspense fallback={<p className="text-base font-bold text-gray-500 sm:text-lg">—</p>}>
+                <p className="text-sm font-medium text-gray-400 mb-1">{ti('portfolio.glance.risk')}</p>
+                <Suspense fallback={<p className="text-xl font-bold text-gray-500 sm:text-2xl">—</p>}>
                     <RiskCell promise={tearsheet} />
                 </Suspense>
             </div>
