@@ -144,6 +144,17 @@ PROVIDER_INVENTORY: tuple[ProviderCard, ...] = (
         health_key="ecb_data",
     ),
     ProviderCard(
+        key="bde", name="Banco de España (series)",
+        area="macro", provides="Deuda PDE, déficit, bono ES 10a y FX oficial (tras flag); euríbor segregado tras flag de licencia",
+        quota_limit="sin clave, sin límite publicado; CC BY 4.0 por conjunto citando la fuente",
+        cadence_ttl="publicación oficial diaria/trimestral; apagado por defecto (GERARAI_BDE_MACRO_ENABLED), caché 6 h y ≥1 s entre peticiones",
+        fallback="ninguno (el FX es espejo del BCE, no respaldo independiente)",
+        if_down="flag apagado o sin cifra, error explícito (fail-closed)",
+        stale_policy=STALE_MACRO,
+        source="app/services/connectors/bde.py",
+        health_key=None,  # pendiente de alta en data_source_health al activar el flag
+    ),
+    ProviderCard(
         key="eurostat", name="Eurostat",
         area="macro", provides="Paro y PIB del área euro",
         quota_limit="sin clave, sin límite publicado",

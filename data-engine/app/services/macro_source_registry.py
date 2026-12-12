@@ -99,6 +99,20 @@ MACRO_SOURCES: tuple[MacroSourceSpec, ...] = (
             r"(?:gdp|pib)\s+euro(?:peo|zone|area|\s+area)",
         ),
     ),
+    MacroSourceSpec(
+        id="bde",
+        nombre="Banco de España",
+        fetcher="app.services.bde_macro_service:get_bde_indicators",
+        ambitos=("cerebro",),
+        panorama=False,  # tras flag apagado: solo pregunta directa, no panorama
+        keywords=(
+            r"banco\s+de\s+espa[nñ]a",
+            r"deuda\s+(?:p[úu]blica\s+)?(?:de\s+espa[nñ]a|pde|seg[úu]n\s+el\s+pde)",
+            r"bono\s+espa[nñ]ol\s+a\s+10",
+            r"bank\s+of\s+spain",
+            r"spain(?:'s)?\s+(?:public\s+)?debt",
+        ),
+    ),
     # --- Fuentes oficiales USA/mundiales (ámbito "cerebro": chat en vivo) ---
     # Cada servicio ya existía para /macro-calendar y cumple el contrato del
     # registro; aquí solo se DECLARA la fila. Ninguna entra en "evidencia"
@@ -475,6 +489,20 @@ KEYLESS_DATA_SOURCES: tuple[KeylessSourceSpec, ...] = (
             " statistics') y no modificar las series."
         ),
         terms_url="https://www.ecb.europa.eu/stats/ecb_statistics/governance_and_quality_framework/html/usage_policy.en.html",
+        atribucion_obligatoria="si",
+    ),
+    KeylessSourceSpec(
+        id="bde",
+        nombre="Banco de España (Estadísticas)",
+        base_url="https://app.bde.es/bierest/resources/srdatosapp",
+        auth_mode="none",
+        license_note=(
+            "API JSON sin clave; Catálogo de Datos con licencias abiertas"
+            " CC BY 4.0 por conjunto, citando la fuente. Ojo terceros:"
+            " el FX es espejo del BCE y la redistribución comercial del"
+            " euríbor vía BdE no está acreditada (tras flag de licencia)."
+        ),
+        terms_url="https://www.bde.es/webbe/es/estadisticas/recursos/api-estadisticas-bde.html",
         atribucion_obligatoria="si",
     ),
     KeylessSourceSpec(
