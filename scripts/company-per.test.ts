@@ -26,7 +26,9 @@ test('la ficha enseña el PER con su motivo', async () => {
   const { readFileSync } = await import('node:fs');
   const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
   // PER canonico unico (precio vivo / BPA TTM): ya no el peTTM del proveedor.
-  assert.match(page, /canonicalPer\(\{ price: quote\.price, currency: quote\.currency \}, eps\)/);
+  // A19 (#8160): tercer argumento = base ADR de keyStats (sin el, el PER de
+  // un ADR salia inflado x ratio, p. ej. BABA x8); el pin exige esa base.
+  assert.match(page, /canonicalPer\(\{ price: quote\.price, currency: quote\.currency \}, eps, adrBasis\(keyStats\)\)/);
   assert.doesNotMatch(page, /getCompanyPer\(/);
   assert.match(page, /research\.fichaPerTtm/);
   assert.match(page, /research\.fichaPerUnavailable/);
