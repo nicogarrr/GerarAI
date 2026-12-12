@@ -10,10 +10,13 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function AprenderPage() {
     const t = await getT();
-    // cartas y vídeos pasan a la ficha de cada inversor.
+    // Las cartas pasan a la ficha de cada inversor; los vídeos tienen
+    // además su archivo propio (/inversores/videos), que sin esta tarjeta
+    // no tenía ningún enlace entrante (A15).
     const SECTIONS = [
         { href: '/inversores/conceptos', title: t('investors.learn.concepts'), text: t('investors.learn.conceptsText') },
         { href: '/inversores/canales', title: t('investors.learn.channels'), text: t('investors.learn.channelsText') },
+        { href: '/inversores/videos', title: t('investors.learn.videos'), text: t('investors.learn.videosText') },
     ];
     return (
         <main className="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-6 overflow-x-clip py-6" id="content" tabIndex={-1}>

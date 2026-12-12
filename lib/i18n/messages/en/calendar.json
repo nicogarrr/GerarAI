@@ -17,7 +17,10 @@
     "navAria": "Calendars",
     "suscripcion": "Subscribe",
     "catalizadores": "Catalysts",
-    "macro": "Macro & 8-K"
+    "macro": "Macro & 8-K",
+    "resultados": "Earnings",
+    "dividendos": "Dividends",
+    "ipos": "IPOs"
   },
   "catalysts": {
     "offlineFeature": "Catalyst calendar",
