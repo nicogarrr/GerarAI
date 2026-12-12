@@ -104,3 +104,17 @@ def test_reject_on_blocked_thesis_leaves_a_coherent_approval_trail(start):
     db.rollback()
     db.refresh(section)
     assert section.status == "changes_requested"
+
+
+def test_empty_thesis_cannot_be_published():
+    # Publicada vacia (NTGY): estado aprobable pero sin resumen ni texto.
+    db, thesis = _thesis("final")
+    thesis.executive_summary = "  "
+    thesis.thesis_markdown = ""
+    thesis.narrative_sections = None
+    db.commit()
+    with pytest.raises(ValueError, match="vacia"):
+        approval.apply_approval_decision(db, thesis.id, "approve")
+    db.rollback()
+    db.refresh(thesis)
+    assert thesis.status == "final"
