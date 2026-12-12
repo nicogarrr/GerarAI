@@ -4,6 +4,13 @@ Never pair financial statements across fiscal years, never mix currencies,
 and never turn missing, seed or unverified inputs into apparent signals.
 Ratios are computed from SEC/ESEF facts plus the latest stored daily close;
 missing inputs stay null (honest "sin datos"), never fabricated.
+
+PE uses the SAME definition as the company page and the watchlist (A17,
+datos-coherencia): close / canonical diluted EPS TTM (``compute_company_ttm``
+over the stored ``eps_diluted`` facts). The annual close / FY EPS is only a
+fallback when there is no current TTM, its provenance is labelled ``kind="fy"``, and
+it reads the LATEST fiscal year only: a loss-making latest year yields a
+null PE, never the PE of an older profitable year.
 """
 
 from __future__ import annotations
@@ -69,10 +76,12 @@ def load_screener_ratios(
 ) -> dict[str, dict]:
     """Bulk-load pe/pb/roe without N+1 queries. Missing/stale inputs stay null.
 
-    Each ratio uses one complete annual snapshot (same fiscal year, same
-    filing family): PE = close / diluted EPS, PB = close / (equity / shares),
-    ROE = net income / equity * 100. Currency must match the company's quote
-    currency; negative EPS or equity yields a null ratio, not a fake number.
+    PE = close / canonical diluted EPS TTM (the company-page definition),
+    with close / latest-FY diluted EPS as a labelled fallback. PB and ROE
+    use one complete annual snapshot (same fiscal year, same filing family):
+    PB = close / (equity / shares), ROE = net income / equity * 100.
+    Currency must match the company's quote currency; negative EPS or
+    equity yields a null ratio, not a fake number.
 
     live_prices: cotizacion en vivo por ticker ({"price": float, "source":
     str, "as_of": str|None}). Gana sobre el MarketPrice local cuando su
@@ -111,6 +120,22 @@ def load_screener_ratios(
     for row in prices:
         if row.company_id not in latest_price and row.source.lower() not in {"seed", "mock", "test"} and row.close and row.close > 0:
             latest_price[row.company_id] = row
+    # Hechos eps_diluted completos (trimestres + ejercicios) para el BPA TTM
+    # canónico, en una sola lectura en lote: es la misma entrada que usa la
+    # watchlist por fila (compute_company_ttm), sin N+1 por empresa.
+    eps_facts = db.scalars(
+        select(FinancialFact)
+        .options(selectinload(FinancialFact.source))
+        .where(
+            FinancialFact.company_id.in_(ids),
+            FinancialFact.tenant_id == db.info.get("tenant_id"),
+            FinancialFact.metric == "eps_diluted",
+            FinancialFact.value.isnot(None),
+        )
+    ).all()
+    eps_by_company: dict[int, list[FinancialFact]] = {}
+    for fact in eps_facts:
+        eps_by_company.setdefault(fact.company_id, []).append(fact)
     splits_by_company = split_events_by_company(db, ids)
     by_company: dict[int, dict[tuple[int, str], FinancialFact]] = {}
     for fact in facts:
@@ -220,30 +245,70 @@ def load_screener_ratios(
                     return a, b
             return None
 
-        for year in [] if price_basis_unknown else years:
-            eps = facts_for_company.get((year, "eps_diluted"))
-            if eps and eps.value and eps.value > 0 and _unit_currency(eps.unit) == currency:
-                # El precio es de HOY: si hubo split tras el cierre del
-                # ejercicio del EPS, el EPS se expresa en acciones actuales
-                # (reportado / factor acumulado) o el PER sale inflado por
-                # el factor del split.
-                # Regla unica (fact_split_factor): un 10-K publicado DESPUES
-                # del split ya trae el EPS reexpresado y no se ajusta otra vez.
-                split_factor = fact_split_factor(
-                    splits_by_company.get(company.id, []),
-                    period=eps.period,
-                    filed=eps.filed,
-                    cutoff=price_cutoff,
-                )
-                metrics["pe"] = _ratio(close / (eps.value / split_factor))
-                pe_prov: dict = {"id": eps.id, "source": eps.source_type, "year": year}
-                if split_factor != 1:
-                    pe_prov["split_factor"] = format(split_factor.normalize(), "f")
-                    pe_prov["calculation"] = (
-                        "close / (eps_diluted / cumulative_split_factor)"
+        if not price_basis_unknown:
+            # PER canónico TTM primero (A17): el screener enseñaba
+            # cierre/BPA FY mientras la ficha y la watchlist enseñan
+            # precio/BPA TTM canónico — dos PER para la misma empresa según
+            # la pantalla, y el filtro pe_ratio ordenaba por otra cifra.
+            from app.services.ttm_service import compute_company_ttm
+
+            eps_ttm = compute_company_ttm(
+                eps_by_company.get(company.id, []),
+                splits_by_company.get(company.id, []),
+                today,
+            ).get("eps_diluted")
+            ttm_current = (
+                eps_ttm is not None
+                and eps_ttm.basis == "TTM"
+                and eps_ttm.value is not None
+                and eps_ttm.period_end is not None
+                # TTM viejo no es el actual: el respaldo FY decide con su
+                # propia ventana (misma regla que la watchlist, ~18 meses).
+                and (today - eps_ttm.period_end).days <= 550
+                and _unit_currency(eps_ttm.unit) == currency
+            )
+            if ttm_current and eps_ttm is not None and eps_ttm.value is not None:
+                # Con BPA TTM vigente la respuesta es la canónica: pérdidas
+                # = PE nulo, nunca el FY positivo de otro periodo.
+                if eps_ttm.value > 0:
+                    metrics["pe"] = _ratio(close / eps_ttm.value)
+                    provenance["facts"]["pe"] = {
+                        "kind": "ttm",
+                        "period_end": (
+                            eps_ttm.period_end.isoformat() if eps_ttm.period_end else None
+                        ),
+                        "provenance": eps_ttm.provenance,
+                        "calculation": "close / eps_diluted TTM",
+                    }
+            elif years:
+                # Respaldo FY: SOLO el último ejercicio. Antes el bucle
+                # saltaba al último año con beneficio y una empresa en
+                # pérdidas filtraba por el PER de un ejercicio viejo.
+                year = years[0]
+                eps = facts_for_company.get((year, "eps_diluted"))
+                if eps and eps.value and eps.value > 0 and _unit_currency(eps.unit) == currency:
+                    # El precio es de HOY: si hubo split tras el cierre del
+                    # ejercicio del EPS, el EPS se expresa en acciones actuales
+                    # (reportado / factor acumulado) o el PER sale inflado por
+                    # el factor del split.
+                    # Regla unica (fact_split_factor): un 10-K publicado DESPUES
+                    # del split ya trae el EPS reexpresado y no se ajusta otra vez.
+                    split_factor = fact_split_factor(
+                        splits_by_company.get(company.id, []),
+                        period=eps.period,
+                        filed=eps.filed,
+                        cutoff=price_cutoff,
                     )
-                provenance["facts"]["pe"] = pe_prov
-                break
+                    metrics["pe"] = _ratio(close / (eps.value / split_factor))
+                    pe_prov: dict = {
+                        "id": eps.id, "source": eps.source_type, "year": year, "kind": "fy",
+                    }
+                    if split_factor != 1:
+                        pe_prov["split_factor"] = format(split_factor.normalize(), "f")
+                        pe_prov["calculation"] = (
+                            "close / (eps_diluted / cumulative_split_factor)"
+                        )
+                    provenance["facts"]["pe"] = pe_prov
         equity_shares = None if price_basis_unknown else pair("total_equity", "shares_diluted")
         if equity_shares:
             equity, shares = equity_shares
