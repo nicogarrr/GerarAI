@@ -61,14 +61,14 @@ function HomeFairValueHint({ holding, signals, failed = false }: { holding: Port
     // cargar» (/portfolio sí mostraba el valor
     // justo de UBER y BN con la misma fuente). Sin este estado, Inicio
     // negaba un dato que Cartera sí tenía.
-    if (failed) return <span className="text-xs text-gray-500" title={t('portfolio.holdingSignals.signalsUnavailableTitle')}>{t('portfolio.holdingSignals.signalsUnavailable')}</span>;
+    if (failed) return <span className="text-sm text-gray-500" title={t('portfolio.holdingSignals.signalsUnavailableTitle')}>{t('portfolio.holdingSignals.signalsUnavailable')}</span>;
     const fair = signals.fairValues[holding.symbol.toUpperCase()];
-    if (!fair) return <span className="text-xs text-gray-500">{t('home.fair.none')}</span>;
+    if (!fair) return <span className="text-sm text-gray-500">{t('home.fair.none')}</span>;
     const gap = fairValueGapPercent(holding.currentPrice, holding.nativeCurrency, fair);
     return (
-        <span className="whitespace-nowrap text-xs text-gray-400 tabular-nums" title={t('home.fair.title', { label: fair.label })}>
+        <span className="whitespace-nowrap text-sm text-gray-300 tabular-nums" title={t('home.fair.title', { label: fair.label })}>
             {t('home.fair.abbr')} {gap !== null ? formatPercent(gap, { fromRatio: false, digits: 0, signDisplay: 'always' }) : formatNumber(fair.value)}
-            <span className="text-gray-500"> · {fair.source === 'tesis' ? t('home.fair.source.tesis') : fair.source === 'motor' ? t('home.fair.source.motor') : t('home.fair.source.orient')} · {t('home.fair.inferred')}</span>
+            <span className="text-gray-500"> · {fair.source === 'tesis' ? t('home.fair.source.tesis') : fair.source === 'motor' ? t('home.fair.source.motor') : t('home.fair.source.orient')}</span>
         </span>
     );
 }
@@ -130,7 +130,7 @@ function OnboardingSteps({
     const t = useT();
     const stepClass = 'flex min-h-[44px] items-start gap-3 rounded-lg border border-gray-700/40 bg-surface-2 p-3';
     const linkClass = 'inline-flex min-h-[44px] shrink-0 items-center text-sm text-teal-300 hover:text-teal-200';
-    const secondaryLinkClass = 'inline-flex min-h-[44px] shrink-0 items-center text-xs text-gray-400 underline underline-offset-2 hover:text-teal-200';
+    const secondaryLinkClass = 'inline-flex min-h-[44px] shrink-0 items-center text-sm text-gray-400 underline underline-offset-2 hover:text-teal-200';
 
     const personalSymbols = new Set<string>();
     const normalizedWatchlistSymbol = watchlistSymbol?.trim().toUpperCase() || null;
@@ -312,7 +312,7 @@ function OnboardingSteps({
         <div>
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                 <h3 className="text-base font-semibold text-white">{t('home.steps.title')}</h3>
-                <p className="text-xs text-gray-500" aria-live="polite">{t('home.steps.progress', { done: completed })}</p>
+                <p className="text-sm text-gray-500" aria-live="polite">{t('home.steps.progress', { done: completed })}</p>
                 {/* Descarte manual: misma marca por usuario que al completar
                     los 4 pasos («no volver a mostrar»); se deshace desde
                     Ayuda, junto al enlace del tour. */}
@@ -326,12 +326,11 @@ function OnboardingSteps({
                         }
                         setDismissed(true);
                     }}
-                    className="inline-flex min-h-[44px] items-center text-xs text-gray-500 underline underline-offset-2 hover:text-gray-300"
+                    className="inline-flex min-h-[44px] items-center text-sm text-gray-500 underline underline-offset-2 hover:text-gray-300"
                 >
                     {t('home.steps.hide')}
                 </button>
             </div>
-            <p className="mt-1 text-sm text-gray-400">{t('home.steps.subtitle')}</p>
             {onRetryFailedReads ? (
                 // Los «Sin datos» de los pasos no tenían reintento visible
                 // Las secciones de abajo sí lo tienen, pero
@@ -341,9 +340,9 @@ function OnboardingSteps({
             ) : null}
             {next ? (
                 <div className="mt-4 rounded-lg border border-teal-500/30 bg-teal-500/5 p-3">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-teal-300">{t('home.steps.next')}</p>
+                    <p className="text-sm font-semibold text-teal-300">{t('home.steps.next')}</p>
                     <p className="mt-1 text-sm font-medium text-gray-100">{next.title}</p>
-                    <p className="mt-1 text-xs text-gray-400">{next.body}</p>
+                    <p className="mt-1 text-sm text-gray-400">{next.body}</p>
                     <div className="mt-2 flex flex-wrap items-center gap-x-4">
                         <IntentLink href={next.href} className={linkClass} aria-label={next.sr ? `${next.cta}${next.sr}` : undefined}>
                             {next.cta}
@@ -355,7 +354,7 @@ function OnboardingSteps({
             ) : (
                 <div className="mt-4 rounded-lg border border-teal-500/30 bg-teal-500/5 p-3">
                     <p className="text-sm font-medium text-teal-200">{t('home.steps.allDone')}</p>
-                    <p className="mt-1 text-xs text-gray-400">{t('home.steps.allDoneBody')}</p>
+                    <p className="mt-1 text-sm text-gray-400">{t('home.steps.allDoneBody')}</p>
                 </div>
             )}
             {/* Ancho de escritorio (W17): «Primeros pasos» era una sola
@@ -373,7 +372,7 @@ function OnboardingSteps({
                                 : <Circle aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-gray-500" />}
                         <div className="min-w-0 flex-1">
                             <p className="text-sm font-medium text-gray-100">{step.title}</p>
-                            <p className="text-xs text-gray-400">{step.body}</p>
+                            <p className="text-sm text-gray-400">{step.body}</p>
                         </div>
                         <div className="flex shrink-0 flex-col items-end gap-1">
                             {/* El paso destacado en «Siguiente mejor acción»
@@ -671,12 +670,11 @@ function TodayPriority({
     return (
         <Card data-testid="today-priority">
             <CardContent className="pt-4">
-                <h2 className="text-base font-semibold text-white">{t('home.changes.title')}</h2>
-                <p className="mt-1 text-xs text-gray-400">{t('home.changes.subtitle')}</p>
+                <h2 className="text-xl font-semibold text-white">{t('home.changes.title')}</h2>
                 <ul className="mt-3 space-y-2">
                     {rows.map((row) => (
                         <li key={row.label} className="flex min-h-[44px] flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-gray-700/40 bg-surface-2 p-3">
-                            <span className="text-xs font-semibold uppercase tracking-wide text-gray-400">{row.label}</span>
+                            <span className="text-sm font-semibold text-gray-300">{row.label}</span>
                             {row.external ? (
                                 <a href={row.href} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-sm text-teal-300 hover:text-teal-200">
                                     <span>{row.text}</span>
@@ -689,7 +687,7 @@ function TodayPriority({
                                     <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
                                 </IntentLink>
                             )}
-                            {row.note ? <span role="status" className="basis-full text-xs text-gray-500">{row.note}</span> : null}
+                            {row.note ? <span role="status" className="basis-full text-sm text-gray-400">{row.note}</span> : null}
                         </li>
                     ))}
                 </ul>
@@ -829,7 +827,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, earningsCalendar }: 
     const portfolioCard = (
         <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2 border-b border-gray-700/50">
-                <CardTitle as="h2" className="text-lg text-gray-100 flex items-center gap-2">
+                <CardTitle as="h2" className="text-xl text-gray-100 flex items-center gap-2">
                     <Wallet aria-hidden="true" className="h-5 w-5 text-blue-400" />
                     {t('home.portfolio.title')}
                 </CardTitle>
@@ -846,7 +844,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, earningsCalendar }: 
             </CardHeader>
             <CardContent className="pt-4">
                 {!portfolioLoading && portfolioSummary && portfolioError ? <InlineSectionError message={portfolioError} onRetry={() => retrySection('portfolio')} retrying={retrying.portfolio} details={{ href: '/portfolio', label: t('home.portfolio.details') }} /> : null}
-                {!portfolioLoading && portfolioSummary && portfolioStaleAt ? <p className="mb-3 text-xs text-gray-500" role="status">{t('home.portfolio.cachedAt', { time: formatUserDateTime(portfolioStaleAt) })}</p> : null}
+                {!portfolioLoading && portfolioSummary && portfolioStaleAt ? <p className="mb-3 text-sm text-gray-500" role="status">{t('home.portfolio.cachedAt', { time: formatUserDateTime(portfolioStaleAt) })}</p> : null}
                 {portfolioLoading ? (
                     // Misma estructura que la tarjeta con posiciones: el hueco
                     // reservado crece igual por breakpoint (CLS móvil).
@@ -856,20 +854,19 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, earningsCalendar }: 
                 ) : portfolioSummary && portfolioSummary.holdings.length > 0 ? (
                     <div className="space-y-5">
                         <PortfolioValueBreakdown summary={portfolioSummary} />
-                        <div className="flex items-center justify-between gap-3 text-sm">
-                            <span className="text-gray-400">{t('home.portfolio.gainLoss')}</span>
-                            <span className={`font-semibold ${changeToneClass(insight.kind !== 'movement' ? null : portfolioSummary.totalGainPercent)}`}>
+                        <div className="flex items-center justify-between gap-3 text-base">
+                            <span className="text-gray-300">{t('home.portfolio.gainLoss')}</span>
+                            <span className={`text-lg font-bold tabular-nums ${changeToneClass(insight.kind !== 'movement' ? null : portfolioSummary.totalGainPercent)}`}>
                                 {insight.kind !== 'movement' ? naFor(locale) : formatPercent(portfolioSummary.totalGainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
                             </span>
                         </div>
-                        <p className="text-xs text-gray-400">{t('home.portfolio.weightsNote')}</p>
                         {insight.kind === 'empty' && (
-                            <p className="text-xs text-gray-400">{t('home.portfolio.empty')}</p>
+                            <p className="text-sm text-gray-400">{t('home.portfolio.empty')}</p>
                         )}
                         {insight.kind === 'no-cost-basis' && (
                             // Si lo que falta es la cotización (el coste sí está), decir eso:
                             // «no tenemos la base de coste» era falso para esas posiciones.
-                            <p className="text-xs text-gray-400">
+                            <p className="text-sm text-gray-400">
                                 {portfolioSummary.holdings.every((h) => h.quoteMissing && h.cost > 0)
                                     ? t('home.portfolio.noQuote')
                                     : t('home.portfolio.noCostBasis')}
@@ -879,14 +876,14 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, earningsCalendar }: 
                             // Qué dato falta y cómo completarlo: la base de coste se
                             // registra en Cartera; sin ella la G/P seguirá en N/D
                             // aunque las posiciones tengan valor.
-                            <p className="mt-1 text-xs">
+                            <p className="mt-1 text-sm">
                                 <IntentLink href="/portfolio?anadir=1" className="inline-flex min-h-[44px] items-center text-teal-300 underline underline-offset-2 hover:text-teal-200">
                                     {t('home.portfolio.noCostBasisAction')}
                                 </IntentLink>
                             </p>
                         ) : null}
                         {insight.kind === 'movement' && insight.partial && (
-                            <p className="text-xs text-gray-400">{t('home.portfolio.partial')}</p>
+                            <p className="text-sm text-gray-400">{t('home.portfolio.partial')}</p>
                         )}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             {sortedHoldings
@@ -919,7 +916,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, earningsCalendar }: 
                                                     </span>
                                                 ) : h.valuationHold ? (
                                                     // Misma etiqueta que Cartera: nunca el valor guardado.
-                                                    <span className="text-right text-xs text-amber-300">{valuationHoldLabel(h.valuationHold, locale)}</span>
+                                                    <span className="text-right text-sm text-amber-300">{valuationHoldLabel(h.valuationHold, locale)}</span>
                                                 ) : (
                                                     <span className="font-mono text-gray-500">{NA}</span>
                                                 )}
@@ -928,7 +925,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, earningsCalendar }: 
                                                 trae el resumen. Cantidad con la misma regla que en
                                                 Cartera (entera sin decimales, fraccionaria con hasta
                                                 4); sin cotización, N/D. */}
-                                            <span className="text-xs text-gray-400 tabular-nums">
+                                            <span className="text-sm text-gray-400 tabular-nums">
                                                 {t('home.portfolio.holdingDetail', {
                                                     quantity: formatNumber(h.quantity, { maximumFractionDigits: 4 }),
                                                     price: h.currentPrice !== null && isValidCurrencyCode(h.nativeCurrency)
@@ -945,7 +942,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, earningsCalendar }: 
                                                     // el valor justo pintaban el mismo texto («Señales no
                                                     // disponibles» con el mismo title) y cada posición lo
                                                     // repetía dos veces en el inicio degradado (auditoría A10).
-                                                    <span className="text-xs text-gray-500" title={t('portfolio.holdingSignals.signalsUnavailableTitle')}>{t('portfolio.holdingSignals.signalsUnavailable')}</span>
+                                                    <span className="text-sm text-gray-500" title={t('portfolio.holdingSignals.signalsUnavailableTitle')}>{t('portfolio.holdingSignals.signalsUnavailable')}</span>
                                                 ) : (
                                                     <span className="flex flex-wrap items-center gap-1">
                                                         <DcaLevelChip symbol={h.symbol} signals={holdingSignals.signals} failed={holdingSignals.dcaFailed} />
@@ -1012,8 +1009,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, earningsCalendar }: 
         <div className="space-y-6">
             {/* Encabezado: el h1 es el dato accionable del día, no un saludo. */}
             <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-teal-400">{t('home.overview.kicker')}</p>
-                <h1 className="mt-1.5 text-2xl font-bold tracking-tight break-words text-gray-100 sm:text-3xl">{t('home.overview.title')}</h1>
+                <h1 className="text-3xl font-bold tracking-tight break-words text-gray-100 sm:text-4xl">{t('home.overview.title')}</h1>
             </div>
 
             {/* Hoy: haz esto — una sola columna de prioridad arriba: 1 alerta
@@ -1045,7 +1041,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, earningsCalendar }: 
             {/* 2 · Alertas: la sección que faltaba en el inicio pese a existir /alerts. */}
             <Card>
                 <CardHeader className="flex flex-row items-center justify-between pb-2 border-b border-gray-700/50">
-                    <CardTitle as="h2" className="text-lg text-gray-100 flex items-center gap-2">
+                    <CardTitle as="h2" className="text-xl text-gray-100 flex items-center gap-2">
                         <BellRing aria-hidden="true" className="h-5 w-5 text-amber-400" />
                         {t('home.alerts.title')}
                     </CardTitle>
@@ -1060,7 +1056,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, earningsCalendar }: 
                     {!alertsLoading && alertsError && (alerts.length > 0 || publishableTriggered.length > 0) ? (
                         <InlineSectionError message={alertsError} onRetry={() => retrySection('alerts')} retrying={retrying.alerts} details={{ href: '/alerts', label: t('home.alerts.manage') }} />
                     ) : null}
-                    {!alertsLoading && alertsStaleAt ? <p className="mb-3 text-xs text-gray-500" role="status">{t('home.alerts.cachedAt', { time: formatUserDateTime(alertsStaleAt) })}</p> : null}
+                    {!alertsLoading && alertsStaleAt ? <p className="mb-3 text-sm text-gray-500" role="status">{t('home.alerts.cachedAt', { time: formatUserDateTime(alertsStaleAt) })}</p> : null}
                     {alertsLoading ? (
                         <SectionSkeleton rows={2} />
                     ) : alertsError && alerts.length === 0 && publishableTriggered.length === 0 ? (
@@ -1083,7 +1079,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, earningsCalendar }: 
                                 >
                                     <div className="flex flex-wrap items-center gap-2">
                                         {(item.severity === 'critical' || item.severity === 'high') && <Badge variant="outline">{t(SEVERITY_KEYS[item.severity as keyof typeof SEVERITY_KEYS] ?? 'home.severity.info')}</Badge>}
-                                        <span className="text-xs text-gray-500">{formatUserDateTime(item.createdAt)}</span>
+                                        <span className="text-sm text-gray-500">{formatUserDateTime(item.createdAt)}</span>
                                     </div>
                                     <p className="mt-2 text-sm break-words font-semibold text-gray-100">{alertHeading(copy.heading, copy.dateSuffix, item.createdAt, locale)}</p>
                                     {copy.sourceHeadline ? (
@@ -1091,12 +1087,12 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, earningsCalendar }: 
                                     ) : (
                                         <p className="mt-1 text-sm break-words text-gray-300">{copy.summary}</p>
                                     )}
-                                    {!item.alert_type.includes('news') && <details className="relative z-10 mt-2 break-words text-xs text-gray-400"><summary className="min-h-11 cursor-pointer py-2 text-teal-300 sm:min-h-10">{t('home.alerts.originalNotice')}</summary><p className="whitespace-pre-wrap">{copy.technical}</p></details>}
+                                    {!item.alert_type.includes('news') && <details className="relative z-10 mt-2 break-words text-sm text-gray-400"><summary className="min-h-11 cursor-pointer py-2 text-teal-300 sm:min-h-10">{t('home.alerts.originalNotice')}</summary><p className="whitespace-pre-wrap">{copy.technical}</p></details>}
                                     {(item.ticker || item.sourceUrl) && (
                                         <span className="mt-2 inline-flex flex-wrap gap-3">
                                             {item.ticker && (
                                                 <IntentLink
-                                                    className="inline-flex min-h-[44px] items-center text-xs text-teal-400 after:absolute after:inset-0 after:rounded-lg after:content-[''] hover:text-teal-300 hover:underline"
+                                                    className="inline-flex min-h-[44px] items-center text-sm text-teal-400 after:absolute after:inset-0 after:rounded-lg after:content-[''] hover:text-teal-300 hover:underline"
                                                     href={alertThesisHref(item.ticker, item.id)}
                                                 >
                                                     {t('home.alerts.reviewThesis', { symbol: item.ticker })}
@@ -1104,7 +1100,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, earningsCalendar }: 
                                             )}
                                             {item.sourceUrl && (
                                                 <a
-                                                    className={`inline-flex min-h-[44px] items-center text-xs text-teal-400 hover:text-teal-300 hover:underline ${item.ticker ? 'relative z-10' : "after:absolute after:inset-0 after:rounded-lg after:content-['']"}`}
+                                                    className={`inline-flex min-h-[44px] items-center text-sm text-teal-400 hover:text-teal-300 hover:underline ${item.ticker ? 'relative z-10' : "after:absolute after:inset-0 after:rounded-lg after:content-['']"}`}
                                                     href={item.sourceUrl}
                                                     rel="noopener noreferrer"
                                                     target="_blank"
@@ -1117,7 +1113,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, earningsCalendar }: 
                                 </article>
                                 );
                             })}
-                            <p className="text-xs text-gray-500">
+                            <p className="text-sm text-gray-500">
                                 {`${alertsTotal === 1 ? t('home.alerts.rulesActiveOne') : t('home.alerts.rulesActiveOther', { n: alertsTotal })} · ${t('home.alerts.evaluated')}`}
                             </p>
                         </div>
@@ -1132,7 +1128,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, earningsCalendar }: 
                                     <span className="min-w-0 wrap-anywhere"><HomeAlertRuleLabel alert={alert} tr={t} locale={locale} /></span>
                                 </IntentLink>
                             ))}
-                            <p className="text-xs text-gray-500">
+                            <p className="text-sm text-gray-500">
                                 {`${alertsTotal === 1 ? t('home.alerts.rulesActiveOne') : t('home.alerts.rulesActiveOther', { n: alertsTotal })} · ${t('home.alerts.noneTriggered')}`}
                             </p>
                         </div>
@@ -1153,7 +1149,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, earningsCalendar }: 
             {/* 3 · Watchlist: mirada de 3 filas. La lista completa es /watchlist. */}
             <Card>
                 <CardHeader className="flex flex-row items-center justify-between pb-2 border-b border-gray-700/50">
-                    <CardTitle as="h2" className="text-lg text-gray-100 flex items-center gap-2">
+                    <CardTitle as="h2" className="text-xl text-gray-100 flex items-center gap-2">
                         <Eye aria-hidden="true" className="h-5 w-5 text-yellow-400" />
                         {t('home.watchlist.recent')}
                     </CardTitle>
@@ -1169,7 +1165,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, earningsCalendar }: 
                     ) : watchlist.length > 0 ? (
                         <div className="space-y-3">
                             {watchlistError ? <InlineSectionError message={watchlistError} onRetry={() => retrySection('watchlist')} retrying={retrying.watchlist} details={{ href: '/watchlist', label: t('home.watchlist.viewAll') }} /> : null}
-                            {watchlistStaleAt ? <p className="text-xs text-gray-500" role="status">{t('home.watchlist.cachedAt', { time: formatUserDateTime(watchlistStaleAt) })}</p> : null}
+                            {watchlistStaleAt ? <p className="text-sm text-gray-500" role="status">{t('home.watchlist.cachedAt', { time: formatUserDateTime(watchlistStaleAt) })}</p> : null}
                             <div className="space-y-1">
                                 {watchlist.map((stock) => (
                                     <IntentLink
@@ -1180,7 +1176,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, earningsCalendar }: 
                                         <div className="flex min-w-0 items-center gap-3">
                                             <div className="min-w-0">
                                                 <span className="block break-all text-white font-medium group-hover:text-yellow-400 transition-colors">{stock.symbol}</span>
-                                                <p className="block truncate text-xs text-gray-500" title={stock.name}>{stock.nameUnavailable ? t('home.watchlist.nameUnavailable') : stock.name}</p>
+                                                <p className="block truncate text-sm text-gray-500" title={stock.name}>{stock.nameUnavailable ? t('home.watchlist.nameUnavailable') : stock.name}</p>
                                             </div>
                                         </div>
                                         <div className="min-w-0 text-right">
@@ -1188,10 +1184,10 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, earningsCalendar }: 
                                                 <>
                                                     <div className="text-white font-mono">{isValidCurrencyCode(stock.currency) ? formatPrice(stock.price, stock.currency) : formatNumber(stock.price)}</div>
                                                     {stock.priceKind === 'close' && (
-                                                        <div className="text-xs text-gray-500">{stock.priceAsOf ? t('home.watchlist.close', { date: formatMarketDate(stock.priceAsOf) }) : t('home.watchlist.closeNoDate')}</div>
+                                                        <div className="text-sm text-gray-500">{stock.priceAsOf ? t('home.watchlist.close', { date: formatMarketDate(stock.priceAsOf) }) : t('home.watchlist.closeNoDate')}</div>
                                                     )}
                                                     {stock.changePercent != null && (
-                                                        <div className={`text-xs ${changeToneClass(stock.changePercent)}`}>
+                                                        <div className={`text-sm ${changeToneClass(stock.changePercent)}`}>
                                                             {formatPercent(stock.changePercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
                                                         </div>
                                                     )}
@@ -1201,7 +1197,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, earningsCalendar }: 
                                             )}
                                         </div>
                                         {stock.price == null ? (
-                                            <p className="col-span-2 min-w-0 break-words text-xs text-gray-500" data-testid="watchlist-quote-reason">
+                                            <p className="col-span-2 min-w-0 break-words text-sm text-gray-500" data-testid="watchlist-quote-reason">
                                                 {stock.noQuoteReason === 'timedOut' ? t('home.watchlist.noQuoteTimedOut')
                                                     : stock.noQuoteReason === 'quoteTimedOut' ? t('home.watchlist.noQuoteProviderTimedOut')
                                                         : stock.noQuoteReason === 'error' ? t('home.watchlist.noQuoteError')
@@ -1211,7 +1207,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, earningsCalendar }: 
                                     </IntentLink>
                                 ))}
                             </div>
-                            <p className="text-xs text-gray-500">
+                            <p className="text-sm text-gray-500">
                                 {watchlistTotal > watchlist.length ? t('home.watchlist.lastNOfTotal', { n: watchlist.length, total: watchlistTotal }) : t('home.watchlist.totalCount', { total: watchlistTotal })} ·{' '}
                                 {/* Enlace dentro de un párrafo: subrayado siempre (WCAG 2.2 SC 1.4.1),
                                     no solo distinguible por el color amarillo. */}
