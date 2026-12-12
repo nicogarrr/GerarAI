@@ -9,7 +9,7 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { CardContent, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { X, Send, User, Bot, Loader2, Maximize2, Minimize2, Eye } from 'lucide-react';
+import { X, Send, User, Bot, Loader2, Maximize2, Minimize2, Eye, BookOpen } from 'lucide-react';
 import { BrainGlassesIcon } from '@/components/brain/BrainGlassesIcon';
 import { DialogPortalContainerProvider } from '@/hooks/useDialogPortalContainer';
 import { useT, useLocale } from '@/lib/i18n/client';
@@ -663,6 +663,18 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                     )}
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
+                    {/* Biblioteca fuera del menú principal (2026-12-12): el
+                        Cerebro es uno de sus accesos; enlace siempre visible
+                        en la cabecera del panel, con la etiqueta del catálogo. */}
+                    <Link
+                        href="/knowledge"
+                        onClick={closePanel}
+                        aria-label={t('nav.items.knowledge')}
+                        title={t('nav.items.knowledge')}
+                        className="inline-flex size-11 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-800 hover:text-white"
+                    >
+                        <BookOpen aria-hidden="true" className="h-4 w-4" />
+                    </Link>
                     <Button
                         variant="ghost"
                         size="icon"
