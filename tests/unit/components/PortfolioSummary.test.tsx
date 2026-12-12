@@ -177,3 +177,25 @@ describe('PortfolioSummary: posiciones fuera del coste', () => {
         expect(screen.queryByText(/No incluye/)).toBeNull();
     });
 });
+
+describe('PortfolioSummary: ámbito visible (discrepancia A23)', () => {
+    it('declara el ámbito junto al total: cartera real, suma de carteras y nº de filas', () => {
+        render(<PortfolioSummary summary={summary({ holdings: [holding(), holding({ symbol: 'MSFT' })] })} />);
+        expect(screen.getByTestId('portfolio-scope')).toHaveTextContent(
+            'Cartera real de tu cuenta · suma todas tus carteras · 2 posiciones',
+        );
+        expect(screen.queryByTestId('portfolio-duplicate-positions')).toBeNull();
+    });
+
+    it('empresa con varias filas: avisa de que el total las suma todas (no escala en silencio)', () => {
+        render(
+            <PortfolioSummary
+                summary={summary({
+                    holdings: [holding({ symbol: 'ASTS' }), holding({ symbol: 'ASTS' }), holding({ symbol: 'MSFT' })],
+                })}
+            />,
+        );
+        expect(screen.getByTestId('portfolio-duplicate-positions')).toHaveTextContent(/más de una fila para ASTS/);
+        expect(screen.getByTestId('portfolio-scope')).toHaveTextContent('3 posiciones');
+    });
+});

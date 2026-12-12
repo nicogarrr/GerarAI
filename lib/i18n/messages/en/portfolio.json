@@ -429,6 +429,9 @@
   },
   "summary": {
     "valuedAt": "Valued at {time}",
+    "scopeOne": "Real portfolio for your account · sums all your portfolios · 1 position",
+    "scopeMany": "Real portfolio for your account · sums all your portfolios · {n} positions",
+    "duplicatePositions": "Scope warning: there is more than one row for {tickers} and the total sums them all. If you do not hold that company in several portfolios, it may be a duplicated import: check Transactions before trusting the total.",
     "costReviewNotice": "Cost and performance pending review due to differences between the statement and the IBKR purchases.",
     "totalValue": "Total value (net)",
     "netWorth": "Net worth: EQ {equity} + cash {cash}",

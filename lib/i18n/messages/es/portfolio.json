@@ -429,6 +429,9 @@
   },
   "summary": {
     "valuedAt": "Valorado a {time}",
+    "scopeOne": "Cartera real de tu cuenta · suma todas tus carteras · 1 posición",
+    "scopeMany": "Cartera real de tu cuenta · suma todas tus carteras · {n} posiciones",
+    "duplicatePositions": "Aviso de ámbito: hay más de una fila para {tickers} y el total las suma todas. Si no tienes esa empresa en varias carteras, puede ser una importación duplicada: revisa Movimientos antes de fiarte del total.",
     "costReviewNotice": "Coste y rentabilidad pendientes de revisión por diferencias entre el extracto y las compras de IBKR.",
     "totalValue": "Valor total (neto)",
     "netWorth": "Patrimonio neto: RV {equity} + caja {cash}",
