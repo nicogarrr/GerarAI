@@ -11,9 +11,11 @@ const FIXED = [
     ['app/(root)/research/sources/page.tsx', 'px-3 text-base text-gray-200 sm:text-sm', 5],
     ['components/portfolio/PortfolioTransactions.tsx', 'px-2 text-base text-gray-100 sm:text-sm', 2],
     ['components/research/FundamentalModelPanels.tsx', 'text-base text-gray-200 sm:h-10 sm:text-sm', 1],
-    ['components/screeners/ScreenersWorkspace.tsx', 'font-mono text-base sm:text-xs', 1],
-    ['components/screeners/ScreenersWorkspace.tsx', 'px-3 text-base text-gray-200 sm:text-sm', 1],
+    // La fórmula ya no es un input font-mono en ScreenersWorkspace: vive en
+    // MetricPicker (FilterFields) sobre Input/CommandInput con text-base.
+    ['components/screeners/ScreenersWorkspace.tsx', 'px-3 text-base text-gray-200 sm:text-sm', 2],
     ['components/screeners/FilterFields.tsx', 'px-3 text-base text-gray-200 sm:text-sm', 1],
+    ['components/ui/command.tsx', 'py-3 text-base sm:text-sm outline-hidden', 1],
 ] as const;
 
 function* walk(dir: string): Generator<string> {
