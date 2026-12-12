@@ -201,7 +201,7 @@
     "kpiWithholding": "Retenciones totales",
     "kpiNetBase": "Base neta estimada",
     "readinessTitle": "Preparación fiscal",
-    "statusOk": "Listo",
+    "statusOk": "Sin avisos",
     "statusReview": "Revisar",
     "statusPending": "Pendiente",
     "checkBaseCurrency": "Divisa base EUR",
@@ -303,7 +303,7 @@
   },
   "notice": {
     "title": "Orientativo, no es asesoramiento fiscal",
-    "body": "Los importes son un borrador de trabajo calculado a partir de tus datos importados. No son una declaración lista para presentar ni asesoramiento fiscal. Contrástalos con el borrador de la AEAT y, si tienes dudas, con un asesor fiscal colegiado. GerarAI no presenta nada ante la AEAT ni actúa en tu nombre."
+    "body": "Los importes son un borrador de trabajo calculado solo a partir de los datos importados en GerarAI: no incluyen otros brókeres, cuentas, rentas ni pérdidas de ejercicios anteriores que no consten aquí. No son una declaración lista para presentar ni asesoramiento fiscal, y la responsabilidad de declarar la totalidad de tus rentas es tuya. Contrástalos con tus extractos y con el borrador de la AEAT y, si tienes dudas, con un asesor fiscal. GerarAI no presenta nada ante la AEAT ni actúa en tu nombre."
   },
   "assistant": {
     "title": "Asistente de la renta",
