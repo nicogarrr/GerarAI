@@ -38,6 +38,10 @@ from app.services.thesis_completeness import (
     evaluate_thesis_completeness,
 )
 from app.services.thesis_lean_seal import lean_seal_lines, lean_seal_of
+from app.services.thesis_professional_standard import (
+    professional_standard_enabled,
+    standard_template_lines,
+)
 from app.services.thesis_publication_gate import archived_thesis_notice, thesis_withheld_reason
 from app.valuation.margin_convention import (
     MARGIN_OF_SAFETY_CONVENTION,
@@ -1131,6 +1135,10 @@ def build_memo_markdown(
     rotula y retiene cifras— ni en conocimiento/audio. Si faltan bloques
     núcleo, el documento se rotula «borrador incompleto» con los faltantes
     y dónde se buscaron, en vez de presentarse como informe profesional.
+    Estándar profesional (flag ``THESIS_PROFESSIONAL_STANDARD_ENABLED``,
+    apagado por defecto): añade los bloques de calidad del benchmark a la
+    puerta (encenderlo enciende la puerta completa) y la plantilla/rúbrica
+    de 12 secciones tras la sección de completitud.
     """
     reason = thesis_withheld_reason(db, thesis)
     if reason and language == "en":
@@ -1230,14 +1238,15 @@ def build_memo_markdown(
         return pct(float(value), decimals=0) if isinstance(value, (int, float)) else tr("pendiente", "pending")
 
     completeness = None
+    standard = professional_standard_enabled()
     if (
         not draft
         and (include_position or pdf_metadata)
-        and completeness_gate_enabled()
+        and (completeness_gate_enabled() or standard)
     ):
         completeness = evaluate_thesis_completeness(
             db, company, thesis, sections=sections,
-            include_position=include_position,
+            include_position=include_position, quality=standard,
         )
 
     lines: list[str] = []
@@ -1333,6 +1342,8 @@ def build_memo_markdown(
 
     if completeness is not None:
         lines.extend(completeness_lines(completeness, en=en))
+        if standard:
+            lines.extend(standard_template_lines(en=en))
 
     if draft:
         lines.append(tr(

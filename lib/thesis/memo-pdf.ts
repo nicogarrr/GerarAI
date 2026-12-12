@@ -108,6 +108,41 @@ const COMPLETENESS_LABELS: Record<string, { es: string; en: string }> = {
   milestones_bottlenecks: { es: 'hitos y cuellos de botella', en: 'milestones and bottlenecks' },
   risks_invalidation: { es: 'riesgos e invalidación', en: 'risks and invalidation' },
   position: { es: 'posición declarada', en: 'declared position' },
+  // Bloques de calidad del estándar profesional (tras su flag en backend).
+  quality_decision_card: { es: 'tarjeta de decisión (p. 1)', en: 'decision card (p. 1)' },
+  quality_two_questions: {
+    es: 'dos preguntas (empresa vs oportunidad)',
+    en: 'two questions (company vs opportunity)',
+  },
+  quality_ev_equity_bridge: {
+    es: 'puente EV→equity y dilución',
+    en: 'EV→equity bridge and dilution',
+  },
+  quality_inline_citations: { es: 'citas inline por afirmación', en: 'inline citations per claim' },
+  quality_kill_switches: {
+    es: 'kill switches métrica+umbral+fuente+acción',
+    en: 'kill switches metric+threshold+source+action',
+  },
+  quality_moat_falsifiable: { es: 'foso falsable con erosión', en: 'falsifiable moat with erosion' },
+  quality_premortem: { es: 'pre-mortem y contratesis mediocre', en: 'pre-mortem and mediocre counter-thesis' },
+  quality_price_bands: { es: 'bandas de precio', en: 'price bands' },
+  quality_sensitivity: {
+    es: 'sensibilidad y cálculo inverso',
+    en: 'sensitivity and reverse calculation',
+  },
+  quality_review_expiry: {
+    es: 'calendario de revisión y caducidad',
+    en: 'review calendar and expiry',
+  },
+  quality_portfolio_rule: { es: 'regla de cartera', en: 'portfolio rule' },
+  quality_one_figure_consistency: {
+    es: 'consistencia, una cifra por métrica',
+    en: 'consistency, one figure per metric',
+  },
+  quality_verified_arithmetic: {
+    es: 'aritmética verificada (sello Lean)',
+    en: 'verified arithmetic (Lean seal)',
+  },
 };
 
 const METADATA_RE = /^<!-- gerarai-pdf:(.*) -->$/m;

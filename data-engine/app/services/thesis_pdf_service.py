@@ -43,6 +43,7 @@ from app.services.thesis_completeness import (
     evaluate_thesis_completeness,
 )
 from app.services.thesis_lean_seal import lean_seal_lines, lean_seal_of
+from app.services.thesis_professional_standard import professional_standard_enabled
 from app.services.thesis_publication_gate import archived_thesis_notice, thesis_withheld_reason
 from app.services.thesis_service import ThesisService
 from app.services.user_context import num_es
@@ -509,13 +510,17 @@ def export_thesis_pdf_for_ticker(db: Session, ticker: str) -> tuple[bytes, str]:
     # tampoco se presenta como informe profesional si faltan bloques
     # núcleo. Sin posición (esta vía no lee cartera: no aplica) y nunca
     # sobre una tesis retenida ni compartida de otro tenant.
-    if not reason and not shared_thesis and completeness_gate_enabled():
+    standard = professional_standard_enabled()
+    if not reason and not shared_thesis and (completeness_gate_enabled() or standard):
         report = evaluate_thesis_completeness(
-            db, company, thesis, sections=list(sections), include_position=False
+            db, company, thesis, sections=list(sections), include_position=False,
+            quality=standard,
         )
         if not report.complete:
             decision_summary = [
-                "BORRADOR INCOMPLETO: faltan bloques núcleo ("
+                ("BORRADOR INCOMPLETO: faltan bloques núcleo o de calidad del "
+                 "estándar profesional (" if standard else
+                 "BORRADOR INCOMPLETO: faltan bloques núcleo (")
                 + "; ".join(
                     f"{b.label_es}: {b.detail_es} (buscado en {b.searched_es})"
                     for b in report.missing

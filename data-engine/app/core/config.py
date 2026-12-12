@@ -746,6 +746,19 @@ class Settings(BaseSettings):
     # No bloquea la descarga ni la publicacion. Apagado por defecto.
     # Env: THESIS_COMPLETENESS_GATE_ENABLED.
     thesis_completeness_gate_enabled: bool = False
+    # Estandar profesional de tesis (benchmark 2026-12-12,
+    # app/services/thesis_professional_standard): plantilla/rubrica de 12
+    # secciones en el generador (memo + instruccion de la narrativa
+    # profunda) y puerta de CALIDAD que amplia la de completitud de
+    # presencia a calidad (tarjeta de decision p.1, dos preguntas, puente
+    # EV->equity y dilucion, citas inline por afirmacion, kill switches
+    # completos, foso falsable, pre-mortem, bandas, sensibilidad,
+    # revision/caducidad, regla de cartera, una cifra por metrica y
+    # aritmetica sellada). Sin esos bloques: «borrador incompleto».
+    # Encenderlo enciende la puerta completa aunque la de presencia este
+    # apagada. Apagado por defecto = comportamiento identico.
+    # Env: THESIS_PROFESSIONAL_STANDARD_ENABLED.
+    thesis_professional_standard_enabled: bool = False
     # Revisión programada de tesis (docs/REVISION_PROGRAMADA_TESIS.md):
     # meses entre revisiones de una tesis publicada. 6 para empresas en fase
     # temprana (sin ingresos: company_type en la lista), 12 para el resto.

@@ -131,7 +131,7 @@
   "lib/taxes/humanize-text.ts": 24,
   "lib/taxes/report-note.ts": 1,
   "lib/thesis/fetch-memo.ts": 2,
-  "lib/thesis/memo-pdf.ts": 29,
+  "lib/thesis/memo-pdf.ts": 40,
   "lib/ticker-badges.ts": 1,
   "lib/types/errors.ts": 9,
   "lib/upstream/finnhub.ts": 2,
