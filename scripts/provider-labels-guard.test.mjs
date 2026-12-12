@@ -28,9 +28,15 @@ test('vistazo: solo el rendimiento de respaldo muestra Yahoo; las notas de calid
     assert.match(esResearch.glance.betaNote, /no oficial/i, 'se conserva el aviso de calidad');
     assert.doesNotMatch(enResearch.glance.betaNote, /Yahoo|Finnhub|FMP|market source/i);
     const panel = readFileSync('components/research/QuickGlancePanel.tsx', 'utf8');
-    assert.equal((panel.match(/sourceYahoo/g) ?? []).length, 1);
+    // 4 usos, todos nota de honestidad A15 sobre cifras Yahoo no oficiales
+    // (capitalizacion, rendimiento de dividendo de respaldo, volumen sin
+    // media y acciones en circulacion); ningun otro proveedor se nombra.
+    assert.equal((panel.match(/sourceYahoo/g) ?? []).length, 4);
     assert.match(panel, /const dividendNote = dividendYield\.kind === 'provider'\s+\? \[t\('research\.dividends\.sourceYahoo'\), payoutOrRate\]/);
-    assert.match(panel, /const payoutOrRate = dividendYield\.kind === 'provider' && payout != null/);
+    // El payout no vuelve al payout_ratio del proveedor: rendimiento sin
+    // fallback de proveedor y payout canonico DPS/BPA.
+    assert.match(panel, /providerFallback: false/);
+    assert.match(panel, /canonicalPayout\(keyStats\?\.dividend_rate, eps\?\.value\)/);
 });
 
 test('notas visibles del backend (analistas y key stats) sin nombre de proveedor', () => {

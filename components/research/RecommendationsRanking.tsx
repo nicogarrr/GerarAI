@@ -218,7 +218,7 @@ export async function RecommendationsRanking({
             <p className="mt-2 text-sm">
               <Link
                 href={`/research/${encodeURIComponent(rec.ticker)}`}
-                className="font-medium text-sky-300 hover:underline"
+                className="font-medium text-sky-300 underline"
               >
                 {t('recommendations.row.viewCompany')}
               </Link>
@@ -227,7 +227,7 @@ export async function RecommendationsRanking({
                   {' · '}
                   <Link
                     href={`/research/${encodeURIComponent(rec.ticker)}/tesis`}
-                    className="font-medium text-sky-300 hover:underline"
+                    className="font-medium text-sky-300 underline"
                   >
                     {t('recommendations.row.viewThesis')}
                   </Link>

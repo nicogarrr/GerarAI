@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import IntentLink from '@/components/layout/IntentLink';
 import { useState, type ReactNode } from 'react';
-import { useT } from '@/lib/i18n/client';
+import { useFormat, useT } from '@/lib/i18n/client';
 
 type Candidate = {
   ticker: string;
@@ -46,6 +46,7 @@ const GRAPH_COMPANY_LINK = 'inline-flex min-h-11 min-w-11 max-w-full items-cente
  */
 export function NewsSecondOrder({ eventId, summary, subjectTicker, children }: { eventId: number; summary: string; subjectTicker?: string | null; children?: ReactNode }) {
   const t = useT();
+  const fmt = useFormat();
   const [load, setLoad] = useState<Load>({ state: 'idle' });
   const [llmState, setLlmState] = useState<'idle' | 'loading' | 'error'>('idle');
 
@@ -156,7 +157,7 @@ export function NewsSecondOrder({ eventId, summary, subjectTicker, children }: {
                       : <span className="font-semibold text-teal-300">{item.label ?? t('research.flow.second.graphUnknown')}</span>}
                     {item.path.flatMap((step) => step.stakes ?? []).map((stake) => (
                       <span className="block text-gray-500" key={stake.accession_number}>
-                        {stake.percent_of_class != null ? `${stake.percent_of_class}%` : 'N/D'}
+                        {stake.percent_of_class != null ? fmt.formatPercent(stake.percent_of_class, { fromRatio: false, digits: 2 }) : fmt.na}
                         {stake.securities_class_title ? ` · ${stake.securities_class_title}` : ''}
                         {stake.filing_date ? ` · filing ${stake.filing_date}` : ''}
                         {stake.report_date ? ` · report ${stake.report_date}` : ''}
