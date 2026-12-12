@@ -572,3 +572,36 @@ def test_run_declara_divisa_del_hecho_y_dato_mas_viejo():
     assert row["oldest_data_at"].startswith("2021-03-01"), row
     db.close()
     engine.dispose()
+
+
+def test_run_convierte_importes_a_usd_con_fx_vigente():
+    # A20: con tipo FX vigente, revenue EUR se compara en USD común (antes
+    # el umbral era 1.000 M en la divisa de reporte de cada empresa).
+    from datetime import UTC, date, datetime
+
+    from app.models import FXRate
+
+    engine, db, tenant = _db_with_tenant("fx-a20")
+    company = _company("EURX")
+    company.currency = "EUR"
+    db.add(company)
+    db.flush()
+    db.add(FinancialFact(
+        tenant_id=tenant.id, company_id=company.id, metric="revenue",
+        value=Decimal("5000000000"), unit="EUR", period="2025-12-31:FY",
+        fiscal_year=2025, fiscal_quarter="FY", source_type="ESEF",
+        is_reported=True, updated_at=datetime(2026, 3, 1, tzinfo=UTC),
+    ))
+    # BCE: base EUR, quote USD, rate = EUR por 1 USD -> 5.000 M EUR = 6.250 M USD.
+    db.add(FXRate(tenant_id=tenant.id, base_currency="EUR", quote_currency="USD",
+                  rate=Decimal("0.8"), rate_date=date.today(), source="ecb"))
+    db.commit()
+    result = ScreenerService().run(db, criteria=[
+        {"left": "revenue", "operator": ">", "right": "6000000000"},
+    ])
+    row = next(r for r in result["results"] if r["ticker"] == "EURX")
+    assert row["matched"] is True, row
+    assert row["criteria"][0]["left_unit"] == "USD", row
+    assert Decimal(row["criteria"][0]["left_value"]) == Decimal("6250000000"), row
+    db.close()
+    engine.dispose()
