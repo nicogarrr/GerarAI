@@ -22,7 +22,7 @@ describe('fetchLatestThesisJob', () => {
         const job = { id: 71, ticker: 'CGEO.L', status: 'running' };
         fetchMock.mockResolvedValue(jsonResponse({ data: job, error: null }));
         expect(await fetchLatestThesisJob('CGEO.L')).toEqual(job);
-        expect(fetchMock).toHaveBeenCalledWith('/api/companies/CGEO.L/thesis-jobs/latest', expect.objectContaining({ cache: 'no-store' }));
+        expect(fetchMock).toHaveBeenCalledWith('/api/companies/CGEO.L/thesis-jobs/latest', expect.objectContaining({ cache: 'no-store', signal: expect.any(AbortSignal) }));
         fetchMock.mockResolvedValue(jsonResponse({ data: null, error: null }));
         expect(await fetchLatestThesisJob('KO')).toBeNull();
     });
@@ -50,6 +50,9 @@ describe('fetchChartEvents', () => {
         fetchMock.mockResolvedValue(jsonResponse({ data: events, error: null }));
         expect(await fetchChartEvents('CGEO.L', '2026-01-01', '2026-02-01')).toEqual(events);
         const url = fetchMock.mock.calls[0][0] as string;
+        // A15: plazo cliente acotado, como ai-availability (sin signal, un
+        // Next/proxy colgado dejaba la promesa pendiente para siempre).
+        expect(fetchMock.mock.calls[0][1]).toEqual(expect.objectContaining({ cache: 'no-store', signal: expect.any(AbortSignal) }));
         expect(url.startsWith('/api/companies/CGEO.L/chart-events?')).toBe(true);
         expect(url).toContain('desde=2026-01-01');
         expect(url).toContain('hasta=2026-02-01');
