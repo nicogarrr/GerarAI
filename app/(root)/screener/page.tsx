@@ -24,6 +24,7 @@ import { RefreshCcw } from 'lucide-react';
 import FollowButton from '@/components/screener/FollowButton';
 import { getWatchlistState } from '@/lib/actions/watchlist.actions';
 import SectorSelect from '@/components/screener/SectorSelect';
+import { exploreSortHref, parseExploreSort, sortExploreRows, type ExploreSortKey } from '@/lib/screener-explore-sort';
 import ScreenerTabs from '@/components/screener/ScreenerTabs';
 import { ScreenersWorkspace, type ScreenersQuery } from '@/components/screeners/ScreenersWorkspace';
 import { MarketRegimeVista } from '@/components/market/MarketRegime';
@@ -164,7 +165,7 @@ async function MoversVista({ vista }: { vista: Exclude<Vista, 'empresas'> }) {
   );
 }
 
-export default async function ScreenerPage({ searchParams }: { searchParams?: Promise<ScreenersQuery & { sector?: string; vista?: string; tab?: string }> }) {
+export default async function ScreenerPage({ searchParams }: { searchParams?: Promise<ScreenersQuery & { sector?: string; vista?: string; tab?: string; orden?: string; dir?: string }> }) {
   const t = await getT();
   const locale = await getLocale();
   const fmt = await getFormat();
@@ -240,6 +241,37 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
     error: screenerError,
   } = screenerResult;
   const backendDown = screenerError !== null || screenerUnavailable;
+  // Orden por columna (A21 escritorio): sin ?orden= manda el backend; con
+  // él se reordenan solo las filas mostradas y la tarjeta lo declara.
+  const exploreSort = parseExploreSort(params?.orden, params?.dir);
+  const sortedRows = sortExploreRows(rows, exploreSort);
+  const sortColumnLabels: Record<ExploreSortKey, string> = {
+    ticker: 'Ticker',
+    precio: t('screener.colPrice'),
+    cambio: t('screener.colChange'),
+    cap: t('screener.colMarketCap'),
+  };
+  const sortHeader = (key: ExploreSortKey, dataCol: string, className: string) => {
+    const active = exploreSort?.key === key;
+    return (
+      <th
+        data-col={dataCol}
+        className={className}
+        scope="col"
+        aria-sort={active ? (exploreSort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
+      >
+        <Link
+          href={exploreSortHref(sector, exploreSort, key)}
+          scroll={false}
+          aria-label={t('screener.sortByColumn', { column: sortColumnLabels[key] })}
+          className={`inline-flex min-h-[44px] items-center gap-1 hover:text-teal-300 ${active ? 'text-teal-300' : ''}`}
+        >
+          {sortColumnLabels[key]}
+          <span aria-hidden="true">{active ? (exploreSort.dir === 'asc' ? '↑' : '↓') : '↕'}</span>
+        </Link>
+      </th>
+    );
+  };
   // Un indice sin precio real (fallo del proveedor) no se pinta como $0.00.
   const validIndices = indicesResult.data.filter((i) => i.price > 0);
   // «Desconectado» solo lo decide el error PROPIO de índices (5xx o sin red
@@ -279,6 +311,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
         <SectorSelect
           options={SECTORES.map((s) => ({ value: s.en, label: sectorEs(s.en, locale) }))}
           value={sector}
+          extraQuery={exploreSort ? `orden=${exploreSort.key}&dir=${exploreSort.dir}` : undefined}
         />
       </div>
 
@@ -286,6 +319,9 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
         <Card className="min-w-0 border-gray-800">
           <CardHeader>
             <CardTitle as="h2" className="text-base break-words">{t('screener.opportunitiesTitle', { sector: sectorEs(sector, locale) })}</CardTitle>
+            {exploreSort && rows.length > 0 ? (
+              <p className="mt-1 text-xs text-gray-500">{t('screener.sortScope', { column: sortColumnLabels[exploreSort.key], count: rows.length })}</p>
+            ) : null}
           </CardHeader>
           <CardContent className="min-w-0 px-3 sm:px-6">
             {rows.length === 0 ? (
@@ -358,16 +394,16 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                   <caption className="sr-only">{t('screener.tableCaption')}</caption>
                   <thead className="hidden md:table-header-group">
                     <tr className="border-b border-gray-700/60 text-left text-xs uppercase tracking-wide text-gray-500">
-                      <th data-col="ticker" className="pb-3 pr-4" scope="col">Ticker</th>
+                      {sortHeader('ticker', 'ticker', 'pb-3 pr-4')}
                       <th data-col="name" className="pb-3 pr-4" scope="col">{t('screener.colName')}</th>
-                      <th data-col="price" className="pb-3 pr-4 text-right" scope="col">{t('screener.colPrice')}</th>
-                      <th data-col="change" className="pb-3 pr-4 text-right" scope="col">{t('screener.colChange')}</th>
-                      <th data-col="mktcap" className="pb-3 pr-4 text-right" scope="col">{t('screener.colMarketCap')}</th>
+                      {sortHeader('precio', 'price', 'pb-3 pr-4 text-right')}
+                      {sortHeader('cambio', 'change', 'pb-3 pr-4 text-right')}
+                      {sortHeader('cap', 'mktcap', 'pb-3 pr-4 text-right')}
                       <th data-col="follow" className="pb-3 text-right" scope="col">{t('screener.colFollow')}</th>
                     </tr>
                   </thead>
                   <tbody className="block space-y-3 md:table-row-group md:space-y-0">
-                    {rows.map((r) => (
+                    {sortedRows.map((r) => (
                       <tr key={r.symbol} className="surface-card block rounded-xl border border-gray-700/60 bg-surface-2/50 p-4 transition-colors hover:bg-surface-2/70 md:table-row md:rounded-none md:border-0 md:border-b md:border-gray-800/60 md:bg-transparent md:p-0 md:shadow-none md:hover:bg-surface-2/40 md:last:border-0">
                         <td data-col="ticker" className="flex items-center justify-between gap-3 py-1 md:table-cell md:py-3 md:pr-4">
                           <span className="text-xs text-gray-500 md:hidden">Ticker</span>
