@@ -128,7 +128,7 @@ def evaluate(db: Session, *, now: datetime | None = None, limit: int = 500) -> d
         NewsEvent.date >= since,
         NewsEvent.date <= now,
         NewsEvent.url.is_not(None),
-        NewsEvent.metadata_["connector"].as_string().in_(("gdelt", "rss", "ir", "sec")),
+        NewsEvent.metadata_["connector"].as_string().in_(("gdelt", "rss", "ir", "sec", "cnmv")),
         NewsEvent.metadata_["date_source"].as_string().in_(("source", "gdelt_first_seen")),
         NewsEvent.metadata_["source_headline"].as_string().is_not(None),
     )
@@ -211,11 +211,15 @@ def evaluate(db: Session, *, now: datetime | None = None, limit: int = 500) -> d
             if provenance.get("connector") == "gdelt" and date_source == "source":
                 date_source = "gdelt_first_seen"
             # Only trusted ingestion connectors, not arbitrary manual inputs.
+            # CNMV OIR es filing primario del propio emisor (identidad por
+            # NIF verificada en la ingesta): no se le exige el gate de
+            # términos/titular pensado para artículos que mencionan un ticker.
+            is_cnmv = provenance.get("connector") == "cnmv"
             if (not url or not (event.source or "").strip() or
-                    provenance.get("connector") not in {"gdelt", "rss", "ir", "sec"} or
+                    provenance.get("connector") not in {"gdelt", "rss", "ir", "sec", "cnmv"} or
                     date_source not in {"source", "gdelt_first_seen"} or
                     published < since or published > now or not isinstance(provenance.get("source_headline"), str) or
-                    not EVENT_TERMS.search(provenance["source_headline"])):
+                    (not is_cnmv and not EVENT_TERMS.search(provenance["source_headline"]))):
                 stats["unverified_skips"] += 1
                 continue
             company = companies.get(event.company_id)
@@ -223,7 +227,7 @@ def evaluate(db: Session, *, now: datetime | None = None, limit: int = 500) -> d
                 continue
             # Noticias ya ingestadas ligadas al ticker del feed sin citar a la empresa
             # (p. ej. un titular de Novo bajo NVDA): no generan alerta.
-            if not _headline_cites(company, provenance["source_headline"]):
+            if not is_cnmv and not _headline_cites(company, provenance["source_headline"]):
                 stats["unverified_skips"] += 1
                 continue
             fp = _fingerprint(tenant_id, company.id, url)
