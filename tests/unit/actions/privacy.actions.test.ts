@@ -18,6 +18,7 @@ const m = vi.hoisted(() => ({
     demoTradeFind: vi.fn(),
     accessFindOne: vi.fn(),
     approvalFindOne: vi.fn(),
+    attemptFind: vi.fn(),
     userFindOne: vi.fn(),
 }));
 
@@ -41,7 +42,7 @@ vi.mock('@/database/models/account-approval.model', () => ({
     AccountApproval: { deleteMany: m.approvalDelete, findOne: m.approvalFindOne },
 }));
 vi.mock('@/database/models/signup-gate.model', () => ({
-    SignupAttempt: { deleteMany: m.attemptDelete },
+    SignupAttempt: { deleteMany: m.attemptDelete, find: m.attemptFind },
 }));
 vi.mock('@/lib/auth/signup-gate', () => ({
     emailMailboxKey: (email: string) => `mb:${email}`,
@@ -65,6 +66,7 @@ beforeEach(() => {
     m.demoTradeFind.mockImplementation(() => lean([{ _id: 't1', userId: 'u1', symbol: 'ACME' }]));
     m.accessFindOne.mockImplementation(() => lean({ _id: 'a1', email: 'nico@example.com', ipHash: 'hash-secreto' }));
     m.approvalFindOne.mockImplementation(() => lean({ _id: 'ap1', userId: 'u1', decision: 'approved', claimId: 'claim-secreto' }));
+    m.attemptFind.mockImplementation(() => lean([{ _id: 's1', userId: 'u1', outcome: 'approved', reason: 'auto', ipHash: 'ip-secreto', mailboxKey: 'mb-secreto' }]));
     m.userFindOne.mockResolvedValue({ _id: 'u1', username: 'nico', termsVersion: 'sha256:abc', legalAcceptedAt: '2026-01-01' });
     m.approvalDelete.mockResolvedValue({});
     m.attemptDelete.mockResolvedValue({});
@@ -199,9 +201,13 @@ describe('exportAccountData', () => {
         expect(parsed.manualDemo.trades[0].symbol).toBe('ACME');
         expect(parsed.accessRequest.email).toBe('nico@example.com');
         expect(parsed.accountApproval.decision).toBe('approved');
+        expect(parsed.signupAttempts).toEqual([{ userId: 'u1', outcome: 'approved', reason: 'auto' }]);
+        expect(m.attemptFind).toHaveBeenCalledWith({ $or: [{ userId: 'u1' }, { mailboxKey: 'mb:nico@example.com' }] });
         expect(parsed.profile.accountRecord).toMatchObject({ username: 'nico', termsVersion: 'sha256:abc' });
         expect(r.content).not.toContain('hash-secreto');
         expect(r.content).not.toContain('claim-secreto');
+        expect(r.content).not.toContain('ip-secreto');
+        expect(r.content).not.toContain('mb-secreto');
         expect(m.identity).toHaveBeenCalledWith({ method: 'GET', path: '/api/privacy/export' });
     });
     it('si la sesión falla usa el usuario autenticado como perfil mínimo', async () => {
