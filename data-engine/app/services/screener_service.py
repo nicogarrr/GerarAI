@@ -577,15 +577,29 @@ class ScreenerService:
         context_by_company = context_observations(db, referenced_names, companies)
         timings["context_read"] = (perf_counter() - t0) * 1000
         t0 = perf_counter()
+        fx_cache: dict[str, Any] = {}
         for company in companies:
             observations = self._observations_from_rows(
                 calculated_by_company.get(company.id, []),
                 facts_by_company.get(company.id, []),
             )
             observations.update(context_by_company.get(company.id, {}))
+            fx_missing = self._convert_monetary_to_usd(db, observations, fx_cache)
+            # Las personalizadas se calculan ANTES de retirar los importes
+            # sin FX: un ratio de la misma divisa (revenue/ebitda en EUR)
+            # es correcto sin tipo de cambio. El importe absoluto sin
+            # convertir no entra en criterios ni ranking: compararlo con
+            # un umbral en USD (o ordenar yenes contra dólares) decidía
+            # matched/alertas con otra divisa; queda N/D con motivo.
             self._custom_metrics(observations, definitions)
-            values = {key: item.value for key, item in observations.items()}
-            names_with_data.update(name for name in used_names if name in observations)
+            values = {
+                key: item.value
+                for key, item in observations.items()
+                if key not in fx_missing
+            }
+            names_with_data.update(
+                name for name in used_names if name in observations and name not in fx_missing
+            )
             criterion_results: list[dict[str, Any]] = []
             # Criteria and ranking are tracked separately ON PURPOSE. A ranking
             # formula is a tiebreaker: it orders the result set, it never decides
@@ -623,9 +637,16 @@ class ScreenerService:
                 except MissingVariables as exc:
                     expanded = self._expand_missing(exc.names, definitions, values)
                     criteria_missing.update(expanded)
-                    criterion_results.append(
-                        {**criterion, "passed": False, "missing_fields": sorted(expanded)}
-                    )
+                    entry_missing: dict[str, Any] = {
+                        **criterion, "passed": False, "missing_fields": sorted(expanded)
+                    }
+                    # N/D con motivo: el dato existe pero sin tipo FX
+                    # vigente no se compara en su divisa de reporte.
+                    fx_fields = sorted(expanded & fx_missing.keys())
+                    if fx_fields:
+                        entry_missing["status"] = "fx_unavailable"
+                        entry_missing["fx_missing_fields"] = fx_fields
+                    criterion_results.append(entry_missing)
                 except ValueError as exc:
                     # SafeFormula re-raises division-by-zero / non-finite results
                     # as ValueError. This company's data is unusable for THIS
@@ -674,7 +695,11 @@ class ScreenerService:
             # The union is only for RESULT QUALITY (which fields are missing,
             # coverage and confidence). Membership reads `criteria_missing` alone.
             missing = criteria_missing | ranking_missing
-            available = {name for name in used_names - missing if name in observations}
+            available = {
+                name
+                for name in used_names - missing
+                if name in observations and name not in fx_missing
+            }
             confidence_values = [observations[name].confidence for name in available]
             dates = [observations[name].as_of for name in available if observations[name].as_of]
             # `entry`, not `row`: an annotated `row` here re-types the whole
@@ -859,6 +884,42 @@ class ScreenerService:
                     expanded.add(dependency)
                     pending.append(dependency)
         return expanded
+
+    @staticmethod
+    def _convert_monetary_to_usd(
+        db: Session, observations: dict[str, Observation], fx_cache: dict[str, Any]
+    ) -> dict[str, str]:
+        """Importes absolutos a USD común antes de comparar (A20).
+
+        A19 declaró la divisa real de cada hecho, pero el criterio seguía
+        comparando en divisa de reporte: ``revenue > 1000`` (M) era 1.000 M
+        EUR para una emisora EUR y 1.000 M USD para una USD, y el ranking
+        ordenaba yenes contra dólares. Ahora toda observación cuya unidad
+        es una divisa (no ratios, no «EUR/share»; las subunidades GBp/ZAc
+        entran con su divisor vía ``resolve_fx``) se convierte a USD con el
+        tipo vigente point-in-time de ``resolve_fx`` (≤7 días, nunca futuro)
+        y la fila lo declara vía ``left_unit="USD"`` y la fuente. Sin tipo
+        válido devuelve ``{nombre: divisa}`` y el llamador lo deja N/D con
+        motivo (``fx_unavailable``): nunca un tipo inventado ni comparar
+        el importe crudo contra un umbral en USD.
+        """
+        from app.valuation.currency import is_currency_code, resolve_fx
+
+        fx_missing: dict[str, str] = {}
+        for name, obs in observations.items():
+            unit = (obs.unit or "").strip()
+            if not unit or unit == "USD" or not is_currency_code(unit):
+                continue
+            if unit not in fx_cache:
+                fx_cache[unit] = resolve_fx(db, unit, "USD", date.today())
+            fx = fx_cache[unit]
+            if fx is None:
+                fx_missing[name] = unit
+                continue
+            obs.value = obs.value * Decimal(str(fx.rate))
+            obs.unit = "USD"
+            obs.source = f"{obs.source} · FX {unit}→USD {fx.rate_date or ''}".strip()
+        return fx_missing
 
     @staticmethod
     def _criterion(item: dict[str, Any]) -> dict[str, str]:
