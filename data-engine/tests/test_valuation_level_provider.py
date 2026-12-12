@@ -133,3 +133,33 @@ def test_provider_reading_is_valid_for_entry_level_skeleton() -> None:
     # Misma lectura otro dia del mismo mes: idempotente, sin segundo aviso.
     events2, state2 = ela.plan_events(1, [provider.read("UBER")], state)
     assert events2 == [] and state2 == state
+
+
+def test_provider_returns_none_outside_plausibility_band() -> None:
+    # A21 prod: PRM valor 322 frente a cierre 12 (26x) salia nivel 4
+    # «descuento excepcional»; INTC orientativo 3,02 frente a 53 (0,06x)
+    # nivel 1. Fuera de la banda 0,2x-5x del motor no hay lectura.
+    for fair_value, price in [(322.04, 12.0), (2320.52, 174.56), (3.02, 53.28)]:
+        provider = ValuationLevelProvider(
+            load_snapshot=lambda _t, fv=fair_value, p=price: _snap(fair_value=fv, price=p),
+            today=D,
+        )
+        assert provider.read("PRM") is None
+
+
+def test_provider_reading_at_plausibility_band_edges() -> None:
+    # Bordes incluidos, como plausibility_warning: 5x y 0,2x dan lectura.
+    for fair_value, price, level in [(500.0, 100.0, 4), (20.0, 100.0, 1)]:
+        provider = ValuationLevelProvider(
+            load_snapshot=lambda _t, fv=fair_value, p=price: _snap(fair_value=fv, price=p),
+            today=D,
+        )
+        reading = provider.read("EDGE")
+        assert reading is not None and reading.level == level
+
+
+def test_plausibility_band_matches_engine_band() -> None:
+    from app.services.valuation_level_provider import PLAUSIBILITY_BAND
+    from app.valuation.normalized_fcf import PLAUSIBILITY_BAND as ENGINE_BAND
+
+    assert PLAUSIBILITY_BAND == ENGINE_BAND
