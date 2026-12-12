@@ -511,6 +511,8 @@ def build_compositional_registry(
                 },
                 "debt_leases": {
                     "status": debt_leases.get("status", "SIN_DATOS"),
+                    "date": debt_leases.get("date"),
+                    "period_kind": debt_leases.get("period_kind"),
                     "parts": debt_leases.get("parts") or {},
                     "provenance": _provenance(debt_leases),
                 },
