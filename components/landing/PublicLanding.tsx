@@ -82,6 +82,11 @@ export default async function PublicLanding() {
                         <Link href="/metodologia">{t('landing.hero.ctaMethodology')}</Link>
                     </LandingGlassButton>
                 </div>
+                {/* En el primer pantallazo, no solo en el pie: qué NO es esto
+                    (bróker/asesoramiento) antes de pedir la cuenta. */}
+                <p className="mx-auto mt-4 max-w-2xl text-sm leading-6 text-gray-400">
+                    {t('landing.hero.notBroker')}
+                </p>
 
                 <nav aria-labelledby="landing-tour-title" className="mx-auto mb-6 mt-10 max-w-3xl rounded-2xl border border-gray-800 bg-surface-1 px-4 py-4 sm:px-6">
                     <h2 id="landing-tour-title" className="text-sm font-semibold text-gray-200">{t('landing.tour.title')}</h2>

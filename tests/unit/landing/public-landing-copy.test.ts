@@ -30,6 +30,21 @@ describe('copy de acceso de la landing', () => {
         }
     });
 
+    it('el hero dice en el primer pantallazo que no es bróker ni asesoramiento', () => {
+        expect(es.hero.notBroker).toMatch(/No es un bróker ni asesoramiento financiero/);
+        expect(es.hero.notBroker).toMatch(/no ejecuta órdenes/);
+        expect(en.hero.notBroker).toMatch(/Not a broker and not financial advice/);
+        expect(en.hero.notBroker).toMatch(/places no orders/);
+        // Y se pinta bajo el CTA del hero, no solo en el pie.
+        const landing = readFileSync('components/landing/PublicLanding.tsx', 'utf8');
+        const cta = landing.indexOf("t('landing.hero.ctaMethodology')");
+        const line = landing.indexOf("t('landing.hero.notBroker')");
+        const tour = landing.indexOf('landing-tour-title');
+        expect(cta).toBeGreaterThan(-1);
+        expect(line).toBeGreaterThan(cta);
+        expect(line).toBeLessThan(tour);
+    });
+
     it('el inglés compacto conserva el CTA y la nota (paridad)', () => {
         const compact = JSON.parse(readFileSync('lib/i18n/messages/en.compact.json', 'utf8')) as Record<string, (string | null)[]>;
         expect(compact.landing).toEqual(valuesInOrder(es, en));
