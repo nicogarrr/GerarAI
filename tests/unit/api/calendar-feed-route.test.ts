@@ -71,7 +71,10 @@ describe('proxy público del feed ICS', () => {
     it('200: reenvía el ICS con content-type de calendario y cabeceras de privacidad', async () => {
         fetchMock.mockResolvedValueOnce(upstream(200, 'BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n'));
         const res = await GET(req(), params(VALID));
-        expect(fetchMock).toHaveBeenCalledWith('http://backend:8000/api/calendar/feed/' + VALID, { cache: 'no-store' });
+        expect(fetchMock).toHaveBeenCalledWith('http://backend:8000/api/calendar/feed/' + VALID, {
+            cache: 'no-store',
+            signal: expect.any(AbortSignal),
+        });
         expect(res.status).toBe(200);
         expect(res.headers.get('Content-Type')).toBe('text/calendar; charset=utf-8');
         expect(res.headers.get('Cache-Control')).toBe('no-cache');
@@ -86,6 +89,7 @@ describe('proxy público del feed ICS', () => {
         expect(res.status).toBe(200);
         expect(fetchMock).toHaveBeenCalledWith('http://backend:8000/api/calendar/feed/' + VALID, {
             cache: 'no-store',
+            signal: expect.any(AbortSignal),
             headers: { 'X-Forwarded-For': '198.51.100.7' },
         });
     });
