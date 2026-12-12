@@ -47,7 +47,7 @@ beforeEach(() => {
 describe('GlobalBrainPanel: pie solo con el input', () => {
     it('guard: el cartel de disponibilidad solo se pinta con el envío bloqueado; sin selector de modelo', () => {
         const s = src('components/brain/GlobalBrainPanel.tsx');
-        expect(s).toContain('{!loading && !availability.canStart && (');
+        expect(s).toContain("(!availability.canStart || availability.status?.state === 'degraded')");
         expect(s).toContain('<AiAvailabilityNotice');
         expect(s).not.toContain("brain.panel.modelLabel");
         expect(s).toContain('readBrainChatModel');
@@ -63,6 +63,13 @@ describe('GlobalBrainPanel: pie solo con el input', () => {
 
     it('con IA en pausa el pie pinta el aviso con el motivo (el envío está bloqueado); los errores de respuesta siguen saliendo como mensaje', async () => {
         avail.current = { canStart: false, refresh: async () => false, status: { state: 'paused' }, failed: false, checking: false };
+        render(<GlobalBrain userId="u1" />);
+        await open();
+        expect(screen.getByTestId('ai-notice')).toBeInTheDocument();
+    });
+
+    it('con IA degradada (respaldo disponible) el pie pinta el aviso aunque se pueda enviar (A15)', async () => {
+        avail.current = { canStart: true, refresh: async () => true, status: { state: 'degraded' }, failed: false, checking: false };
         render(<GlobalBrain userId="u1" />);
         await open();
         expect(screen.getByTestId('ai-notice')).toBeInTheDocument();
