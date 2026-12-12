@@ -25,8 +25,11 @@ from app.models.entities import (
     EarningsDate,
     InsiderFiling,
     InsiderTransaction,
+    DecisionJournalEntry,
     NewsEvent,
     Portfolio,
+    ThesisChange,
+    ThesisVersion,
     Position,
     Transaction,
 )
@@ -184,3 +187,34 @@ def test_timeline_reads_fail_closed_without_tenant_when_auth_required(monkeypatc
                 assert "Tenant context is required" in str(exc)
             else:
                 raise AssertionError("debía fallar cerrado sin contexto de tenant")
+
+
+def test_timeline_annotates_published_thesis_material_change_and_saved_decision():
+    """El gráfico anota lo propio: tesis publicada (no borradores), cambio
+    material de supuestos y decisión guardada; el ruido de tesis no entra."""
+    with _memory_db() as db:
+        company = _company(db, "TVD")
+        when = datetime(2026, 8, 15, 12, tzinfo=UTC)
+        db.add(ThesisVersion(company_id=company.id, version=3, status="published",
+                             thesis_markdown="x", executive_summary="Foso y caja.",
+                             created_at=when, updated_at=when))
+        db.add(ThesisVersion(company_id=company.id, version=4, status="draft",
+                             thesis_markdown="x", executive_summary="Borrador.",
+                             created_at=when, updated_at=when))
+        db.add(ThesisChange(company_id=company.id, summary="Márgenes bajo presión",
+                            affected_metrics=["gross_margin"], materiality_score=8,
+                            requires_review=True, created_at=when, updated_at=when))
+        db.add(ThesisChange(company_id=company.id, summary="Ruido menor",
+                            materiality_score=2, requires_review=False,
+                            created_at=when, updated_at=when))
+        db.add(DecisionJournalEntry(company_id=company.id, decision_date=date(2026, 8, 20),
+                                    decision="mantener", rationale="Supuesto intacto."))
+        db.commit()
+        events = stored_timeline_events(db, company, date(2026, 8, 1), date(2026, 8, 31))
+    by_kind = [(e["kind"], e["title"]) for e in events]
+    assert ("decision", "Decisión guardada: mantener") in by_kind
+    assert ("thesis", "Tesis publicada v3") in by_kind
+    assert ("thesis", "Cambio de tesis por revisar") in by_kind
+    assert len(events) == 3  # ni el borrador v4 ni el cambio menor
+    change = next(e for e in events if e["title"].startswith("Cambio"))
+    assert "gross_margin" in change["detail"]

@@ -34,11 +34,14 @@ from app.core.errors import redact_secrets
 from app.core.tenancy import tenant_filters
 from app.models import Company, Document
 from app.models.entities import (
+    DecisionJournalEntry,
     DividendRecord,
     EarningsDate,
     InsiderTransaction,
     NewsEvent,
     Position,
+    ThesisChange,
+    ThesisVersion,
 )
 from app.services.connectors.finnhub import FinnhubClient
 from app.services.connectors.sec import SECClient
@@ -795,5 +798,67 @@ def stored_timeline_events(db: Session, company: Company, desde: date, hasta: da
             "detail": detail,
             "source": source,
             "source_url": row.source_url,
+        })
+    # Anotaciones propias (lo que un gráfico genérico no puede pintar): la tesis
+    # publicada, el cambio material de supuestos y la decisión guardada, sobre
+    # las mismas velas que resultados/noticias. Solo filas del tenant y solo
+    # tesis publicadas: un borrador nunca se anota como si fuera la tesis.
+    for row in db.scalars(
+        select(ThesisVersion).where(
+            ThesisVersion.company_id == company.id,
+            ThesisVersion.status == "published",
+            ThesisVersion.created_at >= start_dt,
+            ThesisVersion.created_at < end_dt,
+            *tenant_filters(db, ThesisVersion),
+        ).execution_options(yield_per=128)
+    ):
+        summary = (row.executive_summary or "").strip()
+        events.append({
+            "id": f"thesis-{row.id}",
+            "date": row.created_at.date().isoformat(),
+            "kind": "thesis",
+            "title": f"Tesis publicada v{row.version}",
+            "detail": summary[:240] or None,
+            "source": "GerarAI · tesis publicada",
+            "source_url": None,
+        })
+    for row in db.scalars(
+        select(ThesisChange).where(
+            ThesisChange.company_id == company.id,
+            ThesisChange.created_at >= start_dt,
+            ThesisChange.created_at < end_dt,
+            *tenant_filters(db, ThesisChange),
+        ).execution_options(yield_per=128)
+    ):
+        if not row.requires_review and (row.materiality_score or 0) < 7:
+            continue
+        metrics = ", ".join(row.affected_metrics or [])
+        events.append({
+            "id": f"thesis-change-{row.id}",
+            "date": row.created_at.date().isoformat(),
+            "kind": "thesis",
+            "title": "Cambio de tesis por revisar" if row.requires_review else "Cambio material de tesis",
+            "detail": (row.summary or "").strip()[:240]
+            + (f"\nSupuestos/métricas afectados: {metrics}" if metrics else "")
+            or None,
+            "source": "GerarAI · tesis viva",
+            "source_url": None,
+        })
+    for row in db.scalars(
+        select(DecisionJournalEntry).where(
+            DecisionJournalEntry.company_id == company.id,
+            DecisionJournalEntry.decision_date >= desde,
+            DecisionJournalEntry.decision_date <= hasta,
+            *tenant_filters(db, DecisionJournalEntry),
+        ).execution_options(yield_per=128)
+    ):
+        events.append({
+            "id": f"decision-{row.id}",
+            "date": row.decision_date.isoformat(),
+            "kind": "decision",
+            "title": f"Decisión guardada: {row.decision}",
+            "detail": (row.rationale or "").strip()[:240] or None,
+            "source": "GerarAI · diario de decisiones",
+            "source_url": None,
         })
     return events.result()

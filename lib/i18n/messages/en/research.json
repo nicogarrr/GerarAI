@@ -1087,6 +1087,8 @@
     "eventsShowing": "Showing {shown} of {total} events",
     "less": "Less",
     "detail": "Details",
+    "kindThesis": "Thesis",
+    "kindDecision": "Decision",
     "kindResults": "Earnings",
     "kindExDividend": "Ex-dividend",
     "kindFiling": "Filings",

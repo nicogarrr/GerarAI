@@ -12,7 +12,7 @@ import { t as esT, type TranslationKey, type TranslationVars } from '../i18n/t.t
 /** Traductor del idioma elegido; por defecto el español de referencia. */
 export type EventsT = (key: TranslationKey, vars?: TranslationVars) => string;
 
-export type PriceEventKind = 'results' | 'ex_dividend' | 'filing' | 'insider' | 'news' | 'movement';
+export type PriceEventKind = 'thesis' | 'decision' | 'results' | 'ex_dividend' | 'filing' | 'insider' | 'news' | 'movement';
 
 export interface PriceEvent {
     id: string;
@@ -32,6 +32,8 @@ export interface EventBar {
 }
 
 export const EVENT_KINDS: Record<PriceEventKind, { label: string; short: string; color: string }> = {
+    thesis: { label: 'Tesis', short: 'T', color: '#2dd4bf' },
+    decision: { label: 'Decision', short: '✓', color: '#facc15' },
     results: { label: 'Resultados', short: 'R', color: '#60a5fa' },
     ex_dividend: { label: 'Ex-dividendo', short: 'D', color: '#34d399' },
     filing: { label: 'Filings', short: 'F', color: '#a78bfa' },
@@ -42,6 +44,8 @@ export const EVENT_KINDS: Record<PriceEventKind, { label: string; short: string;
 
 /** Clave de traducción de cada tipo de evento (la etiqueta de EVENT_KINDS es el español de referencia). */
 export const EVENT_KIND_KEYS: Record<PriceEventKind, TranslationKey> = {
+    thesis: 'research.chart.kindThesis',
+    decision: 'research.chart.kindDecision',
     results: 'research.chart.kindResults',
     ex_dividend: 'research.chart.kindExDividend',
     filing: 'research.chart.kindFiling',
@@ -50,7 +54,7 @@ export const EVENT_KIND_KEYS: Record<PriceEventKind, TranslationKey> = {
     movement: 'research.chart.kindMovement',
 };
 
-export const EVENT_KIND_ORDER: PriceEventKind[] = ['results', 'ex_dividend', 'filing', 'insider', 'news', 'movement'];
+export const EVENT_KIND_ORDER: PriceEventKind[] = ['thesis', 'decision', 'results', 'ex_dividend', 'filing', 'insider', 'news', 'movement'];
 
 export const VOLUME_SPIKE_RATIO = 2.5;
 export const VOLUME_WINDOW = 60;
