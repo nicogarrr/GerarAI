@@ -20,6 +20,10 @@ import { useT } from '@/lib/i18n/client';
 
 const YEAR_RANGE = 10;
 
+/** CSV/JSON van por la acción de servidor (texto); XLSX/ZIP-CSV son binarios
+ *  y bajan por el proxy /api/export/[year] (límite 25 MB, como el backend). */
+type UiExportFormat = ExportFormat | 'xlsx' | 'zip';
+
 /**
  * Veracidad: un año sin operaciones, posiciones, aportaciones ni decisiones
  * produce un archivo vacío (CSV solo con la cabecera, JSON con las cuatro
@@ -60,7 +64,7 @@ export default function ExportView() {
         () => 0,
     );
     const [year, setYear] = useState(0);
-    const [format, setFormat] = useState<ExportFormat>('csv');
+    const [format, setFormat] = useState<UiExportFormat>('csv');
     const [loading, setLoading] = useState(false);
     const [preview, setPreview] = useState<string | null>(null);
     // Año cuya exportación salió vacía (null = no hay aviso). Se limpia al
@@ -83,6 +87,27 @@ export default function ExportView() {
         setPreview(null);
         setEmptyYear(null);
         try {
+            if (format === 'xlsx' || format === 'zip') {
+                const response = await fetch(
+                    `/api/export/${selectedYear}?format=${format}`,
+                    { signal: AbortSignal.timeout(60_000) },
+                );
+                if (!response.ok) {
+                    // Error visible con el detalle del servidor (p. ej. el
+                    // límite de filas/MB del 413), nunca descarga parcial.
+                    const body: unknown = await response.json().catch(() => null);
+                    const detail = (body as { detail?: unknown } | null)?.detail;
+                    throw new Error(
+                        typeof detail === 'string' && detail
+                            ? detail
+                            : t('export.journal.spreadsheetError'),
+                    );
+                }
+                const filename = `gerarai-export-${selectedYear}.${format}`;
+                downloadBlob(filename, await response.blob());
+                toast.success(t('export.journal.success', { filename }));
+                return;
+            }
             const result = await exportJournal(selectedYear, format);
             if (isEmptyExport(result.content, format)) {
                 setEmptyYear(selectedYear);
@@ -136,11 +161,13 @@ export default function ExportView() {
 
                     <div className="space-y-2">
                         <Label htmlFor="export-format" className="text-gray-300">{t('export.journal.formatLabel')}</Label>
-                        <Select value={format} onValueChange={(value) => { setFormat(value as ExportFormat); setEmptyYear(null); }}>
+                        <Select value={format} onValueChange={(value) => { setFormat(value as UiExportFormat); setEmptyYear(null); }}>
                             <SelectTrigger id="export-format" className="border-gray-700/80 bg-surface-2 text-gray-100">
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent className="border-gray-700/70 bg-surface-2">
+                                <SelectItem value="xlsx" className="text-gray-200">{t('export.journal.formatXlsx')}</SelectItem>
+                                <SelectItem value="zip" className="text-gray-200">{t('export.journal.formatZipCsv')}</SelectItem>
                                 <SelectItem value="csv" className="text-gray-200">{t('export.journal.formatCsv')}</SelectItem>
                                 <SelectItem value="json" className="text-gray-200">{t('export.journal.formatJson')}</SelectItem>
                             </SelectContent>

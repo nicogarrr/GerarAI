@@ -12,16 +12,19 @@
   },
   "journal": {
     "title": "Diario de decisiones",
-    "description": "Decisiones de un año en CSV o JSON.",
+    "description": "Un año en Excel (.xlsx), ZIP de CSV es-ES, CSV o JSON. Límite: 100.000 filas y 25 MB.",
     "yearLabel": "Año",
     "formatLabel": "Formato",
     "formatCsv": "CSV (hoja de cálculo)",
     "formatJson": "JSON (datos crudos)",
+    "formatXlsx": "Excel (.xlsx): cartera, tesis y fiscalidad",
+    "formatZipCsv": "ZIP de CSV es-ES (Excel/Sheets en español)",
     "exporting": "Exportando...",
     "exportCta": "Exportar diario",
     "preview": "Vista previa",
     "success": "Exportación completada: {filename}",
-    "emptyYear": "Sin datos en {year}: no hay operaciones, aportaciones ni decisiones ese año. No se ha descargado ningún archivo."
+    "emptyYear": "Sin datos en {year}: no hay operaciones, aportaciones ni decisiones ese año. No se ha descargado ningún archivo.",
+    "spreadsheetError": "No se pudo exportar la hoja de cálculo. Inténtalo de nuevo en unos segundos."
   },
   "obsidian": {
     "title": "Tesis para Obsidian",

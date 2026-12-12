@@ -12,16 +12,19 @@
   },
   "journal": {
     "title": "Decision journal",
-    "description": "One year of decisions in CSV or JSON.",
+    "description": "One year as Excel (.xlsx), ZIP of es-ES CSV, CSV or JSON. Limit: 100,000 rows and 25 MB.",
     "yearLabel": "Year",
     "formatLabel": "Format",
     "formatCsv": "CSV (spreadsheet)",
     "formatJson": "JSON (raw data)",
+    "formatXlsx": "Excel (.xlsx): portfolio, theses and taxes",
+    "formatZipCsv": "ZIP of es-ES CSV (Excel/Sheets in Spanish)",
     "exporting": "Exporting...",
     "exportCta": "Export journal",
     "preview": "Preview",
     "success": "Export complete: {filename}",
-    "emptyYear": "No data for {year}: no transactions, contributions or decisions that year. No file was downloaded."
+    "emptyYear": "No data for {year}: no transactions, contributions or decisions that year. No file was downloaded.",
+    "spreadsheetError": "The spreadsheet could not be exported. Try again in a few seconds."
   },
   "obsidian": {
     "title": "Theses for Obsidian",

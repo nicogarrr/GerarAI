@@ -68092,7 +68092,7 @@
             "required": false,
             "schema": {
               "default": "json",
-              "pattern": "^(json|csv)$",
+              "pattern": "^(json|csv|xlsx|zip)$",
               "title": "Format",
               "type": "string"
             }
