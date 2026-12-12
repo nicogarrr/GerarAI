@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
+import { after } from 'next/server';
 
 import PersonalizedOverview from '@/components/PersonalizedOverview';
 import HomeMarketStrip from '@/components/market/HomeMarketStrip';
@@ -11,6 +12,7 @@ import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { redirectToSignIn } from '@/lib/auth/sign-in-redirect';
 import { getT } from '@/lib/i18n/server';
 import { getFollowedEarnings } from '@/lib/actions/catalysts.actions';
+import { recordProductEvent } from '@/lib/actions/product-events.actions';
 
 // Forzar renderizado dinámico porque requiere datos de usuario
 export const dynamic = 'force-dynamic';
@@ -42,6 +44,9 @@ export default async function Home() {
     // (la tira ya vivía en su propio Suspense). Si falla, null y ambos
     // bloques se omiten, como hacía la tira sola.
     const earningsCalendar = getFollowedEarnings().catch(() => null);
+    // Medición de recurrencia propia (sin trackers): una apertura de Inicio
+    // por visita, tras responder para no pagar latencia en el primer pintado.
+    after(() => recordProductEvent('app_opened', { surface: 'inicio' }));
 
     return (
         <main id="content" tabIndex={-1} className="flex w-full max-w-full min-w-0 flex-col gap-6 overflow-x-clip sm:gap-8">
