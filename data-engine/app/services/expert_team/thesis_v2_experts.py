@@ -79,6 +79,20 @@ def store_pipeline(db: Session, company_id: int, pipeline: Mapping[str, Any] | N
     prev = _latest(db, company_id)
     if prev is not None and prev.fingerprint == fp:
         return False
+    # Una corrida sin ninguna etapa aprovechable (cuota en pausa, error o sin
+    # datos: A21, miles de corridas así desde el 10-dic) no sustituye a la
+    # última traza buena que lee la tesis v2: se conserva la anterior con su
+    # fecha, en vez de borrar los juicios del escéptico por una pausa de cuota.
+    from app.services.expert_team.stage_status import USABLE_STAGE_STATUSES
+
+    def _usable(stage_list: Any) -> bool:
+        return any(
+            isinstance(st, Mapping) and st.get("status") in USABLE_STAGE_STATUSES
+            for st in stage_list or []
+        )
+
+    if prev is not None and not _usable(stages) and _usable((prev.metadata_ or {}).get("stages")):
+        return False
     if prev is not None:
         prev.superseded_at = datetime.now(UTC)
     metadata: dict[str, Any] = {
