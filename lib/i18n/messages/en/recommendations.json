@@ -23,7 +23,6 @@
     "capStale": "the fair value is stale",
     "coverage": "{present} of {total} data blocks",
     "coverageUnavailable": "Data coverage not available in this response",
-    "disclaimerShort": "Research, not financial advice",
     "fullCoverage": "Full coverage: no data block is missing.",
     "inPortfolio": "In portfolio",
     "inWatchlist": "In watchlist",

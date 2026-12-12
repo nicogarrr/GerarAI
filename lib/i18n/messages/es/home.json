@@ -58,7 +58,6 @@
   },
   "fair": {
     "none": "Sin valor justo",
-    "inferred": "estimado",
     "abbr": "Valor justo",
     "title": "Valor justo · {label}",
     "source": {
@@ -69,7 +68,6 @@
   },
   "steps": {
     "title": "Primeros pasos",
-    "subtitle": "Cuatro pasos para pasar de mirar a decidir con datos.",
     "progress": "{done} de 4 pasos completados.",
     "next": "Siguiente mejor acción",
     "allDone": "Has completado los cuatro pasos.",
@@ -125,12 +123,10 @@
     "info": "informativa"
   },
   "overview": {
-    "kicker": "Tu research hoy",
     "title": "Qué ha cambiado"
   },
   "changes": {
     "title": "Qué ha cambiado hoy",
-    "subtitle": "Lo que merece tu atención antes de bajar: cada fila enlaza a su detalle.",
     "alerts24h": "{n} en 24 h",
     "alerts24hAtLeast": "al menos {n} en 24 h",
     "noAlertsTriggered": "Ninguna alerta disparada todavía",
@@ -152,7 +148,6 @@
     "title": "Tu cartera hoy",
     "details": "Ver detalles",
     "gainLoss": "Ganancia/Pérdida desde la compra",
-    "weightsNote": "Pesos sobre el valor bruto de las posiciones.",
     "empty": "Todavía no tienes posiciones. Añade tu primera inversión para ver aquí qué ha cambiado desde la compra.",
     "noCostBasis": "Todavía no tenemos la base de coste de tus posiciones. Cuando esté cargada, aquí verás cómo va tu cartera desde la compra.",
     "noCostBasisAction": "Registrar el coste en tu cartera",

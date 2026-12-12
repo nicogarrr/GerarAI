@@ -23,7 +23,6 @@
     "capStale": "el valor justo está desactualizado",
     "coverage": "{present} de {total} bloques de datos",
     "coverageUnavailable": "Cobertura de datos no disponible en esta respuesta",
-    "disclaimerShort": "Investigación, no asesoramiento financiero",
     "fullCoverage": "Cobertura completa: no falta ningún bloque de datos.",
     "inPortfolio": "En cartera",
     "inWatchlist": "En watchlist",
