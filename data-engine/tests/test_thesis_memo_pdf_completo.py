@@ -18,6 +18,7 @@ from app.models import (
     Claim,
     ClaimEvidence,
     Company,
+    Document,
     Portfolio,
     Position,
     SourceAudit,
@@ -38,6 +39,7 @@ TABLES = [
     FundamentalModelVersion.__table__,
     Portfolio.__table__,
     Position.__table__,
+    Document.__table__,
 ]
 
 
@@ -144,8 +146,9 @@ def test_memo_completo_posicion_peso_sensibilidad_fuentes_y_metadatos():
     assert "### Sensibilidad de escenarios (derivada)" in memo
     assert "| Bajista | 40,00 EUR | 25 % | -27,3 % | 10,00 EUR |" in memo
     assert "Suma de contribuciones: 50,00 EUR" in memo
-    # Fuentes con cita exacta, nivel en espanol y enlace Markdown.
-    assert "[primaria] Ventas de 39.864 millones." in memo
+    # Fuentes: bibliografía numerada con cita exacta, nivel en español y enlace.
+    assert "1. [primaria]" in memo
+    assert "Ventas de 39.864 millones." in memo
     assert "«Las ventas crecieron un 3,2%»" in memo
     assert "[fuente](https://example.com/resultados)" in memo
     assert "(registrada el 12 dic 2026)" in memo
@@ -194,3 +197,195 @@ def test_borrador_no_lleva_posicion_ni_cifras_en_metadatos():
     assert '"price":null' in memo
     assert '"rating":null' in memo
     assert "Sensibilidad de escenarios" not in memo
+
+
+def _seed_expert_panel(db, company, thesis):
+    """Corrida persistida del panel: otra versión borrador + sección expert_team."""
+    panel_thesis = ThesisVersion(
+        company_id=company.id, version=4, status="draft", rating="watch",
+        thesis_markdown="# Equipo de expertos", executive_summary="Panel.",
+        input_fingerprint="panel-1",
+    )
+    panel_thesis.created_at = datetime(2026, 12, 12, 10, 0, tzinfo=UTC)
+    panel_thesis.updated_at = panel_thesis.created_at
+    db.add(panel_thesis)
+    db.flush()
+    section = ThesisSection(
+        thesis_version_id=panel_thesis.id, company_id=company.id,
+        section_key="expert_team", title="Equipo de expertos",
+        body="Veredicto del equipo.", status="draft", order_index=850,
+        metadata_={
+            "source": "expert_team", "workflow_run_id": 77,
+            "verdict": {"source": "judge", "label": "positive",
+                        "rationale": "La evidencia fundamental pesa más."},
+            "judge_timed_out": False,
+            "validated_claims": 3, "dropped_claims": 1,
+            "experts": [
+                {"name": "fundamental", "status": "ok", "stance": "positive",
+                 "summary": "Márgenes sólidos.",
+                 "claims": [{"text": "Margen bruto del 58,3 %.", "citations": ["s1"]}],
+                 "dropped": [{"text": "Sin cita.", "reason": "no_citation"}]},
+                {"name": "risk", "status": "ok", "stance": "negative",
+                 "summary": "Valoración exigente.",
+                 "claims": [{"text": "PER de 29,4 veces.", "citations": ["s1"]}],
+                 "dropped": []},
+            ],
+            "sources": [{"id": "s1", "title": "Resultados FY2025",
+                         "url": "https://example.com/resultados", "date": "2026-03-11"}],
+            "conflicts": [{"type": "stance", "positive": ["fundamental"],
+                           "negative": ["risk"]}],
+        },
+    )
+    section.created_at = datetime(2026, 12, 12, 10, 0, tzinfo=UTC)
+    section.updated_at = section.created_at
+    db.add(section)
+    db.commit()
+    return panel_thesis
+
+
+def test_v2_catalizadores_completos_y_reglas_medibles():
+    db, company, thesis = _db()
+    thesis.catalysts = [
+        {"label": "Resultados FY2026", "date": "2027-03-10", "confirmed": True,
+         "time": "time-pre-market", "eps_forecast": 2.1, "fiscal_label": "FY2026",
+         "url": "https://example.com/agenda"},
+        {"label": "Próximo informe (estimado)", "date": "2027-06-03",
+         "estimated": True, "basis": "cadencia de informes"},
+        {"label": "Subvención oficial", "date": "2027-01-15",
+         "amount": "12 M€", "source": "official_catalyst"},
+    ]
+    thesis.invalidation_rules = [
+        {"metric": "precio", "operator": ">", "threshold": 50,
+         "description": "El precio supera el valor base."},
+        {"metric": "metrica:roic", "operator": "<", "threshold": 0.08,
+         "description": None},
+    ]
+    db.commit()
+    memo = build_memo_markdown(db, company, thesis)
+    assert "| 10 mar 2027 | Resultados FY2026 | confirmado |" in memo
+    assert "antes de la apertura" in memo
+    assert "BPA estimado 2,10" in memo
+    assert "[fuente](https://example.com/agenda)" in memo
+    assert "| 3 jun 2027 | Próximo informe (estimado) | estimado |" in memo
+    assert "importe 12 M€" in memo
+    # Reglas medibles en tabla.
+    assert "### Reglas medibles que vigila GerarAI" in memo
+    assert "| precio | > | 50 | El precio supera el valor base. |" in memo
+    assert "| roic | < | 0,08 | — |" in memo
+    # Gráfico de escenarios emitido con las cifras persistidas.
+    assert "```gerarai-chart" in memo
+    assert '"values": [40.0, 50.0, 60.0, 50.0]' in memo
+
+
+def test_v2_fuentes_join_documento_sin_duplicar():
+    db, company, thesis = _db()
+    doc = Document(
+        company_id=company.id, title="Resultados consolidados FY2025",
+        source_type="IR", source_url="https://example.com/doc",
+        published_at=datetime(2026, 3, 11, tzinfo=UTC),
+    )
+    db.add(doc)
+    db.flush()
+    # Evidencia como la de la generación: document_id sin source_url ni quote.
+    claim2 = Claim(company_id=company.id, thesis_version_id=thesis.id,
+                   statement="Caja neta de 10.958 millones.", claim_type="thesis")
+    db.add(claim2)
+    db.flush()
+    db.add(ClaimEvidence(claim_id=claim2.id, document_id=doc.id,
+                         source_tier="official", summary="Nota"))
+    claim3 = Claim(company_id=company.id, thesis_version_id=thesis.id,
+                   statement="Beneficio neto de 6.220 millones.", claim_type="thesis")
+    db.add(claim3)
+    db.flush()
+    db.add(ClaimEvidence(claim_id=claim3.id, document_id=doc.id,
+                         source_tier="official", summary="Nota",
+                         quote="El beneficio neto se incrementó un 6,0%"))
+    db.commit()
+    memo = build_memo_markdown(db, company, thesis)
+    # Bibliografía numerada: la fuente del documento aparece una sola vez
+    # con sus dos afirmaciones; la de URL directa es otra entrada.
+    assert memo.count("**Resultados consolidados FY2025**") == 1
+    assert "publicado el 11 mar 2026" in memo
+    assert "[fuente](https://example.com/doc)" in memo
+    assert "Caja neta de 10.958 millones." in memo
+    assert "«El beneficio neto se incrementó un 6,0%»" in memo
+    assert "1. [primaria]" in memo
+    assert "2. [oficial]" in memo
+
+
+def test_v2_grupo_expertos_presente_ausente_y_con_puerta():
+    db, company, thesis = _db()
+    # Sin corrida: se declara, no se inventa.
+    memo = build_memo_markdown(db, company, thesis, include_expert_panel=True)
+    assert "## Grupo de expertos" in memo
+    assert "Sin corrida del panel registrada" in memo
+    # Sin la opción (conocimiento/audio): ni sección ni declaración.
+    memo_default = build_memo_markdown(db, company, thesis)
+    assert "Grupo de expertos" not in memo_default
+
+    _seed_expert_panel(db, company, thesis)
+    memo = build_memo_markdown(db, company, thesis, include_expert_panel=True)
+    assert "Última corrida persistida del panel: 12 dic 2026" in memo
+    assert "borrador no aprobado" in memo
+    assert "Veredicto del juez: **a favor**." in memo
+    assert "La evidencia fundamental pesa más." in memo
+    assert "| Fundamental | a favor | respondió | 1 | 1 |" in memo
+    assert "| Riesgo | en contra | respondió | 1 | 0 |" in memo
+    assert "Margen bruto del 58,3 %. [1]" in memo
+    assert "Fundamental a favor y Riesgo en contra." in memo
+    assert "1. Resultados FY2025 (11 mar 2026)" in memo
+    # La sección genérica no duplica el panel y el borrador no lo lleva.
+    assert "### Equipo de expertos" not in memo
+    memo_draft = build_memo_markdown(
+        db, company, thesis, draft=True, include_expert_panel=True)
+    assert "Grupo de expertos" not in memo_draft
+    assert "Veredicto del juez" not in memo_draft
+
+
+def test_v2_dedupe_analisis_y_fail_open():
+    db, company, thesis = _db()
+    thesis.thesis_markdown = (
+        "# Tesis\n\n"
+        "## 1. Resumen ejecutivo\nResumen duplicado.\n\n"
+        "## 2. Hipótesis\nHipótesis duplicada.\n\n"
+        "## 4. Últimos resultados\nResultados reales.\n\n"
+        "## 3. Modelo de negocio\nNegocio real.\n\n"
+        "## 15. Bear / Base / Bull\nEscenarios duplicados.\n\n"
+        "## 17. Qué invalidaría la tesis\nInvalidación duplicada.\n\n"
+        "## 20. Fuentes\nInventario de ingesta.\n\n"
+        "## Salvedad\nEsto no es recomendación.\n"
+    )
+    db.commit()
+    memo = build_memo_markdown(db, company, thesis)
+    assert "Resumen duplicado." not in memo
+    assert "Hipótesis duplicada." not in memo
+    assert "Escenarios duplicados." not in memo
+    assert "Invalidación duplicada." not in memo
+    assert "Apartado «1. Resumen ejecutivo» del texto persistido: ver «Resumen ejecutivo»" in memo
+    assert "### 20. Cobertura de ingesta" in memo
+    # Reorden profesional: negocio (3) antes que resultados (4); salvedad al final.
+    assert memo.index("### 3. Modelo de negocio") < memo.index("### 4. Últimos resultados")
+    assert memo.index("### Salvedad") > memo.index("### 20. Cobertura de ingesta")
+
+    # Fail-open: título que no casa exacto se imprime entero y no se reordena.
+    thesis.thesis_markdown = (
+        "# Tesis\n\n## 4. Últimos resultados\nResultados.\n\n"
+        "## 2. Hipótesis de trabajo\nHipótesis distinta que no casa.\n"
+    )
+    db.commit()
+    memo2 = build_memo_markdown(db, company, thesis)
+    assert "Hipótesis distinta que no casa." in memo2
+    assert "Apartado «2." not in memo2
+    assert memo2.index("### 4. Últimos resultados") < memo2.index("### 2. Hipótesis de trabajo")
+
+
+def test_v2_impacto_en_cartera_por_escenario():
+    db, company, thesis = _db()
+    memo = build_memo_markdown(db, company, thesis, include_position=True)
+    # 100 acciones; cartera total base 10.000; escenarios 40/50/60/50.
+    assert "#### Impacto en cartera por escenario (derivado)" in memo
+    # Bajista: importe 4.000; peso 4.000/(10.000-5.500+4.000)=47,06 %.
+    assert "| Bajista | 40,00 EUR | 4.000,00 EUR | 47,06 % |" in memo
+    # Base/esperado: importe 5.000; peso 5.000/9.500=52,63 %.
+    assert "| Base | 50,00 EUR | 5.000,00 EUR | 52,63 % |" in memo
+    assert "| Alcista | 60,00 EUR | 6.000,00 EUR | 57,14 % |" in memo
