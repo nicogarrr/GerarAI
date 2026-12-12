@@ -44,7 +44,7 @@ def default_experts() -> list[ExpertSpec]:
             typical_s=14.0,
             broad=True,
             prompt_name="expert_fundamental",
-            tools=("financial_facts", "thesis_value_drivers", "investment_principles_and_lessons"),
+            tools=("financial_facts", "moat_quality", "thesis_value_drivers", "investment_principles_and_lessons"),
             keywords=("fundamental", "ingresos", "ventas", "margen", "beneficio", "caja", "balance",
                       "crecimiento", "revenue", "margin", "earnings", "cash flow", "growth"),
         ),
