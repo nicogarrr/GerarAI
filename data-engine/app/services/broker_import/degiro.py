@@ -42,6 +42,8 @@ from app.services.transaction_import_service import (
     _MAX_NUMERIC_20_2,
     _MAX_NUMERIC_20_6,
     _MIN_STORED_QUANTITY,
+    ImportReconciliation,
+    ImportStatementCash,
     ParsedTransaction,
     RowValidationError,
     TransactionImportPreviewResponse,
@@ -301,12 +303,36 @@ class DegiroAccountParser:
         )
 
     def parse(self, headers: list[str], rows: list[list[str]]) -> TransactionImportPreviewResponse:
-        mark = file_decimal_mark(rows, [8])
+        mark = file_decimal_mark(rows, [8, 10])
         items: list[ParsedTransaction] = []
         errors: list[RowValidationError] = []
         skipped = SkipLedger()
+        # Columna Saldo (9 divisa, 10 importe): ancla de caja del extracto.
+        # Gana la fila de fecha mas reciente (a igual fecha, la ultima del
+        # fichero: el orden intradia del export es el de ejecucion).
+        saldo: tuple[str, int, ImportStatementCash] | None = None
 
         for row_idx, row in enumerate(rows, start=2):
+            saldo_amount = number_or_none(_cell(row, 10), mark)
+            if saldo_amount is not None and _cell(row, 9):
+                try:
+                    saldo_day = parse_flexible_date(_cell(row, 0), month_first=False).isoformat()
+                    saldo_ccy = normalize_currency_cell(_cell(row, 9))
+                except ValueError:
+                    saldo_day = None
+                if saldo_day is not None and (
+                    saldo is None or (saldo_day, row_idx) >= (saldo[0], saldo[1])
+                ):
+                    saldo = (
+                        saldo_day,
+                        row_idx,
+                        ImportStatementCash(
+                            currency=saldo_ccy,
+                            amount=float(saldo_amount),
+                            as_of=saldo_day,
+                            source="degiro_account_saldo",
+                        ),
+                    )
             desc = _norm(_cell(row, 5))
             if _TRADE_RE.match(_cell(row, 5)):
                 skipped.add(
@@ -396,7 +422,10 @@ class DegiroAccountParser:
                 )
             )
 
-        return _response(rows, items, errors, skipped.warnings(), self.name)
+        response = _response(rows, items, errors, skipped.warnings(), self.name)
+        if saldo is not None:
+            response.reconciliation = ImportReconciliation(statement_cash=[saldo[2]])
+        return response
 
 
 TRANSACTIONS_PARSER = DegiroTransactionsParser()

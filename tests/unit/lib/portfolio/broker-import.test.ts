@@ -95,11 +95,15 @@ describe('broker-import', () => {
         const summary = summaryFromReconciliation({
             positions: [{ ticker: 'AAA', currency: 'EUR', quantity_delta: 6, legs: 2 }],
             cash: [{ currency: 'EUR', amount: -564 }],
+            statement_cash: [{ currency: 'EUR', amount: 9098.75, as_of: '2025-03-16', source: 'degiro_account_saldo' }],
             date_from: '2025-01-03', date_to: '2025-02-04', legs: 5,
             rows_without_leg: 1, cash_is_statement_balance: false, note: 'x',
         });
         expect(summary.positions[0].quantityDelta).toBe(6);
         expect(summary.cash).toEqual([{ currency: 'EUR', amount: -564 }]);
+        expect(summary.statementCash).toEqual([
+            { currency: 'EUR', amount: 9098.75, asOf: '2025-03-16' },
+        ]);
         expect(summary.legs).toBe(5);
     });
 

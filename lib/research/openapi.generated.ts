@@ -12403,9 +12403,11 @@ export interface components {
          *
          *     ``cash`` es el efecto de las patas importadas, NO el saldo del extracto:
          *     ingresos, retiradas, intereses y comisiones de cuenta se omiten con aviso
-         *     (el ledger no admite deposit/withdrawal) y ningun parser lee el saldo
-         *     final, asi que ``cash_is_statement_balance`` es siempre False hoy y la
-         *     nota lo declara en vez de fingir un cuadre al centimo contra el extracto.
+         *     (el ledger no admite deposit/withdrawal), asi que
+         *     ``cash_is_statement_balance`` es siempre False y la nota lo declara en
+         *     vez de fingir un cuadre al centimo contra el extracto. Cuando el
+         *     extracto trae saldo (DEGIRO Estado de cuenta, MyInvestor Movimientos)
+         *     va aparte en ``statement_cash`` como ancla fechada, sin aplicarse.
          */
         ImportReconciliation: {
             /**
@@ -12442,6 +12444,31 @@ export interface components {
              * @default 0
              */
             rows_without_leg: number;
+            /**
+             * Statement Cash
+             * @default []
+             */
+            statement_cash: components["schemas"]["ImportStatementCash"][];
+        };
+        /**
+         * ImportStatementCash
+         * @description Saldo de efectivo LEIDO del extracto (ancla de conciliacion).
+         *
+         *     No se aplica a la caja de la cartera: ``CashBalance`` es una foto por
+         *     divisa del tenant sin cuenta de broker, asi que fijarlo desde un
+         *     extracto pisaria el efectivo de las demas cuentas. Se expone fechado y
+         *     con su fuente para que el usuario ajuste la caja contra una cifra del
+         *     extracto, no contra el efecto de las patas.
+         */
+        ImportStatementCash: {
+            /** Amount */
+            amount: number;
+            /** As Of */
+            as_of?: string | null;
+            /** Currency */
+            currency: string;
+            /** Source */
+            source: string;
         };
         /**
          * InferredInputCreate

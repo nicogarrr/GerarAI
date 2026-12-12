@@ -30,6 +30,8 @@ export interface BrokerPreviewItem {
 export interface BrokerReconciliation {
     positions: { ticker: string; currency: string; quantity_delta: number; legs: number }[];
     cash: { currency: string; amount: number }[];
+    // Saldo leido del extracto (ancla fechada): no se aplica a la caja.
+    statement_cash?: { currency: string; amount: number; as_of: string | null; source: string }[];
     date_from: string | null;
     date_to: string | null;
     legs: number;
@@ -104,6 +106,7 @@ export interface BrokerCashDelta {
 export interface BrokerPreviewSummary {
     positions: BrokerPositionDelta[];
     cash: BrokerCashDelta[];
+    statementCash: { currency: string; amount: number; asOf: string | null }[];
     dateFrom: string | null;
     dateTo: string | null;
     legs: number;
@@ -141,6 +144,7 @@ export function summarizeBrokerPreview(items: BrokerPreviewItem[]): BrokerPrevie
         cash: [...cash.entries()]
             .map(([currency, amount]) => ({ currency, amount: Math.round(amount * 100) / 100 }))
             .sort((a, b) => a.currency.localeCompare(b.currency)),
+        statementCash: [],
         dateFrom: dates[0] ?? null,
         dateTo: dates[dates.length - 1] ?? null,
         legs: items.length,
@@ -219,6 +223,9 @@ export function summaryFromReconciliation(rec: BrokerReconciliation): BrokerPrev
             quantityDelta: pos.quantity_delta, legs: pos.legs,
         })),
         cash: rec.cash.map((cash) => ({ currency: cash.currency, amount: cash.amount })),
+        statementCash: (rec.statement_cash ?? []).map((cash) => ({
+            currency: cash.currency, amount: cash.amount, asOf: cash.as_of,
+        })),
         dateFrom: rec.date_from,
         dateTo: rec.date_to,
         legs: rec.legs,

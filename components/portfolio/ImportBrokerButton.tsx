@@ -285,6 +285,31 @@ export default function ImportBrokerButton() {
                                     </p>
                                 </section>
                             )}
+                            {summary && summary.statementCash.length > 0 && (
+                                <section className="mt-4" aria-label={ti('portfolio.importBroker.statementCashTitle')}>
+                                    <h3 className="text-sm font-semibold text-gray-100">
+                                        {ti('portfolio.importBroker.statementCashTitle')}
+                                    </h3>
+                                    <ul className="mt-2 space-y-1 text-sm tabular-nums text-gray-300">
+                                        {summary.statementCash.map((cash) => (
+                                            <li key={cash.currency} className="flex justify-between gap-3">
+                                                <span>
+                                                    {cash.currency}
+                                                    {cash.asOf && (
+                                                        <span className="text-xs text-gray-500">
+                                                            {' · '}{ti('portfolio.importBroker.statementCashAsOf', { date: cash.asOf })}
+                                                        </span>
+                                                    )}
+                                                </span>
+                                                <span>{f.formatMoney(cash.amount, cash.currency)}</span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                    <p className="mt-2 text-xs leading-relaxed text-gray-500">
+                                        {ti('portfolio.importBroker.statementCashNote')}
+                                    </p>
+                                </section>
+                            )}
                             {issueList(
                                 ti('portfolio.importBroker.errorsTitle', { count: preview.errors.length }),
                                 preview.errors,

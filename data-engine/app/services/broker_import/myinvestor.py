@@ -33,6 +33,8 @@ from app.services.transaction_import_service import (
     _ISIN_RE,
     _MAX_NUMERIC_20_6,
     _MIN_STORED_QUANTITY,
+    ImportReconciliation,
+    ImportStatementCash,
     ParsedTransaction,
     RowValidationError,
     TransactionImportPreviewResponse,
@@ -331,7 +333,25 @@ class MyInvestorMovementsParser:
                     row_no,
                 )
         warnings.extend(skipped.warnings())
-        return _response(len(data), [], [], warnings, self.name)
+        response = _response(len(data), [], [], warnings, self.name)
+        # «Saldo Final» (fecha, concepto expandido, importe en la ultima
+        # columna): ancla de caja del extracto en EUR, como el resto de
+        # importes de este export. No se aplica a la caja de la cartera.
+        for row in rows:
+            if len(row) > 1 and _norm(row[1].text).startswith("saldo final"):
+                amount = _es_number(row[-1].text)
+                if amount is not None:
+                    response.reconciliation = ImportReconciliation(
+                        statement_cash=[
+                            ImportStatementCash(
+                                currency="EUR",
+                                amount=float(amount),
+                                as_of=_iso_date(_cell_text(row, 0)),
+                                source="myinvestor_saldo_final",
+                            )
+                        ]
+                    )
+        return response
 
 
 FUNDS_PARSER = MyInvestorFundsParser()
