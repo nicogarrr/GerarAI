@@ -401,6 +401,8 @@ interface TodayPriorityProps {
     watchlistLoading: boolean;
     watchlistError: string | null;
     watchlistStaleAt: string | null;
+    portfolioDailyChange: PortfolioSummary['dailyChange'];
+    portfolioStaleAt: string | null;
 }
 
 /**
@@ -409,10 +411,10 @@ interface TodayPriorityProps {
  * la alerta disparada más reciente con su conteo de 24 h, el mayor
  * movimiento del día entre las últimas añadidas a la watchlist (alcance
  * declarado: la vista previa son 3 filas, no la lista entera) y la
- * oportunidad de más potencial. La fila de cartera NO vive aquí: no hay
- * variación diaria de cartera en los datos del inicio (la G/P es desde la
- * compra) y pintarla como «de hoy» sería inventar; su tarjeta de abajo ya
- * enlaza a la posición que más se mueve (auditoría A10). Cada fila aparece
+ * oportunidad de más potencial y (A20) la variación de la última foto
+ * diaria de cartera, que viaja en el resumen ya leído: si la foto no es de
+ * hoy se fecha, nunca se disfraza de hoy, y sin foto comparable no hay fila
+ * (la G/P desde la compra sigue solo en su tarjeta). Cada fila aparece
  * cuando su lectura llega; sin filas, la tarjeta no se pinta. Si una
  * lectura falla sin dato guardado, su fila simplemente no aparece: el
  * error lo cuenta su tarjeta de abajo, dueña del dato.
@@ -431,10 +433,12 @@ function TodayPriority({
     watchlistLoading,
     watchlistError,
     watchlistStaleAt,
+    portfolioDailyChange,
+    portfolioStaleAt,
 }: TodayPriorityProps) {
     const t = useT();
     const locale = useLocale();
-    const { formatMarketDate, formatPercent, formatUserDateTime } = useFormat();
+    const { formatMarketDate, formatMoney, formatPercent, formatUserDateTime } = useFormat();
     // «Ahora» fijado al montar: el conteo de 24 h no debe cambiar entre renders.
     const [mountedAt] = useState(() => Date.now());
 
@@ -525,7 +529,32 @@ function TodayPriority({
         }
     }
 
-    const rows = [alertRow, watchlistRow, opportunityRow].filter((row): row is TodayRow => row !== null);
+    let portfolioRow: TodayRow | null = null;
+    if (portfolioDailyChange) {
+        const dc = portfolioDailyChange;
+        const notes = [
+            dc.isToday
+                ? t('home.changes.portfolioVs', { date: formatMarketDate(dc.previousDate) })
+                : t('home.changes.portfolioLastSnapshot', { date: formatMarketDate(dc.snapshotDate), previous: formatMarketDate(dc.previousDate) }),
+            dc.pricingCoverage < 1
+                ? t('home.changes.portfolioCoverage', { pct: formatPercent(dc.pricingCoverage, { digits: 0 }) })
+                : null,
+            dc.netExternalFlowBase !== 0 ? t('home.changes.portfolioFlowExcluded') : null,
+            portfolioStaleAt ? t('home.portfolio.cachedAt', { time: formatUserDateTime(portfolioStaleAt) }) : null,
+        ].filter(Boolean);
+        portfolioRow = {
+            label: t('home.changes.portfolio'),
+            text: t('home.changes.portfolioText', {
+                value: formatPercent(dc.dailyReturn, { digits: 2, signDisplay: 'always' }),
+                amount: formatMoney(dc.amountBase, dc.baseCurrency, { signDisplay: 'always' }),
+            }),
+            href: '/portfolio',
+            external: false,
+            note: notes.join(' · '),
+        };
+    }
+
+    const rows = [portfolioRow, alertRow, watchlistRow, opportunityRow].filter((row): row is TodayRow => row !== null);
     if (rows.length === 0) return null;
 
     return (
@@ -679,6 +708,8 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                 watchlistLoading={watchlistLoading}
                 watchlistError={watchlistError}
                 watchlistStaleAt={watchlistStaleAt}
+                portfolioDailyChange={portfolioSummary?.dailyChange ?? null}
+                portfolioStaleAt={portfolioStaleAt}
             />
 
             {/* 1 · Cartera hoy. La frase «tu cartera en una línea» vive DENTRO de
