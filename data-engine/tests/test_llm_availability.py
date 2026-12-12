@@ -329,3 +329,49 @@ def test_seed_quota_breakers_extends_never_shortens():
     base.seed_quota_breakers([('opencode-go', 'm')], 'go-key', time.time() + 60)
     base.seed_quota_breakers([('opencode-go', 'm')], 'go-key', time.time() - 60)
     assert base._interactive_quota_breaker[('opencode-go', 'm')] == seeded
+
+
+def test_fetch_cached_go_quota_failure_is_cached_briefly(monkeypatch):
+    """A15: si /usage falla, no se reconsulta en cada apertura del panel.
+
+    La cache negativa de #8051 solo cubria lecturas validas: con OpenCode
+    caido cada comprobacion de disponibilidad pagaba el timeout de 5 s.
+    """
+    from app.llm import opencode_usage
+
+    monkeypatch.setattr(opencode_usage, "_go_resets_cache", {
+        "resets_at": None, "at": 0.0, "checked": False, "failed_at": None,
+    })
+    calls = []
+
+    async def failing_fetch(*a, **k):
+        calls.append(True)
+        return None
+
+    monkeypatch.setattr(opencode_usage, "fetch_go_usage", failing_fetch)
+    assert opencode_usage.fetch_cached_go_weekly_resets_at(
+        "https://opencode.ai/zen/go/v1", "k") is None
+    assert opencode_usage.fetch_cached_go_weekly_resets_at(
+        "https://opencode.ai/zen/go/v1", "k") is None
+    assert len(calls) == 1
+
+
+def test_fetch_cached_go_quota_failure_keeps_last_known_future_date(monkeypatch):
+    """A15: un fallo de /usage no borra la fecha de renovacion conocida."""
+    import time as _time
+
+    from app.llm import opencode_usage
+
+    monkeypatch.setattr(opencode_usage, "_go_resets_cache", {
+        "resets_at": "2999-12-13T00:00:00Z",
+        # Lectura valida ya fuera del TTL de 15 min.
+        "at": _time.monotonic() - opencode_usage.GO_RESETS_CACHE_TTL_SECONDS - 1,
+        "checked": True, "failed_at": None,
+    })
+
+    async def failing_fetch(*a, **k):
+        return None
+
+    monkeypatch.setattr(opencode_usage, "fetch_go_usage", failing_fetch)
+    assert opencode_usage.fetch_cached_go_weekly_resets_at(
+        "https://opencode.ai/zen/go/v1", "k") == "2999-12-13T00:00:00Z"
