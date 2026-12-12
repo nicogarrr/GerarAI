@@ -14,7 +14,8 @@ import { type PortfolioHolding, type PortfolioSummary } from '@/lib/actions/port
 import { type HomeOpportunity, type HomeWatchlistItem } from '@/lib/actions/home-overview.actions';
 import { type TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
 import type { HomeAlertRule } from '@/lib/home/read-section';
-import { holdingDisplayMode } from '@/lib/portfolio/holding-display';
+import { holdingDisplayMode, valuationHoldLabel } from '@/lib/portfolio/holding-display';
+import { buildAllocationSlices } from '@/lib/portfolio-allocation';
 import { alertCardDestination, alertThesisHref } from '@/lib/alerts/card-destination';
 import { alertCardCopy, alertCardIsPublishable } from '@/lib/alerts/card-copy';
 import { ExternalNewsHeadline } from '@/components/research/ExternalNewsHeadline';
@@ -648,15 +649,32 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
     // (.sort() mutaba el array del estado) y recalcula solo si cambian los datos.
     const sortedHoldings = useMemo(() => {
         if (!portfolioSummary) return [];
+        // Orden: primero G/P mostrable (por |%|), después solo-valor (por
+        // valor) y al final sin dato (p. ej. valoración en suspensión, cuyo
+        // valor guardado es rancio y no debe colarse en el top-4, A21).
+        const rank = (h: PortfolioHolding) => {
+            const mode = holdingDisplayMode(h);
+            return mode === 'gain' ? 0 : mode === 'value' ? 1 : 2;
+        };
         return [...portfolioSummary.holdings]
             .sort((a, b) => {
-                const aCost = holdingDisplayMode(a) === 'gain';
-                const bCost = holdingDisplayMode(b) === 'gain';
-                if (aCost !== bCost) return aCost ? -1 : 1;
-                return aCost ? Math.abs(b.gainPercent) - Math.abs(a.gainPercent) : b.value - a.value;
+                const byRank = rank(a) - rank(b);
+                if (byRank !== 0) return byRank;
+                return rank(a) === 0 ? Math.abs(b.gainPercent) - Math.abs(a.gainPercent) : b.value - a.value;
             })
             .slice(0, 4);
     }, [portfolioSummary]);
+
+    // Peso por posición con el MISMO denominador que Cartera (donut y tabla
+    // de posiciones): suma de valores conocidos sin suspensión, vía
+    // buildAllocationSlices. Antes Inicio dividía por equityValue del
+    // backend, que excluye además las posiciones sin FX: el mismo peso
+    // salía distinto en las dos pantallas (A21).
+    const holdingWeights = useMemo(() => new Map(
+        buildAllocationSlices((portfolioSummary?.holdings ?? []).filter(
+            (holding) => !holding.valueMissing && !holding.valuationHold,
+        )).map((slice) => [slice.symbol, slice.percentage]),
+    ), [portfolioSummary]);
 
     // Nivel DCA y valor justo único de las posiciones que se ven en el inicio.
     const holdingSignals = useHoldingSignalsState(sortedHoldings.map((h) => h.symbol));
@@ -803,10 +821,13 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                                                         // salen de la cotización y se muestran con su divisa.
                                                         <span className="text-right font-mono text-gray-300">
                                                             {formatMoney(h.value, h.baseCurrency)}
-                                                            {portfolioSummary && portfolioSummary.equityValue > 0
-                                                                ? `\u00a0\u00b7 ${formatPercent((h.value / portfolioSummary.equityValue) * 100, { fromRatio: false, digits: 1 })}`
+                                                            {holdingWeights.has(h.symbol)
+                                                                ? `\u00a0\u00b7 ${formatPercent(holdingWeights.get(h.symbol), { fromRatio: false, digits: 1 })}`
                                                                 : ''}
                                                         </span>
+                                                    ) : h.valuationHold ? (
+                                                        // Misma etiqueta que Cartera: nunca el valor guardado.
+                                                        <span className="text-right text-xs text-amber-300">{valuationHoldLabel(h.valuationHold, locale)}</span>
                                                     ) : (
                                                         <span className="font-mono text-gray-500">{NA}</span>
                                                     )}
