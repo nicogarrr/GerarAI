@@ -89,7 +89,7 @@ PROVIDER_INVENTORY: tuple[ProviderCard, ...] = (
         fallback="ninguno", if_down="sin cifra, estado no_disponible con aviso literal",
         stale_policy=STALE_MACRO,
         source="app/services/connectors/fed_iorb.py",
-        health_key=None,  # pendiente de alta en data_source_health
+        health_key="fed_iorb",
     ),
     ProviderCard(
         key="fed_h41", name="Board of Governors (H.4.1)",
@@ -120,7 +120,7 @@ PROVIDER_INVENTORY: tuple[ProviderCard, ...] = (
         if_down="status unavailable con aviso: TreasuryDirect no devuelve resultados verificables",
         stale_policy=STALE_MACRO,
         source="app/services/connectors/treasurydirect_auctions.py",
-        health_key=None,  # pendiente de alta en data_source_health
+        health_key="treasury_auctions",
     ),
     ProviderCard(
         key="ecb", name="Banco Central Europeo",
@@ -280,7 +280,7 @@ PROVIDER_INVENTORY += (
         if_down="sin tipos nuevos; la ingesta registra el fallo y no inventa el último",
         stale_policy=STALE_PRECIOS,
         source="app/services/twelvedata_fx_ingest.py",
-        health_key=None,  # pendiente de alta en data_source_health
+        health_key="twelvedata",
     ),
     ProviderCard(
         key="finnhub", name="Finnhub",
@@ -498,7 +498,7 @@ PROVIDER_INVENTORY += (
         fallback="ninguno", if_down="sin datos nuevos, con registro del fallo",
         stale_policy=STALE_DOCUMENTOS,
         source="app/services/connectors/amf_vad.py",
-        health_key=None,  # sin clave en data_source_health; la ficha existe en macro_source_registry
+        health_key="amf_vad",
     ),
     ProviderCard(
         key="tracefour", name="Tracefour (PDMR UK)",
