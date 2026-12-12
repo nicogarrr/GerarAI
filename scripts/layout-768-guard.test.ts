@@ -36,7 +36,7 @@ test('F319: la pista del grid de escenarios puede encoger para que la tabla haga
     assert.match(modelPanels, /aria-label=\{ti\('research\.model\.scenariosLabel'\)\} className="hidden overflow-x-auto md:block"/);
     // F27: la pista de escenarios solo se renderiza si el modelo es publicable
     // (sin WACC publicable no se muestran escenarios; regla de Nico 2026-10-16).
-    assert.match(modelPanels, /\{model\.publishable \? \(/);
+    assert.match(modelPanels, /\{model\.publishable && hasScenarioValuation \? \(/);
 });
 
 test('F320: el nombre de métrica irrompible no empuja el badge fuera de la tarjeta a 768px', () => {

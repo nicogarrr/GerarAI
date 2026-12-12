@@ -15,7 +15,7 @@ const retry = readFileSync('components/system/BackendOfflineAutoRetry.tsx', 'utf
 
 describe('backend offline auto-retry guard', () => {
   it('BackendOffline monta el reintento automático', () => {
-    assert.match(offline, /import \{ BackendOfflineAutoRetry \} from '@\/components\/system\/BackendOfflineAutoRetry';/);
+    assert.match(offline, /import \{ BackendOfflineAutoRetry, ScopedBackendOfflineRetry \} from '@\/components\/system\/BackendOfflineAutoRetry';/);
     assert.match(offline, /<BackendOfflineAutoRetry \/>/);
   });
 
@@ -23,6 +23,7 @@ describe('backend offline auto-retry guard', () => {
     assert.match(retry, /'use client';/);
     assert.match(retry, /RETRY_DELAYS_MS = \[5000, 10000, 20000, 40000\]/);
     assert.match(retry, /router\.refresh\(\)/);
-    assert.match(retry, /attempt >= RETRY_DELAYS_MS\.length/);
+    assert.match(retry, /isBackendRetryExhausted\(state\)/);
+    assert.match(retry, /if \(exhausted\) return;/);
   });
 });

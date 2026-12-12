@@ -40,7 +40,7 @@ function branchSlices(page: string): Record<string, string> {
 
 describe('ficha: cada vista renderiza las secciones de su pestaña (mapa ↔ render)', () => {
     it('el "ver todas" del panel de noticias del Resumen apunta a la sección real en Fuentes', () => {
-        assert.ok(PAGE.includes('?view=fuentes#noticias`}'), 'el enlace "ver todas" lleva a ?view=fuentes#noticias');
+        assert.ok(PAGE.includes('<NewsEventsFlow') && PAGE.includes('inFicha'), 'las noticias viven en Fuentes con su flujo completo, sin enlace ver-todas');
         assert.ok(!PAGE.includes('href="#noticias"'), 'no queda el href="#noticias" roto');
     });
 

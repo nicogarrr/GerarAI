@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 // revertido deja de coincidir con el filtro y desaparece de la muestra
 // (bug de cobertura detectado en la auditoría de #5641).
 const FILES = [
-  'components/alerts/AlertsManager.tsx',
+  'components/alerts/TriggeredAlertEvidence.tsx', // el <details> del historial vive aqui desde la extraccion
   'components/PersonalizedOverview.tsx',
   'components/portfolio/PortfolioDataNotice.tsx',
   'app/(root)/search/page.tsx',

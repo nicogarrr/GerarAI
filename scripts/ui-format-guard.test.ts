@@ -75,8 +75,8 @@ describe('guardas de UI', () => {
     // (el mismo currentStrategy): viven en una sola pestaña. La pestaña
     // «Joyas», «Deep value» y «Radar global» conviven con las cuatro originales.
     const triggerBlocks = [...triggers.matchAll(/<TabsTrigger[\s\S]*?>/g)].map((match) => match[0]);
-    assert.equal(triggerBlocks.length, 8, 'ProPicks tiene picks, joyas, deepvalue, estrategia, backtest, paper trading, radar y oportunidades');
-    for (const value of ['picks', 'joyas', 'deepvalue', 'estrategia', 'backtest', 'paper', 'radar', 'oportunidades']) {
+    assert.equal(triggerBlocks.length, 3, 'ProPicks tiene 3 pestanas superiores: picks, estrategia y backtest (paper/radar/dca son subvistas)');
+    for (const value of ['picks', 'estrategia', 'backtest']) {
       assert.ok(triggerBlocks.some((block) => block.includes(`value="${value}"`)), `falta trigger ${value}`);
     }
     // El contrato original, por trigger y no con un número suelto: cada uno

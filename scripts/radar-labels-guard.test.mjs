@@ -23,7 +23,7 @@ test('la ausencia de cifra es N/D y el yield extremo se marca', () => {
 });
 
 test('el error es honesto: no se sirven candidatos inventados', () => {
-    assert.match(view, /no se han generado candidatos/);
+    assert.match(view, /No se pudo cargar el radar de mercado/); assert.match(view, /Sin candidatos inventados ni cacheados: error honesto/);
     assert.doesNotMatch(view, /recomendaci[oó]n de compra/i);
 });
 

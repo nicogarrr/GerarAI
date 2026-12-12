@@ -78,12 +78,12 @@ describe('QA ficha: cabecera de panel sin solape en movil (6)', () => {
 
 describe('QA ficha: navegación sin scrollbar ni niveles extra (10, revisado 29-oct-2026)', () => {
     it('una sola fila de seis pestañas; sin barra de módulos', () => {
-        const nav = readFileSync('components/research/CompanyNavigation.tsx', 'utf8');
-        // Seis pestañas a un toque alimentadas por TABS; en móvil la fila se
-        // desliza (scroll nativo) y en desktop sobra sitio: nada de una
-        // segunda barra de módulos que desbordaba a 1280px.
-        assert.ok(nav.includes('TABS.map'), 'la fila sale del mapa de pestañas');
-        assert.ok(nav.includes('overflow-x-auto'), 'la fila se desliza en móvil');
+        const nav = readFileSync('components/research/CompanyNavigation.tsx', 'utf8')
+            + readFileSync('components/research/CompanyNavigationTabs.tsx', 'utf8');
+        // Seis pestañas a un toque alimentadas por TABS; en móvil la fila
+        // envuelve (auditoria 5: el scroll horizontal escondia pestañas).
+        assert.ok(nav.includes('tabs.map'), 'la fila sale del mapa de pestañas');
+        assert.ok(nav.includes('flex flex-wrap'), 'la fila envuelve en móvil, sin scroll que esconda pestañas');
         assert.ok(!nav.includes('Módulos de'), 'sin barra de módulos: son secciones ancladas');
     });
 });

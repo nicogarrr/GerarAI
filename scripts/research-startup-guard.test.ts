@@ -7,11 +7,13 @@ test('overview independent reads launch before workspace/market waits and builde
     // Acepta la espera directa o envuelta en ssr.measure('view', ...) (solo observabilidad).
     const barrier = page.search(/const \[watchlist, viewSettled\] = await (?:ssr\.measure\('view', \(\) => )?Promise\.all/);
     assert.ok(barrier > -1, 'barrera watchlist/view encontrada');
-    for (const name of ['overviewPerPromise', 'overviewOwnershipPromise', 'overviewHoldingPromise', 'overviewAnalystsPromise', 'overviewKeyStatsPromise']) {
+    for (const name of ['overviewOwnershipPromise', 'overviewHoldingPromise', 'overviewAnalystsPromise', 'overviewKeyStatsPromise']) {
         const launch = page.indexOf(`const ${name}`);
         assert.ok(launch > identity && launch < barrier, name);
         assert.match(page.slice(launch, barrier), /activeView === 'overview'/);
     }
+    // El PER canonico necesita la cotizacion: se lanza tras la barrera, solo en overview.
+    assert.match(page, /const overviewCanonicalPerPromise = activeView === 'overview'/);
 });
 test('overview and optional sections stream, while DCA mounting stays untouched', () => {
     assert.match(page, /node: <DeferredResearchSection build=\{buildOverviewContent\}/);

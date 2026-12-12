@@ -10,8 +10,10 @@ import test from 'node:test';
 
 test('la campana de alertas no usa Link plano (prefetch al montar)', () => {
     const header = readFileSync('components/Header.tsx', 'utf8');
-    assert.match(header, /<IntentLink href="\/alerts"/);
-    assert.doesNotMatch(header, /<Link href="\/alerts"/);
+    const bell = readFileSync('components/layout/HeaderAlertsLink.tsx', 'utf8');
+    assert.match(header, /<HeaderAlertsLink /);
+    assert.match(bell, /<IntentLink href="\/alerts"/);
+    assert.doesNotMatch(header + bell, /<Link href="\/alerts"/);
 });
 
 test('la barra inferior móvil navega solo con IntentLink', () => {

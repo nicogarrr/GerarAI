@@ -30,7 +30,7 @@ void test('el destino principal prioriza la investigación del ticker', () => {
 
 void test('la tarjeta estira exactamente un enlace y protege el secundario', () => {
     const source: string = readFileSync(new URL('../components/PersonalizedOverview.tsx', import.meta.url), 'utf8');
-    const cardsStart = source.indexOf('triggeredAlerts.map');
+    const cardsStart = source.indexOf('publishableTriggered.map');
     assert.ok(cardsStart > -1);
     const cardsEnd = source.indexOf('})}', source.indexOf('</article>', cardsStart));
     const block = source.slice(cardsStart, cardsEnd);

@@ -33,8 +33,8 @@ describe('audio de tesis', () => {
         const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
         assert.ok(!memo.includes('ThesisAudioPlayer'));
         const at = page.indexOf('<ThesisAudioPlayer');
-        assert.ok(at > 0 && at < page.indexOf('id="tesis-actual"'));
-        assert.match(page.slice(at, at + 400), /entry\.status === 'published'/);
+        assert.ok(at > 0 && at < page.indexOf('<ThesisMemo'), 'audio antes del memo de la tesis actual');
+        assert.match(page.slice(at, at + 400), /entry\.status === 'published'/); assert.match(page.slice(at, at + 400), /sharedPublishedVersion=\{data\.thesis\?\.shared && data\.thesis\.status === 'published'/);
     });
     it('sin tesis publicada se dice sin audio (no es un error) y el proxy reenvía ?version', () => {
         assert.match(player, /t\('research\.thesisAudio\.unpublished'\)/);

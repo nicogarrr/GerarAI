@@ -31,12 +31,15 @@ describe('alerts history traceability guard (F146)', () => {
     });
 
     it('la tarjeta enlaza a la investigación cuando hay ticker', () => {
-        const src = readSource('components/alerts/AlertsManager.tsx');
+        // La evidencia (enlace incluido) vive en TriggeredAlertEvidence,
+        // que AlertsManager pinta en cada tarjeta del historial.
+        assert.ok(readSource('components/alerts/AlertsManager.tsx').includes('<TriggeredAlertEvidence'));
+        const src = readSource('components/alerts/TriggeredAlertEvidence.tsx');
         assert.ok(
             src.includes("href={alertThesisHref(item.ticker)}"),
             'el historial debe enlazar a la investigacion del ticker (pestaña tesis) cuando la alerta tiene ticker',
         );
-        assert.ok(src.includes('item.ticker &&'), 'el enlace solo se muestra con ticker presente (nunca inventado)');
+        assert.ok(src.includes('item.ticker ? ('), 'el enlace solo se muestra con ticker presente (nunca inventado)');
     });
 
     it('la acción frontend propaga el ticker que entrega la API', () => {

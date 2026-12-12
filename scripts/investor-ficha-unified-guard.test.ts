@@ -40,9 +40,9 @@ test('cartas: nunca mezcla un autor distinto ni documentos sin preparar', () => 
     assert.equal(JSON.stringify(exports.investorLetters('desconocido', docs)), '[]');
 });
 
-test('Aprender conserva solo Conceptos y Canales; lectores viejos siguen accesibles', () => {
+test('Aprender enlaza Conceptos, Canales y Videos; lectores viejos siguen accesibles', () => {
     const page = read('app/(root)/inversores/aprender/page.tsx');
-    assert.doesNotMatch(page, /href: '\/inversores\/(cartas|videos)'/);
+    assert.doesNotMatch(page, /href: '\/inversores\/cartas'/); assert.match(page, /href: '\/inversores\/videos'/);
     assert.match(page, /href: '\/inversores\/conceptos'/);
     assert.match(page, /href: '\/inversores\/canales'/);
     assert.match(read('app/(root)/inversores/cartas/[id]/page.tsx'), /investorLetters\(inversor, \[letter\]\)/);

@@ -16,6 +16,6 @@ test('ProPicks mobile tablist wraps instead of clipping tabs mid-word', () => {
     assert.ok(!list.includes('min-w-full'));
     assert.ok(!list.includes('overflow-x-auto'), 'sin scroll horizontal oculto');
     assert.ok(!list.includes('snap-x'), 'sin snap scroll');
-    assert.ok(list.includes("t('propicks.tabs.paper')"));
+    assert.ok(source.includes("['paper', 'propicks.tabs.paper']"), 'paper es subvista de Backtest');
     assert.ok(ES_PROPICKS_JSON.includes('"paper": "Resultados simulados de la IA"'));
 });

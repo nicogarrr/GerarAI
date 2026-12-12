@@ -10,7 +10,7 @@ test('ProPicks never calls an empty selection Top 0 and uses the real refresh ac
  assert.ok(src.includes(": t('propicks.content.noSelection')") && src.includes('"noSelection": "Sin selección"'));
  assert.ok(src.includes('Pulsa «Generar selección ahora»'));
  // #1406: el botón anuncia su estado (etiqueta que cambia con loading).
- assert.ok(src.includes("{loading ? t('propicks.content.refreshing') : t('propicks.content.refresh')}"));
+ assert.ok(src.includes("(loading ? t('propicks.content.refreshing') : t('propicks.content.refresh'))"));
  assert.ok(src.includes("{emptyStateNeedsRun ? (loading ? t('propicks.content.generating') : t('propicks.content.generateNow')) : (loading ? t('propicks.content.refreshing') : t('propicks.content.refresh'))}"));
 });
 test('plan and export avoid repeated page names and English labels', () => {

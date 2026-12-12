@@ -57,6 +57,10 @@ describe('escenarios y base por acción', () => {
         const helper = source('lib/research/listed-share-values.ts');
         assert.ok(!/\*\s*ratio|ratio\s*\*/.test(helper));
         assert.match(source('components/research/ThesisMemo.tsx'), /thesisScenarioDisplay\(/);
-        assert.match(source('app/(root)/research/[ticker]/page.tsx'), /valuationScenarioDisplay\(/);
+        // La valoracion pinta escenarios via ValuationPriceScenarioCards (unidades
+        // verificadas del trace), sin multiplicar por ratio en el cliente.
+        assert.match(source('app/(root)/research/[ticker]/page.tsx'), /<ValuationPriceScenarioCards /);
+        assert.doesNotMatch(source('app/(root)/research/[ticker]/page.tsx'), /adr_ratio\s*\*/);
+        assert.doesNotMatch(source('components/research/ValuationPriceScenarioCards.tsx'), /adr_ratio|ratio\s*\*|\*\s*ratio/);
     });
 });

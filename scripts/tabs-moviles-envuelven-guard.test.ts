@@ -6,7 +6,7 @@ import test from 'node:test';
 
 const SECTION = readFileSync('components/layout/SectionNav.tsx', 'utf8');
 const PROPICKS = readFileSync('components/proPicks/ProPicksTabs.tsx', 'utf8');
-const RESEARCH = readFileSync('components/research/CompanyNavigation.tsx', 'utf8');
+const RESEARCH = readFileSync('components/research/CompanyNavigationTabs.tsx', 'utf8');
 
 test('las tres tiras envuelven en móvil', () => {
     // Decisión de Nico (WhatsApp 2026-10-20 01:34): la barra va PLEGADA en
@@ -25,7 +25,7 @@ test('las tres tiras envuelven en móvil', () => {
     // Ficha (29-oct-2026, «Una fila, no tres menús»): UNA fila de seis
     // pestañas que se desliza en horizontal en móvil (scroll nativo), sin
     // cortar palabras (whitespace-nowrap + shrink-0 en cada pestaña).
-    assert.ok(RESEARCH.includes('overflow-x-auto'), 'ficha: la fila de pestañas se desliza en móvil');
-    assert.ok(RESEARCH.includes('whitespace-nowrap'), 'ficha: las pestañas no cortan palabras');
+    assert.ok(RESEARCH.includes('flex flex-wrap'), 'ficha: la fila de pestañas envuelve en móvil (auditoria 5)');
+    assert.ok(RESEARCH.includes('break-words'), 'ficha: las pestañas envuelven sin cortar la fila');
     assert.ok(RESEARCH.includes('data-testid="company-navigation"'), 'ficha: una sola navegación');
 });

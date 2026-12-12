@@ -15,12 +15,12 @@ describe('ficha: borrador sin veredicto ni cifras en «Última tesis»', () => {
             assert.equal(thesisIsPublic(status), false, String(status));
         }
         assert.match(page, /import \{ thesisIsPublic \} from '@\/lib\/research\/thesis-publication'/);
-        assert.match(page, /thesisIsPublic\(snapshot\.latest_thesis\.status\)/);
+        assert.match(page, /thesisIsPublic\(overviewThesis\.thesis\.status\)/);
 
     });
     it('rating oficial solo con tesis publicada; la final auditada se marca como pendiente', () => {
-        assert.match(page, /thesisIsPublic\(snapshot\.latest_thesis\.status\) && visibleThesisRating/);
-        assert.match(page, /<ThesisSummary thesis=\{snapshot\.latest_thesis\} model=\{snapshot\.model_summary\} locale=\{locale\} \/>/);
+        assert.match(page, /thesisIsPublic\(overviewThesis\.thesis\.status\) && visibleThesisRating\(overviewThesis\.thesis\.rating, snapshot\)/);
+        assert.match(page, /<ThesisSummary thesis=\{overviewThesis\.thesis\} model=\{snapshot\.model_summary\} locale=\{locale\} \/>/);
         assert.match(page, /fichaAuditedDraftNotice/);
         const summary = readFileSync('components/research/ThesisSummary.tsx', 'utf8');
         assert.match(summary, /thesisIsPublic\(thesis\.status\)/);

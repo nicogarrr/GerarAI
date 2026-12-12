@@ -21,7 +21,10 @@ void test('la vista de valoración separa notPublishable antes de pintar número
   assert.ok(fichaEs.engineGuidanceTitle.includes('no precio objetivo'), 'ES conserva el literal');
   const guardAt = view.indexOf('notPublishable');
   assert.ok(guardAt !== -1 && warnAt !== -1, 'aviso visible en la rama no publicable');
-  assert.ok(view.includes("t('research.ficha.bearGuidance')") && view.includes("t('research.ficha.bullGuidance')"), 'los números se etiquetan como orientación');
+  const cards = source('components/research/ValuationPriceScenarioCards.tsx');
+  assert.ok(view.includes('<ValuationPriceScenarioCards price={valuation.current_price} trace={valuation.trace} locale={locale} guidance priceOnly />'), 'la rama no publicable pasa guidance (precio)');
+  assert.ok(view.includes('<ValuationPriceScenarioCards price={null} trace={valuation.trace} locale={locale} guidance />'), 'la rama no publicable pasa guidance (escenarios)');
+  assert.ok(cards.includes("'research.ficha.bearGuidance'") && cards.includes("'research.ficha.bullGuidance'"), 'los números se etiquetan como orientación');
   assert.ok(fichaEs.bearGuidance.includes('(orientación)') && fichaEs.bullGuidance.includes('(orientación)'), 'ES conserva el literal');
 });
 
