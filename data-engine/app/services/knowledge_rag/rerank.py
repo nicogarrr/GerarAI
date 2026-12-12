@@ -14,14 +14,28 @@ class Reranker(Protocol):
     def score(self, query: str, passages: list[str]) -> list[float]: ...  # pragma: no cover
 
 
+# Pasajes por llamada al cross-encoder. Con candidates=100 y chunks legacy
+# de hasta ~2.500 caracteres, un solo batch de 100 dispara las activaciones
+# ONNX: medido en la VM (2026-12-12, eval de doctrina A18) el proceso murio
+# por OOM en el cgroup de 4 GiB de worker-knowledge con e5-large co-residente
+# (RSS 3,84 GiB troceado). El score de un par (query, pasaje) no depende del
+# resto del batch, asi que trocear no cambia el ranking, solo acota el pico.
+RERANK_BATCH_SIZE = 8
+
+
 class FastembedReranker:
     """Cross-encoder ONNX via fastembed. ``Xenova/ms-marco-MiniLM-L-6-v2`` (~80 MB,
     Apache-2.0) es SOLO ingles; para espanol hace falta un multilingue
     (p. ej. ``BAAI/bge-reranker-v2-m3-int8``, ~570 MB: ver docs/knowledge-rag.md).
     """
 
-    def __init__(self, model: str = "Xenova/ms-marco-MiniLM-L-6-v2") -> None:
+    def __init__(
+        self,
+        model: str = "Xenova/ms-marco-MiniLM-L-6-v2",
+        batch_size: int = RERANK_BATCH_SIZE,
+    ) -> None:
         self.model = model
+        self.batch_size = max(1, batch_size)
         self._encoder: Any = None
 
     def score(self, query: str, passages: list[str]) -> list[float]:
@@ -29,7 +43,11 @@ class FastembedReranker:
             from fastembed.rerank.cross_encoder import TextCrossEncoder
 
             self._encoder = TextCrossEncoder(self.model)
-        return [float(s) for s in self._encoder.rerank(query, passages)]
+        scores: list[float] = []
+        for start in range(0, len(passages), self.batch_size):
+            chunk = passages[start : start + self.batch_size]
+            scores.extend(float(s) for s in self._encoder.rerank(query, chunk))
+        return scores
 
 
 class RerankPostprocessor(BaseNodePostprocessor):
