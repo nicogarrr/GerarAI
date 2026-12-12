@@ -27,6 +27,9 @@ describe('FairValueCard', () => {
         expect(card).toHaveTextContent('Tesis publicada v3');
         expect(card).toHaveTextContent('20 nov 2026');
         expect(card).toHaveTextContent('Publicable');
+        // Procedencia honesta (A14 N-2/A15): INFERIDO, nunca OFICIAL.
+        expect(card).toHaveTextContent('INFERIDO');
+        expect(card).not.toHaveTextContent('OFICIAL');
         expect(card).toHaveTextContent('Precedencia: tesis publicada vigente');
         expect(card).not.toHaveTextContent('Orientativo');
     });
@@ -60,6 +63,7 @@ describe('FairValueCard', () => {
         }} ticker="TEST" />);
         const card = screen.getByTestId('fair-value-card');
         expect(card).toHaveTextContent('Sin valor justo publicable');
+        expect(card).toHaveTextContent('SIN_DATOS');
         expect(card).toHaveTextContent('No hay tesis publicada y el motor no dio cifra.');
         expect(card).toHaveTextContent('Faltan: WACC, ingresos');
         expect(card).not.toHaveTextContent('171,22');
