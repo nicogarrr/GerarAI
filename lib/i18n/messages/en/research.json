@@ -1478,6 +1478,9 @@
     "keepThesis": "Reviewed, keeping the thesis",
     "closeNotice": "Close the notice",
     "decisionError": "Your decision could not be saved; the notice is still open.",
+    "inPortfolio": "In Portfolio: {amount} · weight {weight}",
+    "inPortfolioNoValue": "In Portfolio, with no known value right now.",
+    "notInPortfolio": "No Portfolio position.",
     "decisionSaved": "Decision saved."
   },
   "documentsList": {
