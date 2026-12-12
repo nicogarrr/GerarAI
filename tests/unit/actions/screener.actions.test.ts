@@ -36,17 +36,28 @@ describe('exportScreenerResults', () => {
 
     it('genera CSV con cabecera y valores formateados igual que la UI', async () => {
         const csv = await exportScreenerResults([row]);
-        const lines = csv.split('\n');
+        const lines = csv.split(/\r?\n/);
         expect(lines[0]).toBe('Symbol,Name,Price,Change,Change %,Market Cap,P/E,P/B,ROE,Volume,Beta,Sector,Exchange,Type');
         expect(lines).toHaveLength(2);
         const fmt = (v: number, d = 2) => formatNumber(v, { minimumFractionDigits: d, maximumFractionDigits: d });
+        // Las cifras formateadas en es-ES llevan coma decimal: van entre
+        // comillas RFC 4180 para no romper las columnas del CSV.
+        const cell = (v: string) => (v.includes(',') ? `"${v}"` : v);
         expect(lines[1]).toBe([
             'AAPL', 'Apple', fmt(150), fmt(1.5), fmt(1),
             formatNumber(2_500_000_000_000, { minimumFractionDigits: 0, maximumFractionDigits: 0 }),
             fmt(25), fmt(30), fmt(150),
             formatNumber(5_000_000, { minimumFractionDigits: 0, maximumFractionDigits: 0 }),
             fmt(1.2), 'Technology', 'NASDAQ', 'Stock',
-        ].join(','));
+        ].map(cell).join(','));
+    });
+
+    it('neutraliza formula-injection y comas en nombre/sector de proveedor', async () => {
+        const csv = await exportScreenerResults([
+            { ...row, name: '=HYPERLINK("https://atacante.example","x")', sector: 'Tech, Inc.' },
+        ]);
+        expect(csv).toContain(`"'=HYPERLINK(""https://atacante.example"",""x"")"`);
+        expect(csv).toContain('"Tech, Inc."');
     });
 
     it('exige sesión', async () => {
