@@ -184,3 +184,37 @@ def test_transition_review_sets_status_and_notes(db):
     ReviewAlertService().transition_review(review, status="resolved", resolution_notes="done")
     assert review.status == "resolved"
     assert review.resolution_notes == "done"
+
+
+def test_closed_thesis_change_review_does_not_reappear_with_guard(db, monkeypatch):
+    """Cableado total equipo 2: con el flag, cerrar el aviso de un cambio de
+    tesis es terminal para esa evidencia; re-emitir el mismo ThesisChange no
+    crea otra revisión ni reabre la alerta resuelta."""
+    from app.core.config import get_settings
+
+    monkeypatch.setenv("THESIS_CHANGE_CLOSED_ALERT_GUARD_ENABLED", "true")
+    get_settings.cache_clear()
+    try:
+        company = _company(db)
+        change = ThesisChange(
+            company_id=company.id, change_type="update", summary="material",
+            requires_review=True, materiality_score=8,
+        )
+        db.add(change)
+        db.commit()
+        service = ReviewAlertService()
+        first = service.create_from_change(db, change)
+        assert first is not None
+        alert = db.scalar(select(ResearchAlert))
+        assert alert is not None and alert.status == "open"
+        service.transition_review(first, status="resolved", resolution_notes="visto")
+        service.transition_alert(alert, action="resolve", actor="user")
+        db.commit()
+
+        again = service.create_from_change(db, change)
+        assert again is not None and again.id == first.id
+        assert db.scalar(select(func.count()).select_from(ResearchReview)) == 1
+        assert db.scalar(select(func.count()).select_from(ResearchAlert)) == 1
+        assert db.scalar(select(ResearchAlert)).status == "resolved"
+    finally:
+        get_settings.cache_clear()

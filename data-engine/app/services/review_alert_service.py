@@ -63,6 +63,33 @@ class ReviewAlertService:
         if existing:
             return existing
 
+        # Aviso de tesis cerrado no reaparece con la misma evidencia
+        # (cableado total equipo 2, tras flag apagado): la deduplicación de
+        # arriba solo mira revisiones abiertas, así que re-emitir el mismo
+        # ThesisChange (requires_review sigue True hasta que hay versión
+        # nueva) creaba otra revisión y emit_alert reabría la alerta
+        # resuelta. Con el flag, una revisión cerrada del mismo cambio es
+        # terminal para esa evidencia: se devuelve sin emitir aviso. Solo
+        # una evidencia nueva (otro ThesisChange) vuelve a avisar. Mismo
+        # criterio que alert_rule_service y plan_proactivity ya aplican a
+        # sus huellas.
+        if (
+            thesis_change_id is not None
+            and get_settings().thesis_change_closed_alert_guard_enabled
+        ):
+            closed = db.scalar(
+                select(ResearchReview)
+                .where(
+                    ResearchReview.status.in_(["approved", "dismissed", "resolved"]),
+                    ResearchReview.company_id == company_id,
+                    ResearchReview.review_type == review_type,
+                    ResearchReview.thesis_change_id == thesis_change_id,
+                )
+                .limit(1)
+            )
+            if closed:
+                return closed
+
         # Etiqueta de la bandeja, no auto-aprueba ni oculta tickets.
         # nosemgrep: gerarai-broad-except-pass -- marca opcional de Jev (best-effort)
         try:
