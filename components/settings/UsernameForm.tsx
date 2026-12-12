@@ -74,7 +74,7 @@ export default function UsernameForm({ initial }: { initial: string | null }) {
             // texto decía «Aún no tienes nombre». En Ajustes el placeholder
             // nunca es un ejemplo con pinta de valor real.
             placeholder={t('settings.username.placeholder')}
-            className="w-full rounded-lg border border-gray-700 bg-transparent px-3 py-2.5 text-base text-gray-100 placeholder:text-gray-500 focus:border-gray-500 focus:outline-none sm:text-sm"
+            className="w-full rounded-lg border border-gray-700 bg-transparent px-3 py-2.5 text-base text-gray-100 placeholder:text-gray-500 focus-visible:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
           />
         </div>
         <button
