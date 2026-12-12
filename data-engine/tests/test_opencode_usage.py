@@ -113,7 +113,11 @@ async def test_quota_429_honors_retry_after_and_blocks_until_reset():
 
 
 @run_async
-async def test_quota_429_without_retry_after_keeps_short_probe_cooldown():
+async def test_quota_429_without_retry_after_keeps_long_quota_cooldown():
+    # Sin Retry-After, un 429 de cuota agotada usa el fallback largo de
+    # 24 h (base.py: sonda real al expirar), no el corto de 120 s de un
+    # rate limit plano. El test esperaba <=120 desde antes de #7897 y
+    # fallaba en main (auditoría r4 de #8051).
     def handler(req):
         return httpx.Response(429, json={"error": {"message": "weekly quota exhausted"}})
 
@@ -126,8 +130,11 @@ async def test_quota_429_without_retry_after_keeps_short_probe_cooldown():
         provider.interactive_quota_breaker = True
         with pytest.raises(ProviderHTTPError):
             await provider.complete(LLMRequest([Message("user", "hola")], task="chat"))
-        entry = next(b for b in base.breaker_snapshot() if b["provider"] == "opencode-go-subscription")
-        assert entry["seconds_remaining"] <= 120
+        entry = next(
+            b for b in base.breaker_snapshot()
+            if b["provider"] == "opencode-go-subscription" and b["kind"] == "interactive_quota"
+        )
+        assert 86_300 < entry["seconds_remaining"] <= 86_400
 
 
 @pytest.mark.parametrize("base_url", [

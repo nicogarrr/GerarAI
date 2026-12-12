@@ -30,14 +30,16 @@ logger = logging.getLogger(__name__)
 #: 24 h equivale a "no vuelvas hoy"; se respeta como mucho 24 h.
 MAX_RETRY_AFTER_SECONDS = 24 * 3600.0
 
-#: Caché en proceso del ``weekly.resetsAt`` de Go (fecha REAL de renovación
-#: de la cuota semanal, que el breaker local no conoce: su tope es 24 h).
+#: Caché en proceso del estado de cuota semanal de Go: ``resets_at`` solo
+#: cuando la cuota está AGOTADA de verdad (``weekly.status`` rate-limited o
+#: ``percent`` >= 100); ``checked`` marca que hubo una lectura válida, para
+#: no reconsultar /usage en cada apertura del panel cuando NO está agotada.
 #: La escribe ``GET /llm/usage`` (que ya consulta /usage) y la lee
-#: ``GET /llm/availability`` cuando el motivo es cuota/pago. Solo es una
-#: lectura de uso del proveedor (nunca gasta tokens ni genera); TTL corto
-#: para no servir una fecha vieja si la cuota se repuso por otro camino.
+#: ``GET /llm/availability``. Solo es una lectura de uso del proveedor
+#: (nunca gasta tokens ni genera); TTL corto para no servir una fecha vieja
+#: si la cuota se repuso por otro camino.
 GO_RESETS_CACHE_TTL_SECONDS = 900.0
-_go_resets_cache: dict[str, object] = {"resets_at": None, "at": 0.0}
+_go_resets_cache: dict[str, object] = {"resets_at": None, "at": 0.0, "checked": False}
 
 
 def _parse_resets_at(value: object) -> str | None:
@@ -55,23 +57,61 @@ def _parse_resets_at(value: object) -> str | None:
     return value
 
 
-def remember_go_quota(raw: dict | None) -> str | None:
-    """Guarda el ``weekly.resetsAt`` de un payload ``/usage`` ya leído.
+def go_weekly_exhausted_resets_at(raw: dict | None) -> str | None:
+    """``weekly.resetsAt`` SOLO si la cuota semanal está agotada de verdad.
 
-    Lo llama ``GET /llm/usage`` tras su consulta real a Go. Devuelve la
-    fecha guardada (o None si el payload no trae una válida). Nunca lanza.
+    ``resetsAt`` existe siempre (es el fin de la ventana semanal, también al
+    30 % de uso): devolverlo sin mirar ``status``/``percent`` hacía que una
+    pausa por OTRO proveedor se anunciara como «Cuota agotada. Se renueva
+    el domingo» con la fecha normal de Go (A14). None si no está agotada,
+    si el payload no es el esperado o si la fecha ya pasó.
     """
-    resets_at = None
     try:
         usage = raw.get("usage") if isinstance(raw, dict) else None
         weekly = usage.get("weekly") if isinstance(usage, dict) else None
-        resets_at = _parse_resets_at(weekly.get("resetsAt")) if isinstance(weekly, dict) else None
+        if not isinstance(weekly, dict):
+            return None
+        percent = weekly.get("percent")
+        exhausted = weekly.get("status") == "rate-limited" or (
+            isinstance(percent, (int, float))
+            and not isinstance(percent, bool)
+            and percent >= 100
+        )
+        if not exhausted:
+            return None
+        return _parse_resets_at(weekly.get("resetsAt"))
     except Exception:  # noqa: BLE001 - el panel de uso no puede romperse por esto
-        resets_at = None
-    if resets_at is not None:
-        _go_resets_cache["resets_at"] = resets_at
-        _go_resets_cache["at"] = time.monotonic()
+        return None
+
+
+def remember_go_quota(raw: dict | None) -> str | None:
+    """Guarda el estado de cuota de un payload ``/usage`` ya leído.
+
+    Lo llama ``GET /llm/usage`` tras su consulta real a Go. Devuelve la
+    fecha de renovación si la cuota está agotada (o None si no lo está o el
+    payload no trae una válida). Una lectura válida sin agotamiento LIMPIA
+    la fecha anterior: la cuota volvió y el aviso no debe seguir
+    anunciando la renovación vieja. Nunca lanza.
+    """
+    usage = raw.get("usage") if isinstance(raw, dict) else None
+    weekly = usage.get("weekly") if isinstance(usage, dict) else None
+    if not isinstance(weekly, dict):
+        return None
+    resets_at = go_weekly_exhausted_resets_at(raw)
+    _go_resets_cache["resets_at"] = resets_at
+    _go_resets_cache["at"] = time.monotonic()
+    _go_resets_cache["checked"] = True
     return resets_at
+
+
+def go_quota_cache_fresh() -> bool:
+    """True si /usage se leyó hace menos del TTL (agotada o no)."""
+    at = _go_resets_cache.get("at")
+    return (
+        _go_resets_cache.get("checked") is True
+        and isinstance(at, float)
+        and time.monotonic() - at <= GO_RESETS_CACHE_TTL_SECONDS
+    )
 
 
 def cached_go_weekly_resets_at() -> str | None:
@@ -91,18 +131,18 @@ def fetch_cached_go_weekly_resets_at(
     *,
     session: str | None = None,
 ) -> str | None:
-    """``weekly.resetsAt`` de Go, con caché de 15 min y sin gastar tokens.
+    """Fecha de renovación de Go si su cuota está agotada, caché de 15 min.
 
-    Solo se llama cuando la disponibilidad ya está en pausa por cuota/pago:
-    la primera lectura tras la pausa hace UNA consulta real a ``/usage``
-    (timeout 5 s); las siguientes reutilizan la caché. Ante cualquier fallo
-    devuelve None y el aviso cae al fallback («al menos N horas»). Síncrono
-    a propósito: el endpoint de disponibilidad es ``def`` y FastAPI lo corre
-    en threadpool, sin bucle de eventos en curso.
+    La primera lectura hace UNA consulta real a ``/usage`` (timeout 5 s);
+    las siguientes reutilizan la caché, también cuando la cuota NO está
+    agotada (caché negativa: sin ella cada apertura del panel consultaría
+    al proveedor). Ante cualquier fallo devuelve None y el aviso cae al
+    fallback («al menos N horas»). Síncrono a propósito: el endpoint de
+    disponibilidad es ``def`` y FastAPI lo corre en threadpool, sin bucle
+    de eventos en curso.
     """
-    cached = cached_go_weekly_resets_at()
-    if cached is not None:
-        return cached
+    if go_quota_cache_fresh():
+        return cached_go_weekly_resets_at()
     try:
         raw = asyncio.run(fetch_go_usage(base_url, api_key, session=session))
     except Exception as exc:  # noqa: BLE001 - sin fecha real, fallback honesto
