@@ -11,6 +11,18 @@ El informe incluye ``threshold_sweep``: con las citas ya recuperadas sin
 umbral, calcula recall/precision/abstencion al filtrar por cada score de
 reranker. Es una aproximacion para elegir el umbral; la validacion final se
 hace pasando ``--min-rerank-score`` al buscador.
+
+Puerta de encendido (fail-closed, A17): bloquean ``recall@6 >= 0.80``,
+``abstention_rate >= 0.85`` y ``citation_verifiable_rate = 1.0``, y ademas
+debe haber una puerta de abstencion ACTIVA en la configuracion evaluada
+(``min_dense_score > 0`` o ``min_rerank_score`` con reranker): sin puerta, la
+abstencion medida no prueba nada y el veredicto falla aunque las metricas
+salgan altas. ``citation_precision >= 0.60`` se mide y se reporta pero NO
+bloquea: con ``top_k=6`` y una sola cita esperada por caso su techo
+estructural es ~1/6 por caso acertado (piloto 2026-12-07: 0,228 con
+recall@6 0,816; docs/knowledge-rag.md lo registra como mal calibrado).
+Una metrica ausente (``None``: dataset sin casos con/sin respuesta o sin
+citas) tambien falla: la puerta no se puede omitir por omision.
 """
 
 from __future__ import annotations
@@ -26,6 +38,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 DEFAULT_DATASET = "evals/rag/knowledge_prod/doctrine_golden_v1.json"
 SWEEP = (None, -8.0, -6.0, -4.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0, 5.0)
+# El denso e5 vive en 0,7-0,9 incluso para ruido (config.py): el barrido denso
+# cubre esa banda para calibrar sin reranker.
+DENSE_SWEEP = (None, 0.70, 0.75, 0.80, 0.83, 0.85, 0.87, 0.90)
+THRESHOLDS = {
+    "recall@6": 0.80,
+    "citation_precision": 0.60,
+    "citation_verifiable_rate": 1.0,
+    "abstention_rate": 0.85,
+}
+# citation_precision no bloquea (ver docstring): se reporta en el veredicto
+# pero no decide el exit code ni el encendido.
+NON_BLOCKING = ("citation_precision",)
 
 
 def _parse_args(argv: list[str] | None) -> argparse.Namespace:
@@ -85,6 +109,34 @@ def threshold_sweep(cases: list[Any], responses: dict[str, list[dict[str, Any]]]
     return out
 
 
+def _dense_threshold(citations: list[dict[str, Any]], threshold: float | None) -> list[dict[str, Any]]:
+    if threshold is None:
+        return citations
+    kept = []
+    for citation in citations:
+        dense = (citation.get("scores") or {}).get("dense")
+        # Sin score denso no se puede probar relevancia: fuera (fail-closed,
+        # misma regla que _passes_relevance_gate en retrieval.py).
+        if dense is not None and float(dense) >= threshold:
+            kept.append(citation)
+    return kept
+
+
+def dense_threshold_sweep(
+    cases: list[Any], responses: dict[str, list[dict[str, Any]]]
+) -> dict[str, Any]:
+    from app.services.knowledge_rag.pilot import score_pilot
+
+    out: dict[str, Any] = {}
+    for threshold in DENSE_SWEEP:
+        filtered = {
+            case_id: _dense_threshold(citations, threshold)
+            for case_id, citations in responses.items()
+        }
+        out["sin_umbral" if threshold is None else str(threshold)] = score_pilot(cases, filtered)
+    return out
+
+
 def evaluate_cases(
     cases: list[Any],
     search: Callable[[Any], list[dict[str, Any]]],
@@ -95,6 +147,7 @@ def evaluate_cases(
     metrics = score_pilot(cases, responses)
     print("barrido de umbrales...", file=sys.stderr, flush=True)
     metrics["threshold_sweep"] = threshold_sweep(cases, responses)
+    metrics["dense_threshold_sweep"] = dense_threshold_sweep(cases, responses)
     metrics["cases_detail"] = [
         {
             "id": case.id,
@@ -115,11 +168,51 @@ def evaluate_cases(
 
 
 def _verdict(metrics: dict[str, Any]) -> dict[str, bool]:
+    verdict: dict[str, bool] = {}
+    for name, threshold in THRESHOLDS.items():
+        value = metrics.get(name)
+        # None (sin denominador) no es un aprobado: fail-closed.
+        verdict[name] = value is not None and float(value) >= threshold
+    return verdict
+
+
+def gate(
+    metrics: dict[str, Any], *, min_dense_score: float, min_rerank_score: float | None
+) -> dict[str, Any]:
+    """Veredicto de encendido fail-closed con motivos legibles.
+
+    Bloquea si falta cualquier metrica bloqueante, si no hay puerta de
+    abstencion activa en la configuracion evaluada o si el dataset no trae
+    casos de ambos tipos. ``citation_precision`` se reporta sin bloquear.
+    """
+    verdict = _verdict(metrics)
+    gate_active = min_dense_score > 0.0 or min_rerank_score is not None
+    reasons: list[str] = []
+    if not gate_active:
+        reasons.append(
+            "sin puerta de abstencion activa (min_dense_score<=0 y sin "
+            "min_rerank_score): la abstencion medida no habilita el encendido"
+        )
+    if not metrics.get("answerable"):
+        reasons.append("dataset sin casos con respuesta: recall no medible")
+    if not metrics.get("unanswerable"):
+        reasons.append("dataset sin casos sin respuesta: abstencion no medible")
+    for name, threshold in THRESHOLDS.items():
+        if name in NON_BLOCKING:
+            continue
+        value = metrics.get(name)
+        if value is None:
+            reasons.append(f"{name} no medible (None) < {threshold}")
+        elif float(value) < threshold:
+            reasons.append(f"{name} {float(value):.3f} < {threshold}")
+    passed = gate_active and not reasons
     return {
-        "recall@6": (metrics.get("recall@6") or 0) >= 0.80,
-        "citation_precision": (metrics.get("citation_precision") or 0) >= 0.60,
-        "citation_verifiable_rate": (metrics.get("citation_verifiable_rate") or 0) >= 1.0,
-        "abstention_rate": (metrics.get("abstention_rate") or 0) >= 0.85,
+        "passed": passed,
+        "abstention_gate_active": gate_active,
+        "blocking": [name for name in THRESHOLDS if name not in NON_BLOCKING],
+        "non_blocking": list(NON_BLOCKING),
+        "verdict": verdict,
+        "reasons": reasons,
     }
 
 
@@ -230,13 +323,9 @@ def main(argv: list[str] | None = None) -> int:
         "min_dense_score": min_dense,
         "min_rerank_score": min_rerank,
     }
-    metrics["thresholds"] = {
-        "recall@6": 0.80,
-        "citation_precision": 0.60,
-        "citation_verifiable_rate": 1.0,
-        "abstention_rate": 0.85,
-    }
+    metrics["thresholds"] = dict(THRESHOLDS)
     metrics["verdict"] = _verdict(metrics)
+    metrics["gate"] = gate(metrics, min_dense_score=min_dense, min_rerank_score=min_rerank)
     print(json.dumps({
         "dataset": data.get("dataset"),
         "cases": metrics["cases"],
@@ -249,13 +338,18 @@ def main(argv: list[str] | None = None) -> int:
         "citation_verifiable_rate": metrics["citation_verifiable_rate"],
         "abstention_rate": metrics["abstention_rate"],
         "verdict": metrics["verdict"],
+        "gate": metrics["gate"],
         "threshold_sweep": metrics["threshold_sweep"],
+        "dense_threshold_sweep": metrics["dense_threshold_sweep"],
         "config": metrics["config"],
     }, ensure_ascii=False, indent=2))
     if args.out:
         Path(args.out).write_text(json.dumps(metrics, ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"informe en {args.out}")
-    return 0 if all(metrics["verdict"].values()) else 1
+    if not metrics["gate"]["passed"]:
+        for reason in metrics["gate"]["reasons"]:
+            print(f"PUERTA CERRADA: {reason}", file=sys.stderr)
+    return 0 if metrics["gate"]["passed"] else 1
 
 
 if __name__ == "__main__":

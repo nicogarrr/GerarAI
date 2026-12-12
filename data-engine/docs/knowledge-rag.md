@@ -190,6 +190,42 @@ la guarda en `POST /query`), `_QUERY_TRANSLATION` (true) y
    que el piloto de doctrina esta decidido (ver "Plan de piloto").
 4. Regenerar `openapi.json` / `openapi.generated.ts` si cambia la API (sin cambios desde #924).
 
+## Encendido gated (A17: eval primero, flag despues, rollback por flag)
+
+El encendido NO es solo `KNOWLEDGE_RAG_ENABLED=1`: con los umbrales por
+defecto de compose (`KNOWLEDGE_RAG_MIN_DENSE_SCORE=-0.12`, rerank `-0.0` sin
+modelo) no hay puerta de abstencion activa y la pata v2 responderia tambien
+fuera de corpus. Secuencia obligatoria, sin secretos nuevos (la eval es solo
+embeddings/retrieval locales, no gasta cuota LLM):
+
+1. **Verificar la coleccion y el reranker efectivo** en la VM:
+   `GET /api/knowledge-rag/status` (con sesion): `collection_points > 0`,
+   `reranker` y `dense_gate_active`/`rerank_gate_active` con su motivo. Si
+   no hay reranker, la unica puerta posible es la densa.
+2. **Correr la eval de doctrina** contra la coleccion real (tenant 2, 27
+   casos con cita + 8 fuera de corpus), dentro del contenedor backend o con
+   el entorno de `data-engine/` apuntando a Qdrant/Postgres de prod en
+   lectura:
+   `python scripts/run_knowledge_eval.py --tenant-id 2 --out /tmp/prod-eval.json`
+   y, para calibrar el umbral, repetir con `--min-rerank-score <valor>` (con
+   reranker) o `--min-dense-score <valor>` (sin reranker); el informe trae
+   `threshold_sweep` y `dense_threshold_sweep` para elegir el corte.
+3. **Puerta fail-closed** (exit code del script): bloquean `recall@6 >= 0.80`,
+   `abstention_rate >= 0.85`, `citation_verifiable_rate = 1.0` y que la
+   configuracion evaluada tenga puerta de abstencion activa.
+   `citation_precision >= 0.60` se reporta sin bloquear (mal calibrado para
+   `top_k=6`, ver Plan de piloto). Si la puerta no pasa, no se enciende: se
+   ajusta umbral/reranker y se repite la eval.
+4. **Encender por flag con los umbrales evaluados** en `.env.production`:
+   `KNOWLEDGE_RAG_ENABLED=1`, `KNOWLEDGE_RAG_MIN_DENSE_SCORE=<evaluado>`,
+   `KNOWLEDGE_RAG_MIN_RERANK_SCORE=<evaluado>` y
+   `KNOWLEDGE_RAG_RERANKER_MODEL=<modelo>` si la puerta es la de rerank;
+   recrear backend + worker-knowledge y re-verificar `/status`
+   (`dense_gate_active`/`rerank_gate_active` en true segun la puerta elegida).
+5. **Rollback**: `KNOWLEDGE_RAG_ENABLED=0` y recrear los mismos servicios; la
+   Biblioteca vuelve al camino legacy sin tocar datos (la coleccion v2 queda
+   intacta para reintentar).
+
 ## Plan de piloto (v1 ejecutado 2026-12-07; pendiente el de doctrina)
 
 Objetivo: decidir con datos si el pipeline sirve y si hace falta reranker, antes de ingerir la biblioteca.
