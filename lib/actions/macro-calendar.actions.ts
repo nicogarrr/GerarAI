@@ -80,11 +80,14 @@ export async function getEightKDigest(page = 1): Promise<EightKDigest> {
 }
 
 export type EurostatIndicator = {
-    id: 'paro_area_euro' | 'pib_area_euro';
+    id: 'paro_area_euro' | 'paro_espana' | 'pib_area_euro' | 'pib_espana';
     nombre: string;
     unidad: string;
     fuente: 'Eurostat';
     fuente_url: string;
+    /** Procedencia Eurostat: dataset y geo exactos de la serie. */
+    dataset: string;
+    geo: string;
     territorio: string | null;
     /** Fecha (YYYY-MM-DD) de la última actualización del dataset en Eurostat. */
     actualizado: string | null;
@@ -101,7 +104,7 @@ export type EurostatIndicatorsResult = {
     indicators: EurostatIndicator[];
 };
 
-/** GET /api/macro-calendar/eurostat: paro y PIB del área euro con fuente y fecha del dato. */
+/** GET /api/macro-calendar/eurostat: paro y PIB del área euro y de España, con fuente y fecha del dato. */
 export async function getEurostatIndicators(): Promise<EurostatIndicatorsResult> {
     await requireAuthenticatedUser();
     return researchRequest<EurostatIndicatorsResult>('/api/macro-calendar/eurostat');

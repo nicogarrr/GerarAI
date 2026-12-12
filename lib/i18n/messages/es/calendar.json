@@ -228,6 +228,8 @@
     "eurostatParoUnit": "% de la población activa",
     "eurostatPib": "PIB, área euro (variación trimestral)",
     "eurostatPibUnit": "% sobre el trimestre anterior",
+    "eurostatParoEs": "Tasa de paro, España",
+    "eurostatPibEs": "PIB, España (variación trimestral)",
     "eurostatQuarter": "{quarter}.º trimestre de {year}",
     "ecbTitle": "Tipos y curva del euro",
     "ecbNote": "Valores del Banco Central Europeo, mostrados con hasta 4 decimales. Si el BCE no publica una cifra o el dato está desfasado, se avisa y no se rellena.",

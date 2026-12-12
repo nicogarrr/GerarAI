@@ -1,4 +1,4 @@
-"""Eurostat macro del area euro: fixtures REALES del 2026-12-07, veracidad y avisos."""
+"""Eurostat macro área euro + España: fixtures REALES del 2026-12-07, veracidad y avisos."""
 
 from __future__ import annotations
 
@@ -35,6 +35,26 @@ def _limpia_cache():
 
 def load(name: str) -> dict:
     return json.loads((FX / name).read_text(encoding="utf-8"))
+
+
+def payload_para(dataset: str, geo: str) -> dict:
+    """Fixture real EA21; para ES solo se cambia la dimensión geo.
+
+    Los valores siguen siendo los del área euro: el test comprueba
+    cableado/procedencia de la serie española, nunca que esa cifra sea
+    la de España.
+    """
+    j = load("une_rt_m_EA21.json" if dataset == "une_rt_m" else "namq_10_gdp_EA21.json")
+    if geo != "EA21":
+        cat = j["dimension"]["geo"]["category"]
+        cat["index"] = {geo: 0}
+        cat["label"] = {geo: "Spain" if geo == "ES" else geo}
+    return j
+
+
+def handler_por_geo(request: httpx.Request) -> httpx.Response:
+    dataset = request.url.path.rsplit("/", 1)[-1]
+    return httpx.Response(200, json=payload_para(dataset, request.url.params["geo"]))
 
 
 def paro() -> EurostatSeries:
@@ -106,13 +126,13 @@ def test_indicador_paro_ok_con_fuente_periodo_y_fecha():
 
 
 def test_indicador_pib_ok_texto_de_trimestre():
-    ind = svc.build_indicator(svc.SPECS[1], pib(), TODAY)
+    ind = svc.build_indicator(svc.SPECS[2], pib(), TODAY)
     assert ind["estado"] == "ok" and ind["valor"] == 0.4 and ind["periodo_texto"] == "3.º trimestre de 2026"
 
 
 @pytest.mark.parametrize(
     ("spec_idx", "period", "limit"),
-    [(0, "2026-10", svc.MAX_AGE_DAYS_MONTHLY), (1, "2026-Q3", svc.MAX_AGE_DAYS_QUARTERLY)],
+    [(0, "2026-10", svc.MAX_AGE_DAYS_MONTHLY), (2, "2026-Q3", svc.MAX_AGE_DAYS_QUARTERLY)],
 )
 def test_umbral_de_desfase_en_el_borde(spec_idx, period, limit):
     spec = svc.SPECS[spec_idx]
@@ -145,7 +165,16 @@ def test_periodo_ilegible_es_desfasado_no_ok():
 
 
 def test_geo_fijado_por_serie_es_el_actual():
-    assert [s.geo for s in svc.SPECS] == ["EA21", "EA21"]  # EA20/EA dejan de traer 2026
+    # EA20/EA dejan de traer 2026; ES es la comparativa España con la
+    # misma metodología y los mismos filtros que el área euro.
+    assert [(s.id, s.geo) for s in svc.SPECS] == [
+        ("paro_area_euro", "EA21"),
+        ("paro_espana", "ES"),
+        ("pib_area_euro", "EA21"),
+        ("pib_espana", "ES"),
+    ]
+    assert svc.SPECS[0].filters == svc.SPECS[1].filters
+    assert svc.SPECS[2].filters == svc.SPECS[3].filters
 
 
 def _client(handler) -> EurostatClient:
@@ -188,25 +217,32 @@ def test_conector_no_json_es_error():
 
 
 def test_servicio_todo_ok_status_ok():
-    def handler(request: httpx.Request) -> httpx.Response:
-        name = "une_rt_m_EA21.json" if "une_rt_m" in str(request.url) else "namq_10_gdp_EA21.json"
-        return httpx.Response(200, json=load(name))
-
-    out = asyncio.run(svc.get_eurostat_indicators(_client(handler), TODAY))
+    out = asyncio.run(svc.get_eurostat_indicators(_client(handler_por_geo), TODAY))
     assert out["status"] == "ok" and [i["id"] for i in out["indicators"]] == [
         "paro_area_euro",
+        "paro_espana",
         "pib_area_euro",
+        "pib_espana",
     ]
+    # Procedencia y vintage en cada indicador: dataset, geo y fecha de
+    # actualización del dataset, para contrastar sin mezclar series.
+    assert [(i["dataset"], i["geo"]) for i in out["indicators"]] == [
+        ("une_rt_m", "EA21"),
+        ("une_rt_m", "ES"),
+        ("namq_10_gdp", "EA21"),
+        ("namq_10_gdp", "ES"),
+    ]
+    assert all(i["actualizado"] for i in out["indicators"])
 
 
 def test_servicio_un_dataset_caido_es_partial_con_aviso_y_sin_cifra():
     def handler(request: httpx.Request) -> httpx.Response:
         if "namq_10_gdp" in str(request.url):
             return httpx.Response(413, json={})
-        return httpx.Response(200, json=load("une_rt_m_EA21.json"))
+        return handler_por_geo(request)
 
     out = asyncio.run(svc.get_eurostat_indicators(_client(handler), TODAY))
-    pib_ind = out["indicators"][1]
+    pib_ind = out["indicators"][2]
     assert out["status"] == "partial"
     assert pib_ind["estado"] == "no_disponible" and pib_ind["valor"] is None and pib_ind["aviso"]
 
@@ -217,11 +253,7 @@ def test_servicio_todo_caido_es_unavailable():
 
 
 def test_servicio_desfasado_no_es_status_ok():
-    def handler(request: httpx.Request) -> httpx.Response:
-        name = "une_rt_m_EA21.json" if "une_rt_m" in str(request.url) else "namq_10_gdp_EA21.json"
-        return httpx.Response(200, json=load(name))
-
-    out = asyncio.run(svc.get_eurostat_indicators(_client(handler), date(2027, 6, 1)))
+    out = asyncio.run(svc.get_eurostat_indicators(_client(handler_por_geo), date(2027, 6, 1)))
     assert out["status"] == "partial" and {i["estado"] for i in out["indicators"]} == {"desfasado"}
 
 
@@ -259,10 +291,8 @@ def _captura_peticiones() -> tuple[dict[str, dict[str, str]], httpx.MockTranspor
 
     def handler(request: httpx.Request) -> httpx.Response:
         dataset = request.url.path.rsplit("/", 1)[-1]
-        seen[dataset] = dict(request.url.params)
-        return httpx.Response(
-            200, json=load("une_rt_m_EA21.json" if dataset == "une_rt_m" else "namq_10_gdp_EA21.json")
-        )
+        seen[f"{dataset}:{request.url.params['geo']}"] = dict(request.url.params)
+        return handler_por_geo(request)
 
     return seen, httpx.MockTransport(handler)
 
@@ -271,7 +301,7 @@ def test_el_servicio_pide_exactamente_las_series_declaradas():
     # Un filtro cambiado (otra unidad, otro ajuste estacional) mostraria OTRA serie sin fallar.
     seen, transport = _captura_peticiones()
     asyncio.run(svc.get_eurostat_indicators(EurostatClient(httpx.AsyncClient(transport=transport)), TODAY))
-    assert seen["une_rt_m"] == {
+    assert seen["une_rt_m:EA21"] == {
         "format": "JSON",
         "lang": "EN",
         "geo": "EA21",
@@ -281,7 +311,7 @@ def test_el_servicio_pide_exactamente_las_series_declaradas():
         "unit": "PC_ACT",
         "sex": "T",
     }
-    assert seen["namq_10_gdp"] == {
+    assert seen["namq_10_gdp:EA21"] == {
         "format": "JSON",
         "lang": "EN",
         "geo": "EA21",
@@ -290,6 +320,9 @@ def test_el_servicio_pide_exactamente_las_series_declaradas():
         "unit": "CLV_PCH_PRE",
         "s_adj": "SCA",
     }
+    # La comparativa española pide lo mismo cambiando solo el geo.
+    assert seen["une_rt_m:ES"] == {**seen["une_rt_m:EA21"], "geo": "ES"}
+    assert seen["namq_10_gdp:ES"] == {**seen["namq_10_gdp:EA21"], "geo": "ES"}
 
 
 def test_user_agent_neutro_sin_correo():
@@ -299,8 +332,7 @@ def test_user_agent_neutro_sin_correo():
 def _cuenta(calls: list[str]):
     def handler(request: httpx.Request) -> httpx.Response:
         calls.append(request.url.path)
-        name = "une_rt_m_EA21.json" if "une_rt_m" in request.url.path else "namq_10_gdp_EA21.json"
-        return httpx.Response(200, json=load(name))
+        return handler_por_geo(request)
 
     return EurostatClient(httpx.AsyncClient(transport=httpx.MockTransport(handler)))
 
@@ -311,13 +343,13 @@ def test_cache_evita_la_segunda_llamada_dentro_del_ttl_y_recarga_al_vencer():
     clock = lambda: now[0]  # noqa: E731
     client = _cuenta(calls)
     asyncio.run(svc.get_eurostat_indicators(client, TODAY, clock))
-    assert len(calls) == 2
+    assert len(calls) == 4
     now[0] += svc.CACHE_TTL_SECONDS - 1
     asyncio.run(svc.get_eurostat_indicators(client, TODAY, clock))
-    assert len(calls) == 2
+    assert len(calls) == 4
     now[0] += 2
     asyncio.run(svc.get_eurostat_indicators(client, TODAY, clock))
-    assert len(calls) == 4
+    assert len(calls) == 8
 
 
 def test_cache_no_guarda_fallos_y_la_fecha_de_hoy_se_evalua_en_cada_llamada():
@@ -328,9 +360,9 @@ def test_cache_no_guarda_fallos_y_la_fecha_de_hoy_se_evalua_en_cada_llamada():
     assert asyncio.run(svc.get_eurostat_indicators(bad, TODAY))["status"] == "unavailable"
     client = _cuenta(calls)
     assert asyncio.run(svc.get_eurostat_indicators(client, TODAY))["status"] == "ok"
-    assert len(calls) == 2  # el fallo anterior no quedo en cache
+    assert len(calls) == 4  # el fallo anterior no quedo en cache
     late = asyncio.run(svc.get_eurostat_indicators(client, date(2027, 6, 1)))
-    assert len(calls) == 2 and {i["estado"] for i in late["indicators"]} == {"desfasado"}  # cache + hoy nuevo
+    assert len(calls) == 4 and {i["estado"] for i in late["indicators"]} == {"desfasado"}  # cache + hoy nuevo
 
 
 def test_cache_caduca_a_las_6_horas_en_segundos_literales():
@@ -342,7 +374,7 @@ def test_cache_caduca_a_las_6_horas_en_segundos_literales():
     asyncio.run(svc.get_eurostat_indicators(client, TODAY, clock))
     now[0] += 21599
     asyncio.run(svc.get_eurostat_indicators(client, TODAY, clock))
-    assert len(calls) == 2
+    assert len(calls) == 4
     now[0] += 2  # 21601 s desde la carga
     asyncio.run(svc.get_eurostat_indicators(client, TODAY, clock))
-    assert len(calls) == 4
+    assert len(calls) == 8

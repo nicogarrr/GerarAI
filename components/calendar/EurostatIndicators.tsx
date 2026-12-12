@@ -7,7 +7,9 @@ const esT: TiFn = t;
 
 const NAME: Record<EurostatIndicator['id'], { name: TranslationKey; unit: TranslationKey }> = {
     paro_area_euro: { name: 'calendar.macro.eurostatParo', unit: 'calendar.macro.eurostatParoUnit' },
+    paro_espana: { name: 'calendar.macro.eurostatParoEs', unit: 'calendar.macro.eurostatParoUnit' },
     pib_area_euro: { name: 'calendar.macro.eurostatPib', unit: 'calendar.macro.eurostatPibUnit' },
+    pib_espana: { name: 'calendar.macro.eurostatPibEs', unit: 'calendar.macro.eurostatPibUnit' },
 };
 
 /** "2026-10" -> "octubre de 2026"; "2026-Q3" -> "3.º trimestre de 2026". Otro formato: el texto tal cual. */

@@ -1,10 +1,16 @@
-"""Indicadores macro del area euro desde Eurostat: paro y PIB.
+"""Indicadores macro de Eurostat: paro y PIB del area euro y de Espana.
 
-Regla de veracidad: cada cifra lleva su fuente, su periodo y la fecha de
-actualizacion del dataset. Si Eurostat no trae valor, o el ultimo es mas viejo
-que el umbral DECLARADO (no medido), se avisa en espanol: nunca se esconde ni
-se rellena. HICP no se muestra: prc_hicp_* se queda en 2025-12 y EA21 viene
-vacio (medido 2026-12-07), no hay dataset vigente confirmado.
+Comparativa Espana vs area euro con una sola metodologia (informe APIs
+gratuitas 2026-12-12): mismos datasets y filtros, geo=ES frente a
+geo=EA21, para que Cerebro/tesis contrasten sin mezclar definiciones.
+Cada indicador lleva procedencia (dataset + geo) y vintage (fecha de
+actualizacion del dataset en Eurostat, que no versiona: la foto con su
+fecha es nuestra). Regla de veracidad: si Eurostat no trae valor, o el
+ultimo es mas viejo que el umbral DECLARADO (no medido), se avisa en
+espanol: nunca se esconde ni se rellena. HICP/IPC no se muestra aqui:
+prc_hicp_* se queda en 2025-12 y EA21 viene vacio (medido 2026-12-07),
+sin dataset vigente confirmado; el IPC espanol es del INE (conector
+tras flag, PR #8244) y no se mezcla con el HICP.
 """
 
 from __future__ import annotations
@@ -78,11 +84,31 @@ SPECS = (
         filters={"s_adj": "SA", "age": "TOTAL", "unit": "PC_ACT", "sex": "T"},
     ),
     IndicatorSpec(
+        id="paro_espana",
+        nombre="Tasa de paro, España",
+        unidad="% de la población activa",
+        dataset="une_rt_m",
+        geo="ES",
+        since="2025-01",
+        frecuencia="M",
+        filters={"s_adj": "SA", "age": "TOTAL", "unit": "PC_ACT", "sex": "T"},
+    ),
+    IndicatorSpec(
         id="pib_area_euro",
         nombre="PIB, área euro (variación trimestral)",
         unidad="% sobre el trimestre anterior",
         dataset="namq_10_gdp",
         geo="EA21",
+        since="2025-Q1",
+        frecuencia="Q",
+        filters={"na_item": "B1GQ", "unit": "CLV_PCH_PRE", "s_adj": "SCA"},
+    ),
+    IndicatorSpec(
+        id="pib_espana",
+        nombre="PIB, España (variación trimestral)",
+        unidad="% sobre el trimestre anterior",
+        dataset="namq_10_gdp",
+        geo="ES",
         since="2025-Q1",
         frecuencia="Q",
         filters={"na_item": "B1GQ", "unit": "CLV_PCH_PRE", "s_adj": "SCA"},
@@ -129,6 +155,8 @@ def build_indicator(spec: IndicatorSpec, series: EurostatSeries, today: date) ->
         "unidad": spec.unidad,
         "fuente": FUENTE,
         "fuente_url": FUENTE_URL.format(dataset=spec.dataset),
+        "dataset": spec.dataset,
+        "geo": spec.geo,
         "territorio": series.geo_label,
         "actualizado": _updated_date(series.updated),
         "valor": None,
@@ -172,6 +200,8 @@ def _unavailable(spec: IndicatorSpec, reason: str) -> dict[str, Any]:
         "unidad": spec.unidad,
         "fuente": FUENTE,
         "fuente_url": FUENTE_URL.format(dataset=spec.dataset),
+        "dataset": spec.dataset,
+        "geo": spec.geo,
         "territorio": None,
         "actualizado": None,
         "valor": None,
