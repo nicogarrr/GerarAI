@@ -39,7 +39,7 @@ test('ticker targets and removal names are usable without icons',()=>{
  assert.match(read('components/watchlist/WatchlistRemoveButton.tsx'),/aria-label=\{t\('watchlist\.remove\.label', \{ symbol \}\)\}/);
  assert.equal(JSON.parse(read('lib/i18n/messages/es/watchlist.json')).remove.label,'Quitar {symbol} de la watchlist');
  const wlPage=read('app/(root)/watchlist/page.tsx');
- const tickerLink=wlPage.match(/<Link[^>]*className="([^"]+)"[^>]*>\s*\{stock\.symbol\}/);
+ const tickerLink=wlPage.match(/<Link[^>]*className="([^"]+)"[^>]*>\s*\{stock\.name\.trim\(\) \? stock\.name : stock\.symbol\}/);
  assert.ok(tickerLink,'enlace del ticker a la ficha encontrado');
  const tickerTokens=new Set(tickerLink[1].split(/\s+/));
  for(const token of ['min-h-11','items-center','truncate','text-base']) assert.ok(tickerTokens.has(token),`el enlace del ticker conserva ${token} (44px móvil, truncado, 16px)`);
