@@ -48,7 +48,7 @@ export function Pagination({ page, pages, onPageChange, label, className, hasMor
         type="button"
         variant="outline"
       >
-        Anterior
+        {t('ui.pagination.prev')}
       </Button>
       <span aria-current="page" className="text-xs text-gray-500">
         {busy ? t('common.states.loading') : hasMore ? `${pageLabel(current, pages)}+` : pageLabel(current, pages)}
@@ -61,7 +61,7 @@ export function Pagination({ page, pages, onPageChange, label, className, hasMor
         type="button"
         variant="outline"
       >
-        Siguiente
+        {t('ui.pagination.next')}
       </Button>
     </nav>
   );
