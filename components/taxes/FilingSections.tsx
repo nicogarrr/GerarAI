@@ -441,7 +441,7 @@ function CollapsibleBreakdownTables({ dividends, realized }: { dividends: DataRe
                         )}
                     </button>
                     {showDividends && (
-                        <div className="overflow-x-auto border-t border-gray-700/50 px-3.5 py-2.5">
+                        <div className="scroll-affordance-x overflow-x-auto border-t border-gray-700/50 px-3.5 py-2.5">
                             <table className="w-full min-w-[540px] text-left text-xs">
                                 <thead>
                                     <tr className="border-b border-gray-700/60 text-gray-400">
@@ -492,7 +492,7 @@ function CollapsibleBreakdownTables({ dividends, realized }: { dividends: DataRe
                         )}
                     </button>
                     {showRealized && (
-                        <div className="overflow-x-auto border-t border-gray-700/50 px-3.5 py-2.5">
+                        <div className="scroll-affordance-x overflow-x-auto border-t border-gray-700/50 px-3.5 py-2.5">
                             <table className="w-full min-w-[600px] text-left text-xs">
                                 <thead>
                                     <tr className="border-b border-gray-700/60 text-gray-400">

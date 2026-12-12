@@ -557,18 +557,18 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
             <Tabs value={activeTab} onValueChange={handleTabChange} className="gap-4">
                 <TabsList
                     aria-label={ti('taxes.tabs.ariaLabel')}
-                    className="flex w-full max-w-full min-w-0 justify-start gap-1 overflow-x-auto p-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                    className="scroll-affordance-x flex w-full max-w-full min-w-0 snap-x justify-start gap-1 overflow-x-auto p-1"
                 >
-                    <TabsTrigger value="resumen" className="min-h-11 flex-none whitespace-nowrap px-3 text-sm sm:min-h-0">
+                    <TabsTrigger value="resumen" className="min-h-11 flex-none snap-start whitespace-nowrap px-3 text-sm sm:min-h-0">
                         {ti('taxes.tabs.summary')}
                     </TabsTrigger>
-                    <TabsTrigger value="irpf" className="min-h-11 flex-none whitespace-nowrap px-3 text-sm sm:min-h-0">
+                    <TabsTrigger value="irpf" className="min-h-11 flex-none snap-start whitespace-nowrap px-3 text-sm sm:min-h-0">
                         {ti('taxes.tabs.irpf')}
                     </TabsTrigger>
-                    <TabsTrigger value="modelo720" className="min-h-11 flex-none whitespace-nowrap px-3 text-sm sm:min-h-0">
+                    <TabsTrigger value="modelo720" className="min-h-11 flex-none snap-start whitespace-nowrap px-3 text-sm sm:min-h-0">
                         {ti('taxes.tabs.modelo720')}
                     </TabsTrigger>
-                    <TabsTrigger value="cosecha" className="min-h-11 flex-none whitespace-nowrap px-3 text-sm sm:min-h-0">
+                    <TabsTrigger value="cosecha" className="min-h-11 flex-none snap-start whitespace-nowrap px-3 text-sm sm:min-h-0">
                         {ti('taxes.tabs.harvest')}
                     </TabsTrigger>
                 </TabsList>

@@ -50,7 +50,7 @@ function OpportunityCard({ t, row, missing }: { t: TranslateFn; row: Opportunity
                 </div>
             </dl>
             <p className="mt-3">
-                <Link href={`/research/${encodeURIComponent(row.ticker)}`} className="text-xs text-gray-300 underline-offset-2 hover:underline">
+                <Link href={`/research/${encodeURIComponent(row.ticker)}`} className="inline-flex min-h-11 items-center text-xs text-gray-300 underline-offset-2 hover:underline">
                     {(eligibilityKey ? t(eligibilityKey) : t('propicks.unified.openFile'))} →
                 </Link>
             </p>

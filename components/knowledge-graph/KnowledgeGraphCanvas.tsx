@@ -490,7 +490,7 @@ export default function KnowledgeGraphCanvas({ graph }: Props) {
                     aria-describedby={`${helpId} ${descriptionId}`}
                     aria-label={t('knowledgeGraph.canvas.label')}
                     aria-roledescription={t('knowledgeGraph.canvas.roleDescription')}
-                    className="relative h-[clamp(360px,58dvh,620px)] w-full touch-none overflow-hidden rounded-xl border border-gray-800 bg-surface-0 select-none"
+                    className="relative h-[clamp(280px,58dvh,620px)] w-full touch-none overflow-hidden rounded-xl border border-gray-800 bg-surface-0 select-none"
                     data-testid="kg-surface"
                     onKeyDown={onKeyDown}
                     onPointerCancel={endPointer}
@@ -536,6 +536,22 @@ export default function KnowledgeGraphCanvas({ graph }: Props) {
                                         return (
                                             <g data-testid={`kg-node-${node.id}`} key={node.id} opacity={dim ? 0.18 : 1}>
                                                 {active ? <circle cx={node.x} cy={node.y} fill="none" r={node.radius + 6} stroke="#5eead4" strokeWidth={2} /> : null}
+                                                {/* Objetivo táctil invisible: el punto visible mide
+                                                    10-32 px de diámetro (radio 5-16); con el dedo era
+                                                    casi imposible acertar. 36 px de diámetro de escena
+                                                    sin cambiar el dibujo; la lista textual y el
+                                                    buscador siguen siendo la vía precisa. */}
+                                                <circle
+                                                    aria-hidden="true"
+                                                    className="cursor-pointer"
+                                                    cx={node.x}
+                                                    cy={node.y}
+                                                    data-testid={`kg-hit-${node.id}`}
+                                                    fill="transparent"
+                                                    onClick={() => selectAndCenter(node.id)}
+                                                    onPointerEnter={() => setHoveredId(node.id)}
+                                                    r={Math.max(node.radius, 18)}
+                                                />
                                                 <circle
                                                     aria-label={t('knowledgeGraph.canvas.nodeLabel', { label: node.label, type: graphNodeTypeLabel(node.type, t) })}
                                                     className="cursor-pointer"

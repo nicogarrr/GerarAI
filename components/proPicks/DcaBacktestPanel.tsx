@@ -260,7 +260,7 @@ export default function DcaBacktestPanel({ defaultSymbol = 'UBER', requestState,
                         {unit ? ` · ${t('propicks.dcaBacktest.pricesIn', { unit })}` : ''} · {t('propicks.dcaBacktest.formulaVersion', { version: result.params_version ?? '—' })}
                     </p>
                     <p className="text-xs text-gray-500">{t('propicks.dcaBacktest.fixedFirstNote')}</p>
-                    <div className="overflow-x-auto">
+                    <div className="scroll-affordance-x overflow-x-auto">
                         <table className="w-full min-w-[520px] text-sm">
                             <caption className="sr-only">{t('propicks.dcaBacktest.caption')}</caption>
                             <thead>
