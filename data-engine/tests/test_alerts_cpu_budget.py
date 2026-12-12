@@ -18,7 +18,7 @@ ComposeLoader.add_multi_constructor('!', lambda loader, suffix, node:
 def test_alerts_burst_cpu_and_other_resources_preserved():
     root = Path(__file__).resolve().parents[2]
     worker = yaml.load((root / 'docker-compose.prod.yml').read_text(), Loader=ComposeLoader)['services']['worker-alerts']
-    assert worker['deploy']['resources']['limits'] == {'cpus': '0.75', 'memory': '320M'}
+    assert worker['deploy']['resources']['limits'] == {'cpus': '0.75', 'memory': '640M'}
     command = worker['command']
     assert command[command.index('--threads') + 1] == '2'
     assert command[command.index('-Q') + 1:] == ['alerts', 'computed']

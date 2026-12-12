@@ -41,23 +41,37 @@ test('default worker does not overlap evidence scans', () => {
 function assertGlobalMemoryBudget(compose: string): void {
     const memory = [...compose.matchAll(/^          memory: ([0-9]+)([MG])$/gm)];
     assert.ok(memory.length >= 20, 'all production service limits must be counted');
-    const total = memory.reduce((sum, match) => sum + Number(match[1]) * (match[2] === 'G' ? 1024 : 1), 0);
-    // Techo de 23232 MiB frente a los 23972 MiB del host: margen de
-    // 740 MiB + swap de 4 GiB. Subido el 12-dic-2026 (A21) desde 20992:
-    // backend 1472M->4608M para que la busqueda RAG v2 del Cerebro quepa
-    // en el proceso del chat (guarda de 2,4 GiB libres de #8161), con
-    // compensacion medida en worker-externa/gdelt/kpis y host medido con
-    // 14-17 GiB disponibles. La suma configurada es 23232 MiB
-    // (exactamente el techo) con backend en 4608M, worker-thesis en
-    // 1536M, worker-knowledge en 4G y worker-sec en 768M.
+    // A22: en la misma VM viven tambien el frontend (mem_limit en
+    // docker-compose.frontend.yml) y worker-ibkr-sync
+    // (docker-compose.ibkr-sync.yml, activo en prod pese al "opt-in" de su
+    // cabecera). El guard anterior solo sumaba docker-compose.prod.yml
+    // (23232 MiB) y la suma real era 25664 MiB > host de 23972 MiB sin que
+    // ningun guard lo viera. Tras el rebalanceo medido de A22 (alerts y
+    // scheduler por encima de su uso vivo; qdrant/externa/documents/kpis y
+    // frontend recortados a su uso) la suma de los tres compose es
+    // 24576 MiB: overcommit de 604 MiB (2,5 %) sobre el host, cubierto por
+    // la swap de 4 GiB y por que los limites son techos, no reservas (uso
+    // simultaneo medido ~6 GiB). El techo es esa suma exacta: cualquier
+    // aumento exige compensar o subirlo con medida.
     // Este guard evita crecimiento no presupuestado; no sustituye medir
-    // el consumo simultaneo ni garantiza capacidad operativa.
-    assert.ok(total <= 23232, `stack memory ${total} MiB exceeds 23232 MiB`);
+    // el consumo simultaneo ni garantiza capacidad operativa. Tampoco ve
+    // los limites VIVOS divergentes del compose (docker update / clones de
+    // deploy): eso se audita contra la VM, no en este test.
+    const frontend = readFileSync('docker-compose.frontend.yml', 'utf8');
+    const ibkr = readFileSync('docker-compose.ibkr-sync.yml', 'utf8');
+    const frontendMatch = /mem_limit: ([0-9]+)([mg])/.exec(frontend);
+    assert.ok(frontendMatch, 'frontend mem_limit must exist and be counted');
+    const ibkrMemory = [...ibkr.matchAll(/^          memory: ([0-9]+)([MG])$/gm)];
+    assert.ok(ibkrMemory.length >= 1, 'ibkr-sync limit must be counted');
+    const total = memory.reduce((sum, match) => sum + Number(match[1]) * (match[2] === 'G' ? 1024 : 1), 0)
+        + Number(frontendMatch[1]) * (frontendMatch[2] === 'g' ? 1024 : 1)
+        + ibkrMemory.reduce((sum, match) => sum + Number(match[1]) * (match[2] === 'G' ? 1024 : 1), 0);
+    assert.ok(total <= 24576, `stack memory ${total} MiB exceeds 24576 MiB`);
 }
 
 test('global memory budget holds and rejects unbudgeted growth', () => {
     assertGlobalMemoryBudget(source);
     const mutant = source.replace('memory: 4608M', 'memory: 8G');
     assert.notEqual(mutant, source, 'negative control must mutate backend limit');
-    assert.throws(() => assertGlobalMemoryBudget(mutant), /stack memory 26816 MiB exceeds 23232 MiB/);
+    assert.throws(() => assertGlobalMemoryBudget(mutant), /stack memory 28160 MiB exceeds 24576 MiB/);
 });
