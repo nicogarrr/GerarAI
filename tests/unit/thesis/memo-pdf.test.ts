@@ -12,6 +12,10 @@ import {
     FOOTER_TEXT,
     HEADING_MIN_ROOM,
     headingNeedsNewPage,
+    LEGACY_LAYOUT,
+    READABLE_LAYOUT,
+    evaluatePdfReadability,
+    splitReadableParagraph,
 } from '@/lib/thesis/memo-pdf';
 
 /** Páginas reales: objetos `/Type /Page` (no `/Pages`) del PDF generado. */
@@ -352,6 +356,118 @@ describe('buildMemoPdf', () => {
         it('en inglés el pie cambia', async () => {
             expect(await streams('en')).not.toBe(await streams('es'));
             expect(FOOTER_TEXT.en).toBe('GerarAI — informational document, not financial advice');
+        });
+    });
+
+    describe('legibilidad (tras flag): maqueta amplia y puerta', () => {
+        const sentence =
+            'La empresa vende aceleradores de computación y el mercado valora su ' +
+            'crecimiento, pero la concentración de clientes condiciona el margen. ';
+        const memo = [
+            '# Memo de tesis — NVDA (NVIDIA)', '',
+            ...Array.from({ length: 6 }, (_, i) => [
+                `## Sección ${i}`, '', `### Detalle ${i}`, '',
+                sentence.repeat(6), '',
+                '| Métrica | Valor |', '|---|---|', '| Ingresos | 10 |', '',
+                '- punto uno con contexto suficiente para leerlo sin prisa', '',
+            ]).flat(),
+        ].join('\n');
+
+        it('la especificación cumple el suelo: cuerpo, tablas, línea, densidad', () => {
+            expect(READABLE_LAYOUT.bodyPt).toBeGreaterThanOrEqual(11);
+            expect(READABLE_LAYOUT.tablePt).toBeGreaterThanOrEqual(9.5);
+            expect(READABLE_LAYOUT.leadingRatio).toBeGreaterThanOrEqual(1.45);
+            expect(READABLE_LAYOUT.h2Pt).toBeGreaterThan(READABLE_LAYOUT.h3Pt);
+            expect(READABLE_LAYOUT.h3Pt).toBeGreaterThan(READABLE_LAYOUT.bodyPt);
+            const report = evaluatePdfReadability(memo);
+            expect(report.ok).toBe(true);
+            expect(report.metrics.lineChars).toBeGreaterThanOrEqual(65);
+            expect(report.metrics.lineChars).toBeLessThanOrEqual(75);
+            expect(report.metrics.charsPerPage).toBeLessThanOrEqual(3200);
+        });
+
+        it('la puerta rechaza la maqueta heredada densa y pequeña', () => {
+            const report = evaluatePdfReadability(memo, LEGACY_LAYOUT);
+            expect(report.ok).toBe(false);
+            const joined = report.issues.join(' ');
+            expect(joined).toContain('cuerpo');
+            expect(joined).toContain('línea');
+            expect(joined).toContain('densidad');
+        });
+
+        it('la puerta rechaza sin jerarquía y con párrafo-muro sin corte', () => {
+            expect(evaluatePdfReadability('# T\n\nTexto breve.').ok).toBe(false);
+            const wall = ['## A', '### a', '## B', '### b', '## C', '### c', '', 'palabra '.repeat(200)].join('\n');
+            const report = evaluatePdfReadability(wall);
+            expect(report.ok).toBe(false);
+            expect(report.issues.join(' ')).toContain('párrafo');
+        });
+
+        it('parte el párrafo-muro por frases sin perder palabras', () => {
+            const text = sentence.repeat(12);
+            const parts = splitReadableParagraph(text);
+            expect(parts.length).toBeGreaterThan(1);
+            expect(parts.every((part) => part.length <= 700)).toBe(true);
+            expect(parts.join(' ').split(/\s+/)).toEqual(text.trim().split(/\s+/));
+            expect(splitReadableParagraph('Corto.')).toEqual(['Corto.']);
+        });
+
+        it('legible pagina más que heredado con el mismo contenido', async () => {
+            const legacy = await buildMemoPdf(memo);
+            const readable = await buildMemoPdf(memo, { readable: true });
+            expect(pageCount(readable)).toBeGreaterThan(pageCount(legacy));
+        });
+
+        it('el flag viaja en los metadatos; sin él, maqueta heredada', async () => {
+            const meta = {
+                ticker: 'NVDA', name: 'NVIDIA', currency: 'USD', version: 2,
+                status: 'publicada', rating: 'mantener', draft: false,
+                generated_at: '2026-12-12T09:00:00Z', updated_at: '2026-12-12T09:00:00Z',
+                price: 100, price_as_of: '2026-12-11', bear: 80, base: 110,
+                bull: 140, expected: 110, margin_of_safety: 0.09,
+                probabilities: { bear: 0.25, base: 0.5, bull: 0.25 },
+                scores: { data_confidence: 90, source_coverage: 85, red_team: 70, valuation_risk: 65 },
+                fingerprint: 'huella-legible',
+            };
+            const withFlag = memo.replace(
+                '# Memo de tesis — NVDA (NVIDIA)',
+                `# Memo de tesis — NVDA (NVIDIA)\n\n<!-- gerarai-pdf:${JSON.stringify({ ...meta, readability: { enabled: true } })} -->`,
+            );
+            const { metadata: parsed } = extractPdfMetadata(withFlag);
+            expect(parsed?.readability?.enabled).toBe(true);
+            const viaMeta = await buildMemoPdf(withFlag, { cover: true, toc: true });
+            const legacy = await buildMemoPdf(memo, { cover: true, toc: true });
+            expect(pageCount(viaMeta)).toBeGreaterThan(pageCount(legacy));
+        });
+
+        it('si la puerta no cumple, la portada lo rotula (es/en)', async () => {
+            const meta = {
+                ticker: 'NVDA', name: 'NVIDIA', currency: 'USD', version: 2,
+                status: 'publicada', rating: 'mantener', draft: false,
+                generated_at: '2026-12-12T09:00:00Z', updated_at: '2026-12-12T09:00:00Z',
+                price: 100, price_as_of: '2026-12-11', bear: 80, base: 110,
+                bull: 140, expected: 110, margin_of_safety: 0.09,
+                probabilities: { bear: 0.25, base: 0.5, bull: 0.25 },
+                scores: { data_confidence: 90, source_coverage: 85, red_team: 70, valuation_risk: 65 },
+                fingerprint: 'huella-muro',
+                readability: { enabled: true },
+            };
+            const wallMemo = [
+                '# Memo de tesis — NVDA (NVIDIA)', '',
+                `<!-- gerarai-pdf:${JSON.stringify(meta)} -->`, '',
+                '## Única sección', '', 'palabra '.repeat(200), '',
+            ].join('\n');
+            const labelled = await buildMemoPdf(wallMemo, { cover: true });
+            const labelledEn = await buildMemoPdf(wallMemo, { cover: true, locale: 'en' });
+            // Chip + aviso: más texto pintado que la misma portada sin rotular
+            // (sin flag no hay puerta ni aviso).
+            const unlabelled = await buildMemoPdf(
+                wallMemo.replace('"readability":{"enabled":true}', '"readability":{"enabled":false}'),
+                { cover: true },
+            );
+            expect(labelled.length).toBeGreaterThan(unlabelled.length);
+            expect(labelledEn.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+            expect(inflatedStreams(labelled)).not.toContain('gerarai-pdf');
         });
     });
 });
