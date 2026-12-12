@@ -119,7 +119,8 @@ def test_full_thesis_renders_every_section(db):
     assert memo.index("### Foso competitivo") < memo.index("### Riesgos")
     assert "Ecosistema cerrado." in memo
     # Sources with tier + url.
-    assert "[primary] Servicios crecen a doble digito interanual — https://www.sec.gov/Archives/example" in memo
+    assert "[primaria] Servicios crecen a doble digito interanual" in memo
+    assert "[fuente](https://www.sec.gov/Archives/example)" in memo
     # Footer + disclaimer always close the memo.
     assert "fingerprint fp-abc123" in memo
     assert memo.rstrip().endswith(
