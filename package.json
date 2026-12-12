@@ -36,6 +36,8 @@
         "coverage:summary": "node scripts/frontend-coverage-summary.mjs",
         "check:i18n": "node scripts/check-i18n.mjs",
         "test:contract": "node scripts/contract-drift.mjs",
+        "check:route-gzip": "node scripts/check-route-gzip-budgets.mjs",
+        "check:bundle-budget": "node scripts/check-bundle-budget.mjs",
         "prepare": "node scripts/install-hooks.mjs",
         "report:ir-post-event-gaps": "node --experimental-strip-types scripts/ir-post-event-gaps.mjs",
         "report:ir-coverage": "node --experimental-strip-types scripts/ir-coverage.mjs",
