@@ -210,13 +210,12 @@ import { dedupeNewsEvents, excludeShownGuideNews } from '@/lib/news-display';
 import ThesisApproveButton from '@/components/research/ThesisApproveButton';
 import FollowButton from '@/components/screener/FollowButton';
 import ThesisGenerateButton from '@/components/research/ThesisGenerateButton';
-import { createFormatters, formatMarketDate, isValidCurrencyCode, naFor } from '@/lib/format';
-import { getInsiderFilings, getInsiderSummary, getOwnershipSignals } from '@/lib/actions/insider.actions';
+import { createFormatters, formatMarketDate, naFor } from '@/lib/format';
+import { getInsiderSummary, getOwnershipSignals } from '@/lib/actions/insider.actions';
 import { getPoliticianTickerTrades } from '@/lib/actions/politicians.actions';
 import { InsidersSection } from '@/components/research/InsidersSection';
 import { PoliticiansSection } from '@/components/research/PoliticiansSection';
 import { OwnershipSignalsPanel } from '@/components/research/OwnershipSignalsPanel';
-import { insiderCodeLabel, insiderName, insiderRole } from '@/lib/insider/format';
 import { glossaryEntry, moatGlossaryKey } from '@/lib/glossary';
 import {
   RESEARCH_RENDER_BUDGET_MS,
@@ -1762,8 +1761,11 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     // Propietarios = 13F (gestores) + insiders (Form 4, SEC EDGAR, gratis).
     // Los Form 4 persistidos se leen del backend; sin red ni proveedor de
     // pago. Best-effort: cualquier fallo degrada a panel vacio honesto.
-    const [insiderFilings, participation, institutions, funds] = await Promise.all([
-      getInsiderFilings(ticker, 8).catch(() => null),
+    // Sin getInsiderFilings: desde la ficha sin duplicados (#7304) los
+    // Form 4 se pintan en la seccion Insiders (summary) y este fetch
+    // quedo muerto: una llamada al backend por visita a Propietarios
+    // cuyo resultado nadie leia (A17, lint no-unused-vars).
+    const [participation, institutions, funds] = await Promise.all([
       getParticipationFilings(ticker).catch(() => null),
       // Todos los gestores 13F (no solo los superinversores): best-effort, un
       // fallo degrada a su propio estado vacío honesto.
