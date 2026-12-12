@@ -2,7 +2,7 @@
   "title": "Universal search",
   "metadataDescription": "Search evidence across companies, facts, claims, thesis sections, decisions and lessons in a single result set.",
   "kicker": "Research retrieval",
-  "subtitle": "Evidence from companies, theses, decisions and the library in a single result.",
+  "subtitle": "Library documents and evidence: theses, decisions and facts. For a company page, use the search palette (Ctrl+K).",
   "queryLabel": "Search research",
   "queryPlaceholder": "Search all research...",
   "advancedFilters": "Advanced filters",

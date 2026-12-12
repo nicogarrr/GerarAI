@@ -17,7 +17,10 @@
     "unverifiedCoverage": "Stock page coverage not verified",
     "directSymbol": "Go directly by symbol",
     "paletteTitle": "Command palette",
-    "palettePlaceholder": "Search for a command to run..."
+    "palettePlaceholder": "Search for a command to run...",
+    "libraryGroup": "Library",
+    "librarySearch": "Search the library: “{query}”",
+    "librarySearchHint": "Documents, theses and evidence; for company pages, use the group above"
   },
   "search": {
     "placeholder": "Search by name or symbol",

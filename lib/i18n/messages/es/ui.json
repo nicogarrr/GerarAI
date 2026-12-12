@@ -17,7 +17,10 @@
     "unverifiedCoverage": "Cobertura de ficha no comprobada",
     "directSymbol": "Ir directo por símbolo",
     "paletteTitle": "Paleta de comandos",
-    "palettePlaceholder": "Busca un comando para ejecutar..."
+    "palettePlaceholder": "Busca un comando para ejecutar...",
+    "libraryGroup": "Biblioteca",
+    "librarySearch": "Buscar en la biblioteca: «{query}»",
+    "librarySearchHint": "Documentos, tesis y evidencia; para fichas de empresa, el grupo de arriba"
   },
   "search": {
     "placeholder": "Buscar por nombre o símbolo",

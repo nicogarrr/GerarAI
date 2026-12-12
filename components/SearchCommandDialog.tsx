@@ -4,7 +4,7 @@ import { formatCompanyName } from '@/lib/format';
 import { useEffect, useState, useCallback, useMemo, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
-import { CornerDownLeft, Loader2, Terminal, TrendingUp } from "lucide-react";
+import { BookOpen, CornerDownLeft, Loader2, Terminal, TrendingUp } from "lucide-react";
 import { searchStocksWithStatus } from "@/lib/actions/finnhub.actions";
 import { loadPopularStocks } from "@/lib/popular-stocks-loader";
 import { fetchPopularStocks } from "@/lib/search/popular-stocks-fetch";
@@ -310,6 +310,15 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
     const partialCommands = commandQuery && !commandQuery.exact
         ? commandQuery.matches.map((cmd) => ({ cmd, ticker: commandQuery.ticker }))
         : [];
+    // A18 (unificar buscadores): la paleta y /search eran el mismo gesto con
+    // dos destinos sin puente. Con consulta escrita, la paleta ofrece la
+    // fila de biblioteca que aterriza en /search?q= (documentos/evidencia),
+    // debajo de las empresas para no cambiar el primer resultado ni Enter.
+    // Con comando exacto de ficha («NVDA FA») no se ofrece: es modo terminal.
+    const trimmedSearch = searchTerm.trim();
+    const libraryHref = trimmedSearch && !exactCommand
+        ? `/search?q=${encodeURIComponent(trimmedSearch)}`
+        : null;
     const companyCount = displayStocks.length + partialCommands.length + (directSymbol ? 1 : 0);
     // Una sola acción de ticker directo, incluido cuando falla el proveedor.
     const directSymbolItem = directSymbol ? (
@@ -405,7 +414,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                     {providerError ? (
                         <div role="alert" className="search-list-indicator">{t('ui.command.error')}</div>
                     ) : null}
-                    {!providerLoading && !providerError && companyCount === 0 && !exactCommand
+                    {!providerLoading && !providerError && companyCount === 0 && !exactCommand && !libraryHref
                         && (!isSearchMode || visibleRoutes.length === 0) ? (
                         <div className="search-list-indicator">
                             {isSearchMode ? t('ui.search.noResults') : t('ui.command.noStocks')}
@@ -449,6 +458,24 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                                 </CommandItem>
                             ))}
                             {directSymbolItem}
+                        </CommandGroup>
+                    ) : null}
+                    {libraryHref ? (
+                        <CommandGroup className="[&_[cmdk-group-heading]]:text-gray-400" heading={t('ui.command.libraryGroup')}>
+                            <CommandItem
+                                value={`library:${trimmedSearch}`}
+                                onSelect={() => goOnce(libraryHref)}
+                                onMouseDown={(event) => handleMouseDownNavigate(event, libraryHref)}
+                                onMouseEnter={() => router.prefetch(libraryHref)}
+                                className="search-item-link min-h-11 w-full text-left aria-selected:bg-teal-950/60 aria-selected:ring-1 aria-selected:ring-inset aria-selected:ring-teal-700"
+                            >
+                                <BookOpen aria-hidden="true" className="h-4 w-4 text-teal-400" />
+                                <div className="min-w-0 flex-1">
+                                    <div className="search-item-name truncate">{t('ui.command.librarySearch', { query: trimmedSearch })}</div>
+                                    <div className="text-sm text-gray-500">{t('ui.command.librarySearchHint')}</div>
+                                </div>
+                                <CornerDownLeft aria-hidden="true" className="h-3.5 w-3.5 text-gray-600" />
+                            </CommandItem>
                         </CommandGroup>
                     ) : null}
                     {visibleRoutes.map(({ section, sectionTitle, items }) => (
