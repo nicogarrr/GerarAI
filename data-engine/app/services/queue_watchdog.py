@@ -253,6 +253,33 @@ def _ready_head_age(client: Any, base: str, queue: str, now_ms: float) -> float 
     return max(0.0, (now_ms - min(first_seen)) / 1000.0)
 
 
+# Re-muestreo de in_flight: un 0 transitorio (todos los hilos entre ack y
+# fetch en el instante del tick) con profundidad constante legitima (cadena
+# SEC auto-encolada) y cabeza vieja declaraba la cola atascada y degradaba
+# readiness un tick entero (prod 2026-12-12 12:38 UTC: sec depth 772,
+# in_flight muestreado 0, real 2 sostenido; al tick siguiente stuck=[]).
+# Si la primera lectura da 0 con mensajes pendientes, se repite una vez tras
+# una pausa corta y vale el maximo: un worker realmente muerto sigue dando
+# 0 en ambas lecturas y la alerta no se retrasa mas que la pausa.
+_IN_FLIGHT_RESAMPLE_DELAY_SECONDS = 2.0
+
+
+def _in_flight_count_confirmed(client: Any, *, namespace: str, queue: str,
+                               depth: int, ready_age_seconds: float | None,
+                               now_ms: float) -> int:
+    first = _in_flight_count(client, namespace=namespace, queue=queue, now_ms=now_ms)
+    # Solo se confirma el 0 cuando la cola es candidata a atascada (cabeza
+    # sobre el umbral): en el resto el valor no decide nada y no se paga la
+    # pausa en cada tick ni en cada cola.
+    if first > 0 or depth <= 0 or ready_age_seconds is None \
+            or ready_age_seconds < max_age_seconds():
+        return first
+    time.sleep(_IN_FLIGHT_RESAMPLE_DELAY_SECONDS)
+    second = _in_flight_count(client, namespace=namespace, queue=queue,
+                              now_ms=time.time() * 1000)
+    return max(first, second)
+
+
 def sample_queues(client: Any, *, namespace: str = "dramatiq", queues: tuple[str, ...] = DEFAULT_QUEUES,
                   now_ms: float | None = None) -> list[QueueSample]:
     """Profundidad (msgs + DQ.msgs) y edad de la cabeza ready por cola."""
@@ -263,10 +290,13 @@ def sample_queues(client: Any, *, namespace: str = "dramatiq", queues: tuple[str
         depth = int(client.hlen(f"{base}.msgs")) + int(client.hlen(f"{base}.DQ.msgs"))
         no_consumer = (queue == "kpis" and depth > 0
                        and _kpi_consumer_absent(client, namespace=namespace, now_ms=now_ms))
+        ready_age = _ready_head_age(client, base, queue, now_ms)
         samples.append(QueueSample(queue=queue, depth=depth, no_consumer=no_consumer,
-                                   ready_age_seconds=_ready_head_age(client, base, queue, now_ms),
-                                   in_flight=_in_flight_count(client, namespace=namespace,
-                                                              queue=queue, now_ms=now_ms)))
+                                   ready_age_seconds=ready_age,
+                                   in_flight=_in_flight_count_confirmed(
+                                       client, namespace=namespace, queue=queue,
+                                       depth=depth, ready_age_seconds=ready_age,
+                                       now_ms=now_ms)))
     return samples
 
 
