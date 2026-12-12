@@ -24,7 +24,7 @@ describe('AI readiness before the user sends anything', () => {
         expect(m.get).toHaveBeenCalledTimes(2);
     });
     it('en pausa por cuota con fecha de renovación conocida muestra la fecha, no la espera topada a 24 h (A13-H1)', async () => {
-        m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: 86400, resets_at: '2026-12-13T00:00:00Z' });
+        m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: 86400, resets_at: '2999-12-13T00:00:00Z' });
         render(<Demo />);
         expect(await screen.findByText(/IA está en pausa/)).toBeInTheDocument();
         expect(screen.getByText(/Se renueva el/)).toBeInTheDocument();
