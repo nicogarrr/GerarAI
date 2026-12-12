@@ -326,3 +326,42 @@ def test_two_companies_and_two_tenants_do_not_mix(monkeypatch):
     assert get(ext_a, t1)["net_debt_ex_operating_leases"] == 100
     assert get(ext_a, t2)["net_debt_ex_operating_leases"] == 200
     assert get(ext_b, t1)["status"] == "SIN_DATOS"
+
+
+def test_latest_quarterly_close_beats_older_fy(setup):
+    """A17: el ultimo cierre publicado manda (Q3 10-Q sobre FY anterior),
+    con el mismo contrato: mismo cierre/divisa/fuente y period_kind."""
+    db, company, _ = setup
+    fact(setup, "total_debt", 1000, "2025-12-31:FY")
+    fact(setup, "cash_and_equivalents", 300, "2025-12-31:FY")
+    fact(setup, "total_debt", 800, "2026-09-30:Q3", quarter="Q3")
+    fact(setup, "cash_and_equivalents", 500, "2026-09-30:Q3", quarter="Q3")
+    fact(setup, "short_term_investments", 100, "2026-09-30:Q3", quarter="Q3")
+    out = build_debt_leases(db, company, TODAY)
+    assert out["status"] == "OFICIAL"
+    assert out["date"] == "2026-09-30" and out["period_kind"] == "Q3"
+    assert out["net_debt_ex_operating_leases"] == 200
+
+
+def test_incomplete_quarterly_close_does_not_hide_complete_fy(setup):
+    """Trimestral a medias (deuda sin caja ingerida): se sirve el FY
+    completo y fechado, no SIN_DATOS."""
+    db, company, _ = setup
+    fact(setup, "total_debt", 1000, "2025-12-31:FY")
+    fact(setup, "cash_and_equivalents", 300, "2025-12-31:FY")
+    fact(setup, "total_debt", 800, "2026-09-30:Q3", quarter="Q3")
+    out = build_debt_leases(db, company, TODAY)
+    assert out["status"] == "OFICIAL"
+    assert out["date"] == "2025-12-31" and out["period_kind"] == "FY"
+    assert out["net_debt_ex_operating_leases"] == 700
+
+
+def test_fy_wins_over_quarterly_at_same_close_date(setup):
+    db, company, _ = setup
+    fact(setup, "total_debt", 800, "2025-12-31:Q4", quarter="Q4")
+    fact(setup, "cash_and_equivalents", 100, "2025-12-31:Q4", quarter="Q4")
+    fact(setup, "total_debt", 1000, "2025-12-31:FY")
+    fact(setup, "cash_and_equivalents", 300, "2025-12-31:FY")
+    out = build_debt_leases(db, company, TODAY)
+    assert out["period_kind"] == "FY"
+    assert out["net_debt_ex_operating_leases"] == 700
