@@ -30,8 +30,10 @@ export function formatScreenCriterionValue(
   if (unit === 'ratio') return formatPercent(Number(value), { fromRatio: true, digits: 2 }, undefined, locale);
   if (unit === 'multiple') return `${formatNumber(value, { maximumFractionDigits: 2 }, undefined, locale)}×`;
   if (unit === 'usd') {
+    // Sin toUpperCase: «GBp» (peniques) no es «GBP» (libras); formatMarketCap
+    // ya distingue la subunidad y normaliza el resto de códigos.
     return factUnit && /^[A-Za-z]{3}$/.test(factUnit.trim())
-      ? formatMarketCap(value, factUnit.trim().toUpperCase(), undefined, locale)
+      ? formatMarketCap(value, factUnit.trim(), undefined, locale)
       : formatCompact(value, { maximumFractionDigits: 2 }, undefined, locale);
   }
   return formatNumber(value, { maximumFractionDigits: 4 }, undefined, locale);
