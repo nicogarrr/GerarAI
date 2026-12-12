@@ -26,13 +26,18 @@ Fuentes reutilizadas (todas leídas, ninguna reescrita):
   ``portfolio_research_documents``) — SOLO si ``CAVAAI_ENABLE_VECTOR_CHAT=1``
   (en chat está apagado por defecto; el adaptador respeta ese mismo
   interruptor y no lo puentea). Sin resultados no se cita nada. El RAG de
-  conocimiento (``knowledge_rag``, ``knowledge_rag_v1``) está apagado por
-  defecto (``KNOWLEDGE_RAG_ENABLED=false``, API 503, sin corpus real ni
-  piloto ejecutado) y el motor NO lo consulta: queda en
-  ``disabled_sources``. Tampoco se usa el equipo de expertos
-  (``EXPERT_TEAM_ENABLED=false`` por defecto, no escribe ``ThesisVersion``)
-  ni el consenso de analistas (no cableado en el adaptador: solo se acepta
-  ya resuelto por quien llama).
+  conocimiento v2 (``knowledge_rag_v2``, encendido en producción desde A18
+  con corte de rerank 2,0) NO se consulta en esta vía: es doctrina de la
+  Biblioteca, no datos de la empresa, y su búsqueda medida (38-42 s de
+  rerank a pool 32) no cabe en una recomendación determinista; se declara
+  en ``disabled_sources`` en vez de omitirse en silencio (A22). El equipo
+  de expertos SÍ se consume, pero solo su veredicto ya persistido
+  (``workflow_runs`` completado, lectura de BD sin LLM ni disparador: la
+  recomendación nunca gasta cuota); entra como evidencia explicada
+  (porqué/riesgos/fuente con fecha), sin puntos, para no contar dos veces
+  la valoración y las noticias que los expertos ya leyeron. Sin corrida
+  guardada se declara. El consenso de analistas no está cableado en el
+  adaptador: solo se acepta ya resuelto por quien llama.
 * screener: ``screener_service.ScreenerService.run_saved`` a través de
   ``SavedScreenMatch`` persistidos (qué screens guardados casa el ticker);
 * cartera: ``cached_portfolio_valuation`` (resumen de posiciones);
@@ -202,6 +207,11 @@ class RecommendationInputs:
     rag_sources: list[SourceCitation] = field(default_factory=list)
     # Alertas de nivel de entrada (entry_level_alerts / ResearchAlert).
     entry_alerts: list[str] = field(default_factory=list)
+    # Veredicto YA persistido del panel de expertos (A22): dict con label,
+    # rationale, finished_at, answered, conflicts, judge_timed_out y
+    # stances {experto: postura}. Solo lectura; nunca se dispara el panel
+    # desde la recomendación. None = sin corrida guardada (se declara).
+    expert_verdict: dict[str, Any] | None = None
     # Fuentes apagadas o no cableadas (revisión cerebro/RAG 2026-12-07):
     # se declaran, no se simulan. P. ej. "RAG de conocimiento (apagado:
     # KNOWLEDGE_RAG_ENABLED=false)".
@@ -614,6 +624,60 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
         if cite.detail:
             why.append(f"Fuente documental: {cite.detail}." if not english else f"Document source: {cite.detail}.")
 
+    # Veredicto persistido del panel de expertos (A22): evidencia explicada,
+    # sin puntos (los expertos ya leyeron valoración/noticias: puntuarlo
+    # contaría dos veces lo mismo). Fecha siempre visible: un veredicto
+    # viejo no se presenta como de hoy.
+    if inp.expert_verdict:
+        ev = inp.expert_verdict
+        when = str(ev.get("finished_at") or "")[:10]
+        label = str(ev.get("label") or "").strip()
+        answered = [str(a) for a in ev.get("answered") or [] if str(a).strip()]
+        if label:
+            detail = (
+                f"Veredicto del equipo de expertos: {label}"
+                + (f" ({when})" if when else "")
+                + (f"; respondieron {', '.join(answered)}" if answered else "")
+                + "."
+            ) if not english else (
+                f"Expert team verdict: {label}"
+                + (f" ({when})" if when else "")
+                + (f"; answered: {', '.join(answered)}" if answered else "")
+                + "."
+            )
+            why.append(detail)
+            rationale = str(ev.get("rationale") or "").strip()
+            if rationale:
+                why.append(rationale if rationale.endswith(".") else rationale + ".")
+            sources.append(
+                SourceCitation(
+                    kind="expertos",
+                    label="expert_team (veredicto persistido)" if not english else "expert_team (stored verdict)",
+                    detail=detail,
+                )
+            )
+        elif ev.get("judge_timed_out"):
+            risks.append(
+                "El equipo de expertos corrió pero el juez no llegó a tiempo: no hay veredicto, solo posturas por experto en la tesis."
+                if not english
+                else "The expert team ran but the judge timed out: no verdict, only per-expert stances in the thesis."
+            )
+        stances = ev.get("stances") if isinstance(ev.get("stances"), dict) else {}
+        negative = [str(k) for k, v in stances.items() if str(v).lower() in ("negative", "bearish")]
+        if negative:
+            risks.append(
+                f"Expertos en contra en la última corrida guardada: {', '.join(negative)}."
+                if not english
+                else f"Experts against in the latest stored run: {', '.join(negative)}."
+            )
+        for conflict in ev.get("conflicts") or []:
+            if str(conflict).strip():
+                risks.append(
+                    f"Choque entre expertos: {conflict}."
+                    if not english
+                    else f"Expert disagreement: {conflict}."
+                )
+
     # Qué invalidaría la tesis: reglas de la tesis, descritas por el servicio.
     try:
         from app.services.thesis_invalidation_rules import describe_rule
@@ -778,10 +842,13 @@ def _vector_chat_enabled() -> bool:
     return os.getenv("CAVAAI_ENABLE_VECTOR_CHAT") == "1"
 
 
-def disabled_source_notes() -> list[str]:
-    """Fuentes apagadas o no cableadas (revisión cerebro/RAG 2026-12-07).
+def disabled_source_notes(*, expert_verdict_present: bool = False) -> list[str]:
+    """Fuentes no consultadas en esta vía, declaradas (A22).
 
-    Se declaran en cada recomendación; nunca se simulan sus datos.
+    Encendido no significa consumido: el RAG v2 y el panel de expertos
+    están encendidos en producción, y antes eso hacía desaparecer la nota
+    sin que la recomendación los leyera (omisión silenciosa). Ahora cada
+    fuente declara su estado real en esta vía.
     """
     from app.core.config import get_settings
 
@@ -792,11 +859,24 @@ def disabled_source_notes() -> list[str]:
         settings = None
     if settings is None or not getattr(settings, "knowledge_rag_enabled", False):
         notes.append(
-            "RAG de conocimiento (knowledge_rag_v1) apagado: KNOWLEDGE_RAG_ENABLED=false, sin corpus real ni piloto ejecutado"
+            "RAG de conocimiento apagado: KNOWLEDGE_RAG_ENABLED=false"
+        )
+    else:
+        notes.append(
+            "RAG de conocimiento v2 encendido pero no consultado en la "
+            "recomendación (doctrina de Biblioteca, no datos de empresa; "
+            "su búsqueda no cabe en esta vía determinista): se usa en el "
+            "chat del Cerebro, no aquí"
         )
     if settings is None or not getattr(settings, "expert_team_enabled", False):
         notes.append(
-            "Equipo de expertos apagado: EXPERT_TEAM_ENABLED=false, no escribe ThesisVersion"
+            "Equipo de expertos apagado: EXPERT_TEAM_ENABLED=false"
+        )
+    elif not expert_verdict_present:
+        notes.append(
+            "Equipo de expertos encendido pero sin corrida guardada para "
+            "este ticker: la recomendación no lo dispara (sin gasto de "
+            "cuota); se genera desde la pantalla de tesis"
         )
     if not _vector_chat_enabled():
         notes.append(
@@ -809,7 +889,6 @@ def disabled_source_notes() -> list[str]:
         "13F por ticker sin inferencia: ManagerHolding guarda CUSIP + nombre del emisor, nunca un ticker inferido"
     )
     return notes
-
 
 def build_inputs(
     db,
@@ -1039,7 +1118,7 @@ def build_inputs(
     # de chat vectorial está encendido (CAVAAI_ENABLE_VECTOR_CHAT=1). El
     # adaptador respeta el mismo gate que chat_service: apagado, no se
     # busca y la fuente queda declarada en disabled_sources, no simulada.
-    # El RAG de conocimiento no se consulta nunca (apagado por defecto).
+    # El RAG de conocimiento v2 no se consulta en esta vía (declarado).
     try:
         from app.core.tenancy import session_tenant_id
         from app.services.rag import RAGIndex
@@ -1061,13 +1140,46 @@ def build_inputs(
     except Exception:  # noqa: BLE001
         logger.warning("recommendations: RAG no disponible para %s", ticker, exc_info=True)
 
-    # Fuentes apagadas o no cableadas: se declaran en la respuesta.
+    # 12. Veredicto YA persistido del panel de expertos (A22): solo
+    # lectura de workflow_runs completado de este tenant/ticker. Nunca se
+    # encola ni se llama al LLM desde la recomendación (cuota intacta).
     try:
-        inp.disabled_sources = disabled_source_notes()
+        from app.core.config import get_settings
+
+        if get_settings().expert_team_enabled:
+            from app.services.expert_team import view as expert_view
+
+            found = expert_view.latest_expert_thesis(db, ticker)
+            if found is not None:
+                run, result = found
+                shown = expert_view.thesis_view(run, result, language)
+                inp.expert_verdict = {
+                    "label": shown.verdict.label if shown.verdict else None,
+                    "rationale": shown.verdict.rationale if shown.verdict else "",
+                    "finished_at": shown.finished_at.isoformat() if shown.finished_at else None,
+                    "answered": [
+                        section.expert for section in shown.sections if section.cited > 0
+                    ],
+                    "stances": {
+                        section.expert: section.stance
+                        for section in shown.sections
+                        if section.cited > 0
+                    },
+                    "conflicts": list(shown.conflicts),
+                    "judge_timed_out": bool(shown.judge_timed_out),
+                }
+    except Exception:  # noqa: BLE001 - degrada a declarado, nunca rompe
+        logger.warning("recommendations: veredicto de expertos no disponible para %s", ticker, exc_info=True)
+
+    # Fuentes no consultadas en esta vía: se declaran en la respuesta.
+    try:
+        inp.disabled_sources = disabled_source_notes(
+            expert_verdict_present=inp.expert_verdict is not None
+        )
     except Exception:  # noqa: BLE001 - la declaración nunca rompe la lectura
         logger.warning("recommendations: no se pudo declarar fuentes apagadas para %s", ticker, exc_info=True)
 
-    # 12. Consenso de analistas, solo si el llamador lo aporta ya resuelto.
+    # 13. Consenso de analistas, solo si el llamador lo aporta ya resuelto.
     if analyst:
         try:
             if analyst.get("target_mean") is not None:
