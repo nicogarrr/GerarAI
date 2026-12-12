@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import time
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -58,6 +59,11 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--dataset", default=DEFAULT_DATASET)
     parser.add_argument("--top-k", type=int, default=6)
     parser.add_argument("--candidates", type=int, default=0, help="0 = settings.knowledge_rag_candidates")
+    # Palanca de latencia A21/A22: comparar pool/pasaje sin tocar el env de
+    # produccion (0 = settings). Cambiar los defaults exige que esta eval
+    # pase la puerta con la config candidata Y quepa en el deadline (20 s).
+    parser.add_argument("--rerank-pool", type=int, default=0, help="0 = settings.knowledge_rag_rerank_pool")
+    parser.add_argument("--rerank-passage-chars", type=int, default=0, help="0 = settings.knowledge_rag_rerank_passage_chars")
     parser.add_argument("--min-dense-score", type=float, default=None)
     parser.add_argument("--min-rerank-score", type=float, default=None)
     parser.add_argument("--reranker-model", default="")
@@ -81,7 +87,11 @@ def _citations_by_case(
     out: dict[str, list[dict[str, Any]]] = {}
     for index, case in enumerate(cases, start=1):
         print(f"[{index}/{total}] caso {case.id}", file=sys.stderr, flush=True)
+        started = time.monotonic()
         out[case.id] = search(case)
+        # Segundos por caso en stderr: la latencia es la otra mitad de la
+        # puerta (deadline de pata 20 s); sin esto la eval solo dice recall.
+        print(f"[{index}/{total}] {case.id} en {time.monotonic() - started:.1f} s", file=sys.stderr, flush=True)
     return out
 
 
@@ -286,12 +296,12 @@ def main(argv: list[str] | None = None) -> int:
                 RerankPostprocessor(
                     reranker=FastembedReranker(
                         reranker_model,
-                        passage_chars=int(
-                            getattr(settings, "knowledge_rag_rerank_passage_chars", 0) or 0
-                        ),
+                        passage_chars=args.rerank_passage_chars
+                        or int(getattr(settings, "knowledge_rag_rerank_passage_chars", 0) or 0),
                     ),
                     top_n=args.top_k * 2,
-                    pool=int(getattr(settings, "knowledge_rag_rerank_pool", 0) or 0),
+                    pool=args.rerank_pool
+                    or int(getattr(settings, "knowledge_rag_rerank_pool", 0) or 0),
                 )
             ]
 
@@ -334,10 +344,10 @@ def main(argv: list[str] | None = None) -> int:
         "top_k": args.top_k,
         "min_dense_score": min_dense,
         "min_rerank_score": min_rerank,
-        "rerank_pool": int(getattr(settings, "knowledge_rag_rerank_pool", 0) or 0),
-        "rerank_passage_chars": int(
-            getattr(settings, "knowledge_rag_rerank_passage_chars", 0) or 0
-        ),
+        "rerank_pool": args.rerank_pool
+        or int(getattr(settings, "knowledge_rag_rerank_pool", 0) or 0),
+        "rerank_passage_chars": args.rerank_passage_chars
+        or int(getattr(settings, "knowledge_rag_rerank_passage_chars", 0) or 0),
     }
     metrics["thresholds"] = dict(THRESHOLDS)
     metrics["verdict"] = _verdict(metrics)
