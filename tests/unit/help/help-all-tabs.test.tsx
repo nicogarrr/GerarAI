@@ -31,7 +31,7 @@ describe('HelpTabs: todos los paneles usan el locale',()=>{
   support.displayEmail='';
   render(<LocaleProvider locale={locale}><HelpTabs/></LocaleProvider>);
   activate(locale==='en'?'Contact':'Contacto');
-  expect(screen.getByText(locale==='en'?'Questions or suggestions? The contact channel will be published here.':'¿Tienes preguntas o sugerencias? El canal de contacto se publicará aquí.')).toBeInTheDocument();
+  expect(screen.getByText(locale==='en'?'Questions or suggestions? There is no published contact channel yet. Note down the page and what you expected to see, so you can write in when one opens.':'¿Tienes preguntas o sugerencias? De momento no hay un canal de contacto publicado. Anota la página y lo que esperabas ver para escribir cuando se publique.')).toBeInTheDocument();
   expect(screen.queryByRole('link',{name:/Send an email to|Enviar email a/})).not.toBeInTheDocument();
   expect(screen.queryByText(/personal@example.invalid/)).not.toBeInTheDocument();
  });

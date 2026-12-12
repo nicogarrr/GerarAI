@@ -1,6 +1,10 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
+import { HELP_JOURNEYS, helpMatches, journeyKeys } from '@/lib/help/journeys';
+import { glossaryEntry, type GlossaryKey } from '@/lib/glossary';
+import { GLOSSARY_KEYS } from '@/lib/glossary-keys.generated';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { SUPPORT_EMAIL_DISPLAY } from '@/lib/config/brand';
 import { useT } from '@/lib/i18n/client';
@@ -10,6 +14,7 @@ import { useT } from '@/lib/i18n/client';
 
 export default function HelpTabs() {
   const t = useT();
+  const [query, setQuery] = useState('');
   const modules = [
     { href: '/research', title: t('help.modules.item0.title'), text: t('help.modules.item0.text') },
     { href: '/research', title: t('help.modules.item1.title'), text: t('help.modules.item1.text') },
@@ -30,6 +35,17 @@ export default function HelpTabs() {
     { question: t('help.faqs.item3.question'), answer: t('help.faqs.item3.answer') },
     { question: t('help.faqs.item4.question'), answer: t('help.faqs.item4.answer') }
   ];
+  const journeys = HELP_JOURNEYS.map((journey) => {
+    const keys = journeyKeys(journey.id);
+    const item = { ...journey, title: t(keys.title), goal: t(keys.goal), steps: [t(keys.step1), t(keys.step2), t(keys.step3)], cta: t(keys.cta) };
+    return item;
+  }).filter((j) => helpMatches(query, `${j.title} ${j.goal} ${j.steps.join(' ')} ${j.keywords}`));
+  const glossary = (Object.keys(GLOSSARY_KEYS) as GlossaryKey[])
+    .map((key) => ({ key, ...glossaryEntry(key, t) }))
+    .filter((entry) => helpMatches(query, `${entry.term} ${entry.short}`));
+  const matchedFaqs = faqs.filter((faq) => helpMatches(query, `${faq.question} ${faq.answer}`));
+  const searching = query.trim().length > 0;
+  const noResults = searching && journeys.length === 0 && glossary.length === 0 && matchedFaqs.length === 0;
   return (
     <main id="content" tabIndex={-1} className="mx-auto w-full max-w-4xl px-4 py-12">
       <div className="text-center mb-12">
@@ -66,6 +82,70 @@ export default function HelpTabs() {
           <strong className="text-gray-100">{t('help.login.required')}</strong>{t('help.login.public')}
         </p>
       </div>
+
+      {/* Buscador + recorridos: la ayuda se busca por tarea o término y
+          cada recorrido enlaza a la pantalla real (sin muro de texto). */}
+      <section className="mb-12" aria-label={t('help.journeysTitle')}>
+        <label htmlFor="help-search" className="mb-2 block text-sm font-medium text-gray-200">{t('help.searchLabel')}</label>
+        <input
+          id="help-search"
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder={t('help.searchPlaceholder')}
+          className="min-h-11 w-full rounded-lg border border-gray-700 bg-gray-800 px-4 py-2 text-gray-100 placeholder:text-gray-500 focus:border-teal-500 focus:outline-none"
+        />
+        <h2 className="mt-8 text-2xl font-semibold text-gray-100">{t('help.journeysTitle')}</h2>
+        <p className="mt-1 text-sm text-gray-400">{t('help.journeysSubtitle')}</p>
+        {noResults ? (
+          <div className="mt-6 rounded-lg border border-dashed border-gray-700 bg-gray-800/60 p-6 text-center">
+            <p className="text-gray-300">{t('help.searchEmpty')}</p>
+            <button type="button" onClick={() => setQuery('')} className="mt-3 inline-flex min-h-11 items-center rounded-md border border-teal-800 px-3 py-2 text-sm text-teal-300 hover:border-teal-600">
+              {t('help.searchClear')}
+            </button>
+          </div>
+        ) : null}
+        <div className="mt-6 grid gap-4 md:grid-cols-2">
+          {journeys.map((journey) => (
+            <article key={journey.id} id={`recorrido-${journey.id}`} className="scroll-mt-24 rounded-lg border bg-gray-800 p-5">
+              <h3 className="font-semibold text-gray-100">{journey.title}</h3>
+              <p className="mt-1 text-sm text-gray-400">{journey.goal}</p>
+              <details className="mt-3" open={searching}>
+                <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm text-teal-300">{journey.title}</summary>
+                <ol className="mt-2 list-decimal space-y-2 pl-5 text-sm text-gray-300">
+                  {journey.steps.map((step) => <li key={step}>{step}</li>)}
+                </ol>
+              </details>
+              <Link href={journey.href} className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-teal-400 underline underline-offset-4 hover:text-teal-300">
+                {journey.cta}
+              </Link>
+            </article>
+          ))}
+        </div>
+        {searching && matchedFaqs.length > 0 ? (
+          <div className="mt-8 space-y-4">
+            {matchedFaqs.map((faq) => (
+              <div key={faq.question} className="rounded-lg border bg-gray-800 p-5">
+                <h3 className="font-semibold text-gray-100">{faq.question}</h3>
+                <p className="mt-1 text-sm text-gray-300">{faq.answer}</p>
+              </div>
+            ))}
+          </div>
+        ) : null}
+        {searching && glossary.length > 0 ? (
+          <div className="mt-8 rounded-lg border bg-gray-800 p-5">
+            <h3 className="font-semibold text-gray-100">{t('help.glossaryListTitle')}</h3>
+            <dl className="mt-3 space-y-3">
+              {glossary.map((entry) => (
+                <div key={entry.key}>
+                  <dt className="text-sm font-medium text-teal-300">{entry.term}</dt>
+                  <dd className="text-sm text-gray-300">{entry.short}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        ) : null}
+      </section>
 
       {/* Tabs */}
       <Tabs defaultValue="faq" className="w-full">
