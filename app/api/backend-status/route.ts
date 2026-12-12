@@ -32,7 +32,19 @@ type BackendHealth = {
   database?: unknown;
   schema?: unknown;
   version?: unknown;
+  statement_timeout_ms?: unknown;
 };
+
+// Techo por consulta efectivo del backend (A15, #8034): se propaga solo si
+// es un entero en un rango plausible. Permite verificar desde fuera, tras
+// cada deploy, que el statement_timeout de 60 s sigue activo y un override
+// del .env no lo ha dejado a 0 en silencio.
+function statementTimeoutOf(data: BackendHealth): number | undefined {
+  const value = data.statement_timeout_ms;
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 600_000
+    ? value
+    : undefined;
+}
 
 // Lista blanca de versión (A14), mismo criterio que readiness/data-sources:
 // solo se propaga en público el formato que el deploy realmente produce
@@ -62,8 +74,10 @@ async function probeBackend(): Promise<PublicProbeResult> {
     const backend: BackendHealth =
       typeof data === 'object' && data !== null ? (data as BackendHealth) : {};
     const version = versionOf(backend);
+    const statementTimeoutMs = statementTimeoutOf(backend);
+    const ceiling = statementTimeoutMs === undefined ? {} : { statement_timeout_ms: statementTimeoutMs };
     if (res.ok && backend.status === 'ok') {
-      return { status: 200, body: { status: 'ok', ...(version ? { version } : {}) } };
+      return { status: 200, body: { status: 'ok', ...(version ? { version } : {}), ...ceiling } };
     }
     if (res.ok) {
       return {
@@ -71,6 +85,7 @@ async function probeBackend(): Promise<PublicProbeResult> {
         body: {
           status: 'degraded',
           ...(version ? { version } : {}),
+          ...ceiling,
           reason: degradedReason(backend),
         },
       };
