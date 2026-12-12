@@ -134,6 +134,7 @@ WIRING: tuple[Productor, ...] = (
     Productor('opciones_educativo', 'modulo', 'data-engine/app/services/options_chat.py', (_c('cerebro', 'data-engine/app/services/brain_context_tools.py', 'options_chat'),), None, 'desconocida', 'desconocido', 'parcial', 'Lo viejo sí vía tool options_chat; frente de hoy sin PR al verificar (INFORME 2026-12-12).'),
     Productor('public_deals', 'modulo', 'sin código en main (verificado 2026-12-12)', (), None, 'desconocida', 'sin almacén', 'sin_consumidor', 'Merger-arb sin código/PR; diseñar como tool estructurada, no corpus (INFORME 2026-12-12).'),
     Productor('knowledge_v2', 'modulo', 'data-engine/app/services/knowledge_rag/retrieval.py', (_c('cerebro', 'data-engine/app/services/knowledge_chat.py', 'knowledge'),), None, 'manifiesto oficial_sources_v1.json (derechos por fuente)', 'Qdrant v2 e5-large', 'parcial', 'Solo doctrina evergreen; Biblioteca legacy y filings fuera de v2; tesis sin backfill (INFORME 2026-12-12).'),
+    Productor('cnmv_ps', 'modulo', 'data-engine/app/services/cnmv_ps_ingestion.py', (_c('tesis', 'data-engine/app/services/ticker_ownership_signals.py', 'cnmv_ps_positions'), _c('cerebro', 'data-engine/app/services/brain_13dg144_tool.py', 'cnmv_ps_positions'),), 'CNMV_PS_SURFACE_ENABLED', 'registro oficial CNMV (ficha en registry.py)', 'schedule_13dg_filings form=PS-ES', 'parcial', 'Ingerido a diario; lector tesis/Cerebro tras flag apagado CNMV_PS_SURFACE_ENABLED (A24-8); falta ficha UI y alerta por umbral.'),
     Productor('expertos', 'modulo', 'data-engine/app/services/expert_team/__init__.py', (_c('expertos', 'data-engine/app/core/config.py', 'EXPERT_TEAM_ENABLED'),), 'EXPERT_TEAM_ENABLED', 'propia', 'borrador de tesis (persistido)', 'parcial', 'Flag=1 pero 0 corridas históricas; ejecución en vivo pendiente de cuota (2026-12-14 01:00).'),
 )
 # fmt: on
@@ -144,6 +145,7 @@ KNOWN_GAPS: dict[str, str] = {
     'alpha_vantage': 'Respaldo declarado de Yahoo sin consumidores (ficha registry.py); solo lo importa la ruta de salud.',
     'amf_vad': 'Solo ingesta/API probada por imports; consumidor de superficie desconocido.',
     'bde': 'En main tras flag apagado; fila macro Cerebro; falta deploy+flag y health_key (INFORME 2026-12-12).',
+    'cnmv_ps': 'Ingerido a diario; lector tesis/Cerebro tras flag apagado CNMV_PS_SURFACE_ENABLED (A24-8); falta ficha UI y alerta por umbral.',
     'cnmv': 'OIR tras flag CNMV_OIR_INGESTION_ENABLED; private_use, nunca corpus compartido (INFORME 2026-12-12).',
     'companies_house': 'Solo ingesta/API probada por imports; consumidor de superficie desconocido.',
     'doctrina_propia': 'Textos opciones/moat/merger-arb en PR #8377 abierta; no registrada en manifiesto oficial (INFORME 2026-12-12).',
