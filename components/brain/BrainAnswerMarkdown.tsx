@@ -102,7 +102,7 @@ const MARKDOWN_COMPONENTS: ComponentProps<typeof ReactMarkdownGfm>['components']
     // locale (antes «Tabla» hardcodeado en espanol, A15 H10 / A17).
     // nowrap + overflow-wrap normal: dentro de una celda nada se parte por
     // caracteres (la burbuja madre usa overflow-wrap:anywhere para URLs).
-    th: ({ node, ...props }) => <th className="whitespace-nowrap [overflow-wrap:normal] border-b border-slate-500 bg-slate-800/60 px-2.5 py-1.5 text-left font-semibold text-slate-100 first:rounded-tl-md last:rounded-tr-md" {...props} />,
+    th: ({ node, ...props }) => <th scope="col" className="whitespace-nowrap [overflow-wrap:normal] border-b border-slate-500 bg-slate-800/60 px-2.5 py-1.5 text-left font-semibold text-slate-100 first:rounded-tl-md last:rounded-tr-md" {...props} />,
     td: ({ node, ...props }) => <td className="whitespace-nowrap [overflow-wrap:normal] border-b border-slate-700/60 px-2.5 py-1.5 tabular-nums text-slate-200" {...props} />,
     // Los enlaces de la respuesta son navegación real: las rutas internas
     // de ESTA app (/research/ASTS, /portfolio…, anclas #sección) abren sin

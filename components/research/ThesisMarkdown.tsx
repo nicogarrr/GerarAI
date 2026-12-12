@@ -61,7 +61,7 @@ export const markdownComponents: Components = {
             </div>
           ),
           th: ({ node: _node, ...props }) => (
-            <th className="border-b border-gray-700 px-2 py-1.5 text-left font-semibold text-gray-300" {...props} />
+            <th scope="col" className="border-b border-gray-700 px-2 py-1.5 text-left font-semibold text-gray-300" {...props} />
           ),
           td: ({ node: _node, ...props }) => (
             <td className="border-b border-gray-800/60 px-2 py-1.5 align-top text-gray-400" {...props} />

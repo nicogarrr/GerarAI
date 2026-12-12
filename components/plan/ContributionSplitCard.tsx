@@ -51,10 +51,10 @@ export default function ContributionSplitCard({ split }: { split: ContributionSp
                             <table className="w-full text-sm">
                                 <thead>
                                     <tr className="text-left text-xs uppercase tracking-wide text-gray-500">
-                                        <th className="py-2 pr-4 font-medium">Ticker</th>
-                                        <th className="py-2 pr-4 text-right font-medium">{t('plan.split.amountColumn')}</th>
-                                        <th className="py-2 pr-4 text-right font-medium">{t('plan.split.weightColumn')}</th>
-                                        <th className="py-2 font-medium">{t('plan.split.levelColumn')}</th>
+                                        <th scope="col" className="py-2 pr-4 font-medium">Ticker</th>
+                                        <th scope="col" className="py-2 pr-4 text-right font-medium">{t('plan.split.amountColumn')}</th>
+                                        <th scope="col" className="py-2 pr-4 text-right font-medium">{t('plan.split.weightColumn')}</th>
+                                        <th scope="col" className="py-2 font-medium">{t('plan.split.levelColumn')}</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-gray-800">

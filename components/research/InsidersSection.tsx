@@ -106,10 +106,10 @@ export function InsidersSection({ ticker, summary, locale = DEFAULT_LOCALE }: { 
           <table className="w-full min-w-[320px] text-left text-sm">
             <thead className="text-xs text-gray-500">
               <tr>
-                <th className="py-1 pr-2 font-normal">{t('research.insidersV2.colWindow')}</th>
-                <th className="py-1 pr-2 font-normal">{t('research.insidersV2.buys')}</th>
-                <th className="py-1 pr-2 font-normal">{t('research.insidersV2.sells')}</th>
-                <th className="py-1 font-normal">{t('research.insidersV2.net')}</th>
+                <th scope="col" className="py-1 pr-2 font-normal">{t('research.insidersV2.colWindow')}</th>
+                <th scope="col" className="py-1 pr-2 font-normal">{t('research.insidersV2.buys')}</th>
+                <th scope="col" className="py-1 pr-2 font-normal">{t('research.insidersV2.sells')}</th>
+                <th scope="col" className="py-1 font-normal">{t('research.insidersV2.net')}</th>
               </tr>
             </thead>
             <tbody>
