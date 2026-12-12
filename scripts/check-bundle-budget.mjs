@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { join, resolve } from 'node:path';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 
-import { check as checkRouteGzip, measure as measureRouteGzip } from './check-route-gzip-budgets.mjs';
+import { check as checkRouteGzip, measure as measureRouteGzip, measureAllRoutes } from './check-route-gzip-budgets.mjs';
 
 const NEXT_DIR = resolve(fileURLToPath(new URL('../.next', import.meta.url)));
 const STATIC_DIR = join(NEXT_DIR, 'static');
@@ -77,6 +77,17 @@ if (total > MAX_TOTAL_BYTES) {
     failed = true;
     console.error(`FAIL: route-gzip-budgets: ${failures.length} fallo(s):`);
     for (const failure of failures) console.error(`  - ${failure}`);
+  }
+}
+// Todas las rutas del build, no solo las 8 con presupuesto: el top sin
+// techo es el dato para fijar presupuestos nuevos medidos (informativo,
+// no falla; el trinquete sigue siendo ROUTE_GZIP_BUDGETS_KB).
+{
+  const all = measureAllRoutes(NEXT_DIR);
+  const unbudgeted = all.filter((row) => !row.budgeted);
+  console.log(`route-gzip: ${all.length} rutas con pagina en el build, ${unbudgeted.length} sin presupuesto; top 10 sin techo:`);
+  for (const row of unbudgeted.slice(0, 10)) {
+    console.log(`  ${row.kb.toFixed(1).padStart(7)} KB gzip  ${row.route || '(raiz)'}${row.missingChunks ? ` (${row.missingChunks} chunk(s) ausentes)` : ''}`);
   }
 }
 process.exit(failed ? 1 : 0);

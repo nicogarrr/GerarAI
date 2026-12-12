@@ -12,7 +12,8 @@
  * abajo impide que eso se deshaga en silencio.
  */
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
@@ -20,9 +21,11 @@ import {
   KB,
   ROUTE_GZIP_BUDGETS_KB,
   check,
+  discoverRoutes,
   entryChunksFromManifest,
   gzipBytes,
   measure,
+  measureAllRoutes,
 } from './check-route-gzip-budgets.mjs';
 
 const manifest = (entries) =>
@@ -86,4 +89,42 @@ test('cableado: el paso post-build de CI ejecuta el presupuesto gzip (fail-close
   const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
   assert.equal(pkg.scripts['check:route-gzip'], 'node scripts/check-route-gzip-budgets.mjs');
   assert.equal(pkg.scripts['check:bundle-budget'], 'node scripts/check-bundle-budget.mjs');
+});
+
+test('discoverRoutes + measureAllRoutes: todas las rutas del build, ordenadas, con marca de presupuesto', () => {
+  const nextDir = mkdtempSync(path.join(tmpdir(), 'route-gzip-'));
+  try {
+    // Chunks: grande (poco comprimible) y pequeno.
+    mkdirSync(path.join(nextDir, 'static/chunks'), { recursive: true });
+    writeFileSync(path.join(nextDir, 'static/chunks/grande.js'), Array.from({ length: 4000 }, (_, i) => `export const v${i} = ${i * 7919};`).join('\n'));
+    writeFileSync(path.join(nextDir, 'static/chunks/pequeno.js'), 'export const x = 1;\n');
+    const page = (route, chunks) => {
+      const dir = path.join(nextDir, 'server/app', route);
+      mkdirSync(dir, { recursive: true });
+      const key = `[project]/app/${route ? `${route}/` : ''}page`;
+      writeFileSync(path.join(dir, 'page_client-reference-manifest.js'),
+        `globalThis.__RSC_MANIFEST["/${route}/page"] = {"entryJSFiles":${JSON.stringify({ [key]: chunks })}};`);
+    };
+    page('(root)/inicio', ['static/chunks/pequeno.js']); // con presupuesto
+    page('(root)/discover', ['static/chunks/grande.js', 'static/chunks/pequeno.js']); // sin presupuesto, la pesada
+    page('(root)/portfolio/what-if', ['static/chunks/pequeno.js', 'static/chunks/ausente.js']);
+    assert.deepEqual(discoverRoutes(nextDir), ['(root)/discover', '(root)/inicio', '(root)/portfolio/what-if']);
+    const rows = measureAllRoutes(nextDir);
+    assert.equal(rows.length, 3);
+    assert.equal(rows[0].route, '(root)/discover');
+    assert.equal(rows[0].budgeted, false);
+    assert.ok(rows[0].kb > rows[1].kb, 'orden descendente por gzip');
+    const inicio = rows.find((row) => row.route === '(root)/inicio');
+    assert.equal(inicio.budgeted, true);
+    const whatIf = rows.find((row) => row.route === '(root)/portfolio/what-if');
+    assert.equal(whatIf.missingChunks, 1, 'chunk ausente se cuenta, no se inventa su peso');
+  } finally {
+    rmSync(nextDir, { recursive: true, force: true });
+  }
+});
+
+test('cableado: el paso post-build imprime el top de rutas sin presupuesto', () => {
+  const bundleBudget = readFileSync('scripts/check-bundle-budget.mjs', 'utf8');
+  assert.match(bundleBudget, /measureAllRoutes\(NEXT_DIR\)/);
+  assert.match(bundleBudget, /sin presupuesto/);
 });

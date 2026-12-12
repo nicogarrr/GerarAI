@@ -25,7 +25,7 @@
  * el bundle de guards corre antes de compilar y allí la medición se omite.
  * Salida != 0 si alguna ruta pasa su presupuesto o falta en el build (fail closed).
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
@@ -138,6 +138,59 @@ export function measure(nextDir) {
   return { sizes, missing };
 }
 
+/**
+ * Todas las rutas con pagina del build, descubiertas de los manifests
+ * (87 page.tsx hoy; presupuesto solo hay para 8 + framework). Sin esto,
+ * una ruta pesada nueva (discover, propicks, screener, calendario...)
+ * crece sin que ningun numero la nombre: el techo grueso de
+ * check-bundle-budget (600 kB/chunk, 12 MB total) no la ve.
+ */
+export function discoverRoutes(nextDir) {
+  const appDir = path.join(nextDir, 'server', 'app');
+  const routes = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name === 'page_client-reference-manifest.js') {
+        routes.push(path.relative(appDir, dir).split(path.sep).join('/'));
+      }
+    }
+  };
+  if (existsSync(appDir)) walk(appDir);
+  return routes.sort();
+}
+
+/**
+ * Gzip de primera carga de TODAS las rutas del build, de mayor a menor.
+ * Informativo (no falla): es el dato para fijar presupuestos nuevos con
+ * lo medido, no inventados. `budgeted` marca las que ya tienen techo.
+ */
+export function measureAllRoutes(nextDir, budgets = ROUTE_GZIP_BUDGETS_KB) {
+  const cache = new Map();
+  const chunkGzip = (rel) => {
+    if (!cache.has(rel)) {
+      const file = path.join(nextDir, rel);
+      cache.set(rel, existsSync(file) ? gzipBytes(readFileSync(file)) : null);
+    }
+    return cache.get(rel);
+  };
+  const rows = [];
+  for (const route of discoverRoutes(nextDir)) {
+    const manifest = path.join(nextDir, 'server', 'app', route, 'page_client-reference-manifest.js');
+    const chunks = entryChunksFromManifest(readFileSync(manifest, 'utf8'), route);
+    let bytes = 0;
+    let missingChunks = 0;
+    for (const rel of new Set(chunks)) {
+      const size = chunkGzip(rel);
+      if (size == null) missingChunks += 1;
+      else bytes += size;
+    }
+    rows.push({ route, kb: bytes / KB, chunks: chunks.length, missingChunks, budgeted: route in budgets });
+  }
+  return rows.sort((a, b) => b.kb - a.kb);
+}
+
 export function check({ sizes, missing }, budgets = ROUTE_GZIP_BUDGETS_KB) {
   const failures = [...missing];
   const rows = [];
@@ -164,6 +217,13 @@ if (isMain) {
   const { rows, failures } = check(measured);
   for (const { route, kb, budgetKb, ok } of rows) {
     console.log(`${ok ? 'ok  ' : 'FAIL'} ${kb.toFixed(1).padStart(7)} KB gzip / ${String(budgetKb).padStart(4)} KB  ${route}`);
+  }
+  const unbudgeted = measureAllRoutes(nextDir).filter((row) => !row.budgeted);
+  if (unbudgeted.length > 0) {
+    console.log(`rutas sin presupuesto gzip (top 10 de ${unbudgeted.length}, informativo):`);
+    for (const row of unbudgeted.slice(0, 10)) {
+      console.log(`  ${row.kb.toFixed(1).padStart(7)} KB gzip  ${row.route || '(raiz)'}`);
+    }
   }
   const jsonAt = process.argv.indexOf('--json');
   if (jsonAt > 0 && process.argv[jsonAt + 1]) {
