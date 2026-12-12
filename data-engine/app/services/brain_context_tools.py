@@ -990,6 +990,15 @@ def answer_context_question(
     )
     if thesis_changes is not None:
         return thesis_changes
+    from app.services.brain_contrast_tool import answer_contrast_question, asks_contrast
+
+    contrast = (
+        answer_contrast_question(db, question, tenant, resolve_company())
+        if asks_contrast(question)
+        else None
+    )
+    if contrast is not None:
+        return contrast
     if _RISK_METRIC_RE.search(question):
         return portfolio_risk_answer(db, tenant)
     if _JOURNAL_RE.search(question):
