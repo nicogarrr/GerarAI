@@ -97,7 +97,8 @@
       "claimContradiction": "afirmación contradicha",
       "claimSuperseded": "afirmación superada",
       "claimStale": "afirmación desactualizada",
-      "claimUncertain": "afirmación incierta"
+      "claimUncertain": "afirmación incierta",
+      "claimSupported": "afirmación respaldada"
     }
   },
   "pageOf": "Página {current} de {total}",

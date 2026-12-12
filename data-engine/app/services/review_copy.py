@@ -13,6 +13,7 @@ CHANGE_TYPE_LABELS: dict[str, str] = {
     "news_material_positive": "noticia material positiva",
     "news_material_update": "actualización material de noticias",
     "news_potential_invalidation": "posible invalidación por noticias",
+    "claim_supported": "afirmación respaldada",
     "claim_contradiction": "afirmación contradicha",
     "claim_superseded": "afirmación sustituida",
     "claim_stale": "afirmación desactualizada",
