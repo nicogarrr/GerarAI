@@ -97,6 +97,8 @@ export function ThesisDecisionCard({
   const expectedNumber = verifiedBasis(expectedBasis) ? (canonical ? canonical.value : snapshot?.expected_value) : null;
   const expected = money(expectedNumber, expectedCurrency);
   const canonicalNote = canonical ? [
+    // Procedencia como en el resto de la ficha (A14 N-2/A15): INFERIDO.
+    t('researchShared.canonicalFairValue.provInferred'),
     canonical.label ? fairValueLabelText(canonical.label, locale) : null,
     canonical.as_of ? fmt.formatMarketDate(canonical.as_of) : t('researchShared.canonicalFairValue.noDate'),
     canonical.stale ? t('researchShared.canonicalFairValue.statusStale') : null,
