@@ -15,7 +15,7 @@ type SectorOption = { value: string; label: string };
  *  decorativo (auditorías 9/10/11). Ahora el select se deshabilita y
  *  muestra «Cargando...» hasta que la navegación confirma.
  */
-export default function SectorSelect({ options, value }: { options: SectorOption[]; value: string }) {
+export default function SectorSelect({ options, value, extraQuery }: { options: SectorOption[]; value: string; extraQuery?: string }) {
     const router = useRouter();
     const t = useT();
     const [isPending, startTransition] = useTransition();
@@ -30,7 +30,9 @@ export default function SectorSelect({ options, value }: { options: SectorOption
                 onChange={(event) => {
                     const next = event.target.value;
                     startTransition(() => {
-                        router.push(`/screener?sector=${encodeURIComponent(next)}`, { scroll: false });
+                        // extraQuery conserva el orden por columna al cambiar
+                        // de sector (antes se perdía sin decir nada).
+                        router.push(`/screener?sector=${encodeURIComponent(next)}${extraQuery ? `&${extraQuery}` : ''}`, { scroll: false });
                     });
                 }}
                 className="h-11 w-full min-w-0 rounded-md border border-gray-700 bg-gray-900 px-3 text-base text-gray-200 sm:h-9 sm:w-auto sm:min-w-[260px] sm:text-sm"
