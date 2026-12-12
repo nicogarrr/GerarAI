@@ -50,6 +50,13 @@ def test_tablas_descomposicion_y_sensibilidad():
     assert tabs["metodos"]["rows"][0][1] == "elegido"
 
 
+def test_historial_etiqueta_roic_realizado():
+    # A13 H-3: el ROIC del historial es realizado (NOPAT / capital invertido
+    # medio del ejercicio), no el proyectado del modelo; sin el rótulo, un
+    # 142,9 % parece un error de cálculo.
+    assert "ROIC (realizado)" in T.tables(_ctx())["historial"]["head"]
+
+
 def test_kill_switches_son_umbrales_con_estado():
     sw = {s["key"]: s for s in _ctx().switches}
     assert {"crecimiento", "margen", "conversion", "apalancamiento", "precio_alto", "precio_bajo"} <= set(sw)

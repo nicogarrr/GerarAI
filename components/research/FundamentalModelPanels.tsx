@@ -365,7 +365,7 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
             <div className="mt-2 grid gap-2 text-sm">
               <div className="flex justify-between gap-3"><span className="text-gray-400">{ti('research.model.revenueCagr')}</span><span className="tabular-nums text-gray-200">{pctv(growthAssumption?.value)}</span></div>
               <div className="flex justify-between gap-3"><span className="text-gray-400">{ti('research.model.normalizedFcfMargin')}</span><span className="tabular-nums text-gray-200">{fcfMarginDisplay(marginAssumption?.value, fmt)}</span></div>
-              <div className="flex justify-between gap-3"><span className="text-gray-400"><GlossaryTerm k="roic" icon={false}>ROIC</GlossaryTerm> / <GlossaryTerm k="wacc" icon={false}>WACC</GlossaryTerm></span><span className="tabular-nums text-gray-200">{pctv(terminal?.roic)} / {waccDisplay(model.assumptions.wacc, fmt)}</span></div>
+              <div className="flex justify-between gap-3"><span className="text-gray-400"><GlossaryTerm k="roic" icon={false}>ROIC</GlossaryTerm> / <GlossaryTerm k="wacc" icon={false}>WACC</GlossaryTerm> <span className="text-gray-500">{ti('research.model.roicProjected')}</span></span><span className="tabular-nums text-gray-200">{pctv(terminal?.roic)} / {waccDisplay(model.assumptions.wacc, fmt)}</span></div>
             </div>
             <p className="mt-3 text-xs leading-5 text-gray-500">
               {ti('research.model.revenueSources')} <AssumptionSources fuentes={growthAssumption?.fuentes} ti={ti} /> · {ti('research.model.fcfSources')} <AssumptionSources fuentes={marginAssumption?.fuentes} ti={ti} />
