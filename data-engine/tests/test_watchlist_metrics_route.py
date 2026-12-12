@@ -119,3 +119,45 @@ def test_per_con_el_ultimo_ejercicio_con_beneficio(monkeypatch) -> None:
     payload = signed_request(client, SECRET, tenant, user, "GET", "/api/watchlist/metrics/PERX").json()
 
     assert abs(payload["per"] - 23.76) < 1e-9
+
+
+def test_per_canonico_ttm_manda_sobre_el_fy(monkeypatch) -> None:
+    # A15-4: con BPA TTM vigente el PER es cierre / BPA TTM canónico (el de
+    # la ficha), no cierre / BPA FY. 4 trimestres de 0,25 = TTM 1,00;
+    # cierre 11,88 -> PER 11,88 (con el FY de 0,50 saldría 23,76).
+    from datetime import date, timedelta
+    from decimal import Decimal
+
+    from sqlalchemy import select
+
+    from app.core.database import SessionLocal
+    from app.models import Company, FinancialFact, MarketPrice, Tenant
+
+    client, tenant, user = _client(monkeypatch)
+    db = SessionLocal()
+    tenant_id = db.scalar(select(Tenant.id).where(Tenant.external_id == tenant))
+    company = Company(ticker="TTMX", name="Ttm Co", exchange="NASDAQ", currency="USD",
+                      company_type="operating", valuation_model="unassigned")
+    db.add(company)
+    db.commit()
+    today = date.today()
+    db.add(MarketPrice(company_id=company.id, date=today - timedelta(days=1), open=11.88, high=11.88,
+                       low=11.88, close=Decimal("11.88"), volume=1000, quote_currency="USD", source="test"))
+    for i, label in enumerate(["Q1", "Q2", "Q3", "Q4"]):
+        end = today - timedelta(days=30 + 91 * (3 - i))
+        db.add(FinancialFact(company_id=company.id, metric="eps_diluted", value=Decimal("0.25"),
+                             unit="USD/share", period=f"{end.isoformat()}:{label}",
+                             fiscal_year=end.year, fiscal_quarter=label,
+                             source_type="SEC", is_reported=True, tenant_id=tenant_id))
+    fy_end = today - timedelta(days=400)
+    db.add(FinancialFact(company_id=company.id, metric="eps_diluted", value=Decimal("0.50"),
+                         unit="USD/share", period=f"{fy_end.isoformat()}:FY",
+                         fiscal_year=fy_end.year, fiscal_quarter="FY",
+                         source_type="SEC", is_reported=True, tenant_id=tenant_id))
+    db.commit()
+    db.close()
+
+    payload = signed_request(client, SECRET, tenant, user, "GET", "/api/watchlist/metrics/TTMX").json()
+
+    assert abs(payload["per"] - 11.88) < 1e-9, payload
+    assert any("eps_diluted TTM" in s and "OFICIAL" in s for s in payload["sources"]), payload
