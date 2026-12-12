@@ -154,7 +154,7 @@ export default function CompanyTechnicalChart({ snapshot }: { snapshot: CompanyM
     const slope = average == null || previousAverage == null ? null : average > previousAverage ? t('research.chart.sma50Rising') : average < previousAverage ? t('research.chart.sma50Falling') : t('research.chart.sma50Flat');
     const chartLevels = daily.currency === visibleCurrency ? levels : [];
     const selectedDayPrice = selectedDay ? barDayChange(visible, selectedDay) : null;
-    const dayPriceText = selectedDayPrice ? `${t('research.chart.dayClose', { close: price(selectedDayPrice.close, visibleCurrency, fmt) })}${selectedDayPrice.changePct != null ? ` · ${t('research.chart.dayChange', { change: `${selectedDayPrice.changePct > 0 ? '+' : ''}${fmt.formatNumber(selectedDayPrice.changePct, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %` })}` : ''}` : null;
+    const dayPriceText = selectedDayPrice ? `${t('research.chart.dayClose', { close: price(selectedDayPrice.close, visibleCurrency, fmt) })}${selectedDayPrice.changePct != null ? ` · ${t('research.chart.dayChange', { change: fmt.formatPercent(selectedDayPrice.changePct, { fromRatio: false, digits: 1, signDisplay: 'always' }) })}` : ''}` : null;
     return (
         <section className="min-w-0 overflow-hidden rounded-xl border border-gray-800 bg-surface-1" data-testid="company-technical-chart" aria-label={t('research.chart.sectionAria')}>
             <div className="grid min-w-0 xl:grid-cols-[minmax(0,1fr)_340px]">
