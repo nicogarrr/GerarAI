@@ -637,7 +637,12 @@
     "next": "Next",
     "methodTitle": "Method and limits",
     "methodWindows": "Windows: calendar years 2008, 2020 and 2022, from the last close of the previous year. Maximum drawdown from a previous peak within the window. Recovery: first close that reaches that peak; calendar days from the peak. Prices adjusted for dividends and splits.",
-    "methodLimits": "Yahoo Finance is a secondary provider, not an official source. No substitutes for companies not yet listed. Positions without history are not excluded to manufacture a portfolio result. Current weights introduce survivorship bias; the scenario does not predict the next crisis."
+    "methodLimits": "Yahoo Finance is a secondary provider, not an official source. No substitutes for companies not yet listed. Positions without history are not excluded to manufacture a portfolio result. Current weights introduce survivorship bias; the scenario does not predict the next crisis.",
+    "contributionsTitle": "Which positions explain the year (current weight × own return)",
+    "contributionValue": "{contribution} (own {own})",
+    "contributionNoData": "NO DATA",
+    "contributionsSum": "Contributions add up to {sum}, the portfolio return above.",
+    "contributionsIncomplete": "Incomplete attribution: no data for {tickers}; not renormalized."
   },
   "report": {
     "aria": "Download portfolio report as PDF",

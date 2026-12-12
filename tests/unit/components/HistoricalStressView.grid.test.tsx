@@ -4,7 +4,7 @@
  * la ventana (scrollW 805 > 768). La rejilla debe ser 2 columnas en md y
  * reservar las 3 columnas para xl, donde la tarjeta ya cabe.
  */
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import HistoricalStressView from '@/components/historical-stress/HistoricalStressView';
@@ -67,5 +67,30 @@ describe('HistoricalStressView: rejilla de tarjetas', () => {
         const { container: ok } = render(<HistoricalStressView report={report} />);
         expect(ok.textContent).toContain('Consultado');
         expect(ok.textContent).not.toContain('Consultado Sin datos');
+    });
+});
+
+describe('HistoricalStressView: atribución por posición', () => {
+    it('qué posiciones explican el año y las contribuciones suman el retorno', () => {
+        const withAttribution: HistoricalStressReport = {
+            ...report,
+            companies: [],
+            portfolio: [{
+                ...window2008, return: -0.2,
+                attribution: {
+                    base_date: '2007-12-31', end_date: '2008-12-31',
+                    contributions: [
+                        { ticker: 'AAA', weight: 0.6, return: -0.5, contribution: -0.3, label: 'INFERIDO' },
+                        { ticker: 'BBB', weight: 0.4, return: 0.25, contribution: 0.1, label: 'INFERIDO' },
+                    ],
+                    sum_contributions: -0.2, portfolio_return: -0.2, difference: 0,
+                    complete: true, sin_datos: [], assumption: 'current_weights_buy_and_hold',
+                },
+            }],
+        };
+        render(<HistoricalStressView report={withAttribution} />);
+        expect(screen.getByText(/Qué posiciones explican el año/)).toBeTruthy();
+        expect(screen.getByText(/AAA/)).toBeTruthy();
+        expect(screen.getByText(/Las contribuciones suman/)).toBeTruthy();
     });
 });
