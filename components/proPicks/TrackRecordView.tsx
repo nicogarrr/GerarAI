@@ -10,6 +10,26 @@ import { getTrackRecord, type TrackRecordPick, type TrackRecordResponse } from '
 
 const signedClass = (v: number) => (v > 0 ? 'text-green-400' : v < 0 ? 'text-red-400' : 'text-gray-300');
 
+/** Presupuesto de la lectura del histórico: la acción usa la lectura rápida
+    del backend (hasta 17 s en el peor caso: 8 s + reintento de 8 s). 30 s lo
+    cubre con margen, como GemsView/DeepValueView. */
+const TRACK_RECORD_LOAD_TIMEOUT_MS = 30_000;
+
+/**
+ * Acota la espera de una acción de servidor: si la acción se queda colgada
+ * (cola de Next, transporte sin respuesta), la espera termina en error
+ * declarado en vez de dejar la vista en «cargando» para siempre. Devuelve
+ * null al agotar el presupuesto; la promesa perdedora sigue su curso sin
+ * tocar el estado. Mismo patrón que GemsView/DeepValueView.
+ */
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), ms);
+    });
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 function pct(v: number | null, formatPercent: Formatters['formatPercent']): string {
     if (v === null || v === undefined) return '—';
     return formatPercent(v, { digits: 1, signDisplay: 'always' });
@@ -103,10 +123,17 @@ export default function TrackRecordView() {
     const load = async () => {
         setLoading(true);
         setError(null);
-        const result = await getTrackRecord();
-        if ('error' in result) setError(t('propicks.trackRecord.loadError'));
-        else setData(result);
-        setLoading(false);
+        try {
+            const result = await withTimeout(getTrackRecord(), TRACK_RECORD_LOAD_TIMEOUT_MS);
+            if (result === null) setError(t('propicks.trackRecord.timeout'));
+            else if ('error' in result) setError(t('propicks.trackRecord.loadError'));
+            else setData(result);
+        } catch {
+            // Sin catch, un rechazo dejaba loading en true para siempre.
+            setError(t('propicks.trackRecord.loadError'));
+        } finally {
+            setLoading(false);
+        }
     };
 
     useEffect(() => {

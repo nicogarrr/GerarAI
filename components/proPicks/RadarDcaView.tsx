@@ -23,6 +23,27 @@ const LEVEL_STYLES: Record<number, string> = {
     [-2]: 'border-red-500/40 bg-red-500/15 text-red-300',
 };
 
+/** Presupuesto de la lectura del radar DCA: la acción usa la lectura por
+    defecto del backend (hasta 24 s en el peor caso: 15 s + reintento de 8 s).
+    30 s lo cubre con margen, como GemsView/DeepValueView. */
+const RADAR_DCA_LOAD_TIMEOUT_MS = 30_000;
+
+/**
+ * Acota la espera de una acción de servidor: si la acción se queda colgada
+ * (cola de Next, transporte sin respuesta), la espera termina en error
+ * declarado en vez de dejar la vista en «cargando» para siempre con los
+ * botones deshabilitados. Devuelve null al agotar el presupuesto; la
+ * promesa perdedora sigue su curso sin tocar el estado. Mismo patrón que
+ * GemsView/DeepValueView.
+ */
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), ms);
+    });
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 function LevelBadge({ item }: { item: RadarDcaOpportunity }) {
     const t = useT();
     if (item.level == null) return null;
@@ -125,19 +146,27 @@ export default function RadarDcaView() {
     const queryKey = JSON.stringify([page, level, sector, outsideTracked, qualityClear, retryCycle]);
     const [settled, setSettled] = useState<{
         key: string;
-    } & ({ kind: 'result'; data: RadarDcaResult } | { kind: 'error' }) | null>(null);
+    } & ({ kind: 'result'; data: RadarDcaResult } | { kind: 'error' } | { kind: 'timeout' }) | null>(null);
     const active = settled?.key === queryKey ? settled : null;
     const result = active?.kind === 'result' ? active.data : null;
     const sectorOptions = sector && !knownSectors.includes(sector) ? [...knownSectors, sector] : knownSectors;
     const loading = active === null;
-    const error = active?.kind === 'error' ? t('propicks.radarDca.unavailable') : null;
+    const error = active?.kind === 'error'
+        ? t('propicks.radarDca.unavailable')
+        : active?.kind === 'timeout'
+            ? t('propicks.radarDca.timeout')
+            : null;
 
     useEffect(() => {
         let cancelled = false;
         setSettled(null);
-        getRadarDcaOpportunities({ page, level, sector: sector || null, outsideTracked, qualityClear })
+        withTimeout(getRadarDcaOpportunities({ page, level, sector: sector || null, outsideTracked, qualityClear }), RADAR_DCA_LOAD_TIMEOUT_MS)
             .then((data) => {
                 if (cancelled) return;
+                if (data === null) {
+                    setSettled({ key: queryKey, kind: 'timeout' });
+                    return;
+                }
                 setSettled({ key: queryKey, kind: 'result', data });
                 // Keep the selector usable during a request; these are choices,
                 // not the coverage or results of the selected filter.
