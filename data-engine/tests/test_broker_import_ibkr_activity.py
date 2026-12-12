@@ -148,9 +148,40 @@ def test_other_sections_are_counted_warnings_and_quiet_sections_are_not():
     ]
     res = _prev(("\n".join(_csv().decode().splitlines() + extra) + "\n").encode())
     text = _warn(res)
-    assert "Seccion Dividends: 2 fila(s)" in text and "Seccion Open Positions: 1 fila(s)" in text
+    # Dividendos ya entran como patas; Open Positions se contrasta (10 en
+    # extracto y 0 importadas en este fixture sin trades: aviso).
+    assert [(i.action, i.price) for i in res.preview_items] == [
+        ("dividend", 10.0), ("dividend", 10.0)
+    ]
+    assert "Seccion Dividends" not in text and "Open Positions: US0378331005 figura con 10" in text
     assert "Account Information" not in text and "Codes" not in text and "Statement" not in text
-    assert [w.row_number for w in res.warnings if w.field == "section"][0] > 0
+
+
+def test_dividends_withholding_and_open_positions_mismatch():
+    extra = [
+        "Dividends,Header,Currency,Date,Description,Amount",
+        'Dividends,Data,USD,2025-03-01,"AAPL(US0378331005) Cash Dividend USD 0.25 per Share",25',
+        "Dividends,Data,USD,2025-03-02,AAPL Cash Dividend reversal,-25",
+        "Withholding Tax,Header,Currency,Date,Description,Amount",
+        "Withholding Tax,Data,USD,2025-03-01,AAPL Cash Dividend - US Tax,-3.75",
+        "Withholding Tax,Data,USD,2025-03-05,Tax refund,3.75",
+        "Interest,Header,Currency,Date,Description,Amount",
+        "Interest,Data,USD,2025-03-31,USD Credit Interest,1.20",
+        "Open Positions,Header,DataDiscriminator,Asset Category,Symbol,Quantity",
+        "Open Positions,Data,Summary,Stocks,AAPL,20",
+    ]
+    res = _prev(("\n".join(_csv().decode().splitlines() + extra) + "\n").encode())
+    cash = [(i.action, i.ticker, i.price, i.currency) for i in res.preview_items]
+    assert cash == [
+        ("dividend", "US0378331005", 25.0, "USD"),
+        ("withholding", "US0378331005", 3.75, "USD"),
+    ]
+    text = _warn(res)
+    # Reversion y devolucion fuera con aviso; interes contado como seccion.
+    assert text.count("signo contrario") >= 1
+    assert "Seccion Interest: 1 fila(s)" in text
+    # Split/periodo parcial: 20 en extracto vs 0 importadas, declarado.
+    assert "Open Positions: US0378331005 figura con 20" in text and "suman 0" in text
 
 
 def test_columns_are_read_by_name_when_order_changes_and_header_can_repeat():
