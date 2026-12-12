@@ -232,6 +232,32 @@ def test_sync_cubre_casos_riesgos_lecciones_y_stale(db):
 
     segunda = KnowledgeGraphService().sync(db)
     assert segunda["nodes"] == resultado["nodes"]
+    assert segunda["edges"] == resultado["edges"]
+
+
+def test_sync_no_hace_flush_por_arista(db, monkeypatch):
+    # A15: edge() forzaba db.flush() por arista para leer row.id; con KPIs,
+    # peers y 13D/G por empresa eso son miles de INSERT sueltos (round-trips
+    # a Postgres) dentro de la peticion HTTP sincrona, contra el presupuesto
+    # global de 15 s del frontend. Sin flush por arista queda el de nodos y
+    # el del commit, y Postgres agrupa los INSERT (insertmanyvalues).
+    # Produccion usa autoflush=False (app/core/database.py SessionLocal);
+    # no_autoflush lo replica: con el defecto del fixture, autoflush
+    # trocearia el conteo en cada consulta/lazy-load.
+    _semilla(db)
+    flushes = 0
+    flush_real = db.flush
+
+    def flush_contado(*args, **kwargs):
+        nonlocal flushes
+        flushes += 1
+        return flush_real(*args, **kwargs)
+
+    monkeypatch.setattr(db, "flush", flush_contado)
+    with db.no_autoflush:
+        resultado = KnowledgeGraphService().sync(db)
+    assert resultado["edges"] > 3
+    assert flushes <= 3
 
 
 def test_graph_con_filtro_company_id(db):
