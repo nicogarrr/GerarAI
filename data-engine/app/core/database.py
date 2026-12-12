@@ -71,23 +71,37 @@ class Base(DeclarativeBase):
     pass
 
 
-def _engine_connect_args(database_url: str, idle_timeout_ms: int) -> dict:
+def _engine_connect_args(
+    database_url: str, idle_timeout_ms: int, statement_timeout_ms: int = 0
+) -> dict:
     """connect_args por motor.
 
-    El timeout idle-in-transaction es SOLO Postgres (parametro de sesion
-    via `options`, valido en psycopg2 y psycopg3): defensa de red para que
-    una transaccion abierta y olvidada (worker colgado entre queries) no
-    bloquee UPDATEs durante minutos. sqlite lleva check_same_thread y el
-    resto de motores no recibe nada.
+    Los timeouts de sesion son SOLO Postgres (parametros via `options`,
+    validos en psycopg2 y psycopg3):
+    - idle-in-transaction: una transaccion abierta y olvidada (worker
+      colgado entre queries) no bloquea UPDATEs durante minutos.
+    - statement_timeout (A14, leccion A11): una sola consulta lenta no
+      puede retener una conexion del pool sin limite (en A11 una retencion
+      de 278 s tumbo el motor con 92x503; el idle-in-transaction no la
+      corta porque la consulta esta ACTIVA, no idle). Solo lo activa el
+      backend HTTP via compose (60 s, el presupuesto de pagina); los
+      workers lo dejan a 0 porque sus backfills legitimos duran mas.
+      0 = desactivado (defecto en codigo y en workers).
+    sqlite lleva check_same_thread y el resto de motores no recibe nada.
     """
     if database_url.startswith("sqlite"):
         return {"check_same_thread": False}
     scheme = database_url.split(":", 1)[0].lower()
-    if scheme.startswith("postgresql") and idle_timeout_ms > 0:
-        return {
-            "options": f"-c idle_in_transaction_session_timeout={int(idle_timeout_ms)}"
-        }
-    return {}
+    if not scheme.startswith("postgresql"):
+        return {}
+    options = []
+    if idle_timeout_ms > 0:
+        options.append(
+            f"-c idle_in_transaction_session_timeout={int(idle_timeout_ms)}"
+        )
+    if statement_timeout_ms > 0:
+        options.append(f"-c statement_timeout={int(statement_timeout_ms)}")
+    return {"options": " ".join(options)} if options else {}
 
 
 def _engine_pool_kwargs(database_url: str, settings: Settings) -> dict:
@@ -121,7 +135,9 @@ settings = get_settings()
 engine = create_engine(
     settings.database_url,
     connect_args=_engine_connect_args(
-        settings.database_url, settings.idle_in_transaction_session_timeout_ms
+        settings.database_url,
+        settings.idle_in_transaction_session_timeout_ms,
+        settings.db_statement_timeout_ms,
     ),
     pool_pre_ping=True,
     **_engine_pool_kwargs(settings.database_url, settings),
