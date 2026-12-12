@@ -169,7 +169,8 @@ describe('canonical fair value consistency', () => {
     let block = screen.getByTestId('canonical-fair-value-inline');
     expect(block).toHaveTextContent(/150/);
     expect(block).toHaveTextContent(/\+25,4\s?%/);
-    expect(within(block).getByText('OFICIAL')).toBeInTheDocument();
+    expect(within(block).getByText('INFERIDO')).toBeInTheDocument();
+    expect(within(block).queryByText('OFICIAL')).not.toBeInTheDocument();
     expect(within(block).getByText('Publicable')).toBeInTheDocument();
     expect(within(block).getByText(/28 nov 2026/i)).toBeInTheDocument();
 
@@ -219,7 +220,7 @@ describe('canonical fair value consistency', () => {
       />,
     );
     block = screen.getByTestId('canonical-fair-value-inline');
-    expect(within(block).getByText('OFFICIAL')).toBeInTheDocument();
+    expect(within(block).getByText('INFERRED')).toBeInTheDocument();
     expect(within(block).getByText('Publishable')).toBeInTheDocument();
   });
 
@@ -249,7 +250,8 @@ describe('canonical fair value consistency', () => {
     );
     const block = screen.getByTestId('canonical-fair-value-inline');
     expect(within(block).getByText('Desactualizado')).toBeInTheDocument();
-    expect(within(block).getByText('OFICIAL')).toBeInTheDocument();
+    expect(within(block).getByText('INFERIDO')).toBeInTheDocument();
+    expect(within(block).queryByText('OFICIAL')).not.toBeInTheDocument();
     expect(within(block).getByText(/20 nov 2026/i)).toBeInTheDocument();
     expect(block).toHaveTextContent(/\+40,0\s?%/);
   });
