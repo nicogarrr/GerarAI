@@ -65,7 +65,11 @@ describe('QuickGlancePanel · datos clave (estilo Stock Analysis)', () => {
             }),
         }));
         expect(screen.getByText('Último ex-dividendo')).toBeVisible();
-        expect(screen.queryByText(/Yahoo/i)).toBeNull();
+        // A13 H-4: el rango de Yahoo ya no se muestra sin más: la nota dice
+        // explícitamente que es de Yahoo y sin fechas de extremos. La fila
+        // del ex-dividendo sigue sin etiqueta de fuente.
+        expect(screen.getByText('Rango de Yahoo, sin fechas de extremos')).toBeVisible();
+        expect(screen.getByText('Último ex-dividendo').closest('li')?.textContent).not.toMatch(/Yahoo/i);
         expect(screen.queryByText(/Fuente de mercado/i)).toBeNull();
         expect(screen.queryByText('Próximos resultados')).toBeNull();
         expect(screen.queryByText('Beta')).toBeNull();
@@ -103,6 +107,16 @@ describe('QuickGlancePanel · datos clave (estilo Stock Analysis)', () => {
         expect(screen.queryByText(/Payout/)).toBeNull();
         expect(screen.getByText('Volumen (sesión)')).toBeVisible();
         expect(screen.getByText('Acciones en circulación')).toBeVisible();
+    });
+
+    it('el rango de Yahoo se rotula como tal, sin inventar fechas de extremos (A13 H-4)', async () => {
+        render(await QuickGlancePanel({
+            ...base,
+            keyStats: stats({ range_52w: { low: 100, high: 200, source: 'Yahoo Finance (no oficial), rango intradía' }, next_earnings: null, ex_dividend: null, beta: null }),
+        }));
+        expect(screen.getByText('100,00 US$ – 200,00 US$')).toBeVisible();
+        expect(screen.getByText('Rango de Yahoo, sin fechas de extremos')).toBeVisible();
+        expect(screen.queryByText(/Mín\./)).toBeNull();
     });
 
     it('sin datos clave no pinta filas de relleno', async () => {
