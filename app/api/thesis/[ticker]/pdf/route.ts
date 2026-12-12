@@ -18,13 +18,20 @@ async function getHandler(
   const draft = request.nextUrl.searchParams.get('draft') === '1';
   const memo = await fetchMemoMarkdown({
     tickerRaw: ticker,
-    query: draft ? 'draft=1' : 'published=1',
+    // pdf=1: el backend incrusta los metadatos de portada (KPIs/escenarios).
+    query: draft ? 'draft=1&pdf=1' : 'published=1&pdf=1',
     notFoundError: draft ? 'Aún no hay ninguna tesis de este ticker' : 'Aún no hay ninguna tesis publicada de este ticker',
     unavailableError: 'PDF no disponible',
   });
   if (!memo.ok) return memo.response;
   const markdown = memo.markdown;
-  const pdf = await buildMemoPdf(markdown);
+  const englishMemo = markdown.startsWith('# Thesis memo');
+  // Informe completo: portada con KPIs/escenarios e indice con paginas reales.
+  const pdf = await buildMemoPdf(markdown, {
+    cover: true,
+    toc: true,
+    locale: englishMemo ? 'en' : 'es',
+  });
   // «Versión N» (castellano) o «Version N» (memo en inglés, Ajustes).
   const version = markdown.match(/^Versi[oó]n (\d+)/m)?.[1];
   // Memo en inglés (Ajustes): el nombre del fichero también («thesis-…-draft»).
