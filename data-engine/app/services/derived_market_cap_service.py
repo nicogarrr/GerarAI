@@ -322,6 +322,53 @@ def refresh_derived_market_cap(
     }
 
 
+def select_canonical_cap_fact(
+    rows: list[FinancialFact], *, today: date | None = None
+) -> FinancialFact | None:
+    """Selección canónica de la cap en SOLO LECTURA (A20, datos-coherencia).
+
+    Misma regla que ``canonical_market_cap`` sin refrescar ni commitear:
+    reportado primero por periodo; un reportado de más de 30 días cede ante
+    un derivado de periodo más reciente (sin derivado más reciente se sirve
+    el reportado fechado). La usan las lecturas que no pueden escribir: el
+    Cerebro (chat y veredicto fundamental, que ordenaban por
+    ``fiscal_year/created_at`` y enseñaban otra capitalización que la
+    ficha/watchlist/screener para la misma empresa) y el screener real en
+    lote (que duplicaba la regla a mano).
+    """
+    usable = [row for row in rows if row.value is not None and float(row.value) > 0]
+    if not usable:
+        return None
+    usable.sort(key=lambda f: (bool(f.is_reported), str(f.period or "")), reverse=True)
+    chosen = usable[0]
+    if chosen.is_reported:
+        try:
+            period_date = date.fromisoformat(str(chosen.period)[:10])
+        except ValueError:
+            period_date = None
+        if period_date is not None and (today or datetime.now(UTC).date()) - period_date > timedelta(days=30):
+            derived = [f for f in usable if f.source_type == DERIVED_SOURCE]
+            if derived and str(derived[0].period or "") > str(chosen.period or ""):
+                # ``usable`` ya va ordenado reportado-primero: el derivado de
+                # periodo más reciente es el primero de su grupo tras ordenar
+                # solo por periodo.
+                chosen = max(derived, key=lambda f: str(f.period or ""))
+    return chosen
+
+
+def canonical_cap_fact_readonly(
+    db: Session, company: Company, *, tenant_id: int | None = None
+) -> FinancialFact | None:
+    """El hecho ``market_cap`` canónico sin refrescar el derivado (chat)."""
+    stmt = select(FinancialFact).where(
+        FinancialFact.company_id == company.id,
+        FinancialFact.metric == "market_cap",
+    )
+    if tenant_id is not None:
+        stmt = stmt.where(FinancialFact.tenant_id == tenant_id)
+    return select_canonical_cap_fact(list(db.scalars(stmt).all()))
+
+
 def canonical_market_cap(db: Session, company: Company) -> dict[str, Any] | None:
     """LA capitalización canónica única (A18, datos-coherencia).
 

@@ -2500,7 +2500,7 @@ class ScreenerMetricCoverageOut(BaseModel):
 
 # --- GET /api/screeners/real ------------------------------------------------------
 # Envelope medido contra _real_response_payload: 7 claves siempre. Item medido
-# contra el builder de _refetch_real_items: 21 claves siempre; los huecos del
+# contra el builder de _refetch_real_items: 24 claves siempre (A19); los huecos del
 # proveedor van a null ("Nulos honestos" de FinnhubScreenVendor.fetch_quote),
 # beta es siempre null en el codigo medido. priceTimestampKind y type son
 # conjuntos cerrados medidos: Literal.

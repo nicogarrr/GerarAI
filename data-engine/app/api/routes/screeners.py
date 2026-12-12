@@ -452,7 +452,6 @@ def _load_canonical_caps(tenant_id: int | None = None) -> dict[str, dict]:
     """
     try:
         from datetime import date as _date
-        from datetime import timedelta as _timedelta
 
         from app.core.database import SessionLocal
         from app.models import Company, FinancialFact
@@ -480,23 +479,15 @@ def _load_canonical_caps(tenant_id: int | None = None) -> dict[str, dict]:
         by_company: dict[int, list] = {}
         for fact in facts:
             by_company.setdefault(fact.company_id, []).append(fact)
+        from app.services.derived_market_cap_service import select_canonical_cap_fact
+
         today = _date.today()
         out: dict[str, dict] = {}
         for symbol, company in companies.items():
-            rows = by_company.get(company.id, [])
-            if not rows:
+            # Misma selección canónica compartida (A20), no una copia local.
+            chosen = select_canonical_cap_fact(by_company.get(company.id, []), today=today)
+            if chosen is None:
                 continue
-            rows.sort(key=lambda f: (bool(f.is_reported), str(f.period or "")), reverse=True)
-            chosen = rows[0]
-            if chosen.is_reported:
-                try:
-                    period_date = _date.fromisoformat(str(chosen.period)[:10])
-                except ValueError:
-                    period_date = None
-                if period_date is not None and today - period_date > _timedelta(days=30):
-                    derived = [f for f in rows if f.source_type == "derived"]
-                    if derived and str(derived[0].period or "") > str(chosen.period or ""):
-                        chosen = derived[0]
             if str(chosen.unit or "").upper() != "USD":
                 continue
             period = str(chosen.period or "")
