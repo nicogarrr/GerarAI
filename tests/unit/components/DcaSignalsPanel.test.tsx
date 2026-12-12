@@ -7,6 +7,7 @@ vi.mock('@/components/watchlist/LazyDcaControls', () => ({
     LazyDcaEvaluateButton: () => <button>Ejecutar pendientes ahora</button>,
     LazyDcaHitRatesPopover: ({ symbol }: { symbol: string }) => <button aria-label={`Histórico de señales DCA de ${symbol}`}>Histórico</button>,
     LazyDcaWatchCardToggle: ({ symbol }: { symbol: string }) => <button aria-label={`Tarjeta DCA de ${symbol}`}>Tarjeta DCA</button>,
+    LazyDcaAlertSettingsList: ({ items }: { items: unknown[] }) => <div data-testid="dca-alert-settings-list">{items.length}</div>,
 }));
 import DcaSignalsPanel from '@/components/watchlist/DcaSignalsPanel';
 
