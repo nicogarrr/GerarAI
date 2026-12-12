@@ -144,7 +144,7 @@ WIRING: tuple[Productor, ...] = (
 #: está aquí con su motivo; cablearlo obliga a retirarlo de esta lista.
 KNOWN_GAPS: dict[str, str] = {
     'alpha_vantage': 'Respaldo declarado de Yahoo sin consumidores (ficha registry.py); solo lo importa la ruta de salud.',
-    'amf_vad': 'Solo ingesta/API probada por imports; consumidor de superficie desconocido.',
+    'amf_vad': 'Cerebro/UI bajo demanda + alerta shorts_rising al refrescar; job diario cartera+seguimiento tras flag apagado SHORTS_WATCHLIST_REFRESH_ENABLED (A24-8); falta columna screener.',
     'bde': 'En main tras flag apagado; fila macro Cerebro; falta deploy+flag y health_key (INFORME 2026-12-12).',
     'cnmv_ps': 'Ingerido a diario; lector tesis/Cerebro tras flag apagado CNMV_PS_SURFACE_ENABLED (A24-8); falta ficha UI y alerta por umbral.',
     'cnmv': 'OIR tras flag CNMV_OIR_INGESTION_ENABLED; private_use, nunca corpus compartido (INFORME 2026-12-12).',
@@ -155,7 +155,7 @@ KNOWN_GAPS: dict[str, str] = {
     'edgartools_markdown': '0 importadores en app/ (solo tests); cablear tras flag o retirar (A24-8, ver DEAD_CONNECTORS).',
     'expertos': 'Flag=1 pero 0 corridas históricas; ejecución en vivo pendiente de cuota (2026-12-14 01:00).',
     'fca_nsm': 'Solo ingesta/API probada por imports; consumidor de superficie desconocido.',
-    'finra': 'Solo ingesta/API probada por imports; consumidor de superficie desconocido.',
+    'finra': 'Cerebro/UI bajo demanda + alerta shorts_rising al refrescar; job diario cartera+seguimiento tras flag apagado SHORTS_WATCHLIST_REFRESH_ENABLED (A24-8); falta columna screener.',
     'fmp': 'Solo ingesta/API probada por imports; consumidor de superficie desconocido.',
     'fng_alternative': 'Solo ingesta/API probada por imports; consumidor de superficie desconocido.',
     'form13f_dataset': 'Solo ingesta/API probada por imports; consumidor de superficie desconocido.',
