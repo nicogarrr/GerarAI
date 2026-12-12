@@ -39,6 +39,7 @@ from app.workers.dramatiq_app import (
     ingest_ca_insider_yahoo,
     ingest_class_shares_outstanding,
     ingest_cnmv_nod_daily,
+    ingest_cnmv_oir,
     ingest_cnmv_ps_daily,
     ingest_corporate_splits,
     ingest_house_ptr,
@@ -832,6 +833,16 @@ def build_scheduler(*, background: bool = False) -> BlockingScheduler | Backgrou
         hour=21,
         minute=45,
         jitter=300,
+    )
+    # Hechos relevantes CNMV (OIR): cada 30 min; el actor sale sin red si
+    # CNMV_OIR_INGESTION_ENABLED está apagado (defecto). 1 GET/tenant.
+    _register(
+        scheduler,
+        partial(enqueue_for_all_tenants, ingest_cnmv_oir),
+        "interval",
+        job_id="cnmv_oir_ingestion",
+        minutes=30,
+        jitter=120,
     )
     # Cierres oficiales de todo el universo (base de Movers/Mercado/watchlist).
     # 22:30 UTC: tras el cierre US tanto en EDT como en EST.
