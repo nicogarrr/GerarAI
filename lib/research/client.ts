@@ -87,6 +87,15 @@ export const RESEARCH_TIMEOUTS = {
   // ingesta encima. Mismo presupuesto que screener/embudo: 50 s cabe en el
   // presupuesto de pagina de 60 s.
   DIVIDENDS_SYNC_MS: 50_000,
+  // A20: dos lecturas pesadas que seguian con el presupuesto global
+  // (15 s + reintento de timeout = dos ejecuciones en paralelo, el
+  // amplificador A11). Radar de oportunidades: quality_for_companies
+  // sobre TODAS las senales del ultimo barrido (universo ~2.139) en
+  // cada carga, sin cache. Backtest DCA: en cache-miss descarga el
+  // historico Yahoo completo dentro de la peticion. 30 s, como
+  // deep-value/insider, y sin reintento (NO_TIMEOUT_RETRY_PATHS).
+  RADAR_OPPORTUNITIES_MS: 30_000,
+  DCA_BACKTEST_MS: 30_000,
 } as const;
 
 export type ResearchRequestInit = RequestInit & {
@@ -113,7 +122,18 @@ const PROPPICKS_RUN_PATH = /^\/api\/propicks\/runs$/;
 // cuando el motor ya va lento (amplificador del incidente A11: deep-value
 // con presupuesto fast de 8 s + reintento de 8 s = dos cribados en paralelo
 // reteniendo pool; insider/signals = dos escaneos EDGAR de hasta 20 Form 4).
-const NO_TIMEOUT_RETRY_PATHS = [/^\/api\/propicks\/deep-value(\/|\?|$)/, /^\/api\/insider\/signals(\?|$)/, /^\/api\/propicks\/gems(\?|$)/];
+const NO_TIMEOUT_RETRY_PATHS = [
+  /^\/api\/propicks\/deep-value(\/|\?|$)/,
+  /^\/api\/insider\/signals(\?|$)/,
+  /^\/api\/propicks\/gems(\?|$)/,
+  // A20: radar (calidad sobre todo el barrido), backtest DCA (descarga
+  // Yahoo en cache-miss) y unified (su action ya pasa
+  // retryOnTimeout:false con presupuesto de 4 s; aqui queda cerrado
+  // para cualquier caller futuro).
+  /^\/api\/propicks\/radar\/opportunities(\?|$)/,
+  /^\/api\/watchlist\/dca-signals\/[^/]+\/backtest(\?|$)/,
+  /^\/api\/propicks\/unified(\?|$)/,
+];
 const DIVIDENDS_SYNC_PATH = /^\/api\/portfolio\/dividends\/sync$/;
 
 export function researchTimeoutFor(
@@ -147,6 +167,13 @@ export function researchTimeoutFor(
   // Deep value + radar: presupuesto propio aunque el caller pida fast (A15).
   if (method.toUpperCase() === 'GET' && /^\/api\/propicks\/deep-value(\/|\?|$)/.test(path)) {
     return RESEARCH_TIMEOUTS.DEEP_VALUE_MS;
+  }
+  // A20: radar de oportunidades y backtest DCA, mismo criterio.
+  if (method.toUpperCase() === 'GET' && /^\/api\/propicks\/radar\/opportunities(\?|$)/.test(path)) {
+    return RESEARCH_TIMEOUTS.RADAR_OPPORTUNITIES_MS;
+  }
+  if (method.toUpperCase() === 'GET' && /^\/api\/watchlist\/dca-signals\/[^/]+\/backtest(\?|$)/.test(path)) {
+    return RESEARCH_TIMEOUTS.DCA_BACKTEST_MS;
   }
   const fastHomeOrPortfolioPath =
     path.startsWith('/api/portfolio/') ||
