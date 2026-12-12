@@ -204,8 +204,15 @@ function AnalystTargetReading({
                 </span>
             ) : null}
             {upside !== null ? (
-                <span className={`font-mono text-xs whitespace-nowrap ${upside >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                <span className={`font-mono text-xs whitespace-nowrap ${upside >= 0 ? 'text-green-400' : 'text-red-400'}`} data-testid="analyst-target-upside">
                     {formatPercent(upside, { fromRatio: false, digits: 1, signDisplay: 'always' })}
+                    {/* A24: la base del % es el precio de la fila (cierre), no la
+                        cotizacion extendida de la cabecera de la ficha: sin rotular,
+                        el mismo objetivo daba +132,9 % aqui y +131,8 % en la ficha
+                        (post-cierre) y parecia dos cifras distintas. */}
+                    {referencePrice !== null && rowCurrency ? (
+                        <span className="text-gray-500"> vs {formatPrice(referencePrice, rowCurrency)}</span>
+                    ) : null}
                 </span>
             ) : null}
             <span className="block w-full text-xs text-gray-500 xl:text-end" data-testid="analyst-target-fetched">
