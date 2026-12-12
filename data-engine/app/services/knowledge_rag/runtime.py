@@ -79,7 +79,16 @@ def make_postprocessors(s: Settings, top_n: int) -> list[RerankPostprocessor]:
         return []
     from app.services.knowledge_rag.rerank import RerankPostprocessor
 
-    return [RerankPostprocessor(reranker=_reranker(s.knowledge_rag_reranker_model), top_n=top_n)]
+    return [
+        RerankPostprocessor(
+            reranker=_reranker(
+                s.knowledge_rag_reranker_model,
+                int(getattr(s, "knowledge_rag_rerank_passage_chars", 0) or 0),
+            ),
+            top_n=top_n,
+            pool=int(getattr(s, "knowledge_rag_rerank_pool", 0) or 0),
+        )
+    ]
 
 
 def effective_min_rerank_score(s: Settings) -> tuple[float | None, str | None]:
@@ -103,10 +112,10 @@ def effective_min_rerank_score(s: Settings) -> tuple[float | None, str | None]:
 
 
 @lru_cache(maxsize=2)
-def _reranker(model: str) -> FastembedReranker:
+def _reranker(model: str, passage_chars: int = 0) -> FastembedReranker:
     from app.services.knowledge_rag.rerank import FastembedReranker
 
-    return FastembedReranker(model)
+    return FastembedReranker(model, passage_chars=passage_chars)
 
 
 # Limite por entrega del actor de ingesta (ms). Unica fuente: el actor lo usa

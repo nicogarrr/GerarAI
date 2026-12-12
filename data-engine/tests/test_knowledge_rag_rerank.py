@@ -116,3 +116,41 @@ def test_postprocessor_breaks_ties_by_node_id_deterministically():
     post = RerankPostprocessor(reranker=stub, top_n=2)
     out = post._postprocess_nodes(nodes, QueryBundle(query_str="q"))
     assert [n.node.get_content() for n in out] == ["primero", "segundo"]
+
+
+def test_postprocessor_pool_limits_reranked_candidates():
+    # A18: solo los primeros `pool` candidatos RRF llegan al cross-encoder.
+    seen: list[int] = []
+
+    def score(q, ps):
+        seen.append(len(ps))
+        return [float(len(ps) - i) for i in range(len(ps))]
+
+    stub = type("Stub", (), {"score": lambda self, q, ps: score(q, ps)})()
+    nodes = [
+        NodeWithScore(node=TextNode(text=f"n{i}", id_=f"id-{i}"), score=1.0 - i * 0.01)
+        for i in range(10)
+    ]
+    post = RerankPostprocessor(reranker=stub, top_n=3, pool=4)
+    out = post._postprocess_nodes(nodes, QueryBundle(query_str="q"))
+    assert seen == [4]
+    assert [n.node.get_content() for n in out] == ["n0", "n1", "n2"]
+
+
+def test_fastembed_reranker_truncates_passages(monkeypatch):
+    seen: list[list[str]] = []
+
+    class _RecordingEncoder:
+        def __init__(self, model: str):
+            self.model = model
+
+        def rerank(self, query: str, passages: list[str]):
+            seen.append(list(passages))
+            return iter([1.0] * len(passages))
+
+    monkeypatch.setattr(
+        "fastembed.rerank.cross_encoder.TextCrossEncoder", _RecordingEncoder
+    )
+    reranker = FastembedReranker("modelo-x", passage_chars=5)
+    assert reranker.score("q", ["123456789", "ab"]) == [1.0, 1.0]
+    assert seen == [["12345", "ab"]]

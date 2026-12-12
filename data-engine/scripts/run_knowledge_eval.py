@@ -277,10 +277,22 @@ def main(argv: list[str] | None = None) -> int:
         )
         postprocessors = []
         if reranker_model:
+            # Mismo wiring que produccion (pool + truncado de pasaje de
+            # settings): la eval debe medir la configuracion que se
+            # encenderia, no una variante mas cara (A18).
             from app.services.knowledge_rag.rerank import FastembedReranker, RerankPostprocessor
 
             postprocessors = [
-                RerankPostprocessor(reranker=FastembedReranker(reranker_model), top_n=args.top_k * 2)
+                RerankPostprocessor(
+                    reranker=FastembedReranker(
+                        reranker_model,
+                        passage_chars=int(
+                            getattr(settings, "knowledge_rag_rerank_passage_chars", 0) or 0
+                        ),
+                    ),
+                    top_n=args.top_k * 2,
+                    pool=int(getattr(settings, "knowledge_rag_rerank_pool", 0) or 0),
+                )
             ]
 
         def search(case: PilotCase) -> list[dict[str, Any]]:
@@ -322,6 +334,10 @@ def main(argv: list[str] | None = None) -> int:
         "top_k": args.top_k,
         "min_dense_score": min_dense,
         "min_rerank_score": min_rerank,
+        "rerank_pool": int(getattr(settings, "knowledge_rag_rerank_pool", 0) or 0),
+        "rerank_passage_chars": int(
+            getattr(settings, "knowledge_rag_rerank_passage_chars", 0) or 0
+        ),
     }
     metrics["thresholds"] = dict(THRESHOLDS)
     metrics["verdict"] = _verdict(metrics)
