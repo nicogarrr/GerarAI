@@ -388,6 +388,7 @@
     "roicNote": "Escenario base proyectado · {period}",
     "betaLabel": "Beta",
     "betaNote": "Volatilidad frente al mercado, 5 años (no oficial)",
+    "readAt": "leído {when}",
     "marketCapLabel": "Capitalización",
     "peLabel": "PER (TTM)",
     "perSourceNote": "Precio vivo / BPA TTM · cierre {date}",
