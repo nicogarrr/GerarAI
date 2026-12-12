@@ -333,3 +333,66 @@ def test_adr_tag_without_ratio_has_no_price_ratios(db):
     result = load_screener_ratios(db, {"XADR"}, today=TODAY)["XADR"]
     assert result["pe"] is None
     assert result["pb"] is None
+
+
+def _quarter_eps(db, company, value, end, quarter):
+    return _fact(
+        db, company, "eps_diluted", value, "USD/share",
+        year=int(end[:4]), quarter=quarter, period=f"{end}:{quarter}",
+    )
+
+
+def test_pe_uses_canonical_ttm_eps_like_company_page(db):
+    """A17: con 4 trimestres, el PER es cierre/BPA TTM (ficha/watchlist),
+    no cierre/BPA del último FY."""
+    company = _company(db)
+    _price(db, company, "180")
+    _fact(db, company, "eps_diluted", "6", "USD/share", year=2025)
+    for value, end, quarter in [
+        ("2", "2025-12-31", "Q4"), ("2", "2026-03-31", "Q1"),
+        ("2", "2026-06-30", "Q2"), ("3", "2026-09-30", "Q3"),
+    ]:
+        _quarter_eps(db, company, value, end, quarter)
+    result = load_screener_ratios(db, {"AAPL"}, today=TODAY)["AAPL"]
+    assert result["pe"] == pytest.approx(180 / 9)
+    assert result["ratioProvenance"]["facts"]["pe"]["kind"] == "ttm"
+    assert result["ratioProvenance"]["facts"]["pe"]["period_end"] == "2026-09-30"
+
+
+def test_pe_fy_fallback_never_skips_loss_making_latest_year(db):
+    """Sin TTM, el respaldo FY lee solo el último ejercicio: pérdidas en el
+    último año = PE nulo, no el PER del año positivo anterior."""
+    company = _company(db)
+    _price(db, company, "180")
+    _fact(db, company, "eps_diluted", "6", "USD/share", year=2024)
+    _fact(db, company, "eps_diluted", "-2", "USD/share", year=2025)
+    result = load_screener_ratios(db, {"AAPL"}, today=TODAY)["AAPL"]
+    assert result["pe"] is None
+
+
+def test_pe_ttm_losses_block_positive_fy_fallback(db):
+    """BPA TTM vigente en pérdidas: PE nulo aunque el último FY fuera
+    positivo (misma regla que la watchlist)."""
+    company = _company(db)
+    _price(db, company, "180")
+    _fact(db, company, "eps_diluted", "6", "USD/share", year=2025)
+    for value, end, quarter in [
+        ("-1", "2025-12-31", "Q4"), ("-1", "2026-03-31", "Q1"),
+        ("-1", "2026-06-30", "Q2"), ("-1", "2026-09-30", "Q3"),
+    ]:
+        _quarter_eps(db, company, value, end, quarter)
+    result = load_screener_ratios(db, {"AAPL"}, today=TODAY)["AAPL"]
+    assert result["pe"] is None
+
+
+def test_pe_fy_fallback_uses_latest_year_with_eps_not_any_metric(db):
+    """FY2025 solo con revenue (EPS aún sin ingerir) no tapa el PER del
+    FY2024 con EPS positivo: el año del respaldo es el último con EPS."""
+    company = _company(db)
+    _price(db, company, "180")
+    _fact(db, company, "eps_diluted", "6", "USD/share", year=2024)
+    _fact(db, company, "revenue", "400000000000", "USD", year=2025)
+    result = load_screener_ratios(db, {"AAPL"}, today=TODAY)["AAPL"]
+    assert result["pe"] == pytest.approx(30.0)
+    assert result["ratioProvenance"]["facts"]["pe"]["kind"] == "fy"
+    assert result["ratioProvenance"]["facts"]["pe"]["year"] == 2024

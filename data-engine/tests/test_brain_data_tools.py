@@ -446,7 +446,7 @@ def test_per_without_verified_eps_explains_what_is_missing(db):
     db.info["tenant_id"] = 1
     response = asyncio.run(ChatService().answer(db, "¿Precio actual de AAPL y su PER?", "portfolio", None))
     assert "PER: sin dato calculable guardado" in response.answer
-    assert "hace falta un precio reciente y un BPA anual positivo" in response.answer
+    assert "hace falta un precio reciente y un BPA TTM o anual positivo" in response.answer
     assert response.llm_trace["provider_calls"] == 0
 
 
@@ -585,3 +585,27 @@ def test_portfolio_dividends_london_position_uses_gbx_records(db):
     response = asyncio.run(ChatService().answer(db, "¿Qué dividendos cobrará mi cartera este año?", "portfolio", None))
     assert "VOD.L: 1 pago(s)" in response.answer
     assert "Sin dividendos guardados: VOD.L" not in response.answer
+
+
+
+def test_company_data_labels_ttm_pe_as_ttm_not_annual(db, monkeypatch):
+    """A17: con procedencia kind=ttm el Cerebro dice PER TTM con su cierre,
+    nunca «BPA anual (ejercicio None)»."""
+    from app.services import brain_data_tools
+
+    a = company(db, "AAPL")
+    db.add(MarketPrice(company_id=a.id, date=date.today(), close=Decimal("180"), source="yahoo"))
+    db.commit()
+    monkeypatch.setattr(
+        brain_data_tools,
+        "load_screener_ratios",
+        lambda db_, tickers: {"AAPL": {"pe": 20.0, "ratioProvenance": {"facts": {"pe": {
+            "kind": "ttm", "period_end": "2026-09-30", "provenance": "SEC",
+        }}}}},
+    )
+    lines, sources = brain_data_tools._company_data(db, a)
+    text = "\n".join(lines)
+    assert "PER TTM: 20,00 veces (cierre 2026-09-30)" in text
+    assert "BPA anual" not in text
+    assert "ejercicio None" not in text
+    assert any(s["title"].startswith("BPA TTM AAPL") for s in sources)
