@@ -334,6 +334,22 @@ describe('PersonalizedOverview', () => {
         expect(screen.getByText('Primeros pasos')).toBeInTheDocument();
     });
 
+    it('todo a cero: «Primeros pasos» va antes que la tarjeta de cartera en el DOM', async () => {
+        setup();
+        await renderHome();
+        const steps = screen.getByText('Primeros pasos');
+        const portfolioHeading = screen.getByRole('heading', { name: 'Tu cartera hoy' });
+        expect(steps.compareDocumentPosition(portfolioHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('con datos: se mantiene el orden de siempre, cartera antes que «Primeros pasos»', async () => {
+        setup({ portfolio: summary([holding('AAA')]) });
+        await renderHome();
+        const steps = screen.getByText('Primeros pasos');
+        const portfolioHeading = screen.getByRole('heading', { name: 'Tu cartera hoy' });
+        expect(portfolioHeading.compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
     it('cartera vacía: la tarjeta enlaza al alta (misma salida que la gemela de watchlist)', async () => {
         // El copy invita («Añade tu primera inversión») y antes no había botón:
         // una pantalla sin salida si la escalera ya se retiró. El alta vive en

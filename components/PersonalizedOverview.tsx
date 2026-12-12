@@ -285,6 +285,8 @@ function OnboardingSteps({
     if (dismissed) return null;
 
     return (
+        <Card>
+        <CardContent className="pt-4">
         <div>
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                 <h3 className="text-base font-semibold text-white">{t('home.steps.title')}</h3>
@@ -354,6 +356,8 @@ function OnboardingSteps({
                 ))}
             </ol>
         </div>
+        </CardContent>
+        </Card>
     );
 }
 
@@ -768,6 +772,203 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, earningsCalendar }: 
 
     const portfolioIsEmpty = !portfolioLoading && !portfolioError && !(portfolioSummary && portfolioSummary.holdings.length > 0);
 
+    // Usuario nuevo con todo a cero (sin posiciones, ni watchlist, ni
+    // alertas, y con las tres lecturas ya resueltas sin error): «Primeros
+    // pasos» es lo primero que debe ver, antes que la tarjeta de cartera
+    // vacía. Con cualquier dato —o mientras carga o si una lectura falla,
+    // cuando el cero no está verificado— se mantiene el orden de siempre.
+    const allZero = !portfolioLoading && !portfolioError && portfolioSummary !== null
+        && portfolioSummary.holdings.length === 0
+        && !watchlistLoading && !watchlistError && watchlistTotal === 0
+        && !alertsLoading && !alertsError && alertsTotal === 0;
+
+    // 1 · Cartera hoy. La frase «tu cartera en una línea» vive DENTRO de
+    // esta tarjeta (antes era una tarjeta suelta con el mismo
+    // portfolioSummary detrás): leer valor y frase juntos es una decisión,
+    // no dos. Si la lectura de cartera falla, la tarjeta es la que muestra
+    // el error y su reintento, porque es la dueña del dato.
+    const portfolioCard = (
+        <Card>
+            <CardHeader className="flex flex-row items-center justify-between pb-2 border-b border-gray-700/50">
+                <CardTitle as="h2" className="text-lg text-gray-100 flex items-center gap-2">
+                    <Wallet aria-hidden="true" className="h-5 w-5 text-blue-400" />
+                    {t('home.portfolio.title')}
+                </CardTitle>
+                {portfolioIsEmpty ? (
+                    // Sin posiciones, «Ver detalles» llevaba a una cartera vacía: los
+                    // primeros pasos de abajo ya dicen qué hacer. El hueco conserva la
+                    // altura de la cabecera (sin salto al terminar de cargar).
+                    <span aria-hidden="true" className="min-h-[44px]" />
+                ) : (
+                    <IntentLink href="/portfolio" className="inline-flex min-h-[44px] items-center gap-1 px-2 -mr-2 text-blue-400 hover:text-blue-300 text-sm transition-colors">
+                        <span className="whitespace-nowrap">{t('home.portfolio.details')}</span> <ArrowRight aria-hidden="true" className="w-4 h-4 shrink-0" />
+                    </IntentLink>
+                )}
+            </CardHeader>
+            <CardContent className="pt-4">
+                {!portfolioLoading && portfolioSummary && portfolioError ? <InlineSectionError message={portfolioError} onRetry={() => retrySection('portfolio')} retrying={retrying.portfolio} details={{ href: '/portfolio', label: t('home.portfolio.details') }} /> : null}
+                {!portfolioLoading && portfolioSummary && portfolioStaleAt ? <p className="mb-3 text-xs text-gray-500" role="status">{t('home.portfolio.cachedAt', { time: formatUserDateTime(portfolioStaleAt) })}</p> : null}
+                {portfolioLoading ? (
+                    // Misma estructura que la tarjeta con posiciones: el hueco
+                    // reservado crece igual por breakpoint (CLS móvil).
+                    <PortfolioCardSkeleton />
+                ) : portfolioError && !portfolioSummary ? (
+                    <InlineSectionError message={portfolioError} onRetry={() => retrySection('portfolio')} retrying={retrying.portfolio} details={{ href: '/portfolio', label: t('home.portfolio.details') }} />
+                ) : portfolioSummary && portfolioSummary.holdings.length > 0 ? (
+                    <div className="space-y-5">
+                        <PortfolioValueBreakdown summary={portfolioSummary} />
+                        <div className="flex items-center justify-between gap-3 text-sm">
+                            <span className="text-gray-400">{t('home.portfolio.gainLoss')}</span>
+                            <span className={`font-semibold ${changeToneClass(insight.kind !== 'movement' ? null : portfolioSummary.totalGainPercent)}`}>
+                                {insight.kind !== 'movement' ? naFor(locale) : formatPercent(portfolioSummary.totalGainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
+                            </span>
+                        </div>
+                        <p className="text-xs text-gray-400">{t('home.portfolio.weightsNote')}</p>
+                        {insight.kind === 'empty' && (
+                            <p className="text-xs text-gray-400">{t('home.portfolio.empty')}</p>
+                        )}
+                        {insight.kind === 'no-cost-basis' && (
+                            // Si lo que falta es la cotización (el coste sí está), decir eso:
+                            // «no tenemos la base de coste» era falso para esas posiciones.
+                            <p className="text-xs text-gray-400">
+                                {portfolioSummary.holdings.every((h) => h.quoteMissing && h.cost > 0)
+                                    ? t('home.portfolio.noQuote')
+                                    : t('home.portfolio.noCostBasis')}
+                            </p>
+                        )}
+                        {insight.kind === 'no-cost-basis' && !portfolioSummary.holdings.every((h) => h.quoteMissing && h.cost > 0) ? (
+                            // Qué dato falta y cómo completarlo: la base de coste se
+                            // registra en Cartera; sin ella la G/P seguirá en N/D
+                            // aunque las posiciones tengan valor.
+                            <p className="mt-1 text-xs">
+                                <IntentLink href="/portfolio?anadir=1" className="inline-flex min-h-[44px] items-center text-teal-300 underline underline-offset-2 hover:text-teal-200">
+                                    {t('home.portfolio.noCostBasisAction')}
+                                </IntentLink>
+                            </p>
+                        ) : null}
+                        {insight.kind === 'movement' && insight.partial && (
+                            <p className="text-xs text-gray-400">{t('home.portfolio.partial')}</p>
+                        )}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            {sortedHoldings
+                                .map((h) => (
+                                    <IntentLink
+                                        key={h.symbol}
+                                        href={`/research/${h.symbol}`}
+                                        className="flex min-h-[44px] flex-wrap items-center justify-between gap-3 p-3 bg-gray-800 rounded-lg hover:bg-gray-700 transition-colors border border-gray-700/30"
+                                    >
+                                        <span className="flex min-w-0 flex-1 flex-col gap-1">
+                                            {/* Simbolo y valor en la MISMA fila que envuelve: antes el
+                                                valor era hermano de una columna flex-1 cuyo minimo lo
+                                                fijaba el chip DCA (~150px); con valores largos la
+                                                columna se encogia y el chip tapaba el importe
+                                                (medido en prod a 390px: ASTS/BN/RKLB). */}
+                                            <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                                                <span className="text-white font-semibold">{h.symbol}</span>
+                                                {holdingDisplayMode(h) === 'gain' ? (
+                                                    <span className={`font-mono ${changeToneClass(h.gainPercent)}`}>
+                                                        {formatPercent(h.gainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
+                                                    </span>
+                                                ) : holdingDisplayMode(h) === 'value' && isValidCurrencyCode(h.baseCurrency) ? (
+                                                    // Sin base de coste no hay rentabilidad (N/D), pero el valor y el peso
+                                                    // salen de la cotización y se muestran con su divisa.
+                                                    <span className="text-right font-mono text-gray-300">
+                                                        {formatMoney(h.value, h.baseCurrency)}
+                                                        {holdingWeights.has(h.symbol)
+                                                            ? `\u00a0\u00b7 ${formatPercent(holdingWeights.get(h.symbol), { fromRatio: false, digits: 1 })}`
+                                                            : ''}
+                                                    </span>
+                                                ) : h.valuationHold ? (
+                                                    // Misma etiqueta que Cartera: nunca el valor guardado.
+                                                    <span className="text-right text-xs text-amber-300">{valuationHoldLabel(h.valuationHold, locale)}</span>
+                                                ) : (
+                                                    <span className="font-mono text-gray-500">{NA}</span>
+                                                )}
+                                            </span>
+                                            {/* Acciones y precio por acción, siempre del dato que ya
+                                                trae el resumen. Cantidad con la misma regla que en
+                                                Cartera (entera sin decimales, fraccionaria con hasta
+                                                4); sin cotización, N/D. */}
+                                            <span className="text-xs text-gray-400 tabular-nums">
+                                                {t('home.portfolio.holdingDetail', {
+                                                    quantity: formatNumber(h.quantity, { maximumFractionDigits: 4 }),
+                                                    price: h.currentPrice !== null && isValidCurrencyCode(h.nativeCurrency)
+                                                        ? formatPrice(h.currentPrice, h.nativeCurrency)
+                                                        : NA,
+                                                })}
+                                            </span>
+                                            {/* La línea de señales solo se pinta cuando las señales han
+                                                llegado: mientras cargaban, el chip DCA pintaba un «…»
+                                                solo y la línea se veía vacía. */}
+                                            {holdingSignals.signals !== null ? (
+                                                holdingSignals.dcaFailed && holdingSignals.fairValuesFailed ? (
+                                                    // Un solo mensaje de error por posición: el chip DCA y
+                                                    // el valor justo pintaban el mismo texto («Señales no
+                                                    // disponibles» con el mismo title) y cada posición lo
+                                                    // repetía dos veces en el inicio degradado (auditoría A10).
+                                                    <span className="text-xs text-gray-500" title={t('portfolio.holdingSignals.signalsUnavailableTitle')}>{t('portfolio.holdingSignals.signalsUnavailable')}</span>
+                                                ) : (
+                                                    <span className="flex flex-wrap items-center gap-1">
+                                                        <DcaLevelChip symbol={h.symbol} signals={holdingSignals.signals} failed={holdingSignals.dcaFailed} />
+                                                        <HomeFairValueHint holding={h} signals={holdingSignals.signals} failed={holdingSignals.fairValuesFailed} />
+                                                    </span>
+                                                )
+                                            ) : null}
+                                        </span>
+                                    </IntentLink>
+                                ))}
+                        </div>
+                        <IntentLink
+                            href={topMover ? `/research/${topMover.symbol}?view=changes` : '/portfolio'}
+                            className="inline-flex min-h-[44px] w-fit min-w-0 max-w-full items-center gap-1 text-sm text-teal-300 hover:text-teal-200"
+                        >
+                            <span className="min-w-0">
+                                {topMover ? t('home.portfolio.reviewMover', { symbol: topMover.symbol }) : t('home.portfolio.reviewAll')}
+                            </span>
+                            {topMover?.gainPercent != null ? (
+                                <span className="shrink-0 tabular-nums">{formatPercent(topMover.gainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}</span>
+                            ) : null}
+                            <ArrowRight aria-hidden="true" className="w-4 h-4 shrink-0" />
+                        </IntentLink>
+                    </div>
+                ) : (
+                    <div className="text-center py-8">
+                        <p className="text-sm text-gray-400">{t('home.portfolio.empty')}</p>
+                        {/* Misma salida que la tarjeta gemela de watchlist y que /risk:
+                            el alta vive en /portfolio (?anadir=1 la abre al llegar), así
+                            la primera posición se registra donde la lista se refresca. */}
+                        <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+                            <IntentLink href="/portfolio?anadir=1" className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-blue-400/30 px-4 text-sm text-blue-400 hover:bg-blue-950/30">
+                                {t('portfolio.addButton.label')}
+                            </IntentLink>
+                            {/* La vía rápida de quien ya tiene cartera en su
+                                bróker: ?importar=1 abre el importador al llegar. */}
+                            <IntentLink href={importBrokerHref()} className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-blue-400/30 px-4 text-sm text-blue-400 hover:bg-blue-950/30">
+                                {t('home.steps.importBroker')}
+                            </IntentLink>
+                        </div>
+                    </div>
+                )}
+            </CardContent>
+        </Card>
+);
+
+    // Puesta en marcha: visible también con cartera, no solo en el
+    // estado vacío. Marca solo lo verificable y declara el N/D.
+    const onboardingCard = (
+        <OnboardingSteps
+            userId={userId}
+            watchlistCount={watchlistLoading || watchlistError ? null : watchlistTotal}
+            watchlistSymbol={watchlist[0]?.symbol ?? null}
+            holdingCount={portfolioLoading ? null : portfolioError && !portfolioSummary ? null : (portfolioSummary?.holdings.length ?? 0)}
+            holdingSymbols={portfolioSummary?.holdings.map((holding) => holding.symbol) ?? []}
+            alertCount={alertsLoading || alertsError ? null : alertsTotal}
+            thesisTickers={thesisTickers}
+            visited={visited}
+            onRetryFailedReads={stepsFailedReads ? retryFailedSteps : undefined}
+        />
+    );
+
     return (
         <div className="space-y-6">
             {/* Encabezado: el h1 es el dato accionable del día, no un saludo. */}
@@ -798,195 +999,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, earningsCalendar }: 
                 earningsCalendar={earningsCalendar}
             />
 
-            {/* 1 · Cartera hoy. La frase «tu cartera en una línea» vive DENTRO de
-                esta tarjeta (antes era una tarjeta suelta con el mismo
-                portfolioSummary detrás): leer valor y frase juntos es una decisión,
-                no dos. Si la lectura de cartera falla, la tarjeta es la que muestra
-                el error y su reintento, porque es la dueña del dato. */}
-            <Card>
-                <CardHeader className="flex flex-row items-center justify-between pb-2 border-b border-gray-700/50">
-                    <CardTitle as="h2" className="text-lg text-gray-100 flex items-center gap-2">
-                        <Wallet aria-hidden="true" className="h-5 w-5 text-blue-400" />
-                        {t('home.portfolio.title')}
-                    </CardTitle>
-                    {portfolioIsEmpty ? (
-                        // Sin posiciones, «Ver detalles» llevaba a una cartera vacía: los
-                        // primeros pasos de abajo ya dicen qué hacer. El hueco conserva la
-                        // altura de la cabecera (sin salto al terminar de cargar).
-                        <span aria-hidden="true" className="min-h-[44px]" />
-                    ) : (
-                        <IntentLink href="/portfolio" className="inline-flex min-h-[44px] items-center gap-1 px-2 -mr-2 text-blue-400 hover:text-blue-300 text-sm transition-colors">
-                            <span className="whitespace-nowrap">{t('home.portfolio.details')}</span> <ArrowRight aria-hidden="true" className="w-4 h-4 shrink-0" />
-                        </IntentLink>
-                    )}
-                </CardHeader>
-                <CardContent className="pt-4">
-                    {!portfolioLoading && portfolioSummary && portfolioError ? <InlineSectionError message={portfolioError} onRetry={() => retrySection('portfolio')} retrying={retrying.portfolio} details={{ href: '/portfolio', label: t('home.portfolio.details') }} /> : null}
-                    {!portfolioLoading && portfolioSummary && portfolioStaleAt ? <p className="mb-3 text-xs text-gray-500" role="status">{t('home.portfolio.cachedAt', { time: formatUserDateTime(portfolioStaleAt) })}</p> : null}
-                    {portfolioLoading ? (
-                        // Misma estructura que la tarjeta con posiciones: el hueco
-                        // reservado crece igual por breakpoint (CLS móvil).
-                        <PortfolioCardSkeleton />
-                    ) : portfolioError && !portfolioSummary ? (
-                        <InlineSectionError message={portfolioError} onRetry={() => retrySection('portfolio')} retrying={retrying.portfolio} details={{ href: '/portfolio', label: t('home.portfolio.details') }} />
-                    ) : portfolioSummary && portfolioSummary.holdings.length > 0 ? (
-                        <div className="space-y-5">
-                            <PortfolioValueBreakdown summary={portfolioSummary} />
-                            <div className="flex items-center justify-between gap-3 text-sm">
-                                <span className="text-gray-400">{t('home.portfolio.gainLoss')}</span>
-                                <span className={`font-semibold ${changeToneClass(insight.kind !== 'movement' ? null : portfolioSummary.totalGainPercent)}`}>
-                                    {insight.kind !== 'movement' ? naFor(locale) : formatPercent(portfolioSummary.totalGainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
-                                </span>
-                            </div>
-                            <p className="text-xs text-gray-400">{t('home.portfolio.weightsNote')}</p>
-                            {insight.kind === 'empty' && (
-                                <p className="text-xs text-gray-400">{t('home.portfolio.empty')}</p>
-                            )}
-                            {insight.kind === 'no-cost-basis' && (
-                                // Si lo que falta es la cotización (el coste sí está), decir eso:
-                                // «no tenemos la base de coste» era falso para esas posiciones.
-                                <p className="text-xs text-gray-400">
-                                    {portfolioSummary.holdings.every((h) => h.quoteMissing && h.cost > 0)
-                                        ? t('home.portfolio.noQuote')
-                                        : t('home.portfolio.noCostBasis')}
-                                </p>
-                            )}
-                            {insight.kind === 'no-cost-basis' && !portfolioSummary.holdings.every((h) => h.quoteMissing && h.cost > 0) ? (
-                                // Qué dato falta y cómo completarlo: la base de coste se
-                                // registra en Cartera; sin ella la G/P seguirá en N/D
-                                // aunque las posiciones tengan valor.
-                                <p className="mt-1 text-xs">
-                                    <IntentLink href="/portfolio?anadir=1" className="inline-flex min-h-[44px] items-center text-teal-300 underline underline-offset-2 hover:text-teal-200">
-                                        {t('home.portfolio.noCostBasisAction')}
-                                    </IntentLink>
-                                </p>
-                            ) : null}
-                            {insight.kind === 'movement' && insight.partial && (
-                                <p className="text-xs text-gray-400">{t('home.portfolio.partial')}</p>
-                            )}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                {sortedHoldings
-                                    .map((h) => (
-                                        <IntentLink
-                                            key={h.symbol}
-                                            href={`/research/${h.symbol}`}
-                                            className="flex min-h-[44px] flex-wrap items-center justify-between gap-3 p-3 bg-gray-800 rounded-lg hover:bg-gray-700 transition-colors border border-gray-700/30"
-                                        >
-                                            <span className="flex min-w-0 flex-1 flex-col gap-1">
-                                                {/* Simbolo y valor en la MISMA fila que envuelve: antes el
-                                                    valor era hermano de una columna flex-1 cuyo minimo lo
-                                                    fijaba el chip DCA (~150px); con valores largos la
-                                                    columna se encogia y el chip tapaba el importe
-                                                    (medido en prod a 390px: ASTS/BN/RKLB). */}
-                                                <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                                                    <span className="text-white font-semibold">{h.symbol}</span>
-                                                    {holdingDisplayMode(h) === 'gain' ? (
-                                                        <span className={`font-mono ${changeToneClass(h.gainPercent)}`}>
-                                                            {formatPercent(h.gainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
-                                                        </span>
-                                                    ) : holdingDisplayMode(h) === 'value' && isValidCurrencyCode(h.baseCurrency) ? (
-                                                        // Sin base de coste no hay rentabilidad (N/D), pero el valor y el peso
-                                                        // salen de la cotización y se muestran con su divisa.
-                                                        <span className="text-right font-mono text-gray-300">
-                                                            {formatMoney(h.value, h.baseCurrency)}
-                                                            {holdingWeights.has(h.symbol)
-                                                                ? `\u00a0\u00b7 ${formatPercent(holdingWeights.get(h.symbol), { fromRatio: false, digits: 1 })}`
-                                                                : ''}
-                                                        </span>
-                                                    ) : h.valuationHold ? (
-                                                        // Misma etiqueta que Cartera: nunca el valor guardado.
-                                                        <span className="text-right text-xs text-amber-300">{valuationHoldLabel(h.valuationHold, locale)}</span>
-                                                    ) : (
-                                                        <span className="font-mono text-gray-500">{NA}</span>
-                                                    )}
-                                                </span>
-                                                {/* Acciones y precio por acción, siempre del dato que ya
-                                                    trae el resumen. Cantidad con la misma regla que en
-                                                    Cartera (entera sin decimales, fraccionaria con hasta
-                                                    4); sin cotización, N/D. */}
-                                                <span className="text-xs text-gray-400 tabular-nums">
-                                                    {t('home.portfolio.holdingDetail', {
-                                                        quantity: formatNumber(h.quantity, { maximumFractionDigits: 4 }),
-                                                        price: h.currentPrice !== null && isValidCurrencyCode(h.nativeCurrency)
-                                                            ? formatPrice(h.currentPrice, h.nativeCurrency)
-                                                            : NA,
-                                                    })}
-                                                </span>
-                                                {h.quoteMissing && h.pnlBasis === 'last_sell' && h.markDate ? (
-                                                    <span className="text-xs text-amber-300/90">{t('portfolio.holdings.estimatedGainNote', { date: formatMarketDate(h.markDate) })}</span>
-                                                ) : null}
-                                                {/* La línea de señales solo se pinta cuando las señales han
-                                                    llegado: mientras cargaban, el chip DCA pintaba un «…»
-                                                    solo y la línea se veía vacía. */}
-                                                {holdingSignals.signals !== null ? (
-                                                    holdingSignals.dcaFailed && holdingSignals.fairValuesFailed ? (
-                                                        // Un solo mensaje de error por posición: el chip DCA y
-                                                        // el valor justo pintaban el mismo texto («Señales no
-                                                        // disponibles» con el mismo title) y cada posición lo
-                                                        // repetía dos veces en el inicio degradado (auditoría A10).
-                                                        <span className="text-xs text-gray-500" title={t('portfolio.holdingSignals.signalsUnavailableTitle')}>{t('portfolio.holdingSignals.signalsUnavailable')}</span>
-                                                    ) : (
-                                                        <span className="flex flex-wrap items-center gap-1">
-                                                            <DcaLevelChip symbol={h.symbol} signals={holdingSignals.signals} failed={holdingSignals.dcaFailed} />
-                                                            <HomeFairValueHint holding={h} signals={holdingSignals.signals} failed={holdingSignals.fairValuesFailed} />
-                                                        </span>
-                                                    )
-                                                ) : null}
-                                            </span>
-                                        </IntentLink>
-                                    ))}
-                            </div>
-                            <IntentLink
-                                href={topMover ? `/research/${topMover.symbol}?view=changes` : '/portfolio'}
-                                className="inline-flex min-h-[44px] w-fit min-w-0 max-w-full items-center gap-1 text-sm text-teal-300 hover:text-teal-200"
-                            >
-                                <span className="min-w-0">
-                                    {topMover ? t('home.portfolio.reviewMover', { symbol: topMover.symbol }) : t('home.portfolio.reviewAll')}
-                                </span>
-                                {topMover?.gainPercent != null ? (
-                                    <span className="shrink-0 tabular-nums">{formatPercent(topMover.gainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}</span>
-                                ) : null}
-                                <ArrowRight aria-hidden="true" className="w-4 h-4 shrink-0" />
-                            </IntentLink>
-                        </div>
-                    ) : (
-                        <div className="text-center py-8">
-                            <p className="text-sm text-gray-400">{t('home.portfolio.empty')}</p>
-                            {/* Misma salida que la tarjeta gemela de watchlist y que /risk:
-                                el alta vive en /portfolio (?anadir=1 la abre al llegar), así
-                                la primera posición se registra donde la lista se refresca. */}
-                            <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
-                                <IntentLink href="/portfolio?anadir=1" className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-blue-400/30 px-4 text-sm text-blue-400 hover:bg-blue-950/30">
-                                    {t('portfolio.addButton.label')}
-                                </IntentLink>
-                                {/* La vía rápida de quien ya tiene cartera en su
-                                    bróker: ?importar=1 abre el importador al llegar. */}
-                                <IntentLink href={importBrokerHref()} className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-blue-400/30 px-4 text-sm text-blue-400 hover:bg-blue-950/30">
-                                    {t('home.steps.importBroker')}
-                                </IntentLink>
-                            </div>
-                        </div>
-                    )}
-                </CardContent>
-            </Card>
-
-            {/* Puesta en marcha: visible también con cartera, no solo en el
-                estado vacío. Marca solo lo verificable y declara el N/D. */}
-            <Card>
-                <CardContent className="pt-4">
-                    <OnboardingSteps
-                        userId={userId}
-                        watchlistCount={watchlistLoading || watchlistError ? null : watchlistTotal}
-                        watchlistSymbol={watchlist[0]?.symbol ?? null}
-                        holdingCount={portfolioLoading ? null : portfolioError && !portfolioSummary ? null : (portfolioSummary?.holdings.length ?? 0)}
-                        holdingSymbols={portfolioSummary?.holdings.map((holding) => holding.symbol) ?? []}
-                        alertCount={alertsLoading || alertsError ? null : alertsTotal}
-                        thesisTickers={thesisTickers}
-                        visited={visited}
-                        onRetryFailedReads={stepsFailedReads ? retryFailedSteps : undefined}
-                    />
-                </CardContent>
-            </Card>
+            {allZero ? <>{onboardingCard}{portfolioCard}</> : <>{portfolioCard}{onboardingCard}</>}
 
             <HomeAttention />
 
