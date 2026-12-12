@@ -61,8 +61,7 @@ export default async function Discover() {
   return (
     <main id="content" className="mx-auto max-w-6xl xl:max-w-[1600px]">
       <header className="mb-8 border-b border-gray-700/50 pb-6">
-        <p className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-teal-400">{t('discover.kicker')}</p>
-        <h1 className="text-3xl font-bold tracking-tight text-gray-100">{t('discover.title')}</h1>
+        <h1 className="text-4xl font-bold tracking-tight text-gray-100">{t('discover.title')}</h1>
       </header>
 
       <div className="mb-8 flex flex-col gap-4">
@@ -105,7 +104,7 @@ export default async function Discover() {
       </div>
 
       <section aria-labelledby="discover-tools-title">
-        <h2 id="discover-tools-title" className="mb-3 text-lg font-semibold text-gray-100">{t('discover.tools.title')}</h2>
+        <h2 id="discover-tools-title" className="mb-4 text-xl font-semibold text-gray-100">{t('discover.tools.title')}</h2>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {tools.map(({ href, labelKey, descriptionKey, icon: Icon }) => (
             <Link key={href} href={href} className="surface-card group rounded-xl border border-gray-700/60 bg-surface-1 p-5 transition-all hover:border-teal-500/40 hover:bg-surface-2/60">
@@ -115,7 +114,7 @@ export default async function Discover() {
                 </span>
                 <ArrowUpRight aria-hidden="true" className="h-4 w-4 text-gray-500 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-teal-300" />
               </div>
-              <h3 className="text-base font-semibold tracking-tight text-gray-100">{t(labelKey)}</h3>
+              <h3 className="text-lg font-semibold tracking-tight text-gray-100">{t(labelKey)}</h3>
               <p className="mt-1.5 text-sm leading-relaxed text-gray-400">{descriptionKey ? t(descriptionKey) : null}</p>
             </Link>
           ))}
