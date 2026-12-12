@@ -609,3 +609,19 @@ def test_company_data_labels_ttm_pe_as_ttm_not_annual(db, monkeypatch):
     assert "BPA anual" not in text
     assert "ejercicio None" not in text
     assert any(s["title"].startswith("BPA TTM AAPL") for s in sources)
+
+
+def test_stored_price_uses_quote_unit_not_company_currency(db):
+    # A19: cierre en peniques (GBp) de emisora con cuentas en GBP: el
+    # Cerebro decía «2.500,00 GBP» (x100 frente a la ficha). Debe decir
+    # 25,00 GBP, la divisa principal de su cotización.
+    row = Company(ticker="TSCO.L", name="Tesco", currency="GBP", exchange="LSE",
+                  company_type="operating", valuation_model="unassigned")
+    db.add(row)
+    db.flush()
+    db.add(MarketPrice(company_id=row.id, date=date.today() - timedelta(days=1),
+                       close=Decimal("2500"), quote_currency="GBp", source="yahoo"))
+    db.commit()
+    response = asyncio.run(ChatService().answer(db, "¿Precio actual de TSCO.L?", "portfolio", None))
+    assert "25,00 GBP" in response.answer, response.answer
+    assert "2.500" not in response.answer, response.answer
