@@ -1,5 +1,6 @@
 'use server';
 
+import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { researchRequest } from '@/lib/research/client';
 import type { components } from '@/lib/research/openapi.generated';
 
@@ -22,4 +23,41 @@ export async function getExpertThesis(ticker: string, run?: number | null): Prom
     } catch {
         return null;
     }
+}
+
+/** Estado honesto de la corrida del panel de expertos (sin ETA). */
+export type ExpertTeamJob = {
+    id: number;
+    status: 'queued' | 'running' | 'completed' | 'failed' | string;
+    ticker?: string | null;
+    plan?: string[];
+    answered?: string[];
+    thesis_version_id?: number | null;
+    finished_at?: string | null;
+};
+
+function cleanTicker(ticker: string): string {
+    const clean = ticker.trim().toUpperCase();
+    if (!/^[A-Z0-9.\-]{1,20}$/.test(clean)) throw new Error('Ticker no válido');
+    return clean;
+}
+
+/** POST /api/thesis/{t}/experts/run — encola el panel de expertos (404 si está apagado). */
+export async function startExpertTeamJob(ticker: string): Promise<ExpertTeamJob | null> {
+    await requireAuthenticatedUser();
+    const response = await researchRequest<{ job: ExpertTeamJob | null }>(
+        `/api/thesis/${encodeURIComponent(cleanTicker(ticker))}/experts/run`,
+        { method: 'POST' },
+    );
+    return response.job;
+}
+
+/** GET /api/thesis/{t}/experts/job — última corrida del panel, o null si no hay. */
+export async function getLatestExpertTeamJob(ticker: string): Promise<ExpertTeamJob | null> {
+    await requireAuthenticatedUser();
+    const response = await researchRequest<{ job: ExpertTeamJob | null }>(
+        `/api/thesis/${encodeURIComponent(cleanTicker(ticker))}/experts/job`,
+        { cache: 'no-store' },
+    );
+    return response.job;
 }
