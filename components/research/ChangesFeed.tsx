@@ -5,7 +5,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Panel } from '@/components/ui/panel';
 import { formatUserDateTime } from '@/lib/format';
-import { useLocale, useT } from '@/lib/i18n/client';
+import { useFormat, useLocale, useT } from '@/lib/i18n/client';
+import { isValidCurrencyCode } from '@/lib/format';
 import type { TranslationKey } from '@/lib/i18n/t';
 import { metricLabel } from '@/lib/research/metric-labels';
 import { changeHeadlineCopy, changeSummaryText, changeTypeLabel } from '@/lib/research/change-copy';
@@ -42,9 +43,17 @@ const DIRECTION_CLASS: Record<ChangeDirection, string> = {
 };
 
 
-function EventCard({ event, ticker, open, onToggle }: { event: ChangeEvent; ticker: string; open?: boolean; onToggle?: (open: boolean) => void }) {
+export type ChangesHolding = {
+  status: 'held' | 'not_held' | 'error';
+  value?: number | null;
+  currency?: string | null;
+  weightPercent?: number | null;
+} | null;
+
+function EventCard({ event, ticker, open, onToggle, holding }: { event: ChangeEvent; ticker: string; open?: boolean; onToggle?: (open: boolean) => void; holding?: ChangesHolding }) {
   const t = useT();
   const locale = useLocale();
+  const f = useFormat();
   // Decision del usuario sobre el aviso, en la propia tarjeta (tesis viva:
   // el recorrido termina en una decision, no en otro resumen ni en un chat).
   const [decided, setDecided] = useState<ReadonlySet<number>>(new Set());
@@ -84,7 +93,7 @@ function EventCard({ event, ticker, open, onToggle }: { event: ChangeEvent; tick
     ...(event.claimCount ? [t(event.claimCount === 1 ? 'research.changesFeed.claimsOne' : 'research.changesFeed.claimsMany', { count: event.claimCount })] : []),
   ];
   return (
-    <li className="scroll-mt-24 rounded-lg border border-gray-800 p-4" data-testid="change-event" id={lead ? `thesis-change-${lead.id}` : undefined}>
+    <li className="scroll-mt-24 rounded-lg border border-gray-800 p-4" data-testid="change-event" id={lead ? `thesis-change-${lead.id}` : event.alerts[0] ? `thesis-alert-${event.alerts[0].id}` : undefined}>
       <div className="flex flex-wrap items-center gap-2">
         <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${DIRECTION_CLASS[event.direction]}`}>{t(DIRECTION_KEY[event.direction])}</span>
         {lead ? <Badge variant="outline">{changeTypeLabel(lead.change_type, locale)}</Badge> : null}
@@ -95,6 +104,20 @@ function EventCard({ event, ticker, open, onToggle }: { event: ChangeEvent; tick
       {title.note ? <p className="mt-2 text-xs text-amber-300">{title.note}</p> : null}
       <p className="mt-2 text-xs text-gray-500">{event.latest ? t('research.changesFeed.dateMadrid', { date: dateTime(event.latest) }) : t('research.changesFeed.unknownDate')}</p>
       {touches.length ? <p className="mt-1 text-xs text-gray-500">{t('research.changesFeed.affectedAssumption', { items: touches.join(' · ') })}</p> : null}
+      {holding?.status === 'held' ? (
+        <p className="mt-1 text-xs text-gray-400">
+          {holding.value != null && holding.currency && isValidCurrencyCode(holding.currency)
+            ? t('research.changesFeed.inPortfolio', {
+                amount: f.formatMoney(holding.value, holding.currency),
+                weight: holding.weightPercent != null
+                  ? f.formatPercent(holding.weightPercent, { fromRatio: false })
+                  : f.na,
+              })
+            : t('research.changesFeed.inPortfolioNoValue')}
+        </p>
+      ) : holding?.status === 'not_held' ? (
+        <p className="mt-1 text-xs text-gray-500">{t('research.changesFeed.notInPortfolio')}</p>
+      ) : null}
       {event.sourceUrls.length ? (
         <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-500">
           <span>{t('research.changesFeed.sources')}</span>
@@ -131,7 +154,7 @@ function EventCard({ event, ticker, open, onToggle }: { event: ChangeEvent; tick
           <summary className="min-h-11 cursor-pointer text-xs text-gray-400 sm:min-h-0">{t('research.changesFeed.viewRecords', { count: records })}</summary>
           <div className="mt-2 space-y-2">
             {event.changes.map((c: ResearchThesisChange) => (
-              <p className="rounded border border-gray-800 p-2 text-xs" id={`thesis-change-${c.id}`} key={`c${c.id}`}><span className="text-gray-500">{t('research.changesFeed.changeMeta', { date: dateTime(c.created_at), score: c.materiality_score })}</span><br />{changeSummaryText(c.summary, locale)}</p>
+              <p className="rounded border border-gray-800 p-2 text-xs" id={lead && c.id === lead.id ? undefined : `thesis-change-${c.id}`} key={`c${c.id}`}><span className="text-gray-500">{t('research.changesFeed.changeMeta', { date: dateTime(c.created_at), score: c.materiality_score })}</span><br />{changeSummaryText(c.summary, locale)}</p>
             ))}
             {groupReviews(event.reviews.map((r) => ({ id: r.id, title: r.title, created_at: r.created_at }))).map((g) => (
               <p className="rounded border border-gray-800 p-2 text-xs" key={`r${g.ids[0]}`}><span className="text-gray-500">{t('research.changesFeed.review')}{g.count > 1 ? ` ×${g.count}` : ''}{g.latest ? ` · ${dateTime(g.latest)}` : ''}</span><br />{g.title}</p>
@@ -152,11 +175,12 @@ function EventCard({ event, ticker, open, onToggle }: { event: ChangeEvent; tick
  * lista, no listas aparte. Nada se borra: los registros originales de cada
  * suceso siguen visibles dentro de «Ver los registros originales».
  */
-export function ChangesFeed({ ticker, changes, reviews, alerts }: {
+export function ChangesFeed({ ticker, changes, reviews, alerts, holding = null }: {
   ticker: string;
   changes: ResearchThesisChange[];
   reviews: EventReview[];
   alerts: EventAlert[];
+  holding?: ChangesHolding;
 }) {
   const t = useT();
   const [filter, setFilter] = useState<Filter>('all');
@@ -175,16 +199,20 @@ export function ChangesFeed({ ticker, changes, reviews, alerts }: {
   useEffect(() => {
     const handle = () => {
       const hash = window.location.hash;
-      if (!hash.startsWith('#thesis-change-') || handledHashRef.current === hash) return;
-      const changeId = Number(hash.slice('#thesis-change-'.length));
-      if (!Number.isInteger(changeId)) return;
-      const index = filtered.findIndex((event) => event.changes.some((change) => change.id === changeId));
+      const isChange = hash.startsWith('#thesis-change-');
+      const isAlert = hash.startsWith('#thesis-alert-');
+      if ((!isChange && !isAlert) || handledHashRef.current === hash) return;
+      const targetId = Number(hash.slice(isChange ? '#thesis-change-'.length : '#thesis-alert-'.length));
+      if (!Number.isInteger(targetId)) return;
+      const index = filtered.findIndex((event) => isChange
+        ? event.changes.some((change) => change.id === targetId)
+        : event.alerts.some((alert) => alert.id === targetId));
       if (index < 0) return;
       handledHashRef.current = hash;
       const targetPage = Math.floor(index / CHANGES_PAGE_SIZE) + 1;
       setPage((current) => (current === targetPage ? current : targetPage));
       const event = filtered[index];
-      if (event.changes[0]?.id !== changeId) {
+      if (isChange && event.changes[0]?.id !== targetId) {
         setOpenKeys((prev) => (prev.has(event.key) ? prev : new Set(prev).add(event.key)));
       }
     };
@@ -218,6 +246,7 @@ export function ChangesFeed({ ticker, changes, reviews, alerts }: {
               return next;
             })}
             open={openKeys.has(event.key)}
+            holding={holding}
             ticker={ticker}
           />
         ))}</ul>
