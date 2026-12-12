@@ -1472,7 +1472,13 @@
     "filterAlerts": "Alerts",
     "emptyFiltered": "No events match this filter.",
     "empty": "No material changes recorded.",
-    "pagerUnit": "events"
+    "pagerUnit": "events",
+    "sources": "Sources:",
+    "openSource": "Open the source",
+    "keepThesis": "Reviewed, keeping the thesis",
+    "closeNotice": "Close the notice",
+    "decisionError": "Your decision could not be saved; the notice is still open.",
+    "decisionSaved": "Decision saved."
   },
   "documentsList": {
     "searchAria": "Search documents",

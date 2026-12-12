@@ -29,6 +29,7 @@ export type EventAlert = {
   message: string;
   created_at: string;
   source_url?: string | null;
+  status?: string | null;
 };
 export type ChangeDirection = 'improves' | 'worsens' | 'mixed' | 'none';
 export type ChangeEvent = {
@@ -129,8 +130,9 @@ export function buildChangeEvents(input: {
   for (const [key, b] of buckets) {
     const dates = [...b.changes.map((x) => x.created_at), ...b.reviews.map((x) => x.created_at), ...b.alerts.map((x) => x.created_at)].filter(Boolean);
     // Fuentes del suceso, ya canónicas: la misma noticia con y sin tracking
-    // no sale dos veces en «Fuentes:».
-    const urls = [...new Set(b.alerts.map((a) => normalizeAlertSourceUrl(a.source_url)).filter((u): u is string => !!u))];
+    // no sale dos veces en «Fuentes:». Solo http(s): una source_url con otro
+    // esquema (javascript:, data:) no se pinta como enlace.
+    const urls = [...new Set(b.alerts.map((a) => normalizeAlertSourceUrl(a.source_url)).filter((u): u is string => !!u && /^https?:\/\//i.test(u)))];
     const claims = new Set(b.changes.flatMap((x) => x.affected_claim_ids));
     events.push({
       key,
