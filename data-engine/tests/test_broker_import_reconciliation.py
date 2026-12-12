@@ -101,3 +101,45 @@ def test_generic_csv_also_reconciles():
     assert rec is not None
     assert [(p.ticker, p.quantity_delta) for p in rec.positions] == [("AAA", 10.0)]
     assert [(c.currency, c.amount) for c in rec.cash] == [("EUR", -1001.0)]
+
+
+def test_degiro_account_statement_cash_anchor_is_latest_saldo_not_leg_cash():
+    header = ["Fecha", "Hora", "Fecha valor", "Producto", "ISIN", "Descripcion",
+              "Tipo", "Variacion", "", "Saldo", "", "ID Orden"]
+    rows = [
+        ["15-03-2025", "09:00", "15-03-2025", "APPLE INC", "US0378331005",
+         "Dividendo", "", "USD", "25.00", "EUR", "9095.00", ""],
+        ["16-03-2025", "09:00", "16-03-2025", "APPLE INC", "US0378331005",
+         "Retencion dividendo", "", "USD", "-3.75", "EUR", "9098.75", ""],
+    ]
+    out = io.StringIO()
+    w = csv.writer(out, lineterminator="\n")
+    w.writerow(header)
+    w.writerows(rows)
+    res = TransactionImportService().preview_import(out.getvalue().encode(), "Account.csv")
+    rec = res.reconciliation
+    assert rec is not None and rec.cash_is_statement_balance is False
+    # Caja de patas en USD; el saldo del extracto va aparte, fechado.
+    assert [(c.currency, c.amount) for c in rec.cash] == [("USD", 21.25)]
+    assert [(s.currency, s.amount, s.as_of, s.source) for s in rec.statement_cash] == [
+        ("EUR", 9098.75, "2025-03-16", "degiro_account_saldo")
+    ]
+
+
+def test_myinvestor_movements_statement_cash_anchor_from_saldo_final():
+    html = (
+        '<html><body><table border="1">'
+        "<tr><th>Fecha operación</th><th>FECHA VALOR</th><th>Tipo de operación</th>"
+        '<th>Concepto</th><th colspan="2">Cargo/Abono Importe</th><th>Saldo</th></tr>'
+        '<tr><td>01/01/2025</td><td colspan="5">Saldo Inicio</td><td>10.000,00</td></tr>'
+        "<tr><td>02/01/2025</td><td>02/01/2025</td><td>LIQUIDAC. INTERESES</td>"
+        "<td>Intereses</td><td>+</td><td>1,00</td><td>10.001,00</td></tr>"
+        '<tr><td>31/01/2025</td><td colspan="5">Saldo Final</td><td>9.101,00</td></tr>'
+        "</table></body></html>"
+    )
+    res = TransactionImportService().preview_import(html.encode("iso-8859-1"), "Movimientos.xls")
+    rec = res.reconciliation
+    assert rec is not None and rec.legs == 0
+    assert [(s.currency, s.amount, s.as_of, s.source) for s in rec.statement_cash] == [
+        ("EUR", 9101.0, "2025-01-31", "myinvestor_saldo_final")
+    ]

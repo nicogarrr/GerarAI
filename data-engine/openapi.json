@@ -10855,7 +10855,7 @@
         "type": "object"
       },
       "ImportReconciliation": {
-        "description": "Resumen de conciliacion de la vista previa: que entraria y que no.\n\n``cash`` es el efecto de las patas importadas, NO el saldo del extracto:\ningresos, retiradas, intereses y comisiones de cuenta se omiten con aviso\n(el ledger no admite deposit/withdrawal) y ningun parser lee el saldo\nfinal, asi que ``cash_is_statement_balance`` es siempre False hoy y la\nnota lo declara en vez de fingir un cuadre al centimo contra el extracto.",
+        "description": "Resumen de conciliacion de la vista previa: que entraria y que no.\n\n``cash`` es el efecto de las patas importadas, NO el saldo del extracto:\ningresos, retiradas, intereses y comisiones de cuenta se omiten con aviso\n(el ledger no admite deposit/withdrawal), asi que\n``cash_is_statement_balance`` es siempre False y la nota lo declara en\nvez de fingir un cuadre al centimo contra el extracto. Cuando el\nextracto trae saldo (DEGIRO Estado de cuenta, MyInvestor Movimientos)\nva aparte en ``statement_cash`` como ancla fechada, sin aplicarse.",
         "properties": {
           "cash": {
             "default": [],
@@ -10914,9 +10914,52 @@
             "default": 0,
             "title": "Rows Without Leg",
             "type": "integer"
+          },
+          "statement_cash": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ImportStatementCash"
+            },
+            "title": "Statement Cash",
+            "type": "array"
           }
         },
         "title": "ImportReconciliation",
+        "type": "object"
+      },
+      "ImportStatementCash": {
+        "description": "Saldo de efectivo LEIDO del extracto (ancla de conciliacion).\n\nNo se aplica a la caja de la cartera: ``CashBalance`` es una foto por\ndivisa del tenant sin cuenta de broker, asi que fijarlo desde un\nextracto pisaria el efectivo de las demas cuentas. Se expone fechado y\ncon su fuente para que el usuario ajuste la caja contra una cifra del\nextracto, no contra el efecto de las patas.",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "number"
+          },
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "currency",
+          "amount",
+          "source"
+        ],
+        "title": "ImportStatementCash",
         "type": "object"
       },
       "InferredInputCreate": {

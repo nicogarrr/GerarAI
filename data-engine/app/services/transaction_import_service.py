@@ -96,18 +96,37 @@ class ImportCashDelta(BaseModel):
     amount: float
 
 
+class ImportStatementCash(BaseModel):
+    """Saldo de efectivo LEIDO del extracto (ancla de conciliacion).
+
+    No se aplica a la caja de la cartera: ``CashBalance`` es una foto por
+    divisa del tenant sin cuenta de broker, asi que fijarlo desde un
+    extracto pisaria el efectivo de las demas cuentas. Se expone fechado y
+    con su fuente para que el usuario ajuste la caja contra una cifra del
+    extracto, no contra el efecto de las patas.
+    """
+
+    currency: str
+    amount: float
+    as_of: str | None = None
+    source: str
+
+
 class ImportReconciliation(BaseModel):
     """Resumen de conciliacion de la vista previa: que entraria y que no.
 
     ``cash`` es el efecto de las patas importadas, NO el saldo del extracto:
     ingresos, retiradas, intereses y comisiones de cuenta se omiten con aviso
-    (el ledger no admite deposit/withdrawal) y ningun parser lee el saldo
-    final, asi que ``cash_is_statement_balance`` es siempre False hoy y la
-    nota lo declara en vez de fingir un cuadre al centimo contra el extracto.
+    (el ledger no admite deposit/withdrawal), asi que
+    ``cash_is_statement_balance`` es siempre False y la nota lo declara en
+    vez de fingir un cuadre al centimo contra el extracto. Cuando el
+    extracto trae saldo (DEGIRO Estado de cuenta, MyInvestor Movimientos)
+    va aparte en ``statement_cash`` como ancla fechada, sin aplicarse.
     """
 
     positions: list[ImportPositionDelta] = []
     cash: list[ImportCashDelta] = []
+    statement_cash: list[ImportStatementCash] = []
     date_from: str | None = None
     date_to: str | None = None
     legs: int = 0
@@ -606,7 +625,13 @@ def _reconcile(response: TransactionImportPreviewResponse) -> TransactionImportP
         cash[tx.currency.upper()] = cash.get(tx.currency.upper(), Decimal(0)) + delta
     dates = sorted(tx.date for tx in response.preview_items)
     rows_with_leg = {tx.row_number for tx in response.preview_items}
+    # El parser puede dejar el saldo leido del extracto en una conciliacion
+    # previa: se conserva, el resto se calcula desde las patas.
+    statement_cash = (
+        response.reconciliation.statement_cash if response.reconciliation else []
+    )
     response.reconciliation = ImportReconciliation(
+        statement_cash=statement_cash,
         positions=[
             ImportPositionDelta(
                 ticker=ticker, currency=ccy,
