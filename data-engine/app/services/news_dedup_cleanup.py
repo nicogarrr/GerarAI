@@ -6,7 +6,9 @@ orden de id y por lotes con commit por lote:
 
 - calcula la clave natural de cada fila (news_identity.dedup_key);
 - la primera fila de cada (tenant_id, clave) es la canonica y recibe
-  el backfill de ``dedup_key`` si no lo tenia;
+  el backfill de ``dedup_key`` si no lo tenia, salvo que una fila
+  posterior ya guarde esa clave (ingerida tras 0172): entonces la
+  canonica es esa y la historica cuenta como duplicado;
 - las siguientes son duplicados y se borran, salvo protegidas:
   referenciadas por ``alert_analyses`` (FK sin ondelete) o
   ``primary_source_records`` (enlace a documento oficial), con
@@ -64,6 +66,36 @@ def _protected_ids(db: Session, ids: list[int]) -> set[int]:
     return protected
 
 
+def _backfill_collisions(
+    db: Session, candidates: list[tuple[int, int | None, str]],
+) -> set[int]:
+    """Ids cuyo backfill chocaria con el indice unico: otra fila (p.ej.
+    ingerida tras 0172, con id mayor y aun sin barrer) ya guarda la misma
+    (tenant_id, dedup_key). Esa fila es la canonica y la historica pasa a
+    duplicado; sin esto el UPDATE del lote viola el unico y la limpieza
+    entera se cae. tenant_id NULL no colisiona en el indice (NULLs
+    distintos), asi que no cuenta como choque."""
+    wanted = [(row_id, tenant_id, key) for row_id, tenant_id, key in candidates
+              if tenant_id is not None]
+    if not wanted:
+        return set()
+    holders: dict[tuple[int, str], set[int]] = {}
+    keys = list({key for _, _, key in wanted})
+    for start in range(0, len(keys), 500):
+        chunk = keys[start:start + 500]
+        for holder_id, tenant_id, key in db.execute(
+            select(NewsEvent.id, NewsEvent.tenant_id, NewsEvent.dedup_key)
+            .where(NewsEvent.dedup_key.in_(chunk))
+            .execution_options(include_all_tenants=True)
+        ):
+            if tenant_id is not None:
+                holders.setdefault((tenant_id, key), set()).add(holder_id)
+    return {
+        row_id for row_id, tenant_id, key in wanted
+        if holders.get((tenant_id, key), set()) - {row_id}
+    }
+
+
 def run_news_dedup_cleanup(
     db: Session,
     *,
@@ -74,6 +106,9 @@ def run_news_dedup_cleanup(
     """Barrido id ascendente; commit por lote solo si ``apply``."""
     stats = NewsDedupStats()
     seen: set[bytes] = set()
+    # Tokens cuya canonica es una fila posterior que ya guarda la clave
+    # (choque de backfill): al barrerla cuenta como canonica, no duplicado.
+    awaiting_holder: set[bytes] = set()
     last_id = 0
     batches = 0
     while max_batches is None or batches < max_batches:
@@ -92,8 +127,10 @@ def run_news_dedup_cleanup(
             break
         batches += 1
         last_id = rows[-1].id
-        backfill: list[tuple[int, str]] = []
-        dup_ids: list[int] = []
+        # (id, tenant_id, clave, sec, token) pendientes de choque.
+        backfill_candidates: list[tuple[int, int | None, str, str | None, bytes]] = []
+        # (id, token, clave guardada, clave calculada, sec) duplicados.
+        dup_entries: list[tuple[int, bytes, str | None, str, str | None]] = []
         for row in rows:
             stats.scanned += 1
             metadata = row.metadata_ or {}
@@ -109,13 +146,46 @@ def run_news_dedup_cleanup(
                 seen.add(token)
                 stats.canonical += 1
                 if row.dedup_key is None:
-                    backfill.append((row.id, key))
+                    backfill_candidates.append(
+                        (row.id, row.tenant_id, key,
+                         row.sec_filing_identity, token)
+                    )
+                continue
+            if token in awaiting_holder and row.dedup_key == key:
+                awaiting_holder.discard(token)
+                stats.canonical += 1
                 continue
             stats.duplicates += 1
-            if row.sec_filing_identity:
-                stats.protected += 1
+            dup_entries.append(
+                (row.id, token, row.dedup_key, key, row.sec_filing_identity)
+            )
+        collisions = _backfill_collisions(
+            db, [(i, t, k) for i, t, k, _, _ in backfill_candidates]
+        )
+        backfill: list[tuple[int, str]] = []
+        for row_id, _tenant_id, key, sec_identity, token in backfill_candidates:
+            if row_id not in collisions:
+                backfill.append((row_id, key))
                 continue
-            dup_ids.append(row.id)
+            # La canonica es la fila que ya guarda la clave; esta historica
+            # es el duplicado (con la misma proteccion que los demas).
+            stats.canonical -= 1
+            stats.duplicates += 1
+            awaiting_holder.add(token)
+            dup_entries.append((row_id, token, None, key, sec_identity))
+        # La titular de la clave puede estar en este mismo lote, clasificada
+        # duplicado antes de conocer el choque: se rescata como canonica.
+        rescued: list[tuple[int, bytes, str | None, str, str | None]] = []
+        for entry in dup_entries:
+            _row_id, token, stored_key, key, _sec = entry
+            if token in awaiting_holder and stored_key == key:
+                awaiting_holder.discard(token)
+                stats.canonical += 1
+                stats.duplicates -= 1
+            else:
+                rescued.append(entry)
+        dup_ids = [row_id for row_id, _, _, _, sec in rescued if not sec]
+        stats.protected += sum(1 for *_, sec in rescued if sec)
         protected = _protected_ids(db, dup_ids)
         deletable = [i for i in dup_ids if i not in protected]
         stats.protected += len(protected)
