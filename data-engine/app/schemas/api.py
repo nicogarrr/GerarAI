@@ -1816,6 +1816,26 @@ class PortfolioFxRateOut(BaseModel):
     as_of: str
 
 
+class PortfolioDailyChangeOut(BaseModel):
+    """Variación de la última foto diaria frente a la anterior (A20).
+
+    Solo se emite cuando TODAS las carteras del tenant tienen foto de la
+    misma fecha y divisa con `daily_return` comparable: un agregado parcial
+    se leería como «tu cartera» sin serlo. `daily_return` es fracción
+    (0,0123 = +1,23 %); `amount_base` ya excluye aportaciones/retiradas
+    porque nace de `daily_return`, no de restar totales.
+    """
+
+    snapshot_date: date
+    previous_date: date
+    daily_return: float
+    amount_base: float
+    base_currency: str
+    pricing_coverage: float
+    net_external_flow_base: float
+    is_today: bool
+
+
 class PortfolioSummaryOut(BaseModel):
     total_value: float
     equity_value: float
@@ -1836,6 +1856,7 @@ class PortfolioSummaryOut(BaseModel):
     valuation_hold: list[PortfolioValuationHoldOut]
     provenance: ProvenanceOut
     computed_at: str | None = None
+    daily_change: PortfolioDailyChangeOut | None = None
 
 
 # --- GET /api/portfolio/positions ------------------------------------------
