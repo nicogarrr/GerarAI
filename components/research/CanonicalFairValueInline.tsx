@@ -27,6 +27,8 @@ export type CanonicalFairValueInlineProps = {
   emptyLabel?: string;
   unknownCurrencyText?: string;
   compact?: boolean;
+  /** Tarjeta de seguimiento: cifra principal grande y procedencia legible. */
+  emphasis?: boolean;
   align?: 'left' | 'right';
   locale?: Locale;
   className?: string;
@@ -54,6 +56,7 @@ export function CanonicalFairValueInline({
   emptyLabel,
   unknownCurrencyText,
   compact = false,
+  emphasis = false,
   align = 'left',
   locale = 'es',
   className,
@@ -119,6 +122,7 @@ export function CanonicalFairValueInline({
         <span
           className={cn(
             'font-semibold tabular-nums',
+            emphasis && 'text-2xl font-bold',
             hasValue ? 'text-gray-100' : 'text-gray-400',
           )}
         >
@@ -140,14 +144,15 @@ export function CanonicalFairValueInline({
           </span>
         ) : null}
 
-        <Badge variant={badgeVariant} className="text-xs leading-4">
+        <Badge variant={badgeVariant} className={emphasis ? 'px-2.5 py-1 text-sm leading-5' : 'text-xs leading-4'}>
           {statusText}
         </Badge>
       </div>
 
       <div
         className={cn(
-          'flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-gray-400',
+          'flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-gray-400',
+          emphasis ? 'text-sm leading-relaxed' : 'text-xs',
           align === 'right' ? 'justify-end' : 'justify-start',
         )}
       >
