@@ -180,6 +180,13 @@ export type WatchlistEntryData = {
     price: number | null;
     change: number | null;
     changePercent: number | null;
+    /** Cierre anterior de la MISMA cotización que da price/change (pc del
+     *  proveedor, ya pasado a la unidad mayor como el precio; en la fila de
+     *  cierre datado lo rellena applyDated desde /api/market/changes).
+     *  Opcional para no romper los fixtures que construyen la fila a mano:
+     *  ausente = no se pinta, nunca se deriva restando change del precio
+     *  (con split/dividendo entre sesiones esa resta miente). */
+    previousClose?: number | null;
     marketCap: number | null;
     /** True cuando el cap lo deriva el backend (precio x acciones): se marca «· derivado». */
     marketCapDerived: boolean;
@@ -410,6 +417,10 @@ export async function getWatchlistEntryData(
                 : typeof quote?.dp === 'number' && Number.isFinite(quote.dp)
                   ? quote.dp
                   : null,
+        // El pc ya se leía para decidir si hay variación (hasPriorClose) y se
+        // tiraba: la fila no podía enseñar «cierre anterior» como la ficha.
+        previousClose:
+            price === null || !hasPriorClose(quote) ? null : quote!.pc / unitDivisor,
         marketCap: finalMarketCap,
         marketCapDerived: backendCap !== null && (backendAll?.market_cap_derived ?? backendDerived),
         marketCapCurrency: backendAll?.market_cap_currency ?? null,

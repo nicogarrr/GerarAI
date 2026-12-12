@@ -20,6 +20,7 @@ export function emptyWatchlistEntry(
         price: null,
         change: null,
         changePercent: null,
+        previousClose: null,
         marketCap: null,
         marketCapDerived: false,
         marketCapCurrency: null,
