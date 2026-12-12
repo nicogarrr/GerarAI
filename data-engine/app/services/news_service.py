@@ -895,6 +895,13 @@ class NewsService:
             # gate Jev/LLM otra vez en vez de detectarla como duplicada.
             db.commit()
 
+        if requires_update and company:
+            # Cableado por evento (A22): la tesis se revisa al llegar la
+            # noticia material, no en el barrido diario de las 07:00 UTC.
+            from app.services.thesis_review_enqueue import enqueue_thesis_review
+
+            enqueue_thesis_review(db, company.ticker)
+
         action = (
             "Actualizar tesis con aprobacion humana y filing/call si confirma el cambio."
             if requires_update
