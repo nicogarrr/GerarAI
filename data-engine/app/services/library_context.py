@@ -6,7 +6,6 @@ Vector payload text, titles and URLs are not authoritative.
 import math
 import re
 import unicodedata
-from itertools import zip_longest
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
@@ -318,21 +317,25 @@ def _vector_library_context(db: Session, question: str, limit: int, tenant_id: i
     """
     from app.services.unified_retrieval import retrieve_unified, to_library_row
 
-    queries = [question]
+    # Una sola llamada a la frontera con la expansion EN como variante
+    # (A19): antes se invocaba dos veces (original + expandida) y la pata
+    # v2 pagaba dos reranks completos por pregunta de doctrina, con la
+    # latencia medida en la VM (~60 s/caso a 2 CPU) eso solo ya supera el
+    # presupuesto del chat. La frontera fusiona variantes en v2 (un
+    # rerank) y corre el legacy por variante intercalado.
     expanded = expand_query_en(question)
-    if expanded:
-        queries.append(expanded)
-    per_query: list[list[dict]] = []
-    for query in queries:
-        try:
-            result = retrieve_unified(
-                query, tenant_id=tenant_id, db=db, limit=20, include_lexical=False
-            )
-        except Exception:
-            continue
-        per_query.append([to_library_row(p) for p in result.passages])
-    # Intercalados: la consulta original y la expandida compiten por igual.
-    hits = [hit for group in zip_longest(*per_query) for hit in group if hit is not None]
+    try:
+        result = retrieve_unified(
+            question,
+            tenant_id=tenant_id,
+            db=db,
+            limit=20,
+            include_lexical=False,
+            query_variants=[expanded] if expanded else [],
+        )
+    except Exception:
+        return []
+    hits = [to_library_row(p) for p in result.passages]
     if not hits:
         return []
     # Hidratacion en lote (anti N+1) SOLO para la pata legacy: los pasajes v2

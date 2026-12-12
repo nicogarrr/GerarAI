@@ -395,3 +395,31 @@ def test_guarda_memoria_v2_sin_margen_no_carga_modelos(monkeypatch):
     monkeypatch.setattr(runtime, "_models_warm", True)
     monkeypatch.setattr(runtime, "cgroup_headroom_bytes", lambda: 0)
     runtime.ensure_search_capacity(settings)
+
+def test_variantes_una_sola_busqueda_v2_y_legacy_por_variante():
+    """A19: la expansion EN viaja como variante, no como segunda frontera.
+
+    Antes library_context invocaba retrieve_unified dos veces y la pata v2
+    pagaba dos reranks por pregunta. Ahora v2 se llama una vez (fusiona
+    variantes dentro) y el legacy corre por variante intercalado.
+    """
+    llamadas_legacy = []
+
+    def legacy(q, t, n):
+        llamadas_legacy.append(q)
+        return [_legacy(text=f"pasaje de {q}", entity_id=len(llamadas_legacy))]
+
+    result = retrieve_unified(
+        "margen de seguridad",
+        tenant_id=1,
+        knowledge_search=lambda q, t, n: ([_v2()], 0),
+        legacy_search=legacy,
+        lexical_search=lambda q, n: [],
+        query_variants=["margin of safety"],
+    )
+    assert llamadas_legacy == ["margen de seguridad", "margin of safety"]
+    assert result.passages[0].origin == "knowledge_rag_v2"
+    assert [p.text for p in result.passages[1:]] == [
+        "pasaje de margen de seguridad",
+        "pasaje de margin of safety",
+    ]

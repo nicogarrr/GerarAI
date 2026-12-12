@@ -347,6 +347,7 @@ def _default_knowledge_search(
     db: Any = None,
     ticker: str | None = None,
     filters: Any = None,
+    extra_variants: Sequence[str] = (),
 ) -> tuple[list[RetrievedPassage], int]:
     """Pata v2: ``search_knowledge`` con citas verificadas por hash, filtros
     enrutados (corpus ``any``/inferido, corpus publico compartido, autor y
@@ -384,7 +385,13 @@ def _default_knowledge_search(
         raise _KnowledgeDegraded(str(exc)) from exc
 
     resolved_filters = _build_knowledge_filters(question, db=db, ticker=ticker, filters=filters)
-    query_variants = _translate_query(question, settings)
+    # Variantes del llamante (expansion EN sin LLM) + traduccion ES->EN si
+    # aplica, deduplicadas: search_knowledge fusiona rankings y rerankea
+    # UNA vez (A19; antes eran dos busquedas v2 completas por pregunta).
+    query_variants = list(extra_variants)
+    for variant in _translate_query(question, settings):
+        if variant.casefold() not in {v.casefold() for v in query_variants}:
+            query_variants.append(variant)
     min_dense_score = float(
         getattr(settings, "knowledge_rag_min_dense_score", DEFAULT_MIN_DENSE_SCORE)
     )
@@ -564,6 +571,7 @@ def retrieve_unified(
     include_lexical: bool = True,
     ticker: str | None = None,
     filters: Any = None,
+    query_variants: Sequence[str] = (),
 ) -> UnifiedResult:
     """Una sola frontera: v2 verificado, luego legacy, luego lexico.
 
@@ -572,6 +580,14 @@ def retrieve_unified(
     devuelve vacio (nunca un flag de entorno). Una pata que falla no tumba
     la consulta: queda en ``notes`` y las demas siguen. ``abstain`` es True
     solo si ninguna pata aporto pasajes.
+
+    ``query_variants`` (A19): variantes de la consulta (p. ej. la expansion
+    EN sin LLM de ``library_context``) que viajan DENTRO de una sola
+    busqueda. La pata v2 las fusiona en ``search_knowledge`` y rerankea
+    una sola vez; antes el llamante invocaba la frontera dos veces
+    (original + expandida) y pagaba dos reranks completos por pregunta,
+    la mitad del presupuesto del chat en CPU. La pata legacy (MiniLM,
+    barata y solo-EN) si corre por variante, intercalada.
     """
     if not (question or "").strip():
         raise ValueError("query is empty")
@@ -597,6 +613,7 @@ def retrieve_unified(
                     db=db,
                     ticker=ticker,
                     filters=filters,
+                    extra_variants=query_variants,
                 )
             merged.extend(found)
             dropped_unverified += dropped
@@ -612,10 +629,41 @@ def retrieve_unified(
             degraded.append("knowledge_rag_v2")
 
     try:
-        if legacy_search is not None:
-            merged.extend(legacy_search(question, tenant_id, max(limit, 20)))
-        else:
-            merged.extend(_default_legacy_search(question, tenant_id, max(limit, 20), ticker=ticker))
+        # Legacy por variante (A19): MiniLM es solo-EN y barata; la
+        # expansion EN es lo que le da alcance cross-lingual. Intercaladas
+        # para que original y expandida compitan por igual, como hacia el
+        # llamante cuando invocaba la frontera dos veces.
+        from itertools import zip_longest
+
+        # Variantes deduplicadas contra la pregunta y fallo aislado por
+        # variante (R10): que la expansion falle no puede tumbar el legacy
+        # de la pregunta original, como pasaba cuando el llamante invocaba
+        # la frontera dos veces con try por consulta.
+        queries = [question]
+        for variant in query_variants:
+            if variant.strip() and variant.casefold() not in {
+                q.casefold() for q in queries
+            }:
+                queries.append(variant)
+        per_query = []
+        for q in queries:
+            try:
+                per_query.append(
+                    legacy_search(q, tenant_id, max(limit, 20))
+                    if legacy_search is not None
+                    else _default_legacy_search(q, tenant_id, max(limit, 20), ticker=ticker)
+                )
+            except Exception as exc:  # noqa: BLE001 - una variante caida no tumba las demas
+                logger.warning(
+                    "Unified retrieval: legacy_vector variante fallo: %s", type(exc).__name__
+                )
+                notes.append(f"legacy_vector variante no disponible ({type(exc).__name__})")
+                degraded.append("legacy_vector")
+        if not per_query:
+            raise RuntimeError("legacy_vector sin variantes disponibles")
+        merged.extend(
+            hit for group in zip_longest(*per_query) for hit in group if hit is not None
+        )
     except Exception as exc:  # noqa: BLE001 - idem
         logger.warning("Unified retrieval: legacy_vector fallo: %s", type(exc).__name__)
         notes.append(f"legacy_vector no disponible ({type(exc).__name__})")
