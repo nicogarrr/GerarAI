@@ -95,11 +95,31 @@ def _baked_model_dir(model: str) -> str | None:
     fastembed/HF guardan cada modelo como ``models--<org>--<nombre>`` dentro
     de la cache. Sin ese directorio no se reintenta: un segundo intento
     contra una cache vacia solo repetiria la descarga (o el fallo).
+
+    Ojo (A22, medido en produccion main-753d707d): el repo canonico de
+    fastembed no siempre coincide con el nombre pedido. Pedir
+    ``sentence-transformers/all-MiniLM-L6-v2`` hornea
+    ``models--Qdrant--all-MiniLM-L6-v2-onnx``, asi que la ruta exacta nunca
+    existia, el reintento nunca ocurria y cada arranque caia al fallback
+    torch con ERROR en el log. Si la ruta exacta no esta, se acepta
+    cualquier ``models--*--<nombre>*`` de la cache horneada.
     """
     candidate = os.path.join(
         BAKED_FASTEMBED_CACHE_DIR, "models--" + model.replace("/", "--")
     )
-    return candidate if os.path.isdir(candidate) else None
+    if os.path.isdir(candidate):
+        return candidate
+    basename = model.rsplit("/", 1)[-1].lower()
+    try:
+        entries = os.listdir(BAKED_FASTEMBED_CACHE_DIR)
+    except OSError:
+        return None
+    for entry in sorted(entries):
+        if entry.lower().startswith("models--") and basename in entry.lower():
+            path = os.path.join(BAKED_FASTEMBED_CACHE_DIR, entry)
+            if os.path.isdir(path):
+                return path
+    return None
 
 
 def _cached_model(kind: str, cls: type, model: str):

@@ -87,7 +87,9 @@ def test_cached_model_retries_baked_cache_when_configured_cache_is_empty(
     FASTEMBED_CACHE_PATH al volumen persistente. El segundo intento carga
     desde la copia horneada, solo lectura local, y queda cacheado."""
     baked = tmp_path / "fastembed"
-    (baked / "models--sentence-transformers--all-MiniLM-L6-v2").mkdir(parents=True)
+    # Layout REAL de fastembed (A22): pedir sentence-transformers/all-MiniLM-L6-v2
+    # hornea el repo canonico Qdrant/...-onnx, no models--sentence-transformers--*.
+    (baked / "models--Qdrant--all-MiniLM-L6-v2-onnx").mkdir(parents=True)
     monkeypatch.setattr(hr, "BAKED_FASTEMBED_CACHE_DIR", str(baked))
     hr.clear_model_cache()
 
