@@ -41,4 +41,11 @@ configure({ asyncUtilTimeout: 5000 });
 
 afterEach(() => {
     cleanup();
+    // Aislamiento: el estado persistido por un test (p. ej. los recientes
+    // del buscador) no debe filtrarse al siguiente del mismo fichero.
+    try {
+        window.localStorage.clear();
+    } catch {
+        // Entornos sin window/localStorage: nada que limpiar.
+    }
 });

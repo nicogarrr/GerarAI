@@ -20,7 +20,11 @@
     "palettePlaceholder": "Search for a command to run...",
     "libraryGroup": "Library",
     "librarySearch": "Search the library: “{query}”",
-    "librarySearchHint": "Documents, theses and evidence; for company pages, use the group above"
+    "librarySearchHint": "Documents, theses and evidence; for company pages, use the group above",
+    "recentGroup": "Recent",
+    "inPortfolio": "In your portfolio",
+    "inWatchlist": "On your watchlist",
+    "recentBadge": "Recent"
   },
   "search": {
     "placeholder": "Search by name or symbol",

@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest';
+import {
+    addRecentStock,
+    boostPriorityStocks,
+    loadRecentStocks,
+    parseRecentStocks,
+    saveRecentStock,
+    type RecentStock,
+} from '@/lib/search/recent-stocks';
+
+const stock = (symbol: string): RecentStock => ({
+    symbol, name: `${symbol} Corp`, exchange: 'NASDAQ', type: 'Common Stock',
+});
+
+describe('recientes del buscador', () => {
+    it('parsea, deduplica por símbolo y acota a 8', () => {
+        const raw = JSON.stringify([
+            stock('san'), stock('SAN'), stock('AAPL'),
+            ...Array.from({ length: 10 }, (_, i) => stock(`T${i}`)),
+            { name: 'sin símbolo' }, 'basura', null,
+        ]);
+        const parsed = parseRecentStocks(raw);
+        expect(parsed.map((r) => r.symbol)).toEqual(
+            ['SAN', 'AAPL', 'T0', 'T1', 'T2', 'T3', 'T4', 'T5'],
+        );
+        expect(parseRecentStocks('no-json')).toEqual([]);
+        expect(parseRecentStocks(null)).toEqual([]);
+    });
+
+    it('añadir pone delante sin duplicar', () => {
+        const list = addRecentStock([stock('AAPL'), stock('MSFT')], stock('MSFT'));
+        expect(list.map((r) => r.symbol)).toEqual(['MSFT', 'AAPL']);
+    });
+
+    it('guarda y carga en el almacenamiento dado; un fallo no rompe', () => {
+        const data = new Map<string, string>();
+        const storage = {
+            getItem: (k: string) => data.get(k) ?? null,
+            setItem: (k: string, v: string) => { data.set(k, v); },
+        };
+        saveRecentStock(stock('NVDA'), storage);
+        saveRecentStock(stock('SAN'), storage);
+        expect(loadRecentStocks(storage).map((r) => r.symbol)).toEqual(['SAN', 'NVDA']);
+        const broken = {
+            getItem: () => { throw new Error('bloqueado'); },
+            setItem: () => { throw new Error('bloqueado'); },
+        };
+        expect(loadRecentStocks(broken)).toEqual([]);
+        expect(saveRecentStock(stock('AAPL'), broken).map((r) => r.symbol)).toEqual(['AAPL']);
+    });
+});
+
+describe('boostPriorityStocks: lo tuyo primero', () => {
+    const priority = {
+        portfolio: new Set(['SAN']),
+        watchlist: new Set(['IBE']),
+        recents: ['TEF'],
+    };
+    const rows = ['AAPL', 'TEF', 'MSFT', 'IBE', 'SAN'].map((symbol) => ({ symbol }));
+
+    it('cartera > seguimiento > reciente > resto, estable', () => {
+        expect(boostPriorityStocks(rows, 'santander', priority).map((r) => r.symbol))
+            .toEqual(['SAN', 'IBE', 'TEF', 'AAPL', 'MSFT']);
+    });
+
+    it('el ticker exacto tecleado conserva el primer puesto (Enter)', () => {
+        expect(boostPriorityStocks(rows, 'aapl', priority).map((r) => r.symbol))
+            .toEqual(['AAPL', 'SAN', 'IBE', 'TEF', 'MSFT']);
+    });
+
+    it('sin prioridad no reordena nada', () => {
+        const none = { portfolio: new Set<string>(), watchlist: new Set<string>(), recents: [] };
+        expect(boostPriorityStocks(rows, 'x', none).map((r) => r.symbol))
+            .toEqual(['AAPL', 'TEF', 'MSFT', 'IBE', 'SAN']);
+    });
+});
