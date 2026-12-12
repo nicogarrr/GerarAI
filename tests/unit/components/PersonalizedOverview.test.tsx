@@ -404,7 +404,7 @@ describe('PersonalizedOverview', () => {
         const asts = screen.getByRole('link', { name: /^ASTS/ });
         expect(asts).toHaveAttribute('href', '/research/ASTS');
         expect(within(asts).getByText('-35,00 %')).toBeInTheDocument();
-        await waitFor(() => expect(within(asts).getByText(/VJ \+50 %/)).toBeInTheDocument());
+        await waitFor(() => expect(within(asts).getByText(/Valor justo \+50 %/)).toBeInTheDocument());
         expect(within(asts).getByText(/tesis/)).toBeInTheDocument();
         await waitFor(() => expect(within(screen.getByRole('link', { name: /^META/ })).getByText('Sin valor justo')).toBeInTheDocument());
     });
@@ -459,7 +459,7 @@ describe('PersonalizedOverview', () => {
             },
         });
         await renderHome();
-        await waitFor(() => expect(screen.getByText(/VJ 18/)).toBeInTheDocument());
+        await waitFor(() => expect(screen.getByText(/Valor justo 18/)).toBeInTheDocument());
         expect(screen.getByText(/motor/)).toBeInTheDocument();
     });
 
@@ -469,7 +469,7 @@ describe('PersonalizedOverview', () => {
             signals: { fairValues: { ASTS: { value: 18, source: 'motor_orientativo', label: 'x', asOf: null, currency: 'USD', publishable: false } }, dca: null },
         });
         await renderHome();
-        await waitFor(() => expect(screen.getByText(/motor orient\./)).toBeInTheDocument());
+        await waitFor(() => expect(screen.getByText(/motor \(orientativo\)/)).toBeInTheDocument());
     });
 
     it('señales caídas (DCA y valor justo): un solo mensaje de error por posición, no dos', async () => {

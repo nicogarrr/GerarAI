@@ -60,12 +60,12 @@
   "fair": {
     "none": "Sin valor justo",
     "inferred": "INFERIDO",
-    "abbr": "VJ",
+    "abbr": "Valor justo",
     "title": "Valor justo · {label}",
     "source": {
       "tesis": "tesis",
       "motor": "motor",
-      "orient": "motor orient."
+      "orient": "motor (orientativo)"
     }
   },
   "steps": {
