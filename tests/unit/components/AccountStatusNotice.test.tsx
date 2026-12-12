@@ -16,4 +16,20 @@ describe('AccountStatusNotice', () => {
         expect(link!.className).toContain('justify-center');
         expect(link!.className).not.toContain('inline-block');
     });
+
+    // H3 onboarding: la cuenta pendiente no es una pantalla muerta; mientras
+    // se aprueba a mano (sin prometer tiempos) se puede aprender del producto
+    // en las rutas publicas /metodologia y /help. En rechazada no: ahi no
+    // hay espera que aprovechar.
+    it('en pendiente enlaza a metodologia y ayuda publicas', () => {
+        const { container } = render(<AccountStatusNotice state="pendiente" />);
+        expect(container.querySelector('a[href="/metodologia"]')).not.toBeNull();
+        expect(container.querySelector('a[href="/help"]')).not.toBeNull();
+    });
+
+    it('en rechazada no enlaza a metodologia ni ayuda', () => {
+        const { container } = render(<AccountStatusNotice state="rechazada" />);
+        expect(container.querySelector('a[href="/metodologia"]')).toBeNull();
+        expect(container.querySelector('a[href="/help"]')).toBeNull();
+    });
 });
