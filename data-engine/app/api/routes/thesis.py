@@ -527,6 +527,40 @@ def latest_expert_thesis(
     return expert_view.thesis_view(latest, result, current_language(), earlier)
 
 
+@router.post("/{ticker}/experts/run", status_code=202)
+def run_expert_team(ticker: str, db: Session = Depends(get_db)) -> dict:
+    """«Generar con expertos»: encola el panel en segundo plano (404 sin flag).
+
+    Antes el panel solo se podía leer: nada en la UI disparaba
+    ExpertTeamThesisWorkflow y en producción no constaba ni una corrida
+    (A21). Una corrida activa del mismo tenant y ticker se reutiliza.
+    """
+    from app.core.config import get_settings
+    from app.services.expert_team import job as expert_job
+
+    if not get_settings().expert_team_enabled:
+        raise HTTPException(status_code=404, detail="Expert team is off")
+    company = resolve_company(db, ticker)
+    if company is None:
+        raise HTTPException(status_code=404, detail="Company not found")
+    run, created = expert_job.enqueue(db, company.ticker)
+    return {"job": expert_job.job_payload(run), "created": created}
+
+
+@router.get("/{ticker}/experts/job")
+def latest_expert_team_job(ticker: str, db: Session = Depends(get_db)) -> dict:
+    """Estado honesto de la última corrida del panel (sin ETA; 404 sin flag)."""
+    from app.core.config import get_settings
+    from app.services.expert_team import job as expert_job
+
+    if not get_settings().expert_team_enabled:
+        raise HTTPException(status_code=404, detail="Expert team is off")
+    company = resolve_company(db, ticker)
+    if company is None:
+        raise HTTPException(status_code=404, detail="Company not found")
+    return {"job": expert_job.job_payload(expert_job.latest_run(db, company.ticker))}
+
+
 @router.get("/{ticker}/versions", response_model=list[ThesisOut])
 def thesis_versions(
     ticker: str,

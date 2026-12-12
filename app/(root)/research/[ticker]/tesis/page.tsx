@@ -669,6 +669,7 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
               t={t}
               formatDate={formatUserDate}
               basePath={`/research/${encodeURIComponent(ticker)}/tesis`}
+              ticker={ticker}
             />
           </div>
         ) : null}

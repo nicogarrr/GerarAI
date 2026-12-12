@@ -254,7 +254,16 @@
       "historyAnswered": "Respondieron: {experts}",
       "historyTimedOut": "Sin respuesta a tiempo: {experts}",
       "olderRun": "Estás viendo una corrida anterior ({date}).",
-      "backToLatest": "Ver la última"
+      "backToLatest": "Ver la última",
+      "generate": "Generar con expertos",
+      "regenerate": "Regenerar con expertos",
+      "generateHint": "Fundamental, valoración, riesgo y noticias (y fiscal si tienes la posición) leen sus datos y citan cada afirmación. Investigación, no asesoramiento financiero (Not financial advice).",
+      "running": "El equipo está trabajando…",
+      "done": "Corrida terminada: el panel de arriba ya es la última.",
+      "failed": "La corrida no terminó. No se ha guardado ningún veredicto nuevo.",
+      "runError": "No se ha podido lanzar el equipo. Reinténtalo en unos segundos.",
+      "empty": "Todavía no hay ninguna corrida del equipo de expertos para esta empresa. Genera la primera: cada experto solo usa datos que lea en esa corrida y cada afirmación lleva su fuente.",
+      "disclaimer": "Investigación, no asesoramiento financiero (Not financial advice). La confianza se calcula de las afirmaciones con fuente, no la declara el modelo."
     }
   },
   "aiAvailability": {

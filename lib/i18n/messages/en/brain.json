@@ -254,7 +254,16 @@
       "historyAnswered": "Answered: {experts}",
       "historyTimedOut": "Did not answer in time: {experts}",
       "olderRun": "You are viewing an earlier run ({date}).",
-      "backToLatest": "See the latest"
+      "backToLatest": "See the latest",
+      "generate": "Generate with experts",
+      "regenerate": "Regenerate with experts",
+      "generateHint": "Fundamentals, valuation, risk and news (plus tax if you hold the position) read their data and cite every claim. Research, not financial advice.",
+      "running": "The team is working…",
+      "done": "Run finished: the panel above is now the latest.",
+      "failed": "The run did not finish. No new verdict was saved.",
+      "runError": "The team could not be started. Try again in a few seconds.",
+      "empty": "There is no expert-team run for this company yet. Generate the first one: each expert only uses data it reads in that run and every claim carries its source.",
+      "disclaimer": "Research, not financial advice. Confidence is derived from sourced claims, not declared by the model."
     }
   },
   "aiAvailability": {
