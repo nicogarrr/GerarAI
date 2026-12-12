@@ -17,8 +17,13 @@ export function MarkdownImage({
     alt?: string;
     title?: string;
 }) {
+    // Ojo con '/\\host': empieza por '/' pero el navegador lo resuelve como
+    // protocol-relative (red externa), igual que '//host'. Sin barra
+    // invertida ni controles/espacios en una ruta interna de verdad.
     const internal = typeof src === 'string'
-        && ((src.startsWith('/') && !src.startsWith('//')) || src.startsWith('data:image/'));
+        && (((src.startsWith('/') && !/^\/[\/\\]/.test(src))
+            && !src.includes('\\') && !/[\u0000-\u0020]/.test(src))
+            || src.startsWith('data:image/'));
     if (internal) {
         // eslint-disable-next-line @next/next/no-img-element -- src interno/data: del markdown, sin optimizador
         return <img src={src} alt={alt ?? ''} title={title} className="max-w-full rounded" loading="lazy" />;
