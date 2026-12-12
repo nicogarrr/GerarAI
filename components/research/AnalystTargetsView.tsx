@@ -49,7 +49,7 @@ export function AnalystTargetsView({data,currency,headerQuote}:{data:AnalystTarg
                     {data.consensus ? (
                         <div className="mt-1 text-sm text-gray-300">
                             <p>
-                                {t('research.analystTargets.consensus', { median: fmtTarget(data.consensus.median), mean: fmtTarget(data.consensus.mean), low: fmtTarget(data.consensus.low), high: fmtTarget(data.consensus.high) })}
+                                {t('research.analystTargets.consensus', { median: fmtTarget(data.consensus.median), mean: fmtTarget(data.consensus.mean), low: fmtTarget(data.consensus.low), high: fmtTarget(data.consensus.high), count: data.rows.length, date: fmt.formatUserDateTime(data.fetched_at * 1000) })}
                             </p>
 
                         </div>

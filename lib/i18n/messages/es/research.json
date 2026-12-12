@@ -361,7 +361,7 @@
     "title": "Vistazo rápido",
     "modelValue": "Escenario base del modelo",
     "modelValueWithPeriod": "Escenario base del modelo (datos a {period})",
-    "analystsLabel": "Analistas (agregado, no oficial)",
+    "analystsLabel": "Objetivo de analistas (media del consenso, agregado no oficial)",
     "buybacksLabel": "Recompras (registros SEC)",
     "buybackYes": "Sí, en {year}",
     "buybackNone": "Sin recompras declaradas",
@@ -398,7 +398,8 @@
     "sharesLabel": "Acciones en circulación",
     "sourceOwnCloses": "Con los cierres diarios guardados",
     "meanValue": "Media {price}",
-    "meanUpside": "Recorrido a la media: {pct}"
+    "meanUpside": "Recorrido a la media: {pct}",
+    "analystsFirmsDate": "{count} firmas en el detalle · {date}"
   },
   "fairValueCard": {
     "title": "Valor justo",
@@ -1713,7 +1714,7 @@
     "currencyUndeclared": "Divisa no declarada: importes sin unidad verificada y potencial N/D.",
     "currencyAdr": "Objetivos (ADR, USD): la ficha cotiza en {currency}.",
     "currencyOther": "Objetivos en {target}: la ficha cotiza en {currency}.",
-    "consensus": "Consenso agregado de analistas (no oficial): media {mean} · mediana {median} · rango {low} a {high}",
+    "consensus": "Objetivo de analistas (media del consenso agregado no oficial, {date}; {count} firmas en el detalle): media {mean} · mediana {median} · rango {low} a {high}",
     "consensusOnly": "Solo consenso agregado, sin detalle por firma.",
     "paginationAria": "Paginación de analistas",
     "previous": "Anterior",
@@ -1760,7 +1761,7 @@
     "relativeTitle": "Error frente a las otras firmas que publicaron en las mismas fechas (±45 días), con encogimiento hacia la media del valor. Negativo = más preciso.",
     "noRanked": "Ninguna firma tiene aún {min} objetivos vencidos: muestra pequeña, sin ranking.",
     "smallSample": "{count} firmas con menos de {min} objetivos vencidos (muestra pequeña) no entran en el ranking.",
-    "consensusLabel": "Media simple del historial",
+    "consensusLabel": "Media del historial ({count} objetivos acumulados, no es el consenso vigente)",
     "consensusDetail": "media de {firms} firmas · último objetivo de cada una en 12 meses · frente a {price}",
     "consensusDetailHeader": "media de {firms} firmas · último objetivo de cada una en 12 meses · frente a {price} (cotización de la cabecera)",
     "consensusUpside": "potencial {upside}",

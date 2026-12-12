@@ -13,7 +13,7 @@ describe('analyst pagination by firm',()=>{
   expect(screen.queryByText('Firm 1')).not.toBeInTheDocument();
   expect(screen.getAllByText('Firm 6')).toHaveLength(2);
   expect(screen.getByRole('button',{name:'Siguiente'})).toBeDisabled();
-  expect(screen.getByText(/Consenso agregado de analistas \(no oficial\): media/)).toBeInTheDocument();
+  expect(screen.getByText(/Objetivo de analistas \(media del consenso agregado no oficial, .*; 7 firmas en el detalle\): media/)).toBeInTheDocument();
   expect(screen.queryByText('Recorrido')).not.toBeInTheDocument();
   expect(screen.getAllByText('Potencial').length).toBeGreaterThan(0);
   fireEvent.click(screen.getByRole('button',{name:'Anterior'}));
