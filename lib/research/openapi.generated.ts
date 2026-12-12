@@ -7893,6 +7893,9 @@ export interface paths {
          *     comportamiento historico (ultima version, sea cual sea su estado).
          *     ``draft=1`` devuelve la version de borrador sin veredicto, hipotesis,
          *     resumen, valoracion ni secciones (ver ``build_memo_markdown``).
+         *     La descarga es del propio usuario: lleva su posición y peso en cartera.
+         *     ``pdf=1`` añade además los metadatos estructurados de portada que consume
+         *     el maquetador PDF del frontend (no van en el .md que descarga el usuario).
          */
         get: operations["thesis_memo_api_thesis__ticker__memo_md_get"];
         put?: never;
@@ -38330,6 +38333,7 @@ export interface operations {
             query?: {
                 published?: boolean;
                 draft?: boolean;
+                pdf?: boolean;
             };
             header?: {
                 "x-cavaai-user"?: string | null;

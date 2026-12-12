@@ -15,7 +15,7 @@ export type MemoMarkdown =
  *  (published/draft) y su salida. */
 export async function fetchMemoMarkdown(args: {
   tickerRaw: string;
-  query: 'published=1' | 'draft=1';
+  query: 'published=1' | 'draft=1' | 'published=1&pdf=1' | 'draft=1&pdf=1';
   notFoundError: string;
   unavailableError: string;
 }): Promise<MemoMarkdown> {

@@ -8,16 +8,26 @@ financiero.
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.tenancy import tenant_filters
-from app.models import Claim, ClaimEvidence, Company, SourceAudit, ThesisSection, ThesisVersion
+from app.core.tenancy import session_tenant_id, tenant_filters
+from app.models import (
+    Claim,
+    ClaimEvidence,
+    Company,
+    Portfolio,
+    Position,
+    SourceAudit,
+    ThesisSection,
+    ThesisVersion,
+)
 from app.services.display_es import fecha_es
 from app.services.memo_text_es import RATING_ES, STATUS_ES, label_es, money_thesis, percent_es
 from app.services.thesis_approval_service import APPROVAL_SECTION_TITLE
@@ -204,6 +214,249 @@ _DRAFT_VALUATION_CRITERION_RE = re.compile(
 )
 
 
+def _num_es(value, decimals: int = 4) -> str:
+    """Cantidad es-ES sin ceros de relleno: 120,0000 -> «120»; 1,5 -> «1,5»."""
+    text = f"{float(value):,.{decimals}f}"
+    text = text.replace(",", "@").replace(".", ",").replace("@", ".")
+    if "," in text:
+        text = text.rstrip("0").rstrip(",")
+    return text
+
+
+def _position_lines(db: Session, company: Company, *, money, day, pct, tr) -> list[str]:
+    """Posición del tenant que descarga el memo y su peso en cartera.
+
+    Solo con contexto de tenant (fail-closed: sin tenant no se lee ninguna
+    posición) y solo cifras persistidas en ``positions``. El peso solo se
+    calcula si TODAS las posiciones de esa cartera tienen valor en divisa
+    base y ninguna está en suspenso de valoración; si no, se declara no
+    disponible en vez de dar un porcentaje que no cuadra con Cartera.
+    """
+    if session_tenant_id(db) is None:
+        return [tr(
+            "Posición no disponible en este documento: se generó sin contexto de "
+            "usuario, así que no se ha leído ninguna cartera.",
+            "Position not available in this document: it was generated without a "
+            "user context, so no portfolio was read.",
+        ), ""]
+    positions = [
+        p for p in db.scalars(
+            select(Position).where(
+                Position.company_id == company.id, *tenant_filters(db, Position)
+            )
+        ).all()
+        if p.quantity
+    ]
+    if not positions:
+        return [tr(
+            f"Sin posición registrada en {company.ticker} en la cartera del usuario "
+            "a la fecha de generación de este documento. Es una tesis de seguimiento, "
+            "no una posición.",
+            f"No position in {company.ticker} recorded in the user's portfolio at "
+            "the generation date of this document. This is a watchlist thesis, "
+            "not a holding.",
+        ), ""]
+    out: list[str] = []
+    for position in positions:
+        portfolio_name = None
+        if position.portfolio_id is not None:
+            portfolio_name = db.scalar(
+                select(Portfolio.name).where(
+                    Portfolio.id == position.portfolio_id,
+                    *tenant_filters(db, Portfolio),
+                )
+            )
+        out.append(f"### {portfolio_name or tr('Cartera', 'Portfolio')}")
+        out.append(tr("| Concepto | Valor |", "| Item | Value |"))
+        out.append("|---|---|")
+        out.append(f"| {tr('Cantidad', 'Quantity')} | {_num_es(position.quantity)} |")
+        out.append(
+            f"| {tr('Coste medio', 'Average cost')} | "
+            f"{money(position.average_cost, position.currency)} |"
+        )
+        if position.valuation_hold_reason:
+            out.append(
+                f"| {tr('Precio de mercado', 'Market price')} | "
+                + tr("valoración en suspenso", "valuation on hold")
+                + f" ({position.valuation_hold_reason}) |"
+            )
+        else:
+            out.append(
+                f"| {tr('Precio de mercado', 'Market price')} | "
+                f"{money(position.market_price, position.currency)} |"
+            )
+        if position.market_value_native is not None:
+            out.append(
+                f"| {tr('Valor de mercado', 'Market value')} | "
+                f"{money(position.market_value_native, position.currency)} |"
+            )
+        if position.market_value_base is not None:
+            out.append(
+                f"| {tr('Valor en divisa base', 'Value in base currency')} | "
+                f"{money(position.market_value_base, position.base_currency)} |"
+            )
+        if position.unrealized_pnl_base is not None:
+            out.append(
+                f"| {tr('Plusvalía latente (base)', 'Unrealized gain (base)')} | "
+                f"{money(position.unrealized_pnl_base, position.base_currency)} |"
+            )
+        # Peso: denominador completo o nada (misma cifra que Cartera o ninguna).
+        weight = None
+        if position.portfolio_id is not None and position.market_value_base is not None:
+            siblings = db.scalars(
+                select(Position).where(
+                    Position.portfolio_id == position.portfolio_id,
+                    *tenant_filters(db, Position),
+                )
+            ).all()
+            live = [p for p in siblings if p.quantity]
+            if live and all(
+                p.market_value_base is not None and not p.valuation_hold_reason
+                for p in live
+            ):
+                total = sum(float(p.market_value_base) for p in live)
+                if total > 0:
+                    weight = float(position.market_value_base) / total
+        out.append(
+            f"| {tr('Peso en cartera', 'Portfolio weight')} | "
+            + (pct(weight, decimals=2) if weight is not None else tr(
+                "no disponible (faltan valores en divisa base o hay valoración en suspenso)",
+                "not available (missing base-currency values or a valuation is on hold)",
+            ))
+            + " |"
+        )
+        out.append(
+            f"| {tr('Fecha de la posición', 'Position as of')} | {day(position.as_of)} |"
+        )
+        if position.statement_as_of is not None:
+            out.append(
+                f"| {tr('Fecha del extracto', 'Statement as of')} | "
+                f"{day(position.statement_as_of)} |"
+            )
+        out.append("")
+    out.append(tr(
+        "Cifras de la posición persistida del usuario (misma fuente que Cartera); "
+        "no se han recalculado precios ni tipos de cambio para este documento.",
+        "Figures from the user's stored position (same source as the portfolio "
+        "page); prices and FX rates were not recomputed for this document.",
+    ))
+    out.append("")
+    return out
+
+
+def _sensitivity_lines(thesis: ThesisVersion, probs: dict, *, money, pct, tr) -> list[str]:
+    """Sensibilidad aritmética de los escenarios persistidos frente al precio.
+
+    No es un modelo nuevo: cada fila deriva de valor/probabilidad/precio ya
+    persistidos en esta versión (valor/precio - 1 y probabilidad x valor).
+    Lo que falta se marca pendiente; la suma de contribuciones se contrasta
+    con el valor esperado persistido para que el lector vea si cuadra.
+    """
+    price = float(thesis.current_price) if thesis.current_price else None
+    rows = []
+    contributions = []
+    for key, label, value in (
+        ("bear", tr("Bajista", "Bear"), thesis.bear_value),
+        ("base", "Base", thesis.base_value),
+        ("bull", tr("Alcista", "Bull"), thesis.bull_value),
+    ):
+        prob = probs.get(key)
+        prob = float(prob) if isinstance(prob, (int, float)) else None
+        amount = float(value) if value is not None else None
+        vs_price = (
+            pct(amount / price - 1, decimals=1)
+            if amount is not None and price
+            else tr("pendiente", "pending")
+        )
+        contribution = amount * prob if amount is not None and prob is not None else None
+        if contribution is not None:
+            contributions.append(contribution)
+        rows.append(
+            f"| {label} | {money(value)} | "
+            f"{pct(prob, decimals=0) if prob is not None else tr('pendiente', 'pending')} | "
+            f"{vs_price} | "
+            f"{money(contribution) if contribution is not None else tr('pendiente', 'pending')} |"
+        )
+    out = [
+        tr("### Sensibilidad de escenarios (derivada)", "### Scenario sensitivity (derived)"),
+        tr(
+            "Aritmética sobre las cifras persistidas de esta versión, sin modelo nuevo: "
+            "«frente al precio» es valor/precio del modelo - 1 y «contribución» es "
+            "probabilidad x valor.",
+            "Arithmetic on this version's stored figures, no new model: "
+            "\"vs price\" is value/model price - 1 and \"contribution\" is "
+            "probability x value.",
+        ),
+        "",
+        tr(
+            "| Escenario | Valor | Probabilidad | Frente al precio | Contribución al esperado |",
+            "| Scenario | Value | Probability | Vs price | Contribution to expected |",
+        ),
+        "|---|---|---|---|---|",
+        *rows,
+        "",
+    ]
+    if len(contributions) == 3 and thesis.expected_value is not None:
+        total = sum(contributions)
+        out.append(tr(
+            f"Suma de contribuciones: {money(total)} · valor esperado persistido: "
+            f"{money(thesis.expected_value)}.",
+            f"Sum of contributions: {money(total)} · stored expected value: "
+            f"{money(thesis.expected_value)}.",
+        ))
+        out.append("")
+    return out
+
+
+def _pdf_metadata_comment(
+    company: Company, thesis: ThesisVersion, *, en: bool, draft: bool
+) -> str:
+    """Metadatos estructurados para la portada/gráficos del PDF.
+
+    Viajan en un comentario HTML del memo (invisible al renderizar el .md)
+    solo cuando la ruta de descarga pide la variante PDF; el maquetador los
+    consume y los retira del cuerpo. Todo sale de la versión persistida.
+    """
+    def num(value):
+        return float(value) if value is not None else None
+
+    probs = thesis.scenario_probabilities or {}
+    payload = {
+        "ticker": company.ticker,
+        "name": company.name or company.ticker,
+        "currency": company.currency,
+        "version": thesis.version,
+        "status": _english_label(thesis.status) if en else label_es(STATUS_ES, thesis.status),
+        "rating": None if draft else (
+            _english_label(thesis.rating) if en else label_es(RATING_ES, thesis.rating)
+        ),
+        "draft": draft,
+        "generated_at": thesis.created_at.isoformat() if thesis.created_at else None,
+        "updated_at": thesis.updated_at.isoformat() if thesis.updated_at else None,
+        "price": None if draft else num(thesis.current_price),
+        "price_as_of": (thesis.valuation_basis or {}).get("price_as_of"),
+        "bear": None if draft else num(thesis.bear_value),
+        "base": None if draft else num(thesis.base_value),
+        "bull": None if draft else num(thesis.bull_value),
+        "expected": None if draft else num(thesis.expected_value),
+        "margin_of_safety": None if draft else num(thesis.margin_of_safety),
+        "probabilities": {
+            key: (float(probs[key]) if isinstance(probs.get(key), (int, float)) else None)
+            for key in ("bear", "base", "bull")
+        },
+        "scores": {
+            "data_confidence": thesis.data_confidence_score,
+            "source_coverage": thesis.source_coverage_score,
+            "red_team": thesis.red_team_score,
+            "valuation_risk": thesis.valuation_risk_score,
+        },
+        "fingerprint": thesis.input_fingerprint,
+    }
+    raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    # Un «-->» dentro de un texto cerraría el comentario antes de tiempo.
+    return f"<!-- gerarai-pdf:{raw.replace('-->', '-- >')} -->"
+
+
 def build_memo_markdown(
     db: Session,
     company: Company,
@@ -215,12 +468,20 @@ def build_memo_markdown(
     isolated: bool = False,
     language: str = "es",
     engine_stale: bool = False,
+    include_position: bool = False,
+    pdf_metadata: bool = False,
 ) -> str:
     """``draft=True``: memo de un borrador sin publicar, por lista blanca.
 
     Solo cabecera sin veredicto, catalizadores, criterios de invalidacion y
     calidad de la evidencia. Sin rating, hipotesis, resumen, valoracion,
     secciones ni fuentes: pueden llevar cifras o veredicto que la ficha oculta.
+
+    ``include_position=True`` (solo la descarga del propio usuario) añade su
+    posición y peso en cartera; por defecto no, para que la sincronización a
+    conocimiento y el audio nunca lleven datos privados de cartera.
+    ``pdf_metadata=True`` añade el comentario estructurado que consume la
+    portada del PDF; por defecto no, para no ensuciar el .md ni el RAG.
     """
     reason = thesis_withheld_reason(db, thesis)
     if reason and language == "en":
@@ -246,16 +507,32 @@ def build_memo_markdown(
             .order_by(ThesisSection.order_index, ThesisSection.id)
         ).all()
     )
-    evidence_rows = db.execute(
-        select(Claim.statement, ClaimEvidence.source_url, ClaimEvidence.source_tier)
+    evidence_query = (
+        select(
+            Claim.statement,
+            ClaimEvidence.source_url,
+            ClaimEvidence.source_tier,
+            ClaimEvidence.quote,
+            ClaimEvidence.created_at,
+        )
         .join(ClaimEvidence, ClaimEvidence.claim_id == Claim.id)
         .where(
             Claim.thesis_version_id == thesis.id,
             ClaimEvidence.source_url.is_not(None),
             *tenant_filters(db, Claim, ClaimEvidence),
         )
-        .limit(30)
-    ).all()
+    )
+    evidence_rows = db.execute(evidence_query.limit(30)).all()
+    evidence_total = db.scalar(
+        select(func.count())
+        .select_from(ClaimEvidence)
+        .join(Claim, ClaimEvidence.claim_id == Claim.id)
+        .where(
+            Claim.thesis_version_id == thesis.id,
+            ClaimEvidence.source_url.is_not(None),
+            *tenant_filters(db, Claim, ClaimEvidence),
+        )
+    ) or len(evidence_rows)
 
     probs = thesis.scenario_probabilities or {}
     # Ingles (Ajustes): solo el andamiaje fijo del memo; el contenido persistido
@@ -283,6 +560,9 @@ def build_memo_markdown(
     lines: list[str] = []
     lines.append(f"# {tr('Memo de tesis', 'Thesis memo')} — {company.ticker} ({company.name or company.ticker})")
     lines.append("")
+    if pdf_metadata:
+        lines.append(_pdf_metadata_comment(company, thesis, en=en, draft=draft))
+        lines.append("")
     if en:
         rating_part = "" if draft else f"rating {_english_label(thesis.rating)} · "
         lines.append(
@@ -410,6 +690,7 @@ def build_memo_markdown(
             + (pct(float(thesis.margin_of_safety)) if thesis.margin_of_safety is not None else tr("pendiente", "pending"))
         )
         lines.append("")
+        lines.extend(_sensitivity_lines(thesis, probs, money=money, pct=pct, tr=tr))
 
     lines.append(tr("## Catalizadores", "## Catalysts"))
     catalysts = thesis.catalysts or []
@@ -449,6 +730,16 @@ def build_memo_markdown(
     ))
     lines.append("")
 
+    if include_position and not draft:
+        lines.append(tr("## Posición y peso en cartera", "## Position and portfolio weight"))
+        lines.extend(_position_lines(
+            db, company,
+            money=lambda value, currency: (
+                _money_en(value, currency) if en else _money(value, currency)
+            ),
+            day=day, pct=pct, tr=tr,
+        ))
+
     if not draft:
         # La aprobación por Telegram es un registro operativo, no análisis.
         sections = [sec for sec in sections if sec.title != APPROVAL_SECTION_TITLE]
@@ -486,10 +777,76 @@ def build_memo_markdown(
 
         if evidence_rows:
             lines.append(tr("## Fuentes", "## Sources"))
-            for statement, url, tier in evidence_rows:
-                short = (statement or "")[:110].replace("\n", " ")
-                lines.append(f"- [{tier}] {short} — {url}")
+            lines.append(tr(
+                "Cada afirmación con su nivel de fuente, la cita exacta registrada "
+                "cuando existe y el enlace a la fuente. La fecha es la de registro "
+                "de la evidencia en GerarAI, no necesariamente la de publicación.",
+                "Each claim with its source tier, the exact stored quote when one "
+                "exists and a link to the source. The date is when the evidence was "
+                "recorded in GerarAI, not necessarily its publication date.",
+            ))
             lines.append("")
+            tier_es = {
+                "primary": "primaria", "secondary": "secundaria",
+                "official": "oficial", "inferred": "inferida",
+            }
+            for statement, url, tier, quote, recorded_at in evidence_rows:
+                text = " ".join((statement or "").split())
+                if len(text) > 300:
+                    text = text[:297].rstrip() + "…"
+                tier_label = tier if en else tier_es.get(tier, tier)
+                entry = f"- [{tier_label}] {text}"
+                if quote and str(quote).strip():
+                    exact = " ".join(str(quote).split())
+                    if len(exact) > 280:
+                        exact = exact[:277].rstrip() + "…"
+                    entry += f" — «{exact}»"
+                entry += f" — [{tr('fuente', 'source')}]({url})"
+                if recorded_at is not None:
+                    entry += tr(
+                        f" (registrada el {day(recorded_at)})",
+                        f" (recorded {day(recorded_at)})",
+                    )
+                lines.append(entry)
+            if evidence_total > len(evidence_rows):
+                lines.append(tr(
+                    f"- … y {evidence_total - len(evidence_rows)} evidencias más con "
+                    "enlace registradas en esta versión (se muestran las 30 primeras; "
+                    "el resto está en la ficha).",
+                    f"- … and {evidence_total - len(evidence_rows)} more linked "
+                    "evidence records in this version (first 30 shown; the rest is "
+                    "on the company page).",
+                ))
+            lines.append("")
+
+    if not draft:
+        lines.append(tr("## Metodología y límites", "## Methodology and limits"))
+        lines.append(tr(
+            "Este documento se compone solo con datos persistidos de esta versión de la "
+            "tesis (misma fuente que la ficha): nada se recalcula ni se completa al "
+            "exportar, salvo la sensibilidad de escenarios, que es aritmética etiquetada "
+            "sobre las cifras persistidas. Las cifras oficiales, inferidas y pendientes "
+            "se distinguen en el texto; lo que falta se declara pendiente en vez de "
+            "estimarse. El precio es el que usó el modelo al generar la versión, no la "
+            "cotización de hoy, y los escenarios son salidas de un modelo con supuestos, "
+            "no precios objetivo garantizados.",
+            "This document is composed only from this thesis version's stored data "
+            "(same source as the company page): nothing is recomputed or filled in on "
+            "export, except the scenario sensitivity, which is labelled arithmetic on "
+            "the stored figures. Official, inferred and pending figures are told apart "
+            "in the text; what is missing is declared pending instead of estimated. "
+            "The price is the one the model used when this version was generated, not "
+            "today's quote, and scenarios are model outputs under assumptions, not "
+            "guaranteed price targets.",
+        ))
+        lines.append("")
+        lines.append(tr(
+            "Documento de investigación con fines informativos. Not financial advice: "
+            "no es asesoramiento financiero ni recomendación de compra o venta.",
+            "Informational research document. Not financial advice: it is not "
+            "financial advice or a recommendation to buy or sell.",
+        ))
+        lines.append("")
 
     lines.append("---")
     if isolated:
