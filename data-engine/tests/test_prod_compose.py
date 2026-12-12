@@ -196,6 +196,14 @@ def test_postgres_accepts_the_pool_budget_and_redis_has_headroom():
     compose = _load_compose()
     postgres_cmd = " ".join(compose["services"]["postgres"]["command"])
     assert "max_connections=200" in postgres_cmd
+    # Tuning A18 para BD de 37 GB: shared_buffers de 1GB no cabe en el limite
+    # anterior de 896M (un recreate por compose OOM-eaba postgres).
+    assert "shared_buffers=1GB" in postgres_cmd
+    assert "effective_cache_size=8GB" in postgres_cmd
+    assert "idle_in_transaction_session_timeout=5min" in postgres_cmd
+    assert compose["services"]["postgres"]["shm_size"] == "512m"
+    postgres_mem = compose["services"]["postgres"]["deploy"]["resources"]["limits"]["memory"]
+    assert postgres_mem == "2G"
     redis_cmd = " ".join(compose["services"]["redis"]["command"])
     assert "768mb" in redis_cmd
     backend_env = _service_env(compose, "backend")

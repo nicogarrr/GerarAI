@@ -183,7 +183,18 @@ services:
     # 200 conexiones: 30 del backend (20+10) + ~64 de los workers (el default
     # usa 8+2; el resto 4+2) + salud/diagnostico. Sin subirlo, el pool por
     # defecto (100) dejaba a los workers esperando conexiones bajo fan-out.
-    command: ["postgres", "-c", "max_connections=200", "-c", "shared_buffers=256MB"]
+    # Tuning A18 (2026-12-12, BD 37 GB): shared_buffers 256MB era el default
+    # de una BD pequena; 1GB cabe en el limite vivo de 3 GiB (uso medido
+    # 1,12 GiB, pico de cache 2,91 GiB) sin acercarse al OOM. effective_cache
+    # es solo una pista al planner (8GB de los 23,4 GiB del host, page cache
+    # compartida). idle_in_transaction 5min: habia 8 sesiones idle-in-
+    # transaction sin timeout reteniendo snapshots/vacuum. shm 512m: el
+    # default 64MB limita el paralelismo (DSM) en consultas grandes.
+    # OJO: el deploy clona el contenedor y preserva command/limites vivos;
+    # estos valores solo entran al recrear postgres (ventana con backup,
+    # ver informe A18-6) o en un recreate por compose.
+    command: ["postgres", "-c", "max_connections=200", "-c", "shared_buffers=1GB", "-c", "effective_cache_size=8GB", "-c", "maintenance_work_mem=256MB", "-c", "idle_in_transaction_session_timeout=5min"]
+    shm_size: 512m
     # Sin puerto publico: solo red interna de compose.
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -208,11 +219,14 @@ services:
         limits:
           # CPU alineada con el contenedor vivo (docker inspect 2026-11-13: 2 CPU,
           # subido a mano). Con 0.75 el cgroup medido acumula nr_throttled 404.863.
-          # La memoria (vivo 3 GiB) sigue en 896M: 3G rompe el guard de 20.992 MiB
-          # de test_memory_limits_fit_the_24gb_vm_with_host_reserve
-          # (suma actual 20.992 MiB; ver cabecera).
+          # Memoria 2G (A18): el vivo lleva 3 GiB y shared_buffers=1GB no cabe
+          # en los 896M anteriores (un recreate por compose lo OOM-eaba).
+          # Compensado sin tocar el guard de 20.992 MiB: worker-kpis 1G->512M
+          # (uso medido 133 MiB), worker-documents 1G->512M (157 MiB) y
+          # qdrant 768M->640M (95 MiB), 2026-12-12. El limite vivo de 3 GiB
+          # se conserva en el clon de deploy; 2G es el suelo seguro de compose.
           cpus: "2.00"
-          memory: 896M
+          memory: 2G
 
   redis:
     # Datos solo en la red Docker. !reset elimina publicaciones heredadas.
@@ -278,7 +292,7 @@ services:
       resources:
         limits:
           cpus: "0.50"
-          memory: 768M
+          memory: 640M
 
   garage:
     # Garage (S3 compatible, mantenido, nodo unico). Convive con MinIO durante
@@ -924,7 +938,7 @@ services:
       resources:
         limits:
           cpus: "0.40"
-          memory: 1G
+          memory: 512M
 
   worker-alerts:
     image: cavaai-backend:prod
@@ -1176,7 +1190,7 @@ services:
           # cgroup tumba ESE job (reintentos acotados -> DL visible) en vez
           # de swap-ear el host entero como el 5-nov-2026.
           cpus: "1.00"
-          memory: 1G
+          memory: 512M
 
   scheduler:
     image: cavaai-backend:prod
