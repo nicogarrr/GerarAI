@@ -441,16 +441,16 @@ function CollapsibleBreakdownTables({ dividends, realized }: { dividends: DataRe
                         )}
                     </button>
                     {showDividends && (
-                        <div className="scroll-affordance-x overflow-x-auto border-t border-gray-700/50 px-3.5 py-2.5">
+                        <div className="scroll-affordance-x overflow-x-auto border-t border-gray-700/50 px-3.5 py-2.5" role="region" tabIndex={0} aria-label={t('taxes.filing.dividendsTableToggle', { count: dividends.length })}>
                             <table className="w-full min-w-[540px] text-left text-xs">
                                 <thead>
                                     <tr className="border-b border-gray-700/60 text-gray-400">
-                                        <th className="py-2 pr-3 font-semibold">{t('taxes.filing.colTicker')}</th>
-                                        <th className="py-2 pr-3 font-semibold">{t('taxes.filing.colCurrency')}</th>
-                                        <th className="py-2 pr-3 text-right font-semibold">{t('taxes.filing.colGrossNative')}</th>
-                                        <th className="py-2 pr-3 text-right font-semibold">{t('taxes.filing.colGrossEur')}</th>
-                                        <th className="py-2 pr-3 text-right font-semibold">{t('taxes.filing.colWithheldEur')}</th>
-                                        <th className="py-2 text-right font-semibold">{t('taxes.filing.colStatus')}</th>
+                                        <th scope="col" className="py-2 pr-3 font-semibold">{t('taxes.filing.colTicker')}</th>
+                                        <th scope="col" className="py-2 pr-3 font-semibold">{t('taxes.filing.colCurrency')}</th>
+                                        <th scope="col" className="py-2 pr-3 text-right font-semibold">{t('taxes.filing.colGrossNative')}</th>
+                                        <th scope="col" className="py-2 pr-3 text-right font-semibold">{t('taxes.filing.colGrossEur')}</th>
+                                        <th scope="col" className="py-2 pr-3 text-right font-semibold">{t('taxes.filing.colWithheldEur')}</th>
+                                        <th scope="col" className="py-2 text-right font-semibold">{t('taxes.filing.colStatus')}</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -492,17 +492,17 @@ function CollapsibleBreakdownTables({ dividends, realized }: { dividends: DataRe
                         )}
                     </button>
                     {showRealized && (
-                        <div className="scroll-affordance-x overflow-x-auto border-t border-gray-700/50 px-3.5 py-2.5">
+                        <div className="scroll-affordance-x overflow-x-auto border-t border-gray-700/50 px-3.5 py-2.5" role="region" tabIndex={0} aria-label={t('taxes.filing.realizedTableToggle', { count: realized.length })}>
                             <table className="w-full min-w-[600px] text-left text-xs">
                                 <thead>
                                     <tr className="border-b border-gray-700/60 text-gray-400">
-                                        <th className="py-2 pr-3 font-semibold">{t('taxes.filing.colTicker')}</th>
-                                        <th className="py-2 pr-3 font-semibold">{t('taxes.filing.colCurrency')}</th>
-                                        <th className="py-2 pr-3 text-right font-semibold">{t('taxes.filing.colSalesCount')}</th>
-                                        <th className="py-2 pr-3 text-right font-semibold">{t('taxes.filing.colProceedsNative')}</th>
-                                        <th className="py-2 pr-3 text-right font-semibold">{t('taxes.filing.colCostNative')}</th>
-                                        <th className="py-2 pr-3 text-right font-semibold">{t('taxes.filing.colGainEur')}</th>
-                                        <th className="py-2 text-right font-semibold">{t('taxes.filing.colBlockedEur')}</th>
+                                        <th scope="col" className="py-2 pr-3 font-semibold">{t('taxes.filing.colTicker')}</th>
+                                        <th scope="col" className="py-2 pr-3 font-semibold">{t('taxes.filing.colCurrency')}</th>
+                                        <th scope="col" className="py-2 pr-3 text-right font-semibold">{t('taxes.filing.colSalesCount')}</th>
+                                        <th scope="col" className="py-2 pr-3 text-right font-semibold">{t('taxes.filing.colProceedsNative')}</th>
+                                        <th scope="col" className="py-2 pr-3 text-right font-semibold">{t('taxes.filing.colCostNative')}</th>
+                                        <th scope="col" className="py-2 pr-3 text-right font-semibold">{t('taxes.filing.colGainEur')}</th>
+                                        <th scope="col" className="py-2 text-right font-semibold">{t('taxes.filing.colBlockedEur')}</th>
                                     </tr>
                                 </thead>
                                 <tbody>
