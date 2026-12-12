@@ -457,8 +457,10 @@ async def run_recopilador(
                 f"expert_team.{spec.name}",
             )
         except Exception as exc:  # sin LLM o sin presupuesto: no se escribe nada
-            result.status = "error"
-            result.problems = [f"llm:{type(exc).__name__}"]
+            from app.services.expert_team.stage_status import llm_failure_problem, llm_failure_status
+
+            result.status = llm_failure_status(exc)
+            result.problems = [llm_failure_problem(exc)]
             return result
         try:
             parsed = parse_json_response(text)
