@@ -3,6 +3,7 @@ import time
 from datetime import UTC, datetime
 
 from sqlalchemy import desc, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.tenancy import tenant_filters
@@ -12,7 +13,7 @@ from app.services.claim_intelligence_service import ClaimIntelligenceService
 from app.services.company_catalog import all_companies
 from app.services.company_resolver import resolve_company
 from app.services.materiality_service import MaterialityService, apply_recency_policy
-from app.services.news_identity import NewsDedupBatch, prefetch_news_dedup
+from app.services.news_identity import NewsDedupBatch, dedup_key, prefetch_news_dedup
 from app.services.review_alert_service import ReviewAlertService
 from app.services.source_hierarchy_service import classify_source
 from app.services.text_clip import clip_words, normalize_scraped_text
@@ -433,6 +434,22 @@ class NewsService:
         headline: str | None = None,
         dedup_batch: NewsDedupBatch | None = None,
     ) -> bool:
+        # Clave natural persistida (0172): una consulta indexada que cubre
+        # también lo que las ventanas en memoria no ven (URL normalizada
+        # fuera del top-50 por host/path, titular fuera de los 300 últimos
+        # de la empresa). Solo filas ya con clave; el resto de chequeos
+        # sigue cubriendo el histórico sin backfill.
+        key = dedup_key(
+            url,
+            headline if title_is_identity else None,
+            company.id if company else None,
+        )
+        if key is not None and db.scalar(
+            select(NewsEvent.id)
+            .where(NewsEvent.dedup_key == key, *tenant_filters(db, NewsEvent))
+            .limit(1)
+        ):
+            return True
         if url:
             if dedup_batch is not None and url in dedup_batch.known_urls:
                 return True
@@ -765,8 +782,17 @@ class NewsService:
             "source_policy": assessment.source_policy,
             "model_route": assessment.model_route,
         }
+        news_title = (source_headline or "").strip() or clip_words(summary, 180, ellipsis="")
         news = NewsEvent(
             company_id=company.id if company else None,
+            # Dedup en origen (0172): solo ingesta pública. El análisis
+            # manual es contenido del usuario (is_public=False) y puede
+            # repetir URL/titular sin chocar con el índice único.
+            dedup_key=(
+                dedup_key(url, news_title, company.id if company else None)
+                if is_public
+                else None
+            ),
             # La fecha del evento es la de publicacion de la fuente (filing,
             # noticia), no la de ingesta: con la de ingesta, una tanda de
             # filings de 2025 aparecia como "100 eventos de hoy" y las
@@ -779,7 +805,7 @@ class NewsService:
             # metadata.source_headline y solo el feed lo usaba. Sin titular de
             # fuente, se mantiene el prefijo cortado en límite de palabra (un
             # corte a media palabra dejaba fragmentos «…del Ber»).
-            title=(source_headline or "").strip() or clip_words(summary, 180, ellipsis=""),
+            title=news_title,
             source=source,
             url=url,
             summary=summary,
@@ -1026,29 +1052,36 @@ class NewsService:
                     ):
                         skipped_duplicates += 1
                         continue
-                    created_events.append(
-                        self._analyze_news(
-                            db=db,
-                            text=text,
-                            source=item.source or default_source,
-                            url=item.url,
-                            ticker=item.ticker,
-                            published_at=item.published_at,
-                            connector=connector,
-                            date_source_label=date_source_label,
-                            source_headline=(
-                                item.title[:500] if item.title and item.headline_from_source else None
-                            ),
-                            headline_from_source=item.headline_from_source,
-                            news_lane=news_lane,
-                            llm_deadline=llm_deadline,
-                            macro_theme=macro_theme,
-                            detect_company=detect_company,
-                            feed_ticker_trusted=feed_ticker_trusted,
-                            citation_text=citation_text,
+                    try:
+                        created_events.append(
+                            self._analyze_news(
+                                db=db,
+                                text=text,
+                                source=item.source or default_source,
+                                url=item.url,
+                                ticker=item.ticker,
+                                published_at=item.published_at,
+                                connector=connector,
+                                date_source_label=date_source_label,
+                                source_headline=(
+                                    item.title[:500] if item.title and item.headline_from_source else None
+                                ),
+                                headline_from_source=item.headline_from_source,
+                                news_lane=news_lane,
+                                llm_deadline=llm_deadline,
+                                macro_theme=macro_theme,
+                                detect_company=detect_company,
+                                feed_ticker_trusted=feed_ticker_trusted,
+                                citation_text=citation_text,
+                            )
                         )
-                    )
-
+                    except IntegrityError:
+                        # Carrera entre workers: otro insertó la misma clave
+                        # natural (uq_news_events_tenant_dedup_key) entre el
+                        # chequeo y el flush. Es un duplicado, no un fallo del
+                        # lote: rollback del item y a seguir con el resto.
+                        db.rollback()
+                        skipped_duplicates += 1
         finally:
             if owns_snapshot:
                 db.info.pop(POSITIONS_SNAPSHOT_KEY, None)
