@@ -4,14 +4,72 @@
 import { foldSearchQuery } from '../search-query.ts';
 // @ts-expect-error TS5097: explicit path also supports node strip-types tests.
 import { rankSearchResults } from '../search/rank-search-results.ts';
+// @ts-expect-error TS5097: explicit path also supports node strip-types tests.
+import { osaDistance } from '../search/osa-distance.ts';
 import listings from './spanish-listings.json' with { type: 'json' };
+
+// Palabras que no identifican a un emisor solas (espejo de
+// _GENERIC_FIRST_WORDS en data-engine): una errata sobre «banco» no debe
+// sugerir todos los bancos.
+const GENERIC_WORDS = new Set([
+    'grupo', 'group', 'banco', 'bank', 'compania', 'company', 'energia',
+    'energy', 'capital', 'servicios', 'services', 'internacional',
+    'international', 'general', 'nacional', 'national',
+]);
+
+function wordsOf(text: string): string[] {
+    return foldSearchQuery(text).toLowerCase().match(/[a-z0-9]+/g) ?? [];
+}
+
+type ListingRow = (typeof listings)[number];
+
+function fuzzySpanishMatches(query: string): ListingRow[] {
+    // Misma política de errata que master/SEC: palabra ≥ 5 letras,
+    // distancia 1 hasta 7 y 2 desde 8, contra CADA palabra del nombre o
+    // alias («santader» -> BANCO SANTANDER, «inditx» -> Inditex). Solo se
+    // llama sin coincidencias literales: nunca desplaza una exacta.
+    const queryKeys = wordsOf(query).filter((w) => w.length >= 5 && /^[a-z]+$/.test(w));
+    if (!queryKeys.length) return [];
+    const scored: { row: ListingRow; distance: number; index: number }[] = [];
+    listings.forEach((row, index) => {
+        const keys = new Set(
+            [row.name, ...row.aliases].flatMap(wordsOf)
+                .filter((w) => w.length >= 5 && /^[a-z]+$/.test(w) && !GENERIC_WORDS.has(w)),
+        );
+        let best = Number.POSITIVE_INFINITY;
+        for (const qKey of queryKeys) {
+            const limit = qKey.length <= 7 ? 1 : 2;
+            for (const key of keys) {
+                const distance = osaDistance(qKey, key, limit);
+                // osaDistance corta en limit+1: ese centinela no es una
+                // coincidencia, solo «demasiado lejos».
+                if (distance <= limit) best = Math.min(best, distance);
+            }
+        }
+        if (best <= 2) scored.push({ row, distance: best, index });
+    });
+    return scored
+        .sort((a, b) => a.distance - b.distance || a.index - b.index)
+        .slice(0, 5)
+        .map(({ row }) => row);
+}
 
 export function searchSpanishListings(query: string): StockWithWatchlistStatus[] {
     const folded = foldSearchQuery(query).toUpperCase();
     if (folded.length < 2) return [];
-    const matches = listings.filter((row) => [row.symbol, row.name, ...row.aliases]
-        .some((value) => foldSearchQuery(value).toUpperCase().includes(folded)));
-    return rankSearchResults(query, matches).slice(0, 15).map((row) => ({
+    const tokens = folded.split(' ').filter(Boolean);
+    const matches = listings.filter((row) => {
+        const values = [row.symbol, row.name, ...row.aliases]
+            .map((value) => foldSearchQuery(value).toUpperCase());
+        if (values.some((value) => value.includes(folded))) return true;
+        // Palabras en cualquier orden («santander banco», «caixa bank»):
+        // cada palabra tecleada debe aparecer en el conjunto nombre/alias.
+        if (tokens.length < 2) return false;
+        const haystack = values.join(' ');
+        return tokens.every((token) => haystack.includes(token));
+    });
+    const rows = matches.length ? matches : fuzzySpanishMatches(query);
+    return rankSearchResults(query, rows).slice(0, 15).map((row) => ({
             symbol: row.symbol, name: row.name, exchange: 'BME',
             type: 'Common Stock', isInWatchlist: false,
         }));
