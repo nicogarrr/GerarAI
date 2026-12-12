@@ -2458,6 +2458,14 @@ class WatchlistMetricsOut(BaseModel):
     per_price: float | None = None
     per_price_date: str | None = None
     per_kind: str | None = None
+    # A19: divisa/fuente/fecha propias del hecho de capitalización. Sin
+    # ellas la lista rotulaba el cap con la divisa del listado (un hecho
+    # USD de emisora EUR salía en euros) y sin fecha un cap viejo parecía
+    # vigente. currency sigue siendo la divisa de la compañía (PER/precio).
+    market_cap_currency: str | None = None
+    market_cap_source: str | None = None
+    market_cap_as_of: str | None = None
+    market_cap_derived: bool | None = None
 
 # --- GET /api/screeners/metric-coverage -----------------------------------------
 # Forma medida contra la ruta: envelope de 1 clave; la lista sale de

@@ -41,7 +41,7 @@ def test_metrics_unknown_symbol(monkeypatch) -> None:
 
     assert res.status_code == 200, res.text
     payload = res.json()
-    assert set(payload) == {"market_cap", "per", "currency", "sources", "per_eps", "per_price", "per_price_date", "per_kind"}
+    assert set(payload) == {"market_cap", "per", "currency", "sources", "per_eps", "per_price", "per_price_date", "per_kind", "market_cap_currency", "market_cap_source", "market_cap_as_of", "market_cap_derived"}
     assert payload["market_cap"] is None
     assert payload["per"] is None
     assert payload["currency"] is None
@@ -62,7 +62,7 @@ def test_metrics_company_without_data(monkeypatch) -> None:
 
     assert res.status_code == 200, res.text
     payload = res.json()
-    assert set(payload) == {"market_cap", "per", "currency", "sources", "per_eps", "per_price", "per_price_date", "per_kind"}
+    assert set(payload) == {"market_cap", "per", "currency", "sources", "per_eps", "per_price", "per_price_date", "per_kind", "market_cap_currency", "market_cap_source", "market_cap_as_of", "market_cap_derived"}
     # Sin hechos financieros ni precios: huecos a null, divisa de la ficha.
     assert payload["market_cap"] is None
     assert payload["per"] is None
@@ -254,3 +254,39 @@ def test_per_adr_sin_ratio_es_nd_con_motivo(monkeypatch) -> None:
 
     assert payload["per"] is None, payload
     assert any(s.startswith("PER: N/D: ADR sin ratio") for s in payload["sources"]), payload
+
+
+def test_market_cap_declara_divisa_y_fecha_propias(monkeypatch) -> None:
+    # A19: hecho de cap en USD (backfill Finnhub) de emisora EUR: la ruta
+    # declara divisa/fecha/fuente del hecho para que la lista no lo rotule
+    # en euros ni lo enseñe sin fecha como si fuera vigente.
+    from datetime import date, timedelta
+    from decimal import Decimal
+
+    from sqlalchemy import select
+
+    from app.models import FinancialFact
+
+    client, tenant, user = _client(monkeypatch)
+    db = SessionLocal()
+    tenant_id = db.scalar(select(Tenant.id).where(Tenant.external_id == tenant))
+    company = Company(ticker="CAPX", name="Cap Co", exchange="BME", currency="EUR",
+                      company_type="operating", valuation_model="unassigned")
+    db.add(company)
+    db.commit()
+    as_of = date.today() - timedelta(days=3)
+    db.add(FinancialFact(company_id=company.id, metric="market_cap",
+                         value=Decimal("39000000000"), unit="USD",
+                         period=as_of.isoformat(), source_type="Finnhub",
+                         is_reported=True, tenant_id=tenant_id))
+    db.commit()
+    db.close()
+
+    payload = signed_request(client, SECRET, tenant, user, "GET", "/api/watchlist/metrics/CAPX").json()
+
+    assert payload["market_cap"] == 39_000_000_000, payload
+    assert payload["market_cap_currency"] == "USD", payload
+    assert payload["market_cap_as_of"] == as_of.isoformat(), payload
+    assert payload["market_cap_source"] == "Finnhub", payload
+    assert payload["market_cap_derived"] is False, payload
+    assert payload["currency"] == "EUR", payload

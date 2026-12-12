@@ -74,6 +74,7 @@
     "closeUndated": "Cierre sin fecha de la fuente",
     "noMetricsTitle": "Sin dato: cotiza fuera de EE. UU. y la fuente no da capitalización ni PER fiables de ese mercado",
     "derived": "derivado",
+    "capAsOf": "al {date}",
     "peLive": "vivo",
     "peTtm": "PER (TTM)",
     "peFy": "PER (FY)",

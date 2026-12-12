@@ -183,6 +183,13 @@ export type WatchlistEntryData = {
     marketCap: number | null;
     /** True cuando el cap lo deriva el backend (precio x acciones): se marca «· derivado». */
     marketCapDerived: boolean;
+    /** Divisa PROPIA del hecho de capitalización (A19): puede diferir de la
+     *  del listado (hecho USD de emisora EUR); formatear con `currency`
+     *  rotulaba dólares como euros. Null sin hecho: cae a `currency`. */
+    marketCapCurrency: string | null;
+    /** Fecha del hecho de capitalización (A19), visible bajo la cifra como
+     *  en la ficha; sin ella un cap de hace meses parecía vigente. */
+    marketCapAsOf: string | null;
     peRatio: number | null;
     /** 'ttm' = PER canónico backend cierre/BPA TTM; 'fy' = respaldo backend cierre/EPS diluido FY. Sin PER de proveedor (A17). */
     peKind: 'ttm' | 'fy' | null;
@@ -278,7 +285,9 @@ function withBackendMetrics(base: WatchlistEntryData, read: BackendMetricsRead):
         ...base,
         currency: base.currency ?? metrics?.currency ?? null,
         marketCap: cap,
-        marketCapDerived: cap !== null && sources.some((src) => src.toLowerCase().includes('derivada')),
+        marketCapDerived: cap !== null && (metrics?.market_cap_derived ?? sources.some((src) => src.toLowerCase().includes('derivada'))),
+        marketCapCurrency: metrics?.market_cap_currency ?? null,
+        marketCapAsOf: metrics?.market_cap_as_of ?? null,
         peRatio: per.peRatio,
         peKind: per.peRatio !== null ? backendPeKind(per.peSource) : null,
         peSource: per.peSource,
@@ -402,7 +411,9 @@ export async function getWatchlistEntryData(
                   ? quote.dp
                   : null,
         marketCap: finalMarketCap,
-        marketCapDerived: backendCap !== null && backendDerived,
+        marketCapDerived: backendCap !== null && (backendAll?.market_cap_derived ?? backendDerived),
+        marketCapCurrency: backendAll?.market_cap_currency ?? null,
+        marketCapAsOf: backendAll?.market_cap_as_of ?? null,
         peRatio: finalPe,
         peKind: finalPe !== null ? backendPeKind(live.peSource) : null,
         pePriceKind: live.pePriceKind,
