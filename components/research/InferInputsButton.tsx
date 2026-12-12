@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { lazyToast as toast } from '@/lib/lazy-toast';
 
 import { BrainGlassesIcon } from '@/components/brain/BrainGlassesIcon';
+import { AiAvailabilityNotice, useAiAvailability } from '@/components/ai/AiAvailabilityNotice';
 import { Button } from '@/components/ui/button';
 import { inferThesisInputs, type InferThesisInputsResult } from '@/lib/actions/research.actions';
 import { showErrorToast } from '@/lib/toast';
@@ -33,6 +34,12 @@ export default function InferInputsButton({
   locale: Locale;
 }) {
   const t = useT();
+  // A16 cerebro (F-9 de A15): la inferencia usa la cadena de análisis
+  // (create_llm_provider en declared_input_inference_service), pero el
+  // botón no estaba tras la puerta de disponibilidad: en pausa por cuota
+  // el usuario pulsaba y recibía el 503 del backend en vez del aviso de
+  // pausa con fecha de renovación que sí muestran tesis/debate/chat.
+  const availability = useAiAvailability('analysis');
   const formatKey = (key: string) => frameworkTerm(key, locale) ?? metricLabel(key, locale);
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -44,6 +51,8 @@ export default function InferInputsButton({
   const run = async () => {
     // El Reintentar del toast puede llegar con una inferencia en curso.
     if (pending) return;
+    if (!availability.canStart) return;
+    if (!await availability.refresh()) return;
     try {
       const next = await inferThesisInputs(ticker);
       setResult(next);
@@ -70,11 +79,12 @@ export default function InferInputsButton({
 
   return (
     <div className="grid gap-2">
+      {!availability.canStart ? <AiAvailabilityNotice availability={availability} /> : null}
       <Button
         type="button"
         variant="outline"
         size="sm"
-        disabled={pending}
+        disabled={pending || !availability.canStart}
         aria-busy={pending}
         onClick={() => startTransition(run)}
       >
