@@ -104,6 +104,8 @@ describe('broker-import', () => {
         // extracto de 5 MB ya no pasa la UI para morir en la action.
         expect(brokerFileProblem({ name: 'tr.csv', size: 5 * 1024 * 1024 })).toBe('tooBig');
         expect(brokerFileProblem({ name: 'tr.csv', size: 3 * 1024 * 1024 })).toBeNull();
+        // Borde exacto del limite unico (#8223): 3,5 MB entra, no se rechaza.
+        expect(brokerFileProblem({ name: 'tr.csv', size: 3.5 * 1024 * 1024 })).toBeNull();
         expect(brokerFileProblem({ name: 'tr.pdf', size: 10 })).toBe('extension');
         expect(brokerFileProblem({ name: 'Operaciones.xls', size: 10 })).toBeNull();
         expect(brokerFileProblem({ name: 'report.XLSX', size: 10 })).toBeNull();
