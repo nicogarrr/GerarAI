@@ -127,11 +127,18 @@ export default async function TermsPage() {
                         {t('landing.terminos.s10.p')}
                     </p>
                 </section>
+                <section>
+                    <h2 className="text-xl font-semibold text-gray-100">{t('landing.terminos.s11.title')}</h2>
+                    <p>{t('landing.terminos.s11.p1')}</p>
+                    <p>{t('landing.terminos.s11.p2')}</p>
+                </section>
             </article>
 
             <p className="mt-10 text-sm text-gray-500">
                 {t('landing.terminos.footer.pre')}{' '}
-                <Link className="inline-flex min-h-11 items-center text-teal-300 underline" href="/privacidad">{t('landing.terminos.footer.link')}</Link>.
+                <Link className="inline-flex min-h-11 items-center text-teal-300 underline" href="/privacidad">{t('landing.terminos.footer.link')}</Link>{' '}
+                ·{' '}
+                <Link className="inline-flex min-h-11 items-center text-teal-300 underline" href="/cookies">{t('landing.terminos.footer.cookies')}</Link>.
             </p>
         </main>
     );
