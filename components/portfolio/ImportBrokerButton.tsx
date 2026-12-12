@@ -88,6 +88,18 @@ export default function ImportBrokerButton() {
         if (!preview || preview.preview_items.length === 0) return;
         await run('commit', async () => {
             const result = await commitBrokerImport(preview.preview_items, filename);
+            if (result.partial) {
+                // Fallo a mitad entre lotes: lo importado queda dentro y la
+                // vista previa sigue abierta para reintentar (reimportar lo
+                // ya registrado es no-op, se cuenta como duplicado).
+                setError(ti('portfolio.importBroker.partialImport', {
+                    imported: result.imported_count,
+                    duplicates: result.duplicates_skipped,
+                    failed: result.failed_legs ?? 0,
+                }));
+                router.refresh();
+                return;
+            }
             toast.success(
                 result.imported_count === 0
                     ? ti('portfolio.importBroker.nothingImported', { duplicates: result.duplicates_skipped })

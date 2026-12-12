@@ -61,6 +61,11 @@ export interface BrokerCommitResult {
     imported_count: number;
     duplicates_skipped: number;
     message: string;
+    /** Fallo a mitad entre lotes: lo ya importado queda dentro (cada lote es
+        atómico en el backend) y reintentar la confirmación es seguro porque
+        la reimportación es no-op para lo ya registrado. */
+    partial?: boolean;
+    failed_legs?: number;
 }
 
 const BROKER_LABELS: Record<string, string> = {
@@ -140,13 +145,56 @@ export function summarizeBrokerPreview(items: BrokerPreviewItem[]): BrokerPrevie
 /** El commit del backend admite 2.000 patas por lote; la vista previa, 20.000 filas. */
 export const BROKER_COMMIT_CHUNK = 2000;
 
-export function chunkBrokerItems<T>(items: T[], size: number = BROKER_COMMIT_CHUNK): T[][] {
+/**
+ * Identidad de deduplicación de una pata, como la del backend: con
+ * external_ref manda (ref, acción, valor); sin él, la huella económica.
+ */
+export function brokerLegIdentity(item: BrokerPreviewItem): string {
+    const ticker = item.ticker.toUpperCase();
+    const action = item.action.toLowerCase();
+    return item.external_ref
+        ? `ref|${item.external_ref}|${action}|${ticker}`
+        : `eco|${ticker}|${item.date}|${action}|${item.quantity}|${item.price}|${item.fees}|${item.currency.toUpperCase()}`;
+}
+
+/**
+ * Trocea sin partir una racha de patas con la misma identidad: el contador
+ * de ocurrencias del backend vive dentro de cada lote, así que dos patas
+ * idénticas legítimas separadas por el corte de 2.000 se leerían como
+ * «ya importada» la segunda y se perdería en silencio. Una racha mayor que
+ * el lote se parte igual (tope duro del backend).
+ */
+export function chunkBrokerItems<T extends BrokerPreviewItem>(items: T[], size: number = BROKER_COMMIT_CHUNK): T[][] {
     const chunks: T[][] = [];
-    for (let i = 0; i < items.length; i += size) chunks.push(items.slice(i, i + size));
+    let current: T[] = [];
+    for (const item of items) {
+        if (current.length >= size) {
+            const identity = brokerLegIdentity(item);
+            let runStart = current.length;
+            while (runStart > 0 && brokerLegIdentity(current[runStart - 1]) === identity) runStart -= 1;
+            if (runStart > 0 && runStart < current.length) {
+                // La racha de idénticas pasa entera al lote siguiente.
+                chunks.push(current.slice(0, runStart));
+                current = current.slice(runStart);
+            } else {
+                chunks.push(current);
+                current = [];
+            }
+        }
+        current.push(item);
+    }
+    if (current.length) chunks.push(current);
     return chunks;
 }
 
-export const BROKER_MAX_BYTES = 10 * 1024 * 1024;
+/**
+ * Límite ÚNICO de subida por la UI: 3,5 MB. La server action corta el body
+ * en 4 MB (next.config bodySizeLimit, techo de Vercel Hobby ~4,5 MB) y el
+ * multipart añade sobrecoste; prometer 10 MB en la UI (el tope del backend
+ * para la API directa) hacía que un extracto de 5 MB pasara la validación
+ * y muriera en la action con un error opaco. Mismo límite que IBKR.
+ */
+export const BROKER_MAX_BYTES = 3.5 * 1024 * 1024;
 export const BROKER_ACCEPT = '.csv,.xlsx,.xls';
 
 /** Problema del fichero antes de subirlo, o null si puede subirse. */

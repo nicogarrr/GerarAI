@@ -48,10 +48,31 @@ describe('broker-import', () => {
         expect(summary.legs).toBe(5);
     });
 
-    it('trocea el commit en lotes de 2000', () => {
-        const items = Array.from({ length: 4501 }, (_, i) => i);
+    it('trocea el commit en lotes de 2000 sin partir patas identicas', () => {
+        const items = Array.from({ length: 4501 }, (_, i) => leg({ row_number: i + 2, price: 100 + i }));
         expect(chunkBrokerItems(items).map((c) => c.length)).toEqual([2000, 2000, 501]);
         expect(chunkBrokerItems([])).toEqual([]);
+        // Dos compras identicas legitimas a caballo del corte: el contador
+        // de ocurrencias del backend vive por lote, partirlas perderia la
+        // segunda como «duplicada». La racha pasa entera al lote siguiente.
+        const twins = [
+            leg({ row_number: 2, price: 50 }),
+            leg({ row_number: 3, price: 60 }),
+            leg({ row_number: 4 }),
+            leg({ row_number: 5 }),
+            leg({ row_number: 6, price: 70 }),
+        ];
+        expect(chunkBrokerItems(twins, 3).map((c) => c.map((i) => i.row_number)))
+            .toEqual([[2, 3], [4, 5, 6]]);
+        // Con external_ref la identidad es (ref, accion, valor): parciales
+        // DEGIRO del mismo ID Orden tampoco se parten entre lotes.
+        const partials = [
+            leg({ row_number: 2, price: 50 }),
+            leg({ row_number: 3, quantity: 4, external_ref: 'o1' }),
+            leg({ row_number: 4, quantity: 6, external_ref: 'o1' }),
+        ];
+        expect(chunkBrokerItems(partials, 2).map((c) => c.map((i) => i.row_number)))
+            .toEqual([[2], [3, 4]]);
     });
 
     it('ordena cronologico antes de trocear: la compra entra antes que su venta', () => {
@@ -79,6 +100,10 @@ describe('broker-import', () => {
     it('rechaza fichero vacio, enorme o de otra extension', () => {
         expect(brokerFileProblem({ name: 'tr.csv', size: 0 })).toBe('empty');
         expect(brokerFileProblem({ name: 'tr.csv', size: 11 * 1024 * 1024 })).toBe('tooBig');
+        // Limite unico UI/action: 3,5 MB (la action corta en 4 MB); un
+        // extracto de 5 MB ya no pasa la UI para morir en la action.
+        expect(brokerFileProblem({ name: 'tr.csv', size: 5 * 1024 * 1024 })).toBe('tooBig');
+        expect(brokerFileProblem({ name: 'tr.csv', size: 3 * 1024 * 1024 })).toBeNull();
         expect(brokerFileProblem({ name: 'tr.pdf', size: 10 })).toBe('extension');
         expect(brokerFileProblem({ name: 'Operaciones.xls', size: 10 })).toBeNull();
         expect(brokerFileProblem({ name: 'report.XLSX', size: 10 })).toBeNull();
