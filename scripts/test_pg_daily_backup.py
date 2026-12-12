@@ -19,6 +19,7 @@ if 'pg_isready' in args: sys.exit(1 if mode=='ready' else 0)
 if 'pg_database_size' in joined: print('10');sys.exit(0)
 if 'pg_dump' in joined:
  print('CREATE TABLE example (id int);')
+ print('-- PostgreSQL database dump complete')
  sys.exit(1 if mode=='dump' else 0)
 if 'count(*)' in joined:
  print('0' if mode=='count' and 'cavaai-postgres' not in args else '1');sys.exit(0)
@@ -31,7 +32,7 @@ sys.exit(2)
 
 
 class BackupTests(unittest.TestCase):
-    def run_case(self, mode='ok', keep='1', free='100000'):
+    def run_case(self, mode='ok', keep='1', free='100000', verify='full'):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
@@ -53,7 +54,8 @@ class BackupTests(unittest.TestCase):
         (backup / 'pg-daily-unverified.sql.gz').write_bytes(b'leave me')
         env = dict(os.environ, PATH=str(binpath)+':'+os.environ['PATH'],
                    BACKUP_DIR=str(backup), LOCKFILE=str(root / 'lock'),
-                   BACKUP_KEEP=keep, MOCK_MODE=mode, CALLS=str(root / 'calls'))
+                   BACKUP_KEEP=keep, BACKUP_VERIFY=verify, MOCK_MODE=mode,
+                   CALLS=str(root / 'calls'))
         result = subprocess.run(['bash', str(SCRIPT)], env=env, capture_output=True, text=True)
         calls = (root / 'calls').read_text() if (root / 'calls').exists() else ''
         return result, backup, calls
@@ -86,6 +88,23 @@ class BackupTests(unittest.TestCase):
         self.assertEqual(result.returncode, 3)
         self.assertNotIn('pg_dump', calls)
         self.assertEqual(len(list(backup.glob('*.verified'))), 2)
+
+    def test_light_verification_skips_restore_container(self):
+        result, backup, calls = self.run_case(verify='light')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("'run'", calls)
+        self.assertEqual(len(list(backup.glob('*.verified-light'))), 1)
+        # Rotation with keep=1 keeps the new light dump; the newest strict
+        # dump is protected even though it falls past KEEP.
+        self.assertEqual(len(list(backup.glob('*.verified'))), 1)
+        self.assertIn('light verification', (backup / 'pg-daily.log').read_text())
+
+    def test_full_without_headroom_defers_to_light(self):
+        # DB mock is 10 MB: full needs 10+16384 MB free; 9000 only fits light.
+        result, backup, calls = self.run_case(verify='full', free='9000')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(list(backup.glob('*.verified-light'))), 1)
+        self.assertIn('VERIFY_FULL_DEFERRED', (backup / 'pg-daily.log').read_text())
 
     def test_invalid_retention_stops_early(self):
         result, _, calls = self.run_case(keep='0')
