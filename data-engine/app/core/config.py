@@ -449,6 +449,10 @@ class Settings(BaseSettings):
     # CNMV_OIR_INGESTION_ENABLED. Cuota de polling CNMV no acreditada;
     # 1 GET/tenant/corrida vía pacer compartido (1 req/s global).
     cnmv_oir_ingestion_enabled: bool = False
+    # Superficie de participaciones significativas CNMV (PS-ES) ya ingeridas:
+    # lector para tesis/ficha y seccion propia en el tool Cerebro 13D/G.
+    # Apagado por defecto; encender con CNMV_PS_SURFACE_ENABLED=true.
+    cnmv_ps_surface_enabled: bool = False
 
     # Disparo diario del scheduler de la captura (apagable sin tocar codigo;
     # solo actua si el tenant esta autorizado por consensus_allowed).

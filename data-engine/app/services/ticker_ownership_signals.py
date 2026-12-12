@@ -33,6 +33,7 @@ from sqlalchemy.orm import Session
 from app.models.entities import InsiderFiling, InsiderTransaction
 from app.services.investor_overlap import holders_by_ticker
 from app.services.investors import INVESTORS, Investor, _manager
+from app.services.cnmv_ps_positions import cnmv_ps_positions
 from app.services.manager_holding_ingestion_service import ManagerHoldingIngestionService
 
 logger = logging.getLogger("gerarai.ticker_ownership_signals")
@@ -267,6 +268,7 @@ def ownership_signals(db: Session, ticker: str, *, as_of: date | None = None) ->
     for key, build in (
         ("insider", lambda: insider_signal(db, normalized, as_of=as_of)),
         ("holders", lambda: holders_signal(db, normalized)),
+        ("cnmv_ps", lambda: cnmv_ps_positions(db, normalized)),
     ):
         try:
             out[key] = build()
@@ -276,6 +278,8 @@ def ownership_signals(db: Session, ticker: str, *, as_of: date | None = None) ->
                 "status": "pendiente",
                 "detail": "No se pudo leer este bloque ahora mismo.",
             }
+    if (out.get("cnmv_ps") or {}).get("status") == "disabled":
+        del out["cnmv_ps"]
     return out
 
 
@@ -322,6 +326,19 @@ def ownership_fact_lines(signals: dict[str, Any]) -> list[tuple[str, str]]:
     holders = signals.get("holders") or {}
     if holders.get("status") == "ok":
         lines.append((_holders_line(ticker, holders), f"{HOLDERS_SOURCE} (gestores revisados)"))
+    cnmv_ps = signals.get("cnmv_ps") or {}
+    if cnmv_ps.get("status") == "ok":
+        top = cnmv_ps["holders"][0]
+        pct = top.get("pct_total")
+        pct_text = f"{pct:.2f} %".replace(".", ",") if pct is not None else "N/D"
+        lines.append((
+            f"Participaciones significativas CNMV de {ticker}: "
+            f"{len(cnmv_ps['holders'])} titulares notificados; mayor "
+            f"{top.get('holder_name')} con {pct_text} "
+            f"(registro {top.get('registry_date') or 'sin fecha'}). "
+            "Acciones del titular N/D: la CNMV declara porcentaje, no acciones.",
+            cnmv_ps.get("source") or "CNMV",
+        ))
     return lines
 
 
