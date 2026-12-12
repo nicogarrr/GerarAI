@@ -2,8 +2,8 @@
 import { useState } from 'react';
 import type { AnalystFirmScore, AnalystHistory, AnalystHistoryHorizon } from '@/lib/research/analyst-history';
 import { analystPrice, analystUpside } from '@/lib/research/analyst-upside';
-import type { ExtendedQuote } from '@/lib/market/extended-quote';
-import { useFormat, useT } from '@/lib/i18n/client';
+import { extendedQuoteLabel, type ExtendedQuote } from '@/lib/market/extended-quote';
+import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 
 type Horizon = AnalystHistoryHorizon['horizon'];
 
@@ -50,6 +50,7 @@ export function AnalystHistorySkeleton() {
 }
 
 export function AnalystHistoryView({ data, headerQuote }: { data: AnalystHistory | null; headerQuote?: ExtendedQuote | null }) {
+    const locale = useLocale();
     const t = useT();
     const fmt = useFormat();
     const [chosen, setChosen] = useState<Horizon | null>(null);
@@ -142,7 +143,7 @@ export function AnalystHistoryView({ data, headerQuote }: { data: AnalystHistory
                             </div>
                             <p className="mt-1 text-xs leading-4 text-gray-500">
                                 {basePrice?.basis === 'header'
-                                    ? t('research.analystHistory.consensusDetailHeader', { firms: data.consensus.firms, price: money(basePrice.price) })
+                                    ? `${t('research.analystHistory.consensusDetailHeader', { firms: data.consensus.firms, price: money(basePrice.price) })} · ${extendedQuoteLabel(headerQuote ?? null, locale)}`
                                     : t('research.analystHistory.consensusDetail', { firms: data.consensus.firms, price: data.consensus.reference_price ? money(data.consensus.reference_price) : fmt.na })}
                             </p>
                             <p className="mt-1 text-xs leading-4 text-gray-500">{t('research.analystHistory.consensusWhy')}</p>
