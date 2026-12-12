@@ -12,6 +12,9 @@ export type ChartEvents = {
     eventsNotice: string | null;
     target: number | null;
     targetCurrency: string | null;
+    /** Valor justo canónico (tesis publicada o motor) para su línea en el
+     *  gráfico; null si no hay cifra o la lectura falla (nunca se inventa). */
+    fairValue: { value: number; currency: string | null; label: string; publishable: boolean; stale: boolean } | null;
 };
 
 type TimelineOut = {
@@ -37,6 +40,7 @@ const BACKEND_TIMELINE_NOTICE = 'Se muestran solo los eventos más recientes del
 // desde research.chart.holdingNotice y un aviso desconocido pasa tal cual (precedente: split-text).
 const BACKEND_HOLDING_NOTICE = 'Coste medio no comparable: faltan cantidades/costes válidos o las divisas no coinciden. No se ha inferido un tipo de cambio.';
 type TargetsOut = { currency?: string | null; consensus?: { mean?: number | null } | null };
+type FairValueOut = { value?: number | null; currency?: string | null; label?: string | null; source?: string | null; publishable?: boolean; stale?: boolean };
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -48,10 +52,13 @@ export async function getChartEvents(ticker: string, desde: string, hasta: strin
     await requireAuthenticatedUser();
     if (!/^[A-Z0-9.^-]{1,24}$/.test(ticker) || !DAY.test(desde) || !DAY.test(hasta)) throw new Error('Rango o empresa no válido');
     const symbol = encodeURIComponent(ticker);
-    const [t, timeline, targets] = await Promise.all([
+    const [t, timeline, targets, fair] = await Promise.all([
         getT(),
         researchRequest<TimelineOut>(`/api/companies/${symbol}/events/timeline?desde=${desde}&hasta=${hasta}`, { timeoutMs: 12000 }).catch(() => null),
         researchRequest<TargetsOut>(`/api/companies/${symbol}/analyst-targets`, { timeoutMs: 14000 }).catch(() => null),
+        // Misma cifra canónica que watchlist/screener/inicio (tesis > motor):
+        // el gráfico deja de mostrar solo el objetivo de analistas.
+        researchRequest<FairValueOut>(`/api/valuation/${symbol}/fair-value`, { timeoutMs: 14000 }).catch(() => null),
     ]);
     const notice = timeline?.holding?.notice ?? null;
     const events = (timeline?.events ?? []).filter((e) => e && e.date && e.source);
@@ -74,5 +81,14 @@ export async function getChartEvents(ticker: string, desde: string, hasta: strin
         eventsNotice,
         target: typeof mean === 'number' && Number.isFinite(mean) && mean > 0 ? mean : null,
         targetCurrency: targets?.currency ?? null,
+        fairValue: typeof fair?.value === 'number' && Number.isFinite(fair.value) && fair.value > 0 && fair.source
+            ? {
+                value: fair.value,
+                currency: typeof fair.currency === 'string' && fair.currency.trim() ? fair.currency.trim() : null,
+                label: fair.label?.trim() || 'Valor justo',
+                publishable: fair.publishable === true,
+                stale: fair.stale === true,
+            }
+            : null,
     };
 }

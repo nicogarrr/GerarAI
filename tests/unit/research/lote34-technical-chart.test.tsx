@@ -6,7 +6,7 @@
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import CompanyTechnicalChart, { targetPriceLine } from '@/components/research/CompanyTechnicalChart';
+import CompanyTechnicalChart, { fairValuePriceLine, targetPriceLine } from '@/components/research/CompanyTechnicalChart';
 import type { CompanyMarketSnapshot } from '@/lib/actions/market-workspace.actions';
 import { getCompanyChartHistory } from '@/lib/actions/company-chart.actions';
 
@@ -76,6 +76,21 @@ describe('targetPriceLine: la etiqueta declara la distancia y su color el sentid
         expect(targetPriceLine(150, 0, t, fmt2).axisLabelColor).toBeUndefined();
         // Distancia negativa: sin signo + inventado.
         expect(targetPriceLine(150, -5, t, fmt2).narrowLabel).toContain('-5.00');
+    });
+});
+
+describe('fairValuePriceLine: valor justo canónico con procedencia y distancia', () => {
+    it('declara la fuente (tesis/motor) y el sentido; sin distancia, etiqueta plana', () => {
+        const up = fairValuePriceLine(180, 'Tesis publicada v3', 20, t, fmt2);
+        expect(up.price).toBe(180);
+        expect(up.label).toContain('research.chart.lineFairValueDistance');
+        expect(up.label).toContain('Tesis publicada v3');
+        expect(up.axisLabelColor).toBe('#22c55e');
+        expect(fairValuePriceLine(90, 'Motor de valoración (orientativo) · valor esperado', -10, t, fmt2).axisLabelColor).toBe('#ef4444');
+        const flat = fairValuePriceLine(100, 'Tesis publicada v3', null, t, fmt2);
+        expect(flat.label).toContain('research.chart.lineFairValue');
+        expect(flat.narrowLabel).toBe('');
+        expect(flat.axisLabelColor).toBeUndefined();
     });
 });
 
