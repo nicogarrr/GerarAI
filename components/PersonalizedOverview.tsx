@@ -11,7 +11,7 @@ import { PortfolioValueBreakdown } from '@/components/portfolio/PortfolioValueBr
 import { DcaLevelChip, useHoldingSignalsState } from '@/components/portfolio/HoldingSignals';
 import { fairValueGapPercent } from '@/lib/portfolio/holding-signals';
 import { type PortfolioHolding, type PortfolioSummary } from '@/lib/actions/portfolio.actions';
-import { type HomeOpportunity } from '@/lib/actions/home-overview.actions';
+import { type HomeOpportunity, type HomeWatchlistItem } from '@/lib/actions/home-overview.actions';
 import { type TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
 import type { HomeAlertRule } from '@/lib/home/read-section';
 import { holdingDisplayMode } from '@/lib/portfolio/holding-display';
@@ -396,19 +396,26 @@ interface TodayPriorityProps {
     opportunities: HomeOpportunity[];
     opportunitiesLoading: boolean;
     opportunitiesError: string | null;
+    watchlist: HomeWatchlistItem[];
+    watchlistTotal: number;
+    watchlistLoading: boolean;
+    watchlistError: string | null;
+    watchlistStaleAt: string | null;
 }
 
 /**
- * «Hoy: haz esto»: una sola columna de prioridad arriba del inicio
- * 1 alerta accionable + 1 recomendación, cada uno con su enlace a donde se
- * resuelve. La fila de cartera NO vive aquí: la tarjeta «Tu cartera hoy» de
- * abajo ya enlaza a «Revisar tu cartera» (o a la posición que más se mueve)
- * y la fila la duplicaba en la misma página (auditoría A10). El resto de
- * las tarjetas queda debajo, sin tocar su contenido. No lee nada nuevo:
- * reutiliza los datos que el inicio ya carga (alertas, oportunidades); cada
- * fila aparece cuando su lectura llega y la tarjeta no se pinta si no hay
- * ninguna fila. Sin claves i18n nuevas: el título reutiliza el kicker de la
- * página y cada fila su título de sección.
+ * «Qué ha cambiado hoy» (A19): resumen de un vistazo arriba del inicio con
+ * SOLO datos que la página ya carga (sin lecturas nuevas ni TTFB extra):
+ * la alerta disparada más reciente con su conteo de 24 h, el mayor
+ * movimiento del día entre las últimas añadidas a la watchlist (alcance
+ * declarado: la vista previa son 3 filas, no la lista entera) y la
+ * oportunidad de más potencial. La fila de cartera NO vive aquí: no hay
+ * variación diaria de cartera en los datos del inicio (la G/P es desde la
+ * compra) y pintarla como «de hoy» sería inventar; su tarjeta de abajo ya
+ * enlaza a la posición que más se mueve (auditoría A10). Cada fila aparece
+ * cuando su lectura llega; sin filas, la tarjeta no se pinta. Si una
+ * lectura falla sin dato guardado, su fila simplemente no aparece: el
+ * error lo cuenta su tarjeta de abajo, dueña del dato.
  */
 function TodayPriority({
     triggeredAlerts,
@@ -419,10 +426,17 @@ function TodayPriority({
     opportunities,
     opportunitiesLoading,
     opportunitiesError,
+    watchlist,
+    watchlistTotal,
+    watchlistLoading,
+    watchlistError,
+    watchlistStaleAt,
 }: TodayPriorityProps) {
     const t = useT();
     const locale = useLocale();
-    const { formatPercent, formatUserDateTime } = useFormat();
+    const { formatMarketDate, formatPercent, formatUserDateTime } = useFormat();
+    // «Ahora» fijado al montar: el conteo de 24 h no debe cambiar entre renders.
+    const [mountedAt] = useState(() => Date.now());
 
     // Igual para las alertas: con el motor caído la fila muestra la última
     // alerta guardada, con su fecha, en vez de desaparecer (A12).
@@ -433,17 +447,32 @@ function TodayPriority({
         if (triggeredAlerts.length > 0) {
             const item = triggeredAlerts[0];
             const destination = alertCardDestination(item);
+            // Conteo honesto de 24 h: solo disparos con hora conocida; la
+            // lectura trae como máximo 3, así que si las 3 caen dentro se
+            // dice «al menos 3», nunca un total que no se ha leído.
+            const dayAgo = mountedAt - 24 * 60 * 60 * 1000;
+            const inDay = triggeredAlerts.filter((entry) => {
+                const at = entry.triggeredAt ? Date.parse(entry.triggeredAt) : Number.NaN;
+                return Number.isFinite(at) && at >= dayAgo;
+            }).length;
             alertRow = {
                 label: t('home.alerts.title'),
                 text: alertCardCopy(item, t, locale).heading,
                 href: destination?.href ?? '/alerts',
                 external: destination?.external ?? false,
+                extra: inDay > 0
+                    ? t(inDay >= triggeredAlerts.length && triggeredAlerts.length >= 3
+                        ? 'home.changes.alerts24hAtLeast'
+                        : 'home.changes.alerts24h', { n: inDay })
+                    : undefined,
                 note: alertsStaleNote,
             };
         } else if (alerts.length > 0) {
+            // Reglas activas sin disparos: eso ES el cambio de hoy (ninguno),
+            // no la primera regla disfrazada de novedad.
             alertRow = {
                 label: t('home.alerts.title'),
-                text: <HomeAlertRuleLabel alert={alerts[0]} tr={t} locale={locale} />,
+                text: t('home.changes.noAlertsTriggered'),
                 href: '/alerts',
                 external: false,
                 note: alertsStaleNote,
@@ -469,13 +498,41 @@ function TodayPriority({
         };
     }
 
-    const rows = [alertRow, opportunityRow].filter((row): row is TodayRow => row !== null);
+    let watchlistRow: TodayRow | null = null;
+    if (!watchlistLoading && !(watchlistError && watchlist.length === 0)) {
+        const movers = watchlist.filter((item) => item.changePercent != null && item.changePercent !== 0);
+        if (movers.length > 0) {
+            const mover = movers.reduce((a, b) => Math.abs(b.changePercent ?? 0) > Math.abs(a.changePercent ?? 0) ? b : a);
+            const notes = [
+                watchlistTotal > watchlist.length
+                    ? t('home.changes.watchlistScope', { n: watchlist.length, total: watchlistTotal })
+                    : null,
+                mover.priceKind === 'close' && mover.priceAsOf
+                    ? t('home.watchlist.close', { date: formatMarketDate(mover.priceAsOf) })
+                    : null,
+                watchlistStaleAt ? t('home.watchlist.cachedAt', { time: formatUserDateTime(watchlistStaleAt) }) : null,
+            ].filter(Boolean);
+            watchlistRow = {
+                label: t('home.changes.watchlistMover'),
+                text: t('home.changes.watchlistMoverText', {
+                    symbol: mover.symbol,
+                    value: formatPercent(mover.changePercent, { fromRatio: false, digits: 2, signDisplay: 'always' }),
+                }),
+                href: `/research/${mover.symbol}`,
+                external: false,
+                note: notes.length > 0 ? notes.join(' · ') : undefined,
+            };
+        }
+    }
+
+    const rows = [alertRow, watchlistRow, opportunityRow].filter((row): row is TodayRow => row !== null);
     if (rows.length === 0) return null;
 
     return (
         <Card data-testid="today-priority">
             <CardContent className="pt-4">
-                <h2 className="text-base font-semibold text-white">{t('home.overview.kicker')}</h2>
+                <h2 className="text-base font-semibold text-white">{t('home.changes.title')}</h2>
+                <p className="mt-1 text-xs text-gray-400">{t('home.changes.subtitle')}</p>
                 <ul className="mt-3 space-y-2">
                     {rows.map((row) => (
                         <li key={row.label} className="flex min-h-[44px] flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-gray-700/40 bg-surface-2 p-3">
@@ -609,7 +666,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                 accionable + 1 recomendación. El resto de
                 las tarjetas queda debajo, sin tocar su contenido. */}
             <TodayPriority
-                triggeredAlerts={triggeredAlerts}
+                triggeredAlerts={publishableTriggered}
                 alerts={alerts}
                 alertsLoading={alertsLoading}
                 alertsError={alertsError}
@@ -617,6 +674,11 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                 opportunities={visibleOpportunities}
                 opportunitiesLoading={opportunitiesLoading}
                 opportunitiesError={opportunitiesError}
+                watchlist={watchlist}
+                watchlistTotal={watchlistTotal}
+                watchlistLoading={watchlistLoading}
+                watchlistError={watchlistError}
+                watchlistStaleAt={watchlistStaleAt}
             />
 
             {/* 1 · Cartera hoy. La frase «tu cartera en una línea» vive DENTRO de
