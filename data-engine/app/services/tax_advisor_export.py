@@ -63,6 +63,7 @@ def build_advisor_csv(
     filing = report.get("filing") or {}
     casillas = filing.get("casillas") or {}
     acciones = casillas.get("acciones_negociadas") or {}
+    etf = casillas.get("etf_iic_75_3_j") or {}
     dividendos_box = casillas.get("dividendos") or {}
     intereses = filing.get("intereses") or {}
     dt = filing.get("double_taxation") or {}
@@ -102,6 +103,10 @@ def build_advisor_csv(
         _row(writer, "CASILLAS_MODELO_100", "0331_adquisicion_global", _num_or_nd(acciones.get("0331_adquisicion_global")), casillas.get("basis") or CASILLAS_BASIS_DISPLAY)
         _row(writer, "CASILLAS_MODELO_100", "0339_suma_ganancias", _num_or_nd(acciones.get("0339_suma_ganancias")), casillas.get("basis") or CASILLAS_BASIS_DISPLAY)
         _row(writer, "CASILLAS_MODELO_100", "0340_suma_perdidas", _num_or_nd(acciones.get("0340_suma_perdidas")), casillas.get("basis") or CASILLAS_BASIS_DISPLAY)
+        _row(writer, "CASILLAS_MODELO_100", "2227_etf_transmision_global", _num_or_nd(etf.get("2227_transmision_global")), "IIC art. 75.3.j Reglamento IRPF")
+        _row(writer, "CASILLAS_MODELO_100", "2229_etf_adquisicion_global", _num_or_nd(etf.get("2229_adquisicion_global")), "IIC art. 75.3.j Reglamento IRPF")
+        _row(writer, "CASILLAS_MODELO_100", "2235_etf_suma_ganancias", _num_or_nd(etf.get("2235_suma_ganancias")), casillas.get("basis") or CASILLAS_BASIS_DISPLAY)
+        _row(writer, "CASILLAS_MODELO_100", "2236_etf_suma_perdidas", _num_or_nd(etf.get("2236_suma_perdidas")), casillas.get("basis") or CASILLAS_BASIS_DISPLAY)
         _row(writer, "CASILLAS_MODELO_100", "0029_dividendos_integros", _num_or_nd(dividendos_box.get("0029_ingresos_integros")), casillas.get("basis") or CASILLAS_BASIS_DISPLAY)
         _row(writer, "CASILLAS_MODELO_100", "0027_intereses_cobrados", _num_or_nd(received_interest.get("amount_base")), "RCM cuentas/broker")
         _row(writer, "CASILLAS_MODELO_100", "0597_retenciones_espana", _num_or_nd(spanish_wht.get("amount")), spanish_wht.get("status") or "N/D")
@@ -213,6 +218,16 @@ def build_advisor_csv(
         values = summary.get(key) or []
         if values:
             _row(writer, "AVISO_RESUMEN", key, values)
+    kind_unknown = casillas.get("kind_unknown_tickers") or []
+    if kind_unknown:
+        _row(writer, "AVISO_RESUMEN", "tipo_valor_sin_identificar", kind_unknown,
+             "sin assetCategory en el extracto: van en acciones negociadas; si alguno era ETF, muévelo al bloque 2227/2229")
+    for label, url in (
+        ("manual_practico_renta_2025", "https://sede.agenciatributaria.gob.es/Sede/Ayuda/25Manual/100.html"),
+        ("ayuda_cumplimentacion_f2", "https://sede.agenciatributaria.gob.es/Sede/ayuda/manuales-videos-folletos/manuales-ayuda-presentacion/irpf-2025/7-cumplimentacion-irpf/7_6-ganancias-perdidas-patrimoniales/7_6_6-cumplimentacion/7_6_6_2-apartado-f2.html"),
+        ("modelo_100", "https://sede.agenciatributaria.gob.es/Sede/procedimientos/G229.shtml"),
+    ):
+        _row(writer, "FUENTES_AEAT", label, url)
     zero_cost = summary.get("zero_cost_buys") or []
     if zero_cost:
         _row(writer, "AVISO_RESUMEN", "zero_cost_buys", f"{len(zero_cost)} compra(s) a coste cero registradas para revisar")

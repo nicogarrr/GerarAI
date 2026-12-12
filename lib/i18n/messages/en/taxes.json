@@ -192,7 +192,13 @@
     "colGainEur": "Gain/loss (EUR)",
     "colBlockedEur": "Blocked 2m (EUR)",
     "statusComplete": "Computed",
-    "statusIncomplete": "Incomplete"
+    "statusIncomplete": "Incomplete",
+    "sectionEtfTitle": "Capital gains and losses (ETFs · CIS art. 75.3.j)",
+    "row2227": "2227 · Global ETF disposal",
+    "row2229": "2229 · Global ETF acquisition",
+    "row2235": "2235 · Sum of ETF gains",
+    "row2236": "2236 · Sum of ETF losses",
+    "kindUnknown": "Security type not identified in the statement ({tickers}): shown under listed shares; if any was an ETF, move it to the 2227/2229 block."
   },
   "cockpit": {
     "kpiTitle": "Filing summary",

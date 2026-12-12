@@ -20,11 +20,15 @@ Alcance deliberado (honesto, sin verde falso):
 - El mapeo de casillas verificado es el de la Renta 2025 (Orden HAC/277/2026,
   BOE-A-2026-7041). Para otros ejercicios el bloque ``casillas`` se devuelve
   con ``available=False`` y el motivo, no con números de otro año.
-- Todas las ventas del ledger son acciones/ETF cotizados (el importador IBKR
-  solo crea operaciones de acciones), así que todo va al bloque de "acciones
-  negociadas" (pág. 14 III, art. 37.1.a LIRPF). Opciones/cripto no entran en
-  GerarAI; si algún día se importan, hay que enrutarlas a "otros elementos"
-  (pág. 17 I, casillas 1626/1633/1637/1640) antes de usar esto.
+- Las ventas de acciones negociadas van a su bloque (0328/0331/0339/0340) y
+  las de ETF/fondos cotizados identificados como tales en el extracto
+  (assetCategory=FUND o subCategory=ETF/ETN) al bloque propio de IIC del
+  art. 75.3.j Reglamento IRPF nuevo en la Renta 2025 (2227/2229/2235/2236;
+  ayuda AEAT 7.6.6.2, Orden HAC/277/2026). Sin identificación en el extracto
+  no se adivina: la venta queda en acciones y el ticker se lista en
+  ``kind_unknown_tickers`` para que el usuario/gestor lo reclasifique si era
+  un ETF. Opciones/cripto no entran en GerarAI; si algún día se importan,
+  hay que enrutarlas a "otros elementos" (1626/1633/1637/1640).
 - El país de retención se aproxima con ``Company.domicile_country`` (el
   ledger no guarda país de retención por pago). Si falta, el país es
   "desconocido": NO se calcula deducción para ese bloque y se marca para
@@ -315,30 +319,30 @@ def build_casillas(dividends: list[dict], realized: list[dict], fiscal_year: int
             ),
         }
 
-    rows = []
-    transmission = Decimal("0")
-    acquisition = Decimal("0")
-    gains = Decimal("0")
-    losses = Decimal("0")
-    incomplete = False
+    def _group() -> dict:
+        return {"rows": [], "transmission": Decimal("0"), "acquisition": Decimal("0"),
+                "gains": Decimal("0"), "losses": Decimal("0"), "incomplete": False}
+
+    groups = {"acciones_negociadas": _group(), "etf_iic_75_3_j": _group()}
+    kind_unknown: list[str] = []
     for bucket in realized:
+        kind = bucket.get("asset_kind")
+        if kind == "etf":
+            group = groups["etf_iic_75_3_j"]
+        else:
+            group = groups["acciones_negociadas"]
+            if kind != "accion":
+                kind_unknown.append(str(bucket["ticker"]))
         for sale in bucket["sales"]:
             gain_base = sale["gain_base"]
-            # Transmision/adquisicion convertidas con el tipo de la fecha de
-            # venta, calculado en el motor FIFO (nunca derivado del resultado:
-            # la regla de los 2 meses rompe la proporcionalidad).
             proceeds_base = sale.get("proceeds_base")
             cost_base = sale.get("cost_base")
             over_sell = bool(sale.get("over_sell"))
-            # Venta sin compras que la cubran: el remanente se valora a coste
-            # cero, así que la base de adquisición no se conoce y la fila da
-            # N/D en adquisición y resultado (nunca el importe con el coste
-            # inventado). La transmisión sí es un dato observado y se conserva.
             if over_sell:
                 cost_base = None
                 gain_base = None
             if gain_base is None or proceeds_base is None or cost_base is None:
-                incomplete = True
+                group["incomplete"] = True
             row = {
                 "ticker": bucket["ticker"],
                 "date": sale["date"],
@@ -347,20 +351,17 @@ def build_casillas(dividends: list[dict], realized: list[dict], fiscal_year: int
                 "gain_base": _money(Decimal(str(gain_base))) if gain_base is not None else None,
                 "over_sell": over_sell,
             }
-            rows.append(row)
-            # Las sumas 0328/0331/0339/0340 son la suma de las filas tal como
-            # se teclean en Renta Web (en céntimos), no del importe sin
-            # redondear: así el total cuadra con lo que calcula el programa.
+            group["rows"].append(row)
             if row["transmission_base"] is not None:
-                transmission += Decimal(str(row["transmission_base"]))
+                group["transmission"] += Decimal(str(row["transmission_base"]))
             if row["acquisition_base"] is not None:
-                acquisition += Decimal(str(row["acquisition_base"]))
+                group["acquisition"] += Decimal(str(row["acquisition_base"]))
             if row["gain_base"] is not None:
                 row_gain = Decimal(str(row["gain_base"]))
                 if row_gain >= 0:
-                    gains += row_gain
+                    group["gains"] += row_gain
                 else:
-                    losses += -row_gain
+                    group["losses"] += -row_gain
 
     dividends_total = sum(
         # nosemgrep: gerarai-money-none-to-zero -- el total se publica como None si algun bloque es incompleto (dividend_incomplete, abajo)
@@ -378,13 +379,23 @@ def build_casillas(dividends: list[dict], realized: list[dict], fiscal_year: int
         "basis": CASILLAS_BASIS,
         "acciones_negociadas": {
             "pagina": "14 III (art. 37.1.a LIRPF)",
-            "rows": rows,
-            "0328_transmision_global": None if incomplete else _money(transmission),
-            "0331_adquisicion_global": None if incomplete else _money(acquisition),
-            "0339_suma_ganancias": None if incomplete else _money(gains),
-            "0340_suma_perdidas": None if incomplete else _money(losses),
-            "incomplete": incomplete,
+            "rows": groups["acciones_negociadas"]["rows"],
+            "0328_transmision_global": None if groups["acciones_negociadas"]["incomplete"] else _money(groups["acciones_negociadas"]["transmission"]),
+            "0331_adquisicion_global": None if groups["acciones_negociadas"]["incomplete"] else _money(groups["acciones_negociadas"]["acquisition"]),
+            "0339_suma_ganancias": None if groups["acciones_negociadas"]["incomplete"] else _money(groups["acciones_negociadas"]["gains"]),
+            "0340_suma_perdidas": None if groups["acciones_negociadas"]["incomplete"] else _money(groups["acciones_negociadas"]["losses"]),
+            "incomplete": groups["acciones_negociadas"]["incomplete"],
         },
+        "etf_iic_75_3_j": {
+            "pagina": "F2 IIC art. 75.3.j Reglamento IRPF (ETF/fondos cotizados)",
+            "rows": groups["etf_iic_75_3_j"]["rows"],
+            "2227_transmision_global": None if groups["etf_iic_75_3_j"]["incomplete"] else _money(groups["etf_iic_75_3_j"]["transmission"]),
+            "2229_adquisicion_global": None if groups["etf_iic_75_3_j"]["incomplete"] else _money(groups["etf_iic_75_3_j"]["acquisition"]),
+            "2235_suma_ganancias": None if groups["etf_iic_75_3_j"]["incomplete"] else _money(groups["etf_iic_75_3_j"]["gains"]),
+            "2236_suma_perdidas": None if groups["etf_iic_75_3_j"]["incomplete"] else _money(groups["etf_iic_75_3_j"]["losses"]),
+            "incomplete": groups["etf_iic_75_3_j"]["incomplete"],
+        },
+        "kind_unknown_tickers": sorted(set(kind_unknown)),
         "dividendos": {
             # Los pagos especiales (payment in lieu, return of capital,
             # lending) NO entran en la 0029: no son dividendos ordinarios y
@@ -394,8 +405,9 @@ def build_casillas(dividends: list[dict], realized: list[dict], fiscal_year: int
             "special_payment_tickers": special_tickers,
         },
         "notas": [
-            "Todas las transmisiones del ledger se tratan como acciones "
-            "negociadas en mercados regulados; opciones, cripto y fondos no "
+            "Los ETF identificados en el extracto van al bloque IIC del "
+            "art. 75.3.j (2227/2229); si un ticker de kind_unknown_tickers "
+            "era un ETF, muévelo a ese bloque. Opciones, cripto y fondos no "
             "cotizados irían a 'otros elementos patrimoniales' "
             "(1626/1633/1637) y no están soportados.",
             "La casilla 0327 es la denominación de los valores (texto), no "

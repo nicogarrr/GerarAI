@@ -291,6 +291,8 @@ export function FilingSection({ filing, year, dividends = [], realized = [], onP
         </Section>
     );
     const acciones = (casillas.acciones_negociadas ?? {}) as DataRecord;
+    const etf = (casillas.etf_iic_75_3_j ?? {}) as DataRecord;
+    const kindUnknown = Array.isArray(casillas.kind_unknown_tickers) ? casillas.kind_unknown_tickers as string[] : [];
     const dividendos = (casillas.dividendos ?? {}) as DataRecord;
     const dt = (filing.double_taxation ?? {}) as DataRecord;
     const lc = (filing.loss_compensation ?? {}) as DataRecord;
@@ -339,6 +341,15 @@ export function FilingSection({ filing, year, dividends = [], realized = [], onP
                         copyValue={acciones['0340_suma_perdidas']}
                     />
                 </CasillaGroup>
+
+                {(Array.isArray(etf.rows) && etf.rows.length > 0) && (
+                <CasillaGroup title={t('taxes.filing.sectionEtfTitle')}>
+                    <Row label={t('taxes.filing.row2227')} value={money(etf['2227_transmision_global'], f, t)} copyValue={etf['2227_transmision_global']} />
+                    <Row label={t('taxes.filing.row2229')} value={money(etf['2229_adquisicion_global'], f, t)} copyValue={etf['2229_adquisicion_global']} />
+                    <Row label={t('taxes.filing.row2235')} value={money(etf['2235_suma_ganancias'], f, t)} copyValue={etf['2235_suma_ganancias']} />
+                    <Row label={t('taxes.filing.row2236')} value={money(etf['2236_suma_perdidas'], f, t)} copyValue={etf['2236_suma_perdidas']} />
+                </CasillaGroup>
+                )}
 
                 <CasillaGroup title={t('taxes.filing.sectionIncomeTitle')}>
                     <Row
@@ -404,6 +415,7 @@ export function FilingSection({ filing, year, dividends = [], realized = [], onP
                 realized={realized}
             />
             <SaleCasillas key={filingSectionKey('sale-casillas', year)} rows={Array.isArray(acciones.rows) ? acciones.rows as DataRecord[] : []} />
+            {kindUnknown.length > 0 && <p className="mt-2 text-xs text-amber-300">{t('taxes.filing.kindUnknown', { tickers: kindUnknown.join(', ') })}</p>}
             <WarningList items={warnings} />
         </Section>
     );
