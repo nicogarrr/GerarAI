@@ -39,6 +39,15 @@ type WatchTimeline = {
   position: { held: boolean; label: string } | null;
 };
 
+const KIND_KEYS = {
+  produccion: 'labels.eventTypes.produccion',
+  lanzamiento: 'labels.eventTypes.lanzamiento',
+  permiso: 'labels.eventTypes.permiso',
+  capacidad: 'labels.eventTypes.capacidad',
+  cliente: 'labels.eventTypes.cliente',
+  financiacion: 'labels.eventTypes.financiacion',
+} as const;
+
 const STATE_CLASS: Record<string, string> = {
   confirmado: 'bg-emerald-500/10 text-emerald-300',
   cumplido: 'bg-emerald-500/10 text-emerald-300',
@@ -122,7 +131,7 @@ export function ThesisWatchPanel({ ticker }: { ticker: string }) {
                 <Badge className={STATE_CLASS[item.state] ?? STATE_CLASS.sin_datos}>
                   {item.state}
                 </Badge>
-                <span className="text-xs text-gray-500">{item.kind}</span>
+                <span className="text-xs text-gray-500">{item.kind in KIND_KEYS ? t(KIND_KEYS[item.kind as keyof typeof KIND_KEYS]) : item.kind}</span>
                 {item.expected_window ? (
                   <span className="text-xs text-gray-500">
                     {t('research.thesisWatch.expectedWindow')}: {item.expected_window}
@@ -160,7 +169,7 @@ export function ThesisWatchPanel({ ticker }: { ticker: string }) {
                   </p>
                 ) : null}
                 <blockquote className="mt-1 border-l-2 border-teal-500/40 pl-2 text-sm text-gray-300">
-                  «{event.quote}»
+                  <span className="text-xs text-gray-500">{t('research.thesisWatch.evidence')}: </span>«{event.quote}»
                 </blockquote>
                 {event.source_url && /^https:\/\//.test(event.source_url) ? (
                   <a

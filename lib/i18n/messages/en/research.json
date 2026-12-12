@@ -1213,7 +1213,9 @@
     "techEvMaShortUp": "The 21-day average crosses above the 50-day",
     "techEvMaShortDown": "The 21-day average crosses below the 50-day",
     "techEvMaLongUp": "Golden cross: the 50-day average crosses above the 200-day",
-    "techEvMaLongDown": "Death cross: the 50-day average crosses below the 200-day"
+    "techEvMaLongDown": "Death cross: the 50-day average crosses below the 200-day",
+    "lineFairValue": "Fair value · {source}",
+    "lineFairValueDistance": "Fair value · {source} · {distance}"
   },
   "memo": {
     "catalystNextEarnings": "Upcoming earnings",

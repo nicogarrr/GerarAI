@@ -80,7 +80,7 @@ describe('ProPicks track record display',()=>{
   expect(row).not.toHaveTextContent('SPY +2,0 %');
  });
  it('panel de pruebas: sin FX aplicado no publica bate a SPY; con FX, mediana USD y sin-FX aparte',async()=>{
-  const summary={currency:'USD',picks_total:5,picks_matured_90d:5,picks_measured_90d:4,picks_missing_outcome_90d:0,picks_missing_fx_90d:1,picks_stale_entry_90d:0,cohorts_matured_90d:1,cohorts_measured_90d:1,min_cohorts_for_claim:12,evidence_status:'insufficient_sample',distinct_tickers_measured_90d:4,median_pct_90d:0.1125,mean_pct_90d:0.09375,median_spy_pct_90d:0.1,median_excess_vs_spy_90d:0.0125,share_beating_spy_90d:0.5,share_negative_90d:0.25,median_pct_90d_net_est:0.11,median_excess_vs_spy_90d_net_est:0.01};
+  const summary={currency:'USD',picks_total:5,picks_matured_90d:5,picks_measured_90d:4,picks_missing_outcome_90d:0,picks_missing_fx_90d:1,picks_stale_entry_90d:0,cohorts_matured_90d:1,cohorts_measured_90d:1,min_cohorts_for_claim:12,evidence_status:'insufficient_sample' as const,distinct_tickers_measured_90d:4,median_pct_90d:0.1125,mean_pct_90d:0.09375,median_spy_pct_90d:0.1,median_excess_vs_spy_90d:0.0125,share_beating_spy_90d:0.5,share_negative_90d:0.25,median_pct_90d_net_est:0.11,median_excess_vs_spy_90d_net_est:0.01};
   mocks.load.mockResolvedValueOnce(data([pick()],{summary_90d:summary,benchmark:{symbol:'SPY',currency:'USD',fx_applied:false}}));
   const {unmount}=render(<TrackRecordView/>);
   expect(await screen.findByText(/no se publica comparación con SPY/)).toBeVisible();

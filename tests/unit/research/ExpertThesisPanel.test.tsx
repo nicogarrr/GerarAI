@@ -17,9 +17,9 @@ const thesis: ExpertThesis = {
     plan: ['fundamental', 'valuation', 'news'],
     sections: [
         { expert: 'fundamental', status: 'ok', summary: 'Crece con margen', stance: 'bullish',
-          claims: [{ text: 'Ingresos de 245 mil millones', refs: [1] }, { text: 'Caja neta positiva', refs: [2, 9] }] },
-        { expert: 'valuation', status: 'timeout', summary: '', stance: 'neutral', claims: [] },
-        { expert: 'news', status: 'no_data', summary: '', stance: 'neutral', claims: [] },
+          cited: 2, dropped: 1, claims: [{ text: 'Ingresos de 245 mil millones', refs: [1] }, { text: 'Caja neta positiva', refs: [2, 9] }] },
+        { expert: 'valuation', status: 'timeout', summary: '', stance: 'neutral', cited: 0, dropped: 0, claims: [] },
+        { expert: 'news', status: 'no_data', summary: '', stance: 'neutral', cited: 0, dropped: 0, claims: [] },
     ],
     sources: [
         { n: 1, title: 'Estados financieros · SEC EDGAR · FY · 2025', url: 'https://www.sec.gov/Archives/edgar/data/789019/x-index.htm' },

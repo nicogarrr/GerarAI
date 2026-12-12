@@ -59,7 +59,7 @@ export function negotiateLocale(
       const q = qParam ? Number(qParam.slice(2)) : 1;
       return { short: (tag ?? '').trim().toLowerCase().split('-')[0], q: Number.isFinite(q) ? q : 0, index };
     })
-    .filter((candidate) => candidate.q > 0 && isLocale(candidate.short))
+    .filter((candidate): candidate is { short: Locale; q: number; index: number } => candidate.q > 0 && isLocale(candidate.short))
     .sort((a, b) => b.q - a.q || a.index - b.index);
   return candidates[0]?.short ?? DEFAULT_LOCALE;
 }
