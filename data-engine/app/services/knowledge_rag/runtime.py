@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import threading
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FuturesTimeoutError
 from functools import lru_cache
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeVar
 
 from app.core.config import Settings, get_settings
 from app.services.knowledge_rag.chunking import ChunkConfig
@@ -102,6 +106,114 @@ def ensure_search_capacity(s: Settings) -> None:
             "camino legacy hasta subir el limite del contenedor o mover la "
             "busqueda al worker"
         )
+
+
+# Single-flight COMPARTIDO de la busqueda v2 (A20): el chat (frontera
+# unificada) y POST /query corren en el mismo proceso backend; con un lock
+# por camino, una pregunta de doctrina y un /query simultaneos apilaban dos
+# reranks (OOM/latencia doble). Un solo lock para todo el proceso.
+SEARCH_LOCK = threading.Lock()
+
+_T = TypeVar("_T")
+
+
+def run_search_bounded(run: Callable[[], _T], *, timeout_s: float) -> _T:
+    """Busqueda v2 en un hilo con deadline y single-flight (A19/A20).
+
+    Al vencer el deadline el hilo sigue hasta terminar (ONNX no se puede
+    matar) pero el single-flight impide apilar otra busqueda encima; el
+    llamante degrada (chat: legacy con nota; /query: 503 honesto).
+    """
+    if not SEARCH_LOCK.acquire(blocking=False):
+        raise KnowledgeSearchUnavailable(
+            "knowledge_rag_v2 omitido: ya hay una busqueda v2 en curso en "
+            "este proceso (single-flight); responde el camino legacy"
+        )
+    executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="knowledge-v2")
+
+    def _guarded():
+        try:
+            return run()
+        finally:
+            SEARCH_LOCK.release()
+
+    future = executor.submit(_guarded)
+    executor.shutdown(wait=False)
+    try:
+        return future.result(timeout=timeout_s)
+    except FuturesTimeoutError as exc:
+        raise KnowledgeSearchUnavailable(
+            f"knowledge_rag_v2 omitido: la busqueda supero el deadline de "
+            f"{timeout_s:.0f} s de la pata v2 (sigue en segundo plano sin "
+            "apilar otra); responde el camino legacy"
+        ) from exc
+
+
+def models_loaded(s: Settings) -> bool:
+    """True solo si los modelos v2 estan REALMENTE cargados en este proceso.
+
+    A20: ``mark_models_warm`` se llamaba en un ``finally`` tras cualquier
+    intento, tambien si la busqueda fallaba ANTES de cargar nada (Qdrant
+    caido, pesos ausentes): la guarda de memoria quedaba desactivada para
+    siempre y la siguiente busqueda cargaba e5-large + reranker sin exigir
+    margen (el OOM que la guarda existe para evitar). Se comprueba la cache
+    real: denso en ``hybrid_retrieval._MODEL_CACHE`` y encoder del reranker
+    construido (si hay reranker configurado).
+    """
+    try:
+        from app.services.hybrid_retrieval import _MODEL_CACHE
+
+        dense_loaded = any(
+            kind == "dense" and model == s.knowledge_rag_dense_model
+            for kind, _cls, model in _MODEL_CACHE
+        )
+    except Exception:  # noqa: BLE001 - sin dato, no se marca caliente
+        return False
+    if not dense_loaded:
+        return False
+    if s.knowledge_rag_reranker_model:
+        # El objeto FastembedReranker existe desde make_postprocessors, pero
+        # el encoder ONNX solo se construye en el primer score().
+        return _reranker_encoder_loaded(s)
+    return True
+
+
+def _reranker_encoder_loaded(s: Settings) -> bool:
+    passage_chars = int(getattr(s, "knowledge_rag_rerank_passage_chars", 0) or 0)
+    # _reranker es lru_cache: llamarlo devuelve la instancia cacheada si ya
+    # existia; si no existia la crea (barato: el encoder es perezoso) y su
+    # _encoder sera None, que es justo lo que se quiere detectar.
+    instance = _reranker(s.knowledge_rag_reranker_model, passage_chars)
+    return getattr(instance, "_encoder", None) is not None
+
+
+def mark_models_warm_if_loaded(s: Settings) -> bool:
+    """Marca caliente solo con los modelos cargados de verdad (ver arriba)."""
+    if models_loaded(s):
+        mark_models_warm()
+        return True
+    return False
+
+
+def search_capacity_status(s: Settings) -> dict:
+    """Capacidad de busqueda v2 EN ESTE proceso, para /status (A20).
+
+    Sin esto /status decia enabled+gate activo mientras la guarda de
+    memoria omitia la pata v2 en cada pregunta del backend (verificado en
+    prod 2026-12-12: 1,67 GiB libres < 2,4 exigidos): estado verde y
+    busqueda imposible a la vez. El checklist del domingo necesita este
+    numero, no solo el flag.
+    """
+    headroom = cgroup_headroom_bytes()
+    min_gb = float(getattr(s, "knowledge_rag_min_headroom_gb", 0.0) or 0.0)
+    available = _models_warm or min_gb <= 0 or headroom is None or headroom >= min_gb * (1 << 30)
+    return {
+        "search_timeout_s": float(getattr(s, "knowledge_rag_search_timeout_s", 20.0) or 20.0),
+        "min_headroom_gb": min_gb,
+        "headroom_gib": round(headroom / (1 << 30), 3) if headroom is not None else None,
+        "models_warm": _models_warm,
+        "search_available_in_this_process": bool(available),
+    }
 
 
 def require_enabled(settings: Settings | None = None) -> Settings:

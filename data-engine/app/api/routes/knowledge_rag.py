@@ -198,6 +198,14 @@ async def query(payload: QueryRequest, db: Session = Depends(get_db)) -> dict:
         as_of_to=payload.as_of_to,
     )
 
+    # Guarda de memoria (A19) ANTES de la traduccion (A20): sin margen en
+    # el cgroup la respuesta es 503 y traducir antes quemaba una llamada
+    # LLM (cuota) por cada /query en espanol para acabar en el mismo 503.
+    try:
+        runtime.ensure_search_capacity(settings)
+    except runtime.KnowledgeSearchUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
     # F372: si la pregunta parece espanol se busca tambien con su traduccion
     # al ingles. Sin LLM disponible degrada a solo la original, con nota.
     query_variants: list[str] = []
@@ -234,6 +242,15 @@ async def query(payload: QueryRequest, db: Session = Depends(get_db)) -> dict:
         min_rerank_score = None
 
     def run():
+        try:
+            return _run_search()
+        finally:
+            # En el hilo de busqueda (A20): si el deadline vence, este hilo
+            # sigue y marca caliente al terminar de cargar; marcar en el
+            # finally de la ruta llegaba antes de que cargaran.
+            runtime.mark_models_warm_if_loaded(settings)
+
+    def _run_search():
         with SessionLocal(bind=worker_bind) as worker_db:
             worker_db.info.update(tenant_info)
             return search_knowledge(
@@ -256,23 +273,27 @@ async def query(payload: QueryRequest, db: Session = Depends(get_db)) -> dict:
                 min_rerank_score=min_rerank_score,
             )
 
-    # Guarda de memoria (A19): sin margen en el cgroup, cargar e5-large +
-    # reranker en el backend (cap 2,5 GiB en prod) arriesga OOM de la API
-    # entera. 503 honesto con el motivo, no un 500 ni un proceso muerto.
-    try:
-        runtime.ensure_search_capacity(settings)
-    except runtime.KnowledgeSearchUnavailable as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    # Deadline + single-flight compartidos con la pata v2 del chat (A20):
+    # /query no tenia ninguno de los dos, asi que N consultas simultaneas
+    # apilaban N reranks en el backend (el OOM que #8161 cerro en el chat
+    # seguia abierto por esta puerta) y una busqueda en frio ocupaba el
+    # hilo sin limite. Al vencer, 503 honesto; el hilo sigue en segundo
+    # plano calentando modelos y el reintento entra caliente.
+    def run_bounded():
+        return runtime.run_search_bounded(
+            run,
+            timeout_s=float(
+                getattr(settings, "knowledge_rag_search_timeout_s", 20.0) or 20.0
+            ),
+        )
 
     try:
-        result = await run_in_threadpool(run)
+        result = await run_in_threadpool(run_bounded)
+    except runtime.KnowledgeSearchUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:
         _logger.exception("knowledge query failed")
         raise HTTPException(status_code=503, detail="Knowledge index unavailable") from exc
-    finally:
-        # Ver unified_retrieval: tras el primer intento los modelos ya
-        # consumen el margen; no re-exigirlo aunque la busqueda falle.
-        runtime.mark_models_warm()
     notes = [*translation_notes, *result.notes]
     if rerank_gate_note is not None:
         notes.append(rerank_gate_note)
@@ -361,4 +382,7 @@ def status() -> dict:
         "qdrant_reachable": qdrant_reachable,
         "collection_exists": collection_exists,
         "child_max_tokens": s.knowledge_rag_child_max_tokens,
+        # Capacidad real en este proceso (A20): enabled+gate no basta si la
+        # guarda de memoria omite la busqueda aqui.
+        **runtime.search_capacity_status(s),
     }

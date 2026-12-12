@@ -36,10 +36,7 @@ from __future__ import annotations
 
 import logging
 import re
-import threading
 from collections.abc import Callable, Sequence
-from concurrent.futures import ThreadPoolExecutor
-from concurrent.futures import TimeoutError as FuturesTimeoutError
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -299,44 +296,40 @@ class _KnowledgeDegraded(RuntimeError):
 
 # Single-flight de la pata v2 (A19): e5-large + reranker en CPU saturan el
 # contenedor; dos busquedas simultaneas no van el doble de rapido, van a
-# OOM/latencia doble. La segunda degrada al instante con nota.
-_V2_SEARCH_LOCK = threading.Lock()
+# OOM/latencia doble. La segunda degrada al instante con nota. El lock y el
+# deadline viven en runtime (A20) para compartirlos con POST /query, que
+# corre en el mismo proceso: un lock por camino apilaba dos reranks.
+def _v2_search_lock():
+    from app.services.knowledge_rag import runtime
+
+    return runtime.SEARCH_LOCK
+
+
+class _LockAlias:
+    """Compatibilidad: los tests observan ``_V2_SEARCH_LOCK.locked()``."""
+
+    def locked(self) -> bool:
+        return _v2_search_lock().locked()
+
+
+_V2_SEARCH_LOCK = _LockAlias()
 
 
 def _run_v2_with_deadline(run: Callable[[], Any], *, timeout_s: float) -> Any:
-    """Ejecuta la busqueda v2 en un hilo con deadline y single-flight.
+    """Deadline + single-flight de la pata v2 (ver runtime.run_search_bounded).
 
     Sin esto (A19, medido en prod) la busqueda sincrona bloqueaba el event
     loop del backend durante minutos a 0,5 CPU (~60 s/caso a 2 CPU con la
     VM cargada): el deadline total del chat (45 s, ``bounded_chat``) no
     puede interrumpir codigo sincrono y el cliente (55 s) abandonaba sin
-    respuesta. Al vencer, el hilo sigue hasta terminar (ONNX no se puede
-    matar) pero el single-flight impide apilar otra busqueda encima y el
-    chat degrada a legacy/lexico con nota honesta.
+    respuesta.
     """
-    if not _V2_SEARCH_LOCK.acquire(blocking=False):
-        raise _KnowledgeDegraded(
-            "knowledge_rag_v2 omitido: ya hay una busqueda v2 en curso en "
-            "este proceso (single-flight); responde el camino legacy"
-        )
-    executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="knowledge-v2")
+    from app.services.knowledge_rag import runtime
 
-    def _guarded():
-        try:
-            return run()
-        finally:
-            _V2_SEARCH_LOCK.release()
-
-    future = executor.submit(_guarded)
-    executor.shutdown(wait=False)
     try:
-        return future.result(timeout=timeout_s)
-    except FuturesTimeoutError as exc:
-        raise _KnowledgeDegraded(
-            f"knowledge_rag_v2 omitido: la busqueda supero el deadline de "
-            f"{timeout_s:.0f} s de la pata v2 (sigue en segundo plano sin "
-            "apilar otra); responde el camino legacy"
-        ) from exc
+        return runtime.run_search_bounded(run, timeout_s=timeout_s)
+    except runtime.KnowledgeSearchUnavailable as exc:
+        raise _KnowledgeDegraded(str(exc)) from exc
 
 
 def _default_knowledge_search(
@@ -436,15 +429,20 @@ def _default_knowledge_search(
         # que el llamante ejecuta despues sobre esa misma sesion.
         from app.core.database import SessionLocal
 
+        # Mismo bind que el llamante (A20): sesion propia no significa otra
+        # base de datos. SessionLocal() a secas ignoraba el bind del
+        # llamante (rompio test_unified_retrieval_routing en main desde
+        # #8161: la sesion nueva no veia la BD en memoria del test; en un
+        # despliegue con bind distinto leeria la BD equivocada).
+        bind = db.get_bind() if db is not None and hasattr(db, "get_bind") else None
         try:
-            with SessionLocal() as session:
+            with SessionLocal(bind=bind) as session:
                 return _run_with_session(session)
         finally:
-            # Calientes aunque venza el deadline o falle la busqueda: el
-            # hilo ya cargo (o intento cargar) los modelos y el margen del
-            # cgroup ya lo consumen ellos; sin esto, tras un timeout la
-            # guarda bloquearia la pata v2 para siempre en este proceso.
-            runtime.mark_models_warm()
+            # Calientes solo si los modelos se cargaron DE VERDAD (A20):
+            # marcar tras un fallo previo a la carga (Qdrant caido, pesos
+            # ausentes) desactivaba la guarda de memoria para siempre.
+            runtime.mark_models_warm_if_loaded(settings)
 
     result = _run_v2_with_deadline(
         _run_own_session,
