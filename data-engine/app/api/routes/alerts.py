@@ -916,6 +916,33 @@ def remove_push_device(payload: PushEndpointIn, db: Session = Depends(get_db)) -
     return {"removed": row is not None}
 
 
+class DeliveryTestIn(BaseModel):
+    channel: Literal["telegram", "email", "push"]
+
+
+class DeliveryTestOut(BaseModel):
+    channel: str
+    status: str
+    error: str | None = None
+    retry_after_seconds: int | None = None
+
+
+@router.post("/delivery-test", response_model=DeliveryTestOut)
+def delivery_test(payload: DeliveryTestIn, db: Session = Depends(get_db)) -> dict:
+    """Prueba de entrega al destino propio verificado, 1/hora y canal.
+
+    Acredita que el canal llega sin crear alertas ni tocar el outbox; el
+    mensaje va rotulado como prueba. Sin destino/configuracion no envia
+    nada y no consume el enfriamiento.
+    """
+    from app.services.delivery_test import send_delivery_test
+
+    tenant, user = db.info.get("tenant_id"), db.info.get("user_id")
+    if not tenant or not user:
+        raise ui_error(401, "verified_identity_required")
+    return send_delivery_test(db, get_settings(), payload.channel)
+
+
 @router.put("/push/preferences/{event_type}", response_model=PushPreferenceOut)
 def set_push_preference(event_type: PushEventType, payload: PushPreferenceIn,
                         db: Session = Depends(get_db)) -> dict:
