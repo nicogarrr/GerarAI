@@ -781,7 +781,7 @@ async function ResearchIndexSection({
                         {scope !== 'mine' ? <input name="scope" type="hidden" value={scope} /> : null}
                         {sort !== 'relevance' ? <input name="sort" type="hidden" value={sort} /> : null}
                         <TickerSearchInput
-                            className="min-w-0 flex-1 rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 py-2 text-sm text-gray-100 placeholder:text-gray-500 focus:border-teal-400 focus:outline-none sm:max-w-xs sm:flex-none"
+                            className="min-w-0 flex-1 rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 py-2 text-sm text-gray-100 placeholder:text-gray-500 focus-visible:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:max-w-xs sm:flex-none"
                             defaultValue={query}
                             id="research-index-q"
                             name="q"

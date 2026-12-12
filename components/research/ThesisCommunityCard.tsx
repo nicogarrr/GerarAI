@@ -370,7 +370,7 @@ export function ThesisCommunityCard({
                 autoComplete="off"
                 onChange={(event) => setUsernameDraft(event.target.value)}
                 placeholder={t('auth.signUp.usernamePlaceholder')}
-                className="mt-2 w-full rounded-lg border border-gray-700 bg-transparent p-3 text-base text-gray-100 placeholder:text-gray-500 focus:border-gray-500 focus:outline-none sm:text-sm"
+                className="mt-2 w-full rounded-lg border border-gray-700 bg-transparent p-3 text-base text-gray-100 placeholder:text-gray-500 focus-visible:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
                 data-testid="thesis-username-input"
               />
               <p className="mt-1 text-xs text-gray-500" data-testid="thesis-username-hint">{t('auth.signUp.usernameHint')}</p>
@@ -405,7 +405,7 @@ export function ThesisCommunityCard({
               rows={3}
               onChange={(event) => setDraft(event.target.value)}
               placeholder={t('ui.thesisCommunity.placeholder')}
-              className="w-full rounded-lg border border-gray-700 bg-transparent p-3 text-base text-gray-100 placeholder:text-gray-500 focus:border-gray-500 focus:outline-none sm:text-sm"
+              className="w-full rounded-lg border border-gray-700 bg-transparent p-3 text-base text-gray-100 placeholder:text-gray-500 focus-visible:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
             />
             <div className="mt-1 flex items-center justify-between gap-3">
               <p className="text-xs text-gray-500">
