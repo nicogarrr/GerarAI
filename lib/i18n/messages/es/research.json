@@ -1556,7 +1556,20 @@
     "searchAria": "Buscar documentos",
     "searchPlaceholder": "Buscar por título o tipo",
     "noMatch": "Ningún documento coincide con la búsqueda.",
-    "pagerUnit": "documentos"
+    "pagerUnit": "documentos",
+    "summary": "{count} documentos guardados · fuentes primarias primero",
+    "showAll": "Ver todos los documentos ({count})",
+    "showLess": "Mostrar solo los principales",
+    "gloss10q": "10-Q: informe trimestral",
+    "gloss10k": "10-K: informe anual",
+    "gloss8k": "8-K: hecho relevante comunicado a la SEC",
+    "gloss6k": "6-K: informe de empresa extranjera a la SEC",
+    "gloss20f": "20-F: informe anual de empresa extranjera",
+    "glossDef14a": "DEF 14A: convocatoria y propuestas de la junta de accionistas",
+    "gloss13d": "13D: gran accionista que puede buscar influir en la empresa",
+    "gloss13g": "13G: gran accionista pasivo, no una compra",
+    "gloss13f": "13F: cartera trimestral de un gestor institucional",
+    "glossForm4": "Form 4: operación de un insider declarada a la SEC"
   },
   "lessonsSection": {
     "proposed": "Lecciones propuestas",
@@ -2202,7 +2215,13 @@
     "filedOn": "Presentado {date}",
     "pending": "Documento pendiente de lectura completa; los campos no verificados figuran como N/D.",
     "secDocument": "Documento SEC",
-    "sourceUnknown": "Fuente N/D"
+    "sourceUnknown": "Fuente N/D",
+    "summary": "{count} declaraciones · mayor participación declarada: {holder} ({percent}, posición a {date})",
+    "summaryUnverified": "{count} declaraciones, ninguna con participación verificada todavía: están agrupadas abajo como sin verificar.",
+    "showAll": "Ver todas las declaraciones verificadas ({count})",
+    "unverifiedGroup": "Sin verificar ({count}): campos pendientes de lectura; no cuentan en el resumen",
+    "form13d": "13D · gran accionista que puede buscar influir en la empresa (declaración de posición, no una compra de hoy)",
+    "form13g": "13G · gran accionista pasivo (declaración de posición, no una compra)"
   },
   "tickerNotFound": {
     "title": "Acción no encontrada",
@@ -2867,7 +2886,11 @@
     "filing": "Ver {form}",
     "footer": "{source}. {filings} filings desde {from}. El código P incluye compras privadas. Neto sin ejercicios, concesiones, retenciones ni regalos.",
     "showing": "Mostrando {shown} de {total}.",
-    "recentMarketTitle": "Últimas compras y ventas en mercado"
+    "recentMarketTitle": "Últimas compras y ventas en mercado",
+    "summaryLine": "En 12 meses: neto {net} · {buys} compras y {sells} ventas en mercado.",
+    "showMore": "Ver más operaciones cargadas ({count})",
+    "unverifiedGroup": "Sin verificar ({count}): sin acciones declaradas; fuera de la lista principal",
+    "formGloss": "Form 4/5: operación de un insider (directivo o gran accionista) declarada a la SEC."
   },
   "politicos": {
     "title": "Políticos",

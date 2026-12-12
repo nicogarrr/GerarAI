@@ -181,3 +181,17 @@ it('insider names drop SEC honorific tokens (Mr) but keep suffixes', () => {
   expect(displayInsiderName(null)).toBe('—');
   expect(displayInsiderName('Mr')).toBe('Mr');
 });
+
+it('insiders: resumen 12 meses, 5 filas a la vista, resto y sin verificar plegados', () => {
+  const rows = Array.from({ length: 8 }, (_, i) => ({
+    ...summary.transactions[0], insider: `INSIDER ${i}`, accession_number: `acc-${i}`,
+  }));
+  const unverified = { ...summary.transactions[0], insider: 'SIN ACCIONES', accession_number: 'acc-x', shares: null, price: null, value: null };
+  const { container } = render(<InsidersSection summary={{ ...summary, transactions: [...rows, unverified], transactions_total: 9 }} ticker="POOL" />);
+  expect(screen.getByText(/En 12 meses: neto .* · 10 compras y 5 ventas en mercado/)).toBeTruthy();
+  expect(screen.getByText(/Form 4\/5: operación de un insider/)).toBeTruthy();
+  expect(screen.getByText('Ver más operaciones cargadas (3)')).toBeTruthy();
+  expect(screen.getByText(/Sin verificar \(1\)/)).toBeTruthy();
+  const lists = container.querySelectorAll('ul');
+  expect(lists[lists.length - 3].querySelectorAll('li')).toHaveLength(5);
+});

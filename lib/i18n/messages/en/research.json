@@ -1556,7 +1556,20 @@
     "searchAria": "Search documents",
     "searchPlaceholder": "Search by title or type",
     "noMatch": "No documents match your search.",
-    "pagerUnit": "documents"
+    "pagerUnit": "documents",
+    "summary": "{count} documents stored · primary sources first",
+    "showAll": "See all documents ({count})",
+    "showLess": "Show only the main ones",
+    "gloss10q": "10-Q: quarterly report",
+    "gloss10k": "10-K: annual report",
+    "gloss8k": "8-K: material event reported to the SEC",
+    "gloss6k": "6-K: foreign company report to the SEC",
+    "gloss20f": "20-F: foreign company annual report",
+    "glossDef14a": "DEF 14A: shareholder meeting proxy statement",
+    "gloss13d": "13D: major shareholder who may seek to influence the company",
+    "gloss13g": "13G: passive major shareholder, not a purchase",
+    "gloss13f": "13F: institutional manager quarterly holdings",
+    "glossForm4": "Form 4: insider transaction reported to the SEC"
   },
   "lessonsSection": {
     "proposed": "Lessons proposed",
@@ -2202,7 +2215,13 @@
     "filedOn": "Filed {date}",
     "pending": "Document not fully read yet; unverified fields show as N/A.",
     "secDocument": "SEC document",
-    "sourceUnknown": "Source N/A"
+    "sourceUnknown": "Source N/A",
+    "summary": "{count} filings · largest declared stake: {holder} ({percent}, position as of {date})",
+    "summaryUnverified": "{count} filings, none with a verified stake yet: they are grouped below as unverified.",
+    "showAll": "See all verified filings ({count})",
+    "unverifiedGroup": "Unverified ({count}): fields not fully read yet; excluded from the summary",
+    "form13d": "13D · major shareholder who may seek to influence the company (position filing, not a purchase today)",
+    "form13g": "13G · passive major shareholder (position filing, not a purchase)"
   },
   "tickerNotFound": {
     "title": "Stock not found",
@@ -2867,7 +2886,11 @@
     "filing": "View {form}",
     "footer": "{source}. {filings} filings since {from}. Code P includes private purchases. Net excludes exercises, awards, tax withholding and gifts.",
     "showing": "Showing {shown} of {total}.",
-    "recentMarketTitle": "Latest open-market buys and sales"
+    "recentMarketTitle": "Latest open-market buys and sales",
+    "summaryLine": "Over 12 months: net {net} · {buys} open-market buys and {sells} sales.",
+    "showMore": "See more loaded transactions ({count})",
+    "unverifiedGroup": "Unverified ({count}): no shares declared; kept out of the main list",
+    "formGloss": "Form 4/5: transaction by an insider (executive or major shareholder) reported to the SEC."
   },
   "politicos": {
     "title": "Politicians",

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { DocumentsList, type DocumentRow } from '@/components/research/DocumentsList';
@@ -61,5 +61,21 @@ describe('DocumentsList orden', () => {
         );
         const ordered = Array.from(document.querySelectorAll('.font-medium')).map((el) => el.textContent);
         expect(ordered).toEqual(['8-K reciente', '8-K antiguo', '8-K sin fecha']);
+    });
+
+    it('divulgación progresiva: resumen, 5 principales, glosa 10-Q una vez y ver todos', () => {
+        const docs = Array.from({ length: 7 }, (_, i) => row({
+            id: i + 1,
+            title: i < 2 ? `ASTS 10-Q trimestre ${i}` : `Documento ${i}`,
+            tierRank: tierRankFuente('tier_1_regulatory'),
+            publishedTs: `2026-0${7 - i}-01`,
+        }));
+        render(<DocumentsList documents={docs} />);
+        expect(screen.getByText(/7 documentos guardados/)).toBeTruthy();
+        expect(document.querySelectorAll('.font-medium')).toHaveLength(5);
+        expect(screen.getAllByText(/10-Q: informe trimestral/)).toHaveLength(1);
+        fireEvent.click(screen.getByRole('button', { name: 'Ver todos los documentos (7)' }));
+        expect(document.querySelectorAll('.font-medium')).toHaveLength(7);
+        expect(screen.getByRole('button', { name: 'Mostrar solo los principales' })).toBeTruthy();
     });
 });
