@@ -53,6 +53,11 @@ from app.services.memo_text_es import date_es, percent_es
 from app.services.number_format import format_compact_es
 from app.services.prompt_registry import get_prompt
 from app.services.text_clip import clip_words
+from app.services.thesis_discovery_sweep import (
+    discovery_sweep_enabled,
+    discovery_sweep_prompt_block,
+    run_discovery_sweep,
+)
 from app.services.thesis_narrative_common import narrative_reasoning_effort as _effort
 from app.services.thesis_narrative_llm import _source_locator
 from app.services.thesis_professional_standard import (
@@ -1230,6 +1235,8 @@ def _build_request(facts: list[dict], extra_note: str | None = None) -> LLMReque
     system = _prompt().text
     if professional_standard_enabled():
         system += professional_standard_prompt_block()
+    if discovery_sweep_enabled():
+        system += discovery_sweep_prompt_block()
     return LLMRequest(
         messages=[
             Message("system", system),
@@ -1337,6 +1344,46 @@ def maybe_deep_narrative(
         fact_locators=_resolve_fact_locators(db, long_term_model),
         ownership_facts=ownership_facts,
     )
+    if discovery_sweep_enabled():
+        # Barrido automático (tras flag): geografía, JV/acuerdos y últimas
+        # noticias descubiertos en lo ingerido entran como hechos citables
+        # con su cita literal; los huecos buscados y no encontrados entran
+        # como hecho de ausencia para declararlos, no para rellenarlos.
+        # Apagado, el paquete es byte a byte el de antes. Un fallo del
+        # barrido no degrada la narrativa determinista.
+        try:
+            sweep = run_discovery_sweep(db, company)
+        except Exception:  # noqa: BLE001 - el barrido nunca rompe la tesis
+            logger.warning(
+                "barrido de descubrimiento falló; narrativa sin barrido",
+                exc_info=True,
+            )
+            sweep = None
+        if sweep is not None:
+            labels = {
+                "geography": "Geografía descubierta en fuentes ingeridas",
+                "agreements_jv": "Joint venture/acuerdo descubierto en fuentes ingeridas",
+                "latest_news": "Última noticia relevante ingerida",
+            }
+            for finding in sweep.findings[:24]:
+                facts.append({
+                    "id": _fact_id(len(facts) + 1),
+                    "texto": f"{labels[finding.category]}: {finding.quote}",
+                    "fuente": finding.source_url or (
+                        f"{finding.source_title}"
+                        + (f", {finding.published_at}" if finding.published_at else "")
+                    ),
+                })
+            for gap in sweep.gaps:
+                facts.append({
+                    "id": _fact_id(len(facts) + 1),
+                    "texto": (
+                        "Hueco del barrido de completitud: "
+                        f"{labels[gap.category]} sin ningún hecho en las "
+                        f"fuentes ingeridas. Buscado en: {gap.searched_es}."
+                    ),
+                    "fuente": "Barrido automático de completitud sobre fuentes ingeridas.",
+                })
     if len(facts) < 3:
         # Sin minimo de hechos anclados no hay explicacion honesta que redactar.
         return None
