@@ -1,4 +1,4 @@
-"""A18: Joyas reutiliza los aptos del run completado de hoy.
+"""A18/A19: Joyas reutiliza los aptos del ultimo run completado util.
 
 Medido en prod 2026-12-12 (servicio, una vez): embudo 21,2 s +
 find_gems 1,3 s por carga de Joyas, aunque el actor diario persiste
@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.api.routes import propicks
 from app.core.database import Base
 from app.models import Company, ProPickCandidate, ProPickRun, Tenant
-from app.services.propicks_funnel_service import load_todays_passed_results
+from app.services.propicks_funnel_service import load_latest_passed_results
 
 
 def _db() -> Session:
@@ -77,14 +77,17 @@ def test_reusa_aptos_de_hoy_con_sus_metricas():
         ])
         db.commit()
 
-        results = load_todays_passed_results(db)
+        results = load_latest_passed_results(db)
         assert results is not None
         assert [r.company_id for r in results] == [gem.id]
         assert results[0].passed is True
         assert results[0].metrics["roic"] == 0.2
 
 
-def test_sin_run_de_hoy_devuelve_none():
+def test_run_de_ayer_se_reusa_es_la_seleccion_vigente():
+    # A19: el actor diario corre 21:30 UTC; de dia el run util es el de
+    # anoche. Con la ventana "hoy UTC" de A18, Joyas re-ejecutaba el
+    # embudo en cada carga diurna (verificado en prod 2026-12-12).
     with _db() as db:
         company = _company(db, "OLD")
         run = _run(db, days_ago=1)
@@ -94,14 +97,29 @@ def test_sin_run_de_hoy_devuelve_none():
             failed_gates=[], metrics={}, coverage={},
         ))
         db.commit()
-        assert load_todays_passed_results(db) is None
+        results = load_latest_passed_results(db)
+        assert results is not None
+        assert [r.company_id for r in results] == [company.id]
+
+
+def test_run_mas_viejo_que_96h_no_se_reusa():
+    with _db() as db:
+        company = _company(db, "STALE")
+        run = _run(db, days_ago=5)
+        db.add(ProPickCandidate(
+            tenant_id=db.info["tenant_id"], run_id=run.id,
+            company_id=company.id, passed=True, score=70.0,
+            failed_gates=[], metrics={}, coverage={},
+        ))
+        db.commit()
+        assert load_latest_passed_results(db) is None
 
 
 def test_run_de_hoy_con_cero_aptos_no_se_reusa():
     with _db() as db:
         _run(db, passed_count=0)
         db.commit()
-        assert load_todays_passed_results(db) is None
+        assert load_latest_passed_results(db) is None
 
 
 def test_ruta_joyas_no_ejecuta_embudo_si_hay_run_de_hoy(monkeypatch):
@@ -110,7 +128,7 @@ def test_ruta_joyas_no_ejecuta_embudo_si_hay_run_de_hoy(monkeypatch):
     gem = SimpleNamespace(ticker="GEM", name="Gem Co", score=50.0,
                           market_cap=1e9, reasons=[])
     monkeypatch.setattr(
-        propicks, "load_todays_passed_results",
+        propicks, "load_latest_passed_results",
         lambda db: [SimpleNamespace(company_id=1, passed=True)],
     )
 

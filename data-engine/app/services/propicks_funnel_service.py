@@ -889,10 +889,23 @@ def prune_old_runs(
     return {"runs": len(old_ids), "candidates": candidates}
 
 
-def _todays_completed_run(db: Session, *, top_n: int) -> ProPickRun | None:
+# A19: el actor diario corre a las 21:30 UTC (tras el cierre US), asi que
+# "el run de hoy" solo existe de 21:30 a 24:00 UTC; el resto del dia la
+# seleccion vigente es el run de anoche, que es el que ya sirve /runs.
+# Joyas reutiliza el ultimo run completado si tiene como mucho 96 h
+# (cubre fin de semana + festivo: viernes 21:30 -> martes 21:30); mas
+# viejo que eso, el embudo en vivo bajo lease como hasta ahora, para que
+# un scheduler caido no congele las joyas en una seleccion rancia.
+GEMS_REUSE_MAX_AGE = timedelta(hours=96)
+
+
+def _todays_completed_run(
+    db: Session, *, top_n: int, since=None,
+) -> ProPickRun | None:
     from datetime import UTC, datetime
 
-    start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    start = since or datetime.now(UTC).replace(
+        hour=0, minute=0, second=0, microsecond=0)
     return db.scalar(
         select(ProPickRun)
         .where(
@@ -910,8 +923,8 @@ def _todays_completed_run(db: Session, *, top_n: int) -> ProPickRun | None:
     )
 
 
-def load_todays_passed_results(db: Session) -> list[FunnelResult] | None:
-    """Aptos del run completado de hoy (UTC), o None si no hay uno util.
+def load_latest_passed_results(db: Session) -> list[FunnelResult] | None:
+    """Aptos del ultimo run completado util (<=96 h), o None si no hay.
 
     Joyas/revision re-ejecutaban el embudo completo en cada carga
     (medido en prod 2026-12-12: embudo 21,2 s + find_gems 1,3 s) aunque
@@ -922,12 +935,22 @@ def load_todays_passed_results(db: Session) -> list[FunnelResult] | None:
     leyendo en vivo dentro de find_gems. La cadencia de gates/score
     pasa a ser la del run de hoy, la misma que ya sirve /runs.
 
-    Un run de hoy con 0 aptos no es reutilizable (misma regla que
-    list_runs: no es una seleccion util; el embudo en vivo puede pasar
-    empresas que a primera hora no pasaban). Sin run util -> None y el
-    llamante ejecuta el embudo bajo lease como hasta ahora.
+    Un run con 0 aptos no es reutilizable (misma regla que list_runs:
+    no es una seleccion util; el embudo en vivo puede pasar empresas
+    que a primera hora no pasaban). Sin run util -> None y el llamante
+    ejecuta el embudo bajo lease como hasta ahora.
+
+    A19: la ventana de A18 era el dia UTC en curso, pero el actor
+    diario corre 21:30 UTC: verificado en prod 2026-12-12 ~11:20 CET,
+    cero runs de hoy y ultimo run 2026-12-11 21:43 UTC, asi que Joyas
+    re-ejecutaba el embudo (~22,5 s) en cada carga diurna sin
+    persistirlo. La seleccion vigente entre corridas diarias es ese
+    run de anoche; reutilizarlo es la misma cadencia que /runs.
     """
-    run = _todays_completed_run(db, top_n=0)
+    from datetime import UTC, datetime
+
+    run = _todays_completed_run(
+        db, top_n=0, since=datetime.now(UTC) - GEMS_REUSE_MAX_AGE)
     if run is None or run.passed_count <= 0:
         return None
     rows = db.execute(
@@ -952,6 +975,10 @@ def load_todays_passed_results(db: Session) -> list[FunnelResult] | None:
         )
         for row in rows
     ]
+
+
+# Nombre A18, conservado para no romper imports externos del servicio.
+load_todays_passed_results = load_latest_passed_results
 
 
 def execute_run(

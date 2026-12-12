@@ -27,7 +27,7 @@ def test_review_route_with_mocked_free_provider_only(monkeypatch, enabled):
     gem = SimpleNamespace(ticker='QA', name='Fixture', score=50, reasons=[], price=10, price_date='2026-11-15', market_cap=100)
     from contextlib import nullcontext
     monkeypatch.setattr(propicks, 'funnel_lease', lambda db: nullcontext())
-    monkeypatch.setattr(propicks, 'load_todays_passed_results', lambda db: None)
+    monkeypatch.setattr(propicks, 'load_latest_passed_results', lambda db: None)
     monkeypatch.setattr(propicks, 'run_funnel', lambda *args, **kwargs: ([], {}))
     monkeypatch.setattr(propicks, 'find_gems', lambda *args, **kwargs: [gem])
     monkeypatch.setattr(llm, 'create_llm_provider', lambda: SimpleNamespace(name='mock' if enabled else 'disabled'))
@@ -56,7 +56,7 @@ def test_gems_y_review_409_si_el_embudo_ya_esta_en_curso(monkeypatch):
         yield  # pragma: no cover
 
     monkeypatch.setattr(propicks, 'funnel_lease', busy_lease)
-    monkeypatch.setattr(propicks, 'load_todays_passed_results', lambda db: None)
+    monkeypatch.setattr(propicks, 'load_latest_passed_results', lambda db: None)
     with pytest.raises(HTTPException) as exc:
         propicks.list_gems(limit=20, db=object())
     assert exc.value.status_code == 409
