@@ -295,7 +295,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
       <div className="flex min-w-0 items-baseline gap-3">
         <h1 className="text-xl font-semibold break-words text-gray-100 sm:text-2xl">{t('nav.screener')}</h1>
         {universeSize ? (
-          <span className="text-xs tabular-nums text-gray-500">{t('screener.largeCaps', { count: universeSize })}</span>
+          <span className="text-sm tabular-nums text-gray-400">{t('screener.largeCaps', { count: universeSize })}</span>
         ) : null}
       </div>
 
@@ -318,9 +318,9 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
       <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(18rem,0.4fr)]">
         <Card className="min-w-0 border-gray-800">
           <CardHeader>
-            <CardTitle as="h2" className="text-base break-words">{t('screener.opportunitiesTitle', { sector: sectorEs(sector, locale) })}</CardTitle>
+            <CardTitle as="h2" className="text-lg break-words">{t('screener.opportunitiesTitle', { sector: sectorEs(sector, locale) })}</CardTitle>
             {exploreSort && rows.length > 0 ? (
-              <p className="mt-1 text-xs text-gray-500">{t('screener.sortScope', { column: sortColumnLabels[exploreSort.key], count: rows.length })}</p>
+              <p className="mt-1 text-sm text-gray-400">{t('screener.sortScope', { column: sortColumnLabels[exploreSort.key], count: rows.length })}</p>
             ) : null}
           </CardHeader>
           <CardContent className="min-w-0 px-3 sm:px-6">
@@ -332,7 +332,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                * índices) y sustituir la tabla por un error a pantalla completa
                * tiraría el H1 y el panel del motor. */
               <div className="px-4 py-10 text-center">
-                <span className="inline-block rounded-full border border-amber-900/60 bg-amber-950/40 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-amber-300">
+                <span className="inline-block rounded-full border border-amber-900/60 bg-amber-950/40 px-3 py-1.5 text-sm font-semibold uppercase tracking-wide text-amber-300">
                   {t('screener.marketDataUnavailable')}
                 </span>
                 <p className="mx-auto mt-4 max-w-md text-sm leading-6 text-gray-400 sm:text-base">
@@ -344,7 +344,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                     {t('common.actions.retry')}
                   </Link>
                 </Button>
-                <p className="mt-4 text-xs text-gray-500">
+                <p className="mt-4 text-sm text-gray-400">
                   {t('ui.system.failedDetail')}
                 </p>
               </div>
@@ -406,43 +406,43 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                     {sortedRows.map((r) => (
                       <tr key={r.symbol} className="surface-card block rounded-xl border border-gray-700/60 bg-surface-2/50 p-4 transition-colors hover:bg-surface-2/70 md:table-row md:rounded-none md:border-0 md:border-b md:border-gray-800/60 md:bg-transparent md:p-0 md:shadow-none md:hover:bg-surface-2/40 md:last:border-0">
                         <td data-col="ticker" className="flex items-center justify-between gap-3 py-1 md:table-cell md:py-3 md:pr-4">
-                          <span className="text-xs text-gray-500 md:hidden">Ticker</span>
+                          <span className="text-sm text-gray-400 md:hidden">Ticker</span>
                           <Link
                             href={`/research/${r.symbol}`}
-                            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center font-semibold text-teal-300 hover:text-teal-200"
+                            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-base font-bold text-teal-300 hover:text-teal-200"
                           >
                             {r.symbol}
                           </Link>
                         </td>
                         <td data-col="name" className="flex items-center justify-between gap-3 py-1 md:table-cell md:py-3 md:pr-4">
-                          <span className="shrink-0 text-xs text-gray-500 md:hidden">{t('screener.colName')}</span>
+                          <span className="shrink-0 text-sm text-gray-400 md:hidden">{t('screener.colName')}</span>
                           {/* Mismo destino que el ticker (ya 44 px): el nombre amplía su zona
                               táctil con el pseudo-elemento (48 px efectivos dentro de la tarjeta). */}
                           <Link href={`/research/${r.symbol}`} className="relative max-w-[180px] truncate text-right text-gray-300 before:absolute before:-inset-3.5 before:content-[''] hover:text-teal-200 md:max-w-[220px] md:text-left" title={r.name}>{r.name}</Link>
                         </td>
                         <td data-col="price" className="flex items-center justify-between gap-3 py-1 md:table-cell md:py-3 md:pr-4 md:text-right">
-                          <span className="text-xs text-gray-500 md:hidden">{t('screener.colPrice')}</span>
+                          <span className="text-sm text-gray-400 md:hidden">{t('screener.colPrice')}</span>
                           <div className="text-right">
-                            <span className="font-semibold tabular-nums text-gray-200">{screenerPrice(r.price, r.currency, locale)}</span>
-                            {!isValidCurrencyCode(r.currency) ? <div className="text-xs text-gray-500">{t('screener.currencyMissing')}</div> : null}
-                            <div className="text-xs text-gray-500">{r.priceDate ? t('screener.dailyData', { date: formatMarketDate(r.priceDate, undefined, undefined, locale) }) : quoteObserved(r.priceAsOf, r.priceTimestampKind, locale)}</div>
+                            <span className="text-lg font-bold tabular-nums text-gray-100">{screenerPrice(r.price, r.currency, locale)}</span>
+                            {!isValidCurrencyCode(r.currency) ? <div className="text-sm text-gray-400">{t('screener.currencyMissing')}</div> : null}
+                            <div className="text-sm text-gray-400">{r.priceDate ? t('screener.dailyData', { date: formatMarketDate(r.priceDate, undefined, undefined, locale) }) : quoteObserved(r.priceAsOf, r.priceTimestampKind, locale)}</div>
                           </div>
                         </td>
                         <td data-col="change" className="flex items-center justify-between gap-3 py-1 md:table-cell md:py-3 md:pr-4 md:text-right">
-                          <span className="text-xs text-gray-500 md:hidden">{t('screener.colChange')}</span>
-                          <span className={`tabular-nums font-mono ${changeToneClass(r.changePercent ?? null)}`}>
+                          <span className="text-sm text-gray-400 md:hidden">{t('screener.colChange')}</span>
+                          <span className={`text-base font-semibold tabular-nums ${changeToneClass(r.changePercent ?? null)}`}>
                             {r.changePercent == null ? naFor(locale) : formatPercent(r.changePercent, { fromRatio: false, digits: 2, signDisplay: 'always' }, undefined, locale)}
                           </span>
                         </td>
                         <td data-col="mktcap" className="flex items-center justify-between gap-3 py-1 md:table-cell md:py-3 md:pr-4 md:text-right">
-                          <span className="text-xs text-gray-500 md:hidden">{t('screener.colMarketCap')}</span>
-                          <span className="tabular-nums font-mono text-gray-300">
+                          <span className="text-sm text-gray-400 md:hidden">{t('screener.colMarketCap')}</span>
+                          <span className="text-base tabular-nums text-gray-200">
                             {r.marketCap != null && r.marketCap > 0 ? screenerMarketCap(r.marketCap, r.marketCapCurrency, locale) : naFor(locale)}
-                            {r.marketCap != null && r.marketCap > 0 && r.marketCapSource ? <span className="block font-sans text-xs text-gray-500">{r.marketCapAsOf ? t('screener.capNote', { source: r.marketCapSource, date: formatMarketDate(r.marketCapAsOf, undefined, undefined, locale) }) : r.marketCapSource}</span> : null}
+                            {r.marketCap != null && r.marketCap > 0 && r.marketCapSource ? <span className="block font-sans text-sm text-gray-400">{r.marketCapAsOf ? t('screener.capNote', { source: r.marketCapSource, date: formatMarketDate(r.marketCapAsOf, undefined, undefined, locale) }) : r.marketCapSource}</span> : null}
                           </span>
                         </td>
                         <td data-col="follow" className="mt-2 flex items-center justify-between gap-3 border-t border-gray-800/60 pt-3 md:table-cell md:mt-0 md:border-0 md:py-3 md:pt-3 md:text-right">
-                          <span className="text-xs text-gray-500 md:hidden">{t('screener.colFollow')}</span>
+                          <span className="text-sm text-gray-400 md:hidden">{t('screener.colFollow')}</span>
                           <div className="min-w-0 [&_button]:h-auto [&_button]:whitespace-normal">
                             <FollowButton symbol={r.symbol} company={r.name} isFollowed={followed.has(r.symbol.trim().toUpperCase())} stateUnknown={watchlist.unavailable} />
                           </div>
@@ -470,10 +470,10 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                * el servidor operativo y la lista vacía, «Sin datos de índices»
                * es la lectura honesta. */
               <div className="py-6 text-center">
-                <span className="inline-block rounded-full border border-amber-900/60 bg-amber-950/40 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-amber-300">
+                <span className="inline-block rounded-full border border-amber-900/60 bg-amber-950/40 px-3 py-1.5 text-sm font-semibold uppercase tracking-wide text-amber-300">
                   {t('screener.indicesUnavailable')}
                 </span>
-                <p className="mt-4 text-xs text-gray-500">
+                <p className="mt-4 text-sm text-gray-400">
                   {t('ui.system.failedDetail')}
                 </p>
                 <Button asChild variant="outline" size="sm" className="mt-4 min-h-[44px]">
@@ -490,9 +490,9 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                     <div key={i.symbol} className="min-w-0 space-y-1 border-b border-gray-800 pb-3 last:border-0 last:pb-0">
                       <span className="block text-sm leading-5 text-gray-300">{marketIndexName(i, locale)}</span>
                       <div className="text-right">
-                        <span className="font-semibold tabular-nums text-gray-100">{formatIndexValue(i)}{i.unit === 'index' ? ` ${t('screener.indexPoints')}` : ''}</span>
+                        <span className="text-lg font-bold tabular-nums text-gray-100">{formatIndexValue(i)}{i.unit === 'index' ? ` ${t('screener.indexPoints')}` : ''}</span>
                       </div>
-                      <div className="text-right text-xs text-gray-500">{quoteObserved(i.priceAsOf, 'daily_candle_open', locale)}</div>
+                      <div className="text-right text-sm text-gray-400">{quoteObserved(i.priceAsOf, 'daily_candle_open', locale)}</div>
                     </div>
                   ))}
                   {validIndices.length === 0 && <p className="text-sm text-gray-500">{t('screener.noIndices')}</p>}
@@ -513,7 +513,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
             ) : (
               <Badge>{engineScreens.screens.length === 1 ? t('screener.savedFilters.one', { count: 1 }) : t('screener.savedFilters.other', { count: engineScreens.screens.length })}</Badge>
             )}
-            <Button asChild variant="outline" size="sm" className="ml-auto">
+            <Button asChild variant="outline" size="sm" className="ml-auto min-h-11">
               <Link href="/screener?tab=filtros">{t('screener.openScreeners')}</Link>
             </Button>
           </div>
