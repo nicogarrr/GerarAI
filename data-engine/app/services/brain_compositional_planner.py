@@ -452,6 +452,11 @@ def build_compositional_registry(
         seen_metrics: dict[str, dict[str, Any]] = {}
         for f in facts:
             if f.metric not in seen_metrics:
+                # market_cap no: su selección es la canónica (A21), no la
+                # primera fila por fiscal_year/id de este barrido (un hecho
+                # viejo reingerido ganaba a la cap de ficha/watchlist).
+                if f.metric == "market_cap":
+                    continue
                 seen_metrics[f.metric] = {
                     "metric": f.metric,
                     "value": _num(f.value),
@@ -461,6 +466,22 @@ def build_compositional_registry(
                     "provenance": "OFICIAL" if f.is_reported else "INFERIDO",
                     "citation": f"financial_fact:{f.id}",
                 }
+        from app.services.derived_market_cap_service import canonical_cap_fact_readonly
+
+        tenant_id = db.info.get("tenant_id")
+        cap_fact = canonical_cap_fact_readonly(
+            db, company, tenant_id=tenant_id if isinstance(tenant_id, int) else None
+        )
+        if cap_fact is not None:
+            seen_metrics["market_cap"] = {
+                "metric": "market_cap",
+                "value": _num(cap_fact.value),
+                "unit": cap_fact.unit,
+                "period": cap_fact.period,
+                "source_type": cap_fact.source_type,
+                "provenance": "OFICIAL" if cap_fact.is_reported else "INFERIDO",
+                "citation": f"financial_fact:{cap_fact.id}",
+            }
         price = db.scalar(
             select(MarketPrice)
             .where(MarketPrice.company_id == company.id)
