@@ -2467,6 +2467,8 @@
     "baseRateUnknown": "No hay datos para saber si esta empresa quema caja; si la quema:",
     "loadError": "No se ha podido cargar el desglose por partes.",
     "totalPerShare": "Valor por acción hoy",
+    "totalPerShareHypothesis": "Suma de partes por acción (hipótesis)",
+    "hypothesisSummary": "Hipótesis (no valoración)",
     "vsPrice": "Frente al precio ({price})",
     "vsPriceShort": "vs precio",
     "discount": "Descuento a hoy",

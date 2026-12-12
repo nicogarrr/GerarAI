@@ -2467,6 +2467,8 @@
     "baseRateUnknown": "No data to tell whether this company burns cash; if it does:",
     "loadError": "The sum-of-the-parts breakdown could not be loaded.",
     "totalPerShare": "Value per share today",
+    "totalPerShareHypothesis": "Sum-of-the-parts per share (hypothesis)",
+    "hypothesisSummary": "Hypotheses (not a valuation)",
     "vsPrice": "Versus price ({price})",
     "vsPriceShort": "vs price",
     "discount": "Discounted to today",

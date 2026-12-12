@@ -89,6 +89,16 @@ describe('AnalystReportView (ASTS)', () => {
     expect(screen.getByTestId('informe-fair').textContent).toBe('Sin valor justo fiable');
   });
 
+  it('sin valor canónico publicable, el SOTP del informe va plegado como hipótesis (A13 H-6)', () => {
+    view('es', { fair: { ...data.fair!, value: null, publishable: false } });
+    const details = screen.getByTestId('sotp-hypothesis');
+    expect(details.tagName).toBe('DETAILS');
+    expect(details).not.toHaveAttribute('open');
+    expect(screen.getByText('Hipótesis (no valoración)')).toBeTruthy();
+    expect(screen.getByText('Suma de partes por acción (hipótesis)')).toBeTruthy();
+    expect(screen.queryByText('Valor por acción hoy')).toBeNull();
+  });
+
   it('sin desglose, la tasa base sale en la lista de honestidad', () => {
     view('es', { sotp: null });
     expect(screen.getByTestId('informe-honesty').textContent).toContain('Punto de partida');

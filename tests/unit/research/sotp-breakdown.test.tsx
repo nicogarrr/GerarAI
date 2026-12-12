@@ -77,6 +77,25 @@ describe('SotpBreakdownView', () => {
     expect(screen.getByTestId('sotp-base-rate').textContent).toContain('burns cash');
   });
 
+  it('sin DCF canónico publicable, el SOTP se pliega bajo «Hipótesis (no valoración)» y su total deja de ser «Valor por acción hoy» (A13 H-6)', () => {
+    render(<SotpBreakdownView data={data} t={createTranslator('es')} fmt={createFormatters('es')} locale="es" ticker="ASTS" canonicalPublishable={false} />);
+    const details = screen.getByTestId('sotp-hypothesis');
+    expect(details.tagName).toBe('DETAILS');
+    expect(details).not.toHaveAttribute('open');
+    expect(screen.getByText('Hipótesis (no valoración)')).toBeInTheDocument();
+    expect(screen.getByText('Suma de partes por acción (hipótesis)')).toBeInTheDocument();
+    expect(screen.queryByText('Valor por acción hoy')).not.toBeInTheDocument();
+    // El total (155,82) sigue dentro del plegado, no como valoración visible.
+    expect(screen.getByTestId('sotp-total').textContent).toContain('155,82');
+  });
+
+  it('con DCF canónico publicable, el SOTP se muestra como antes, con «Valor por acción hoy»', () => {
+    render(<SotpBreakdownView data={data} t={createTranslator('es')} fmt={createFormatters('es')} locale="es" ticker="ASTS" canonicalPublishable />);
+    expect(screen.queryByTestId('sotp-hypothesis')).not.toBeInTheDocument();
+    expect(screen.getByText('Valor por acción hoy')).toBeInTheDocument();
+    expect(screen.queryByText('Hipótesis (no valoración)')).not.toBeInTheDocument();
+  });
+
   it('propuesta de los agentes: etiqueta con fecha y precio, versiones, razones y fuentes por parte', () => {
     const agents = agentsFixture as unknown as SotpResponse;
     render(<SotpBreakdownView data={agents} t={createTranslator('es')} fmt={createFormatters('es')} locale="es" ticker="ASTS" />);
