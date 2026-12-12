@@ -181,6 +181,10 @@ services:
       - caddy_config:/config
     environment:
       - BACKEND_DOMAIN=${BACKEND_DOMAIN:?Define BACKEND_DOMAIN (p.ej. tu-ip-o-dominio.sslip.io) en .env.production}
+      # Dominio(s) del frontend; por defecto el legacy DuckDNS. En la
+      # migracion: FRONTEND_DOMAIN=gerarai.es, www.gerarai.es, gerarai.duckdns.org
+      # (ver docs/DOMAIN_MIGRATION.md). Sin definir = sin cambio.
+      - FRONTEND_DOMAIN=${FRONTEND_DOMAIN:-gerarai.duckdns.org}
     logging: *default-logging
     healthcheck:
       # Sin endpoint HTTP neutro (TLS/SNI depende del dominio): se verifica el binario.
