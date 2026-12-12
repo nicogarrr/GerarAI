@@ -187,7 +187,7 @@ export function FollowedEarningsRow({ event, materialsSlot, ti = esT, today }: {
                             target="_blank"
                             rel="noopener noreferrer"
                             title={ti('calendar.earnings.liveWatchTip', { date: live.verifiedOn })}
-                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md bg-blue-600 px-2.5 py-1 font-semibold text-white hover:bg-blue-500 sm:min-h-0"
+                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md bg-indigo-600 px-2.5 py-1 font-semibold text-white hover:bg-indigo-500 sm:min-h-0"
                         >
                             {ti('calendar.earnings.liveWatch')}
                             <ExternalLink aria-hidden="true" className="h-3 w-3" />

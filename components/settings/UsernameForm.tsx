@@ -82,7 +82,7 @@ export default function UsernameForm({ initial }: { initial: string | null }) {
           disabled={saveDisabled}
           onClick={submit}
           aria-describedby={saveHint ? 'username-save-hint' : undefined}
-          className="flex min-h-11 items-center rounded-lg bg-teal-700 px-4 text-sm font-medium text-white hover:bg-teal-600 disabled:opacity-50"
+          className="flex min-h-11 items-center rounded-lg bg-teal-800 px-4 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50"
           data-testid="username-save"
         >
           {t('settings.username.save')}

@@ -50,7 +50,7 @@ function reviewHref(ticker: string): string {
 }
 
 const PAGER_LINK = 'relative inline-flex min-h-11 min-w-11 items-center rounded-lg border border-gray-700 bg-black/30 py-2 pl-2.5 pr-6 sm:pl-4 sm:pr-7 text-sm font-medium text-gray-200 hover:border-teal-600 hover:text-teal-200';
-const PAGER_OFF = 'inline-flex min-h-11 min-w-11 items-center rounded-lg border border-gray-900 px-4 py-2 text-sm text-gray-700';
+const PAGER_OFF = 'inline-flex min-h-11 min-w-11 items-center rounded-lg border border-gray-900 px-4 py-2 text-sm text-gray-500';
 
 function newsPageHref(lane: NewsLane, page: number, ticker?: string | null): string {
   const query = new URLSearchParams();

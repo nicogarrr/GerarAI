@@ -1003,7 +1003,7 @@ const BrainMessageBubble = memo(function BrainMessageBubble({ message: m, index:
                     (a 390 px se perdía media URL); los bloques de código se desplazan
                     dentro de la burbuja, como en ThesisMarkdown. */}
                 <div className={`min-w-0 p-3 rounded-lg text-sm overflow-hidden [overflow-wrap:anywhere] [&_pre]:max-w-full [&_pre]:overflow-x-auto ${m.role === 'user'
-                    ? 'bg-blue-600 text-white rounded-tr-none'
+                    ? 'bg-indigo-600 text-white rounded-tr-none'
                     : 'bg-surface-2 text-slate-200 border border-gray-700/70 rounded-tl-none'
                     }`}>
                     {m.role === 'assistant' && m.library ? (

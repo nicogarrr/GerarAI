@@ -78,7 +78,7 @@ export async function StrategyAuditCard({ audit }: { audit: StrategyAudit }) {
                     ))}
                 </ul>
             ) : null}
-            <p className="mt-3 text-xs text-zinc-500">{t('propicks.audit.notAdvice')}</p>
+            <p className="mt-3 text-xs text-gray-500">{t('propicks.audit.notAdvice')}</p>
         </article>
     );
 }

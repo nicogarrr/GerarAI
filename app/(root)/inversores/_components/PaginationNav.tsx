@@ -14,7 +14,7 @@ function pageHref(basePath: string, page: number, params: Record<string, string>
 export function PaginationNav({ page, total, basePath, params = {} }: PaginationProps) {
     const t = useT();
     const linkClass = 'inline-flex min-h-[44px] items-center rounded-lg border border-gray-800 px-3 py-1.5 text-sm text-gray-300 hover:border-gray-700 sm:min-h-0';
-    const offClass = 'rounded-lg border border-gray-900 px-3 py-1.5 text-sm text-gray-700';
+    const offClass = 'inline-flex min-h-[44px] items-center rounded-lg border border-gray-900 px-3 py-1.5 text-sm text-gray-500 sm:min-h-0';
     return (
         <nav aria-label={t('investors.pagination.aria')} className="flex items-center justify-between gap-4">
             {page > 1 ? (
