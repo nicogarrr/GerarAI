@@ -28,6 +28,12 @@ from app.services.propicks_funnel_service import FUNNEL_VERSION, run_funnel
 # diario lo reintenta cuando los datos esten. 1% del universo (sano: 13-20%).
 MIN_PASSED_FRACTION = 0.01
 MIN_PRICE_COVERAGE = 0.5
+# Frescura de entrada: en prod hubo precios de entrada de hasta 65 dias
+# (49 picks >7 dias). Una cohorte cuya mayoria entra con precio viejo no
+# mide la seleccion, mide el pasado: no quema el mes y se reintenta cuando
+# la ingesta de precios este al dia.
+MIN_FRESH_PRICE_COVERAGE = 0.5
+FRESH_PRICE_MAX_AGE_DAYS = 7
 
 
 def rules_fingerprint(params: dict) -> str:
@@ -116,6 +122,15 @@ def freeze_monthly_snapshot(db: Session, *, now: datetime | None = None) -> Prop
         return None
     if with_price / len(picks) < MIN_PRICE_COVERAGE:
         return None  # sin precios de entrada no hay track record que congelar
+    fresh = sum(
+        1
+        for p in picks
+        if p["price_date"]
+        and (now.date() - datetime.fromisoformat(p["price_date"]).date()).days
+        <= FRESH_PRICE_MAX_AGE_DAYS
+    )
+    if fresh / len(picks) < MIN_FRESH_PRICE_COVERAGE:
+        return None  # entrada vieja en mayoria: no quemar el mes, reintentar
     row = PropickSnapshot(
         month=month,
         as_of=now,
@@ -130,6 +145,7 @@ def freeze_monthly_snapshot(db: Session, *, now: datetime | None = None) -> Prop
             "completeness": {
                 "funnel_passed_count": stats["passed_count"],
                 "price_coverage": with_price / len(picks),
+                "fresh_price_coverage": fresh / len(picks),
                 "stale_entry_prices_gt_7d": sum(
                     1
                     for p in picks
