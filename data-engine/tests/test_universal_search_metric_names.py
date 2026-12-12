@@ -171,7 +171,7 @@ def test_fuera_de_postgres_conserva_la_consulta_distinct(db):
     assert "DISTINCT" in sql.upper() and "RECURSIVE" not in sql.upper()
 
 
-def test_calculated_metrics_conserva_el_distinct_aunque_haya_tenant_y_pg(db, monkeypatch):
+def test_calculated_metrics_pg_recorrido_sin_filtrar_por_status(db, monkeypatch):
     db.info.pop("tenant_id", None)
     for status, metric in (("ok", "roic_calc"), ("error", "solo_en_error")):
         db.add(CalculatedMetric(
@@ -186,7 +186,11 @@ def test_calculated_metrics_conserva_el_distinct_aunque_haya_tenant_y_pg(db, mon
     # Sin filtrar por status: un nombre solo presente en filas no-ok sigue siendo candidato.
     assert sorted(names) == ["roic_calc", "solo_en_error"]
     (sql,) = [s for s in statements if "calculated_metrics" in s]
-    assert "RECURSIVE" not in sql.upper()
+    # A22: mismo recorrido perezoso que financial_facts (37,7 s el DISTINCT
+    # en produccion); el FTS cuelga de los nombres distintos, no de la tabla.
+    assert "WITH RECURSIVE" in sql
+    assert "DISTINCT" not in sql.upper()
+    assert "status" not in sql
 
 
 def test_metric_candidates_usa_los_nombres_y_acota_el_join(db, monkeypatch):

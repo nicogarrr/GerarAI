@@ -634,17 +634,23 @@ class UniversalSearchService:
         (0122; mismo patron que ``screener_service._distinct_facts_metrics``) y el
         FTS se evalua solo sobre los nombres distintos (decenas). Mismo conjunto
         de nombres que el DISTINCT. Sin contexto de tenant o fuera de PostgreSQL
-        (y para calculated_metrics, sin indice de salto sin filtrar por status)
         se conserva la consulta anterior.
+
+        A22: calculated_metrics entra en el mismo recorrido. En produccion
+        (main-753d707d, 2,69 M filas / 2,9 GB) el DISTINCT con @@ tardo
+        37,7 s y la busqueda 40,5 s; el indice parcial
+        ix_calc_metrics_tenant_metric_ok no sirve porque filtra
+        status='ok' y aqui un nombre solo en filas no-ok sigue siendo
+        candidato. El salto usa ix_calc_metrics_tenant_metric (0173).
         """
         tenant_id = db.info.get("tenant_id")
         if (
-            model is FinancialFact
+            model in (FinancialFact, CalculatedMetric)
             and tenant_id is not None
             and db.bind
             and db.bind.dialect.name == "postgresql"
         ):
-            table = FinancialFact.__table__
+            table = model.__table__
             seed = (
                 select(table.c.metric)
                 .where(table.c.tenant_id == tenant_id)
