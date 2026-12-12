@@ -27,3 +27,19 @@ describe('home attention DCA policy', () => {
         expect(attentionDcaItems(data({}, {}, { state: null }), now)).toEqual([]);
     });
 });
+describe('home attention DCA prioritisation', () => {
+    it('con cientos de 4X manda cartera, confirmado y recencia, no el alfabeto', () => {
+        const item = (symbol: string, over = {}, state = {}) => ({
+            symbol, in_watchlist: true, in_portfolio: false, effective_min_level: 3,
+            state: { level: 4, signal_date: '2026-10-27', status: 'forming', ...state }, ...over,
+        });
+        const payload = { items: [
+            item('AAA'),
+            item('ZZZ', { in_portfolio: true }),
+            item('MMM', {}, { status: 'confirmed' }),
+            item('BBB', {}, { signal_date: '2026-10-28' }),
+        ] } as unknown as DcaSignalsResponse;
+        expect(attentionDcaItems(payload, now).map((i) => i.symbol))
+            .toEqual(['ZZZ', 'MMM', 'BBB', 'AAA']);
+    });
+});

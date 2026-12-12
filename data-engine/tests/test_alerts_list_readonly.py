@@ -496,3 +496,31 @@ def test_alerts_timing_solo_con_flag(db, caplog, monkeypatch):
     msg = records[0].getMessage()
     for tramo in ("query_ms", "companies_ms", "news_ms", "insider_ms", "deliveries_ms", "dto_ms", "total_ms", "alerts="):
         assert tramo in msg, f"falta {tramo} en el desglose"
+
+
+def test_list_prioritises_open_critical_over_recent_minor(db):
+    # 749 alertas: con limite, lo accionable y grave va primero aunque sea
+    # mas antiguo que avisos menores recientes.
+    company = Company(
+        ticker="NVDA", name="Nvidia", exchange="NASDAQ", currency="USD",
+        sector="Tech", industry="Tech", company_type="holding",
+        valuation_model="unassigned", special_sources=[], special_risks=[], factor_tags=[],
+    )
+    db.add(company)
+    db.flush()
+    now = datetime.now(UTC)
+    rows = [
+        ("minor-recent", "open", "low", now),
+        ("critical-old", "open", "critical", now - timedelta(days=1)),
+        ("resolved-critical", "resolved", "critical", now),
+        ("ack-high", "acknowledged", "high", now),
+    ]
+    for key, status, severity, when in rows:
+        db.add(ResearchAlert(
+            company_id=company.id, alert_type="thesis_invalidation", severity=severity,
+            title=key, message="m", fingerprint=f"fp-{key}", channels=[],
+            status=status, last_triggered_at=when,
+        ))
+    db.commit()
+    result = list_alerts(ticker=None, status=None, include_snoozed=True, limit=2, db=db)
+    assert [a.title for a in result] == ["critical-old", "ack-high"]
