@@ -860,14 +860,14 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                         placeholder={guideTicker.trim() ? t('brain.panel.tickerQuestion', { ticker: guideTicker.trim().toUpperCase() }) : t('brain.panel.placeholder')}
                         className="min-h-11 bg-slate-950 border-slate-700 focus-visible:ring-indigo-500"
                     />}
-                    <Button type="submit" size="icon" aria-label={sendDisabledReason ? `${t('brain.panel.sendAria')} — ${sendDisabledReason}` : t('brain.panel.sendAria')} title={sendDisabledReason ?? undefined} disabled={sendDisabled} aria-busy={loading} className="bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-700 disabled:text-slate-500 disabled:opacity-100 disabled:hover:bg-slate-700">
+                    <Button type="submit" size="icon" aria-label={sendDisabledReason ? `${t('brain.panel.sendAria')} — ${sendDisabledReason}` : t('brain.panel.sendAria')} title={sendDisabledReason ?? undefined} disabled={sendDisabled} aria-busy={loading} className="bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-700 disabled:text-gray-500 disabled:opacity-100 disabled:hover:bg-slate-700">
                         <Send aria-hidden="true" className="h-4 w-4" />
                     </Button>
                 </form>
                 {/* Descargo siempre visible sin ensuciar cada respuesta: una
                     línea discreta en el pie del panel (antes no salía en el
                     chat general; solo en biblioteca/expertos). */}
-                <p className="w-full text-center text-[11px] leading-4 text-slate-500">{t('brain.panel.disclaimer')}</p>
+                <p className="w-full text-center text-xs leading-4 text-gray-500">{t('brain.panel.disclaimer')}</p>
             </CardFooter>
             </DialogPortalContainerProvider>
         </dialog>
