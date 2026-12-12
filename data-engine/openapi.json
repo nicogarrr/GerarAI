@@ -15247,6 +15247,18 @@
             "title": "Date",
             "type": "string"
           },
+          "external_ref": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Ref"
+          },
           "fees": {
             "default": 0.0,
             "title": "Fees",

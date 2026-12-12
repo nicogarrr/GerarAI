@@ -68,6 +68,16 @@ class ParsedTransaction(BaseModel):
         # Un Producto/Valor de extracto mas largo que la columna no debe
         # tumbar la vista previa entera con un ValidationError sin fila.
         return value[:200] if isinstance(value, str) else value
+    # Identificador de la operacion en el extracto del broker, con namespace
+    # ("trade_republic:<transaction_id>", "degiro:<ID Orden>", "xtb:<ID>",
+    # "myinvestor:<n. operacion>"). Lo rellenan solo los importadores de
+    # broker que lo traen; es la identidad de la pata al reimportar.
+    external_ref: str | None = Field(default=None, max_length=120)
+
+    @field_validator("external_ref", mode="before")
+    @classmethod
+    def _truncate_external_ref(cls, value: object) -> object:
+        return value[:120] if isinstance(value, str) else value
 
 
 class TransactionImportPreviewResponse(BaseModel):
@@ -832,9 +842,15 @@ class TransactionImportService:
     ) -> dict[str, Any]:
         """Inserta atómicamente las transacciones validadas, omitiendo duplicados exactos.
 
-        Duplicados: una pata con la misma identidad económica ya registrada (misma
-        empresa, fecha, acción, cantidad, precio, comisión y divisa) se omite y se
-        cuenta en ``duplicates_skipped``. La identidad NO depende del número de
+        Duplicados: si la pata trae ``external_ref`` (id de operacion del
+        broker), su identidad es (external_ref, accion, empresa) con numero de
+        ocurrencia: dos operaciones identicas con distinto id son dos, y la
+        misma operacion reimportada con la comision redondeada distinto sigue
+        siendo la misma. Sin external_ref, la identidad es la economica (misma
+        empresa, fecha, acción, cantidad, precio, comisión y divisa). En ambos
+        casos la pata ya registrada se omite y se cuenta en
+        ``duplicates_skipped``. Las patas importadas antes de existir
+        external_ref (huella economica) tambien bloquean su reimportacion. La identidad NO depende del número de
         fila, del orden del fichero ni del lote: reimportar el mismo CSV con una
         fila añadida delante no duplica las operaciones ya importadas. Dos patas
         idénticas de un mismo fichero siguen siendo dos (ocurrencia 1 y 2).
@@ -852,7 +868,7 @@ class TransactionImportService:
         # la deduplicación de abajo NO usa el lote, así que una fila añadida que
         # cambia el lote no duplica las operaciones que ya estaban.
         canonical = "\n".join(sorted(
-            f"{t.ticker.upper()}|{t.date}|{t.action.lower()}|{t.quantity}|{t.price}|{t.fees}|{t.currency.upper()}|{t.notes or ''}"
+            f"{t.ticker.upper()}|{t.date}|{t.action.lower()}|{t.quantity}|{t.price}|{t.fees}|{t.currency.upper()}|{t.notes or ''}|{t.external_ref or ''}"
             for t in transactions
         ))
         import_batch = f"csv-{hashlib.sha256(canonical.encode()).hexdigest()[:12]}"
@@ -876,6 +892,19 @@ class TransactionImportService:
 
         def _economic_digest(fp: tuple) -> str:
             return hashlib.sha256(repr(fp).encode()).hexdigest()[:16]
+
+        def _ref_digest(tx: ParsedTransaction, company_id: int) -> str | None:
+            if not tx.external_ref:
+                return None
+            # Compra/venta: fecha+cantidad+precio+divisa distinguen parciales
+            # DEGIRO (mismo ID Orden): un parcial nuevo en extracto posterior
+            # entra. Sin comision (redondeo). Caja: ref+accion.
+            if tx.action.lower() in ("buy", "sell"):
+                key = (tx.external_ref, tx.action.lower(), company_id, tx.date,
+                       Decimal(str(tx.quantity)), Decimal(str(tx.price)), tx.currency.upper())
+            else:
+                key = (tx.external_ref, tx.action.lower(), company_id)
+            return hashlib.sha256(repr(key).encode()).hexdigest()[:16]
 
         # Los ids antiguos eran csv-{lote}-{huella}-{k}; los nuevos son
         # csv-{huella}-{k}. El LIKE «csv-%{huella}-%» reconoce ambos para que
@@ -902,6 +931,7 @@ class TransactionImportService:
 
 
         seen_in_file: dict[tuple, int] = {}
+        seen_primary: dict[str, int] = {}
 
         # Orden cronológico: una venta anterior a una compra listada después no
         # debe fallar por sobreventa. Mismo día: compras antes que ventas.
@@ -955,13 +985,23 @@ class TransactionImportService:
                     company = service.ensure_company(db, tx.ticker)
                 fp = _core_fingerprint(company.id, tx)
                 seen_in_file[fp] = seen_in_file.get(fp, 0) + 1
-                digest = _economic_digest(fp)
+                digest = _ref_digest(tx, company.id) or _economic_digest(fp)
+                seen_primary[digest] = seen_primary.get(digest, 0) + 1
                 # Omite la ocurrencia k solo si ESTA cartera ya tiene k patas con
                 # la misma identidad económica: dos compras idénticas legítimas
                 # importan las dos, reimportar el mismo fichero no duplica (aunque
                 # cambien los números de fila o se añada una fila), y la misma pata
                 # en otra cartera del tenant no bloquea la importación en esta.
-                if _legs_in_portfolio(digest, target_portfolio.id) >= seen_in_file[fp]:
+                if _legs_in_portfolio(digest, target_portfolio.id) >= seen_primary[digest]:
+                    duplicates_skipped += 1
+                    continue
+                # Pata heredada (importada sin external_ref, huella economica):
+                # reimportar hoy el mismo extracto no la duplica. El precio es
+                # que una operacion identica legitima posterior a una heredada
+                # tampoco entra: sin id en el registro viejo no se distinguen.
+                if tx.external_ref and _legs_in_portfolio(
+                    _economic_digest(fp), target_portfolio.id
+                ) >= seen_in_file[fp]:
                     duplicates_skipped += 1
                     continue
                 # external_id UNIQUE por tenant: la ocurrencia se numera en el

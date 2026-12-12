@@ -253,6 +253,7 @@ def parse_xtb_sheet(rows: list[list[object]]) -> TransactionImportPreviewRespons
                     price=float(abs(amount)),
                     fees=0.0,
                     currency=currency,
+                    external_ref=f"xtb:{row_id}" if row_id else None,
                 )
             )
             continue
@@ -297,6 +298,7 @@ def parse_xtb_sheet(rows: list[list[object]]) -> TransactionImportPreviewRespons
                 price=float(price),
                 fees=0.0,
                 currency=currency,
+                external_ref=f"xtb:{row_id}" if row_id else None,
             )
         )
 

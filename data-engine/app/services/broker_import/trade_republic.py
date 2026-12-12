@@ -236,6 +236,7 @@ class TradeRepublicParser:
                         fees=0.0 if fee_in_account_currency else float(fee_abs),
                         currency=currency,
                         name=get("name") or symbol,
+                        external_ref=f"trade_republic:{tx_id}" if tx_id else None,
                     )
                 )
                 if fee_in_account_currency:
@@ -250,6 +251,7 @@ class TradeRepublicParser:
                             fees=0.0,
                             currency=account_currency,
                             name=get("name") or symbol,
+                            external_ref=f"trade_republic:{tx_id}" if tx_id else None,
                         )
                     )
             else:
@@ -276,6 +278,7 @@ class TradeRepublicParser:
                         fees=0.0,
                         currency=currency,
                         name=get("name") or symbol,
+                        external_ref=f"trade_republic:{tx_id}" if tx_id else None,
                     )
                 )
 
