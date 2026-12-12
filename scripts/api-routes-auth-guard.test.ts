@@ -191,9 +191,14 @@ describe('excepción pública app/api/calendar-feed: propiedades exigidas', () =
     const rel = 'app/api/calendar-feed/[token]/route.ts';
     const source = files.find((f) => f.rel === rel)?.source ?? '';
 
-    it('existe y no usa sesión, cookies ni cabeceras de usuario', () => {
+    it('existe y no usa sesión ni cabeceras de usuario (solo la cookie de locale)', () => {
         assert.ok(source, 'falta la ruta pública del feed');
         assert.doesNotMatch(source, /requireAuthenticatedUser|withAuthErrors|cookies\(|headers\(\)/);
+        // La única lectura de cookie es la de locale para localizar el error;
+        // nunca sesión ni credenciales.
+        assert.equal((source.match(/request\.headers\.get\('cookie'\)/g) ?? []).length, 1);
+        assert.match(source, /request\.headers\.get\('cookie'\)\?\.match\(new RegExp\(`\(\?:\^\|;\\\\s\*\)\$\{LOCALE_COOKIE\}=\(\[\^;\]\+\)`\)\)/);
+        assert.doesNotMatch(source, /request\.headers\.get\('authorization'\)/i);
     });
 
     it('valida el token con el formato exacto del backend (gfc_ + 43 urlsafe)', () => {
@@ -204,10 +209,14 @@ describe('excepción pública app/api/calendar-feed: propiedades exigidas', () =
         // Sin la IP real, el límite por IP del backend agrupa todo el feed
         // en la IP del frontend (un cliente agota el cubo de todos). Solo
         // viaja la última entrada de X-Forwarded-For, como client-errors;
-        // nunca cookie/authorization ni el objeto de cabeceras entero.
+        // nunca cookie/authorization ni el objeto de cabeceras entero. La
+        // cookie solo se lee para el locale (test anterior) y no se reenvía:
+        // el único headers saliente es el de X-Forwarded-For.
         assert.match(source, /request\.headers\.get\('x-forwarded-for'\)/);
-        assert.doesNotMatch(source, /request\.headers\.get\('(cookie|authorization)'/i);
+        assert.doesNotMatch(source, /request\.headers\.get\('authorization'\)/i);
         assert.doesNotMatch(source, /headers:\s*request\.headers/);
+        assert.equal((source.match(/headers: \{ 'X-Forwarded-For': forwarded \}/g) ?? []).length, 1);
+        assert.doesNotMatch(source, /headers:\s*\{[^}]*[Cc]ookie/);
     });
 
     it('solo el 404 upstream es 404; 5xx/401/red son 502/503', () => {

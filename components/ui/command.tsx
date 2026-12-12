@@ -87,7 +87,8 @@ function CommandInput({
         className={cn(
           // `outline-hidden` sin borde ni anillo dejaba el input de busqueda sin
           // indicador de foco; el anillo de `--ring` al 100% es la pista real.
-          "placeholder:text-muted-foreground flex h-10 w-full rounded-md bg-transparent py-3 text-sm outline-hidden focus-visible:border-teal-400 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0 disabled:cursor-not-allowed disabled:opacity-50",
+          // text-base en móvil: con text-sm iOS hace zoom automático al enfocar.
+          "placeholder:text-muted-foreground flex h-10 w-full rounded-md bg-transparent py-3 text-base sm:text-sm outline-hidden focus-visible:border-teal-400 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0 disabled:cursor-not-allowed disabled:opacity-50",
           className
         )}
         {...props}
