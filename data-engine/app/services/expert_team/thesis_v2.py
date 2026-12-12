@@ -2340,6 +2340,9 @@ def _payload_for_part(
         if ctx.debt_leases:
             payload["deuda_arrendamientos"] = {
                 "fecha": ctx.debt_leases.get("date"),
+                # Tipo de cierre (FY/Q1-Q4, A17): la cifra puede ser del
+                # ultimo trimestre publicado, no solo del ejercicio anual.
+                "periodo": ctx.debt_leases.get("period_kind"),
                 "deuda_neta_sin_alquileres": "{{deuda.neta_sin_alquileres}}",
                 "arrendamientos_operativos": "{{deuda.arrendamientos_op}}" if ctx.debt_leases.get("operating_lease_liabilities") is not None else None,
                 "deuda_neta_con_alquileres": "{{deuda.neta_con_alquileres}}" if ctx.debt_leases.get("net_debt_with_operating_leases") is not None else None,

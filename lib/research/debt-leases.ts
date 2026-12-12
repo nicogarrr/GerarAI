@@ -2,7 +2,8 @@
  * Deuda neta canónica de la ficha (GET /api/companies/{ticker}/debt-leases).
  *
  * Una sola fuente para la cifra: deuda total − (caja + inversiones a corto
- * plazo) del mismo cierre FY oficial, con fecha y URL por partida. Es la
+ * plazo) del mismo cierre oficial más reciente (trimestral o FY), con
+ * fecha, tipo de cierre y URL por partida. Es la
  * misma fuente que usa la tesis por dentro (marcadores
  * `deuda.neta_sin_alquileres` / `deuda.neta_con_alquileres` en
  * `thesis_v2.py`): la cifra de Finanzas y la de la tesis coinciden por
@@ -43,6 +44,8 @@ export type DebtLeasesResponse = {
   unit: string;
   status: string;
   date?: string | null;
+  /** Tipo del cierre elegido: 'FY' | 'Q1'..'Q4' (backend A17); ausente en respuestas viejas. */
+  period_kind?: string | null;
   parts?: Partial<Record<DebtLeasesPartKey, DebtLeasesPart>> | null;
   net_debt_ex_operating_leases?: number | null;
   operating_lease_liabilities?: number | null;
@@ -134,4 +137,12 @@ export function debtLeasesReasonKey(
   if (reason === 'sin_deuda_total') return 'research.debtLeases.reasonNoTotalDebt';
   if (reason === 'sin_caja_del_mismo_cierre') return 'research.debtLeases.reasonNoCashSameClose';
   return null;
+}
+
+/** Tipo de cierre declarado (FY/Q1..Q4); null si el backend no lo trae o no es válido. */
+export function debtLeasesPeriodKind(
+  data: DebtLeasesResponse | null | undefined,
+): string | null {
+  const kind = data?.period_kind?.trim().toUpperCase();
+  return kind && ['FY', 'Q1', 'Q2', 'Q3', 'Q4'].includes(kind) ? kind : null;
 }

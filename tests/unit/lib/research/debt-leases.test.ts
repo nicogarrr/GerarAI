@@ -4,6 +4,7 @@ import {
   debtLeasesHasData,
   debtLeasesHeadline,
   debtLeasesParts,
+  debtLeasesPeriodKind,
   debtLeasesReasonKey,
   type DebtLeasesResponse,
 } from '@/lib/research/debt-leases';
@@ -106,5 +107,15 @@ describe('debtLeasesReasonKey', () => {
 describe('una sola cifra de deuda neta en la ficha', () => {
   it('el TTM ya no repite la deuda neta: la única cifra vive en DebtLeasesPanel', () => {
     expect(TTM_PANEL_METRICS).not.toContain('net_debt');
+  });
+});
+
+describe('debtLeasesPeriodKind', () => {
+  it('declara FY/Q1-Q4 del backend; ausente o basura -> null', () => {
+    expect(debtLeasesPeriodKind(oficial({ period_kind: 'Q3' }))).toBe('Q3');
+    expect(debtLeasesPeriodKind(oficial({ period_kind: 'fy' }))).toBe('FY');
+    expect(debtLeasesPeriodKind(oficial({ period_kind: null }))).toBeNull();
+    expect(debtLeasesPeriodKind(oficial({ period_kind: 'H1' }))).toBeNull();
+    expect(debtLeasesPeriodKind(null)).toBeNull();
   });
 });
