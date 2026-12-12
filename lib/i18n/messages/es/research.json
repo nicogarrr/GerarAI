@@ -785,7 +785,8 @@
       "colPolicy": "Política",
       "empty": "Todavía no hay corridas de foso persistidas.",
       "csv": "Descargar CSV",
-      "methodV1": "Ranking de fosos, versión 1"
+      "methodV1": "Ranking de fosos, versión 1",
+      "notEvaluableShow": "Ver las {count} sin categorías evaluables"
     }
   },
   "shareCapital": {
@@ -1056,8 +1057,6 @@
     "lineTarget": "Objetivo analistas",
     "lineTargetDistance": "Objetivo analistas · {distance}",
     "lineAverageCost": "Tu precio medio",
-    "lineFairValue": "Valor justo · {source}",
-    "lineFairValueDistance": "Valor justo · {source} · {distance}",
     "holdingNotice": "Coste medio no comparable: faltan cantidades/costes válidos o las divisas no coinciden. No se ha inferido un tipo de cambio.",
     "noData": "Sin datos",
     "aboveSma50": "Sobre SMA50",

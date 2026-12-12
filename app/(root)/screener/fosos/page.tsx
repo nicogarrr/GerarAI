@@ -19,12 +19,12 @@ export default async function MoatRankingPage() {
   const ranking = await getResearchMoatRanking();
 
   return (
-    <main className="mx-auto max-w-5xl space-y-6 p-6">
+    <main id="content" tabIndex={-1} className="mx-auto w-full max-w-5xl space-y-6 p-4 sm:p-6">
       <ScreenerTabs />
       <PageHeader title={t('research.moat.ranking.title')} />
       {ranking && (ranking.evaluated.length > 0 || ranking.not_evaluable.length > 0) ? (
         <>
-          <a className="text-sm underline" href="/api/moat/ranking?format=csv" download>
+          <a className="inline-flex min-h-11 items-center text-sm text-teal-300 underline" href="/api/moat/ranking?format=csv" download>
             {t('research.moat.ranking.csv')}
           </a>
           <MoatRankingTable ranking={ranking} ti={t} />

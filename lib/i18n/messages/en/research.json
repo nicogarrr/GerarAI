@@ -785,7 +785,8 @@
       "colPolicy": "Policy",
       "empty": "No persisted moat runs yet.",
       "csv": "Download CSV",
-      "methodV1": "Moat ranking, version 1"
+      "methodV1": "Moat ranking, version 1",
+      "notEvaluableShow": "Show the {count} with no evaluable categories"
     }
   },
   "shareCapital": {
@@ -1056,8 +1057,6 @@
     "lineTarget": "Analyst target",
     "lineTargetDistance": "Analyst target · {distance}",
     "lineAverageCost": "Your average cost",
-    "lineFairValue": "Fair value · {source}",
-    "lineFairValueDistance": "Fair value · {source} · {distance}",
     "holdingNotice": "Average cost not comparable: missing valid quantities/costs or the currencies do not match. No exchange rate was inferred.",
     "noData": "No data",
     "aboveSma50": "Above SMA50",
