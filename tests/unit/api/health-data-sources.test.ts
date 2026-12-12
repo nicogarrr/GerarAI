@@ -61,4 +61,17 @@ describe('/api/health/data-sources: proxy público agregado', () => {
         expect(res.status).toBe(502);
         expect(await res.json()).toEqual({ overall_status: 'unknown' });
     });
+
+    it('lista blanca: si el backend devolviera detalle, nunca sale en público', async () => {
+        fetchMock.mockResolvedValueOnce(
+            upstream(200, {
+                overall_status: 'degraded',
+                sources: [{ name: 'Vendor', quota: 3 }],
+                provider_brakes: [{ ttl: 60 }],
+            }),
+        );
+        const res = await GET();
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ overall_status: 'degraded' });
+    });
 });
