@@ -113,6 +113,19 @@ describe('WhatIfSimulator (lote 38)', () => {
         expect(screen.getByText(/\(AAPL\)/)).toBeTruthy();
     });
 
+    it('cambiar un valor tras simular marca el resultado caducado', async () => {
+        simulate.mockResolvedValue(resultFixture());
+        const { qty, button } = renderSimulator();
+        fireEvent.change(qty, { target: { value: '1' } });
+        fireEvent.click(button);
+        await waitFor(() => expect(screen.getByRole('table')).toBeTruthy());
+        expect(screen.queryByText(/valores anteriores/)).toBeNull();
+        fireEvent.change(qty, { target: { value: '2' } });
+        expect(screen.getByText(/valores anteriores/)).toBeTruthy();
+        // El resultado sigue visible para comparar, pero ya no pasa por nuevo.
+        expect(screen.getByRole('table')).toBeTruthy();
+    });
+
     it('un fallo del simulador se ve en linea y deja el boton reutilizable', async () => {
         simulate.mockRejectedValue(new Error('motor caido'));
         const { qty, button } = renderSimulator();

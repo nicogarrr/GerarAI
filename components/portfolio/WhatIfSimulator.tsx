@@ -29,6 +29,9 @@ export default function WhatIfSimulator({ holdings }: { holdings: WhatIfHolding[
     const [quantity, setQuantity] = useState('');
     const [price, setPrice] = useState('');
     const [result, setResult] = useState<PortfolioWhatIf | null>(null);
+    // Cambiar un valor no borra el resultado (sirve para comparar), pero lo
+    // marca caducado: sin esto, la cifra vieja se leía como la del valor nuevo.
+    const [resultStale, setResultStale] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [isSimulating, setIsSimulating] = useState(false);
 
@@ -37,6 +40,7 @@ export default function WhatIfSimulator({ holdings }: { holdings: WhatIfHolding[
     async function handleSimulate() {
         setError(null);
         setResult(null);
+        setResultStale(false);
         const qty = Number(quantity.replace(',', '.'));
         if (!ticker || !Number.isFinite(qty) || qty <= 0) {
             setError(ti('portfolio.whatIf.failed'));
@@ -121,7 +125,7 @@ export default function WhatIfSimulator({ holdings }: { holdings: WhatIfHolding[
                         <span className="mb-1 block font-medium">{ti('portfolio.whatIf.ticker')}</span>
                         <select
                             value={ticker}
-                            onChange={(e) => setTicker(e.target.value)}
+                            onChange={(e) => { setTicker(e.target.value); setResultStale(true); }}
                             className="w-full rounded-md border border-gray-600 bg-gray-800 px-3 py-2 text-gray-100"
                         >
                             {holdings.map((h) => (
@@ -135,7 +139,7 @@ export default function WhatIfSimulator({ holdings }: { holdings: WhatIfHolding[
                         <span className="mb-1 block font-medium">{ti('portfolio.whatIf.action')}</span>
                         <select
                             value={action}
-                            onChange={(e) => setAction(e.target.value as 'sell' | 'contribute')}
+                            onChange={(e) => { setAction(e.target.value as 'sell' | 'contribute'); setResultStale(true); }}
                             className="w-full rounded-md border border-gray-600 bg-gray-800 px-3 py-2 text-gray-100"
                         >
                             <option value="sell">{ti('portfolio.whatIf.sell')}</option>
@@ -148,7 +152,7 @@ export default function WhatIfSimulator({ holdings }: { holdings: WhatIfHolding[
                             type="text"
                             inputMode="decimal"
                             value={quantity}
-                            onChange={(e) => setQuantity(e.target.value)}
+                            onChange={(e) => { setQuantity(e.target.value); setResultStale(true); }}
                             placeholder={selected ? String(selected.quantity) : ''}
                         />
                     </label>
@@ -160,7 +164,7 @@ export default function WhatIfSimulator({ holdings }: { holdings: WhatIfHolding[
                             type="text"
                             inputMode="decimal"
                             value={price}
-                            onChange={(e) => setPrice(e.target.value)}
+                            onChange={(e) => { setPrice(e.target.value); setResultStale(true); }}
                             placeholder={selected?.currentPrice != null ? String(selected.currentPrice) : ''}
                         />
                         <span className="mt-1 block text-xs text-gray-400">
@@ -182,6 +186,11 @@ export default function WhatIfSimulator({ holdings }: { holdings: WhatIfHolding[
 
             {result && (
                 <Panel title={ti('portfolio.whatIf.results')}>
+                    {resultStale && (
+                        <p role="status" className="mb-3 rounded-lg border border-amber-800/70 bg-amber-950/30 p-3 text-sm text-amber-200">
+                            {ti('portfolio.whatIf.staleResult')}
+                        </p>
+                    )}
                     <table className="w-full text-sm">
                         <thead>
                             <tr className="border-b border-gray-700 text-left">
