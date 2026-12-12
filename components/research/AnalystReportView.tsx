@@ -141,8 +141,9 @@ export function AnalystReportView({ data, t, fmt, locale }: { data: ReportInputs
 
       <section aria-labelledby="informe-valoracion" className={BOX}>
         <h2 className={H2} id="informe-valoracion">{t('research.informe.valuation')}</h2>
+        {/* A13 H-6: en el informe rige la misma regla que en la ficha: sin valor canónico publicable, el SOTP va plegado como hipótesis. */}
         {honestyLines.length ? <ul className="mb-3 space-y-1 text-xs text-gray-300" data-testid="informe-honesty">{honestyLines.map((line) => <li className="rounded-lg border border-gray-800 bg-gray-900/40 p-2" key={line}>{line}</li>)}</ul> : null}
-        {sotp ? <SotpBreakdownView data={sotp} t={t} fmt={fmt} locale={locale} ticker={ticker} editable={false} /> : <p className="text-sm text-gray-400">{t('research.informe.noSotp')}</p>}
+        {sotp ? <SotpBreakdownView data={sotp} t={t} fmt={fmt} locale={locale} ticker={ticker} editable={false} canonicalPublishable={fair?.publishable === true} /> : <p className="text-sm text-gray-400">{t('research.informe.noSotp')}</p>}
         <Link className="mt-3 inline-flex min-h-[44px] items-center text-sm text-teal-300 print:hidden sm:min-h-0" href={`/research/${enc}?view=valoracion#desglose-partes`}>{t('research.informe.editSotp')}</Link>
       </section>
 

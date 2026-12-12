@@ -8,6 +8,7 @@ import { SotpNoticesAccordion } from '@/components/research/SotpNoticesAccordion
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { saveSotpResult } from '@/lib/actions/sotp.actions';
+import { getCanonicalFairValue } from '@/lib/research/fair-value';
 import { formatNumberForInput, formatUserDate } from '@/lib/format';
 import { getFormat, getLocale, getT } from '@/lib/i18n/server';
 import { SOTP_EXTRA_DILUTION, SOTP_EXTRA_PARTS, SOTP_EXTRA_SCENARIOS, getSotp, type SotpCompaniesHouse, type SotpModel, type SotpResponse, type SotpSource, type SotpVariantKey, type SotpWhy } from '@/lib/research/sotp';
@@ -61,10 +62,16 @@ export async function SotpBreakdownSection({ ticker, variant = null }: { ticker:
   // El editor sigue existiendo detrás de «Editar supuestos» cuando hay modelo.
   if (!data.model && !data.result) return null;
   const [t, fmt, locale] = await Promise.all([getT(), getFormat(), getLocale()]);
-  return <SotpBreakdownView data={data} t={t} fmt={fmt} locale={locale} ticker={ticker} />;
+  // A13 H-6: sin DCF canónico publicable (p. ej. ASTS, DCF negativo), el
+  // SOTP y «Tu cifra» son hipótesis, no valoración: se pliegan y su total
+  // deja de rotularse «Valor por acción hoy». `getCanonicalFairValue` está
+  // cacheado por render, es la misma lectura que Vistazo; si falla, no se
+  // puede afirmar que haya valor canónico y se pliega (defecto seguro).
+  const fairValue = await getCanonicalFairValue(ticker);
+  return <SotpBreakdownView data={data} t={t} fmt={fmt} locale={locale} ticker={ticker} canonicalPublishable={fairValue?.publishable === true} />;
 }
 
-export function SotpBreakdownView({ data, t, fmt, locale, ticker, editable = true }: { data: SotpResponse; t: T; fmt: F; locale: 'es' | 'en'; ticker: string; editable?: boolean }) {
+export function SotpBreakdownView({ data, t, fmt, locale, ticker, editable = true, canonicalPublishable = true }: { data: SotpResponse; t: T; fmt: F; locale: 'es' | 'en'; ticker: string; editable?: boolean; canonicalPublishable?: boolean }) {
   const model = data.model;
   const result = data.result;
   const baseRate = data.base_rate;
@@ -98,17 +105,17 @@ export function SotpBreakdownView({ data, t, fmt, locale, ticker, editable = tru
   const noticeCountLabel = noticeItems === 1
     ? t('research.sotp.noticesCountOne')
     : t('research.sotp.noticesCount', { count: noticeItems });
-  return (
-    <section aria-labelledby="sotp-title" className="surface-card min-w-0 space-y-3 rounded-xl border border-gray-700/60 bg-surface-1 p-4" data-testid="sotp-breakdown">
-      <div className="flex flex-wrap items-center gap-2">
-        <Layers aria-hidden="true" className="h-5 w-5 text-teal-300" />
-        <h3 className="text-lg font-semibold text-gray-100" id="sotp-title">{t('research.sotp.title')}</h3>
-        <span className="rounded-full border border-amber-700/60 bg-amber-950/40 px-2 py-0.5 text-xs text-amber-200" data-testid="sotp-unvalidated">{data.origin === 'agents' ? t('research.sotp.unvalidatedAgents') : t('research.sotp.unvalidated')}</span>
-      </div>
+  // A13 H-6: sin DCF canónico publicable, el total del SOTP no es un
+  // «valor por acción»: es la suma de hipótesis sin validar.
+  const totalPerShareLabel = canonicalPublishable
+    ? t('research.sotp.totalPerShare')
+    : t('research.sotp.totalPerShareHypothesis');
+  const body = (
+    <>
       <SotpVariantNav data={data} t={t} ticker={ticker} />
       {model && result ? (
         <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
-          <div className={BOX}><p className="text-xs text-gray-500">{t('research.sotp.totalPerShare')}</p><p className="text-xl font-semibold tabular-nums text-gray-100" data-testid="sotp-total">{perShare(result.value_per_share)}</p></div>
+          <div className={BOX}><p className="text-xs text-gray-500">{totalPerShareLabel}</p><p className="text-xl font-semibold tabular-nums text-gray-100" data-testid="sotp-total">{perShare(result.value_per_share)}</p></div>
           <div className={BOX}><p className="text-xs text-gray-500">{t('research.sotp.vsPrice', { price: perShare(result.price) })}</p><p className="text-xl font-semibold tabular-nums text-gray-100">{pct(fmt, result.vs_price)}</p></div>
           <div className={BOX}><p className="text-xs text-gray-500">{t('research.sotp.discount')}</p><p className="text-sm tabular-nums text-gray-200">{t('research.sotp.discountValue', { rate: pct(fmt, model.discount_rate, false), years: fmt.formatNumber(result.discount_years, { maximumFractionDigits: 1 }), factor: fmt.formatNumber(result.discount_factor, { maximumFractionDigits: 4 }) })}</p></div>
           <div className={BOX}><p className="text-xs text-gray-500">{t('research.sotp.shares')}</p><p className="text-sm tabular-nums text-gray-200">{t('research.sotp.sharesValue', { current: fmt.formatNumber(model.shares_current, { maximumFractionDigits: 1 }), diluted: fmt.formatNumber(result.shares_diluted, { maximumFractionDigits: 1 }) })}</p></div>
@@ -293,6 +300,21 @@ export function SotpBreakdownView({ data, t, fmt, locale, ticker, editable = tru
       {data.companies_house?.length ? <SotpCompaniesHouseAccounts rows={data.companies_house} t={t} fmt={fmt} /> : null}
       {editable ? <SotpAgentsButton hasProposal={(data.variants ?? []).some((v) => v.key === 'agents' && v.available)} ticker={ticker} /> : null}
       {editable ? <SotpEditor model={model} t={t} locale={locale} ticker={ticker} saved={data.origin === 'saved'} versions={data.saved?.versions ?? 0} fromAgents={data.origin === 'agents'} /> : null}
+    </>
+  );
+  return (
+    <section aria-labelledby="sotp-title" className="surface-card min-w-0 space-y-3 rounded-xl border border-gray-700/60 bg-surface-1 p-4" data-testid="sotp-breakdown">
+      <div className="flex flex-wrap items-center gap-2">
+        <Layers aria-hidden="true" className="h-5 w-5 text-teal-300" />
+        <h3 className="text-lg font-semibold text-gray-100" id="sotp-title">{t('research.sotp.title')}</h3>
+        <span className="rounded-full border border-amber-700/60 bg-amber-950/40 px-2 py-0.5 text-xs text-amber-200" data-testid="sotp-unvalidated">{data.origin === 'agents' ? t('research.sotp.unvalidatedAgents') : t('research.sotp.unvalidated')}</span>
+      </div>
+      {canonicalPublishable ? body : (
+        <details className="space-y-3" data-testid="sotp-hypothesis">
+          <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium text-teal-300 sm:min-h-10">{t('research.sotp.hypothesisSummary')}</summary>
+          {body}
+        </details>
+      )}
     </section>
   );
 }
