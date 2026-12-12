@@ -27,9 +27,12 @@ function isBackendUnavailable(error: Error): boolean {
 export function RouteErrorView({
   error,
   reset,
+  fallback,
 }: {
   error: Error & { digest?: string };
   reset: () => void;
+  /** Salida contextual además de Inicio (p. ej. el Grafo cae a Biblioteca). */
+  fallback?: { href: string; labelKey: string };
 }) {
   const t = useT();
   useEffect(() => {
@@ -69,6 +72,11 @@ export function RouteErrorView({
                 <RotateCcw aria-hidden="true" className="h-4 w-4" />
                 {t('ui.rootError.retry')}
               </Button>
+              {fallback ? (
+                <Button asChild className="min-h-11" type="button" variant="ghost">
+                  <Link href={fallback.href}>{t(fallback.labelKey)}</Link>
+                </Button>
+              ) : null}
               <Button asChild className="min-h-11" type="button" variant="ghost">
                 <Link href="/inicio">
                   <Home aria-hidden="true" className="h-4 w-4" />
