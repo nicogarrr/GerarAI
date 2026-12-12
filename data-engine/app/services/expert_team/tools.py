@@ -25,6 +25,7 @@ from app.models.entities import (
     RiskEvent,
     ThesisVersion,
 )
+from app.models.value_driver import ValueDriver
 from app.services.expert_team.models import RunContext, ToolOutput, ToolSpec
 
 FACT_YEARS = 2
@@ -173,6 +174,45 @@ def build_tools(db: Session, *, today: date | None = None) -> dict[str, ToolSpec
                     data={"rating": thesis.rating, **data},
                 )
             )
+        return out
+
+    def thesis_value_drivers(ctx: RunContext) -> list[ToolOutput]:
+        """Impulsores del pipeline de la tesis (Recopilador) para el panel.
+
+        A21: los dos grupos de expertos no se nutrían entre sí — el panel
+        no veía el inventario de impulsores con cita que el Recopilador
+        persiste en cada tesis, ni el juicio de tratamiento/valoración.
+        Solo vigentes (superseded_at nulo), de este tenant y empresa, con
+        su cita literal y fecha para que la afirmación pueda citarlos; un
+        impulsor sin cita sigue siendo inventario, no evidencia: se marca
+        has_quote para que el experto no lo presente como probado.
+        """
+        company = _company(db, ctx)
+        if company is None:
+            return []
+        rows = db.scalars(
+            select(ValueDriver)
+            .where(
+                ValueDriver.tenant_id == ctx.tenant_id,
+                ValueDriver.company_id == company.id,
+                ValueDriver.superseded_at.is_(None),
+            )
+            .order_by(ValueDriver.headline.desc(), ValueDriver.id.desc())
+            .limit(12)
+        ).all()
+        out: list[ToolOutput] = []
+        for r in rows:
+            source = {"table": "value_drivers", "id": str(r.id),
+                      "date": _day(r.as_of), "url": r.source_url or _app_path(company.ticker, "tesis")}
+            out.append(ToolOutput(source=source, data={
+                "ticker": company.ticker, "name": r.name, "category": r.category,
+                "status": r.status, "treatment": r.treatment, "evidence": r.evidence,
+                "timing": r.timing, "confidence": _num(r.confidence),
+                "value_per_share_marginal": _num(r.value_per_share_marginal),
+                "reason_if_not_valued": r.reason_if_not_valued,
+                "has_quote": bool((r.source_quote or "").strip()),
+                "quote": (r.source_quote or "")[:500] or None,
+            }))
         return out
 
     def risk_events(ctx: RunContext) -> list[ToolOutput]:
@@ -365,6 +405,8 @@ def build_tools(db: Session, *, today: date | None = None) -> dict[str, ToolSpec
     specs = [
         ("financial_facts", financial_facts, "Hechos financieros reportados (SEC/ESEF), 2 últimos ejercicios"),
         ("valuation_engine", valuation_engine, "Motor de valoración y última versión de tesis"),
+        ("thesis_value_drivers", thesis_value_drivers,
+         "Impulsores de valor vigentes del pipeline de la tesis (Recopilador), con cita, estado y tratamiento; has_quote=false no es evidencia probada"),
         ("risk_events", risk_events, "Eventos de riesgo registrados de la empresa"),
         ("portfolio_concentration", portfolio_concentration,
          "Peso de la empresa entre las posiciones valoradas de la cartera del usuario "
