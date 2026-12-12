@@ -2243,6 +2243,38 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
 
   type TabSection = { id?: string; title?: string; node: React.ReactNode };
 
+  // Auditoría visual 2026-12-12: cada sección abre con una frase en lenguaje
+  // llano que dice qué pregunta responde («Supuestos de drivers», «Foso» o
+  // «Terminal financiero» no se explican solos a un usuario nuevo). La intro
+  // vive junto al h2, visible en móvil y escritorio, nunca en un title= de
+  // hover. Clave por id de sección; sin clave no se pinta nada.
+  const SECTION_INTRO_KEYS: Record<string, TranslationKey> = {
+    'tesis-actual': 'research.fichaSecIntro.tesisActual',
+    oportunidad: 'research.fichaSecIntro.oportunidad',
+    comparables: 'research.fichaSecIntro.comparables',
+    foso: 'research.fichaSecIntro.foso',
+    'red-flags': 'research.fichaSecIntro.redFlags',
+    valoracion: 'research.fichaSecIntro.valoracion',
+    financieros: 'research.fichaSecIntro.financieros',
+    terminal: 'research.fichaSecIntro.terminal',
+    dilucion: 'research.fichaSecIntro.dilucion',
+    modelo: 'research.fichaSecIntro.modelo',
+    supuestos: 'research.fichaSecIntro.supuestos',
+    eventos: 'research.fichaSecIntro.eventos',
+    documentos: 'research.fichaSecIntro.documentos',
+    noticias: 'research.fichaSecIntro.noticias',
+    fuentes: 'research.fichaSecIntro.fuentes',
+    cambios: 'research.fichaSecIntro.cambios',
+    superinversores: 'research.fichaSecIntro.superinversores',
+    insiders: 'research.fichaSecIntro.insiders',
+    politicos: 'research.fichaSecIntro.politicos',
+    cortos: 'research.fichaSecIntro.cortos',
+    directiva: 'research.fichaSecIntro.directiva',
+    incentivos: 'research.fichaSecIntro.incentivos',
+    lecciones: 'research.fichaSecIntro.lecciones',
+    chat: 'research.fichaSecIntro.chat',
+  };
+
   // Las secciones que no encabezan su pestaña degradan a aviso inline con
   // reintento (nunca a vacío fingido ni a una pestaña entera caída); la de
   // entrada conserva el comportamiento de siempre.
@@ -2406,6 +2438,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           {sections.map((section, index) => (section.id ? (
             <section aria-label={section.title} className="scroll-mt-24 space-y-5" id={section.id} key={section.id}>
               {section.title ? <h2 className="text-lg font-semibold text-gray-100">{section.title}</h2> : null}
+              {section.id && SECTION_INTRO_KEYS[section.id] ? <p className="-mt-3 max-w-3xl text-sm leading-6 text-gray-400">{t(SECTION_INTRO_KEYS[section.id])}</p> : null}
               {section.node}
             </section>
           ) : (
