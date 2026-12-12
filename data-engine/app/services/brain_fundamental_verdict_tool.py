@@ -318,15 +318,13 @@ def _build_checks(
         )
         if tenant is not None:
             cap_stmt = cap_stmt.where(FinancialFact.tenant_id == tenant)
-        caps = list(
-            db.execute(
-                cap_stmt.order_by(
-                    FinancialFact.fiscal_year.desc().nullslast(), FinancialFact.updated_at.desc()
-                ).limit(1)
-            ).scalars()
-        )
+        # Cap canónica en solo lectura (A20): misma selección que
+        # ficha/watchlist/screener; antes fiscal_year/updated_at elegía otra
+        # fila y el FCF yield se calculaba sobre otra capitalización.
+        from app.services.derived_market_cap_service import select_canonical_cap_fact
+
+        cap = select_canonical_cap_fact(list(db.execute(cap_stmt).scalars()))
         fcf_fact = fcf[0] if fcf else None
-        cap = caps[0] if caps else None
         # «Precio actual» solo es actual si el market cap es del ejercicio del
         # FCF o posterior, en la MISMA divisa y con provenance verificable
         # (reportado o derived documentado). Un cap FY2019 en EUR frente a un
@@ -339,11 +337,16 @@ def _build_checks(
         elif fcf_fact is not None:
             if not cap.is_reported and cap.source_type != "derived":
                 falta.append(f"market cap con provenance no verificable ({cap.source_type})")
-            if cap.fiscal_year is None:
+            # La cap derivada canónica lleva fiscal_year=None y su periodo es
+            # la fecha del precio: el año sale de ahí, no se declara ausente.
+            cap_year = cap.fiscal_year
+            if cap_year is None and str(cap.period or "")[:4].isdigit():
+                cap_year = int(str(cap.period)[:4])
+            if cap_year is None:
                 falta.append("market cap sin ejercicio conocido")
-            elif cap.fiscal_year < fcf_fact.fiscal_year:
+            elif cap_year < fcf_fact.fiscal_year:
                 falta.append(
-                    f"market cap FY{cap.fiscal_year} más antiguo que el FCF FY{fcf_fact.fiscal_year}"
+                    f"market cap FY{cap_year} más antiguo que el FCF FY{fcf_fact.fiscal_year}"
                 )
             if cap.unit and fcf_fact.unit and cap.unit != fcf_fact.unit:
                 falta.append(f"divisa distinta (market cap {cap.unit}, FCF {fcf_fact.unit})")
@@ -369,7 +372,7 @@ def _build_checks(
                     "> 5 %",
                     yield_v,
                     yield_v > _UMBRAL_FCF_YIELD,
-                    f"cap FY{cap.fiscal_year} {cap.unit} · FCF FY{fcf_fact.fiscal_year} {fcf_fact.unit}",
+                    f"cap {cap.period} {cap.unit} · FCF FY{fcf_fact.fiscal_year} {fcf_fact.unit}",
                     None,
                     _pct,
                 )

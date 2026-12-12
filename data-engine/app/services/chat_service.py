@@ -5122,19 +5122,13 @@ class ChatService:
                         adjusted=adjusted,
                     )
                 )
-            market_cap_fact = db.scalars(
-                select(FinancialFact)
-                .where(
-                    FinancialFact.company_id == company.id,
-                    FinancialFact.metric == "market_cap",
-                )
-                .order_by(
-                    FinancialFact.fiscal_year.desc().nullslast(),
-                    desc(FinancialFact.created_at),
-                    desc(FinancialFact.id),
-                )
-                .limit(1)
-            ).first()
+            # Cap canónica en solo lectura (A20): la misma selección que
+            # ficha/watchlist/screener (reportado primero; reportado viejo
+            # >30 días cede ante derivado más reciente). Antes ordenaba por
+            # fiscal_year/created_at y el Cerebro enseñaba otra cifra.
+            from app.services.derived_market_cap_service import canonical_cap_fact_readonly
+
+            market_cap_fact = canonical_cap_fact_readonly(db, company)
             if market_cap_fact is not None:
                 sources.append(
                     self._source_entry(

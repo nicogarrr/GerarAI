@@ -680,3 +680,27 @@ def test_canonical_fresh_reported_still_wins(db):
     cap = canonical_market_cap(db, company)
     assert cap is not None and cap["derived"] is False, cap
     assert cap["value"] == pytest.approx(1_230_000_000)
+
+
+def test_select_canonical_cap_fact_readonly_matches_canonical_rule():
+    # A20: Cerebro/screener leen sin refrescar; la selección es la canónica
+    # (reportado primero; reportado >30 días cede ante derivado más reciente),
+    # no fiscal_year/created_at.
+    from app.services.derived_market_cap_service import select_canonical_cap_fact
+
+    def row(value, period, *, reported, source, fy=None):
+        return FinancialFact(
+            company_id=1, metric="market_cap", value=Decimal(str(value)),
+            unit="USD", period=period, fiscal_year=fy,
+            source_type=source, is_reported=reported, tenant_id=1,
+        )
+
+    stale = row(500, (TODAY - timedelta(days=90)).isoformat(), reported=True, source="Finnhub", fy=TODAY.year)
+    derived = row(1000, (TODAY - timedelta(days=1)).isoformat(), reported=False, source="derived")
+    assert select_canonical_cap_fact([stale, derived], today=TODAY) is derived
+    fresh = row(600, (TODAY - timedelta(days=2)).isoformat(), reported=True, source="Finnhub")
+    assert select_canonical_cap_fact([derived, fresh], today=TODAY) is fresh
+    # Sin derivado más reciente, la reportada vieja se sirve fechada.
+    old_derived = row(900, (TODAY - timedelta(days=120)).isoformat(), reported=False, source="derived")
+    assert select_canonical_cap_fact([stale, old_derived], today=TODAY) is stale
+    assert select_canonical_cap_fact([], today=TODAY) is None

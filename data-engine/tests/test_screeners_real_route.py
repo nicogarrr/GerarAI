@@ -1,7 +1,7 @@
 """GET /api/screeners/metric-coverage y /real con response_model.
 
 Envelope de /real medido contra _real_response_payload (7 claves siempre);
-item medido contra el builder de _refetch_real_items (21 claves siempre;
+item medido contra el builder de _refetch_real_items (24 claves siempre desde A19/#8165: +marketCapSource/AsOf/Currency;
 huecos del proveedor a null; beta siempre null en el codigo medido). Vendor
 "offline" (fixture determinista del propio codigo, sin red); el item se siembra
 en la cache LKG del tenant con la forma medida y el test fija que el wire la
@@ -25,7 +25,8 @@ SECRET = "screeners-real-secret-"
 
 ITEM_KEYS = {
     "symbol", "name", "price", "priceAsOf", "priceTimestampKind", "priceDate",
-    "currency", "change", "changePercent", "marketCap", "volume", "prevClose",
+    "currency", "change", "changePercent", "marketCap", "marketCapSource",
+    "marketCapAsOf", "marketCapCurrency", "volume", "prevClose",
     "sector", "exchange", "type", "pe", "pb", "roe", "has_fundamentals", "beta",
 }
 
@@ -91,7 +92,7 @@ def test_real_empty_universe_envelope(monkeypatch) -> None:
     assert payload["universe_size"] >= 1
 
 
-def test_real_cached_item_keeps_21_keys(monkeypatch) -> None:
+def test_real_cached_item_keeps_24_keys(monkeypatch) -> None:
     client, tenant, user = _client(monkeypatch)
     tenant_pk = _tenant_pk(tenant)
     item = {
@@ -111,7 +112,7 @@ def test_real_cached_item_keeps_21_keys(monkeypatch) -> None:
     assert payload["unavailable"] is False
     assert payload["count"] == 1
     wire_item = payload["screener"][0]
-    # El wire conserva las 21 claves medidas: ni una borrada ni una anadida.
+    # El wire conserva las 24 claves medidas (A19 anadio procedencia de la cap): ni una borrada ni una anadida.
     assert set(wire_item) == ITEM_KEYS
     assert wire_item["symbol"] == "AAPL"
     assert wire_item["beta"] is None
