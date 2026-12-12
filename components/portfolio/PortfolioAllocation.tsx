@@ -93,9 +93,14 @@ export default function PortfolioAllocation({ holdings, cash, baseCurrency }: Pr
                     {chartData.length > 0 ? (
                         // Bajo el pliegue a 390px (top 1178px medido): recharts
                         // no se descarga hasta que el donut asoma al viewport.
-                        <LazyMount className="h-full w-full" fallback={<AllocationChartLoading />}>
-                            <PortfolioAllocationChart chartData={chartData} currency={baseCurrency} />
-                        </LazyMount>
+                        // aria-hidden: la leyenda de abajo ya da símbolo y % en
+                        // texto; el SVG de Recharts solo aportaría ruido al
+                        // lector de pantalla (duplicado visual).
+                        <div aria-hidden="true" className="h-full w-full">
+                            <LazyMount className="h-full w-full" fallback={<AllocationChartLoading />}>
+                                <PortfolioAllocationChart chartData={chartData} currency={baseCurrency} />
+                            </LazyMount>
+                        </div>
                     ) : (
                         <div className="flex h-full w-full items-center justify-center rounded-full border border-gray-800">
                             <span className="px-6 text-center text-sm text-gray-500">
