@@ -14,12 +14,34 @@ class MessageRole(str, Enum):
     TOOL = "tool"
 
 
+IMAGE_MEDIA_TYPES = frozenset({"image/png", "image/jpeg", "image/webp"})
+
+
+@dataclass(frozen=True, slots=True)
+class ImagePart:
+    """Imagen adjunta a un turno de usuario (vision), en base64 sin prefijo.
+
+    Solo viaja en la peticion al proveedor BYOK del tenant; nunca se persiste
+    ni entra en claves de cache (las peticiones con imagen van cache=False).
+    """
+
+    media_type: str
+    data_base64: str
+
+    def __post_init__(self) -> None:
+        if self.media_type not in IMAGE_MEDIA_TYPES:
+            raise ValueError(f"Unsupported image media type: {self.media_type!r}")
+        if not isinstance(self.data_base64, str) or not self.data_base64.strip():
+            raise ValueError("Image data_base64 must be a non-empty string")
+
+
 @dataclass(frozen=True, slots=True)
 class Message:
     role: MessageRole | str
     content: str
     tool_calls: Sequence[ToolCall] = ()
     tool_call_id: str | None = None
+    images: Sequence[ImagePart] = ()
 
     def __post_init__(self) -> None:
         try:
@@ -37,6 +59,12 @@ class Message:
         if role is not MessageRole.ASSISTANT and not self.content.strip():
             raise ValueError("Message content must be a non-empty string")
         object.__setattr__(self, "role", role)
+        images = tuple(self.images)
+        if any(not isinstance(image, ImagePart) for image in images):
+            raise TypeError("Message.images must contain ImagePart instances")
+        if images and role is not MessageRole.USER:
+            raise ValueError("Only user messages may carry images")
+        object.__setattr__(self, "images", images)
         calls = tuple(self.tool_calls)
         if any(not isinstance(call, ToolCall) for call in calls):
             raise TypeError("Message.tool_calls must contain ToolCall instances")
@@ -50,7 +78,18 @@ class Message:
         object.__setattr__(self, "tool_calls", calls)
 
     def to_openai(self) -> dict[str, Any]:
-        result: dict[str, Any] = {"role": MessageRole(self.role).value, "content": self.content}
+        content: Any = self.content
+        if self.images:
+            content = [{"type": "text", "text": self.content}] + [
+                {
+                    "type": "image_url",
+                    "image_url": {
+                        "url": f"data:{image.media_type};base64,{image.data_base64}"
+                    },
+                }
+                for image in self.images
+            ]
+        result: dict[str, Any] = {"role": MessageRole(self.role).value, "content": content}
         if self.tool_calls:
             result["content"] = self.content or None
             result["tool_calls"] = [call.to_openai() for call in self.tool_calls]

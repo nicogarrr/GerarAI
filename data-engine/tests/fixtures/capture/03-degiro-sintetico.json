@@ -1,0 +1,228 @@
+{
+  "schema_version": "capture-extraction/1",
+  "fixture_id": "degiro-sintetico",
+  "kind": "synthetic",
+  "description_es": "Sintético estilo DEGIRO (cartera web/móvil, EUR, ISIN visible, PyG por posición). Cifras inventadas que cuadran a mano.",
+  "extraction": {
+    "broker": {
+      "id": "degiro",
+      "label_raw": "DEGIRO",
+      "confidence": 0.97,
+      "evidence_es": [
+        "marca visible y columnas Producto/Cantidad/Precio/Valor/PyG"
+      ]
+    },
+    "screen": {
+      "kind": "portfolio_positions",
+      "language": "es",
+      "number_format": {
+        "thousands_separator": ".",
+        "decimal_separator": ",",
+        "evidence_es": "«2.740,80» es-ES"
+      },
+      "completeness": {
+        "declared_positions_count": 2,
+        "visible_positions_count": 2,
+        "complete": true,
+        "truncated_columns": false,
+        "notes_es": []
+      }
+    },
+    "captured": {
+      "date": null,
+      "time_raw": "17:42",
+      "datetime": null,
+      "timezone": null,
+      "confidence": {
+        "time_raw": 0.99
+      },
+      "notes_es": [
+        "fecha SIN_DATOS hasta confirmación"
+      ]
+    },
+    "base_currency": {
+      "value": "EUR",
+      "confidence": 0.97,
+      "notes_es": []
+    },
+    "positions": [
+      {
+        "row_id": "pos-1",
+        "ticker": "ASML",
+        "name": "ASML Holding",
+        "isin": "NL0010273215",
+        "exchange": "XAMS",
+        "currency": "EUR",
+        "quantity": "4",
+        "price": "685.20",
+        "price_currency": "EUR",
+        "avg_price": "600.00",
+        "market_value": "2740.80",
+        "market_value_currency": "EUR",
+        "weight_pct_netliq": null,
+        "pnl_pct": "14.20",
+        "pnl_amount": "340.80",
+        "daily_pnl_pct": null,
+        "raw_text": "ASML NL0010273215 4 685,20 2.740,80 +340,80 (+14,20 %)",
+        "confidence": {
+          "ticker": 0.98,
+          "quantity": 0.98,
+          "price": 0.98,
+          "market_value": 0.98
+        },
+        "rounding_units": {
+          "quantity": "1",
+          "price": "0.01",
+          "market_value": "0.01"
+        }
+      },
+      {
+        "row_id": "pos-2",
+        "ticker": "IWDA",
+        "name": "iShares Core MSCI World",
+        "isin": "IE00B4L5Y983",
+        "exchange": "XAMS",
+        "currency": "EUR",
+        "quantity": "20",
+        "price": "98.35",
+        "price_currency": "EUR",
+        "avg_price": "105.00",
+        "market_value": "1967.00",
+        "market_value_currency": "EUR",
+        "weight_pct_netliq": null,
+        "pnl_pct": "-6.33",
+        "pnl_amount": "-133.00",
+        "daily_pnl_pct": null,
+        "raw_text": "IWDA IE00B4L5Y983 20 98,35 1.967,00 -133,00 (-6,33 %)",
+        "confidence": {
+          "ticker": 0.98,
+          "quantity": 0.98,
+          "price": 0.98,
+          "market_value": 0.98
+        },
+        "rounding_units": {
+          "quantity": "1",
+          "price": "0.01",
+          "market_value": "0.01"
+        }
+      }
+    ],
+    "cash": [
+      {
+        "currency": "EUR",
+        "amount": "292.20",
+        "amount_kind": "native_balance",
+        "exact": true,
+        "raw_text": "Saldo EUR 292,20",
+        "confidence": {
+          "amount": 0.98
+        },
+        "rounding_units": {
+          "amount": "0.01"
+        },
+        "notes_es": [
+          "en DEGIRO el efectivo puede estar en un fondo monetario: si la captura lo muestra como posición, se extrae como posición, no como efectivo; no se reclasifica en silencio"
+        ]
+      }
+    ],
+    "totals": {
+      "currency": "EUR",
+      "total_value": "5000.00",
+      "positions_value": "4707.80",
+      "cash_total": "292.20",
+      "cash_total_exact": true,
+      "unrealized_pnl": "207.80",
+      "realized_pnl": null,
+      "daily_pnl_amount": null,
+      "daily_pnl_pct": null,
+      "buying_power": null,
+      "excess_liquidity": null,
+      "raw_texts": {
+        "total_value": "Valor total 5.000,00"
+      },
+      "confidence": {
+        "total_value": 0.98
+      },
+      "rounding_units": {
+        "total_value": "0.01"
+      }
+    },
+    "warnings_es": []
+  },
+  "expected_checks": [
+    {
+      "id": "qty-price-value",
+      "severity": "blocking",
+      "formula_es": "cantidad × precio ≈ valor",
+      "computed": {
+        "asml": "4 × 685.20 = 2740.80",
+        "iwda": "20 × 98.35 = 1967.00",
+        "diff": "0"
+      },
+      "tolerance_es": "Intervalos de redondeo (±0,03 aprox.); aviso hasta 0,5 %; bloqueo por encima.",
+      "verdict": "pass",
+      "explanation_es": ""
+    },
+    {
+      "id": "positions-plus-cash-total",
+      "severity": "blocking",
+      "formula_es": "Σ valores + efectivo ≈ total",
+      "computed": {
+        "sum": "4707.80 + 292.20 = 5000.00",
+        "diff": "0"
+      },
+      "tolerance_es": "Intervalos de redondeo.",
+      "verdict": "pass",
+      "explanation_es": ""
+    },
+    {
+      "id": "pnl-pct-implied-cost",
+      "severity": "blocking",
+      "formula_es": "PyG% sobre coste (cantidad × precio medio)",
+      "computed": {
+        "asml": "340.80/2400 = 14.20",
+        "iwda": "-133/2100 = -6.3333 → -6.33",
+        "total_pnl": "207.80",
+        "total_pnl_pct": "207.80/4500 = 4.6178 → 4.62"
+      },
+      "tolerance_es": "±0,01 pp tras redondeo a 2 decimales.",
+      "verdict": "pass",
+      "explanation_es": "ISIN presente: casado con catálogo por ISIN antes que por ticker."
+    }
+  ],
+  "expected_decision": {
+    "status": "ready_for_review",
+    "can_confirm_after_user_review": true,
+    "importable": {
+      "positions": [
+        {
+          "ticker": "ASML",
+          "isin": "NL0010273215",
+          "quantity": "4"
+        },
+        {
+          "ticker": "IWDA",
+          "isin": "IE00B4L5Y983",
+          "quantity": "20"
+        }
+      ],
+      "cash_exact": [
+        {
+          "currency": "EUR",
+          "amount": "292.20"
+        }
+      ]
+    },
+    "not_importable": [
+      {
+        "field": "precio medio / PyG",
+        "reason_es": "sin fecha ni lotes: no coste fiscal"
+      }
+    ],
+    "user_must_confirm_es": [
+      "fecha de captura",
+      "instrumentos en catálogo (por ISIN)"
+    ],
+    "residual_declared_es": null
+  }
+}

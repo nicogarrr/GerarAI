@@ -1,0 +1,229 @@
+{
+  "schema_version": "capture-extraction/1",
+  "fixture_id": "myinvestor-sintetico",
+  "kind": "synthetic",
+  "description_es": "Sintético estilo MyInvestor (fondos: participaciones con 3 decimales, valor liquidativo con 4, importe y rentabilidad). Sin ticker: identidad por ISIN/nombre. Cifras inventadas.",
+  "extraction": {
+    "broker": {
+      "id": "myinvestor",
+      "label_raw": null,
+      "confidence": 0.88,
+      "evidence_es": [
+        "fondos con participaciones/valor liquidativo/importe en EUR"
+      ]
+    },
+    "screen": {
+      "kind": "portfolio_positions",
+      "language": "es",
+      "number_format": {
+        "thousands_separator": ".",
+        "decimal_separator": ",",
+        "evidence_es": "«123,456 participaciones», «18,4321» es-ES: la coma es decimal, no miles"
+      },
+      "completeness": {
+        "declared_positions_count": null,
+        "visible_positions_count": 2,
+        "complete": null,
+        "truncated_columns": false,
+        "notes_es": [
+          "completitud a confirmar por el usuario"
+        ]
+      }
+    },
+    "captured": {
+      "date": null,
+      "time_raw": "10:03",
+      "datetime": null,
+      "timezone": null,
+      "confidence": {
+        "time_raw": 0.99
+      },
+      "notes_es": [
+        "fecha SIN_DATOS; el VL de un fondo suele ser de D-1: la fecha del VL no es la de la captura y no se inventa"
+      ]
+    },
+    "base_currency": {
+      "value": "EUR",
+      "confidence": 0.96,
+      "notes_es": []
+    },
+    "positions": [
+      {
+        "row_id": "pos-1",
+        "ticker": null,
+        "name": "Fondo indexado mundo (sintético)",
+        "isin": "ES0000000001",
+        "exchange": null,
+        "currency": "EUR",
+        "quantity": "123.456",
+        "price": "18.4321",
+        "price_currency": "EUR",
+        "avg_price": null,
+        "market_value": "2275.55",
+        "market_value_currency": "EUR",
+        "weight_pct_netliq": null,
+        "pnl_pct": "13.78",
+        "pnl_amount": "275.55",
+        "daily_pnl_pct": null,
+        "raw_text": "123,456 participaciones · VL 18,4321 · 2.275,55 € · +275,55 € (+13,78 %)",
+        "confidence": {
+          "isin": 0.95,
+          "quantity": 0.97,
+          "price": 0.97,
+          "market_value": 0.98
+        },
+        "rounding_units": {
+          "quantity": "0.001",
+          "price": "0.0001",
+          "market_value": "0.01"
+        },
+        "notes_es": [
+          "ISIN sintético de fixture (ES0000000001 no es un fondo real): en producción, si el ISIN no está en catálogo, la fila no se importa y se declara, no se crea el instrumento"
+        ]
+      },
+      {
+        "row_id": "pos-2",
+        "ticker": null,
+        "name": "Fondo indexado emergentes (sintético)",
+        "isin": "ES0000000002",
+        "exchange": null,
+        "currency": "EUR",
+        "quantity": "45.678",
+        "price": "32.1050",
+        "price_currency": "EUR",
+        "avg_price": null,
+        "market_value": "1466.49",
+        "market_value_currency": "EUR",
+        "weight_pct_netliq": null,
+        "pnl_pct": "-8.34",
+        "pnl_amount": "-133.51",
+        "daily_pnl_pct": null,
+        "raw_text": "45,678 participaciones · VL 32,1050 · 1.466,49 € · -133,51 € (-8,34 %)",
+        "confidence": {
+          "isin": 0.95,
+          "quantity": 0.97,
+          "price": 0.97,
+          "market_value": 0.98
+        },
+        "rounding_units": {
+          "quantity": "0.001",
+          "price": "0.0001",
+          "market_value": "0.01"
+        }
+      }
+    ],
+    "cash": [
+      {
+        "currency": "EUR",
+        "amount": "257.96",
+        "amount_kind": "native_balance",
+        "exact": true,
+        "raw_text": "Cuenta 257,96 €",
+        "confidence": {
+          "amount": 0.98
+        },
+        "rounding_units": {
+          "amount": "0.01"
+        }
+      }
+    ],
+    "totals": {
+      "currency": "EUR",
+      "total_value": "4000.00",
+      "positions_value": "3742.04",
+      "cash_total": "257.96",
+      "cash_total_exact": true,
+      "unrealized_pnl": "142.04",
+      "realized_pnl": null,
+      "daily_pnl_amount": null,
+      "daily_pnl_pct": null,
+      "buying_power": null,
+      "excess_liquidity": null,
+      "raw_texts": {
+        "total_value": "Total 4.000,00 €"
+      },
+      "confidence": {
+        "total_value": 0.98
+      },
+      "rounding_units": {
+        "total_value": "0.01"
+      }
+    },
+    "warnings_es": [
+      "fondos sin ticker: casado por ISIN; la cotización de revisión puede no existir en la fuente de precios actual (VL D-1), lo que hoy bloquearía review_rows por falta de precio: ver diseno.md §7"
+    ]
+  },
+  "expected_checks": [
+    {
+      "id": "qty-price-value",
+      "severity": "blocking",
+      "formula_es": "participaciones × VL ≈ importe",
+      "computed": {
+        "fondo1": "123.456 × 18.4321 = 2275.5533 vs 2275.55 (dif. 0.0033)",
+        "fondo2": "45.678 × 32.1050 = 1466.4922 vs 1466.49 (dif. 0.0022)"
+      },
+      "tolerance_es": "Intervalo: participaciones×(unidad VL/2=0,00005) + VL×(unidad participaciones/2=0,0005) + 0,005 → fondo1 ±0,020, fondo2 ±0,023. Diferencias dentro: es redondeo del VL a 4 decimales, no error.",
+      "verdict": "pass",
+      "explanation_es": "Ejemplo de por qué la tolerancia se deriva de las unidades de redondeo y no es un % fijo."
+    },
+    {
+      "id": "positions-plus-cash-total",
+      "severity": "blocking",
+      "formula_es": "Σ importes + cuenta ≈ total",
+      "computed": {
+        "sum": "2275.55 + 1466.49 + 257.96 = 4000.00",
+        "diff": "0"
+      },
+      "tolerance_es": "Intervalos de redondeo.",
+      "verdict": "pass",
+      "explanation_es": ""
+    },
+    {
+      "id": "pnl-pct-implied-cost",
+      "severity": "blocking",
+      "formula_es": "coste implícito = importe - PyG; PyG% = PyG/coste",
+      "computed": {
+        "fondo1": "275.55/2000 = 13.7775 → 13.78",
+        "fondo2": "-133.51/1600 = -8.3444 → -8.34",
+        "total": "142.04/3600 = 3.9456 → 3.95"
+      },
+      "tolerance_es": "±0,01 pp tras redondeo.",
+      "verdict": "pass",
+      "explanation_es": "Coste implícito INFERIDO, no fiscal: en fondos el coste fiscal va por participaciones y fechas (FIFO), que la captura no trae."
+    }
+  ],
+  "expected_decision": {
+    "status": "ready_for_review",
+    "can_confirm_after_user_review": true,
+    "importable": {
+      "positions": [
+        {
+          "isin": "ES0000000001",
+          "quantity": "123.456"
+        },
+        {
+          "isin": "ES0000000002",
+          "quantity": "45.678"
+        }
+      ],
+      "cash_exact": [
+        {
+          "currency": "EUR",
+          "amount": "257.96"
+        }
+      ]
+    },
+    "not_importable": [
+      {
+        "field": "rentabilidad / coste implícito",
+        "reason_es": "sin fechas ni lotes FIFO: no coste fiscal"
+      }
+    ],
+    "user_must_confirm_es": [
+      "fecha de captura",
+      "completitud",
+      "fondo exacto en catálogo por ISIN"
+    ],
+    "residual_declared_es": null
+  }
+}

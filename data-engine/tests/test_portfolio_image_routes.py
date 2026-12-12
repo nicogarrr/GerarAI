@@ -77,7 +77,7 @@ def test_review_error_es_422_con_rollback(db, monkeypatch):
     rolled_back = []
     monkeypatch.setattr(db, "rollback", lambda: rolled_back.append(True))
 
-    async def boom(db_, image_hash, rows):
+    async def boom(db_, image_hash, rows, **kwargs):
         raise ValueError("hash desconocido")
 
     monkeypatch.setattr(portfolio_images, "review_rows", boom)

@@ -229,11 +229,15 @@ def redact_secrets(text: str, known_secrets: Sequence[str] = ()) -> str:
 #: - ``tool_calling``: ``tools``/``tool_choice`` se envian cuando la peticion
 #:   los trae, y ``choices[0].message.tool_calls`` se parsea y valida.
 #:
-#: Lo que NO esta aqui y por tanto nadie puede afirmar: multimodalidad
-#: (el adaptador no serializa adjuntos), batching, streaming y cache de
-#: prompts en el proveedor.
+#: - ``vision``: ``Message.images`` se serializa como parte ``image_url``
+#:   (data URI) en el sobre OpenAI-compatible y como bloque ``image`` base64
+#:   en la Messages API. Que el MODELO elegido por el tenant acepte imagenes
+#:   lo decide el proveedor; un rechazo se declara, nunca se finge extraccion.
+#:
+#: Lo que NO esta aqui y por tanto nadie puede afirmar: batching, streaming
+#: y cache de prompts en el proveedor.
 ADAPTER_CAPABILITIES: frozenset[str] = frozenset(
-    {"text", "structured_output", "reasoning", "tool_calling"}
+    {"text", "structured_output", "reasoning", "tool_calling", "vision"}
 )
 
 #: Alias de la capacidad de tool calling, usada por las rutas y los tests.

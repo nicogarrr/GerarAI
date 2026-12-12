@@ -1,0 +1,231 @@
+{
+  "schema_version": "capture-extraction/1",
+  "fixture_id": "trade-republic-sintetico",
+  "kind": "synthetic",
+  "description_es": "Sintético estilo Trade Republic (app móvil, EUR, participaciones fraccionadas, precio y rentabilidad por posición). Cifras inventadas que cuadran a mano.",
+  "extraction": {
+    "broker": {
+      "id": "trade_republic",
+      "label_raw": null,
+      "confidence": 0.9,
+      "evidence_es": [
+        "lista de posiciones con valor y rentabilidad en EUR, efectivo en cuenta"
+      ]
+    },
+    "screen": {
+      "kind": "portfolio_positions",
+      "language": "es",
+      "number_format": {
+        "thousands_separator": ".",
+        "decimal_separator": ",",
+        "evidence_es": "«1.605,00 €» formato es-ES"
+      },
+      "completeness": {
+        "declared_positions_count": null,
+        "visible_positions_count": 2,
+        "complete": null,
+        "truncated_columns": false,
+        "notes_es": [
+          "la app no declara nº de posiciones: completitud desconocida; si el usuario confirma que se ven todas, complete pasa a True por confirmación suya, no por la captura"
+        ]
+      }
+    },
+    "captured": {
+      "date": null,
+      "time_raw": "09:15",
+      "datetime": null,
+      "timezone": null,
+      "confidence": {
+        "time_raw": 0.99
+      },
+      "notes_es": [
+        "fecha SIN_DATOS hasta confirmación del usuario"
+      ]
+    },
+    "base_currency": {
+      "value": "EUR",
+      "confidence": 0.95,
+      "notes_es": [
+        "todos los importes con €"
+      ]
+    },
+    "positions": [
+      {
+        "row_id": "pos-1",
+        "ticker": "VWCE",
+        "name": "Vanguard FTSE All-World UCITS ETF",
+        "isin": "IE00BK5BQT80",
+        "exchange": "XETRA",
+        "currency": "EUR",
+        "quantity": "12.5",
+        "price": "128.40",
+        "price_currency": "EUR",
+        "avg_price": "110.00",
+        "market_value": "1605.00",
+        "market_value_currency": "EUR",
+        "weight_pct_netliq": null,
+        "pnl_pct": "16.73",
+        "pnl_amount": "230.00",
+        "daily_pnl_pct": null,
+        "raw_text": "VWCE 12,5 participaciones 128,40 € 1.605,00 € +230,00 € (+16,73 %)",
+        "confidence": {
+          "ticker": 0.98,
+          "quantity": 0.98,
+          "price": 0.98,
+          "market_value": 0.98
+        },
+        "rounding_units": {
+          "quantity": "0.001",
+          "price": "0.01",
+          "market_value": "0.01"
+        }
+      },
+      {
+        "row_id": "pos-2",
+        "ticker": "SAP",
+        "name": "SAP SE",
+        "isin": "DE0007164600",
+        "exchange": "XETRA",
+        "currency": "EUR",
+        "quantity": "8",
+        "price": "242.15",
+        "price_currency": "EUR",
+        "avg_price": "260.00",
+        "market_value": "1937.20",
+        "market_value_currency": "EUR",
+        "weight_pct_netliq": null,
+        "pnl_pct": "-6.87",
+        "pnl_amount": "-142.80",
+        "daily_pnl_pct": null,
+        "raw_text": "SAP 8 acciones 242,15 € 1.937,20 € -142,80 € (-6,87 %)",
+        "confidence": {
+          "ticker": 0.98,
+          "quantity": 0.98,
+          "price": 0.98,
+          "market_value": 0.98
+        },
+        "rounding_units": {
+          "quantity": "1",
+          "price": "0.01",
+          "market_value": "0.01"
+        }
+      }
+    ],
+    "cash": [
+      {
+        "currency": "EUR",
+        "amount": "457.80",
+        "amount_kind": "native_balance",
+        "exact": true,
+        "raw_text": "Efectivo 457,80 €",
+        "confidence": {
+          "amount": 0.98
+        },
+        "rounding_units": {
+          "amount": "0.01"
+        }
+      }
+    ],
+    "totals": {
+      "currency": "EUR",
+      "total_value": "4000.00",
+      "positions_value": "3542.20",
+      "cash_total": "457.80",
+      "cash_total_exact": true,
+      "unrealized_pnl": "87.20",
+      "realized_pnl": null,
+      "daily_pnl_amount": null,
+      "daily_pnl_pct": null,
+      "buying_power": null,
+      "excess_liquidity": null,
+      "raw_texts": {
+        "total_value": "Valor total 4.000,00 €"
+      },
+      "confidence": {
+        "total_value": 0.98
+      },
+      "rounding_units": {
+        "total_value": "0.01"
+      }
+    },
+    "warnings_es": []
+  },
+  "expected_checks": [
+    {
+      "id": "qty-price-value",
+      "severity": "blocking",
+      "formula_es": "cantidad × precio actual ≈ valor por fila",
+      "computed": {
+        "vwce": "12.5 × 128.40 = 1605.00",
+        "sap": "8 × 242.15 = 1937.20",
+        "diff": "0"
+      },
+      "tolerance_es": "Intervalo por redondeo: cantidad×(unidad precio/2) + unidad valor/2 (+ precio×unidad cantidad/2 si fraccionada). Aquí ±0,07 aprox. Banda de aviso hasta 0,5 % del valor (precio y valor pueden ser de instantes distintos en la app); bloqueo por encima.",
+      "verdict": "pass",
+      "explanation_es": "Ojo: cantidad × precio medio NO es el valor, es el coste. Confundirlos es el error a evitar en UI y backend."
+    },
+    {
+      "id": "positions-plus-cash-total",
+      "severity": "blocking",
+      "formula_es": "Σ valores + efectivo ≈ total",
+      "computed": {
+        "sum": "3542.20 + 457.80 = 4000.00",
+        "diff": "0"
+      },
+      "tolerance_es": "Suma de intervalos de redondeo de cada sumando (±0,005 c/u).",
+      "verdict": "pass",
+      "explanation_es": "Cuadre exacto."
+    },
+    {
+      "id": "pnl-pct-implied-cost",
+      "severity": "blocking",
+      "formula_es": "coste = cantidad × precio medio; PyG = valor - coste; PyG% = PyG/coste; y coste implícito por PyG% = valor/(1+PyG%/100) debe coincidir",
+      "computed": {
+        "vwce_cost": "1375.00",
+        "vwce_pnl_pct": "230/1375 = 16.7273 → 16.73",
+        "sap_cost": "2080.00",
+        "sap_pnl_pct": "-142.80/2080 = -6.8654 → -6.87",
+        "total_pnl": "87.20",
+        "total_cost": "3455.00",
+        "total_pnl_pct": "2.524 → 2.52"
+      },
+      "tolerance_es": "PyG% unidad 0,01 pp aquí (2 decimales): tolerancia estrecha, ±0,01 pp tras redondeo.",
+      "verdict": "pass",
+      "explanation_es": "El precio medio de la captura se muestra como «coste medio declarado en la captura, sin fecha ni lotes»: no se importa como coste fiscal (decisión a coordinar, ver diseno.md §9)."
+    }
+  ],
+  "expected_decision": {
+    "status": "ready_for_review",
+    "can_confirm_after_user_review": true,
+    "importable": {
+      "positions": [
+        {
+          "ticker": "VWCE",
+          "quantity": "12.5"
+        },
+        {
+          "ticker": "SAP",
+          "quantity": "8"
+        }
+      ],
+      "cash_exact": [
+        {
+          "currency": "EUR",
+          "amount": "457.80"
+        }
+      ]
+    },
+    "not_importable": [
+      {
+        "field": "precio medio / PyG",
+        "reason_es": "sin fecha ni lotes: no es coste fiscal ni rentabilidad histórica de GerarAI"
+      }
+    ],
+    "user_must_confirm_es": [
+      "fecha de captura",
+      "que se ven todas las posiciones (la app no declara el total)",
+      "instrumentos en catálogo"
+    ],
+    "residual_declared_es": null
+  }
+}

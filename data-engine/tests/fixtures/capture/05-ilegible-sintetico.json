@@ -1,0 +1,140 @@
+{
+  "schema_version": "capture-extraction/1",
+  "fixture_id": "ilegible-sintetico",
+  "kind": "synthetic",
+  "description_es": "Sintético ilegible: foto borrosa/recortada, sin totales, una fila parcial. La extracción honesta es casi todo null: no se adivina ticker ni cantidad.",
+  "extraction": {
+    "broker": {
+      "id": "unknown",
+      "label_raw": null,
+      "confidence": 0.31,
+      "evidence_es": [
+        "no se distingue marca ni vocabulario de bróker"
+      ]
+    },
+    "screen": {
+      "kind": "unknown",
+      "language": null,
+      "number_format": {
+        "thousands_separator": null,
+        "decimal_separator": null,
+        "evidence_es": null
+      },
+      "completeness": {
+        "declared_positions_count": null,
+        "visible_positions_count": 1,
+        "complete": null,
+        "truncated_columns": true,
+        "notes_es": [
+          "recorte sin cabeceras ni totales"
+        ]
+      }
+    },
+    "captured": {
+      "date": null,
+      "time_raw": null,
+      "datetime": null,
+      "timezone": null,
+      "confidence": {},
+      "notes_es": [
+        "ni la hora se lee"
+      ]
+    },
+    "base_currency": {
+      "value": null,
+      "confidence": null,
+      "notes_es": []
+    },
+    "positions": [
+      {
+        "row_id": "pos-1",
+        "ticker": null,
+        "name": null,
+        "isin": null,
+        "exchange": null,
+        "currency": null,
+        "quantity": null,
+        "price": null,
+        "price_currency": null,
+        "avg_price": null,
+        "market_value": null,
+        "market_value_currency": null,
+        "weight_pct_netliq": null,
+        "pnl_pct": null,
+        "pnl_amount": null,
+        "daily_pnl_pct": null,
+        "raw_text": "A?TS … 2?9 … -4?,?%",
+        "confidence": {
+          "ticker": 0.42,
+          "quantity": 0.38
+        },
+        "rounding_units": {},
+        "notes_es": [
+          "«A?TS» y «2?9» NO se completan a ASTS/279 aunque se parezcan a otra captura: completar dígitos ilegibles es inventar la posición"
+        ]
+      }
+    ],
+    "cash": [],
+    "totals": {
+      "currency": null,
+      "total_value": null,
+      "positions_value": null,
+      "cash_total": null,
+      "cash_total_exact": null,
+      "unrealized_pnl": null,
+      "realized_pnl": null,
+      "daily_pnl_amount": null,
+      "daily_pnl_pct": null,
+      "buying_power": null,
+      "excess_liquidity": null,
+      "raw_texts": {},
+      "confidence": {},
+      "rounding_units": {}
+    },
+    "warnings_es": [
+      "imagen borrosa o demasiado recortada"
+    ]
+  },
+  "expected_checks": [
+    {
+      "id": "identity-quantity-confidence",
+      "severity": "blocking",
+      "formula_es": "identidad y cantidad con confianza ≥0,70 y sin caracteres dudosos para poder revisar",
+      "computed": {
+        "ticker_confidence": "0.42",
+        "quantity_confidence": "0.38"
+      },
+      "tolerance_es": "Umbral 0,70 para identidad/cantidad/divisa (la confianza del modelo no está calibrada: es puerta de legibilidad, no de verdad; la verdad la dan cotejos + confirmación).",
+      "verdict": "fail",
+      "explanation_es": "Por debajo del umbral el campo se trata como ausente (null), no como valor probable."
+    },
+    {
+      "id": "arithmetic-checks",
+      "severity": "blocking",
+      "formula_es": "cotejos aritméticos aplicables",
+      "computed": {
+        "applicable": "0"
+      },
+      "tolerance_es": "Sin totales ni valores no hay cotejo posible: insufficient_data en todos.",
+      "verdict": "insufficient_data",
+      "explanation_es": "Sin cotejos no hay red de seguridad: no se importa a ciegas."
+    }
+  ],
+  "expected_decision": {
+    "status": "rejected_unreadable",
+    "can_confirm_after_user_review": false,
+    "importable": {
+      "positions": [],
+      "cash_exact": []
+    },
+    "not_importable": [
+      {
+        "field": "todo",
+        "reason_es": "ilegible"
+      }
+    ],
+    "user_must_confirm_es": [],
+    "residual_declared_es": null,
+    "ui_es": "«No se lee con seguridad. Repite la captura nítida, con cabeceras y totales, o usa lectura local / fichero del bróker / entrada manual.» No se cobra una segunda llamada al modelo sin que el usuario suba otra imagen."
+  }
+}
