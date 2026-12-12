@@ -798,6 +798,14 @@ class TaxReportService:
             )
 
         inconsistent_cash: list[dict] = []
+        # Filas del ejercicio que el motor no sabe clasificar (accion
+        # desconocida, o compra/venta sin empresa resuelta): antes se
+        # ignoraban en silencio y el informe podia salir "limpio" omitiendo
+        # un hecho imponible. Se listan y fuerzan revision manual; los
+        # movimientos de caja no imponibles conocidos (deposito/retirada/
+        # traspaso/cancelada) no cuentan.
+        unclassified_rows: list[dict] = []
+        _known_non_taxable = {"deposit", "withdrawal", "transfer", "cancelled", "cancel"}
 
         dividends_by_company: dict[str, dict] = {}
         realized_by_company: dict[str, dict] = {}
@@ -819,6 +827,14 @@ class TaxReportService:
                     or "fee" in action
                     or action == "cash_misc"
                 ):
+                    if action not in _known_non_taxable:
+                        unclassified_rows.append({
+                            "date": transaction.trade_date.isoformat(),
+                            "ticker": _unattributed_label(transaction),
+                            "action": action or None,
+                            "currency": transaction.currency,
+                            "reason": "sin empresa resuelta: no entra en el informe fiscal",
+                        })
                     continue
                 ticker = _unattributed_label(transaction)
                 if ticker not in dividends_by_company:
@@ -959,6 +975,14 @@ class TaxReportService:
             if action in SELL_ACTIONS or action in BUY_ACTIONS:
                 # Accumulate for FIFO pass; done below in chronological order.
                 continue
+            if action not in _known_non_taxable:
+                unclassified_rows.append({
+                    "date": transaction.trade_date.isoformat(),
+                    "ticker": ticker,
+                    "action": action or None,
+                    "currency": transaction.currency,
+                    "reason": "accion no clasificada por el motor fiscal",
+                })
 
         # Second pass: FIFO realized gains/losses per company, with the
         # two-month wash-sale rule. Lots are rebuilt from the FULL
@@ -1316,7 +1340,8 @@ class TaxReportService:
             "ambiguous_cash": sorted(
                 b["ticker"] for b in dividends if b["ambiguous_cash"]
             ),
-            "manual_review": dividend_ambiguous or any(b.get("cancelled_lot") for b in realized),
+            "unclassified_rows": unclassified_rows,
+            "manual_review": dividend_ambiguous or bool(unclassified_rows) or any(b.get("cancelled_lot") for b in realized),
             # Compras a precio 0 (regalo, spin-off, acciones liberadas...): se
             # aceptan y entran al FIFO con coste 0 como siempre, pero se listan
             # para revisión. Solo aviso visible: no cambia ningún cálculo.
