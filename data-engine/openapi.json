@@ -36921,6 +36921,198 @@
         ]
       }
     },
+    "/api/asistenta/alertas": {
+      "get": {
+        "operationId": "alertas_api_asistenta_alertas_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-asistenta-timestamp",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Asistenta-Timestamp",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-asistenta-signature",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Asistenta-Signature",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Alertas"
+      }
+    },
+    "/api/asistenta/cartera": {
+      "get": {
+        "operationId": "cartera_api_asistenta_cartera_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-asistenta-timestamp",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Asistenta-Timestamp",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-asistenta-signature",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Asistenta-Signature",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cartera"
+      }
+    },
+    "/api/asistenta/resumen": {
+      "get": {
+        "operationId": "resumen_api_asistenta_resumen_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-asistenta-timestamp",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Asistenta-Timestamp",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-asistenta-signature",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Asistenta-Signature",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resumen"
+      }
+    },
+    "/api/asistenta/tesis": {
+      "get": {
+        "operationId": "tesis_api_asistenta_tesis_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-asistenta-timestamp",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Asistenta-Timestamp",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-asistenta-signature",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Asistenta-Signature",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Tesis"
+      }
+    },
     "/api/audit/logs": {
       "get": {
         "description": "Consulta registros de auditoria inmutables para el tenant activo.",

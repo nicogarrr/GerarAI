@@ -460,6 +460,12 @@ from app.api.routes.telegram_link import relay_router  # noqa: E402
 
 app.include_router(relay_router)
 
+# Lectura de Asistenta (HMAC metodo+ruta, flag apagado por defecto): fuera
+# de private_dependencies como el relay de vinculacion; su auth es la firma.
+from app.api.routes.asistenta_lectura import router as asistenta_lectura_router  # noqa: E402
+
+app.include_router(asistenta_lectura_router)
+
 # Feed ICS publico (token en la URL, sin identidad firmada): fuera de
 # private_dependencies, con limite por IP. Las rutas /api/calendar/feed
 # GET/POST/DELETE siguen autenticadas dentro de research_api_router.
