@@ -145,6 +145,16 @@ const ALLOWED: Array<{ file: string; snippet: string; why: string }> = [
         why: "Página /cripto: el mercado cripto COTIZA denominado en USD (los pares de Kraken y el contraste de Coinbase son USD); no es un default silencioso, es la denominación real del mercado. Decisión de producto 2026-12-10.",
     },
     {
+        file: 'app/(root)/inversores/conceptos/OptionsLab.tsx',
+        snippet: "formatMoney(v, 'USD')",
+        why: "Laboratorio educativo de opciones: ejemplo hipotetico declarado en dolares en el propio copy (investors.payoff.terms, es y en); no es una cifra de mercado con divisa que interpretar.",
+    },
+    {
+        file: 'app/(root)/inversores/conceptos/OptionsLab.tsx',
+        snippet: "formatMoney(v, 'USD', { signDisplay: 'always' })",
+        why: "Mismo ejemplo hipotetico en USD declarado de OptionsLab, variante con signo.",
+    },
+    {
         file: 'components/portfolio/EditTransactionDialog.tsx',
         snippet: "transaction.currency || 'USD'",
         why: "Semilla del SELECTOR de moneda del formulario de edición (editable por el usuario entre 9 divisas), no un importe pintado.",
