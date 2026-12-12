@@ -29,6 +29,8 @@ const PUBLIC_PATHS = new Set([
     '/cuenta-pendiente',
     '/forgot-password',
     '/reset-password',
+    // RFC 9116: el canal de reporte responsable se lee sin sesion.
+    '/.well-known/security.txt',
 ]);
 
 export function requiresSession(pathname: string): boolean {
