@@ -12,7 +12,7 @@ describe('lote 12: constants.ts, funciones de navegacion', () => {
         expect(hrefs).toContain('/research');
         expect(hrefs).toContain('/research/news'); // hijo de /research
         // Cada seccion del menu lateral tiene su href en el catalogo.
-        for (const item of NAV_SECTIONS[0].items) expect(hrefs).toContain(item.href);
+        for (const item of NAV_SECTIONS.flatMap((section) => section.items)) expect(hrefs).toContain(item.href);
     });
 
     it('isNavItemActive: solo el href mas largo se enciende en subrutas', () => {
@@ -32,6 +32,22 @@ describe('lote 12: constants.ts, funciones de navegacion', () => {
         expect(isNavItemActive('/calendar/2026', '/calendar')).toBe(true); // prefijo
         expect(isNavItemActive('/calendar', '/calendar')).toBe(true);
         expect(isNavItemActive('/calendars', '/calendar')).toBe(false); // sin barra: no prefija
+    });
+
+    it('A17: menu en tres secciones con titulo y Alertas dentro, Biblioteca fuera', () => {
+        expect(NAV_SECTIONS.map((section) => section.titleKey)).toEqual([
+            'nav.sections.principal', 'nav.sections.analisis', 'nav.sections.senales',
+        ]);
+        const menu = NAV_SECTIONS.flatMap((section) => section.items.map((item) => item.href));
+        expect(menu).toContain('/alerts');
+        expect(menu).not.toContain('/knowledge');
+        expect(menu.length).toBe(11);
+        // Destino exacto de Analisis/Senales: solo el se enciende, no su hub.
+        expect(isNavItemActive('/propicks', '/propicks')).toBe(true);
+        expect(isNavItemActive('/propicks', '/discover')).toBe(false);
+        expect(isNavItemActive('/alerts', '/alerts')).toBe(true);
+        expect(isNavItemActive('/watchlist', '/watchlist')).toBe(true);
+        expect(isNavItemActive('/watchlist', '/discover')).toBe(false);
     });
 
     it('isNavItemExact es igualdad estricta (para aria-current=page)', () => {
