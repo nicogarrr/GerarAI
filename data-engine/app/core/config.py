@@ -366,6 +366,23 @@ class Settings(BaseSettings):
     # sin clave o con el proveedor caido degrada a buscar solo con la original.
     knowledge_rag_query_translation: bool = True
     knowledge_rag_query_translation_timeout_s: float = Field(default=12.0, ge=1.0, le=120.0)
+    # Deadline de la pata v2 dentro del chat (A19): la busqueda corre en un
+    # hilo con single-flight; si vence, el chat degrada a legacy/lexico con
+    # nota en vez de comerse el presupuesto total (45 s servidor / 55 s
+    # cliente) bloqueando el event loop. Medido en la VM: una busqueda v2
+    # (pool 32 + pasaje 1024) tarda ~60 s/caso a 2 CPU con la VM cargada y
+    # minutos a 0,5 CPU; sin deadline la primera pregunta de doctrina deja
+    # el chat sin respuesta util.
+    knowledge_rag_search_timeout_s: float = Field(default=20.0, ge=1.0, le=120.0)
+    # Margen de memoria del cgroup exigido antes de cargar e5-large +
+    # reranker EN ESTE proceso (A19): medido en prod, una busqueda v2 sube
+    # el anon del contenedor ~2,9 GiB; el backend tiene cap 2,5 GiB con
+    # ~0,77 GiB ya usados, asi que cargarlos ahi arriesga OOM del proceso
+    # entero. Sin margen, la pata v2 se omite con nota (degradacion honesta)
+    # hasta que ops suba el limite o mueva la busqueda al worker. 0 = sin
+    # guarda. Una vez los modelos estan calientes en el proceso no se
+    # re-exige: el margen ya esta consumido por ellos.
+    knowledge_rag_min_headroom_gb: float = Field(default=2.4, ge=0.0, le=16.0)
     # Modelo denso PROPIO del conocimiento (ganador v2c del piloto: e5-large
     # multilingue + reranker). NO se reusa rag_dense_model: el legacy tiene su
     # propio modelo y su propia coleccion (hoy MiniLM 384; la migracion e5
