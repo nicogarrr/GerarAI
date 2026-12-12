@@ -238,7 +238,7 @@ export default function KnowledgeGraphCanvas({ graph }: Props) {
         viewportRef.current = fitted;
         layerRef.current?.setAttribute('transform', toSvgTransform(fitted));
         if (zoomLabelRef.current) zoomLabelRef.current.textContent = t('knowledgeGraph.canvas.zoomLevel', { percent: scalePercent(fitted) });
-    }, [scene.bounds, size]);
+    }, [scene.bounds, size, t]); // t: al cambiar de idioma, la etiqueta de zoom se repinta
 
     useEffect(
         () => () => {
