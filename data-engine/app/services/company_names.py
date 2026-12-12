@@ -236,18 +236,20 @@ def company_misspelled_in(
 
 
 def _name_keys(name: str) -> set[str]:
-    """Claves de errata de un nombre: primera palabra y nombre completo pegado.
+    """Claves de errata de un nombre: cada palabra núcleo y el nombre pegado.
 
-    Misma extracción que ``company_misspelled_in`` (palabras núcleo sin forma
-    jurídica, «the» inicial fuera, ≥ 5 letras, no genéricas); se factoriza
-    para que el buscador y el Cerebro apliquen la MISMA política de erratas.
+    Misma política de umbrales que ``company_misspelled_in`` (palabras núcleo
+    sin forma jurídica, «the» inicial fuera, ≥ 5 letras, no genéricas). El
+    buscador además prueba CADA palabra: con solo la primera, «santader» no
+    encontraba «BANCO SANTANDER» (la primera es genérica y el nombre pegado
+    queda lejos), igual «sabadell» tras «Banco» o «energia» tras «Acciona».
     """
     words = _core_words(name)
     if words and words[0] == "the" and len(words) >= 2:
         words = words[1:]
     if not words:
         return set()
-    keys = {words[0]}
+    keys = set(words)
     if len(words) >= 2:
         keys.add("".join(words))
     return {key for key in keys if len(key) >= 5 and key not in _GENERIC_FIRST_WORDS and key.isalpha()}

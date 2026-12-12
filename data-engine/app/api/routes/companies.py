@@ -1,4 +1,5 @@
 import logging
+import re
 import threading
 import time
 from datetime import UTC, date, datetime, timedelta
@@ -8,7 +9,7 @@ from typing import Annotated, Literal
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import case, desc, or_, select
+from sqlalchemy import and_, case, desc, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 from starlette.concurrency import run_in_threadpool
@@ -1041,12 +1042,17 @@ def search_companies(
     limit: Annotated[int, Query(ge=1, le=25)] = _COMPANY_SEARCH_DEFAULT_LIMIT,
     db: Session = Depends(get_db),
 ) -> CompanySearchOut:
-    """Busqueda de empresas en el master propio (ticker y nombre).
+    """Busqueda de empresas en el master propio (ticker, nombre e ISIN).
 
     Primera fuente del buscador de la app: no consume la cuota del
     proveedor externo (60 req/min en plan free, compartida por toda la
-    app) y devuelve los tickers CANONICOS del master. Orden: ticker
-    exacto, prefijo de ticker, prefijo de nombre y resto de parciales.
+    app) y devuelve los tickers CANONICOS del master. Orden: ticker o
+    ISIN exacto, prefijo de ticker/ISIN, prefijo de nombre, parcial
+    literal y parcial por palabras en cualquier orden («santander
+    banco» encuentra «BANCO SANTANDER»: antes el LIKE de la frase entera
+    no devolvía nada). El ISIN se busca tal como se copia de un extracto
+    (con espacios o guiones, en minúsculas) y por prefijo desde 8
+    caracteres con algún dígito, para no confundirlo con un ticker.
     Sin ninguna coincidencia literal hay un respaldo tolerante a erratas
     (caso real 2026-11-19: «Antrophic» no devolvía nada y la app solo
     ofrecía «Abrir la ficha de ANTROPHIC», una ficha vacía, el mismo día
@@ -1056,21 +1062,52 @@ def search_companies(
     escaped = _like_escape(term)
     contains = f"%{escaped}%"
     prefix = f"{escaped}%"
+    compact = re.sub(r"[\s-]+", "", term).upper()
+    isin_exact = bool(re.fullmatch(r"[A-Z]{2}[A-Z0-9]{9}[0-9]", compact))
+    isin_prefix = (
+        not isin_exact
+        and 8 <= len(compact) < 12
+        and bool(re.fullmatch(r"[A-Z]{2}[A-Z0-9]+", compact))
+        and any(ch.isdigit() for ch in compact)
+    )
+    tokens = [t for t in term.split() if t]
+    token_match = (
+        and_(
+            *(
+                or_(
+                    Company.ticker.ilike(f"%{_like_escape(t)}%", escape="\\"),
+                    Company.name.ilike(f"%{_like_escape(t)}%", escape="\\"),
+                )
+                for t in tokens
+            )
+        )
+        if len(tokens) >= 2
+        else None
+    )
+    literal_match = or_(
+        Company.ticker.ilike(contains, escape="\\"),
+        Company.name.ilike(contains, escape="\\"),
+    )
+    conditions = [literal_match]
+    if token_match is not None:
+        conditions.append(token_match)
+    if isin_exact:
+        conditions.append(Company.isin == compact)
+    elif isin_prefix:
+        conditions.append(Company.isin.ilike(f"{compact}%", escape="\\"))
     rank = case(
         (Company.ticker == term.upper(), 0),
+        *([(Company.isin == compact, 0)] if isin_exact else []),
         (Company.ticker.ilike(prefix, escape="\\"), 1),
+        *([(Company.isin.ilike(f"{compact}%", escape="\\"), 1)] if isin_prefix else []),
         (Company.name.ilike(prefix, escape="\\"), 2),
-        else_=3,
+        (literal_match, 3),
+        else_=4,
     )
     rows = list(
         db.scalars(
             select(Company)
-            .where(
-                or_(
-                    Company.ticker.ilike(contains, escape="\\"),
-                    Company.name.ilike(contains, escape="\\"),
-                )
-            )
+            .where(or_(*conditions))
             .order_by(rank, Company.ticker)
             .limit(limit)
         ).all()
@@ -1080,7 +1117,8 @@ def search_companies(
     return CompanySearchOut(
         results=[
             CompanySearchItemOut(
-                ticker=c.ticker, name=c.name, exchange=c.exchange, currency=c.currency
+                ticker=c.ticker, name=c.name, exchange=c.exchange,
+                currency=c.currency, isin=c.isin,
             )
             for c in rows
         ]
@@ -1135,6 +1173,7 @@ def companies_basics_batch(
                 name=company.name,
                 exchange=company.exchange,
                 currency=company.currency,
+                isin=company.isin,
             )
     return CompanyBasicsBatchOut(items=items, missing=missing)
 

@@ -9984,6 +9984,8 @@ export interface components {
             currency: string;
             /** Exchange */
             exchange: string;
+            /** Isin */
+            isin?: string | null;
             /** Name */
             name: string;
             /** Ticker */
