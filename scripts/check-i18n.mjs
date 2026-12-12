@@ -22,8 +22,9 @@
  * Uso: node scripts/check-i18n.mjs
  */
 
-import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, extname } from "node:path";
+import { compactEnglish } from "./i18n-compact-en.mjs";
 
 const ROOT = process.cwd();
 const es = {};
@@ -43,26 +44,56 @@ const keyPaths = (node, prefix = "") => {
 };
 
 const validKeys = new Set(keyPaths(es));
-// Nonempty English areas must match Spanish leaf keys and placeholders.
+// Paridad ES/EN ESTRICTA (oleada 2, equipo ingles): toda area ES exige su
+// fichero EN con las mismas claves hoja y los mismos placeholders. Ya no hay
+// exencion de "area vacia = pendiente": las 46 areas estan traducidas
+// (10.389/10.389 claves en main 753d707d) y un area vaciada o una clave
+// nueva sin traducir debe fallar aqui, no pintar espanol en la UI inglesa.
+// Tambien falla una traduccion EN identica al ES con pinta de espanol sin
+// traducir (acentos o palabras espanolas), salvo nombres propios y el
+// nombre del idioma en su propio idioma.
+const UNTRANSLATED_ALLOW = new Set([
+  'settings.language.optionEs', // "Espanol" se muestra en su propio idioma.
+]);
+const SPANISH_LIKE = /[áéíóúñ¿¡]|\b(de|la|el|los|las|para|con|sin|una|del|valor|cartera|datos|precio|fecha)\b/i;
 const parityErrors = [];
-for (const file of readdirSync(join(ROOT, 'lib/i18n/messages/en')).filter((f) => f.endsWith('.json'))) {
-  const area = file.slice(0, -5);
-  const en = JSON.parse(readFileSync(join(ROOT, 'lib/i18n/messages/en', file), 'utf8'));
-  if (Object.keys(en).length === 0) continue; // Area not migrated yet.
-  const leaves = (node, prefix = '') => Object.entries(node).flatMap(([k, v]) => {
-    const path = prefix ? `${prefix}.${k}` : k;
-    return typeof v === 'string' ? [[path, v]] : leaves(v, path);
-  });
-  const expected = new Map(leaves(es[area] ?? {}));
+const untranslatedErrors = [];
+const leaves = (node, prefix = '') => Object.entries(node ?? {}).flatMap(([k, v]) => {
+  const path = prefix ? `${prefix}.${k}` : k;
+  return typeof v === 'string' ? [[path, v]] : leaves(v, path);
+});
+for (const area of Object.keys(es)) {
+  const enPath = join(ROOT, 'lib/i18n/messages/en', `${area}.json`);
+  if (!existsSync(enPath)) { parityErrors.push(`${area} (falta lib/i18n/messages/en/${area}.json)`); continue; }
+  const en = JSON.parse(readFileSync(enPath, 'utf8'));
+  const expected = new Map(leaves(es[area]));
   const actual = new Map(leaves(en));
   for (const key of new Set([...expected.keys(), ...actual.keys()])) {
     const a = expected.get(key), b = actual.get(key);
     const vars = (value) => [...(value ?? '').matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');
-    if (a === undefined || b === undefined || vars(a) !== vars(b)) parityErrors.push(`${area}.${key}`);
+    if (a === undefined || b === undefined || vars(a) !== vars(b)) { parityErrors.push(`${area}.${key}`); continue; }
+    const full = `${area}.${key}`;
+    if (a === b && SPANISH_LIKE.test(a) && !UNTRANSLATED_ALLOW.has(full)
+        && !full.startsWith('markets.live.instruments.')) untranslatedErrors.push(full);
   }
+}
+// Area EN sin area ES: clave huerfana de traduccion, tambien paridad rota.
+for (const file of readdirSync(join(ROOT, 'lib/i18n/messages/en')).filter((f) => f.endsWith('.json'))) {
+  const area = file.slice(0, -5);
+  if (!(area in es)) parityErrors.push(`${area} (area EN sin area ES)`);
 }
 if (parityErrors.length) {
   console.error('i18n: ES/EN key or placeholder mismatch:', parityErrors.join(', '));
+  process.exit(1);
+}
+if (untranslatedErrors.length) {
+  console.error('i18n: EN identico al ES y con pinta de sin traducir:', untranslatedErrors.join(', '));
+  process.exit(1);
+}
+// El compacto EN es generado, nunca a mano (leccion #7966): si no coincide
+// byte a byte con el generador, la UI inglesa sirve claves desalineadas.
+if (readFileSync(join(ROOT, 'lib/i18n/messages/en.compact.json'), 'utf8') !== compactEnglish()) {
+  console.error('i18n: lib/i18n/messages/en.compact.json desactualizado; regenera con `node scripts/i18n-compact-en.mjs` (nunca a mano).');
   process.exit(1);
 }
 
@@ -437,6 +468,9 @@ const HC_BASELINE_PATH = "scripts/i18n-hardcoded-baseline.json";
 // - app/manifest.ts (4): la PWA es monolingüe ES a proposito (lang: 'es');
 //   traducir name/description romperia la decision de producto.
 const HC_SKIP = [
+  // lib/help/journeys.ts: keywords son sinonimos de busqueda es/en, no copy
+  // pintado; traducirlos a diccionario romperia el buscador bilingue.
+  "lib/help/journeys.ts",
   "lib/i18n/messages/",
   "lib/actions/",
   // Kit Liquid Glass vendido tal cual (COPY VERBATIM, MIT): sus fuentes GLSL

@@ -29,15 +29,22 @@ export const HELP_JOURNEYS: HelpJourney[] = [
   { id: 'cerebro', href: '/research/assistant', keywords: 'cerebro chat preguntas fuentes citas biblioteca pausa cuota brain ask citations quota' },
 ];
 
-export function journeyKeys(id: HelpJourneyId): Record<'title' | 'goal' | 'step1' | 'step2' | 'step3' | 'cta', TranslationKey> {
-  return {
-    title: `help.journeys.${id}.title`,
-    goal: `help.journeys.${id}.goal`,
-    step1: `help.journeys.${id}.step1`,
-    step2: `help.journeys.${id}.step2`,
-    step3: `help.journeys.${id}.step3`,
-    cta: `help.journeys.${id}.cta`,
-  } as Record<'title' | 'goal' | 'step1' | 'step2' | 'step3' | 'cta', TranslationKey>;
+// Claves literales (no plantilla): el guard check:i18n las cuenta como usadas
+// y una clave de recorrido borrada del diccionario falla en el guard, no en pantalla.
+const JOURNEY_KEYS: Record<HelpJourneyId, Record<'title' | 'goal' | 'step1' | 'step2' | 'step3' | 'cta', TranslationKey>> = {
+  importar: { title: 'help.journeys.importar.title', goal: 'help.journeys.importar.goal', step1: 'help.journeys.importar.step1', step2: 'help.journeys.importar.step2', step3: 'help.journeys.importar.step3', cta: 'help.journeys.importar.cta' },
+  tesis: { title: 'help.journeys.tesis.title', goal: 'help.journeys.tesis.goal', step1: 'help.journeys.tesis.step1', step2: 'help.journeys.tesis.step2', step3: 'help.journeys.tesis.step3', cta: 'help.journeys.tesis.cta' },
+  aviso_tesis: { title: 'help.journeys.aviso_tesis.title', goal: 'help.journeys.aviso_tesis.goal', step1: 'help.journeys.aviso_tesis.step1', step2: 'help.journeys.aviso_tesis.step2', step3: 'help.journeys.aviso_tesis.step3', cta: 'help.journeys.aviso_tesis.cta' },
+  fiscalidad: { title: 'help.journeys.fiscalidad.title', goal: 'help.journeys.fiscalidad.goal', step1: 'help.journeys.fiscalidad.step1', step2: 'help.journeys.fiscalidad.step2', step3: 'help.journeys.fiscalidad.step3', cta: 'help.journeys.fiscalidad.cta' },
+  dca: { title: 'help.journeys.dca.title', goal: 'help.journeys.dca.goal', step1: 'help.journeys.dca.step1', step2: 'help.journeys.dca.step2', step3: 'help.journeys.dca.step3', cta: 'help.journeys.dca.cta' },
+  alertas: { title: 'help.journeys.alertas.title', goal: 'help.journeys.alertas.goal', step1: 'help.journeys.alertas.step1', step2: 'help.journeys.alertas.step2', step3: 'help.journeys.alertas.step3', cta: 'help.journeys.alertas.cta' },
+  whatif: { title: 'help.journeys.whatif.title', goal: 'help.journeys.whatif.goal', step1: 'help.journeys.whatif.step1', step2: 'help.journeys.whatif.step2', step3: 'help.journeys.whatif.step3', cta: 'help.journeys.whatif.cta' },
+  propicks: { title: 'help.journeys.propicks.title', goal: 'help.journeys.propicks.goal', step1: 'help.journeys.propicks.step1', step2: 'help.journeys.propicks.step2', step3: 'help.journeys.propicks.step3', cta: 'help.journeys.propicks.cta' },
+  cerebro: { title: 'help.journeys.cerebro.title', goal: 'help.journeys.cerebro.goal', step1: 'help.journeys.cerebro.step1', step2: 'help.journeys.cerebro.step2', step3: 'help.journeys.cerebro.step3', cta: 'help.journeys.cerebro.cta' },
+};
+
+export function journeyKeys(id: HelpJourneyId) {
+  return JOURNEY_KEYS[id];
 }
 
 /** Normaliza para buscar sin acentos ni mayúsculas («fiscalidad» = «Fiscalidad»). */
