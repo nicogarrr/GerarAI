@@ -28,8 +28,16 @@
       "advancedHint": "Provider URL, model and reasoning effort. Only change this if you know which provider and model you want: a mistake here leaves the app without AI."
     },
     "tax": {
-      "title": "Form 720",
-      "description": "Declarant and custody details for Form 720."
+      "title": "Tax · Form 720",
+      "description": "Declarant details for income tax (IRPF) and custody details for Form 720."
+    },
+    "security": {
+      "title": "Security and your data",
+      "description": "Password, two-step verification (2FA), sessions, export a full copy or delete your account."
+    },
+    "help": {
+      "title": "Help",
+      "description": "Step-by-step guides, frequently asked questions and contact."
     }
   },
   "hub": {
