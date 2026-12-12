@@ -725,6 +725,13 @@ def _queues_status(raw, *, now: float | None = None) -> str:
         return "error:queue_watchdog_bad_result"
     if stuck:
         return "error:queue_stuck"
+    # Rafaga de dead-letter entre ticks (A22): la XQ acumulada no degrada,
+    # su crecimiento si; es el oyente externo de un actor rompiendose.
+    growth = result.get("deadletter_growth", [])
+    if not isinstance(growth, list):
+        return "error:queue_watchdog_bad_result"
+    if growth:
+        return "error:queue_deadletter_growth"
     return "ok"
 
 

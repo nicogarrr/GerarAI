@@ -41,6 +41,7 @@ router = APIRouter()
 INTERNAL_ALERT_TYPES = frozenset({
     "typesafe_credit_exhausted",
     "queue_stuck",
+    "queue_deadletter_growth",
     "source_freshness",
     "source_health",
     "db_connection",

@@ -40,6 +40,7 @@ logger = logging.getLogger(__name__)
 
 VERSION = "queue-stuck-v2"
 ALERT_TYPE = "queue_stuck"
+DEADLETTER_ALERT_TYPE = "queue_deadletter_growth"
 
 # Fallback estatico: todas las colas declaradas en app.workers (dramatiq_app +
 # knowledge_rag_actors). En prod se prefiere broker.get_declared_queues().
@@ -105,6 +106,19 @@ def hard_max_age_seconds() -> float:
         return float(4 * 3600)
 
 
+def deadletter_growth_threshold() -> int:
+    """Mensajes nuevos en la dead-letter (XQ) entre ticks que disparan aviso.
+
+    La XQ acumulada historica (7.711 medidos en A21) no alerta: solo el
+    CRECIMIENTO entre ticks. Un fallo aislado que agota reintentos es
+    normal; una rafaga en 5 min es un actor o una fuente rompiendose.
+    """
+    try:
+        return max(1, int(os.getenv("QUEUE_WATCHDOG_DEADLETTER_GROWTH_THRESHOLD", "10")))
+    except ValueError:
+        return 10
+
+
 def worker_heartbeat_timeout_ms() -> float:
     """Ventana de frescura del heartbeat del broker para dar vivo a un worker.
 
@@ -144,6 +158,7 @@ class QueueSample:
     depth: int
     ready_age_seconds: float | None  # None: cola vacia; 0: cabeza vista por primera vez
     in_flight: int = 0  # mensajes fetched-sin-ack en los sets __acks__.<worker>.<queue>
+    deadletter: int = 0  # cardinalidad de <cola>.XQ (mensajes que agotaron reintentos)
     # True SOLO si hay evidencia de cola sin consumidor (hoy solo kpis publica
     # un lease de consumidor por cola). False = no medido o con consumidor.
     no_consumer: bool = False
@@ -288,10 +303,12 @@ def sample_queues(client: Any, *, namespace: str = "dramatiq", queues: tuple[str
     for queue in queues:
         base = f"{namespace}:{queue}"
         depth = int(client.hlen(f"{base}.msgs")) + int(client.hlen(f"{base}.DQ.msgs"))
+        deadletter = int(client.zcard(f"{base}.XQ"))
         no_consumer = (queue == "kpis" and depth > 0
                        and _kpi_consumer_absent(client, namespace=namespace, now_ms=now_ms))
         ready_age = _ready_head_age(client, base, queue, now_ms)
-        samples.append(QueueSample(queue=queue, depth=depth, no_consumer=no_consumer,
+        samples.append(QueueSample(queue=queue, depth=depth, deadletter=deadletter,
+                                   no_consumer=no_consumer,
                                    ready_age_seconds=ready_age,
                                    in_flight=_in_flight_count_confirmed(
                                        client, namespace=namespace, queue=queue,
@@ -306,15 +323,19 @@ def load_previous(client: Any, queue: str) -> dict[str, float] | None:
         return None
     try:
         data = json.loads(raw)
-        return {"ts": float(data["ts"]), "depth": float(data["depth"])}
+        previous = {"ts": float(data["ts"]), "depth": float(data["depth"])}
+        if "deadletter" in data:
+            previous["deadletter"] = float(data["deadletter"])
+        return previous
     except (KeyError, TypeError, ValueError):
         return None
 
 
-def save_sample(client: Any, queue: str, *, ts: float, depth: int) -> None:
+def save_sample(client: Any, queue: str, *, ts: float, depth: int, deadletter: int = 0) -> None:
     # Doble de la cadencia del scheduler (5 min): una muestra expirada cuenta
     # como primera (sin variacion medible, no alerta), nunca como drenaje falso.
-    client.set(f"{_SAMPLE_PREFIX}{queue}", json.dumps({"ts": ts, "depth": depth}), ex=1800)
+    client.set(f"{_SAMPLE_PREFIX}{queue}",
+               json.dumps({"ts": ts, "depth": depth, "deadletter": deadletter}), ex=1800)
 
 
 def detect_stuck(samples: list[QueueSample], previous: dict[str, dict[str, float] | None],
@@ -356,6 +377,26 @@ def detect_stuck(samples: list[QueueSample], previous: dict[str, dict[str, float
     return stuck
 
 
+def detect_deadletter_growth(samples: list[QueueSample],
+                             previous: dict[str, dict[str, float] | None],
+                             *, threshold: int) -> list[dict[str, Any]]:
+    """Colas cuya dead-letter crecio >= threshold desde el tick anterior.
+
+    Sin muestra previa (o muestra antigua sin el campo) no se afirma nada:
+    el acumulado historico no es una rafaga. Funcion pura.
+    """
+    growth = []
+    for sample in samples:
+        prev = previous.get(sample.queue)
+        if prev is None or "deadletter" not in prev:
+            continue
+        delta = sample.deadletter - int(prev["deadletter"])
+        if delta >= threshold:
+            growth.append({"queue": sample.queue, "deadletter": sample.deadletter,
+                           "growth": delta})
+    return growth
+
+
 def sample_tick(client: Any, *, namespace: str, queues: tuple[str, ...], now: datetime) -> dict[str, Any]:
     """Muestrea, detecta y guarda la muestra para el siguiente tick."""
     now_ms = now.timestamp() * 1000
@@ -363,9 +404,13 @@ def sample_tick(client: Any, *, namespace: str, queues: tuple[str, ...], now: da
     previous = {sample.queue: load_previous(client, sample.queue) for sample in samples}
     stuck = detect_stuck(samples, previous, max_age=max_age_seconds(),
                          hard_max_age=hard_max_age_seconds(), now=now.timestamp())
+    deadletter_growth = detect_deadletter_growth(
+        samples, previous, threshold=deadletter_growth_threshold())
     for sample in samples:
-        save_sample(client, sample.queue, ts=now.timestamp(), depth=sample.depth)
-    return {"ts": now.timestamp(), "queues": len(samples), "stuck": stuck}
+        save_sample(client, sample.queue, ts=now.timestamp(), depth=sample.depth,
+                    deadletter=sample.deadletter)
+    return {"ts": now.timestamp(), "queues": len(samples), "stuck": stuck,
+            "deadletter_growth": deadletter_growth}
 
 
 def tick_result(client: Any, *, namespace: str, queues: tuple[str, ...], now: datetime,
@@ -385,8 +430,8 @@ def tick_result(client: Any, *, namespace: str, queues: tuple[str, ...], now: da
     if raw is None:
         # El muestreador aun no publica (tick en curso): este tenant alertara
         # en el siguiente tick; el fingerprint por dia lo mantiene idempotente.
-        return {"ts": now.timestamp(), "queues": 0, "stuck": [], "sampled": False,
-                "deferred": True}
+        return {"ts": now.timestamp(), "queues": 0, "stuck": [],
+                "deadletter_growth": [], "sampled": False, "deferred": True}
     result = json.loads(raw)
     result["sampled"] = False
     return result
@@ -453,6 +498,22 @@ def emit_queue_stuck_alerts(
                 metadata={"rule_version": VERSION, "audience": "internal_ops", **item},
             )
         )
+    for item in result.get("deadletter_growth", []):
+        prepared.append(
+            InAppAlert(
+                fingerprint=f"{VERSION}:{tenant_id}:{item['queue']}:dlq:{now.date().isoformat()}",
+                alert_type=DEADLETTER_ALERT_TYPE,
+                severity="high",
+                title=f"Dead-letter de {item['queue']} creciendo",
+                message=(
+                    f"La dead-letter de la cola {item['queue']} crecio en "
+                    f"{item['growth']} mensajes desde el tick anterior "
+                    f"(acumulado {item['deadletter']}): hay un actor o una fuente "
+                    "agotando reintentos en rafaga. Inspeccionar la XQ de la cola."
+                ),
+                metadata={"rule_version": VERSION, "audience": "internal_ops", **item},
+            )
+        )
     created, existing = persist_in_app_alerts(db, tenant_id=tenant_id, now=now, alerts=prepared)
     return {
         "status": "ok",
@@ -460,6 +521,7 @@ def emit_queue_stuck_alerts(
         "sampled": result["sampled"],
         "deferred": result.get("deferred", False),
         "stuck": len(result["stuck"]),
+        "deadletter_growth": len(result.get("deadletter_growth", [])),
         "created": created,
         "existing": existing,
     }
