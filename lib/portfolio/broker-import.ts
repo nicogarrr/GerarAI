@@ -1,0 +1,188 @@
+/**
+ * Importación de extractos de bróker (Trade Republic, DEGIRO,
+ * MyInvestor/Inversis, XTB, IBKR Activity): piezas puras de la vista previa.
+ *
+ * Los parsers viven en el backend (`broker_import`) y detectan el formato por
+ * cabeceras; aquí solo se resume lo que entraría para conciliar antes de
+ * confirmar: variación neta de títulos y efecto en caja de las patas. La caja
+ * NO es el saldo del extracto (ingresos/retiradas/intereses se omiten con
+ * aviso en el backend): la UI lo declara, no lo finge.
+ */
+
+export interface BrokerPreviewItem {
+    row_number: number;
+    ticker: string;
+    date: string;
+    action: string;
+    quantity: number;
+    price: number;
+    fees: number;
+    currency: string;
+    notes?: string | null;
+    // Nombre del valor e id de operacion del extracto: viajan tal cual al
+    // commit (registro de ISIN nuevo e identidad al reimportar).
+    name?: string | null;
+    external_ref?: string | null;
+}
+
+/** Conciliacion calculada por el backend en la vista previa (#8211). */
+export interface BrokerReconciliation {
+    positions: { ticker: string; currency: string; quantity_delta: number; legs: number }[];
+    cash: { currency: string; amount: number }[];
+    date_from: string | null;
+    date_to: string | null;
+    legs: number;
+    rows_without_leg: number;
+    cash_is_statement_balance: boolean;
+    note: string;
+}
+
+export interface BrokerPreviewIssue {
+    row_number: number;
+    field: string;
+    message: string;
+    raw_value?: string | null;
+}
+
+export interface BrokerPreview {
+    success: boolean;
+    total_rows: number;
+    valid_rows_count: number;
+    invalid_rows_count: number;
+    detected_columns: Record<string, string>;
+    preview_items: BrokerPreviewItem[];
+    errors: BrokerPreviewIssue[];
+    warnings: BrokerPreviewIssue[];
+    reconciliation?: BrokerReconciliation | null;
+}
+
+export interface BrokerCommitResult {
+    success: boolean;
+    imported_count: number;
+    duplicates_skipped: number;
+    message: string;
+}
+
+const BROKER_LABELS: Record<string, string> = {
+    trade_republic: 'Trade Republic',
+    degiro_transactions: 'DEGIRO (Transactions)',
+    degiro_account: 'DEGIRO (Account)',
+    myinvestor_fondos: 'MyInvestor/Inversis (Funds)',
+    myinvestor_movimientos: 'MyInvestor/Inversis (Movements)',
+    xtb_cash_operations: 'XTB (Cash Operation History)',
+    ibkr_activity_statement: 'Interactive Brokers (Activity Statement)',
+};
+
+/** Nombre legible del formato detectado; null si es el importador genérico. */
+export function brokerLabel(detected: Record<string, string>): string | null {
+    const broker = detected?.broker;
+    return broker ? (BROKER_LABELS[broker] ?? broker) : null;
+}
+
+export interface BrokerPositionDelta {
+    ticker: string;
+    currency: string;
+    quantityDelta: number;
+    legs: number;
+}
+
+export interface BrokerCashDelta {
+    currency: string;
+    amount: number;
+}
+
+export interface BrokerPreviewSummary {
+    positions: BrokerPositionDelta[];
+    cash: BrokerCashDelta[];
+    dateFrom: string | null;
+    dateTo: string | null;
+    legs: number;
+}
+
+/** Resumen de conciliación de las patas que entrarían (no del saldo). */
+export function summarizeBrokerPreview(items: BrokerPreviewItem[]): BrokerPreviewSummary {
+    const positions = new Map<string, BrokerPositionDelta>();
+    const cash = new Map<string, number>();
+    for (const tx of items) {
+        const action = tx.action.toLowerCase();
+        const currency = tx.currency.toUpperCase();
+        let delta: number | null = null;
+        if (action === 'buy' || action === 'sell') {
+            const key = `${tx.ticker.toUpperCase()}|${currency}`;
+            const entry = positions.get(key) ?? {
+                ticker: tx.ticker.toUpperCase(), currency, quantityDelta: 0, legs: 0,
+            };
+            entry.quantityDelta += action === 'buy' ? tx.quantity : -tx.quantity;
+            entry.legs += 1;
+            positions.set(key, entry);
+            delta = action === 'buy'
+                ? -(tx.quantity * tx.price + tx.fees)
+                : tx.quantity * tx.price - tx.fees;
+        } else if (action === 'dividend' || action === 'interest' || action === 'cash_misc') {
+            delta = tx.price;
+        } else if (action === 'withholding' || action === 'fee') {
+            delta = -tx.price;
+        }
+        if (delta !== null) cash.set(currency, (cash.get(currency) ?? 0) + delta);
+    }
+    const dates = items.map((tx) => tx.date).sort();
+    return {
+        positions: [...positions.values()].sort((a, b) => a.ticker.localeCompare(b.ticker)),
+        cash: [...cash.entries()]
+            .map(([currency, amount]) => ({ currency, amount: Math.round(amount * 100) / 100 }))
+            .sort((a, b) => a.currency.localeCompare(b.currency)),
+        dateFrom: dates[0] ?? null,
+        dateTo: dates[dates.length - 1] ?? null,
+        legs: items.length,
+    };
+}
+
+/** El commit del backend admite 2.000 patas por lote; la vista previa, 20.000 filas. */
+export const BROKER_COMMIT_CHUNK = 2000;
+
+export function chunkBrokerItems<T>(items: T[], size: number = BROKER_COMMIT_CHUNK): T[][] {
+    const chunks: T[][] = [];
+    for (let i = 0; i < items.length; i += size) chunks.push(items.slice(i, i + size));
+    return chunks;
+}
+
+export const BROKER_MAX_BYTES = 10 * 1024 * 1024;
+export const BROKER_ACCEPT = '.csv,.xlsx,.xls';
+
+/** Problema del fichero antes de subirlo, o null si puede subirse. */
+export function brokerFileProblem(file: { name: string; size: number }): 'empty' | 'tooBig' | 'extension' | null {
+    if (file.size === 0) return 'empty';
+    if (file.size > BROKER_MAX_BYTES) return 'tooBig';
+    if (!/\.(csv|xlsx|xls)$/i.test(file.name)) return 'extension';
+    return null;
+}
+
+/** Resumen desde la conciliacion del backend: una sola lectura, sin recalcular. */
+export function summaryFromReconciliation(rec: BrokerReconciliation): BrokerPreviewSummary {
+    return {
+        positions: rec.positions.map((pos) => ({
+            ticker: pos.ticker, currency: pos.currency,
+            quantityDelta: pos.quantity_delta, legs: pos.legs,
+        })),
+        cash: rec.cash.map((cash) => ({ currency: cash.currency, amount: cash.amount })),
+        dateFrom: rec.date_from,
+        dateTo: rec.date_to,
+        legs: rec.legs,
+    };
+}
+
+/**
+ * Orden cronologico del commit (compras antes que ventas el mismo dia, como
+ * el backend dentro de cada lote): sin el, un extracto de mas de 2.000 patas
+ * en orden inverso (DEGIRO) troceado en orden de fichero confirmaria ventas
+ * antes que sus compras y el lote fallaria por sobreventa a mitad.
+ */
+export function sortBrokerItems<T extends BrokerPreviewItem>(items: T[]): T[] {
+    const rank = (action: string) =>
+        action === 'buy' || action === 'deposit' ? 0
+        : action === 'sell' || action === 'withdrawal' ? 1 : 2;
+    return [...items].sort((a, b) =>
+        a.date.localeCompare(b.date)
+        || rank(a.action.toLowerCase()) - rank(b.action.toLowerCase())
+        || a.row_number - b.row_number);
+}
