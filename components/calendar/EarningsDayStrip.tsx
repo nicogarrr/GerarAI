@@ -2,7 +2,7 @@ import Link from 'next/link';
 
 import { CompanyLogo } from '@/components/calendar/CompanyLogo';
 import { getFollowedEarnings } from '@/lib/actions/catalysts.actions';
-import type { FollowedEarningsEvent } from '@/lib/actions/catalysts.actions';
+import type { FollowedEarningsCalendar, FollowedEarningsEvent } from '@/lib/actions/catalysts.actions';
 import { getT, getFormat } from '@/lib/i18n/server';
 import type { TranslateFn as TFunction } from '@/lib/i18n/translate';
 import type { Formatters } from '@/lib/format';
@@ -75,15 +75,23 @@ function DayCard({ isoDate, todayIso, events, ti, f }: { isoDate: string; todayI
  * resultados de cartera + watchlist y sus logos. Si el backend no responde,
  * la tira se omite entera: nunca bloquea ni rompe la home.
  */
-export default async function EarningsDayStrip() {
+export default async function EarningsDayStrip({ calendarPromise }: {
+    /**
+     * Lectura ya lanzada por la página para compartirla con la fila de
+     * resultados de hoy del resumen (A21): una sola lectura para los dos
+     * bloques. Sin promesa, la tira pide la suya como siempre.
+     */
+    calendarPromise?: Promise<FollowedEarningsCalendar | null>;
+} = {}) {
     const ti = await getT();
     const f = await getFormat();
     let calendar;
     try {
-        calendar = await getFollowedEarnings();
+        calendar = calendarPromise ? await calendarPromise : await getFollowedEarnings();
     } catch {
         return null;
     }
+    if (!calendar) return null;
     if (calendar.followed_count === 0) return null;
 
     // Mismo criterio de «hoy» que la página /calendar/resultados: Europe/Madrid.

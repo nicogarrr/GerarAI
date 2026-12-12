@@ -13,6 +13,7 @@ import { fairValueGapPercent } from '@/lib/portfolio/holding-signals';
 import { type PortfolioHolding, type PortfolioSummary } from '@/lib/actions/portfolio.actions';
 import { type HomeOpportunity, type HomeWatchlistItem } from '@/lib/actions/home-overview.actions';
 import { type TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
+import { type FollowedEarningsCalendar } from '@/lib/actions/catalysts.actions';
 import type { HomeAlertRule } from '@/lib/home/read-section';
 import { holdingDisplayMode, valuationHoldLabel } from '@/lib/portfolio/holding-display';
 import { buildAllocationSlices } from '@/lib/portfolio-allocation';
@@ -40,6 +41,14 @@ interface PersonalizedOverviewProps {
     userId: string;
     /** Bloque de servidor que se pinta entre Alertas y Watchlist (calendario). */
     afterAlerts?: ReactNode;
+    /**
+     * La MISMA lectura de resultados seguidos que alimenta la tira de días
+     * (EarningsDayStrip), lanzada en el servidor sin esperarla: la fila de
+     * «resultados de hoy» del resumen se suma cuando llega, sin una segunda
+     * lectura ni bloquear el primer pantallazo. null = la lectura falló y
+     * la tira de abajo ya lo omite; aquí tampoco se inventa fila.
+     */
+    earningsCalendar?: Promise<FollowedEarningsCalendar | null>;
 }
 
 /** Valor justo único de una posición en el inicio: margen frente al precio y su fuente. */
@@ -404,6 +413,7 @@ interface TodayPriorityProps {
     watchlistStaleAt: string | null;
     portfolioDailyChange: PortfolioSummary['dailyChange'];
     portfolioStaleAt: string | null;
+    earningsCalendar?: Promise<FollowedEarningsCalendar | null>;
 }
 
 /**
@@ -411,8 +421,8 @@ interface TodayPriorityProps {
  * SOLO datos que la página ya carga (sin lecturas nuevas ni TTFB extra):
  * la alerta disparada más reciente con su conteo de 24 h, el mayor
  * movimiento del día entre las últimas añadidas a la watchlist (alcance
- * declarado: la vista previa son 3 filas, no la lista entera) y la
- * oportunidad de más potencial y (A20) la variación de la última foto
+ * declarado: la vista previa son 3 filas, no la lista entera) la
+ * oportunidad de más potencial, (A20) la variación de la última foto
  * diaria de cartera, que viaja en el resumen ya leído: si la foto no es de
  * hoy se fecha, nunca se disfraza de hoy, y sin foto comparable no hay fila
  * (la G/P desde la compra sigue solo en su tarjeta). Cada fila aparece
@@ -436,6 +446,7 @@ function TodayPriority({
     watchlistStaleAt,
     portfolioDailyChange,
     portfolioStaleAt,
+    earningsCalendar,
 }: TodayPriorityProps) {
     const t = useT();
     const locale = useLocale();
@@ -555,7 +566,51 @@ function TodayPriority({
         };
     }
 
-    const rows = [portfolioRow, alertRow, watchlistRow, opportunityRow].filter((row): row is TodayRow => row !== null);
+    // Resultados de hoy (A21, cierre de «qué ha cambiado hoy»): la lectura
+    // ya la hace la tira de días de abajo; aquí solo se espera la misma
+    // promesa. Sin resultados hoy no hay fila: la tira semanal ya cuenta
+    // la semana y una fila diaria de «ninguno» sería ruido. Si la lectura
+    // falla, la fila no aparece (la tira se omite entera, dueña del dato).
+    const [earningsToday, setEarningsToday] = useState<FollowedEarningsCalendar['days'][number] | null>(null);
+    useEffect(() => {
+        if (!earningsCalendar) return;
+        let alive = true;
+        earningsCalendar.then((calendar) => {
+            if (!alive || !calendar || calendar.followed_count === 0) return;
+            // Mismo «hoy» que la tira y /calendar/resultados: Europe/Madrid.
+            const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date());
+            const day = calendar.days.find((entry) => entry.date === today);
+            if (day && day.events.length > 0) setEarningsToday(day);
+        }).catch(() => { /* sin fila: la tira ya omite el bloque */ });
+        return () => { alive = false; };
+    }, [earningsCalendar]);
+
+    let earningsRow: TodayRow | null = null;
+    if (earningsToday) {
+        const events = earningsToday.events;
+        const shown = events.slice(0, 3).map((event) => event.ticker).join(' · ');
+        const held = events.filter((event) => event.origin === 'cartera').length;
+        const watched = events.length - held;
+        const sessions = new Set(events.map((event) => event.session));
+        const notes = [
+            held > 0 ? t('home.changes.earningsHeld', { n: held }) : null,
+            watched > 0 ? t('home.changes.earningsWatch', { n: watched }) : null,
+            // Franja solo si la fuente la da para TODOS y es la misma: una
+            // mezcla o un hueco no se resume como si fuera uniforme.
+            sessions.size === 1 && !sessions.has(null)
+                ? t(events[0].session === 'pre_market' ? 'calendar.earnings.sessionPreMarket' : 'calendar.earnings.sessionAfterMarket')
+                : null,
+        ].filter(Boolean);
+        earningsRow = {
+            label: t('home.changes.earnings'),
+            text: events.length > 3 ? `${shown} ${t('home.changes.earningsMore', { n: events.length - 3 })}` : shown,
+            href: `/calendar/resultados#d-${earningsToday.date}`,
+            external: false,
+            note: notes.length > 0 ? notes.join(' · ') : undefined,
+        };
+    }
+
+    const rows = [portfolioRow, alertRow, earningsRow, watchlistRow, opportunityRow].filter((row): row is TodayRow => row !== null);
     if (rows.length === 0) return null;
 
     return (
@@ -614,7 +669,7 @@ export default function PersonalizedOverview(props: PersonalizedOverviewProps) {
     return <PersonalizedOverviewForUser key={props.userId} {...props} />;
 }
 
-function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOverviewProps) {
+function PersonalizedOverviewForUser({ userId, afterAlerts, earningsCalendar }: PersonalizedOverviewProps) {
     const t = useT();
     // Cifras y fechas con el formato del idioma elegido (antes siempre es-ES).
     const { formatUserDateTime, formatMarketDate, formatMoney, formatNumber, formatPercent, formatPrice, na: NA } = useFormat();
@@ -728,6 +783,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts }: PersonalizedOvervi
                 watchlistStaleAt={watchlistStaleAt}
                 portfolioDailyChange={portfolioSummary?.dailyChange ?? null}
                 portfolioStaleAt={portfolioStaleAt}
+                earningsCalendar={earningsCalendar}
             />
 
             {/* 1 · Cartera hoy. La frase «tu cartera en una línea» vive DENTRO de
