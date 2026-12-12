@@ -19,6 +19,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { compactEnglish } from './i18n-compact-en.mjs';
 
 const CHECKER = resolve('scripts/check-i18n.mjs');
 
@@ -34,6 +35,9 @@ function runFixture(page: string): { status: number | null; out: string } {
         writeFileSync(join(root, 'lib/i18n/messages/es/demo.json'), JSON.stringify(ES));
         writeFileSync(join(root, 'lib/i18n/messages/en/demo.json'), JSON.stringify(EN));
         writeFileSync(join(root, 'scripts/i18n-hardcoded-baseline.json'), '{}\n');
+        // El gate exige el compacto EN fresco (#8238): se genera del fixture,
+        // nunca a mano, igual que en el repo real.
+        writeFileSync(join(root, 'lib/i18n/messages/en.compact.json'), compactEnglish(join(root, 'lib/i18n/messages')));
         writeFileSync(join(root, 'app/page.tsx'), page);
         const r = spawnSync(process.execPath, [CHECKER], { cwd: root, encoding: 'utf8' });
         return { status: r.status, out: `${r.stdout}\n${r.stderr}` };
