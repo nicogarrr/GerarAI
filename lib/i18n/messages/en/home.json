@@ -75,6 +75,7 @@
     "next": "Best next action",
     "allDone": "You have completed all four steps.",
     "allDoneBody": "Keep going with your research: review theses, evidence and alerts.",
+    "hide": "Hide first steps",
     "followTitle": "Follow 2 companies",
     "followDone": "Done: you follow {count} {unit}.",
     "followTodo": "Add {missing} more {unit} to the watchlist (at least 2).",

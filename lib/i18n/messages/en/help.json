@@ -134,6 +134,7 @@
     "text": "Technical terms (DCF, WACC, reverse DCF, moat, margin of safety, look-ahead, owner earnings, TAM/SAM/SOM, ROIC, VaR, drawdown, Sharpe) carry a tooltip with their definition wherever they appear. The valuation engines with their assumptions, the data sources (Finnhub, Yahoo Finance, SEC EDGAR), the limits and the costs are documented in"
   },
   "tourReplay": "Replay the first-time tour",
+  "onboardingReplay": "Show “First steps” on Home again",
   "searchLabel": "Search help",
   "searchPlaceholder": "Search a journey, a question or a term (e.g. payout, import, Modelo 720)…",
   "searchEmpty": "No results for your search. Try another word or browse the journeys below.",

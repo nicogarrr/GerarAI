@@ -240,6 +240,37 @@ describe('PersonalizedOverview', () => {
         expect(window.localStorage.getItem('cavaai:onboarding-complete:u1')).toBeNull();
     });
 
+    it('ocultar «Primeros pasos»: se retira, persiste por usuario y no afecta a otra cuenta', async () => {
+        setup();
+        const { unmount } = await renderHome();
+        fireEvent.click(screen.getByRole('button', { name: 'Ocultar primeros pasos' }));
+        expect(screen.queryByText('Primeros pasos')).not.toBeInTheDocument();
+        expect(window.localStorage.getItem('cavaai:onboarding-complete:u1')).toBe('1');
+        unmount();
+        // Al volver, sigue oculta para u1…
+        const again = await renderHome();
+        expect(screen.queryByText('Primeros pasos')).not.toBeInTheDocument();
+        again.unmount();
+        // …pero otra cuenta en el mismo navegador sí la ve.
+        await renderHome({ userId: 'u2' });
+        expect(screen.getByText('Primeros pasos')).toBeInTheDocument();
+        expect(window.localStorage.getItem('cavaai:onboarding-complete:u2')).toBeNull();
+    });
+
+    it('vuelta atrás desde Ayuda (?primeros-pasos=1): vuelve a mostrarla y consume el parámetro', async () => {
+        window.localStorage.setItem('cavaai:onboarding-complete:u1', '1');
+        window.history.replaceState(null, '', '/inicio?primeros-pasos=1');
+        try {
+            setup();
+            await renderHome();
+            expect(screen.getByText('Primeros pasos')).toBeInTheDocument();
+            expect(window.localStorage.getItem('cavaai:onboarding-complete:u1')).toBeNull();
+            expect(window.location.search).toBe('');
+        } finally {
+            window.history.replaceState(null, '', '/');
+        }
+    });
+
     it('sin el alta completada, la tarjeta aparece aunque falte un solo paso', async () => {
         // 3 de 4: watchlist, brief y posición hechos; falta la tesis.
         window.localStorage.setItem('cavaai:last-visit:AAPL', new Date().toISOString());
