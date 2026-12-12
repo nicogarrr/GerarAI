@@ -802,7 +802,7 @@
     "abruptJump": "Abrupt jump · possible unrecorded split · not comparable",
     "noComparable": "No two comparable balance sheets",
     "unadjusted": "Balances not adjusted for splits. The net change does not identify issuances or buybacks.",
-    "chartTitle": "Share count over time · OFFICIAL",
+    "chartTitle": "Share count over time",
     "chartLabel": "Published share counts over time; exact figures in the balances table",
     "history": "History",
     "historyType": "History type",
@@ -1475,8 +1475,8 @@
     "lowConfidence": "Low confidence",
     "reconciliation": "SEC/FMP reconciliation",
     "reconciliationMissing": "The reported financial figures have not been reconciled with SEC/FMP.",
-    "netDebtMismatch": "The claim “{claim}” does not match the OFFICIAL canonical figure for the same close ({date}): {canonical}. The claim remains unverified.",
-    "netDebtOtherClose": "The claim “{claim}” is from a different close ({claimDate}): the current OFFICIAL canonical figure is {canonical} (close {canonicalDate}). The claim remains unverified."
+    "netDebtMismatch": "The claim “{claim}” does not match the official figure for the same close ({date}): {canonical}. The claim remains unverified.",
+    "netDebtOtherClose": "The claim “{claim}” is from a different close ({claimDate}): the current official figure is {canonical} (close {canonicalDate}). The claim remains unverified."
   },
   "cashBurn": {
     "ariaLabel": "Verdict: no valuation because of cash burn",
@@ -2073,8 +2073,8 @@
     "lastLookup": "Last lookup with data: {date}. At most one lookup per hour.",
     "officialSource": "Official source · {source}",
     "publicTotal": "Public total: {percent}",
-    "derived": "DERIVED",
-    "official": "OFFICIAL",
+    "derived": "Calculated",
+    "official": "Official",
     "noNotifications": "No disclosures in the public table checked. That doesn’t mean there are no short positions below the threshold.",
     "positionDate": "Position date: {date}",
     "pagesLabel": "Position pages",
@@ -2082,8 +2082,8 @@
     "next": "Next",
     "tradeDate": "Trade date",
     "shortRatio": "Short volume / FINRA volume",
-    "shortVolume": "Short volume · OFFICIAL",
-    "finraVolume": "FINRA volume · OFFICIAL"
+    "shortVolume": "Short volume",
+    "finraVolume": "FINRA volume"
   },
   "ownershipSignals": {
     "title": "What insiders and large funds are buying and selling",
@@ -3100,8 +3100,8 @@
     "lastVersion": "Latest version {version} · {status} · {date}",
     "missingData": "Missing data",
     "noneDeclared": "None declared.",
-    "official": "OFFICIAL",
-    "inferred": "INFERRED",
+    "official": "Official",
+    "inferred": "Estimated",
     "source": "Source",
     "date": "Date",
     "note": "An inferred date is not a confirmation. If there is no source and date, the app says so.",

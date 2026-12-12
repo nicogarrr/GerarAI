@@ -101,8 +101,7 @@
     "snoozedUntil": "Silenciada hasta {date}",
     "priceCurrent": "Precio actual",
     "closeOf": "cierre de {date}",
-    "distance": "distancia al umbral",
-    "thresholdNote": "Se guarda solo el número, sin divisa. El motor puede convertir el último cierre a la unidad de la empresa. Si necesita un tipo de cambio y no lo tiene, no evalúa ese cierre."
+    "distance": "distancia al umbral"
   },
   "channels": {
     "label": "Canales",

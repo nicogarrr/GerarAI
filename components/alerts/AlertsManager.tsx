@@ -1455,9 +1455,6 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
                             </p>
                         }
                     />
-                    <p className="text-sm text-gray-400">
-                        {ti('alerts.list.thresholdNote')}
-                    </p>
                 </div>
             )}
 

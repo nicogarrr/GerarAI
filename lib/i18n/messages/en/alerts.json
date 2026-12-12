@@ -101,8 +101,7 @@
     "snoozedUntil": "Muted until {date}",
     "priceCurrent": "Current price",
     "closeOf": "close of {date}",
-    "distance": "distance to threshold",
-    "thresholdNote": "Only the number is saved, without a currency. The engine can convert the last close to the company’s price unit. If a required exchange rate is missing, it does not evaluate that close."
+    "distance": "distance to threshold"
   },
   "channels": {
     "label": "Channels",
