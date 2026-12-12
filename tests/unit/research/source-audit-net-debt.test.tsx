@@ -10,7 +10,10 @@ import type { ResearchSourceAudit } from '@/lib/actions/research.actions';
 const OLD_CLAIM = 'NVDA: deuda neta de −54,09 mil M USD (2025-01-26:FY)';
 const SAME_CLAIM = 'NVDA: deuda neta de −54,09 mil M USD (2026-01-25:FY)';
 const NEWER_CLAIM = 'NVDA: deuda neta de −54,09 mil M USD (2027-01-25:FY)';
-const CANONICAL = { value: -2.14, unit: 'mil M USD', date: '2026-01-25' };
+// La canónica real llega en unidades crudas (debt-leases: unit ISO, valor
+// sin escalar); la afirmación va escalada («mil M»). El fixture anterior
+// (-2.14 'mil M USD') no existe en la API y tapaba el descuadre de escala.
+const CANONICAL = { value: -2_140_000_000, unit: 'USD', date: '2026-01-25' };
 
 function auditWith(claims: string[]): ResearchSourceAudit {
   return {
@@ -23,8 +26,8 @@ describe('netDebtMismatch entre cierres (A13 H-1)', () => {
   it('mismo cierre y cifras distintas: aviso de descuadre', () => {
     const mismatch = netDebtMismatch(SAME_CLAIM, CANONICAL);
     expect(mismatch?.kind).toBe('same-close');
-    expect(mismatch?.claimValue).toBe(-54.09);
-    expect(mismatch?.canonicalValue).toBe(-2.14);
+    expect(mismatch?.claimValue).toBe(-54_090_000_000);
+    expect(mismatch?.canonicalValue).toBe(-2_140_000_000);
     expect(mismatch?.claimDate).toBe('2026-01-25');
     expect(mismatch?.canonicalDate).toBe('2026-01-25');
   });
@@ -48,6 +51,17 @@ describe('netDebtMismatch entre cierres (A13 H-1)', () => {
     expect(netDebtMismatch('NVDA: deuda neta de −2,14 mil M USD (2027-01-25:FY)', CANONICAL)).toBeNull();
   });
 
+  it('escala M y redondeo de la afirmación: coincide si la canónica redondea a la cifra redactada', () => {
+    expect(netDebtMismatch('NVDA: deuda neta de −2.140,00 M USD (2026-01-25:FY)', CANONICAL)).toBeNull();
+    expect(netDebtMismatch('NVDA: deuda neta de −2,14 mil M USD (2026-01-25:FY)', { ...CANONICAL, value: -2_136_000_000 })).toBeNull();
+    expect(netDebtMismatch('NVDA: deuda neta de −2,14 mil M USD (2026-01-25:FY)', { ...CANONICAL, value: -2_100_000_000 })?.kind).toBe('same-close');
+  });
+
+  it('divisa distinta o escala no reconocida: no se compara', () => {
+    expect(netDebtMismatch('NVDA: deuda neta de −54,09 mil M EUR (2026-01-25:FY)', CANONICAL)).toBeNull();
+    expect(netDebtMismatch('NVDA: deuda neta de −54,09 miles USD (2026-01-25:FY)', CANONICAL)).toBeNull();
+  });
+
   it('sin canónica, sin fecha canónica o afirmación sin formato: sin aviso', () => {
     expect(netDebtMismatch(SAME_CLAIM, null)).toBeNull();
     expect(netDebtMismatch(SAME_CLAIM, { ...CANONICAL, date: null })).toBeNull();
@@ -62,6 +76,8 @@ describe('netDebtMismatch entre cierres (A13 H-1)', () => {
     expect(es).toContain('25 ene 2027');
     expect(es).toContain('25 ene 2026');
     expect(es).toContain('−54,09');
+    expect(es).toContain('2,14 mil M');
+    expect(es).not.toContain('2.140.000.000');
     const en = renderToStaticMarkup(
       <SourceAuditDetail audit={auditWith([NEWER_CLAIM])} ticker="NVDA" locale="en" canonicalNetDebt={CANONICAL} />,
     );

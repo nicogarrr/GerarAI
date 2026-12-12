@@ -4,26 +4,46 @@ import { formatGeneratedDate } from '@/lib/format';
 import type { Locale } from '@/lib/i18n/locale';
 import { createTranslator, type TranslateFn } from '@/lib/i18n/translate';
 import type { ResearchSourceAudit } from '@/lib/actions/research.actions';
+import { formatResearchMetric } from '@/lib/research/metric-value';
 
 const MAX_ITEMS = 5;
 
 const RECONCILIATION_CLAIM_RE = /^SEC\/FMP reconciliation missing for reported financial facts\.?$/i;
 
-/** Cifra canónica de deuda neta (GET /api/companies/{ticker}/debt-leases, estado OFICIAL). */
+/**
+ * Cifra canónica de deuda neta (GET /api/companies/{ticker}/debt-leases,
+ * estado OFICIAL). `value` viene en unidades crudas de la divisa `unit`
+ * (p. ej. -2140000000 USD), NO escalado: la afirmación de la tesis sí va
+ * escalada («−2,14 mil M USD»). Comparar sin escalar marcaba descuadre
+ * siempre, incluso cuando ambas cifras coincidían (A14, datos-coherencia).
+ */
 export type CanonicalNetDebt = { value: number; unit: string; date: string | null };
 
 /** Afirmación de deuda neta de la tesis: «NVDA: deuda neta de −54,09 mil M USD (2026-01-25:FY)». */
 const NET_DEBT_CLAIM_RE = /^([A-Z0-9.]+): deuda neta de ([−–-]?\d[\d\s.,]*)\s+(.+?)\s*\((\d{4}-\d{2}-\d{2}):FY\)$/;
 
-function parseNetDebtClaim(claim: string): { ticker: string; value: number; unit: string; date: string } | null {
+/** Escalas que emite el backend al redactar la afirmación (fact_chunk_service / number_format). */
+const CLAIM_SCALES: ReadonlyArray<[RegExp, number]> = [
+  [/^mil M ([A-Z]{3})$/, 1e9],
+  [/^M ([A-Z]{3})$/, 1e6],
+  [/^B ([A-Z]{3})$/, 1e12],
+  [/^([A-Z]{3})$/, 1],
+];
+
+function parseNetDebtClaim(claim: string): { ticker: string; value: number; currency: string; scale: number; date: string } | null {
   const match = NET_DEBT_CLAIM_RE.exec(claim.trim());
   if (!match) return null;
   const raw = match[2].replace(/[−–]/g, '-').replace(/\s/g, '');
   // Formato español de la plantilla: «−54,09» (coma decimal, punto de miles).
   const normalized = raw.includes(',') ? raw.replace(/\./g, '').replace(',', '.') : raw;
-  const value = Number(normalized);
-  if (!Number.isFinite(value)) return null;
-  return { ticker: match[1], value, unit: match[3], date: match[4] };
+  const scaled = Number(normalized);
+  if (!Number.isFinite(scaled)) return null;
+  // Sin escala reconocida no se compara: adivinarla inventaría el descuadre.
+  for (const [pattern, scale] of CLAIM_SCALES) {
+    const unit = pattern.exec(match[3].trim());
+    if (unit) return { ticker: match[1], value: scaled * scale, currency: unit[1], scale, date: match[4] };
+  }
+  return null;
 }
 
 /**
@@ -60,7 +80,12 @@ export function netDebtMismatch(
   if (!canonical || !Number.isFinite(canonical.value) || !canonical.date) return null;
   const parsed = parseNetDebtClaim(claim);
   if (!parsed) return null;
-  if (Math.abs(parsed.value - canonical.value) <= 0.01) return null;
+  // Divisas distintas no se comparan sin tipo de cambio (nunca se mezclan).
+  if (parsed.currency !== canonical.unit.trim().toUpperCase()) return null;
+  // La afirmación se redacta con 2 decimales de su escala («−2,14 mil M»):
+  // coincide si la canónica redondea a esa misma cifra (media unidad del
+  // último decimal redactado: 0,005 × escala).
+  if (Math.abs(parsed.value - canonical.value) <= 0.005 * parsed.scale + 0.01) return null;
   if (parsed.date === canonical.date) {
     return { kind: 'same-close', claim, claimValue: parsed.value, claimDate: parsed.date, canonicalValue: canonical.value, unit: canonical.unit, date: canonical.date, canonicalDate: canonical.date };
   }
@@ -133,7 +158,9 @@ export function SourceAuditDetail({ audit, ticker, locale = 'es', showReconcilia
       <ClaimList t={t} title={t('research.auditDetail.unsupportedClaims')} items={audit.unsupported_claims} />
       <ClaimList t={t} title={t('research.auditDetail.dataConflicts')} items={audit.data_conflicts} />
       {netDebtMismatches.map((mismatch) => {
-        const canonicalNumber = new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(mismatch.canonicalValue);
+        // Misma escala que Finanzas (DebtLeasesPanel): la canónica cruda
+        // -2140000000 USD se lee «-2,14 mil M US$», no el entero sin escalar.
+        const canonicalText = formatResearchMetric(mismatch.canonicalValue, mismatch.unit, locale);
         const canonicalDate = formatGeneratedDate(mismatch.canonicalDate, undefined, locale) ?? mismatch.canonicalDate;
         return (
           <p key={mismatch.claim} role="status" className="mt-3 rounded-lg border border-amber-900/60 bg-amber-950/20 p-3 text-xs text-amber-200">
@@ -141,12 +168,12 @@ export function SourceAuditDetail({ audit, ticker, locale = 'es', showReconcilia
               ? t('research.auditDetail.netDebtOtherClose', {
                   claim: mismatch.claim,
                   claimDate: formatGeneratedDate(mismatch.claimDate, undefined, locale) ?? mismatch.claimDate,
-                  canonical: `${canonicalNumber} ${mismatch.unit}`,
+                  canonical: canonicalText,
                   canonicalDate,
                 })
               : t('research.auditDetail.netDebtMismatch', {
                   claim: mismatch.claim,
-                  canonical: `${canonicalNumber} ${mismatch.unit}`,
+                  canonical: canonicalText,
                   date: canonicalDate,
                 })}
           </p>
