@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { AlertTriangle, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -113,8 +114,16 @@ function OpportunityCard({ item }: { item: RadarDcaOpportunity }) {
             <Card className="space-y-2 p-4">
                 <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                        <span className="font-semibold text-gray-100">{item.ticker}</span>
-                        {item.name && <span className="ml-2 text-sm text-gray-400">{item.name}</span>}
+                        {/* La oportunidad se mira y se abre: sin enlace, el
+                            usuario tenía que copiar el ticker al buscador.
+                            Objetivo de 44 px con ticker+nombre. */}
+                        <Link
+                            href={`/research/${encodeURIComponent(item.ticker)}`}
+                            className="inline-flex min-h-11 flex-wrap items-center gap-x-2 text-left"
+                        >
+                            <span className="font-semibold text-gray-100 underline-offset-4 hover:underline">{item.ticker}</span>
+                            {item.name && <span className="text-sm text-gray-400">{item.name}</span>}
+                        </Link>
                         {item.sector && <div className="text-xs text-gray-500">{item.sector}</div>}
                     </div>
                     <LevelBadge item={item} />
