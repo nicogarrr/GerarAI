@@ -279,12 +279,12 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                     segundo boton «Actualizar seleccion» duplicaba la accion
                     (vivo A12: dos botones que parecen hacer lo mismo). El
                     reintento tras error y el vacio siguen usando handleRefresh. */}
-                <Card className="mt-4 p-4">
-                    <p aria-live="polite" role="status" className="text-xs text-gray-400">
+                <div className="mt-4">
+                    <p aria-live="polite" role="status" className="text-sm text-gray-300">
                         {loading ? t('propicks.content.querying') : refreshStatus}
                     </p>
                     {lastRunLabel && (
-                        <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500">
+                        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-gray-400">
                             <Clock aria-hidden="true" className="h-3 w-3" />
                             <span>{t('propicks.content.dataAsOf', { date: lastRunLabel })}</span>
                             {typeof universeSize === 'number' && Number.isInteger(universeSize) && universeSize >= 0 ? (
@@ -292,7 +292,7 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                             ) : null}
                         </div>
                     )}
-                </Card>
+                </div>
 
             </div>
 
@@ -325,10 +325,10 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                         -14,7 %, AAPL -71,9 % en vivo) puede liderar el
                         ranking: el margen no puntua. */}
                     {picks.length > 0 ? (
-                        <div className="mt-3 space-y-1.5 rounded-md border border-gray-700/60 bg-surface-2/40 p-3">
-                            <p className="text-xs leading-5 text-amber-200/80">{t('propicks.content.dcfExcludedNote')}</p>
-                            <p className="text-xs leading-5 text-gray-400">{t('propicks.content.marginNote')}</p>
-                            <p className="text-xs leading-5 text-gray-400">
+                        <div className="mt-3 space-y-2 rounded-md border border-gray-700/60 bg-surface-2/40 p-3.5 text-sm leading-6">
+                            <p className="text-amber-200">{t('propicks.content.dcfExcludedNote')}</p>
+                            <p className="text-gray-300">{t('propicks.content.marginNote')}</p>
+                            <p className="text-gray-300">
                                 {t('propicks.content.confidence')}: {t('propicks.content.confidenceNote')}
                             </p>
                         </div>
@@ -336,7 +336,7 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                     {/* Leyenda de grados y de n/d*: el badge (A/B/…) y el «n/d*»
                         de las categorías no decían qué significan. */}
                     {picks.length > 0 ? (
-                        <p className="mt-2 text-xs leading-5 text-gray-500">{t('propicks.content.gradeLegend')}</p>
+                        <p className="mt-2 text-sm leading-6 text-gray-400">{t('propicks.content.gradeLegend')}</p>
                     ) : null}
                     {/* Cobertura junto a los picks, no enterrada bajo la
                         tarjeta de refresco de la barra lateral: en vivo el
@@ -344,7 +344,7 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                         qué 9 tarjetas marcan n/d, y se leía en letra pequeña
                         gris al final de la columna. Ronda A12. */}
                     {neutralNote ? (
-                        <p className="mt-2 text-xs leading-5 text-gray-500">{neutralNote.marker} {neutralNote.text}</p>
+                        <p className="mt-2 text-sm leading-6 text-gray-400">{neutralNote.marker} {neutralNote.text}</p>
                     ) : null}
                 </div>
 
@@ -423,52 +423,52 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                                     <div className="mb-3 flex min-w-0 items-start justify-between gap-3">
                                         <div className="min-w-0 flex-1">
                                             <div className="flex items-center gap-2 mb-1">
-                                                <span className="text-xs font-bold text-gray-500 px-2 py-1 bg-gray-900 rounded">
+                                                <span className="text-sm font-bold text-gray-400 px-2 py-1 bg-gray-900 rounded">
                                                     #{index + 1}
                                                 </span>
-                                                <h3 className="text-lg font-bold text-gray-100 group-hover:text-teal-400 transition-colors">
+                                                <h3 className="text-xl font-bold text-gray-100 group-hover:text-teal-400 transition-colors">
                                                     {pick.symbol}
                                                 </h3>
                                                 {pick.isStrongBuy && (
-                                                    <span className="px-2 py-0.5 rounded text-xs font-bold text-gray-900 bg-gradient-to-r from-teal-500 to-emerald-500">
+                                                    <span className="px-2 py-0.5 rounded text-sm font-bold text-gray-900 bg-gradient-to-r from-teal-500 to-emerald-500">
                                                         {t('propicks.content.gemBadge')}
                                                     </span>
                                                 )}
                                                 {!pick.isStrongBuy && (
-                                                    <span className={`px-2 py-0.5 rounded text-xs font-bold ${getGradeColor(pick.grade)}`}>
+                                                    <span className={`px-2 py-0.5 rounded text-sm font-bold ${getGradeColor(pick.grade)}`}>
                                                         {pick.grade}
                                                     </span>
                                                 )}
                                             </div>
                                             <p className="line-clamp-1 min-w-0 break-words text-sm text-gray-400">{formatCompanyName(pick.company)}</p>
                                             {pick.sector && (
-                                                <p className="mt-1 break-words text-xs text-gray-500">{sectorLabel(pick.sector)}</p>
+                                                <p className="mt-1 break-words text-sm text-gray-400">{sectorLabel(pick.sector)}</p>
                                             )}
                                         </div>
                                         <div className={`text-right px-3 py-2 rounded-lg border ${getScoreColor(pick.score)}`}>
-                                            <div className="text-2xl font-bold tabular-nums">
+                                            <div className="text-3xl font-bold tabular-nums">
                                                 {formatNumber(pick.score, { maximumFractionDigits: 1 })}
                                             </div>
-                                            <div className="text-xs">{t('propicks.content.score')}</div>
+                                            <div className="text-sm">{t('propicks.content.score')}</div>
                                         </div>
                                     </div>
 
                                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                                         {pick.currentPrice > 0 && pick.priceAsOf && pick.priceCurrency && (
                                             <div>
-                                                <div className="text-xl font-semibold tabular-nums text-gray-100">
+                                                <div className="text-2xl font-semibold tabular-nums text-gray-100">
                                                     {formatPrice(pick.currentPrice, pick.priceCurrency)}
                                                 </div>
-                                                <div className="text-xs text-gray-500">Precio registrado · {formatUserDate(pick.priceAsOf)}</div>
+                                                <div className="text-sm text-gray-400">Precio registrado · {formatUserDate(pick.priceAsOf)}</div>
                                             </div>
                                         )}
                                         {pick.upsidePotential && pick.upsidePotential > 0 && (
                                             <div className="text-right">
-                                                <div className={`text-xl font-bold tabular-nums ${pick.upsidePotential > 15 ? 'text-emerald-400' : 'text-green-400'}`}>
+                                                <div className={`text-2xl font-bold tabular-nums ${pick.upsidePotential > 15 ? 'text-emerald-400' : 'text-green-400'}`}>
                                                     {formatPercent(pick.upsidePotential, { fromRatio: false, digits: 1, signDisplay: 'always' })}
                                                 </div>
-                                                <div className="text-xs text-gray-500">{t('propicks.content.upside')}</div>
-                                                <div className="text-xs text-gray-400 tabular-nums">
+                                                <div className="text-sm text-gray-400">{t('propicks.content.upside')}</div>
+                                                <div className="text-sm text-gray-400 tabular-nums">
                                                     {pick.asOf
                                                         ? t('propicks.content.upsideCue', { date: formatUserDate(pick.asOf) })
                                                         : t('propicks.content.upsideCueNoDate')}
@@ -488,11 +488,11 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                                             const display = categoryDisplay(pick, key);
                                             return (
                                                 <div className="text-center" key={key}>
-                                                    <div className="text-xs text-gray-500">{label}</div>
+                                                    <div className="text-sm text-gray-400">{label}</div>
                                                     {display.kind === 'neutral' ? (
-                                                        <div className="text-sm font-semibold text-gray-500">{t('propicks.content.naMark')}</div>
+                                                        <div className="text-base font-semibold text-gray-400">{t('propicks.content.naMark')}</div>
                                                     ) : (
-                                                        <div className={`text-sm font-semibold tabular-nums ${display.value >= 70 ? 'text-green-400' : 'text-gray-400'}`}>
+                                                        <div className={`text-base font-semibold tabular-nums ${display.value >= 70 ? 'text-green-400' : 'text-gray-400'}`}>
                                                             {formatNumber(display.value, { maximumFractionDigits: 1 })}
                                                         </div>
                                                     )}
@@ -501,7 +501,7 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                                         })}
                                     </div>
                                     {(['value', 'momentum', 'profitability'] as const).some((key) => categoryDisplay(pick, key).kind === 'neutral') && (
-                                        <div className="text-xs leading-4 text-gray-500 mb-2">
+                                        <div className="text-sm leading-5 text-gray-400 mb-2">
                                             {t('propicks.content.naNote')}
                                         </div>
                                     )}
@@ -509,7 +509,7 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                                         vez en la cabecera (ver arriba): repetirlas en las 20
                                         tarjetas eran 40 bloques identicos (vivo A12). */}
                                     <div className="mb-3 rounded-md border border-teal-500/20 bg-teal-500/5 px-3 py-2">
-                                        <span className="text-xs text-gray-400">
+                                        <span className="text-sm text-gray-300">
                                             {t('propicks.content.confidence')}{' '}
                                             <span className="font-semibold text-teal-300">
                                                 {pick.confidence === null ? t('common.na') : `${formatNumber(pick.confidence, { maximumFractionDigits: 0 })}/100`}
@@ -519,20 +519,14 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
 
                                     {pick.confidenceReasons.length > 0 && (
                                         <div className="space-y-1.5 mb-3">
-                                            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">{t('propicks.content.whyPick')}</p>
+                                            <p className="text-sm font-semibold text-gray-300">{t('propicks.content.whyPick')}</p>
                                             {pick.confidenceReasons.slice(0, 3).map((reason, reasonIndex) => (
-                                                <div key={reasonIndex} className="flex min-w-0 items-start gap-2 text-xs text-gray-300" title={`${t('propicks.rebalance.verifiedTitle')}: ${metricLabel(reason.metric, locale)} = ${reason.value}`}>
+                                                <div key={reasonIndex} className="flex min-w-0 items-start gap-2 text-sm text-gray-200" title={`${t('propicks.rebalance.verifiedTitle')}: ${metricLabel(reason.metric, locale)} = ${reason.value}`}>
                                                     <TrendingUp aria-hidden="true" className="h-3 w-3 text-teal-400 flex-shrink-0 mt-0.5" />
                                                     <span className="line-clamp-1 min-w-0 break-words">{reasonDisplayText(reason.text, locale)}</span>
                                                 </div>
                                             ))}
                                         </div>
-                                    )}
-
-                                    {pick.asOf && (
-                                        <p className="text-xs text-gray-500 mb-3">
-                                            {t('signals.asOf', { date: formatUserDate(pick.asOf) })}
-                                        </p>
                                     )}
 
                                 </Link>
@@ -551,7 +545,7 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                                         disabled={following === pick.symbol}
                                         aria-busy={following === pick.symbol}
                                         aria-pressed={isFollowed}
-                                        className="h-11 gap-1.5 text-xs text-gray-400 hover:text-teal-400 sm:h-8"
+                                        className="h-11 gap-1.5 text-sm text-gray-300 hover:text-teal-300"
                                     >
                                         {following === pick.symbol ? (
                                             <Loader2 aria-hidden="true" className="h-3 w-3 animate-spin" />
@@ -566,7 +560,7 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                                     })()}
                                     <Link
                                         href={`/research/${pick.symbol}`}
-                                        className="inline-flex h-11 items-center gap-2 text-xs text-gray-400 group-hover:text-teal-400 sm:h-8"
+                                        className="inline-flex h-11 items-center gap-2 text-sm text-gray-300 group-hover:text-teal-300"
                                     >
                                         {t('propicks.content.viewAnalysis')}
                                         <ArrowRight aria-hidden="true" className="h-3 w-3" />
