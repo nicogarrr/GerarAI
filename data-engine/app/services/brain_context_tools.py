@@ -999,6 +999,19 @@ def answer_context_question(
     )
     if contrast is not None:
         return contrast
+    from app.services.brain_public_deals_tool import (
+        answer_public_deals_question,
+        asks_public_deals,
+    )
+
+    # Public Deals: tool estructurada tras PUBLIC_DEALS_ENABLED (apagado).
+    deals = (
+        answer_public_deals_question(db, question, tenant, resolve_company())
+        if asks_public_deals(question)
+        else None
+    )
+    if deals is not None:
+        return deals
     if _RISK_METRIC_RE.search(question):
         return portfolio_risk_answer(db, tenant)
     if _JOURNAL_RE.search(question):
