@@ -84,7 +84,7 @@ describe('rank summary slot (sin CLS en ningun desenlace)', () => {
     m.monitor.mockReturnValue(new Promise(() => {}));
     const page = await renderPage();
     expect(find(page, 'MonitorStockStream').length).toBeGreaterThan(0);
-    expect(hasClass(page, 'min-h-12')).toBe(true);
+    expect(hasClass(page, 'min-h-[60px]')).toBe(true);
   });
 
   it('mantiene el slot (no null) cuando el monitor resuelve sin ranks validos', async () => {
@@ -95,7 +95,7 @@ describe('rank summary slot (sin CLS en ningun desenlace)', () => {
     const page = await renderPage();
     const resolved = await resolveSummaryStream(page);
     const json = JSON.stringify(resolved);
-    expect(json).toContain('min-h-12');
+    expect(json).toContain('min-h-[60px]');
     expect(json).not.toContain('watchlist.page.fairValue.summary');
   });
 
@@ -119,7 +119,7 @@ describe('rank summary slot (sin CLS en ningun desenlace)', () => {
     const page = await renderPage();
     expect(hasClass(page, '@container')).toBe(true);
     expect(hasClass(page, 'min-w-0 w-full')).toBe(true);
-    expect(hasClass(page, '@min-[1216px]:min-h-4')).toBe(true);
+    expect(hasClass(page, '@min-[1216px]:min-h-5')).toBe(true);
   });
 
   it('no reserva nada con watchlist vacia (no hay stream ni slot)', async () => {
@@ -129,6 +129,6 @@ describe('rank summary slot (sin CLS en ningun desenlace)', () => {
     m.monitor.mockResolvedValue({ items: {}, earningsStatus: 'ok' });
     const page = await renderPage();
     expect(find(page, 'MonitorStockStream')).toHaveLength(0);
-    expect(hasClass(page, 'min-h-12')).toBe(false);
+    expect(hasClass(page, 'min-h-[60px]')).toBe(false);
   });
 });
