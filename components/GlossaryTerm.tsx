@@ -17,7 +17,10 @@ interface GlossaryTermProps {
 
 /**
  * Término con tooltip didáctico: subrayado punteado + definición al pasar
- * el ratón o enfocar con teclado. Aceptado por componentes server.
+ * el ratón, al enfocar con teclado o al TOCAR en móvil. El disparador es
+ * un <button> real (A24-2): el <span tabIndex={0}> anterior no recibía
+ * foco fiable al tocar en iOS/Android y la definición quedaba solo-hover.
+ * Aceptado por componentes server.
  */
 export function GlossaryTerm({ k, children, icon = true }: GlossaryTermProps) {
   const t = useT();
@@ -25,13 +28,13 @@ export function GlossaryTerm({ k, children, icon = true }: GlossaryTermProps) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span
-          tabIndex={0}
-          className="cursor-help underline decoration-dotted decoration-gray-500 underline-offset-4"
+        <button
+          type="button"
+          className="cursor-help text-left underline decoration-dotted decoration-gray-500 underline-offset-4"
         >
           {children ?? entry.term}
-          {icon ? <HelpCircle className="ml-1 inline h-3 w-3 align-baseline text-gray-500" /> : null}
-        </span>
+          {icon ? <HelpCircle aria-hidden="true" className="ml-1 inline h-3 w-3 align-baseline text-gray-500" /> : null}
+        </button>
       </TooltipTrigger>
       <TooltipContent>
         <GlossaryEntryContent entry={entry} />
