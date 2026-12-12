@@ -202,7 +202,7 @@ const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, d
   const ti = useT();
   const locale = useLocale();
   const f = useFormat();
-  const format = (value: number, currency: string) => f.formatMoney(value, currency, { maximumFractionDigits: 2 });
+  const format = (value: number, currency: string) => f.formatMoney(value, currency, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const gainKnown = holdingGainKnown(holding);
   const isPositive = holding.gain >= 0;
 
@@ -293,7 +293,7 @@ const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, del
   const ti = useT();
   const locale = useLocale();
   const f = useFormat();
-  const format = (value: number, currency: string) => f.formatMoney(value, currency, { maximumFractionDigits: 2 });
+  const format = (value: number, currency: string) => f.formatMoney(value, currency, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const gainKnown = holdingGainKnown(holding);
   const isPositive = holding.gain >= 0;
 
@@ -418,7 +418,7 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
   const [refreshing, setRefreshing] = useState(false);
   const [sort, setSort] = useState<HoldingSort>('value');
   const [showSmall, setShowSmall] = useState(false);
-  const format = (value: number, currency: string) => f.formatMoney(value, currency, { maximumFractionDigits: 2 });
+  const format = (value: number, currency: string) => f.formatMoney(value, currency, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const cashCurrency = baseCurrency ?? holdings[0]?.baseCurrency ?? 'EUR';
   const showCash = typeof cash === 'number' && cash !== 0;
 
