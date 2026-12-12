@@ -20,7 +20,7 @@ const TONE_CLASSES: Record<StatTone, string> = {
 }
 
 const VALUE_SIZE_CLASSES: Record<StatSize, string> = {
-  md: 'text-2xl font-semibold',
+  md: 'text-3xl font-semibold',
   // En móvil las rejillas `sm` van a 2 columnas (~125 px útiles por tarjeta):
   // a text-lg una cifra como «100.000,00 €» no cabía y `break-words` la partía
   // dejando el «€» solo en otra línea. text-base hasta `sm:` + padding p-3.
@@ -28,7 +28,7 @@ const VALUE_SIZE_CLASSES: Record<StatSize, string> = {
 }
 
 const PADDING_CLASSES: Record<StatSize, string> = {
-  md: 'p-4',
+  md: 'p-5',
   sm: 'p-3 sm:p-4',
 }
 
@@ -62,13 +62,13 @@ function Stat({ label, value, tone = 'default', size = 'md', hint, className, ..
       )}
       {...props}
     >
-      <div className="text-xs font-medium uppercase tracking-wider text-gray-500">
+      <div className="text-sm font-medium text-gray-400">
         {label}
       </div>
       <div className={cn('mt-2 break-words tracking-tight tabular-nums', VALUE_SIZE_CLASSES[size], TONE_CLASSES[tone])}>
         {value}
       </div>
-      {hint ? <div className="mt-1 text-xs text-gray-500">{hint}</div> : null}
+      {hint ? <div className="mt-1.5 text-sm leading-6 text-gray-400">{hint}</div> : null}
     </div>
   )
 }
