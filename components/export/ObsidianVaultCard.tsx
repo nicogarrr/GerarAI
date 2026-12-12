@@ -26,7 +26,12 @@ export default function ObsidianVaultCard() {
         setDownloading(true);
         setError(null);
         try {
-            const response = await fetch(VAULT_URL);
+            const response = await fetch(VAULT_URL, {
+                // A16 rendimiento: el proxy servidor corta a 45 s; el
+                // cliente no tenia plazo y el boton quedaba en
+                // downloading sin limite si la conexion se colgaba.
+                signal: AbortSignal.timeout(60_000),
+            });
             if (!response.ok) throw new Error(`vault HTTP ${response.status}`);
             const blob = await response.blob();
             const url = URL.createObjectURL(blob);
