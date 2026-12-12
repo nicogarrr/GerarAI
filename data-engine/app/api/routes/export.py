@@ -1,4 +1,4 @@
-"""Annual full export of the private portfolio as CSV or JSON.
+"""Annual full export of the private portfolio as CSV, JSON, XLSX or ZIP-CSV.
 
 A safety net: yearly snapshots of transactions, positions, plan metrics,
 tax summaries and journal entries, downloadable in one file.
@@ -21,16 +21,23 @@ from app.core.csv_safe import csv_safe_cell as _csv_cell
 from app.core.database import get_db
 from app.core.local_date import local_today
 from app.models import (
+    CashBalance,
     Company,
     DecisionJournalEntry,
     PlanContribution,
     Position,
     TaxReport,
+    ThesisVersion,
     Transaction,
 )
 from app.services.ibkr_cost_reconciliation import mask_cost_under_review, reconcile_ibkr_costs
 from app.services.investment_plan_service import InvestmentPlanService
-from app.services.portfolio_fx_service import PortfolioFXService
+from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, PortfolioFXService
+from app.services.spreadsheet_export import (
+    SpreadsheetTooLarge,
+    build_csv_zip,
+    build_xlsx,
+)
 from app.services.tax_report_service import (
     TaxReportService,
     sanitize_realized_over_sells,
@@ -48,7 +55,7 @@ def _num(value) -> float | None:
 @router.get("/{year}")
 def export_year(
     year: int,
-    format: str = Query(default="json", pattern="^(json|csv)$"),
+    format: str = Query(default="json", pattern="^(json|csv|xlsx|zip)$"),
     db: Session = Depends(get_db),
 ):
     if year < 2000 or year > 2200:
@@ -189,16 +196,105 @@ def export_year(
             tax = {"status": "unavailable", "error": tax_error}
 
     fx = PortfolioFXService()
+    base_currency = fx.base_currency(db)
+    exported_at = local_today()
+
+    # Efectivo/deuda (saldo negativo = deuda/margen) convertido a base con
+    # tipo fechado y fresco; sin tipo fresco el importe en base es N/D
+    # (None), nunca 0 ni convertido con un tipo caducado.
+    cash_rows = []
+    for cash in db.scalars(
+        select(CashBalance).order_by(CashBalance.currency, CashBalance.id)
+    ).all():
+        provenance = fx.rate_with_provenance(
+            db,
+            quote_currency=cash.currency,
+            base_currency=base_currency,
+            as_of=exported_at,
+            max_age_days=MAX_FX_AGE_DAYS,
+        )
+        cash_rows.append(
+            {
+                "currency": cash.currency,
+                "balance": float(cash.balance),
+                "balance_base": (
+                    float(cash.balance * provenance["rate"]) if provenance else None
+                ),
+                "fx_rate": float(provenance["rate"]) if provenance else None,
+                "fx_rate_date": (
+                    provenance["rate_date"].isoformat()
+                    if provenance and provenance["rate_date"]
+                    else None
+                ),
+                "source": cash.source,
+                "as_of": cash.as_of.isoformat() if cash.as_of else None,
+            }
+        )
+
+    # Última versión de tesis por empresa (la hoja Tesis no mezcla versiones).
+    thesis_rows = []
+    seen_companies: set[int] = set()
+    thesis_versions = db.execute(
+        select(ThesisVersion, Company)
+        .join(Company, ThesisVersion.company_id == Company.id)
+        .order_by(Company.ticker, ThesisVersion.version.desc(), ThesisVersion.id.desc())
+    ).all()
+    for thesis, company in thesis_versions:
+        if company.id in seen_companies:
+            continue
+        seen_companies.add(company.id)
+        thesis_rows.append(
+            {
+                "ticker": company.ticker,
+                "version": thesis.version,
+                "status": thesis.status,
+                "rating": thesis.rating,
+                "current_price": _num(thesis.current_price),
+                "bear_value": _num(thesis.bear_value),
+                "base_value": _num(thesis.base_value),
+                "bull_value": _num(thesis.bull_value),
+                "expected_value": _num(thesis.expected_value),
+                "scenario_probabilities": thesis.scenario_probabilities,
+                "hypothesis": thesis.hypothesis,
+                "invalidation_criteria": thesis.invalidation_criteria,
+                "valuation_basis": thesis.valuation_basis,
+                "updated_at": thesis.updated_at.isoformat() if thesis.updated_at else None,
+            }
+        )
+
     payload = {
         "year": year,
-        "exported_at": local_today().isoformat(),
-        "base_currency": (fx.portfolio(db).base_currency if fx.portfolio(db) else "EUR"),
+        "exported_at": exported_at.isoformat(),
+        "base_currency": base_currency,
         "transactions": tx_rows,
         "positions": position_rows,
+        "cash_balances": cash_rows,
+        "theses": thesis_rows,
         "plan_contributions": contributions,
         "tax": tax,
         "journal_entries": journal_rows,
     }
+
+    if format in ("xlsx", "zip"):
+        try:
+            content = build_xlsx(payload) if format == "xlsx" else build_csv_zip(payload)
+        except SpreadsheetTooLarge as exc:
+            # Límite honesto y visible: 413 con el motivo, sin fichero parcial.
+            raise HTTPException(status_code=413, detail=str(exc)) from exc
+        media_type = (
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            if format == "xlsx"
+            else "application/zip"
+        )
+        return StreamingResponse(
+            io.BytesIO(content),
+            media_type=media_type,
+            headers={
+                "Content-Disposition": (
+                    f'attachment; filename="gerarai-export-{year}.{format}"'
+                )
+            },
+        )
 
     if format == "json":
         content = json.dumps(payload, indent=2, ensure_ascii=False, default=str)

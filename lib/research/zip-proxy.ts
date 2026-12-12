@@ -18,8 +18,12 @@ export async function proxyZipDownload(args: {
     exportErrorDetail: string;
     /** Si se indica, un 404 del backend se responde con este detalle en 404. */
     notFoundDetail?: string;
+    /** Tipo MIME de la descarga (por defecto zip; p. ej. XLSX). */
+    contentType?: string;
+    /** Límite de tamaño honesto: por encima, 413 explícito sin descarga parcial. */
+    maxBytes?: number;
 }): Promise<NextResponse> {
-    const { path, filename, exportErrorDetail, notFoundDetail } = args;
+    const { path, filename, exportErrorDetail, notFoundDetail, contentType, maxBytes } = args;
     let upstream: Response;
     try {
         upstream = await fetch(new URL(path, BACKEND_URL), {
@@ -34,6 +38,16 @@ export async function proxyZipDownload(args: {
         return NextResponse.json({ detail: notFoundDetail }, { status: 404 });
     }
     if (!upstream.ok) {
+        // El 413 del backend lleva el límite exacto pensado para el usuario
+        // (filas/MB): se propaga tal cual; el resto de errores, genéricos
+        // para no filtrar trazas internas.
+        if (upstream.status === 413) {
+            const body: unknown = await upstream.json().catch(() => null);
+            const detail = (body as { detail?: unknown } | null)?.detail;
+            if (typeof detail === 'string' && detail) {
+                return NextResponse.json({ detail }, { status: 413 });
+            }
+        }
         return NextResponse.json({ detail: exportErrorDetail }, { status: upstream.status });
     }
     let content: ArrayBuffer;
@@ -42,9 +56,15 @@ export async function proxyZipDownload(args: {
     } catch {
         return NextResponse.json({ detail: 'La descarga se interrumpió. Vuelve a intentarlo.' }, { status: 502 });
     }
+    if (maxBytes !== undefined && content.byteLength > maxBytes) {
+        return NextResponse.json(
+            { detail: `Exportación demasiado grande: supera el límite de ${Math.round(maxBytes / (1024 * 1024))} MB; no se ha descargado ningún fichero parcial.` },
+            { status: 413 },
+        );
+    }
     return new NextResponse(content, {
         headers: {
-            'content-type': 'application/zip',
+            'content-type': contentType ?? 'application/zip',
             'content-disposition': `attachment; filename="${filename}"`,
             'cache-control': 'private, no-store',
             'x-content-type-options': 'nosniff',
