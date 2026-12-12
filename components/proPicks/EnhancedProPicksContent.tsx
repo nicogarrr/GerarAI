@@ -145,7 +145,14 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
         setError(null);
         setRefreshStatus(null);
         try {
-            const result = await generateEnhancedProPicksWithRun(requestedFilters);
+            // Mismo presupuesto que la generación (A14): «Actualizar» y
+            // «Aplicar filtros» también podían quedarse en «cargando» para
+            // siempre si la acción se colgaba; #8015 solo acotó generar.
+            const result = await withTimeout(generateEnhancedProPicksWithRun(requestedFilters), PROPICKS_GENERATE_TIMEOUT_MS);
+            if (result === null) {
+                setError(t('propicks.content.refreshError'));
+                return;
+            }
             setPicks(result.picks);
             if (result.runAsOf !== lastGenerated) onRunUpdated?.(result.runAsOf);
             setLastGenerated(result.runAsOf);

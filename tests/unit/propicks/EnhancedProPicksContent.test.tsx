@@ -341,6 +341,20 @@ describe('EnhancedProPicksContent: actualizar y filtros', () => {
         expect(screen.queryByText(/No se pudo actualizar la selección/)).not.toBeInTheDocument();
     });
 
+    it('si la consulta no responde en 60 s declara el error y conserva los resultados (A14)', async () => {
+        vi.useFakeTimers();
+        try {
+            generateEnhancedProPicksWithRun.mockReturnValue(new Promise(() => {}));
+            render(<EnhancedProPicksContent initialPicks={[pick()]} generatedAt="2026-10-27" />);
+            fireEvent.click(screen.getByRole('button', { name: /Aplicar filtros/ }));
+            await act(async () => { vi.advanceTimersByTime(60_000); });
+            expect(screen.getByText('No se pudo actualizar la selección. Los resultados anteriores se conservan.')).toBeInTheDocument();
+            expect(screen.getByText('AAPL')).toBeInTheDocument();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('Aplicar filtros consulta y el texto de cabecera refleja los filtros aplicados, no el borrador', async () => {
         generateEnhancedProPicksWithRun.mockResolvedValue(result([pick()]));
         render(<EnhancedProPicksContent initialPicks={[pick()]} generatedAt="2026-10-27" />);
