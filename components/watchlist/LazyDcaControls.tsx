@@ -16,3 +16,14 @@ function ControlFallback() {
 export const LazyDcaEvaluateButton = dynamic(() => import('@/components/watchlist/DcaEvaluateButton'), { loading: () => <ControlFallback /> });
 export const LazyDcaHitRatesPopover = dynamic(() => import('@/components/watchlist/DcaHitRatesPopover'), { loading: () => <ControlFallback /> });
 export const LazyDcaWatchCardToggle = dynamic(() => import('@/components/watchlist/DcaWatchCardToggle'), { loading: () => <ControlFallback /> });
+// A20 rendimiento: la lista de ajustes de avisos DCA es la última isla
+// cliente del panel que aún entraba en el JS de primera carga de
+// /watchlist (139,8 KB gzip medidos en prod main-a0826eb7). Vive al
+// final de la página, dentro del disclosure del panel: diferida tras
+// esta misma frontera, con hueco reservado para no mover el contenido.
+function ListFallback() {
+  const t = useT();
+  return <div role="status" aria-label={t('watchlist.lazy.loading')} className="h-24 animate-pulse rounded-md border border-gray-800 bg-gray-900/40" />;
+}
+
+export const LazyDcaAlertSettingsList = dynamic(() => import('@/components/watchlist/DcaAlertSettingsList'), { loading: () => <ListFallback /> });
