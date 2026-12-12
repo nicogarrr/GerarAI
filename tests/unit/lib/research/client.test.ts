@@ -137,6 +137,14 @@ describe('researchRequest', () => {
         await expect(researchRequest('/api/x', { method: 'POST', body: '{}' })).rejects.toMatchObject({ name: 'ExternalAPIError' });
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
+    it('timeout en lectura pesada (deep-value/insider) NO reintenta: no apilar trabajo en el motor (A14/A11)', async () => {
+        for (const path of ['/api/propicks/deep-value?pb_max=1&limit=50', '/api/insider/signals?days=90']) {
+            fetchMock.mockClear();
+            fetchMock.mockRejectedValue(new DOMException('t', 'TimeoutError'));
+            await expect(researchRequest(path, { fast: true })).rejects.toMatchObject({ name: 'ExternalAPIError' });
+            expect(fetchMock).toHaveBeenCalledTimes(1);
+        }
+    });
     it('dos timeouts seguidos: error y solo 2 llamadas (un reintento como mucho)', async () => {
         vi.useFakeTimers();
         fetchMock.mockRejectedValue(new DOMException('t', 'TimeoutError'));
