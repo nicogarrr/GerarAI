@@ -56,3 +56,9 @@ def test_limit_applies_after_filtering():
 def test_claims_or_metrics_any_relation_counts():
     rows = [change("Solo métricas.", metrics=["guidance"]), change("Solo afirmaciones.", claims=[5])]
     assert len(_visible_thesis_changes(rows, 50)) == 2
+
+
+def test_earnings_update_without_claims_stays_visible():
+    row = change("POOL 2026 Q3: el dato no basta para cambiar la tesis.")
+    row.change_type = "earnings_update"
+    assert _visible_thesis_changes([row], 50) == [row]

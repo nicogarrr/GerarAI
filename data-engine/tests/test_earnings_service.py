@@ -119,3 +119,24 @@ def test_metric_patterns_skip_fiscal_years_and_growth_rates():
     assert first("net_income", "Net income in 2025 was -$1.2 million.") == ("-$1.2", "million")
     assert first("revenue", "Revenue was $2,026 million.") == ("$2,026", "million")
     assert first("gross_margin", "Gross margin for 2026 was 45.5%.") == ("45.5",)
+
+
+def test_assumption_verdict_summary_names_confirmed_and_weakened():
+    from app.services.earnings_service import assumption_verdict_summary
+
+    text = assumption_verdict_summary([
+        ("Services revenue will grow double digits", "supported"),
+        ("Gross margin will stay above 40%", "contradicted"),
+        ("Buybacks will continue", "uncertain"),
+    ])
+    assert "Supuesto confirmado: «Services revenue will grow double digits»" in text
+    assert "Supuesto debilitado: «Gross margin will stay above 40%»" in text
+    assert "Sin conclusión sobre: «Buybacks will continue»" in text
+
+
+def test_assumption_verdict_summary_says_when_data_is_not_enough():
+    from app.services.earnings_service import assumption_verdict_summary
+
+    text = assumption_verdict_summary([])
+    assert "el dato no basta para cambiar la tesis" in text
+    assert "confirmado" in text  # lo niega explicitamente, no lo infiere

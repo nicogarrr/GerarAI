@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import redact_secrets
 from app.models import (
     CallClaim,
+    Claim,
     Company,
     Document,
     DocumentChunk,
@@ -77,6 +78,41 @@ def _scaled_value(raw: str, scale: str | None, metric: str) -> Decimal:
     if scale and scale.lower() in {"million", "m"}:
         return value * Decimal("1000000")
     return value
+
+
+def assumption_verdict_summary(verdicts: list[tuple[str, str]]) -> str:
+    """Que supuesto confirmo o debilito el resultado, o que no basta.
+
+    Antes el resumen de earnings_update era de conteos («N metricas
+    candidatas, N comentarios...») y nunca decia que supuesto se confirmo,
+    cual se debilito o que el dato no bastaba para cambiar la tesis
+    (tesis viva: si el dato no basta, lo dice; nunca confirmacion inferida).
+    """
+    groups = {
+        "supported": ("Supuesto confirmado", []),
+        "weakened": ("Supuesto debilitado", []),
+        "uncertain": ("Sin conclusión sobre", []),
+    }
+    for statement, status in verdicts:
+        key = (
+            "supported" if status == "supported"
+            else "weakened" if status in {"contradicted", "superseded", "stale"}
+            else "uncertain"
+        )
+        groups[key][1].append(statement.strip())
+    parts: list[str] = []
+    for label, statements in groups.values():
+        if not statements:
+            continue
+        shown = "; ".join(f"«{text[:140]}»" for text in statements[:2])
+        extra = f" y {len(statements) - 2} más" if len(statements) > 2 else ""
+        parts.append(f"{label}: {shown}{extra}.")
+    if not parts:
+        return (
+            "Ningún supuesto de la tesis quedó confirmado ni debilitado con "
+            "la evidencia disponible: el dato no basta para cambiar la tesis."
+        )
+    return " ".join(parts)
 
 
 class EarningsWorkflowService:
@@ -199,6 +235,15 @@ class EarningsWorkflowService:
                     for suggestion_id in result.get("affected_claim_ids", [])
                 }
             )
+            # Veredicto por supuesto tras escanear los documentos: el estado
+            # de cada afirmacion afectada ES el veredicto (confirmada,
+            # debilitada o sin conclusion), no un conteo de candidatos.
+            verdicts = [
+                (claim.statement, claim.status)
+                for claim in db.scalars(
+                    select(Claim).where(Claim.id.in_(affected_claim_ids))
+                ).all()
+            ] if affected_claim_ids else []
             materiality = min(
                 10,
                 5
@@ -214,8 +259,9 @@ class EarningsWorkflowService:
                 impact_direction=self._impact_direction(run),
                 materiality_score=materiality,
                 summary=(
-                    f"{company.ticker} {fiscal_year} {fiscal_quarter}: resultados "
-                    f"procesados con {len(run.extracted_metrics)} métricas candidatas, "
+                    f"{company.ticker} {fiscal_year} {fiscal_quarter}: "
+                    f"{assumption_verdict_summary(verdicts)} "
+                    f"Resultados procesados con {len(run.extracted_metrics)} métricas candidatas, "
                     f"{len(run.guidance_changes)} comentarios sobre previsiones y "
                     f"{len(run.risk_updates)} actualizaciones de riesgos."
                 ),

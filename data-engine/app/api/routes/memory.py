@@ -295,7 +295,11 @@ def _visible_thesis_changes(rows: list[ThesisChange], limit: int) -> list[Thesis
         if any(marker in summary for marker in _NO_RELIABLE_RELATION_MARKERS):
             continue
         if not (row.affected_claim_ids or []) and not (row.affected_metrics or []):
-            continue
+            # Un resultado procesado sin supuesto afectado tambien es
+            # informacion («el dato no basta»): ocultarlo dejaba al usuario
+            # sin saber que llego un resultado sin conclusion.
+            if getattr(row, "change_type", None) != "earnings_update":
+                continue
         key = _change_dedupe_key(summary)
         if key and key in seen:
             continue
