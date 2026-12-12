@@ -320,6 +320,12 @@
     .skip-link {
         @apply sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:rounded-lg focus:bg-gray-800 focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-teal-300 focus:ring-2 focus:ring-teal-400;
     }
+    /* Con viewport-fit=cover, top-3/left-3 dejaba el enlace de salto bajo la
+       isla/notch en el shell autenticado (el publico ya lo corregia). */
+    .skip-link:focus {
+        top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
+        left: calc(env(safe-area-inset-left, 0px) + 0.75rem);
+    }
 
     .auth-layout {
         @apply flex flex-col lg:flex-row min-h-dvh lg:h-dvh bg-gray-900 relative lg:overflow-hidden;
@@ -498,8 +504,32 @@
     [role="button"],
     [role="tab"],
     [role="menuitem"],
+    [role="menuitemcheckbox"],
+    [role="menuitemradio"],
     [role="option"],
+    [role="checkbox"],
+    [role="switch"],
+    [role="slider"],
     summary {
+        min-height: 44px;
+        /* Solo el alto no basta: un boton de icono de 36x44 sigue siendo
+           dificil de acertar con el dedo (guias iOS/Android: 44x44). */
+        min-width: 44px;
+    }
+
+    /* Enlaces de accion (inline-flex): son botones con otro nombre y el
+       patron min-h-11 + sm:min-h-0 los dejaba a 20-32 px en horizontal/
+       tablet. Los enlaces en prosa (inline, subrayados) quedan fuera:
+       WCAG 2.5.8 los exceptua y forzarles 44 px romperia el texto. */
+    a[class*="inline-flex"] {
+        min-height: 44px;
+    }
+
+    /* El label que envuelve checkbox/radio ES el objetivo tactil; si el
+       componente olvido min-h-11, el dedo solo tenia la casilla de 16-20 px.
+       Los sr-only (segmentados) ya viven en un label de 44 px. */
+    label:has(> input[type="checkbox"]:not(.sr-only)),
+    label:has(> input[type="radio"]:not(.sr-only)) {
         min-height: 44px;
     }
 }

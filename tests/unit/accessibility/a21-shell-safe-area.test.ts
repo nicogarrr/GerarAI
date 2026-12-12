@@ -40,7 +40,7 @@ describe('shell móvil: safe-areas laterales, teclado y diálogos acotados', () 
 
     it('ningún diálogo se sale de la pantalla por alto', () => {
         const dialog = src('components/ui/dialog.tsx');
-        expect(dialog).toContain('max-h-[calc(100dvh-2rem)]');
+        expect(dialog).toContain('max-h-[calc(100dvh-2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))]');
         expect(dialog).toContain('overflow-y-auto');
     });
 

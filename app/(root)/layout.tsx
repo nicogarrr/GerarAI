@@ -91,7 +91,7 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
 
             <div className="flex flex-1 items-start">
                 <Sidebar collapsed={collapsed} />
-                <div className="min-w-0 flex-1 pl-[calc(1rem+env(safe-area-inset-left))] pr-[calc(1rem+env(safe-area-inset-right))] pb-[calc(4.5rem+env(safe-area-inset-bottom))] pt-5 md:px-6 md:pb-24 md:py-6 lg:px-8">
+                <div className="min-w-0 flex-1 pl-[calc(1rem+env(safe-area-inset-left))] pr-[calc(1rem+env(safe-area-inset-right))] pb-[calc(4.5rem+env(safe-area-inset-bottom))] pt-5 md:pl-[calc(1.5rem+env(safe-area-inset-left))] md:pr-[calc(1.5rem+env(safe-area-inset-right))] md:pb-24 md:py-6 lg:pl-[calc(2rem+env(safe-area-inset-left))] lg:pr-[calc(2rem+env(safe-area-inset-right))]">
                     <Breadcrumbs />
                     <SectionNav />
                     <ErrorBoundary>
