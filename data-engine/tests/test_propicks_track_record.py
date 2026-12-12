@@ -451,3 +451,28 @@ def test_summary_90d_multidivisa_convertida_a_usd_con_fx_fechado():
         assert abs(s["median_spy_pct_90d"] - 0.10) < 1e-9
         assert abs(s["median_excess_vs_spy_90d"] - 0.0125) < 1e-9
         assert s["share_beating_spy_90d"] == 0.5 and s["share_negative_90d"] == 0.25
+
+
+def test_renamed_ticker_keeps_series_by_company_id():
+    with _db() as db:
+        company = _company("NEW")
+        db.add(company)
+        db.flush()
+        _snapshot(db, "2026-09", datetime(2026, 10, 1, tzinfo=UTC), [
+            {"ticker": "OLD", "company_id": company.id, "name": "Co", "currency": "USD",
+             "score": 80, "price": 100.0, "price_date": "2026-09-30"},
+        ])
+        _snapshot(db, "2026-10", datetime(2026, 10, 19, tzinfo=UTC), [
+            {"ticker": "NEW", "company_id": company.id, "name": "Co", "currency": "USD",
+             "score": 82, "price": 110.0, "price_date": "2026-10-16"},
+        ])
+        _price(db, company, date(2026, 10, 16), "120")
+        _spy(db, date(2026, 9, 30), "500")
+        _spy(db, date(2026, 10, 16), "510")
+        db.commit()
+        out = build_track_record(db, today=TODAY)
+        by_month = {p["entry_month"]: p for p in out["picks"]}
+        # Sin identidad por company_id, OLD saldria «salio» y sin precio.
+        assert by_month["2026-09"]["status"] == "activo"
+        assert by_month["2026-09"]["current_price"] == 120.0
+        assert abs(by_month["2026-09"]["pct_since_entry"] - 0.20) < 1e-9
