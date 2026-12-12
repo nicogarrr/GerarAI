@@ -228,6 +228,7 @@
     "colCoverage": "Coverage",
     "colConfidence": "Confidence",
     "colLatest": "Latest data",
+    "oldestFrom": "from {date}",
     "colMissing": "Missing",
     "pagingAria": "Results pagination",
     "prev": "Previous",
