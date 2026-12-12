@@ -132,7 +132,7 @@ WIRING: tuple[Productor, ...] = (
     Productor('renta_irpf', 'modulo', 'data-engine/app/services/brain_taxes_tool.py', (_c('cerebro', 'data-engine/app/services/brain_taxes_tool.py', 'renta/irpf'), _c('fiscalidad', 'data-engine/app/services/brain_taxes_tool.py', '/taxes'),), None, 'propia (datos del usuario)', 'informe de renta guardado', 'parcial', 'Tool sobre informe guardado sí; PDF/calendario/casillas no entran solos al Cerebro (INFORME 2026-12-12).'),
     Productor('importadores_broker', 'modulo', 'data-engine/app/services/broker_import/spanish_banks.py', (_c('cartera', 'data-engine/app/services/broker_import/__init__.py', 'broker_import'),), None, 'propia (extractos del usuario)', 'cartera/ledger', 'parcial', 'Condicional vía cartera/ledger; imagen de captura jamás al corpus (INFORME 2026-12-12).'),
     Productor('opciones_educativo', 'modulo', 'data-engine/app/services/options_chat.py', (_c('cerebro', 'data-engine/app/services/brain_context_tools.py', 'options_chat'),), None, 'desconocida', 'desconocido', 'parcial', 'Lo viejo sí vía tool options_chat; frente de hoy sin PR al verificar (INFORME 2026-12-12).'),
-    Productor('public_deals', 'modulo', 'sin código en main (verificado 2026-12-12)', (), None, 'desconocida', 'sin almacén', 'sin_consumidor', 'Merger-arb sin código/PR; diseñar como tool estructurada, no corpus (INFORME 2026-12-12).'),
+    Productor('public_deals', 'modulo', 'data-engine/app/services/public_deals.py', (_c('cerebro', 'data-engine/app/services/brain_public_deals_tool.py', 'list_deals'), _c('api', 'data-engine/app/api/routes/public_deals.py', 'public_deals'),), 'PUBLIC_DEALS_ENABLED', 'EDGAR/SEC (ficha en registry.py)', 'public_deals', 'parcial', 'Ingesta+API+UI+tool Cerebro tras flag apagado PUBLIC_DEALS_ENABLED (A24-8); falta encenderlo y alertas de deal en cartera/seguimiento.'),
     Productor('knowledge_v2', 'modulo', 'data-engine/app/services/knowledge_rag/retrieval.py', (_c('cerebro', 'data-engine/app/services/knowledge_chat.py', 'knowledge'),), None, 'manifiesto oficial_sources_v1.json (derechos por fuente)', 'Qdrant v2 e5-large', 'parcial', 'Solo doctrina evergreen; Biblioteca legacy y filings fuera de v2; tesis sin backfill (INFORME 2026-12-12).'),
     Productor('expertos', 'modulo', 'data-engine/app/services/expert_team/__init__.py', (_c('expertos', 'data-engine/app/core/config.py', 'EXPERT_TEAM_ENABLED'),), 'EXPERT_TEAM_ENABLED', 'propia', 'borrador de tesis (persistido)', 'parcial', 'Flag=1 pero 0 corridas históricas; ejecución en vivo pendiente de cuota (2026-12-14 01:00).'),
 )
@@ -167,7 +167,7 @@ KNOWN_GAPS: dict[str, str] = {
     'official_fx': 'Solo ingesta/API probada por imports; consumidor de superficie desconocido.',
     'opciones_educativo': 'Lo viejo sí vía tool options_chat; frente de hoy sin PR al verificar (INFORME 2026-12-12).',
     'openfigi': 'Ningún importador fuera de connectors/ en el SHA auditado.',
-    'public_deals': 'Merger-arb sin código/PR; diseñar como tool estructurada, no corpus (INFORME 2026-12-12).',
+    'public_deals': 'Ingesta+API+UI+tool Cerebro tras flag apagado PUBLIC_DEALS_ENABLED (A24-8); falta encenderlo y alertas de deal en cartera/seguimiento.',
     'redis': 'Solo ingesta/API probada por imports; consumidor de superficie desconocido.',
     'renta_irpf': 'Tool sobre informe guardado sí; PDF/calendario/casillas no entran solos al Cerebro (INFORME 2026-12-12).',
     'rss': 'Ingesta a news_events verificada en INFORME; importador directo fuera de connectors/ no localizado por grep de imports.',
