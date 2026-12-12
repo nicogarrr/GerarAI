@@ -62,7 +62,8 @@ test('la divisa visible la pone solo el master: nunca un USD inventado', () => {
 
 test('el market cap declara su divisa (formato multi-divisa con la divisa real)', () => {
     assert.equal(
-        page.match(/stock\.marketCap !== null \? formatMarketCap\(stock\.marketCap, stock\.currency\) : NA/g)?.length ?? 0,
+        // A19 (#8164): divisa propia del cap con fallback a la de la linea.
+        page.match(/stock\.marketCap !== null \? formatMarketCap\(stock\.marketCap, stock\.marketCapCurrency \?\? stock\.currency\) : NA/g)?.length ?? 0,
         1,
         'fila única (tabla responsiva, 2026-11-14): valor con divisa real solo con dato; null es NA pelado',
     );

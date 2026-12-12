@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { canonicalDividendYield, dividendYieldReading } from '@/lib/research/canonical-dividend';
 import type { KeyStats } from '@/lib/research/key-stats';
 
-const stats: KeyStats = { symbol: 'TEST', fetched_at: 0, currency: 'USD', dividend_rate: 1, provider_dividend_yield: 0.004 };
+const stats: KeyStats = { symbol: 'TEST', adr_ratio_unknown: false, fetched_at: 0, currency: 'USD', dividend_rate: 1, provider_dividend_yield: 0.004 };
 
 describe('canonical-dividend', () => {
   it('calcula el rendimiento solo con el mismo par de unidades verificadas', () => {

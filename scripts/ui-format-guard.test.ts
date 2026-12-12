@@ -46,7 +46,9 @@ describe('formato numérico es-ES', () => {
 
   it('la watchlist formatea el cap con su divisa real y no el sufijo US$', () => {
     const page = source('app/(root)/watchlist/page.tsx');
-    assert.ok(page.includes('formatMarketCap(stock.marketCap, stock.currency)'));
+    // A19 (#8164): divisa propia del cap (marketCapCurrency) con fallback a
+    // la de la linea; sigue sin sufijo US$ fijo.
+    assert.ok(page.includes('formatMarketCap(stock.marketCap, stock.marketCapCurrency ?? stock.currency)'));
     assert.ok(!page.includes('formatMarketCapUsd(stock.marketCap)'),
       'cap ya multi-divisa (respaldo backend no-US): el $ fijo inventaría la divisa');
     assert.ok(!page.includes('} US$`'), 'sin el sufijo US$ pegado al valor');

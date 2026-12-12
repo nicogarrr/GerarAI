@@ -240,6 +240,8 @@ const JUSTIFIED_USE_CLIENT: Record<string, string> = {
   'components/forms/SignInForm.tsx': 'useRouter, useState, jsx-onSubmit, jsx-onClick, libreria cliente: react-hook-form, libreria cliente: sonner',
   'components/errors/RouteErrorView.tsx': 'useEffect, jsx-onClick (vista compartida de errores de ruta)',
   'app/(root)/error.tsx': 'importa cliente: components/errors/RouteErrorView.tsx',
+  // A19 (#8158): limite propio del Grafo, mismo patron que los demas error.tsx.
+  'app/(root)/knowledge-graph/error.tsx': 'importa cliente: components/errors/RouteErrorView.tsx',
   'app/(public)/error.tsx': 'importa cliente: components/errors/RouteErrorView.tsx',
   'app/(auth)/error.tsx': 'importa cliente: components/errors/RouteErrorView.tsx',
   'components/settings/DcaAlertsForm.tsx': 'useState, jsx-onSubmit, jsx-onChange (ajustes globales DCA por tenant)',
