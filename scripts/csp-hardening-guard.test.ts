@@ -42,6 +42,13 @@ test("ambos entornos: object-src 'none' (sin plugins ni <object>/<embed>)", () =
     }
 });
 
+test("connect-src solo 'self': el cliente no llama a ningún origen externo (A18)", () => {
+    for (const csp of [PROD_CSP, DEV_CSP]) {
+        const connectSrc = csp.split(';').find((d) => d.trim().startsWith('connect-src')) ?? '';
+        assert.equal(connectSrc.trim(), "connect-src 'self'", connectSrc);
+    }
+});
+
 test("style-src mantiene 'unsafe-inline' (estilos inline de React/Tailwind)", () => {
     for (const csp of [PROD_CSP, DEV_CSP]) {
         assert.match(csp, /style-src 'self' 'unsafe-inline'/);
