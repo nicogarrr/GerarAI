@@ -143,5 +143,46 @@
     "advantages": "La mejora vive en la organización, no en una patente: difícil de ver y de copiar desde fuera.",
     "disadvantages": "Se diluye si se marchan las personas clave o la empresa crece desordenada.",
     "example": "Una fábrica que produce con la mitad de defectos que la media de su sector."
-  }
+  },
+  "valor_justo": {
+    "term": "Valor justo",
+    "short": "Estimación del valor por acción según el modelo (tesis publicada o motor de valoración), no el precio de mercado. Léelo como rango con supuestos: si cambian crecimiento, margen o WACC, cambia el valor. La diferencia con el precio es el margen de seguridad, no una promesa de rentabilidad.",
+    "source": "Junto a la cifra se indica qué fuente manda (tesis publicada o motor) y su fecha; si no aparece, trátala como estimación sin fechar y contrástala en Valoración."
+  },
+  "deuda_neta": {
+    "term": "Deuda neta",
+    "short": "Deuda total menos caja y equivalentes. Positiva: la empresa debe más de lo que tiene en caja; negativa: tiene caja neta. Ojo con qué incluye cada fuente (arrendamientos, pensiones): dos «deudas netas» con definiciones distintas no son comparables.",
+    "source": "Sale del último balance presentado; comprueba la fecha del periodo junto a la cifra, no la de hoy."
+  },
+  "per": {
+    "term": "PER (precio / beneficio)",
+    "short": "Precio de la acción dividido entre el beneficio por acción (BPA). Dice cuántos euros pagas por cada euro de beneficio anual. Solo compara empresas parecidas y con el mismo BPA (últimos 12 meses o estimado): un PER bajo puede ser baratura o beneficio a punto de caer.",
+    "source": "El precio es de mercado (con su fecha/hora) y el BPA del periodo indicado; si mezclan divisas, la app muestra N/D en vez de un PER falso."
+  },
+  "bpa": {
+    "term": "BPA (beneficio por acción)",
+    "short": "Beneficio neto dividido entre el número de acciones. Es el denominador del PER y del payout. Fíjate en si es de los últimos 12 meses (TTM) o estimado, en su divisa y en si es diluido: cambiar la base cambia todas las ratios que lo usan.",
+    "source": "Procede de los resultados presentados; la fecha que importa es la del periodo y su publicación, no la de descarga."
+  },
+  "payout": {
+    "term": "Payout (dividendo / beneficio)",
+    "short": "Qué parte del beneficio se reparte como dividendo: dividendo por acción dividido entre BPA. Cerca o por encima del 100 % el dividendo no se cubre con el beneficio del periodo y puede depender de caja o deuda. En empresas cíclicas míralo en varios años, no en uno.",
+    "source": "Dividendo y BPA deben ser del mismo periodo y divisa; si no cuadran, se muestra N/D."
+  },
+  "dividend_yield": {
+    "term": "Rentabilidad por dividendo (yield)",
+    "short": "Dividendo anual por acción dividido entre el precio. Sube cuando el precio cae, así que un yield muy alto puede avisar de un recorte esperado, no de una ganga. No incluye impuestos ni garantiza que el dividendo se mantenga.",
+    "source": "El dividendo es el declarado/anualizado y el precio el de mercado con su fecha; un dividendo extraordinario infla la cifra."
+  },
+  "peso_cartera": {
+    "term": "Peso en cartera",
+    "short": "Valor de la posición dividido entre el valor total de la cartera, en %. Es tu exposición real a esa empresa: un aviso de tesis importa en proporción a este peso. Si falta cotización o conversión de divisa, el peso puede ser N/D en vez de un número inventado.",
+    "source": "Se calcula con los precios y tipos de cambio de la foto de cartera que estás viendo; recarga para actualizar la fecha."
+  },
+  "ganancia_perdida": {
+    "term": "G/P (ganancia / pérdida)",
+    "short": "Diferencia entre el valor actual y el coste de compra, en tu divisa base y en %. Incluye el efecto divisa desde cada compra, así que no coincide con lo que se movió la acción en su moneda. Sin coste verificado o sin conversión, se muestra N/D.",
+    "source": "Coste de tus operaciones registradas e importadas; si el coste viene de un extracto sin verificar, la app lo marca como tal."
+  },
+  "source_label": "Fuente y fecha"
 }

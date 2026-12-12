@@ -8,7 +8,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const es = JSON.parse(readFileSync('lib/i18n/messages/es/glossary.json', 'utf8'));
-const FIELDS = ['term', 'short', 'advantages', 'disadvantages', 'example'];
+const FIELDS = ['term', 'short', 'source', 'advantages', 'disadvantages', 'example'];
 
 const keys = Object.keys(es).sort();
 const lines = [];
@@ -24,6 +24,7 @@ lines.push('');
 lines.push('export interface GlossaryKeyMapEntry {');
 lines.push('    term: TranslationKey;');
 lines.push('    short: TranslationKey;');
+lines.push('    source?: TranslationKey;');
 lines.push('    advantages?: TranslationKey;');
 lines.push('    disadvantages?: TranslationKey;');
 lines.push('    example?: TranslationKey;');
@@ -32,6 +33,7 @@ lines.push('');
 lines.push('export const GLOSSARY_KEYS = {');
 for (const k of keys) {
     const entry = es[k];
+    if (typeof entry !== 'object' || entry === null) continue; // source_label y metadatos sueltos
     const parts = [];
     for (const f of FIELDS) {
         if (typeof entry[f] === 'string') parts.push(`${f}: 'glossary.${k}.${f}'`);

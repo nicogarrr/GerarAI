@@ -31,3 +31,24 @@ describe('moatLabel', () => {
         }
     });
 });
+
+describe('glosario de cifras clave (ayuda contextual)', () => {
+    const KEY_FIGURES = ['valor_justo', 'deuda_neta', 'per', 'bpa', 'payout', 'dividend_yield', 'peso_cartera', 'ganancia_perdida'] as const;
+    it('cada cifra clave tiene definición y fuente/fecha en es y en', () => {
+        const enT = createTranslator('en');
+        for (const key of KEY_FIGURES) {
+            for (const tr of [esT, enT]) {
+                const entry = glossaryEntry(key, tr);
+                expect(entry.term.length, key).toBeGreaterThan(2);
+                expect(entry.short.length, key).toBeGreaterThan(80);
+                expect(entry.source?.length, key).toBeGreaterThan(40);
+                expect(entry.term).not.toContain('glossary.');
+            }
+        }
+    });
+    it('ninguna definición promete rentabilidad', () => {
+        for (const key of KEY_FIGURES) {
+            expect(glossaryEntry(key, esT).short.toLowerCase()).not.toMatch(/garantiza(r|mos)? (una )?rentabilidad|rentabilidad garantizada/);
+        }
+    });
+});

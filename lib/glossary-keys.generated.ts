@@ -10,6 +10,7 @@ import type { TranslationKey } from './i18n/t.ts';
 export interface GlossaryKeyMapEntry {
     term: TranslationKey;
     short: TranslationKey;
+    source?: TranslationKey;
     advantages?: TranslationKey;
     disadvantages?: TranslationKey;
     example?: TranslationKey;
@@ -18,9 +19,13 @@ export interface GlossaryKeyMapEntry {
 export const GLOSSARY_KEYS = {
     "base": { term: 'glossary.base.term', short: 'glossary.base.short' },
     "bear": { term: 'glossary.bear.term', short: 'glossary.bear.short' },
+    "bpa": { term: 'glossary.bpa.term', short: 'glossary.bpa.short', source: 'glossary.bpa.source' },
     "bull": { term: 'glossary.bull.term', short: 'glossary.bull.short' },
     "dcf": { term: 'glossary.dcf.term', short: 'glossary.dcf.short' },
+    "deuda_neta": { term: 'glossary.deuda_neta.term', short: 'glossary.deuda_neta.short', source: 'glossary.deuda_neta.source' },
+    "dividend_yield": { term: 'glossary.dividend_yield.term', short: 'glossary.dividend_yield.short', source: 'glossary.dividend_yield.source' },
     "drawdown": { term: 'glossary.drawdown.term', short: 'glossary.drawdown.short' },
+    "ganancia_perdida": { term: 'glossary.ganancia_perdida.term', short: 'glossary.ganancia_perdida.short', source: 'glossary.ganancia_perdida.source' },
     "look_ahead": { term: 'glossary.look_ahead.term', short: 'glossary.look_ahead.short' },
     "margen_seguridad": { term: 'glossary.margen_seguridad.term', short: 'glossary.margen_seguridad.short' },
     "moat": { term: 'glossary.moat.term', short: 'glossary.moat.short' },
@@ -36,12 +41,16 @@ export const GLOSSARY_KEYS = {
     "moat_scale_economies": { term: 'glossary.moat_scale_economies.term', short: 'glossary.moat_scale_economies.short', advantages: 'glossary.moat_scale_economies.advantages', disadvantages: 'glossary.moat_scale_economies.disadvantages', example: 'glossary.moat_scale_economies.example' },
     "moat_switching_costs": { term: 'glossary.moat_switching_costs.term', short: 'glossary.moat_switching_costs.short', advantages: 'glossary.moat_switching_costs.advantages', disadvantages: 'glossary.moat_switching_costs.disadvantages', example: 'glossary.moat_switching_costs.example' },
     "owner_earnings": { term: 'glossary.owner_earnings.term', short: 'glossary.owner_earnings.short' },
+    "payout": { term: 'glossary.payout.term', short: 'glossary.payout.short', source: 'glossary.payout.source' },
+    "per": { term: 'glossary.per.term', short: 'glossary.per.short', source: 'glossary.per.source' },
+    "peso_cartera": { term: 'glossary.peso_cartera.term', short: 'glossary.peso_cartera.short', source: 'glossary.peso_cartera.source' },
     "reverse_dcf": { term: 'glossary.reverse_dcf.term', short: 'glossary.reverse_dcf.short' },
     "roic": { term: 'glossary.roic.term', short: 'glossary.roic.short' },
     "sam": { term: 'glossary.sam.term', short: 'glossary.sam.short' },
     "sharpe": { term: 'glossary.sharpe.term', short: 'glossary.sharpe.short' },
     "som": { term: 'glossary.som.term', short: 'glossary.som.short' },
     "tam": { term: 'glossary.tam.term', short: 'glossary.tam.short' },
+    "valor_justo": { term: 'glossary.valor_justo.term', short: 'glossary.valor_justo.short', source: 'glossary.valor_justo.source' },
     "var": { term: 'glossary.var.term', short: 'glossary.var.short' },
     "wacc": { term: 'glossary.wacc.term', short: 'glossary.wacc.short' },
 } as const satisfies Record<string, GlossaryKeyMapEntry>;
