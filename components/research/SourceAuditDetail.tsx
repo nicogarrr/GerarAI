@@ -27,23 +27,46 @@ function parseNetDebtClaim(claim: string): { ticker: string; value: number; unit
 }
 
 /**
- * Conciliación en lectura (ronda A11, datos-coherencia): la afirmación de
- * deuda neta de la tesis se compara con la cifra canónica OFICIAL del
- * mismo cierre. Si el periodo coincide y las cifras difieren, la
- * afirmación queda marcada como no verificada junto a la canónica; si
- * coinciden, no hay nada que decir. Sin canónica o sin fecha, no se
- * concilia nada. No se afirma la causa de la diferencia (otra definición
- * del hecho persistido): solo que difiere y sigue sin verificar.
+ * Conciliación en lectura (rondas A11+A13, datos-coherencia): la afirmación
+ * de deuda neta de la tesis se compara con la cifra canónica OFICIAL.
+ * Mismo cierre y cifras distintas: aviso de descuadre. Cierre distinto:
+ * la afirmación de un cierre ANTERIOR se suprime —la canónica posterior,
+ * con su fecha visible, está en Finanzas— y la de un cierre POSTERIOR a la
+ * canónica avisa con las dos fechas («afirmación de otro cierre»): la
+ * canónica vigente puede ir por detrás de la tesis. Sin canónica, sin fecha
+ * o con cifras que coinciden, no hay nada que decir. Nunca dos cifras de
+ * deuda neta sin fecha en la misma vista: cada aviso lleva ambas fechas.
+ * No se afirma la causa de la diferencia (otra definición del hecho
+ * persistido): solo que difiere y sigue sin verificar.
  */
+export type NetDebtMismatchKind = 'same-close' | 'other-close';
+
+export type NetDebtMismatch = {
+  kind: NetDebtMismatchKind;
+  claim: string;
+  claimValue: number;
+  claimDate: string;
+  canonicalValue: number;
+  unit: string;
+  /** Fecha canónica (cierre OFICIAL vigente). */
+  date: string;
+  canonicalDate: string;
+};
+
 export function netDebtMismatch(
   claim: string,
   canonical: CanonicalNetDebt | null | undefined,
-): { claim: string; claimValue: number; canonicalValue: number; unit: string; date: string } | null {
+): NetDebtMismatch | null {
   if (!canonical || !Number.isFinite(canonical.value) || !canonical.date) return null;
   const parsed = parseNetDebtClaim(claim);
-  if (!parsed || parsed.date !== canonical.date) return null;
+  if (!parsed) return null;
   if (Math.abs(parsed.value - canonical.value) <= 0.01) return null;
-  return { claim, claimValue: parsed.value, canonicalValue: canonical.value, unit: canonical.unit, date: canonical.date };
+  if (parsed.date === canonical.date) {
+    return { kind: 'same-close', claim, claimValue: parsed.value, claimDate: parsed.date, canonicalValue: canonical.value, unit: canonical.unit, date: canonical.date, canonicalDate: canonical.date };
+  }
+  // Las fechas ISO (AAAA-MM-DD) se comparan como texto.
+  if (parsed.date < canonical.date) return null;
+  return { kind: 'other-close', claim, claimValue: parsed.value, claimDate: parsed.date, canonicalValue: canonical.value, unit: canonical.unit, date: canonical.date, canonicalDate: canonical.date };
 }
 
 const WEAK_CLAIM_ES: ReadonlyArray<[RegExp, string]> = [
@@ -77,9 +100,11 @@ export function SourceAuditDetail({ audit, ticker, locale = 'es', showReconcilia
   const t = createTranslator(locale);
   const date = formatGeneratedDate(audit.created_at, undefined, locale);
   const hasReason = audit.required_fixes.length + audit.unsupported_claims.length + audit.data_conflicts.length > 0;
-  // Conciliación de deuda neta en lectura (ronda A11): cada afirmación de
-  // deuda neta sin fuente se compara con la canónica OFICIAL del mismo
-  // cierre; la que difiere se muestra con la cifra canónica al lado.
+  // Conciliación de deuda neta en lectura (rondas A11+A13): cada afirmación
+  // de deuda neta sin fuente se compara con la canónica OFICIAL; si es de
+  // otro cierre posterior a la canónica, avisa con las dos fechas. La de un
+  // cierre anterior se suprime: la canónica posterior con su fecha visible
+  // está en Finanzas.
   const netDebtMismatches = canonicalNetDebt
     ? [...new Set([...audit.unsupported_claims, ...audit.data_conflicts])]
         .map((claim) => netDebtMismatch(claim, canonicalNetDebt))
@@ -109,13 +134,21 @@ export function SourceAuditDetail({ audit, ticker, locale = 'es', showReconcilia
       <ClaimList t={t} title={t('research.auditDetail.dataConflicts')} items={audit.data_conflicts} />
       {netDebtMismatches.map((mismatch) => {
         const canonicalNumber = new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(mismatch.canonicalValue);
+        const canonicalDate = formatGeneratedDate(mismatch.canonicalDate, undefined, locale) ?? mismatch.canonicalDate;
         return (
           <p key={mismatch.claim} role="status" className="mt-3 rounded-lg border border-amber-900/60 bg-amber-950/20 p-3 text-xs text-amber-200">
-            {t('research.auditDetail.netDebtMismatch', {
-              claim: mismatch.claim,
-              canonical: `${canonicalNumber} ${mismatch.unit}`,
-              date: formatGeneratedDate(mismatch.date, undefined, locale) ?? mismatch.date,
-            })}
+            {mismatch.kind === 'other-close'
+              ? t('research.auditDetail.netDebtOtherClose', {
+                  claim: mismatch.claim,
+                  claimDate: formatGeneratedDate(mismatch.claimDate, undefined, locale) ?? mismatch.claimDate,
+                  canonical: `${canonicalNumber} ${mismatch.unit}`,
+                  canonicalDate,
+                })
+              : t('research.auditDetail.netDebtMismatch', {
+                  claim: mismatch.claim,
+                  canonical: `${canonicalNumber} ${mismatch.unit}`,
+                  date: canonicalDate,
+                })}
           </p>
         );
       })}
