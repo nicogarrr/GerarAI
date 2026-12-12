@@ -24,6 +24,10 @@ describe('broker-import', () => {
         expect(brokerLabel({ broker: 'myinvestor_fondos' })).toContain('MyInvestor');
         expect(brokerLabel({ broker: 'xtb_cash_operations' })).toContain('XTB');
         expect(brokerLabel({ broker: 'ibkr_activity_statement' })).toContain('Interactive Brokers');
+        expect(brokerLabel({ broker: 'indexa_finizens_transacciones' })).toContain('Indexa');
+        expect(brokerLabel({ broker: 'ing_movimientos' })).toContain('ING');
+        expect(brokerLabel({ broker: 'norma43_movimientos' })).toContain('Renta 4');
+        expect(brokerLabel({ broker: 'banca_es_movimientos' })).toContain('Spanish bank');
         expect(brokerLabel({ ticker: 'ticker' })).toBeNull();
     });
 
@@ -109,5 +113,8 @@ describe('broker-import', () => {
         expect(brokerFileProblem({ name: 'tr.pdf', size: 10 })).toBe('extension');
         expect(brokerFileProblem({ name: 'Operaciones.xls', size: 10 })).toBeNull();
         expect(brokerFileProblem({ name: 'report.XLSX', size: 10 })).toBeNull();
+        // Norma 43 de Renta 4 es .TXT; el limite unico de subida es 3,5 MB.
+        expect(brokerFileProblem({ name: 'movimientos.txt', size: 10 })).toBeNull();
+        expect(brokerFileProblem({ name: 'movimientos.txt', size: 11 * 1024 * 1024 })).toBe('tooBig');
     });
 });
