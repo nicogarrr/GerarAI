@@ -72,7 +72,9 @@
     "snoozed": "Alert muted until {date}",
     "reactivated": "Alert reactivated",
     "bulkSnoozed": "{count} alerts snoozed until {date}",
-    "bulkDeleted": "{count} alerts deleted"
+    "bulkDeleted": "{count} alerts deleted",
+    "bulkSnoozedPartial": "{done} of {total} alerts snoozed until {date}; {failed} failed",
+    "bulkDeletedPartial": "{done} of {total} alerts deleted; {failed} failed"
   },
   "telegram": {
     "configured": "Telegram channel configured on the server",
