@@ -25,10 +25,11 @@ test('la búsqueda anota cobertura en los tres caminos (remoto, fallback local y
     // Remoto: la fusión local + master + proveedor se anota entera (el merge
     // previo a withCoverage es deliberado: permite el respaldo SEC cuando la
     // fusión queda vacía sin perder la anotación en ninguno de los caminos).
-    assert.ok(/const merged = mergeSpanishListings\(query \?\? '', local, \[\.\.\.master, \.\.\.remote\]\)/.test(block),
+    assert.ok(/const merged = mergeSpanishListings\(normalizedQuery \?\? '', local, \[\.\.\.master, \.\.\.remote\]\)/.test(block),
         'el camino remoto fusiona local + master + proveedor');
     assert.ok(block.includes('withCoverage(merged)'), 'camino remoto anotado');
     assert.ok(block.includes('withCoverage(local)'), 'fallback local anotado');
+    assert.ok(block.includes('withCoverage(master)'), 'fallback master anotado');
     // Respaldo oficial SEC (última instancia): también anotado, nunca sin marcar.
     const annotatedSec = /stocks:\s*withCoverage\((?:sec|rankSearchResults\([^,]+,\s*sec\))\)/g;
     assert.equal([...block.matchAll(annotatedSec)].length, 2, 'respaldo SEC anotado en remoto-vacío y en proveedor caído');

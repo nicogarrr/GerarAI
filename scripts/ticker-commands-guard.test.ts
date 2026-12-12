@@ -66,18 +66,20 @@ describe('integración en el buscador Ctrl+K', () => {
     });
     it('con comando exacto el comando es el primer resultado (Enter lo abre, #1518)', () => {
         assert.ok(search.includes("value:selectedValue || (exactCommand ? `cmd:${exactCommand.command.code}`"));
-        // la búsqueda de acciones no pisa la selección cuando hay comando exacto
-        assert.ok(search.includes('if (!parseTickerCommand(query.trim())?.exact) {'));
+        // La selección se deriva (exacto > recientes > acciones): la llegada
+        // asíncrona de acciones ya no puede pisar el comando exacto, y Enter
+        // con comando exacto navega a su destino.
+        assert.ok(search.includes("if (exactCommand && event.key === 'Enter')"));
     });
     it('el comando exacto no depende del proveedor: se pinta antes del estado de carga/error', () => {
         assert.ok(search.indexOf("heading={t('search.command.heading')}") < search.indexOf('providerError ? ('));
     });
     it('los resultados de acciones siguen participando en la selección', () => {
         assert.ok(search.includes('value={`stock:${stock.symbol}`}'));
-        assert.ok(search.includes('setSelectedValue(result.stocks[0]'));
+        assert.ok(search.includes('displayStocks[0] ? `stock:${displayStocks[0].symbol}`'));
     });
     it('con comando tecleado no se pinta «Sin resultados» aunque no haya acciones (QA 21-oct: «asts fa»)', () => {
-        assert.ok(search.includes('companyCount === 0 && !exactCommand'));
+        assert.ok(/companyCount === 0 && recentStocks\.length === 0 && !exactCommand/.test(search));
     });
 });
 
