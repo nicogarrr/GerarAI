@@ -973,6 +973,14 @@ class TransactionImportService:
         service = PortfolioLedgerService()
         inserted_count = 0
         duplicates_skipped = 0
+        # Empresas que el lote inserta de verdad (no duplicadas): la ruta las
+        # usa para el cableado post-import (semilla de fundamentales, backfill
+        # de precios, tesis, diario), igual que el alta manual y el import
+        # IBKR. Sin esto, importar por CSV dejaba la posición huérfana de
+        # precios históricos, fundamentales y tesis hasta los barridos.
+        inserted_buy_company_ids: set[int] = set()
+        inserted_trade_company_ids: set[int] = set()
+        inserted_tickers: dict[int, str] = {}
         # Lote estable: huella del CONTENIDO del fichero (no aleatoria), sin el
         # número de fila y sin depender del orden. Solo identifica la procedencia:
         # la deduplicación de abajo NO usa el lote, así que una fila añadida que
@@ -1131,6 +1139,11 @@ class TransactionImportService:
                     external_id=leg_id,
                 )
                 inserted_count += 1
+                if tx.action.lower() in ("buy", "sell"):
+                    inserted_trade_company_ids.add(company.id)
+                    inserted_tickers[company.id] = company.ticker
+                if tx.action.lower() == "buy":
+                    inserted_buy_company_ids.add(company.id)
 
             record_audit_event(
                 db=db,
@@ -1154,6 +1167,13 @@ class TransactionImportService:
                 "imported_count": inserted_count,
                 "duplicates_skipped": duplicates_skipped,
                 "import_batch": import_batch,
+                # Internas para el cableado post-import de la ruta; la ruta
+                # las retira antes de responder (contrato de 5 claves).
+                "inserted_buy_company_ids": sorted(inserted_buy_company_ids),
+                "inserted_trade_company_ids": sorted(inserted_trade_company_ids),
+                "inserted_tickers": [
+                    inserted_tickers[cid] for cid in sorted(inserted_tickers)
+                ],
             }
         except PortfolioOversellError as exc:
             db.rollback()

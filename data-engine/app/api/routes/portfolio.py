@@ -2309,11 +2309,64 @@ def commit_transaction_import(
         result = service.commit_import(db, payload.transactions, source_filename=payload.source_filename)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    # Cableado post-import (A22 cableado): importar por CSV/extracto debe
+    # nutrir lo mismo que el alta manual en lote y el import IBKR — semilla
+    # de fundamentales, backfill de precios, tesis seguida, enlace con el
+    # diario y señal DCA. Antes solo se encolaba DCA: la posición importada
+    # quedaba sin precios históricos, fundamentales ni tesis hasta que un
+    # barrido la recogiera. Todo best-effort tras el commit: un fallo de
+    # cola nunca rompe una importación ya confirmada.
+    buy_ids = result.pop("inserted_buy_company_ids", []) or []
+    trade_ids = result.pop("inserted_trade_company_ids", []) or []
+    tickers = result.pop("inserted_tickers", []) or []
     if result.get("imported_count"):
-        # Señal DCA de las empresas que la importación estrena (ya confirmada).
         from app.services.dca_on_add import enqueue_dca_for_new_tracked
 
         enqueue_dca_for_new_tracked(db)
+        for ticker in tickers:
+            try:
+                from app.services.fundamentals_seed_service import (
+                    enqueue_fundamentals_seed,
+                )
+
+                enqueue_fundamentals_seed(db, ticker)
+            except Exception:  # noqa: BLE001
+                db.rollback()
+                logger.warning(
+                    "import/commit: semilla de fundamentales no encolada para %s",
+                    ticker,
+                    exc_info=True,
+                )
+        if trade_ids:
+            try:
+                from app.services.journal_trade_link import (
+                    auto_link_journal_trades_best_effort,
+                )
+
+                auto_link_journal_trades_best_effort(db, set(trade_ids))
+            except Exception:  # noqa: BLE001
+                db.rollback()
+        if buy_ids:
+            try:
+                from app.services.market_close_sync import enqueue_price_backfills
+
+                enqueue_price_backfills(
+                    db,
+                    list(buy_ids),
+                    tenant_id=db.info["tenant_id"]
+                    if type(db.info.get("tenant_id")) is int
+                    else None,
+                    user_id=str(db.info["user_id"]) if db.info.get("user_id") else None,
+                )
+            except Exception:  # noqa: BLE001
+                db.rollback()
+            for company_id in buy_ids:
+                try:
+                    company = db.get(Company, company_id)
+                    if company:
+                        enqueue_tracked_analysis(db, company.ticker)
+                except Exception:  # noqa: BLE001
+                    db.rollback()
     return result
 
 
