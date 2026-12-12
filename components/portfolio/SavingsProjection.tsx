@@ -74,7 +74,7 @@ export default function SavingsProjection() {
         }).catch(() => { if (active) setError(ti('portfolio.savings.errReadPlan')); })
             .finally(() => { if (active) setLoading(false); });
         return () => { active = false; };
-    }, [planVersion]);
+    }, [planVersion, f, ti]); // f/ti cambian con el locale: importe y error se reformatean
 
     async function simulate(event: React.FormEvent) {
         event.preventDefault();

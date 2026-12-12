@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { History, Loader2, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -201,7 +201,9 @@ export default function TrackRecordView() {
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
 
-    const load = async () => {
+    // useCallback: sin el, load era una funcion nueva en cada render y el
+    // efecto de carga no podia declararla sin re-dispararse en bucle.
+    const load = useCallback(async () => {
         setLoading(true);
         setError(null);
         try {
@@ -215,12 +217,12 @@ export default function TrackRecordView() {
         } finally {
             setLoading(false);
         }
-    };
+    }, [t]);
 
     useEffect(() => {
         // Carga inicial tras montar: el setState de load no es síncrono en el efecto.
         queueMicrotask(() => void load());
-    }, []);
+    }, [load]);
 
     // Toda la columna «A 90 dias» pendiente: no hay ningun dato que mostrar
     // en ella (vivo A12: 717 filas con «— SPY — pendiente (28 feb 2027)»).
