@@ -91,6 +91,11 @@ const COMPANY_TAB_LABELS = {
     fuentes: 'brain.panel.companyTabs.fuentes',
 } as const satisfies Record<BrainCompanyViewKey, string>;
 const LIBRARY_SUGGESTION_KEYS = ['brain.suggested.library.q1', 'brain.suggested.library.q2', 'brain.suggested.library.q3', 'brain.suggested.library.q4'] as const;
+// A17: sugerencias de seguimiento tras cada respuesta. Antes las sugerencias
+// solo existían con messages.length === 1 y desaparecían tras la primera
+// respuesta, justo cuando el usuario ya está dentro del flujo. Genéricas a
+// propósito: valen para cartera, empresa y biblioteca sin inventar contexto.
+const FOLLOWUP_SUGGESTION_KEYS = ['brain.suggested.followup.q1', 'brain.suggested.followup.q2', 'brain.suggested.followup.q3'] as const;
 
 // Timeout de espera sin contenido: sin ningún token no hay forma de saber
 // si sigue llegando algo, así que pasado el plazo el panel lo dice y
@@ -728,7 +733,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                         del historial y deduplicada (antes salía una por
                         respuesta). Sin citas no se pinta nada. */}
                     <BrainSources citations={sourceIndex.entries} entryIds={sourceIndex.ids} ariaLabel={t('brain.sources.conversationAria')} />
-                    {messages.length === 1 && !loading && (
+                    {(messages.length === 1 || (messages.length > 1 && messages[messages.length - 1]?.role === 'assistant')) && !loading && (
                         <>
                         <div className="flex flex-wrap gap-2" aria-label={t('brain.panel.suggestedAria')}>
                             {/*
@@ -740,7 +745,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                                 al maximizar. En la ficha de una empresa, las
                                 sugerencias son de esa empresa.
                             */}
-                            {(knowledge ? LIBRARY_SUGGESTION_KEYS : view?.kind === 'company' && page?.ticker ? COMPANY_SUGGESTION_KEYS : BRAIN_SUGGESTION_KEYS).map((key) => ({ key, text: t(key, view?.kind === 'company' && page?.ticker ? { ticker: page.ticker.toUpperCase() } : undefined) })).map(({ key, text }) => (
+                            {(messages.length > 1 ? FOLLOWUP_SUGGESTION_KEYS : knowledge ? LIBRARY_SUGGESTION_KEYS : view?.kind === 'company' && page?.ticker ? COMPANY_SUGGESTION_KEYS : BRAIN_SUGGESTION_KEYS).map((key) => ({ key, text: t(key, view?.kind === 'company' && page?.ticker ? { ticker: page.ticker.toUpperCase() } : undefined) })).map(({ key, text }) => (
                                 <button
                                     key={key}
                                     type="button"
@@ -753,7 +758,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                                 </button>
                             ))}
                         </div>
-                        {!knowledge && !guideTicker ? <p className="mt-3 text-xs text-slate-400">{t('brain.panel.singleChatNote')}</p> : null}
+                        {messages.length === 1 && !knowledge && !guideTicker ? <p className="mt-3 text-xs text-slate-400">{t('brain.panel.singleChatNote')}</p> : null}
                         </>
                     )}
                     {loading && (
@@ -857,11 +862,8 @@ const MARKDOWN_COMPONENTS: ComponentProps<typeof ReactMarkdownGfm>['components']
     // comprimía a la burbuja y en 390 px una tabla de 8 columnas partía
     // cifras y palabras en vertical — revisión independiente). El exceso se
     // desplaza dentro de la burbuja; tabIndex+role+label = teclado y lectores.
-    table: ({ node, ...props }) => (
-        <div className="my-2 max-w-full overflow-x-auto" role="region" aria-label="Tabla" tabIndex={0}>
-            <table className="w-max min-w-full border-collapse text-xs" {...props} />
-        </div>
-    ),
+    // La tabla se define en BrainAnswerMarkdown: su aria-label sigue el
+    // locale (antes «Tabla» hardcodeado en espanol, A15 H10 / A17).
     // nowrap + overflow-wrap normal: dentro de una celda nada se parte por
     // caracteres (la burbuja madre usa overflow-wrap:anywhere para URLs).
     th: ({ node, ...props }) => <th className="whitespace-nowrap [overflow-wrap:normal] border-b border-slate-600 px-2 py-1 text-left font-semibold text-slate-200" {...props} />,
@@ -892,7 +894,19 @@ const MARKDOWN_COMPONENTS: ComponentProps<typeof ReactMarkdownGfm>['components']
  * formado lo decide react-markdown). Exportada para las pruebas de DOM.
  */
 export function BrainAnswerMarkdown({ content }: { content: string }) {
-    return <ReactMarkdownGfm components={MARKDOWN_COMPONENTS}>{content}</ReactMarkdownGfm>;
+    const t = useT();
+    // Solo la tabla necesita texto (aria-label de su region desplazable):
+    // el resto sigue en el objeto fijo de modulo. useMemo con t (estable por
+    // locale) para no rehacer el arbol de react-markdown en cada render.
+    const components = useMemo<ComponentProps<typeof ReactMarkdownGfm>['components']>(() => ({
+        ...MARKDOWN_COMPONENTS,
+        table: ({ node, ...props }) => (
+            <div className="my-2 max-w-full overflow-x-auto" role="region" aria-label={t('brain.panel.tableAria')} tabIndex={0}>
+                <table className="w-max min-w-full border-collapse text-xs" {...props} />
+            </div>
+        ),
+    }), [t]);
+    return <ReactMarkdownGfm components={components}>{content}</ReactMarkdownGfm>;
 }
 
 /**
