@@ -10,7 +10,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
-from app.models import Company, FundamentalModelVersion, Tenant, ThesisVersion
+from app.models import Company, FundamentalModelVersion, Tenant, ThesisVersion, ValuationModel
 from app.models.entities import Base
 from app.services import fair_value_service as fvs
 
@@ -184,3 +184,40 @@ def test_own_publishable_model_beats_shared_and_own_non_publishable_falls_back(d
     models = fvs.publishable_models_with_shared_fallback(db, [1, 2])
     assert (models[1].tenant_id, models[1].version) == (2, 1)
     assert (models[2].tenant_id, models[2].version) == (1, 3)
+
+
+def test_thesis_candidates_latest_per_tenant_with_many_versions(db):
+    """A22 rendimiento: la ventana por (empresa, tenant) conserva la
+    eleccion: propia mas reciente manda; sin propia, la compartida de
+    mayor version entre tenants."""
+    for version in range(1, 6):
+        _thesis(db, 1, 1, version, 100 + version)
+        _thesis(db, 2, 1, version, 200 + version)
+    _model(db, 2, 1, 1, publishable=True)  # puerta de publicacion de la propia
+    db.info["tenant_id"] = 2
+    candidates = fvs.thesis_candidates(db, [1])
+    assert candidates[1].value == 205.0
+    assert candidates[1].thesis_version == 5
+    # Sin tesis propia para BBB: gana la compartida de mayor version.
+    db.info.pop("tenant_id", None)
+    for version in range(1, 4):
+        _thesis(db, 1, 2, version, 300 + version)
+    db.info["tenant_id"] = 2
+    candidates = fvs.thesis_candidates(db, [2])
+    assert candidates[2].value == 303.0
+
+
+def test_shared_final_valuation_models_latest_per_company(db):
+    """A22 rendimiento: solo el ultimo final por empresa, entre tenants."""
+    for version in range(1, 5):
+        db.add(ValuationModel(tenant_id=1, company_id=1, model_type="standard_dcf",
+                              version=version, status="final", calculation_trace={},
+                              created_at=NOW))
+    db.add(ValuationModel(tenant_id=2, company_id=1, model_type="standard_dcf",
+                          version=1, status="draft", calculation_trace={},
+                          created_at=NOW))
+    db.commit()
+    db.info["tenant_id"] = 2
+    models = fvs.shared_final_valuation_models(db, [1])
+    assert models[1].version == 4
+    assert models[1].tenant_id == 1
