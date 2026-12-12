@@ -269,9 +269,18 @@ describe('Cartera: corte de la reconstrucción del TWR', () => {
 });
 
 describe('PortfolioTabs: cabecera con coste pendiente de revisión', () => {
-    it('no muestra «G/P desde compra» si una posición tiene el coste por revisar (igual que el Resumen)', async () => {
-        await renderTabs({ summary: summary({ holdings: [{ symbol: 'A', cost: 8000, value: 10000, gain: 2000, gainPercent: 25, costReviewMessage: 'Divisa del coste sin verificar' }] }) });
+    it('sin ninguna posición valorada no muestra «G/P desde compra» y dice el motivo', async () => {
+        // El coste en revisión llega enmascarado a 0 desde el backend.
+        await renderTabs({ summary: summary({ holdings: [{ symbol: 'A', cost: 0, value: 10000, gain: 0, gainPercent: 0, fxMissing: true, costReviewMessage: 'Divisa del coste sin verificar' }] }) });
         expect(screen.getByText(/Rentabilidad pendiente de revisión/)).toBeInTheDocument();
         expect(screen.queryByText(/G\/P desde compra/)).toBeNull();
+    });
+    it('con posiciones valoradas muestra la G/P parcial, igual que Inicio (A21)', async () => {
+        await renderTabs({ summary: summary({ holdings: [
+            { symbol: 'A', cost: 8000, value: 10000, gain: 2000, gainPercent: 25 },
+            { symbol: 'B', cost: 0, value: 5000, gain: 0, gainPercent: 0, fxMissing: true, costReviewMessage: 'Divisa del coste sin verificar' },
+        ] }) });
+        expect(screen.getByText(/G\/P desde compra/)).toBeInTheDocument();
+        expect(screen.getAllByText(/no incluye las demás/).length).toBeGreaterThan(0);
     });
 });
