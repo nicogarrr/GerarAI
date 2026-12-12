@@ -313,26 +313,31 @@ def _effective_gates(s) -> dict:
     }
 
 
-def _collection_points(s) -> tuple[int | None, bool]:
-    """Puntos en la colección v2 y si Qdrant responde (best-effort).
+def _collection_points(s) -> tuple[int | None, bool, bool | None]:
+    """(puntos, Qdrant responde, colección existe) — best-effort (A14).
 
-    Nunca rompe ``/status``: si Qdrant no responde o la colección no
-    existe, devuelve ``(None, False)``. El recuento es aproximado
-    (``exact=False``): basta para saber si la colección tiene puntos.
+    Antes «colección no existe» y «Qdrant caído» se fundían en
+    ``qdrant_reachable: false``: con el RAG apagado y sin colección creada
+    el estado acusaba a Qdrant de caído estando sano. Ahora se pregunta
+    primero si la colección existe: ausente -> ``(None, True, False)``;
+    sin respuesta -> ``(None, False, None)`` (no se sabe si existe). El
+    recuento es aproximado (``exact=False``).
     """
     try:
         store = runtime.make_store(s)
+        if not store.client.collection_exists(store.collection):
+            return None, True, False
         points = int(store.client.count(collection_name=store.collection, exact=False).count)
     except Exception:  # noqa: BLE001 - /status no puede caer por Qdrant
-        _logger.warning("knowledge-rag status: Qdrant no responde o sin colección", exc_info=True)
-        return None, False
-    return points, True
+        _logger.warning("knowledge-rag status: Qdrant no responde", exc_info=True)
+        return None, False, None
+    return points, True, True
 
 
 @router.get("/status")
 def status() -> dict:
     s = get_settings()
-    points, qdrant_reachable = _collection_points(s)
+    points, qdrant_reachable, collection_exists = _collection_points(s)
     return {
         "enabled": s.knowledge_rag_enabled,
         "collection": s.knowledge_rag_collection,
@@ -342,5 +347,6 @@ def status() -> dict:
         **_effective_gates(s),
         "collection_points": points,
         "qdrant_reachable": qdrant_reachable,
+        "collection_exists": collection_exists,
         "child_max_tokens": s.knowledge_rag_child_max_tokens,
     }
