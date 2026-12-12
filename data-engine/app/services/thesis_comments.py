@@ -45,12 +45,25 @@ MAX_REPORTS_PER_DAY = 20
 MAX_ACTIVE_FOLLOWS = 50
 MAX_NEW_FOLLOWS_PER_DAY = 20
 HIDE_AT_DISTINCT_REPORTERS = 3
-REPORT_REASONS = ("spam", "abuso", "datos_falsos", "otro")
+REPORT_REASONS = ("spam", "abuso", "datos_falsos", "datos_personales", "promesa", "otro")
 LABEL = "Opinion de un usuario, no verificada"
 
 _LINK_RE = re.compile(r"(https?://|www\.|\b[\w-]+\.(com|es|net|org|io|ly|co)\b)", re.I)
 _MARKUP_RE = re.compile(r"[<>`]|\[[^\]]*\]\([^)]*\)|(^|\s)[*_#]{1,3}\S")
 _MENTION_RE = re.compile(r"(^|\s)@\w")
+# Datos personales y promesas de rentabilidad no entran en la comunidad:
+# el comentario es opinion sobre una tesis, no un canal de contacto ni una
+# senal. Patrones estrechos a proposito (email, IBAN, telefono ES de 9
+# digitos con prefijo o separadores, y «garantiz*» junto a rentabilidad/
+# ganancia/beneficio) para no censurar la discusion legitima de riesgos.
+_EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
+_IBAN_RE = re.compile(r"\b[A-Z]{2}\d{2}(?:[ ]?\d{4}){4,6}\b", re.I)
+_PHONE_RE = re.compile(r"(?:\+34[ ]?)?\b[6789]\d{2}[ ]\d{3}[ ]\d{3}\b")
+_PROMISE_RE = re.compile(
+    r"(rentabilidad|ganancia|beneficio|retorno)s?\s+(garantizad\w*|segur\w*|sin riesgo)"
+    r"|garantiz\w*\s+(una\s+)?(rentabilidad|ganancia|beneficio|retorno)",
+    re.I,
+)
 
 
 class CommentError(VoteError):
@@ -81,6 +94,10 @@ def validate_body(body: object) -> str:
         raise CommentError(422, f"Maximo {MAX_LEN} caracteres.")
     if _LINK_RE.search(text) or _MARKUP_RE.search(text) or _MENTION_RE.search(text):
         raise CommentError(422, "Sin enlaces, menciones ni marcado: solo texto.")
+    if _EMAIL_RE.search(text) or _IBAN_RE.search(text) or _PHONE_RE.search(text):
+        raise CommentError(422, "Sin datos personales (correo, telefono o IBAN) en los comentarios.")
+    if _PROMISE_RE.search(text):
+        raise CommentError(422, "Sin promesas de rentabilidad: comparte tu razonamiento, no una garantia.")
     if inspect_text(text, expected_language=current_language()):
         raise CommentError(422, "El texto no parece valido en el idioma esperado.")
     return text
