@@ -98,6 +98,7 @@
     "noData": "La biblioteca no tiene datos sobre eso."
   },
   "panel": {
+    "disclaimer": "Investigación, no asesoramiento financiero. Not financial advice.",
     "title": "Cerebro GerarAI",
     "titleShort": "Cerebro",
     "tickerPlaceholder": "Ticker",

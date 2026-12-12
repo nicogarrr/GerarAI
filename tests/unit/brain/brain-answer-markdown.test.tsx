@@ -126,4 +126,56 @@ describe('pintado de respuestas del Cerebro', () => {
         expect(container.querySelector('table')).toBeNull(); // sin fila separadora no hay tabla GFM
         expect(container.textContent).toContain('Ticker');
     });
+
+    // Formato limpio (12-dic-2026): antes solo h3/ul/strong tenían estilo y
+    // el resto dependía de clases `prose` muertas (sin plugin typography).
+    it('titular y secciones: h1/h2/h3 con jerarquía de burbuja, sin # visibles', async () => {
+        const { container } = renderAnswer('# Titular\n\n## Por qué\n\nTexto.\n\n### Riesgos\n\n- uno');
+        const titular = await screen.findByRole('heading', { name: 'Titular' });
+        expect(titular.tagName).toBe('H2'); // h1 del modelo se degrada: no grita en la burbuja
+        expect(screen.getByRole('heading', { name: 'Por qué' }).tagName).toBe('H3');
+        expect(screen.getByRole('heading', { name: 'Riesgos' }).tagName).toBe('H3');
+        expect(container.textContent).not.toContain('#');
+    });
+
+    it('párrafos separados y con interlineado (antes pegados sin margen)', async () => {
+        const { container } = renderAnswer('Primer párrafo con **1.234,56 €**.\n\nSegundo párrafo: +12,5 % a 12 dic 2026.');
+        await screen.findByText(/Primer párrafo/);
+        const ps = container.querySelectorAll('p');
+        expect(ps.length).toBe(2);
+        expect(ps[0].className).toContain('leading-6');
+        expect(ps[0].className).toContain('my-2');
+        const strong = container.querySelector('strong') as HTMLElement;
+        expect(strong.textContent).toBe('1.234,56 €');
+        expect(strong.className).not.toContain('bg-'); // sin pastilla mosaico
+        expect(container.textContent).not.toContain('**');
+    });
+
+    it('lista numerada muestra números y la de viñetas viñetas', async () => {
+        const { container } = renderAnswer('1. Primero\n2. Segundo\n\n- suelto');
+        await screen.findByText('Primero');
+        expect(container.querySelector('ol')?.className).toContain('list-decimal');
+        expect(container.querySelector('ul')?.className).toContain('list-disc');
+    });
+
+    it('cita, código y separador tienen estilo propio y no desbordan', async () => {
+        const { container } = renderAnswer('> Cita literal\n\nUsa `PER` así:\n\n```\ncodigo_muy_largo_sin_espacios_que_debe_desplazarse\n```\n\n---\n\nFin.');
+        await screen.findByText(/Cita literal/);
+        expect(container.querySelector('blockquote')?.className).toContain('border-l-2');
+        expect(container.querySelector('pre')?.className).toContain('overflow-x-auto');
+        expect(container.querySelector('hr')).not.toBeNull();
+        expect(container.textContent).not.toContain('```');
+    });
+
+    it('respuesta completa de producto: qué/por qué/riesgos/invalidación legibles', async () => {
+        const { container } = renderAnswer(
+            '**Respuesta directa:** la posición pesa un 18,4 % de la cartera a 12 dic 2026.\n\n### Por qué\n- Subió un 12,5 % en el trimestre.\n- El resto bajó.\n\n### Riesgos\n- Concentración: una sola empresa.\n\n### Qué lo invalidaría\n- Que el peso supere el 25,0 %.',
+        );
+        await screen.findByText(/Respuesta directa/);
+        expect(screen.getByRole('heading', { name: 'Por qué' })).toBeTruthy();
+        expect(screen.getByRole('heading', { name: 'Qué lo invalidaría' })).toBeTruthy();
+        expect(container.textContent).toContain('18,4 %');
+        expect(container.textContent).not.toContain('###');
+        expect(container.textContent).not.toContain('**');
+    });
 });

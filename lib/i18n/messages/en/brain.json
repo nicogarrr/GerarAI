@@ -98,6 +98,7 @@
     "noData": "The library has no data on that."
   },
   "panel": {
+    "disclaimer": "Research, not financial advice.",
     "title": "GerarAI Brain",
     "titleShort": "Brain",
     "tickerPlaceholder": "Ticker",
