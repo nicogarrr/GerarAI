@@ -1552,6 +1552,20 @@ def _send_next_recompute_chunk(tenant_id, user_id, start_from: str, limit: int) 
 
 
 @dramatiq.actor(max_retries=1, min_backoff=30_000, queue_name=KPI_QUEUE_NAME)
+# Cadena auto-encolada por chunks (start_from): sin coalescer, una copia
+# duplicada del mismo chunk se re-ejecutaba entera y generaba otra cadena
+# (misma clase que la duplicacion SEC de #8170). La clave incluye el cursor
+# para que la continuacion no se skippee a si misma, y "partial" conserva el
+# claim porque el chunk ya se proceso y su continuacion ya va encolada (los
+# errores por empresa quedan registrados; el siguiente barrido diario los
+# recoge). Ventana 20 h < cadencia diaria 03:40: el tick siguiente no se
+# suprime. "error" (nada procesado) si libera el claim para reintentar.
+@_coalesce_on_success(
+    "recompute_fundamental_metrics",
+    20 * 3600,
+    ("tenant_id", "ticker", "start_from"),
+    ok_statuses=("ok", "partial"),
+)
 def recompute_fundamental_metrics(
     tenant_id: int | None = None,
     user_id: str | None = None,
@@ -5546,7 +5560,16 @@ def backfill_watchlist_theses(tenant_id: int | None = None, user_id: str | None 
 
 
 @dramatiq.actor(max_retries=1, time_limit=REVIEW_THESES_TIME_LIMIT_MS)
-@_coalesce_on_success("review_theses", 20 * 3600, ("tenant_id", "ticker"))
+# La continuacion por deadline lleva start_after: entra en la clave y
+# "partial" (truncado con continuacion encolada) conserva el claim, para que
+# una copia duplicada del mismo tramo skippee en vez de re-ejecutarse y
+# bifurcar la cadena (misma clase que #8170). Ventana 20 h < cadencia diaria.
+@_coalesce_on_success(
+    "review_theses",
+    20 * 3600,
+    ("tenant_id", "ticker", "start_after"),
+    ok_statuses=("ok", "partial"),
+)
 def review_theses(
     tenant_id: int | None = None,
     user_id: str | None = None,
