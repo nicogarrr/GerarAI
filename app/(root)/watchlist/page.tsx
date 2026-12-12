@@ -41,6 +41,7 @@ import AnalystTargetLine from '@/components/common/AnalystTargetLine';
 import QuickAlertButton from '@/components/research/QuickAlertButton';
 import { has52WeekRangeHistory, periodReturnPct, rangeDistances, rangeInPriceUnit } from '@/lib/watchlist/performance';
 import { Badge } from '@/components/ui/badge';
+import { Explained } from '@/components/ui/explained';
 import { Card, CardContent } from "@/components/ui/card";
 import {
     Table,
@@ -556,9 +557,9 @@ export default async function WatchlistPage({
         const key = valueRankKey(rank);
         if (!rank || !key) return null;
         return (
-            <span className="block text-xs text-gray-500" title={rankTitle(rank)}>
+            <Explained className="text-xs text-gray-500" explanation={rankTitle(rank)}>
                 {t(key)}
-            </span>
+            </Explained>
         );
     };
 
