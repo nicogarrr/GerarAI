@@ -38,7 +38,12 @@ test('volume belongs to most-active movers only and screener has units', () => {
   assert.match(movers, /showVolume \? <th/);
   assert.match(movers, /caption=\{caption\} tickerSets=\{tickerSets\} showVolume=\{vista === 'activas'\}/);
   const screener = read('app/(root)/screener/page.tsx');
-  assert.match(screener, /formatMarketCapUsd\(value[,)]/);
+  // A19 (#8165): el cap del screener declara su divisa real (formatMarketCap
+  // con currency del hecho/perfil); formatMarketCapUsd asumia USD y rotulaba
+  // mal un respaldo en otra divisa. La intencion (unidades en el cap) se
+  // conserva y se refuerza: nada de USD fijo en la pagina.
+  assert.match(screener, /formatMarketCap\(value, currency \?\? null/);
+  assert.doesNotMatch(screener, /formatMarketCapUsd\(/);
   assert.match(screener, /screenerMarketCap\(r.marketCap[,)]/);
 });
 
