@@ -20,7 +20,7 @@ export default function BottomNav() {
         <nav
             aria-label={t('shell.nav.bottomAria')}
             data-bottom-nav
-            className="fixed inset-x-0 bottom-0 z-40 border-t border-gray-800 bg-gray-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+            className="fixed inset-x-0 bottom-0 z-40 border-t border-gray-800 bg-gray-950/95 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] backdrop-blur md:hidden"
         >
             <ul className="mx-auto grid max-w-md grid-cols-5">
                 {MOBILE_TAB_ITEMS.map((item) => {
