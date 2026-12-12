@@ -97,7 +97,7 @@ export function aiWaitCopy(t: TranslateFn, seconds: number): string {
 export function aiResetsAtCopy(t: TranslateFn, locale: string, resetsAt: string | null): string | null {
     if (!resetsAt) return null;
     const moment = new Date(resetsAt);
-    if (Number.isNaN(moment.getTime())) return null;
+    if (Number.isNaN(moment.getTime()) || moment.getTime() <= Date.now()) return null;
     const date = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(moment);
     return t('brain.aiAvailability.resetsAt', { date });
 }
