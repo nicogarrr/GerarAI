@@ -1977,6 +1977,31 @@ def ingest_cnmv_ps_daily(tenant_id: int | None = None, user_id: str | None = Non
 
 
 @dramatiq.actor(max_retries=2, min_backoff=30_000, time_limit=300_000)
+@_coalesce_on_success("refresh_shorts_watchlist_daily", 330 * 60, ("tenant_id",))
+def refresh_shorts_watchlist_daily(tenant_id: int | None = None, user_id: str | None = None) -> dict[str, Any]:
+    """Cortos CNMV/FINRA/AMF de cartera+seguimiento (tras flag apagado).
+
+    Sin job, solo se refrescaba al abrir la ficha: la alerta shorts_rising
+    (ya reconocida por outbound_alerts) no reaccionaba sola. Tope 50
+    empresas/tenant y throttle 1 h por empresa dentro de refresh_shorts.
+    """
+    from app.services.short_positions_service import refresh_shorts_for_tracked
+
+    try:
+        db = _session(tenant_id, user_id)
+    except Exception as exc:  # noqa: BLE001
+        return _handle_actor_error("refresh_shorts_watchlist_daily", exc, tenant_id=tenant_id)
+    try:
+        result = refresh_shorts_for_tracked(db)
+        return {"actor": "refresh_shorts_watchlist_daily", **result}
+    except Exception as exc:
+        _rollback(db)
+        return _handle_actor_error("refresh_shorts_watchlist_daily", exc)
+    finally:
+        db.close()
+
+
+@dramatiq.actor(max_retries=2, min_backoff=30_000, time_limit=300_000)
 @_coalesce_on_success("ingest_cnmv_oir", 25 * 60, ("tenant_id",))
 def ingest_cnmv_oir(tenant_id: int | None = None, user_id: str | None = None) -> dict[str, Any]:
     """Hechos relevantes CNMV (OIR) a news_events, cada 30 min tras flag.
