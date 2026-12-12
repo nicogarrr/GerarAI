@@ -540,8 +540,11 @@ def test_ratio_cagr_none_cuando_el_cagr_sintetico_no_es_valido():
 
 def test_run_declara_divisa_del_hecho_y_dato_mas_viejo():
     # A19: revenue en EUR se evaluaba y rotulaba como USD («M $»), y la
-    # fila solo enseñaba la fecha del dato más reciente.
-    from datetime import UTC, datetime
+    # fila solo enseñaba la fecha del dato más reciente. A20: con tipo FX
+    # vigente se convierte y se rotula USD; sin tipo queda N/D (abajo).
+    from datetime import UTC, date, datetime
+
+    from app.models import FXRate
 
     engine, db, tenant = _db_with_tenant("divisa-a19")
     company = _company("EURX")
@@ -560,6 +563,8 @@ def test_run_declara_divisa_del_hecho_y_dato_mas_viejo():
         fiscal_year=2020, fiscal_quarter="FY", source_type="ESEF",
         is_reported=True, updated_at=datetime(2021, 3, 1, tzinfo=UTC),
     ))
+    db.add(FXRate(tenant_id=tenant.id, base_currency="EUR", quote_currency="USD",
+                  rate=Decimal("0.8"), rate_date=date.today(), source="ecb"))
     db.commit()
     result = ScreenerService().run(db, criteria=[
         {"left": "revenue", "operator": ">", "right": "1000000000"},
@@ -567,7 +572,7 @@ def test_run_declara_divisa_del_hecho_y_dato_mas_viejo():
     ])
     row = next(r for r in result["results"] if r["ticker"] == "EURX")
     assert row["matched"] is True, row
-    assert row["criteria"][0]["left_unit"] == "EUR", row
+    assert row["criteria"][0]["left_unit"] == "USD", row
     assert row["latest_data_at"].startswith("2026-03-01"), row
     assert row["oldest_data_at"].startswith("2021-03-01"), row
     db.close()
@@ -600,6 +605,75 @@ def test_run_convierte_importes_a_usd_con_fx_vigente():
         {"left": "revenue", "operator": ">", "right": "6000000000"},
     ])
     row = next(r for r in result["results"] if r["ticker"] == "EURX")
+    assert row["matched"] is True, row
+    assert row["criteria"][0]["left_unit"] == "USD", row
+    assert Decimal(row["criteria"][0]["left_value"]) == Decimal("6250000000"), row
+    db.close()
+    engine.dispose()
+
+
+def test_run_sin_fx_vigente_queda_nd_con_motivo():
+    # A20 (arreglo ronda 11): sin tipo FX vigente el importe EUR no se
+    # compara crudo contra el umbral en USD (con JPY sería x150): N/D
+    # con motivo fx_unavailable, matched False y campo en missing_fields.
+    from datetime import UTC, date, datetime, timedelta
+
+    from app.models import FXRate
+
+    engine, db, tenant = _db_with_tenant("fx-nd-a20")
+    company = _company("JPYX")
+    company.currency = "JPY"
+    db.add(company)
+    db.flush()
+    db.add(FinancialFact(
+        tenant_id=tenant.id, company_id=company.id, metric="revenue",
+        value=Decimal("500000000000"), unit="JPY", period="2025-12-31:FY",
+        fiscal_year=2025, fiscal_quarter="FY", source_type="ESEF",
+        is_reported=True, updated_at=datetime(2026, 3, 1, tzinfo=UTC),
+    ))
+    # Tipo caducado (>7 días): tampoco vale como si fuera el de hoy.
+    db.add(FXRate(tenant_id=tenant.id, base_currency="EUR", quote_currency="JPY",
+                  rate=Decimal("160"), rate_date=date.today() - timedelta(days=30),
+                  source="ecb"))
+    db.commit()
+    result = ScreenerService().run(db, criteria=[
+        {"left": "revenue", "operator": ">", "right": "6000000000"},
+    ])
+    row = next(r for r in result["results"] if r["ticker"] == "JPYX")
+    assert row["matched"] is False, row
+    assert row["criteria"][0]["status"] == "fx_unavailable", row
+    assert row["criteria"][0]["fx_missing_fields"] == ["revenue"], row
+    assert "revenue" in row["missing_fields"], row
+    assert "left_value" not in row["criteria"][0], row
+    db.close()
+    engine.dispose()
+
+
+def test_run_convierte_peniques_gbp_con_divisor_100():
+    # GBp son peniques, no libras: 500.000 M GBp = 5.000 M GBP; a
+    # GBP->USD 1,25 son 6.250 M USD (sin el /100 saldría x100).
+    from datetime import UTC, date, datetime
+
+    from app.models import FXRate
+
+    engine, db, tenant = _db_with_tenant("fx-gbp-a20")
+    company = _company("GBPX")
+    company.currency = "GBp"
+    db.add(company)
+    db.flush()
+    db.add(FinancialFact(
+        tenant_id=tenant.id, company_id=company.id, metric="revenue",
+        value=Decimal("500000000000"), unit="GBp", period="2025-12-31:FY",
+        fiscal_year=2025, fiscal_quarter="FY", source_type="ESEF",
+        is_reported=True, updated_at=datetime(2026, 3, 1, tzinfo=UTC),
+    ))
+    db.add(FXRate(tenant_id=tenant.id, base_currency="GBP", quote_currency="USD",
+                  rate=Decimal("0.8"), rate_date=date.today(), source="ecb"))
+    db.commit()
+    result = ScreenerService().run(db, criteria=[
+        {"left": "revenue", "operator": ">", "right": "6000000000"},
+    ])
+    row = next(r for r in result["results"] if r["ticker"] == "GBPX")
     assert row["matched"] is True, row
     assert row["criteria"][0]["left_unit"] == "USD", row
     assert Decimal(row["criteria"][0]["left_value"]) == Decimal("6250000000"), row
