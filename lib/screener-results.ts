@@ -1,4 +1,4 @@
-import { formatCompact, formatNumber, formatPercent, naFor } from '@/lib/format';
+import { formatCompact, formatMarketCap, formatNumber, formatPercent, naFor } from '@/lib/format';
 import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale';
 import { metricLabel } from '@/lib/research/metric-labels';
 import { metricUnit } from '@/lib/screener-metrics';
@@ -21,12 +21,19 @@ export function formatScreenCriterionValue(
   value: string | number | null | undefined,
   metric?: string | null,
   locale: Locale = DEFAULT_LOCALE,
+  // Divisa real del hecho (A19, left_unit del backend): una métrica
+  // monetaria va en la divisa de reporte de la empresa, no en USD.
+  factUnit?: string | null,
 ): string {
   if (value === null || value === undefined || value === '' || !Number.isFinite(Number(value))) return naFor(locale);
   const unit = metric ? metricUnit(metric) : 'number';
   if (unit === 'ratio') return formatPercent(Number(value), { fromRatio: true, digits: 2 }, undefined, locale);
   if (unit === 'multiple') return `${formatNumber(value, { maximumFractionDigits: 2 }, undefined, locale)}×`;
-  if (unit === 'usd') return formatCompact(value, { maximumFractionDigits: 2 }, undefined, locale);
+  if (unit === 'usd') {
+    return factUnit && /^[A-Za-z]{3}$/.test(factUnit.trim())
+      ? formatMarketCap(value, factUnit.trim().toUpperCase(), undefined, locale)
+      : formatCompact(value, { maximumFractionDigits: 2 }, undefined, locale);
+  }
   return formatNumber(value, { maximumFractionDigits: 4 }, undefined, locale);
 }
 
