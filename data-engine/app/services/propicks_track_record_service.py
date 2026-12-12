@@ -65,6 +65,14 @@ COST_ROUND_TRIP_BPS_NON_USD = 80.0
 COST_ROUND_TRIP_BPS_BENCHMARK = 5.0
 TOP_N_ACCOUNTABILITY = 20
 FX_MAX_AGE_DAYS = 10
+# Suelo de evidencia para hablar de comportamiento (medicion A21): con
+# menos de 12 cohortes mensuales medidas a 90 dias, la mediana y el % que
+# bate a SPY son descripcion de una muestra corta, no una afirmacion.
+MIN_COHORTS_FOR_CLAIM = 12
+# Entrada ejecutable: un precio de entrada de mas de 7 dias antes del
+# congelado incluye movimiento anterior a la seleccion; ese pick no sostiene
+# la afirmacion a 90 dias (se cuenta aparte, no se excluye en silencio).
+MAX_ENTRY_PRICE_AGE_DAYS = STALE_DAYS
 COMPARISON_CURRENCY = "USD"
 
 
@@ -91,11 +99,24 @@ def _summary_90d(rows: list[dict[str, Any]], today: date) -> dict[str, Any]:
     distinct_tickers_measured junto al N.
     """
     matured = [r for r in rows if r["horizon_date"] and date.fromisoformat(r["horizon_date"]) <= today]
-    measured = [r for r in matured if r.get("pct_90d_usd") is not None and r["spy_pct_90d"] is not None]
+    stale_entry = [
+        r for r in matured
+        if r.get("entry_price_age_days") is not None
+        and r["entry_price_age_days"] > MAX_ENTRY_PRICE_AGE_DAYS
+        and r.get("pct_90d_usd") is not None and r["spy_pct_90d"] is not None
+    ]
+    stale_ids = {id(r) for r in stale_entry}
+    measured = [
+        r for r in matured
+        if r.get("pct_90d_usd") is not None and r["spy_pct_90d"] is not None
+        and id(r) not in stale_ids
+    ]
     missing_fx = [
         r for r in matured
         if r["pct_90d"] is not None and r["spy_pct_90d"] is not None and r.get("pct_90d_usd") is None
     ]
+    cohorts_matured = len({r["entry_month"] for r in matured})
+    cohorts_measured = len({r["entry_month"] for r in measured})
     excess = [r["pct_90d_usd"] - r["spy_pct_90d"] for r in measured]
     excess_net = [
         r["pct_90d_net_est"] - r["spy_pct_90d_net_est"]
@@ -109,7 +130,18 @@ def _summary_90d(rows: list[dict[str, Any]], today: date) -> dict[str, Any]:
         "picks_matured_90d": len(matured),
         "picks_measured_90d": len(measured),
         "picks_missing_fx_90d": len(missing_fx),
-        "picks_missing_outcome_90d": len(matured) - len(measured) - len(missing_fx),
+        "picks_stale_entry_90d": len(stale_entry),
+        "picks_missing_outcome_90d": (
+            len(matured) - len(measured) - len(missing_fx) - len(stale_entry)
+        ),
+        "cohorts_matured_90d": cohorts_matured,
+        "cohorts_measured_90d": cohorts_measured,
+        "min_cohorts_for_claim": MIN_COHORTS_FOR_CLAIM,
+        "evidence_status": (
+            "no_matured_measured" if not measured
+            else "insufficient_sample" if cohorts_measured < MIN_COHORTS_FOR_CLAIM
+            else "descriptive_history"
+        ),
         "distinct_tickers_measured_90d": len({r["ticker"] for r in measured}),
         "median_pct_90d": median([r["pct_90d_usd"] for r in measured]) if measured else None,
         "mean_pct_90d": mean([r["pct_90d_usd"] for r in measured]) if measured else None,
@@ -475,6 +507,10 @@ AVISOS_PIT = [
     "Comparación con SPY en USD: el retorno de cada pick se convierte a USD con el FX "
     "fechado de su entrada y su salida; sin FX fechado en alguna fecha no se compara "
     "con SPY (se cuenta aparte), porque un retorno en divisa local no es comparable.",
+    "Muestra corta: con menos de 12 cohortes mensuales medidas a 90 días, la mediana y "
+    "el porcentaje que bate a SPY describen esa muestra, no prueban comportamiento. "
+    "Un precio de entrada de más de 7 días antes del congelado tampoco sostiene la "
+    "cifra a 90 días (se cuenta aparte).",
 ]
 # Misma lista para el chat en inglés (mismo orden, mismo contenido).
 AVISOS_PIT_EN = [
@@ -489,6 +525,10 @@ AVISOS_PIT_EN = [
     "Comparison with SPY is in USD: each pick return is converted to USD with the dated "
     "FX at its entry and exit; without dated FX at either date it is not compared with "
     "SPY (counted separately), because a local-currency return is not comparable.",
+    "Short sample: with fewer than 12 monthly cohorts measured at 90 days, the median "
+    "and the share beating SPY describe that sample; they do not prove behaviour. "
+    "An entry price more than 7 days before the freeze does not support the 90-day "
+    "figure either (counted separately).",
 ]
 
 def _exit_index(picks_by_month: list[dict[str, dict]], idx: int, ticker: str) -> int | None:

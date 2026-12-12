@@ -286,7 +286,7 @@ def test_currency_note_del_snapshot_se_reenvia_y_solo_cuando_existe():
 def test_avisos_pit_siempre_presentes_y_declaran_no_medido():
     from app.services.propicks_track_record_service import AVISOS_PIT
 
-    assert len(AVISOS_PIT) == 5
+    assert len(AVISOS_PIT) == 6
     assert AVISOS_PIT[0] == (
         "Solo hacia delante: cada selección se congela una vez al mes (el primer congelado del mes gana) "
         "y no se edita después."
@@ -300,6 +300,7 @@ def test_avisos_pit_siempre_presentes_y_declaran_no_medido():
     assert "no solo las ganadoras" in AVISOS_PIT[3]
     assert "con retorno negativo sigue en la tabla" in AVISOS_PIT[3]
     assert "se convierte a USD con el FX" in AVISOS_PIT[4] and "no se compara" in AVISOS_PIT[4]
+    assert "menos de 12 cohortes" in AVISOS_PIT[5] and "no prueban comportamiento" in AVISOS_PIT[5]
     with _db() as db:
         vacio = build_track_record(db, today=TODAY)
     assert vacio["avisos_pit"] == AVISOS_PIT
@@ -315,7 +316,7 @@ def test_avisos_pit_con_snapshots_y_copia_independiente():
     assert out["avisos_pit"] == AVISOS_PIT
     assert out["history_scope"] == "all_picks"
     out["avisos_pit"].append("x")
-    assert len(AVISOS_PIT) == 5
+    assert len(AVISOS_PIT) == 6
 
 
 def test_avisos_pit_en_ingles_mismo_numero_y_orden():
@@ -327,6 +328,7 @@ def test_avisos_pit_en_ingles_mismo_numero_y_orden():
     assert "no costs or taxes" in AVISOS_PIT_EN[2]
     assert "not just the winners" in AVISOS_PIT_EN[3]
     assert "converted to USD" in AVISOS_PIT_EN[4] and "not compared" in AVISOS_PIT_EN[4]
+    assert "fewer than 12 monthly cohorts" in AVISOS_PIT_EN[5]
 
 
 def test_summary_90d_counts_losers_missing_and_costs():
@@ -362,10 +364,16 @@ def test_summary_90d_counts_losers_missing_and_costs():
         out = build_track_record(db, today=date(2026, 10, 19))
         s = out["summary_90d"]
         assert s["picks_total"] == 3 and s["picks_matured_90d"] == 3
-        assert s["picks_measured_90d"] == 2 and s["picks_missing_outcome_90d"] == 1
-        assert s["distinct_tickers_measured_90d"] == 2
-        assert abs(s["median_pct_90d"] - 0.0) < 1e-9  # mediana de +20% y -20%
-        assert s["share_negative_90d"] == 0.5 and s["share_beating_spy_90d"] == 0.5
+        # LOSE entro con precio de 12 dias: fuera de la cifra 90d, contado.
+        assert s["picks_measured_90d"] == 1 and s["picks_missing_outcome_90d"] == 1
+        assert s["picks_stale_entry_90d"] == 1
+        assert s["distinct_tickers_measured_90d"] == 1
+        assert abs(s["median_pct_90d"] - 0.20) < 1e-9  # solo WIN sostiene la cifra
+        assert s["share_negative_90d"] == 0.0 and s["share_beating_spy_90d"] == 1.0
+        # Una cohorte medida no prueba comportamiento: muestra insuficiente.
+        assert s["cohorts_matured_90d"] == 1 and s["cohorts_measured_90d"] == 1
+        assert s["min_cohorts_for_claim"] == 12
+        assert s["evidence_status"] == "insufficient_sample"
         # Neto estimado por debajo del bruto (costes declarados, no cero).
         assert s["median_pct_90d_net_est"] < s["median_pct_90d"]
         assert out["cost_model"]["version"] == "costs-v1-assumed"
