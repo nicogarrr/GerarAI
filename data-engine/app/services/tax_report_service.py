@@ -321,6 +321,10 @@ def _new_cash_bucket(ticker: str, transaction) -> dict:
     return {
         "ticker": ticker,
         "currency": transaction.currency,
+        # Divisas de las filas del bloque: sumar importes nativos de dos
+        # divisas (mismo ticker, dos listados) da una cifra sin significado
+        # que se pintaba con la divisa de la primera fila.
+        "currencies": {(transaction.currency or TAX_CURRENCY).strip()},
         "dividends_native": Decimal("0"),
         "dividends_base": Decimal("0"),
         "withholding_native": Decimal("0"),
@@ -505,6 +509,10 @@ def replay_tax_fifo(events, resolve_rate, start, end):
         # venta (criterio DGT, más abajo): NO se suma lote a lote al cambio de
         # cada compra.
         cost_native = Decimal("0")
+        # Lote consumido en otra divisa que la venta (doble listado / cambio
+        # de divisa del valor): coste y resultado nativos mezclan divisas y
+        # convertirlos al cambio de la venta no los arregla. N/D + revisión.
+        mixed_currency = False
         # Coste desconocido aunque la venta esté cubierta: algún lote consumido
         # arrastra una pérdida diferida de una venta descubierta.
         cost_unknown = False
@@ -513,6 +521,10 @@ def replay_tax_fifo(events, resolve_rate, start, end):
             take = min(lot["qty"], remaining)
             if lot.get("deferred_unknown"):
                 cost_unknown = True
+            if (lot.get("currency") or TAX_CURRENCY).strip() != (
+                transaction.currency or TAX_CURRENCY
+            ).strip():
+                mixed_currency = True
             cost_native += take * lot["unit"]
             released = _release_deferred(lot, take)
             if released:
@@ -535,7 +547,7 @@ def replay_tax_fifo(events, resolve_rate, start, end):
         proceeds_base = proceeds_native * sell_rate if sell_rate is not None else None
         cost_base = cost_native * sell_rate if sell_rate is not None else None
         gain_base_raw = gain_native * sell_rate if sell_rate is not None else None
-        if cost_unknown:
+        if cost_unknown or mixed_currency:
             # El coste nativo arrastra la pérdida diferida (inventada) de una
             # venta descubierta: convertirlo al cambio de la venta no lo hace
             # conocido. Coste y resultado en euros, N/D (#2590).
@@ -569,7 +581,7 @@ def replay_tax_fifo(events, resolve_rate, start, end):
                 # Con exceso a coste cero la pérdida no es una cifra; si
                 # además arrastra un diferido desconocido, tampoco. Lo que
                 # se difiera de ella deja el lote con base desconocida.
-                "loss_unknown": over_sell or cost_unknown,
+                "loss_unknown": over_sell or cost_unknown or mixed_currency,
             }
             # Backward window (Manual Renta 2025, apdo. E.1): prior-window
             # buys block only for the shares still held, proportionally:
@@ -614,6 +626,7 @@ def replay_tax_fifo(events, resolve_rate, start, end):
                     "over_sell": over_sell,
                     "over_sell_quantity": over_sell_quantity,
                     "cost_unknown": cost_unknown,
+                    "mixed_currency": mixed_currency,
                 }
             )
     return lots, year_sales
@@ -885,6 +898,7 @@ class TaxReportService:
                 bucket = dividends_by_company.setdefault(
                     ticker, _new_cash_bucket(ticker, transaction)
                 )
+                bucket["currencies"].add((transaction.currency or TAX_CURRENCY).strip())
                 if company is None:
                     bucket["unattributed"] = True
                 if "withholding" in action or "tax" in action:
@@ -1075,11 +1089,16 @@ class TaxReportService:
                     "over_sell": False,
                     "cost_unknown": False,
                     "cancelled_lot": False,
+                    "mixed_currency": False,
+                    "currencies": set(),
                     "sales": [],
                 },
             )
             for entry in year_sales:
                 transaction = entry["transaction"]
+                bucket["currencies"].add((transaction.currency or TAX_CURRENCY).strip())
+                if entry.get("mixed_currency"):
+                    bucket["mixed_currency"] = True
                 sale = entry["sale"]
                 blocked_native = (
                     sale["blocked_qty"] * sale["loss_per_share"]
@@ -1113,7 +1132,7 @@ class TaxReportService:
                 if computable_base is not None:
                     bucket["gain_base"] += computable_base
                     bucket["blocked_loss_base"] += blocked_base
-                elif not sale_cost_unknown or entry["proceeds_base"] is None:
+                elif not (sale_cost_unknown or entry.get("mixed_currency")) or entry["proceeds_base"] is None:
                     # Sin base por falta de tipo de cambio. Un coste
                     # desconocido por un diferido de venta descubierta no es
                     # un problema de FX y lleva su propia marca.
@@ -1137,7 +1156,11 @@ class TaxReportService:
                 # Mismo N/D si el lote vendido arrastra la pérdida diferida
                 # de una venta descubierta (coste inventado heredado).
                 sale_cancelled_lot = bool(entry.get("cancelled_lot"))
-                nd = sale_over_sell or sale_cost_unknown or sale_cancelled_lot
+                sale_mixed_currency = bool(entry.get("mixed_currency"))
+                nd = (
+                    sale_over_sell or sale_cost_unknown or sale_cancelled_lot
+                    or sale_mixed_currency
+                )
                 bucket["sales"].append(
                     {
                         "date": transaction.trade_date.isoformat(),
@@ -1161,12 +1184,18 @@ class TaxReportService:
                         "over_sell_quantity": float(entry["over_sell_quantity"]),
                         "cost_unknown": sale_cost_unknown,
                         "cancelled_lot": sale_cancelled_lot,
-                        "manual_review": sale_cancelled_lot,
+                        "mixed_currency": sale_mixed_currency,
+                        "manual_review": sale_cancelled_lot or sale_mixed_currency,
                         "warning": (
                             "over_sell: sold more shares than the recorded lots; "
                             "gain not computed (cost unknown), verify the ledger"
                             if sale_over_sell
                             else (
+                                "mixed_currency: consumed lots are denominated in a "
+                                "different currency than the sale; cost and gain not "
+                                "computed, review manually"
+                                if sale_mixed_currency
+                                else (
                                 "cancelled_lot: the broker cancelled a purchase dated on or "
                                 "before this sale, so the lot it consumed may be void; "
                                 "cost not recomputed, review manually"
@@ -1177,6 +1206,7 @@ class TaxReportService:
                                     if sale_cost_unknown
                                     else None
                                 )
+                                )
                             )
                         ),
                     }
@@ -1184,13 +1214,19 @@ class TaxReportService:
 
         dividends = []
         for bucket in dividends_by_company.values():
+            mixed_cash = len(bucket.get("currencies") or set()) > 1
             dividends.append(
                 {
                     "ticker": bucket["ticker"],
-                    "currency": bucket["currency"],
-                    "dividends_native": _money(bucket["dividends_native"]),
+                    # Sin divisa única no hay importe nativo que etiquetar:
+                    # N/D en nativo; la base EUR (convertida fila a fila)
+                    # sigue siendo válida.
+                    "currency": None if mixed_cash else bucket["currency"],
+                    "currencies": sorted(bucket.get("currencies") or set()),
+                    "mixed_currencies": mixed_cash,
+                    "dividends_native": None if mixed_cash else _money(bucket["dividends_native"]),
                     "dividends_base": None if (bucket["missing_fx"] or bucket["ambiguous_cash"]) else _money(bucket["dividends_base"]),
-                    "withholding_native": _money(bucket["withholding_native"]),
+                    "withholding_native": None if mixed_cash else _money(bucket["withholding_native"]),
                     "withholding_base": None if (bucket["missing_fx"] or bucket["ambiguous_cash"]) else _money(bucket["withholding_base"]),
                     "missing_fx": bucket["missing_fx"],
                     "ambiguous_cash": bucket["ambiguous_cash"],
@@ -1202,24 +1238,27 @@ class TaxReportService:
 
         realized = []
         for bucket in realized_by_company.values():
+            mixed_sales = len(bucket.get("currencies") or set()) > 1
             realized.append(
                 {
                     "ticker": bucket["ticker"],
                     "asset_kind": bucket.get("asset_kind", "desconocido"),
-                    "currency": bucket["currency"],
-                    "proceeds_native": _money(bucket["proceeds_native"]),
+                    "currency": None if mixed_sales else bucket["currency"],
+                    "currencies": sorted(bucket.get("currencies") or set()),
+                    "mixed_currencies": mixed_sales or bucket["mixed_currency"],
+                    "proceeds_native": None if mixed_sales else _money(bucket["proceeds_native"]),
                     # Con alguna venta descubierta, el coste y el resultado
                     # del ticker mezclan una base desconocida (el exceso se
                     # valoro a coste cero): N/D, nunca la suma parcial. La
                     # transmision si es un dato observado y se conserva.
-                    "cost_native": None if bucket["over_sell"] or bucket["cost_unknown"] else _money(bucket["cost_native"]),
-                    "gain_native": None if bucket["over_sell"] or bucket["cost_unknown"] else _money(bucket["gain_native"]),
+                    "cost_native": None if mixed_sales or bucket["over_sell"] or bucket["cost_unknown"] or bucket["mixed_currency"] else _money(bucket["cost_native"]),
+                    "gain_native": None if mixed_sales or bucket["over_sell"] or bucket["cost_unknown"] or bucket["mixed_currency"] else _money(bucket["gain_native"]),
                     "gain_base": (
                         None
-                        if bucket["missing_fx"] or bucket["over_sell"] or bucket["cost_unknown"]
+                        if bucket["missing_fx"] or bucket["over_sell"] or bucket["cost_unknown"] or bucket["mixed_currency"]
                         else _money(bucket["gain_base"])
                     ),
-                    "blocked_loss_native": _money(bucket["blocked_loss_native"]),
+                    "blocked_loss_native": None if mixed_sales else _money(bucket["blocked_loss_native"]),
                     "blocked_loss_base": None if bucket["missing_fx"] else _money(bucket["blocked_loss_base"]),
                     "wash_sale_window_open": bucket["wash_sale_window_open"],
                     "missing_fx": bucket["missing_fx"],
@@ -1228,6 +1267,7 @@ class TaxReportService:
                     "over_sell_count": bucket["over_sell_count"],
                     "cost_unknown": bucket["cost_unknown"],
                     "cancelled_lot": bucket["cancelled_lot"],
+                    "mixed_currency": bucket["mixed_currency"],
                     "sales": bucket["sales"],
                 }
             )
@@ -1242,13 +1282,16 @@ class TaxReportService:
         )
         dividend_ambiguous = any(b["ambiguous_cash"] for b in dividends)
         dividend_incomplete = any(b["missing_fx"] for b in dividends) or dividend_ambiguous
-        realized_incomplete = any(b["missing_fx"] for b in realized)
+        realized_incomplete = any(
+            b["missing_fx"] or b.get("mixed_currency") for b in realized
+        )
         incomplete_fx = dividend_incomplete or realized_incomplete
         # Ventas sin compras que las cubran: el remanente se valora a coste
         # cero, así que la plusvalía total no es fiable. None, nunca una
         # cifra parcial con pinta de exacta (misma regla que los demás totales).
         realized_unreliable = realized_incomplete or any(
-            b.get("over_sell") or b.get("cost_unknown") or b.get("cancelled_lot") for b in realized
+            b.get("over_sell") or b.get("cost_unknown") or b.get("cancelled_lot")
+            or b.get("mixed_currency") for b in realized
         )
 
         total_dividends = sum(
@@ -1361,7 +1404,12 @@ class TaxReportService:
                 b["ticker"] for b in dividends if b["ambiguous_cash"]
             ),
             "unclassified_rows": unclassified_rows,
-            "manual_review": dividend_ambiguous or bool(unclassified_rows) or any(b.get("cancelled_lot") for b in realized),
+            "mixed_currency": sorted(
+                b["ticker"] for b in realized if b.get("mixed_currency")
+            ),
+            "manual_review": dividend_ambiguous or bool(unclassified_rows) or any(
+                b.get("cancelled_lot") or b.get("mixed_currency") for b in realized
+            ),
             # Compras a precio 0 (regalo, spin-off, acciones liberadas...): se
             # aceptan y entran al FIFO con coste 0 como siempre, pero se listan
             # para revisión. Solo aviso visible: no cambia ningún cálculo.
