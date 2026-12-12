@@ -21,14 +21,8 @@ export default function SyncButton() {
                 onClick={() => startTransition(async () => {
                     setFeedback(null);
                     try {
-                        const result = await syncOwnershipManagers();
-                        const failed = result.results.filter((r) => r.status !== 'ok');
-                        if (failed.length === 0) {
-                            setFeedback(t('ownership.sync.done'));
-                        } else {
-                            const reason = failed[0]?.reason?.split('\n')[0] ?? t('ownership.sync.unknownError');
-                            setFeedback(t('ownership.sync.failed', { manager: failed[0]?.manager ?? t('ownership.sync.theManager'), reason }));
-                        }
+                        await syncOwnershipManagers();
+                        setFeedback(t('ownership.page.syncQueued'));
                     } catch {
                         setFeedback(t('ownership.sync.error'));
                     }
