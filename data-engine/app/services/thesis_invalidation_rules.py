@@ -619,6 +619,12 @@ def observe(db: Session, rule: AlertRule) -> tuple[Decimal | None, dict[str, Any
                 "calculated_metric_id": calculated.id,
                 "period": calculated.period,
                 "unit": calculated.unit,
+                # Una metrica calculada no tiene una frase exacta que enlazar:
+                # su prueba es la formula y los hechos de entrada, y viajan
+                # con el aviso en vez de inventar una fuente.
+                "formula": calculated.formula,
+                "definition_version": calculated.definition_version,
+                "source_fact_ids": list(calculated.source_fact_ids or []),
             }
         query = select(FinancialFact).where(
             FinancialFact.company_id == rule.company_id, FinancialFact.metric == name
@@ -649,15 +655,53 @@ def observe(db: Session, rule: AlertRule) -> tuple[Decimal | None, dict[str, Any
                     cutoff=date.today(),
                 )
                 value = value / factor if name in PER_SHARE_METRICS else value * factor
+            # La prueba exacta viaja con la observacion: sin documento,
+            # accession ni fecha de filing el aviso decia «salta un criterio»
+            # y el usuario no podia llegar a la frase del informe que lo
+            # disparo (tesis viva: el aviso abre la afirmacion con su prueba).
+            try:
+                source_url = fact.source_url
+            except Exception:  # noqa: BLE001 - fuente ilegible = sin enlace, nunca inventado
+                source_url = None
+            filed = getattr(fact, "filed", None)
             return value, {
                 **base,
                 "status": "fresh",
                 "source": "financial_fact",
                 "financial_fact_id": fact.id,
                 "period": getattr(fact, "period", None),
+                "unit": getattr(fact, "unit", None),
+                "is_reported": bool(getattr(fact, "is_reported", False)),
+                "source_document_id": getattr(fact, "source_id", None),
+                "source_url": source_url,
+                "accession_number": getattr(fact, "accession_number", None),
+                "filed": filed.isoformat() if filed is not None else None,
             }
         return None, {**base, "status": "missing", "missing": name}
     return None, {**base, "status": "unsupported_target"}
+
+
+def evidence_identity(observation: dict[str, Any]) -> str | None:
+    """Identidad de la prueba que disparo el criterio, para no re-avisar.
+
+    El mismo hecho anual (o el mismo cierre de un fin de semana) seguia
+    cumpliendo el criterio tras el cooldown de un dia y generaba un aviso
+    nuevo cada dia con la misma prueba: duplicado. La huella del aviso se
+    ancla a la evidencia (hecho, metrica calculada o cierre); una prueba
+    nueva (otro periodo, otro cierre) si es un aviso nuevo. Sin identidad
+    reconocible devuelve None y el evaluador usa su huella por ocurrencia.
+    """
+    for key in ("financial_fact_id", "calculated_metric_id", "market_price_id"):
+        value = observation.get(key)
+        if value is not None:
+            return f"{key}:{value}"
+    day = observation.get("date")
+    if day:
+        return f"close:{day}"
+    period = observation.get("period")
+    if period:
+        return f"period:{observation.get('metric') or ''}:{period}"
+    return None
 
 
 def alert_title(company: Company, rule: AlertRule, language: str = "es") -> str:
@@ -676,7 +720,13 @@ def alert_title(company: Company, rule: AlertRule, language: str = "es") -> str:
     return f"{company.ticker}: thesis invalidation · {_describe_rule_en(item)}"[:300]
 
 
-def alert_message(company: Company, rule: AlertRule, observed: Any, language: str = "es") -> str:
+def alert_message(
+    company: Company,
+    rule: AlertRule,
+    observed: Any,
+    language: str = "es",
+    observation: dict[str, Any] | None = None,
+) -> str:
     target = rule.target or {}
     condition = rule.condition or {}
     item = {
@@ -687,18 +737,31 @@ def alert_message(company: Company, rule: AlertRule, observed: Any, language: st
     percent = str(target.get("metric")) in PERCENT_METRICS
     version = target.get("thesis_version")
     description = target.get("description")
+    # Periodo y fecha de publicacion de la prueba, cuando la observacion los
+    # trae: el aviso dice de que resultado sale la cifra, no solo la cifra.
+    obs = observation or {}
+    period = obs.get("period")
+    filed = obs.get("filed")
     if language == "en":
         head = f"{company.ticker}: a thesis invalidation criterion was triggered"
         if version is not None:
             head += f" (v{version})"
         rule_text = _describe_rule_en(item)
         body = f"«{description}» ({rule_text})" if description else rule_text
-        return f"{head}: {body}. Current value: {_format_en(observed, percent=percent)}."
+        text = f"{head}: {body}. Current value: {_format_en(observed, percent=percent)}"
+        if period:
+            text += f" (period {period}"
+            text += f", filed {filed})" if filed else ")"
+        return text + "."
     head = f"{company.ticker}: salta un criterio de invalidación de la tesis"
     if version is not None:
         head += f" (v{version})"
     body = f"«{description}» ({describe_rule(item)})" if description else describe_rule(item)
-    return f"{head}: {body}. Valor actual: {format_es(observed, percent=percent)}."
+    text = f"{head}: {body}. Valor actual: {format_es(observed, percent=percent)}"
+    if period:
+        text += f" (periodo {period}"
+        text += f", publicado el {filed})" if filed else ")"
+    return text + "."
 
 
 _METRIC_LABELS_EN: dict[str, str] = {
