@@ -112,6 +112,7 @@ class NotificationService:
                 str(getattr(settings, "app_url", "") or ""),
                 alert.alert_type,
                 company.ticker if company else None,
+                alert.id,
             ),
             # Cita exacta SOLO si el emisor la guardo en metadata; nunca se
             # fabrica ni se recorta de otro texto.
@@ -674,12 +675,15 @@ class NotificationService:
     })
 
     @classmethod
-    def _deep_link(cls, app_url: str, alert_type: str, ticker: str | None) -> str | None:
+    def _deep_link(cls, app_url: str, alert_type: str, ticker: str | None,
+                   alert_id: int | None = None) -> str | None:
         """URL absoluta al aviso en la app, o None sin APP_URL/ticker valido.
 
-        Mismo destino que la tarjeta en la app (lib/alerts/card-destination):
-        la vista de tesis de la ficha para alertas de tesis; el resto, la
-        bandeja de alertas. Solo https/http sin credenciales embebidas.
+        Mismo destino que la tarjeta en la app (lib/alerts/card-destination
+        alertThesisHref): la tarjeta decidible de «Que ha cambiado» en Datos
+        y fuentes, con ancla al suceso; la vista de tesis a secas aterrizaba
+        sin botones de decision. El resto, la bandeja. Solo https/http sin
+        credenciales embebidas.
         """
         import re
         from urllib.parse import quote, urlsplit
@@ -696,7 +700,8 @@ class NotificationService:
             return None
         primary = re.split(r"[,\s]+", ticker.strip())[0] if ticker else ""
         if alert_type in cls.THESIS_ALERT_TYPES and re.fullmatch(r"[A-Za-z0-9.\-]{1,20}", primary or ""):
-            return f"{base}/research/{quote(primary, safe='.-')}?view=thesis"
+            anchor = f"#thesis-alert-{alert_id}" if isinstance(alert_id, int) and alert_id > 0 else "#cambios"
+            return f"{base}/research/{quote(primary, safe='.-')}?view=fuentes{anchor}"
         return f"{base}/alerts"
 
     @staticmethod
@@ -841,7 +846,7 @@ class NotificationService:
         ticker = thesis.get("ticker") or payload.get("ticker")
         company = payload.get("company_name") or ticker or "Tesis"
         lines = [f"{company} · cambio de tesis", str(payload.get("title") or "")]
-        quote_text = thesis.get("evidence_quote") or thesis.get("exact_quote")
+        quote_text = thesis.get("evidence_quote") or thesis.get("exact_quote") or payload.get("exact_quote")
         if quote_text:
             lines.append(f"Cita exacta: «{str(quote_text)[:600]}»")
         assumption = thesis.get("assumption") or thesis.get("thesis_assumption")
@@ -869,6 +874,10 @@ class NotificationService:
             if anchor:
                 link += f"#thesis-change-{anchor}"
             lines.append(f"Revisar y decidir: {link}")
+        elif isinstance(payload.get("deep_link"), str) and payload["deep_link"]:
+            # Sin app_url en el payload, el deep_link ya calculado (misma
+            # tarjeta decidible) no se pierde en el canal externo.
+            lines.append(f"Ver tesis afectada: {payload['deep_link']}")
         source = thesis.get("source_url") or payload.get("source_url")
         try:
             parsed = urlsplit(source) if isinstance(source, str) else None
