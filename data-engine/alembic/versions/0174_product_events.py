@@ -1,7 +1,7 @@
 """Tabla product_events: medicion de producto propia (recurrencia).
 
-Revision ID: 0173_product_events
-Revises: 0172_news_dedup_key
+Revision ID: 0174_product_events
+Revises: 0173_calc_metrics_tenant_metric_idx
 
 Tabla nueva y vacia: sin backfill, sin bloqueo de escrituras sobre tablas
 existentes. El actor va seudonimizado (sha256 truncado); props solo
@@ -14,8 +14,8 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision = "0173_product_events"
-down_revision = "0172_news_dedup_key"
+revision = "0174_product_events"
+down_revision = "0173_calc_metrics_tenant_metric_idx"
 branch_labels = None
 depends_on = None
 
