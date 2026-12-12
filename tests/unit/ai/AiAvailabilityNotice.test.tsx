@@ -17,7 +17,7 @@ describe('AI readiness before the user sends anything', () => {
     it('shows a caveat and checks only local status, never generates on mount', async () => {
         render(<Demo />);
         expect(await screen.findByText(/IA configurada/)).toBeInTheDocument();
-        expect(screen.getByText(/No confirma cuota/)).toBeInTheDocument();
+        expect(screen.getByText(/no puede detectar que la cuota haya vuelto/)).toBeInTheDocument();
         expect(m.generate).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
         await waitFor(() => expect(m.generate).toHaveBeenCalledTimes(1));
@@ -37,6 +37,13 @@ describe('AI readiness before the user sends anything', () => {
         expect(await screen.findByText(/IA está en pausa/)).toBeInTheDocument();
         expect(screen.getByText(/1 hora/)).toBeInTheDocument();
         expect(screen.queryByText(/Se renueva/)).not.toBeInTheDocument();
+    });
+    it('«Volver a comprobar» dice que es solo lectura local y no puede detectar el retorno de la cuota (A13-H6)', async () => {
+        m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: 3600 });
+        render(<Demo />);
+        expect(await screen.findByText(/IA está en pausa/)).toBeInTheDocument();
+        expect(screen.getByText(/no puede detectar que la cuota haya vuelto/)).toBeInTheDocument();
+        expect(screen.getByText(/solo se relee el temporizador local/)).toBeInTheDocument();
     });
     it('la espera del bloqueo se dice en horas o minutos, no en segundos crudos', async () => {
         // El backend devuelve segundos crudos: «espera al menos 70.682 s» (~19,6 h).
@@ -60,7 +67,7 @@ describe('AI readiness before the user sends anything', () => {
         render(<Demo />);
         expect(await screen.findByText(copy)).toBeInTheDocument();
     });
-    it('deja constancia de la hora de la comprobación: pulsar Actualizar estado con el mismo resultado se ve', async () => {
+    it('deja constancia de la hora de la comprobación: pulsar Volver a comprobar con el mismo resultado se ve', async () => {
         m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: 3600 });
         const now = Date.now();
         const time = vi.spyOn(Date, 'now');
@@ -72,11 +79,11 @@ describe('AI readiness before the user sends anything', () => {
             const timestampRegion = first.closest('[role="status"]');
             expect(timestampRegion).toHaveAttribute('aria-live', 'polite');
             expect(timestampRegion).toHaveTextContent(/^Estado comprobado a las/);
-            const refreshButton = screen.getByRole('button', { name: 'Actualizar estado' });
+            const refreshButton = screen.getByRole('button', { name: 'Volver a comprobar' });
             expect(refreshButton.closest('[role="status"]')).toBeNull();
             expect(firstText).toMatch(/\d{2}:\d{2}:\d{2}/);
             time.mockReturnValue(now + 65_000);
-            fireEvent.click(screen.getByRole('button', { name: 'Actualizar estado' }));
+            fireEvent.click(screen.getByRole('button', { name: 'Volver a comprobar' }));
             await waitFor(() => expect(screen.getByText(/Estado comprobado a las/).textContent).not.toBe(firstText));
             expect(screen.getByText(/Estado comprobado a las/).closest('[role="status"]')).toBe(timestampRegion);
             expect(screen.getAllByText(/Estado comprobado a las/)).toHaveLength(1);
@@ -90,7 +97,7 @@ describe('AI readiness before the user sends anything', () => {
         expect(await screen.findByText(/IA está en pausa/)).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Generate' })).toBeDisabled();
         fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
-        fireEvent.click(screen.getByRole('button', { name: 'Actualizar estado' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Volver a comprobar' }));
         await waitFor(() => expect(m.get).toHaveBeenCalledTimes(2));
         expect(m.generate).not.toHaveBeenCalled();
     });
@@ -159,7 +166,7 @@ it('retains a confirmed block after a failed refresh, after the wait, and across
     await screen.findByText(/1 s\./);
     const time = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 2000);
     try {
-        fireEvent.click(screen.getByRole('button', { name: 'Actualizar estado' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Volver a comprobar' }));
         await screen.findByText(/Se mantiene el último bloqueo confirmado/);
         expect(screen.getByText(/No se pudo comprobar el estado a las/).closest('[role="status"]')).toBeTruthy();
         expect(screen.queryByText(/Estado comprobado a las/)).toBeNull();
@@ -171,7 +178,7 @@ it('retains a confirmed block after a failed refresh, after the wait, and across
         await screen.findByText(/Se mantiene el último bloqueo confirmado/);
         expect(screen.getByRole('button', { name: 'Generate' })).toBeDisabled();
         expect(m.generate).not.toHaveBeenCalled();
-        fireEvent.click(screen.getByRole('button', { name: 'Actualizar estado' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Volver a comprobar' }));
         await screen.findByText(/IA configurada/);
         expect(screen.getByRole('button', { name: 'Generate' })).toBeEnabled();
         expect(blocks.has('chat')).toBe(false);
