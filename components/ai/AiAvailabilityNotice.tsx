@@ -75,7 +75,11 @@ export function useAiAvailability(feature: AiFeature, sharedBlocks?: AiAvailabil
     const wakeAt = (() => {
         if (!knownStatus || (knownStatus.state !== 'paused' && knownStatus.state !== 'degraded')) return null;
         const resets = knownStatus.resets_at ? new Date(knownStatus.resets_at).getTime() : NaN;
-        if (Number.isFinite(resets)) return resets;
+        // Una fecha de renovación ya pasada al leer el estado (caché de uso
+        // vieja con el breaker aún en pausa) no debe tapar el retry_after:
+        // con ella como única espera el delay salía <= 0 y nunca se
+        // programaba la relectura. Solo manda si aún era futura al leer.
+        if (Number.isFinite(resets) && resets > (snapshot?.completedCheck?.at ?? 0)) return resets;
         return knownStatus.retry_after_seconds
             ? (snapshot?.completedCheck?.at ?? Date.now()) + knownStatus.retry_after_seconds * 1000
             : null;
