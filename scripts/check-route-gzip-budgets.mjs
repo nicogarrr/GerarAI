@@ -47,11 +47,16 @@ export const ROUTE_GZIP_BUDGETS_KB = {
   // 106,6 → 42,8; trinquete bajado a 45 en la limpieza de la ronda 9).
   // shortcut: presupuestos re-fijados a lo medido el 12-dic-2026, revisar
   // cuando motor adelgace ficha (objetivo: volver bajo 162).
+  // A20 (12-dic-2026): medido en el contenedor de producción
+  // main-a0826eb7 (manifests + gzip nivel 6, mismo método que measure()):
+  // ficha 174,7 tras diferir las vistas Tesis/Chat (#8157, 185,2 → 174,7),
+  // watchlist 139,8, portada 42,9, framework 168,4. Trinquete de ficha
+  // bajado a lo medido + ~5 % para fijar la ganancia.
   framework: 177, // 168,4
   '(root)/inicio': 100, // 95,2 (antes 117: trinquete bajado)
   '(root)/portfolio': 128, // 122,2
   '(root)/portfolio/intelligence': 68, // 64,1 (antes 94: trinquete bajado)
-  '(root)/research/[ticker]': 195, // 185,1 (antes 162: creció sin gate)
+  '(root)/research/[ticker]': 184, // 174,7 en prod a0826eb7 tras #8157 (antes 195)
   '(root)/watchlist': 147, // 139,6 (antes 135: creció sin gate)
   '(root)/plan': 114, // 108,4 (antes 132: trinquete bajado)
   '(auth)/sign-in': 60, // 57,1
