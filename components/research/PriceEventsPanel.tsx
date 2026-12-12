@@ -62,7 +62,7 @@ export function PriceEventsPanel({ events, hiddenKinds, onToggleKind, showMarker
                 <div className="flex gap-1 overflow-x-auto pb-1 [scrollbar-width:none]" role="group" aria-label={t('research.chart.eventsTitle')} data-testid="chart-day-chips">
                     {markerDays.map(({ date, count }) => (
                         <button key={date} type="button" aria-pressed={selectedDay === date} aria-label={t('research.chart.dayChipAria', { date: formatMarketDate(date), count })} onClick={() => { onFocus(date); onSelectDay(selectedDay === date ? null : date); }} className={`inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full border px-2.5 text-xs tabular-nums ${selectedDay === date ? 'border-teal-400 bg-teal-400/10 font-semibold text-teal-200' : 'border-gray-700 text-gray-300'}`}>
-                            {formatMarketDate(date)}<span aria-hidden="true" className="rounded-full bg-gray-800 px-1 text-[11px] text-gray-300">{count}</span>
+                            {formatMarketDate(date)}<span aria-hidden="true" className="rounded-full bg-gray-800 px-1 text-xs text-gray-300">{count}</span>
                         </button>
                     ))}
                 </div>
