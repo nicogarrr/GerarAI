@@ -18,7 +18,10 @@ describe('cortes de lista declarados', () => {
         // #7304 movio el Form 4 de la pagina a InsidersSection (insidersV2):
         // la proteccion se ancla al componente que trunca de verdad.
         assert.match(insidersSection, /slice\(0, MAX_ROWS\)/);
-        assert.match(insidersSection, /research\.insidersV2\.showing', \{ shown: rows\.length, total: summary\.transactions_total/);
+        // shownRows suma verificadas visibles + desplegadas + sin verificar:
+        // es lo realmente pintado, no solo la primera pagina.
+        assert.match(insidersSection, /const shownRows = rows\.length \+ moreRows\.length \+ unverifiedRows\.length/);
+        assert.match(insidersSection, /research\.insidersV2\.showing', \{ shown: shownRows, total: summary\.transactions_total/);
     });
     it('auditorías por empresa: última visible, historial plegado y 100 de N declarado', () => {
         assert.match(tickerPage, /research\.fichaAuditsShown', \{ total: (?:fmt\.)?formatNumber\(audits\.length/);

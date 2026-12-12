@@ -146,7 +146,8 @@ const CATALOG_EXCEPTIONS: Record<string, string> = {
     '/settings/perfil': 'subpágina de Ajustes (SettingsNav); aloja idioma, usuario y divisa',
     '/screeners': 'redirect de compatibilidad a /screener?tab=filtros (A13-F2b, un solo destino)',
     '/settings/dca': 'redirect de compatibilidad a /settings/dca-alertas (la URL adivinada no cae en 404)',
-    '/knowledge-graph': 'fuera del catalogo a proposito (A12 en vivo: el grafo rompia; ver comentario en lib/constants.ts junto a /knowledge)',
+    '/knowledge-graph': 'fuera del catalogo/menu a proposito; re-enlazado solo en el hub de Biblioteca en A22 (#8266), ver KnowledgeHubTabs',
+    '/deals': 'tras el flag PUBLIC_DEALS_ENABLED (apagado por defecto, la pagina declara seccion no activada): catalogarla la anunciaria en buscador/migas antes de activarla; catalogar al encender el flag',
 };
 
 const HUBS = new Set(['/inicio', '/portfolio', '/research', '/discover', '/watchlist', '/knowledge', '/alerts']); // /alerts es su propio hub (subnavHide: sin subnav, seccion propia)

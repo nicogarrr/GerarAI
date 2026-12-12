@@ -81,7 +81,7 @@ describe('GlobalBrainPanel enruta al RAG de doctrina', () => {
     });
 
     it('reutiliza el mismo endpoint que el modo biblioteca, con citas', () => {
-        assert.ok(panel.includes("await askLibrary(userMsg, 'library', '', 'respuesta');"));
+        assert.ok(panel.includes("await askLibrary(userMsg, 'library', '', 'respuesta', undefined, undefined, generation);"));
         assert.ok(panel.includes('await askLibrary(userMsg, knowledge.scope, author,'));
         assert.ok(panel.includes('askKnowledgeResult('));
     });

@@ -27,12 +27,13 @@ test('F359: la tesis va en cola dedicada consumida por un worker DEDICADO', () =
     // Servicio aparte con sus propios hilos: compartir proceso con
     // default/prices dejaba la tesis hambreada (exigencia del auditor).
     assert.match(compose, /worker-thesis:[\s\S]{0,2000}"-Q", "thesis"/);
-  // F359: worker-thesis con limite de memoria realista (1536M, subido a propósito
-  // al pasar a 4 hilos el 3-dic-2026; antes 1024M): el RSS real medido con 4 hilos
-  // es ~600MiB y la suma de limites sigue por debajo de un OOM con tesis + ingesta
-  // + KPI simultaneos.
-  const thesisBlock = compose.slice(compose.indexOf("worker-thesis:"));
-  assert.match(thesisBlock, /memory: 1536M/);
+  // F359: worker-thesis con limite de memoria medido: 768M / 0,25 CPU tras el
+  // rebalanceo ops #8347 (antes 1536M). El bloque se acota al siguiente
+  // servicio: cortar hasta el final del fichero casaba con limites ajenos.
+  const thesisStart = compose.indexOf("worker-thesis:");
+  const thesisBlock = compose.slice(thesisStart, compose.indexOf("\n  worker-", thesisStart));
+  assert.match(thesisBlock, /memory: 768M/);
+  assert.match(thesisBlock, /cpus: "0\.25"/);
     const workerCmd = compose.match(/worker:\n[\s\S]{0,200}command: \[[^\]]*\]/)?.[0] ?? '';
     assert.ok(workerCmd && !workerCmd.includes('thesis'), 'el worker general NO consume thesis');
 });

@@ -849,7 +849,7 @@ services:
     # universo (3-dic-2026) midio ~40-45 tesis/hora con 2 hilos (2-3 min por
     # tesis), asi que los hilos son el techo de cobertura. Limite razonable: 3
     # (4 como maximo). Medido 3-dic: worker-thesis 352 MB de 1 GiB con 2 hilos.
-    # Limites de este servicio: memory 1536M, cpus 0.50 y pool de BD 4+2 (con
+    # Limites de este servicio: memory 768M, cpus 0.25 (rebalanceo #8347) y pool de BD 4+2 (con
     # 4 hilos ya no hay holgura). El worker default con 6 hilos llego a su
     # limite de 3G (OOM de cgroup, 24-oct). Subir de 1 en 1 y mirar el RSS del
     # contenedor tras ~1 h de cola llena antes del siguiente paso.
