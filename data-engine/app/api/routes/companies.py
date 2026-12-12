@@ -1784,6 +1784,17 @@ def create_decision_journal_entry(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    from app.services.product_metrics import emit_product_event
+
+    kind = {
+        "buy": "ampliar",
+        "hold": "mantener",
+        "trim": "reducir",
+        "sell": "salir",
+        "watch": "vigilar",
+        "avoid": "evitar",
+    }[payload.decision]
+    emit_product_event(db, "decision_saved", {"kind": kind})
     return journal_entry_payload(db, entry)
 
 

@@ -63,9 +63,27 @@ Ingesta: `POST /api/product-metrics/events` firmado.
 - Pendiente antes de cobrar: reflejar esta medición en la política de
   privacidad pública (hoy pendiente de validación jurídica).
 
+## Activación <5 min y primera decisión (frente 1.000 MAU)
+
+- **Tiempo a activación en minutos** desde el primer evento (o
+  `account_created`): mediana, p90 y % activado en ≤5 minutos. Es la
+  cifra que decide si el onboarding funciona; sin emisores de
+  `portfolio_reconciled` + `thesis_published` dice cero, honesto.
+- **Embudo onboarding** por paso (`cartera/seguir/brief/tesis/alertas`),
+  actores distintos primera vez, sin duplicar reintentos.
+- **Primera decisión**: actores con `decision_saved`, % de activados
+  que llegan a ella y minutos medianos hasta guardarla.
+- **Retención por activación**: D7/D30 de activados vs no activados,
+  para comprobar que activar retiene y no solo engorda el embudo.
+- Emisores servidor best-effort (`emit_product_event`, tras el commit
+  de la acción, nunca la rompe): `decision_saved` al crear la entrada
+  del diario, `alert_created` al crear la regla, `watchlist_item_added`
+  solo en alta nueva. `app_opened` ya se emitía desde Inicio.
+
 ## Lo que falta para que mida de verdad
 
-Instrumentar los emisores: `app_opened` al cargar Inicio,
-`portfolio_reconciled` al cuadrar una importación, `thesis_published`
-al publicar, `decision_saved` al guardar, `digest_opened` por canal.
-Hasta entonces el panel dirá cero, y ese cero es honesto.
+`portfolio_reconciled` al cuadrar una importación (frente importación),
+`thesis_published` al publicar (frente tesis), `account_created` al
+aprobar la cuenta, `onboarding_step_completed` desde la tarjeta de
+primeros pasos y `digest_opened` por canal al abrir el deep link.
+Hasta entonces esas cifras dirán cero, y ese cero es honesto.

@@ -24,7 +24,15 @@ Definiciones exactas (dia = dia natural Europe/Madrid):
   dias naturales incluyendo hoy. Stickiness = DAU/MAU.
 - Activacion: primera cartera reconciliada (portfolio_reconciled) Y
   primera tesis publicada (thesis_published); la fecha de activacion es
-  la mas tardia de las dos primeras veces.
+  la mas tardia de las dos primeras veces. El tiempo a activacion se
+  mide en minutos desde el primer evento del actor (o account_created
+  si existe) hasta ese instante: mediana, p90 y % en <=5 minutos, que
+  es el objetivo de activacion para 1.000 MAU. Sin emisores de ambos
+  eventos el panel dice cero, y ese cero es honesto.
+- Primera decision: primer decision_saved; % de activados que llegan
+  a ella y minutos medianos desde el primer evento.
+- Embudo onboarding: actores distintos por paso completado
+  (onboarding_step_completed.step), primera vez por actor y paso.
 - Retencion Dn: de la cohorte cuyo primer evento fue el dia D (o
   account_created si existe), % activo exactamente el dia D+n. Las
   cohortes inmaduras (D+n > hoy) no entran en el denominador.
@@ -51,7 +59,7 @@ EVENT_PROPS: dict[str, dict[str, frozenset[str]]] = {
     "daily_brief_viewed": {"source": frozenset({"inicio", "digest", "push", "telegram", "email"})},
     "digest_opened": {"channel": frozenset({"in_app", "email", "telegram", "push"})},
     "thesis_change_viewed": {"source": frozenset({"inicio", "alertas", "digest", "ficha"})},
-    "decision_saved": {"kind": frozenset({"mantener", "ampliar", "reducir", "salir", "vigilar"})},
+    "decision_saved": {"kind": frozenset({"mantener", "ampliar", "reducir", "salir", "vigilar", "evitar"})},
     "decision_reviewed": {"outcome": frozenset({"confirmada", "cambiada", "sin_datos"})},
     "portfolio_reconciled": {"method": frozenset({"import", "manual", "sync"})},
     "thesis_published": {},
@@ -70,6 +78,7 @@ class EventRow(NamedTuple):
     actor_key: str
     event: str
     occurred_at: datetime
+    props: dict | None = None
 
 
 def actor_key(user_id: str) -> str:
@@ -118,6 +127,31 @@ def record_event(
     return row
 
 
+def emit_product_event(db: Session, event: str, props: dict | None = None) -> None:
+    """Emisor servidor best-effort desde una ruta ya autenticada.
+
+    Lee la identidad de la sesion (db.info) como la ruta de ingesta;
+    sin usuario no emite (jobs y llamadas internas no son un usuario
+    activandose). Medir nunca rompe la accion medida: cualquier fallo
+    se traga con rollback, porque la accion principal ya hizo commit
+    antes de llamar aqui. Las rutas llaman DESPUES de su commit.
+    """
+    user_id = db.info.get("user_id")
+    if not user_id:
+        return
+    try:
+        tenant_id = db.info.get("tenant_id")
+        record_event(
+            db,
+            tenant_id=int(tenant_id) if tenant_id is not None else None,
+            user_id=str(user_id),
+            event=event,
+            props=props,
+        )
+    except Exception:  # noqa: BLE001 - la medicion es secundaria
+        db.rollback()
+
+
 def _local_day(moment: datetime) -> date:
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=UTC)
@@ -128,16 +162,28 @@ def summarize(rows: Iterable[EventRow], *, today: date) -> dict:
     """Metricas puras sobre filas (actor, evento, instante). Sin BD."""
     active_days: dict[str, set[date]] = defaultdict(set)
     first_event: dict[str, dict[str, date]] = defaultdict(dict)
+    first_moment: dict[str, dict[str, datetime]] = defaultdict(dict)
+    onboarding_steps: dict[str, set[str]] = defaultdict(set)
     event_counts: dict[str, int] = defaultdict(int)
     for row in rows:
         day = _local_day(row.occurred_at)
         if day > today:
             continue
+        moment = row.occurred_at
+        if moment.tzinfo is None:
+            moment = moment.replace(tzinfo=UTC)
         active_days[row.actor_key].add(day)
         event_counts[row.event] += 1
         seen = first_event[row.actor_key]
         if row.event not in seen or day < seen[row.event]:
             seen[row.event] = day
+        moments = first_moment[row.actor_key]
+        if row.event not in moments or moment < moments[row.event]:
+            moments[row.event] = moment
+        if row.event == "onboarding_step_completed":
+            step = (row.props or {}).get("step")
+            if step in EVENT_PROPS["onboarding_step_completed"]["step"]:
+                onboarding_steps[step].add(row.actor_key)
 
     def active_between(start: date, end: date) -> set[str]:
         return {
@@ -161,6 +207,33 @@ def summarize(rows: Iterable[EventRow], *, today: date) -> dict:
             activated_at[actor] = max(seen[name] for name in ACTIVATION_EVENTS)
     days_to_activate = [
         (activated_at[actor] - min(active_days[actor])).days for actor in activated_at
+    ]
+
+    def _start_moment(actor: str) -> datetime:
+        moments = first_moment[actor]
+        return moments.get("account_created", min(moments.values()))
+
+    def _minutes(actor: str, end: datetime) -> float:
+        return max(0.0, (end - _start_moment(actor)).total_seconds() / 60.0)
+
+    def _p90(values: list[float]) -> float | None:
+        if not values:
+            return None
+        ordered = sorted(values)
+        index = min(len(ordered) - 1, int(0.9 * len(ordered)))
+        return round(ordered[index], 2)
+
+    minutes_to_activate = [
+        _minutes(actor, max(first_moment[actor][name] for name in ACTIVATION_EVENTS))
+        for actor in activated_at
+    ]
+    within_5 = sum(1 for value in minutes_to_activate if value <= 5.0)
+    decision_actors = {
+        actor for actor, seen in first_event.items() if "decision_saved" in seen
+    }
+    minutes_to_decision = [
+        _minutes(actor, first_moment[actor]["decision_saved"])
+        for actor in decision_actors
     ]
 
     # Cohorte = dia de account_created si existe; si no, primer evento.
@@ -210,6 +283,22 @@ def summarize(rows: Iterable[EventRow], *, today: date) -> dict:
             if sum(1 for d in days if start <= d <= today) >= min_days
         )
 
+    def retention_subset(actors: set[str], offset: int) -> dict:
+        eligible = [
+            a for a in actors if cohort_day[a] + timedelta(days=offset) <= today
+        ]
+        retained = [
+            a for a in eligible if cohort_day[a] + timedelta(days=offset) in active_days[a]
+        ]
+        return {
+            "eligible": len(eligible),
+            "retained": len(retained),
+            "rate": round(len(retained) / len(eligible), 4) if eligible else None,
+        }
+
+    activated_set = set(activated_at)
+    not_activated_set = set(active_days) - activated_set
+
     return {
         "today": today.isoformat(),
         "actors_total": len(active_days),
@@ -223,8 +312,44 @@ def summarize(rows: Iterable[EventRow], *, today: date) -> dict:
             "funnel_first_time": funnel,
             "activated": len(activated_at),
             "median_days_to_activate": median(days_to_activate) if days_to_activate else None,
+            "median_minutes_to_activate": (
+                round(median(minutes_to_activate), 2) if minutes_to_activate else None
+            ),
+            "p90_minutes_to_activate": _p90(minutes_to_activate),
+            "activated_within_5min": within_5,
+            "activated_within_5min_rate": (
+                round(within_5 / len(minutes_to_activate), 4)
+                if minutes_to_activate
+                else None
+            ),
+        },
+        "onboarding_funnel_first_time": {
+            step: len(onboarding_steps.get(step, set()))
+            for step in sorted(EVENT_PROPS["onboarding_step_completed"]["step"])
+        },
+        "first_decision": {
+            "actors": len(decision_actors),
+            "activated_with_decision": len(decision_actors & activated_set),
+            "activated_with_decision_rate": (
+                round(len(decision_actors & activated_set) / len(activated_set), 4)
+                if activated_set
+                else None
+            ),
+            "median_minutes_to_first_decision": (
+                round(median(minutes_to_decision), 2) if minutes_to_decision else None
+            ),
         },
         "retention": {f"d{offset}": retention(offset) for offset in (1, 7, 30)},
+        "retention_by_activation": {
+            "activated": {
+                f"d{offset}": retention_subset(activated_set, offset)
+                for offset in (7, 30)
+            },
+            "not_activated": {
+                f"d{offset}": retention_subset(not_activated_set, offset)
+                for offset in (7, 30)
+            },
+        },
         "cohorts": cohorts,
         "event_counts": dict(sorted(event_counts.items())),
     }

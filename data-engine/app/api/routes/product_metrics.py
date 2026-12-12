@@ -61,7 +61,12 @@ def product_metrics_summary(db: Session = Depends(get_db)) -> dict:
         raise HTTPException(status_code=403, detail="solo el propietario")
     since = datetime.now(UTC) - timedelta(days=_SUMMARY_WINDOW_DAYS)
     stmt = (
-        select(ProductEvent.actor_key, ProductEvent.event, ProductEvent.occurred_at)
+        select(
+            ProductEvent.actor_key,
+            ProductEvent.event,
+            ProductEvent.occurred_at,
+            ProductEvent.props,
+        )
         .where(ProductEvent.occurred_at >= since)
         .execution_options(include_all_tenants=True)
     )
