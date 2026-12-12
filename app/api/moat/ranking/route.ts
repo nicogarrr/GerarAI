@@ -41,7 +41,14 @@ async function getHandler(request: Request) {
       { status: response.status },
     );
   }
-  const buffer = await response.arrayBuffer();
+  // El plazo también cubre la lectura del cuerpo: si vence a mitad de la
+  // descarga, arrayBuffer() rechaza y debe salir 502, no un 500 sin tratar.
+  let buffer: ArrayBuffer;
+  try {
+    buffer = await response.arrayBuffer();
+  } catch {
+    return NextResponse.json({ detail: 'Motor de research no disponible' }, { status: 502 });
+  }
   if (format === 'csv') {
     return new NextResponse(buffer, {
       headers: {
