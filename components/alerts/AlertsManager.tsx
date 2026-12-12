@@ -813,20 +813,52 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
      */
     const bulkSnoozeRef = useRef<(targets: Alert[]) => Promise<void>>(async () => {});
     const bulkDeleteRef = useRef<(targets: Alert[]) => Promise<void>>(async () => {});
+    // A16 flujos (F-7 de A15): un fallo a mitad del lote no aborta el resto
+    // ni deja la lista mintiendo. Se sigue con las demás, se recarga siempre
+    // (las ya hechas desaparecen de la vista) y el toast dice cuántas se
+    // hicieron y cuántas fallaron; Reintentar repite solo las fallidas, no
+    // el lote entero (hasta 50 server actions en serie).
+    const runBulk = async (
+        targets: Alert[],
+        op: (target: Alert) => Promise<unknown>,
+        retry: (failed: Alert[]) => Promise<void>,
+        onDone: (done: number, failed: number) => void,
+    ) => {
+        const failed: Alert[] = [];
+        let firstError: unknown = null;
+        for (const target of targets) {
+            try {
+                await op(target);
+            } catch (error) {
+                if (isNextRedirectError(error)) throw error;
+                failed.push(target);
+                firstError ??= error;
+            }
+        }
+        await loadAlerts(true);
+        if (failed.length === 0) {
+            onDone(targets.length, 0);
+        } else if (failed.length < targets.length) {
+            onDone(targets.length - failed.length, failed.length);
+            showErrorToast(firstError, { onRetry: () => void retry(failed) });
+        } else {
+            showErrorToast(firstError, { onRetry: () => void retry(failed) });
+        }
+    };
     const handleBulkSnooze = async (targets: Alert[]) => {
         if (!mayMutate() || targets.length === 0 || bulkWorking) return;
         const until = endOfLocalDay(localDateAfter(7));
         if (!until) return;
         setBulkWorking(true);
         try {
-            for (const target of targets) {
-                await setAlertSnooze(target._id, until);
-            }
-            await loadAlerts(true);
-            toast.success(ti('alerts.toast.bulkSnoozed', { count: targets.length, date: f.formatUserDate(localDateAfter(7)) }));
-        } catch (error) {
-            if (isNextRedirectError(error)) throw error;
-            showErrorToast(error, { onRetry: () => void bulkSnoozeRef.current(targets) });
+            await runBulk(
+                targets,
+                (target) => setAlertSnooze(target._id, until),
+                (failed) => bulkSnoozeRef.current(failed),
+                (done, failed) => failed === 0
+                    ? toast.success(ti('alerts.toast.bulkSnoozed', { count: done, date: f.formatUserDate(localDateAfter(7)) }))
+                    : toast.warning(ti('alerts.toast.bulkSnoozedPartial', { done, total: targets.length, failed, date: f.formatUserDate(localDateAfter(7)) })),
+            );
         } finally {
             setBulkWorking(false);
         }
@@ -835,14 +867,14 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
         if (!mayMutate() || targets.length === 0 || bulkWorking) return;
         setBulkWorking(true);
         try {
-            for (const target of targets) {
-                await deleteAlert(target._id);
-            }
-            await loadAlerts(true);
-            toast.success(ti('alerts.toast.bulkDeleted', { count: targets.length }));
-        } catch (error) {
-            if (isNextRedirectError(error)) throw error;
-            showErrorToast(error, { onRetry: () => void bulkDeleteRef.current(targets) });
+            await runBulk(
+                targets,
+                (target) => deleteAlert(target._id),
+                (failed) => bulkDeleteRef.current(failed),
+                (done, failed) => failed === 0
+                    ? toast.success(ti('alerts.toast.bulkDeleted', { count: done }))
+                    : toast.warning(ti('alerts.toast.bulkDeletedPartial', { done, total: targets.length, failed })),
+            );
         } finally {
             setBulkWorking(false);
         }
