@@ -56,7 +56,8 @@ NO se traducen (errores internos de API; el frontend no los muestra en crudo):
 
 ## Pendiente conocido (v1)
 
-Las cadenas deterministas del chat (small talk, respuestas de impuestos,
-fallbacks "La respuesta tardo demasiado...", "El asistente esta ocupado...")
-siguen en espanol: el mandato cubria prompts LLM. Candidato a carril de
-seguimiento.
+Las cadenas deterministas del chat ya siguen el idioma activo: small talk
+(`brain_service.small_talk_answer`), plazo agotado y saturacion de la ruta
+(`busy_answer`/`timeout_answer` en `app/api/routes/chat.py`) y el fallback de
+plazo de `ChatService`. Quedan en espanol las respuestas deterministas de
+impuestos del chat; candidato a carril de seguimiento.

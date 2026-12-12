@@ -34,6 +34,29 @@ _live_workers = 0
 _live_lock = threading.Lock()
 
 
+def busy_answer() -> str:
+    """Respuesta fija de saturacion, en el idioma de la peticion.
+
+    Con el flag i18n apagado siempre es el espanol historico, byte a byte;
+    con locale EN la UI inglesa deja de recibir el aviso en espanol (era el
+    pendiente conocido de data-engine/docs/i18n-generation.md).
+    """
+    from app.core.i18n import current_language
+
+    if current_language() == "en":
+        return "The assistant is busy with other questions; please try again in a moment."
+    return "El asistente está ocupado con otras consultas; vuelve a intentarlo en un momento."
+
+
+def timeout_answer() -> str:
+    """Respuesta fija de plazo agotado, en el idioma de la peticion (ver busy_answer)."""
+    from app.core.i18n import current_language
+
+    if current_language() == "en":
+        return "The answer took too long; please try again in a moment."
+    return "La respuesta tardó demasiado; vuelve a intentarlo en un momento."
+
+
 def _log_stuck_worker(ident: int | None, waited: float) -> None:
     """Deja en el log DONDE esta parado el hilo (solo lineas de codigo, sin datos)."""
     frame = sys._current_frames().get(ident) if ident is not None else None
@@ -114,7 +137,7 @@ async def chat(payload: ChatRequest, db: Session = Depends(get_db)) -> ChatRespo
     if busy:
         logger.warning("chat busy: %d live workers", CHAT_MAX_LIVE_WORKERS)
         return ChatResponse(
-            answer="El asistente está ocupado con otras consultas; vuelve a intentarlo en un momento.",
+            answer=busy_answer(),
             sources=[], model="deterministic", confidence=0,
             llm_trace={"path": "chat_busy", "fallback": True, "fallback_reason": "chat_busy"},
         )
@@ -128,14 +151,14 @@ async def chat(payload: ChatRequest, db: Session = Depends(get_db)) -> ChatRespo
                 raise  # TimeoutError propio del servicio, no el muro
             _log_stuck_worker(worker["ident"], waited)
             response = ChatResponse(
-                answer="La respuesta tardó demasiado; vuelve a intentarlo en un momento.",
+                answer=timeout_answer(),
                 sources=[], model="deterministic", confidence=0,
                 llm_trace={"path": "chat_hard_deadline", "fallback": True, "fallback_reason": "chat_hard_deadline",
                            "deadline_seconds": get_settings().chat_total_timeout_seconds},
             )
     except TimeoutError:
         response = ChatResponse(
-            answer="La respuesta tardó demasiado; vuelve a intentarlo en un momento.",
+            answer=timeout_answer(),
             sources=[], model="deterministic", confidence=0,
             llm_trace={"fallback": True, "fallback_reason": "chat_total_deadline",
                        "deadline_seconds": get_settings().chat_total_timeout_seconds},
