@@ -86,7 +86,10 @@ def fair_value_plausible(fair_value: float | None, price: float | None) -> bool:
     if value <= 0 or close <= 0:
         return False
     low, high = PLAUSIBILITY_BAND
-    return low <= value / close <= high
+    # Epsilon relativo: 2,4/12 = 0,19999999999999998 en binario y el borde
+    # exacto 0,2x (documentado como incluido) quedaba fuera sin el.
+    ratio = value / close
+    return low * (1 - 1e-9) <= ratio <= high * (1 + 1e-9)
 
 
 @dataclass(frozen=True)

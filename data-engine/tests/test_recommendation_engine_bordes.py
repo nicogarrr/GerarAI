@@ -299,7 +299,7 @@ def test_stale_or_unpublishable_fair_value_caps_at_watch_with_notice(monkeypatch
     capped = _score(**_study_inputs(blocks=10, **flags))
     assert capped.verdict == "vigilar"
     assert capped.score == 95
-    assert "Aviso: el valor justo está desactualizado o no es publicable" in capped.what
+    assert "Aviso: el valor justo está desactualizado, no es publicable o cae fuera de la banda de plausibilidad" in capped.what
     ok = _score(**_study_inputs(blocks=10))
     assert ok.verdict == "estudiar"
     assert "Aviso" not in ok.what
@@ -308,7 +308,7 @@ def test_stale_or_unpublishable_fair_value_caps_at_watch_with_notice(monkeypatch
 def test_the_cap_notice_is_in_english_and_never_added_when_already_below_study(monkeypatch):
     _with_score(monkeypatch, 95)
     rec = _score(**_study_inputs(blocks=10, stale=True), language="en")
-    assert rec.verdict == "vigilar" and "Notice: the fair value is stale or not publishable" in rec.what
+    assert rec.verdict == "vigilar" and "Notice: the fair value is stale, not publishable or outside the plausibility band" in rec.what
     _with_score(monkeypatch, 50)
     rec = _score(**_study_inputs(blocks=10, stale=True))
     assert rec.verdict == "vigilar" and "Aviso" not in rec.what
@@ -589,3 +589,37 @@ def test_what_texts_for_each_verdict_in_both_languages(monkeypatch):
     assert _score(**_study_inputs(blocks=10), language="en").what == (
         "Study ACME in depth: 15.0% upside vs fair value, score 95/100, confidence 100%."
     )
+
+
+# ------------------------------------------------- banda de plausibilidad
+
+def test_out_of_band_fair_value_scores_no_valuation_points():
+    # A21/A22: PRM valor 322,04 frente a cierre 12 (26,8x) daba upside
+    # 2.583 % y los 35 puntos de valoracion; #8180 corto los niveles pero
+    # no la recomendacion. Fuera de banda 0,2x-5x: 0 puntos y aviso.
+    rec = _score(fair_value=_fv(322.04), price=12.0)
+    assert rec.score_components["valoracion"] == 0
+    assert rec.fair_value["plausible"] is False
+    assert any("banda de plausibilidad" in r for r in rec.risks)
+    assert any("no se puntúa" in w for w in rec.why)
+
+
+def test_out_of_band_fair_value_never_reaches_estudiar():
+    rec = _score(
+        fair_value=_fv(322.04), price=12.0,
+        thesis_version=3, thesis_status="published",
+        analyst_target_mean=15.0, analyst_count=4,
+        screener_matches=["a", "b"], catalysts=[{"title": "x"}, {"title": "y"}],
+        news=[{"title": "n", "impact_direction": "positive"}],
+        insider_buys=3, insider_sells=0, institutional_buying=True,
+        dca_level=4, held=True, portfolio_weight_pct=5.0,
+    )
+    assert rec.verdict != "estudiar"
+    assert rec.confidence <= 0.5
+
+
+def test_band_edges_still_score():
+    # 5x y 0,2x exactos estan dentro de banda (bordes incluidos).
+    assert _score(fair_value=_fv(500.0)).score_components["valoracion"] == 35
+    rec = _score(fair_value=_fv(20.0))
+    assert rec.fair_value["plausible"] is True

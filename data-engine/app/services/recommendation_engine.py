@@ -52,7 +52,10 @@ Fuentes reutilizadas (todas leídas, ninguna reescrita):
 
 Regla de puntuación (máx. 100, documentada en ``docs/recomendaciones-motor.md``)
 -------------------------------------------------------------------------------
-* valoración (upside frente al valor justo): 0–35
+* valoración (upside frente al valor justo): 0–35; un valor justo fuera
+  de la banda de plausibilidad del motor (0,2x–5x el precio, la misma de
+  los niveles #8180) puntúa 0: un DCF a 26x el precio no es potencial,
+  es una cifra que el propio motor marca como no plausible
 * tesis publicada vigente: 0–10
 * consenso de analistas: 0–10 (un objetivo por debajo del precio o una
   recomendación de venta/reducción no puntúan)
@@ -73,8 +76,9 @@ cuenta si la tesis está publicada (un borrador no es una tesis publicada).
 Veredictos (acciones de investigación, nunca órdenes):
 
 * ``estudiar``: puntuación >= 65, confianza >= 0,5 y upside >= 15 %, con un
-  valor justo vigente y publicable. Si el valor justo está desactualizado
-  o no es publicable, el tope es ``vigilar`` y la recomendación lo avisa.
+  valor justo vigente, publicable y dentro de la banda de plausibilidad.
+  Si el valor justo está desactualizado, no es publicable o cae fuera de
+  banda, el tope es ``vigilar`` y la recomendación lo avisa.
 * ``vigilar``: puntuación >= 40.
 * ``no_prioritaria``: resto.
 * ``sin_base``: sin valor justo (``SIN_DATOS``).
@@ -89,6 +93,8 @@ import logging
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
+
+from app.services.valuation_level_provider import fair_value_plausible
 
 logger = logging.getLogger(__name__)
 
@@ -230,6 +236,16 @@ class RecommendationInputs:
         except (TypeError, ValueError):
             return None
 
+    @property
+    def fair_value_plausible(self) -> bool | None:
+        """Valor/precio en la banda 0,2x-5x del motor; None si no hay cifra comparable."""
+        if self.fair_value is None or self.price is None or self.price <= 0:
+            return None
+        value = self.fair_value.get("value")
+        if value is None:
+            return None
+        return fair_value_plausible(value, self.price)
+
 
 @dataclass
 class Recommendation:
@@ -287,8 +303,10 @@ class Recommendation:
 # ------------------------------------------------------------- puntuación
 
 
-def _valuation_points(upside: float | None) -> int:
-    if upside is None:
+def _valuation_points(upside: float | None, plausible: bool | None = True) -> int:
+    if upside is None or plausible is False:
+        # Fuera de banda 0,2x-5x no hay puntos de valoracion: el upside de
+        # una cifra no plausible (A21: PRM 26,8x) no es una senal.
         return 0
     if upside >= 0.30:
         return 35
@@ -326,7 +344,7 @@ def _is_negative_recommendation(text: str | None) -> bool:
 def _score_components(inp: RecommendationInputs) -> dict[str, int]:
     """Puntos por bloque. Un bloque ausente suma 0 y queda en SIN_DATOS."""
     comps: dict[str, int] = {}
-    comps["valoracion"] = _valuation_points(inp.upside_pct)
+    comps["valoracion"] = _valuation_points(inp.upside_pct, inp.fair_value_plausible)
     comps["tesis"] = 10 if inp.thesis_version is not None and inp.thesis_status == "published" else 0
     if inp.analyst_target_mean is not None and inp.price is not None and inp.price > 0:
         analyst_upside = (inp.analyst_target_mean - inp.price) / inp.price
@@ -453,6 +471,7 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
             "as_of": fair.get("as_of"),
             "thesis_version": fair.get("thesis_version"),
             "reason": fair.get("reason"),
+            "plausible": inp.fair_value_plausible,
         }
         fv_label = (
             f"Valor justo {fair_value['value']} {fair_value.get('currency') or ''} "
@@ -468,6 +487,17 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
                 "El valor justo procede de una tesis desactualizada: la cifra puede no reflejar los datos actuales."
                 if not english
                 else "The fair value comes from a stale thesis: it may not reflect current data."
+            )
+        if fair_value["plausible"] is False:
+            ratio = float(fair_value["value"]) / float(inp.price) if inp.price else 0.0
+            risks.append(
+                f"El valor justo es {ratio:.2f}x el precio, fuera de la banda de plausibilidad "
+                "0,2x-5x del motor: se muestra con aviso, pero no puntúa como potencial ni "
+                "permite el veredicto «estudiar»."
+                if not english
+                else f"The fair value is {ratio:.2f}x the price, outside the engine's 0.2x-5x "
+                "plausibility band: it is shown with this warning, but it scores no upside "
+                "points and cannot support a 'study' verdict."
             )
         if not fair_value["publishable"]:
             risks.append(
@@ -494,6 +524,12 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
             if not english
             else f"Upside vs fair value: {_fmt_pct(upside)}"
         )
+        if inp.fair_value_plausible is False:
+            upside_label += (
+                " (fuera de la banda de plausibilidad 0,2x-5x: no se puntúa)"
+                if not english
+                else " (outside the 0.2x-5x plausibility band: not scored)"
+            )
         why.append(upside_label)
         if upside < 0:
             risks.append(
@@ -724,6 +760,9 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
         if not fair_value["publishable"]:
             confidence = min(confidence, 0.5)
             confidence_cap, confidence_cap_reason = 0.5, "not_publishable"
+        if fair_value.get("plausible") is False and confidence > 0.5:
+            confidence = 0.5
+            confidence_cap, confidence_cap_reason = 0.5, "fair_value_not_plausible"
     components = _score_components(inp)
     present_blocks = [b for b in DATA_BLOCKS if b in present]
 
@@ -762,9 +801,11 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
     score = int(sum(components.values()))
     score = max(0, min(100, score))
 
-    # Un valor justo desactualizado o no publicable nunca permite «estudiar»:
-    # el tope es «vigilar», con aviso.
-    fair_value_capped = bool(fair_value["stale"] or not fair_value["publishable"])
+    # Un valor justo desactualizado, no publicable o fuera de la banda de
+    # plausibilidad nunca permite «estudiar»: el tope es «vigilar», con aviso.
+    fair_value_capped = bool(
+        fair_value["stale"] or not fair_value["publishable"] or fair_value.get("plausible") is False
+    )
     capped_from_study = False
     if score >= 65 and confidence >= 0.5 and (upside is not None and upside >= 0.15):
         if fair_value_capped:
@@ -800,9 +841,9 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
 
     if capped_from_study:
         what += (
-            " Aviso: el valor justo está desactualizado o no es publicable, así que el veredicto se limita a vigilar."
+            " Aviso: el valor justo está desactualizado, no es publicable o cae fuera de la banda de plausibilidad, así que el veredicto se limita a vigilar."
             if not english
-            else " Notice: the fair value is stale or not publishable, so the verdict is capped at watch."
+            else " Notice: the fair value is stale, not publishable or outside the plausibility band, so the verdict is capped at watch."
         )
 
     return Recommendation(
