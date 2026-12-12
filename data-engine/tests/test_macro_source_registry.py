@@ -84,8 +84,9 @@ def test_routing_us_questions_reach_the_new_live_sources():
     assert [s.id for s in sources_for_question("¿Qué dice el Banco Mundial sobre el PIB de México?")] == [
         "worldbank"
     ]
-    # INE (fuente primaria) y OCDE responden ambas, cada una citada.
-    assert [s.id for s in sources_for_question("¿Cómo está el paro en España según la OCDE?")] == ["ine", "oecd"]
+    # Eurostat geo=ES (#8327), INE (primaria, tras flag) y OCDE responden
+    # las tres, cada una citada; ninguna via duplica a la otra.
+    assert [s.id for s in sources_for_question("¿Cómo está el paro en España según la OCDE?")] == ["eurostat", "ine", "oecd"]
     assert [s.id for s in sources_for_question("¿Cuánta población tiene Estados Unidos según el censo?")] == [
         "census"
     ]
@@ -218,3 +219,11 @@ def test_new_source_registers_as_a_row_not_brain_code(monkeypatch):
     )
     monkeypatch.setattr(registry, "MACRO_SOURCES", (*registry.MACRO_SOURCES, fake))
     assert [s.id for s in registry.sources_for_question("¿qué dice la fuentefalsa?")] == ["fuentefalsa"]
+
+
+def test_routing_eurostat_spain_keywords():
+    # #8327 trajo el fetcher geo=ES: «paro/PIB de España» ya enruta a
+    # Eurostat (junto a INE/OCDE cuando estén), sin fingir el área euro.
+    assert "eurostat" in [s.id for s in sources_for_question("¿Cuál es el paro de España?")]
+    assert "eurostat" in [s.id for s in sources_for_question("¿Y el PIB de España?")]
+    assert "eurostat" in [s.id for s in sources_for_question("paro de España según Eurostat")]

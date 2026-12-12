@@ -97,6 +97,11 @@ MACRO_SOURCES: tuple[MacroSourceSpec, ...] = (
             r"pib\s+(?:del\s+|de\s+la\s+)?(?:[aá]rea|zona|euro)",
             r"unemployment\s+(?:in\s+the\s+)?euro",
             r"(?:gdp|pib)\s+euro(?:peo|zone|area|\s+area)",
+            # España (geo=ES en el fetcher desde #8327): paro y PIB de
+            # España también enrutan a Eurostat, junto a INE/OCDE.
+            r"(?:paro|pib)\s+(?:de\s+|en\s+)?espa[nñ]a",
+            r"eurostat[^.]{0,40}(?:espa[nñ]a|spain)",
+            r"(?:paro|pib|ipc|inflaci[oó]n)\s+(?:de\s+espa[nñ]a\s+)?(?:seg[uú]n\s+|de\s+)?eurostat",
         ),
     ),
     MacroSourceSpec(
