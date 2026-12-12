@@ -61,6 +61,13 @@ describe('buildChangeEvents', () => {
     });
     expect(events).toHaveLength(4);
   });
+  it('una source_url que no es http(s) no se pinta como fuente', () => {
+    const events = buildChangeEvents({
+      changes: [], reviews: [],
+      alerts: [alert(1, null, 'javascript:alert(1)'), alert(2, null, 'https://a.com/x')],
+    });
+    expect(events.flatMap((e) => e.sourceUrls)).toEqual(['https://a.com/x']);
+  });
   it('ordena por fecha más reciente y marca revisión abierta solo con estado abierto', () => {
     const events = buildChangeEvents({ changes: [change(1), change(5)], reviews: [review(1, { thesis_change_id: 1, status: 'resolved' })], alerts: [] });
     expect(events[0].changes[0].id).toBe(5);

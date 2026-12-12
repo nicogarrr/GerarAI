@@ -13,6 +13,7 @@ import { groupReviews } from '@/lib/research/review-groups';
 import { buildChangeEvents, isOpenReview, paginate, type ChangeDirection, type ChangeEvent, type EventAlert, type EventReview } from '@/lib/research/change-events';
 import type { ResearchThesisChange } from '@/lib/actions/research.actions';
 import { openBrain } from '@/lib/brain/open-brain';
+import { actOnTriggeredAlert } from '@/lib/actions/alerts.actions';
 import { markEarlyOpenHydrated } from '@/lib/early-open';
 import { Pager } from './Pager';
 
@@ -44,6 +45,35 @@ const DIRECTION_CLASS: Record<ChangeDirection, string> = {
 function EventCard({ event, ticker, open, onToggle }: { event: ChangeEvent; ticker: string; open?: boolean; onToggle?: (open: boolean) => void }) {
   const t = useT();
   const locale = useLocale();
+  // Decision del usuario sobre el aviso, en la propia tarjeta (tesis viva:
+  // el recorrido termina en una decision, no en otro resumen ni en un chat).
+  const [decided, setDecided] = useState<ReadonlySet<number>>(new Set());
+  const [decisionError, setDecisionError] = useState(false);
+  const [deciding, setDeciding] = useState(false);
+  const openAlerts = event.alerts.filter(
+    (a) => !decided.has(a.id) && (a.status == null || a.status === 'open' || a.status === 'acknowledged'),
+  );
+  const decide = async (action: 'acknowledge' | 'resolve') => {
+    if (deciding) return;
+    setDecisionError(false);
+    setDeciding(true);
+    // Fallo a mitad: los avisos ya decididos quedan decididos (no se
+    // reintentan ni se dice que siguen abiertos); solo queda el resto.
+    const done: number[] = [];
+    try {
+      for (const alert of openAlerts) {
+        await actOnTriggeredAlert(alert.id, action);
+        done.push(alert.id);
+      }
+    } catch {
+      setDecisionError(true);
+    } finally {
+      if (done.length) {
+        setDecided((prev) => new Set([...prev, ...done]));
+      }
+      setDeciding(false);
+    }
+  };
   const dateTime = (value: string | null | undefined) => formatUserDateTime(value, undefined, undefined, locale);
   const lead = event.changes[0];
   const openReview = event.reviews.find((r) => isOpenReview(r.status));
@@ -65,6 +95,14 @@ function EventCard({ event, ticker, open, onToggle }: { event: ChangeEvent; tick
       {title.note ? <p className="mt-2 text-xs text-amber-300">{title.note}</p> : null}
       <p className="mt-2 text-xs text-gray-500">{event.latest ? t('research.changesFeed.dateMadrid', { date: dateTime(event.latest) }) : t('research.changesFeed.unknownDate')}</p>
       {touches.length ? <p className="mt-1 text-xs text-gray-500">{t('research.changesFeed.affectedAssumption', { items: touches.join(' · ') })}</p> : null}
+      {event.sourceUrls.length ? (
+        <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-500">
+          <span>{t('research.changesFeed.sources')}</span>
+          {event.sourceUrls.map((url) => (
+            <a className="inline-flex min-h-11 items-center text-teal-300 underline decoration-gray-700 underline-offset-4 hover:text-teal-200 sm:min-h-0" href={url} key={url} rel="noreferrer" target="_blank">{t('research.changesFeed.openSource')}</a>
+          ))}
+        </p>
+      ) : null}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {openReview ? (
           <button
@@ -79,7 +117,15 @@ function EventCard({ event, ticker, open, onToggle }: { event: ChangeEvent; tick
           </button>
         ) : null}
         <Link className="inline-flex min-h-11 items-center text-xs text-teal-300 underline decoration-gray-700 underline-offset-4 hover:text-teal-200" href={`/research/${encodeURIComponent(ticker)}?view=thesis`}>{t('research.changesFeed.viewThesis')}</Link>
+        {openAlerts.length ? (
+          <>
+            <button className="min-h-11 rounded-lg border border-gray-700 px-3 text-sm text-gray-200 transition hover:border-teal-500 hover:text-teal-200 disabled:opacity-50" disabled={deciding} onClick={() => void decide('acknowledge')} type="button">{t('research.changesFeed.keepThesis')}</button>
+            <button className="min-h-11 rounded-lg border border-gray-700 px-3 text-sm text-gray-200 transition hover:border-teal-500 hover:text-teal-200 disabled:opacity-50" disabled={deciding} onClick={() => void decide('resolve')} type="button">{t('research.changesFeed.closeNotice')}</button>
+          </>
+        ) : null}
       </div>
+      {decided.size && !openAlerts.length && !decisionError ? <p className="mt-2 text-xs text-teal-300">{t('research.changesFeed.decisionSaved')}</p> : null}
+      {decisionError ? <p className="mt-2 text-xs text-amber-300">{t('research.changesFeed.decisionError')}</p> : null}
       {records > 1 || event.reviews.length || event.alerts.length ? (
         <details className="mt-3 text-sm text-gray-400" onToggle={onToggle ? (e) => onToggle(e.currentTarget.open) : undefined} open={open ?? false}>
           <summary className="min-h-11 cursor-pointer text-xs text-gray-400 sm:min-h-0">{t('research.changesFeed.viewRecords', { count: records })}</summary>

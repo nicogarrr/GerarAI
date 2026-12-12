@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ChangesFeed } from '@/components/research/ChangesFeed';
+
+const actOnTriggeredAlert = vi.hoisted(() => vi.fn(async () => ({})));
+vi.mock('@/lib/actions/alerts.actions', () => ({ actOnTriggeredAlert }));
 import { ExpectationsList, type ExpectationRow } from '@/components/research/ExpectationsList';
 import { DocumentsList } from '@/components/research/DocumentsList';
 
@@ -39,6 +42,40 @@ describe('ChangesFeed', () => {
     expect(cards).toHaveLength(1);
     expect(within(cards[0]).getByText('Revisar guía')).toBeTruthy();
     expect(within(cards[0]).getByRole('button', { name: 'Abrir en el Cerebro' })).toBeTruthy();
+  });
+  it('tesis viva: la tarjeta abre la fuente exacta y termina en decisión', async () => {
+    const alerts = [{
+      id: 9, review_id: null, severity: 'high', status: 'open',
+      message: 'Salta un criterio de invalidación de la tesis',
+      created_at: '2026-10-02T00:00:00Z',
+      source_url: 'https://www.sec.gov/Archives/edgar/data/1/0001/pool-20251231.htm',
+    }];
+    render(<ChangesFeed alerts={alerts} changes={[mk(1)]} reviews={[]} ticker="POOL" />);
+    const source = screen.getByRole('link', { name: 'Abrir la fuente' });
+    expect(source.getAttribute('href')).toContain('sec.gov');
+    fireEvent.click(screen.getByRole('button', { name: 'Lo he revisado, mantengo la tesis' }));
+    expect(actOnTriggeredAlert).toHaveBeenCalledWith(9, 'acknowledge');
+    expect(await screen.findByText('Decisión guardada.')).toBeTruthy();
+  });
+  it('fallo a mitad: lo ya decidido no se reintenta', async () => {
+    actOnTriggeredAlert.mockClear();
+    actOnTriggeredAlert
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new Error('boom'))
+      .mockResolvedValue({});
+    const url = 'https://www.sec.gov/Archives/edgar/data/1/0001/pool-20251231.htm';
+    const alerts = [9, 10].map((id) => ({
+      id, review_id: null, severity: 'high', status: 'open',
+      message: 'Salta un criterio de invalidación de la tesis',
+      created_at: '2026-10-02T00:00:00Z', source_url: url,
+    }));
+    render(<ChangesFeed alerts={alerts} changes={[]} reviews={[]} ticker="POOL" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar el aviso' }));
+    expect(await screen.findByText(/No se pudo guardar tu decisión/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar el aviso' }));
+    await waitFor(() => expect(actOnTriggeredAlert).toHaveBeenCalledTimes(3));
+    // El reintento solo toca el aviso que fallo (10), no el ya cerrado (9).
+    expect(actOnTriggeredAlert.mock.calls.map((c) => c[0])).toEqual([9, 10, 10]);
   });
 });
 

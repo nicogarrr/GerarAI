@@ -1472,7 +1472,13 @@
     "filterAlerts": "Alertas",
     "emptyFiltered": "Ningún suceso coincide con este filtro.",
     "empty": "Sin cambios materiales registrados.",
-    "pagerUnit": "sucesos"
+    "pagerUnit": "sucesos",
+    "sources": "Fuentes:",
+    "openSource": "Abrir la fuente",
+    "keepThesis": "Lo he revisado, mantengo la tesis",
+    "closeNotice": "Cerrar el aviso",
+    "decisionError": "No se pudo guardar tu decisión; el aviso sigue abierto.",
+    "decisionSaved": "Decisión guardada."
   },
   "documentsList": {
     "searchAria": "Buscar documentos",
