@@ -577,12 +577,14 @@ class ScreenerService:
         context_by_company = context_observations(db, referenced_names, companies)
         timings["context_read"] = (perf_counter() - t0) * 1000
         t0 = perf_counter()
+        fx_cache: dict[str, Any] = {}
         for company in companies:
             observations = self._observations_from_rows(
                 calculated_by_company.get(company.id, []),
                 facts_by_company.get(company.id, []),
             )
             observations.update(context_by_company.get(company.id, {}))
+            self._convert_monetary_to_usd(db, observations, fx_cache)
             self._custom_metrics(observations, definitions)
             values = {key: item.value for key, item in observations.items()}
             names_with_data.update(name for name in used_names if name in observations)
@@ -859,6 +861,37 @@ class ScreenerService:
                     expanded.add(dependency)
                     pending.append(dependency)
         return expanded
+
+    @staticmethod
+    def _convert_monetary_to_usd(
+        db: Session, observations: dict[str, Observation], fx_cache: dict[str, Any]
+    ) -> None:
+        """Importes absolutos a USD común antes de comparar (A20).
+
+        A19 declaró la divisa real de cada hecho, pero el criterio seguía
+        comparando en divisa de reporte: ``revenue > 1000`` (M) era 1.000 M
+        EUR para una emisora EUR y 1.000 M USD para una USD, y el ranking
+        ordenaba yenes contra dólares. Ahora toda observación cuya unidad
+        es una divisa (no ratios, no «EUR/share») se convierte a USD con el
+        tipo vigente point-in-time de ``resolve_fx`` (≤7 días, nunca futuro)
+        y la fila lo declara vía ``left_unit="USD"`` y la fuente. Sin tipo
+        válido se conserva el importe con su divisa real (comportamiento
+        A19): nunca un tipo inventado ni un dato borrado por falta de FX.
+        """
+        from app.valuation.currency import is_currency_code, resolve_fx
+
+        for obs in observations.values():
+            unit = (obs.unit or "").strip()
+            if not unit or unit == "USD" or not is_currency_code(unit):
+                continue
+            if unit not in fx_cache:
+                fx_cache[unit] = resolve_fx(db, unit, "USD", date.today())
+            fx = fx_cache[unit]
+            if fx is None:
+                continue
+            obs.value = obs.value * Decimal(str(fx.rate))
+            obs.unit = "USD"
+            obs.source = f"{obs.source} · FX {unit}→USD {fx.rate_date or ''}".strip()
 
     @staticmethod
     def _criterion(item: dict[str, Any]) -> dict[str, str]:
