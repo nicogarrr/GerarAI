@@ -263,7 +263,12 @@ def _milestones_block(
     db: Session, thesis: ThesisVersion, headings: list[str]
 ) -> CompletenessBlock:
     catalysts = [c for c in (thesis.catalysts or []) if isinstance(c, dict)]
-    dated = [c for c in catalysts if str(c.get("date") or c.get("when") or "").strip()]
+    # A24: misma lectura de claves que thesis_watch (due_date incluido);
+    # un catalizador fechado con due_date contaba como sin fecha aqui.
+    dated = [
+        c for c in catalysts
+        if str(c.get("date") or c.get("when") or c.get("due_date") or "").strip()
+    ]
     section = _any_heading(
         headings, "hitos", "cuello", "bottleneck", "milestone", "que vigilar", "what to watch"
     )
