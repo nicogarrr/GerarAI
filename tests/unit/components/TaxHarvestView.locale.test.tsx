@@ -43,6 +43,27 @@ describe('TaxHarvestView: moneda con el idioma activo', () => {
         expect(text).not.toContain('1,234.56');
     });
 
+    it('móvil: tarjeta por candidato (computable y recompra sin scroll lateral) y glosario en pantalla', () => {
+        const { container } = render(
+            <LocaleProvider locale="es">
+                <TaxHarvestView harvest={HARVEST} year={2026} force={false} />
+            </LocaleProvider>,
+        );
+        const text = container.textContent ?? '';
+        // Glosario latente/bloqueada/computable junto a las cifras.
+        expect(text).toContain('Qué significan estas cifras');
+        expect(text).toContain('aún no es real porque no has vendido');
+        expect(text).toContain('2 meses anteriores o posteriores');
+        // Tarjeta móvil (sm:hidden) con el candidato; la tabla queda para >=sm.
+        const cards = container.querySelector('div.sm\\:hidden');
+        expect(cards?.textContent).toContain('ACS');
+        expect(cards?.textContent).toContain('Computable');
+        expect(cards?.textContent).toContain('No recomprar hasta');
+        const tableWrap = container.querySelector('table')?.parentElement;
+        expect(tableWrap?.className).toContain('hidden');
+        expect(tableWrap?.className).toContain('sm:block');
+    });
+
     it('en inglés: el mismo dato sale «1,234.56» (formato no incrustado a fuego)', () => {
         const { container } = render(
             <LocaleProvider locale="en">

@@ -310,7 +310,14 @@
     "loading": "Loading tax-loss harvesting…",
     "loadError": "Tax-loss harvesting could not be loaded. Try again.",
     "yearEnd": "{days} days left until year end ({date}): the sale must happen before that date to offset this year's gains, without buying back homogeneous securities in the two months before or after.",
-    "expiringCarry": "Carried-forward losses expiring this year if not absorbed: {amount}"
+    "expiringCarry": "Carried-forward losses expiring this year if not absorbed: {amount}",
+    "glossaryTitle": "What these figures mean",
+    "glossaryLatentTerm": "Unrealised loss",
+    "glossaryLatentDef": "what you would lose if you sold today at that price; it is not real yet because you have not sold.",
+    "glossaryBlockedTerm": "Blocked (2 months)",
+    "glossaryBlockedDef": "the part you could not offset this year if you repurchase substantially identical securities within 2 months before or after the sale.",
+    "glossaryComputableTerm": "Computable",
+    "glossaryComputableDef": "the part of the loss that would offset this year’s gains if you sold and did not repurchase until the date shown."
   },
   "notice": {
     "title": "Indicative only, not tax advice",
