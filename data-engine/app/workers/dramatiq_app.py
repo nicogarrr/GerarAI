@@ -3630,7 +3630,19 @@ def _periodic_filing_items(service, company, general_items) -> tuple[list, list]
 
 
 @dramatiq.actor(max_retries=2, min_backoff=15_000, queue_name=SEC_QUEUE_NAME, time_limit=ACTOR_TIME_LIMIT_MS)
-@_coalesce_on_success("refresh_sec_filings", 210 * 60, ("tenant_id", "ticker", "start_after"))
+# ok_statuses incluye "partial": en este actor "partial" no es un fallo, es
+# "chunk terminado, continuacion encolada" (SecBatch). Sin esto el claim se
+# liberaba al terminar cada chunk y una copia duplicada del mismo chunk
+# (tenant, ticker, start_after) se re-ejecutaba entera en vez de skippear,
+# generando otra continuacion: la cola sec se conservaba a si misma
+# (medido en prod 2026-12-12: 754 mensajes, ~30 completados/min y ~30
+# encolados/min, profundidad neta 0 durante horas). La ventana (210 min)
+# sigue por debajo de la cadencia del scheduler (4 h), asi que el siguiente
+# barrido nunca queda suprimido; las empresas fallidas se revisitan ahi.
+@_coalesce_on_success(
+    "refresh_sec_filings", 210 * 60, ("tenant_id", "ticker", "start_after"),
+    ok_statuses=("ok", "partial"),
+)
 def refresh_sec_filings(
     tenant_id: int | None = None,
     user_id: str | None = None,
