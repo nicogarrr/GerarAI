@@ -31,8 +31,9 @@
 # OOM-eaba), scheduler 128M->256M (uso 122 MiB, 95 % del limite), compensado
 # con qdrant 640M->512M (94 MiB), worker-externa 512M->384M (108 MiB),
 # worker-documents 512M->384M (147 MiB) y worker-kpis 384M->256M (147 MiB,
-# pico 151). Frontend 2g->1g (uso 172 MiB). Suma prod 23.168 MiB; suma de
-# los tres compose 24.576 MiB (overcommit 604 MiB, 2,5 %, con swap 4 GiB):
+# pico 151). Frontend 2g->1g (uso 172 MiB). Con Caddy 64M->256M (#8243)
+# suma prod 23.360 MiB; suma de los tres compose 24.768 MiB (overcommit
+# 796 MiB, 3,3 %, con swap 4 GiB):
 # el guard de scripts/production-cpu-caps-guard.test.ts suma los tres.
 # El resto de la VM queda para el kernel, page cache y una swap de
 # 2-4 GB (ver docs/oracle-setup.md). Los `cpus` son techos por servicio, no
@@ -190,11 +191,16 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+    # Fluidez (2026-12-12): Caddy termina TLS y comprime zstd/gzip TODO el
+    # trafico (HTML ~80 KB sin comprimir + chunks); con 0,10 CPU la
+    # compresion y el handshake se encolan en cuanto hay concurrencia y
+    # suman al TTFB de cada recorrido. 0,50 CPU / 256M sigue siendo una
+    # fraccion pequena de la VM (4 CPU / 23,41 GiB) y quita ese techo.
     deploy:
       resources:
         limits:
-          cpus: "0.10"
-          memory: 64M
+          cpus: "0.50"
+          memory: 256M
 
   postgres:
     # Datos solo en la red Docker. !reset elimina publicaciones heredadas.
