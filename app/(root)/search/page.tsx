@@ -107,9 +107,9 @@ export default async function UniversalSearchPage({ searchParams }: PageProps) {
           <Button className="h-11 w-full shrink-0 sm:w-auto" type="submit"><SearchIcon aria-hidden="true" className="h-4 w-4" />{t('search.submitSearch')}</Button>
         </div>
         <details className="mt-4">
-          <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold text-gray-400"><Filter aria-hidden="true" className="h-4 w-4" />{t('search.advancedFilters')}</summary>
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-semibold text-gray-400"><Filter aria-hidden="true" className="h-4 w-4" />{t('search.advancedFilters')}</summary>
           <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <label className="grid min-w-0 content-start gap-1 text-sm text-gray-400"><span>Ticker</span><TickerSearchInput className="h-11 w-full" defaultValue={query.ticker} name="ticker" placeholder="Ticker" /></label>
+            <label className="grid min-w-0 content-start gap-1 text-sm text-gray-400"><span>{t('search.tickerLabel')}</span><TickerSearchInput className="h-11 w-full" defaultValue={query.ticker} name="ticker" placeholder={t('search.tickerLabel')} /></label>
             <label className="grid min-w-0 content-start gap-1 text-sm text-gray-400"><span>{t('search.entityTypesLabel')}</span><Input className="h-11 w-full" defaultValue={query.entity_types} name="entity_types" placeholder={t('search.entityTypesPlaceholder')} /></label>
             <label className="grid min-w-0 content-start gap-1 text-sm text-gray-400"><span>{t('search.sourceTypesLabel')}</span><Input className="h-11 w-full" defaultValue={query.source_types} name="source_types" placeholder={t('search.sourceTypesPlaceholder')} /></label>
             <label className="grid min-w-0 content-start gap-1 text-sm text-gray-400"><span>{t('search.statusesLabel')}</span><Input className="h-11 w-full" defaultValue={query.statuses} name="statuses" placeholder={t('search.statusesPlaceholder')} /></label>
@@ -155,6 +155,7 @@ export default async function UniversalSearchPage({ searchParams }: PageProps) {
                   <h2 className="mt-3 break-words text-lg font-semibold text-gray-100">{result.title}</h2>
                   <p className="mt-2 line-clamp-5 whitespace-pre-wrap text-sm leading-6 text-gray-300">{result.text}</p>
                   <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-xs text-gray-500"><span>{result.collection ?? sourceDisplay(result.source_type, t)}</span><span>{formatDate(result.as_of, undefined, t('research.notAvailable'), locale)}</span><span>{t('search.confidence', { value: formatPercent(result.source_trust, { digits: 0 }, undefined, locale) })}</span></div>
+                  {result.ticker ? <Link className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-teal-300 underline underline-offset-2 hover:text-teal-200" href={`/research/${encodeURIComponent(result.ticker)}`}>{t('search.viewCompany', { ticker: result.ticker })}</Link> : null}
                   <details className="mt-2">
                     <summary className="min-h-11 cursor-pointer py-2 text-xs text-gray-500 hover:text-gray-300 sm:min-h-10">{t('search.techDetails')}</summary>
                     <div className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-xs text-gray-500"><span>{t('search.reference', { value: result.citation })}</span><span>{t('search.score', { value: formatNumber(result.scores.reranker, { minimumFractionDigits: 4, maximumFractionDigits: 4 }, undefined, locale) })}</span></div>
