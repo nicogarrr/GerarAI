@@ -1142,10 +1142,10 @@ def build_context(db: Session, company: Company, *, today: date, tenant_id: int 
     elif kind in ("bank", "insurer"):
         optional["deuda_balance"] = "entidad financiera: solvencia, capital regulatorio y estructura del balance"
     elif sp.get("basis") == "ev_ebitda" and has_high_leverage:
-        optional["deuda_balance"] = "deuda neta superior a una vez el EBITDA"
+        optional["deuda_balance"] = "deuda neta (con arrendamientos) superior a una vez el EBITDA"
     elif has_high_leverage or has_leases:
         optional["deuda_balance"] = (
-            "deuda neta superior a una vez el EBITDA"
+            "deuda neta (con arrendamientos) superior a una vez el EBITDA"
             if has_high_leverage
             else "arrendamientos operativos en el balance"
         )
@@ -1751,7 +1751,7 @@ def tables(ctx: ThesisContext) -> dict[str, dict[str, Any]]:
          "IFRS 16: el EBITDA ya excluye los alquileres" if cites.get("ifrs16_leases_in_debt") else "US GAAP: alquiler operativo en gastos"],
         ["Híbridos", millions(sp["hybrids"], ccy), "como deuda económica"],
         ["Minoritarios", millions(sp["minorities"], ccy), "por delante del accionista"],
-        ["Valor de empresa (EV)", millions(sp["enterprise_value"], ccy), "capitalización + deuda neta + híbridos + minoritarios"],
+        ["Valor de empresa (EV)", millions(sp["enterprise_value"], ccy), "capitalización + deuda neta (con arrendamientos) + híbridos + minoritarios"],
         [lab["earnings"],
          millions({"pe": sp["net_income"], "pb": sp["revenue"]}.get(sp["basis"], sp["ebitda"]), ccy),
          lab["earnings_formula"]],
