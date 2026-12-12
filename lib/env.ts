@@ -141,6 +141,26 @@ if (env.NODE_ENV === 'production' && !isNextBuildTime()) {
       '❌ RESEARCH_AUTH_SECRET es obligatorio cuando RESEARCH_AUTH_REQUIRED=true.'
     );
   }
+
+  // Plantillas de los .env*.example: copiarlas a producción dejaría un
+  // secreto PÚBLICO (está en el repo) firmando sesiones e identidad entre
+  // servicios. Mismos tokens que rechaza el backend
+  // (data-engine/app/core/config.py _PLACEHOLDER_TOKENS).
+  const placeholderTokens = [
+    'cambia-esto', 'cambia_esto', 'cambiame', 'genera-', 'genera_',
+    'changeme', 'change-me', 'replace-me', 'your-secret', 'your-password',
+  ];
+  for (const [name, value] of [
+    ['BETTER_AUTH_SECRET', env.BETTER_AUTH_SECRET],
+    ['RESEARCH_AUTH_SECRET', env.RESEARCH_AUTH_SECRET],
+  ] as const) {
+    if (value && placeholderTokens.some((token) => value.toLowerCase().includes(token))) {
+      throw new Error(
+        `❌ ${name} sigue siendo la plantilla del ejemplo en producción. ` +
+        'Genera uno seguro con: openssl rand -base64 32'
+      );
+    }
+  }
 }
 
 
