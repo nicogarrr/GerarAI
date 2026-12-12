@@ -34,6 +34,7 @@ from app.models.entities import InsiderFiling, InsiderTransaction
 from app.services.investor_overlap import holders_by_ticker
 from app.services.investors import INVESTORS, Investor, _manager
 from app.services.manager_holding_ingestion_service import ManagerHoldingIngestionService
+from app.services.short_positions_service import read_shorts
 
 logger = logging.getLogger("gerarai.ticker_ownership_signals")
 
@@ -260,6 +261,31 @@ def holders_signal(db: Session, ticker: str) -> dict[str, Any]:
     }
 
 
+def shorts_signal(db: Session, ticker: str) -> dict[str, Any]:
+    """Cortos persistidos (CNMV/FINRA/AMF) para la tesis, tras flag.
+
+    Solo lee lo guardado por el job/refresco bajo demanda; fuentes nunca
+    promediadas: se declara la fuente y su fecha tal como se persistio.
+    """
+    from app.core.config import get_settings
+    from app.models import Company
+
+    if not get_settings().shorts_watchlist_refresh_enabled:
+        return {"status": "disabled"}
+    company = db.scalar(select(Company).where(Company.ticker == ticker))
+    if company is None:
+        return {"status": "sin_datos"}
+    result = read_shorts(db, company)
+    data = result.get("data") or {}
+    return {
+        "status": result.get("status"),
+        "source": data.get("source"),
+        "public_total_percent": data.get("public_total_percent"),
+        "fetched_at": result.get("fetched_at"),
+        "reason": result.get("reason"),
+    }
+
+
 def ownership_signals(db: Session, ticker: str, *, as_of: date | None = None) -> dict[str, Any]:
     """Ambos resumenes. Nunca lanza: un fallo deja ese bloque en ``pendiente``."""
     normalized = ticker.strip().upper()
@@ -267,6 +293,7 @@ def ownership_signals(db: Session, ticker: str, *, as_of: date | None = None) ->
     for key, build in (
         ("insider", lambda: insider_signal(db, normalized, as_of=as_of)),
         ("holders", lambda: holders_signal(db, normalized)),
+        ("shorts", lambda: shorts_signal(db, normalized)),
     ):
         try:
             out[key] = build()
@@ -276,6 +303,8 @@ def ownership_signals(db: Session, ticker: str, *, as_of: date | None = None) ->
                 "status": "pendiente",
                 "detail": "No se pudo leer este bloque ahora mismo.",
             }
+    if (out.get("shorts") or {}).get("status") == "disabled":
+        del out["shorts"]
     return out
 
 
@@ -322,6 +351,19 @@ def ownership_fact_lines(signals: dict[str, Any]) -> list[tuple[str, str]]:
     holders = signals.get("holders") or {}
     if holders.get("status") == "ok":
         lines.append((_holders_line(ticker, holders), f"{HOLDERS_SOURCE} (gestores revisados)"))
+    shorts = signals.get("shorts") or {}
+    if shorts.get("status") in ("available", "stale") and shorts.get("source"):
+        pct = shorts.get("public_total_percent")
+        pct_text = (
+            f"suma publica {pct:.2f} %".replace(".", ",")
+            if pct is not None else "sin suma publica declarada (N/D)"
+        )
+        lines.append((
+            f"Posiciones cortas {shorts['source']} de {ticker}: {pct_text} "
+            f"(consulta {shorts.get('fetched_at') or 'sin fecha'}; solo lo "
+            "declarado publico, no el total del mercado).",
+            f"{shorts['source']} (posiciones cortas persistidas)",
+        ))
     return lines
 
 

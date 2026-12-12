@@ -449,6 +449,11 @@ class Settings(BaseSettings):
     # CNMV_OIR_INGESTION_ENABLED. Cuota de polling CNMV no acreditada;
     # 1 GET/tenant/corrida vía pacer compartido (1 req/s global).
     cnmv_oir_ingestion_enabled: bool = False
+    # Job diario de posiciones cortas (CNMV/FINRA/AMF) para cartera y
+    # seguimiento: sin el, solo se refrescaba al abrir la ficha y las
+    # alertas shorts_rising no reaccionaban solas. Apagado por defecto;
+    # encender con SHORTS_WATCHLIST_REFRESH_ENABLED=true.
+    shorts_watchlist_refresh_enabled: bool = False
 
     # Disparo diario del scheduler de la captura (apagable sin tocar codigo;
     # solo actua si el tenant esta autorizado por consensus_allowed).

@@ -249,3 +249,51 @@ def emit_shorts_increase(db: Session, company: Company, previous: dict, current:
             fingerprint_parts=["shorts_rising", str(company.id), *parts],
             metadata={"source_url": source_url, "observed_at": now.isoformat(), "kind": "DERIVADO"},
         )
+
+
+def tracked_companies(db: Session, *, limit: int = 50) -> list[Company]:
+    """Empresas en cartera (cantidad > 0) o seguimiento del tenant."""
+    from app.models import Position, WatchItem
+
+    held_ids = set(db.scalars(
+        select(Position.company_id).where(
+            Position.quantity > 0, *tenant_filters(db, Position)
+        )
+    ).all())
+    symbols = {
+        s.strip().upper()
+        for s in db.scalars(
+            select(WatchItem.symbol).where(*tenant_filters(db, WatchItem))
+        ).all()
+        if s and s.strip()
+    }
+    companies = db.scalars(select(Company).order_by(Company.ticker)).all()
+    tracked = [
+        c for c in companies
+        if c.id in held_ids or c.ticker.upper() in symbols
+    ]
+    return tracked[:limit]
+
+
+def refresh_shorts_for_tracked(db: Session, *, limit: int = 50) -> dict:
+    """Job diario: refresca cortos de cartera+seguimiento (throttle 1 h ya
+    dentro de ``refresh_shorts``; la alerta ``shorts_rising`` ya se emite al
+    refrescar y ``outbound_alerts`` la reconoce). Sin esto nadie refrescaba
+    CNMV/AMF/FINRA salvo abrir la ficha: tesis/alertas no reaccionaban.
+    Fail-soft por empresa; fuentes nunca promediadas entre sí.
+    """
+    from app.core.config import get_settings
+
+    if not get_settings().shorts_watchlist_refresh_enabled:
+        return {"status": "disabled", "refreshed": 0, "companies": 0}
+    companies = tracked_companies(db, limit=limit)
+    statuses: dict[str, int] = {}
+    for company in companies:
+        try:
+            result = asyncio.run(refresh_shorts(db, company))
+            status = str(result.get("status") or "unknown")
+        except Exception:  # noqa: BLE001 - una empresa no tumba el job
+            db.rollback()
+            status = "error"
+        statuses[status] = statuses.get(status, 0) + 1
+    return {"status": "ok", "companies": len(companies), "statuses": statuses}

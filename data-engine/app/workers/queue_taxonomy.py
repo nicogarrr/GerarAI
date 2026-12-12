@@ -79,6 +79,7 @@ ACTOR_CLASS: dict[str, str] = {
     "ingest_cnmv_nod_daily": INGESTA,  # NOD CNMV: cabeceras diarias, 0 EUR
     "ingest_cnmv_ps_daily": INGESTA,  # participaciones significativas CNMV, 0 EUR
     "ingest_cnmv_oir": INGESTA,  # hechos relevantes CNMV OIR tras flag, 0 EUR
+    "refresh_shorts_watchlist_daily": INGESTA,  # cortos CNMV/FINRA/AMF tras flag, 0 EUR
     "ingest_uk_pdmr_filings": INGESTA,
     "refresh_bottlenecks": INGESTA,
     "refresh_earnings_calendar": INGESTA,
