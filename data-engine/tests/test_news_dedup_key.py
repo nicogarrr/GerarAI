@@ -208,3 +208,38 @@ def test_limpieza_protege_referenciadas_sec_y_privadas(db):
     assert stats.skipped_private == 1
     ids = {r.id for r in db.scalars(select(NewsEvent)).all()}
     assert {referenced.id, sec.id, private.id} <= ids
+
+
+def test_dedup_key_larga_se_resume_sin_truncar_ni_colisionar():
+    # URL larga: truncar a 1100 haria colisionar sufijos distintos y una
+    # clave multibyte sin acotar puede superar el maximo de fila de
+    # indice btree de Postgres. Se resume con hash, determinista.
+    base = "https://news.example.com/" + "a" * 1200
+    a = dedup_key(base + "/uno", None, 7)
+    b = dedup_key(base + "/dos", None, 7)
+    assert a != b
+    assert a == dedup_key(base + "/uno?utm=x", None, 9)
+    assert len(a.encode()) <= 1000
+    titulo = "á" * 600
+    assert len(dedup_key(None, titulo, 7).encode()) <= 1000
+
+
+def test_limpieza_no_choca_con_clave_ya_guardada_tras_0172(db):
+    # Historica sin clave + fila nueva (id mayor) que ya guarda la clave:
+    # el backfill de la historica violaria el unico; la canonica es la
+    # nueva y la historica se borra como duplicado.
+    company = _company(db)
+    historica = _seed(db, company_id=company.id, url="https://news.example.com/deal")
+    nueva = _seed(
+        db, company_id=company.id, url="https://news.example.com/deal?utm=rss",
+        dedup_key="u:news.example.com/deal",
+    )
+    db.commit()
+    historica_id, nueva_id = historica.id, nueva.id
+
+    stats = run_news_dedup_cleanup(db, apply=True)
+    assert stats.deleted == 1
+    assert stats.backfilled == 0
+    ids = {r.id for r in db.scalars(select(NewsEvent)).all()}
+    assert ids == {nueva_id}
+    assert historica_id not in ids
