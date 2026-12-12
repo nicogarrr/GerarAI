@@ -78,6 +78,7 @@ def test_pendientes_de_alta_en_salud_declarados() -> None:
         "marketstack",
         "amf_vad",
         "llm",
+        "ine",
     }
 
 
