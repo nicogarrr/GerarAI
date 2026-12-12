@@ -127,6 +127,16 @@
     "kicker": "Tu research hoy",
     "title": "Qué ha cambiado"
   },
+  "changes": {
+    "title": "Qué ha cambiado hoy",
+    "subtitle": "Lo que merece tu atención antes de bajar: cada fila enlaza a su detalle.",
+    "alerts24h": "{n} en 24 h",
+    "alerts24hAtLeast": "al menos {n} en 24 h",
+    "noAlertsTriggered": "Ninguna alerta disparada todavía",
+    "watchlistMover": "Watchlist · mayor movimiento",
+    "watchlistMoverText": "{symbol} {value} hoy",
+    "watchlistScope": "Entre las {n} últimas añadidas de {total}"
+  },
   "portfolio": {
     "title": "Tu cartera hoy",
     "details": "Ver detalles",

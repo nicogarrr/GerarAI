@@ -937,7 +937,7 @@ describe('PersonalizedOverview', () => {
         // Arriba de todo: antes de la tarjeta de cartera.
         const portfolioHeading = screen.getByRole('heading', { name: 'Tu cartera hoy' });
         expect(priority.compareDocumentPosition(portfolioHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(within(priority).getByRole('heading', { name: 'Tu research hoy' })).toBeInTheDocument();
+        expect(within(priority).getByRole('heading', { name: 'Qué ha cambiado hoy' })).toBeInTheDocument();
         const rows = priority.querySelectorAll('ul > li');
         expect(rows).toHaveLength(2);
         // 1 alerta accionable: la disparada, a su tesis.
@@ -954,6 +954,39 @@ describe('PersonalizedOverview', () => {
         // 1 recomendación: la de más potencial, a su valoración.
         expect(within(priority).getByRole('link', { name: /TOP · \+80,0\s% potencial/ })).toHaveAttribute('href', '/research/TOP?view=valoracion'); // espacio duro de Intl
         expect(container.querySelectorAll('[data-testid="today-priority"]')).toHaveLength(1);
+    });
+
+    it('qué ha cambiado hoy: conteo 24 h honesto, mayor movimiento watchlist con alcance y sin disparos se dice', async () => {
+        const recent = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+        setup({
+            portfolio: summary([holding('ASTS')]),
+            alerts: [rule('1')],
+            trig: [triggered({ triggeredAt: recent }), triggered({ id: 2, triggeredAt: recent }), triggered({ id: 3, triggeredAt: recent })],
+            watch: { unavailable: false, total: 9, items: [watch('AAA', { changePercent: 1.2 }), watch('NVDA', { changePercent: -4.5 }), watch('BBB', { changePercent: null })] },
+            opps: [],
+        });
+        await renderHome();
+        const priority = screen.getByTestId('today-priority');
+        // La lectura trae máximo 3: con las 3 dentro de 24 h se dice «al menos».
+        expect(within(priority).getByText(/al menos 3 en 24 h/)).toBeInTheDocument();
+        // Mayor movimiento absoluto entre las últimas añadidas, con su alcance.
+        const mover = within(priority).getByRole('link', { name: /NVDA -4,50\s% hoy/ });
+        expect(mover).toHaveAttribute('href', '/research/NVDA');
+        expect(within(priority).getByText(/Entre las 3 últimas añadidas de 9/)).toBeInTheDocument();
+    });
+
+    it('qué ha cambiado hoy: reglas sin disparos no se disfrazan de novedad y watchlist sin cotización no pinta fila', async () => {
+        setup({
+            portfolio: summary([holding('ASTS')]),
+            alerts: [rule('1')],
+            trig: [],
+            watch: { unavailable: false, total: 1, items: [watch('AAA', { changePercent: null, price: null })] },
+            opps: [],
+        });
+        await renderHome();
+        const priority = screen.getByTestId('today-priority');
+        expect(within(priority).getByRole('link', { name: /Ninguna alerta disparada todavía/ })).toHaveAttribute('href', '/alerts');
+        expect(within(priority).queryByText(/mayor movimiento/)).not.toBeInTheDocument();
     });
 
     it('hoy: la cartera cacheada declara su hora en su tarjeta, no en la columna de prioridad', async () => {
