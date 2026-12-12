@@ -5,8 +5,13 @@ import { getLocale, getT } from "@/lib/i18n/server";
 import { INVESTOR_NAMES } from "../concepts";
 import { conceptsFor } from "../concepts-i18n";
 import { OptionPayoff } from "../OptionPayoff";
+import { StrategiesGuide } from "@/components/options/StrategiesGuide";
+import { PortfolioOptionsPanel } from "@/components/options/PortfolioOptionsPanel";
 
-type Props = { params: Promise<{ slug: string }> };
+type Props = {
+  params: Promise<{ slug: string }>;
+  searchParams?: Promise<{ posicion?: string }>;
+};
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const t = await getT();
@@ -16,8 +21,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       t('investors.concepts.notFound'),
   };
 }
-export default async function ConceptPage({ params }: Props) {
+export default async function ConceptPage({ params, searchParams }: Props) {
   const { slug } = await params;
+  const posicion = (await searchParams)?.posicion;
   const t = await getT();
   const concept = conceptsFor(await getLocale()).find((item) => item.slug === slug);
   if (!concept) notFound();
@@ -40,7 +46,13 @@ export default async function ConceptPage({ params }: Props) {
         <p className="text-base text-gray-400">{concept.summary}</p>
       </header>
       <p className="text-sm leading-7 text-gray-300">{concept.body}</p>
-      {slug === "opciones" ? <OptionPayoff /> : null}
+      {slug === "opciones" ? (
+        <>
+          <OptionPayoff />
+          <StrategiesGuide />
+          <PortfolioOptionsPanel selectedSymbol={posicion} />
+        </>
+      ) : null}
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-medium text-gray-100">{t('investors.concepts.application')}</h2>
         <p className="text-sm leading-7 text-gray-300">{concept.application}</p>
