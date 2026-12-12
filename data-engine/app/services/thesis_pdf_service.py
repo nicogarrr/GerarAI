@@ -38,6 +38,10 @@ from app.models.entities import (
 from app.schemas.api import VALUATION_WITHHELD_REASON, valuation_uses_inferred_inputs
 from app.services.company_resolver import resolve_company
 from app.services.fair_value_service import resolve_fair_values
+from app.services.thesis_completeness import (
+    completeness_gate_enabled,
+    evaluate_thesis_completeness,
+)
 from app.services.thesis_lean_seal import lean_seal_lines, lean_seal_of
 from app.services.thesis_publication_gate import archived_thesis_notice, thesis_withheld_reason
 from app.services.thesis_service import ThesisService
@@ -501,6 +505,24 @@ def export_thesis_pdf_for_ticker(db: Session, ticker: str) -> tuple[bytes, str]:
                         body=expert_section.body or "",
                     )
                 )
+    # Puerta de completitud (tras flag, apagado por defecto): este PDF
+    # tampoco se presenta como informe profesional si faltan bloques
+    # núcleo. Sin posición (esta vía no lee cartera: no aplica) y nunca
+    # sobre una tesis retenida ni compartida de otro tenant.
+    if not reason and not shared_thesis and completeness_gate_enabled():
+        report = evaluate_thesis_completeness(
+            db, company, thesis, sections=list(sections), include_position=False
+        )
+        if not report.complete:
+            decision_summary = [
+                "BORRADOR INCOMPLETO: faltan bloques núcleo ("
+                + "; ".join(
+                    f"{b.label_es}: {b.detail_es} (buscado en {b.searched_es})"
+                    for b in report.missing
+                )
+                + "). No se presenta como informe profesional completo.",
+                *decision_summary,
+            ]
     citations: list[str] = []
     tiers: set[str] = set()
     has_evidence = False

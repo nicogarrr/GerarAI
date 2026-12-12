@@ -32,6 +32,11 @@ from app.models import (
 from app.services.display_es import fecha_es
 from app.services.memo_text_es import RATING_ES, STATUS_ES, label_es, money_thesis, percent_es
 from app.services.thesis_approval_service import APPROVAL_SECTION_TITLE
+from app.services.thesis_completeness import (
+    completeness_gate_enabled,
+    completeness_lines,
+    evaluate_thesis_completeness,
+)
 from app.services.thesis_lean_seal import lean_seal_lines, lean_seal_of
 from app.services.thesis_publication_gate import archived_thesis_notice, thesis_withheld_reason
 from app.valuation.margin_convention import (
@@ -1023,7 +1028,8 @@ def _sources_lines(rows: list, total: int, *, day, tr) -> list[str]:
 
 
 def _pdf_metadata_comment(
-    company: Company, thesis: ThesisVersion, *, en: bool, draft: bool
+    company: Company, thesis: ThesisVersion, *, en: bool, draft: bool,
+    completeness: dict | None = None,
 ) -> str:
     """Metadatos estructurados para la portada/gráficos del PDF.
 
@@ -1080,6 +1086,10 @@ def _pdf_metadata_comment(
         },
         "fingerprint": thesis.input_fingerprint,
     }
+    # Puerta de completitud (tras flag): solo viaja si se evaluó; con el
+    # flag apagado los metadatos son idénticos a los de antes.
+    if completeness is not None:
+        payload["completeness"] = completeness
     raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
     # Un «-->» dentro de un texto cerraría el comentario antes de tiempo.
     return f"<!-- gerarai-pdf:{raw.replace('-->', '-- >')} -->"
@@ -1114,6 +1124,13 @@ def build_memo_markdown(
     estado borrador; nunca en borrador, conocimiento ni audio.
     ``pdf_metadata=True`` añade el comentario estructurado que consume la
     portada del PDF; por defecto no, para no ensuciar el .md ni el RAG.
+
+    Puerta de completitud (flag ``THESIS_COMPLETENESS_GATE_ENABLED``,
+    apagado por defecto): solo en la descarga del propio usuario
+    (``include_position``/``pdf_metadata``) y nunca en borrador —que ya se
+    rotula y retiene cifras— ni en conocimiento/audio. Si faltan bloques
+    núcleo, el documento se rotula «borrador incompleto» con los faltantes
+    y dónde se buscaron, en vez de presentarse como informe profesional.
     """
     reason = thesis_withheld_reason(db, thesis)
     if reason and language == "en":
@@ -1212,11 +1229,25 @@ def build_memo_markdown(
         value = probs.get(key)
         return pct(float(value), decimals=0) if isinstance(value, (int, float)) else tr("pendiente", "pending")
 
+    completeness = None
+    if (
+        not draft
+        and (include_position or pdf_metadata)
+        and completeness_gate_enabled()
+    ):
+        completeness = evaluate_thesis_completeness(
+            db, company, thesis, sections=sections,
+            include_position=include_position,
+        )
+
     lines: list[str] = []
     lines.append(f"# {tr('Memo de tesis', 'Thesis memo')} — {company.ticker} ({company.name or company.ticker})")
     lines.append("")
     if pdf_metadata:
-        lines.append(_pdf_metadata_comment(company, thesis, en=en, draft=draft))
+        lines.append(_pdf_metadata_comment(
+            company, thesis, en=en, draft=draft,
+            completeness=completeness.to_metadata() if completeness else None,
+        ))
         lines.append("")
     if en:
         rating_part = "" if draft else f"rating {_english_label(thesis.rating)} · "
@@ -1299,6 +1330,9 @@ def build_memo_markdown(
             "approved. It is a follow-up reading, not a verdict or a recommendation.",
         ))
         lines.append("")
+
+    if completeness is not None:
+        lines.extend(completeness_lines(completeness, en=en))
 
     if draft:
         lines.append(tr(
