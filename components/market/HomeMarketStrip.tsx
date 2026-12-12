@@ -5,8 +5,9 @@ import { MarketIndicesGrid } from '@/components/market/MarketIndicesGrid';
 import { getFormat, getLocale, getT } from '@/lib/i18n/server';
 
 /**
- * Contexto de mercado del inicio. La rejilla reutilizable pinta solo lo que
- * devuelve el backend; aquí se añade la cabecera y el enlace al screener.
+ * Contexto de mercado del inicio, tras «Qué ha cambiado». Cabecera en una
+ * línea: título y aviso de no-vivo juntos, enlace al screener a la derecha
+ * con área táctil de 44 px. La frescura la declara la tira una sola vez.
  */
 export default async function HomeMarketStrip() {
     const [t, fmt, locale, result] = await Promise.all([
@@ -18,16 +19,16 @@ export default async function HomeMarketStrip() {
 
     return (
         <section aria-labelledby="home-market-title" className="min-w-0">
-            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <div className="min-w-0">
-                    <h2 id="home-market-title" className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-400">
+            <div className="mb-1 flex items-center justify-between gap-x-3">
+                <h2 id="home-market-title" className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                    <span className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-400">
                         {t('home.market.title')}
-                    </h2>
-                    <p className="mt-1 text-xs text-gray-500">{t('home.market.subtitle')}</p>
-                </div>
+                    </span>
+                    <span className="text-xs font-normal text-gray-500">{t('home.market.subtitle')}</span>
+                </h2>
                 <Link
                     href="/screener"
-                    className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200"
+                    className="inline-flex min-h-11 shrink-0 items-center rounded-md px-2 text-sm font-medium text-teal-300 hover:text-teal-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-300"
                 >
                     {t('home.market.openScreener')}
                 </Link>
