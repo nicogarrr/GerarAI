@@ -192,15 +192,15 @@ function AlertFormFields({
                 />
                 {validSymbol && (value.type === 'price_above' || value.type === 'price_below' || value.type === 'price_change') ? (
                     quoteLoading ? (
-                        <p className="mt-1.5 text-xs text-gray-400">{ti('alerts.form.currentPriceLoading')}</p>
+                        <p className="mt-1.5 text-sm text-gray-300">{ti('alerts.form.currentPriceLoading')}</p>
                     ) : currentQuote ? (
-                        <p className="mt-1.5 text-xs text-gray-300 tabular-nums">
+                        <p className="mt-1.5 text-base text-gray-200 tabular-nums">
                             {ti('alerts.form.currentPriceLabel', {
                                 price: f.formatNumber(currentQuote.price, { maximumFractionDigits: 4 }) + (currentQuote.currency ? ` ${currentQuote.currency}` : ''),
                             })}
                         </p>
                     ) : quoteChecked ? (
-                        <p className="mt-1.5 text-xs text-gray-500">{ti('alerts.form.currentPriceUnavailable')}</p>
+                        <p className="mt-1.5 text-sm text-gray-400">{ti('alerts.form.currentPriceUnavailable')}</p>
                     ) : null
                 ) : null}
             </div>
@@ -307,7 +307,7 @@ function AlertFormFields({
                                                     condition: { ...value.condition, value: formatted },
                                                 })
                                             }
-                                            className="min-h-[44px] px-3 text-xs tabular-nums sm:min-h-9"
+                                            className="min-h-[44px] px-3 text-sm tabular-nums"
                                         >
                                             {label}
                                         </Button>
@@ -316,7 +316,7 @@ function AlertFormFields({
                             </div>
                         ) : null}
                         {value.type !== 'price_change' ? (
-                            <p className="mt-1 text-xs text-gray-500">
+                            <p className="mt-1 text-sm text-gray-400">
                                 {ti('alerts.form.thresholdNote')}
                             </p>
                         ) : null}
@@ -985,7 +985,7 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
         return (
             <div className="min-w-0">
                                 {isPriceRule ? (
-                                    <p className="mt-1 text-xs text-gray-400 tabular-nums">
+                                    <p className="mt-1 text-base text-gray-300 tabular-nums">
                                         {ti('alerts.list.priceCurrent')}:{' '}
                                         {priceView ? f.formatNumber(priceView.price, { maximumFractionDigits: 4 }) : cardT('common.na')}
                                         {alert.lastCloseDate
@@ -998,37 +998,42 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
                                             : cardT('common.na')}
                                     </p>
                                 ) : thresholdText ? (
-                                    <p className="mt-1 text-xs text-gray-400 tabular-nums">
+                                    <p className="mt-1 text-base text-gray-300 tabular-nums">
                                         {ti('alerts.view.invalidationThreshold', { threshold: thresholdText })}
                                         {alert.targetDescription ? ` · ${alert.targetDescription}` : null}
                                     </p>
                                 ) : null}
-                                <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                                    <p className="text-xs text-gray-500">
-                                        {ti('alerts.list.createdAt', { date: f.formatDate(alert.createdAt) })}
-                                    </p>
-                                    <p className={`inline-flex items-center gap-1 text-xs ${alert.lastTriggered ? 'text-amber-300' : 'text-gray-500'}`}>
+                                <details className="mt-1">
+                                    <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 [&::-webkit-details-marker]:hidden">
+                                        <p className={`inline-flex items-center gap-1 text-sm ${alert.lastTriggered ? 'text-amber-300' : 'text-gray-400'}`}>
                                         <History aria-hidden="true" className="h-3.5 w-3.5" />
                                         {alert.lastTriggered
                                             ? ti('alerts.list.lastTriggered', { date: f.formatUserDateTime(alert.lastTriggered) })
                                             : cardT('common.states.neverTriggered')}
                                     </p>
-                                    <p className="inline-flex items-center gap-1 text-xs text-gray-500" title={ti('alerts.list.channelsTitle', { channels: (alert.channels.map((c) => etiquetaCanal(c, ti)).join(', ') || etiquetaCanal('in_app', ti)), count: String(alert.triggerCount) })}>
+                                        {skipNote ? <span className="text-sm text-amber-300">{skipNote}</span> : null}
+                                    </summary>
+                                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pb-1">
+                                        <p className="text-sm text-gray-400">
+                                        {ti('alerts.list.createdAt', { date: f.formatDate(alert.createdAt) })}
+                                    </p>
+                                        <p className="inline-flex items-center gap-1 text-sm text-gray-400" title={ti('alerts.list.channelsTitle', { channels: (alert.channels.map((c) => etiquetaCanal(c, ti)).join(', ') || etiquetaCanal('in_app', ti)), count: String(alert.triggerCount) })}>
                                         <Send aria-hidden="true" className="h-3.5 w-3.5" />
                                         {alert.lastEvaluatedAt
                                             ? ti('alerts.list.motorEvaluated', { date: f.formatUserDateTime(alert.lastEvaluatedAt), count: String(alert.triggerCount), channels: (alert.channels.map((c) => etiquetaCanal(c, ti)).join(', ') || etiquetaCanal('in_app', ti)) })
                                             : ti('alerts.list.motorPending')}
-                                        {skipNote ? ` · ${skipNote}` : null}
                                     </p>
-                                    {alert.symbol ? (
+                                    </div>
+                                </details>
+                                {alert.symbol ? (
                                         <Link
                                             href={`/research/${encodeURIComponent(alert.symbol)}`}
-                                            className="inline-flex min-h-[44px] items-center px-2 py-2 text-xs text-teal-400 hover:text-teal-300 sm:min-h-0 sm:p-0"
+                                            className="inline-flex min-h-[44px] items-center px-2 py-2 text-sm text-teal-300 hover:text-teal-300 sm:min-h-0 sm:p-0"
                                         >
                                             {ti('alerts.list.viewResearch')}
                                         </Link>
                                     ) : null}
-                                </div>
+                            </div>
             </div>
         );
     };
@@ -1047,14 +1052,14 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
             <div className="flex items-center justify-between gap-2 mb-4">
                 <div className="flex items-center gap-3">
                     <Bell aria-hidden="true" className="h-5 w-5 shrink-0 text-teal-400" />
-                    <h2 className="text-sm font-semibold text-gray-200">{ti('alerts.manager.title')}</h2>
+                    <h2 className="text-base font-semibold text-gray-100">{ti('alerts.manager.title')}</h2>
                 </div>
                 <Dialog open={!showingCache && open} onOpenChange={(next) => {
                         if (next) openCreateDialog();
                         else { setOpen(false); setCreateError(null); }
                     }}>
                     <DialogTrigger asChild>
-                        <Button size="sm" disabled={!ready || showingCache} className="gap-2 min-h-[44px] px-4 text-sm sm:min-h-0 sm:text-xs">
+                        <Button size="sm" disabled={!ready || showingCache} className="gap-2 min-h-[44px] px-4 text-sm sm:min-h-11">
                             <Plus aria-hidden="true" className="h-4 w-4" />
                             {ti('alerts.new')}
                         </Button>
@@ -1103,7 +1108,7 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
                                     </Button>
                                 </div>
                             ) : null}
-                            <Button onClick={handleCreateAlert} disabled={creating || createBlocked} aria-busy={creating} className="w-full min-h-[44px] text-sm sm:text-xs">
+                            <Button onClick={handleCreateAlert} disabled={creating || createBlocked} aria-busy={creating} className="w-full min-h-[44px] text-sm">
                                 {ti('alerts.create')}
                             </Button>
                         </div>
@@ -1196,7 +1201,7 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
                                     onChange={(event) => setSnoozeDate(event.target.value)}
                                     className="bg-surface-2 border-gray-600 text-gray-100 tabular-nums h-11 text-base sm:h-9 sm:text-sm"
                                 />
-                                <p className="mt-1 text-xs text-gray-500">{ti('alerts.snooze.note')}</p>
+                                <p className="mt-1 text-sm text-gray-400">{ti('alerts.snooze.note')}</p>
                             </div>
                             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                                 <Button
@@ -1270,7 +1275,7 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
                 qué ha saltado no debería bajar toda la lista. Ronda A12. */}
             {!loading && triggered.length > 0 ? (
                 <div className="mb-6" id="disparadas">
-                    <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-400">
+                    <h3 className="text-base font-semibold text-gray-100">
                         {ti('alerts.triggered.title')}
                     </h3>
                     <div className="mt-2 space-y-2">
@@ -1281,23 +1286,23 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
                             >
                                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                                     <div className="flex flex-wrap items-center gap-2">
-                                        <p className="text-sm font-medium text-gray-200">{alertCardCopy(item, cardT, cardLocale).heading}</p>
+                                        <p className="text-base font-semibold text-gray-100">{alertCardCopy(item, cardT, cardLocale).heading}</p>
                                         {item.status === 'acknowledged' ? (
-                                            <span className="inline-flex items-center rounded-full border border-teal-800 px-2 py-0.5 text-xs text-teal-300">
+                                            <span className="inline-flex items-center rounded-full border border-teal-800 px-2.5 py-0.5 text-sm text-teal-200">
                                                 {ti('alerts.triggered.statusAcknowledged')}
                                             </span>
                                         ) : item.status === 'resolved' ? (
-                                            <span className="inline-flex items-center rounded-full border border-gray-700 px-2 py-0.5 text-xs text-gray-400">
+                                            <span className="inline-flex items-center rounded-full border border-gray-700 px-2.5 py-0.5 text-sm text-gray-300">
                                                 {ti('alerts.triggered.statusResolved')}
                                             </span>
                                         ) : item.status === 'snoozed' ? (
-                                            <span className="inline-flex items-center rounded-full border border-amber-800 px-2 py-0.5 text-xs text-amber-300">
+                                            <span className="inline-flex items-center rounded-full border border-amber-800 px-2.5 py-0.5 text-sm text-amber-200">
                                                 {ti('alerts.triggered.statusSnoozed')}
                                             </span>
                                         ) : null}
                                     </div>
                                     <time
-                                        className="text-xs text-gray-500 tabular-nums"
+                                        className="text-sm text-gray-400 tabular-nums"
                                         dateTime={item.triggeredAt ?? item.createdAt}
                                         suppressHydrationWarning
                                     >
@@ -1309,7 +1314,7 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
                                 <TriggeredAlertEvidence item={item} t={cardT} locale={cardLocale} />
                                 <div className="mt-2 flex flex-wrap gap-1.5">
                                     {item.channels.length === 0 ? (
-                                        <span className="text-xs text-gray-500">{ti('alerts.triggered.noChannels')}</span>
+                                        <span className="text-sm text-gray-400">{ti('alerts.triggered.noChannels')}</span>
                                     ) : (
                                         item.channels.map((channel) => {
                                             const delivery = item.deliveries[channel];
@@ -1332,7 +1337,7 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
                                                 <span
                                                     key={channel}
                                                     title={reason ? `${title} · ${reason}` : title}
-                                                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs ${tone}`}
+                                                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-sm ${tone}`}
                                                 >
                                                     {channelText}: {statusText}
                                                 </span>
@@ -1349,7 +1354,7 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
                                             onClick={() => void handleTriage(item, 'acknowledge')}
                                             disabled={triaging === item.id}
                                             aria-busy={triaging === item.id}
-                                            className="min-h-[44px] gap-1.5 px-3 text-xs sm:min-h-0"
+                                            className="min-h-[44px] gap-1.5 px-3 text-sm sm:min-h-11"
                                         >
                                             <Check aria-hidden="true" className="h-3.5 w-3.5" />
                                             {ti('alerts.triggered.acknowledge')}
@@ -1363,7 +1368,7 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
                                             onClick={() => void handleTriage(item, 'resolve')}
                                             disabled={triaging === item.id}
                                             aria-busy={triaging === item.id}
-                                            className="min-h-[44px] gap-1.5 px-3 text-xs sm:min-h-0"
+                                            className="min-h-[44px] gap-1.5 px-3 text-sm sm:min-h-11"
                                         >
                                             <EyeOff aria-hidden="true" className="h-3.5 w-3.5" />
                                             {ti('alerts.triggered.dismiss')}
@@ -1374,7 +1379,7 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
                                         variant="outline"
                                         size="sm"
                                         onClick={() => void handleViewAnalysis(item)}
-                                        className="min-h-[44px] gap-1.5 px-3 text-xs sm:min-h-0"
+                                        className="min-h-[44px] gap-1.5 px-3 text-sm sm:min-h-11"
                                     >
                                         <FileSearch aria-hidden="true" className="h-3.5 w-3.5" />
                                         {ti('alerts.triggered.viewAnalysis')}
@@ -1438,7 +1443,7 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
                         }}
                         busy={{ snoozing, deleting, bulk: bulkWorking, bulkProgress }}
                         channelsNotice={showingCache ? null :
-                            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500" data-testid="alerts-channels-once">
+                            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-400" data-testid="alerts-channels-once">
                                 <span>{ti('alerts.channels.label')}: {etiquetaCanal('in_app', ti)}</span>
                                 <Link href="#canales-entrega" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
                                     {ti('alerts.channels.emailPush')}
@@ -1451,7 +1456,7 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
                             </p>
                         }
                     />
-                    <p className="text-xs text-gray-500">
+                    <p className="text-sm text-gray-400">
                         {ti('alerts.list.thresholdNote')}
                     </p>
                 </div>
@@ -1484,7 +1489,7 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
                                     <div key={version.id} className="space-y-3 rounded-lg border border-gray-700/60 bg-surface-2 p-3">
                                         {version.sections.map((section, idx) => (
                                             <div key={`${version.id}-${section.key}-${idx}`} className="space-y-1">
-                                                <p className="text-xs font-medium uppercase tracking-wide text-gray-400">
+                                                <p className="text-sm font-semibold text-gray-300">
                                                     {section.key}
                                                 </p>
                                                 <p className="text-sm text-gray-200 whitespace-pre-wrap">{section.body}</p>
@@ -1492,11 +1497,11 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
                                         ))}
                                         {version.citations.length > 0 ? (
                                             <div className="space-y-1.5 border-t border-gray-700/60 pt-2">
-                                                <p className="text-xs font-medium uppercase tracking-wide text-gray-400">
+                                                <p className="text-sm font-semibold text-gray-300">
                                                     {ti('alerts.triggered.analysisCitations')}
                                                 </p>
                                                 {version.citations.map((citation) => (
-                                                    <div key={citation.id} className="text-xs text-gray-300 space-y-0.5">
+                                                    <div key={citation.id} className="text-sm text-gray-200 space-y-0.5">
                                                         <p className="font-medium text-teal-300">
                                                             {citation.source} · {citation.as_of}
                                                         </p>
@@ -1517,10 +1522,10 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
                                         ) : null}
                                         {version.missing_data.length > 0 ? (
                                             <div className="space-y-1 border-t border-gray-700/60 pt-2">
-                                                <p className="text-xs font-medium uppercase tracking-wide text-gray-400">
+                                                <p className="text-sm font-semibold text-gray-300">
                                                     {ti('alerts.triggered.analysisMissingData')}
                                                 </p>
-                                                <ul className="list-disc pl-4 text-xs text-gray-400 space-y-0.5">
+                                                <ul className="list-disc pl-4 text-sm text-gray-300 space-y-0.5">
                                                     {version.missing_data.map((entry, idx) => (
                                                         <li key={idx}>{entry}</li>
                                                     ))}

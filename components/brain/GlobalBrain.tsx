@@ -236,11 +236,11 @@ function UserBrain({ userId }: GlobalBrainProps) {
         <div
             data-testid="brain-fab"
             aria-hidden={fabHidden || undefined}
-            className={`group pointer-events-none fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom))] right-[calc(1.5rem+env(safe-area-inset-right))] z-50 hidden items-center gap-2 transition-all duration-300 motion-reduce:transition-none md:flex ${fabHidden ? 'translate-y-24 opacity-0' : 'translate-y-0 opacity-100'}`}
+            className={`group pointer-events-none fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-[calc(1rem+env(safe-area-inset-right))] z-50 hidden items-center gap-2 transition-all duration-300 motion-reduce:transition-none md:flex ${fabHidden ? 'translate-y-24 opacity-0' : 'translate-y-0 opacity-100'}`}
         >
             <span
                 aria-hidden="true"
-                className={`whitespace-nowrap rounded-full border border-indigo-500/30 bg-slate-950/90 px-3 py-1 text-xs text-indigo-200 shadow-lg motion-safe:transition-all motion-safe:duration-500 ${showHint
+                className={`whitespace-nowrap rounded-full border border-indigo-500/30 bg-slate-950/90 px-3 py-1.5 text-sm text-indigo-100 shadow-lg motion-safe:transition-all motion-safe:duration-500 ${showHint
                     ? 'translate-x-0 opacity-100'
                     : 'translate-x-2 opacity-0'
                     } group-hover:translate-x-0 group-hover:opacity-100 group-focus-within:translate-x-0 group-focus-within:opacity-100`}
@@ -255,9 +255,9 @@ function UserBrain({ userId }: GlobalBrainProps) {
                 aria-label={t('brain.openAria')}
                 title={hint}
                 tabIndex={fabHidden ? -1 : undefined}
-                className={`h-14 w-14 p-0 rounded-none shadow-none bg-transparent hover:bg-transparent text-white ${fabHidden ? 'pointer-events-none' : 'pointer-events-auto'}`}
+                className={`h-12 w-12 p-0 rounded-none shadow-none bg-transparent hover:bg-transparent text-white ${fabHidden ? 'pointer-events-none' : 'pointer-events-auto'}`}
             >
-                <BrainGlassesIcon className={`h-14 w-14 shrink-0 object-contain ${showHint ? 'brain-breathe' : ''}`} />
+                <BrainGlassesIcon className={`h-12 w-12 shrink-0 object-contain ${showHint ? 'brain-breathe' : ''}`} />
             </Button>
         </div>
     );

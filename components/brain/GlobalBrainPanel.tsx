@@ -621,9 +621,9 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                 el texto completo para lectores de pantalla. Con selector abierto se reserva su ancho y
                 se ajustan los espacios sin recortar las etiquetas. */}
             <CardHeader className="shrink-0 gap-1 space-y-0 px-2 py-2 sm:gap-0 sm:space-y-1.5 sm:p-4 border-b border-indigo-500/20 flex flex-row items-center justify-between bg-indigo-900/20">
-                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1 sm:flex-initial sm:gap-2">
-                    <BrainGlassesIcon className="h-9 w-9 shrink-0 object-contain" />
-                    <CardTitle as="h2" id="global-brain-title" className="shrink-0 text-sm font-medium">
+                <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 sm:flex-initial sm:gap-2">
+                    <BrainGlassesIcon className="h-8 w-8 shrink-0 object-contain sm:h-9 sm:w-9" />
+                    <CardTitle as="h2" id="global-brain-title" className="shrink-0 text-base font-semibold sm:text-lg">
                         <span aria-hidden="true" className="sm:hidden">{t('brain.panel.titleShort')}</span>
                         <span className="sr-only sm:not-sr-only sm:whitespace-nowrap">{t('brain.panel.title')}</span>
                     </CardTitle>
@@ -645,13 +645,13 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                             onClick={() => { onClearKnowledge(); setShowGuideInput(true); }}
                             title={t('brain.panel.guideButtonTitle')}
                             aria-label={t('brain.panel.guideButtonAria')}
-                            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full border border-gray-700 bg-surface-2 px-2 py-0.5 text-xs text-slate-400 hover:border-indigo-400 hover:text-slate-200"
+                            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full border border-gray-700 bg-surface-2 px-3 py-0.5 text-sm text-slate-300 hover:border-indigo-400 hover:text-slate-200"
                         >
                             {t('brain.panel.guideButton')}
                         </button>
                     )}
                     {reviewId ? (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-indigo-500/40 bg-indigo-500/10 px-2 py-0.5 text-xs text-indigo-300">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-indigo-500/40 bg-indigo-500/10 px-3 py-0.5 text-sm text-indigo-200">
                             {t('brain.panel.review', { id: reviewId })}
                             <button type="button" aria-label={t('brain.panel.removeReviewAria')} onClick={() => setReviewId(undefined)} className="inline-flex min-h-11 min-w-11 items-center justify-center text-indigo-400 hover:text-indigo-200 sm:min-h-0 sm:min-w-0">×</button>
                         </span>
@@ -662,7 +662,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                                 href={viewingHref}
                                 data-testid="brain-page-context"
                                 title={view?.kind === 'company' ? viewingText : echo?.company_name ?? viewingText}
-                                className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 max-w-32 rounded-full sm:max-w-64 border border-indigo-500/40 bg-indigo-500/10 px-2 py-0.5 text-xs text-indigo-300 hover:border-indigo-400 hover:text-indigo-200 sm:justify-start"
+                                className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 min-w-0 max-w-28 rounded-full sm:max-w-64 border border-indigo-500/40 bg-indigo-500/10 px-3 py-0.5 text-sm text-indigo-200 hover:border-indigo-400 hover:text-indigo-200 sm:justify-start"
                             >
                                 {viewingContent}
                             </Link>
@@ -670,7 +670,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                             <span
                                 data-testid="brain-page-context"
                                 title={view?.kind === 'company' ? viewingText : echo?.company_name ?? viewingText}
-                                className="inline-flex min-w-0 shrink items-center gap-1 max-w-32 truncate rounded-full border border-indigo-500/40 bg-indigo-500/10 px-2 py-0.5 text-xs text-indigo-300 sm:max-w-64"
+                                className="inline-flex min-w-0 shrink items-center gap-1 max-w-28 truncate rounded-full border border-indigo-500/40 bg-indigo-500/10 px-3 py-0.5 text-sm text-indigo-200 sm:max-w-64"
                             >
                                 {viewingContent}
                             </span>
@@ -762,13 +762,12 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                                     disabled={loading || availabilityBlocksSend}
                                     title={availabilityBlocksSend ? availabilityReason : undefined}
                                     onClick={() => { setInput(text); void handleSend(text); inputRef.current?.focus(); }}
-                                    className="inline-flex min-h-11 items-center rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-300 hover:border-indigo-400 hover:text-indigo-200 disabled:opacity-50"
+                                    className="inline-flex min-h-11 items-center rounded-full border border-slate-700 px-4 py-1.5 text-sm text-slate-200 hover:border-indigo-400 hover:text-indigo-200 disabled:opacity-50"
                                 >
                                     {text}
                                 </button>
                             ))}
                         </div>
-                        {messages.length === 1 && !knowledge && !guideTicker ? <p className="mt-3 text-xs text-slate-400">{t('brain.panel.singleChatNote')}</p> : null}
                         </>
                     )}
                     {loading && (
@@ -828,7 +827,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                 {!loading && (!availability.canStart || availability.status?.state === 'degraded') && (
                     <>
                         <AiAvailabilityNotice availability={availability} />
-                        {knowledge && availability.status?.state === 'paused' ? <p className="w-full text-xs text-slate-400">{t('brain.panel.knowledgePausedNote')}</p> : null}
+                        {knowledge && availability.status?.state === 'paused' ? <p className="w-full text-sm text-slate-300">{t('brain.panel.knowledgePausedNote')}</p> : null}
                     </>
                 )}
                 <form
@@ -899,40 +898,40 @@ function BrainAnswerMeta({ message: m, onPanelAction }: {
     return (
         <div className="mt-3 space-y-2 border-t border-gray-700/70 pt-2">
             {percent ? (
-                <p className="text-xs text-slate-400">{t('brain.panel.confidence', { percent })}</p>
+                <p className="text-sm text-slate-300">{t('brain.panel.confidence', { percent })}</p>
             ) : null}
             {risks.length > 0 ? (
                 <div>
-                    <p className="text-xs font-semibold text-amber-300">{t('brain.panel.risks')}</p>
+                    <p className="text-sm font-semibold text-amber-300">{t('brain.panel.risks')}</p>
                     <ul className="mt-1 list-disc space-y-1 pl-4">
                         {risks.map((risk) => (
-                            <li key={risk.kind} className="text-xs text-slate-400">{risk.detail}</li>
+                            <li key={risk.kind} className="text-sm text-slate-300">{risk.detail}</li>
                         ))}
                     </ul>
                 </div>
             ) : null}
             {hasActions ? (
                 <div>
-                    <p className="text-xs font-semibold text-slate-300">{t('brain.panel.suggestedActions')}</p>
+                    <p className="text-sm font-semibold text-slate-200">{t('brain.panel.suggestedActions')}</p>
                     <ul className="mt-1 space-y-1">
                         {m.proposedActions?.map((action) => {
                             const panelAction = action.panelAction;
                             return (
                                 <li key={action.label}>
                                     {isInternalHref(action.href) ? (
-                                        <Link href={action.href} className="inline-flex min-h-11 items-center text-xs text-indigo-300 underline underline-offset-2 hover:text-indigo-200">
+                                        <Link href={action.href} className="inline-flex min-h-11 items-center text-sm text-indigo-200 underline underline-offset-2 hover:text-indigo-200">
                                             {action.label}
                                         </Link>
                                     ) : panelAction ? (
                                         <button
                                             type="button"
                                             onClick={() => onPanelAction(panelAction)}
-                                            className="inline-flex min-h-11 items-center text-xs text-indigo-300 underline underline-offset-2 hover:text-indigo-200"
+                                            className="inline-flex min-h-11 items-center text-sm text-indigo-200 underline underline-offset-2 hover:text-indigo-200"
                                         >
                                             {action.label}
                                         </button>
                                     ) : (
-                                        <span className="text-xs text-slate-400">
+                                        <span className="text-sm text-slate-300">
                                             {action.label} <span className="text-slate-400">({t('brain.panel.noDirectAction')})</span>
                                         </span>
                                     )}
@@ -1018,7 +1017,7 @@ const BrainMessageBubble = memo(function BrainMessageBubble({ message: m, index:
                         <div className="max-w-none text-sm leading-6 text-slate-200">
                             <BrainAnswerMarkdown content={m.content} />
                             {m.viewUsed !== undefined ? (
-                                <p className="my-2 text-xs text-slate-300" data-testid="brain-answer-view-status">
+                                <p className="my-2 text-sm text-slate-200" data-testid="brain-answer-view-status">
                                     {t(m.viewUsed ? 'brain.panel.viewDataUsed' : 'brain.panel.viewDataUnavailable')}
                                 </p>
                             ) : null}
@@ -1028,7 +1027,7 @@ const BrainMessageBubble = memo(function BrainMessageBubble({ message: m, index:
                         <span className="whitespace-pre-wrap break-words">{m.content}</span>
                     )}
                     {m.role === 'assistant' && sourceRefs ? (
-                        <nav aria-label={t('brain.sources.aria')} className="mt-2 text-xs">
+                        <nav aria-label={t('brain.sources.aria')} className="mt-2 text-sm">
                             <span>{t('brain.sources.aria')}</span>
                             <ul className="flex flex-wrap gap-1">
                                 {sourceRefs.map((source) => (
@@ -1051,7 +1050,7 @@ const BrainMessageBubble = memo(function BrainMessageBubble({ message: m, index:
                         <button
                             type="button"
                             onClick={() => void onCopy(i, m.content)}
-                            className="mt-2 block min-h-11 min-w-11 px-1 text-left text-xs text-indigo-300 hover:text-indigo-200"
+                            className="mt-2 block min-h-11 min-w-11 px-1 text-left text-sm text-indigo-200 hover:text-indigo-200"
                         >
                             {copied ? t('brain.panel.copied') : copyFailed ? <span role="alert">{t('brain.panel.copyFailed')}</span> : t('brain.panel.copy')}
                         </button>
