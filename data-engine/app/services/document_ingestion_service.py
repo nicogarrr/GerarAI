@@ -515,6 +515,24 @@ class DocumentIngestionService:
                 "document_id": document.id,
             }
 
+        # Tesis viva al dia (flag apagado = no-op): el documento/filing se
+        # contrasta solo contra los hitos de la version publicada vigente.
+        try:
+            from app.services.thesis_watch import evaluate_watch_evidence
+
+            evaluate_watch_evidence(
+                db, company,
+                text="\n".join(chunk["text"] for chunk in chunks)[:60000],
+                source_url=document.source_url,
+                document_id=document.id,
+                checksum=document.checksum,
+                observed_date=(
+                    document.published_at.date() if document.published_at else None
+                ),
+            )
+        except Exception:
+            db.rollback()
+
         return {
             "status": "ingested",
             "ticker": company.ticker,

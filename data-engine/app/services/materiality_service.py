@@ -60,6 +60,39 @@ MATERIAL_KEYWORDS = {
         "recompra de acciones", "dividendo extraordinario", "dividendo trimestral",
         "dividendo anual", "dividendo por accion", "escision de su filial", "escision de la filial", "venta de activos",
     ],
+    # Tesis viva al dia: lo operativo tambien abre revision. Frases con
+    # contexto (como contract): "launch" suelto no marca nada.
+    "produccion": [
+        "production delay", "factory delay", "manufacturing delay",
+        "production ramp", "production rate", "retraso de produccion",
+        "retraso de fabrica", "retraso en la fabrica", "produccion en marcha",
+        "ritmo de produccion", "cadencia de produccion", "satelites por mes",
+    ],
+    "lanzamiento": [
+        "launch delay", "launch date", "launch-constrained", "awaiting launch",
+        "waiting for launch", "retraso del lanzamiento", "fecha de lanzamiento",
+        "esperando lanzamiento", "cuello de botella en el lanzamiento",
+    ],
+    "permiso": [
+        "permiso denegado", "permiso aprobado", "licencia denegada",
+        "licencia aprobada", "permit denied", "permit approved",
+        "regulatory approval granted", "autorizacion denegada",
+    ],
+    "capacidad": [
+        "capacidad instalada", "ampliacion de capacidad", "capacity expansion",
+        "capacity delay", "retraso de capacidad", "nueva planta en marcha",
+        "plant commissioning", "puesta en marcha de la planta",
+    ],
+    "cliente": [
+        "cliente perdido", "pierde un cliente", "lost customer",
+        "customer loss", "contrato cancelado", "contract cancelled",
+        "contract canceled", "resolucion del contrato",
+    ],
+    "financiacion": [
+        "financiacion cerrada", "financing closed", "linea de credito aprobada",
+        "credit facility approved", "deuda refinanciada", "refinanciacion cerrada",
+        "financiacion denegada", "financing denied",
+    ],
 }
 
 ASSUMPTIONS_BY_EVENT_TYPE = {
@@ -68,6 +101,12 @@ ASSUMPTIONS_BY_EVENT_TYPE = {
     "regulatory": ["approval_probability", "regulatory_risk"],
     "contract": ["revenue_timing", "backlog_conversion"],
     "capital_allocation": ["share_count", "capital_allocation"],
+    "produccion": ["production_timeline", "revenue_timing"],
+    "lanzamiento": ["launch_timeline", "revenue_timing"],
+    "permiso": ["approval_probability", "regulatory_risk"],
+    "capacidad": ["capacity_timeline", "revenue_timing"],
+    "cliente": ["backlog_conversion", "revenue_timing"],
+    "financiacion": ["cash_runway", "financing_risk"],
 }
 
 # Palabra completa inequívoca; lo ambiguo va por frase con contexto abajo.

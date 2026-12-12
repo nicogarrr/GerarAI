@@ -692,6 +692,13 @@ class Settings(BaseSettings):
     # de tesis, nunca publicado (la publicación sigue exigiendo aprobación
     # humana). Env: EXPERT_TEAM_ENABLED.
     expert_team_enabled: bool = False
+    # Tesis viva al dia (hitos operativos por tesis: produccion, lanzamiento,
+    # permiso, capacidad, cliente, financiacion...). Apagado por defecto:
+    # no se derivan hitos, no se evaluan evidencias y el comportamiento es
+    # identico al actual. Encendido (THESIS_WATCH_ENABLED=true), al publicar
+    # se derivan hitos de lo ya declarado y cada noticia/documento/hecho
+    # nuevo se contrasta solo contra la version publicada/final vigente.
+    thesis_watch_enabled: bool = False
     # Al terminar «Generar tesis» (job async), el valorador SOTP del equipo de
     # expertos propone el desglose por partes («propuesta de los agentes»).
     # Independiente de EXPERT_TEAM_ENABLED: es una llamada LLM más con

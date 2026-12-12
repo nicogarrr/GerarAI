@@ -120,7 +120,13 @@
     "legal_solicitation": "Noise: legal solicitation",
     "macro": "Macro",
     "opinion": "Opinion",
-    "unknown": "Unclassified"
+    "unknown": "Unclassified",
+    "produccion": "Production",
+    "lanzamiento": "Launch",
+    "permiso": "Permit",
+    "capacidad": "Capacity",
+    "cliente": "Customer",
+    "financiacion": "Financing"
   },
   "attributionComponents": {
     "fundamental_growth": "Fundamental growth",

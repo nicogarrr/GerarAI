@@ -214,10 +214,16 @@ def test_event_type_catalog_is_exactly_the_known_six():
     from app.services.materiality_service import MATERIAL_KEYWORDS
 
     assert sorted(MATERIAL_KEYWORDS) == [
+        "capacidad",
         "capital_allocation",
+        "cliente",
         "contract",
         "dilution",
         "earnings",
+        "financiacion",
+        "lanzamiento",
+        "permiso",
+        "produccion",
         "regulatory",
     ]
     import json
