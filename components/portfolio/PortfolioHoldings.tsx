@@ -53,6 +53,21 @@ export function formatQuantity(quantity: number, locale: Locale = DEFAULT_LOCALE
   return formatNumber(quantity, { maximumFractionDigits: 4 }, undefined, locale);
 }
 
+/**
+ * Fecha del precio de ESTA posición (``asOf`` de la valoración backend).
+ * Sin ella, un cierre de hace días se leía como precio de hoy: la cabecera
+ * de la ficha, watchlist y screener ya fechan su precio y Cartera no.
+ * Precio sin fecha se declara («precio sin fecha»), nunca se calla.
+ */
+function PriceAsOfLine({ holding, ti, f }: { holding: PortfolioHolding; ti: TFunction; f: ReturnType<typeof useFormat> }) {
+  if (holding.currentPrice === null) return null;
+  return (
+    <span className="block text-xs font-normal text-gray-500">
+      {holding.asOf ? ti('portfolio.holdings.priceAsOf', { date: f.formatMarketDate(holding.asOf) }) : ti('portfolio.holdings.priceUndated')}
+    </span>
+  );
+}
+
 /** Fallback español para los helpers exportados usados sin hook (tests). */
 const esT: TFunction = t;
 
@@ -237,7 +252,7 @@ const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, d
       <dl className="mt-3 space-y-1.5 text-sm">
         <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colQuantity')}</dt><dd className="text-gray-200">{formatQuantity(holding.quantity)}</dd></div>
         <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colAverage')}</dt><dd className="text-gray-200"><AvgCostValue holding={holding} format={format} ti={ti} /></dd></div>
-        <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colCurrent')}</dt><dd className="font-medium text-gray-200">{holding.currentPrice === null ? ti('common.na') : format(holding.currentPrice, holding.nativeCurrency)}</dd></div>
+        <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colCurrent')}</dt><dd className="text-right font-medium text-gray-200">{holding.currentPrice === null ? ti('common.na') : format(holding.currentPrice, holding.nativeCurrency)}<PriceAsOfLine holding={holding} ti={ti} f={f} /></dd></div>
         <div className="-mt-1 flex justify-end"><ExtendedHoursLine symbol={holding.symbol} currency={holding.nativeCurrency} /></div>
         <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colValue')}</dt><dd className="font-semibold text-gray-100">{holding.valuationHold ? valuationHoldLabel(holding.valuationHold, locale) : holding.costReviewMessage ? (holding.valueMissing ? ti('common.na') : format(holding.value, holding.baseCurrency)) : holding.fxMissing ? ti('portfolio.holdings.valueNoConversion') : format(holding.value, holding.baseCurrency)}</dd></div>
         <div className="flex justify-between gap-2"><dt className="text-gray-500"><GlossaryTerm k="peso_cartera">{ti('portfolio.holdings.colWeight')}</GlossaryTerm></dt><dd className="font-semibold text-gray-100">{weightLabel}</dd></div>
@@ -349,6 +364,7 @@ const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, del
       </TableCell>
       <TableCell className="text-right text-gray-300 font-medium">
         {holding.currentPrice === null ? ti('common.na') : format(holding.currentPrice, holding.nativeCurrency)}
+        <PriceAsOfLine holding={holding} ti={ti} f={f} />
         <ExtendedHoursLine symbol={holding.symbol} currency={holding.nativeCurrency} />
       </TableCell>
       <TableCell className="text-right font-semibold text-gray-100">
