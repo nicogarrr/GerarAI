@@ -134,6 +134,7 @@ def test_screener_mos_uses_canonical_fair_value_shared_adr_and_gbp_parity(world)
                 executive_summary="Tesis AAPL",
                 thesis_markdown="# AAPL",
                 expected_value=Decimal("200"),
+                valuation_basis={"value_currency": "USD", "value_per_share_basis": "ordinary_share"},
                 created_at=now,
                 updated_at=now,
             )
@@ -178,6 +179,7 @@ def test_screener_mos_uses_canonical_fair_value_shared_adr_and_gbp_parity(world)
                 value_per_share=Decimal("10"),
                 output_payload={
                     "expected_value": 10.0,
+                    "value_currency": "USD", "value_per_share_basis": "ordinary_share",
                     "adr_ratio": 8.0,
                     "listed_share_values": {"expected": 80.0, "base": 80.0},
                     "margin_of_safety": -5.0,
@@ -201,7 +203,7 @@ def test_screener_mos_uses_canonical_fair_value_shared_adr_and_gbp_parity(world)
                 valuation_model_id=vm_cgeo.id,
                 scenario="base",
                 value_per_share=Decimal("50"),
-                output_payload={"expected_value": 50.0, "base_value": 50.0},
+                output_payload={"expected_value": 50.0, "base_value": 50.0, "value_currency": "GBP", "value_per_share_basis": "ordinary_share"},
             )
         )
 
@@ -220,7 +222,7 @@ def test_screener_mos_uses_canonical_fair_value_shared_adr_and_gbp_parity(world)
                 valuation_model_id=vm_mism.id,
                 scenario="base",
                 value_per_share=Decimal("100"),
-                output_payload={"expected_value": 100.0},
+                output_payload={"expected_value": 100.0, "value_currency": "USD", "value_per_share_basis": "ordinary_share"},
             )
         )
 
@@ -262,6 +264,7 @@ def test_company_snapshot_valuation_summary_aligns_with_fair_value_service(world
     with open_session(owner_id) as db:
         # 1. Final-model-only (no thesis), with ADR listed_share_values
         adr = _company(db, "TSM", currency="USD")
+        adr.factor_tags = ["adr:8"]  # ratio del fixture (ordinarias por ADR)
         vm = ValuationModel(
             company_id=adr.id,
             model_type="dcf",
@@ -283,6 +286,7 @@ def test_company_snapshot_valuation_summary_aligns_with_fair_value_service(world
                     "base_value": 20.0,
                     "bull_value": 25.0,
                     "expected_value": 20.0,
+                    "value_currency": "USD", "value_per_share_basis": "ordinary_share",
                     "adr_ratio": 8.0,
                     "listed_share_values": {
                         "bear": 120.0,
@@ -332,6 +336,7 @@ def test_company_snapshot_valuation_summary_aligns_with_fair_value_service(world
                 output_payload={
                     "current_price": 88.0,
                     "expected_value": 110.0,
+                    "value_currency": "USD", "value_per_share_basis": "ordinary_share",
                     "base_value": 110.0,
                     "margin_of_safety": 0.20,
                     "trace": {"margin_of_safety_convention": "discount_to_value_v1"},
@@ -536,7 +541,7 @@ def test_pdf_export_supports_shared_published_thesis_and_decision_summary(world)
             margin_of_safety=Decimal("0.2857"),
             catalysts=[{"label": "Lanzamiento arquitectura Rubin"}],
             invalidation_criteria=["Margen bruto por debajo del 65 %"],
-            valuation_basis={"margin_of_safety_convention": "discount_to_value_v1"},
+            valuation_basis={"margin_of_safety_convention": "discount_to_value_v1", "value_currency": "USD", "value_per_share_basis": "ordinary_share"},
             created_at=now,
             updated_at=now,
         )

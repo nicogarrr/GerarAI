@@ -96,16 +96,19 @@ def _publishable_model(db, company):
     ))
 
 
-def _engine_output(db, company, *, status, expected, version=1, when=None):
+def _engine_output(db, company, *, status, expected, version=1, when=None, units=True):
     model = ValuationModel(company_id=company.id, model_type="dcf", version=version,
                            status=status, calculation_trace={})
     if when is not None:
         model.created_at = when
     db.add(model)
     db.flush()
+    payload = {"expected_value": expected, "base_value": expected}
+    if units:
+        # Lo que declara el motor real: divisa y base por acción verificadas.
+        payload.update({"value_currency": "USD", "value_per_share_basis": "ordinary_share"})
     db.add(ValuationOutput(valuation_model_id=model.id, scenario="base",
-                           value_per_share=expected,
-                           output_payload={"expected_value": expected, "base_value": expected}))
+                           value_per_share=expected, output_payload=payload))
     db.flush()
 
 
@@ -124,7 +127,8 @@ def test_batch_uses_latest_persisted_engine_when_there_is_no_thesis(db):
 def test_batch_endpoint_and_watchlist_agree(db, monkeypatch):
     with_thesis = _company(db, "WITHTH")
     db.add(ThesisVersion(company_id=with_thesis.id, version=4, status="published",
-                         expected_value=150, thesis_markdown="t", executive_summary="s"))
+                         expected_value=150, thesis_markdown="t", executive_summary="s",
+                         valuation_basis={"value_currency": "USD", "value_per_share_basis": "ordinary_share"}))
     _publishable_model(db, with_thesis)
     _engine_output(db, with_thesis, status="final", expected=60.0)
     engine_only = _company(db, "ONLYENG")
@@ -155,7 +159,8 @@ def test_single_ticker_computes_engine_live_only_when_thesis_is_not_enough(db, m
     class FakeValuation:
         def value_company(self, _db, _company):
             calls.append(_company.ticker)
-            return {"expected_value": 120.0, "publishable": True}
+            return {"expected_value": 120.0, "publishable": True, "value_currency": "USD",
+                    "value_per_share_basis": "ordinary_share"}
 
     monkeypatch.setattr("app.services.valuation_service.ValuationService", FakeValuation)
     out = valuation_routes.fair_value("live", db=db)
@@ -164,7 +169,8 @@ def test_single_ticker_computes_engine_live_only_when_thesis_is_not_enough(db, m
 
     _publishable_model(db, company)
     db.add(ThesisVersion(company_id=company.id, version=1, status="published",
-                         expected_value=200, thesis_markdown="t", executive_summary="s"))
+                         expected_value=200, thesis_markdown="t", executive_summary="s",
+                         valuation_basis={"value_currency": "USD", "value_per_share_basis": "ordinary_share"}))
     db.commit()
     calls.clear()
     # La lectura live se cachea 15 min en Redis (d1f2578): sin borrar la entrada,
@@ -196,6 +202,7 @@ def test_stale_thesis_is_dated_from_its_last_update(db):
     old = datetime.now(UTC) - timedelta(days=400)
     db.add(ThesisVersion(company_id=company.id, version=1, status="published",
                          expected_value=150, thesis_markdown="t", executive_summary="s",
+                         valuation_basis={"value_currency": "USD", "value_per_share_basis": "ordinary_share"},
                          created_at=old, updated_at=old))
     _engine_output(db, company, status="final", expected=99.0)
     db.commit()
@@ -215,7 +222,7 @@ def _adr_engine_output(db, company, *, listed):
     db.add(model)
     db.flush()
     payload = {"expected_value": 10.0, "base_value": 10.0, "adr_ratio": 8.0,
-               "value_per_share_basis": "ordinary_share"}
+               "value_per_share_basis": "ordinary_share", "value_currency": "USD"}
     if listed:
         payload["listed_share_values"] = {"base": 80.0, "expected": 80.0}
     db.add(ValuationOutput(valuation_model_id=model.id, scenario="base",
@@ -225,6 +232,7 @@ def _adr_engine_output(db, company, *, listed):
 
 def test_adr_persisted_engine_value_is_per_adr_not_per_ordinary(db):
     company = _company(db, "ADRX")
+    company.factor_tags = ["adr:8"]  # listado ADR real: base verificable
     _adr_engine_output(db, company, listed=True)
     db.commit()
     out = fvs.resolve_fair_values(db, [company])[company.id]
@@ -255,10 +263,12 @@ def test_adr_live_engine_value_is_per_adr(db, monkeypatch):
     from app.services import valuation_service
 
     company = _company(db, "ADRL")
+    company.factor_tags = ["adr:8"]
     db.commit()
     monkeypatch.setattr(valuation_service.ValuationService, "value_company",
                         lambda self, db, company: {"expected_value": 10.0, "adr_ratio": 8.0,
-                                                   "publishable": True,
+                                                   "publishable": True, "value_currency": "USD",
+                                                   "value_per_share_basis": "ordinary_share",
                                                    "listed_share_values": {"expected": 80.0}})
     out = fvs.resolve_fair_value(db, company, live=True)
     assert out["value"] == 80.0
@@ -366,7 +376,8 @@ def test_stale_persisted_draft_is_not_served_in_batch(db):
 def test_fresh_thesis_wins_over_latest_insufficient_data(db):
     company = _company(db, "THWINS")
     db.add(ThesisVersion(company_id=company.id, version=1, status="published",
-                         expected_value=150, thesis_markdown="t", executive_summary="s"))
+                         expected_value=150, thesis_markdown="t", executive_summary="s",
+                         valuation_basis={"value_currency": "USD", "value_per_share_basis": "ordinary_share"}))
     _publishable_model(db, company)
     _insufficient_model(db, company, version=3)
     db.commit()
@@ -451,21 +462,25 @@ def test_persisted_engine_candidate_never_copies_company_currency(db, source_cur
                                            'value_per_share_basis': 'ordinary_share',
                                            'value_currency': source_currency}))
     db.commit()
-    legacy = fvs.resolve_fair_values(db, [company])[company.id]
-    assert legacy == fvs.resolve_fair_value(db, company, live=False)
-    assert legacy['value'] == 96 and legacy['currency'] == 'USD' and 'share_basis' not in legacy
-    out = fvs.resolve_fair_value(db, company, live=False, decision_units=True)
-    assert out['value'] == (96 if wanted else None)
-    assert out['currency'] == wanted
-    assert out['share_basis'] == ('adr' if wanted else None)
+    # A21: UNA sola lectura canónica en lotes, individual y decision_units.
+    batch = fvs.resolve_fair_values(db, [company])[company.id]
+    assert batch == fvs.resolve_fair_value(db, company, live=False)
+    assert batch == fvs.resolve_fair_value(db, company, live=False, decision_units=True)
+    assert batch['value'] == (96 if wanted else None)
+    assert batch['currency'] == wanted
+    assert batch['share_basis'] == ('adr' if wanted else None)
 
 
 def test_legacy_adr_record_without_a_ratio_cannot_return_ordinary_value_as_canonical(db):
     company = _company(db, 'BABA')
-    _engine_output(db, company, status='final', expected=12)
+    _engine_output(db, company, status='final', expected=12, units=False)
     db.commit()
-    assert fvs.resolve_fair_values(db, [company])[company.id]['value'] == 12
-    reading = fvs.resolve_fair_value(db, company, live=False, decision_units=True)
-    assert reading['value'] is None
-    assert reading['share_basis'] is None
-    assert reading['currency'] is None
+    # A21: sin unidades verificadas ningún consumidor sirve el valor por
+    # ordinaria como valor justo del ADR (antes lotes/Vistazo sí: 12).
+    for reading in (fvs.resolve_fair_values(db, [company])[company.id],
+                    fvs.resolve_fair_value(db, company, live=False),
+                    fvs.resolve_fair_value(db, company, live=False, decision_units=True)):
+        assert reading['value'] is None
+        assert reading['share_basis'] is None
+        assert reading['currency'] is None
+        assert 'no está verificada' in reading['reason']

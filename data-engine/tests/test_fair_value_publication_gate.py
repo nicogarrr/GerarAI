@@ -74,7 +74,7 @@ def test_single_live_read_does_not_choose_archived_thesis(saved, monkeypatch):
     model(db, company, publishable=False)
     class Engine:
         def value_company(self, *_):
-            return {"expected_value": 200, "publishable": True}
+            return {"expected_value": 200, "publishable": True, "value_currency": "USD", "value_per_share_basis": "ordinary_share"}
     monkeypatch.setattr("app.services.valuation_service.ValuationService", Engine)
     reading = fvs.resolve_fair_value(db, company)
     assert reading["source"] == "motor" and reading["value"] == 200
@@ -117,7 +117,7 @@ def test_blocked_thesis_allows_independent_persisted_engine_not_archived_value(s
     db.add(engine)
     db.flush()
     db.add(ValuationOutput(tenant_id=db.info["tenant_id"], valuation_model_id=engine.id,
-        scenario="base", value_per_share=200, output_payload={"expected_value": 200}))
+        scenario="base", value_per_share=200, output_payload={"expected_value": 200, "value_currency": "USD", "value_per_share_basis": "ordinary_share"}))
     db.commit()
     reading = fvs.resolve_fair_values(db, [company])[company.id]
     assert reading["source"] == "motor" and reading["value"] == 200
