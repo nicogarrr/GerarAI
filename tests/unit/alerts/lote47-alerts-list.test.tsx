@@ -164,3 +164,23 @@ describe('AlertsList (lote 47)', () => {
         expect(screen.getByText('detalle ASTS')).toBeTruthy();
     });
 });
+
+describe('AlertsList: menu de fila con teclado (patron APG)', () => {
+    it('abrir enfoca el primer item, flechas ciclan y Escape devuelve el foco al boton', () => {
+        setup([mk('a1', 'SAN')]);
+        const trigger = screen.getByRole('button', { name: /Opciones|Acciones|menu/i });
+        fireEvent.click(trigger);
+        const items = screen.getAllByRole('menuitem');
+        expect(items.length).toBeGreaterThan(1);
+        expect(document.activeElement).toBe(items[0]);
+        fireEvent.keyDown(items[0], { key: 'ArrowDown' });
+        expect(document.activeElement).toBe(items[1]);
+        fireEvent.keyDown(items[1], { key: 'ArrowUp' });
+        expect(document.activeElement).toBe(items[0]);
+        fireEvent.keyDown(items[0], { key: 'End' });
+        expect(document.activeElement).toBe(items[items.length - 1]);
+        fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+        expect(screen.queryByRole('menu')).toBeNull();
+        expect(document.activeElement).toBe(trigger);
+    });
+});
