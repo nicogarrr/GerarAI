@@ -148,3 +148,11 @@ def test_other_listing_currency_drops_currency_figures_and_counts(service, monke
     assert stats.dividend_rate is None
     assert stats.pe_ratio == 24.5
     assert stats.dividend_yield == 0.04 and stats.payout_ratio == 0.15
+
+
+def test_pe_kind_declares_trailing_or_forward():
+    """A17: el fallback forwardPE viaja declarado; nunca se lee como TTM."""
+    assert _norm(trailingPE=24.5, forwardPE=18)["pe_kind"] == "trailing"
+    assert _norm(forwardPE=18.25)["pe_kind"] == "forward"
+    assert _norm(trailingPE=-3, forwardPE=18)["pe_kind"] is None
+    assert _norm()["pe_kind"] is None
