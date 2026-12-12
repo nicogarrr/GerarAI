@@ -21,6 +21,9 @@ import { NextResponse } from 'next/server';
  *   error o con algo ajeno al contrato.
  * Sin sesión: visibilidad pública de cuotas y frenos 429 a nivel agregado,
  * útil para diagnosticar 429/503 de proveedores sin exponer detalle.
+ * El cuerpo NO se reenvía tal cual: se reconstruye solo con
+ * `overall_status` (healthy/degraded/unknown), así aunque el backend
+ * devolviera detalle por error nunca saldría en público (auditoría ronda 3).
  */
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -28,12 +31,12 @@ export const dynamic = 'force-dynamic';
 const BACKEND_URL = process.env.FMP_BACKEND_URL ?? 'http://localhost:8000';
 const PROBE_TIMEOUT_MS = 3_000;
 
-function isAggregatedStatus(data: unknown): data is { overall_status: string } {
-  return (
-    typeof data === 'object' &&
-    data !== null &&
-    typeof (data as { overall_status?: unknown }).overall_status === 'string'
-  );
+const AGGREGATED_STATUSES = new Set(['healthy', 'degraded', 'unknown']);
+
+function aggregatedStatus(data: unknown): string | null {
+  if (typeof data !== 'object' || data === null) return null;
+  const status = (data as { overall_status?: unknown }).overall_status;
+  return typeof status === 'string' && AGGREGATED_STATUSES.has(status) ? status : null;
 }
 
 export async function GET() {
@@ -43,8 +46,12 @@ export async function GET() {
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
     });
     const data: unknown = await res.json().catch(() => null);
-    if (res.ok && isAggregatedStatus(data)) {
-      return NextResponse.json(data, { headers: { 'Cache-Control': 'no-store' } });
+    const overallStatus = res.ok ? aggregatedStatus(data) : null;
+    if (overallStatus) {
+      return NextResponse.json(
+        { overall_status: overallStatus },
+        { headers: { 'Cache-Control': 'no-store' } },
+      );
     }
     return NextResponse.json(
       { overall_status: 'unknown' },
