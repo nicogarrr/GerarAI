@@ -230,11 +230,25 @@ def test_remember_and_cached_go_resets_at():
                                 "resetsAt": "2999-12-13T00:00:00Z"}}}
     assert remember_go_quota(raw) == "2999-12-13T00:00:00Z"
     assert cached_go_weekly_resets_at() == "2999-12-13T00:00:00Z"
-    # Payload sin fecha válida no borra la caché ni inventa fecha.
-    assert remember_go_quota({"usage": {"weekly": {"percent": 100}}}) is None
-    assert cached_go_weekly_resets_at() == "2999-12-13T00:00:00Z"
+    # A14: resetsAt existe siempre (fin de ventana); sin agotamiento NO es
+    # fecha de renovación de una pausa y limpia la caché anterior.
+    assert remember_go_quota({"usage": {"weekly": {"status": "ok", "percent": 30,
+                                "resetsAt": "2999-12-13T00:00:00Z"}}}) is None
+    assert cached_go_weekly_resets_at() is None
+    # Payload ilegible no inventa fecha.
     assert remember_go_quota(None) is None
     assert remember_go_quota({"usage": {"weekly": {"resetsAt": "no-es-fecha"}}}) is None
+
+
+def _go_settings_namespace():
+    from types import SimpleNamespace
+
+    return SimpleNamespace(chat_go_subscription_enabled=True,
+                           opencode_go_api_key='go-key',
+                           opencode_go_model='deepseek-v4.1-flash',
+                           opencode_go_fallback_model='',
+                           chat_go_subscription_base_url='https://opencode.ai/zen/go/v1',
+                           opencode_go_session=None)
 
 
 def test_availability_endpoint_attaches_cached_resets_at_on_quota_pause(monkeypatch):
@@ -248,17 +262,43 @@ def test_availability_endpoint_attaches_cached_resets_at_on_quota_pause(monkeypa
     monkeypatch.setattr('app.services.llm_availability.availability', lambda feature: dict(paused))
     monkeypatch.setattr(settings_routes, 'fetch_cached_go_weekly_resets_at',
                         lambda *a, **k: "2999-12-13T00:00:00Z")
-    monkeypatch.setattr(settings_routes, 'get_settings',
-                        lambda: SimpleNamespace(chat_go_subscription_enabled=True,
-                                                opencode_go_api_key='<redacted>',
-                                                chat_go_subscription_base_url='https://opencode.ai/zen/go/v1',
-                                                opencode_go_session=None))
+    monkeypatch.setattr(settings_routes, 'seed_quota_breakers', lambda *a, **k: None)
+    monkeypatch.setattr(settings_routes, 'current_tenant_llm_config', lambda: None)
+    monkeypatch.setattr(settings_routes, 'get_settings', _go_settings_namespace)
     out = get_llm_availability('chat', SimpleNamespace(info={'tenant_id': 8}))
     assert out['resets_at'] == "2999-12-13T00:00:00Z"
     assert out['state'] == 'paused' and out['retry_after_seconds'] == 3600
 
 
-def test_availability_endpoint_skips_resets_at_when_not_quota(monkeypatch):
+def test_availability_endpoint_restores_pause_after_restart(monkeypatch):
+    """A14: sin breakers (reinicio) pero cuota Go agotada -> pausa con fecha."""
+    from types import SimpleNamespace
+
+    from app.api.routes import settings as settings_routes
+    from app.api.routes.settings import get_llm_availability
+
+    states = iter([
+        {'feature': 'thesis', 'state': 'unverified', 'can_start': True,
+         'reason': 'not_probed', 'retry_after_seconds': None, 'resets_at': None},
+        {'feature': 'thesis', 'state': 'paused', 'can_start': False,
+         'reason': 'quota', 'retry_after_seconds': 90000, 'resets_at': None},
+    ])
+    monkeypatch.setattr('app.services.llm_availability.availability',
+                        lambda feature: next(states))
+    monkeypatch.setattr(settings_routes, 'fetch_cached_go_weekly_resets_at',
+                        lambda *a, **k: "2999-12-13T00:00:00Z")
+    seeded = []
+    monkeypatch.setattr(settings_routes, 'seed_quota_breakers',
+                        lambda pairs, key, until: seeded.append((pairs, key, until)))
+    monkeypatch.setattr(settings_routes, 'current_tenant_llm_config', lambda: None)
+    monkeypatch.setattr(settings_routes, 'get_settings', _go_settings_namespace)
+    out = get_llm_availability('thesis', SimpleNamespace(info={'tenant_id': 8}))
+    assert out['state'] == 'paused' and not out['can_start']
+    assert out['resets_at'] == "2999-12-13T00:00:00Z"
+    assert seeded and ('opencode-go', 'deepseek-v4.1-flash') in seeded[0][0]
+
+
+def test_availability_endpoint_skips_go_quota_for_byok(monkeypatch):
     from types import SimpleNamespace
 
     from app.api.routes import settings as settings_routes
@@ -270,6 +310,22 @@ def test_availability_endpoint_skips_resets_at_when_not_quota(monkeypatch):
     called = []
     monkeypatch.setattr(settings_routes, 'fetch_cached_go_weekly_resets_at',
                         lambda *a, **k: called.append(True) or "2999-12-13T00:00:00Z")
+    monkeypatch.setattr(settings_routes, 'current_tenant_llm_config', lambda: object())
+    monkeypatch.setattr(settings_routes, 'get_settings', _go_settings_namespace)
     out = get_llm_availability('chat', SimpleNamespace(info={'tenant_id': 8}))
     assert out['resets_at'] is None
     assert called == []
+
+
+def test_seed_quota_breakers_extends_never_shortens():
+    import time
+
+    from app.llm import base
+
+    base.seed_quota_breakers([('opencode-go', 'm')], 'go-key', time.time() + 90000)
+    seeded = base._interactive_quota_breaker[('opencode-go', 'm')]
+    assert seeded > time.monotonic() + 80000
+    # Una fecha más cercana (o pasada) nunca acorta el breaker sembrado.
+    base.seed_quota_breakers([('opencode-go', 'm')], 'go-key', time.time() + 60)
+    base.seed_quota_breakers([('opencode-go', 'm')], 'go-key', time.time() - 60)
+    assert base._interactive_quota_breaker[('opencode-go', 'm')] == seeded
