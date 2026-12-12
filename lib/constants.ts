@@ -136,12 +136,15 @@ export const NAV_SECTIONS: NavSection[] = [{
     // Screener e Insider: igual que /plan, solo en el catálogo (A12-vivo).
     // En el catálogo Screener cuelga de /screeners (hub Descubrir) e Insider
     // de Señales (hub Descubrir); en el menú lateral entran como destinos
-    // propios, como /recomendaciones. Biblioteca no se toca (decisión de
-    // producto pendiente de Nicolás).
+    // propios, como /recomendaciones.
     { href: '/screener', labelKey: 'nav.screener', icon: LineChart },
     { href: '/insider', labelKey: 'nav.items.insider', icon: Users },
     { href: '/watchlist', labelKey: 'nav.items.watchlist', icon: Star },
-    { href: '/knowledge', labelKey: 'nav.items.knowledge', icon: BookOpen },
+    // Biblioteca (/knowledge) fuera del menú principal (decisión delegada
+    // de Nicolás, 2026-12-12): es un hub de moderación/conocimiento, no un
+    // destino diario. La ruta y la página no cambian: sigue en
+    // ROUTE_CATALOG (migas, buscador y subnav de su hub) y se llega desde
+    // el Cerebro, la búsqueda y el grafo. Deep-links intactos.
   ],
 }];
 
