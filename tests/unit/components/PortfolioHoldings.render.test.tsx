@@ -75,3 +75,22 @@ describe('Posiciones: coste guardado sin verificar', () => {
         expect(screen.getAllByText(/sin verificar/).length).toBeGreaterThanOrEqual(4);
     });
 });
+
+describe('Posiciones: fecha del precio por posición', () => {
+    const base = {
+        symbol: 'ITX.MC', quantity: 10, avgPrice: 40, currentPrice: 52.3, valuationHold: null,
+        value: 523, cost: 400, gain: 123, gainPercent: 30.75, nativeCurrency: 'EUR', baseCurrency: 'EUR',
+        fxMissing: false, nativeGain: null, nativeCost: null, valueMissing: false,
+        firstBuyDate: '2024-01-15', holdingDays: 400, fiscalBucket: 'largo_plazo',
+    };
+    it('fecha la valoración de la posición en tarjeta y fila', () => {
+        render(<PortfolioHoldings holdings={[{ ...base, asOf: '2026-12-10' }] as any[]} userId="u" />);
+        // Tarjeta móvil + fila de escritorio, mismo dato fechado.
+        expect(screen.getAllByText(/precio de/).length).toBe(2);
+        expect(screen.queryByText(/precio sin fecha/)).not.toBeInTheDocument();
+    });
+    it('precio sin fecha se declara, no se calla', () => {
+        render(<PortfolioHoldings holdings={[{ ...base, asOf: null }] as any[]} userId="u" />);
+        expect(screen.getAllByText(/precio sin fecha/).length).toBe(2);
+    });
+});

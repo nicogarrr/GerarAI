@@ -84,7 +84,9 @@
     "emptyRefresh": "No hay posiciones que actualizar todavía. Registra una compra para empezar.",
     "costReviewGlobal": "Coste en revisión en {count}: {message}",
     "smallPositionsShow": "Otras posiciones pequeñas ({count}) · {total}",
-    "smallPositionsHide": "Ocultar posiciones pequeñas"
+    "smallPositionsHide": "Ocultar posiciones pequeñas",
+    "priceAsOf": "precio de {date}",
+    "priceUndated": "precio sin fecha"
   },
   "dividends": {
     "covNoData": "Sin dividendos declarados registrados",

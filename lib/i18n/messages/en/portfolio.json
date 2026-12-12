@@ -84,7 +84,9 @@
     "emptyRefresh": "No positions to update yet. Record a purchase to get started.",
     "costReviewGlobal": "Cost under review in {count}: {message}",
     "smallPositionsShow": "Other small positions ({count}) · {total}",
-    "smallPositionsHide": "Hide small positions"
+    "smallPositionsHide": "Hide small positions",
+    "priceAsOf": "price as of {date}",
+    "priceUndated": "undated price"
   },
   "dividends": {
     "covNoData": "No declared dividends on record",
