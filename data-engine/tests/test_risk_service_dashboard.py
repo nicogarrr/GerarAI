@@ -209,3 +209,18 @@ def test_summary_totals_close_to_the_cent_they_display(db):
         + D(str(result["cash_assets_base"]))
         - D(str(result["margin_debt_base"]))
     )
+
+
+def test_breakdown_components_rounded_like_total(db):
+    # A21 (Inicio = Cartera): el update final pisaba cash_assets_base y
+    # margin_debt_base redondeados con los floats crudos; posiciones +
+    # caja − deuda del desglose no cuadraba con el total por céntimos.
+    day = date(2026, 9, 20)
+    db.add(CashBalance(currency="EUR", balance=Decimal("200.125"), as_of=day))
+    db.add(CashBalance(currency="EUR", balance=Decimal("-100.125"), as_of=day))
+    db.commit()
+    result = RiskService().dashboard(db)
+    # Componentes a céntimos exactos (antes 200.125/100.125 crudos).
+    assert result["cash_assets_base"] == round(result["cash_assets_base"], 2) != 200.125
+    assert result["margin_debt_base"] == round(result["margin_debt_base"], 2) != 100.125
+    assert result["equity_value"] + result["cash_assets_base"] - result["margin_debt_base"] == pytest.approx(result["total_value"], abs=0.001)
