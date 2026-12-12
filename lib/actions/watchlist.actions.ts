@@ -184,9 +184,9 @@ export type WatchlistEntryData = {
     /** True cuando el cap lo deriva el backend (precio x acciones): se marca «· derivado». */
     marketCapDerived: boolean;
     peRatio: number | null;
-    /** 'ttm' = PER canónico backend cierre/BPA TTM (o Finnhub peTTM de respaldo); 'fy' = respaldo backend cierre/EPS diluido FY. */
+    /** 'ttm' = PER canónico backend cierre/BPA TTM; 'fy' = respaldo backend cierre/EPS diluido FY. Sin PER de proveedor (A17). */
     peKind: 'ttm' | 'fy' | null;
-    /** Procedencia del PER (title de la celda): la cadena del backend («PER: cierre … / eps_diluted TTM…») o Finnhub de respaldo. Null sin PER. */
+    /** Procedencia del PER (title de la celda): la cadena del backend («PER: cierre … / eps_diluted TTM…» o el motivo N/D). Null sin respuesta del backend. */
     peSource: string | null;
     // F358: frescura del precio: 'live' = sesión en curso; 'close' = último
     // cierre fechado (con fecha en priceAsOf si se conoce). Un cierre NUNCA
@@ -318,11 +318,13 @@ export async function getWatchlistEntryData(
         : null;
     const metrics = light?.metrics?.metric ?? {};
     const marketCapM = typeof metrics.marketCapitalization === 'number' ? metrics.marketCapitalization : null;
-    const peRatio = typeof metrics.peTTM === 'number' && Number.isFinite(metrics.peTTM) ? metrics.peTTM : null;
-    // PER canónico del backend primero (A15-4); Finnhub peTTM solo de
-    // respaldo si el backend no tiene PER (sin BPA TTM/FY vigente o lectura
-    // fallida). La capitalización sigue prefiriendo Finnhub en línea US
-    // (fresca) con respaldo backend, declarado igual («· derivado»).
+    // PER solo canónico del backend (A17): el respaldo Finnhub peTTM pintaba
+    // un PER «· TTM» indistinguible del canónico justo cuando el backend
+    // había decidido N/D con motivo (pérdidas TTM, split, BPA viejo) o no
+    // tenía BPA — la watchlist enseñaba una cifra que la ficha niega. Sin
+    // PER canónico, N/D con el motivo del backend. La capitalización sigue
+    // prefiriendo Finnhub en línea US (fresca) con respaldo backend,
+    // declarado igual («· derivado»).
     const backendRead = backend;
     const backendAll = backendRead?.data ?? null;
     const backendCap = backendAll && typeof backendAll.market_cap === 'number' ? backendAll.market_cap : null;
@@ -330,7 +332,7 @@ export async function getWatchlistEntryData(
     const backendDerived = (backendAll?.sources ?? []).some((src) => src.toLowerCase().includes('derivada'));
     const backendPerSource = (backendAll?.sources ?? []).find((src) => src.startsWith('PER:')) ?? null;
     const finalMarketCap = marketCapM !== null ? marketCapM * 1e6 : backendCap;
-    const finalPe = backendPer ?? peRatio;
+    const finalPe = backendPer;
 
     return {
         ...base,
@@ -362,18 +364,18 @@ export async function getWatchlistEntryData(
         marketCap: finalMarketCap, // Finnhub devuelve M USD
         marketCapDerived: marketCapM === null && backendCap !== null && backendDerived,
         peRatio: finalPe,
-        peKind: backendPer !== null ? backendPeKind(backendPerSource) : peRatio !== null ? 'ttm' : null,
+        peKind: backendPer !== null ? backendPeKind(backendPerSource) : null,
         // Trazabilidad del número en el title: sin ella un PER erróneo (QA
         // 2026-10-19: AENA 2,0x por EPS FY mal cargado) parece dato oficial.
         // Sin etiqueta visible junto al número (decisión del dueño 2026-10-31:
         // nada de etiquetas de fuente en la UI).
-        peSource: backendPer !== null ? backendPerSource : peRatio !== null ? 'PER TTM (Finnhub)' : backendPerSource,
+        peSource: backendPerSource,
         priceKind,
         priceAsOf,
         metricsNotApplicable: !usListing,
         // Solo es «no se pudo leer» si falta alguna cifra que el backend
-        // debía dar: con cap y PER de Finnhub, un fallo del backend no
-        // convierte la fila en N/D.
+        // debía dar: con cap de Finnhub y PER canónico, un fallo del
+        // backend no convierte la fila en N/D.
         metricsReadFailed: (backendRead?.failed ?? false) && (finalMarketCap === null || finalPe === null),
         quoteTimedOut: quoteRead.timedOut,
     };
