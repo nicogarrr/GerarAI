@@ -32,8 +32,11 @@ async function openPanelAndAsk() {
     // El panel es lazy: en frio (primer test del fichero) el import dinamico
     // supera el timeout por defecto de findByRole (1 s) en VM cargada y el
     // test salia rojo sin fallo de aserciones (A16: 1/2 en aislamiento,
-    // el segundo pasa con el modulo ya caliente).
-    await screen.findByRole('dialog', { name: 'Cerebro GerarAI' }, { timeout: 10_000 });
+    // el segundo pasa con el modulo ya caliente). Ronda 6: con la VM
+    // compartida en carga ~10, 10 s tampoco bastaron (12,2 s el primer
+    // test); 20 s de espera + 30 s de techo por test siguen cazando un
+    // cuelgue real sin convertir la carga en falso rojo.
+    await screen.findByRole('dialog', { name: 'Cerebro GerarAI' }, { timeout: 20_000 });
     vi.useFakeTimers();
     const box = screen.getByLabelText('Pregunta al cerebro');
     fireEvent.change(box, { target: { value: QUESTION } });
@@ -56,7 +59,7 @@ afterEach(() => {
 });
 
 describe('GlobalBrainPanel: timeout de espera', () => {
-    it('a los 65 s sin respuesta muestra el timeout con reintento', async () => {
+    it('a los 65 s sin respuesta muestra el timeout con reintento', { timeout: 30_000 }, async () => {
         await openPanelAndAsk();
         expect(chatWithPortfolio).toHaveBeenCalledTimes(1);
 
@@ -70,7 +73,7 @@ describe('GlobalBrainPanel: timeout de espera', () => {
         expect(screen.queryByText('GerarAI está escribiendo la respuesta.')).toBeNull();
     });
 
-    it('reintentar reenvía la misma pregunta y rearma el temporizador', async () => {
+    it('reintentar reenvía la misma pregunta y rearma el temporizador', { timeout: 30_000 }, async () => {
         await openPanelAndAsk();
         await act(async () => { vi.advanceTimersByTime(65_000); });
         expect(screen.getByText('La respuesta está tardando demasiado.')).not.toBeNull();
