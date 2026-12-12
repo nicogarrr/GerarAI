@@ -977,6 +977,19 @@ def answer_context_question(
     moat = answer_moat_question(db, question, tenant, resolve_company()) if asks_moat(question) else None
     if moat is not None:
         return moat
+    from app.services.brain_thesis_changes_tool import (
+        answer_thesis_changes_question,
+        asks_thesis_changes,
+    )
+
+    # resolve_company recorre el catálogo: solo si pregunta por cambios de tesis.
+    thesis_changes = (
+        answer_thesis_changes_question(db, question, tenant, resolve_company())
+        if asks_thesis_changes(question)
+        else None
+    )
+    if thesis_changes is not None:
+        return thesis_changes
     if _RISK_METRIC_RE.search(question):
         return portfolio_risk_answer(db, tenant)
     if _JOURNAL_RE.search(question):
