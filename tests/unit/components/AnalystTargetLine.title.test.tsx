@@ -13,7 +13,7 @@ import AnalystTargetLine from '@/components/common/AnalystTargetLine';
 const mocked = vi.mocked(fetchListingAnalystTargetsBatch);
 
 const TARGETS = {
-    status: 'available', mean: 1000, currency: 'USD', firms: 20, fetchedAt: null, source: 'Yahoo Finance', note: null,
+    status: 'available', mean: 1000, currency: 'USD', firms: 20, fetchedAt: 1794733200, source: 'Yahoo Finance', note: null,
 } as never;
 
 beforeEach(() => {
@@ -35,5 +35,9 @@ describe('AnalystTargetLine: el title no pinta el proveedor', () => {
         expect(title).not.toContain('Yahoo');
         expect(title).toContain('Fuente no oficial');
         expect(title).toContain('20 firmas');
+        // A18: no oficial + fecha de lectura visibles, no solo en el title.
+        const visible = container.querySelector('[data-testid="analyst-target-fetched"]');
+        expect(visible?.textContent).toContain('Fuente no oficial');
+        expect(visible?.textContent).toContain('obtenido');
     });
 });

@@ -15,9 +15,10 @@ import { analystUpsidePct } from '@/lib/watchlist/performance';
  * Consenso de precios objetivo de analistas para las listas (watchlist y
  * cartera): la media del consenso y el recorrido contra el precio de la
  * fila. Fuente gratuita y no oficial: se pide en cliente tras el primer
- * pintado para no frenar la carga, el caracter no oficial y la hora van en
- * el title (el proveedor no se pinta), y sin dato se pinta N/D — nunca una
- * cifra inventada.
+ * pintado para no frenar la carga; el caracter no oficial y la fecha de
+ * lectura se pintan visibles bajo la cifra (A18: antes solo en el title,
+ * invisible en móvil y la ficha sí enseñaba la fecha), el proveedor no se
+ * pinta, y sin dato se pinta N/D — nunca una cifra inventada.
  *
  * Divisa: la declarada por Yahoo para el listado consultado. Si difiere de
  * la de la fila (p. ej. ASML en EUR con objetivos del ADR en USD) y la página
@@ -207,6 +208,9 @@ function AnalystTargetReading({
                     {formatPercent(upside, { fromRatio: false, digits: 1, signDisplay: 'always' })}
                 </span>
             ) : null}
+            <span className="block w-full text-xs text-gray-500 xl:text-end" data-testid="analyst-target-fetched">
+                {t('ui.analystTargets.notOfficial')}{fetchedNote}
+            </span>
         </span>
     );
 }

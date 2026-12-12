@@ -28,6 +28,13 @@ function renderView(data: SotpResponse) {
     return render(<SotpBreakdownView data={data} t={es} fmt={fmt} locale="es" ticker="ASTS" />);
 }
 
+describe('SOTP · importes por parte con divisa (A18)', () => {
+    it('la cifra «… M» lleva la divisa del modelo', () => {
+        const { container } = renderView(base);
+        expect(container.textContent).toMatch(/M USD/);
+    });
+});
+
 describe('SOTP · cuentas británicas: lados ausentes', () => {
     it('fila sin URL ni campos queda como texto con guiones; figura sin página/línea/base', () => {
         const withCh = {
