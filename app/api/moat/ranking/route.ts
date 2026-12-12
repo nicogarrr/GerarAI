@@ -3,6 +3,8 @@ import { NextResponse } from 'next/server';
 import { researchIdentityHeaders } from '@/lib/auth/research-identity';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { withAuthErrors } from '@/lib/auth/route-auth';
+import { LOCALE_COOKIE, parseLocale } from '@/lib/i18n/locale';
+import { createTranslator } from '@/lib/i18n/translate';
 
 const BACKEND_URL = process.env.FMP_BACKEND_URL ?? 'http://localhost:8000';
 
@@ -13,6 +15,8 @@ const BACKEND_URL = process.env.FMP_BACKEND_URL ?? 'http://localhost:8000';
  */
 async function getHandler(request: Request) {
   await requireAuthenticatedUser();
+  const localeCookie = request.headers.get('cookie')?.match(new RegExp(`(?:^|;\\s*)${LOCALE_COOKIE}=([^;]+)`))?.[1];
+  const t = createTranslator(parseLocale(localeCookie ? decodeURIComponent(localeCookie) : undefined));
   const { searchParams } = new URL(request.url);
   const format = searchParams.get('format') === 'csv' ? 'csv' : 'json';
   const upstream = new URL(`${BACKEND_URL}/api/moat/ranking`);
@@ -33,7 +37,7 @@ async function getHandler(request: Request) {
       signal: AbortSignal.timeout(25_000),
     });
   } catch {
-    return NextResponse.json({ detail: 'Motor de research no disponible' }, { status: 502 });
+    return NextResponse.json({ detail: t('errors.relay.researchEngineUnavailable') }, { status: 502 });
   }
   if (!response.ok) {
     return NextResponse.json(
@@ -47,7 +51,7 @@ async function getHandler(request: Request) {
   try {
     buffer = await response.arrayBuffer();
   } catch {
-    return NextResponse.json({ detail: 'Motor de research no disponible' }, { status: 502 });
+    return NextResponse.json({ detail: t('errors.relay.researchEngineUnavailable') }, { status: 502 });
   }
   if (format === 'csv') {
     return new NextResponse(buffer, {
