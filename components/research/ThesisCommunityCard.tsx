@@ -194,6 +194,8 @@ export function ThesisCommunityCard({
     { key: 'spam', label: t('ui.thesisCommunity.reasonSpam') },
     { key: 'abuso', label: t('ui.thesisCommunity.reasonAbuse') },
     { key: 'datos_falsos', label: t('ui.thesisCommunity.reasonFalseData') },
+    { key: 'datos_personales', label: t('ui.thesisCommunity.reasonPersonalData') },
+    { key: 'promesa', label: t('ui.thesisCommunity.reasonReturnPromise') },
     { key: 'otro', label: t('ui.thesisCommunity.reasonOther') },
   ];
 

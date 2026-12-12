@@ -161,7 +161,7 @@ export async function deleteThesisComment(ticker: string): Promise<CommunityWrit
   }
 }
 
-export type ThesisReportReason = 'spam' | 'abuso' | 'datos_falsos' | 'otro';
+export type ThesisReportReason = 'spam' | 'abuso' | 'datos_falsos' | 'datos_personales' | 'promesa' | 'otro';
 
 /** Cola de moderación: solo la ve el propietario (GLOBAL_ALERT_OWNER_USER_ID);
  * el backend responde 403 al resto y la página lo muestra tal cual. */

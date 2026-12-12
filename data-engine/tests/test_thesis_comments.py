@@ -464,3 +464,32 @@ def test_session_without_user_never_owns_a_comment_of_user_named_none(engine):
     assert [c["mine"] for c in out] == [False]
     owner = tc.list_comments(_s(engine, 1, "None"), "PLTR")["comments"]
     assert [c["mine"] for c in owner] == [True]
+
+
+@pytest.mark.parametrize("body", [
+    "Escribeme a inversor@example.com y te paso el analisis completo.",
+    "Mi IBAN es ES91 2100 0418 4502 0005 1332 para la aportacion.",
+    "Llamame al 612 345 678 y lo comentamos fuera de la plataforma.",
+    "Esta posicion ofrece rentabilidad garantizada a un ano vista.",
+    "Garantizo una ganancia si entras ahora en la empresa.",
+])
+def test_comment_rejects_personal_data_and_return_promises(body):
+    with pytest.raises(tc.CommentError) as exc:
+        tc.validate_body(body)
+    assert exc.value.status_code == 422
+
+
+@pytest.mark.parametrize("body", [
+    GOOD,
+    "La rentabilidad no esta garantizada: el riesgo de ejecucion es alto.",
+    "El beneficio depende de que el margen se mantenga en 2027.",
+])
+def test_comment_allows_legitimate_risk_discussion(body):
+    assert tc.validate_body(body) == body
+
+
+def test_report_accepts_personal_data_and_promise_reasons(engine):
+    _setup(engine)
+    cid = tc.create_comment(_s(engine, 1), "PLTR", GOOD)["id"]
+    assert tc.report_comment(_s(engine, 2), cid, "datos_personales") == {"reported": True}
+    assert tc.report_comment(_s(engine, 3), cid, "promesa") == {"reported": True}
