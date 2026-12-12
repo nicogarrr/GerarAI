@@ -42,6 +42,7 @@ from app.services.thesis_completeness import (
     completeness_gate_enabled,
     evaluate_thesis_completeness,
 )
+from app.services.thesis_discovery_sweep import discovery_sweep_enabled
 from app.services.thesis_lean_seal import lean_seal_lines, lean_seal_of
 from app.services.thesis_professional_standard import professional_standard_enabled
 from app.services.thesis_publication_gate import archived_thesis_notice, thesis_withheld_reason
@@ -511,10 +512,13 @@ def export_thesis_pdf_for_ticker(db: Session, ticker: str) -> tuple[bytes, str]:
     # núcleo. Sin posición (esta vía no lee cartera: no aplica) y nunca
     # sobre una tesis retenida ni compartida de otro tenant.
     standard = professional_standard_enabled()
-    if not reason and not shared_thesis and (completeness_gate_enabled() or standard):
+    discovery = discovery_sweep_enabled()
+    if not reason and not shared_thesis and (
+        completeness_gate_enabled() or standard or discovery
+    ):
         report = evaluate_thesis_completeness(
             db, company, thesis, sections=list(sections), include_position=False,
-            quality=standard,
+            quality=standard, discovery=discovery,
         )
         if not report.complete:
             decision_summary = [
