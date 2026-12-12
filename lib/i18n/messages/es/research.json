@@ -3190,5 +3190,8 @@
     "below": "Nuestro valor por acción ({ours}) es un {gap} menor que la media de los analistas ({consensus}).",
     "range": "Queda fuera del rango de objetivos de los analistas: de {low} a {high}.",
     "caution": "No hemos podido explicar esa diferencia con los datos de los analistas. Lee la cifra con cautela. La tesis sigue publicada y no hemos cambiado el valor."
+  },
+  "optionsChainRich": {
+    "disclaimer": "Cadena diferida de CBOE (≥15 min, puede ser de la sesión anterior fuera de horario): referencia educativa, no precio ejecutable ni recomendación. IV y griegas son de la fuente."
   }
 }

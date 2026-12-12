@@ -26,21 +26,22 @@ _lock = threading.Lock()
 _last_attempt: dict[tuple[int, str, str], float] = {}
 
 
-def _cooldown_left(tenant: int, user: str, channel: str, now: float) -> int:
-    with _lock:
-        last = _last_attempt.get((tenant, user, channel))
-    if last is None:
-        return 0
-    return max(0, int(COOLDOWN_SECONDS - (now - last)))
+def _reserve_attempt(tenant: int, user: str, channel: str, now: float) -> int:
+    """Reserva atomica del hueco: 0 si puede enviar, segundos de espera si no.
 
-
-def _record_attempt(tenant: int, user: str, channel: str, now: float) -> None:
+    Comprobar y registrar en dos pasos dejaba pasar dos peticiones
+    concurrentes del mismo usuario/canal (doble prueba = spam).
+    """
     with _lock:
-        _last_attempt[(tenant, user, channel)] = now
         # Poda oportunista: el dict no crece sin limite.
         stale = [key for key, ts in _last_attempt.items() if now - ts > COOLDOWN_SECONDS]
         for key in stale:
             del _last_attempt[key]
+        last = _last_attempt.get((tenant, user, channel))
+        if last is not None and now - last < COOLDOWN_SECONDS:
+            return max(1, int(COOLDOWN_SECONDS - (now - last)))
+        _last_attempt[(tenant, user, channel)] = now
+        return 0
 
 
 def clear_cooldowns() -> None:
@@ -70,12 +71,11 @@ def send_delivery_test(db: Session, settings, channel: str,
     sender = _prepare_sender(db, settings, tenant, user, channel)
     if isinstance(sender, dict):
         return sender
-    left = _cooldown_left(tenant, user, channel, moment)
+    left = _reserve_attempt(tenant, user, channel, moment)
     if left > 0:
         return _result(channel, "cooldown",
                        "Ya se envio una prueba hace poco; espera para repetirla",
                        retry_after=left)
-    _record_attempt(tenant, user, channel, moment)
     outcome = sender()
     return _result(channel, outcome.get("status", "unknown"), outcome.get("error"),
                    outcome.get("retry_after"))

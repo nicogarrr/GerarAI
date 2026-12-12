@@ -3190,5 +3190,8 @@
     "below": "Our value per share ({ours}) is {gap} lower than the analyst average ({consensus}).",
     "range": "It falls outside the analysts' price target range: {low} to {high}.",
     "caution": "We could not explain that gap with the analysts' data. Read the figure with caution. The thesis stays published and we have not changed the value."
+  },
+  "optionsChainRich": {
+    "disclaimer": "Delayed CBOE chain (≥15 min, may be from the previous session outside market hours): educational reference, not an executable price or a recommendation. IV and Greeks come from the source."
   }
 }

@@ -105,3 +105,9 @@ def test_push_sin_configurar_no_envia(db):
 def test_sin_identidad_no_envia(db):
     db.info.clear()
     assert send_delivery_test(db, _settings(), "telegram", now=5000.0)["status"] == "skipped"
+
+
+def test_reserva_atomica_segunda_peticion_simultanea_no_envia(db):
+    assert delivery_test._reserve_attempt(1, "user-1", "telegram", 9000.0) == 0
+    assert delivery_test._reserve_attempt(1, "user-1", "telegram", 9000.0) == 3600
+    assert delivery_test._reserve_attempt(1, "user-1", "email", 9000.0) == 0
