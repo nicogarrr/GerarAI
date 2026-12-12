@@ -542,18 +542,36 @@ def build_track_record(
     months = [s.month for s in snapshots]
     # El payload se congela ordenado por score descendente: la posicion en
     # el array ES el rank ex ante (el campo rank se excluye al congelar).
+    # Identidad estable: company_id congelado si existe (un renombrado de
+    # ticker no rompe la serie ni marca una salida falsa); snapshots viejos
+    # sin company_id caen al ticker, como hasta ahora.
+    def _pick_key(p: dict) -> str:
+        cid = p.get("company_id")
+        return f"id:{cid}" if isinstance(cid, int) and cid > 0 else str(p["ticker"])
+
     picks_by_month: list[dict[str, dict]] = [
         {
-            p["ticker"]: {**p, "_rank": i + 1}
+            _pick_key(p): {**p, "_rank": i + 1}
             for i, p in enumerate(s.payload.get("picks") or [])
             if p.get("ticker")
         }
         for s in snapshots
     ]
-    tickers = sorted({t for picks in picks_by_month for t in picks})
+    tickers = sorted({p["ticker"] for picks in picks_by_month for p in picks.values()})
+    company_ids = sorted({
+        p["company_id"] for picks in picks_by_month for p in picks.values()
+        if isinstance(p.get("company_id"), int) and p["company_id"] > 0
+    })
     companies = {
         c.ticker: c for c in db.scalars(select(Company).where(Company.ticker.in_(tickers))).all()
     } if tickers else {}
+    companies_by_id = {
+        c.id: c for c in db.scalars(select(Company).where(Company.id.in_(company_ids))).all()
+    } if company_ids else {}
+    # La precarga de precios necesita tambien las companias resueltas por id
+    # cuyo ticker actual ya no es el congelado.
+    for company in companies_by_id.values():
+        companies.setdefault(company.ticker, company)
 
     entry_dates = [
         date.fromisoformat(p["price_date"])
@@ -570,14 +588,14 @@ def build_track_record(
     # 2026-10-31); ahora 1 SELECT constante + lookups en memoria.
     price_targets: list[date] = []
     for idx, snapshot in enumerate(snapshots):
-        for ticker, pick in picks_by_month[idx].items():
+        for key, pick in picks_by_month[idx].items():
             epd = date.fromisoformat(pick["price_date"]) if pick.get("price_date") else None
             if epd is not None:
                 price_targets.append(epd)
                 horizon_target = epd + timedelta(days=HORIZON_DAYS)
                 if horizon_target <= today:
                     price_targets.append(horizon_target)
-            exit_idx = _exit_index(picks_by_month, idx, ticker)
+            exit_idx = _exit_index(picks_by_month, idx, key)
             if exit_idx is not None:
                 price_targets.append(snapshots[exit_idx].as_of.date())
     series = _preload_prices(
@@ -602,12 +620,13 @@ def build_track_record(
 
     rows: list[dict[str, Any]] = []
     for idx, snapshot in enumerate(snapshots):
-        for ticker, pick in sorted(picks_by_month[idx].items()):
-            company = companies.get(ticker)
+        for key, pick in sorted(picks_by_month[idx].items()):
+            ticker = pick["ticker"]
+            company = companies_by_id.get(pick.get("company_id")) or companies.get(ticker)
             entry_price = Decimal(str(pick["price"])) if pick.get("price") else None
             entry_price_date = date.fromisoformat(pick["price_date"]) if pick.get("price_date") else None
 
-            exit_idx = _exit_index(picks_by_month, idx, ticker)
+            exit_idx = _exit_index(picks_by_month, idx, key)
             exit_snapshot = snapshots[exit_idx] if exit_idx is not None else None
             status = "activo" if exit_snapshot is None else "salio"
             exit_month = exit_price = exit_price_date = None
