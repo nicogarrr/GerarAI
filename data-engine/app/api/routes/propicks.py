@@ -21,7 +21,7 @@ from app.services.propicks_funnel_service import (
     ProPickRunBusy,
     execute_run,
     funnel_lease,
-    load_todays_passed_results,
+    load_latest_passed_results,
     run_funnel,
 )
 from app.services.propicks_gems_service import find_gems
@@ -273,13 +273,14 @@ def _funnel_gems(db: Session, *, limit: int):
     estuviera en curso (corrida manual, worker diario u otra pestana).
     Con el lease, el segundo recibe ProPickRunBusy -> 409 honesto.
 
-    A18: si hoy ya hay un run completado util (actor diario o corrida
-    manual), sus aptos persistidos alimentan find_gems sin re-recorrer
-    el universo (prod 2026-12-12: 22,5 s -> ~1,3 s de find_gems, que
-    sigue leyendo precios/insiders/FCF en vivo). Solo sin run de hoy
-    se ejecuta el embudo, bajo el lease de A17.
+    A18/A19: si hay un run completado util reciente (<=96 h; el actor
+    diario corre 21:30 UTC, asi que de dia la seleccion vigente es el
+    run de anoche), sus aptos persistidos alimentan find_gems sin
+    re-recorrer el universo (prod 2026-12-12: 22,5 s -> ~1,3 s de
+    find_gems, que sigue leyendo precios/insiders/FCF en vivo). Solo
+    sin run util reciente se ejecuta el embudo, bajo el lease de A17.
     """
-    reused = load_todays_passed_results(db)
+    reused = load_latest_passed_results(db)
     if reused is not None:
         return find_gems(db, reused, limit=limit)
     with funnel_lease(db):
