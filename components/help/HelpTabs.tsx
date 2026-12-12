@@ -9,6 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { SUPPORT_EMAIL_DISPLAY } from '@/lib/config/brand';
 import { useT } from '@/lib/i18n/client';
 import { ONBOARDING_RESHOW_PARAM } from '@/lib/home/onboarding-completion';
+import FeedbackForm from '@/components/support/FeedbackForm';
 
 
 
@@ -317,6 +318,12 @@ export default function HelpTabs() {
                 </a>
             </div>
             )}
+            <p className="mt-6">
+              <Link href="/estado" className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200">
+                {t('help.status.link')}
+              </Link>
+            </p>
+            <FeedbackForm />
           </section>
         </TabsContent>
       </Tabs>

@@ -4,6 +4,7 @@ import LazyToaster from "@/components/ui/lazy-toaster";
 import ServiceWorkerRegister from "@/components/pwa/ServiceWorkerRegister";
 import InstallPromptBanner from "@/components/pwa/InstallPromptBanner";
 import ClientErrorListeners from "@/components/errors/ClientErrorListeners";
+import AnalyticsBeacon from "@/components/analytics/AnalyticsBeacon";
 import { EARLY_OPEN_CAPTURE_JS } from "@/lib/early-open";
 import { APPLE_SPLASH_IMAGES } from "@/lib/pwa/apple-splash";
 import { LocaleProvider } from "@/lib/i18n/client";
@@ -109,6 +110,7 @@ export default async function RootLayout({
         <LazyToaster />
         {/* Service worker (app shell + fallback offline). Solo en build de
             producción: en dev las cachés del SW estorban al hot-reload. */}
+{process.env.NEXT_PUBLIC_ANALYTICS_AGGREGATE_ENABLED === 'true' ? <AnalyticsBeacon /> : null}
 <ClientErrorListeners />
 {process.env.NODE_ENV === 'production' ? (
   <>

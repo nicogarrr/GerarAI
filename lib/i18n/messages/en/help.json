@@ -217,5 +217,41 @@
     }
   },
   "supportLink": "See the contact in Privacy",
-  "contactPrivacyLink": "Go to Privacy to see the contact"
+  "contactPrivacyLink": "Go to Privacy to see the contact",
+  "feedback": {
+    "title": "Tell us what is happening",
+    "text": "With your session signed in. The message goes to the support inbox and we reply to your email.",
+    "category": "Message type",
+    "message": "Message",
+    "placeholder": "What you expected to see and what you saw, on which page…",
+    "send": "Send to support",
+    "sending": "Sending…",
+    "sent": "Message sent. Thanks: we will reply to your email.",
+    "authRequired": "You need to sign in to send feedback.",
+    "signIn": "Sign in",
+    "unavailable": "The form is not available right now: use the contact email on this page.",
+    "limited": "You have sent several messages today: wait until tomorrow or use the contact email.",
+    "failed": "Could not send. Try again in a few minutes.",
+    "categories": {
+      "bug": "Something is not working",
+      "data": "A figure looks wrong",
+      "account": "My account or access",
+      "idea": "Idea or suggestion",
+      "other": "Something else"
+    }
+  },
+  "status": {
+    "metaTitle": "Service status",
+    "metaDescription": "Whether GerarAI is up, degraded or down right now.",
+    "title": "Service status",
+    "text": "Current status of the GerarAI data engine.",
+    "loading": "Checking…",
+    "ok": "Operational: everything is responding normally.",
+    "degraded": "Degraded: the service responds, but something is wrong inside.",
+    "down": "Down: the data engine is not responding right now.",
+    "unknown": "Could not check the status right now.",
+    "problem": "Seeing a problem that is not shown here?",
+    "helpLink": "Go to Help and contact",
+    "link": "See the service status"
+  }
 }

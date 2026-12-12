@@ -120,5 +120,11 @@
     "revokeOthers": "Cerrar las demás sesiones",
     "revoking": "Cerrando…",
     "failed": "No se pudo completar la acción. Inténtalo de nuevo."
+  },
+  "analytics": {
+    "title": "Analítica agregada",
+    "text": "Contadores diarios por sección, sin cookies de seguimiento ni datos personales. Puedes excluir este navegador.",
+    "optedIn": "Este navegador cuenta (pulsa para excluirlo)",
+    "optedOut": "Este navegador está excluido (pulsa para incluirlo)"
   }
 }

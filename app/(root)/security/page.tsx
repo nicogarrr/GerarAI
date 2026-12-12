@@ -7,6 +7,7 @@ import { isPasswordResetEmailConfigured } from "@/lib/auth/email";
 import TwoFactorSettings from "@/components/security/TwoFactorSettings";
 import ChangePassword from "@/components/security/ChangePassword";
 import PrivacySettings from "@/components/security/PrivacySettings";
+import AnalyticsOptOut from "@/components/analytics/AnalyticsOptOut";
 import SessionsSettings from "@/components/security/SessionsSettings";
 import InstallApp from "@/components/pwa/InstallApp";
 import { Panel } from "@/components/ui/panel";
@@ -88,6 +89,9 @@ export default async function SecurityPage() {
                 description={t('security.page.dataDescription')}
             >
                 <PrivacySettings email={user.email ?? ''} />
+                <div className="mt-8 border-t border-gray-800 pt-6">
+                    <AnalyticsOptOut />
+                </div>
                 <p className="mt-4 text-sm text-gray-400">
                     {t('security.page.journalExportNote')}{' '}
                     <Link className="inline-flex min-h-11 items-center text-teal-300 underline hover:text-teal-200" href="/export">
