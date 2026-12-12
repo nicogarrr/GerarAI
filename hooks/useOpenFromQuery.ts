@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
-import { OPEN_ADD_DIALOG_PARAM, OPEN_ADD_SYMBOL_PARAM } from '@/lib/portfolio/add-dialog-link';
+import { OPEN_ADD_DIALOG_PARAM, OPEN_ADD_SYMBOL_PARAM, OPEN_IMPORT_DIALOG_PARAM } from '@/lib/portfolio/add-dialog-link';
 
-export { OPEN_ADD_DIALOG_PARAM, OPEN_ADD_SYMBOL_PARAM };
+export { OPEN_ADD_DIALOG_PARAM, OPEN_ADD_SYMBOL_PARAM, OPEN_IMPORT_DIALOG_PARAM };
 
 export type OpenRequest = { symbol: string | null };
 

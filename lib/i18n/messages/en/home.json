@@ -108,6 +108,7 @@
     "positionTodo": "Record a position or create an alert to follow your companies.",
     "positionUnknown": "No data: we couldn't read your positions or alerts right now. Reload in a few seconds.",
     "positionCta": "Add position",
+    "importBroker": "Import your broker statement",
     "viewPortfolio": "View portfolio",
     "createAlert": "Create alert",
     "viewAlerts": "View alerts",

@@ -108,6 +108,7 @@
     "positionTodo": "Registra una posición o crea una alerta para seguir tus empresas.",
     "positionUnknown": "Sin datos: no pudimos leer tus posiciones ni tus alertas ahora mismo. Vuelve a cargar en unos segundos.",
     "positionCta": "Añadir posición",
+    "importBroker": "Importar extracto de tu bróker",
     "viewPortfolio": "Ver cartera",
     "createAlert": "Crear alerta",
     "viewAlerts": "Ver alertas",
