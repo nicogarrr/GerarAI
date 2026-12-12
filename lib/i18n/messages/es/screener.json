@@ -32,6 +32,8 @@
   "fullMarketButton": "Abrir screener completo",
   "filtersAria": "Filtros de mercado",
   "opportunitiesTitle": "Oportunidades — {sector}",
+  "sortScope": "Ordenadas por {column} entre las {count} empresas mostradas del sector. Pulsa otra vez la columna para invertir el orden.",
+  "sortByColumn": "Ordenar por {column}",
   "marketDataUnavailable": "Datos de mercado no disponibles",
   "noDataNow": "No hay datos ahora mismo.",
   "serverErrorHint": "El servidor de GerarAI no ha podido completar la consulta. Reintenta en unos segundos.",
