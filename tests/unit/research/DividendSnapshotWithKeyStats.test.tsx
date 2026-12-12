@@ -36,6 +36,7 @@ const ttm: ResearchTtm = { ticker: 'TEST', as_of: '2026-11-30', formula: 'TTM', 
 
 const keyStats: KeyStats = {
   symbol: 'TEST',
+  adr_ratio_unknown: false,
   fetched_at: 0,
   currency: 'USD',
   provider_dividend_yield: 0.0234,
