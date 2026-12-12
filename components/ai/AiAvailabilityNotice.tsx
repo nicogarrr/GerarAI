@@ -63,6 +63,36 @@ export function useAiAvailability(feature: AiFeature, sharedBlocks?: AiAvailabil
         void refresh();
         return () => { request.current += 1; };
     }, [refresh]);
+    // A16 cerebro (H4 de A15): una superficie ya abierta a través de la
+    // renovación de cuota seguía bloqueada hasta pulsar «Volver a comprobar»
+    // o reabrir — el domingo a la hora del reset parecía que la pausa
+    // seguía. Al cumplirse la espera conocida (fecha de renovación o
+    // retry_after) se relee el estado una vez, sin gastar modelos: si la
+    // cuota volvió, se desbloquea solo; si no, el nuevo estado trae su
+    // nueva espera y se programa la siguiente. Solo en pausa/degradado con
+    // espera finita y razonable (<= 25 h, el tope del breaker es 24 h).
+    const knownStatus = snapshot?.feature === feature ? snapshot.status : null;
+    const wakeAt = (() => {
+        if (!knownStatus || (knownStatus.state !== 'paused' && knownStatus.state !== 'degraded')) return null;
+        const resets = knownStatus.resets_at ? new Date(knownStatus.resets_at).getTime() : NaN;
+        // Una fecha de renovación ya pasada al leer el estado (caché de uso
+        // vieja con el breaker aún en pausa) no debe tapar el retry_after:
+        // con ella como única espera el delay salía <= 0 y nunca se
+        // programaba la relectura. Solo manda si aún era futura al leer.
+        if (Number.isFinite(resets) && resets > (snapshot?.completedCheck?.at ?? 0)) return resets;
+        return knownStatus.retry_after_seconds
+            ? (snapshot?.completedCheck?.at ?? Date.now()) + knownStatus.retry_after_seconds * 1000
+            : null;
+    })();
+    useEffect(() => {
+        if (wakeAt == null) return;
+        const delay = wakeAt - Date.now();
+        if (delay <= 0 || delay > 25 * 3600 * 1000) return;
+        // +2 s de margen: releer justo en el borde puede pillar el breaker
+        // aún vigente por relojes desalineados.
+        const timer = setTimeout(() => { void refresh(); }, delay + 2000);
+        return () => clearTimeout(timer);
+    }, [wakeAt, refresh]);
     const current = snapshot?.feature === feature ? snapshot : null;
     const status = current?.status ?? null;
     const failed = current?.failed ?? false;

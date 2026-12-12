@@ -193,3 +193,50 @@ it('retains a confirmed block after a failed refresh, after the wait, and across
         expect(m.generate).not.toHaveBeenCalled();
     } finally { time.mockRestore(); }
 });
+
+describe('reanudación automática al renovarse la cuota (A16, H4 de A15)', () => {
+    it('una superficie abierta a través del reset relee el estado y se desbloquea sola', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+            const resetsAt = new Date(Date.now() + 60_000).toISOString();
+            m.get.mockResolvedValueOnce({ ...ready, state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: 60, resets_at: resetsAt })
+                .mockResolvedValue(ready);
+            render(<Demo />);
+            expect(await screen.findByText(/IA está en pausa/)).toBeInTheDocument();
+            expect(screen.getByRole('button', { name: 'Generate' })).toBeDisabled();
+            await act(async () => { await vi.advanceTimersByTimeAsync(63_000); });
+            await waitFor(() => expect(screen.getByRole('button', { name: 'Generate' })).not.toBeDisabled());
+            expect(m.get).toHaveBeenCalledTimes(2);
+            expect(m.generate).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+    it('una fecha de renovación ya pasada no tapa el retry_after', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+            const resetsAt = new Date(Date.now() - 60_000).toISOString();
+            m.get.mockResolvedValueOnce({ ...ready, state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: 60, resets_at: resetsAt })
+                .mockResolvedValue(ready);
+            render(<Demo />);
+            expect(await screen.findByText(/IA está en pausa/)).toBeInTheDocument();
+            await act(async () => { await vi.advanceTimersByTimeAsync(63_000); });
+            await waitFor(() => expect(screen.getByRole('button', { name: 'Generate' })).not.toBeDisabled());
+            expect(m.get).toHaveBeenCalledTimes(2);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+    it('sin espera conocida no programa relecturas', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+            m.get.mockResolvedValue({ ...ready, state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: null, resets_at: null });
+            render(<Demo />);
+            expect(await screen.findByText(/IA está en pausa/)).toBeInTheDocument();
+            await act(async () => { await vi.advanceTimersByTimeAsync(3600_000); });
+            expect(m.get).toHaveBeenCalledTimes(1);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+});
