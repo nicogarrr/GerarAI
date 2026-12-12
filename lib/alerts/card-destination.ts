@@ -12,19 +12,26 @@ export function alertPrimaryTicker(ticker: string): string {
     return ticker.split(/[,\s]+/).filter(Boolean)[0] ?? ticker;
 }
 
-/** Destino de "Revisar tesis": nunca un ticker con coma o espacio (daba 404). */
-export function alertThesisHref(ticker: string): string {
-    return `/research/${encodeURIComponent(alertPrimaryTicker(ticker))}?view=thesis`;
+/**
+ * Destino de "Revisar tesis": la tarjeta decidible de «Qué ha cambiado»
+ * (Seguir, en Datos y fuentes), no la vista de tesis a secas: el aviso
+ * NVDA aterrizaba en la tesis sin botones de decision (navegador
+ * 2026-12-12). Con id de alerta, el ancla salta a su suceso; sin el, a la
+ * seccion. Nunca un ticker con coma o espacio (daba 404).
+ */
+export function alertThesisHref(ticker: string, alertId?: number | null): string {
+    const base = `/research/${encodeURIComponent(alertPrimaryTicker(ticker))}?view=fuentes`;
+    return alertId != null ? `${base}#thesis-alert-${alertId}` : `${base}#cambios`;
 }
 
 export function alertCardDestination(item: {
+    id?: number | null;
     ticker?: string | null;
     sourceUrl?: string | null;
 }): AlertCardDestination | null {
     if (item.ticker) {
-        // Mismo destino que el CTA visible: la vista de tesis de la ficha.
-        // La copia promete tesis; mandar al overview seria un destino desalineado.
-        return { href: alertThesisHref(item.ticker), external: false };
+        // Mismo destino que el CTA visible: la tarjeta decidible del aviso.
+        return { href: alertThesisHref(item.ticker, item.id), external: false };
     }
     if (item.sourceUrl) {
         return { href: item.sourceUrl, external: true };
