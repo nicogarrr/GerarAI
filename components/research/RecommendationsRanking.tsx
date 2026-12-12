@@ -75,8 +75,8 @@ export type RecommendationOrigin = 'portfolio' | 'watchlist' | 'both';
  * Cada fila: veredicto + puntuación + confianza explicada como cobertura de
  * datos («7 de 10 bloques de datos», con el tope visible si el valor justo
  * está desactualizado o no es publicable) + barra de puntos por bloque +
- * hueco principal. El aviso «Not financial advice» va junto al veredicto de
- * cada fila (versión corta) y completo en la cabecera de la página.
+ * hueco principal. El aviso «no es asesoramiento» va una sola vez, completo,
+ * en la cabecera de la página: repetirlo en cada fila era ruido.
  */
 export async function RecommendationsRanking({
   items,
@@ -152,7 +152,6 @@ export async function RecommendationsRanking({
                 </span>
               ) : null}
             </div>
-            <p className="mt-1 text-xs text-gray-500">{t('recommendations.row.disclaimerShort')}</p>
             <p className="mt-2 text-sm text-gray-300">{rec.what}</p>
             <p className="mt-1 text-sm text-gray-400">
               {blocksPresent !== undefined ? (

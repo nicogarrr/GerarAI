@@ -12,7 +12,7 @@ describe('paper-trading example data notice',()=>{
  it('labels local fixtures when Mongo is absent',async()=>{
   vi.stubEnv('NODE_ENV','development');vi.stubEnv('MONGODB_URI','');
   render(await PaperTradingPage());
-  expect(screen.getByRole('note')).toHaveTextContent('Datos de ejemplo para QA visual');
+  expect(screen.getByRole('note')).toHaveTextContent('Datos de ejemplo: la cuenta no está conectada');
   expect(screen.getByRole('note')).toHaveTextContent('registrar operaciones fallará');
   expect(mocks.account).not.toHaveBeenCalled();
  });

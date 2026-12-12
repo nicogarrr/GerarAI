@@ -85,7 +85,10 @@
     "transparency": {
       "kicker": "Transparency",
       "title": "Transparency, not magic",
-      "body": "Every figure declares its origin. If data is missing, the app marks it as NO_DATA instead of filling it with an estimate.",
+      "body": "Every figure declares its origin. If data is missing, the app says \"no data\" instead of filling it with an estimate.",
+      "tagOfficial": "Official",
+      "tagEstimated": "Estimated",
+      "tagMissing": "No data",
       "cta": "See methodology and sources",
       "official": "Data reported by a primary source or an identified provider, with a date.",
       "inferred": "A calculation, scenario or replay declared as such; it is not a reported fact.",
@@ -160,7 +163,7 @@
       "annualPrice": "",
       "tagline": "To try the methodology and the public library.",
       "features": {
-        "f1": "Company pages with official data and OFFICIAL / INFERRED / NO_DATA labels",
+        "f1": "Company pages showing where every figure comes from: official, estimated or no data",
         "f2": "Public library of theses and letters",
         "f3": "Demo portfolio, watchlist and in-app alerts",
         "f4": "Daily portfolio summary in the app"

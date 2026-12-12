@@ -302,6 +302,6 @@ describe('canonical fair value consistency', () => {
     );
     const gem = screen.getByText(/JOYA/);
     expect(gem.className).not.toContain('animate-pulse');
-    expect(screen.getByText(/INFERIDO · embudo/)).toBeInTheDocument();
+    expect(screen.getByText(/estimado · embudo/)).toBeInTheDocument();
   });
 });

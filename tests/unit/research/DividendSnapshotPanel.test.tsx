@@ -96,7 +96,7 @@ describe('DividendSnapshotPanel', () => {
     expect(screen.getByText('10 dic 2026')).toBeVisible();
     expect(screen.getByText('Frecuencia')).toBeVisible();
     expect(screen.getByText('Trimestral (4 pagos en 12 meses)')).toBeVisible();
-    expect(screen.getByText('INFERIDO del historial guardado')).toBeVisible();
+    expect(screen.getByText('Estimado del historial guardado')).toBeVisible();
 
     expect(screen.getByRole('columnheader', { name: 'Fecha ex' })).toBeVisible();
     expect(screen.getByRole('columnheader', { name: 'Importe' })).toBeVisible();
@@ -247,7 +247,7 @@ describe('DividendSnapshotPanel', () => {
     expect(screen.getByRole('heading', { name: 'Dividends' })).toBeVisible();
     expect(screen.getByText('Dividend yield')).toBeVisible();
     expect(screen.getByText('Quarterly (4 payments in 12 months)')).toBeVisible();
-    expect(screen.getByText('INFERRED from the stored history')).toBeVisible();
+    expect(screen.getByText('Estimated from the stored history')).toBeVisible();
     expect(screen.getByText('FMP (unofficial)')).toBeVisible();
     expect(screen.getAllByText(/Nov 20, 2026/).length).toBeGreaterThan(0);
   });
