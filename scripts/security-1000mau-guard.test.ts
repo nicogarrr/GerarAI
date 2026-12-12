@@ -24,14 +24,15 @@ test('verify-totp y verify-backup-code tienen cupo estricto propio', () => {
         '/two-factor/disable',
         '/two-factor/generate-backup-codes',
     ]) {
-        assert.ok(rules[path], `falta regla para ${path}`);
-        assert.ok(rules[path].max <= 5, `${path} permite demasiados intentos`);
-        assert.ok(rules[path].window >= 60, `${path} ventana demasiado corta`);
+        const rule = rules?.[path];
+        assert.ok(rule && typeof rule === 'object', `falta regla para ${path}`);
+        assert.ok(rule.max <= 5, `${path} permite demasiados intentos`);
+        assert.ok(rule.window >= 60, `${path} ventana demasiado corta`);
     }
     // Acceso por username: tan duro como el integrado de email (3/10 s).
-    assert.deepEqual(rules['/sign-in/username'], { window: 10, max: 3 });
+    assert.deepEqual(rules?.['/sign-in/username'], { window: 10, max: 3 });
     // Sin regla propia para /sign-in/email: la integrada es más estricta.
-    assert.equal(rules['/sign-in/email'], undefined);
+    assert.equal(rules?.['/sign-in/email'], undefined);
 });
 
 test('la política de sesión es explícita y la revocación es inmediata', () => {
@@ -41,7 +42,7 @@ test('la política de sesión es explícita y la revocación es inmediata', () =
     assert.equal(session.freshAge, 60 * 60 * 24);
     // Sin cookieCache: revocar desde «Sesiones y dispositivos» surte
     // efecto en la siguiente petición, no al caducar una caché.
-    assert.equal(session.cookieCache.enabled, false);
+    assert.equal(session.cookieCache?.enabled, false);
     const source = readFileSync(new URL('../lib/better-auth/auth.ts', import.meta.url), 'utf8');
     assert.match(source, /session:\s*buildSessionPolicy\(\)/);
 });
