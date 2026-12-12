@@ -41,7 +41,7 @@ def test_metrics_unknown_symbol(monkeypatch) -> None:
 
     assert res.status_code == 200, res.text
     payload = res.json()
-    assert set(payload) == {"market_cap", "per", "currency", "sources"}
+    assert set(payload) == {"market_cap", "per", "currency", "sources", "per_eps", "per_price", "per_price_date", "per_kind"}
     assert payload["market_cap"] is None
     assert payload["per"] is None
     assert payload["currency"] is None
@@ -62,7 +62,7 @@ def test_metrics_company_without_data(monkeypatch) -> None:
 
     assert res.status_code == 200, res.text
     payload = res.json()
-    assert set(payload) == {"market_cap", "per", "currency", "sources"}
+    assert set(payload) == {"market_cap", "per", "currency", "sources", "per_eps", "per_price", "per_price_date", "per_kind"}
     # Sin hechos financieros ni precios: huecos a null, divisa de la ficha.
     assert payload["market_cap"] is None
     assert payload["per"] is None
@@ -119,6 +119,9 @@ def test_per_con_el_ultimo_ejercicio_con_beneficio(monkeypatch) -> None:
     payload = signed_request(client, SECRET, tenant, user, "GET", "/api/watchlist/metrics/PERX").json()
 
     assert abs(payload["per"] - 23.76) < 1e-9
+    # A18: denominador/numerador declarados para recomputar con precio vivo.
+    assert payload["per_eps"] == 0.50 and payload["per_kind"] == "fy"
+    assert payload["per_price"] == 11.88 and payload["per_price_date"]
 
 
 def test_per_canonico_ttm_manda_sobre_el_fy(monkeypatch) -> None:
@@ -160,4 +163,43 @@ def test_per_canonico_ttm_manda_sobre_el_fy(monkeypatch) -> None:
     payload = signed_request(client, SECRET, tenant, user, "GET", "/api/watchlist/metrics/TTMX").json()
 
     assert abs(payload["per"] - 11.88) < 1e-9, payload
+    assert payload["per_eps"] == 1.0 and payload["per_kind"] == "ttm", payload
     assert any("eps_diluted TTM" in s and "OFICIAL" in s for s in payload["sources"]), payload
+
+
+def test_per_eps_no_se_expone_si_el_cierre_se_convirtio_por_fx(monkeypatch) -> None:
+    # SHEL.L: cotiza en GBp, cuentas/EPS en USD. El PER del cierre se
+    # convierte por FX y es correcto, pero exponer per_eps haria que la
+    # lista dividiera el precio vivo en peniques entre un EPS en dolares.
+    from datetime import date, timedelta
+    from decimal import Decimal
+
+    from sqlalchemy import select
+
+    from app.models import Company, FXRate, FinancialFact, MarketPrice
+
+    client, tenant, user = _client(monkeypatch)
+    db = SessionLocal()
+    tenant_id = db.scalar(select(Tenant.id).where(Tenant.external_id == tenant))
+    company = Company(ticker="SHLX", name="Shell-like", exchange="LSE", currency="USD",
+                      company_type="operating", valuation_model="unassigned")
+    db.add(company)
+    db.commit()
+    today = date.today()
+    # 2500 GBp = 25 GBP; GBP->USD 1,25 => cierre 31,25 USD; EPS FY 2,50.
+    db.add(MarketPrice(company_id=company.id, date=today - timedelta(days=1), open=2500, high=2500,
+                       low=2500, close=Decimal("2500"), volume=1000, quote_currency="GBp", source="test"))
+    db.add(FXRate(tenant_id=tenant_id, base_currency="USD", quote_currency="GBP",
+                  rate=Decimal("1.25"), rate_date=today - timedelta(days=1), source="test"))
+    y = today.year - 1
+    db.add(FinancialFact(company_id=company.id, metric="eps_diluted", value=Decimal("2.50"),
+                         unit="USD/share", period=f"{y}-12-31:FY", fiscal_year=y, fiscal_quarter="FY",
+                         source_type="SEC", is_reported=True, tenant_id=tenant_id))
+    db.commit()
+    db.close()
+
+    payload = signed_request(client, SECRET, tenant, user, "GET", "/api/watchlist/metrics/SHLX").json()
+
+    assert abs(payload["per"] - 12.5) < 1e-9, payload
+    assert payload["per_eps"] is None, payload
+    assert payload["per_kind"] == "fy", payload

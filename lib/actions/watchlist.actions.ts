@@ -188,6 +188,11 @@ export type WatchlistEntryData = {
     peKind: 'ttm' | 'fy' | null;
     /** Procedencia del PER (title de la celda): la cadena del backend («PER: cierre … / eps_diluted TTM…» o el motivo N/D). Null sin respuesta del backend. */
     peSource: string | null;
+    /** Numerador del PER (A18): 'live' = precio vivo de la fila / BPA canónico
+     *  (misma definición que la ficha); 'close' = último cierre fechado
+     *  (pePriceDate) cuando no hay precio vivo. Visible junto al PER. */
+    pePriceKind: 'live' | 'close' | null;
+    pePriceDate: string | null;
     // F358: frescura del precio: 'live' = sesión en curso; 'close' = último
     // cierre fechado (con fecha en priceAsOf si se conoce). Un cierre NUNCA
     // se pinta como cotización actual.
@@ -230,19 +235,55 @@ function backendPeKind(source: string | null): 'ttm' | 'fy' {
     return source?.includes(' TTM') ? 'ttm' : 'fy';
 }
 
+/**
+ * PER con numerador vivo (A18): el backend declara el denominador canónico
+ * (per_eps) y el cierre que usó; con precio vivo en la fila el PER se
+ * recomputa precio vivo / per_eps, la misma definición que la ficha
+ * (canonicalPer). Sin precio vivo queda el PER del cierre, fechado y
+ * visible (antes la fecha solo vivía en el title y el PER de cierre se
+ * leía junto a un precio vivo distinto).
+ */
+function livePer(
+    metrics: BackendWatchlistMetrics | null,
+    price: number | null,
+    priceKind: 'live' | 'close' | null,
+): { peRatio: number | null; pePriceKind: 'live' | 'close' | null; pePriceDate: string | null; peSource: string | null } {
+    const per = metrics && typeof metrics.per === 'number' && Number.isFinite(metrics.per) ? metrics.per : null;
+    const source = (metrics?.sources ?? []).find((src) => src.startsWith('PER:')) ?? null;
+    if (per === null) return { peRatio: null, pePriceKind: null, pePriceDate: null, peSource: source };
+    const eps = typeof metrics?.per_eps === 'number' && Number.isFinite(metrics.per_eps) && metrics.per_eps > 0
+        ? metrics.per_eps : null;
+    if (priceKind === 'live' && price !== null && price > 0 && eps !== null) {
+        return {
+            peRatio: price / eps,
+            pePriceKind: 'live',
+            pePriceDate: null,
+            peSource: source?.replace(/cierre \d{4}-\d{2}-\d{2}/, 'precio vivo') ?? source,
+        };
+    }
+    return {
+        peRatio: per,
+        pePriceKind: 'close',
+        pePriceDate: typeof metrics?.per_price_date === 'string' ? metrics.per_price_date : null,
+        peSource: source,
+    };
+}
+
 function withBackendMetrics(base: WatchlistEntryData, read: BackendMetricsRead): WatchlistEntryData {
     const metrics = read.data;
     const cap = metrics && typeof metrics.market_cap === 'number' && Number.isFinite(metrics.market_cap) ? metrics.market_cap : null;
-    const per = metrics && typeof metrics.per === 'number' && Number.isFinite(metrics.per) ? metrics.per : null;
     const sources = metrics?.sources ?? [];
+    const per = livePer(metrics, base.price, base.priceKind);
     return {
         ...base,
         currency: base.currency ?? metrics?.currency ?? null,
         marketCap: cap,
         marketCapDerived: cap !== null && sources.some((src) => src.toLowerCase().includes('derivada')),
-        peRatio: per,
-        peKind: per !== null ? backendPeKind(sources.find((src) => src.startsWith('PER:')) ?? null) : null,
-        peSource: sources.find((src) => src.startsWith('PER:')) ?? null,
+        peRatio: per.peRatio,
+        peKind: per.peRatio !== null ? backendPeKind(per.peSource) : null,
+        peSource: per.peSource,
+        pePriceKind: per.pePriceKind,
+        pePriceDate: per.pePriceDate,
         metricsNotApplicable: true,
         metricsReadFailed: read.failed,
     };
@@ -328,11 +369,10 @@ export async function getWatchlistEntryData(
     const backendRead = backend;
     const backendAll = backendRead?.data ?? null;
     const backendCap = backendAll && typeof backendAll.market_cap === 'number' ? backendAll.market_cap : null;
-    const backendPer = backendAll && typeof backendAll.per === 'number' && Number.isFinite(backendAll.per) ? backendAll.per : null;
     const backendDerived = (backendAll?.sources ?? []).some((src) => src.toLowerCase().includes('derivada'));
-    const backendPerSource = (backendAll?.sources ?? []).find((src) => src.startsWith('PER:')) ?? null;
     const finalMarketCap = marketCapM !== null ? marketCapM * 1e6 : backendCap;
-    const finalPe = backendPer;
+    const live = livePer(backendAll, price, priceKind);
+    const finalPe = live.peRatio;
 
     return {
         ...base,
@@ -364,12 +404,14 @@ export async function getWatchlistEntryData(
         marketCap: finalMarketCap, // Finnhub devuelve M USD
         marketCapDerived: marketCapM === null && backendCap !== null && backendDerived,
         peRatio: finalPe,
-        peKind: backendPer !== null ? backendPeKind(backendPerSource) : null,
+        peKind: finalPe !== null ? backendPeKind(live.peSource) : null,
+        pePriceKind: live.pePriceKind,
+        pePriceDate: live.pePriceDate,
         // Trazabilidad del número en el title: sin ella un PER erróneo (QA
         // 2026-10-19: AENA 2,0x por EPS FY mal cargado) parece dato oficial.
         // Sin etiqueta visible junto al número (decisión del dueño 2026-10-31:
         // nada de etiquetas de fuente en la UI).
-        peSource: backendPerSource,
+        peSource: live.peSource,
         priceKind,
         priceAsOf,
         metricsNotApplicable: !usListing,

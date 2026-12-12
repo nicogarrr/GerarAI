@@ -2429,6 +2429,15 @@ class WatchlistMetricsOut(BaseModel):
     per: float | None
     currency: str | None
     sources: list[str]
+    # A18: denominador y numerador del PER canónico, para que las listas
+    # recomputen con el precio VIVO de la fila (misma definición que la
+    # ficha: precio vivo / BPA TTM) en vez de enseñar el PER del último
+    # cierre junto a un precio vivo distinto. per_price/per_price_date
+    # declaran el cierre usado cuando no hay precio vivo.
+    per_eps: float | None = None
+    per_price: float | None = None
+    per_price_date: str | None = None
+    per_kind: str | None = None
 
 # --- GET /api/screeners/metric-coverage -----------------------------------------
 # Forma medida contra la ruta: envelope de 1 clave; la lista sale de

@@ -17660,6 +17660,14 @@ export interface components {
             market_cap: number | null;
             /** Per */
             per: number | null;
+            /** Per Eps */
+            per_eps?: number | null;
+            /** Per Kind */
+            per_kind?: string | null;
+            /** Per Price */
+            per_price?: number | null;
+            /** Per Price Date */
+            per_price_date?: string | null;
             /** Sources */
             sources: string[];
         };

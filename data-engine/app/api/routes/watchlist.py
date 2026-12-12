@@ -592,13 +592,14 @@ def _stale_annual_reason(eps_row: FinancialFact, today: date) -> str | None:
 
 def _canonical_ttm_per(
     db: Session, company: Company, price_row: MarketPrice | None, today: date,
-) -> tuple[float | None, str | None, bool]:
+) -> tuple[float | None, str | None, bool, float | None, float | None]:
     """PER canónico de la ficha en la watchlist (A15-4): último cierre /
     BPA diluido TTM de los hechos canónicos (``compute_company_ttm``, la
     misma fórmula que alimenta el PER de Vistazo), con cierre y
     procedencia en la cadena de fuente.
 
-    Devuelve ``(per, fuente, bloqueado)``. ``bloqueado=True`` = hay BPA TTM
+    Devuelve ``(per, fuente, bloqueado, eps, cierre)``: eps/cierre son el
+    denominador/numerador usados (A18, recomputo con precio vivo en listas). ``bloqueado=True`` = hay BPA TTM
     vigente y la respuesta es N/D con motivo (pérdidas, cierre anterior a
     un split): no se cae al FY, que sería un PER de otro periodo compitiendo
     con el canónico. Sin BPA TTM vigente (sin 4 trimestres, viejo, otra
@@ -608,7 +609,7 @@ def _canonical_ttm_per(
     por fila de watchlist sería N lecturas pesadas contra el pool.
     """
     if price_row is None:
-        return None, None, False
+        return None, None, False, None, None
     from decimal import Decimal
 
     from app.services.price_units import close_in_company_currency
@@ -624,42 +625,64 @@ def _canonical_ttm_per(
                FinancialFact.value.isnot(None))
     ).scalars().all()
     if not facts:
-        return None, None, False
+        return None, None, False, None, None
     split_events = split_events_by_company(db, [company.id]).get(company.id, [])
     eps = compute_company_ttm(facts, split_events, today).get("eps_diluted")
     if eps is None or eps.basis != "TTM" or eps.value is None or eps.period_end is None:
-        return None, None, False
+        return None, None, False, None, None
     # BPA TTM viejo: no es el actual; el respaldo FY aplica su propia
     # regla de antigüedad (per-antiguedad-v2) y decide.
     if today > eps.period_end and _whole_months_and_days(eps.period_end, today) > (PER_MAX_ANNUAL_AGE_MONTHS, 0):
-        return None, None, False
+        return None, None, False, None, None
     if eps.value <= 0:
         return None, (
             f"PER: N/D: eps_diluted TTM (cierre {eps.period_end.isoformat()}) = "
             f"{float(eps.value):g}: sin beneficio no hay PER"
-        ), True
+        ), True, None, None
     eps_ccy = _unit_currency(eps.unit)
     list_ccy, company_divisor = normalize_currency(company.currency)
     if eps_ccy and list_ccy and eps_ccy != list_ccy:
-        return None, None, False
+        return None, None, False, None, None
     if split_after_price(split_events, price_row.date, today):
         return None, (
             f"PER: N/D: el último cierre ({price_row.date.isoformat()}) es "
             "anterior a un split ya efectivo y no se sabe si ya viene ajustado"
-        ), True
+        ), True, None, None
     close = close_in_company_currency(
         db, Decimal(str(price_row.close)), quote_currency=price_row.quote_currency,
         company=company, on=price_row.date,
     )
     if close is None:
-        return None, None, False
+        return None, None, False, None, None
     per = float(close / Decimal(company_divisor)) / float(eps.value)
     source = (
         f"PER: cierre {price_row.date.isoformat()} / eps_diluted TTM "
         f"(cierre {eps.period_end.isoformat()}, {eps.provenance})"
     )
-    return per, source, True
+    return per, source, True, float(eps.value), float(close / Decimal(company_divisor))
 
+
+def _live_per_eps(eps: float | None, price_row: MarketPrice | None, company: Company) -> float | None:
+    """EPS expuesto para recomputar el PER con el precio VIVO de la fila.
+
+    El precio vivo llega en la divisa (y subunidad) del listado, mientras
+    que ``eps`` esta en la divisa de la compania: si el cierre tuvo que
+    convertirse por FX (SHEL.L en GBp con EPS en USD) o la subunidad
+    difiere (GBp frente a GBP), dividir precio vivo entre este EPS mezcla
+    divisas y fabrica el ratio en silencio (auditoria ronda 9 sobre
+    #8143). Solo se expone sin conversion: misma divisa principal y mismo
+    divisor; en caso contrario None y la lista ensena el PER del cierre
+    fechado, que si esta convertido correctamente.
+    """
+    if eps is None or price_row is None:
+        return None
+    from app.valuation.currency import normalize_currency
+
+    quote_major, quote_divisor = normalize_currency(price_row.quote_currency)
+    company_major, company_divisor = normalize_currency(company.currency)
+    if not quote_major or quote_major != company_major or quote_divisor != company_divisor:
+        return None
+    return eps
 
 @router.get("/metrics/{symbol}", response_model=WatchlistMetricsOut)
 def watchlist_metrics(symbol: str, db: Session = Depends(get_db)) -> dict:
@@ -733,12 +756,15 @@ def watchlist_metrics(symbol: str, db: Session = Depends(get_db)) -> dict:
     # PER canónico TTM primero (A15-4): la watchlist enseñaba el PER de
     # Finnhub o cierre/BPA FY mientras la ficha enseña precio/BPA TTM
     # canónico — dos PER distintos para la misma empresa según la pantalla.
-    ttm_per, ttm_source, ttm_decided = _canonical_ttm_per(db, company, price_row, today)
+    ttm_per, ttm_source, ttm_decided, ttm_eps, ttm_close = _canonical_ttm_per(db, company, price_row, today)
     if ttm_decided:
         if ttm_source:
             sources.append(ttm_source)
         return {"market_cap": market_cap, "per": ttm_per,
-                "currency": company.currency, "sources": sources}
+                "currency": company.currency, "sources": sources,
+                "per_eps": _live_per_eps(ttm_eps, price_row, company), "per_price": ttm_close,
+                "per_price_date": price_row.date.isoformat() if price_row else None,
+                "per_kind": "ttm" if ttm_per is not None else None}
     eps_candidates = db.execute(
         select(FinancialFact).options(selectinload(FinancialFact.source))
         .where(FinancialFact.company_id == company.id,
@@ -772,6 +798,7 @@ def watchlist_metrics(symbol: str, db: Session = Depends(get_db)) -> dict:
         return {"market_cap": market_cap, "per": None,
                 "currency": company.currency, "sources": sources}
     per = None
+    fy_eps = fy_close = None
     if price_row is not None and eps_row is not None:
         # Divisa del EPS vs divisa del listado: el cierre almacenado es el
         # del listado de la Company (market_close_sync pide yahoo_symbol), y
@@ -835,7 +862,9 @@ def watchlist_metrics(symbol: str, db: Session = Depends(get_db)) -> dict:
                 f"a {company.currency} para {price_row.date.isoformat()}")
             return {"market_cap": market_cap, "per": None,
                     "currency": company.currency, "sources": sources}
-        per = float(close / Decimal(company_divisor)) / (float(eps_row.value) / float(split_factor))
+        fy_close = float(close / Decimal(company_divisor))
+        fy_eps = float(eps_row.value) / float(split_factor)
+        per = fy_close / fy_eps
         source = (f"PER: cierre {price_row.date.isoformat()} / "
                   f"{eps_row.metric} FY{eps_row.fiscal_year} ({eps_row.source_type})")
         if split_factor != 1:
@@ -846,7 +875,10 @@ def watchlist_metrics(symbol: str, db: Session = Depends(get_db)) -> dict:
         sources.append(source)
 
     return {"market_cap": market_cap, "per": per,
-            "currency": company.currency, "sources": sources}
+            "currency": company.currency, "sources": sources,
+            "per_eps": _live_per_eps(fy_eps, price_row, company), "per_price": fy_close,
+            "per_price_date": price_row.date.isoformat() if per is not None and price_row else None,
+            "per_kind": "fy" if per is not None else None}
 
 
 # --- Senales DCA por niveles (watchlist + cartera) -------------------------

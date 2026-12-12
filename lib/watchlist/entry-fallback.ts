@@ -25,6 +25,8 @@ export function emptyWatchlistEntry(
         peRatio: null,
         peKind: null,
         peSource: null,
+        pePriceKind: null,
+        pePriceDate: null,
         priceKind: null,
         priceAsOf: null,
         metricsNotApplicable: false,

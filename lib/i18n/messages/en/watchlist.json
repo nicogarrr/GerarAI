@@ -74,6 +74,7 @@
     "closeUndated": "Close (no date from the source)",
     "noMetricsTitle": "No data: listed outside the US and the source has no reliable market cap or P/E for that market",
     "derived": "derived",
+    "peLive": "live",
     "peTtm": "P/E (TTM)",
     "peFy": "P/E (FY)",
     "readTimedOut": "The read took more than 3 s; reload to see it.",
