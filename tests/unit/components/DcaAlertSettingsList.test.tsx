@@ -7,6 +7,14 @@ vi.mock('@/components/watchlist/LazyDcaControls', () => ({
     LazyDcaEvaluateButton: () => <button>Ejecutar pendientes ahora</button>,
     LazyDcaHitRatesPopover: ({ symbol }: { symbol: string }) => <button aria-label={`Histórico de señales DCA de ${symbol}`}>Histórico</button>,
     LazyDcaWatchCardToggle: ({ symbol }: { symbol: string }) => <button aria-label={`Tarjeta DCA de ${symbol}`}>Tarjeta DCA</button>,
+    // A20: la lista entra diferida en el panel; su comportamiento real se
+    // prueba abajo montándola directa. Aquí solo su estado vacío, que es
+    // lo que el panel enseña sin empresas.
+    LazyDcaAlertSettingsList: ({ items }: { items: unknown[] }) => (
+        items.length === 0
+            ? <p>Añade empresas a la watchlist o a la cartera para consultar su histórico DCA.</p>
+            : <div data-testid="dca-alert-settings-list">{items.length}</div>
+    ),
 }));
 import DcaSignalsPanel from '@/components/watchlist/DcaSignalsPanel';
 import DcaAlertSettingsList from '@/components/watchlist/DcaAlertSettingsList';
