@@ -599,13 +599,16 @@ def test_company_data_labels_ttm_pe_as_ttm_not_annual(db, monkeypatch):
     monkeypatch.setattr(
         brain_data_tools,
         "load_screener_ratios",
-        lambda db_, tickers: {"AAPL": {"pe": 20.0, "ratioProvenance": {"facts": {"pe": {
-            "kind": "ttm", "period_end": "2026-09-30", "provenance": "SEC",
-        }}}}},
+        lambda db_, tickers: {"AAPL": {"pe": 20.0, "ratioProvenance": {
+            "price": {"date": "2026-12-11"},
+            "facts": {"pe": {
+                "kind": "ttm", "period_end": "2026-09-30", "provenance": "SEC",
+            }}}}},
     )
     lines, sources = brain_data_tools._company_data(db, a)
     text = "\n".join(lines)
-    assert "PER TTM: 20,00 veces (cierre 2026-09-30)" in text
+    # A19: fecha del precio y cierre del BPA nombrados por separado.
+    assert "PER TTM: 20,00 veces (precio del 2026-12-11; BPA TTM con cierre 2026-09-30)" in text
     assert "BPA anual" not in text
     assert "ejercicio None" not in text
     assert any(s["title"].startswith("BPA TTM AAPL") for s in sources)
