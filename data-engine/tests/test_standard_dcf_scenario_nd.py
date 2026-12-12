@@ -190,3 +190,28 @@ def test_small_positive_base_keeps_the_expected():
     finally:
         _cleanup(db, ["NDG"])
         db.close()
+
+
+def test_terminal_dominante_avisa_en_warnings_visibles():
+    """A22: terminal >80 % del EV avisa en warnings[] (lo que la ficha
+    muestra), no solo en clamp_notes de la traza. Caso prod CHTR/PRM:
+    WACC ~4,7-4,9 % y 87-93 % del valor en el terminal, publicable."""
+    init_db()
+    db = SessionLocal()
+    try:
+        company = _make_company(db, "NDT", company_type="standard",
+                                valuation_model="standard_dcf", factor_tags=[])
+        _add_facts(db, company, {"revenue": 1000, "free_cash_flow": 120,
+                                 "revenue_growth": 0.07, "shares_diluted": 100,
+                                 "net_debt": 200})
+        _add_price(db, company, 20.0)
+        _add_traceable_wacc(db, company, value=0.05)
+        result = ValuationService().value_company(db, company)
+        assert result["trace"]["terminal_value_share"] > 0.80
+        warnings = result.get("warnings") or []
+        assert [w["code"] for w in warnings] == ["terminal_value_dominates"]
+        assert "valor terminal" in warnings[0]["detail"]
+        assert "%" in warnings[0]["detail"]
+    finally:
+        _cleanup(db, ["NDT"])
+        db.close()

@@ -847,6 +847,30 @@ class StandardDCFEngine(ValuationEngine):
             "bull_value": bull,
             "expected_value": expected,
             "margin_of_safety": margin_of_safety(expected, comparable_price),
+            # A22: el peso del terminal >80 % solo vivia en clamp_notes de
+            # la traza (ingles, invisible): la ficha no avisaba de que el
+            # valor es casi todo perpetuidad (CHTR/PRM en prod: 87-93 %
+            # con WACC 4,7-4,9 %, publicable). Viaja en warnings[], que es
+            # lo que fair_value_service surface como «con avisos del
+            # modelo» + detalle. >95 % ya bloquea publicacion.
+            **(
+                {
+                    "warnings": [
+                        {
+                            "code": "terminal_value_dominates",
+                            "detail": (
+                                f"El valor terminal es el {_pct_es(terminal_share)} del valor "
+                                "de empresa: la proyeccion de 5 anos no manda en esta "
+                                "valoracion, manda la perpetuidad (WACC "
+                                f"{_pct_es(wacc)} frente a crecimiento terminal "
+                                f"{_pct_es(terminal)})."
+                            ),
+                        }
+                    ]
+                }
+                if terminal_share is not None and terminal_share > 0.80
+                else {}
+            ),
             "missing_inputs": [],
             "publication_blockers": publication_blockers,
             "adr_ratio": ratio,
