@@ -73,6 +73,7 @@ def test_pendientes_de_alta_en_salud_declarados() -> None:
     # un circuito sea quitar una fila, no descubrir el hueco.
     assert {card.key for card in providers_without_health_circuit()} == {
         "marketstack",
+        "esma_firds",  # tras flag apagado; alta en salud al activarlo
         "llm",
         "ine",  # tras flag apagado; alta en salud al activarlo
         "bde",  # tras flag apagado; alta en salud al activarlo

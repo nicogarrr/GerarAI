@@ -78,6 +78,7 @@ cuando cambia un esquema, una URL o una serie (pendiente, ver abajo).
 | `sec_edgar` | Filings, hechos XBRL, ownership | 10 req/s; User-Agent con contacto | refresco cada 4 h; backfill diario 03:40 | `hf_snapshot` (mirror en 401/403) | **sí** | mirror HF o sin hechos nuevos, fallo registrado |
 | `esef` | Paquetes ESEF europeos | sin clave, sin límite publicado | ingesta periódica | `esef_snapshot` (snapshot local) | **sí** | ingesta desde snapshot o sin documentos nuevos |
 | `cnmv` | Hechos relevantes y cortos (ES) | sin clave, sin límite publicado | diaria | ninguno | no | sin hechos nuevos, fallo registrado |
+| `esma_firds` | Identidad ISIN/MIC/venue/LEI UE (testigo, tras flag) | sin clave, sin límite publicado; atribución a ESMA | full semanal + delta diario a caché local; apagado por defecto | ninguno | no | flag apagado o sin testigo, error explícito; discrepancias «en revisión» |
 | `fca_nsm` | Documentos regulados (UK) | sin clave, sin límite publicado | periódica | ninguno | no | sin documentos nuevos, fallo registrado |
 | `companies_house` | Filings de empresas británicas | clave según plan; verificar | periódica | ninguno | no | sin filings nuevos, fallo registrado |
 | `house_ptr` | Operaciones de congresistas (US) | sin clave, sin límite publicado | cada 6 h | ninguno | no | sin disclosures nuevas, fallo registrado |

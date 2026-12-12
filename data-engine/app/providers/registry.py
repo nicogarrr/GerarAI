@@ -452,6 +452,16 @@ PROVIDER_INVENTORY += (
         health_key="cnmv",
     ),
     ProviderCard(
+        key="esma_firds", name="ESMA FIRDS",
+        area="filings", provides="Identidad ISIN/MIC/venue/LEI de listados UE (testigo, tras flag)",
+        quota_limit="sin clave, sin límite publicado; reproducción con atribución a ESMA",
+        cadence_ttl="full semanal + delta diario a caché local; apagado por defecto (GERARAI_ESMA_FIRDS_ENABLED)",
+        fallback="ninguno", if_down="flag apagado o sin testigo, error explícito (fail-closed); el mapa no se corrige en silencio",
+        stale_policy=STALE_DOCUMENTOS,
+        source="app/services/connectors/esma_firds.py",
+        health_key=None,  # pendiente de alta en data_source_health al activar el flag
+    ),
+    ProviderCard(
         key="fca_nsm", name="FCA National Storage Mechanism",
         area="filings", provides="Documentos regulados (Reino Unido)",
         quota_limit="sin clave, sin límite publicado",
