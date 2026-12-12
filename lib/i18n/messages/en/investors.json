@@ -134,6 +134,88 @@
     "longPut": "Long put",
     "formula": "Call: max(price - strike, 0) - premium. Put: max(strike - price, 0) - premium. Before expiry the option's price also depends on time and volatility."
   },
+  "strategies": {
+    "title": "Basic strategies, no hype",
+    "intro": "Six ways to combine shares and options, all on the same hypothetical example: shares bought at {share} and made-up, declared premiums, not market quotes. The chart is the result at expiry per share; before expiry the price also moves with time and volatility. Before fees, bid/ask spread and taxes.",
+    "premiumTitle": "The premium, in plain language",
+    "premiumBody": "Buying an option is paying for insurance: if the thing you feared does not happen, you lose the premium and nothing more. Selling one is collecting rent for taking on an obligation: you pocket the premium, but if you are exercised, you deliver. Premiums are quoted per share and a standard contract covers 100 shares: a {premium} premium is {total} per contract.",
+    "assignmentTitle": "Assignment and dividends: what can happen without warning",
+    "assignmentBody": "If you sell an option and the buyer exercises, you are assigned: you hand over shares at the strike (call) or buy them at the strike (put), even if that day does not suit you. With American options exercise can happen before expiry; for an in-the-money short call the risk rises right before the ex-dividend date, because the buyer may want the dividend. If your call is assigned, you stop collecting later dividends on those shares. Buying options pays you no dividends: only whoever holds the share on the key date collects them.",
+    "notAdvice": "This is education and research, not a recommendation for your situation and not a promise of returns. A capped loss does not make a strategy good: you can lose the whole cap, and repeat that expiry after expiry.",
+    "maxRisk": "Maximum risk",
+    "maxGain": "Maximum gain",
+    "breakeven": "Break-even at expiry",
+    "perShare": "per share",
+    "perContract": "per 100-share contract",
+    "unlimited": "uncapped",
+    "whenYes": "When it can make sense",
+    "whenNo": "When it does not",
+    "chartAria": "Payoff-at-expiry chart for {name}",
+    "coveredCall": {
+      "name": "Covered call",
+      "what": "You hold the shares and sell a call with strike {strike}, collecting {premium} per share. If the price ends above the strike, you hand over the shares at {strike}: you keep the rise up to there plus the premium, and give up the rest.",
+      "whenYes": "You would happily sell at {strike} anyway and would rather collect something while you wait; you think a strong rise is unlikely over this horizon.",
+      "whenNo": "You do not want to part with the shares, expect a big rise, or count on a dividend you do not want to risk to early assignment. And note: the premium barely cushions a crash."
+    },
+    "protectivePut": {
+      "name": "Protective put",
+      "what": "You hold the shares and buy a put with strike {strike}, paying {premium} per share. It is insurance with a deductible: you absorb the fall down to {strike} plus the premium; below the strike, the put offsets the loss on the shares.",
+      "whenYes": "You have a gain you do not want to lose, or a near-term event (earnings, a trial, regulation), and would rather pay to sleep well than sell.",
+      "whenNo": "The premium is expensive versus the real risk, or you would renew it every month out of habit: paying 2% every expiry eats the shares' return even if nothing ever happens."
+    },
+    "collar": {
+      "name": "Collar",
+      "what": "Shares + a bought put with strike {putStrike} + a sold call with strike {callStrike}. The call helps pay for the put's insurance: in exchange you put a floor and a ceiling on your result between the two strikes.",
+      "whenYes": "You want to bound the outcome within a band and accept giving up the rise above {callStrike} to make protection below {putStrike} cheaper.",
+      "whenNo": "You need the full upside for the investment to be worthwhile, or you could not stand handing over the shares if the call is assigned."
+    },
+    "bullCallSpread": {
+      "name": "Bull call spread (vertical)",
+      "what": "You buy the {longStrike} call and sell the {shortStrike} call with the same expiry. You pay the difference in premiums and your gain is capped at the sold strike: a bullish bet with the loss limited to what you paid.",
+      "whenYes": "You expect a moderate rise and would rather pay less than for the call alone, accepting a ceiling.",
+      "whenNo": "You expect an explosive rise (the ceiling leaves you out of most of it) or barely any move: time works against you and you can lose everything you paid."
+    },
+    "bearPutSpread": {
+      "name": "Bear put spread (vertical)",
+      "what": "You buy the {longStrike} put and sell the {shortStrike} put with the same expiry. You gain if the price falls toward {shortStrike}; below that, the gain is capped. Maximum loss: what you paid.",
+      "whenYes": "You expect a moderate fall, or want partial protection cheaper than the put alone, accepting that below {shortStrike} it offsets nothing more.",
+      "whenNo": "You fear a total collapse (protection runs out at {shortStrike}) or the price will rise: you lose everything you paid."
+    },
+    "ironCondor": {
+      "name": "Iron condor",
+      "what": "You sell a put spread ({shortPutStrike}/{longPutStrike}) and a call spread ({shortCallStrike}/{longCallStrike}). You collect a small net premium and win if the price stays inside the corridor until expiry. If it leaves, you lose with a cap: the wing width minus what you collected.",
+      "whenYes": "Only if you understand you are betting that nothing happens, size the maximum loss as money you can lose in full, and accept that one strong move wipes out several collected premiums.",
+      "whenNo": "If you see it as 'safe income' or need it to work: the maximum gain is the premium, usually small versus the risk, and four legs of fees eat part of that premium."
+    }
+  },
+  "portfolioOptions": {
+    "title": "What it would mean for your position",
+    "intro": "The same insurance/rent applied to one concrete position, at expiry and versus its average purchase price. Strikes and premiums are hypothetical and declared ({terms}): they are not market quotes and not a recommendation to trade.",
+    "terms": "put strike 10% below the current price with a hypothetical 2% premium; call strike 10% above the current price with a hypothetical 1.5% premium",
+    "exampleBanner": "Recorded example, not your portfolio: {reason}",
+    "reasonNoPosition": "there is no position with reliable data (quantity, average price and current price) to compute it on yours.",
+    "reasonError": "your portfolio could not be read right now, so no figure of yours is invented.",
+    "reasonSignedOut": "sign in and record a position to see it on your own numbers.",
+    "yourPosition": "Your position in {symbol}",
+    "examplePosition": "Example position in {symbol}",
+    "shares": "Shares",
+    "avgPrice": "Average price",
+    "currentPrice": "Current price used",
+    "weight": "Weight among your positions",
+    "asOf": "Portfolio data as of {date}",
+    "provenanceReal": "Provenance: quantity, average price, current price and weight come from your portfolio recorded in GerarAI (the same reading as the Portfolio screen). The strikes and premiums below are hypothetical, not from the market.",
+    "provenanceExample": "Provenance: quantity, average price and current price come from the recorded example. Strikes and premiums are hypothetical too, not from the market.",
+    "contractsLine": "One contract covers 100 shares: {contracts} contract(s) would cover {covered} of your {quantity} shares; {uncovered} stay outside the cover and move like the shares alone.",
+    "putLine": "Hypothetical protective put: strike {strike}, premium {premium} per share ({total} in total). If the shares were worth 0 at expiry, your total result would be {floor} instead of losing the whole covered position.",
+    "callLine": "Hypothetical covered call: strike {strike}, premium collected {premium} per share ({total} in total). If the price ends at or above the strike, you are assigned and hand over the covered shares at {strike}: your result is capped at {cap} and you stop collecting their later dividends.",
+    "tableCaption": "Total result of the position at expiry by final price, versus your average price. Before fees and taxes.",
+    "colExpiry": "Price at expiry",
+    "colStock": "Shares alone",
+    "colPut": "With protective put",
+    "colCall": "With covered call",
+    "choosePosition": "See it on another of your positions:",
+    "warnings": "Before trusting the table: the real premium can differ a lot from the hypothetical one and changes every day; repeating the insurance every expiry costs premium after premium; call assignment can arrive before expiry, especially before a dividend; and selling the call does not protect against a big fall, it only cushions it by the premium collected."
+  },
   "views": {
     "aria": "Investor content",
     "posiciones": "Portfolio",

@@ -134,6 +134,88 @@
     "longPut": "Put comprada",
     "formula": "Call: max(precio - ejercicio, 0) - prima. Put: max(ejercicio - precio, 0) - prima. Antes del vencimiento el precio de la opción también depende del tiempo y la volatilidad."
   },
+  "strategies": {
+    "title": "Estrategias básicas, sin humo",
+    "intro": "Seis formas de combinar acciones y opciones, con el mismo ejemplo hipotético: acción comprada a {share} y primas inventadas y declaradas, no cotizaciones. El gráfico es el resultado al vencimiento por acción; antes de vencer el precio también se mueve con el tiempo y la volatilidad. Sin comisiones, horquilla ni impuestos.",
+    "premiumTitle": "La prima, en lenguaje llano",
+    "premiumBody": "Comprar una opción es pagar un seguro: si no pasa lo que temías, pierdes la prima y nada más. Venderla es cobrar un alquiler por asumir una obligación: ingresas la prima, pero si te ejercen, cumples. La prima se paga por acción y un contrato estándar cubre 100 acciones: una prima de {premium} son {total} por contrato.",
+    "assignmentTitle": "Asignación y dividendos: lo que te puede pasar sin avisar",
+    "assignmentBody": "Si vendes una opción y el comprador ejerce, te asignan: entregas las acciones al strike (call) o las compras al strike (put), aunque ese día no te venga bien. En opciones americanas el ejercicio puede ser antes del vencimiento; con una call vendida dentro del dinero, el riesgo sube justo antes de la fecha ex-dividendo, porque al comprador le puede interesar quedarse el dividendo. Si te asignan la call, dejas de cobrar los dividendos siguientes de esas acciones. Comprar opciones no te da dividendos: solo los cobra quien tiene la acción en la fecha clave.",
+    "notAdvice": "Esto es educación e investigación, no una recomendación para tu caso ni una promesa de rentabilidad. Que una estrategia tenga la pérdida topada no la hace buena: puedes perder el tope entero, y repetirlo vencimiento tras vencimiento.",
+    "maxRisk": "Riesgo máximo",
+    "maxGain": "Ganancia máxima",
+    "breakeven": "Equilibrio al vencimiento",
+    "perShare": "por acción",
+    "perContract": "por contrato de 100",
+    "unlimited": "sin tope",
+    "whenYes": "Cuándo puede tener sentido",
+    "whenNo": "Cuándo no",
+    "chartAria": "Gráfico de resultado al vencimiento de {name}",
+    "coveredCall": {
+      "name": "Covered call (call cubierta)",
+      "what": "Tienes la acción y vendes una call con strike {strike} cobrando {premium} por acción. Si al vencimiento el precio supera el strike, entregas las acciones a {strike}: te quedas la subida hasta ahí más la prima, y renuncias al resto.",
+      "whenYes": "Aceptarías vender a {strike} de todos modos y prefieres cobrar algo mientras esperas; crees que la subida fuerte es poco probable en este plazo.",
+      "whenNo": "No quieres deshacerte de la acción, esperas una subida grande o un dividendo importante que no quieres arriesgar por una asignación anticipada. Y ojo: la prima apenas protege si la acción se hunde."
+    },
+    "protectivePut": {
+      "name": "Put protectora",
+      "what": "Tienes la acción y compras una put con strike {strike} pagando {premium} por acción. Es un seguro con franquicia: asumes la caída hasta {strike} y la prima; por debajo del strike, la put compensa la pérdida de la acción.",
+      "whenYes": "Tienes una ganancia que no quieres perder o un evento cercano (resultados, juicio, regulación) y prefieres pagar por dormir tranquilo sin vender.",
+      "whenNo": "La prima es cara frente al riesgo real, o la renovarías cada mes por costumbre: pagar un 2 % cada vencimiento se come la rentabilidad de la acción aunque nunca pase nada."
+    },
+    "collar": {
+      "name": "Collar (cuello)",
+      "what": "Acción + put comprada con strike {putStrike} + call vendida con strike {callStrike}. La call ayuda a pagar el seguro de la put: a cambio pones suelo y techo a tu resultado entre ambos strikes.",
+      "whenYes": "Quieres acotar el resultado en una banda y aceptas renunciar a la subida sobre {callStrike} para abaratar la protección bajo {putStrike}.",
+      "whenNo": "Necesitas la subida completa para que la inversión merezca la pena, o no soportarías entregar las acciones si te asignan la call."
+    },
+    "bullCallSpread": {
+      "name": "Spread vertical alcista (bull call)",
+      "what": "Compras la call {longStrike} y vendes la call {shortStrike} del mismo vencimiento. Pagas la diferencia de primas y tu ganancia se topa en el strike vendido: es una apuesta alcista con la pérdida limitada a lo pagado.",
+      "whenYes": "Esperas una subida moderada y prefieres pagar menos que por la call sola, aceptando un techo.",
+      "whenNo": "Esperas una subida explosiva (el techo te deja fuera de casi todo) o el precio apenas se moverá: el tiempo juega contra ti y puedes perder todo lo pagado."
+    },
+    "bearPutSpread": {
+      "name": "Spread vertical bajista (bear put)",
+      "what": "Compras la put {longStrike} y vendes la put {shortStrike} del mismo vencimiento. Ganas si el precio cae hacia {shortStrike}; por debajo, la ganancia se topa. Pérdida máxima: lo pagado.",
+      "whenYes": "Esperas una caída moderada, o quieres una cobertura parcial más barata que la put sola aceptando que por debajo de {shortStrike} ya no compensa más.",
+      "whenNo": "Temes un desplome total (la cobertura se agota en {shortStrike}) o el precio subirá: pierdes lo pagado entero."
+    },
+    "ironCondor": {
+      "name": "Iron condor",
+      "what": "Vendes un spread de puts ({shortPutStrike}/{longPutStrike}) y un spread de calls ({shortCallStrike}/{longCallStrike}). Cobras una prima neta pequeña y ganas si el precio se queda dentro del pasillo hasta el vencimiento. Si sale, pierdes con tope: el ancho del ala menos lo cobrado.",
+      "whenYes": "Solo si entiendes que apuestas a que no pase nada, dimensionas la pérdida máxima como dinero que puedes perder entero y aceptas que un solo movimiento fuerte borra varias primas cobradas.",
+      "whenNo": "Si lo ves como «ingreso seguro» o necesitas que salga bien: la ganancia máxima es la prima, suele ser pequeña frente al riesgo, y las comisiones de cuatro patas se comen parte de esa prima."
+    }
+  },
+  "portfolioOptions": {
+    "title": "Qué significaría sobre tu posición",
+    "intro": "Los mismos dos seguros/alquileres aplicados a una posición concreta, al vencimiento y frente a su precio medio de compra. Los strikes y primas son hipotéticos y declarados ({terms}): no son cotizaciones de mercado ni una recomendación de hacer la operación.",
+    "terms": "put con strike un 10 % bajo el precio actual y prima hipotética del 2 %; call con strike un 10 % sobre el precio actual y prima hipotética del 1,5 %",
+    "exampleBanner": "Ejemplo grabado, no tu cartera: {reason}",
+    "reasonNoPosition": "no hay una posición con datos fiables (cantidad, precio medio y precio actual) para calcularlo sobre lo tuyo.",
+    "reasonError": "no se pudo leer tu cartera ahora mismo, así que no se inventa ninguna cifra tuya.",
+    "reasonSignedOut": "inicia sesión y registra una posición para verlo sobre tus cifras.",
+    "yourPosition": "Tu posición en {symbol}",
+    "examplePosition": "Posición de ejemplo en {symbol}",
+    "shares": "Acciones",
+    "avgPrice": "Precio medio",
+    "currentPrice": "Precio actual usado",
+    "weight": "Peso en tus posiciones",
+    "asOf": "Datos de cartera a {date}",
+    "provenanceReal": "Procedencia: cantidad, precio medio, precio actual y peso salen de tu cartera registrada en GerarAI (la misma lectura que la pantalla Cartera). Strikes y primas de abajo son hipotéticos, no de mercado.",
+    "provenanceExample": "Procedencia: cantidad, precio medio y precio actual son del ejemplo grabado. Strikes y primas también son hipotéticos, no de mercado.",
+    "contractsLine": "Un contrato cubre 100 acciones: {contracts} contrato(s) cubrirían {covered} de tus {quantity} acciones; {uncovered} quedan fuera de la cobertura y se mueven como la acción sola.",
+    "putLine": "Put protectora hipotética: strike {strike}, prima {premium} por acción ({total} en total). Si la acción valiera 0 al vencimiento, tu resultado total sería {floor} en vez de perder toda la posición cubierta.",
+    "callLine": "Covered call hipotética: strike {strike}, prima cobrada {premium} por acción ({total} en total). Si el precio queda en el strike o por encima, te asignan y entregas las acciones cubiertas a {strike}: tu resultado se topa en {cap} y dejas de cobrar sus dividendos siguientes.",
+    "tableCaption": "Resultado total de la posición al vencimiento según el precio final, frente a tu precio medio. Sin comisiones ni impuestos.",
+    "colExpiry": "Precio al vencimiento",
+    "colStock": "Solo la acción",
+    "colPut": "Con put protectora",
+    "colCall": "Con covered call",
+    "choosePosition": "Verlo sobre otra posición tuya:",
+    "warnings": "Antes de creerte la tabla: la prima real puede ser muy distinta de la hipotética y cambia cada día; repetir el seguro cada vencimiento cuesta prima tras prima; la asignación de la call puede llegar antes del vencimiento, sobre todo antes de un dividendo; y vender la call no protege de una caída grande, solo la amortigua en la prima cobrada."
+  },
   "views": {
     "aria": "Contenido del inversor",
     "posiciones": "Cartera",
