@@ -201,6 +201,10 @@ class Observation:
     period: str
     source: str
     source_ids: list[int]
+    # Unidad del hecho/métrica (A19): las métricas monetarias van en la
+    # divisa de reporte de cada empresa (EUR, USD, GBP...) y el screener
+    # las comparaba y rotulaba como si todas fueran USD («M $»).
+    unit: str | None = None
 
 
 class CustomMetricService:
@@ -604,6 +608,12 @@ class ScreenerService:
                         "right_value": str(right_value),
                         "passed": passed,
                     }
+                    # Divisa real del valor (A19) cuando el lado izquierdo
+                    # es una métrica monetaria simple: la UI la rotula con
+                    # su divisa, no como USD por defecto.
+                    left_obs = observations.get(criterion["left"].strip())
+                    if left_obs is not None and left_obs.unit:
+                        criterion_entry["left_unit"] = left_obs.unit
                     # El valor extremo sigue cumpliendo y visible; la marca
                     # solo pide a la UI etiquetarlo como extraordinario, y
                     # solo cuando cumple: un NO CUMPLE ya se explica solo.
@@ -681,6 +691,10 @@ class ScreenerService:
                 if confidence_values
                 else "0",
                 "latest_data_at": max(dates).isoformat() if dates else None,
+                # El dato MÁS VIEJO que entra en la fila (A19): enseñar solo
+                # el más reciente escondía que un criterio se evaluó con un
+                # hecho de hace años junto a otro de este mes.
+                "oldest_data_at": min(dates).isoformat() if dates else None,
                 "missing_fields": sorted(missing),
                 "criteria": criterion_results,
             }
@@ -900,6 +914,7 @@ class ScreenerService:
                     metric.period,
                     "calculated_metric",
                     [metric.id],
+                    unit=getattr(metric, "unit", None),
                 )
         by_metric: dict[str, list[FinancialFact]] = {}
         for fact in facts:
@@ -923,6 +938,7 @@ class ScreenerService:
                     fact.period,
                     fact.source_type,
                     [fact.id],
+                    unit=getattr(fact, "unit", None),
                 ),
             )
         for key, series in by_metric.items():
