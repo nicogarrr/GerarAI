@@ -309,16 +309,23 @@ def build_market(
         ev_reason = "currency_mismatch"
     elif cash is None or debt is None:
         ev_reason = "missing_cash_or_debt"
-    elif cash["period_end"] != debt["period_end"]:
+    elif cash["period_end"] != debt["period_end"] or (sti is not None and sti["period_end"] != debt["period_end"]):
+        # Con inversiones a corto de OTRO cierre no se publica un EV que las
+        # ignore: saldría sobrevalorado frente a la deuda neta del motor y
+        # del panel oficial, que sí las restan (A22, ficha = valoración).
         ev_reason = "cash_debt_different_dates"
-    elif not major_currency or normalize_currency(cash["unit"])[0] != major_currency or normalize_currency(debt["unit"])[0] != major_currency:
+    elif (not major_currency or normalize_currency(cash["unit"])[0] != major_currency
+          or normalize_currency(debt["unit"])[0] != major_currency
+          or (sti is not None and normalize_currency(sti["unit"])[0] != major_currency)):
         ev_reason = "currency_mismatch"
+    elif cash["value"] < 0 or debt["value"] < 0 or (sti is not None and sti["value"] < 0):
+        ev_reason = "missing_cash_or_debt"
     else:
         # Misma definición de deuda neta que el panel oficial y el DCF
         # (net_debt.ex_leases.v2): deuda ex-arrendamientos − caja −
         # inversiones a corto del MISMO cierre y divisa mayor. Sin restar
         # las STI el EV del Informe salía inflado frente a la ficha cuando
-        # eran materiales. STI de otro cierre/divisa no se resta ni se finge.
+        # eran materiales. STI de otro cierre/divisa: EV N/D arriba, no se finge.
         sti_value = 0.0
         if (sti is not None and sti["value"] is not None
                 and sti["period_end"] == cash["period_end"]
