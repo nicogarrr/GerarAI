@@ -975,6 +975,30 @@ describe('PersonalizedOverview', () => {
         expect(within(priority).getByText(/Entre las 3 últimas añadidas de 9/)).toBeInTheDocument();
     });
 
+    it('qué ha cambiado hoy: variación diaria de cartera fechada, y foto vieja no se disfraza de hoy', async () => {
+        const dailyChange = {
+            snapshotDate: '2026-12-12', previousDate: '2026-12-11', dailyReturn: 0.0123,
+            amountBase: 123.45, baseCurrency: 'EUR', pricingCoverage: 0.8,
+            netExternalFlowBase: 500, isToday: true,
+        };
+        setup({ portfolio: { ...summary([holding('ASTS')]), dailyChange }, alerts: [rule('1')], trig: [], opps: [] });
+        const { unmount } = await renderHome();
+        const priority = screen.getByTestId('today-priority');
+        const row = within(priority).getByRole('link', { name: /\+1,23\s% \(\+123,45/ });
+        expect(row).toHaveAttribute('href', '/portfolio');
+        expect(within(priority).getByText(/Foto de hoy frente al/)).toBeInTheDocument();
+        expect(within(priority).getByText(/Solo el 80\s% de las posiciones tenía precio/)).toBeInTheDocument();
+        expect(within(priority).getByText(/Sin contar aportaciones ni retiradas/)).toBeInTheDocument();
+        unmount();
+        setup({
+            portfolio: { ...summary([holding('ASTS')]), dailyChange: { ...dailyChange, isToday: false, snapshotDate: '2026-12-09', previousDate: '2026-12-08', pricingCoverage: 1, netExternalFlowBase: 0 } },
+            alerts: [rule('1')], trig: [], opps: [],
+        });
+        await renderHome();
+        expect(within(screen.getByTestId('today-priority')).getByText(/Última foto guardada/)).toBeInTheDocument();
+        expect(within(screen.getByTestId('today-priority')).queryByText(/Foto de hoy/)).not.toBeInTheDocument();
+    });
+
     it('qué ha cambiado hoy: reglas sin disparos no se disfrazan de novedad y watchlist sin cotización no pinta fila', async () => {
         setup({
             portfolio: summary([holding('ASTS')]),
