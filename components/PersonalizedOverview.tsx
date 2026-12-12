@@ -575,7 +575,12 @@ function TodayPriority({
     useEffect(() => {
         if (!earningsCalendar) return;
         let alive = true;
-        earningsCalendar.then((calendar) => {
+        // OJO (P0 A22): earningsCalendar llega del servidor como thenable
+        // de Flight (ReactPromise), cuyo then() NO devuelve una promesa:
+        // encadenar .then(...).catch(...) lanzaba TypeError en cada carga
+        // y el ErrorBoundary dejaba /inicio caído. Promise.resolve lo
+        // asimila a una promesa nativa antes de encadenar.
+        Promise.resolve(earningsCalendar).then((calendar) => {
             if (!alive || !calendar || calendar.followed_count === 0) return;
             // Mismo «hoy» que la tira y /calendar/resultados: Europe/Madrid.
             const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date());
