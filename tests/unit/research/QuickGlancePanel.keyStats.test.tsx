@@ -82,6 +82,7 @@ describe('QuickGlancePanel · datos clave (estilo Stock Analysis)', () => {
             livePrice: 100,
             liveCurrency: 'USD',
             keyStats: stats({
+                fetched_at: 1794733200,
                 market_cap: 5_200_000_000_000,
                 pe_ratio: 39.4,
                 eps_ttm: 8.98,
@@ -112,7 +113,7 @@ describe('QuickGlancePanel · datos clave (estilo Stock Analysis)', () => {
         expect(screen.getByText('Acciones en circulación')).toBeVisible();
         // Capitalización y acciones son de Yahoo (no oficial, caché 6 h):
         // declaran fuente como beta/rango (A15, datos-coherencia).
-        expect(screen.getAllByText('Yahoo Finance (no oficial)').length).toBeGreaterThanOrEqual(2);
+        expect(screen.getAllByText(/Yahoo Finance \(no oficial\) · leído/).length).toBeGreaterThanOrEqual(2);
     });
 
     it('el rango de Yahoo se rotula como tal, sin inventar fechas de extremos (A13 H-4)', async () => {
