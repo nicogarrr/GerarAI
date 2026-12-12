@@ -28,8 +28,16 @@
       "advancedHint": "URL del proveedor, modelo y esfuerzo de razonamiento. Solo toca esto si sabes qué proveedor y modelo quieres usar: un error aquí deja sin IA a la app."
     },
     "tax": {
-      "title": "Modelo 720",
-      "description": "Datos del declarante y custodia para el Modelo 720."
+      "title": "Fiscalidad · Modelo 720",
+      "description": "Datos del declarante para la renta (IRPF) y custodia para el Modelo 720."
+    },
+    "security": {
+      "title": "Seguridad y tus datos",
+      "description": "Contraseña, verificación en dos pasos (2FA), sesiones, exportar una copia completa o borrar tu cuenta."
+    },
+    "help": {
+      "title": "Ayuda",
+      "description": "Guías paso a paso, preguntas frecuentes y contacto."
     }
   },
   "hub": {

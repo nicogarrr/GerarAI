@@ -124,9 +124,11 @@ export default async function SettingsPage() {
     <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-5xl flex-col gap-5">
       <SettingsLegacyHashRedirect />
       <h1 className="text-3xl font-bold tracking-tight text-gray-100">{t('settings.title')}</h1>
-      {/* Sin SettingsNav aquí: las cinco tarjetas de abajo YA son la
-          navegación a las mismas cinco páginas; las pastillas las
-          duplicaban destino por destino. Las subpáginas conservan su nav. */}
+      {/* Sin SettingsNav aquí: las tarjetas de abajo YA son la navegación;
+          las pastillas la duplicaban destino por destino. Las subpáginas
+          conservan su nav. Seguridad y Ayuda también tienen tarjeta: quien
+          busca «contraseña», «exportar/borrar mis datos» o «ayuda» entra
+          por Ajustes, no adivinando /security o /help. */}
       <p className="text-sm text-gray-400">{t('settings.hub.intro')}</p>
       <div className="grid gap-4 sm:grid-cols-2">
       <HubCard
@@ -158,6 +160,18 @@ export default async function SettingsPage() {
         title={t('settings.pages.tax.title')}
         description={t('settings.pages.tax.description')}
         status={taxStatus}
+      />
+      <HubCard
+        href="/security"
+        title={t('settings.pages.security.title')}
+        description={t('settings.pages.security.description')}
+        status={null}
+      />
+      <HubCard
+        href="/help"
+        title={t('settings.pages.help.title')}
+        description={t('settings.pages.help.description')}
+        status={null}
       />
       {declarant === null || llmUsage === null || ibkr === null || dca === null ? <HubRetry /> : null}
       </div>
