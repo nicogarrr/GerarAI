@@ -650,7 +650,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
               // sin transparencia; con /95 la barra inferior se veía detrás
               // del campo de texto (informe UX 29-oct, punto 9).
               'top-4 bottom-4 left-4 right-4 w-auto h-auto bg-surface-1'
-            : 'inset-x-2 bottom-[calc(7rem+env(safe-area-inset-bottom))] top-20 bg-surface-1/95 backdrop-blur-md md:inset-x-auto md:top-0 md:bottom-0 md:right-0 md:w-[560px] md:h-dvh md:rounded-none md:border-y-0 md:border-r-0 lg:w-[640px]'
+            : 'inset-x-2 bottom-[calc(5rem+env(safe-area-inset-bottom))] top-[calc(var(--shell-top)+0.5rem)] bg-surface-1/95 backdrop-blur-md md:inset-x-auto md:top-0 md:bottom-0 md:right-0 md:w-[560px] md:h-dvh md:rounded-none md:border-y-0 md:border-r-0 lg:w-[640px]'
             }`}
         >
             <DialogPortalContainerProvider value={portalContainer}>
