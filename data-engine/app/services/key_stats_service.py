@@ -91,6 +91,14 @@ class KeyStats(BaseModel):
     volume: float | None = None
     avg_volume: float | None = None
     shares_outstanding: float | None = None
+    # Base ADR del listado (A19): ordinarias por ADR cuando el precio
+    # cotiza por ADR y los hechos (BPA) son por ordinaria. La ficha lo
+    # necesita para que su PER/payout canónicos dividan por el ratio como
+    # ya hacen screener, Cerebro y la watchlist; sin él salían N veces
+    # inflados (BABA x8). adr_ratio_unknown: marcado ADR sin ratio válido,
+    # el PER/payout son N/D, nunca el múltiplo inflado.
+    adr_ratio: float | None = None
+    adr_ratio_unknown: bool = False
     note: str | None = None
 
 
@@ -219,6 +227,10 @@ def _own_data(db: Session, ticker: str, today: date) -> dict[str, Any]:
     company = resolve_company(db, ticker)
     out: dict[str, Any] = {"found": company is not None, "yahoo": ticker.strip().upper(), "currency": None}
     if company is not None:
+        from app.valuation.engines.base import adr_ratio, is_adr_without_ratio
+
+        out["adr_ratio"] = adr_ratio(company)
+        out["adr_ratio_unknown"] = is_adr_without_ratio(company)
         out["yahoo"] = yahoo_symbol(company)
         # Cierres en la divisa principal del listado: Londres guarda peniques
         # (``quote_currency`` «GBp») y el rango salia en peniques con «GBP».
@@ -317,7 +329,9 @@ class KeyStatsService:
         # Mixed DB/Yahoo response: use the actual (possibly cached) Yahoo
         # read time conservatively, never rejuvenate six-hour-old key figures.
         fetched_at = yahoo["_fetched_at"] if yahoo is not None else int(time.time())
-        stats = KeyStats(symbol=key, fetched_at=fetched_at, currency=own.get("currency"))
+        stats = KeyStats(symbol=key, fetched_at=fetched_at, currency=own.get("currency"),
+                         adr_ratio=own.get("adr_ratio"),
+                         adr_ratio_unknown=bool(own.get("adr_ratio_unknown")))
         rng: Range52w | None = own.get("range")
         same_currency = yahoo is not None and (
             own.get("currency") is None or yahoo.get("currency") == own.get("currency")
