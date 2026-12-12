@@ -9,7 +9,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ tick
     try {
         await requireAuthenticatedUser();
     } catch {
-        return Response.json({ status: 'unavailable' }, { status: 401, headers: { 'Cache-Control': 'no-store' } });
+        // 401 con el contrato común {"error":"No autenticado"} (ver
+        // lib/auth/route-auth.ts): {"status":"unavailable"} queda reservado
+        // para un fallo real del upstream, no para la falta de sesión (A13 H4).
+        return Response.json({ error: 'No autenticado' }, { status: 401, headers: { 'Cache-Control': 'no-store' } });
     }
     const { ticker } = await params;
     if (!/^(?!\.+$)[A-Za-z0-9.^=-]{1,32}$/.test(ticker)) return Response.json({ status: 'unavailable' }, { status: 400 });

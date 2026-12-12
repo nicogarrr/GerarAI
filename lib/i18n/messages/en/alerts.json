@@ -70,7 +70,9 @@
     "updated": "Alert updated",
     "deleted": "Alert deleted",
     "snoozed": "Alert muted until {date}",
-    "reactivated": "Alert reactivated"
+    "reactivated": "Alert reactivated",
+    "bulkSnoozed": "{count} alerts snoozed until {date}",
+    "bulkDeleted": "{count} alerts deleted"
   },
   "telegram": {
     "configured": "Telegram channel configured on the server",
@@ -153,7 +155,9 @@
   },
   "confirm": {
     "title": "Delete alert",
-    "description": "Delete {label}? This action cannot be undone."
+    "description": "Delete {label}? This action cannot be undone.",
+    "bulkDeleteTitle": "Delete alerts",
+    "bulkDeleteDescription": "Delete {count} alerts? This action cannot be undone."
   },
   "push": {
     "errorLoad": "Could not load notification status. The displayed data may be out of date.",
@@ -318,7 +322,16 @@
     "groupSnoozedOne": "{count} snoozed",
     "groupSnoozedMany": "{count} snoozed",
     "filterThesis": "Thesis invalidation",
-   "duplicateCount": "×{count} identical"
+    "duplicateCount": "×{count} identical",
+    "filterNeverFired": "Never triggered",
+    "selectRowAria": "Select alert: {label}",
+    "selectGroupAria": "Select the {count} alerts for {symbol}",
+    "selectPage": "Select this page",
+    "selectPageAria": "Select the alerts on this page",
+    "selectedCount": "Selected: {count}",
+    "bulkSnooze": "Pause selected",
+    "bulkDelete": "Delete selected",
+    "clearSelection": "Clear selection"
   },
   "retryAll": "Retry everything"
 }

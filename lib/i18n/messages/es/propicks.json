@@ -185,7 +185,8 @@
     "sharedSelection": "Selección compartida de otro workspace, en solo lectura. El embudo es público; tu cartera y tu watchlist no se comparten.",
     "metaDescription": "Selección vigente del embudo IA sobre el universo líquido, con la fecha de datos de cada tarjeta y backtesting walk-forward aparte.",
     "methodFunnel": "El embudo v1 puntúa cada categoría cuando hay datos para computarla (rentabilidad, crecimiento, caja y salud financiera se derivan de los filings persistidos) y publica aquí la selección del último run con su fecha de datos en cada tarjeta. En los picks actuales sin datos, valoración y momentum usan un valor neutro (50) en la puntuación ponderada y se marcan N/D en las tarjetas: la valoración necesita CFROI y WACC por empresa y el momentum series de precios, y esos datos aún no cubren todo el universo.",
-    "methodBacktest": "El backtest de la pestaña «Backtesting» es un baseline walk-forward aparte (momentum 12-1M sobre 30 valores, costes 15 pb, SPY como referencia): sirve para validar el motor point-in-time, no como validación de la estrategia IA."
+    "methodBacktest": "El backtest de la pestaña «Backtesting» es un baseline walk-forward aparte (momentum 12-1M sobre 30 valores, costes 15 pb, SPY como referencia): sirve para validar el motor point-in-time, no como validación de la estrategia IA.",
+    "recommendationsNote": "Esta selección busca ideas nuevas en todo el universo líquido. Para saber qué estudiar hoy de lo que ya tienes en cartera o en watchlist, el ranking del cerebro está en"
   },
   "filters": {
     "title": "Filtros",
@@ -219,6 +220,7 @@
     "queriedNone": "Consulta completada: 0 empresas. El último embudo no seleccionó ninguna con los datos disponibles; no es un fallo de tus filtros.",
     "refreshError": "No se pudo actualizar la selección. Los resultados anteriores se conservan.",
     "generateError": "No se pudo generar la selección. Inténtalo de nuevo.",
+    "generateTimeout": "La generación no respondió en 60 segundos. Puede ser un fallo temporal; inténtalo de nuevo.",
     "generatedOne": "Selección generada: 1 empresa supera el embudo.",
     "generatedOther": "Selección generada: {count} empresas superan el embudo.",
     "generatedNone": "Selección generada: 0 de {universe} empresas del universo superan el embudo con los datos disponibles; ninguna cumple todos los criterios ahora mismo.",
@@ -458,6 +460,7 @@
     "signal": "señal {date}",
     "cutFallback": "RECORTE",
     "unavailable": "No se pudo cargar el radar DCA. El servidor no respondió o devolvió un error; reintenta en unos segundos.",
+    "timeout": "El radar DCA no respondió en 30 segundos. Puede ser un fallo temporal; reintenta.",
     "ariaLabel": "Oportunidades DCA",
     "intro": "Señales de precio de la fórmula propia de descuento sobre el universo escaneado (hasta 1.000 empresas). Es una zona de precio, no un veredicto de calidad de negocio.",
     "levelAria": "Nivel",
@@ -495,6 +498,7 @@
     "spyThrough": "SPY ({source}) con datos hasta {date}.",
     "spyMissing": "Serie de SPY sin datos todavía: las columnas vs SPY saldrán cuando se ingiera.",
     "loadError": "No se pudo cargar el histórico de selecciones.",
+    "timeout": "El histórico de selecciones no respondió en 30 segundos. Puede ser un fallo temporal; reintenta.",
     "measurementLimits": "Límites de medición",
     "showTable": "Ver tabla completa ({count} filas)",
     "horizonAllPending": "A 90 días: toda la columna está pendiente hasta el {date}; aparecerá cuando haya datos."

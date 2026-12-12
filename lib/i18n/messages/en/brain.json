@@ -185,7 +185,8 @@
     "noDirectAction": "No direct action in the panel",
     "libraryTickerLabel": "Filter by company (ticker)",
     "libraryTickerPlaceholder": "e.g. SAN.MC (empty = whole library)",
-    "sendDisabledEmpty": "Type a question to send it."
+    "sendDisabledEmpty": "Type a question to send it.",
+    "knowledgePausedNote": "Synthesis unavailable (quota paused): you will receive the literal library passages with their citations."
   },
   "suggested": {
     "general": {
@@ -256,12 +257,13 @@
     "paused": "AI is paused. No new attempts will be sent while it is blocked.",
     "degraded": "AI is limited: an available backup will be used. The answer may be incomplete.",
     "unverified": "AI is configured. If the provider fails, you will see sourced data or N/D sections, not a complete analysis.",
-    "wait": "Refresh to check the known block. Wait at least {seconds} s.",
-    "waitMinute": "Refresh to check the known block. Wait at least 1 minute.",
-    "waitMinutes": "Refresh to check the known block. Wait at least {minutes} minutes.",
-    "waitHour": "Refresh to check the known block. Wait at least 1 hour.",
-    "waitHours": "Refresh to check the known block. Wait at least {hours} hours.",
-    "localOnly": "Re-reads the server state, without spending model quota or asking the provider.",
+    "wait": "Refresh to check the known block (only the local timer is re-read). Wait at least {seconds} s.",
+    "waitMinute": "Refresh to check the known block (only the local timer is re-read). Wait at least 1 minute.",
+    "waitMinutes": "Refresh to check the known block (only the local timer is re-read). Wait at least {minutes} minutes.",
+    "waitHour": "Refresh to check the known block (only the local timer is re-read). Wait at least 1 hour.",
+    "waitHours": "Refresh to check the known block (only the local timer is re-read). Wait at least {hours} hours.",
+    "resetsAt": "Quota exhausted. It renews on {date}.",
+    "localOnly": "Only re-reads the server state, without spending model quota: it cannot detect that the quota is back before the timer expires.",
     "refresh": "Check again",
     "sendCheckBlocked": "AI status could not be checked. No question was sent.",
     "reasonQuota": "AI provider quota or credit exhausted: no new attempts will be sent until it is restored.",

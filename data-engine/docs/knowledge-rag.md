@@ -1,10 +1,11 @@
 # RAG de conocimiento profesional (cartas, libros, memos)
 
-Estado: **encendido por defecto y cableado en el chat** (frontera unificada,
-`app/services/unified_retrieval.py`). `KNOWLEDGE_RAG_ENABLED` ya no es la
-puerta: es solo el kill-switch (a `false` la API responde 503 y la frontera
-salta la pata v2 con nota). Piloto v1 ejecutado 2026-12-07 sobre corpus real
-del repo (46 preguntas): ver `evals/rag/knowledge_pilot/pilot-2026-12-07.md`.
+Estado: **apagado por defecto, opt-in** (frontera unificada,
+`app/services/unified_retrieval.py`). `KNOWLEDGE_RAG_ENABLED` es la puerta
+y el kill-switch a la vez: a `false` (defecto en `config.py` y `0` en
+`docker-compose.prod.yml`) la API responde 503 y la frontera salta la pata
+v2 con nota. Piloto v1 ejecutado 2026-12-07 sobre corpus real del repo
+(46 preguntas): ver `evals/rag/knowledge_pilot/pilot-2026-12-07.md`.
 Pendiente: piloto sobre el corpus de doctrina en produccion (las cartas y
 libros no estan en este checkout).
 
@@ -152,8 +153,11 @@ falla con "docling extracted no text" en vez de indexar vacio.
 `_MIN_FREE_GB` (3: la ingesta se niega si queda menos),
 `_CHILD_MAX_TOKENS` (200), `_CHILD_OVERLAP_TOKENS` (50),
 `_PARENT_MAX_TOKENS` (900), `_DOCLING_OCR`, `_DOCLING_TABLE_MODE`,
-`_RERANKER_MODEL` (vacio por defecto en el repo; en la VM,
-`BAAI/bge-reranker-v2-m3-int8` segun `.env`), `_CANDIDATES`
+`_RERANKER_MODEL` (vacio por defecto en el repo y en el compose de prod;
+en la VM se afirmaba `BAAI/bge-reranker-v2-m3-int8` «segun `.env`», pero eso
+no se ha verificado contra el `.env` real de la VM: no afirmar un modelo de
+reranker en prod sin comprobarlo; `GET /api/knowledge-rag/status` expone el
+`reranker` efectivo), `_CANDIDATES`
 (100), `_MIN_DENSE_SCORE` (0.12 por defecto en codigo; `-0.12` en
 `docker-compose.prod.yml`, donde el corte denso no aplica porque solo se
 aplica si el valor es mayor que 0), `_MIN_RERANK_SCORE` (None por defecto;
@@ -179,11 +183,11 @@ la guarda en `POST /query`), `_QUERY_TRANSLATION` (true) y
    `KNOWLEDGE_RAG_ENABLED=1` en `.env.production` (y recrear backend +
    worker-knowledge tras el despliegue); para apagarlo,
    `KNOWLEDGE_RAG_ENABLED=0` (kill-switch). Antes de confiar en el v2 en prod,
-   verificar que `knowledge_rag_v2` tiene puntos (`GET /api/knowledge-rag/status`
-   no lo dice: mirar el recuento en Qdrant), que los umbrales efectivos son
-   los esperados (`GET /api/knowledge-rag/status` expone `min_dense_score`,
-   `min_rerank_score` y `reranker`) y que el piloto de doctrina esta
-   decidido (ver "Plan de piloto").
+   verificar que `knowledge_rag_v2` tiene puntos y que los umbrales efectivos
+   son los esperados (`GET /api/knowledge-rag/status` expone
+   `collection_points`, `qdrant_reachable`, `dense_gate_active` y
+   `rerank_gate_active` con su motivo, además de los valores configurados) y
+   que el piloto de doctrina esta decidido (ver "Plan de piloto").
 4. Regenerar `openapi.json` / `openapi.generated.ts` si cambia la API (sin cambios desde #924).
 
 ## Plan de piloto (v1 ejecutado 2026-12-07; pendiente el de doctrina)

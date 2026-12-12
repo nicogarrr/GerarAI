@@ -1,7 +1,7 @@
 import type { Alert, AlertType } from '@/lib/actions/alerts.actions';
 
-/** Filtro de la lista de reglas: todas, disparadas, silenciadas o un tipo. */
-export type AlertListFilter = 'all' | 'fired' | 'snoozed' | AlertType | 'thesis_invalidation';
+/** Filtro de la lista de reglas: todas, disparadas, sin disparar nunca, silenciadas o un tipo. */
+export type AlertListFilter = 'all' | 'fired' | 'never_fired' | 'snoozed' | AlertType | 'thesis_invalidation';
 
 /** Una regla con el número de copias idénticas plegadas en ella (0 = única). */
 export type DedupedAlert = { alert: Alert; duplicates: number };
@@ -80,6 +80,7 @@ export function filterAlerts(
         if (needle && !alert.symbol.toUpperCase().includes(needle)) return false;
         if (filter === 'all') return true;
         if (filter === 'fired') return isFiredAlert(alert);
+        if (filter === 'never_fired') return !isFiredAlert(alert);
         if (filter === 'snoozed') return isSnoozed(alert);
         if (filter === 'thesis_invalidation') return alert.ruleType === 'thesis_invalidation';
         return alert.type === filter;

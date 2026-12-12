@@ -362,6 +362,10 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
     /** Borrado en curso: sin esto el boton se puede pulsar dos veces. */
     const [deleting, setDeleting] = useState<string | null>(null);
     const [confirmAlert, setConfirmAlert] = useState<Alert | null>(null);
+    /** Borrado en lote pendiente de confirmar (A13-F2a). */
+    const [confirmBulk, setConfirmBulk] = useState<Alert[] | null>(null);
+    /** Una acción en lote está en curso: bloquea los botones del lote. */
+    const [bulkWorking, setBulkWorking] = useState(false);
     /** Alta en curso: igual que el borrado, doble click = alerta duplicada. */
     const [creating, setCreating] = useState(false);
     // Fallo de ALTA con el motor caído: se muestra y se reintenta DENTRO del
@@ -799,6 +803,55 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
 
     useEffect(() => { deleteRef.current = handleDeleteAlert; });
 
+    /**
+     * Acciones en lote (A13-F2a): una a una contra la misma acción que el
+     * borrado/pausa individual (no hay endpoint de lote en el motor), con
+     * una sola recarga y un solo toast al final. La pausa en lote usa el
+     * mismo plazo por defecto que el diálogo individual (7 días, fin de
+     * día local): sin diálogo por regla, porque con 50 por página el
+     * diálogo por cada una anularía el lote.
+     */
+    const bulkSnoozeRef = useRef<(targets: Alert[]) => Promise<void>>(async () => {});
+    const bulkDeleteRef = useRef<(targets: Alert[]) => Promise<void>>(async () => {});
+    const handleBulkSnooze = async (targets: Alert[]) => {
+        if (!mayMutate() || targets.length === 0 || bulkWorking) return;
+        const until = endOfLocalDay(localDateAfter(7));
+        if (!until) return;
+        setBulkWorking(true);
+        try {
+            for (const target of targets) {
+                await setAlertSnooze(target._id, until);
+            }
+            await loadAlerts(true);
+            toast.success(ti('alerts.toast.bulkSnoozed', { count: targets.length, date: f.formatUserDate(localDateAfter(7)) }));
+        } catch (error) {
+            if (isNextRedirectError(error)) throw error;
+            showErrorToast(error, { onRetry: () => void bulkSnoozeRef.current(targets) });
+        } finally {
+            setBulkWorking(false);
+        }
+    };
+    const handleBulkDelete = async (targets: Alert[]) => {
+        if (!mayMutate() || targets.length === 0 || bulkWorking) return;
+        setBulkWorking(true);
+        try {
+            for (const target of targets) {
+                await deleteAlert(target._id);
+            }
+            await loadAlerts(true);
+            toast.success(ti('alerts.toast.bulkDeleted', { count: targets.length }));
+        } catch (error) {
+            if (isNextRedirectError(error)) throw error;
+            showErrorToast(error, { onRetry: () => void bulkDeleteRef.current(targets) });
+        } finally {
+            setBulkWorking(false);
+        }
+    };
+    useEffect(() => {
+        bulkSnoozeRef.current = handleBulkSnooze;
+        bulkDeleteRef.current = handleBulkDelete;
+    });
+
     const handleTriage = async (item: TriggeredAlertDelivery, action: 'acknowledge' | 'resolve') => {
         if (!mayMutate()) return;
         const actFn = optionalAction(() => actOnTriggeredAlert);
@@ -1233,8 +1286,10 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
                             },
                             onReactivate: handleReactivate,
                             onDelete: (alert) => setConfirmAlert(alert),
+                            onBulkSnooze: (targets) => void handleBulkSnooze(targets),
+                            onBulkDelete: (targets) => setConfirmBulk(targets),
                         }}
-                        busy={{ snoozing, deleting }}
+                        busy={{ snoozing, deleting, bulk: bulkWorking }}
                         channelsNotice={showingCache ? null :
                             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500" data-testid="alerts-channels-once">
                                 <span>{ti('alerts.channels.label')}: {etiquetaCanal('in_app', ti)}</span>
@@ -1424,8 +1479,10 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
                             },
                             onReactivate: handleReactivate,
                             onDelete: (alert) => setConfirmAlert(alert),
+                            onBulkSnooze: (targets) => void handleBulkSnooze(targets),
+                            onBulkDelete: (targets) => setConfirmBulk(targets),
                         }}
-                        busy={{ snoozing, deleting }}
+                        busy={{ snoozing, deleting, bulk: bulkWorking }}
                         channelsNotice={showingCache ? null :
                             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500" data-testid="alerts-channels-once">
                                 <span>{ti('alerts.channels.label')}: {etiquetaCanal('in_app', ti)}</span>
@@ -1529,6 +1586,14 @@ function AlertsManager({ userId, deliveryChannels }: { userId?: string | null; d
                 title={ti('alerts.confirm.title')}
                 description={confirmAlert ? ti('alerts.confirm.description', { label: getAlertLabel(confirmAlert) }) : ''}
                 onConfirm={() => { if (confirmAlert) handleDeleteAlert(confirmAlert._id); }}
+            />
+            <ConfirmDialog
+                open={!showingCache && confirmBulk !== null}
+                onOpenChange={(next) => { if (!next) setConfirmBulk(null); }}
+                title={ti('alerts.confirm.bulkDeleteTitle')}
+                description={confirmBulk ? ti('alerts.confirm.bulkDeleteDescription', { count: confirmBulk.length }) : ''}
+                confirmLabel={ti('common.actions.delete')}
+                onConfirm={() => { if (confirmBulk) { const targets = confirmBulk; setConfirmBulk(null); void handleBulkDelete(targets); } }}
             />
         </Card>
         {!showingCache ? deliveryChannels : null}

@@ -185,7 +185,8 @@
     "noDirectAction": "Sin acción directa en el panel",
     "libraryTickerLabel": "Filtrar por empresa (ticker)",
     "libraryTickerPlaceholder": "p. ej., SAN.MC (vacío = toda la biblioteca)",
-    "sendDisabledEmpty": "Escribe una pregunta para enviarla."
+    "sendDisabledEmpty": "Escribe una pregunta para enviarla.",
+    "knowledgePausedNote": "Síntesis no disponible (cuota en pausa): recibirás los fragmentos literales de la biblioteca con sus citas."
   },
   "suggested": {
     "general": {
@@ -256,12 +257,13 @@
     "paused": "La IA está en pausa. No se enviarán nuevos intentos mientras siga el bloqueo.",
     "degraded": "IA limitada: se usará un respaldo disponible. La respuesta puede quedar incompleta.",
     "unverified": "IA configurada. Si el proveedor no responde, verás datos con fuente o secciones N/D, no un análisis completo.",
-    "wait": "El bloqueo conocido se revisará al actualizar el estado. Espera al menos {seconds} s.",
-    "waitMinute": "El bloqueo conocido se revisará al actualizar el estado. Espera al menos 1 minuto.",
-    "waitMinutes": "El bloqueo conocido se revisará al actualizar el estado. Espera al menos {minutes} minutos.",
-    "waitHour": "El bloqueo conocido se revisará al actualizar el estado. Espera al menos 1 hora.",
-    "waitHours": "El bloqueo conocido se revisará al actualizar el estado. Espera al menos {hours} horas.",
-    "localOnly": "Vuelve a leer el estado del servidor, sin gastar cuota de modelos y sin preguntar al proveedor.",
+    "wait": "El bloqueo conocido se revisará al actualizar el estado (solo se relee el temporizador local). Espera al menos {seconds} s.",
+    "waitMinute": "El bloqueo conocido se revisará al actualizar el estado (solo se relee el temporizador local). Espera al menos 1 minuto.",
+    "waitMinutes": "El bloqueo conocido se revisará al actualizar el estado (solo se relee el temporizador local). Espera al menos {minutes} minutos.",
+    "waitHour": "El bloqueo conocido se revisará al actualizar el estado (solo se relee el temporizador local). Espera al menos 1 hora.",
+    "waitHours": "El bloqueo conocido se revisará al actualizar el estado (solo se relee el temporizador local). Espera al menos {hours} horas.",
+    "resetsAt": "Cuota agotada. Se renueva el {date}.",
+    "localOnly": "Solo vuelve a leer el estado del servidor, sin gastar cuota de modelos: no puede detectar que la cuota haya vuelto antes de que expire el temporizador.",
     "refresh": "Volver a comprobar",
     "sendCheckBlocked": "No se ha podido comprobar la IA. No se ha enviado ninguna consulta.",
     "reasonQuota": "Cuota o saldo del proveedor de IA agotado: no se enviarán nuevos intentos hasta que se reponga.",

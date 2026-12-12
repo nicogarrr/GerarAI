@@ -83,6 +83,14 @@ export default async function ProPicksPage({ searchParams }: { searchParams: Pro
                     <p>{t('propicks.page.methodBacktest')}</p>
                 </MethodologyDisclosure>
                 <Link className="mt-3 inline-block text-sm text-blue-400 underline" href="/propicks/estrategias">{t('propicks.audit.title')}</Link>
+                {/* A13: dos rankings que compiten sin explicarse (ProPicks
+                    «Selección IA» y /recomendaciones). Esta página busca
+                    ideas nuevas en todo el universo; Recomendaciones ordena
+                    lo que el usuario ya sigue en cartera y watchlist. */}
+                <p className="mt-2 text-sm text-gray-400">
+                    {t('propicks.page.recommendationsNote')}{' '}
+                    <Link className="text-sm text-blue-400 underline" href="/recomendaciones">{t('recommendations.page.title')}</Link>
+                </p>
             </div>
 
             {/* Picks IA + Backtesting por estrategia */}
