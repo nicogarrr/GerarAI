@@ -599,13 +599,32 @@ def test_company_data_labels_ttm_pe_as_ttm_not_annual(db, monkeypatch):
     monkeypatch.setattr(
         brain_data_tools,
         "load_screener_ratios",
-        lambda db_, tickers: {"AAPL": {"pe": 20.0, "ratioProvenance": {"facts": {"pe": {
-            "kind": "ttm", "period_end": "2026-09-30", "provenance": "SEC",
-        }}}}},
+        lambda db_, tickers: {"AAPL": {"pe": 20.0, "ratioProvenance": {
+            "price": {"date": "2026-12-11"},
+            "facts": {"pe": {
+                "kind": "ttm", "period_end": "2026-09-30", "provenance": "SEC",
+            }}}}},
     )
     lines, sources = brain_data_tools._company_data(db, a)
     text = "\n".join(lines)
-    assert "PER TTM: 20,00 veces (cierre 2026-09-30)" in text
+    # A19: fecha del precio y cierre del BPA nombrados por separado.
+    assert "PER TTM: 20,00 veces (precio del 2026-12-11; BPA TTM con cierre 2026-09-30)" in text
     assert "BPA anual" not in text
     assert "ejercicio None" not in text
     assert any(s["title"].startswith("BPA TTM AAPL") for s in sources)
+
+
+def test_stored_price_uses_quote_unit_not_company_currency(db):
+    # A19: cierre en peniques (GBp) de emisora con cuentas en GBP: el
+    # Cerebro decía «2.500,00 GBP» (x100 frente a la ficha). Debe decir
+    # 25,00 GBP, la divisa principal de su cotización.
+    row = Company(ticker="TSCO.L", name="Tesco", currency="GBP", exchange="LSE",
+                  company_type="operating", valuation_model="unassigned")
+    db.add(row)
+    db.flush()
+    db.add(MarketPrice(company_id=row.id, date=date.today() - timedelta(days=1),
+                       close=Decimal("2500"), quote_currency="GBp", source="yahoo"))
+    db.commit()
+    response = asyncio.run(ChatService().answer(db, "¿Precio actual de TSCO.L?", "portfolio", None))
+    assert "25,00 GBP" in response.answer, response.answer
+    assert "2.500" not in response.answer, response.answer
