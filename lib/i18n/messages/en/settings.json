@@ -42,7 +42,8 @@
     "label": "App language",
     "optionEs": "Español",
     "optionEn": "English",
-    "applying": "Applying…"
+    "applying": "Applying…",
+    "persistError": "The interface changed, but the language could not be saved for alerts and background tasks."
   },
   "ibkr": {
     "title": "Connect IBKR",

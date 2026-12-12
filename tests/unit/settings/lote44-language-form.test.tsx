@@ -1,8 +1,9 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const m = vi.hoisted(() => ({ refresh: vi.fn() }));
+const m = vi.hoisted(() => ({ refresh: vi.fn(), saveLanguage: vi.fn(async () => ({ language: 'en', supported: ['es', 'en'], generation_enabled: false })) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: m.refresh }) }));
+vi.mock('@/lib/actions/language.actions', () => ({ saveLanguagePreference: m.saveLanguage }));
 
 import LanguageForm from '@/components/settings/LanguageForm';
 
@@ -44,6 +45,7 @@ describe('LanguageForm (lote 44)', () => {
             await openAndPick('English');
             expect(assigned).toContain('gerarai_locale=en; path=/; max-age=31536000; samesite=lax');
             expect(m.refresh).toHaveBeenCalledTimes(1);
+            expect(m.saveLanguage).toHaveBeenCalledWith('en');
         } finally {
             Object.defineProperty(proto, 'cookie', original);
         }
@@ -54,5 +56,6 @@ describe('LanguageForm (lote 44)', () => {
         await openAndPick('Español');
         expect(document.cookie).not.toContain('gerarai_locale=');
         expect(m.refresh).not.toHaveBeenCalled();
+        expect(m.saveLanguage).not.toHaveBeenCalled();
     });
 });

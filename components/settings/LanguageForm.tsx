@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useTransition } from 'react';
+import { useState, useTransition } from 'react';
 import {
     Select,
     SelectContent,
@@ -10,22 +10,29 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { useLocale, useT } from '@/lib/i18n/client';
+import { saveLanguagePreference } from '@/lib/actions/language.actions';
 import { isLocale, LOCALE_COOKIE, type Locale } from '@/lib/i18n/locale';
 
 /**
- * Selector de idioma (Ajustes). Escribe la cookie `gerarai_locale` y pide al
- * servidor que re-renderice con ella: cambio inmediato y persistente, sin
+ * Selector de idioma (Ajustes). Escribe la cookie `gerarai_locale`, persiste
+ * la preferencia en el tenant del motor (workers y correos la leen de ahi) y
+ * pide al servidor que re-renderice: cambio inmediato y persistente, sin
  * prefijos de URL. Los nombres de idioma se muestran en su propio idioma.
+ * Si el motor no responde, la cookie ya cambio la UI y se avisa de que la
+ * persistencia de fondo no se guardo, sin bloquear el cambio.
  */
 export default function LanguageForm() {
     const t = useT();
     const locale = useLocale();
     const router = useRouter();
     const [pending, startTransition] = useTransition();
+    const [persistFailed, setPersistFailed] = useState(false);
 
     const choose = (next: string) => {
         if (!isLocale(next) || next === locale) return;
         document.cookie = `${LOCALE_COOKIE}=${next}; path=/; max-age=31536000; samesite=lax`;
+        setPersistFailed(false);
+        void saveLanguagePreference(next).catch(() => setPersistFailed(true));
         startTransition(() => router.refresh());
     };
 
@@ -42,6 +49,7 @@ export default function LanguageForm() {
                 </SelectContent>
             </Select>
             {pending ? <span className="text-xs text-gray-500">{t('settings.language.applying')}</span> : null}
+            {persistFailed ? <span className="text-xs text-amber-400">{t('settings.language.persistError')}</span> : null}
         </label>
     );
 }
