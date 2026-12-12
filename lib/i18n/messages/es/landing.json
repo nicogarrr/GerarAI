@@ -429,7 +429,9 @@
       "backupsRest": ": Cloudflare R2, cuando está configurado.",
       "mailStrong": "Correo saliente",
       "mailRest": ": SMTP para avisos y restablecimiento de contraseña, mediante el servidor SMTP configurado.",
-      "transfers": "Regiones y transferencias internacionales: el frontend se ejecuta en el servidor autoalojado de Oracle Cloud (región eu-madrid-1, Madrid, España). Los proveedores de modelos de lenguaje y el resto de servicios externos pueden tratar datos fuera de la Unión Europea conforme a sus condiciones."
+      "transfers": "Regiones y transferencias internacionales: el frontend se ejecuta en el servidor autoalojado de Oracle Cloud (región eu-madrid-1, Madrid, España). Los proveedores de modelos de lenguaje y el resto de servicios externos pueden tratar datos fuera de la Unión Europea conforme a sus condiciones.",
+      "paymentStrong": "Pagos (cuando el cobro se active)",
+      "paymentRest": ": Stripe procesaría el pago y las facturas. Hoy el cobro no está activo y no se recoge ningún dato de pago. Cuando se active, GerarAI no recibirá ni guardará tu número de tarjeta; Stripe tratará los datos de pago como encargado/responsable según su propia política, y nosotros solo conservaremos el identificador de cliente, el plan y el estado de la suscripción."
     },
     "s5": {
       "title": "5. Conservación",
@@ -439,7 +441,8 @@
       "telemetry2": ".",
       "access1": "Solicitudes de acceso: por defecto 365 días, configurable con",
       "access2": "; el borrado automático por TTL en MongoDB solo se activa si el operador lo habilita expresamente.",
-      "backups": "Copias de seguridad: el script local permite configurar cuántas conservar (8 por defecto); no es una garantía de ejecución. Además, cuando está configurada, una copia en Cloudflare R2 cuya caducidad fija la regla de expiración del bucket."
+      "backups": "Copias de seguridad: el script local permite configurar cuántas conservar (8 por defecto); no es una garantía de ejecución. Además, cuando está configurada, una copia en Cloudflare R2 cuya caducidad fija la regla de expiración del bucket.",
+      "billing": "Datos de facturación (cuando el cobro se active): las facturas y justificantes de pago se conservarán durante el plazo que exija la normativa fiscal y mercantil aplicable, aunque borres la cuenta; el resto de tus datos se borra según lo descrito arriba."
     },
     "s6": {
       "title": "6. Tus derechos",
@@ -462,7 +465,8 @@
       "pre": "Consulta también los",
       "terms": "términos de uso",
       "mid": "y la",
-      "methodology": "metodología"
+      "methodology": "metodología",
+      "cookies": "política de cookies"
     }
   },
   "terminos": {
@@ -525,7 +529,40 @@
     },
     "footer": {
       "pre": "Consulta también la",
-      "link": "política de privacidad"
+      "link": "política de privacidad",
+      "cookies": "política de cookies"
+    },
+    "s11": {
+      "title": "11. Planes de pago (preparados, aún no activos)",
+      "p1": "Hoy GerarAI es una beta gratuita por invitación y no se cobra nada. Los planes previstos son Gratis, Núcleo (9,99 €/mes o 99 €/año) y Pro (19,99 €/mes o 199 €/año), precios sin IVA. Cuando el cobro se active se avisará con antelación y estas condiciones se actualizarán antes de cobrar a nadie.",
+      "p2": "Cuando el cobro esté activo: el pago lo procesará Stripe, la suscripción se renovará automáticamente al final de cada periodo salvo cancelación previa desde tu cuenta, podrás cancelar en cualquier momento y conservarás el plan hasta el fin del periodo pagado, y si eres consumidor tendrás derecho de desistimiento de 14 días en los términos que marque la ley, con las excepciones aplicables a contenido y servicios digitales que se te pedirán aceptar expresamente antes de pagar. Nada de esto convierte a GerarAI en asesoramiento financiero: es una herramienta de investigación y las decisiones son tuyas."
+    }
+  },
+  "cookies": {
+    "metaTitle": "Cookies",
+    "metaDescription": "Política de cookies de GerarAI: solo cookies técnicas necesarias.",
+    "h1": "Política de cookies",
+    "lastReview": "Última revisión editorial: 12 de diciembre de 2026.",
+    "legalNote": "Este texto es informativo y no constituye asesoramiento jurídico. Está pendiente de validación por el titular antes de la apertura comercial.",
+    "s1": {
+      "title": "1. Qué cookies usamos",
+      "p": "GerarAI usa solo cookies técnicas necesarias para prestar el servicio: mantener tu sesión iniciada, proteger la cuenta y recordar preferencias básicas como el idioma. Sin ellas no podrías iniciar sesión de forma segura."
+    },
+    "s2": {
+      "title": "2. Qué no usamos",
+      "i1": "No usamos cookies de publicidad ni de seguimiento entre sitios.",
+      "i2": "No vendemos datos de navegación.",
+      "i3": "Si en el futuro añadiéramos analítica o cualquier cookie no necesaria, te pediríamos consentimiento previo y podrías rechazarla sin perder el servicio."
+    },
+    "s3": {
+      "title": "3. Cómo controlarlas",
+      "p": "Puedes borrar o bloquear cookies desde tu navegador; si bloqueas las técnicas, la sesión no se mantendrá. El tratamiento de datos asociado se describe en la política de privacidad."
+    },
+    "footer": {
+      "pre": "Consulta también la",
+      "privacy": "política de privacidad",
+      "mid": "y los",
+      "terms": "términos de uso"
     }
   }
 }

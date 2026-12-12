@@ -429,7 +429,9 @@
       "backupsRest": ": Cloudflare R2, when configured.",
       "mailStrong": "Outbound email",
       "mailRest": ": SMTP for notices and password reset, through the configured SMTP server.",
-      "transfers": "Regions and international transfers: the frontend runs on the self-hosted Oracle Cloud server (eu-madrid-1 region, Madrid, Spain). The language model providers and the rest of the external services may process data outside the European Union under their own terms."
+      "transfers": "Regions and international transfers: the frontend runs on the self-hosted Oracle Cloud server (eu-madrid-1 region, Madrid, Spain). The language model providers and the rest of the external services may process data outside the European Union under their own terms.",
+      "paymentStrong": "Payments (once billing is enabled)",
+      "paymentRest": ": Stripe would process payments and invoices. Billing is not active today and no payment data is collected. Once enabled, GerarAI will not receive or store your card number; Stripe will process payment data under its own policy, and we will only keep the customer identifier, plan and subscription status."
     },
     "s5": {
       "title": "5. Retention",
@@ -439,7 +441,8 @@
       "telemetry2": ".",
       "access1": "Access requests: 365 days by default, configurable with",
       "access2": "; automatic TTL deletion in MongoDB is only enabled if the operator turns it on expressly.",
-      "backups": "Backups: the local script lets you configure how many to keep (8 by default); it is not a guarantee of execution. In addition, when configured, a copy in Cloudflare R2 whose expiry is set by the bucket's expiration rule."
+      "backups": "Backups: the local script lets you configure how many to keep (8 by default); it is not a guarantee of execution. In addition, when configured, a copy in Cloudflare R2 whose expiry is set by the bucket's expiration rule.",
+      "billing": "Billing data (once billing is enabled): invoices and payment records will be kept for the period required by applicable tax and commercial law, even if you delete your account; the rest of your data is deleted as described above."
     },
     "s6": {
       "title": "6. Your rights",
@@ -462,7 +465,8 @@
       "pre": "See also the",
       "terms": "terms of use",
       "mid": "and the",
-      "methodology": "methodology"
+      "methodology": "methodology",
+      "cookies": "cookie policy"
     }
   },
   "terminos": {
@@ -525,7 +529,40 @@
     },
     "footer": {
       "pre": "See also the",
-      "link": "privacy policy"
+      "link": "privacy policy",
+      "cookies": "cookie policy"
+    },
+    "s11": {
+      "title": "11. Paid plans (prepared, not yet active)",
+      "p1": "Today GerarAI is a free invitation-only beta and nothing is charged. The planned plans are Free, Core (€9.99/month or €99/year) and Pro (€19.99/month or €199/year), prices excluding VAT. When billing is enabled we will give advance notice and update these terms before charging anyone.",
+      "p2": "Once billing is active: payment will be processed by Stripe, the subscription will renew automatically at the end of each period unless cancelled beforehand from your account, you may cancel at any time and keep the plan until the end of the paid period, and if you are a consumer you will have a 14-day right of withdrawal as provided by law, with the exceptions for digital content and services that you will be asked to accept expressly before paying. None of this makes GerarAI financial advice: it is a research tool and decisions are yours."
+    }
+  },
+  "cookies": {
+    "metaTitle": "Cookies",
+    "metaDescription": "GerarAI cookie policy: strictly necessary technical cookies only.",
+    "h1": "Cookie policy",
+    "lastReview": "Last editorial review: December 12, 2026.",
+    "legalNote": "This text is informative and does not constitute legal advice. It is pending validation by the owner before any commercial launch.",
+    "s1": {
+      "title": "1. Cookies we use",
+      "p": "GerarAI uses only strictly necessary technical cookies to provide the service: keeping you signed in, protecting your account and remembering basic preferences such as language. Without them you could not sign in securely."
+    },
+    "s2": {
+      "title": "2. What we do not use",
+      "i1": "We do not use advertising or cross-site tracking cookies.",
+      "i2": "We do not sell browsing data.",
+      "i3": "If we ever add analytics or any non-essential cookie, we will ask for prior consent and you will be able to refuse without losing the service."
+    },
+    "s3": {
+      "title": "3. How to control them",
+      "p": "You can delete or block cookies in your browser; if you block the technical ones, your session will not persist. The related data processing is described in the privacy policy."
+    },
+    "footer": {
+      "pre": "See also the",
+      "privacy": "privacy policy",
+      "mid": "and the",
+      "terms": "terms of use"
     }
   }
 }

@@ -95,6 +95,10 @@ export default async function PrivacyPage() {
                             <strong>{t('landing.privacidad.s4.mailStrong')}</strong>
                             {t('landing.privacidad.s4.mailRest')}
                         </li>
+                        <li>
+                            <strong>{t('landing.privacidad.s4.paymentStrong')}</strong>
+                            {t('landing.privacidad.s4.paymentRest')}
+                        </li>
                     </ul>
                     <p className="mt-2">
                         {t('landing.privacidad.s4.transfers')}
@@ -120,6 +124,7 @@ export default async function PrivacyPage() {
                         <li>
                             {t('landing.privacidad.s5.backups')}
                         </li>
+                        <li>{t('landing.privacidad.s5.billing')}</li>
                     </ul>
                 </section>
 
@@ -176,7 +181,9 @@ export default async function PrivacyPage() {
                 {t('landing.privacidad.footer.pre')}{' '}
                 <Link className="inline-flex min-h-11 items-center text-teal-300 underline" href="/terminos">{t('landing.privacidad.footer.terms')}</Link>{' '}
                 {t('landing.privacidad.footer.mid')}{' '}
-                <Link className="inline-flex min-h-11 items-center text-teal-300 underline" href="/metodologia">{t('landing.privacidad.footer.methodology')}</Link>.
+                <Link className="inline-flex min-h-11 items-center text-teal-300 underline" href="/metodologia">{t('landing.privacidad.footer.methodology')}</Link>{' '}
+                ·{' '}
+                <Link className="inline-flex min-h-11 items-center text-teal-300 underline" href="/cookies">{t('landing.privacidad.footer.cookies')}</Link>.
             </p>
         </main>
     );
