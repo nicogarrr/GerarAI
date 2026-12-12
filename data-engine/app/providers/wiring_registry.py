@@ -135,6 +135,7 @@ WIRING: tuple[Productor, ...] = (
     Productor('public_deals', 'modulo', 'data-engine/app/services/public_deals.py', (_c('cerebro', 'data-engine/app/services/brain_public_deals_tool.py', 'list_deals'), _c('api', 'data-engine/app/api/routes/public_deals.py', 'public_deals'),), 'PUBLIC_DEALS_ENABLED', 'EDGAR/SEC (ficha en registry.py)', 'public_deals', 'parcial', 'Ingesta+API+UI+tool Cerebro tras flag apagado PUBLIC_DEALS_ENABLED (A24-8); falta encenderlo y alertas de deal en cartera/seguimiento.'),
     Productor('knowledge_v2', 'modulo', 'data-engine/app/services/knowledge_rag/retrieval.py', (_c('cerebro', 'data-engine/app/services/knowledge_chat.py', 'knowledge'),), None, 'manifiesto oficial_sources_v1.json (derechos por fuente)', 'Qdrant v2 e5-large', 'parcial', 'Solo doctrina evergreen; Biblioteca legacy y filings fuera de v2; tesis sin backfill (INFORME 2026-12-12).'),
     Productor('cnmv_ps', 'modulo', 'data-engine/app/services/cnmv_ps_ingestion.py', (_c('tesis', 'data-engine/app/services/ticker_ownership_signals.py', 'cnmv_ps_positions'), _c('cerebro', 'data-engine/app/services/brain_13dg144_tool.py', 'cnmv_ps_positions'),), 'CNMV_PS_SURFACE_ENABLED', 'registro oficial CNMV (ficha en registry.py)', 'schedule_13dg_filings form=PS-ES', 'parcial', 'Ingerido a diario; lector tesis/Cerebro tras flag apagado CNMV_PS_SURFACE_ENABLED (A24-8); falta ficha UI y alerta por umbral.'),
+    Productor('edgartools_markdown', 'modulo', 'data-engine/app/services/connectors/edgartools_markdown.py', (), None, 'desconocida', 'sin almacen (no conectado a document_ingestion_service)', 'sin_consumidor', '0 importadores en app/ (solo tests); cablear tras flag o retirar (A24-8, ver DEAD_CONNECTORS).'),
     Productor('expertos', 'modulo', 'data-engine/app/services/expert_team/__init__.py', (_c('expertos', 'data-engine/app/core/config.py', 'EXPERT_TEAM_ENABLED'),), 'EXPERT_TEAM_ENABLED', 'propia', 'borrador de tesis (persistido)', 'parcial', 'Flag=1 pero 0 corridas históricas; ejecución en vivo pendiente de cuota (2026-12-14 01:00).'),
 )
 # fmt: on
@@ -151,6 +152,7 @@ KNOWN_GAPS: dict[str, str] = {
     'doctrina_propia': 'Textos opciones/moat/merger-arb en PR #8377 abierta; no registrada en manifiesto oficial (INFORME 2026-12-12).',
     'esef': 'Solo ingesta/API probada por imports; consumidor de superficie desconocido.',
     'esma_firds': 'Testigo ISIN/MIC tras flag apagado; falta job+superficie; no debe ir al RAG (INFORME 2026-12-12).',
+    'edgartools_markdown': '0 importadores en app/ (solo tests); cablear tras flag o retirar (A24-8, ver DEAD_CONNECTORS).',
     'expertos': 'Flag=1 pero 0 corridas históricas; ejecución en vivo pendiente de cuota (2026-12-14 01:00).',
     'fca_nsm': 'Solo ingesta/API probada por imports; consumidor de superficie desconocido.',
     'finra': 'Solo ingesta/API probada por imports; consumidor de superficie desconocido.',
@@ -178,6 +180,20 @@ KNOWN_GAPS: dict[str, str] = {
     'tesis_viva': 'Tesis publicada sí entra al Cerebro; avisos de cambio y decisiones no los leía el chat: PR #8375 abierta (INFORME 2026-12-12).',
     'tracefour': 'Solo ingesta/API probada por imports; consumidor de superficie desconocido.',
     'twelvedata': 'Solo ingesta/API probada por imports; consumidor de superficie desconocido.',
+}
+
+
+#: Conectores sin ningun importador en ``app/`` (solo tests): muertos
+#: declarados, no silos silenciosos. Cablear uno obliga a retirarlo de
+#: aqui y de KNOWN_GAPS; borrarlo es decision del dueno (licencia/coste).
+#: ``cnmv`` generico NO esta: lo usan OIR y resultados CNMV. Alpha Vantage
+#: solo lo importa la ruta de salud (cuota), sin consumidor de datos.
+DEAD_CONNECTORS: dict[str, str] = {
+    "openfigi": "0 importadores en app/; cablear como testigo ISIN->FIGI en instrument_reference tras flag o retirar config/health (decision de Nicolas).",
+    "stooq": "0 importadores en app/; licencia prohibe redistribuir sin consentimiento: fallback yahoo->stooq solo tras flag y decision de Nicolas, o retirar.",
+    "edgartools_markdown": "0 importadores en app/; via HTML->markdown no conectada a document_ingestion_service: cablear tras flag o retirar.",
+    "alpha_vantage": "Solo cuota en api/routes/health.py; fallback declarado de Yahoo no ejecutado: ejecutar tras flag (cuota 25/dia) o retirar la ficha.",
+    "marketstack": "Sin codigo en app/: solo clave historica en docs; retirar ficha/clave o construir conector (decision de Nicolas).",
 }
 
 
