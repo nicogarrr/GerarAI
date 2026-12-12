@@ -12597,6 +12597,13 @@ export interface components {
         };
         /** KeyStats */
         KeyStats: {
+            /** Adr Ratio */
+            adr_ratio?: number | null;
+            /**
+             * Adr Ratio Unknown
+             * @default false
+             */
+            adr_ratio_unknown: boolean;
             /** Avg Volume */
             avg_volume?: number | null;
             beta?: components["schemas"]["Beta"] | null;
