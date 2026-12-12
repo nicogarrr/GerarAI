@@ -150,7 +150,7 @@ export function AiAvailabilityNotice({ availability }: { availability: ReturnTyp
     const checkedAtText = completedCheck != null
         ? new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date(completedCheck.at))
         : null;
-    return <div className="w-full rounded-md border border-amber-800/50 bg-amber-950/20 px-3 py-2 text-xs leading-5 text-amber-100">
+    return <div className="w-full rounded-md border border-amber-800/50 bg-amber-950/20 px-3 py-2.5 text-sm leading-6 text-amber-100">
         <div role="status" aria-live="polite" data-testid="ai-availability-state">
             <p>{t(labels[key])}{reasonKey ? ` ${t(reasonKey)}` : null}</p>
             {failed && !checking && status ? <p>{t('brain.aiAvailability.refreshFailedBlocked')}</p> : null}
@@ -161,10 +161,9 @@ export function AiAvailabilityNotice({ availability }: { availability: ReturnTyp
             : !checking && !failed && status?.state === 'paused' && status.retry_after_seconds
                 ? <p>{aiWaitCopy(t, status.retry_after_seconds)}</p>
                 : null}
-        <p className="mt-1 text-amber-100/70">{t('brain.aiAvailability.localOnly')}</p>
         <div role="status" aria-live="polite" aria-atomic="true" className="text-amber-100/70">
             {checkedAtText ? <p>{t(completedCheck?.result === 'unreachable' ? 'brain.aiAvailability.checkFailedAt' : 'brain.aiAvailability.checkedAt', { time: checkedAtText })}</p> : null}
         </div>
-        <button type="button" disabled={checking} className="relative mt-1 inline-flex min-h-11 min-w-11 items-center underline underline-offset-2 before:absolute before:-inset-3 before:content-[''] disabled:opacity-50 sm:min-h-9" onClick={() => { void refresh(); }}>{t('brain.aiAvailability.refresh')}</button>
+        <button type="button" disabled={checking} title={t('brain.aiAvailability.localOnly')} className="relative mt-1 inline-flex min-h-11 min-w-11 items-center underline underline-offset-2 before:absolute before:-inset-3 before:content-[''] disabled:opacity-50 sm:min-h-9" onClick={() => { void refresh(); }}>{t('brain.aiAvailability.refresh')}</button>
     </div>;
 }
