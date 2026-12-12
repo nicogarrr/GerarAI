@@ -759,6 +759,18 @@ class Settings(BaseSettings):
     # apagada. Apagado por defecto = comportamiento identico.
     # Env: THESIS_PROFESSIONAL_STANDARD_ENABLED.
     thesis_professional_standard_enabled: bool = False
+    # Barrido automatico de completitud de la tesis
+    # (app/services/thesis_discovery_sweep): para TODA empresa, sin que el
+    # usuario tenga que estar pendiente, barre las fuentes ya ingeridas
+    # (filings/documentos, noticias, RAG, eventos, evidencias) y descubre
+    # con cita por hecho la geografia (sede/oficinas/plantas/filiales),
+    # las joint ventures y acuerdos por pais/socio y las ultimas noticias
+    # relevantes; lo no encontrado es hueco declarado con donde se busco.
+    # Sin barrido ejecutado sobre fuentes ingeridas, la puerta de
+    # completitud rotula «borrador incompleto». Encenderlo enciende la
+    # puerta aunque la de presencia este apagada. Apagado por defecto =
+    # comportamiento identico. Env: THESIS_DISCOVERY_SWEEP_ENABLED.
+    thesis_discovery_sweep_enabled: bool = False
     # Revisión programada de tesis (docs/REVISION_PROGRAMADA_TESIS.md):
     # meses entre revisiones de una tesis publicada. 6 para empresas en fase
     # temprana (sin ingresos: company_type en la lista), 12 para el resto.
