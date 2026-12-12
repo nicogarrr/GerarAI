@@ -212,6 +212,21 @@ describe('reanudación automática al renovarse la cuota (A16, H4 de A15)', () =
             vi.useRealTimers();
         }
     });
+    it('una fecha de renovación ya pasada no tapa el retry_after', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+            const resetsAt = new Date(Date.now() - 60_000).toISOString();
+            m.get.mockResolvedValueOnce({ ...ready, state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: 60, resets_at: resetsAt })
+                .mockResolvedValue(ready);
+            render(<Demo />);
+            expect(await screen.findByText(/IA está en pausa/)).toBeInTheDocument();
+            await act(async () => { await vi.advanceTimersByTimeAsync(63_000); });
+            await waitFor(() => expect(screen.getByRole('button', { name: 'Generate' })).not.toBeDisabled());
+            expect(m.get).toHaveBeenCalledTimes(2);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
     it('sin espera conocida no programa relecturas', async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         try {
