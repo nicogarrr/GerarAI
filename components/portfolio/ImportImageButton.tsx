@@ -13,6 +13,7 @@ import { useT, useFormat } from '@/lib/i18n/client';
 import type { TranslateFn as TFunction } from '@/lib/i18n/translate';
 import { createFormatters, type Formatters } from '@/lib/format';
 import { t } from '@/lib/i18n/t';
+import ImportCapturePanel from '@/components/portfolio/ImportCapturePanel';
 
 const esT: TFunction = t;
 const esF = createFormatters('es');
@@ -29,6 +30,7 @@ export default function ImportImageButton() {
     const ti = useT();
     const f = useFormat();
     const [open, setOpen] = useState(false);
+    const [mode, setMode] = useState<'local' | 'ai'>('local');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [preview, setPreview] = useState<ImagePreview | null>(null);
@@ -75,10 +77,13 @@ export default function ImportImageButton() {
         <DialogTrigger asChild><Button variant="outline" size="sm" className="min-h-11 border-gray-600 text-gray-200 sm:min-h-8"><ImagePlus className="mr-2 h-4 w-4" aria-hidden="true" />{ti('portfolio.importImage.cta')}</Button></DialogTrigger>
         <DialogContent className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden border-gray-700 bg-gray-900 p-0 text-gray-100 [&>button]:z-20 sm:max-w-xl" showCloseButton={!busy}>
             <DialogHeader className="border-b shrink-0 border-gray-800 px-5 pb-4 pt-5 text-left sm:px-6">
-                <div className="mb-1 flex items-center gap-2 text-xs font-medium text-emerald-300"><ShieldCheck className="h-4 w-4" aria-hidden="true" />{ti('portfolio.importImage.localBadge')}</div>
+                <div className="mb-1 flex items-center gap-2 text-xs font-medium text-emerald-300"><ShieldCheck className="h-4 w-4" aria-hidden="true" />{ti(mode === 'ai' ? 'portfolio.importCapture.aiBadge' : 'portfolio.importImage.localBadge')}</div>
                 <DialogTitle className="pr-6 text-xl leading-tight">{ti('portfolio.importImage.title')}</DialogTitle>
                 <DialogDescription className="text-gray-400">{ti('portfolio.importImage.description')}</DialogDescription>
-                <ol aria-label={ti('portfolio.importImage.stepsAria')} className="mt-3 flex items-center gap-2 text-xs text-gray-500">
+                <div role="radiogroup" aria-label={ti('portfolio.importCapture.modeAria')} className="mt-3 grid grid-cols-2 gap-2">
+                    {([['local', ti('portfolio.importCapture.modeLocal')], ['ai', ti('portfolio.importCapture.modeAi')]] as const).map(([value, label]) => <button key={value} type="button" role="radio" aria-checked={mode === value} disabled={busy} onClick={() => setMode(value)} className={`min-h-11 rounded-lg border px-3 text-sm focus-visible:outline-2 focus-visible:outline-emerald-400 ${mode === value ? 'border-emerald-400 bg-emerald-400/10 font-semibold text-gray-50' : 'border-gray-700 text-gray-300'}`}>{label}</button>)}
+                </div>
+                <ol hidden={mode !== 'local'} aria-label={ti('portfolio.importImage.stepsAria')} className="mt-3 flex items-center gap-2 text-xs text-gray-500">
                     {[ti('portfolio.importImage.stepCapture'), ti('portfolio.importImage.stepPositions'), ti('portfolio.importImage.stepConfirm')].map((label, index) => {
                         const step = review ? 2 : preview ? 1 : 0;
                         return <li key={label} className={`flex items-center gap-2 ${index === step ? 'font-semibold text-gray-100' : index < step ? 'text-emerald-300' : ''}`}>
@@ -89,7 +94,9 @@ export default function ImportImageButton() {
                 </ol>
             </DialogHeader>
             <div className="min-h-0 min-w-0 overflow-x-hidden overflow-y-auto px-5 py-5 sm:px-6">
-            <input ref={fileInput} tabIndex={-1} aria-hidden="true" type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} className="sr-only" onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void selectFile(file); }} />
+            <div hidden={mode !== 'ai'}><ImportCapturePanel active={open && mode === 'ai'} onImported={() => setOpen(false)} /></div>
+            <div hidden={mode !== 'local'}>
+            <input ref={fileInput} tabIndex={-1} aria-label={ti('portfolio.importImage.chooseCta')} type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} className="sr-only" onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void selectFile(file); }} />
             {!preview ? <button type="button" disabled={busy} onClick={() => fileInput.current?.click()} className="group flex min-h-48 w-full flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-gray-600 bg-gray-800/40 px-5 py-6 text-center transition-colors hover:border-emerald-400/60 hover:bg-gray-800 focus-visible:outline-2 focus-visible:outline-emerald-400 disabled:opacity-50">
                 <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-400/10 text-emerald-300"><Upload className="h-6 w-6" aria-hidden="true" /></span>
                 <span className="font-semibold">{ti('portfolio.importImage.chooseCta')}</span><span className="max-w-64 text-sm text-gray-400">{ti('portfolio.importImage.chooseHint')}</span><span className="text-xs text-gray-500">{ti('portfolio.importImage.chooseFormats')}</span>
@@ -128,7 +135,8 @@ export default function ImportImageButton() {
                 </>}
             <details className="mt-4 text-xs leading-relaxed text-gray-500"><summary className="min-h-11 cursor-pointer py-2 text-gray-400 sm:min-h-10">{ti('portfolio.importImage.scopeSummary')}</summary><p className="mt-2">{ti('portfolio.importImage.scopeBody')}</p></details>
             </div>
-            {review && <div className="grid shrink-0 gap-2 border-t border-gray-800 bg-gray-900 px-5 py-4 sm:px-6"><p className="mb-1 text-xs text-gray-400">{ti('portfolio.importImage.confirmNote')}</p><Button className="min-h-11 w-full bg-emerald-400 text-gray-950 hover:bg-emerald-300" disabled={busy || !review.can_confirm || review.already_imported} onClick={() => void run(async () => { const result = unwrapImageResult(await confirmPortfolioImage(review.review_id)); toast.success(result.status === 'already_imported' ? ti('portfolio.importImage.alreadySaved') : importedPositionsMessage(result.positions_imported, ti, f)); setOpen(false); setPreview(null); setDrafts([]); setReview(null); router.refresh(); })}>{ti('portfolio.importImage.confirmCta')}</Button><Button className="min-h-11" variant="ghost" disabled={busy} onClick={() => setReview(null)}>{ti('portfolio.importImage.correctRows')}</Button></div>}
+            </div>
+            {mode === 'local' && review && <div className="grid shrink-0 gap-2 border-t border-gray-800 bg-gray-900 px-5 py-4 sm:px-6"><p className="mb-1 text-xs text-gray-400">{ti('portfolio.importImage.confirmNote')}</p><Button className="min-h-11 w-full bg-emerald-400 text-gray-950 hover:bg-emerald-300" disabled={busy || !review.can_confirm || review.already_imported} onClick={() => void run(async () => { const result = unwrapImageResult(await confirmPortfolioImage(review.review_id)); toast.success(result.status === 'already_imported' ? ti('portfolio.importImage.alreadySaved') : importedPositionsMessage(result.positions_imported, ti, f)); setOpen(false); setPreview(null); setDrafts([]); setReview(null); router.refresh(); })}>{ti('portfolio.importImage.confirmCta')}</Button><Button className="min-h-11" variant="ghost" disabled={busy} onClick={() => setReview(null)}>{ti('portfolio.importImage.correctRows')}</Button></div>}
         </DialogContent>
     </Dialog>;
 }
