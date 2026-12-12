@@ -201,7 +201,7 @@
     "kpiWithholding": "Total withholding",
     "kpiNetBase": "Estimated net base",
     "readinessTitle": "Filing readiness",
-    "statusOk": "Ready",
+    "statusOk": "No warnings",
     "statusReview": "Review",
     "statusPending": "Pending",
     "checkBaseCurrency": "EUR base currency",
@@ -303,7 +303,7 @@
   },
   "notice": {
     "title": "Indicative only, not tax advice",
-    "body": "The amounts are a working draft computed from your imported data. They are not a return ready to file and not tax advice. Check them against the AEAT draft and, if in doubt, with a registered tax adviser. GerarAI does not file anything with the AEAT or act on your behalf."
+    "body": "The amounts are a working draft computed only from the data imported into GerarAI: they do not include other brokers, accounts, income or prior-year losses not recorded here. They are not a return ready to file and not tax advice, and declaring all of your income remains your responsibility. Check them against your statements and the AEAT draft and, if in doubt, with a tax adviser. GerarAI does not file anything with the AEAT or act on your behalf."
   },
   "assistant": {
     "title": "Tax return assistant",
