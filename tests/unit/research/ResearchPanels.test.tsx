@@ -59,12 +59,12 @@ describe('TtmPanel', () => {
             { metric: 'net_income', value: null, unit: 'USD', basis: 'FY', label: 'x', provenance: 'SIN_DATOS', period_end: null },
         ])} />);
         expect(screen.getByText('12,50 €')).toBeInTheDocument();
-        expect(screen.getByText('INFERIDO')).toBeInTheDocument();
+        expect(screen.getByText('estimado')).toBeInTheDocument();
+        expect(screen.getByText(/Cifras de los informes oficiales/)).toBeInTheDocument();
         expect(screen.getByText(/hasta 30\/06\/2026/)).toBeInTheDocument();
         expect(screen.getByText(/Q4 = FY − 9 meses, inferido/)).toBeInTheDocument();
         expect(screen.getByText('Q4 inferido')).toBeInTheDocument();
         expect(screen.getByText('N/D')).toBeInTheDocument();
-        expect(screen.getByText('Sin datos')).toBeInTheDocument();
         expect(screen.getByText('TTM = suma de 4 trimestres')).toBeInTheDocument();
     });
 });

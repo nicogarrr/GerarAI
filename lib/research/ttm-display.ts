@@ -70,7 +70,8 @@ export function ttmProvenanceLabel(provenance: TtmProvenance | string, locale: L
   if (provenance === 'SIN_DATOS') return t('research.ttm.noData');
   if (provenance === 'OFICIAL') return t('research.ttm.provOfficial');
   if (provenance === 'INFERIDO') return t('research.ttm.provInferred');
-  return provenance;
+  // Procedencia desconocida: nunca el código interno en crudo.
+  return t('research.ttm.noData');
 }
 
 /** Línea de periodo bajo la cifra: «TTM (últimos 4 trimestres) · hasta 27/06/2026». */

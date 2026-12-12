@@ -28,8 +28,10 @@ const METRIC_GLOSSARY: Record<string, GlossaryKey> = {
 
 /**
  * Fundamentales actuales en TTM (últimos 4 trimestres) con respaldo FY.
- * Cada cifra dice su base (TTM / FY / último trimestre) y si es OFICIAL o
- * INFERIDO (Q4 = FY − 9 meses, o un trimestre sacado de acumulados).
+ * La procedencia se dice una vez sobre la rejilla (informes oficiales) y
+ * solo la excepción lleva marca: la cifra estimada (Q4 = FY − 9 meses, o
+ * un trimestre sacado de acumulados). Repetir la insignia en cada tarjeta
+ * era ruido; sin marca = oficial, con marca = estimado.
  */
 export function TtmPanel({ ttm, locale = DEFAULT_LOCALE }: { ttm: ResearchTtm | null; locale?: Locale }) {
   const t = createTranslator(locale);
@@ -41,6 +43,7 @@ export function TtmPanel({ ttm, locale = DEFAULT_LOCALE }: { ttm: ResearchTtm | 
   const metrics = ttmPanelMetrics(ttm);
   return (
     <div>
+      <p className="mb-3 text-sm text-gray-400">{t('research.ttm.provenanceLine')}</p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {metrics.map((metric) => {
           const quarters = ttmQuartersText(metric.quarters, locale);
@@ -50,7 +53,9 @@ export function TtmPanel({ ttm, locale = DEFAULT_LOCALE }: { ttm: ResearchTtm | 
                 <span className="min-w-0 break-words font-medium text-gray-200">{METRIC_GLOSSARY[metric.metric]
                   ? <GlossaryTerm k={METRIC_GLOSSARY[metric.metric]}>{metricLabel(metric.metric, locale)}</GlossaryTerm>
                   : metricLabel(metric.metric, locale)}</span>
-                <Badge className="shrink-0" variant="outline">{ttmProvenanceLabel(metric.provenance, locale)}</Badge>
+                {metric.provenance === 'INFERIDO' ? (
+                  <Badge className="shrink-0" variant="outline">{ttmProvenanceLabel(metric.provenance, locale)}</Badge>
+                ) : null}
               </div>
               <div className="mt-2 text-xl text-teal-300">
                 {metric.value === null ? naFor(locale) : formatResearchMetric(metric.value, metric.unit ?? '', locale)}
