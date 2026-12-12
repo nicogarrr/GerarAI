@@ -5,7 +5,13 @@ import { inflateSync } from 'node:zlib';
 
 import { describe, expect, it } from 'vitest';
 
-import { buildMemoPdf, FOOTER_TEXT, HEADING_MIN_ROOM, headingNeedsNewPage } from '@/lib/thesis/memo-pdf';
+import {
+    buildMemoPdf,
+    extractPdfMetadata,
+    FOOTER_TEXT,
+    HEADING_MIN_ROOM,
+    headingNeedsNewPage,
+} from '@/lib/thesis/memo-pdf';
 
 /** Páginas reales: objetos `/Type /Page` (no `/Pages`) del PDF generado. */
 /** Streams FlateDecode del PDF ya inflados (para inspeccionar CMaps y contenido). */
@@ -142,6 +148,76 @@ describe('buildMemoPdf', () => {
             }
             // Control positivo: el barrido sí cruzó el caso (si no, el test pasaría en vacío).
             expect(guarded).toBeGreaterThan(0);
+        });
+    });
+
+    describe('informe completo: portada, indice, enlaces y marcadores', () => {
+        const metadata = {
+            ticker: 'ITX.MC', name: 'Inditex', currency: 'EUR', version: 3,
+            status: 'publicada', rating: 'mantener', draft: false,
+            generated_at: '2026-12-12T09:00:00Z', updated_at: '2026-12-12T09:00:00Z',
+            price: 58.64, price_as_of: '2026-12-11', bear: 43.91, base: 53.89,
+            bull: 63.87, expected: 53.89, margin_of_safety: -0.0881,
+            probabilities: { bear: 0.25, base: 0.5, bull: 0.25 },
+            scores: { data_confidence: 90, source_coverage: 85, red_team: 70, valuation_risk: 65 },
+            fingerprint: 'huella-1',
+        };
+        const memo = [
+            '# Memo de tesis — ITX.MC (Inditex)', '',
+            `<!-- gerarai-pdf:${JSON.stringify(metadata)} -->`, '',
+            'Versión 3 · estado publicada', '',
+            '## Hipótesis', 'Texto de la hipótesis.', '',
+            '## Valoración y escenarios',
+            '| Escenario | Valor | Probabilidad |', '|---|---|---|',
+            '| Bajista | 43,91 EUR | 25 % |', '| Base | 53,89 EUR | 50 % |', '',
+            '## Fuentes', '- [primaria] Ventas — [fuente](https://example.com/resultados)', '',
+            '## Metodología y límites', 'Not financial advice.', '',
+        ].join('\n');
+
+        it('extrae los metadatos y los retira del cuerpo', () => {
+            const { metadata: parsed, markdown } = extractPdfMetadata(memo);
+            expect(parsed?.ticker).toBe('ITX.MC');
+            expect(parsed?.expected).toBe(53.89);
+            expect(markdown).not.toContain('gerarai-pdf');
+            expect(extractPdfMetadata('# Sin metadatos').metadata).toBeNull();
+            expect(extractPdfMetadata('<!-- gerarai-pdf:no-json -->').metadata).toBeNull();
+        });
+
+        it('con portada e indice: mas paginas, enlaces clicables y marcadores', async () => {
+            const plain = await buildMemoPdf(memo);
+            const full = await buildMemoPdf(memo, { cover: true, toc: true });
+            // Portada + indice + cuerpo frente al flujo directo de 1 pagina.
+            expect(pageCount(plain)).toBe(1);
+            expect(pageCount(full)).toBe(3);
+            const raw = full.toString('latin1');
+            expect(raw).toContain('/Subtype /Link');
+            expect(raw).toContain('https://example.com/resultados');
+            expect(raw).toContain('/Outlines');
+            // El comentario de metadatos nunca se pinta en el cuerpo.
+            expect(inflatedStreams(full)).not.toContain('gerarai-pdf');
+            expect(raw).toContain('/Author');
+        });
+
+        it('la cabecera de una tabla larga se repite al partirse', async () => {
+            const rows = Array.from({ length: 90 }, (_, i) => `| fila ${i} | ${i},5 EUR |`);
+            const md = ['# T', '', '| ColumnaUnica | Valor |', '|---|---|', ...rows].join('\n');
+            const pdf = await buildMemoPdf(md);
+            expect(pageCount(pdf)).toBeGreaterThan(1);
+            // El texto va como glifos; la banda de cabecera (relleno acento
+            // #0f766e) aparece una vez por pagina que la tabla ocupa.
+            const headerBands =
+                inflatedStreams(pdf).split('0.4627450980392157 0.43137254901960786 scn').length - 1;
+            expect(headerBands).toBeGreaterThanOrEqual(2);
+        });
+
+        it('listas numeradas/anidadas, codigo y #### no rompen la maqueta', async () => {
+            const md = [
+                '# T', '', '#### Detalle', '1. primero', '2. segundo', '  - anidado',
+                '', '```', 'codigo <sin> ejecutar', '```', '', '> aviso **importante**', '',
+            ].join('\n');
+            const pdf = await buildMemoPdf(md);
+            expect(pdf.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+            expect(pageCount(pdf)).toBe(1);
         });
     });
 
