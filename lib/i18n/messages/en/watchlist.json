@@ -90,7 +90,7 @@
       "other": "No verifiable basis for P/E."
     },
     "analystTitle": "Average analyst price target and upside against the row price (target − price). Unofficial source.",
-    "analystTarget": "Analyst target",
+    "analystTarget": "Analyst target (unofficial)",
     "viewAnalysis": "View analysis",
     "tableRegion": "Watchlist: price, return, 52-week range and metrics",
     "tableCaption": "Tracking for each symbol: price, session change, 1M/1Y return, distance to the 52-week range, market cap, P/E, analyst target and next earnings",
