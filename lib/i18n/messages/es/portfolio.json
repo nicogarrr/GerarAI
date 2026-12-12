@@ -560,7 +560,8 @@
     "rebuildRetry": "Reintentar"
   },
   "navChart": {
-    "valueLabel": "Valor"
+    "valueLabel": "Valor",
+    "summaryAria": "Gráfico del valor de la cartera: de {firstDate} ({firstValue}) a {lastDate} ({lastValue}); mínimo {minValue}, máximo {maxValue}."
   },
   "stress": {
     "reason_history_gaps": "Histórico con huecos",
