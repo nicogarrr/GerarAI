@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.i18n import current_language_is_english as _english
 from app.core.local_date import USER_TIMEZONE
-from app.models import Company
+from app.models import Company, MarketPrice
 from app.schemas import ChatResponse
 from app.services.brain_data_tools import (
     _NAME_NOISE,
@@ -234,7 +234,62 @@ def _quote_line(company: Company, quote: ExtendedQuote, english: bool) -> str:
     )
 
 
-async def _live_quote_answer(companies: list[Company]) -> ChatResponse | None:
+def official_close_contrast(
+    db: Session, company: Company, quote: ExtendedQuote, english: bool
+) -> str | None:
+    """Cierre oficial guardado junto a la cotizacion Yahoo en vivo.
+
+    Yahoo en vivo (no oficial) puede dar una cifra distinta a la de
+    Cartera, que usa el cierre oficial de ``market_prices``
+    (source="yfinance"). Tras flag apagado: sin flag, ``None`` y la
+    respuesta no cambia. Sin cierre guardado se declara, no se inventa.
+    """
+    if not get_settings().brain_official_close_contrast_enabled:
+        return None
+    row = db.scalar(
+        select(MarketPrice)
+        .where(
+            MarketPrice.company_id == company.id,
+            MarketPrice.source == "yfinance",
+            MarketPrice.close > 0,
+        )
+        .order_by(MarketPrice.date.desc())
+        .limit(1)
+    )
+    if row is None:
+        return (
+            "Official close on file: none saved yet (declared gap)."
+            if english else
+            "Cierre oficial guardado: ninguno todavia (hueco declarado)."
+        )
+    close = float(row.close)
+    currency = row.quote_currency or company.currency
+    text = (
+        f"Official close on file (the one Portfolio uses): "
+        f"{_money(close, currency)} on {row.date.isoformat()}."
+        if english else
+        f"Cierre oficial guardado (el que usa Cartera): "
+        f"{_money(close, currency)} el {row.date.isoformat()}."
+    )
+    if (
+        quote.price is not None and close > 0
+        and (quote.currency or company.currency) == currency
+        and abs(quote.price - close) / close > 0.001
+    ):
+        diff = (quote.price - close) / close * 100
+        text += (
+            f" The live Yahoo quote differs by {_pct(diff, english)} % from "
+            "that close: they are different vintages, not an error."
+            if english else
+            f" La cotizacion Yahoo en vivo difiere un {_pct(diff, english)} % "
+            "de ese cierre: son vintages distintos, no un error."
+        )
+    return text
+
+
+async def _live_quote_answer(
+    companies: list[Company], db: Session | None = None
+) -> ChatResponse | None:
     english = _english()
 
     async def fetch(ticker: str) -> ExtendedQuote:
@@ -258,6 +313,11 @@ async def _live_quote_answer(companies: list[Company]) -> ChatResponse | None:
         if quote.price is None or quote.timestamp is None or quote.status == "unavailable"
     ]
     lines = [line for company, quote in live if (line := _quote_line(company, quote, english))]
+    if db is not None:
+        for company, quote in live:
+            contrast = official_close_contrast(db, company, quote, english)
+            if contrast:
+                lines.append(contrast)
     for company in failed:
         lines.append(
             f"**{company.ticker} · {company.name}**: no live quote right now (the provider did not answer)."
@@ -395,7 +455,7 @@ async def answer_live_question(
     sources: list[dict] = []
     paths: list[str] = []
     if price_ask:
-        quote = await _live_quote_answer(companies)
+        quote = await _live_quote_answer(companies, db)
         if quote is not None:
             parts.append(quote.answer)
             sources.extend(quote.sources)
