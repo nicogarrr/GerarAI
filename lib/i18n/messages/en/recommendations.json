@@ -31,7 +31,8 @@
     "noScore": "No score",
     "viewCompany": "View company",
     "viewThesis": "View thesis",
-    "vsFairValue": "vs fair value"
+    "vsFairValue": "vs fair value",
+    "scoreLabel": "Score {score}/{max}"
   },
   "scoreBlocks": {
     "analistas": "Analysts",
