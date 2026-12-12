@@ -217,5 +217,41 @@
     }
   },
   "supportLink": "Ver el contacto en Privacidad",
-  "contactPrivacyLink": "Ir a Privacidad para ver el contacto"
+  "contactPrivacyLink": "Ir a Privacidad para ver el contacto",
+  "feedback": {
+    "title": "Cuéntanos qué pasa",
+    "text": "Con tu sesión iniciada. El mensaje llega al buzón de soporte y te respondemos a tu correo.",
+    "category": "Tipo de mensaje",
+    "message": "Mensaje",
+    "placeholder": "Qué esperabas ver y qué has visto, en qué página…",
+    "send": "Enviar a soporte",
+    "sending": "Enviando…",
+    "sent": "Mensaje enviado. Gracias: te respondemos a tu correo.",
+    "authRequired": "Para enviar feedback necesitas iniciar sesión.",
+    "signIn": "Iniciar sesión",
+    "unavailable": "El formulario no está disponible ahora mismo: usa el correo de contacto de esta página.",
+    "limited": "Has enviado varios mensajes hoy: espera a mañana o usa el correo de contacto.",
+    "failed": "No se pudo enviar. Inténtalo de nuevo en unos minutos.",
+    "categories": {
+      "bug": "Algo no funciona",
+      "data": "Un dato parece incorrecto",
+      "account": "Mi cuenta o acceso",
+      "idea": "Idea o sugerencia",
+      "other": "Otra cosa"
+    }
+  },
+  "status": {
+    "metaTitle": "Estado del servicio",
+    "metaDescription": "Si GerarAI está operativo, degradado o caído ahora mismo.",
+    "title": "Estado del servicio",
+    "text": "Estado actual del motor de datos de GerarAI.",
+    "loading": "Comprobando…",
+    "ok": "Operativo: todo responde con normalidad.",
+    "degraded": "Degradado: el servicio responde, pero algo va mal por dentro.",
+    "down": "Caído: el motor de datos no responde ahora mismo.",
+    "unknown": "No se pudo comprobar el estado ahora mismo.",
+    "problem": "¿Ves un problema que no sale aquí?",
+    "helpLink": "Ir a Ayuda y contacto",
+    "link": "Ver el estado del servicio"
+  }
 }

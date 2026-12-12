@@ -120,5 +120,11 @@
     "revokeOthers": "Sign out other sessions",
     "revoking": "Signing out…",
     "failed": "The action could not be completed. Try again."
+  },
+  "analytics": {
+    "title": "Aggregate analytics",
+    "text": "Daily counters per section, with no tracking cookies and no personal data. You can exclude this browser.",
+    "optedIn": "This browser counts (tap to exclude it)",
+    "optedOut": "This browser is excluded (tap to include it)"
   }
 }
