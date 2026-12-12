@@ -337,7 +337,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
       <Tabs className="gap-4" value={activeTab}>
         <TabsList
           aria-label={t('knowledge.tabsAria')}
-          className="flex h-auto w-full max-w-full snap-x gap-1 overflow-x-auto border border-gray-700/80 bg-surface-2 pb-2 text-gray-400 sm:inline-flex sm:h-9 sm:w-auto sm:overflow-visible sm:pb-[3px]"
+          className="flex h-auto w-full max-w-full snap-x gap-1 overflow-x-auto border border-gray-700/80 bg-surface-2 pb-2 text-gray-400 sm:inline-flex sm:min-h-9 sm:w-auto sm:overflow-visible sm:pb-1"
           tabIndex={0}
         >
           {(['biblioteca', 'principios', 'subir'] as TabKey[]).map((key) => (

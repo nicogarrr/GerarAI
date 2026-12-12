@@ -452,6 +452,40 @@
         @apply text-gray-400 underline-offset-4 transition-colors hover:text-teal-400 hover:underline min-w-11 justify-center;
     }
 }
+/*
+ * Puntero grueso = dedo, sea cual sea el ancho (A21 móvil/flujos).
+ *
+ * El patrón de la app era «móvil = <640 px»: text-base + sm:text-sm en los
+ * campos y min-h-11 + sm:min-h-0/8/9/10 en los botones (211 sitios). Pero un
+ * teléfono en horizontal mide ~844 px y una tablet en vertical 768-820 px:
+ * ahí los campos caían a 14 px (zoom automático de Safari iOS al enfocar,
+ * también en horizontal) y los objetivos a 32-40 px, por debajo de los
+ * 44 px de las guías iOS/Android. El ancho no dice si hay dedo; el puntero sí.
+ *
+ * Sin capa a propósito: tiene que ganar a las utilidades sm:/md: de cada
+ * componente, que es justo el patrón que corrige. Solo con puntero grueso:
+ * con ratón no cambia ni un píxel. font-size con max() respeta campos que
+ * ya piden más de 16 px. Checkbox/radio/range/file quedan fuera: su tamaño
+ * lo manda el label que los envuelve (min-h-11) o su propio size-*.
+ */
+@media (pointer: coarse) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]):not([type="color"]),
+    select,
+    textarea {
+        font-size: max(16px, 1em);
+        min-height: 44px;
+    }
+
+    button,
+    [role="button"],
+    [role="tab"],
+    [role="menuitem"],
+    [role="option"],
+    summary {
+        min-height: 44px;
+    }
+}
+
 /* Market News Component Styles */
 .scrollbar-hide {
     -ms-overflow-style: none;

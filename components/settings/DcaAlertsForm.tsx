@@ -75,12 +75,12 @@ export default function DcaAlertsForm({ initial }: { initial: DcaAlertSettings }
         <p className="text-xs text-gray-400">{t('settings.dca.defaultModeHint')}</p>
         <div className="grid gap-4 sm:grid-cols-2">
             <label className="grid gap-2 text-sm text-gray-200">{t('settings.dca.upLabel')}
-                <select value={up} onChange={(e) => { setUp(Number(e.target.value)); setError(null); }} disabled={saving} className="min-h-11 rounded border border-gray-600 bg-gray-900 px-3">
+                <select value={up} onChange={(e) => { setUp(Number(e.target.value)); setError(null); }} disabled={saving} className="min-h-11 rounded border border-gray-600 bg-gray-900 px-3 text-base sm:text-sm">
                     {options.map((v) => <option key={v} value={v}>{v ? `${v}X` : t('settings.dca.disabled')}</option>)}
                 </select>
             </label>
             <label className="grid gap-2 text-sm text-gray-200">{t('settings.dca.downLabel')}
-                <select value={down} onChange={(e) => { setDown(Number(e.target.value)); setError(null); }} disabled={saving} className="min-h-11 rounded border border-gray-600 bg-gray-900 px-3">
+                <select value={down} onChange={(e) => { setDown(Number(e.target.value)); setError(null); }} disabled={saving} className="min-h-11 rounded border border-gray-600 bg-gray-900 px-3 text-base sm:text-sm">
                     {options.map((v) => <option key={v} value={v}>{v ? `${v}X` : t('settings.dca.disabled')}</option>)}
                 </select>
             </label>
