@@ -42,7 +42,7 @@
 // Without WebGL2 the pills and the tiles are plain frosted panels. COPY VERBATIM. MIT — https://github.com/bilalgursen/liquid-glass
 
 import { Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger, createAccordionController } from '@ui-sdk/react/accordion'
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 
 import { getGlassEngine, type GlassTempo } from './engine'
 import { GlassButton, type GlassButtonProps } from './glass-button'
@@ -622,9 +622,12 @@ export function GlassAccordion({ children, className = '', variant = 'pills', bo
   const quick = useGlassTempo(tempo) === 'quick'
   // (Read on every frame: a change of tempo or bounce takes effect at once.)
   const feel = useRef({ k: STIFFNESS, c: DAMPING.bounce })
-  feel.current = quick ? { k: TILES_QUICK.stiffness, c: bounce ? TILES_QUICK.bounce : TILES_QUICK.flat } : { k: STIFFNESS, c: bounce ? DAMPING.bounce : DAMPING.flat }
   const quickNow = useRef(quick)
-  quickNow.current = quick
+  // Read on every frame by the bind loop; written before paint, not in render.
+  useLayoutEffect(() => {
+    feel.current = quick ? { k: TILES_QUICK.stiffness, c: bounce ? TILES_QUICK.bounce : TILES_QUICK.flat } : { k: STIFFNESS, c: bounce ? DAMPING.bounce : DAMPING.flat }
+    quickNow.current = quick
+  })
   const [entries, setEntries] = useState<Entry[]>([])
   useEffect(() => {
     if (!root.current) return
