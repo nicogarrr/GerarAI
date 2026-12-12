@@ -186,7 +186,8 @@
     "libraryTickerLabel": "Filtrar por empresa (ticker)",
     "libraryTickerPlaceholder": "p. ej., SAN.MC (vacío = toda la biblioteca)",
     "sendDisabledEmpty": "Escribe una pregunta para enviarla.",
-    "knowledgePausedNote": "Síntesis no disponible (cuota en pausa): recibirás los fragmentos literales de la biblioteca con sus citas."
+    "knowledgePausedNote": "Síntesis no disponible (cuota en pausa): recibirás los fragmentos literales de la biblioteca con sus citas.",
+    "tableAria": "Tabla"
   },
   "suggested": {
     "general": {
@@ -205,6 +206,11 @@
       "q1": "¿Qué dice la tesis de {ticker}?",
       "q2": "¿Está {ticker} cara o barata ahora mismo?",
       "q3": "¿Qué riesgos tiene {ticker}?"
+    },
+    "followup": {
+      "q1": "¿Qué riesgos ves en lo que acabas de decir?",
+      "q2": "¿Qué datos faltan para estar más seguro?",
+      "q3": "Resume tu respuesta en tres puntos"
     }
   },
   "expertTeam": {

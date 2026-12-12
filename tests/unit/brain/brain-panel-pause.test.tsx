@@ -98,6 +98,22 @@ describe('GlobalBrainPanel: pausa única', () => {
         expect(suggestion.getAttribute('title')).toMatch(/cuota/i);
     });
 
+    it('A17: tras la primera respuesta hay sugerencias de seguimiento y envían', async () => {
+        render(<GlobalBrain userId="u1" />);
+        await openPanel();
+        await act(async () => {
+            fireEvent.click(screen.getByRole('button', { name: '¿Cómo va mi cartera?' }));
+        });
+        // Antes desaparecían (messages.length === 1); ahora guían el seguimiento.
+        const followup = await screen.findByRole('button', { name: '¿Qué riesgos ves en lo que acabas de decir?' });
+        expect(screen.getByRole('button', { name: '¿Qué datos faltan para estar más seguro?' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Resume tu respuesta en tres puntos' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: '¿Cómo va mi cartera?' })).toBeNull();
+        await act(async () => { fireEvent.click(followup); });
+        expect(chatWithPortfolio).toHaveBeenCalledTimes(2);
+        expect(chatWithPortfolio.mock.calls[1][0]).toBe('¿Qué riesgos ves en lo que acabas de decir?');
+    });
+
     it('en la ficha, las sugerencias hablan de esa empresa', async () => {
         pathname.current = '/research/NVDA';
         render(<GlobalBrain userId="u1" />);
