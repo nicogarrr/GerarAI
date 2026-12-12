@@ -1213,7 +1213,9 @@
     "techEvMaShortUp": "La media de 21 cruza por encima de la de 50",
     "techEvMaShortDown": "La media de 21 cruza por debajo de la de 50",
     "techEvMaLongUp": "Cruz dorada: la media de 50 cruza por encima de la de 200",
-    "techEvMaLongDown": "Cruz de la muerte: la media de 50 cruza por debajo de la de 200"
+    "techEvMaLongDown": "Cruz de la muerte: la media de 50 cruza por debajo de la de 200",
+    "lineFairValue": "Valor justo · {source}",
+    "lineFairValueDistance": "Valor justo · {source} · {distance}"
   },
   "memo": {
     "catalystNextEarnings": "Próximos resultados",

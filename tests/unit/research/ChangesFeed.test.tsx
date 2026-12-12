@@ -100,7 +100,7 @@ describe('ChangesFeed', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar el aviso' }));
     await waitFor(() => expect(actOnTriggeredAlert).toHaveBeenCalledTimes(3));
     // El reintento solo toca el aviso que fallo (10), no el ya cerrado (9).
-    expect(actOnTriggeredAlert.mock.calls.map((c) => c[0])).toEqual([9, 10, 10]);
+    expect((actOnTriggeredAlert.mock.calls as unknown as [number][]).map((c) => c[0])).toEqual([9, 10, 10]);
   });
 });
 

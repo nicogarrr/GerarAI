@@ -100,7 +100,7 @@ async function mongoAccountData(user: { id: string; email?: string | null }) {
                 email ? AccessRequest.findOne({ email }).lean() : null,
                 AccountApproval.findOne({ userId: user.id }).lean(),
                 db.collection('user').findOne(
-                    { _id: user.id },
+                    { _id: user.id as never },
                     {
                         projection: {
                             username: 1, emailVerified: 1, twoFactorEnabled: 1,

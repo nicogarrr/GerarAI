@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { BellOff, BellRing, ChevronDown, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Pagination } from '@/components/ui/pagination';
@@ -90,7 +90,7 @@ function RowMenu({
         if (open) menu.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')?.focus();
     }, [open]);
 
-    const onMenuKeyDown = (event: KeyboardEvent) => {
+    const onMenuKeyDown = (event: ReactKeyboardEvent) => {
         const items = Array.from(menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? []);
         if (!items.length) return;
         const index = items.indexOf(document.activeElement as HTMLButtonElement);

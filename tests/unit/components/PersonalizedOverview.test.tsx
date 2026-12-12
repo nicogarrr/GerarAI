@@ -1108,7 +1108,7 @@ describe('PersonalizedOverview', () => {
         const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date());
         const calendar = {
             desde: today, hasta: today, followed_count: 1, count: 1,
-            days: [{ date: today, events: [{ ticker: 'NVDA', company: 'NVDA', origin: 'cartera', date: today, session: 'after_market', fiscal_label: null, confirmed: true, source: 'test', source_url: null }] }],
+            days: [{ date: today, events: [{ ticker: 'NVDA', company: 'NVDA', origin: 'cartera' as const, date: today, session: 'after_market' as const, fiscal_label: null, confirmed: true, source: 'test', source_url: null }] }],
             without_date_in_range: [],
         };
         const flightThenable = {

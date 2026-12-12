@@ -78,7 +78,7 @@ export function FairValueCard({
   // Margen con la MISMA definición que la tarjeta de decisión
   // ((valor − precio) / valor), redondeado a entero: un decimal aquí
   // fingiría una precisión que la estimación no tiene.
-  const margin = hasValue && livePrice !== null && Number.isFinite(livePrice) && livePrice > 0
+  const margin = hasValue && reading.value !== null && reading.value !== 0 && livePrice !== null && Number.isFinite(livePrice) && livePrice > 0
     && sameTargetUnit(reading.currency, liveCurrency)
     ? (reading.value - livePrice) / reading.value
     : null;

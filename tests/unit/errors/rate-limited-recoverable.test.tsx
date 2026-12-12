@@ -78,7 +78,7 @@ describe('429 en un formulario: datos intactos y reintento ofrecido', () => {
         action.mockResolvedValueOnce(undefined as never);
         await options.onRetry();
         expect(action).toHaveBeenCalledTimes(2);
-        const retried = action.mock.calls[1][0] as FormData;
+        const retried = (action.mock.calls as unknown as [FormData][])[1][0];
         expect(retried.get('titulo')).toBe('Mi tesis de prueba');
     });
 });

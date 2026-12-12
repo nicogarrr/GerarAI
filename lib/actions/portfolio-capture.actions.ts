@@ -45,7 +45,7 @@ export async function previewCaptureImage(formData: FormData): Promise<CaptureAc
     try {
         const data = await researchRequest<unknown>('/api/portfolio/image/vision-preview', {
             method: 'POST',
-            body,
+            body: JSON.stringify(body),
             timeoutMs: 55_000,
             retryOnRateLimit: false,
             retryOnTimeout: false,

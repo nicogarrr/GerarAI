@@ -27,7 +27,7 @@
  * Módulo puro y cargable con node --experimental-strip-types: sin alias `@/`,
  * sin red, sin reloj implícito (fetchedAt lo pasa el llamador).
  */
-import { parseOccSymbol } from './cboe-options.ts';
+import { parseOccSymbol } from './cboe-options';
 
 /** Flag apagado por defecto: solo '1' exacto enciende la ingesta rica. */
 export function optionsChainRichEnabled(env: Record<string, string | undefined> = {}): boolean {
