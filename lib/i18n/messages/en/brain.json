@@ -185,7 +185,8 @@
     "noDirectAction": "No direct action in the panel",
     "libraryTickerLabel": "Filter by company (ticker)",
     "libraryTickerPlaceholder": "e.g. SAN.MC (empty = whole library)",
-    "sendDisabledEmpty": "Type a question to send it."
+    "sendDisabledEmpty": "Type a question to send it.",
+    "knowledgePausedNote": "Synthesis unavailable (quota paused): you will receive the literal library passages with their citations."
   },
   "suggested": {
     "general": {

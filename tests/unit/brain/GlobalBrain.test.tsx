@@ -663,6 +663,24 @@ describe('Cerebro único: biblioteca y cartas', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Volver al chat general' }));
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   });
+
+  it('en pausa por cuota, la Biblioteca sigue enviando: recibe fragmentos sin síntesis (A13-H2)', async () => {
+    availability.canStart = false;
+    availability.refresh.mockResolvedValue(false);
+    askKnowledge.mockResolvedValue({ answers: [], message: 'Fragmentos encontrados. Síntesis no disponible.', status: 'fragmentos', retrieval: 'solo_texto' });
+    render(<GlobalBrain userId="u1" />);
+    act(() => openBrain({ knowledge: { scope: 'library' }, question: '¿Qué es el margen de seguridad?' }));
+    await screen.findByRole('dialog');
+    // Enviar NO queda deshabilitado por la pausa en modo conocimiento.
+    expect(screen.getByRole('button', { name: /^Enviar pregunta/ })).not.toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: /^Enviar pregunta/ }));
+    await waitFor(() => expect(askKnowledge).toHaveBeenCalledWith('¿Qué es el margen de seguridad?', 'library', '', 'respuesta', expect.objectContaining({ path: '/portfolio' }), undefined, undefined));
+    expect(chatWithPortfolio).not.toHaveBeenCalled();
+    // La burbuja con `library` pinta BrainLibraryAnswer (aquí mockeada a
+    // «Citas conservadas»): el texto del mensaje no se renderiza como tal,
+    // la respuesta llega como resultado de biblioteca con sus citas.
+    expect(await screen.findByText('Citas conservadas')).toBeInTheDocument();
+  });
 });
 
 it('401 de biblioteca se muestra como sesión caducada sin borrar conversación', async () => {
