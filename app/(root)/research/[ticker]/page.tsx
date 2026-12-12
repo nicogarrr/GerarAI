@@ -1717,10 +1717,23 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     // Contexto de guía (revisiones anclables + noticias atribuidas): opcional,
     // su fallo no puede romper la pestaña Seguir.
     // Operaciones simuladas de la empresa: mismo carácter opcional que la guía.
-    const [guideContext, paperTrades] = await Promise.all([
+    const [guideContext, paperTrades, holdingContext] = await Promise.all([
       getGuideContext(ticker).catch(() => null),
       getCompanyPaperTrades(ticker).catch(() => null),
+      // Importe y peso en Cartera para la tarjeta decidible (misma lectura
+      // que la ficha/Cartera: getCompanyHolding). Su fallo no rompe Seguir.
+      getCompanyHolding(ticker).catch(() => null),
     ]);
+    const changesHolding = holdingContext === null ? null
+      : holdingContext.status === 'held'
+        ? {
+            status: 'held' as const,
+            value: !holdingContext.holding.valueMissing && !holdingContext.holding.valuationHold
+              ? holdingContext.holding.value : null,
+            currency: holdingContext.holding.baseCurrency,
+            weightPercent: holdingContext.weightPercent,
+          }
+        : { status: holdingContext.status };
     // La guía no repite las noticias que esta misma pestaña ya enseña en el
     // flujo (#noticias): el mismo titular salía dos veces en Datos y fuentes
     // (auditoría A10, Nintendo en NVDA). Si el filtro se lo come todo, el
@@ -1732,7 +1745,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     return (
       <div className="space-y-6">
         {data.changes.length || data.reviews.length || data.alerts.length ? (
-          <ChangesFeed alerts={data.alerts} changes={data.changes} reviews={data.reviews} ticker={ticker} />
+          <ChangesFeed alerts={data.alerts} changes={data.changes} holding={changesHolding} reviews={data.reviews} ticker={ticker} />
         ) : (
           <Panel title={t('research.fichaWhatChanged')}>
             <EmptyState

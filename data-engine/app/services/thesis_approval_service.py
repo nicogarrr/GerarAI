@@ -343,6 +343,12 @@ def _assert_approvable(db: Session, thesis: ThesisVersion) -> None:
             f"thesis v{thesis.version} usa inputs inferidos: valoración no disponible, "
             "no se puede publicar"
         )
+    # Publicada vacia (NTGY, navegador 2026-12-12): sin resumen, sin texto y
+    # sin narrativa no hay tesis que publicar, aunque el estado sea aprobable.
+    if not (thesis.executive_summary or "").strip() and not (thesis.thesis_markdown or "").strip() and not thesis.narrative_sections:
+        raise ValueError(
+            f"thesis v{thesis.version} esta vacia (sin resumen ni texto): no se puede publicar"
+        )
     if thesis.status not in APPROVABLE_STATUSES:
         raise ValueError(
             f"thesis v{thesis.version} is {thesis.status!r}, which is not an approvable state"

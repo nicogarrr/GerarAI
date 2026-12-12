@@ -29,7 +29,7 @@ export default function TriggeredAlertEvidence({ item, t, locale }: {
             ) : <span className="text-xs text-gray-400">{t('alerts.triggered.eventSourceMissing')}</span>}
             {item.ticker ? (
                 <Link className="inline-flex min-h-11 items-center text-xs text-gray-300 hover:text-teal-200 hover:underline"
-                    href={alertThesisHref(item.ticker)}>
+                    href={alertThesisHref(item.ticker, item.id)}>
                     {t('alerts.triggered.reviewThesis', { ticker: item.ticker })}
                 </Link>
             ) : null}

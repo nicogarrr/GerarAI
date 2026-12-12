@@ -1028,7 +1028,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, earningsCalendar }: 
                                             {item.ticker && (
                                                 <IntentLink
                                                     className="inline-flex min-h-[44px] items-center text-xs text-teal-400 after:absolute after:inset-0 after:rounded-lg after:content-[''] hover:text-teal-300 hover:underline"
-                                                    href={alertThesisHref(item.ticker)}
+                                                    href={alertThesisHref(item.ticker, item.id)}
                                                 >
                                                     {t('home.alerts.reviewThesis', { symbol: item.ticker })}
                                                 </IntentLink>
