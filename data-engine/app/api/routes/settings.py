@@ -18,7 +18,7 @@ from app.core.llm_settings_crypto import (
 )
 from app.core.rate_limit import enforce_llm_test_rate_limit
 from app.core.ui_errors import ui_error
-from app.llm.base import breaker_snapshot
+from app.llm.base import breaker_snapshot, seed_quota_breakers
 from app.llm.chat_provider import (
     GEMINI_MODEL,
     GEMINI_MODEL_2,
@@ -288,25 +288,56 @@ def _sanitize_go_quota(raw: object) -> dict | None:
 
 @router.get("/llm/availability")
 def get_llm_availability(feature: Literal["chat", "thesis", "analysis", "debate"], db: Session = Depends(get_db)) -> dict:
-    """Only local config/breakers. Never spends tokens or reads another key's quota.
+    """Breakers locales + cuota real de Go. Nunca gasta tokens.
 
-    En pausa por cuota/pago se añade ``resets_at`` (A13-H1): la fecha REAL
-    de renovación semanal de Go (``weekly.resetsAt`` de ``/usage``), que el
-    breaker local no conoce (su tope es 24 h). Es una lectura de uso con
-    caché de 15 min, no una generación: si no hay fecha, el aviso usa la
-    espera del breaker como fallback («al menos N horas»).
+    ``resets_at`` (A13-H1) es la fecha REAL de renovación semanal de Go
+    cuando su cuota está agotada, que el breaker local no conoce (tope
+    24 h). A14: la consulta a ``/usage`` (caché de 15 min, también
+    negativa) se hace SIEMPRE en la cadena de plataforma, no solo cuando
+    ya hay pausa: los breakers viven en memoria y un reinicio del
+    backend los borra, dejando la disponibilidad en «unverified» con la
+    cuota agotada hasta el domingo. Si /usage dice agotada, se siembran
+    los breakers de Go hasta ``resetsAt`` y se recalcula: chat/debate
+    quedan degradados si hay respaldo, tesis/análisis en pausa con la
+    fecha real. Con clave propia (BYOK) la cuota de Go no aplica.
     """
     _require_tenant(db)
     from app.services.llm_availability import availability
     result = availability(feature)
-    if result.get("reason") in ("quota", "payment"):
-        app_settings = get_settings()
-        if app_settings.chat_go_subscription_enabled and (app_settings.opencode_go_api_key or "").strip():
-            result = {**result, "resets_at": fetch_cached_go_weekly_resets_at(
-                app_settings.chat_go_subscription_base_url,
-                app_settings.opencode_go_api_key or "",
-                session=app_settings.opencode_go_session,
-            )}
+    app_settings = get_settings()
+    go_key = (app_settings.opencode_go_api_key or "").strip()
+    if (
+        app_settings.chat_go_subscription_enabled
+        and go_key
+        and current_tenant_llm_config() is None
+    ):
+        resets_at = fetch_cached_go_weekly_resets_at(
+            app_settings.chat_go_subscription_base_url,
+            go_key,
+            session=app_settings.opencode_go_session,
+        )
+        if resets_at:
+            try:
+                until = datetime.fromisoformat(resets_at.replace("Z", "+00:00")).timestamp()
+            except ValueError:
+                until = 0.0
+            models = {
+                (app_settings.opencode_go_model or "").strip(),
+                (app_settings.opencode_go_fallback_model or "").strip(),
+            }
+            seed_quota_breakers(
+                [
+                    (provider, model)
+                    for provider in (GO_SUBSCRIPTION_PROVIDER, "opencode-go")
+                    for model in models
+                    if model
+                ],
+                go_key,
+                until,
+            )
+            result = availability(feature)
+            if result.get("state") in ("paused", "degraded"):
+                result = {**result, "resets_at": resets_at}
     return result
 
 
@@ -345,6 +376,7 @@ async def get_llm_usage(db: Session = Depends(get_db)) -> dict:
         and (app_settings.opencode_go_api_key or "").strip()
     )
     quota = None
+    go_resets_at = None
     if go_active:
         raw = await fetch_go_usage(
             app_settings.chat_go_subscription_base_url,
@@ -353,9 +385,21 @@ async def get_llm_usage(db: Session = Depends(get_db)) -> dict:
         )
         quota = _sanitize_go_quota(raw)
         # Alimenta la caché que lee /llm/availability para la fecha de
-        # renovación de la pausa (A13-H1): sin otra consulta a Go.
-        remember_go_quota(raw)
+        # renovación de la pausa (A13-H1): sin otra consulta a Go. Solo
+        # devuelve fecha si la cuota está agotada de verdad (A14).
+        go_resets_at = remember_go_quota(raw)
     go_until = limited_until(GO_SUBSCRIPTION_PROVIDER)
+    if go_resets_at:
+        # «Sin cuota hasta {fecha}» debe decir la renovación REAL (domingo),
+        # no el breaker local topado a 24 h (A14: Ajustes decía «hasta el
+        # 12 dic 16:12» con el reset el domingo 13).
+        candidates = [go_resets_at]
+        if go_until:
+            candidates.append(go_until)
+        go_until = max(
+            candidates,
+            key=lambda value: datetime.fromisoformat(value.replace("Z", "+00:00")),
+        )
     weekly = (quota or {}).get("weekly") or {}
     go_state = "off"
     if go_active:
