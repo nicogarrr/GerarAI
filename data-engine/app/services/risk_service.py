@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.models import CashBalance, Company, Position
 from app.services.portfolio_fx_service import PortfolioFXService
+from app.services.portfolio_scope import scope_declaration
 from app.services.provenance import Coverage, SourceKind, provenance
 from app.valuation import calculate_portfolio_risk
 
@@ -178,6 +179,9 @@ class RiskService:
         # pantallas con el mismo computed_at muestran el mismo total y con
         # distinto computed_at son dos valoraciones fechadas (no una discrepancia).
         result["computed_at"] = datetime.now(UTC).isoformat(timespec="seconds")
+        scope = scope_declaration(positions="all_tenant", cash="account_included")
+        if scope is not None:
+            result["portfolio_scope"] = scope
         result["provenance"] = provenance(
             "Base de datos de GerarAI",
             SourceKind.INTERNAL,
