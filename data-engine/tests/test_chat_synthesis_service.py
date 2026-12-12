@@ -72,7 +72,11 @@ def test_valid_synthesis_replaces_sections_and_records_trace():
         question="q", ticker="AAA", baseline=_baseline()
     ))
     assert result.model == "stub-model"
-    assert result.confidence == 0.8
+    # A18: confianza derivada de evidencia verificada (1 hecho + 1 cita
+    # distinta = 0,20+0,06+0,02), no el 0,8 declarado por el modelo.
+    assert result.confidence == 0.28
+    assert result.llm_trace["declared_confidence"] == 0.8
+    assert result.llm_trace["confidence_source"] == "derived_from_verified_evidence"
     assert result.prompt_version
     assert result.answer == "Respuesta natural en prosa, breve y en castellano."
     assert "HECHO" not in result.answer
@@ -202,3 +206,33 @@ def test_prompt_states_the_per_section_citation_contract():
 
     text = get_prompt("chat_source_synthesis", allow_remote=False).text
     assert "ONLY the IDs listed in that same section of deterministic_sections" in text
+
+
+def test_declared_confidence_cannot_inflate_derived():
+    payload = _llm_payload()
+    payload["confidence"] = 0.99
+    result = asyncio.run(ChatSynthesisService(StubProvider(payload=payload)).synthesize(
+        question="q", ticker="AAA", baseline=_baseline()
+    ))
+    assert result.confidence == 0.28
+    assert result.llm_trace["declared_confidence"] == 0.99
+
+
+def test_derived_confidence_caps_with_rich_evidence():
+    baseline = _baseline()
+    baseline.sources = [{"type": "financial_fact", "id": i} for i in range(30)]
+    sections = [
+        SynthesisSection(key=key, body="b", citations=[f"financial_fact:{i}" for i in range(10)])
+        for key in SECTION_ORDER
+    ]
+    derived = ChatSynthesisService._derived_confidence(
+        baseline, sections, insufficient=False
+    )
+    assert derived == 0.85
+    assert ChatSynthesisService._derived_confidence(
+        baseline, sections, insufficient=True
+    ) == 0.35
+    empty = _baseline(with_facts=False)
+    assert ChatSynthesisService._derived_confidence(
+        empty, sections, insufficient=False
+    ) == 0.0
