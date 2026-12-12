@@ -35,7 +35,7 @@ export default function PortfolioNavChart({ data, positive, currency = 'USD' }: 
             maxValue: f.formatMoney(Math.max(...values), currency),
         })
         : undefined;
-    return (
+    return <>
         <div className="h-full w-full" role="img" aria-label={summary}>
         <ResponsiveContainer
             width="100%"
@@ -48,7 +48,8 @@ export default function PortfolioNavChart({ data, positive, currency = 'USD' }: 
             // montar.
             initialDimension={{ width: 320, height: 200 }}
         >
-            <AreaChart data={data} margin={{ top: 5, right: 5, left: 5, bottom: 5 }}>
+            {/* accessibilityLayer=false: Recharts 3 pinta el SVG focable con role=application; dentro del role=img con resumen seria un stop de Tab sin nombre. El dato va en la tabla sr-only de abajo. */}
+            <AreaChart data={data} margin={{ top: 5, right: 5, left: 5, bottom: 5 }} accessibilityLayer={false}>
                 <defs>
                     <linearGradient id="colorValue" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="5%" stopColor={color} stopOpacity={0.3} />
@@ -86,5 +87,24 @@ export default function PortfolioNavChart({ data, positive, currency = 'USD' }: 
             </AreaChart>
         </ResponsiveContainer>
         </div>
-    );
+        {data.length ? (
+            <table className="sr-only">
+                <caption>{summary}</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">{ti('common.labels.date')}</th>
+                        <th scope="col">{ti('portfolio.navChart.valueLabel')}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {data.map((point) => (
+                        <tr key={point.date}>
+                            <th scope="row">{point.date}</th>
+                            <td>{f.formatMoney(point.value, currency)}</td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        ) : null}
+    </>;
 }
