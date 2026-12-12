@@ -391,6 +391,36 @@
       "c_valores": "securities",
       "c_cuentas": "accounts",
       "c_inmuebles": "real estate"
+    },
+    "calendar": {
+      "title": "Tax calendar and season checklist",
+      "milestones": {
+        "cierre_ejercicio": "Year end: tax-loss harvesting",
+        "modelo_720": "Modelo 720 (if it applies)",
+        "campana_renta": "Income-tax campaign (Modelo 100)"
+      },
+      "status": {
+        "pasado": "Window closed",
+        "en_curso": "Open now",
+        "proximo": "Coming up",
+        "sin_fecha_oficial": "Dates not yet published by the AEAT"
+      },
+      "window": "From {from} to {to}",
+      "daysToEnd": "{days} days left",
+      "daysToStart": "Starts in {days} days",
+      "sellBy": "The sale must happen before {date} to count in this tax year.",
+      "domiciliacion": "Payable by direct debit: file by {date}. Second instalment (40%): {segundo}.",
+      "habitual": "Usually April to June of the following year; the AEAT publishes the exact dates each year.",
+      "checklist": {
+        "revisar_cosecha": "Check harvestable latent losses against this year's realized gains (Tax-loss harvesting tab).",
+        "no_recomprar_2_meses": "If you sell at a loss, do not buy back homogeneous securities in the two months before or after (art. 33.5.f LIRPF) or the loss does not count this year.",
+        "arrastres_que_caducan": "Check which carried-forward losses expire this year: they only offset during the following 4 tax years (art. 49.1 LIRPF).",
+        "guardar_extracto_cierre": "Keep the 31 December closing statement (positions and cash) to reconcile the return and Modelo 720.",
+        "revisar_modelo_720": "Check whether any category abroad exceeds EUR 50,000 or rose by more than EUR 20,000 since your last filing.",
+        "contrastar_borrador_aeat": "Cross-check the boxes against the AEAT draft/tax data before filing.",
+        "domiciliacion_a_ingresar": "If tax is due and you pay by direct debit, file before the direct-debit deadline; you can split 60/40 interest-free."
+      },
+      "disclaimer": "General information, not tax advice: check the dates against the AEAT taxpayer calendar."
     }
   },
   "tabs": {
