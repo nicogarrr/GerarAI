@@ -133,7 +133,8 @@ const CATALOG_EXCEPTIONS: Record<string, string> = {
     // 2026-12-10, evidencia verificada en código (investigación aprobada por main):
     // /recomendaciones salió de aquí al entrar en el catálogo (W5):
     // ya tiene migas, buscador y subnav de Research.
-    '/research/moat-ranking': 'pestaña de ScreenerTabs (subnav propio del screener), components/screener/ScreenerTabs.tsx:10',
+    '/screener/fosos': 'pestaña de ScreenerTabs (subnav propio del screener), components/screener/ScreenerTabs.tsx:13',
+    '/research/moat-ranking': 'redirect permanente de compatibilidad a /screener/fosos (A18: Fosos vive en el Screener)',
     '/taxes/cosecha': 'pestaña Cosecha de /taxes (TaxesView.tsx:571); la URL aislada existe para recalcular por parámetro force (TaxHarvestView.tsx:110)',
     // Subpáginas reales de Ajustes (#7773): las cubre SettingsNav y las migas
     // propias de la sección; /settings#hash antiguos redirigen aquí
