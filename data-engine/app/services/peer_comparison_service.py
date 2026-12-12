@@ -5,7 +5,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import desc, func, select, tuple_
+from sqlalchemy import desc, select, tuple_
 from sqlalchemy.orm import Session
 
 from app.core.sql_chunks import sql_in_chunks
@@ -649,46 +649,37 @@ class PeerComparisonService:
     def _latest_market_cap_facts(
         self, db: Session, company_ids: list[int]
     ) -> list[FinancialFact]:
-        """Ultimo market cap por compania en UNA query (sin N+1).
+        """Capitalización canónica por compañía (A21, datos-coherencia).
 
-        Mismo criterio que ``_latest_market_cap``: ejercicio mas reciente
-        (NULL al final) y, a igualdad, el hecho creado mas tarde. El ranking
-        es una consulta de columnas, asi que lleva el filtro de tenant
-        explicito (``tenant_filters``): un hecho de otro tenant no puede
-        ocupar el puesto 1 y dejar a la compania sin valor.
+        Antes ordenaba por ``fiscal_year/created_at``: un hecho reportado
+        viejo reingerido hoy ganaba al derivado fresco y la banda de tamaño
+        de pares usaba otra cap que ficha/watchlist/screener/Cerebro para
+        la misma empresa. Ahora la selección es la canónica compartida
+        (``select_canonical_cap_fact``, como el screener real en lote):
+        reportado primero por periodo, reportado >30 días cede ante
+        derivado más reciente. Se leen las filas de cap del lote (pocas
+        por compañía) y se elige en memoria, sin N+1.
         """
         if not company_ids:
             return []
-        # IN troceado: el row_number particiona por compañía, así que un lote
-        # no cambia el ranking de otra; universo grande => varias sentencias.
+        from app.services.derived_market_cap_service import select_canonical_cap_fact
+
+        def canonical(rows: list[FinancialFact]) -> list[FinancialFact]:
+            by_company: dict[int, list[FinancialFact]] = {}
+            for row in rows:
+                by_company.setdefault(int(row.company_id), []).append(row)
+            chosen = [select_canonical_cap_fact(group) for group in by_company.values()]
+            return [fact for fact in chosen if fact is not None]
+
         facts: list[FinancialFact] = []
         for chunk in sql_in_chunks(set(company_ids)):
-            ranked = (
-                select(
-                    FinancialFact.id,
-                    func.row_number()
-                    .over(
-                        partition_by=FinancialFact.company_id,
-                        order_by=(
-                            FinancialFact.fiscal_year.desc().nullslast(),
-                            desc(FinancialFact.created_at),
-                            desc(FinancialFact.id),
-                        ),
-                    )
-                    .label("rank"),
-                )
-                .where(
+            facts.extend(canonical(list(db.scalars(
+                select(FinancialFact).where(
                     FinancialFact.company_id.in_(chunk),
                     FinancialFact.metric == "market_cap",
                     *tenant_filters(db, FinancialFact),
                 )
-                .subquery()
-            )
-            facts.extend(db.scalars(
-                select(FinancialFact)
-                .join(ranked, FinancialFact.id == ranked.c.id)
-                .where(ranked.c.rank == 1)
-            ).all())
+            ).all())))
         tenant_id = db.info.get("tenant_id")
         if tenant_id is not None:
             found_cids = {int(fact.company_id) for fact in facts}
@@ -700,20 +691,8 @@ class PeerComparisonService:
                     db, truly_missing, current_tenant_id=tenant_id
                 )
                 for chunk_pairs in sql_in_chunks(list(donor_map.items())):
-                    shared_ranked = (
-                        select(
-                            FinancialFact.id,
-                            func.row_number()
-                            .over(
-                                partition_by=FinancialFact.company_id,
-                                order_by=(
-                                    FinancialFact.fiscal_year.desc().nullslast(),
-                                    desc(FinancialFact.created_at),
-                                    desc(FinancialFact.id),
-                                ),
-                            )
-                            .label("rank"),
-                        )
+                    facts.extend(canonical(list(db.scalars(
+                        select(FinancialFact)
                         .where(
                             tuple_(FinancialFact.company_id, FinancialFact.tenant_id).in_(
                                 chunk_pairs
@@ -722,46 +701,25 @@ class PeerComparisonService:
                             public_financial_fact_filter(),
                         )
                         .execution_options(include_all_tenants=True)
-                        .subquery()
-                    )
-                    facts.extend(
-                        db.scalars(
-                            select(FinancialFact)
-                            .join(shared_ranked, FinancialFact.id == shared_ranked.c.id)
-                            .where(shared_ranked.c.rank == 1)
-                            .execution_options(include_all_tenants=True)
-                        ).all()
-                    )
+                    ).all())))
         return facts
 
     def _latest_market_cap(
         self, db: Session, company_id: int
     ) -> Decimal | None:
-        fact = db.scalar(
-            select(FinancialFact)
-            .where(
+        # Misma selección canónica que el lote (A21), no fiscal_year/created_at.
+        from app.services.derived_market_cap_service import select_canonical_cap_fact
+
+        rows = list(db.scalars(
+            select(FinancialFact).where(
                 FinancialFact.company_id == company_id,
                 FinancialFact.metric == "market_cap",
             )
-            .order_by(
-                FinancialFact.fiscal_year.desc().nullslast(),
-                desc(FinancialFact.created_at),
-            )
-            .limit(1)
-        )
+        ).all())
+        fact = select_canonical_cap_fact(rows)
         if fact is None:
-            shared = shared_public_facts(
-                db,
-                company_id,
-                metric="market_cap",
-                order_by=(
-                    FinancialFact.fiscal_year.desc().nullslast(),
-                    desc(FinancialFact.created_at),
-                    desc(FinancialFact.id),
-                ),
-                limit=1,
-            )
-            fact = shared[0] if shared else None
+            shared = shared_public_facts(db, company_id, metric="market_cap")
+            fact = select_canonical_cap_fact(shared)
         return fact.value if fact else None
 
     def _company_row(
