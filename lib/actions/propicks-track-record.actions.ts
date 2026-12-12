@@ -14,15 +14,58 @@ export interface TrackRecordPick {
   exit_price: number | null;
   exit_price_date: string | null;
   exit_pct: number | null;
+  /** Retorno convertido a USD con FX fechado entrada/salida; null = no comparable con SPY. */
+  exit_pct_usd?: number | null;
   spy_pct_exit: number | null;
   current_price: number | null;
   current_price_date: string | null;
   current_stale: boolean;
   pct_since_entry: number | null;
+  pct_since_entry_usd?: number | null;
   spy_pct_since_entry: number | null;
   horizon_date: string | null;
   pct_90d: number | null;
+  pct_90d_usd?: number | null;
+  company_id?: number | null;
   spy_pct_90d: number | null;
+  score?: number | null;
+  rank?: number | null;
+  entry_price_age_days?: number | null;
+  pct_90d_net_est?: number | null;
+  spy_pct_90d_net_est?: number | null;
+}
+
+export interface TrackRecordSummary90d {
+  /** Moneda de comparacion del resumen (USD, como SPY). */
+  currency?: string;
+  picks_total: number;
+  picks_matured_90d: number;
+  picks_measured_90d: number;
+  picks_missing_outcome_90d: number;
+  /** Maduros con retorno local pero sin FX fechado: fuera de toda afirmacion vs SPY. */
+  picks_missing_fx_90d?: number;
+  distinct_tickers_measured_90d: number;
+  median_pct_90d: number | null;
+  mean_pct_90d?: number | null;
+  median_spy_pct_90d: number | null;
+  median_excess_vs_spy_90d: number | null;
+  share_beating_spy_90d: number | null;
+  share_negative_90d: number | null;
+  median_pct_90d_net_est: number | null;
+  median_excess_vs_spy_90d_net_est: number | null;
+}
+
+export interface TrackRecordCohort {
+  month: string;
+  as_of: string;
+  funnel_version: string;
+  universe_size: number;
+  passed_count: number;
+  picks_with_entry_price: number;
+  entry_price_stale_gt_7d: number;
+  non_usd_picks: number;
+  rules_fingerprint?: string | null;
+  completeness?: { price_coverage?: number; funnel_passed_count?: number } | null;
 }
 
 export interface TrackRecordResponse {
@@ -37,6 +80,18 @@ export interface TrackRecordResponse {
   picks: TrackRecordPick[];
   /** Avisos fijos de medición (NO_MEDIDO PIT, sin retraso de ejecución, brutas, todas las selecciones); ausente en backends antiguos. */
   avisos_pit?: string[];
+  cohorts?: TrackRecordCohort[];
+  summary_90d?: TrackRecordSummary90d;
+  summary_90d_top20?: TrackRecordSummary90d;
+  selection_scope?: string;
+  benchmark?: { symbol: string; currency: string; fx_applied: boolean; comparison_currency?: string; fx_basis?: string };
+  cost_model?: {
+    version: string;
+    basis: string;
+    round_trip_bps_usd?: number;
+    round_trip_bps_non_usd_incl_fx?: number;
+    round_trip_bps_benchmark?: number;
+  };
 }
 
 /** Selecciones anteriores: track record vivo desde los snapshots mensuales congelados. */

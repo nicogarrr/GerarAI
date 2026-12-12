@@ -501,7 +501,17 @@
     "timeout": "The picks track record didn't respond within 30 seconds. This may be a temporary failure; try again.",
     "measurementLimits": "Measurement limits",
     "showTable": "Show full table ({count} rows)",
-    "horizonAllPending": "90-day: the whole column is pending until {date}; it will appear once there is data."
+    "horizonAllPending": "90-day: the whole column is pending until {date}; it will appear once there is data.",
+    "proofTitle": "Visible proof (accountability)",
+    "proofScope": "The table measures every funnel passer, not just the top selection; that is why the ex-ante top-20 is summarised too. Losers included.",
+    "proofNoMatured": "No matured 90-day cohort measured yet: {measured} of {total} picks with an outcome. No median to sell yet.",
+    "proofMedian": "90-day median in USD (n={n}, {missing} missing outcomes and {missingFx} without dated FX, counted separately and excluded from the comparison): {median} vs SPY {spy} (excess {excess}); {beating} beat SPY and {negative} are negative.",
+    "proofMedianTop20": "Ex-ante top-20: median {median} vs SPY {spy} (excess {excess}, n={n}).",
+    "proofNet": "With declared assumed costs ({version}: {bpsUsd} bps round trip in USD, {bpsNonUsd} bps non-USD incl. FX, {bpsSpy} bps SPY; not a broker tariff) the estimated net median is {net} and net excess {excessNet}. The headline figure is gross.",
+    "proofFx": "Comparison in USD: each return is converted with the dated FX at its entry and exit; without dated FX it is not compared with SPY.",
+    "proofNotComparable": "Without dated FX conversion no comparison with SPY is published: a local-currency return is not comparable with SPY in dollars.",
+    "spyNoFx": "SPY — no dated FX, not comparable",
+    "proofCohort": "{month}: {passed} passed of {universe} ({version}); {stale} with entry prices over 7 days old, {nonUsd} non-USD."
   },
   "rebalance": {
     "emptyGroup": "There are zero stocks in this group.",
