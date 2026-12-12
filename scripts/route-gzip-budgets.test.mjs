@@ -4,10 +4,15 @@
  * Las pruebas del parser corren siempre (un parser que devuelve 0 B daría
  * verde a todo: le pasaba a measure-client-bundle.mjs con el formato de
  * manifest de Next 16). La medición real solo corre si hay un build de
- * producción (`.next/BUILD_ID`); sin build se marca como omitida.
+ * producción (`.next/BUILD_ID`); sin build se marca como omitida aquí,
+ * porque el bundle de guards corre antes de compilar. Donde sí se ejecuta
+ * siempre es en el paso post-build de CI: check-bundle-budget.mjs importa
+ * measure/check de este módulo y es fail-closed (A18, 12-dic-2026; antes
+ * el presupuesto nunca se había ejecutado en CI). El pin de cableado de
+ * abajo impide que eso se deshaga en silencio.
  */
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 
@@ -68,4 +73,17 @@ test('el JS de primera carga de cada ruta clave cabe en su presupuesto gzip', { 
   const { rows, failures } = check(measured);
   assert.deepEqual(failures, [], rows.map((r) => `${r.route} ${r.kb.toFixed(1)}/${r.budgetKb} KB`).join('\n'));
   assert.equal(rows.length, Object.keys(ROUTE_GZIP_BUDGETS_KB).length);
+});
+
+test('cableado: el paso post-build de CI ejecuta el presupuesto gzip (fail-closed)', () => {
+  const bundleBudget = readFileSync('scripts/check-bundle-budget.mjs', 'utf8');
+  assert.match(bundleBudget, /from '\.\/check-route-gzip-budgets\.mjs'/);
+  assert.match(bundleBudget, /checkRouteGzip\(measureRouteGzip\(NEXT_DIR\)\)/);
+  const ci = readFileSync('.github/workflows/ci.yml', 'utf8');
+  const buildAt = ci.indexOf('run: npm run build');
+  const budgetAt = ci.indexOf('run: node scripts/check-bundle-budget.mjs');
+  assert.ok(buildAt >= 0 && budgetAt > buildAt, 'check-bundle-budget debe correr tras npm run build en CI');
+  const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+  assert.equal(pkg.scripts['check:route-gzip'], 'node scripts/check-route-gzip-budgets.mjs');
+  assert.equal(pkg.scripts['check:bundle-budget'], 'node scripts/check-bundle-budget.mjs');
 });
