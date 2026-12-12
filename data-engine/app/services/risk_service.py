@@ -149,8 +149,12 @@ class RiskService:
                 "valuation_hold": held_valuation,
                 "base_currency": base_currency,
                 "cash_native": cash_native,
-                "cash_assets_base": cash_assets_base,
-                "margin_debt_base": margin_debt_base,
+                # A21: NO republicar caja/deuda sin redondear. El update
+                # pisaba los céntimos redondeados de arriba con el float
+                # crudo, y el desglose mostrado (RV + caja − deuda) podía
+                # descuadrar un céntimo frente al neto en Inicio y Cartera.
+                "cash_assets_base": float(cash_assets_cents),
+                "margin_debt_base": float(margin_debt_cents),
                 "missing_fx": missing_fx,
             }
         )
