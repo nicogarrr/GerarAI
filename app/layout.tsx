@@ -70,6 +70,12 @@ export const viewport: Viewport = {
   maximumScale: 5,
   // La app dibuja bajo el notch/isla dinámica del iPhone (100dvh + safe-area).
   viewportFit: 'cover',
+  // Con el teclado virtual abierto, el viewport de layout se encoge en vez
+  // de quedar tapado por el teclado (Chrome Android): los diálogos y la
+  // paleta, acotados con dvh, se adaptan y el campo enfocado no queda
+  // debajo del teclado. iOS lo ignora (su dvh ya sigue al teclado visual
+  // en Safari moderno); sin esto Android dejaba media paleta invisible.
+  interactiveWidget: 'resizes-content',
   // Debe coincidir con el fondo real del body (`bg-gray-900` = #0a0a0b en
   // globals.css). Antes decía #101010 y el chrome del móvil se veía distinto
   // del contenido.
