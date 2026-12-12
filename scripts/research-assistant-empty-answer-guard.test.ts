@@ -24,14 +24,16 @@ describe('asistente: respuesta vacía explicada, no tapada con «Sin datos»', (
   it('el texto vacío se decide por el status del contrato', () => {
     assert.match(src, /function emptyAnswerCopy\(t: ReturnType<typeof useT>, status: 'answered' \| 'insufficient_data'\): string/);
     assert.match(src, /function emptySectionCopy\(t: ReturnType<typeof useT>, status: 'answered' \| 'insufficient_data'\): string/);
+    // Con texto se pinta como markdown (BrainAnswerMarkdown); vacio, el copy
+    // segun status. Nunca un literal fijo tipo «Sin datos».
     assert.match(
       src,
-      /result\.answer\?\.trim\(\) \? result\.answer : emptyAnswerCopy\(t, result\.status\)/,
+      /result\.answer\?\.trim\(\) \? .*<BrainAnswerMarkdown content=\{result\.answer\} \/>.*: .*emptyAnswerCopy\(t, result\.status\)/,
       'la respuesta usa el status, no un literal fijo',
     );
     assert.match(
       src,
-      /section\.body\?\.trim\(\) \? section\.body : emptySectionCopy\(t, result\.status\)/,
+      /section\.body\?\.trim\(\) \? .*<BrainAnswerMarkdown content=\{section\.body\} \/>.*: .*emptySectionCopy\(t, result\.status\)/,
     );
   });
 
