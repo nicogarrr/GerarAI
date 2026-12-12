@@ -59,6 +59,7 @@
   },
   "fair": {
     "none": "No fair value",
+    "inferred": "INFERRED",
     "abbr": "FV",
     "title": "Fair value · {label}",
     "source": {
