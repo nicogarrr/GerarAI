@@ -93,6 +93,13 @@ export function CanonicalFairValueInline({
   const badgeVariant: 'default' | 'outline' =
     hasValue && publishable && !stale ? 'default' : 'outline';
 
+  // Una sola indicación donde la cifra decide (criterio 12-dic): en listas
+  // (compact) la insignia solo marca la excepción (orientativo/antiguo);
+  // «Publicable» es el caso normal y repetía lo que ya dice la línea de
+  // procedencia. Sin cifra no hay insignia ni línea de procedencia: el
+  // «Sin datos» se dice una vez, no tres (cifra + insignia + SIN_DATOS).
+  const showBadge = hasValue && (!compact || !publishable || stale);
+
   const formattedValue = hasValue
     ? currency && isValidCurrencyCode(currency)
       ? formatPrice(value, currency)
@@ -144,11 +151,14 @@ export function CanonicalFairValueInline({
           </span>
         ) : null}
 
-        <Badge variant={badgeVariant} className={emphasis ? 'px-2.5 py-1 text-sm leading-5' : 'text-xs leading-4'}>
-          {statusText}
-        </Badge>
+        {showBadge ? (
+          <Badge variant={badgeVariant} className={emphasis ? 'px-2.5 py-1 text-sm leading-5' : 'text-xs leading-4'}>
+            {statusText}
+          </Badge>
+        ) : null}
       </div>
 
+      {hasValue ? (
       <div
         className={cn(
           'flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-gray-400',
@@ -163,8 +173,12 @@ export function CanonicalFairValueInline({
             <span>{formattedLabel}</span>
           </>
         ) : null}
-        <span aria-hidden="true">·</span>
-        <span className="tabular-nums text-gray-500">{dateText}</span>
+        {asOf ? (
+          <>
+            <span aria-hidden="true">·</span>
+            <span className="tabular-nums text-gray-500">{dateText}</span>
+          </>
+        ) : null}
         {warningItems.length > 0 ? (
           <span className="inline-flex items-center gap-1 text-amber-300">
             <AlertTriangle aria-hidden="true" className="h-3 w-3 shrink-0" />
@@ -176,6 +190,7 @@ export function CanonicalFairValueInline({
           </span>
         ) : null}
       </div>
+      ) : null}
 
       {!compact && warningItems.length > 0 ? (
         <FairValueWarnings
