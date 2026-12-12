@@ -117,3 +117,30 @@ def test_run_job_completes_where_the_view_reads(flag_on, monkeypatch):
     section = next(s for s in body["sections"] if s["expert"] == "fundamental")
     assert section["cited"] >= 1
     assert section["confidence"] in {"high", "medium", "low"}
+
+
+async def _failing_reasoner(system: str, user: str, max_tokens: int, task: str) -> str:
+    raise RuntimeError("cuota en pausa")
+
+
+def test_run_without_answers_fails_and_keeps_previous_verdict(flag_on, monkeypatch):
+    # Cuota en pausa: ningún experto responde. La corrida queda failed y la
+    # vista sigue sirviendo el último veredicto bueno, no una corrida vacía.
+    _seed()
+    monkeypatch.setattr(expert_job, "_dispatch", lambda run: None)
+    good_id = client.post(f"/api/thesis/{TICKER}/experts/run").json()["job"]["id"]
+    expert_job.run_job(good_id, reasoner=_fake_reasoner)
+    assert client.get(f"/api/thesis/{TICKER}/experts").json()["run_id"] == good_id
+
+    bad_id = client.post(f"/api/thesis/{TICKER}/experts/run").json()["job"]["id"]
+    expert_job.run_job(bad_id, reasoner=_failing_reasoner)
+    db = SessionLocal()
+    try:
+        run = db.get(WorkflowRun, bad_id)
+        assert run.status == "failed"
+        assert run.error_class == "NoExpertAnswered"
+    finally:
+        db.close()
+    assert client.get(f"/api/thesis/{TICKER}/experts").json()["run_id"] == good_id
+    latest_job = client.get(f"/api/thesis/{TICKER}/experts/job").json()["job"]
+    assert latest_job["id"] == bad_id and latest_job["status"] == "failed"
