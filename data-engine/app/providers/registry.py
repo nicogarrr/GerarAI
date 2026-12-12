@@ -156,7 +156,7 @@ PROVIDER_INVENTORY: tuple[ProviderCard, ...] = (
     ),
     ProviderCard(
         key="eurostat", name="Eurostat",
-        area="macro", provides="Paro y PIB del área euro",
+        area="macro", provides="Paro y PIB del área euro y de España (comparativa)",
         quota_limit="sin clave, sin límite publicado",
         cadence_ttl="publicación oficial periódica; lectura en vivo bajo demanda",
         fallback="ninguno", if_down="sin cifra, estado no_disponible con aviso literal",

@@ -228,6 +228,8 @@
     "eurostatParoUnit": "% of the labour force",
     "eurostatPib": "GDP, euro area (quarterly change)",
     "eurostatPibUnit": "% on the previous quarter",
+    "eurostatParoEs": "Unemployment rate, Spain",
+    "eurostatPibEs": "GDP, Spain (quarterly change)",
     "eurostatQuarter": "Q{quarter} {year}",
     "ecbTitle": "Euro rates and yield curve",
     "ecbNote": "European Central Bank values, shown with up to 4 decimals. If the ECB does not publish a figure or the data is out of date, we say so and do not fill it in.",
