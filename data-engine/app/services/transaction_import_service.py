@@ -173,7 +173,11 @@ def _is_ticker_shape(value: str) -> bool:
 
 
 class TransactionImportCommitRequest(BaseModel):
-    transactions: list[ParsedTransaction] = Field(min_length=1, max_length=2000)
+    # Un solo lote atomico para todo lo que la vista previa admite (20.000
+    # filas): trocear en lotes de 2.000 dejaba operaciones dentro si un lote
+    # posterior fallaba (liston 2026-12-12: atomicidad o nada). El cuerpo
+    # sigue acotado por el limite de 10 MB de la API.
+    transactions: list[ParsedTransaction] = Field(min_length=1, max_length=20_000)
     source_filename: str | None = None
 
     @model_validator(mode="after")
@@ -242,7 +246,7 @@ class TransactionImportCommitRequest(BaseModel):
 # Limites duros de ingesta para archivos subidos por el usuario: el parseo es
 # en memoria, asi que un archivo sin tope es un vector de denegacion de
 # servicio (memoria/CPU). 10 MB sobra para un extracto de broker real (el
-# commit admite lotes de 2000 operaciones); 20.000 filas es ~10x ese lote.
+# commit admite el mismo lote atomico de 20.000 patas).
 MAX_IMPORT_BYTES = 10 * 1024 * 1024
 MAX_IMPORT_ROWS = 20_000
 

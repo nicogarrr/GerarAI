@@ -147,8 +147,9 @@ export function summarizeBrokerPreview(items: BrokerPreviewItem[]): BrokerPrevie
     };
 }
 
-/** El commit del backend admite 2.000 patas por lote; la vista previa, 20.000 filas. */
-export const BROKER_COMMIT_CHUNK = 2000;
+/** Un solo lote atómico: el commit admite las 20.000 patas de la vista previa.
+ * Trocear dejaba operaciones dentro si un lote posterior fallaba. */
+export const BROKER_COMMIT_CHUNK = 20_000;
 
 /**
  * Identidad de deduplicación de una pata, como la del backend: con
@@ -165,7 +166,7 @@ export function brokerLegIdentity(item: BrokerPreviewItem): string {
 /**
  * Trocea sin partir una racha de patas con la misma identidad: el contador
  * de ocurrencias del backend vive dentro de cada lote, así que dos patas
- * idénticas legítimas separadas por el corte de 2.000 se leerían como
+ * idénticas legítimas separadas por el corte del lote se leerían como
  * «ya importada» la segunda y se perdería en silencio. Una racha mayor que
  * el lote se parte igual (tope duro del backend).
  */
@@ -226,9 +227,8 @@ export function summaryFromReconciliation(rec: BrokerReconciliation): BrokerPrev
 
 /**
  * Orden cronologico del commit (compras antes que ventas el mismo dia, como
- * el backend dentro de cada lote): sin el, un extracto de mas de 2.000 patas
- * en orden inverso (DEGIRO) troceado en orden de fichero confirmaria ventas
- * antes que sus compras y el lote fallaria por sobreventa a mitad.
+ * el backend dentro del lote): un extracto en orden inverso (DEGIRO) en
+ * orden de fichero confirmaria ventas antes que sus compras.
  */
 export function sortBrokerItems<T extends BrokerPreviewItem>(items: T[]): T[] {
     const rank = (action: string) =>

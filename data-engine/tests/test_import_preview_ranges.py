@@ -55,3 +55,13 @@ def test_commit_rechaza_cantidad_que_redondea_a_cero():
                            quantity=1e-7, price=10, currency="USD")
     with pytest.raises(ValueError, match="demasiado pequeña"):
         TransactionImportCommitRequest(transactions=[tx])
+
+
+def test_commit_admite_el_lote_atomico_completo_de_la_vista_previa():
+    # Atomicidad: todo lo que la vista previa admite (20.000) confirma en un
+    # solo lote; trocear dejaba operaciones dentro si un lote fallaba.
+    tx = ParsedTransaction(row_number=2, ticker="AAPL", date="2026-01-05", action="buy",
+                           quantity=1, price=10, currency="USD")
+    assert len(TransactionImportCommitRequest(transactions=[tx] * 20_000).transactions) == 20_000
+    with pytest.raises(ValueError):
+        TransactionImportCommitRequest(transactions=[tx] * 20_001)

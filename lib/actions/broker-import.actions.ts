@@ -38,8 +38,9 @@ export async function previewBrokerImport(formData: FormData): Promise<BrokerPre
 }
 
 /**
- * Confirma las patas de la vista previa en lotes de 2.000 (tope del commit;
- * la vista previa admite 20.000 filas). Reimportar no duplica: el backend
+ * Confirma las patas de la vista previa en UN lote atómico (el commit
+ * admite las 20.000 de la vista previa; trocear dejaba operaciones dentro
+ * si un lote posterior fallaba). Reimportar no duplica: el backend
  * omite las patas ya registradas y las cuenta en duplicates_skipped.
  */
 export async function commitBrokerImport(
