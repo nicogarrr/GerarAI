@@ -22,6 +22,7 @@ from app.llm.base import breaker_snapshot, seed_quota_breakers
 from app.llm.chat_provider import (
     GEMINI_MODEL,
     GEMINI_MODEL_2,
+    GO_SUBSCRIPTION_MODEL,
     GO_SUBSCRIPTION_PROVIDER,
     OPENCODE_FREE_PROVIDER,
 )
@@ -321,9 +322,17 @@ def get_llm_availability(feature: Literal["chat", "thesis", "analysis", "debate"
                 until = datetime.fromisoformat(resets_at.replace("Z", "+00:00")).timestamp()
             except ValueError:
                 until = 0.0
+            # Todos los modelos que las cadenas de plataforma pueden pedir
+            # a Go: el primario de chat es GO_SUBSCRIPTION_MODEL fijo (no
+            # opencode_go_model, que puede ser un free), análisis/debate
+            # usan opencode_go_model(+fallback) y la tesis dedicada
+            # thesis_go_model. Sembrar solo opencode_go_model dejaba el
+            # chat sin pausa tras el reinicio si diferían (auditoría r4).
             models = {
+                GO_SUBSCRIPTION_MODEL,
                 (app_settings.opencode_go_model or "").strip(),
                 (app_settings.opencode_go_fallback_model or "").strip(),
+                (getattr(app_settings, "thesis_go_model", "") or "").strip(),
             }
             seed_quota_breakers(
                 [
