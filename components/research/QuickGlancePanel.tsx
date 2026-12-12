@@ -30,7 +30,10 @@ const GRADE_KEYS = {
 // su propia línea alineado a la derecha y la etiqueta deja de comprimirse a
 // ~73px hasta desbordar su caja (medido en prod, 3 dic 2026). Las filas que
 // sí caben quedan en una línea como antes.
-function Row({ href, label, value, note }: { href?: string; label: string; value: string; note?: string }) {
+// `explain`: qué significa la cifra en lenguaje llano (auditoría visual
+// 2026-12-12). Línea propia bajo la nota de procedencia: visible en móvil,
+// nunca en un title= de hover, y sin mezclar significado con origen.
+function Row({ href, label, value, note, explain }: { href?: string; label: string; value: string; note?: string; explain?: string }) {
   if (!href) {
     // Dato de mercado sin sección propia en la ficha: fila informativa, sin enlace.
     return (
@@ -38,6 +41,7 @@ function Row({ href, label, value, note }: { href?: string; label: string; value
         <span className="min-w-0">
           <span className="block text-xs text-gray-500">{label}</span>
           {note ? <span className="mt-0.5 block text-xs leading-4 text-gray-500">{note}</span> : null}
+          {explain ? <span className="mt-0.5 block text-xs leading-4 text-gray-400">{explain}</span> : null}
         </span>
         <span className="ml-auto shrink-0 text-sm font-semibold tabular-nums text-gray-100">{value}</span>
       </li>
@@ -49,6 +53,7 @@ function Row({ href, label, value, note }: { href?: string; label: string; value
         <span className="min-w-0">
           <span className="block text-xs text-gray-500">{label}</span>
           {note ? <span className="mt-0.5 block text-xs leading-4 text-gray-500">{note}</span> : null}
+          {explain ? <span className="mt-0.5 block text-xs leading-4 text-gray-400">{explain}</span> : null}
         </span>
         <span className="ml-auto flex shrink-0 items-center gap-1 text-sm font-semibold tabular-nums text-gray-100 group-hover:text-teal-200">
           {value}
@@ -98,6 +103,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
         href={`/research/${tk}?view=valoracion#modelo`}
         key="modelo"
         label={model?.as_of_period ? t('research.glance.modelValueWithPeriod', { period: model.as_of_period }) : t('research.glance.modelValue')}
+        explain={t('research.glance.modelExplain')}
         value={formatPrice(baseValuation.value_per_share, baseValuation.currency)}
       />,
     );
@@ -118,6 +124,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
         href={`/research/${tk}?view=valoracion#modelo`}
         key="roic"
         label={t('research.glance.roicLabel')}
+        explain={t('research.glance.roicExplain')}
         note={model?.as_of_period ? t('research.glance.roicNote', { period: model.as_of_period }) : undefined}
         value={modelWacc !== null && Number.isFinite(modelWacc)
           ? `${formatPercent(terminalRoic, { digits: 1 })} / ${formatPercent(modelWacc, { digits: 1 })}`
@@ -158,6 +165,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
         href={`/research/${tk}?view=valoracion#analistas`}
         key="analistas"
         label={t('research.glance.analystsLabel')}
+        explain={t('research.glance.analystsExplain')}
         note={analystNotes.length ? analystNotes.join(' · ') : undefined}
         value={t('research.glance.meanValue', { price: formatPrice(analystTarget.value, analystTarget.currency) })}
       />,
@@ -178,7 +186,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
       <Row
         key="exdividendo"
         label={exDividend.upcoming ? t('research.glance.exDividendNext') : t('research.glance.exDividendLast')}
-        note={undefined}
+        explain={t('research.glance.exDividendExplain')}
         value={formatMarketDate(exDividend.date)}
       />,
     );
@@ -217,6 +225,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
       <Row
         key="rango52"
         label={t('research.glance.range52wLabel')}
+        explain={t('research.glance.rangeExplain')}
         note={rangeNotes.length ? rangeNotes.join(' · ') : undefined}
         value={`${fmt(range.low)} – ${fmt(range.high)}`}
       />,
@@ -228,6 +237,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
       <Row
         key="beta"
         label={t('research.glance.betaLabel')}
+        explain={t('research.glance.betaExplain')}
         note={t('research.glance.betaNote')}
         value={formatNumber(beta.value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
       />,
@@ -259,6 +269,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
       <Row
         key="marketcap"
         label={t('research.glance.marketCapLabel')}
+        explain={t('research.glance.marketCapExplain')}
         note={capNote}
         value={formatMarketCap(keyStats.market_cap, statCurrency)}
       />,
@@ -289,6 +300,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
       <Row
         key="per"
         label={t('research.glance.peLabel')}
+        explain={t('research.glance.peExplain')}
         note={perNote}
         value={`${formatNumber(canonicalPe, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}x`}
       />,
@@ -302,6 +314,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
       <Row
         key="bpa"
         label={t('research.glance.epsLabel')}
+        explain={t('research.glance.epsExplain')}
         note={epsPeriodEnd && epsProvenance
           ? t('research.glance.epsNote', {
             date: formatMarketDate(epsPeriodEnd),
@@ -341,6 +354,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
       <Row
         key="dividendyield"
         label={t('research.glance.dividendYieldLabel')}
+        explain={payout != null ? t('research.glance.payoutExplain') : undefined}
         note={dividendNote}
         value={formatPercent(dividendYield.value, { digits: 2 })}
       />,
@@ -391,6 +405,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
         href={`/research/${tk}?view=fuentes#directiva`}
         key="directiva"
         label={t('research.glance.credibilityLabel')}
+        explain={t('research.glance.credibilityExplain')}
         note={credibility.counts.open > 0 ? (credibility.counts.open === 1 ? t('research.glance.commitmentsOpen.one', { count: credibility.counts.open }) : t('research.glance.commitmentsOpen.other', { count: credibility.counts.open })) : undefined}
         value={`${formatPercent(credibility.score, { digits: 0 })} · ${grade}`}
       />,
@@ -417,6 +432,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
         href={`/research/${tk}#foso`}
         key="foso"
         label={t('research.glance.moatLabel')}
+        explain={t('research.glance.moatExplain')}
         note={t('research.glance.moatChecksNote', { total: moatTotal || moatEvaluable })}
         value={`${formatNumber(moatPassed, { maximumFractionDigits: 0 })}/${moatEvaluable}`}
       />,
