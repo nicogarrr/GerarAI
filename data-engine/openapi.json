@@ -16043,6 +16043,57 @@
         "title": "PortfolioCoverageOut",
         "type": "object"
       },
+      "PortfolioDailyChangeOut": {
+        "description": "Variaci\u00f3n de la \u00faltima foto diaria frente a la anterior (A20).\n\nSolo se emite cuando TODAS las carteras del tenant tienen foto de la\nmisma fecha y divisa con `daily_return` comparable: un agregado parcial\nse leer\u00eda como \u00abtu cartera\u00bb sin serlo. `daily_return` es fracci\u00f3n\n(0,0123 = +1,23 %); `amount_base` ya excluye aportaciones/retiradas\nporque nace de `daily_return`, no de restar totales.",
+        "properties": {
+          "amount_base": {
+            "title": "Amount Base",
+            "type": "number"
+          },
+          "base_currency": {
+            "title": "Base Currency",
+            "type": "string"
+          },
+          "daily_return": {
+            "title": "Daily Return",
+            "type": "number"
+          },
+          "is_today": {
+            "title": "Is Today",
+            "type": "boolean"
+          },
+          "net_external_flow_base": {
+            "title": "Net External Flow Base",
+            "type": "number"
+          },
+          "previous_date": {
+            "format": "date",
+            "title": "Previous Date",
+            "type": "string"
+          },
+          "pricing_coverage": {
+            "title": "Pricing Coverage",
+            "type": "number"
+          },
+          "snapshot_date": {
+            "format": "date",
+            "title": "Snapshot Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "snapshot_date",
+          "previous_date",
+          "daily_return",
+          "amount_base",
+          "base_currency",
+          "pricing_coverage",
+          "net_external_flow_base",
+          "is_today"
+        ],
+        "title": "PortfolioDailyChangeOut",
+        "type": "object"
+      },
       "PortfolioDataQualityOut": {
         "properties": {
           "cash_dates": {
@@ -18756,6 +18807,16 @@
               }
             ],
             "title": "Computed At"
+          },
+          "daily_change": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioDailyChangeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "data_as_of": {
             "anyOf": [
