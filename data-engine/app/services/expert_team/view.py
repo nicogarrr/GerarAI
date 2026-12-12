@@ -36,6 +36,12 @@ class ExpertThesisSectionOut(BaseModel):
     status: str
     summary: str = ""
     stance: str = "neutral"
+    #: Afirmaciones con fuente / descartadas por el validador de citas.
+    cited: int = 0
+    dropped: int = 0
+    #: Confianza derivada de las cuentas (expert_team.chat.expert_confidence),
+    #: nunca declarada por el modelo. None = ninguna afirmación con fuente.
+    confidence: str | None = None
     claims: list[ExpertThesisClaimOut] = Field(default_factory=list)
 
 
@@ -194,7 +200,7 @@ def thesis_view(
     *,
     is_latest: bool = True,
 ) -> ExpertThesisOut:
-    from app.services.expert_team.chat import _LABELS, _source_label
+    from app.services.expert_team.chat import _LABELS, _source_label, expert_confidence
 
     t = _LABELS.get(lang, _LABELS["es"])
     sources = [s for s in result.get("sources") or [] if isinstance(s, dict) and s.get("id")]
@@ -210,12 +216,18 @@ def thesis_view(
             )
             for c in _valid_claims(report)
         ]
+        dropped = len(report.get("dropped") or []) + sum(
+            1 for c in report.get("claims") or [] if isinstance(c, dict) and c.get("reason")
+        )
         sections.append(
             ExpertThesisSectionOut(
                 expert=str(report.get("expert") or ""),
                 status=str(report.get("status") or "error") if claims or report.get("status") != "ok" else "no_data",
                 summary=str(report.get("summary") or "") if claims else "",
-                stance=str(report.get("stance") or "neutral"),
+                stance=str(report.get("stance") or "neutral") if claims else "neutral",
+                cited=len(claims),
+                dropped=dropped,
+                confidence=expert_confidence(len(claims), dropped),
                 claims=claims,
             )
         )
