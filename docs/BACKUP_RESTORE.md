@@ -106,23 +106,43 @@ Coste 0 EUR, solo lectura sobre Atlas:
 - M0 no tiene backups gestionados: si el cron no corre, no hay segunda copia.
   Verifica el primer domingo que aparece un `backups-mongo/mongo-*.archive.gz.age` nuevo.
 
-## Backup diario PG: verificacion estricta
+## Backup diario PG: verificacion ligera diaria + estricta semanal
 
-`scripts/ops/pg-daily-backup.sh` es la version mantenida del job de la VM.
-No se instala automaticamente: antes de reemplazar el job existente requiere
-revision, gates de la VM y restauracion aislada satisfactoria del SHA revisado.
+`scripts/ops/pg-daily-backup.sh` es la version mantenida del job de la VM
+(`~/cavaai-pgbackup.sh`, timer `cavaai-pgbackup` ~01:37 UTC). No se instala
+automaticamente: antes de reemplazar el job existente requiere revision,
+gates de la VM y restauracion aislada satisfactoria del SHA revisado.
+
+Cadencia (A18, 2026-12-12): restaurar la BD entera cada noche escribe ~37 GB
+transitorios en el mismo disco (medido: pico 92 % de disco; con 45 GB libres
+la guarda pasaba por 96 MB). Ahora:
+
+- **Diaria ligera** (`.verified-light`): `gzip -t`, sha256, pie
+  `PostgreSQL database dump complete` e inventario `CREATE TABLE`.
+- **Semanal estricta** (`.verified`, miercoles UTC o si la ultima estricta
+  tiene >7 dias): restauracion completa sin red publicada en Postgres
+  temporal con `ON_ERROR_STOP=1 --single-transaction`, sin cargar
+  configuracion de psql, e inventario exacto de tablas. Solo corre con
+  margen real (libre >= BD + 16 GB); si no, difiere a ligera y lo registra
+  como `VERIFY_FULL_DEFERRED` en `pg-daily.log`.
+- `check-backup-freshness.sh` vigila ambas edades: dump marcado <=26 h y
+  ultima restauracion estricta <=192 h (`PG_FULL_MAX_AGE_H`).
 
 - Exporta esquema y datos de una base, sin propietarios ni ACL (`--no-owner
   --no-privileges`). No sustituye una copia de roles/configuracion del cluster.
 - Comprueba espacio antes de empezar; un error del dump, gzip, arranque,
   restauracion SQL o inventario de tablas termina con error y conserva las copias.
-- Restaura sin red publicada en Postgres temporal con
-  `ON_ERROR_STOP=1 --single-transaction`, sin cargar configuracion de psql.
-- Solo escribe `.verified` y rota copias despues de restaurar sin errores y
-  retirar el contenedor temporal. Conserva dos dumps marcados por defecto.
-  No borra dumps sin marca ni los backups completos predeploy.
-- `BACKUP_DIR`, `PG_SOURCE_CONTAINER`, `PG_VERIFY_IMAGE`, `BACKUP_KEEP` y
-  `LOCKFILE` permiten probar en un directorio aislado sin sustituir el timer.
+- Solo escribe la marca y rota copias despues de verificar al nivel del modo
+  y retirar el contenedor temporal. Conserva 7 dumps marcados por defecto
+  (`BACKUP_KEEP`, alineado con la VM) y nunca rota el dump estricto mas
+  reciente. No borra dumps sin marca ni los backups completos predeploy.
+- `BACKUP_DIR`, `PG_SOURCE_CONTAINER`, `PG_VERIFY_IMAGE`, `BACKUP_KEEP`,
+  `BACKUP_VERIFY=auto|full|light` y `LOCKFILE` permiten probar en un
+  directorio aislado sin sustituir el timer.
+- Instalacion en la VM: copiar el script a `~/cavaai-pgbackup.sh` guardando
+  antes el anterior como `~/cavaai-pgbackup.sh.bak-<fecha>` (rollback =
+  restaurar esa copia); el freshness de la VM vive en
+  `/usr/local/lib/gerarai-backup/check-backup-freshness.sh` (root).
 - La prueba unitaria usa comandos simulados, no una base real:
   `python -m unittest discover -s scripts -p test_pg_daily_backup.py -v`.
   La prueba real de restauracion sigue siendo obligatoria antes de instalar.
