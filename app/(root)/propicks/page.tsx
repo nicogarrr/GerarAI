@@ -78,12 +78,13 @@ export default async function ProPicksPage({ searchParams }: { searchParams: Pro
         <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-7xl flex-col overflow-x-clip p-4 sm:p-6">
             {/* Header */}
             <div className="mb-6 border-b border-gray-700/50 pb-5">
-                <h1 className="mb-3 text-2xl font-bold tracking-tight text-gray-100 sm:text-3xl">{t('propicks.page.title')}</h1>
+                <h1 className="mb-2 text-2xl font-bold tracking-tight text-gray-100 sm:text-3xl">{t('propicks.page.title')}</h1>
+                <p className="mb-3 max-w-2xl text-sm leading-6 text-gray-300">{t('propicks.page.subtitle')}</p>
                 <MethodologyDisclosure>
                     <p>{t('propicks.page.methodFunnel')}</p>
                     <p>{t('propicks.page.methodBacktest')}</p>
                 </MethodologyDisclosure>
-                <Link className="mt-3 inline-block text-sm text-blue-400 underline" href="/propicks/estrategias">{t('propicks.audit.title')}</Link>
+                <Link className="mt-1 inline-flex min-h-11 items-center text-sm text-blue-400 underline" href="/propicks/estrategias">{t('propicks.audit.title')}</Link>
                 <span className="ml-4"><JourneyHelpLink journey="propicks" label={t('propicks.helpJourney')} /></span>
                 {/* A13: dos rankings que compiten sin explicarse (ProPicks
                     «Selección IA» y /recomendaciones). Esta página busca
@@ -91,7 +92,7 @@ export default async function ProPicksPage({ searchParams }: { searchParams: Pro
                     lo que el usuario ya sigue en cartera y watchlist. */}
                 <p className="mt-2 text-sm text-gray-400">
                     {t('propicks.page.recommendationsNote')}{' '}
-                    <Link className="text-sm text-blue-400 underline" href="/recomendaciones">{t('recommendations.page.title')}</Link>
+                    <Link className="inline-flex min-h-11 items-center text-sm text-blue-400 underline" href="/recomendaciones">{t('recommendations.page.title')}</Link>
                 </p>
             </div>
 
