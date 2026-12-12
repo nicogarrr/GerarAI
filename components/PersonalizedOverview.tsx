@@ -746,7 +746,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, earningsCalendar }: 
     /** Mayor variación absoluta desde la compra, no cambio de hoy ni su causa.
      *  Sin base de coste no hay dato para elegir esta posición. */
     const topMover = useMemo<PortfolioHolding | null>(() => {
-        const conCoste = (portfolioSummary?.holdings ?? []).filter((h) => h.cost > 0 && !h.fxMissing && !h.quoteMissing);
+        const conCoste = (portfolioSummary?.holdings ?? []).filter((h) => holdingDisplayMode(h) === 'gain');
         if (!conCoste.length) return null;
         return conCoste.reduce((a, b) => Math.abs(b.gainPercent) > Math.abs(a.gainPercent) ? b : a);
     }, [portfolioSummary]);
@@ -905,6 +905,9 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, earningsCalendar }: 
                                                             : NA,
                                                     })}
                                                 </span>
+                                                {h.quoteMissing && h.pnlBasis === 'last_sell' && h.markDate ? (
+                                                    <span className="text-xs text-amber-300/90">{t('portfolio.holdings.estimatedGainNote', { date: formatMarketDate(h.markDate) })}</span>
+                                                ) : null}
                                                 {/* La línea de señales solo se pinta cuando las señales han
                                                     llegado: mientras cargaban, el chip DCA pintaba un «…»
                                                     solo y la línea se veía vacía. */}

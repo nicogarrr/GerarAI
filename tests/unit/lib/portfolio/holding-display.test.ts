@@ -22,6 +22,10 @@ describe('holdingDisplayMode', () => {
     it('coste en revisión: sin G/P por posición, cae a valor como en Cartera (A21)', () => {
         expect(holdingDisplayMode({ cost: 1000, value: 1100, valueMissing: false, fxMissing: false, costReviewMessage: 'Revisión IBKR' })).toBe('value');
     });
+    it('sin cotización pero con venta ejecutada: G/P estimada como en Cartera (A22)', () => {
+        expect(holdingDisplayMode({ cost: 1000, value: 1100, valueMissing: false, fxMissing: false, quoteMissing: true, pnlBasis: 'last_sell' })).toBe('gain');
+        expect(holdingDisplayMode({ cost: 1000, value: 1100, valueMissing: false, fxMissing: false, quoteMissing: true, pnlBasis: null })).toBe('value');
+    });
     it('un valor ausente (valueMissing) no cuenta como valor aunque llegue un número', () => {
         expect(holdingDisplayMode({ cost: 0, value: 500, valueMissing: true, fxMissing: false })).toBe('na');
     });

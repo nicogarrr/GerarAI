@@ -42,6 +42,7 @@ export const isPortfolioSection = (value: unknown): value is PortfolioSummary =>
         && [h.quantity, h.avgPrice, h.value, h.cost, h.gain, h.gainPercent].every(finite) && nullableNumber(h.currentPrice)
         && text(h.nativeCurrency) && text(h.baseCurrency) && typeof h.fxMissing === 'boolean' && typeof h.valueMissing === 'boolean'
         && (h.quoteMissing === undefined || typeof h.quoteMissing === 'boolean') && optionalText(h.costReviewMessage)
+        && (h.pnlBasis === undefined || h.pnlBasis === null || h.pnlBasis === 'last_sell') && optionalText(h.markDate)
         && (h.valuationHold == null || (record(h.valuationHold) && text(h.valuationHold.reason) && nullableText(h.valuationHold.effectiveDate))));
 
 // AlertRuleOut.rule_type is an open string. It includes thesis rules and legacy
