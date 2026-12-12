@@ -116,16 +116,18 @@
   },
   "precios": {
     "metaTitle": "Pricing",
-    "metaDescription": "GerarAI plans: sourced research, traceable decisions and tax reporting. Private beta, no charge yet.",
+    "metaDescription": "Planned GerarAI plans: Free, Core €9.99/month or €99/year and Pro €19.99/month or €199/year. Private beta, no billing yet.",
     "eyebrow": "Private beta",
     "h1": "Clear plans to invest with criteria",
     "lead": "GerarAI is in an invitation-only beta. These are the planned plans for when we open paid access; nothing is charged today.",
-    "billingNote": "Prices in euros, VAT not included. No lock-in. Billing is not active.",
-    "popular": "Most chosen",
+    "billingNote": "Prices in euros, VAT not included. No lock-in: the annual plan can be cancelled and never renews without notice. Billing is not active.",
+    "popular": "Recommended",
     "perMonth": "/month",
+    "disclaimer": "GerarAI is a research tool, not financial advice: it does not promise returns and investment decisions are yours.",
     "free": {
       "name": "Free",
       "price": "€0",
+      "annualPrice": "",
       "tagline": "To try the methodology and the public library.",
       "features": {
         "f1": "Company pages with official data and OFFICIAL / INFERRED / NO_DATA labels",
@@ -136,26 +138,28 @@
       "cta": "Request access"
     },
     "inversor": {
-      "name": "Investor",
-      "price": "€9",
-      "tagline": "To run your real portfolio with traceable decisions.",
+      "name": "Core",
+      "price": "€9.99",
+      "annualPrice": "or €99/year",
+      "tagline": "Living thesis and reconciled portfolio for your real holdings.",
       "features": {
         "f1": "Everything in Free",
-        "f2": "Full theses, catalysts and fair value",
-        "f3": "Email and Telegram alerts",
+        "f2": "Living thesis: every result revisits your assumption with the exact quote from the source",
+        "f3": "Reconciled portfolio: import your statement and match positions and cash",
         "f4": "Spanish IRPF tax report, Modelo 720 and advisor pack",
-        "f5": "Up to 3 portfolios and comparator"
+        "f5": "Email and Telegram alerts and up to 3 portfolios"
       },
-      "cta": "I want the Investor plan"
+      "cta": "I want the Core plan"
     },
     "pro": {
       "name": "Pro",
-      "price": "€12",
-      "tagline": "For investors who need history and exports.",
+      "price": "€19.99",
+      "annualPrice": "or €199/year",
+      "tagline": "For investors who need the sourced Brain, full history and exports.",
       "features": {
-        "f1": "Everything in Investor",
-        "f2": "CSV and PDF exports",
-        "f3": "Full version and change history",
+        "f1": "Everything in Core",
+        "f2": "Brain and expert panel with cited sources",
+        "f3": "CSV and PDF exports and full version history",
         "f4": "Direct email support"
       },
       "cta": "I want the Pro plan"
@@ -165,7 +169,7 @@
       "q1": "When will I be charged?",
       "a1": "Not yet. The beta is free and invitation-only. When paid access opens we will notify everyone on the list in advance.",
       "q2": "Can I change or cancel?",
-      "a2": "Yes. The planned plans are monthly with no lock-in; you can change or cancel from your account.",
+      "a2": "Yes. The planned plans are monthly or annual with no lock-in; you can change or cancel from your account.",
       "q3": "What happens to my data if I leave?",
       "a3": "You can export it and delete your account at any time. The privacy policy details retention periods and legal exceptions."
     },

@@ -116,16 +116,18 @@
   },
   "precios": {
     "metaTitle": "Precios",
-    "metaDescription": "Planes de GerarAI: investigación con fuentes, decisiones trazables y fiscalidad. Beta privada, sin cobro activo.",
+    "metaDescription": "Planes previstos de GerarAI: Gratis, Núcleo 9,99 €/mes o 99 €/año y Pro 19,99 €/mes o 199 €/año. Beta privada, sin cobro activo.",
     "eyebrow": "Beta privada",
     "h1": "Planes claros para invertir con criterio",
     "lead": "GerarAI está en beta por invitación. Estos son los planes previstos para cuando abramos el acceso de pago; hoy no se cobra nada.",
-    "billingNote": "Precios en euros, IVA no incluido. Sin permanencia. El cobro no está activo.",
-    "popular": "El más elegido",
+    "billingNote": "Precios en euros, IVA no incluido. Sin permanencia: el plan anual se puede cancelar y no se renueva sin aviso. El cobro no está activo.",
+    "popular": "Recomendado",
     "perMonth": "/mes",
+    "disclaimer": "GerarAI es una herramienta de investigación, no asesoramiento financiero: no promete rentabilidad y las decisiones de inversión son tuyas.",
     "free": {
       "name": "Gratis",
       "price": "0 €",
+      "annualPrice": "",
       "tagline": "Para probar la metodología y la biblioteca pública.",
       "features": {
         "f1": "Fichas con datos oficiales y etiquetas OFICIAL / INFERIDO / SIN_DATOS",
@@ -136,26 +138,28 @@
       "cta": "Solicitar acceso"
     },
     "inversor": {
-      "name": "Inversor",
-      "price": "9 €",
-      "tagline": "Para llevar tu cartera real con decisiones trazables.",
+      "name": "Núcleo",
+      "price": "9,99 €",
+      "annualPrice": "o 99 €/año",
+      "tagline": "Tesis viva y cartera reconciliada para tu cartera real.",
       "features": {
         "f1": "Todo lo del plan Gratis",
-        "f2": "Tesis completas, catálisis y valor justo",
-        "f3": "Alertas por email y Telegram",
+        "f2": "Tesis viva: cada resultado revisa tu supuesto con la frase exacta de la fuente",
+        "f3": "Cartera reconciliada: importa tu extracto y cuadra posiciones y efectivo",
         "f4": "Informe fiscal IRPF, Modelo 720 y pack asesor",
-        "f5": "Hasta 3 carteras y comparador"
+        "f5": "Alertas por email y Telegram y hasta 3 carteras"
       },
-      "cta": "Quiero el plan Inversor"
+      "cta": "Quiero el plan Núcleo"
     },
     "pro": {
       "name": "Pro",
-      "price": "12 €",
-      "tagline": "Para inversores que necesitan histórico y exportaciones.",
+      "price": "19,99 €",
+      "annualPrice": "o 199 €/año",
+      "tagline": "Para quien necesita el Cerebro con fuentes, histórico completo y exportaciones.",
       "features": {
-        "f1": "Todo lo del plan Inversor",
-        "f2": "Exportaciones CSV y PDF",
-        "f3": "Histórico completo de versiones y cambios",
+        "f1": "Todo lo del plan Núcleo",
+        "f2": "Cerebro y grupo de expertos con fuentes citadas",
+        "f3": "Exportaciones CSV y PDF e histórico completo de versiones",
         "f4": "Soporte directo por email"
       },
       "cta": "Quiero el plan Pro"
@@ -165,7 +169,7 @@
       "q1": "¿Cuándo se cobra?",
       "a1": "Todavía no. La beta es gratuita y por invitación. Cuando abramos el acceso de pago avisaremos con antelación a quienes estén en la lista.",
       "q2": "¿Puedo cambiar o cancelar?",
-      "a2": "Sí. Los planes previstos son mensuales y sin permanencia; podrás cambiar o cancelar desde tu cuenta.",
+      "a2": "Sí. Los planes previstos son mensuales o anuales, sin permanencia; podrás cambiar o cancelar desde tu cuenta.",
       "q3": "¿Qué pasa con mis datos si no continúo?",
       "a3": "Puedes exportarlos y borrar la cuenta cuando quieras. La política de privacidad detalla los plazos y las excepciones legales."
     },

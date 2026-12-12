@@ -13,3 +13,16 @@ export function isPricingPageEnabled(
 ): boolean {
     return (env.PRICING_PAGE_ENABLED ?? '').trim() === '1';
 }
+
+/**
+ * Precios previstos (informe de competencia España, 2026-12-12): Free,
+ * Núcleo 9,99 €/mes o 99 €/año y Pro 19,99 €/mes o 199 €/año. Son la
+ * referencia numérica única; los textos de la página viven en i18n
+ * (`landing.precios.*`) y un test comprueba que dicen estas cifras. El
+ * cobro NO está activo: publicar estos precios no cobra nada a nadie.
+ */
+export const PLANNED_PLAN_PRICES_EUR = {
+    free: { monthly: 0, annual: 0 },
+    inversor: { monthly: 9.99, annual: 99 },
+    pro: { monthly: 19.99, annual: 199 },
+} as const;
