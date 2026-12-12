@@ -76,7 +76,9 @@ describe('fetchChartEvents', () => {
 
 describe('fetchAiAvailability', () => {
     it('pide GET con la feature y devuelve data', async () => {
-        const availability = { feature: 'thesis', state: 'off', can_start: true, reason: 'not_probed', retry_after_seconds: null };
+        // Estado coherente con can_start: 'off' con can_start true lo rechaza la
+        // validacion de fetchAiAvailability (#8065); resets_at se normaliza a null.
+        const availability = { feature: 'thesis', state: 'unverified', can_start: true, reason: 'not_probed', retry_after_seconds: null, resets_at: null };
         fetchMock.mockResolvedValue(jsonResponse({ data: availability, error: null }));
         expect(await fetchAiAvailability('thesis')).toEqual(availability);
         expect(fetchMock).toHaveBeenCalledWith('/api/ai/availability?feature=thesis', expect.objectContaining({ cache: 'no-store' }));
