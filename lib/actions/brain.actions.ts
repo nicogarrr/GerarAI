@@ -20,6 +20,8 @@ type ResearchChatResponse = {
     proposed_action_targets?: ProposedActionTarget[] | null;
     /** Confianza 0-1 de la respuesta; 0 o ausente = no calculada. */
     confidence?: number | null;
+    /** Riesgos tipados derivados en servidor de la evidencia (A19). */
+    risks?: Array<{ kind: string; detail: string }> | null;
     model?: string | null;
     llm_trace?: unknown;
     context?: {
@@ -129,6 +131,7 @@ export async function chatWithPortfolio(
             proposedActions: [],
             proposedActionTargets: [],
             confidence: null,
+            risks: [],
             citations: [],
             context: null,
         };
@@ -146,6 +149,9 @@ export async function chatWithPortfolio(
         confidence: typeof response.confidence === 'number' && response.confidence > 0
             ? response.confidence
             : null,
+        risks: Array.isArray(response.risks)
+            ? response.risks.filter((risk) => risk && typeof risk.detail === 'string' && risk.detail)
+            : [],
         citations: toPortfolioChatCitations(response.sources),
         // Equipo de expertos (flag del motor, apagado por defecto): quién respondió.
         experts: expertTeamFromResponse(response),

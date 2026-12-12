@@ -128,6 +128,8 @@ export interface BrainMessage {
     proposedActions?: ProposedActionItem[];
     /** Confianza 0-1 de esta respuesta, si el backend la calculó. */
     confidence?: number | null;
+    /** Riesgos tipados derivados en servidor de la evidencia (A19). */
+    risks?: Array<{ kind: string; detail: string }>;
 }
 
 export interface GlobalBrainPanelProps {
@@ -555,7 +557,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                 : await chatWithPortfolio(userMsg, userId, chatPage, history);
             if (result.context) setReplyEcho({ contextKey, echo: result.context });
             if (result.success) {
-                setMessages(prev => [...prev, { role: 'assistant', content: result.message, citations: result.citations, viewUsed: view && typeof result.context?.view_used === 'boolean' ? result.context.view_used : undefined, experts: result.experts, expertsTimedOut: result.expertsTimedOut, expertSummary: result.expertSummary, proposedActions: resolveProposedActions(result.proposedActions ?? [], result.proposedActionTargets), confidence: result.confidence ?? null }]);
+                setMessages(prev => [...prev, { role: 'assistant', content: result.message, citations: result.citations, viewUsed: view && typeof result.context?.view_used === 'boolean' ? result.context.view_used : undefined, experts: result.experts, expertsTimedOut: result.expertsTimedOut, expertSummary: result.expertSummary, proposedActions: resolveProposedActions(result.proposedActions ?? [], result.proposedActionTargets), confidence: result.confidence ?? null, risks: result.risks ?? [] }]);
             } else if (result.rateLimited) {
                 setMessages(prev => [...prev, { role: 'assistant', content: rateLimitedMessage(result) }]);
             } else {
@@ -932,7 +934,8 @@ function BrainAnswerMeta({ message: m, onPanelAction }: {
     const locale = useLocale();
     const confidenceValue = typeof m.confidence === 'number' && m.confidence > 0 ? m.confidence : null;
     const hasActions = (m.proposedActions?.length ?? 0) > 0;
-    if (confidenceValue === null && !hasActions) return null;
+    const risks = m.risks ?? [];
+    if (confidenceValue === null && !hasActions && risks.length === 0) return null;
     const percent = confidenceValue === null
         ? null
         : new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-ES', { style: 'percent', maximumFractionDigits: 0 }).format(confidenceValue);
@@ -940,6 +943,16 @@ function BrainAnswerMeta({ message: m, onPanelAction }: {
         <div className="mt-3 space-y-2 border-t border-gray-700/70 pt-2">
             {percent ? (
                 <p className="text-xs text-slate-400">{t('brain.panel.confidence', { percent })}</p>
+            ) : null}
+            {risks.length > 0 ? (
+                <div>
+                    <p className="text-xs font-semibold text-amber-300">{t('brain.panel.risks')}</p>
+                    <ul className="mt-1 list-disc space-y-1 pl-4">
+                        {risks.map((risk) => (
+                            <li key={risk.kind} className="text-xs text-slate-400">{risk.detail}</li>
+                        ))}
+                    </ul>
+                </div>
             ) : null}
             {hasActions ? (
                 <div>

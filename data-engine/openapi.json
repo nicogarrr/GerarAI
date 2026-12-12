@@ -2527,6 +2527,13 @@
             "title": "Proposed Actions",
             "type": "array"
           },
+          "risks": {
+            "items": {
+              "$ref": "#/components/schemas/ChatRisk"
+            },
+            "title": "Risks",
+            "type": "array"
+          },
           "sections": {
             "items": {
               "$ref": "#/components/schemas/SynthesisSection"
@@ -2548,6 +2555,34 @@
           "sources"
         ],
         "title": "ChatResponse",
+        "type": "object"
+      },
+      "ChatRisk": {
+        "description": "Riesgo tipado de una respuesta del Cerebro (A19).\n\nDerivado en servidor de la evidencia verificada (fuentes, suficiencia),\nnunca declarado por el modelo: igual que la confianza (#8145), un\nmodelo puede declarar \u00absin riesgos\u00bb con una sola fuente. ``kind`` es\nel contrato estable para la UI; ``detail`` es el texto visible.",
+        "properties": {
+          "detail": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Detail",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "insufficient_data",
+              "no_sources",
+              "single_source",
+              "no_financial_facts",
+              "doctrine_not_company_data"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "detail"
+        ],
+        "title": "ChatRisk",
         "type": "object"
       },
       "ChatTurn": {

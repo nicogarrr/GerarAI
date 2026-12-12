@@ -236,3 +236,26 @@ def test_derived_confidence_caps_with_rich_evidence():
     assert ChatSynthesisService._derived_confidence(
         empty, sections, insufficient=False
     ) == 0.0
+
+
+def test_derived_risks_from_evidence_not_model():
+    """A19: risks[] tipado derivado de fuentes/suficiencia, no del modelo."""
+    kinds = [r.kind for r in ChatSynthesisService._derived_risks([], insufficient=True)]
+    assert kinds == ["insufficient_data", "no_sources"]
+    kinds = [r.kind for r in ChatSynthesisService._derived_risks(
+        [{"type": "knowledge_chunk", "id": 1}], insufficient=False
+    )]
+    assert kinds == ["single_source", "no_financial_facts", "doctrine_not_company_data"]
+    kinds = [r.kind for r in ChatSynthesisService._derived_risks(
+        [{"type": "financial_fact", "id": 1}, {"type": "document_chunk", "id": 2}],
+        insufficient=False,
+    )]
+    assert kinds == []
+
+
+def test_synthesis_response_carries_derived_risks():
+    result = asyncio.run(ChatSynthesisService(StubProvider()).synthesize(
+        question="q", ticker="AAA", baseline=_baseline()
+    ))
+    assert result.risks, "la respuesta debe llevar riesgos tipados derivados"
+    assert all(r.detail for r in result.risks)

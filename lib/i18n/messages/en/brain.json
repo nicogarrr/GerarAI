@@ -181,6 +181,7 @@
     "unknownError": "Sorry, an unknown error occurred.",
     "responseError": "The answer could not be completed. If it takes longer than usual, try again in a few seconds.",
     "confidence": "Confidence in this answer: {percent}",
+    "risks": "Risks in this answer",
     "suggestedActions": "Suggested actions",
     "noDirectAction": "No direct action in the panel",
     "libraryTickerLabel": "Filter by company (ticker)",
