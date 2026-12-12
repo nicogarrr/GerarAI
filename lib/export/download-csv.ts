@@ -8,12 +8,27 @@
  * pagina visible.
  */
 
+const FORMULA_PREFIX = /^[=+\-@|%＝＋－＠]/;
+
+/**
+ * Escape anti formula-injection (mismo criterio que el backend,
+ * data-engine/app/core/csv_safe.py): una celda de texto que empieza por
+ * = + - @ | % —también tras espacios o con tab/CR/LF delante— la ejecutan
+ * Excel/Sheets como fórmula al abrir el CSV. Nombre/sector de empresa
+ * vienen de proveedores. Los números (tipo number) pasan tal cual.
+ */
+function csvSafeText(text: string): string {
+    return /^[\t\r\n]/.test(text) || FORMULA_PREFIX.test(text.trimStart())
+        ? `'${text}`
+        : text;
+}
+
 /** Una fila CSV con escape RFC 4180 (comillas dobles duplicadas). */
 export function toCsvRow(values: Array<string | number | null | undefined>): string {
     return values
         .map((value) => {
             if (value === null || value === undefined) return '';
-            const text = String(value);
+            const text = typeof value === 'string' ? csvSafeText(value) : String(value);
             return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
         })
         .join(',');
