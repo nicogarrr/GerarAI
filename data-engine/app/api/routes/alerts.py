@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator, model_validator
-from sqlalchemy import desc, func, or_, select
+from sqlalchemy import case, desc, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -405,12 +405,29 @@ def list_alerts(
                 ResearchAlert.snoozed_until <= now,
             )
         )
-    # «Ultimos disparos» se ordena por el ultimo disparo real: un re-disparo
-    # reciente de una huella antigua debe salir primero. Filas antiguas sin
-    # last_triggered_at caen al unico instante conocido (created_at).
+    # Priorizacion (749 alertas, navegador 2026-12-12): con limite 100 y
+    # orden solo por recencia, una critica abierta de ayer quedaba fuera
+    # tras 100 avisos menores de hoy. Primero lo accionable (abierta >
+    # reconocida > snoozed > resuelta), luego severidad, luego el ultimo
+    # disparo real. Filas antiguas sin last_triggered_at caen a created_at.
+    status_rank = case(
+        (ResearchAlert.status == "open", 0),
+        (ResearchAlert.status == "acknowledged", 1),
+        (ResearchAlert.status == "snoozed", 2),
+        else_=3,
+    )
+    severity_rank = case(
+        (ResearchAlert.severity == "critical", 0),
+        (ResearchAlert.severity == "high", 1),
+        (ResearchAlert.severity == "medium", 2),
+        (ResearchAlert.severity == "low", 3),
+        else_=4,
+    )
     alerts = list(
         db.scalars(
             statement.order_by(
+                status_rank,
+                severity_rank,
                 desc(func.coalesce(ResearchAlert.last_triggered_at, ResearchAlert.created_at)),
                 desc(ResearchAlert.id),
             ).limit(limit)
