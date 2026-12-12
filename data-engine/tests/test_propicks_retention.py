@@ -119,3 +119,19 @@ def test_execute_run_poda_y_reuse_same_day_no_duplica():
         # Sin reuse (POST manual): run nuevo aunque ya haya uno hoy.
         manual = execute_run(db, top_n=10)
         assert manual.id != run.id
+
+
+def test_reuse_same_day_no_reusa_run_con_top_n_menor():
+    # Run manual de hoy con top_n=20 no cubre al actor diario (top_n=100):
+    # reutilizarlo dejaria los ranks 21-100 sin persistir todo el dia.
+    with _db() as db:
+        company = _company(db)
+        manual = _run(db, company, days_ago=0)
+        assert manual.top_n == 20
+
+        run = execute_run(db, top_n=100, reuse_same_day=True)
+        assert run.id != manual.id
+        assert run.top_n == 100
+
+        again = execute_run(db, top_n=100, reuse_same_day=True)
+        assert again.id == run.id
