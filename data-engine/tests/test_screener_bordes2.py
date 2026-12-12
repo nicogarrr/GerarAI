@@ -536,3 +536,39 @@ def test_ratio_cagr_none_cuando_el_cagr_sintetico_no_es_valido():
         ),
     ]
     assert ScreenerService()._ratio_cagr(numerators, denominators) is None
+
+
+def test_run_declara_divisa_del_hecho_y_dato_mas_viejo():
+    # A19: revenue en EUR se evaluaba y rotulaba como USD («M $»), y la
+    # fila solo enseñaba la fecha del dato más reciente.
+    from datetime import UTC, datetime
+
+    engine, db, tenant = _db_with_tenant("divisa-a19")
+    company = _company("EURX")
+    company.currency = "EUR"
+    db.add(company)
+    db.flush()
+    db.add(FinancialFact(
+        tenant_id=tenant.id, company_id=company.id, metric="revenue",
+        value=Decimal("5000000000"), unit="EUR", period="2025-12-31:FY",
+        fiscal_year=2025, fiscal_quarter="FY", source_type="ESEF",
+        is_reported=True, updated_at=datetime(2026, 3, 1, tzinfo=UTC),
+    ))
+    db.add(FinancialFact(
+        tenant_id=tenant.id, company_id=company.id, metric="net_income",
+        value=Decimal("500000000"), unit="EUR", period="2020-12-31:FY",
+        fiscal_year=2020, fiscal_quarter="FY", source_type="ESEF",
+        is_reported=True, updated_at=datetime(2021, 3, 1, tzinfo=UTC),
+    ))
+    db.commit()
+    result = ScreenerService().run(db, criteria=[
+        {"left": "revenue", "operator": ">", "right": "1000000000"},
+        {"left": "net_income", "operator": ">", "right": "0"},
+    ])
+    row = next(r for r in result["results"] if r["ticker"] == "EURX")
+    assert row["matched"] is True, row
+    assert row["criteria"][0]["left_unit"] == "EUR", row
+    assert row["latest_data_at"].startswith("2026-03-01"), row
+    assert row["oldest_data_at"].startswith("2021-03-01"), row
+    db.close()
+    engine.dispose()
