@@ -37,6 +37,10 @@ from app.services.thesis_completeness import (
     completeness_lines,
     evaluate_thesis_completeness,
 )
+from app.services.thesis_discovery_sweep import (
+    discovery_sweep_enabled,
+    discovery_sweep_lines,
+)
 from app.services.thesis_lean_seal import lean_seal_lines, lean_seal_of
 from app.services.thesis_professional_standard import (
     professional_standard_enabled,
@@ -1239,14 +1243,18 @@ def build_memo_markdown(
 
     completeness = None
     standard = professional_standard_enabled()
+    # Barrido automático tras su flag: enciende la puerta aunque la de
+    # presencia esté apagada (mismo patrón que el estándar profesional).
+    discovery = discovery_sweep_enabled()
     if (
         not draft
         and (include_position or pdf_metadata)
-        and (completeness_gate_enabled() or standard)
+        and (completeness_gate_enabled() or standard or discovery)
     ):
         completeness = evaluate_thesis_completeness(
             db, company, thesis, sections=sections,
             include_position=include_position, quality=standard,
+            discovery=discovery,
         )
 
     lines: list[str] = []
@@ -1342,6 +1350,8 @@ def build_memo_markdown(
 
     if completeness is not None:
         lines.extend(completeness_lines(completeness, en=en))
+        if completeness.discovery is not None:
+            lines.extend(discovery_sweep_lines(completeness.discovery, en=en))
         if standard:
             lines.extend(standard_template_lines(en=en))
 

@@ -98,6 +98,14 @@ export type ThesisPdfMetadata = {
     complete: boolean;
     missing: string[];
     blocks: Record<string, 'present' | 'missing' | 'not_applicable'>;
+    /** Barrido automático de descubrimiento (backend, tras su flag). */
+    discovery_sweep?: {
+      executed: boolean;
+      scanned: Record<string, number>;
+      truncated: string[];
+      findings: Record<string, number>;
+      gaps: string[];
+    };
   };
 };
 
@@ -108,6 +116,10 @@ const COMPLETENESS_LABELS: Record<string, { es: string; en: string }> = {
   milestones_bottlenecks: { es: 'hitos y cuellos de botella', en: 'milestones and bottlenecks' },
   risks_invalidation: { es: 'riesgos e invalidación', en: 'risks and invalidation' },
   position: { es: 'posición declarada', en: 'declared position' },
+  discovery_sweep: {
+    es: 'barrido automático (geografía, acuerdos/JV, últimas noticias)',
+    en: 'automatic sweep (geography, agreements/JVs, latest news)',
+  },
   // Bloques de calidad del estándar profesional (tras su flag en backend).
   quality_decision_card: { es: 'tarjeta de decisión (p. 1)', en: 'decision card (p. 1)' },
   quality_two_questions: {

@@ -60,6 +60,10 @@ class CompletenessBlock:
 @dataclass(frozen=True)
 class CompletenessReport:
     blocks: tuple[CompletenessBlock, ...]
+    # Resultado del barrido automático de descubrimiento si se ejecutó
+    # (thesis_discovery_sweep.DiscoverySweep); None = no se pidió. Sin tipo
+    # para no crear ciclo: el barrido importa CompletenessBlock de aquí.
+    discovery: object | None = None
 
     @property
     def missing(self) -> tuple[CompletenessBlock, ...]:
@@ -71,7 +75,7 @@ class CompletenessReport:
 
     def to_metadata(self) -> dict:
         """Resumen para la portada del PDF (claves estables, sin prosa)."""
-        return {
+        metadata = {
             "complete": self.complete,
             "missing": [b.key for b in self.missing],
             "blocks": {
@@ -79,6 +83,9 @@ class CompletenessReport:
                 for b in self.blocks
             },
         }
+        if self.discovery is not None:
+            metadata["discovery_sweep"] = self.discovery.to_metadata()  # type: ignore[attr-defined]
+        return metadata
 
 
 def _norm(text: object) -> str:
@@ -385,13 +392,17 @@ def evaluate_thesis_completeness(
     sections: list[ThesisSection] | None = None,
     include_position: bool = False,
     quality: bool = False,
+    discovery: bool = False,
 ) -> CompletenessReport:
     """Evalúa los bloques núcleo sobre lo persistido; no escribe ni recalcula.
 
     ``quality=True`` (estándar profesional tras su flag) añade los bloques
     de calidad del benchmark a los de presencia: la puerta pasa de «está
-    el bloque» a «el bloque cumple el estándar». Sin ``quality`` el
-    informe es exactamente el de antes.
+    el bloque» a «el bloque cumple el estándar». ``discovery=True``
+    (barrido automático tras su flag) ejecuta el descubrimiento sobre las
+    fuentes ya ingeridas de la empresa y añade su bloque: sin barrido
+    ejecutado sobre fuentes, «borrador incompleto». Sin ninguno de los
+    dos, el informe es exactamente el de antes.
     """
     if sections is None:
         sections = list(
@@ -420,7 +431,17 @@ def evaluate_thesis_completeness(
             db, company, thesis, sections=sections,
             include_position=include_position,
         )
-    return CompletenessReport(blocks=blocks)
+    sweep = None
+    if discovery:
+        # Import perezoso: el barrido importa CompletenessBlock de aquí.
+        from app.services.thesis_discovery_sweep import (
+            discovery_sweep_block,
+            run_discovery_sweep,
+        )
+
+        sweep = run_discovery_sweep(db, company)
+        blocks = blocks + (discovery_sweep_block(sweep),)
+    return CompletenessReport(blocks=blocks, discovery=sweep)
 
 
 def completeness_lines(report: CompletenessReport, *, en: bool = False) -> list[str]:
@@ -431,6 +452,18 @@ def completeness_lines(report: CompletenessReport, *, en: bool = False) -> list[
     out = [tr("## Completitud del informe", "## Report completeness"), ""]
     if report.complete:
         quality = any(b.key.startswith("quality_") for b in report.blocks)
+        sweep_note_es = (
+            " El barrido automático de completitud se ejecutó sobre las "
+            "fuentes ingeridas (geografía, acuerdos/JV y últimas noticias "
+            "con cita, o hueco declarado tras buscar; ver su sección)."
+            if any(b.key == "discovery_sweep" for b in report.blocks) else ""
+        )
+        sweep_note_en = (
+            " The automatic completeness sweep ran over the ingested "
+            "sources (geography, agreements/JVs and latest news with "
+            "citations, or a gap declared after searching; see its section)."
+            if any(b.key == "discovery_sweep" for b in report.blocks) else ""
+        )
         out.append(tr(
             ("Bloques núcleo y de calidad del estándar profesional presentes "
              "en esta versión (tarjeta de decisión, dos preguntas, puente "
@@ -438,7 +471,7 @@ def completeness_lines(report: CompletenessReport, *, en: bool = False) -> list[
              "falsable, pre-mortem, bandas, sensibilidad, revisión/caducidad, "
              "regla de cartera, una cifra por métrica y aritmética sellada). "
              "Completitud no es acierto: sigue siendo investigación, no "
-             "asesoramiento financiero.")
+             "asesoramiento financiero." + sweep_note_es)
             if quality else
             "Bloques núcleo presentes en esta versión (veredicto y escenarios, "
             "finanzas, fuentes por afirmación, hitos y cuellos, riesgos e "
@@ -446,13 +479,14 @@ def completeness_lines(report: CompletenessReport, *, en: bool = False) -> list[
             + (", posición declarada" if any(
                 b.key == "position" and b.applicable for b in report.blocks) else "")
             + "). Completitud no es acierto: sigue siendo investigación, no "
-            "asesoramiento financiero.",
+            "asesoramiento financiero." + sweep_note_es,
             ("Core and professional-standard quality blocks present in this "
              "version (decision card, two questions, EV→equity bridge and "
              "dilution, inline citations, kill switches, falsifiable moat, "
              "pre-mortem, bands, sensitivity, review/expiry, portfolio rule, "
              "one figure per metric and sealed arithmetic). Completeness is "
-             "not correctness: this remains research, not financial advice.")
+             "not correctness: this remains research, not financial advice."
+             + sweep_note_en)
             if quality else
             "Core blocks present in this version (verdict and scenarios, "
             "finances, sources per claim, milestones and bottlenecks, risks "
@@ -460,7 +494,7 @@ def completeness_lines(report: CompletenessReport, *, en: bool = False) -> list[
             + (", declared position" if any(
                 b.key == "position" and b.applicable for b in report.blocks) else "")
             + "). Completeness is not correctness: this remains research, not "
-            "financial advice.",
+            "financial advice." + sweep_note_en,
         ))
         out.append("")
         return out
