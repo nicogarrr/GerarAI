@@ -125,7 +125,7 @@ export async function RecommendationsRanking({
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <Link
                 href={`/research/${encodeURIComponent(rec.ticker)}`}
-                className="text-base font-semibold text-gray-50 hover:underline"
+                className="inline-flex min-h-11 items-center text-base font-semibold text-gray-50 hover:underline"
               >
                 {rec.ticker}
               </Link>
@@ -142,7 +142,7 @@ export async function RecommendationsRanking({
               ) : null}
               <span className="ml-auto text-sm font-semibold text-gray-50">
                 {rec.score !== null
-                  ? `${rec.score}/${rec.score_max}`
+                  ? t('recommendations.row.scoreLabel', { score: rec.score, max: rec.score_max })
                   : t('recommendations.row.noScore')}
               </span>
               {rec.upside_pct !== null ? (
@@ -218,7 +218,7 @@ export async function RecommendationsRanking({
             <p className="mt-2 text-sm">
               <Link
                 href={`/research/${encodeURIComponent(rec.ticker)}`}
-                className="font-medium text-sky-300 underline"
+                className="inline-flex min-h-11 items-center font-medium text-sky-300 underline"
               >
                 {t('recommendations.row.viewCompany')}
               </Link>
@@ -227,7 +227,7 @@ export async function RecommendationsRanking({
                   {' · '}
                   <Link
                     href={`/research/${encodeURIComponent(rec.ticker)}/tesis`}
-                    className="font-medium text-sky-300 underline"
+                    className="inline-flex min-h-11 items-center font-medium text-sky-300 underline"
                   >
                     {t('recommendations.row.viewThesis')}
                   </Link>
