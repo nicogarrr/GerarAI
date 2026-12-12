@@ -27,7 +27,7 @@ from sqlalchemy.pool import StaticPool
 from app.api.routes.portfolio import router as portfolio_router
 from app.api.routes.thesis import router as thesis_router
 from app.core.database import Base, get_db
-from app.models.entities import Company, Portfolio, Position, Tenant, ThesisSection, ThesisVersion
+from app.models.entities import Company, FundamentalModelVersion, Portfolio, Position, Tenant, ThesisSection, ThesisVersion
 from app.services.thesis_pdf_service import (
     HoldingItem,
     PdfSection,
@@ -517,3 +517,59 @@ def test_portfolio_pdf_pence_position_not_labelled_as_pounds(env):
     assert "2,650.00 GBP" not in page1 and "2.650,00 GBP" not in page1
     assert "265,00 GBP" in page1 or "265.00 GBP" in page1
     assert "26,50 GBP" in page1 or "26.50 GBP" in page1
+
+
+def test_thesis_pdf_incluye_expertos_sin_sustituir_publicada_con_flag(env, monkeypatch):
+    """Cableado total equipo 2: con el flag, el PDF exporta la tesis
+    publicada (no el borrador de expertos más nuevo) y añade la sección del
+    equipo rotulada como borrador no publicado."""
+    from app.core.config import get_settings
+
+    client, factory, _port_id = env
+    with factory() as s:
+        published = s.query(ThesisVersion).filter_by(status="published").one()
+        draft = ThesisVersion(
+            tenant_id=published.tenant_id,
+            company_id=published.company_id,
+            version=published.version + 1,
+            status="draft",
+            rating="watch",
+            thesis_markdown="Borrador del equipo de expertos.",
+            executive_summary="Borrador del equipo de expertos.",
+            created_at=datetime.now(UTC),
+            updated_at=datetime.now(UTC),
+        )
+        s.add(draft)
+        s.commit()
+        s.add(ThesisSection(
+            tenant_id=published.tenant_id,
+            company_id=published.company_id,
+            section_key="expert_team",
+            thesis_version_id=draft.id,
+            order_index=850,
+            title="Equipo de expertos",
+            body="Veredicto del juez: marcador-expertos-e2 con cita verificada.",
+        ))
+        # La puerta de publicacion retiene la tesis publicada sin modelo
+        # publicable (secciones suprimidas): sin esto el PDF no incluye ni
+        # la publicada ni la de expertos, con o sin flag.
+        s.add(FundamentalModelVersion(
+            tenant_id=published.tenant_id, company_id=published.company_id,
+            version=1, engine_version="t", algorithm_version="t",
+            framework_key="multiples", horizon_years=5, status="ok",
+            publishable=True, input_fingerprint="huella-e2",
+            forecast_fingerprint="f", market_snapshot_fingerprint="m",
+            valuation_snapshot_fingerprint="v",
+        ))
+        s.commit()
+
+    monkeypatch.setenv("THESIS_PDF_EXPERT_SECTION_ENABLED", "true")
+    get_settings.cache_clear()
+    try:
+        res = client.get("/api/thesis/SAN.MC/pdf")
+    finally:
+        get_settings.cache_clear()
+    assert res.status_code == 200
+    text = "\n".join(page.extract_text() or "" for page in PdfReader(io.BytesIO(res.content)).pages)
+    assert "marcador-expertos-e2" in text
+    assert "Liderazgo en cuota" in text
