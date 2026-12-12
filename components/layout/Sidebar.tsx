@@ -36,7 +36,7 @@ export default function Sidebar({ collapsed: initiallyCollapsed }: { collapsed: 
     return (
         <aside
             data-collapsed={collapsed || undefined}
-            className="sticky top-[var(--shell-top)] z-10 hidden h-[calc(100dvh-var(--shell-top))] shrink-0 flex-col border-r border-gray-700/50 bg-surface-0/95 transition-[width] duration-200 md:flex data-[collapsed]:w-[var(--sidebar-w-collapsed)] w-[var(--sidebar-w)]"
+            className="sticky top-[var(--shell-top)] z-10 hidden h-[calc(100dvh-var(--shell-top))] shrink-0 flex-col border-r border-gray-700/50 bg-surface-0/95 pl-[env(safe-area-inset-left)] transition-[width] duration-200 md:flex data-[collapsed]:w-[var(--sidebar-w-collapsed)] w-[var(--sidebar-w)]"
         >
             <div className="flex items-center px-2 pt-2 pb-1">
                 <button
@@ -44,7 +44,7 @@ export default function Sidebar({ collapsed: initiallyCollapsed }: { collapsed: 
                     title={collapsed ? t('shell.menu.expand') : t('shell.menu.collapse')}
                     aria-label={collapsed ? t('shell.menu.expand') : t('shell.menu.collapse')}
                     aria-expanded={!collapsed}
-                    className={`flex h-9 w-9 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-surface-2 hover:text-teal-300 ${collapsed ? 'mx-auto' : 'ml-auto'}`}
+                    className={`flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-surface-2 hover:text-teal-300 ${collapsed ? 'mx-auto' : 'ml-auto'}`}
                 >
                     {collapsed ? <ChevronsRight aria-hidden="true" className="h-4 w-4" /> : <ChevronsLeft aria-hidden="true" className="h-4 w-4" />}
                 </button>
