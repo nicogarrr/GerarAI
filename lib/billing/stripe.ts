@@ -14,7 +14,9 @@ import { isPaidPlan, type BillingInterval } from './plans';
 const STRIPE_API = 'https://api.stripe.com/v1';
 
 type FormNode = string | number | boolean | Form | Form[];
-type Form = Record<string, FormNode>;
+interface Form {
+    [key: string]: FormNode;
+}
 
 function encodeForm(form: Form, prefix = ''): string[] {
     const parts: string[] = [];
