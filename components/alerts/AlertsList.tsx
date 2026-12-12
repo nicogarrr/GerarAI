@@ -210,13 +210,15 @@ function AlertRow({
         >
             <div className="flex items-stretch">
                 {selectable ? (
-                    <input
-                        type="checkbox"
-                        checked={selected}
-                        onChange={(event) => onSelect?.(event.target.checked)}
-                        aria-label={ti('alerts.view.selectRowAria', { label })}
-                        className="ml-3 size-5 shrink-0 self-center"
-                    />
+                    <label className="flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center self-center">
+                        <input
+                            type="checkbox"
+                            checked={selected}
+                            onChange={(event) => onSelect?.(event.target.checked)}
+                            aria-label={ti('alerts.view.selectRowAria', { label })}
+                            className="size-5 shrink-0 accent-teal-500"
+                        />
+                    </label>
                 ) : null}
                 <button
                     type="button"
@@ -496,13 +498,15 @@ export function AlertsList(props: Props) {
                                 <li key={entry.key} data-testid="alert-group" className="rounded-lg border border-gray-700/50 bg-surface-1">
                                     <div className="flex items-stretch">
                                         {bulkEnabled ? (
-                                            <input
-                                                type="checkbox"
-                                                checked={groupAllSelected}
-                                                onChange={(event) => setRulesSelected(groupRules, event.target.checked)}
-                                                aria-label={ti('alerts.view.selectGroupAria', { count: groupRuleCount(entry), symbol: entry.symbol })}
-                                                className="ml-3 size-5 shrink-0 self-center"
-                                            />
+                                            <label className="flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center self-center">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={groupAllSelected}
+                                                    onChange={(event) => setRulesSelected(groupRules, event.target.checked)}
+                                                    aria-label={ti('alerts.view.selectGroupAria', { count: groupRuleCount(entry), symbol: entry.symbol })}
+                                                    className="size-5 shrink-0 accent-teal-500"
+                                                />
+                                            </label>
                                         ) : null}
                                         <button
                                             type="button"
