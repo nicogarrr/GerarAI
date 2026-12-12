@@ -33,7 +33,9 @@ export default function HelpTabs() {
     { question: t('help.faqs.item1.question'), answer: t('help.faqs.item1.answer') },
     { question: t('help.faqs.item2.question'), answer: t('help.faqs.item2.answer') },
     { question: t('help.faqs.item3.question'), answer: t('help.faqs.item3.answer') },
-    { question: t('help.faqs.item4.question'), answer: t('help.faqs.item4.answer') }
+    { question: t('help.faqs.item4.question'), answer: t('help.faqs.item4.answer') },
+    { question: t('help.faqs.item5.question'), answer: t('help.faqs.item5.answer') },
+    { question: t('help.faqs.item6.question'), answer: t('help.faqs.item6.answer') }
   ];
   const journeys = HELP_JOURNEYS.map((journey) => {
     const keys = journeyKeys(journey.id);
@@ -190,6 +192,9 @@ export default function HelpTabs() {
               <p className="text-gray-200 text-sm">
                 {t('help.supportText')}
               </p>
+              <Link href="/privacidad" className="mt-2 inline-flex min-h-11 items-center text-sm text-teal-400 underline underline-offset-4 hover:text-teal-300">
+                {t('help.supportLink')}
+              </Link>
             </div>
 
             <div className="bg-gray-800 rounded-lg shadow-sm p-6 border hover:shadow-md transition-shadow">
@@ -228,6 +233,8 @@ export default function HelpTabs() {
             <section className="bg-gray-800 rounded-lg shadow-sm p-6 border">
               <h2 className="text-2xl font-semibold text-gray-100 mb-4">{t('help.firstStepsTitle')}</h2>
               <ol className="space-y-4 text-gray-200">
+                <li><strong className="text-teal-400">{t('help.firstSteps.importTitle')}</strong>{' '}
+                {t('help.steps.in')}{' '}<Link href="/portfolio" className="inline-flex min-h-11 items-center text-teal-400 underline underline-offset-4 hover:text-teal-300 sm:min-h-0">{t('help.firstSteps.importLink')}</Link>{': '}{t('help.firstSteps.importText')}</li>
                 <li><strong className="text-teal-400">{t('help.steps.thesis')}</strong>{' '}
                 {t('help.steps.in')}{' '}<Link href="/research" className="inline-flex min-h-11 items-center text-teal-400 underline underline-offset-4 hover:text-teal-300 sm:min-h-0">Research</Link>{' '}{t('help.steps.thesisText')}{' '}
                 <Link href="/export" className="inline-flex min-h-11 items-center text-teal-400 underline underline-offset-4 hover:text-teal-300 sm:min-h-0">/export</Link>{' '}{t('help.steps.exportText')}</li>
@@ -237,6 +244,10 @@ export default function HelpTabs() {
                   <strong className="text-teal-400">{t('help.firstSteps.evidenceTitle')}</strong>{' '}
                   {t('help.firstSteps.evidenceText')}{' '}
                   <Link href="/knowledge?tab=subir" className="inline-flex min-h-11 items-center text-teal-400 underline underline-offset-4 hover:text-teal-300 sm:min-h-0">{t('help.firstSteps.evidenceLink')}</Link>
+                </li>
+                <li>
+                  <strong className="text-teal-400">{t('help.firstSteps.taxTitle')}</strong>{' '}
+                  {t('help.steps.in')}{' '}<Link href="/taxes" className="inline-flex min-h-11 items-center text-teal-400 underline underline-offset-4 hover:text-teal-300 sm:min-h-0">{t('help.firstSteps.taxLink')}</Link>{': '}{t('help.firstSteps.taxText')}
                 </li>
               </ol>
             </section>
@@ -278,6 +289,16 @@ export default function HelpTabs() {
                 ? t('help.contactWithEmail')
                 : t('help.contactNoEmail')}
             </p>
+            {!SUPPORT_EMAIL_DISPLAY && (
+            <div className="flex flex-col sm:flex-row gap-4 justify-center">
+                <Link
+                    href="/privacidad"
+                    className="bg-gray-800 text-gray-200 px-6 py-3 rounded-lg hover:bg-gray-700 transition-colors text-center inline-block"
+                >
+                    {t('help.contactPrivacyLink')}
+                </Link>
+            </div>
+            )}
             {SUPPORT_EMAIL_DISPLAY && (
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
                 <a

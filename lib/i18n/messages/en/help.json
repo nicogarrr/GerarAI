@@ -9,19 +9,19 @@
   "learnTitle": "Learn",
   "learnText": "The Documentation tab explains what each module does today and how to use it, with links to the methodology and sources.",
   "supportTitle": "Support",
-  "supportText": "There is no published contact channel yet; this page will say so when one exists. Response times are not guaranteed.",
+  "supportText": "The published contact is in Privacy and Terms: write to us there, saying which page you were on and what you expected to see. Response times are not guaranteed.",
   "sourcedTitle": "Sourced data",
   "sourcedText": "Research figures show their source and date. When verifiable data is missing, the app marks it as not available instead of making it up.",
   "faqTitle": "Frequently asked questions",
   "docsTitle": "Documentation",
   "docsSubtitle": "A practical guide per module: what the app does today and how to use it.",
-  "firstStepsTitle": "First steps: thesis → valuation → decision",
+  "firstStepsTitle": "First steps: import → thesis → valuation → decision",
   "moduleGuideTitle": "Module guide",
   "glossaryTitle": "Glossary and methodology",
   "contactTitle": "Contact",
   "emailTo": "Send an email to",
   "contactWithEmail": "Questions or suggestions? Email us.",
-  "contactNoEmail": "Questions or suggestions? There is no published contact channel yet. Note down the page and what you expected to see, so you can write in when one opens.",
+  "contactNoEmail": "Questions or suggestions? The published contact is the one in Privacy and Terms: write to us there, saying which page you were on and what you expected to see.",
   "modules": {
     "item0": {
       "title": "Research",
@@ -83,11 +83,19 @@
     },
     "item3": {
       "question": "What should I do if I find a bug or have a suggestion?",
-      "answer": "There is no published contact channel yet: the Contact tab will say so when one exists. Note down the page and what you expected to see, so you can write in when it opens. A response time is not guaranteed."
+      "answer": "Write to the contact published in Privacy and Terms (linked from the Contact tab), saying which page you were on and what you expected to see. A response time is not guaranteed."
     },
     "item4": {
       "question": "Is market data real-time?",
       "answer": "Not real-time. Market data is delayed in most markets: it is meant for analysis, not intraday trading. In the watchlist and research, each price shows the date of its close."
+    },
+    "item5": {
+      "question": "How do I import my portfolio?",
+      "answer": "In Portfolio, press import and upload your broker statement. Before confirming you will see the reconciliation preview (positions, cash and differences): confirm only if it matches the statement. Re-importing the same statement does not duplicate transactions."
+    },
+    "item6": {
+      "question": "How do I prepare my taxes?",
+      "answer": "Taxes holds the indicative report for the year (FIFO, dividends and withholding), the preparation checklist and tax-loss harvesting. It files nothing for you and is not tax advice: it is for reviewing and taking to your accountant. Your declarant details are edited in Settings, Tax."
     }
   },
   "login": {
@@ -102,19 +110,25 @@
     "public": ". This help page and the methodology can be read without an account."
   },
   "steps": {
-    "thesis": "1. Thesis.",
+    "thesis": "2. Thesis.",
     "thesisText": "choose the company, open the «Thesis» tab and press «Generate thesis» (or «Regenerate thesis» if one already exists). Review the hypothesis, scenarios with probabilities, dated catalysts and what would invalidate it. In the thesis, the «Read / Download» menu offers «Read the thesis», «Download PDF» and «Download Markdown»; the reading view adds «Print»;",
     "in": "In",
-    "valuation": "2. Valuation.",
+    "valuation": "3. Valuation.",
     "valuationText": "In the same page, open the «Valuation» tab and review the «Long-term fundamental model» section: the assumptions (growth, FCF margin and WACC) and the Bear / Base / Bull scenarios with their spreads before trusting the number.",
     "exportText": "is the yearly export of the journal.",
-    "decision": "3. Decision.",
+    "decision": "4. Decision.",
     "decisionText": "Record the decision in the Decision journal (Buy / Hold / Trim / Sell / Watch / Avoid) with the evidence behind it and the verifiable conditions («What must be true»). Later, «Expectations vs reality» compares your forecast with the published facts."
   },
   "firstSteps": {
-    "evidenceTitle": "4. Evidence.",
+    "evidenceTitle": "5. Evidence.",
     "evidenceText": "Open the Library and its «Upload» tab to add documents: without evidence, the thesis may come back with insufficient data and uploading documents improves traceability.",
-    "evidenceLink": "Go to the Library"
+    "evidenceLink": "Go to the Library",
+    "importTitle": "1. Import your portfolio.",
+    "importText": "upload your broker statement and check the reconciliation preview (positions and cash) before confirming; re-importing the same statement does not duplicate transactions.",
+    "importLink": "Go to Portfolio",
+    "taxTitle": "6. Taxes.",
+    "taxText": "review the indicative report and the preparation checklist; it files nothing for you, but leaves the year ready for you or your accountant.",
+    "taxLink": "Go to Taxes"
   },
   "glossary": {
     "text": "Technical terms (DCF, WACC, reverse DCF, moat, margin of safety, look-ahead, owner earnings, TAM/SAM/SOM, ROIC, VaR, drawdown, Sharpe) carry a tooltip with their definition wherever they appear. The valuation engines with their assumptions, the data sources (Finnhub, Yahoo Finance, SEC EDGAR), the limits and the costs are documented in"
@@ -200,5 +214,7 @@
       "step3": "If you see 'AI paused', that is provider quota, not an error in your data: come back when it reactivates.",
       "cta": "Open the Brain"
     }
-  }
+  },
+  "supportLink": "See the contact in Privacy",
+  "contactPrivacyLink": "Go to Privacy to see the contact"
 }
