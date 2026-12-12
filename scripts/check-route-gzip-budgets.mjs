@@ -41,10 +41,12 @@ export const ROUTE_GZIP_BUDGETS_KB = {
   // (ficha 185,1 > 162; watchlist 139,6 > 135; portada 106,6 > 41, un solo
   // chunk de landing de 66,3 KB gzip). Se re-fija a lo medido —bajando el
   // trinquete donde hubo mejora (inicio, intelligence, plan)— para que el
-  // gate proteja desde hoy; adelgazar ficha/portada/watchlist es deuda
-  // declarada del frente motor/rendimiento, no se maquilla aquí.
+  // gate proteja desde hoy; adelgazar ficha/watchlist es deuda declarada
+  // del frente motor/rendimiento, no se maquilla aquí. La portada se
+  // saldó en la misma ronda (#8149: cristal Liquid Glass diferido,
+  // 106,6 → 42,8; trinquete bajado a 45 en la limpieza de la ronda 9).
   // shortcut: presupuestos re-fijados a lo medido el 12-dic-2026, revisar
-  // cuando motor adelgace ficha/portada (objetivo: volver bajo 162/41).
+  // cuando motor adelgace ficha (objetivo: volver bajo 162).
   framework: 177, // 168,4
   '(root)/inicio': 100, // 95,2 (antes 117: trinquete bajado)
   '(root)/portfolio': 128, // 122,2
@@ -53,7 +55,7 @@ export const ROUTE_GZIP_BUDGETS_KB = {
   '(root)/watchlist': 147, // 139,6 (antes 135: creció sin gate)
   '(root)/plan': 114, // 108,4 (antes 132: trinquete bajado)
   '(auth)/sign-in': 60, // 57,1
-  '(public)': 112, // 106,6 portada (antes 41: creció sin gate)
+  '(public)': 45, // 42,8 portada tras #8149 (cristal diferido; antes 106,6)
 };
 
 /**
