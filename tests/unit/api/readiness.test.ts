@@ -98,6 +98,25 @@ describe('/api/readiness: proxy público de /health/ready', () => {
         });
     });
 
+    it('A15: backend que dice ready con un check caído sale degraded, nunca ready', async () => {
+        fetchMock.mockResolvedValueOnce(
+            upstream(200, { status: 'ready', checks: { ...CHECKS_OK, object_storage: 'error:URLError' } }),
+        );
+        const res = await GET();
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.status).toBe('degraded');
+        expect(body.checks.object_storage).toBe('error:URLError');
+    });
+
+    it('A15: check ausente también degrada (no se afirma ready sin evidencia)', async () => {
+        const { pool: _pool, ...sinPool } = CHECKS_OK;
+        fetchMock.mockResolvedValueOnce(upstream(200, { status: 'ready', checks: sinPool }));
+        const res = await GET();
+        expect(res.status).toBe(200);
+        expect((await res.json()).status).toBe('degraded');
+    });
+
     it('anti-amplificación A14: peticiones repetidas en 5 s no re-sondean el backend', async () => {
         fetchMock.mockResolvedValueOnce(upstream(200, { status: 'ready', checks: CHECKS_OK }));
         const [a, b] = await Promise.all([GET(), GET()]);

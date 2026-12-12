@@ -60,7 +60,15 @@ function sanitizeReadiness(
       checks[key] = CHECK_VALUE.test(value) ? value : 'error:unknown';
     }
   }
-  return { status: body.status, checks };
+  // Defensa en profundidad (A15): el agregado se recalcula aquí, no se
+  // cree a ciegas. Si algún check conocido no está ok —o falta, que es
+  // otra forma de no estar ok— el estado público nunca dice `ready`,
+  // aunque el backend lo afirmase (regresión tipo A14: ready con
+  // object_storage caído, medido en producción el 12-dic-2026 antes del
+  // arreglo en el backend). El código HTTP no cambia: lo decide el
+  // backend (503 solo con BD/LLM caídos).
+  const allOk = CHECK_KEYS.every((key) => checks[key] === 'ok');
+  return { status: allOk ? body.status : 'degraded', checks };
 }
 
 async function probeBackend(): Promise<PublicProbeResult> {
