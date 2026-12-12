@@ -145,15 +145,15 @@ describe('alerts/card-destination', () => {
         expect(alertPrimaryTicker(',')).toBe(',');
     });
 
-    it('la ruta de tesis codifica el ticker y nunca lleva coma', () => {
-        expect(alertThesisHref('LEN, LEN.B')).toBe('/research/LEN?view=thesis');
-        expect(alertThesisHref('BRK-B')).toBe('/research/BRK-B?view=thesis');
+    it('la ruta del aviso aterriza en la tarjeta decidible, sin coma en el ticker', () => {
+        expect(alertThesisHref('LEN, LEN.B')).toBe('/research/LEN?view=fuentes#cambios');
+        expect(alertThesisHref('BRK-B', 42)).toBe('/research/BRK-B?view=fuentes#thesis-alert-42');
     });
 
-    it('destino: tesis del ticker si lo hay, si no la fuente externa, si no nada', () => {
-        expect(alertCardDestination({ ticker: 'ASTS' })).toEqual({ href: '/research/ASTS?view=thesis', external: false });
-        expect(alertCardDestination({ ticker: 'ASTS', sourceUrl: 'https://x.example' }))
-            .toEqual({ href: '/research/ASTS?view=thesis', external: false });
+    it('destino: tarjeta decidible del aviso si hay ticker, si no la fuente externa, si no nada', () => {
+        expect(alertCardDestination({ ticker: 'ASTS' })).toEqual({ href: '/research/ASTS?view=fuentes#cambios', external: false });
+        expect(alertCardDestination({ id: 7, ticker: 'ASTS', sourceUrl: 'https://x.example' }))
+            .toEqual({ href: '/research/ASTS?view=fuentes#thesis-alert-7', external: false });
         expect(alertCardDestination({ sourceUrl: 'https://sec.gov/x' }))
             .toEqual({ href: 'https://sec.gov/x', external: true });
         expect(alertCardDestination({})).toBeNull();
