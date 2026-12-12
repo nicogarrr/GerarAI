@@ -103,12 +103,11 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
   }
 
   // ROIC del modelo a largo plazo (ronda A11, datos-coherencia):
-  // Valoración muestra «ROIC 142,9% / WACC 15,7%» del escenario base
-  // (terminal_year) y el Resumen no lo tenía. Misma fuente, misma cifra,
-  // con el periodo del modelo; solo con modelo publicable, como el valor
-  // del modelo de arriba. No es una cuarta definición de ROIC (#7896
-  // unifica la del historial de la tesis): es la del modelo, ya visible
-  // en Valoración, traída al Resumen.
+  // Valoración muestra «ROIC (modelo, proyectado) 142,9% / WACC 15,7%» del
+  // escenario base (terminal_year) y el Resumen lo trae con la misma
+  // etiqueta: sin «proyectado», un ROIC >100 % parece un error de cálculo
+  // (A13 H-3: NVDA 142,9 %, AAPL 104,7 %). El ROIC realizado vive en el
+  // historial de la tesis, con su propio rótulo «ROIC (realizado)».
   const modelPublishable = model && model.status !== 'not_generated' && model.publishable;
   const terminalRoic = modelPublishable ? model.scenarios?.base?.terminal_year?.roic ?? null : null;
   const modelWacc = modelPublishable ? model.assumptions?.wacc?.value ?? null : null;

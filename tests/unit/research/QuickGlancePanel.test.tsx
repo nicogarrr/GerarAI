@@ -116,6 +116,19 @@ describe('QuickGlancePanel', () => {
         expect(infoRow!.querySelector('span.ml-auto')).not.toBeNull();
     });
 
+    it('etiqueta el ROIC del modelo como proyectado (A13 H-3)', async () => {
+        render(await view({
+            model: model({
+                scenarios: { base: { terminal_year: { roic: 1.429 } } },
+                assumptions: { wacc: { value: 0.157 } },
+            }),
+        }));
+        // Sin «proyectado», NVDA 142,9 % y AAPL 104,7 % parecen errores de cálculo.
+        expect(screen.getByRole('link', { name: /ROIC \(modelo, proyectado\) \/ WACC/ }))
+            .toHaveAttribute('href', '/research/TEST?view=valoracion#modelo');
+        expect(screen.getByText(/Escenario base proyectado · FY2025/)).toBeVisible();
+    });
+
     it('etiqueta el consenso como agregado no oficial (sin proveedor en el titulo) con su recorrido', async () => {
         render(await view());
         expect(screen.getByRole('link', { name: /Analistas \(agregado, no oficial\)/ }))

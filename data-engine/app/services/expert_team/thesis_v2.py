@@ -1777,7 +1777,7 @@ def tables(ctx: ThesisContext) -> dict[str, dict[str, Any]]:
     has_gm = any(r.get("gross_margin") is not None for r in ctx.history[-10:])
     has_om_pp = any(r.get("op_margin_change_pp") is not None for r in ctx.history[-10:])
     hist_head = ["Año", "Ingresos", "Crec."] + (["Margen bruto"] if has_gm else []) + [
-        lab["margin"], *(["Δ Margen op."] if has_om_pp else []), "FCF", "Conv.", "FCF/acción", "Acciones", "ROIC"]
+        lab["margin"], *(["Δ Margen op."] if has_om_pp else []), "FCF", "Conv.", "FCF/acción", "Acciones", "ROIC (realizado)"]
     t["historial"] = {"title": "Historial (millones, ejercicio fiscal)", "head": hist_head, "rows": [
         [str(r["year"]), millions(r["revenue"], ccy), pct(r["growth"], signed=True),
          *([pct(r.get("gross_margin"))] if has_gm else []),
