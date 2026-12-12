@@ -38,6 +38,19 @@ describe('getPublicThesis', () => {
         fetchSpy.mockRestore();
     });
 
+    it('reenvia la IP real (X-Forwarded-For) para el limite por IP del backend', async () => {
+        const payload = { company: { name: 'X', ticker: 'X', currency: null } };
+        const fetchSpy = vi.spyOn(globalThis, 'fetch')
+            .mockImplementation(() => Promise.resolve(new Response(JSON.stringify(payload), { status: 200 })));
+        await getPublicThesis(TOKEN, '203.0.113.7');
+        expect(fetchSpy.mock.calls[0][1]).toMatchObject({
+            headers: { 'X-Forwarded-For': '203.0.113.7' },
+        });
+        await getPublicThesis(TOKEN);
+        expect(fetchSpy.mock.calls[1][1]).not.toHaveProperty('headers');
+        fetchSpy.mockRestore();
+    });
+
     it('backend responde: devuelve la tesis tal cual', async () => {
         const payload = { company: { name: 'X', ticker: 'X', currency: null } };
         const fetchSpy = vi.spyOn(globalThis, 'fetch')
