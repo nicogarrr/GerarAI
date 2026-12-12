@@ -84,11 +84,11 @@ describe('QuickGlancePanel · datos clave (estilo Stock Analysis)', () => {
             keyStats: stats({
                 fetched_at: 1794733200,
                 market_cap: 5_200_000_000_000,
-                pe_ratio: 39.4,
-                eps_ttm: 8.98,
-                dividend_yield: 0.0044,
+                provider_pe_ratio: 39.4,
+                provider_eps_ttm: 8.98,
+                provider_dividend_yield: 0.0044,
                 dividend_rate: 0.44,
-                payout_ratio: 0.156,
+                provider_payout_ratio: 0.156,
                 volume: 52_000_000,
                 avg_volume: 48_000_000,
                 shares_outstanding: 14_720_000_000,
@@ -105,7 +105,7 @@ describe('QuickGlancePanel · datos clave (estilo Stock Analysis)', () => {
         expect(screen.getByText('Cierre 30 sept 2026 · OFICIAL')).toBeVisible();
         expect(screen.getByText('Rentabilidad por dividendo')).toBeVisible();
         expect(screen.getByText(/0,44\s*%/)).toBeVisible();
-        // Payout canónico DPS/BPA TTM = 0,44/10 = 4,4 %; el payout_ratio
+        // Payout canónico DPS/BPA TTM = 0,44/10 = 4,4 %; el provider_payout_ratio
         // de Yahoo (15,6 %) se ignora (A11/A15).
         expect(screen.getByText(/Payout 4,4\s*%/)).toBeVisible();
         expect(screen.queryByText(/15,6/)).toBeNull();
@@ -135,25 +135,25 @@ describe('QuickGlancePanel · datos clave (estilo Stock Analysis)', () => {
 describe('QuickGlancePanel: filas opcionales sin relleno', () => {
     const only = (over: Partial<KeyStats>) => stats({ range_52w: null, next_earnings: null, ex_dividend: null, beta: null, ...over });
 
-    it.each([0, null, undefined])('dividend_yield %s no crea fila de dividendo', async (dividend_yield) => {
-        render(await QuickGlancePanel({ ...base, keyStats: only({ dividend_yield, eps_ttm: 1 }) }));
+    it.each([0, null, undefined])('provider_dividend_yield %s no crea fila de dividendo', async (provider_dividend_yield) => {
+        render(await QuickGlancePanel({ ...base, keyStats: only({ provider_dividend_yield, provider_eps_ttm: 1 }) }));
         expect(screen.queryByText('Rentabilidad por dividendo')).toBeNull();
     });
 
     it('sin payout, dividend_rate y divisa crean la nota anual con importe monetario', async () => {
-        render(await QuickGlancePanel({ ...base, livePrice: 125, liveCurrency: 'USD', keyStats: only({ dividend_yield: .02, payout_ratio: null, dividend_rate: 2.5 }) }));
+        render(await QuickGlancePanel({ ...base, livePrice: 125, liveCurrency: 'USD', keyStats: only({ provider_dividend_yield: .02, provider_payout_ratio: null, dividend_rate: 2.5 }) }));
         expect(screen.getByText(/Dividendo anual.*2,50.*US\$/)).toBeVisible();
         expect(screen.queryByText(/Payout/)).toBeNull();
     });
 
     it.each([null, undefined])('sin dividend_rate %s no hay fila: el yield de Yahoo no sustituye al derivado (A11)', async (dividend_rate) => {
-        render(await QuickGlancePanel({ ...base, livePrice: 125, liveCurrency: 'USD', keyStats: only({ dividend_yield: .02, payout_ratio: null, dividend_rate }) }));
+        render(await QuickGlancePanel({ ...base, livePrice: 125, liveCurrency: 'USD', keyStats: only({ provider_dividend_yield: .02, provider_payout_ratio: null, dividend_rate }) }));
         expect(screen.queryByText('Rentabilidad por dividendo')).toBeNull();
         expect(screen.queryByText(/Dividendo anual/)).toBeNull();
     });
 
     it('sin BPA canónico no usa las métricas de Yahoo como sustituto', async () => {
-        render(await QuickGlancePanel({ ...base, livePrice: 100, liveCurrency: 'USD', keyStats: only({ eps_ttm: 8.98, pe_ratio: 39.4 }) }));
+        render(await QuickGlancePanel({ ...base, livePrice: 100, liveCurrency: 'USD', keyStats: only({ provider_eps_ttm: 8.98, provider_pe_ratio: 39.4 }) }));
         expect(screen.queryByText('BPA (TTM)')).toBeNull();
         expect(screen.queryByText('PER (TTM)')).toBeNull();
     });
@@ -166,7 +166,7 @@ describe('QuickGlancePanel: filas opcionales sin relleno', () => {
     });
 
     it('sin divisa de keyStats no se inventa unidad para el DPS ni BPA desde Yahoo', async () => {
-        render(await QuickGlancePanel({ ...base, currency: 'EUR', keyStats: only({ currency: null, eps_ttm: 8.98, dividend_yield: .02, dividend_rate: 1 }) }));
+        render(await QuickGlancePanel({ ...base, currency: 'EUR', keyStats: only({ currency: null, provider_eps_ttm: 8.98, provider_dividend_yield: .02, dividend_rate: 1 }) }));
         expect(screen.queryByText('BPA (TTM)')).toBeNull();
         expect(screen.queryByText(/Dividendo anual/)).toBeNull();
         // Sin divisa del DPS no hay yield derivado ni fallback de Yahoo.
@@ -174,7 +174,7 @@ describe('QuickGlancePanel: filas opcionales sin relleno', () => {
     });
 
     it('yield derivado solo con divisa coincidente; sin ella no hay fila ni fallback de Yahoo (A11/A15)', async () => {
-        const keyStats = only({ dividend_rate: 1.2, dividend_yield: .0234, payout_ratio: .42 });
+        const keyStats = only({ dividend_rate: 1.2, provider_dividend_yield: .0234, provider_payout_ratio: .42 });
         const view = render(await QuickGlancePanel({ ...base, keyStats, livePrice: 100, liveCurrency: 'USD' }));
         expect(screen.getByText(/1,20\s*%/)).toBeVisible();
         expect(screen.queryByText(/Yahoo Finance|Payout/)).toBeNull();
