@@ -22,25 +22,38 @@ from app.core.database import Base, SessionLocal, engine
 from app.core.tenancy import tenant_filters
 from app.llm.response_cache import purge_llm_response_cache
 from app.models import (
+    AlertDelivery,
     AlertRule,
     AlertSubscription,
+    AnalystNote,
     BudgetUsage,
+    CalendarFeedToken,
     CashBalance,
     CashDailySnapshot,
     ChatSession,
     ChatTelemetryEvent,
     Claim,
     ClaimEvidence,
+    CriptoPaperTrade,
     CustomMetricDefinition,
+    DailyBrief,
     DcaAlertOverride,
+    DcaAlertSettings,
     DcaEvaluationRun,
     DcaSignalState,
     DecisionJournalEntry,
     DecisionLesson,
+    DeclaredInputValue,
     Document,
+    DriverAssumptionVersion,
+    EmailPreference,
     ExpectationReview,
+    FundamentalAssumption,
     FxConversion,
+    IBKRConnection,
     IbkrRawRow,
+    IBKRSyncReceipt,
+    InferredInput,
     InvestmentCaseStudy,
     InvestmentPlan,
     InvestmentPrinciple,
@@ -64,7 +77,9 @@ from app.models import (
     ResearchReview,
     ResearchSession,
     SavedScreen,
+    StrategyLabPreregistration,
     TaxReport,
+    TelegramChatBinding,
     Tenant,
     TenantLLMSettings,
     TenantProviderSettings,
@@ -72,11 +87,19 @@ from app.models import (
     ThesisComment,
     ThesisCommentReport,
     ThesisDiff,
+    ThesisEdge,
     ThesisInvestorFollow,
+    ThesisNode,
+    ThesisProjectionYear,
+    ThesisRealizedReturn,
     ThesisSection,
+    ThesisShareLink,
     ThesisVersion,
     ThesisVote,
     Transaction,
+    UserEmailBinding,
+    ValuationAssumption,
+    ValueDriver,
     WatchItem,
     WorkflowRun,
     WorkflowStepRun,
@@ -117,6 +140,11 @@ SENSITIVE_COLUMNS = {
     "password_hash",
     "refresh_token",
     "access_token",
+    # Identificadores de OTROS usuarios (a quien sigue el tenant) y retos de
+    # vinculacion: no son datos del titular ni deben viajar en su export.
+    "followed_user_id",
+    "followed_tenant_id",
+    "candidate_chat_id",
 }
 
 # Categorias pedidas por privacidad. No se incluyen las tablas derivadas del
@@ -178,7 +206,60 @@ EXPORT_TABLES: tuple[tuple[str, Any], ...] = (
     ("chat_telemetry_events", ChatTelemetryEvent),
     ("saved_screens", SavedScreen),
     ("custom_metric_definitions", CustomMetricDefinition),
+    # Ajustes y consentimientos de canal (antes ausentes: el export decia
+    # «ajustes» pero no llevaba ni DCA ni preferencias de correo/Telegram).
+    ("dca_alert_settings", DcaAlertSettings),
+    ("email_preferences", EmailPreference),
+    ("user_email_bindings", UserEmailBinding),
+    ("telegram_chat_bindings", TelegramChatBinding),
+    ("calendar_feed_tokens", CalendarFeedToken),
+    ("thesis_share_links", ThesisShareLink),
+    ("alert_deliveries", AlertDelivery),
+    ("daily_briefs", DailyBrief),
+    # Conexiones del usuario (sin el token cifrado: SENSITIVE_COLUMNS).
+    ("ibkr_connections", IBKRConnection),
+    ("ibkr_sync_receipts", IBKRSyncReceipt),
+    ("crypto_paper_trades", CriptoPaperTrade),
+    ("thesis_investor_follows", ThesisInvestorFollow),
+    # Trabajo de investigacion del usuario: grafo de tesis, supuestos
+    # declarados/inferidos y notas. Sin esto la portabilidad perdia la tesis
+    # estructurada aunque llevara sus versiones en texto.
+    ("thesis_nodes", ThesisNode),
+    ("thesis_edges", ThesisEdge),
+    ("thesis_projection_years", ThesisProjectionYear),
+    ("thesis_realized_returns", ThesisRealizedReturn),
+    ("declared_input_values", DeclaredInputValue),
+    ("inferred_inputs", InferredInput),
+    ("value_drivers", ValueDriver),
+    ("driver_assumption_versions", DriverAssumptionVersion),
+    ("fundamental_assumptions", FundamentalAssumption),
+    ("valuation_assumptions", ValuationAssumption),
+    ("analyst_notes", AnalystNote),
+    ("strategy_lab_preregistrations", StrategyLabPreregistration),
 )
+
+# Tablas con tenant_id que NO viajan en el export, con el motivo. El test de
+# deriva (test_privacy_export_completeness) exige que TODA tabla de tenant
+# este en EXPORT_TABLES o aqui: una tabla nueva sin clasificar rompe el test
+# en vez de quedar fuera del RGPD en silencio. El borrado de cuenta si las
+# purga todas (_tenant_scoped_tables no usa esta lista).
+EXPORT_EXCLUDED_TABLES: dict[str, str] = {
+    # Datos de mercado/fuentes externas (tenant_id es procedencia, no autoria;
+    # son reproducibles desde la fuente y multiplicarian el export).
+    **dict.fromkeys(("analyst_consensus_snapshots", "bottleneck_discovery", "bottleneck_signal", "call_claims", "catalysts", "company_kpis", "corporate_actions", "cripto_funding", "cripto_oi_snapshots", "cripto_velas", "crypto_signals", "dividend_records", "earnings_runs", "external_claims", "fact_anchors", "fact_revisions", "fcc_filings", "financial_facts", "financial_statements", "form144_notices", "fund_managers", "fx_rates", "insider_filings", "insider_transactions", "investor_movements", "investor_positions", "itu_notices", "kpi_extraction_candidates", "management_promises", "manager_holdings", "market_bars", "market_gaps", "news_events", "peer_relationships", "primary_source_records", "schedule_13dg_filings", "transcripts"), "dato de mercado/fuente externa, no aportado por el usuario"),
+    # Derivados del motor: se recalculan desde los datos exportados.
+    **dict.fromkeys(("alert_analyses", "calculated_metrics", "evidence_suggestions", "fundamental_drivers", "fundamental_forecasts", "fundamental_model_versions", "fundamental_valuation_snapshots", "management_alignment_snapshots", "moat_assessments", "model_runs", "portfolio_move_digests", "propick_candidates", "propick_reviews", "propick_runs", "propick_snapshots", "red_team_runs", "risk_events", "saved_screen_matches", "source_audits", "strategy_lab_holdout_entries", "strategy_lab_verdicts", "thesis_argument_checks", "valuation_level_states", "valuation_models", "valuation_outputs"), "derivado recalculable del motor"),
+    # Fragmentos crudos: viaja el documento y su recuento (chunk_count), no el
+    # troceado interno del indice.
+    "document_chunks": "fragmento interno; viajan metadatos y chunk_count",
+    "knowledge_chunks": "fragmento interno; viajan metadatos y chunk_count",
+    # Operativa interna / seguridad.
+    "audit_logs": "registro de seguridad interno (incluye IP); acceso por solicitud",
+    "connector_states": "estado interno de sincronizacion",
+    "processing_jobs": "cola interna de trabajos",
+    "telegram_link_challenges": "reto efimero de vinculacion con hash de token",
+    "thesis_investor_follow_events": "contador antiabuso sin destinatario",
+}
 
 DELETE_CONFIRMATION = "ELIMINAR MI CUENTA"
 
@@ -282,7 +363,7 @@ class PrivacyService:
         # `created_by` es un id interno de autenticacion, no un dato portable.
         metadata.pop("created_by", None)
         data: dict[str, Any] = {
-            "schema_version": 2,
+            "schema_version": 3,
             "generated_at": datetime.now(UTC).isoformat(),
             "profile": {
                 "tenant": tenant.name if tenant else None,

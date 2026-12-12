@@ -36,7 +36,7 @@ def test_extended_export_isolates_two_tenants_and_redacts_nested_secrets(monkeyp
             db.flush()
         db.info["tenant_id"] = tenants[0].id
         data = PrivacyService().export_account(db)
-        assert data["schema_version"] == 2
+        assert data["schema_version"] == 3
         assert len(data["ibkr_raw_rows"]) == len(data["fx_conversions"]) == len(data["tenant_llm_settings"]) == 1
         assert data["ibkr_raw_rows"][0]["payload"]["symbol"] == "PRIVATE0"
         dumped = json.dumps(data)
