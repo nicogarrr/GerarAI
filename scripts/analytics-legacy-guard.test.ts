@@ -25,9 +25,47 @@ const walk = (dir: string): string[] =>
 
 const frontendFiles = ['app', 'components', 'lib'].flatMap((dir) => walk(join(root, dir)));
 
+// La analítica agregada propia (2026-12-12, RGPD: contador diario sin PII,
+// apagada por defecto) vive en el namespace de módulos components/analytics/
+// y lib/analytics/ y en el endpoint exacto POST /api/analytics (sin
+// subrutas). Eso NO es la superficie legacy del backend (/analytics/*:
+// portfolio, holding, montecarlo, correlation, regime), que sigue
+// prohibida en cualquier otra forma: URL entrecomillada, template,
+// concatenación o subruta de /api/analytics/. Se retiran solo las
+// referencias de módulo propias y el resto se sigue buscando como antes.
+const OWN_ANALYTICS_MODULE = /(?:@\/)?(?:components|lib)\/analytics\//g;
+
+function callsLegacyAnalytics(text: string): boolean {
+    const withoutOwnModules = text.replace(OWN_ANALYTICS_MODULE, '');
+    return withoutOwnModules.includes('/analytics/')
+        || withoutOwnModules.includes('/api/analytics/');
+}
+
 void test('ningún archivo del frontend llama a la superficie legacy /analytics/*', () => {
-    const offenders = frontendFiles.filter((path) => readFileSync(path, 'utf8').includes('/analytics/'));
+    const offenders = frontendFiles.filter((path) => callsLegacyAnalytics(readFileSync(path, 'utf8')));
     assert.deepEqual(offenders.map((path) => path.slice(root.length + 1)), []);
+});
+
+void test('el detector sigue cazando la superficie legacy y solo exime la analítica propia', () => {
+    // Mutantes: cualquier llamada a la superficie retirada debe fallar.
+    for (const legacy of [
+        "fetch('/analytics/portfolio')",
+        'fetch(`/analytics/holding/${ticker}`)',
+        "researchFetch('/analytics/montecarlo')",
+        "fetch(backend + '/analytics/correlation')",
+        "fetch('/api/analytics/portfolio')",
+    ]) {
+        assert.equal(callsLegacyAnalytics(legacy), true, legacy);
+    }
+    // La analítica agregada propia: imports de módulo y endpoint exacto.
+    for (const own of [
+        "import AnalyticsBeacon from \"@/components/analytics/AnalyticsBeacon\";",
+        "import { ANALYTICS_OPT_OUT_KEY } from '@/lib/analytics/aggregate';",
+        "navigator.sendBeacon('/api/analytics', blob)",
+        '// ver lib/analytics/aggregate.ts y components/analytics/AnalyticsBeacon.tsx',
+    ]) {
+        assert.equal(callsLegacyAnalytics(own), false, own);
+    }
 });
 
 void test('la pestaña Simulación (Monte Carlo retirado) no vuelve sin un endpoint real', () => {

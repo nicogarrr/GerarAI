@@ -127,10 +127,20 @@ const CEILINGS: Array<{ name: string; entries: string[]; pinned: number }> = [
     // components/research/MarkdownImage.tsx (markdown del Cerebro) y
     // lib/search/palette-fit.ts + lib/search/priority-symbols-fetch.ts +
     // lib/search/recent-stocks.ts (buscador Ctrl+K de la ronda 13).
-    { name: 'shell (app + (root) layout)', entries: SHELL, pinned: 116 },
+    // 116 -> 118 (2026-12-13, medido con el propio caminante sobre main
+    // 3755564): +2 modulos cliente legitimos del shell, sin bajas:
+    // components/analytics/AnalyticsBeacon.tsx (beacon de la analitica
+    // agregada RGPD, montado en app/layout.tsx solo con el flag publico
+    // NEXT_PUBLIC_ANALYTICS_AGGREGATE_ENABLED=true; el import es estatico y
+    // el caminante lo cuenta aunque el flag este apagado) +
+    // lib/analytics/aggregate.ts (del que el beacon solo usa la clave de
+    // opt-out; el bundle real lo tree-shakea, el caminante cuenta el
+    // modulo entero). /screeners cuenta solo el shell: mismo 118. El resto
+    // de pines no se toca: su margen del 15% absorbe la deriva medida.
+    { name: 'shell (app + (root) layout)', entries: SHELL, pinned: 118 },
     { name: '/inicio', entries: [...SHELL, 'app/(root)/inicio/page.tsx'], pinned: 150 },
     { name: '/research/[ticker]', entries: [...SHELL, 'app/(root)/research/[ticker]/page.tsx'], pinned: 218 },
-    { name: '/screeners', entries: [...SHELL, 'app/(root)/screeners/page.tsx'], pinned: 116 }, // redirect a /screener: cuenta solo el shell
+    { name: '/screeners', entries: [...SHELL, 'app/(root)/screeners/page.tsx'], pinned: 118 }, // redirect a /screener: cuenta solo el shell
     { name: '/screener', entries: [...SHELL, 'app/(root)/screener/page.tsx'], pinned: 135 },
     { name: '/portfolio', entries: [...SHELL, 'app/(root)/portfolio/page.tsx'], pinned: 212 },
     { name: '/watchlist', entries: [...SHELL, 'app/(root)/watchlist/page.tsx'], pinned: 170 },
