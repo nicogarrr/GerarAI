@@ -62,7 +62,7 @@ export function formatQuantity(quantity: number, locale: Locale = DEFAULT_LOCALE
 function PriceAsOfLine({ holding, ti, f }: { holding: PortfolioHolding; ti: TFunction; f: ReturnType<typeof useFormat> }) {
   if (holding.currentPrice === null) return null;
   return (
-    <span className="block text-xs font-normal text-gray-500">
+    <span className="block text-sm font-normal text-gray-500">
       {holding.asOf ? ti('portfolio.holdings.priceAsOf', { date: f.formatMarketDate(holding.asOf) }) : ti('portfolio.holdings.priceUndated')}
     </span>
   );
@@ -91,7 +91,7 @@ function NativePnlLine({ holding, gainKnown, format, ti, f }: { holding: Portfol
   const pct = native.percent == null ? '' : ` (${f.formatPercent(native.percent, { fromRatio: false, digits: 2, signDisplay: 'always' }, ti('common.na'))})`;
   return (
     <span
-      className={cn('block text-right text-xs', native.amount >= 0 ? 'text-green-400' : 'text-red-400')}
+      className={cn('block text-right text-sm', native.amount >= 0 ? 'text-green-400' : 'text-red-400')}
       title={ti('portfolio.holdings.nativePnlTitle', { currency: holding.baseCurrency })}
     >
       {ti('portfolio.holdings.nativePnlText', { currency: native.currency, amount: format(native.amount, native.currency), pct })}
@@ -110,7 +110,7 @@ function AvgCostValue({ holding, format, ti }: { holding: PortfolioHolding; form
         return (
             <>
                 {format(unverified, holding.nativeCurrency)}{' '}
-                <span className="text-xs text-amber-300" title={holding.costReviewMessage ?? undefined}>
+                <span className="text-sm text-amber-300" title={holding.costReviewMessage ?? undefined}>
                     ({ti('portfolio.holdings.unverifiedShort')})
                 </span>
             </>
@@ -131,7 +131,7 @@ function UnverifiedPnlLine({ holding, gainKnown, format, ti, f }: { holding: Por
     const pct = ` (${f.formatPercent((gain / cost) * 100, { fromRatio: false, digits: 2, signDisplay: 'always' }, ti('common.na'))})`;
     return (
         <span
-            className="block text-right text-xs text-amber-300"
+            className="block text-right text-sm text-amber-300"
             title={holding.costReviewMessage ?? undefined}
         >
             {ti('portfolio.holdings.unverifiedPnlText', { currency: holding.nativeCurrency, amount: format(gain, holding.nativeCurrency), pct })}
@@ -145,7 +145,7 @@ function FxEffectLine({ holding, format, ti }: { holding: PortfolioHolding; form
   if (holding.priceEffect == null || holding.fxEffect == null) return null;
   return (
     <span
-      className="block text-right text-xs text-gray-400"
+      className="block text-right text-sm text-gray-400"
       title={ti('portfolio.holdings.fxEffectTitle', { native: holding.nativeCurrency, base: holding.baseCurrency })}
     >
       {ti('portfolio.holdings.fxEffectText', { price: format(holding.priceEffect, holding.baseCurrency), fx: format(holding.fxEffect, holding.baseCurrency) })}
@@ -272,7 +272,7 @@ const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, d
         </div>
         <NativePnlLine holding={holding} gainKnown={gainKnown} format={format} ti={ti} f={f} />
         <UnverifiedPnlLine holding={holding} gainKnown={gainKnown} format={format} ti={ti} f={f} />
-        {holding.pnlBasis === 'last_sell' && holding.markDate ? <p className="text-xs text-amber-300/90">{ti('portfolio.holdings.estimatedGainNote', { date: f.formatMarketDate(holding.markDate) })}</p> : null}
+        {holding.pnlBasis === 'last_sell' && holding.markDate ? <p className="text-sm text-amber-300/90">{ti('portfolio.holdings.estimatedGainNote', { date: f.formatMarketDate(holding.markDate) })}</p> : null}
         {/* Efecto FX, DCA, valor justo y analistas viven en el «Detalle»
             plegado de abajo: la tarjeta muestra 8 datos, no 13. */}
         {/* Dato decisional fiscal reubicado: accesible por fila, nulo honesto. */}
@@ -292,7 +292,7 @@ const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, d
                 {holding.holdingDays !== null ? ` · ${holding.holdingDays}d` : ''}
               </Badge>
             ) : (
-              <span className="text-xs text-gray-500" title={ti('portfolio.holdings.fiscalNoHistory')}>{ti('common.na')}</span>
+              <span className="text-sm text-gray-500" title={ti('portfolio.holdings.fiscalNoHistory')}>{ti('common.na')}</span>
             )}
           </dd>
         </div>
@@ -332,10 +332,10 @@ const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, del
           <CompanyLogo ticker={holding.symbol} name={holding.symbol} className="size-8 shrink-0 rounded-lg" />
           <Link prefetch={false} href={`/research/${holding.symbol}`} className="font-mono font-bold text-teal-400 hover:text-teal-300 transition-colors">{holding.symbol}</Link><TrackedAnalysisStatus analysis={holding.analysis} locale={locale} />
           <details className="relative">
-            <summary className="min-h-11 cursor-pointer rounded px-2 py-2 text-xs text-gray-400 hover:text-gray-100" aria-label={ti('portfolio.holdings.optionsAria', { symbol: holding.symbol })}>{ti('portfolio.holdings.options')}</summary>
+            <summary className="min-h-11 cursor-pointer rounded px-2 py-2 text-sm text-gray-400 hover:text-gray-100" aria-label={ti('portfolio.holdings.optionsAria', { symbol: holding.symbol })}>{ti('portfolio.holdings.options')}</summary>
             <div className="mt-1 min-w-36 rounded-md border border-gray-700 bg-gray-900 p-1 shadow-xl">
               {/* Dato decisional fiscal reubicado: sin columna propia, accesible aquí. */}
-              <div className="border-b border-gray-800 px-2 py-1.5 text-xs">
+              <div className="border-b border-gray-800 px-2 py-1.5 text-sm">
                 {holding.fiscalBucket ? (
                   <span className={holding.fiscalBucket === 'largo_plazo' ? 'text-blue-300' : 'text-amber-300'}>
                     {holding.fiscalBucket === 'largo_plazo' ? ti('portfolio.holdings.fiscalLong') : ti('portfolio.holdings.fiscalShort')}
@@ -384,7 +384,7 @@ const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, del
           </Badge>
           <NativePnlLine holding={holding} gainKnown={gainKnown} format={format} ti={ti} f={f} />
           <UnverifiedPnlLine holding={holding} gainKnown={gainKnown} format={format} ti={ti} f={f} />
-          {holding.pnlBasis === 'last_sell' && holding.markDate ? <p className="text-xs text-amber-300/90">{ti('portfolio.holdings.estimatedGainNote', { date: f.formatMarketDate(holding.markDate) })}</p> : null}
+          {holding.pnlBasis === 'last_sell' && holding.markDate ? <p className="text-sm text-amber-300/90">{ti('portfolio.holdings.estimatedGainNote', { date: f.formatMarketDate(holding.markDate) })}</p> : null}
       {gainKnown ? <FxEffectLine holding={holding} format={format} ti={ti} /> : null}
         </div>
       </TableCell>
@@ -403,9 +403,9 @@ const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, del
             en su «Detalle»: allí la etiqueta distingue cada línea.)
           */}
           {signals.signals === null ? (
-            <span className="text-xs text-gray-500">…</span>
+            <span className="text-sm text-gray-500">…</span>
           ) : signals.dcaFailed && signals.fairValuesFailed ? (
-            <span className="text-xs text-gray-500" title={ti('portfolio.holdingSignals.signalsUnavailableTitle')}>{ti('portfolio.holdingSignals.signalsUnavailable')}</span>
+            <span className="text-sm text-gray-500" title={ti('portfolio.holdingSignals.signalsUnavailableTitle')}>{ti('portfolio.holdingSignals.signalsUnavailable')}</span>
           ) : (
             <>
               <DcaLevelChip symbol={holding.symbol} signals={signals.signals} failed={signals.dcaFailed} />
@@ -582,7 +582,7 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
       <CardHeader className="flex flex-col gap-3 pb-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 space-y-1">
           <CardTitle as="h2" className="text-gray-100">{ti('portfolio.holdings.title')}</CardTitle>
-          <p className="text-xs font-normal text-gray-500">
+          <p className="text-sm font-normal text-gray-500">
             {ti('portfolio.holdings.pnlNote', { currency: cashCurrency })}
           </p>
         </div>

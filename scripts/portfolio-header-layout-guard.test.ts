@@ -16,11 +16,13 @@ test('F280: el header de /portfolio apila título y acciones hasta lg', () => {
 const summary = readFileSync('components/portfolio/PortfolioSummary.tsx', 'utf8');
 
 test('F328: los importes del resumen se escalan a 360px en vez de recortarse', () => {
-    // La grid-cols-2 a 360px deja cada tarjeta en ~164px y overflow-hidden
-    // recortaba el importe (~21.5px): text-base -> text-lg -> text-2xl.
-    const escalados = summary.match(/text-base min-\[420px\]:text-lg sm:text-2xl font-bold/g) ?? [];
-    assert.equal(escalados.length, 4);
-    assert.doesNotMatch(summary, /text-xl sm:text-2xl font-bold/);
+    // Diseno 2026-12-12: a 360px la rejilla es de 1 columna (P23), la tarjeta
+    // mide ~328px y el neto cabe a text-3xl; las demas cifras a text-xl.
+    // En 2 columnas (>=420px, tarjeta >=190px) text-xl/2xl no recorta.
+    assert.match(summary, /text-3xl sm:text-4xl font-bold/);
+    const escalados = summary.match(/text-xl sm:text-2xl font-bold/g) ?? [];
+    assert.equal(escalados.length, 3);
+    assert.doesNotMatch(summary, /text-base min-\[420px\]:text-lg/);
 });
 
 const addBtn = readFileSync('components/portfolio/AddTransactionButton.tsx', 'utf8');
