@@ -48,6 +48,8 @@ export type ChangesHolding = {
   value?: number | null;
   currency?: string | null;
   weightPercent?: number | null;
+  /** Fecha de la lectura de Cartera; sin ella no se finge «hoy». */
+  asOf?: string | null;
 } | null;
 
 /** Dominio de la fuente para distinguir enlaces: varias «Abrir la fuente»
@@ -118,16 +120,27 @@ function EventCard({ event, ticker, open, onToggle, holding }: { event: ChangeEv
       {holding?.status === 'held' ? (
         <p className="mt-1 text-xs text-gray-400">
           {holding.value != null && holding.currency && isValidCurrencyCode(holding.currency)
-            ? t('research.changesFeed.inPortfolio', {
-                amount: f.formatMoney(holding.value, holding.currency),
-                weight: holding.weightPercent != null
-                  ? f.formatPercent(holding.weightPercent, { fromRatio: false })
-                  : f.na,
-              })
-            : t('research.changesFeed.inPortfolioNoValue')}
+            ? (holding.asOf
+              ? t('research.changesFeed.inPortfolioAsOf', {
+                  amount: f.formatMoney(holding.value, holding.currency),
+                  weight: holding.weightPercent != null
+                    ? f.formatPercent(holding.weightPercent, { fromRatio: false })
+                    : f.na,
+                  date: f.formatDate(holding.asOf),
+                })
+              : t('research.changesFeed.inPortfolio', {
+                  amount: f.formatMoney(holding.value, holding.currency),
+                  weight: holding.weightPercent != null
+                    ? f.formatPercent(holding.weightPercent, { fromRatio: false })
+                    : f.na,
+                }))
+            : t('research.changesFeed.inPortfolioNoValue')}{' '}
+          <Link className="inline-flex min-h-11 items-center text-teal-300 underline decoration-gray-700 underline-offset-4 hover:text-teal-200 sm:min-h-0" href="/portfolio">{t('research.changesFeed.positionInPortfolio')}</Link>
         </p>
       ) : holding?.status === 'not_held' ? (
         <p className="mt-1 text-xs text-gray-500">{t('research.changesFeed.notInPortfolio')}</p>
+      ) : holding?.status === 'error' ? (
+        <p className="mt-1 text-xs text-amber-300">{t('research.changesFeed.positionError')}</p>
       ) : null}
       {[...new Map(event.changes.flatMap((c) => c.evidence ?? []).map((e) => [`${e.claim_id}:${e.quote ?? ''}`, e])).values()].map((e) => (
         <figure className="mt-2 rounded border border-gray-800 p-2 text-xs" key={`${e.claim_id}-${e.created_at}`}>

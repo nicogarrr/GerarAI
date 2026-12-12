@@ -1722,16 +1722,16 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
       getCompanyPaperTrades(ticker).catch(() => null),
       // Importe y peso en Cartera para la tarjeta decidible (misma lectura
       // que la ficha/Cartera: getCompanyHolding). Su fallo no rompe Seguir.
-      getCompanyHolding(ticker).catch(() => null),
+      getCompanyHolding(ticker).catch(() => ({ status: 'error' as const, message: t('research.fichaHoldingLoadError') })),
     ]);
-    const changesHolding = holdingContext === null ? null
-      : holdingContext.status === 'held'
+    const changesHolding = holdingContext.status === 'held'
         ? {
             status: 'held' as const,
             value: !holdingContext.holding.valueMissing && !holdingContext.holding.valuationHold
               ? holdingContext.holding.value : null,
             currency: holdingContext.holding.baseCurrency,
             weightPercent: holdingContext.weightPercent,
+            asOf: holdingContext.positionsAsOf,
           }
         : { status: holdingContext.status };
     // La guía no repite las noticias que esta misma pestaña ya enseña en el

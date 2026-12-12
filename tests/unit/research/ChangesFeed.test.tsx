@@ -68,6 +68,20 @@ describe('ChangesFeed', () => {
     expect(screen.getByText(/Afirmación afectada: Services revenue will grow/)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Abrir la fuente exacta' }).getAttribute('href')).toContain('sec.gov');
   });
+  it('tesis viva: la tarjeta lleva importe, peso y fecha de la misma lectura que Cartera', () => {
+    render(<ChangesFeed alerts={[]} changes={[mk(1)]} holding={{ status: 'held', value: 12345.67, currency: 'EUR', weightPercent: 12.5, asOf: '2026-10-01' }} reviews={[]} ticker="POOL" />);
+    expect(screen.getByText(/En Cartera:.*12,5.*misma lectura que Cartera/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Ver en Cartera' }).getAttribute('href')).toBe('/portfolio');
+  });
+  it('tesis viva: sin posicion se dice, valor desconocido no se inventa y el error se declara', () => {
+    const { rerender } = render(<ChangesFeed alerts={[]} changes={[mk(1)]} holding={{ status: 'not_held' }} reviews={[]} ticker="POOL" />);
+    expect(screen.getByText('Sin posición en Cartera.')).toBeTruthy();
+    rerender(<ChangesFeed alerts={[]} changes={[mk(1)]} holding={{ status: 'held', value: null, currency: 'EUR', weightPercent: null, asOf: null }} reviews={[]} ticker="POOL" />);
+    expect(screen.getByText(/sin valor conocido/)).toBeTruthy();
+    expect(screen.queryByText(/0,0.*peso/)).toBeNull();
+    rerender(<ChangesFeed alerts={[]} changes={[mk(1)]} holding={{ status: 'error' }} reviews={[]} ticker="POOL" />);
+    expect(screen.getByText(/No se pudo cargar tu posición/)).toBeTruthy();
+  });
   it('fallo a mitad: lo ya decidido no se reintenta', async () => {
     actOnTriggeredAlert.mockClear();
     actOnTriggeredAlert
