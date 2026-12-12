@@ -85,11 +85,11 @@ export function CompanyEventsPanel({ data, locale = 'es', ticker, refreshSplitsA
                 {item.status === 'no_disponible' ? <span className="ml-2 text-amber-300">{t('research.companyEvents.materialsItemUnavailable')}</span> : null}
                 {item.status === 'periodo_no_verificado' ? <span className="ml-2 text-gray-400">{t('research.companyEvents.materialsUnverified')}</span> : null}
                 {item.partial ? <span className="ml-2 text-amber-300">{t('research.companyEvents.materialsPartial')}</span> : null}
-                {item.documents.length > 0 ? <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1">{item.documents.map((doc) => {
+                {item.documents.length > 0 ? <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1">{item.documents.map((doc, docIndex) => {
                   const href = eventFilingUrl(doc.url);
                   const kind = materialKind(doc.kind);
                   const label = kind === 'nota_prensa' ? t('research.companyEvents.materialPress') : kind === 'presentacion' ? t('research.companyEvents.materialDeck') : t('research.companyEvents.materialDoc');
-                  return href ? <a key={doc.url} className="inline-flex min-h-11 items-center text-teal-300 underline" href={href} target="_blank" rel="noopener noreferrer">{label} ({doc.exhibit})</a> : <span key={doc.url} className="text-gray-500">{label} ({doc.exhibit}): {t('research.companyEvents.noLink')}</span>;
+                  return href ? <a key={`${doc.url}-${doc.exhibit}-${docIndex}`} className="inline-flex min-h-11 items-center text-teal-300 underline" href={href} target="_blank" rel="noopener noreferrer">{label} ({doc.exhibit})</a> : <span key={`${doc.url}-${doc.exhibit}-${docIndex}`} className="text-gray-500">{label} ({doc.exhibit}): {t('research.companyEvents.noLink')}</span>;
                 })}</span> : null}
               </li>)}</ul>}
       {materials?.status === 'ok' ? <p className="mt-1 text-xs text-gray-500">{t('research.companyEvents.materialsCaveat')}</p> : null}
