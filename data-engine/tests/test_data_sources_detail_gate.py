@@ -150,3 +150,30 @@ def test_overall_status_ligero_coincide_con_summary():
     first.last_checked_at = __import__("datetime").datetime.now(__import__("datetime").UTC)
     assert registry.overall_status() == "degraded"
     assert registry.summary()["overall_status"] == "degraded"
+
+
+def test_anonimo_degrada_con_freno_429_abierto(signed_client, monkeypatch):
+    """A14: el registry es memoria del proceso API y la ingesta corre en el
+    scheduler, así que el agregado anónimo era siempre "unknown" en
+    producción. Un freno 429 abierto (Redis, cross-proceso) debe degradar
+    el agregado sin revelar proveedor ni TTL."""
+    import app.api.routes.health as health_module
+
+    monkeypatch.setattr(
+        health_module,
+        "_open_provider_brakes",
+        lambda: [{"provider": "yahoo", "key": "k", "ttl_seconds": 42}],
+    )
+    res = signed_client.get("/api/health/data-sources")
+    assert res.status_code == 200
+    assert res.json() == {"overall_status": "degraded"}
+
+
+def test_anonimo_sin_frenos_conserva_el_agregado_del_registry(signed_client, monkeypatch):
+    import app.api.routes.health as health_module
+
+    monkeypatch.setattr(health_module, "_open_provider_brakes", lambda: [])
+    res = signed_client.get("/api/health/data-sources")
+    assert res.status_code == 200
+    assert set(res.json()) == {"overall_status"}
+    assert res.json()["overall_status"] in {"healthy", "unknown"}

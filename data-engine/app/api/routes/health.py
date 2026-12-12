@@ -210,6 +210,19 @@ async def _full_detail_access(request: Request) -> bool:
     return False
 
 
+def _open_provider_brakes() -> list:
+    """Frenos por proveedor (429) abiertos. Solo lectura en Redis (cero
+    llamadas HTTP); incluye los breakers legacy de gdelt y sec. Fail-open:
+    lista vacía si Redis no responde, el freno nunca tumba el health."""
+    try:
+        from app.core.cache import _redis_client
+        from app.services.provider_brake import open_brakes
+
+        return open_brakes(_redis_client())
+    except Exception:  # noqa: BLE001 - el estado del freno nunca tumba el health
+        return []
+
+
 def _data_sources_detail() -> dict:
     """Detalle operativo completo: vendors, latencias, cuota y frenos."""
     registry = get_data_source_registry()
@@ -221,15 +234,7 @@ def _data_sources_detail() -> dict:
     for source in summary["sources"]:
         if source["name"] == "Alpha Vantage":
             source["quota"] = quota
-    # Frenos por proveedor (429) abiertos, con TTL restante. Solo lectura en
-    # Redis (cero llamadas HTTP); incluye los breakers legacy de gdelt y sec.
-    try:
-        from app.core.cache import _redis_client
-        from app.services.provider_brake import open_brakes
-
-        summary["provider_brakes"] = open_brakes(_redis_client())
-    except Exception:  # noqa: BLE001 - el estado del freno nunca tumba el health
-        summary["provider_brakes"] = []
+    summary["provider_brakes"] = _open_provider_brakes()
     return summary
 
 
@@ -245,5 +250,14 @@ async def data_sources_health(request: Request) -> dict:
     """
     if not await _full_detail_access(request):
         # Sin summary(): el carril anonimo no serializa vendors ni estados.
-        return {"overall_status": get_data_source_registry().overall_status()}
+        # El registry es memoria de ESTE proceso y la ingesta corre en el
+        # scheduler (otro servicio): sin peticiones que registren fuentes
+        # aquí, el agregado era siempre "unknown" en producción (A14,
+        # 12-dic-2026, pese a #8013). Los frenos 429 viven en Redis y sí
+        # son cross-proceso: un freno abierto degrada el agregado anónimo
+        # sin revelar qué proveedor ni su TTL.
+        overall = get_data_source_registry().overall_status()
+        if overall != "degraded" and _open_provider_brakes():
+            overall = "degraded"
+        return {"overall_status": overall}
     return _data_sources_detail()
