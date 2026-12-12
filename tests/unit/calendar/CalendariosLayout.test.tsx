@@ -17,6 +17,11 @@ describe('CalendariosLayout', () => {
         );
         expect(screen.getByRole('link', { name: 'Catalizadores' })).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Macro y 8-K' })).toBeInTheDocument();
+        // A15: resultados, dividendos e IPOs tienen pestaña propia; IPOs
+        // no tenía ningún enlace entrante en toda la app.
+        expect(screen.getByRole('link', { name: 'Resultados' })).toHaveAttribute('href', '/calendar/resultados');
+        expect(screen.getByRole('link', { name: 'Dividendos' })).toHaveAttribute('href', '/calendar/dividendos');
+        expect(screen.getByRole('link', { name: 'IPOs' })).toHaveAttribute('href', '/calendar/ipos');
         expect(screen.getByText('contenido de la ruta')).toBeInTheDocument();
     });
 });
