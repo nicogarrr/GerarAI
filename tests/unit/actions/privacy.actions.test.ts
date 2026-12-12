@@ -12,6 +12,13 @@ const m = vi.hoisted(() => ({
     accessDelete: vi.fn(),
     accountDelete: vi.fn(),
     tradeDelete: vi.fn(),
+    approvalDelete: vi.fn(),
+    attemptDelete: vi.fn(),
+    demoAccountFindOne: vi.fn(),
+    demoTradeFind: vi.fn(),
+    accessFindOne: vi.fn(),
+    approvalFindOne: vi.fn(),
+    userFindOne: vi.fn(),
 }));
 
 vi.mock('next/headers', () => ({ headers: async () => new Headers() }));
@@ -23,10 +30,21 @@ vi.mock('@/lib/auth/research-identity', () => ({ researchIdentityHeaders: m.iden
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: m.requireUser }));
 vi.mock('@/database/mongoose', () => ({ connectToDatabase: m.connect }));
 vi.mock('@/lib/env', () => ({ env: { BETTER_AUTH_SECRET: 'secret-xyz' } }));
-vi.mock('@/database/models/access-request.model', () => ({ AccessRequest: { deleteMany: m.accessDelete } }));
 vi.mock('@/database/models/manual-demo.model', () => ({
-    ManualDemoAccount: { deleteMany: m.accountDelete },
-    ManualDemoTrade: { deleteMany: m.tradeDelete },
+    ManualDemoAccount: { deleteMany: m.accountDelete, findOne: m.demoAccountFindOne },
+    ManualDemoTrade: { deleteMany: m.tradeDelete, find: m.demoTradeFind },
+}));
+vi.mock('@/database/models/access-request.model', () => ({
+    AccessRequest: { deleteMany: m.accessDelete, findOne: m.accessFindOne },
+}));
+vi.mock('@/database/models/account-approval.model', () => ({
+    AccountApproval: { deleteMany: m.approvalDelete, findOne: m.approvalFindOne },
+}));
+vi.mock('@/database/models/signup-gate.model', () => ({
+    SignupAttempt: { deleteMany: m.attemptDelete },
+}));
+vi.mock('@/lib/auth/signup-gate', () => ({
+    emailMailboxKey: (email: string) => `mb:${email}`,
 }));
 
 import { AppError } from '@/lib/types/errors';
@@ -41,7 +59,15 @@ beforeEach(() => {
     m.requireUser.mockResolvedValue(USER);
     m.callAuth.mockResolvedValue({});
     m.identity.mockResolvedValue({ 'x-research-user': 'u1' });
-    m.connect.mockResolvedValue({ connection: { db: {} } });
+    m.connect.mockResolvedValue({ connection: { db: { collection: () => ({ findOne: m.userFindOne }) } } });
+    const lean = (value: unknown) => ({ lean: async () => value });
+    m.demoAccountFindOne.mockImplementation(() => lean({ _id: 'd1', userId: 'u1', cashEUR: 90000 }));
+    m.demoTradeFind.mockImplementation(() => lean([{ _id: 't1', userId: 'u1', symbol: 'ACME' }]));
+    m.accessFindOne.mockImplementation(() => lean({ _id: 'a1', email: 'nico@example.com', ipHash: 'hash-secreto' }));
+    m.approvalFindOne.mockImplementation(() => lean({ _id: 'ap1', userId: 'u1', decision: 'approved', claimId: 'claim-secreto' }));
+    m.userFindOne.mockResolvedValue({ _id: 'u1', username: 'nico', termsVersion: 'sha256:abc', legalAcceptedAt: '2026-01-01' });
+    m.approvalDelete.mockResolvedValue({});
+    m.attemptDelete.mockResolvedValue({});
     m.residue.mockResolvedValue(undefined);
     m.createToken.mockReturnValue('reauth-token');
     m.getSession.mockResolvedValue({ user: { email: 'nico@example.com', name: 'Nico', country: 'ES' } });
@@ -132,7 +158,7 @@ describe('deleteAccount - orden de destrucción', () => {
         expect(r.message).toContain('doble factor');
     });
     it('sin db de Mongo en la limpieza final tampoco declara éxito', async () => {
-        m.connect.mockResolvedValueOnce({ connection: { db: {} } }).mockResolvedValueOnce({ connection: {} });
+        m.connect.mockResolvedValueOnce({ connection: { db: { collection: () => ({}) } } }).mockResolvedValueOnce({ connection: {} });
         const r = await deleteAccount({ confirmation: 'nico@example.com', password: 'p' });
         expect(r.success).toBe(false);
     });
@@ -151,7 +177,9 @@ describe('deleteAccount - orden de destrucción', () => {
         expect(m.tradeDelete).toHaveBeenCalledWith({ userId: 'u1' });
         expect(m.createToken).toHaveBeenCalledWith('u1', 'secret-xyz');
         expect(m.callAuth.mock.calls[1]).toEqual(['/delete-user', { password: 'pw' }, { 'x-delete-reauth': 'reauth-token' }]);
-        expect(m.residue).toHaveBeenCalledWith({}, USER);
+        expect(m.approvalDelete).toHaveBeenCalledWith({ userId: 'u1' });
+        expect(m.attemptDelete).toHaveBeenCalledWith({ $or: [{ userId: 'u1' }, { mailboxKey: 'mb:nico@example.com' }] });
+        expect(m.residue).toHaveBeenCalledWith(expect.objectContaining({ collection: expect.any(Function) }), USER);
     });
 });
 
@@ -165,6 +193,15 @@ describe('exportAccountData', () => {
         expect(parsed.positions).toEqual([1]);
         expect(parsed.profile.tier).toBe('x');
         expect(parsed.profile.account).toMatchObject({ email: 'nico@example.com', country: 'ES', riskTolerance: null });
+        // Datos Mongo: demo manual, solicitud, aprobacion y aceptacion legal,
+        // sin campos internos (ipHash, claimId, _id).
+        expect(parsed.manualDemo.account.cashEUR).toBe(90000);
+        expect(parsed.manualDemo.trades[0].symbol).toBe('ACME');
+        expect(parsed.accessRequest.email).toBe('nico@example.com');
+        expect(parsed.accountApproval.decision).toBe('approved');
+        expect(parsed.profile.accountRecord).toMatchObject({ username: 'nico', termsVersion: 'sha256:abc' });
+        expect(r.content).not.toContain('hash-secreto');
+        expect(r.content).not.toContain('claim-secreto');
         expect(m.identity).toHaveBeenCalledWith({ method: 'GET', path: '/api/privacy/export' });
     });
     it('si la sesión falla usa el usuario autenticado como perfil mínimo', async () => {
@@ -176,6 +213,10 @@ describe('exportAccountData', () => {
     it('backend inaccesible: error 503 tipado', async () => {
         fetchMock.mockRejectedValueOnce(new Error('x'));
         await expect(exportAccountData()).rejects.toMatchObject({ code: 'PRIVACY_BACKEND_UNAVAILABLE', statusCode: 503 });
+    });
+    it('si Mongo no responde, el export falla en voz alta en vez de omitir datos', async () => {
+        m.connect.mockRejectedValueOnce(new Error('mongo down'));
+        await expect(exportAccountData()).rejects.toMatchObject({ code: 'PRIVACY_MONGO_UNAVAILABLE', statusCode: 503 });
     });
     it('backend responde error: propaga su estado sin devolver datos', async () => {
         fetchMock.mockResolvedValueOnce(okResponse({}, 500));

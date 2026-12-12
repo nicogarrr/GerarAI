@@ -14,6 +14,9 @@ import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { connectToDatabase } from '@/database/mongoose';
 import { env } from '@/lib/env';
 import { AccessRequest } from '@/database/models/access-request.model';
+import { AccountApproval } from '@/database/models/account-approval.model';
+import { SignupAttempt } from '@/database/models/signup-gate.model';
+import { emailMailboxKey } from '@/lib/auth/signup-gate';
 import {
     ManualDemoAccount,
     ManualDemoTrade,
@@ -66,6 +69,65 @@ async function sessionProfile(fallback: {
     }
 }
 
+/** Quita campos internos de un documento Mongo antes de exportarlo. */
+function portableDoc(doc: unknown): Record<string, unknown> | null {
+    if (!doc || typeof doc !== 'object') return null;
+    const { _id, __v, ipHash, claimId, processingAt, processingAction, ...rest } =
+        doc as Record<string, unknown>;
+    void _id; void __v; void ipHash; void claimId;
+    void processingAt; void processingAction;
+    return rest;
+}
+
+/**
+ * Datos del usuario que viven en Mongo (fuera del backend de investigacion):
+ * demo manual, solicitud de acceso, registro de aprobacion y la evidencia de
+ * aceptacion legal guardada en el documento `user` (Better Auth no la devuelve
+ * en sesion: `returned: false`). Sin esto el export decia «todos mis datos»
+ * dejando fuera una parte real de la cuenta. Si Mongo no responde se falla en
+ * voz alta: un export incompleto en silencio es peor que un error reintentable.
+ */
+async function mongoAccountData(user: { id: string; email?: string | null }) {
+    const email = (user.email ?? '').trim().toLowerCase();
+    try {
+        const mongoose = await connectToDatabase();
+        const db = mongoose?.connection?.db;
+        if (!db) throw new Error('MongoDB unavailable');
+        const [demoAccount, demoTrades, accessRequest, approval, userDoc] =
+            await Promise.all([
+                ManualDemoAccount.findOne({ userId: user.id }).lean(),
+                ManualDemoTrade.find({ userId: user.id }).lean(),
+                email ? AccessRequest.findOne({ email }).lean() : null,
+                AccountApproval.findOne({ userId: user.id }).lean(),
+                db.collection('user').findOne(
+                    { _id: user.id },
+                    {
+                        projection: {
+                            username: 1, emailVerified: 1, twoFactorEnabled: 1,
+                            accountStatus: 1, termsVersion: 1, privacyVersion: 1,
+                            legalAcceptedAt: 1, createdAt: 1, updatedAt: 1,
+                        },
+                    },
+                ),
+            ]);
+        return {
+            account: portableDoc(userDoc),
+            manualDemo: {
+                account: portableDoc(demoAccount),
+                trades: demoTrades.map(portableDoc),
+            },
+            accessRequest: portableDoc(accessRequest),
+            accountApproval: portableDoc(approval),
+        };
+    } catch {
+        throw new AppError(
+            'No se pudieron leer todos tus datos para la exportación. Inténtalo de nuevo en unos minutos.',
+            'PRIVACY_MONGO_UNAVAILABLE',
+            503,
+        );
+    }
+}
+
 /**
  * Descarga el JSON completo del tenant firmado y le añade el perfil que vive
  * en Mongo/Better Auth. El backend solo devuelve datos del principal firmado.
@@ -98,6 +160,7 @@ export async function exportAccountData(): Promise<AccountExportResult> {
     }
     const payload = await response.json() as Record<string, unknown>;
     const profile = await sessionProfile(user);
+    const mongo = await mongoAccountData(user);
     const content = JSON.stringify(
         {
             ...payload,
@@ -106,7 +169,12 @@ export async function exportAccountData(): Promise<AccountExportResult> {
                     ? payload.profile as Record<string, unknown>
                     : {}),
                 account: profile,
+                // Evidencia de aceptacion y estado de la cuenta (Mongo).
+                accountRecord: mongo.account,
             },
+            manualDemo: mongo.manualDemo,
+            accessRequest: mongo.accessRequest,
+            accountApproval: mongo.accountApproval,
         },
         null,
         2,
@@ -206,10 +274,19 @@ export async function deleteAccount(input: {
 
     try {
         await connectToDatabase();
+        const mailboxKey = emailMailboxKey(email);
         await Promise.all([
             AccessRequest.deleteMany({ email }),
             ManualDemoAccount.deleteMany({ userId: user.id }),
             ManualDemoTrade.deleteMany({ userId: user.id }),
+            // Registro de aprobacion (email+nombre) e intentos de alta del
+            // gate (userId y clave de buzon): antes sobrevivian al borrado.
+            AccountApproval.deleteMany({ userId: user.id }),
+            SignupAttempt.deleteMany(
+                mailboxKey
+                    ? { $or: [{ userId: user.id }, { mailboxKey }] }
+                    : { userId: user.id },
+            ),
         ]);
     } catch (error: unknown) {
         // Los datos de investigación ya no existen; no se finge que la cuenta
