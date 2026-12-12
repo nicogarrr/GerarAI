@@ -23,6 +23,20 @@ test('el Dockerfile declara ARG APP_BUILD_SHA y lo exporta antes de npm run buil
   assert.ok(build > env, 'ARG/ENV deben ir antes de npm run build');
 });
 
+test('el stage runner repite APP_BUILD_SHA en runtime y el builder da heap al typecheck', () => {
+  const runner = dockerfile.indexOf('FROM base AS runner');
+  assert.ok(runner >= 0, 'falta el stage runner');
+  const runnerArg = dockerfile.indexOf('ARG APP_BUILD_SHA', runner);
+  const runnerEnv = dockerfile.indexOf('ENV APP_BUILD_SHA=$APP_BUILD_SHA', runner);
+  assert.ok(runnerArg > runner, 'falta ARG APP_BUILD_SHA en el runner (env runtime)');
+  assert.ok(runnerEnv > runnerArg, 'falta ENV APP_BUILD_SHA en el runner');
+  // Sin heap extra, la fase TypeScript de next build muere por OOM (A14) y
+  // el pipeline vuelve al workaround ignoreBuildErrors=true.
+  const heap = dockerfile.indexOf('ENV NODE_OPTIONS=--max-old-space-size=4096');
+  const build = dockerfile.indexOf('RUN npm run build');
+  assert.ok(heap >= 0 && heap < build, 'falta NODE_OPTIONS con heap antes de npm run build');
+});
+
 test('docker-compose.frontend.yml pasa APP_BUILD_SHA como build arg sin hacerlo obligatorio', () => {
   assert.match(compose, /^\s+APP_BUILD_SHA: \$\{APP_BUILD_SHA:-\}\s*$/m);
   assert.doesNotMatch(compose, /APP_BUILD_SHA:\?/);
