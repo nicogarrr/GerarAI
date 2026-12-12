@@ -21,6 +21,7 @@ from app.llm.chat_provider import fallback_notice
 from app.llm.interactive_deadline import complete_with_deadline
 from app.llm.reasoning_sections import chat_reasoning_effort
 from app.schemas import ChatResponse, SynthesisSection
+from app.schemas.api import ChatRisk
 from app.services.budget import BudgetController, BudgetExceededError
 from app.services.langfuse_client import LangfuseTracer
 from app.services.llm_output_guard import _english_hits, _spanish_hits, inspect_response_text
@@ -1380,6 +1381,7 @@ class ChatSynthesisService:
                 baseline.model = response.model
                 baseline.confidence = confidence
                 baseline.insufficient_data = insufficient
+                baseline.risks = self._derived_risks(baseline.sources, insufficient=insufficient)
                 baseline.llm_trace = {
                     **trace.metadata,
                     "model": response.model,
@@ -1412,6 +1414,9 @@ class ChatSynthesisService:
                 baseline.model = "deterministic"
                 baseline.confidence = self._baseline_confidence(baseline)
                 baseline.insufficient_data = baseline.confidence < 0.5
+                baseline.risks = self._derived_risks(
+                    baseline.sources, insufficient=baseline.insufficient_data
+                )
                 baseline.llm_trace = {
                     **trace.metadata,
                     "model": "deterministic",
@@ -1732,16 +1737,28 @@ class ChatSynthesisService:
             # (esquema unificado); sin doctrina usada la prosa no se presenta
             # como respaldada.
             sources=used_sources,
+            # Riesgos derivados de la evidencia adjunta (A19), igual que en
+            # la sintesis con empresa: doctrina sin hechos financieros es
+            # un riesgo visible, no una nota al pie.
+            risks=self._derived_risks(used_sources, insufficient=not used_sources),
             proposed_actions=[],
             model=guarded.response.model,
             prompt_version=GENERAL_PROMPT_VERSION,
-            confidence=0,
+            # Confianza derivada de la doctrina REALMENTE usada (A19):
+            # antes era 0 siempre y el panel la ocultaba, asi que una
+            # respuesta de doctrina con tres cartas citadas se veia igual
+            # que una sin respaldo. Techo 0,65: doctrina general nunca
+            # respalda como un hecho financiero verificado (techo 0,85).
+            confidence=(
+                round(min(0.65, 0.30 + 0.08 * len(used_sources)), 4) if used_sources else 0
+            ),
             llm_trace={
                 "path": "general",
                 "provider": guarded.response.provider,
                 "fallback_trail": list(guarded.response.fallback_trail),
                 "cost": spent["cost"],
                 "doctrine_chunks": len(doctrine),
+                "confidence_source": "derived_from_used_doctrine_sources",
             },
         )
 
@@ -1795,6 +1812,7 @@ class ChatSynthesisService:
             return ChatResponse(
                 answer=f"{baseline.answer.strip()}\n\n{nd}",
                 sources=data_sources,
+                risks=ChatSynthesisService._derived_risks(data_sources, insufficient=True),
                 proposed_actions=baseline.proposed_actions,
                 proposed_action_targets=baseline.proposed_action_targets,
                 model="deterministic",
@@ -1885,6 +1903,45 @@ class ChatSynthesisService:
                         f"{section.key!r}"
                     )
         return [by_key[key] for key in SECTION_ORDER]
+
+    @staticmethod
+    def _derived_risks(sources: list, *, insufficient: bool) -> list[ChatRisk]:
+        """Riesgos tipados derivados de la evidencia, no del modelo (A19).
+
+        Mismo principio que la confianza derivada (#8145): lo que el modelo
+        declara sobre si mismo no es evidencia. Cada riesgo sale de un
+        hecho comprobable de la respuesta (suficiencia re-derivada, numero
+        y tipo de fuentes adjuntas).
+        """
+        risks: list[ChatRisk] = []
+        if insufficient:
+            risks.append(ChatRisk(
+                kind="insufficient_data",
+                detail="Datos insuficientes: la evidencia disponible no permite una conclusión confirmada.",
+            ))
+        if not sources:
+            risks.append(ChatRisk(
+                kind="no_sources",
+                detail="Sin fuentes adjuntas: esta respuesta no se puede verificar desde aquí.",
+            ))
+            return risks
+        if len(sources) == 1:
+            risks.append(ChatRisk(
+                kind="single_source",
+                detail="Una sola fuente respalda esta respuesta; contrástala antes de usarla.",
+            ))
+        types = {source.get("type") for source in sources if isinstance(source, dict)}
+        if "financial_fact" not in types:
+            risks.append(ChatRisk(
+                kind="no_financial_facts",
+                detail="Sin hechos financieros verificados entre las fuentes de esta respuesta.",
+            ))
+        if "knowledge_chunk" in types:
+            risks.append(ChatRisk(
+                kind="doctrine_not_company_data",
+                detail="Incluye doctrina de la biblioteca: principios generales, no datos actuales de una empresa.",
+            ))
+        return risks
 
     @staticmethod
     def _baseline_confidence(baseline: ChatResponse) -> float:

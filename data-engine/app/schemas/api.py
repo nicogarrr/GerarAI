@@ -789,10 +789,30 @@ class ProposedActionTarget(BaseModel):
     panel_action: Literal["focus-ticker"] | None = None
 
 
+class ChatRisk(BaseModel):
+    """Riesgo tipado de una respuesta del Cerebro (A19).
+
+    Derivado en servidor de la evidencia verificada (fuentes, suficiencia),
+    nunca declarado por el modelo: igual que la confianza (#8145), un
+    modelo puede declarar «sin riesgos» con una sola fuente. ``kind`` es
+    el contrato estable para la UI; ``detail`` es el texto visible.
+    """
+
+    kind: Literal[
+        "insufficient_data",
+        "no_sources",
+        "single_source",
+        "no_financial_facts",
+        "doctrine_not_company_data",
+    ]
+    detail: str = Field(min_length=1, max_length=500)
+
+
 class ChatResponse(BaseModel):
     answer: str
     sections: list[SynthesisSection] = Field(default_factory=list)
     sources: list[dict]
+    risks: list[ChatRisk] = Field(default_factory=list)
     blocked: bool = False
     proposed_actions: list[str] = Field(default_factory=list)
     proposed_action_targets: list[ProposedActionTarget] = Field(default_factory=list)
