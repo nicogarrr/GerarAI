@@ -72,7 +72,9 @@
     "snoozed": "Alerta silenciada hasta {date}",
     "reactivated": "Alerta reactivada",
     "bulkSnoozed": "{count} alertas silenciadas hasta {date}",
-    "bulkDeleted": "{count} alertas eliminadas"
+    "bulkDeleted": "{count} alertas eliminadas",
+    "bulkPartialSnoozed": "{done} de {total} alertas silenciadas hasta {date}; {failed} fallaron",
+    "bulkPartialDeleted": "{done} de {total} alertas eliminadas; {failed} fallaron"
   },
   "telegram": {
     "configured": "Canal Telegram configurado en el servidor",
@@ -331,7 +333,8 @@
     "selectedCount": "Seleccionadas: {count}",
     "bulkSnooze": "Pausar seleccionadas",
     "bulkDelete": "Eliminar seleccionadas",
-    "clearSelection": "Quitar selección"
+    "clearSelection": "Quitar selección",
+    "bulkProgress": "Procesando {done} de {total}…"
   },
   "retryAll": "Reintentar todo"
 }

@@ -72,7 +72,9 @@
     "snoozed": "Alert muted until {date}",
     "reactivated": "Alert reactivated",
     "bulkSnoozed": "{count} alerts snoozed until {date}",
-    "bulkDeleted": "{count} alerts deleted"
+    "bulkDeleted": "{count} alerts deleted",
+    "bulkPartialSnoozed": "{done} of {total} alerts snoozed until {date}; {failed} failed",
+    "bulkPartialDeleted": "{done} of {total} alerts deleted; {failed} failed"
   },
   "telegram": {
     "configured": "Telegram channel configured on the server",
@@ -331,7 +333,8 @@
     "selectedCount": "Selected: {count}",
     "bulkSnooze": "Pause selected",
     "bulkDelete": "Delete selected",
-    "clearSelection": "Clear selection"
+    "clearSelection": "Clear selection",
+    "bulkProgress": "Processing {done} of {total}…"
   },
   "retryAll": "Retry everything"
 }

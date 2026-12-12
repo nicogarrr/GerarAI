@@ -93,6 +93,12 @@ describe('AlertsList en lote (A13-F2a)', () => {
         expect(screen.getByText('Seleccionadas: 2')).toBeInTheDocument();
     });
 
+    it('con un lote en curso la barra anuncia el progreso n de m', () => {
+        setup([mk('a1', 'SAN'), mk('a2', 'ASTS')], { busy: { snoozing: null, deleting: null, bulk: true, bulkProgress: { done: 1, total: 2 } } });
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Seleccionar las alertas de esta página' }));
+        expect(screen.getByText('Procesando 1 de 2…')).toBeInTheDocument();
+    });
+
     it('sin acciones en lote no hay checkboxes ni barra de lote', () => {
         setup([mk('a1', 'SAN')], { actions: { onEdit: vi.fn(), onSnooze: vi.fn(), onReactivate: vi.fn(), onDelete: vi.fn() } });
         expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
