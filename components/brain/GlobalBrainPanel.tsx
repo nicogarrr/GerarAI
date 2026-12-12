@@ -204,6 +204,14 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
     const echo = replyEcho?.contextKey === contextKey ? replyEcho.echo : null;
     const [input, setInput] = useState(() => openDetail?.detail?.question?.slice(0, 2000) ?? '');
     const [loading, setLoading] = useState(false);
+    // Segundos esperando la respuesta en curso (A21 escritorio): la espera
+    // puede llegar a 65 s (120 s en análisis) y antes solo había un spinner
+    // sin texto visible, indistinguible de un cuelgue.
+    const [elapsedSeconds, setElapsedSeconds] = useState(0);
+    // Generación del envío en curso: «Dejar de esperar» la incrementa y la
+    // respuesta tardía de ese envío se descarta al llegar (la petición puede
+    // seguir en el servidor; no se promete cancelarla, solo no mostrarla).
+    const sendGenerationRef = useRef(0);
     // Estado de timeout de espera (ver constantes de arriba): la última
     // pregunta enviada, para reenviarla tal cual con el botón de reintento.
     const [timedOut, setTimedOut] = useState(false);
@@ -358,6 +366,17 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
         return () => window.clearTimeout(id);
     }, [loading, responseTimeoutMs]);
 
+    // Contador visible de la espera: arranca en 0 con cada envío y se para
+    // al llegar la respuesta, al timeout o al dejar de esperar.
+    useEffect(() => {
+        if (!loading) return;
+        const startedAt = Date.now();
+        const id = window.setInterval(() => {
+            setElapsedSeconds(Math.floor((Date.now() - startedAt) / 1000));
+        }, 1000);
+        return () => window.clearInterval(id);
+    }, [loading]);
+
     // Un cambio de ruta o filtro compatible invalida el eco anterior.
     const [previousContextKey, setPreviousContextKey] = useState(contextKey);
     if (previousContextKey !== contextKey) {
@@ -435,9 +454,12 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
 
     // Consulta al RAG de doctrina: la comparten el modo biblioteca (knowledge)
     // y el enrutado de preguntas "de biblioteca" del chat general.
-    async function askLibrary(userMsg: string, scope: 'letters' | 'library', docAuthor: string, mode: 'respuesta' | 'analisis', documentId?: number, ticker?: string) {
+    async function askLibrary(userMsg: string, scope: 'letters' | 'library', docAuthor: string, mode: 'respuesta' | 'analisis', documentId?: number, ticker?: string, generation?: number) {
+        // Si el usuario dejó de esperar, la respuesta tardía se descarta.
+        const stale = () => generation !== undefined && sendGenerationRef.current !== generation;
         try {
             const outcome = await askKnowledgeResult(userMsg, scope, docAuthor, mode, page, documentId, ticker);
+            if (stale()) return;
             if (!outcome.ok) {
                 setMessages(prev => [...prev, { role: 'assistant', content: outcome.message }]);
                 return;
@@ -446,10 +468,11 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
             const text = result.analysis ? analysisToText(result.analysis, analysisLabels(t)) : (result.answers ?? []).map(a => `${a.text ?? ''}\n«${a.citation.quote}» (${a.citation.author ?? t('brain.library.unregisteredAuthor')} · ${a.citation.title}${a.citation.page_number !== null ? ` · ${t('brain.library.pageN', { n: a.citation.page_number })}` : ''} · ${t('brain.library.chunkN', { n: a.citation.chunk_index + 1 })}${a.citation.publication_date ? ` · ${a.citation.publication_date}` : ''})`).join('\n\n');
             setMessages(prev => [...prev, { role: 'assistant', content: text || result.message || t('brain.panel.noLibraryData'), library: result }]);
         } catch (error) {
+            if (stale()) return;
             const expired = typeof error === 'object' && error !== null && 'statusCode' in error && error.statusCode === 401;
             const message = expired ? t('brain.panel.sessionExpired') : error instanceof Error && /sesión|sesi[oó]n|401/i.test(error.message) ? error.message : t('brain.panel.libraryError');
             setMessages(prev => [...prev, { role: 'assistant', content: message }]);
-        } finally { setLoading(false); }
+        } finally { if (!stale()) setLoading(false); }
     }
 
     async function handleSend(question?: string, handoffSeq?: number) {
@@ -505,11 +528,14 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
         // con el recortado (`userMsg`) un envío con espacios alrededor no
         // coincidía nunca y el borrador no se limpiaba.
         setInput(current => current === rawAtSend ? '' : current);
+        setElapsedSeconds(0);
         setLoading(true);
         setTimedOut(false);
+        const generation = ++sendGenerationRef.current;
+        const stale = () => sendGenerationRef.current !== generation;
 
         if (knowledge) {
-            await askLibrary(userMsg, knowledge.scope, author, analysis ? 'analisis' : 'respuesta', knowledge.documentId, libraryTicker.trim() || undefined);
+            await askLibrary(userMsg, knowledge.scope, author, analysis ? 'analisis' : 'respuesta', knowledge.documentId, libraryTicker.trim() || undefined, generation);
             return;
         }
         const cleanTicker = guideTicker.trim().toUpperCase();
@@ -529,6 +555,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                     page,
                     history,
                 });
+                if (stale()) return;
                 if (result.context) setReplyEcho({ contextKey, echo: result.context });
                 setMessages(prev => [...prev, {
                     role: 'assistant',
@@ -536,9 +563,9 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                     guide: result,
                 }]);
             } catch {
-                setMessages(prev => [...prev, { role: 'assistant', content: t('brain.panel.guideError') }]);
+                if (!stale()) setMessages(prev => [...prev, { role: 'assistant', content: t('brain.panel.guideError') }]);
             } finally {
-                setLoading(false);
+                if (!stale()) setLoading(false);
             }
             return;
         }
@@ -548,13 +575,14 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
         // Doctrina + cartera o + ticker sigue en el chat general (ruta mixta
         // o de empresa), que la biblioteca no puede reproducir.
         if (isDoctrineLibraryQuestion(userMsg)) {
-            await askLibrary(userMsg, 'library', '', 'respuesta');
+            await askLibrary(userMsg, 'library', '', 'respuesta', undefined, undefined, generation);
             return;
         }
         try {
             const result = chatModel
                 ? await chatWithPortfolio(userMsg, userId, chatPage, history, chatModel)
                 : await chatWithPortfolio(userMsg, userId, chatPage, history);
+            if (stale()) return;
             if (result.context) setReplyEcho({ contextKey, echo: result.context });
             if (result.success) {
                 setMessages(prev => [...prev, { role: 'assistant', content: result.message, citations: result.citations, viewUsed: view && typeof result.context?.view_used === 'boolean' ? result.context.view_used : undefined, experts: result.experts, expertsTimedOut: result.expertsTimedOut, expertSummary: result.expertSummary, proposedActions: resolveProposedActions(result.proposedActions ?? [], result.proposedActionTargets), confidence: result.confidence ?? null, risks: result.risks ?? [] }]);
@@ -564,11 +592,25 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                 setMessages(prev => [...prev, { role: 'assistant', content: result.message || t('brain.panel.unknownError') }]);
             }
         } catch {
-            setMessages(prev => [...prev, { role: 'assistant', content: t('brain.panel.responseError') }]);
+            if (!stale()) setMessages(prev => [...prev, { role: 'assistant', content: t('brain.panel.responseError') }]);
         } finally {
-            setLoading(false);
+            if (!stale()) setLoading(false);
         }
     }
+
+    // Dejar de esperar (A21 escritorio): no cancela la petición en el
+    // servidor —no se promete—, pero libera el panel al momento, descarta
+    // la respuesta tardía (generación) y devuelve la pregunta al cuadro
+    // para editarla o reenviarla. La nota en la conversación lo dice tal cual.
+    const stopWaiting = () => {
+        if (!loading) return;
+        sendGenerationRef.current += 1;
+        setLoading(false);
+        setTimedOut(false);
+        setMessages(prev => [...prev, { role: 'assistant', content: t('brain.panel.stoppedWaiting') }]);
+        setInput(current => current.trim() ? current : (lastQuestion ?? current));
+        inputRef.current?.focus();
+    };
 
     // Reintento tras el timeout: reenvía la última pregunta tal cual.
     // handleSend admite la pregunta como argumento, así que no hace falta
@@ -778,8 +820,19 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                                     <Bot aria-hidden="true" className="h-3 w-3 text-white" />
                                 </div>
                                 <div role="status" aria-live="polite" className="p-3 rounded-lg bg-surface-2 border border-gray-700/70 rounded-tl-none">
-                                    <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin text-indigo-400" />
-                                    <span className="sr-only">{knowledge && analysis ? t('brain.panel.preparingAnalysis') : t('brain.panel.writing')}</span>
+                                    <div className="flex items-center gap-2">
+                                        <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin text-indigo-400" />
+                                        {/* Texto visible con los segundos: antes solo
+                                            había spinner (el texto era sr-only) y una
+                                            espera de 65 s parecía un cuelgue. El contador
+                                            va aria-hidden para no anunciar cada segundo;
+                                            el lector de pantalla oye el texto estable. */}
+                                        <span aria-hidden="true" className="text-sm text-slate-300">{knowledge && analysis ? t('brain.panel.preparingAnalysis') : t('brain.panel.writingElapsed', { seconds: elapsedSeconds })}</span>
+                                        <span className="sr-only">{knowledge && analysis ? t('brain.panel.preparingAnalysis') : t('brain.panel.writing')}</span>
+                                    </div>
+                                    <Button type="button" variant="outline" size="sm" onClick={stopWaiting} className="mt-2 min-h-11">
+                                        {t('brain.panel.stopWaiting')}
+                                    </Button>
                                 </div>
                             </div>
                         </div>
