@@ -28,6 +28,9 @@ async function getHandler(request: Request) {
     response = await fetch(upstream.toString(), {
       headers: await researchIdentityHeaders({ method: 'GET', path }),
       cache: 'no-store',
+      // A16 rendimiento: era de los pocos proxies sin plazo; un backend
+      // colgado dejaba la descarga (JSON/CSV) pendiente sin limite.
+      signal: AbortSignal.timeout(25_000),
     });
   } catch {
     return NextResponse.json({ detail: 'Motor de research no disponible' }, { status: 502 });
