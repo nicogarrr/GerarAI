@@ -62,7 +62,7 @@ describe('SotpBreakdownView', () => {
     expect(screen.getByTestId('sotp-total').textContent).toContain('155,82');
     const table = screen.getByRole('table');
     expect(within(table).getByText('AST Defense (radar, DoD, OTAN)')).toBeTruthy();
-    expect(table.textContent).toContain('× 18x = 21.384 M en 2030');
+    expect(table.textContent).toContain('× 18x = 21.384 M USD en 2030');
     expect(table.textContent).toContain('41,48');
     expect(screen.getByText(/Borrador de ejemplo con los supuestos de Nico/)).toBeTruthy();
     const sens = screen.getByTestId('sotp-sensitivity');
