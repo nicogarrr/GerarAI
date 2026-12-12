@@ -1,5 +1,6 @@
 import { cleanThesisMarkdown } from '@/lib/research/thesis-text';
 import { thesisCodeLabel } from '@/lib/research/thesis-code-label';
+import { MarkdownImage } from '@/components/research/MarkdownImage';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
@@ -35,6 +36,11 @@ export const markdownComponents: Components = {
               rel="noopener noreferrer"
               {...props}
             />
+          ),
+          // Sin carga automática de imágenes externas (exfiltración por
+          // markdown del LLM/documentos): enlace, no <img> (MarkdownImage).
+          img: ({ node: _node, src, alt, title }) => (
+            <MarkdownImage src={typeof src === 'string' ? src : undefined} alt={alt} title={title} />
           ),
           code: ({ node: _node, className, ...props }) => (
             <code
