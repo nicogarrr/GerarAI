@@ -463,9 +463,14 @@ def _latest_price(db: Session, ticker: str | None) -> dict[str, Any] | None:
 
 def deal_payload(db: Session, row: PublicDeal, *, today: date) -> dict[str, Any]:
     current = _latest_price(db, row.target_ticker)
+    # Sin misma divisa no hay spread: precio cash USD contra cotizacion en
+    # otra moneda daria una ganancia inventada (regla FX de la ficha).
+    same_currency = bool(
+        current and str(current["currency"]).upper() == str(row.currency).upper()
+    )
     math = deal_math(
         cash_price=float(row.cash_price) if row.cash_price is not None else None,
-        current_price=current["price"] if current else None,
+        current_price=current["price"] if current and same_currency else None,
         pre_announcement_price=(
             float(row.pre_announcement_price)
             if row.pre_announcement_price is not None
