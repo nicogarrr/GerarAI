@@ -184,6 +184,33 @@ describe('service worker: política de caché', () => {
         expect(await res.text()).toContain('Sin conexión');
         expect(sw.cachesMock.match).not.toHaveBeenCalled();
     });
+
+    it('navegación colgada (radio muerta/portal cautivo): a los 15 s cae al aviso, no espera minutos', async () => {
+        vi.useFakeTimers();
+        try {
+            const sw = makeSw();
+            // Fetch que solo termina cuando el SW aborta: la red ni responde ni falla.
+            sw.fetchMock.mockImplementation((_request: unknown, init?: { signal?: AbortSignal }) =>
+                new Promise((_resolve, reject) => {
+                    init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+                }));
+            const { response } = fireFetch(sw, `${ORIGIN}/research/GOOGL`, { mode: 'navigate' });
+            const pending = response();
+            await vi.advanceTimersByTimeAsync(14_999);
+            let settled = false;
+            void pending.then(() => { settled = true; });
+            await Promise.resolve();
+            expect(settled).toBe(false);
+            await vi.advanceTimersByTimeAsync(1);
+            const res = await pending;
+            const html = await res.text();
+            expect(html).toContain('Sin conexión');
+            // Al volver la red, la página sintética se recarga sola.
+            expect(html).toContain('addEventListener("online"');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
 });
 
 describe('service worker: versionado, skipWaiting controlado y kill-switch', () => {

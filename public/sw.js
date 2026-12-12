@@ -22,7 +22,7 @@
  * sueltan al recargar). Para reactivarlo, despliega otra versión con false:
  * ServiceWorkerRegister lo vuelve a registrar en cada carga.
  */
-const SW_VERSION = '2026-12-11.1';
+const SW_VERSION = '2026-12-12.1';
 const KILL_SWITCH = false;
 const CACHE = `cavaai-static-${SW_VERSION}`;
 const OFFLINE_HTML =
@@ -35,6 +35,9 @@ const OFFLINE_HTML =
   '<main style="text-align:center;padding:24px">' +
   '<h1 style="font-size:20px;color:#f3f4f6">Sin conexión</h1>' +
   '<p style="font-size:14px;color:#9ca3af">GerarAI necesita red para leer tus tesis y datos de mercado.<br>Sin lectura offline: reconecta y vuelve a intentarlo.</p>' +
+  // Al volver la red la pagina se recarga sola: en 3G flojo el usuario no
+  // tiene que estar mirando el aviso para pulsar Reintentar.
+  '<script>addEventListener("online",function(){location.reload()})</' + 'script>' +
   '<button type="button" onclick="location.reload()" style="margin-top:16px;min-height:44px;min-width:44px;padding:10px 20px;border-radius:8px;border:1px solid #374151;background:#1f2937;color:#f3f4f6;font-size:14px;font-weight:600;cursor:pointer">Reintentar</button>' +
   '</main></body></html>';
 
@@ -111,10 +114,18 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate') {
     // Navegaciones: solo red. Sin cache de '/' ni de ninguna ruta autenticada;
     // si la red falla, página sintética honesta (sin lectura offline).
+    // Techo de 15 s: con la radio muerta o un portal cautivo el fetch de
+    // navegación puede colgar minutos (pantalla en blanco en 3G flojo)
+    // antes de que el navegador se rinda; pasado el techo se enseña el
+    // aviso con reintento, que es recuperable, en vez de esperar a ciegas.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15_000);
     event.respondWith(
-      fetch(request).catch(
-        () => new Response(OFFLINE_HTML, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
-      )
+      fetch(request, { signal: controller.signal })
+        .catch(
+          () => new Response(OFFLINE_HTML, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
+        )
+        .finally(() => clearTimeout(timer))
     );
   }
 });
