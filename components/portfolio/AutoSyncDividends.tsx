@@ -37,7 +37,13 @@ export default function AutoSyncDividends({ userId }: { userId: string }) {
             }
             task = (async () => {
                 try {
-                    await syncPortfolioDividends(userId);
+                    const summary = await syncPortfolioDividends(userId);
+                    // A15 flujos: un 200 con 0 empresas sincronizadas no es
+                    // «hecho»: marcarlo done dejaba la pestaña vacía toda la
+                    // sesión sin reintento. Cae al estado failed (botón manual).
+                    if (summary && summary.companies > 0 && summary.synced === 0) {
+                        throw new Error('dividends-auto-sync-zero-coverage');
+                    }
                     try { sessionStorage.setItem(key, 'done'); } catch { /* sin storage */ }
                 } catch (error) {
                     try { sessionStorage.removeItem(key); } catch { /* sin storage */ }

@@ -1123,11 +1123,25 @@ export async function getPortfolioDataQuality(userId: string): Promise<Portfolio
     } catch { return null; }
 }
 
-/** Sincroniza los dividendos de las posiciones del tenant y relee las lecturas cacheadas. */
-export async function syncPortfolioDividends(userId: string): Promise<void> {
+export type PortfolioDividendsSyncSummary = {
+    companies: number;
+    synced: number;
+    unavailable: number;
+};
+
+/** Sincroniza los dividendos de las posiciones del tenant y relee las lecturas cacheadas.
+ *  Devuelve el resumen del backend: A15 flujos, antes se tragaba y la UI
+ *  celebraba «Dividendos sincronizados» aunque el proveedor no hubiera
+ *  entregado ninguna empresa (unavailable = companies, synced = 0). */
+export async function syncPortfolioDividends(userId: string): Promise<PortfolioDividendsSyncSummary> {
     const canonicalUserId = await resolveUserId(userId);
-    await researchRequest('/api/portfolio/dividends/sync', { method: 'POST' });
+    const summary = await researchRequest<PortfolioDividendsSyncSummary>('/api/portfolio/dividends/sync', { method: 'POST' });
     invalidatePortfolioReads(canonicalUserId);
+    return {
+        companies: summary?.companies ?? 0,
+        synced: summary?.synced ?? 0,
+        unavailable: summary?.unavailable ?? 0,
+    };
 }
 
 /** Noticia relacionada con un movimiento de cartera (mismo dia, sin atribucion causal). */

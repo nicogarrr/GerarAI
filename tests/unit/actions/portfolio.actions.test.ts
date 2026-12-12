@@ -438,11 +438,13 @@ describe('lecturas simples', () => {
         expect(researchRequest).toHaveBeenCalledWith('/api/portfolio/dividends/projection', { fast: true });
     });
 
-    it('syncPortfolioDividends sincroniza e invalida', async () => {
-        researchRequest.mockResolvedValue({});
-        await syncPortfolioDividends('tenant-one');
+    it('syncPortfolioDividends sincroniza, invalida y devuelve el resumen', async () => {
+        researchRequest.mockResolvedValue({ companies: 4, synced: 3, unavailable: 1 });
+        const summary = await syncPortfolioDividends('tenant-one');
         expect(researchRequest).toHaveBeenCalledWith('/api/portfolio/dividends/sync', { method: 'POST' });
         expect(invalidate).toHaveBeenCalledWith('portfolio:tenant-one:dividends');
+        // A15 flujos: el resumen no se traga; la UI distingue éxito parcial.
+        expect(summary).toEqual({ companies: 4, synced: 3, unavailable: 1 });
     });
 });
 
