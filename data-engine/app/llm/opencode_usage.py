@@ -39,7 +39,14 @@ MAX_RETRY_AFTER_SECONDS = 24 * 3600.0
 #: (nunca gasta tokens ni genera); TTL corto para no servir una fecha vieja
 #: si la cuota se repuso por otro camino.
 GO_RESETS_CACHE_TTL_SECONDS = 900.0
-_go_resets_cache: dict[str, object] = {"resets_at": None, "at": 0.0, "checked": False}
+#: Tras un fallo de /usage (transporte, HTTP no-200, payload ilegible) no se
+#: reconsulta durante este margen: sin el, cada apertura del panel y cada
+#: «Volver a comprobar» pagaba el timeout de 5 s y martilleaba al proveedor
+#: caido, porque la cache negativa solo cubria lecturas validas (A15).
+GO_USAGE_FAILURE_CACHE_SECONDS = 60.0
+_go_resets_cache: dict[str, object] = {
+    "resets_at": None, "at": 0.0, "checked": False, "failed_at": None,
+}
 
 
 def _parse_resets_at(value: object) -> str | None:
@@ -101,16 +108,24 @@ def remember_go_quota(raw: dict | None) -> str | None:
     _go_resets_cache["resets_at"] = resets_at
     _go_resets_cache["at"] = time.monotonic()
     _go_resets_cache["checked"] = True
+    _go_resets_cache["failed_at"] = None
     return resets_at
 
 
 def go_quota_cache_fresh() -> bool:
-    """True si /usage se leyó hace menos del TTL (agotada o no)."""
+    """True si no toca reconsultar /usage: lectura valida dentro del TTL
+    (agotada o no) o fallo reciente dentro de su margen corto."""
     at = _go_resets_cache.get("at")
-    return (
+    if (
         _go_resets_cache.get("checked") is True
         and isinstance(at, float)
         and time.monotonic() - at <= GO_RESETS_CACHE_TTL_SECONDS
+    ):
+        return True
+    failed_at = _go_resets_cache.get("failed_at")
+    return (
+        isinstance(failed_at, float)
+        and time.monotonic() - failed_at <= GO_USAGE_FAILURE_CACHE_SECONDS
     )
 
 
@@ -121,7 +136,15 @@ def cached_go_weekly_resets_at() -> str | None:
     if not isinstance(resets_at, str) or not isinstance(at, float):
         return None
     if time.monotonic() - at > GO_RESETS_CACHE_TTL_SECONDS:
-        return None
+        # Con /usage caido se sirve la ultima fecha conocida si aun es
+        # futura (_parse_resets_at descarta las pasadas): perderla
+        # des-sembraria la pausa honesta por un fallo de red ajeno.
+        failed_at = _go_resets_cache.get("failed_at")
+        if not (
+            isinstance(failed_at, float)
+            and time.monotonic() - failed_at <= GO_USAGE_FAILURE_CACHE_SECONDS
+        ):
+            return None
     return _parse_resets_at(resets_at)
 
 
@@ -147,7 +170,13 @@ def fetch_cached_go_weekly_resets_at(
         raw = asyncio.run(fetch_go_usage(base_url, api_key, session=session))
     except Exception as exc:  # noqa: BLE001 - sin fecha real, fallback honesto
         logger.warning("opencode usage: no se pudo leer resetsAt (%s)", type(exc).__name__)
-        return None
+        raw = None
+    usage = raw.get("usage") if isinstance(raw, dict) else None
+    if not isinstance(usage, dict) or not isinstance(usage.get("weekly"), dict):
+        # Fallo de lectura: margen corto sin reconsultar (A15) y se
+        # conserva la ultima fecha futura conocida, si la habia.
+        _go_resets_cache["failed_at"] = time.monotonic()
+        return cached_go_weekly_resets_at()
     return remember_go_quota(raw)
 
 
