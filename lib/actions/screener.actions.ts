@@ -6,6 +6,7 @@ import { cache } from 'react';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { jsonBody, researchRequest } from '@/lib/research/client';
 import { formatNumber } from '@/lib/format';
+import { toCsvTable } from '@/lib/export/download-csv';
 import { fetchDatedChanges } from '@/lib/market/dated-change';
 import type { components } from '@/lib/research/openapi.generated';
 import type { EngineScreenResult, ScreenCriterion } from '@/lib/screener-types';
@@ -52,12 +53,11 @@ export async function exportScreenerResults(results: ScreenerResult[]): Promise<
     r.type,
   ]);
   
-  const csv = [
-    headers.join(','),
-    ...rows.map(row => row.join(','))
-  ].join('\n');
-  
-  return csv;
+  // toCsvTable: comillas RFC 4180 + escape anti formula-injection. Con el
+  // join(',') anterior, un nombre/sector de proveedor con coma rompía las
+  // columnas y uno que empezara por =/+/-/@ se ejecutaba como fórmula al
+  // abrir el CSV en Excel/Sheets (mismo criterio que el resto de exports).
+  return toCsvTable(headers, rows).trimEnd();
 }
 
 // ============================================================================
