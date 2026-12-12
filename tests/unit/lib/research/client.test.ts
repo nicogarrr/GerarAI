@@ -36,6 +36,13 @@ describe('researchTimeoutFor', () => {
         expect(researchTimeoutFor('/api/propicks/runs/12', 'GET')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
         expect(researchTimeoutFor('/api/propicks/runs/12', 'POST')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
     });
+    it('sincronizacion de dividendos: POST de 50 s; las lecturas no', () => {
+        expect(RESEARCH_TIMEOUTS.DIVIDENDS_SYNC_MS).toBe(50_000);
+        expect(researchTimeoutFor('/api/portfolio/dividends/sync', 'POST')).toBe(RESEARCH_TIMEOUTS.DIVIDENDS_SYNC_MS);
+        expect(researchTimeoutFor('/api/portfolio/dividends/sync', 'post')).toBe(RESEARCH_TIMEOUTS.DIVIDENDS_SYNC_MS);
+        expect(researchTimeoutFor('/api/portfolio/dividends', 'GET')).toBe(RESEARCH_TIMEOUTS.GET_FAST_MS);
+        expect(researchTimeoutFor('/api/portfolio/dividends/sync/extra', 'POST')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
+    });
     it('escaneo de insiders solo en GET', () => {
         expect(researchTimeoutFor('/api/insider/signals?x=1', 'GET')).toBe(RESEARCH_TIMEOUTS.INSIDER_SCAN_MS);
         expect(researchTimeoutFor('/api/insider/signals', 'POST')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
