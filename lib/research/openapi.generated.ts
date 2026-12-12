@@ -8044,6 +8044,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/thesis/{ticker}/lean": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Thesis Lean File
+         * @description Descarga el fichero Lean 4 sellado de la última tesis del ticker.
+         *
+         *     Solo existe si la versión lleva sello persistido
+         *     (``valuation_basis["lean_seal"]``, Fase 1 tras flag): sin sello, 404
+         *     honesto, nunca un .lean generado al vuelo sin compilar. Si el sello no
+         *     guarda el fuente, se regenera desde la versión persistida y se exige
+         *     que su SHA-256 coincida con el sellado; si la tesis cambió tras el
+         *     sello, 409 en vez de servir un fichero distinto del verificado.
+         */
+        get: operations["thesis_lean_file_api_thesis__ticker__lean_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/thesis/{ticker}/memo.md": {
         parameters: {
             query?: never;
@@ -8060,7 +8087,8 @@ export interface paths {
          *     comportamiento historico (ultima version, sea cual sea su estado).
          *     ``draft=1`` devuelve la version de borrador sin veredicto, hipotesis,
          *     resumen, valoracion ni secciones (ver ``build_memo_markdown``).
-         *     La descarga es del propio usuario: lleva su posición y peso en cartera.
+         *     La descarga es del propio usuario: lleva su posición y peso en cartera
+         *     y la última corrida del grupo de expertos (anexo vivo fechado, borrador).
          *     ``pdf=1`` añade además los metadatos estructurados de portada que consume
          *     el maquetador PDF del frontend (no van en el .md que descarga el usuario).
          */
@@ -39093,6 +39121,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ThesisOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    thesis_lean_file_api_thesis__ticker__lean_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path: {
+                ticker: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

@@ -32,6 +32,7 @@ from app.models import (
 from app.services.display_es import fecha_es
 from app.services.memo_text_es import RATING_ES, STATUS_ES, label_es, money_thesis, percent_es
 from app.services.thesis_approval_service import APPROVAL_SECTION_TITLE
+from app.services.thesis_lean_seal import lean_seal_lines, lean_seal_of
 from app.services.thesis_publication_gate import archived_thesis_notice, thesis_withheld_reason
 from app.valuation.margin_convention import (
     MARGIN_OF_SAFETY_CONVENTION,
@@ -1509,6 +1510,21 @@ def build_memo_markdown(
                 "the bibliography is empty and is declared as such, not filled in.",
             ))
             lines.append("")
+
+    # Sello Lean 4 aditivo: solo si hay sello persistido en esta versión;
+    # sin sello el memo es idéntico al anterior.
+    lean_seal = lean_seal_of(thesis) if not draft else None
+    if lean_seal is not None:
+        lines.append(tr("## Sello Lean 4", "## Lean 4 seal"))
+        for seal_line in lean_seal_lines(lean_seal, en=en):
+            lines.append(f"- {seal_line}")
+        lines.append(tr(
+            f"- Fichero comprobable: `GET /api/thesis/{company.ticker}/lean` "
+            "(descarga el .lean sellado; compílalo tú y compara el SHA-256).",
+            f"- Checkable file: `GET /api/thesis/{company.ticker}/lean` "
+            "(downloads the sealed .lean; compile it yourself and compare the SHA-256).",
+        ))
+        lines.append("")
 
     if not draft:
         lines.append(tr("## Metodología y límites", "## Methodology and limits"))

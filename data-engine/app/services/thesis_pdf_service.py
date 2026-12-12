@@ -38,6 +38,7 @@ from app.models.entities import (
 from app.schemas.api import VALUATION_WITHHELD_REASON, valuation_uses_inferred_inputs
 from app.services.company_resolver import resolve_company
 from app.services.fair_value_service import resolve_fair_values
+from app.services.thesis_lean_seal import lean_seal_lines, lean_seal_of
 from app.services.thesis_publication_gate import archived_thesis_notice, thesis_withheld_reason
 from app.services.thesis_service import ThesisService
 from app.services.user_context import num_es
@@ -444,6 +445,12 @@ def export_thesis_pdf_for_ticker(db: Session, ticker: str) -> tuple[bytes, str]:
     )
     pdf_sections = [] if reason else [PdfSection(title=s.title, body=s.body or "") for s in sections]
     decision_summary = [] if reason else _build_decision_summary(db, company, thesis)
+    # Sello Lean 4 aditivo en el resumen de decisión: solo si hay sello
+    # persistido y la tesis no está retenida; sin tocar la estructura del
+    # PDF (#8357). Sin sello, el PDF es idéntico al anterior.
+    lean_seal = lean_seal_of(thesis) if not reason else None
+    if lean_seal is not None:
+        decision_summary.extend(lean_seal_lines(lean_seal))
     citations: list[str] = []
     tiers: set[str] = set()
     has_evidence = False

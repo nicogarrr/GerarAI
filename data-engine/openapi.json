@@ -136535,9 +136535,242 @@
         ]
       }
     },
+    "/api/thesis/{ticker}/lean": {
+      "get": {
+        "description": "Descarga el fichero Lean 4 sellado de la \u00faltima tesis del ticker.\n\nSolo existe si la versi\u00f3n lleva sello persistido\n(``valuation_basis[\"lean_seal\"]``, Fase 1 tras flag): sin sello, 404\nhonesto, nunca un .lean generado al vuelo sin compilar. Si el sello no\nguarda el fuente, se regenera desde la versi\u00f3n persistida y se exige\nque su SHA-256 coincida con el sellado; si la tesis cambi\u00f3 tras el\nsello, 409 en vez de servir un fichero distinto del verificado.",
+        "operationId": "thesis_lean_file_api_thesis__ticker__lean_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticker",
+            "required": true,
+            "schema": {
+              "title": "Ticker",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-tenant",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Tenant"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-timestamp",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Timestamp"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-nonce",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Nonce"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-method",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Method"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-path",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Path"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-body-hash",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Body-Hash"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username-Signature"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Thesis Lean File",
+        "tags": [
+          "thesis"
+        ]
+      }
+    },
     "/api/thesis/{ticker}/memo.md": {
       "get": {
-        "description": "Memo Markdown descargable de la ultima tesis persistida.\n\nCon ``published=1`` la version es la ultima PUBLICADA (regla vigente: un\nborrador no ense\u00f1a cifras ni margen); sin el parametro se conserva el\ncomportamiento historico (ultima version, sea cual sea su estado).\n``draft=1`` devuelve la version de borrador sin veredicto, hipotesis,\nresumen, valoracion ni secciones (ver ``build_memo_markdown``).\nLa descarga es del propio usuario: lleva su posici\u00f3n y peso en cartera.\n``pdf=1`` a\u00f1ade adem\u00e1s los metadatos estructurados de portada que consume\nel maquetador PDF del frontend (no van en el .md que descarga el usuario).",
+        "description": "Memo Markdown descargable de la ultima tesis persistida.\n\nCon ``published=1`` la version es la ultima PUBLICADA (regla vigente: un\nborrador no ense\u00f1a cifras ni margen); sin el parametro se conserva el\ncomportamiento historico (ultima version, sea cual sea su estado).\n``draft=1`` devuelve la version de borrador sin veredicto, hipotesis,\nresumen, valoracion ni secciones (ver ``build_memo_markdown``).\nLa descarga es del propio usuario: lleva su posici\u00f3n y peso en cartera\ny la \u00faltima corrida del grupo de expertos (anexo vivo fechado, borrador).\n``pdf=1`` a\u00f1ade adem\u00e1s los metadatos estructurados de portada que consume\nel maquetador PDF del frontend (no van en el .md que descarga el usuario).",
         "operationId": "thesis_memo_api_thesis__ticker__memo_md_get",
         "parameters": [
           {
