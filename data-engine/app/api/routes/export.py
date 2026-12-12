@@ -374,6 +374,42 @@ def export_year(
                 ]
             ]
         )
+    # Fiscalidad tambien en CSV plano: antes el bloque tax del JSON/XLSX/ZIP
+    # se omitia en silencio y los formatos parecian equivalentes. Mismo
+    # esquema de 8 columnas; N/D explicito, nunca 0 inventado.
+    tax_block = tax if isinstance(tax, dict) else {}
+    if tax_block.get("status") == "unavailable" or tax_block.get("error"):
+        writer.writerow([_csv_cell(c) for c in [
+            "tax_status", year, "", "unavailable",
+            str(tax_block.get("error") or "sin detalle"), "", "", "",
+        ]])
+    else:
+        summary = tax_block.get("summary") if isinstance(tax_block.get("summary"), dict) else {}
+        for key in ("total_dividends_base", "total_withholding_base",
+                    "total_realized_gain_base", "total_blocked_loss_base",
+                    "net_taxable_base", "method", "fiscal_disclaimer"):
+            if key in summary:
+                writer.writerow([_csv_cell(c) for c in [
+                    "tax_summary", year, "", key,
+                    summary.get(key) if summary.get(key) is not None else "N/D",
+                    base_currency, "", "",
+                ]])
+        for row in tax_block.get("dividends") or []:
+            if isinstance(row, dict):
+                writer.writerow([_csv_cell(c) for c in [
+                    "tax_dividend", year, row.get("ticker") or "",
+                    row.get("dividends_base") if row.get("dividends_base") is not None else "N/D",
+                    row.get("withholding_base") if row.get("withholding_base") is not None else "N/D",
+                    row.get("currency") or "", row.get("dividends_native"), row.get("withholding_native"),
+                ]])
+        for row in tax_block.get("realized") or []:
+            if isinstance(row, dict):
+                writer.writerow([_csv_cell(c) for c in [
+                    "tax_realized", year, row.get("ticker") or "",
+                    row.get("gain_base") if row.get("gain_base") is not None else "N/D",
+                    row.get("blocked_loss_base") if row.get("blocked_loss_base") is not None else "N/D",
+                    row.get("currency") or "", row.get("proceeds_native"), row.get("cost_native"),
+                ]])
     output.seek(0)
     return StreamingResponse(
         io.BytesIO(output.getvalue().encode("utf-8-sig")),
