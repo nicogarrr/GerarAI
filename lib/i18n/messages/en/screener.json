@@ -240,7 +240,6 @@
     "builderLoadFailed": "Could not load the filter builder.",
     "builderFeature": "Filter builder",
     "runFeature": "Filter results",
-    "workspaceFailed": "Could not load the filter builder and saved filters.",
     "adhocTitle": "Run an ad-hoc filter",
     "incomplete": "The filter didn't run: the condition's metric or value is missing. Fill them in and press Run.",
     "savedTitle": "Saved filters",

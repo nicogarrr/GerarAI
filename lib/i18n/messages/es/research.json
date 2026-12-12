@@ -2296,7 +2296,6 @@
     "threshold": "Umbral",
     "formula": "Fórmula",
     "missingInputs": "Faltan datos de",
-    "detail": "Detalle",
     "note": "Comprobaciones deterministas sobre los dos últimos ejercicios fiscales comunes. Un hueco se declara, nunca se rellena con cero."
   },
   "thesisWithheld": {

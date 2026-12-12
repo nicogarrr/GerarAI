@@ -240,7 +240,6 @@
     "builderLoadFailed": "No se pudo cargar el constructor de filtros.",
     "builderFeature": "Constructor de filtros",
     "runFeature": "Ejecución del filtro",
-    "workspaceFailed": "No se pudieron cargar el constructor de filtros ni los filtros guardados.",
     "adhocTitle": "Ejecutar un filtro ad-hoc",
     "incomplete": "El filtro no se ejecutó: falta la métrica o el valor de la condición. Complétalos y pulsa Ejecutar.",
     "savedTitle": "Filtros guardados",
