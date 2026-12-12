@@ -130,7 +130,7 @@ export default async function TaxesPage({ searchParams }: PageProps) {
                 </div>
             </header>
 
-            <FiscalNotice title={t('taxes.notice.title')} body={t('taxes.notice.body')} />
+            <FiscalNotice title={t('taxes.notice.title')} body={t('taxes.notice.body')} sourcesLabel={t('taxes.notice.sources')} manualLabel={t('taxes.notice.manual')} modeloLabel={t('taxes.notice.modelo')} />
 
             <TaxAssistant assistant={assistantRead.value} t={t} />
 

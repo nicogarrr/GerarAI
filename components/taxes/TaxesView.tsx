@@ -609,6 +609,12 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
                                     <Download className="h-4 w-4" />
                                     {ti('taxes.advisorPack')}
                                 </Button>
+                                <Button asChild size="sm" variant="outline" className="gap-2 border-teal-800 text-teal-300 hover:border-teal-600">
+                                    <a href={`/api/taxes/report/${year}/pdf`} download>
+                                        <FileText className="h-4 w-4" />
+                                        {ti('taxes.pdfButton')}
+                                    </a>
+                                </Button>
                                 <Button
                                     size="sm"
                                     variant="outline"

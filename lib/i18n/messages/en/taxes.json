@@ -314,7 +314,10 @@
   },
   "notice": {
     "title": "Indicative only, not tax advice",
-    "body": "The amounts are a working draft computed only from the data imported into GerarAI: they do not include other brokers, accounts, income or prior-year losses not recorded here. They are not a return ready to file and not tax advice, and declaring all of your income remains your responsibility. Check them against your statements and the AEAT draft and, if in doubt, with a tax adviser. GerarAI does not file anything with the AEAT or act on your behalf."
+    "body": "The amounts are a working draft computed only from the data imported into GerarAI: they do not include other brokers, accounts, income or prior-year losses not recorded here. They are not a return ready to file and not tax advice, and declaring all of your income remains your responsibility. Check them against your statements and the AEAT draft and, if in doubt, with a tax adviser. GerarAI does not file anything with the AEAT or act on your behalf.",
+    "sources": "Official sources:",
+    "manual": "Renta 2025 practical manual (AEAT)",
+    "modelo": "Modelo 100 (AEAT)"
   },
   "assistant": {
     "title": "Tax return assistant",
@@ -443,5 +446,36 @@
   },
   "noReportNext": "Next step: check your trades are imported in Portfolio and press \"Regenerate\". Without complete trades, the report cannot reconcile.",
   "noReportAction": "Review trades in Portfolio",
-  "helpJourney": "Journey: Spanish taxes"
+  "helpJourney": "Journey: Spanish taxes",
+  "pdf": {
+    "title": "Indicative tax report {year}",
+    "disclaimer": "Indicative calculation aid from your imported data: not personalised tax advice and not a filed return. Check every figure against your broker statements and the AEAT draft; if in doubt, ask a qualified tax adviser. GerarAI files nothing with the AEAT.",
+    "summaryTitle": "Year summary",
+    "colConcept": "Item",
+    "dividendsGross": "Gross dividends",
+    "withholding": "Withholding borne",
+    "realized": "Realised gains/losses",
+    "blocked": "Blocked losses (2-month rule)",
+    "boxesTitle": "Modelo 100 boxes",
+    "colBox": "Box",
+    "boxesBasis": "Mapping verified for Renta 2025 (Orden HAC/277/2026). In Renta Web, one row per security with the sales breakdown below.",
+    "boxesUnavailable": "Boxes unavailable for this year.",
+    "salesTitle": "Sales (one row per disposal)",
+    "colTicker": "Security",
+    "colDate": "Date",
+    "colDisposal": "Disposal EUR",
+    "colAcquisition": "Acquisition EUR",
+    "colResult": "Result EUR",
+    "dividendsTitle": "Dividends by security",
+    "warningsTitle": "What is missing or does not reconcile",
+    "warnFx": "Some exchange rate is missing: affected totals show as N/A.",
+    "warnManual": "Some cases are flagged for manual review.",
+    "warnStale": "The saved report does not match current data: regenerate it before use.",
+    "noWarnings": "No completeness warnings in the imported data. Still check against your statements: GerarAI only sees what you imported.",
+    "notCoveredTitle": "What this report does not cover",
+    "notCovered": "Only income from your imported portfolio (sales, dividends and interest). It excludes employment income, property, business income, personal or regional deductions and prior-year losses not recorded here.",
+    "sourcesTitle": "Official AEAT sources",
+    "unavailable": "Tax report unavailable for this year."
+  },
+  "pdfButton": "Download report (PDF)"
 }

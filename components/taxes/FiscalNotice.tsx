@@ -1,7 +1,12 @@
 import { Scale } from 'lucide-react';
 
 /** Aviso fijo de /taxes: siempre visible, también sin informe generado. */
-export default function FiscalNotice({ title, body }: { title: string; body: string }) {
+const AEAT_MANUAL_2025 = 'https://sede.agenciatributaria.gob.es/Sede/Ayuda/25Manual/100.html';
+const AEAT_MODELO_100 = 'https://sede.agenciatributaria.gob.es/Sede/procedimientos/G229.shtml';
+
+export default function FiscalNotice({ title, body, sourcesLabel, manualLabel, modeloLabel }: {
+    title: string; body: string; sourcesLabel?: string; manualLabel?: string; modeloLabel?: string;
+}) {
     return (
         <aside
             role="note"
@@ -13,6 +18,14 @@ export default function FiscalNotice({ title, body }: { title: string; body: str
             <div>
                 <p className="font-semibold">{title}</p>
                 <p className="mt-1 text-amber-100/90">{body}</p>
+                {sourcesLabel && manualLabel && modeloLabel ? (
+                    <p className="mt-2 text-amber-100/80">
+                        {sourcesLabel}{' '}
+                        <a href={AEAT_MANUAL_2025} target="_blank" rel="noopener noreferrer" className="underline">{manualLabel}</a>
+                        {' · '}
+                        <a href={AEAT_MODELO_100} target="_blank" rel="noopener noreferrer" className="underline">{modeloLabel}</a>
+                    </p>
+                ) : null}
             </div>
         </aside>
     );
