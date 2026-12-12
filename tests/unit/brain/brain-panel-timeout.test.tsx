@@ -1,7 +1,8 @@
-// Timeout de espera del Cerebro: la segunda
-// pregunta se quedó en "GerarAI está escribiendo la respuesta" más de 45 s
-// sin responder. A los 30 s sin contenido el panel debe decirlo y ofrecer
-// reintentar la misma pregunta; la primera respuesta rápida no cambia.
+// Timeout de espera del Cerebro: sin respuesta el panel debe decirlo y
+// ofrecer reintentar la misma pregunta. A15 flujos: el plazo (65 s) supera
+// el presupuesto de servidor del chat (55 s) y de Biblioteca «respuesta»
+// (60 s); con 30 s se ofrecía reintentar con la primera pregunta aún viva
+// en el backend y el reintento duplicaba la llamada LLM.
 vi.mock('@/components/ai/AiAvailabilityNotice', () => ({
     useAiAvailability: () => ({ canStart: true, refresh: async () => true }),
     AiAvailabilityNotice: () => null,
@@ -51,11 +52,11 @@ afterEach(() => {
 });
 
 describe('GlobalBrainPanel: timeout de espera', () => {
-    it('a los 30 s sin respuesta muestra el timeout con reintento', async () => {
+    it('a los 65 s sin respuesta muestra el timeout con reintento', async () => {
         await openPanelAndAsk();
         expect(chatWithPortfolio).toHaveBeenCalledTimes(1);
 
-        await act(async () => { vi.advanceTimersByTime(29_000); });
+        await act(async () => { vi.advanceTimersByTime(64_000); });
         expect(screen.queryByText('La respuesta está tardando demasiado.')).toBeNull();
 
         await act(async () => { vi.advanceTimersByTime(1_000); });
@@ -67,7 +68,7 @@ describe('GlobalBrainPanel: timeout de espera', () => {
 
     it('reintentar reenvía la misma pregunta y rearma el temporizador', async () => {
         await openPanelAndAsk();
-        await act(async () => { vi.advanceTimersByTime(30_000); });
+        await act(async () => { vi.advanceTimersByTime(65_000); });
         expect(screen.getByText('La respuesta está tardando demasiado.')).not.toBeNull();
 
         fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
@@ -76,7 +77,7 @@ describe('GlobalBrainPanel: timeout de espera', () => {
         expect(chatWithPortfolio.mock.calls[1][0]).toBe(QUESTION);
         expect(screen.queryByText('La respuesta está tardando demasiado.')).toBeNull();
 
-        await act(async () => { vi.advanceTimersByTime(30_000); });
+        await act(async () => { vi.advanceTimersByTime(65_000); });
         expect(screen.getByText('La respuesta está tardando demasiado.')).not.toBeNull();
     });
 });
