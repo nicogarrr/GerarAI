@@ -90,10 +90,13 @@ test("concepts have primary sources and do not attribute SEC education to an inv
     [],
   );
   // Textos del ejemplo en el diccionario español (solo la sección payoff).
+  // El laboratorio interactivo (OptionsLab) sustituyo al grafico estatico:
+  // la descripcion accesible del grafico vive alli (opt-chart-desc).
   const diagram = read("app/(root)/inversores/conceptos/OptionPayoff.tsx") +
+    read("app/(root)/inversores/conceptos/OptionsLab.tsx") +
     JSON.stringify(JSON.parse(read("lib/i18n/messages/es/investors.json")).payoff);
   assert.match(diagram, /Ejemplo hipotético/);
-  assert.match(diagram, /payoff-desc/);
+  assert.match(diagram, /opt-chart-desc/);
   assert.match(diagram, /sin comisiones ni impuestos/);
 });
 test("all managers use source-labelled portfolios; no 13F filter or top-ten truncation", () => {
