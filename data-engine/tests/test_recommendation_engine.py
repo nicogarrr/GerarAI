@@ -251,3 +251,45 @@ def test_adapter_declares_disabled_sources(db, monkeypatch):
     assert any("RAG legacy" in note for note in inp.disabled_sources)
     assert any("Equipo de expertos" in note for note in inp.disabled_sources)
     assert not inp.rag_sources  # apagado: sin citas inventadas
+
+
+def test_expert_verdict_is_explained_without_scoring():
+    """A22: el veredicto persistido entra como evidencia, no como puntos."""
+    base = build_recommendation(_full_inputs())
+    rec = build_recommendation(
+        _full_inputs(
+            expert_verdict={
+                "label": "Mantener",
+                "rationale": "La valoración sostiene la tesis",
+                "finished_at": "2026-12-10T09:00:00+00:00",
+                "answered": ["fundamental", "risk"],
+                "stances": {"fundamental": "positive", "risk": "negative"},
+                "conflicts": ["fundamental y riesgo discrepan"],
+                "judge_timed_out": False,
+            }
+        )
+    )
+    assert rec.score == base.score  # sin doble conteo
+    assert any("Veredicto del equipo de expertos: Mantener (2026-12-10)" in w for w in rec.why)
+    assert any("La valoración sostiene la tesis." in w for w in rec.why)
+    assert any(s.kind == "expertos" for s in rec.sources)
+    assert any("Expertos en contra" in r and "risk" in r for r in rec.risks)
+    assert any("Choque entre expertos" in r for r in rec.risks)
+
+
+def test_expert_judge_timeout_is_declared_not_invented():
+    rec = build_recommendation(
+        _full_inputs(
+            expert_verdict={
+                "label": None,
+                "rationale": "",
+                "finished_at": "2026-12-10T09:00:00+00:00",
+                "answered": ["fundamental"],
+                "stances": {"fundamental": "positive"},
+                "conflicts": [],
+                "judge_timed_out": True,
+            }
+        )
+    )
+    assert not any(s.kind == "expertos" for s in rec.sources)
+    assert any("juez no llegó a tiempo" in r for r in rec.risks)
