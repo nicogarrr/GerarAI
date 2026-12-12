@@ -23,6 +23,8 @@ export type OverviewThesisLike = {
   executive_summary?: string | null;
   shared?: boolean;
   rating?: string | null;
+  /** Sello Lean opcional (solo si la prueba compiló); ausente = sin insignia. */
+  lean_seal?: unknown;
 };
 
 export type OverviewThesisWorkspace = {

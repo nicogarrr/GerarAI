@@ -2409,6 +2409,18 @@
     "reasonNotPublishable": "el modelo no es publicable",
     "reasonUnverified": "no se pudo verificar que el modelo sea publicable"
   },
+  "leanSeal": {
+    "title": "Aritmética y lógica verificadas, supuestos a la vista",
+    "hash": "Prueba Lean · SHA-256",
+    "verifiedAt": "Verificada el {date}",
+    "proofLink": "Ver la prueba (.lean)",
+    "note": "El sello cubre que escenarios, probabilidades e invalidación cuadran entre sí; no que los supuestos se vayan a cumplir."
+  },
+  "rivalAssumptions": {
+    "title": "Supuestos rivales de expertos",
+    "note": "Conjuntos alternativos de supuestos, cada uno con su propio sello. No se mezclan con los de la tesis publicada.",
+    "unverified": "Sin verificar: este conjunto rival no compiló o aún no se comprobó."
+  },
   "assistantMetaTitle": "Asistente de investigación",
   "assistantMetaDescription": "La guía de investigación vive en el Cerebro.",
   "sourcesMetaTitle": "Fuentes",

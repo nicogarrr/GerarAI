@@ -4,8 +4,13 @@ import { createTranslator } from '@/lib/i18n/translate';
 import { cleanThesisText } from '@/lib/research/thesis-text';
 import { thesisIsPublic } from '@/lib/research/thesis-publication';
 import { isCashBurn } from '@/lib/research/cash-burn';
+import { LeanSealBadge } from '@/components/research/LeanSealBadge';
 
-export type ThesisTextVersion = { status: string; version: number; created_at?: string | null; executive_summary?: string | null; shared?: boolean };
+export type ThesisTextVersion = {
+  status: string; version: number; created_at?: string | null; executive_summary?: string | null; shared?: boolean;
+  /** Sello Lean opcional del backend (solo si la prueba compiló); ausente = sin insignia. */
+  lean_seal?: unknown;
+};
 
 /** Publication alone does not establish that persisted valuation prose is usable.
  * Uses the shared published-only rule, matching the research page. */
@@ -44,7 +49,9 @@ export function WithheldThesisText({ thesis, model, locale = DEFAULT_LOCALE }: {
 }
 
 export function ThesisSummary({ thesis, model, locale = DEFAULT_LOCALE }: { thesis: ThesisTextVersion; model: { publishable: boolean } | null | undefined; locale?: Locale }) {
-  return canShowThesisText(thesis, model)
-    ? <p className="mt-3 line-clamp-3 text-sm leading-6 text-gray-300 md:line-clamp-none">{cleanThesisText(thesis.executive_summary)}</p>
-    : <WithheldThesisText thesis={thesis} model={model} locale={locale} />;
+  if (!canShowThesisText(thesis, model)) return <WithheldThesisText thesis={thesis} model={model} locale={locale} />;
+  return <>
+    <p className="mt-3 line-clamp-3 text-sm leading-6 text-gray-300 md:line-clamp-none">{cleanThesisText(thesis.executive_summary)}</p>
+    <LeanSealBadge thesis={thesis} locale={locale} />
+  </>;
 }

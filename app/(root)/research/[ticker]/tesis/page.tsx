@@ -33,6 +33,7 @@ import ThesisShareButton from '@/components/research/ThesisShareButton';
 import ThesisGenerateButton from '@/components/research/ThesisGenerateButton';
 import { getThesisShareState } from '@/lib/actions/thesis-share.actions';
 import { ExpertThesisPanel } from '@/components/research/ExpertThesisPanel';
+import { LeanSealBadge } from '@/components/research/LeanSealBadge';
 import { getExpertThesis } from '@/lib/actions/expert-thesis.actions';
 import { PROVENANCE_GROUPS, provenanceBasis, provenanceGroup } from '@/lib/research/provenance-groups';
 import { isVerifiedOficial, provenanceUrls } from '@/lib/research/provenance-item';
@@ -649,7 +650,8 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
               </section>
             ) : null}
 
-            <footer className="border-t border-gray-800 pt-4 text-xs leading-6 text-gray-500">
+            <LeanSealBadge thesis={published} locale={locale} />
+            <footer className="mt-4 border-t border-gray-800 pt-4 text-xs leading-6 text-gray-500">
               <p>
                 {t('research.thesisDoc.evidenceScores', { data: published.data_confidence_score ?? '', sources: published.source_coverage_score ?? '', redTeam: published.red_team_score ?? '' })}
               </p>
@@ -670,6 +672,7 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
               formatDate={formatUserDate}
               basePath={`/research/${encodeURIComponent(ticker)}/tesis`}
               ticker={ticker}
+              locale={locale}
             />
           </div>
         ) : null}
