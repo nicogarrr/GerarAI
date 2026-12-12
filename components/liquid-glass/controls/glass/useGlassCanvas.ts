@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 
 import type { GlassViewHandle, GlassViewSpec, GlassViewStats } from './runtime'
 
@@ -11,7 +11,9 @@ import type { GlassViewHandle, GlassViewSpec, GlassViewStats } from './runtime'
 export function useGlassCanvas(spec: GlassViewSpec) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const specRef = useRef(spec)
-  specRef.current = spec
+  // Latest spec for the frame loop, written before paint (never during render:
+  // react-hooks/refs). The renderer only reads it from its own frame callback.
+  useLayoutEffect(() => { specRef.current = spec })
   const handle = useRef<GlassViewHandle | null>(null)
 
   useEffect(() => {
