@@ -53,6 +53,15 @@ const nextConfig: NextConfig = {
             },
         ],
         formats: ['image/webp', 'image/avif'], // Modern formats for better performance
+        // A17: sin minimumCacheTTL el optimizador revalida cada variante
+        // casi al momento (defecto 60 s): la primera transformacion de
+        // cada tamano cuesta ~1,4 s extra sobre el suelo (medido A16,
+        // TTFB frio 2,21 s) y se repite en cuanto expira. Las fuentes
+        // (miniaturas de noticias y capturas de landing) no cambian bajo
+        // la misma URL en el dia; 24 h de suelo y el navegador/CDN
+        // revalidan despues. Si una captura se sustituye con el mismo
+        // nombre, el cambio tarda como mucho ese dia en verse.
+        minimumCacheTTL: 86400,
         deviceSizes: [640, 750, 828, 1080, 1200, 1920, 2048, 3840],
         imageSizes: [16, 32, 48, 64, 96, 128, 256, 384],
     },
@@ -112,6 +121,20 @@ const nextConfig: NextConfig = {
     },
     async headers() {
         return [
+            {
+                // A17: capturas de la landing (public/landing/*.png, ~97 KB
+                // la mayor) salian con max-age=0: cada visita anonima las
+                // revalidaba contra el origen pagando el suelo TTFB entero.
+                // Son activos versionados por despliegue, no datos: un dia
+                // de cache con revalidacion en segundo plano una semana.
+                source: '/landing/:path*',
+                headers: [
+                    {
+                        key: 'Cache-Control',
+                        value: 'public, max-age=86400, stale-while-revalidate=604800'
+                    },
+                ],
+            },
             {
                 source: '/:path*',
                 headers: [
