@@ -22,7 +22,7 @@ import { useT } from '@/lib/i18n/client';
  * click. The refreshing flag clears itself after 10 s so a refresh that
  * neither remounts nor recovers cannot leave the button dead forever.
  */
-export default function ResearchRateLimited({ waitSeconds }: { waitSeconds: number }) {
+export default function ResearchRateLimited({ waitSeconds, inline = false }: { waitSeconds: number; inline?: boolean }) {
     const t = useT();
     const router = useRouter();
     const [deadline, setDeadline] = useState(() => Date.now() + waitSeconds * 1000);
@@ -42,10 +42,14 @@ export default function ResearchRateLimited({ waitSeconds }: { waitSeconds: numb
     }, [deadline]);
 
     const waiting = remaining > 0;
-    return (
-        <main id="content" tabIndex={-1} className="mx-auto w-full max-w-2xl px-4 py-12">
-            <section role="alert" className="rounded-lg border border-amber-800/60 bg-amber-950/20 p-6">
-                <h1 className="text-lg font-semibold text-gray-100">{t('ui.rateLimit.title')}</h1>
+    // `inline`: dentro de una página que ya tiene su <main> y su <h1>
+    // (la lista del calendario), el aviso es una sección más, no otra
+    // pantalla; la cuenta atrás y el reintento bloqueado son los mismos.
+    const section = (
+            <section role="alert" className={inline ? "rounded-lg border border-amber-800/60 bg-amber-950/20 p-4" : "rounded-lg border border-amber-800/60 bg-amber-950/20 p-6"}>
+                {inline
+                    ? <h2 className="text-base font-semibold text-gray-100">{t('ui.rateLimit.title')}</h2>
+                    : <h1 className="text-lg font-semibold text-gray-100">{t('ui.rateLimit.title')}</h1>}
                 <p className="mt-2 text-sm leading-6 text-gray-300">{t('ui.rateLimit.message')}</p>
                 <Button className="mt-4 min-h-11" variant="outline" disabled={waiting || refreshing} onClick={() => {
                     if (waiting || refreshing) return;
@@ -56,6 +60,11 @@ export default function ResearchRateLimited({ waitSeconds }: { waitSeconds: numb
                     {waiting ? t('ui.rateLimit.wait', { seconds: remaining }) : refreshing ? t('ui.rateLimit.retrying') : t('ui.rootError.retry')}
                 </Button>
             </section>
+    );
+    if (inline) return section;
+    return (
+        <main id="content" tabIndex={-1} className="mx-auto w-full max-w-2xl px-4 py-12">
+            {section}
         </main>
     );
 }
