@@ -25,6 +25,19 @@ const MAX_WAIT_MS = 10 * 60 * 1_000;
  * Si la respuesta llega después, se pinta el estado real igualmente.
  */
 const STATUS_TIMEOUT_MS = 15_000;
+/**
+ * Conectar/confirmar tampoco pueden quedarse en «Conectando…» para siempre
+ * (A14 H6, sigue en A15): si la acción no responde en 30 s se declara el
+ * error y el botón vuelve. La acción perdedora no toca el estado.
+ */
+const ACTION_TIMEOUT_MS = 30_000;
+
+function withActionTimeout<T>(promise: Promise<T>): Promise<T | null> {
+    return Promise.race([
+        promise,
+        new Promise<null>((resolve) => { setTimeout(() => resolve(null), ACTION_TIMEOUT_MS); }),
+    ]);
+}
 
 type Phase = 'idle' | 'waiting' | 'ready' | 'confirmed' | 'expired';
 
@@ -141,9 +154,15 @@ export default function TelegramLinkPanel() {
         setCopied(false);
         setError(null);
         setPollError(null);
-        const result = await startTelegramLink();
-        setStarting(false);
-        if (!result.ok) {
+        let result: Awaited<ReturnType<typeof startTelegramLink>> | null;
+        try {
+            result = await withActionTimeout(startTelegramLink());
+        } catch {
+            result = null;
+        } finally {
+            setStarting(false);
+        }
+        if (!result?.ok) {
             setError(t('settings.telegram.startError'));
             return;
         }
@@ -167,8 +186,18 @@ export default function TelegramLinkPanel() {
         if (!link || !chatId) return;
         setConfirming(true);
         setError(null);
-        const result = await confirmTelegramLink(link.challenge_id, chatId);
-        setConfirming(false);
+        let result: Awaited<ReturnType<typeof confirmTelegramLink>> | null;
+        try {
+            result = await withActionTimeout(confirmTelegramLink(link.challenge_id, chatId));
+        } catch {
+            result = null;
+        } finally {
+            setConfirming(false);
+        }
+        if (!result) {
+            setError(t('settings.telegram.confirmError'));
+            return;
+        }
         if (!result.ok) {
             if (result.reason === 'expired') {
                 setPollError(null);
