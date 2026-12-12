@@ -239,3 +239,20 @@ corren aqui como eval; el wrapper pytest `tests/test_ingest_evals.py` se
 elimino por duplicar ese runner dentro de la suite, y por la misma razon los
 3 tests lentos de `tests/test_ingest_evals_gates.py` corren solo como eval
 (fase 4/4), no en el subconjunto pytest (fase 3/4).
+
+## Puertas para 1.000 MAU: Cerebro, tesis, accesibilidad, i18n, guards
+
+Inventario verificado en código el 2026-12-12 (frente PWA/calidad). Lo que
+ya gatea no se duplica; lo que no gatea queda declarado con su umbral y el
+momento en que se mide, para que «preparado» no se confunda con «verde».
+
+| Puerta | Umbral | Dónde corre | Estado |
+|---|---|---|---|
+| RAG conocimiento (producción) | recall@6 ≥ 0,80, abstención ≥ 0,85, citas verificables = 1,0, con puerta de abstención activa o falla | `data-engine/scripts/run_knowledge_eval.py` contra la biblioteca real (VM) | **Preparada, no verde**: última medición local A24 recall@6 0,875 / abstención 0,700 (corpus repo, no pipeline v2); re-medir el lunes 14 01:00 con cuota |
+| Cerebro bench (80 preguntas es) | cifras inventadas = 0 en el grader determinista; juez LLM ciego solo comparativo | `data-engine/scripts/eval_cerebro_bench.py` (manual, consume cuota, para en 429) | **Preparada**: no corre en CI ni debe (cuota); corrida real pendiente de cuota |
+| Tesis (dataset congelado) | todo gate declarado pasa; un gate que nunca se ejecuta = fallo | `run_offline_evals.py` vía pytest en job `backend` de `ci.yml` | Gateando |
+| RAG/LLM/ingest/valuation/evidence | umbrales de las tablas de arriba | job `evals` de `ci.yml`, fail-closed | Gateando |
+| Accesibilidad AA | axe: 0 violaciones serias/críticas en 14 pantallas × escritorio/375 px; contraste texto ≥ 4,5:1 (token `gray-500` = `#a1a1aa`, 7,4:1) | `a11y-perf.yml` nocturno + manual, **no bloquea** el gate | Medida, no bloqueante: subirla a bloqueante exige PAT con scope `workflow`; recorrido teclado/lector/zoom 200 % sigue manual |
+| i18n es/en | paridad exacta de claves (`check:i18n`), 0 literales sin traducir; sin jerga interna nueva en textos | `npm run check:i18n` + guard `scripts/i18n-internal-noise-guard.test.mjs` en `test:guards` | Gateando (baseline exacto: solo landing legal) |
+| Guards frontend | bundle completo verde, descubrimiento por glob fail-closed | `npm run test:guards` | A23: 50 rojos; A24 los cerró en worktree (3.642/3.643) y van en PRs #8430–#8437: hasta fusionar y desplegar, **no verde en main** |
+| PWA | manifest instalable, iconos/splash reales con tamaño exacto, SW sin caché autenticada, offline honesto es/en | `tests/unit/pwa/*` en la suite unitaria | Gateando en código; instalación/push reales por verificar en dispositivo |
