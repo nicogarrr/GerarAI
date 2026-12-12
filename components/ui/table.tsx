@@ -61,7 +61,7 @@ const Table = React.forwardRef<HTMLTableElement, TableProps>(
       <table
         ref={ref}
         role="table"
-        className={cn("w-full caption-bottom text-sm", className)}
+        className={cn("w-full caption-bottom text-sm leading-6", className)}
         {...props}
       />
     </div>
@@ -138,7 +138,7 @@ const TableHead = React.forwardRef<
     role={scope === 'row' || scope === 'rowgroup' ? 'rowheader' : 'columnheader'}
     scope={scope}
     className={cn(
-      "h-11 px-4 text-left align-middle text-xs font-semibold uppercase tracking-wider text-gray-500 [&:has([role=checkbox])]:pr-0",
+      "h-12 px-4 text-left align-middle text-sm font-semibold text-gray-400 [&:has([role=checkbox])]:pr-0",
       // La densidad se hereda del contenedor por CSS (ver docblock del modulo).
       "group-data-[dense]/table:h-auto group-data-[dense]/table:px-3 group-data-[dense]/table:py-2",
       className

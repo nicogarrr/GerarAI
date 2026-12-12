@@ -13,8 +13,8 @@ const subscribeHydration = () => () => undefined;
 export type PanelDensity = 'default' | 'compact';
 
 const DENSITY_CLASSES: Record<PanelDensity, { container: string; body: string }> = {
-    default: { container: 'p-5', body: 'mt-4' },
-    compact: { container: 'p-3', body: 'mt-2' },
+    default: { container: 'p-5 sm:p-6', body: 'mt-4' },
+    compact: { container: 'p-4', body: 'mt-3' },
 };
 
 export interface PanelProps extends Omit<React.HTMLAttributes<HTMLElement>, 'title'> {
@@ -119,14 +119,14 @@ export function Panel({
             <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
                 {renderIcon(icon)}
                 <div className="min-w-0">
-                    {title ? React.createElement(titleAs, { className: 'text-base font-semibold tracking-tight text-gray-100' }, title) : null}
-                    {description ? <p className="mt-1 text-sm text-gray-500">{description}</p> : null}
+                    {title ? React.createElement(titleAs, { className: 'text-lg font-semibold tracking-tight text-gray-100' }, title) : null}
+                    {description ? <p className="mt-1.5 text-base leading-relaxed text-gray-400">{description}</p> : null}
                 </div>
                 {actions ? (
                     <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">{actions}</div>
                 ) : null}
                 {toggleable && !hydrated ? (
-                    <p className={cn('text-xs text-gray-400', mobileOnly && 'md:hidden')} id={`${contentId}-hydrate`}>
+                    <p className={cn('text-sm leading-6 text-gray-400', mobileOnly && 'md:hidden')} id={`${contentId}-hydrate`}>
                         {t('ui.panel.expandWait')}
                     </p>
                 ) : null}
