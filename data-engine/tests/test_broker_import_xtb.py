@@ -182,8 +182,25 @@ def test_contrast_with_literal_tolerance_and_sign():
     assert one(100.0, "Stock sale").valid_rows_count == 1
 
 
-def test_foreign_currency_trade_that_does_not_match_is_warned_not_imported():
-    res = _prev(_book([_t(1, "Stock purchase", "AAPL.US", "OPEN BUY 1 @ 200.00", -185.0)]))
+def test_foreign_currency_trade_imports_at_derived_account_currency_price():
+    # AAPL.US (USD) con cuenta EUR: el importe EUR es el coste contrastado;
+    # entra con precio derivado y el FX implicito declarado, no se pierde la
+    # posicion (era el hueco grande del piloto XTB).
+    res = _prev(_book([_t(1, "Stock purchase", "AAPL.US", "OPEN BUY 10 @ 200.00", -1850.0)]))
+    assert res.success and res.valid_rows_count == 1
+    item = res.preview_items[0]
+    assert (item.ticker, item.quantity, item.price, item.currency) == ("AAPL", 10.0, 185.0, "EUR")
+    assert item.notes and "200.00 USD" in item.notes and "0.925000" in item.notes
+    assert "precio derivado del importe" in _warn(res)
+    rec = res.reconciliation
+    assert rec is not None
+    assert [(p.ticker, p.quantity_delta) for p in rec.positions] == [("AAPL", 10.0)]
+    assert [(c.currency, c.amount) for c in rec.cash] == [("EUR", -1850.0)]
+
+
+def test_foreign_currency_trade_with_implausible_ratio_is_warned_not_imported():
+    # Ratio 0,005: no es un FX EUR/USD, es un dato roto.
+    res = _prev(_book([_t(1, "Stock purchase", "AAPL.US", "OPEN BUY 1 @ 200.00", -1.0)]))
     assert res.valid_rows_count == 0 and res.success and "no se importa un coste sin contrastar" in _warn(res)
 
 

@@ -9,10 +9,15 @@ trae varias hojas y metadatos de cuenta encima).
 
 - Compra/venta de acciones o ETF: la cantidad y el precio solo estan en el
   comentario («OPEN BUY 10/10 @ 123.45»); la direccion la da el TIPO. El importe
-  es en la moneda de la CUENTA y el precio en la del valor: solo se importa si
-  |importe| cuadra con cantidad x precio (mismo contraste que el resto de
-  brokers); si no cuadra (p. ej. accion en USD con cuenta en EUR) se avisa y no
-  se importa un coste sin contrastar.
+  es en la moneda de la CUENTA y el precio en la del valor. Si |importe|
+  cuadra con cantidad x precio, entra tal cual. Si no cuadra pero el sufijo
+  de mercado implica otra divisa que la de la cuenta (AAPL.US con cuenta
+  EUR, el caso tipico) y el ratio importe/(cantidad x precio) es un FX
+  plausible entre esas divisas, entra con precio DERIVADO del importe
+  (|importe|/cantidad, en divisa de cuenta): la posicion y la caja cuadran
+  con el extracto y el precio original con su FX implicito quedan en la
+  nota y en un aviso. Si ni eso (misma divisa y no cuadra, o ratio
+  implausible), se avisa y no se importa un coste sin contrastar.
 - Dividendo: cantidad 1 e importe recibido (en moneda de la cuenta), como DEGIRO;
   la retencion («Withholding Tax» / «WHT») entra como retencion.
 - Todo lo demas (depositos, intereses, comisiones, swaps, spin-off, cierres de
@@ -59,6 +64,21 @@ _SUFFIXES = {
     "IT": ".MI",
     "PL": ".WA",
 }
+# Divisa de cotizacion que implica cada sufijo de mercado de XTB.
+_SUFFIX_CURRENCY = {
+    "US": "USD",
+    "UK": "GBP",
+    "DE": "EUR",
+    "ES": "EUR",
+    "FR": "EUR",
+    "NL": "EUR",
+    "IT": "EUR",
+    "PL": "PLN",
+}
+# FX plausible entre EUR/USD/GBP/PLN (el peor par, USD/PLN, ronda 4; el
+# inverso 0,25): fuera de [0,1, 10] no es un tipo de cambio, es un dato roto.
+_FX_RATIO_MIN = Decimal("0.1")
+_FX_RATIO_MAX = Decimal("10")
 
 
 def _text(value: object) -> str:
@@ -281,16 +301,48 @@ def parse_xtb_sheet(rows: list[list[object]]) -> TransactionImportPreviewRespons
         if (action == "buy") != (amount < 0):
             skipped.add("amount", "signo del importe contrario al tipo de operacion: no se importa", row_no)
             continue
+        notes = None
         if not amount_matches(shares * price, abs(amount), Decimal(0)):
-            skipped.add(
-                "amount",
-                "importe que no cuadra con cantidad x precio (p. ej. valor en otra divisa que la cuenta): no se importa un coste sin contrastar, anadela a mano",
-                row_no,
+            suffix = symbol.strip().upper().rpartition(".")[2]
+            implied = _SUFFIX_CURRENCY.get(suffix)
+            ratio = abs(amount) / (shares * price)
+            if (
+                implied is None
+                or implied == currency
+                or not (_FX_RATIO_MIN <= ratio <= _FX_RATIO_MAX)
+            ):
+                skipped.add(
+                    "amount",
+                    "importe que no cuadra con cantidad x precio y no se explica por la divisa del valor: no se importa un coste sin contrastar, anadela a mano",
+                    row_no,
+                )
+                continue
+            # Valor en otra divisa que la cuenta: el importe en divisa de
+            # cuenta ES el coste contrastado; el precio derivado lo reparte
+            # por titulo. El precio del comentario y el FX implicito quedan
+            # en la nota para poder auditar la conversion.
+            derived = abs(amount) / shares
+            notes = (
+                f"Precio derivado del importe en {currency} "
+                f"(extracto: {price} {implied}, FX implicito {ratio:.6f} "
+                f"{currency}/{implied})"
             )
-            continue
-        diff = amount_mismatch(shares * price, abs(amount), Decimal(0))
-        if material_mismatch(shares * price, diff):
-            warnings.append(mismatch_warning(row_no, diff, currency))
+            warnings.append(
+                RowValidationError(
+                    row_number=row_no,
+                    field="amount",
+                    message=(
+                        f"Valor en {implied} con cuenta en {currency}: se importa "
+                        f"con precio derivado del importe ({derived:.6f} {currency} "
+                        f"por titulo, FX implicito {ratio:.6f})"
+                    ),
+                )
+            )
+            price = derived
+        else:
+            diff = amount_mismatch(shares * price, abs(amount), Decimal(0))
+            if material_mismatch(shares * price, diff):
+                warnings.append(mismatch_warning(row_no, diff, currency))
         items.append(
             ParsedTransaction(
                 row_number=row_no,
@@ -301,6 +353,7 @@ def parse_xtb_sheet(rows: list[list[object]]) -> TransactionImportPreviewRespons
                 price=float(price),
                 fees=0.0,
                 currency=currency,
+                notes=notes,
                 external_ref=f"xtb:{row_id}" if row_id else None,
             )
         )
