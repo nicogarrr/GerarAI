@@ -43,6 +43,13 @@ ENV NEXT_PUBLIC_SUPPORT_EMAIL=$NEXT_PUBLIC_SUPPORT_EMAIL
 ENV NEXT_PUBLIC_SUPPORT_EMAIL_DISPLAY=$NEXT_PUBLIC_SUPPORT_EMAIL_DISPLAY
 ENV APP_BUILD_SHA=$APP_BUILD_SHA
 
+# La fase TypeScript de `next build` (ignoreBuildErrors=false) supera el heap
+# por defecto de Node (~2 GB) y muere por OOM sin errores de tipo (medido en
+# A14 sobre 20cf15f5: compila, OOM en «Running TypeScript»; con 4096 MB pasa
+# en 68 s). Sin esto el pipeline necesita el workaround ignoreBuildErrors=true
+# y el build deja de type-checkear. Mismo techo que scripts/typecheck.mjs.
+ENV NODE_OPTIONS=--max-old-space-size=4096
+
 # Build de producción
 RUN npm run build
 
@@ -52,6 +59,13 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
+# El SHA ya va horneado en el bundle (NEXT_PUBLIC_BUILD_SHA, ver builder);
+# repetirlo en runtime lo hace verificable con `docker exec ... env` sin
+# abrir la UI. Sin esto, APP_BUILD_SHA no existe en el contenedor final
+# (el ARG/ENV del builder no cruza de stage) y parece que el deploy no lo
+# exporto (anomalia A13/A14).
+ARG APP_BUILD_SHA
+ENV APP_BUILD_SHA=$APP_BUILD_SHA
 
 # Crear usuario no-root
 RUN addgroup --system --gid 1001 nodejs
