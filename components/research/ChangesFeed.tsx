@@ -50,6 +50,17 @@ export type ChangesHolding = {
   weightPercent?: number | null;
 } | null;
 
+/** Dominio de la fuente para distinguir enlaces: varias «Abrir la fuente»
+ * seguidas no dicen a dónde va cada una (ni al lector de pantalla, que las
+ * lista por nombre). URL no parseable: sin dominio, texto de siempre. */
+function sourceHost(url: string): string | null {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '') || null;
+  } catch {
+    return null;
+  }
+}
+
 function EventCard({ event, ticker, open, onToggle, holding }: { event: ChangeEvent; ticker: string; open?: boolean; onToggle?: (open: boolean) => void; holding?: ChangesHolding }) {
   const t = useT();
   const locale = useLocale();
@@ -121,9 +132,12 @@ function EventCard({ event, ticker, open, onToggle, holding }: { event: ChangeEv
       {event.sourceUrls.length ? (
         <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-500">
           <span>{t('research.changesFeed.sources')}</span>
-          {event.sourceUrls.map((url) => (
-            <a className="inline-flex min-h-11 items-center text-teal-300 underline decoration-gray-700 underline-offset-4 hover:text-teal-200 sm:min-h-0" href={url} key={url} rel="noreferrer" target="_blank">{t('research.changesFeed.openSource')}</a>
-          ))}
+          {event.sourceUrls.map((url) => {
+            const host = sourceHost(url);
+            return (
+              <a className="inline-flex min-h-11 items-center text-teal-300 underline decoration-gray-700 underline-offset-4 hover:text-teal-200 sm:min-h-0" href={url} key={url} rel="noreferrer" target="_blank">{t('research.changesFeed.openSource')}{host ? ` · ${host}` : ''}</a>
+            );
+          })}
         </p>
       ) : null}
       <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -147,8 +161,8 @@ function EventCard({ event, ticker, open, onToggle, holding }: { event: ChangeEv
           </>
         ) : null}
       </div>
-      {decided.size && !openAlerts.length && !decisionError ? <p className="mt-2 text-xs text-teal-300">{t('research.changesFeed.decisionSaved')}</p> : null}
-      {decisionError ? <p className="mt-2 text-xs text-amber-300">{t('research.changesFeed.decisionError')}</p> : null}
+      {decided.size && !openAlerts.length && !decisionError ? <p className="mt-2 text-xs text-teal-300" role="status">{t('research.changesFeed.decisionSaved')}</p> : null}
+      {decisionError ? <p className="mt-2 text-xs text-amber-300" role="alert">{t('research.changesFeed.decisionError')}</p> : null}
       {records > 1 || event.reviews.length || event.alerts.length ? (
         <details className="mt-3 text-sm text-gray-400" onToggle={onToggle ? (e) => onToggle(e.currentTarget.open) : undefined} open={open ?? false}>
           <summary className="min-h-11 cursor-pointer text-xs text-gray-400 sm:min-h-0">{t('research.changesFeed.viewRecords', { count: records })}</summary>
