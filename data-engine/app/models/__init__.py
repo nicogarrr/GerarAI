@@ -357,6 +357,10 @@ from app.models.fcc_filing import FccFiling as FccFiling  # noqa: E402
 
 __all__.append("FccFiling")
 
+from app.models.public_deal import PublicDeal as PublicDeal  # noqa: E402
+
+__all__.append("PublicDeal")
+
 from app.models.strategy_lab_verdict import StrategyLabVerdict as StrategyLabVerdict  # noqa: E402
 
 __all__.append("StrategyLabVerdict")
