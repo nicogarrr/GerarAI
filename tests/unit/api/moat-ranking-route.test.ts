@@ -56,6 +56,8 @@ describe('proxy /api/moat/ranking', () => {
     await GET(new Request('http://localhost/api/moat/ranking') as never);
     const init = fetchMock.mock.calls[0][1] as RequestInit;
     expect(init.headers).toEqual({ 'x-research-identity': 'signed' });
+    // A16 rendimiento: el proxy lleva plazo, no espera sin limite.
+    expect(init.signal).toBeInstanceOf(AbortSignal);
   });
 
   it.each([500, 401])('upstream %i se propaga como error, nunca pasa con cuerpo', async (status) => {
