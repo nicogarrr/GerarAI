@@ -206,18 +206,18 @@ export default function DcaBacktestPanel({ defaultSymbol = 'UBER', requestState,
                         value={symbol}
                         disabled={pending || timedOut}
                         onChange={(e) => { setResult(null); setSymbol(e.target.value.toUpperCase()); }}
-                        className="mt-1 min-h-11 w-full rounded-lg border border-gray-700/80 bg-surface-2 px-2.5 py-1.5 text-base text-gray-100 transition-colors focus:border-teal-400 focus:outline-none sm:min-h-9 sm:text-sm"
+                        className="mt-1 min-h-11 w-full rounded-lg border border-gray-700/80 bg-surface-2 px-2.5 py-1.5 text-base text-gray-100 transition-colors focus-visible:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9 sm:text-sm"
                         required
                         maxLength={24}
                     />
                 </label>
                 <label className="text-xs text-gray-400">
                     {t('propicks.dcaBacktest.from')} ({t('propicks.dcaBacktest.monthHint')})
-                    <input type="month" lang={intlLocale(locale)} value={start} disabled={pending || timedOut} onChange={(e) => { setResult(null); setStart(e.target.value); }} className="mt-1 min-h-11 w-full rounded-lg border border-gray-700/80 bg-surface-2 px-2.5 py-1.5 text-base tabular-nums text-gray-100 transition-colors focus:border-teal-400 focus:outline-none sm:min-h-9 sm:text-sm" />
+                    <input type="month" lang={intlLocale(locale)} value={start} disabled={pending || timedOut} onChange={(e) => { setResult(null); setStart(e.target.value); }} className="mt-1 min-h-11 w-full rounded-lg border border-gray-700/80 bg-surface-2 px-2.5 py-1.5 text-base tabular-nums text-gray-100 transition-colors focus-visible:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9 sm:text-sm" />
                 </label>
                 <label className="text-xs text-gray-400">
                     {t('propicks.dcaBacktest.to')} ({t('propicks.dcaBacktest.monthHint')})
-                    <input type="month" lang={intlLocale(locale)} value={end} min={start || undefined} disabled={pending || timedOut} onChange={(e) => { setResult(null); setEnd(e.target.value); }} aria-invalid={rangeError !== null} aria-describedby={rangeError ? 'dca-range-error' : undefined} className="mt-1 min-h-11 w-full rounded-lg border border-gray-700/80 bg-surface-2 px-2.5 py-1.5 text-base tabular-nums text-gray-100 transition-colors focus:border-teal-400 focus:outline-none sm:min-h-9 sm:text-sm" />
+                    <input type="month" lang={intlLocale(locale)} value={end} min={start || undefined} disabled={pending || timedOut} onChange={(e) => { setResult(null); setEnd(e.target.value); }} aria-invalid={rangeError !== null} aria-describedby={rangeError ? 'dca-range-error' : undefined} className="mt-1 min-h-11 w-full rounded-lg border border-gray-700/80 bg-surface-2 px-2.5 py-1.5 text-base tabular-nums text-gray-100 transition-colors focus-visible:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9 sm:text-sm" />
                     {rangeError && (
                         <span id="dca-range-error" role="alert" className="mt-1 block text-xs text-red-400">
                             {rangeError}
@@ -226,7 +226,7 @@ export default function DcaBacktestPanel({ defaultSymbol = 'UBER', requestState,
                 </label>
                 <label className="text-xs text-gray-400">
                     {t('propicks.dcaBacktest.base')}
-                    <input type="text" inputMode="decimal" value={base} disabled={pending || timedOut} onChange={(e) => { setResult(null); setBase(e.target.value); }} aria-invalid={baseError !== null} aria-describedby={baseError ? 'dca-base-error' : undefined} className="mt-1 min-h-11 w-full rounded-lg border border-gray-700/80 bg-surface-2 px-2.5 py-1.5 text-base tabular-nums text-gray-100 transition-colors focus:border-teal-400 focus:outline-none sm:min-h-9 sm:text-sm" />
+                    <input type="text" inputMode="decimal" value={base} disabled={pending || timedOut} onChange={(e) => { setResult(null); setBase(e.target.value); }} aria-invalid={baseError !== null} aria-describedby={baseError ? 'dca-base-error' : undefined} className="mt-1 min-h-11 w-full rounded-lg border border-gray-700/80 bg-surface-2 px-2.5 py-1.5 text-base tabular-nums text-gray-100 transition-colors focus-visible:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9 sm:text-sm" />
                     {baseError && (
                         <span id="dca-base-error" role="alert" className="mt-1 block text-xs text-red-400">
                             {baseError}
