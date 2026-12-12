@@ -72,14 +72,17 @@ class KeyStats(BaseModel):
     ex_dividend: KeyDate | None = None
     beta: Beta | None = None
     market_cap: float | None = None
-    pe_ratio: float | None = None
-    # 'trailing' | 'forward': sin esto un consumidor de la API (Cerebro)
-    # leía el PER forward de Yahoo como si fuera TTM (A16-6/A17).
-    pe_kind: str | None = None
-    eps_ttm: float | None = None
-    dividend_yield: float | None = None
+    provider_pe_ratio: float | None = None
+    # Ratios del PROVEEDOR (Yahoo, no oficial), prefijo provider_ (A18):
+    # sin él un consumidor de la API (Cerebro) los leía como canónicos —
+    # el PER forward como TTM (A16-6/A17), el yield/payout de Yahoo como
+    # los derivados DPS/precio y DPS/BPA TTM que pinta la ficha.
+    # provider_pe_kind: 'trailing' | 'forward'.
+    provider_pe_kind: str | None = None
+    provider_eps_ttm: float | None = None
+    provider_dividend_yield: float | None = None
     dividend_rate: float | None = None
-    payout_ratio: float | None = None
+    provider_payout_ratio: float | None = None
     volume: float | None = None
     avg_volume: float | None = None
     shares_outstanding: float | None = None
@@ -163,13 +166,13 @@ def normalize_yahoo_info(info: dict[str, Any], today: date) -> dict[str, Any]:
         percent_yield = _finite(info.get("dividendYield"))
         if percent_yield is not None:
             raw_yield = percent_yield / 100
-    pe_ratio = _finite(info.get("trailingPE"))
-    pe_kind = "trailing" if pe_ratio is not None else None
-    if pe_ratio is None:
-        pe_ratio = _finite(info.get("forwardPE"))
-        pe_kind = "forward" if pe_ratio is not None else None
-    if pe_ratio is None or pe_ratio <= 0:
-        pe_ratio, pe_kind = None, None
+    provider_pe_ratio = _finite(info.get("trailingPE"))
+    provider_pe_kind = "trailing" if provider_pe_ratio is not None else None
+    if provider_pe_ratio is None:
+        provider_pe_ratio = _finite(info.get("forwardPE"))
+        provider_pe_kind = "forward" if provider_pe_ratio is not None else None
+    if provider_pe_ratio is None or provider_pe_ratio <= 0:
+        provider_pe_ratio, provider_pe_kind = None, None
     return {
         "beta": round(beta, 2) if beta is not None else None,
         "ex_dividend": ex_dividend.isoformat() if ex_dividend else None,
@@ -179,15 +182,15 @@ def normalize_yahoo_info(info: dict[str, Any], today: date) -> dict[str, Any]:
         "high_52w": high if low is not None and high is not None and low <= high else None,
         "currency": currency,
         "market_cap": _positive(info.get("marketCap")),
-        "pe_ratio": pe_ratio,
-        "pe_kind": pe_kind,
-        "eps_ttm": _finite(info.get("trailingEps")),
-        "dividend_yield": raw_yield if raw_yield is not None and raw_yield >= 0 else None,
+        "provider_pe_ratio": provider_pe_ratio,
+        "provider_pe_kind": provider_pe_kind,
+        "provider_eps_ttm": _finite(info.get("trailingEps")),
+        "provider_dividend_yield": raw_yield if raw_yield is not None and raw_yield >= 0 else None,
         # Yahoo supplies no separate DPS currency. Accept only an explicit
         # major-unit metadata currency; on minor-unit listings the quote
         # currency does not prove which unit the dividendRate field uses.
         "dividend_rate": _positive(info.get("dividendRate")) if is_currency_code(currency) and divisor == 1 else None,
-        "payout_ratio": _finite(info.get("payoutRatio")),
+        "provider_payout_ratio": _finite(info.get("payoutRatio")),
         "volume": _positive(info.get("volume")),
         "avg_volume": _positive(info.get("averageVolume")),
         "shares_outstanding": _positive(info.get("sharesOutstanding")),
@@ -339,12 +342,12 @@ class KeyStatsService:
             stats.beta = Beta(value=yahoo["beta"], source=YAHOO_BETA_SOURCE)
         if yahoo:
             stats.market_cap = yahoo.get("market_cap") if same_currency else None
-            stats.pe_ratio = yahoo.get("pe_ratio")
-            stats.pe_kind = yahoo.get("pe_kind")
-            stats.eps_ttm = yahoo.get("eps_ttm") if same_currency else None
-            stats.dividend_yield = yahoo.get("dividend_yield")
+            stats.provider_pe_ratio = yahoo.get("provider_pe_ratio")
+            stats.provider_pe_kind = yahoo.get("provider_pe_kind")
+            stats.provider_eps_ttm = yahoo.get("provider_eps_ttm") if same_currency else None
+            stats.provider_dividend_yield = yahoo.get("provider_dividend_yield")
             stats.dividend_rate = yahoo.get("dividend_rate") if same_currency else None
-            stats.payout_ratio = yahoo.get("payout_ratio")
+            stats.provider_payout_ratio = yahoo.get("provider_payout_ratio")
             stats.volume = yahoo.get("volume") if same_currency else None
             stats.avg_volume = yahoo.get("avg_volume") if same_currency else None
             stats.shares_outstanding = yahoo.get("shares_outstanding") if same_currency else None
