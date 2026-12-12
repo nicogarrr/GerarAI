@@ -75,7 +75,7 @@ USER_AGENT = "GerarAI/1.0 (research; single-user app)"
 MIN_INTERVAL_S = 1.0  # 1 petición/s GLOBAL a data.gouv + bucket OVH (todos los procesos)
 CACHE_TTL_S = 12 * 3600  # publicación diaria hábil: hasta 2 ventanas/día = 4 GET/día/proceso (2 por ventana)
 
-_REGISTRY_KEY = "amf"
+_REGISTRY_KEY = "amf_vad"
 
 _HEADER = [
     "Detenteur de la position courte nette",
