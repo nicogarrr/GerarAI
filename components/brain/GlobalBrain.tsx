@@ -24,7 +24,7 @@ function BrainPanelLoading() {
         <div
             role="status"
             aria-label={t('brain.loading')}
-            className="fixed z-50 inset-x-2 bottom-[calc(7rem+env(safe-area-inset-bottom))] top-20 rounded-lg border border-indigo-500/30 bg-slate-950/95 p-4 md:inset-x-auto md:top-0 md:bottom-0 md:right-0 md:w-[420px] md:h-dvh md:rounded-none"
+            className="fixed z-50 inset-x-2 bottom-[calc(5rem+env(safe-area-inset-bottom))] top-[calc(var(--shell-top)+0.5rem)] rounded-lg border border-indigo-500/30 bg-slate-950/95 p-4 md:inset-x-auto md:top-0 md:bottom-0 md:right-0 md:w-[420px] md:h-dvh md:rounded-none"
         >
             <span className="block h-4 w-1/2 animate-pulse rounded bg-slate-700/60" aria-hidden="true" />
         </div>
