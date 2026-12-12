@@ -738,6 +738,13 @@ class Settings(BaseSettings):
     # base cuadre con el total de Cartera/Inicio. Apagado por defecto;
     # encender con WHATIF_AGGREGATE_DUPLICATE_POSITIONS_ENABLED=true.
     whatif_aggregate_duplicate_positions_enabled: bool = False
+    # A24 motor: convencion d2656966 (valor por accion <= 0 no publicable)
+    # en el punto comun de salida de los motores. standard_dcf ya la
+    # aplicaba; pre_revenue ordinario/especulativo, SOTP y relativos
+    # publicaban escenarios y esperado negativos como cifra. Apagado por
+    # defecto = comportamiento identico; encender con
+    # VALUATION_NEGATIVE_SCENARIO_ND_ENABLED=true.
+    valuation_negative_scenario_nd_enabled: bool = False
     # Puerta de completitud del informe de tesis (memo/PDF): con esto
     # encendido, una version sin bloques nucleo (veredicto/escenarios,
     # finanzas, fuentes por afirmacion, hitos/cuellos, riesgos/invalidacion,
