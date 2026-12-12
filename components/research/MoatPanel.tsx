@@ -226,6 +226,13 @@ export function MoatMethodPanel({ moat, ti = esT, locale = DEFAULT_LOCALE }: { m
   // resultado (auditoría 6, hallazgo 16): es ausencia de dato y se dice así.
   const evaluatedCount = moat.categories_evaluated ?? aggregate.evaluated_categories.length;
   const totalCount = moat.categories_total ?? (aggregate.evaluated_categories.length + aggregate.excluded_categories.length);
+  // Cobertura de evidencia junto al agregado: con menos del 90 % de
+  // categorías puntuadas el número es parcial y se rotula como tal, para
+  // que un 80/100 sobre 2 de 10 categorías no se lea como un 80 sólido.
+  const coverage = totalCount > 0 ? evaluatedCount / totalCount : null;
+  const partialCoverage = aggregate.strength !== null && coverage !== null && coverage < 0.9;
+  const coveragePercent = coverage === null ? null
+    : new Intl.NumberFormat(locale === 'en' ? 'en-GB' : 'es-ES', { style: 'percent', maximumFractionDigits: 0 }).format(coverage);
   return <section className="space-y-3" aria-label={ti('research.moat.method.label')}>
     <h2 className="text-lg font-semibold text-gray-100">{ti('research.moat.method.title')}</h2>
     <div className="rounded-xl border border-gray-800 bg-surface-1 p-4">
@@ -237,7 +244,10 @@ export function MoatMethodPanel({ moat, ti = esT, locale = DEFAULT_LOCALE }: { m
       </p>
       <p className="mt-1 text-xs text-gray-400">
         {evaluatedCount > 0 ? <>
-          {ti('research.moat.method.evaluatedCount', { evaluated: evaluatedCount, total: totalCount })}{' · '}
+          {ti('research.moat.method.evaluatedCount', { evaluated: evaluatedCount, total: totalCount })}
+          {coveragePercent ? <>{' · '}{ti('research.moat.method.coverage', { percent: coveragePercent })}</> : null}
+          {partialCoverage ? <>{' · '}<span className="text-amber-300">{ti('research.moat.method.partialCoverage')}</span></> : null}
+          {' · '}
         </> : aggregate.strength !== null ? <>
           <span className="text-amber-300">{ti('research.moat.method.notEvaluable')}</span>{' · '}
         </> : null}

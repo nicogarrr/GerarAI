@@ -122,6 +122,26 @@ describe('moat method panel shows the scoring policy next to the result', () => 
     expect(screen.getByText(/2 of 4/)).toBeInTheDocument();
   });
 
+  it('labels low evidence coverage as partial next to the aggregate', () => {
+    render(<MoatMethodPanel moat={withMethod()} ti={ti} locale="en" />);
+    expect(screen.getByText(/20% coverage/)).toBeInTheDocument();
+    expect(screen.getByText(/partial: under 90%/)).toBeInTheDocument();
+  });
+
+  it('does not label full coverage as partial', () => {
+    render(<MoatMethodPanel moat={withMethod({
+      categories_total: 10,
+      categories_evaluated: 10,
+      aggregate: {
+        strength: 80, comparable: true, method: 'Fixture method.',
+        evaluated_categories: ['switching_costs'], excluded_categories: [],
+      },
+      unevaluated_moats: [],
+    })} ti={ti} locale="en" />);
+    expect(screen.getByText(/100% coverage/)).toBeInTheDocument();
+    expect(screen.queryByText(/partial: under 90%/)).not.toBeInTheDocument();
+  });
+
   it('shows each unevaluated reason inside the item of the category it belongs to', () => {
     render(<MoatMethodPanel moat={withMethod()} ti={ti} locale="en" />);
     const items = screen.getAllByRole('listitem');

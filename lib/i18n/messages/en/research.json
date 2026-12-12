@@ -727,6 +727,8 @@
       "aggregate": "Aggregate moat",
       "notEvaluable": "Not evaluable: not enough primary-source evidence. This is not a 0; it is missing data.",
       "evaluatedCount": "{evaluated} of {total} categories with traceable scoring",
+      "coverage": "{percent} coverage",
+      "partialCoverage": "partial: under 90% of categories evidenced",
       "unevaluatedTitle": "Considered but not scored",
       "version": "Method {version}",
       "link": "Read the full policy in Methodology"

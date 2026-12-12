@@ -727,6 +727,8 @@
       "aggregate": "Foso agregado",
       "notEvaluable": "No evaluable: falta evidencia de fuente primaria suficiente. No es un 0; es ausencia de dato.",
       "evaluatedCount": "{evaluated} de {total} categorías con puntuación trazable",
+      "coverage": "cobertura {percent}",
+      "partialCoverage": "parcial: menos del 90 % de categorías con evidencia",
       "unevaluatedTitle": "Consideradas y no puntuadas",
       "version": "Método {version}",
       "link": "Ver la política completa en Metodología"
