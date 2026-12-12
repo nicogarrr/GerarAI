@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TelegramStatus } from '@/lib/actions/telegram.actions';
 
@@ -14,6 +14,7 @@ const panel = vi.hoisted(() => ({ fetchTelegramPanel: vi.fn() }));
 vi.mock('@/lib/settings/telegram-panel-fetch', () => panel);
 
 import TelegramLinkPanel from '@/components/settings/TelegramLinkPanel';
+import { startTelegramLink } from '@/lib/actions/telegram.actions';
 
 const configured: TelegramStatus = {
     enabled: true,
@@ -53,5 +54,17 @@ describe('TelegramLinkPanel > «Comprobando…» con fin', () => {
         await act(async () => { resolvePanel({ status: configured, subscriptions: [] }); });
         expect(screen.getByRole('button', { name: 'Conectar Telegram' })).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument();
+    });
+
+    it('si conectar no responde en 30 s, declara el error y el botón vuelve (A14 H6)', async () => {
+        panel.fetchTelegramPanel.mockResolvedValue({ status: configured, subscriptions: [] });
+        vi.mocked(startTelegramLink).mockReturnValue(new Promise(() => {}));
+        render(<TelegramLinkPanel />);
+        await act(async () => {});
+        fireEvent.click(screen.getByRole('button', { name: 'Conectar Telegram' }));
+        expect(screen.getByRole('button', { name: 'Generando comando…' })).toBeDisabled();
+        await act(async () => { vi.advanceTimersByTime(30_000); });
+        expect(screen.getByRole('button', { name: 'Conectar Telegram' })).not.toBeDisabled();
+        expect(screen.getByText(/No se pudo iniciar la vinculación/)).toBeInTheDocument();
     });
 });
