@@ -77,7 +77,10 @@ export function SotpBreakdownView({ data, t, fmt, locale, ticker, editable = tru
   const baseRate = data.base_rate;
   const baseRateText = locale === 'en' ? baseRate.message_en : baseRate.message_es;
   const currency = model?.currency ?? null;
-  const money = (v: number) => `${fmt.formatNumber(v, { maximumFractionDigits: 0 })} M`;
+  // Importes por parte con divisa en la cifra (A18): «1.234 M» a secas no
+  // decía si eran USD o EUR; el $/acción ya la llevaba. Sin divisa del
+  // modelo no se inventa ninguna.
+  const money = (v: number) => `${fmt.formatNumber(v, { maximumFractionDigits: 0 })} M${currency ? ` ${currency}` : ''}`;
   const perShare = (v: number | null | undefined) => {
     if (v === null || v === undefined) return '—';
     const opts = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
