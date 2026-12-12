@@ -154,12 +154,35 @@ export type TaxAssistantGuide720 = {
     sources?: string[];
 };
 
+export type TaxCalendarMilestone = {
+    id: string;
+    starts_on: string | null;
+    ends_on: string | null;
+    status: 'pasado' | 'en_curso' | 'proximo' | 'sin_fecha_oficial';
+    official: boolean;
+    days_to_start: number | null;
+    days_to_end: number | null;
+    sell_by?: string;
+    domiciliacion_hasta?: string;
+    segundo_plazo?: string;
+};
+
+export type TaxCalendar = {
+    fiscal_year: number;
+    as_of: string;
+    milestones: TaxCalendarMilestone[];
+    checklist: { code: string; milestone: string; status: string }[];
+    alerts: string[];
+    disclaimer: string;
+};
+
 export type TaxAssistant = {
     fiscal_year: number;
     overall: TaxAssistantStep['status'];
     steps: TaxAssistantStep[];
     review_queue?: TaxAssistantQueueItem[];
     guide_720?: TaxAssistantGuide720 | null;
+    calendar?: TaxCalendar | null;
     disclaimer: string;
 };
 
