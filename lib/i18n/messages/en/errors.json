@@ -103,6 +103,8 @@
   },
   "relay": {
     "bodyTooLarge": "Request body too large.",
-    "engineUnavailable": "Engine unavailable."
+    "engineUnavailable": "Engine unavailable.",
+    "backendUnavailable": "Backend unavailable",
+    "researchEngineUnavailable": "Research engine unavailable"
   }
 }
