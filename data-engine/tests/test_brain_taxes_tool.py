@@ -284,3 +284,31 @@ def test_informe_real_del_post_de_taxes(db):
     # Y por el chat completo, el informe guardado gana al flujo en vivo.
     resp2 = _chat(db, "¿cómo va mi renta 2025?")
     assert resp2.llm_trace["path"] == "taxes"
+
+
+def test_detalle_persistido_se_declara_sin_recalcular(db):
+    summary = dict(
+        _SUMMARY,
+        total_blocked_loss_base=75.0,
+        wash_sale_window_open=["ASTS"],
+        unclassified_rows=[{"ticker": "XYZ"}, {"ticker": "ABC"}],
+        over_sell=["QQQ"],
+        cost_unknown=[],
+        missing_fx=["1234.HK"],
+    )
+    _report(db, summary=summary, manual=True)
+    resp = answer_taxes_question(db, "¿cómo va mi renta 2025?")
+    assert resp is not None
+    assert "pérdida bloqueada por la regla de los dos meses 75 EUR" in resp.answer
+    assert "ventana de dos meses aún abierta en ASTS" in resp.answer
+    assert "2 fila(s) sin clasificar" in resp.answer
+    assert "valores con ventas de más: QQQ" in resp.answer
+    assert "valores sin tipo de cambio: 1234.HK" in resp.answer
+    assert "coste desconocido" not in resp.answer
+
+
+def test_informe_viejo_sin_detalle_no_inventa_ceros(db):
+    _report(db)
+    resp = answer_taxes_question(db, "¿cómo va mi renta 2025?")
+    assert resp is not None
+    assert "Detalle:" not in resp.answer
