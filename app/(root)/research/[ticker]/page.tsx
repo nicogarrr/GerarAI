@@ -89,6 +89,7 @@ import { DocumentsList } from '@/components/research/DocumentsList';
 import { CompanyEventsSources } from '@/components/research/CompanyEventsSources';
 import { getCompanyEventsHub } from '@/lib/actions/company-events.actions';
 import { ChangesFeed } from '@/components/research/ChangesFeed';
+import { ThesisWatchPanel } from '@/components/research/ThesisWatchPanel';
 import { DeferredResearchSection } from '@/components/research/DeferredResearchSection';
 import { DeferredAnalystTargets, DeferredAnalystHistory } from '@/components/research/DeferredAnalystPanels';
 import { WhatToBelieveSection } from '@/components/research/WhatToBelieveSection';
@@ -1754,6 +1755,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             />
           </Panel>
         )}
+        <ThesisWatchPanel ticker={ticker} />
         <GuideContextPanel ticker={ticker} context={guideContext ? { ...guideContext, latest_news: guideNews } : null} hideReviews hideNews={guideNewsHidden} />
         <DecisionAndRealityPanel ticker={ticker} decisions={data.decisions} reviews={data.expectations} trades={data.trades} t={t} locale={locale} />
         <CompanyPaperTrades locale={locale} state={paperTrades} ticker={ticker} />

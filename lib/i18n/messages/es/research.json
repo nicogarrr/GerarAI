@@ -3205,5 +3205,24 @@
   },
   "optionsChainRich": {
     "disclaimer": "Cadena diferida de CBOE (≥15 min, puede ser de la sesión anterior fuera de horario): referencia educativa, no precio ejecutable ni recomendación. IV y griegas son de la fuente."
+  },
+  "thesisWatch": {
+    "heading": "Hitos de la tesis",
+    "sincePublished": "Qué cambió desde la publicación de la v{version}",
+    "noItems": "Sin hitos declarados en la v{version}.",
+    "noChanges": "Sin cambios registrados desde la publicación.",
+    "pending": "Cambio pendiente de incorporar",
+    "assumption": "Supuesto publicado",
+    "evidence": "Evidencia",
+    "source": "Abrir la fuente",
+    "keep": "Mantener tesis",
+    "update": "Actualizar (borrador v{version})",
+    "discard": "Descartar",
+    "decided": "Decisión guardada: {decision}",
+    "error": "No se pudo guardar la decisión.",
+    "position": "Posición",
+    "noPosition": "Sin posición",
+    "expectedWindow": "Ventana esperada",
+    "dependsOn": "Depende de {kind}"
   }
 }

@@ -1527,6 +1527,21 @@ def build_memo_markdown(
         lines.append("")
 
     if not draft:
+        # Tesis viva al dia: apendice de hitos y cambios desde la publicacion.
+        # Solo si hay hitos persistidos (flag encendido en su dia); si no, el
+        # memo queda byte a byte como antes.
+        try:
+            from app.services.thesis_watch import watch_appendix_markdown
+
+            from sqlalchemy import select as _select
+
+            from app.models.entities import ThesisWatchItem as _WatchItem
+
+            if db.scalar(_select(_WatchItem.id).where(_WatchItem.thesis_version_id == thesis.id)) is not None:
+                lines.append(watch_appendix_markdown(db, company, thesis))
+                lines.append("")
+        except Exception:
+            pass
         lines.append(tr("## Metodología y límites", "## Methodology and limits"))
         lines.append(tr(
             "Este documento se compone solo con datos persistidos de esta versión de la "
