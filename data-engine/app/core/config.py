@@ -434,6 +434,12 @@ class Settings(BaseSettings):
     # corre para PERSONAL_USE_TENANT_ID.
     cripto_escaner_activo: bool = False
 
+    # Ingesta de hechos relevantes CNMV (OIR) a news_events cada 30 min.
+    # Apagado por defecto: sin flag el actor no toca la red. Env:
+    # CNMV_OIR_INGESTION_ENABLED. Cuota de polling CNMV no acreditada;
+    # 1 GET/tenant/corrida vía pacer compartido (1 req/s global).
+    cnmv_oir_ingestion_enabled: bool = False
+
     # Disparo diario del scheduler de la captura (apagable sin tocar codigo;
     # solo actua si el tenant esta autorizado por consensus_allowed).
     analyst_consensus_daily_capture_enabled: bool = True
