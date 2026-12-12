@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { TrendingUp, TrendingDown, DollarSign, PiggyBank } from 'lucide-react';
 import { useT, useFormat } from '@/lib/i18n/client';
-import { hasCostBasis } from '@/lib/portfolio-insight';
+import { portfolioGainDisplay } from '@/lib/portfolio-insight';
 import { isBlankPortfolio } from '@/lib/portfolio-blank';
 import type { PortfolioSummary as PortfolioSummaryType } from '@/lib/actions/portfolio.actions';
 
@@ -18,7 +18,11 @@ export default function PortfolioSummary({ summary }: Props) {
   const isEmpty = summary.holdings.length === 0;
   // Sin base de coste: coste, ganancia y rendimiento son N/D, no 0 (F2).
   const costReview = summary.holdings.some((holding) => Boolean(holding.costReviewMessage));
-  const noData = isEmpty || costReview || !hasCostBasis(summary);
+  // Misma regla que Inicio (portfolioGainDisplay): con posiciones valoradas
+  // se muestra la G/P parcial declarando la exclusión; el coste en revisión
+  // de UNA posición no convierte en N/D la ganancia de las demás (A21).
+  const gainDisplay = portfolioGainDisplay(summary);
+  const noData = isEmpty || !gainDisplay.displayable;
   // Sin posiciones NI caja: el valor total no es 0,00 EUR real, es ausencia de datos.
   // Con caja y sin posiciones el total (la caja) sí es un dato.
   const nothingYet = isBlankPortfolio(summary);
@@ -155,7 +159,9 @@ export default function PortfolioSummary({ summary }: Props) {
                 signDisplay: 'auto',
               })}
         </p>
-        {isEmpty ? emptyNote : noData ? noDataReasonBlock : null}
+        {isEmpty ? emptyNote : noData ? noDataReasonBlock : gainDisplay.partial ? (
+          <p className="text-xs text-gray-400 mt-1">{ti('home.portfolio.partial')}</p>
+        ) : null}
       </div>
 
       <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4 sm:p-5 relative overflow-hidden group hover:border-orange-500/40 transition-colors">
