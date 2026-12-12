@@ -6,7 +6,10 @@ export type MetricUnit = { suffix: string; factor: number; step: string };
 
 export const UNITS = {
   ratio: { suffix: '%', factor: 0.01, step: '0.1' },
-  usd: { suffix: 'M $', factor: 1_000_000, step: '100' },
+  // Métricas monetarias en la divisa de reporte de CADA empresa (A19):
+  // el sufijo era «M $» y rotulaba euros/libras como dólares. El valor
+  // de cada fila lleva su divisa real (left_unit del backend).
+  usd: { suffix: 'M', factor: 1_000_000, step: '100' },
   multiple: { suffix: '×', factor: 1, step: '0.1' },
   number: { suffix: '', factor: 1, step: 'any' },
 } as const satisfies Record<string, MetricUnit>;
