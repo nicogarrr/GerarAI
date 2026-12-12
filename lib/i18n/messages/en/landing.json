@@ -42,7 +42,8 @@
     "deviceAria": "Choose the preview device",
     "devicePc": "View on desktop",
     "deviceTablet": "View on tablet",
-    "deviceMobile": "View on phone"
+    "deviceMobile": "View on phone",
+    "notBroker": "Not a broker and not financial advice: it places no orders; it organises and checks your decisions against sources."
   },
   "tour": {
     "title": "Explore GerarAI before signing in",

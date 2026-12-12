@@ -42,7 +42,8 @@
     "deviceAria": "Elige el dispositivo de la vista previa",
     "devicePc": "Ver en ordenador",
     "deviceTablet": "Ver en tablet",
-    "deviceMobile": "Ver en móvil"
+    "deviceMobile": "Ver en móvil",
+    "notBroker": "No es un bróker ni asesoramiento financiero: no ejecuta órdenes; organiza y contrasta tus decisiones con fuentes."
   },
   "tour": {
     "title": "Explora GerarAI antes de entrar",
