@@ -822,7 +822,7 @@ export default async function WatchlistPage({
                                                         </Link>
                                                     </div>
                                                     <p className="truncate text-xs text-gray-400">
-                                                        {stock.priceKind === 'close' && stock.priceAsOf ? `${formatMarketDate(stock.priceAsOf)} | ` : null}{stock.symbol}{stock.exchange ? ` · ${stock.exchange}` : null}
+                                                        {stock.symbol}{stock.exchange ? ` · ${stock.exchange}` : null}
                                                     </p><TrackedAnalysisStatus analysis={stock.analysis} locale={locale} /><Suspense fallback={null}><DcaBadgeStream promise={dcaPromise} symbol={stock.symbol.trim().toUpperCase()} /></Suspense><Suspense fallback={null}><PortfolioWeightBadge userId={userId} symbol={stock.symbol} /></Suspense>{notFoundBadge(stock, 'mt-1 border-amber-800/60 text-amber-300/90', 'mt-1 border-gray-700 text-gray-400')}
                                                     {monitorEl(data => {
                                                         const monitored = stock.monitorSkipped ? stock : {...stock, monitor: data.items[stock.symbol.trim().toUpperCase()] ?? null};

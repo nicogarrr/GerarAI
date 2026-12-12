@@ -62,7 +62,7 @@ test('el resumen del monitor reserva su altura mientras llega por streaming (sin
     assert.match(page, /const rankSummarySlotClass = "min-h-16 text-xs @min-\[344px\]:min-h-12 @min-\[640px\]:min-h-8 @min-\[1216px\]:min-h-4"/);
     // La franja resuelta lleva LAS MISMAS min-h: sin ellas, al ser mas corta
     // que la reserva, el contenido subia al llegar (replica medida 17-nov-2026).
-    assert.match(page, /className=\{`\$\{rankSummarySlotClass\} text-gray-500`\}/);
+    assert.match(page, /className=\{`\$\{rankSummarySlotClass\} font-medium text-gray-400`\}/);
     // Sin ranks validos (ranked=0) la franja resuelve a la misma reserva, no a
     // null: con null la reserva colapsaba al resolver el stream y el contenido
     // subia.

@@ -10,7 +10,12 @@ test('Inicio: sin base de coste la posicion muestra valor y peso, no solo N/D', 
 });
 
 test('Inicio: la rentabilidad solo sale con base de coste y divisa convertida', () => {
-    assert.match(source, /h\.cost > 0 && !h\.fxMissing/);
+    // La condición vive en holdingDisplayMode (compartida con Cartera, A21):
+    // coste > 0, sin FX pendiente, con cotización o estimación de venta y sin
+    // revisión de coste pendiente. Inicio pinta G/P solo en modo 'gain'.
+    const display = readFileSync(new URL('../lib/portfolio/holding-display.ts', import.meta.url), 'utf8');
+    assert.match(display, /h\.cost > 0 && !h\.fxMissing && \(!h\.quoteMissing \|\| estimatedFromSale\) && !h\.costReviewMessage/);
+    assert.ok(source.includes("holdingDisplayMode(h) === 'gain'"));
 });
 
 const breakdown = readFileSync(new URL('../components/portfolio/PortfolioValueBreakdown.tsx', import.meta.url), 'utf8');
@@ -24,7 +29,11 @@ test('Inicio: bruto, saldos positivos, deuda y neto tienen etiquetas distintas',
     assert.ok(source.includes('home.portfolio.weightsNote'));
     const dictHome = JSON.parse(readFileSync('lib/i18n/messages/es/home.json', 'utf8'));
     assert.equal(dictHome.portfolio.weightsNote, 'Pesos sobre el valor bruto de las posiciones.');
-    assert.ok(source.includes('(h.value / portfolioSummary.equityValue)'));
+    // Peso con el MISMO denominador que Cartera (buildAllocationSlices, A21),
+    // no h.value/equityValue: el mismo peso salía distinto en las dos pantallas.
+    assert.ok(source.includes('buildAllocationSlices('));
+    assert.ok(source.includes('holdingWeights.get(h.symbol)'));
+    assert.ok(!source.includes('(h.value / portfolioSummary.equityValue)'));
 });
 test('Inicio: backend previo no se presenta como deuda bruta y falta FX se declara', () => {
     const breakdownEs = JSON.parse(readFileSync(new URL('../lib/i18n/messages/es/portfolio.json', import.meta.url), 'utf8'));
