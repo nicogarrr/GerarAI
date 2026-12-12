@@ -103,6 +103,8 @@
   },
   "relay": {
     "bodyTooLarge": "Cuerpo demasiado grande.",
-    "engineUnavailable": "Motor no disponible."
+    "engineUnavailable": "Motor no disponible.",
+    "backendUnavailable": "Backend no disponible",
+    "researchEngineUnavailable": "Motor de research no disponible"
   }
 }
