@@ -154,6 +154,16 @@ PROVIDER_INVENTORY: tuple[ProviderCard, ...] = (
         health_key="eurostat",
     ),
     ProviderCard(
+        key="ine", name="Instituto Nacional de Estadística (INE)",
+        area="macro", provides="IPC, PIB y EPA/paro de España (Tempus, tras flag)",
+        quota_limit="sin clave, sin límite publicado; CC BY 4.0 citando al INE",
+        cadence_ttl="publicación oficial mensual/trimestral; apagado por defecto (GERARAI_INE_MACRO_ENABLED)",
+        fallback="ninguno", if_down="flag apagado o sin cifra, error explícito (fail-closed)",
+        stale_policy=STALE_MACRO,
+        source="app/services/connectors/ine.py",
+        health_key=None,  # pendiente de alta en data_source_health al activar el flag
+    ),
+    ProviderCard(
         key="bls", name="Bureau of Labor Statistics",
         area="macro", provides="Paro, nóminas no agrícolas, CPI de EE. UU.",
         quota_limit="API pública v1 sin registro",
