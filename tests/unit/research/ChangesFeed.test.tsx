@@ -51,11 +51,11 @@ describe('ChangesFeed', () => {
       source_url: 'https://www.sec.gov/Archives/edgar/data/1/0001/pool-20251231.htm',
     }];
     render(<ChangesFeed alerts={alerts} changes={[mk(1)]} reviews={[]} ticker="POOL" />);
-    const source = screen.getByRole('link', { name: 'Abrir la fuente' });
+    const source = screen.getByRole('link', { name: 'Abrir la fuente · sec.gov' });
     expect(source.getAttribute('href')).toContain('sec.gov');
     fireEvent.click(screen.getByRole('button', { name: 'Lo he revisado, mantengo la tesis' }));
     expect(actOnTriggeredAlert).toHaveBeenCalledWith(9, 'acknowledge');
-    expect(await screen.findByText('Decisión guardada.')).toBeTruthy();
+    expect((await screen.findByText('Decisión guardada.')).getAttribute('role')).toBe('status');
   });
   it('fallo a mitad: lo ya decidido no se reintenta', async () => {
     actOnTriggeredAlert.mockClear();
