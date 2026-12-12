@@ -77,6 +77,14 @@ const walk = (dir, out = []) => {
   return out;
 };
 
+// Cada fichero se lee UNA vez: las pasadas 1-4 releian el arbol entero
+// (4 lecturas x 1.291 ficheros) en cada ejecucion del gate.
+const sourceCache = new Map();
+const readSource = (file) => {
+  if (!sourceCache.has(file)) sourceCache.set(file, readFileSync(file, "utf8"));
+  return sourceCache.get(file);
+};
+
 const files = [
   ...walk(join(ROOT, "app")),
   ...walk(join(ROOT, "components")),
@@ -96,7 +104,7 @@ const KEY_LITERAL = new RegExp(`(['"])(${KEY_SHAPE})\\1`, "g");
 
 const missingKeys = [];
 for (const file of files) {
-  const source = readFileSync(file, "utf8");
+  const source = readSource(file);
   for (const match of source.matchAll(T_CALL_KEY)) {
     if (!validKeys.has(match[2])) {
       missingKeys.push(`${file.slice(ROOT.length + 1)}: ${match[2]}`);
@@ -164,13 +172,13 @@ const visibleChunks = (source) => {
     const value = match[3] ?? match[4] ?? match[5] ?? "";
     if (!/[\p{L}]/u.test(value)) continue;
     if (/^[a-z0-9_.-]+$/i.test(value) && !/[A-Z]/.test(value)) continue; // clave o enum
-    chunks.push(value);
+    chunks.push({ value, index: match.index });
   }
 
   // Text nodes de JSX: >texto<
   for (const match of withoutComments.matchAll(/>([^<>{}]*[a-zA-ZáéíóúñÁÉÍÓÚÑ][^<>{}]*)</g)) {
     const value = match[1].trim();
-    if (value) chunks.push(value);
+    if (value) chunks.push({ value, index: match.index });
   }
 
   return chunks;
@@ -180,10 +188,20 @@ const englishHits = [];
 for (const file of files) {
   const rel = file.slice(ROOT.length + 1).replace(/\\/g, "/");
   if (ALLOW.some((prefix) => rel === prefix || rel.startsWith(prefix))) continue;
-  const source = readFileSync(file, "utf8");
-  for (const chunk of visibleChunks(source)) {
+  // Generado: sin copy de interfaz (openapi.generated.ts son 40k lineas de
+  // tipos). Ojo: SI se escanea para claves usadas (pasada 3), porque
+  // glossary-keys.generated.ts y live-quote-instrument-keys.generated.ts
+  // son el mapa que marca 301 claves como usadas; saltarlos ahi las
+  // convierte en huerfanas falsas.
+  if (rel.endsWith(".generated.ts")) continue;
+  const source = readSource(file);
+  for (const { value: chunk, index } of visibleChunks(source)) {
     const trimmed = chunk.trim();
-    const line = source.slice(0, source.indexOf(chunk)).split("\n").length;
+    // Linea desde el indice del match: antes era slice+indexOf+split por
+    // trozo (cuadratico en ficheros grandes y con la primera aparicion,
+    // no la del trozo concreto).
+    let line = 1;
+    for (let i = 0; i < index; i += 1) if (source.charCodeAt(i) === 10) line += 1;
     if (ENGLISH_LABELS.has(trimmed)) {
       englishHits.push(`${rel}:~${line}  etiqueta  "${trimmed}"`);
       continue;
@@ -207,7 +225,7 @@ for (const file of files) {
 const used = new Set();
 const literals = new Set();
 for (const file of files) {
-  const source = readFileSync(file, "utf8");
+  const source = readSource(file);
   for (const match of source.matchAll(/\bt\(\s*(['"])([^'"\n]+)\1/g)) used.add(match[2]);
   // Solo literales con FORMA de clave (mismo patron que el chequeo 1): un
   // "cualquier cosa entre comillas" se come bloques enteros cuando hay
@@ -271,6 +289,9 @@ const KNOWN_ORPHANS = {
   'ui.dialog.cancel': 'copy del dialogo/modal; la cancelacion todavia se localiza inline',
   'ui.command.placeholder': 'copy de la paleta de comandos, sin componente que lo consuma hoy',
   'ui.search.placeholder': 'copy del buscador, sin componente que lo consuma hoy',
+  'nav.search': 'rotulo canonico de busqueda en la navegacion, sin consumidor hoy (la paleta usa ui.command.*)',
+  'common.actions.search': 'verbo canonico de accion del diseno, sin boton que lo consuma hoy',
+  'common.notRun': 'placeholder canonico de flujo no corrido; hoy lo pinta lib/format.ts (NO_CORRIDO) por locale, sin pasar por t()',
   'research.sources': 'rotulo "Fuentes" reservado para la ficha de research, sin consumidor hoy',
   'movers.gainers': 'rotulo de la tabla de movers; la pagina usa caption literal, pendiente de migrar',
   'movers.losers': 'rotulo de la tabla de movers; la pagina usa caption literal, pendiente de migrar',
@@ -340,14 +361,9 @@ const KNOWN_ORPHANS = {
   'screener.operators.ne': 'copy de screeners preservada del trabajo D1 (en pausa); sus consumidores aterrizan con ese trabajo',
 };
 
-// Finite migration reservations: new orphan keys must still fail the ratchet.
-const TRANSITION_KEYS = new Set([
-  'nav.portfolio', 'nav.research', 'nav.screeners', 'nav.search',
-  'common.actions.delete', 'common.actions.search', 'common.actions.retry',
-  'common.states.loading', 'ui.pagination.prev', 'ui.pagination.next',
-  'common.na', 'common.notRun',
-]);
-const newOrphans = orphans.filter((k) => !(k in KNOWN_ORPHANS) && !TRANSITION_KEYS.has(k));
+// Sin lista de transicion: las 12 claves que reservo la migracion ya se
+// usan (9) o quedan arriba con su motivo (3). Una huerfana nueva falla.
+const newOrphans = orphans.filter((k) => !(k in KNOWN_ORPHANS));
 const staleOrphans = Object.keys(KNOWN_ORPHANS).filter((k) => !orphans.includes(k));
 
 /* ------------------------------------------------------------------ */
@@ -364,7 +380,7 @@ const legacyImports = [];
 for (const file of [...files, ...walk(join(ROOT, "hooks"))]) {
   const rel = file.slice(ROOT.length + 1);
   if (rel.startsWith("lib/")) continue;
-  const source = readFileSync(file, "utf8");
+  const source = readSource(file);
   for (const m of source.matchAll(/import\s+(type\s+)?\{([^}]*)\}\s*from\s*['"]@\/lib\/i18n\/t['"]/g)) {
     if (m[1]) continue;
     const values = m[2].split(",").map((s) => s.trim()).filter((s) => s && !s.startsWith("type "));
@@ -433,7 +449,7 @@ const hcWalk = (dir, out = []) => {
     if (entry === "node_modules" || entry.startsWith(".")) continue;
     const full = join(dir, entry);
     if (statSync(full).isDirectory()) hcWalk(full, out);
-    else if ([".ts", ".tsx"].includes(extname(full)) && !/\.(test|spec)\.tsx?$/.test(full)) out.push(full);
+    else if ([".ts", ".tsx"].includes(extname(full)) && !/\.(test|spec)\.tsx?$/.test(full) && !full.endsWith(".generated.ts")) out.push(full);
   }
   return out;
 };
