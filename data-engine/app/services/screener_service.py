@@ -193,10 +193,33 @@ class SafeFormula:
         raise ValueError("Elemento de fórmula no válido")
 
 
+_PERIOD_END_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})(?::|$)")
+
+
+def _period_end_date(period: str | None) -> date | None:
+    """Cierre del periodo («2025-12-31:FY» → 2025-12-31); None si no lo declara."""
+    match = _PERIOD_END_RE.match(period or "")
+    if not match:
+        return None
+    try:
+        return date.fromisoformat(match.group(1))
+    except ValueError:
+        return None
+
+
+def _as_of_key(value: date | datetime) -> date:
+    """Clave comparable de frescura: el cierre es ``date`` y el respaldo
+    ``updated_at`` es ``datetime``; mezclarlos en max/min es TypeError."""
+    return value.date() if isinstance(value, datetime) else value
+
+
 @dataclass
 class Observation:
     value: Decimal
     confidence: Decimal
+    # Frescura = cierre del periodo del dato (A21), no su fecha de ingesta:
+    # un hecho FY2020 reingerido en 2026 enseñaba «desde 2026» en la fila.
+    # Solo sin cierre parseable se cae a ``updated_at``.
     as_of: date | datetime | None
     period: str
     source: str
@@ -585,13 +608,28 @@ class ScreenerService:
             )
             observations.update(context_by_company.get(company.id, {}))
             fx_missing = self._convert_monetary_to_usd(db, observations, fx_cache)
-            # Las personalizadas se calculan ANTES de retirar los importes
-            # sin FX: un ratio de la misma divisa (revenue/ebitda en EUR)
-            # es correcto sin tipo de cambio. El importe absoluto sin
-            # convertir no entra en criterios ni ranking: compararlo con
-            # un umbral en USD (o ordenar yenes contra dólares) decidía
-            # matched/alertas con otra divisa; queda N/D con motivo.
+            # Las personalizadas se calculan con los importes ya convertidos,
+            # pero una que dependa de un importe sin FX no puede entrar en
+            # criterios ni ranking (A21): antes ``custom = revenue`` (EUR,
+            # sin tipo) se comparaba cruda contra el umbral en USD porque el
+            # N/D solo retiraba ``revenue``, no su derivada; y un ratio con
+            # una pata convertida y otra no mezclaba divisas. La dependencia
+            # se propaga (también entre personalizadas) y queda N/D con el
+            # mismo motivo. Un ratio de la misma divisa sin FX también cae:
+            # sin análisis dimensional no se distingue de un importe.
             self._custom_metrics(observations, definitions)
+            if fx_missing:
+                pending = list(definitions)
+                for _ in range(len(pending) + 1):
+                    changed = False
+                    for definition in list(pending):
+                        deps = SafeFormula(definition.formula).names & fx_missing.keys()
+                        if deps and definition.metric_key not in fx_missing:
+                            fx_missing[definition.metric_key] = fx_missing[sorted(deps)[0]]
+                            pending.remove(definition)
+                            changed = True
+                    if not changed:
+                        break
             values = {
                 key: item.value
                 for key, item in observations.items()
@@ -715,11 +753,11 @@ class ScreenerService:
                 "confidence": str(sum(confidence_values, Decimal("0")) / len(confidence_values))
                 if confidence_values
                 else "0",
-                "latest_data_at": max(dates).isoformat() if dates else None,
+                "latest_data_at": max(dates, key=_as_of_key).isoformat() if dates else None,
                 # El dato MÁS VIEJO que entra en la fila (A19): enseñar solo
                 # el más reciente escondía que un criterio se evaluó con un
                 # hecho de hace años junto a otro de este mes.
-                "oldest_data_at": min(dates).isoformat() if dates else None,
+                "oldest_data_at": min(dates, key=_as_of_key).isoformat() if dates else None,
                 "missing_fields": sorted(missing),
                 "criteria": criterion_results,
             }
@@ -889,36 +927,41 @@ class ScreenerService:
     def _convert_monetary_to_usd(
         db: Session, observations: dict[str, Observation], fx_cache: dict[str, Any]
     ) -> dict[str, str]:
-        """Importes absolutos a USD común antes de comparar (A20).
+        """Importes absolutos y por acción a USD común antes de comparar.
 
         A19 declaró la divisa real de cada hecho, pero el criterio seguía
         comparando en divisa de reporte: ``revenue > 1000`` (M) era 1.000 M
         EUR para una emisora EUR y 1.000 M USD para una USD, y el ranking
-        ordenaba yenes contra dólares. Ahora toda observación cuya unidad
-        es una divisa (no ratios, no «EUR/share»; las subunidades GBp/ZAc
-        entran con su divisor vía ``resolve_fx``) se convierte a USD con el
-        tipo vigente point-in-time de ``resolve_fx`` (≤7 días, nunca futuro)
-        y la fila lo declara vía ``left_unit="USD"`` y la fuente. Sin tipo
-        válido devuelve ``{nombre: divisa}`` y el llamador lo deja N/D con
-        motivo (``fx_unavailable``): nunca un tipo inventado ni comparar
-        el importe crudo contra un umbral en USD.
+        ordenaba yenes contra dólares (A20). Quedaban fuera las métricas
+        por acción («EUR/share», «JPY/share»): ``eps_diluted > 5`` era
+        5 EUR, 5 USD o 5 JPY (×150) según la emisora (A21). Ahora toda
+        observación cuya unidad es una divisa o divisa/acción (no ratios;
+        las subunidades GBp/ZAc entran con su divisor vía ``resolve_fx``)
+        se convierte a USD o USD/share con el tipo vigente point-in-time
+        de ``resolve_fx`` (≤7 días, nunca futuro) y la fila lo declara vía
+        ``left_unit`` y la fuente. Sin tipo válido devuelve
+        ``{nombre: divisa}`` y el llamador lo deja N/D con motivo
+        (``fx_unavailable``): nunca un tipo inventado ni comparar el
+        importe crudo contra un umbral en USD.
         """
         from app.valuation.currency import is_currency_code, resolve_fx
 
         fx_missing: dict[str, str] = {}
         for name, obs in observations.items():
             unit = (obs.unit or "").strip()
-            if not unit or unit == "USD" or not is_currency_code(unit):
+            per_share = unit.endswith(("/share", "/shares"))
+            currency = unit.rsplit("/", 1)[0] if per_share else unit
+            if not currency or currency == "USD" or not is_currency_code(currency):
                 continue
-            if unit not in fx_cache:
-                fx_cache[unit] = resolve_fx(db, unit, "USD", date.today())
-            fx = fx_cache[unit]
+            if currency not in fx_cache:
+                fx_cache[currency] = resolve_fx(db, currency, "USD", date.today())
+            fx = fx_cache[currency]
             if fx is None:
-                fx_missing[name] = unit
+                fx_missing[name] = currency
                 continue
             obs.value = obs.value * Decimal(str(fx.rate))
-            obs.unit = "USD"
-            obs.source = f"{obs.source} · FX {unit}→USD {fx.rate_date or ''}".strip()
+            obs.unit = "USD/share" if per_share else "USD"
+            obs.source = f"{obs.source} · FX {currency}→USD {fx.rate_date or ''}".strip()
         return fx_missing
 
     @staticmethod
@@ -971,7 +1014,7 @@ class ScreenerService:
                 result[metric.metric] = Observation(
                     metric.value,
                     metric.confidence,
-                    metric.updated_at,
+                    _period_end_date(metric.period) or metric.updated_at,
                     metric.period,
                     "calculated_metric",
                     [metric.id],
@@ -995,7 +1038,7 @@ class ScreenerService:
                 Observation(
                     fact.value,
                     fact.confidence,
-                    fact.updated_at,
+                    _period_end_date(fact.period) or fact.updated_at,
                     fact.period,
                     fact.source_type,
                     [fact.id],
@@ -1039,7 +1082,7 @@ class ScreenerService:
         return Observation(
             value,
             min(first.confidence, last.confidence),
-            last.updated_at,
+            _period_end_date(last.period) or last.updated_at,
             f"FY{years[0]}-FY{years[-1]}",
             "calculated_cagr",
             [first.id, last.id],
@@ -1099,7 +1142,7 @@ class ScreenerService:
         observation = self._cagr(synthetic)
         if observation:
             observation.source_ids = [first_n.id, first_d.id, last_n.id, last_d.id]
-            observation.as_of = last_n.updated_at
+            observation.as_of = _period_end_date(last_n.period) or last_n.updated_at
         return observation
 
     @staticmethod
@@ -1131,8 +1174,12 @@ class ScreenerService:
                         (item.confidence for item in dependencies),
                         default=Decimal("0"),
                     ),
-                    as_of=max(
+                    # El dato más viejo que entra en la fórmula (A21): con
+                    # max() una personalizada sobre un hecho FY2020 y otro
+                    # FY2025 enseñaba frescura FY2025 en la fila.
+                    as_of=min(
                         (item.as_of for item in dependencies if item.as_of),
+                        key=_as_of_key,
                         default=None,
                     ),
                     period=max((item.period for item in dependencies), default="unknown"),

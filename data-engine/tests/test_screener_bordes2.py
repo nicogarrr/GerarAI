@@ -573,8 +573,10 @@ def test_run_declara_divisa_del_hecho_y_dato_mas_viejo():
     row = next(r for r in result["results"] if r["ticker"] == "EURX")
     assert row["matched"] is True, row
     assert row["criteria"][0]["left_unit"] == "USD", row
-    assert row["latest_data_at"].startswith("2026-03-01"), row
-    assert row["oldest_data_at"].startswith("2021-03-01"), row
+    # A21: la frescura es el cierre del periodo, no la fecha de ingesta
+    # (updated_at 2026/2021): un FY2020 reingerido no es un dato de 2026.
+    assert row["latest_data_at"].startswith("2025-12-31"), row
+    assert row["oldest_data_at"].startswith("2020-12-31"), row
     db.close()
     engine.dispose()
 
@@ -677,5 +679,117 @@ def test_run_convierte_peniques_gbp_con_divisor_100():
     assert row["matched"] is True, row
     assert row["criteria"][0]["left_unit"] == "USD", row
     assert Decimal(row["criteria"][0]["left_value"]) == Decimal("6250000000"), row
+    db.close()
+    engine.dispose()
+
+
+def test_run_convierte_por_accion_a_usd_share_con_fx_vigente():
+    # A21: eps_diluted en JPY/share se comparaba crudo contra un umbral
+    # pensado en USD (x150). Con FX vigente se convierte a USD/share.
+    from datetime import UTC, date, datetime
+
+    from app.models import FXRate
+
+    engine, db, tenant = _db_with_tenant("fx-eps-a21")
+    company = _company("JPYX")
+    company.currency = "JPY"
+    db.add(company)
+    db.flush()
+    db.add(FinancialFact(
+        tenant_id=tenant.id, company_id=company.id, metric="eps_diluted",
+        value=Decimal("750"), unit="JPY/share", period="2025-12-31:FY",
+        fiscal_year=2025, fiscal_quarter="FY", source_type="ESEF",
+        is_reported=True, updated_at=datetime(2026, 3, 1, tzinfo=UTC),
+    ))
+    # Convención fx_rates: rate = EUR por 1 unidad de quote. EUR/JPY
+    # 0,005 y EUR/USD 0,8 -> JPY->USD = 0,005/0,8 = 0,00625 (160 JPY/USD).
+    db.add(FXRate(tenant_id=tenant.id, base_currency="EUR", quote_currency="JPY",
+                  rate=Decimal("0.005"), rate_date=date.today(), source="ecb"))
+    db.add(FXRate(tenant_id=tenant.id, base_currency="EUR", quote_currency="USD",
+                  rate=Decimal("0.8"), rate_date=date.today(), source="ecb"))
+    db.commit()
+    result = ScreenerService().run(db, criteria=[
+        {"left": "eps_diluted", "operator": ">", "right": "5"},
+    ])
+    row = next(r for r in result["results"] if r["ticker"] == "JPYX")
+    # 750 JPY/share = 4,6875 USD/share: no supera 5 (crudo sí lo superaba).
+    assert row["matched"] is False, row
+    assert row["criteria"][0]["left_unit"] == "USD/share", row
+    assert Decimal(row["criteria"][0]["left_value"]) == Decimal("4.6875"), row
+    db.close()
+    engine.dispose()
+
+
+def test_run_personalizada_sin_fx_no_se_compara_cruda():
+    # A21: custom = revenue (EUR sin tipo FX) escapaba del N/D de A20 y se
+    # comparaba en EUR contra el umbral en USD. La dependencia se propaga.
+    from datetime import UTC, datetime
+
+    engine, db, tenant = _db_with_tenant("fx-custom-a21")
+    company = _company("EURX")
+    company.currency = "EUR"
+    db.add(company)
+    db.flush()
+    db.add(FinancialFact(
+        tenant_id=tenant.id, company_id=company.id, metric="revenue",
+        value=Decimal("5000000000"), unit="EUR", period="2025-12-31:FY",
+        fiscal_year=2025, fiscal_quarter="FY", source_type="ESEF",
+        is_reported=True, updated_at=datetime(2026, 3, 1, tzinfo=UTC),
+    ))
+    db.add(CustomMetricDefinition(
+        tenant_id=tenant.id, metric_key="ingresos_custom", name="Ingresos",
+        formula="revenue", unit="decimal", description="", version=1,
+        active=True, metadata_={},
+    ))
+    db.commit()
+    result = ScreenerService().run(db, criteria=[
+        {"left": "ingresos_custom", "operator": ">", "right": "1000000000"},
+    ])
+    row = next(r for r in result["results"] if r["ticker"] == "EURX")
+    assert row["matched"] is False, row
+    assert row["criteria"][0]["status"] == "fx_unavailable", row
+    assert "left_value" not in row["criteria"][0], row
+    db.close()
+    engine.dispose()
+
+
+def test_run_frescura_mezcla_cierre_date_y_updated_at_datetime():
+    # Regresión r12 sobre A21: un hecho con cierre parseable aporta as_of
+    # date y otro sin cierre cae a updated_at (datetime); max/min de la
+    # fila y el min de la personalizada no pueden comparar date con
+    # datetime (TypeError que tumbaba la corrida entera).
+    from datetime import UTC, datetime
+
+    engine, db, tenant = _db_with_tenant("frescura-mixta-r12")
+    company = _company("MIXX")
+    db.add(company)
+    db.flush()
+    db.add(FinancialFact(
+        tenant_id=tenant.id, company_id=company.id, metric="revenue",
+        value=Decimal("1000"), unit="USD", period="2025-12-31:FY",
+        fiscal_year=2025, fiscal_quarter="FY", source_type="ESEF",
+        is_reported=True, updated_at=datetime(2026, 3, 1, tzinfo=UTC),
+    ))
+    db.add(FinancialFact(
+        tenant_id=tenant.id, company_id=company.id, metric="ebitda",
+        value=Decimal("200"), unit="USD", period="FY2025",
+        fiscal_year=2025, fiscal_quarter="FY", source_type="ESEF",
+        is_reported=True, updated_at=datetime(2026, 2, 1, tzinfo=UTC),
+    ))
+    db.add(CustomMetricDefinition(
+        tenant_id=tenant.id, metric_key="suma_custom", name="Suma",
+        formula="revenue + ebitda", unit="decimal", description="", version=1,
+        active=True, metadata_={},
+    ))
+    db.commit()
+    result = ScreenerService().run(db, criteria=[
+        {"left": "suma_custom", "operator": ">", "right": "1000"},
+        {"left": "revenue", "operator": ">", "right": "0"},
+        {"left": "ebitda", "operator": ">", "right": "0"},
+    ])
+    row = next(r for r in result["results"] if r["ticker"] == "MIXX")
+    assert row["matched"] is True, row
+    assert row["oldest_data_at"].startswith("2025-12-31"), row
+    assert row["latest_data_at"].startswith("2026-02-01"), row
     db.close()
     engine.dispose()
