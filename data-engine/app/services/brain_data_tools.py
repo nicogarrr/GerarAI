@@ -86,12 +86,20 @@ def _company_data(db: Session, company: Company) -> tuple[list[str], list[dict]]
     ratio = load_screener_ratios(db, {company.ticker}).get(company.ticker, {}) if price else {}
     pe = ratio.get("pe")
     if pe is None:
-        lines.append("PER: sin dato calculable guardado; hace falta un precio reciente y un BPA anual positivo, verificado y en la misma moneda.")
+        lines.append("PER: sin dato calculable guardado; hace falta un precio reciente y un BPA TTM o anual positivo, verificado y en la misma moneda.")
     else:
         fact = ratio.get("ratioProvenance", {}).get("facts", {}).get("pe", {})
-        lines.append(f"PER sobre BPA anual: {_number(pe)} veces (ejercicio {fact.get('year')}); "
-                     "precio / beneficio diluido por acción. No es un PER previsto ni de los últimos doce meses.")
-        sources.append(_source("financial_fact", fact.get("id"), f"BPA anual {company.ticker} · {fact.get('year')}", _link(company)))
+        if fact.get("kind") == "ttm":
+            # PER canónico TTM (A17): no es anual ni previsto; etiquetarlo
+            # como BPA anual sería falso.
+            lines.append(f"PER TTM: {_number(pe)} veces (cierre {fact.get('period_end')}); "
+                         "precio / beneficio diluido por acción de los últimos doce meses, "
+                         "misma definición que la ficha. No es un PER previsto.")
+            sources.append(_source("financial_fact", None, f"BPA TTM {company.ticker} · {fact.get('period_end')}", _link(company)))
+        else:
+            lines.append(f"PER sobre BPA anual: {_number(pe)} veces (ejercicio {fact.get('year')}); "
+                         "precio / beneficio diluido por acción. No es un PER previsto ni de los últimos doce meses.")
+            sources.append(_source("financial_fact", fact.get("id"), f"BPA anual {company.ticker} · {fact.get('year')}", _link(company)))
     return lines, sources
 
 
