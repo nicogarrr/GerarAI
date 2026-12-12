@@ -4,6 +4,8 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+// @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión
+// (quitarla rompe la ejecución con ERR_MODULE_NOT_FOUND; mismo patrón que lib/i18n/t.ts).
 import { SETTINGS_READ_TIMEOUT_MS, withSettingsTimeout } from '../lib/settings/with-timeout.ts';
 
 function deferred<T>() {
