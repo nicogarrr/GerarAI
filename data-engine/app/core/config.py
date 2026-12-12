@@ -346,6 +346,15 @@ class Settings(BaseSettings):
     # 40 -> 21/38; 100 -> 26/38. Por encima de 100 no entran mas aciertos
     # cross-lingual con este reranker (limite conocido: ver docs/knowledge-rag.md).
     knowledge_rag_candidates: int = Field(default=100, ge=10, le=500)
+    # Coste del reranker (A18, medido en la VM ARM): rerankear los 100
+    # candidatos con pasajes legacy completos (media ~1.900 caracteres)
+    # tardaba minutos por consulta y OOM en cgroups de 2,5-4 GiB con
+    # e5-large co-residente. Solo los primeros `rerank_pool` candidatos
+    # RRF se rerankean y cada pasaje se trunca a `rerank_passage_chars`
+    # para el cross-encoder (0 = sin truncar). Valores evaluados con la
+    # eval de doctrina; subirlos exige re-evaluar latencia y recall.
+    knowledge_rag_rerank_pool: int = Field(default=32, ge=6, le=500)
+    knowledge_rag_rerank_passage_chars: int = Field(default=1024, ge=0, le=20000)
     # Puertas de abstencion. El denso de e5 vive en 0,7-0,9 incluso para ruido;
     # el discriminador real es el reranker (logits). 0.12 es el default
     # historico de retrieval; el umbral de reranker se fija con el piloto.

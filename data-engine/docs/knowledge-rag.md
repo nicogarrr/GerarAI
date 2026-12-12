@@ -160,9 +160,11 @@ reranker en prod sin comprobarlo; `GET /api/knowledge-rag/status` expone el
 `reranker` efectivo), `_CANDIDATES`
 (100), `_MIN_DENSE_SCORE` (0.12 por defecto en codigo; `-0.12` en
 `docker-compose.prod.yml`, donde el corte denso no aplica porque solo se
-aplica si el valor es mayor que 0), `_MIN_RERANK_SCORE` (None por defecto;
-`-0.0` en el compose de prod; solo aplica cuando hay modelo de reranker, ver
-la guarda en `POST /query`), `_QUERY_TRANSLATION` (true) y
+aplica si el valor es mayor que 0), `_MIN_RERANK_SCORE` (None por defecto en codigo;
+`2` en el compose de prod, el corte evaluado en la eval de doctrina A18
+con pool 32 + pasaje 1024: recall@6 0,852, abstencion 1,000; solo aplica
+cuando hay modelo de reranker, ver la guarda en `POST /query`. Ojo: un
+valor presente en `.env.production` manda sobre el defecto del compose), `_QUERY_TRANSLATION` (true) y
 `_QUERY_TRANSLATION_TIMEOUT_S` (12).
 
 ## API (`/api/knowledge-rag`)

@@ -33,9 +33,14 @@ class FastembedReranker:
         self,
         model: str = "Xenova/ms-marco-MiniLM-L-6-v2",
         batch_size: int = RERANK_BATCH_SIZE,
+        passage_chars: int = 0,
     ) -> None:
         self.model = model
         self.batch_size = max(1, batch_size)
+        # 0 = pasaje completo. Los chunks legacy directos miden ~1.900
+        # caracteres de media: truncar acota el coste del cross-encoder
+        # (A18: rerankear 100 pasajes completos tardaba minutos en la VM).
+        self.passage_chars = max(0, passage_chars)
         self._encoder: Any = None
 
     def score(self, query: str, passages: list[str]) -> list[float]:
@@ -43,6 +48,10 @@ class FastembedReranker:
             from fastembed.rerank.cross_encoder import TextCrossEncoder
 
             self._encoder = TextCrossEncoder(self.model)
+        # Truncar antes de trocear: el pico ONNX queda acotado por
+        # batch_size x passage_chars (union #8144 + #8150, ronda 9).
+        if self.passage_chars:
+            passages = [p[: self.passage_chars] for p in passages]
         scores: list[float] = []
         for start in range(0, len(passages), self.batch_size):
             chunk = passages[start : start + self.batch_size]
@@ -56,6 +65,11 @@ class RerankPostprocessor(BaseNodePostprocessor):
     model_config = ConfigDict(arbitrary_types_allowed=True)
     reranker: Any
     top_n: int = 10
+    # Solo los primeros `pool` candidatos RRF llegan al cross-encoder
+    # (0 = todos). Rerankear los 100 candidatos con pasajes legacy largos
+    # tardaba minutos por consulta en la VM ARM (A18); el pool acota el
+    # coste a cambio de no rescatar aciertos RRF mas alla del corte.
+    pool: int = 0
     query_variants: tuple[str, ...] = ()
 
     @classmethod
@@ -80,6 +94,8 @@ class RerankPostprocessor(BaseNodePostprocessor):
                 queries.append(q)
         if not queries:
             return nodes
+        if self.pool and len(nodes) > self.pool:
+            nodes = nodes[: self.pool]
         passages = [n.node.get_content() for n in nodes]
         all_scores: list[list[float]] = []
         for q in queries:
