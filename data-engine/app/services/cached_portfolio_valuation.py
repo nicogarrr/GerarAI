@@ -25,6 +25,7 @@ from app.core.cache import (
     tenant_from_method_db_arg as _extract_tenant_from_db,
 )
 from app.models import Position
+from app.services.portfolio_scope import scope_declaration
 
 logger = logging.getLogger(__name__)
 
@@ -113,6 +114,12 @@ class CachedPortfolioValuationService:
             "positions_missing_base_value": sorted(missing_base_value),
             "positions": positions_data,
             "positions_count": len(positions_data),
+            # A24: total_value aqui es SOLO RV de la cartera predeterminada,
+            # sin caja; declarado tras flag para no compararlo con el total
+            # de Inicio/Cartera (todas las filas + caja).
+            "portfolio_scope": scope_declaration(
+                positions="default_portfolio", cash="excluded", portfolio_id=portfolio.id
+            ),
         }
     
     @cached(
@@ -155,6 +162,9 @@ class CachedPortfolioValuationService:
             "total_value_complete": complete,
             "positions_missing_base_value": sorted(missing_base_value),
             "currencies": sorted({p.currency for p in positions}),
+            "portfolio_scope": scope_declaration(
+                positions="default_portfolio", cash="excluded", portfolio_id=portfolio.id
+            ),
         }
     
     @cached(
