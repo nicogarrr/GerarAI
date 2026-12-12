@@ -993,12 +993,15 @@ services:
     # La cola computed (run diario del embudo ProPicks, precios ProPicks, SPY
     # y snapshot mensual - todo trabajos cortos y acreditados) la consume ESTE
     # mismo worker:
-    # son jobs cortos y diarios, y el presupuesto de memoria del stack ya esta
+    # son jobs diarios, y el presupuesto de memoria del stack ya esta
     # en 20.992 MiB frente al guard de 20.992 MiB: no queda
     # margen, asi que un contenedor nuevo lo romperia (hay test). Peor
-    # caso: una corrida del embudo (minutos, una vez al dia) retrasa un ciclo
-    # de alertas menos que su propia cadencia de 5-15 min; el otro hilo sigue
-    # libre. CPU acotada a 0.75 para rafagas cortas; validar throttling/latencia
+    # caso: una corrida larga de computed retrasa un ciclo de alertas menos
+    # que su propia cadencia de 5-15 min. refresh_propicks_prices (22:00 UTC,
+    # una copia por tenant, hasta 20 min) lleva slot global de una sola
+    # corrida con aplazamiento: sin el, >=2 tenants ocupaban los 2 hilos
+    # y alerts/computed esperaban (watchdog degraded 2026-12-12 22:16 UTC).
+    # CPU acotada a 0.75 para rafagas cortas; validar throttling/latencia
     # contra el baseline runtime 0.50 sin recrear otros servicios.
     command: ["dramatiq", "app.workers.dramatiq_app", "--processes", "1", "--threads", "2", "-Q", "alerts", "computed"]
     environment:
@@ -1009,6 +1012,9 @@ services:
       FMP_API_KEY: ${FMP_API_KEY:-}
       FINNHUB_API_KEY: ${FINNHUB_API_KEY:-}
       SCREENER_QUOTE_VENDOR: ${SCREENER_QUOTE_VENDOR:-finnhub}
+      # Slot global de refresh_propicks_prices (ver dramatiq_app): 0 lo apaga
+      # y vuelve el paralelismo por tenant anterior.
+      PROPICKS_PRICES_GLOBAL_SLOT_ENABLED: ${PROPICKS_PRICES_GLOBAL_SLOT_ENABLED:-1}
       TYPESAFE_API_KEY: ${TYPESAFE_API_KEY:-}
       TELEGRAM_ENABLED: ${TELEGRAM_ENABLED:-false}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}

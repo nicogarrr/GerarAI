@@ -2963,6 +2963,34 @@ def refresh_portfolio_prices_intraday(
 PROPICKS_PRICES_TIME_LIMIT_MS = 30 * 60 * 1000
 PROPICKS_PRICES_BUDGET_SECONDS = 20 * 60
 
+# Slot GLOBAL de una sola corrida (patron SEC_BACKFILL_SLOT): el scheduler
+# encola una copia por tenant a las 22:00 UTC y worker-alerts solo tiene
+# 2 hilos para alerts+computed, asi que con >=2 tenants ambas copias
+# (hasta 20 min de presupuesto cada una) ocupaban los dos hilos y las
+# alertas y el resto de computed esperaban en ready hasta que el
+# queue watchdog marcaba degraded (2026-12-12 22:16 UTC). El supuesto
+# "el otro hilo sigue libre" solo vale con un tenant. Con el slot, como
+# mucho un hilo corre este actor y el otro queda para alerts; la copia
+# de otro tenant se reencola con retardo (no se pierde: su momentum es
+# por tenant) sin gastar reintentos. Tras el tope de aplazamientos se
+# rinde y deja el refresco al siguiente tick diario. Apagable sin
+# desplegar codigo con PROPICKS_PRICES_GLOBAL_SLOT_ENABLED=0 (vuelve el
+# paralelismo por tenant anterior).
+PROPICKS_PRICES_SLOT = "refresh_propicks_prices:slot"
+PROPICKS_PRICES_SLOT_TTL_SECONDS = PROPICKS_PRICES_TIME_LIMIT_MS // 1000 + 120
+PROPICKS_PRICES_DEFER_DELAY_MS = 90_000
+PROPICKS_PRICES_DEFER_JITTER_MS = 30_000
+PROPICKS_PRICES_MAX_DEFERRALS = 40
+
+
+def _propicks_prices_global_slot_enabled() -> bool:
+    return os.getenv("PROPICKS_PRICES_GLOBAL_SLOT_ENABLED", "1").strip().lower() not in {
+        "0",
+        "false",
+        "off",
+        "no",
+    }
+
 
 @dramatiq.actor(max_retries=1, min_backoff=30_000, time_limit=PROPICKS_PRICES_TIME_LIMIT_MS,
                 queue_name=COMPUTED_QUEUE_NAME)
@@ -2971,16 +2999,50 @@ def refresh_propicks_prices(
     tenant_id: int | None = None,
     user_id: str | None = None,
     scheduled: bool = False,
+    deferrals: int = 0,
 ) -> dict[str, Any]:
     """F2: precios diarios yfinance + momentum para el top-N del ultimo run."""
     from app.services.propicks_price_service import refresh_propicks_prices as _refresh
 
     db = _session(tenant_id, user_id)
-    # La sesion se abre ANTES de tomar el lease: _session() lanza
+    # La sesion se abre ANTES de tomar los leases: _session() lanza
     # ValueError si el tenant no esta activo, y esa excepcion entre la
     # toma del lease y el try se escapaba sin pasar por el finally que
     # lo libera, dejando el lease retenido hasta su TTL.
+    slot = None
     try:
+        if _propicks_prices_global_slot_enabled():
+            slot = acquire_job_lease(
+                PROPICKS_PRICES_SLOT,
+                ttl_seconds=PROPICKS_PRICES_SLOT_TTL_SECONDS,
+                redis_url=_lease_redis_url(),
+            )
+            if slot is None:
+                if deferrals >= PROPICKS_PRICES_MAX_DEFERRALS:
+                    db.close()
+                    return {
+                        "status": "skipped",
+                        "actor": "refresh_propicks_prices",
+                        "reason": "slot_busy_deferrals_exhausted",
+                        "deferrals": deferrals,
+                    }
+                refresh_propicks_prices.send_with_options(
+                    kwargs={
+                        "tenant_id": tenant_id,
+                        "user_id": user_id,
+                        "scheduled": scheduled,
+                        "deferrals": deferrals + 1,
+                    },
+                    delay=PROPICKS_PRICES_DEFER_DELAY_MS
+                    + _retry_jitter_ms(PROPICKS_PRICES_DEFER_JITTER_MS),
+                )
+                db.close()
+                return {
+                    "status": "skipped",
+                    "actor": "refresh_propicks_prices",
+                    "reason": "slot_busy_deferred",
+                    "deferrals": deferrals + 1,
+                }
         lease = acquire_job_lease(
             f"refresh_propicks_prices:{tenant_id}",
             ttl_seconds=3600,
@@ -2988,10 +3050,14 @@ def refresh_propicks_prices(
         )
     except Exception:
         # Si la adquisicion lanza (Redis caido, red, ...), la sesion abierta
-        # justo arriba no puede quedar sin cerrar.
+        # justo arriba no puede quedar sin cerrar ni el slot retenido.
+        if slot is not None:
+            release_job_lease(PROPICKS_PRICES_SLOT, slot, redis_url=_lease_redis_url())
         db.close()
         raise
     if lease is None:
+        if slot is not None:
+            release_job_lease(PROPICKS_PRICES_SLOT, slot, redis_url=_lease_redis_url())
         db.close()
         return {
             "status": "skipped",
@@ -3006,6 +3072,8 @@ def refresh_propicks_prices(
         return _handle_actor_error("refresh_propicks_prices", exc, tenant_id=tenant_id)
     finally:
         release_job_lease(f"refresh_propicks_prices:{tenant_id}", lease, redis_url=_lease_redis_url())
+        if slot is not None:
+            release_job_lease(PROPICKS_PRICES_SLOT, slot, redis_url=_lease_redis_url())
         db.close()
 
 
