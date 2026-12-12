@@ -36,3 +36,39 @@ export function metadataBaseUrl(
     }
     return base;
 }
+
+/** Host publico anterior a la migracion a dominio propio (transicion). */
+export const LEGACY_PUBLIC_HOST = 'gerarai.duckdns.org';
+
+/**
+ * Hosts en los que la app puede servirse y generar enlaces absolutos con
+ * token (p. ej. la suscripcion de calendario). Nunca sale de una cabecera
+ * sin contrastar: el conjunto se construye solo desde el entorno.
+ *
+ * - Host de `NEXT_PUBLIC_SITE_URL` y de `BETTER_AUTH_URL` (si son URLs).
+ * - `SITE_TRUSTED_HOSTS`: lista separada por comas para la transicion de
+ *   dominio (p. ej. `gerarai.es,www.gerarai.es,gerarai.duckdns.org`).
+ * - El host legacy DuckDNS, siempre: los enlaces ya emitidos deben seguir
+ *   resolviendo durante y despues de la migracion (ver
+ *   docs/DOMAIN_MIGRATION.md). Retirarlo es un cambio posterior explicito.
+ */
+export function trustedSiteHosts(
+    env: Record<string, string | undefined> = process.env,
+): Set<string> {
+    const hosts = new Set<string>([LEGACY_PUBLIC_HOST]);
+    for (const raw of [env.NEXT_PUBLIC_SITE_URL, env.BETTER_AUTH_URL]) {
+        if (!raw) continue;
+        try {
+            hosts.add(new URL(raw).host.toLowerCase());
+        } catch {
+            // URL mal formada en el entorno: no se confia en ella.
+        }
+    }
+    for (const entry of (env.SITE_TRUSTED_HOSTS || '').split(',')) {
+        const host = entry.trim().toLowerCase();
+        // Solo host[:puerto], sin esquema ni ruta: una entrada con barras
+        // nunca casaria con la cabecera Host y ocultaria un error de config.
+        if (/^[a-z0-9.-]+(:\d+)?$/.test(host)) hosts.add(host);
+    }
+    return hosts;
+}

@@ -10,6 +10,7 @@ import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { researchRateLimitWaitSeconds } from '@/lib/research/rate-limit';
 import { getT } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
+import { LEGACY_PUBLIC_HOST, trustedSiteHosts } from '@/lib/config/site';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -20,11 +21,18 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const EMPTY: CalendarFeedState = { active: false, scope: null, created_at: null, last_used_at: null };
 
-const PRODUCTION_HOST = 'gerarai.duckdns.org';
-const DEFAULT_ORIGIN = `https://${PRODUCTION_HOST}`;
-// Dominio propio detrás de Caddy + hosts locales de desarrollo. Otro despliegue
-// debe fijar NEXT_PUBLIC_SITE_URL.
-const TRUSTED_HOSTS = new Set([PRODUCTION_HOST, 'localhost', 'localhost:3000', '127.0.0.1', '127.0.0.1:3000']);
+// Hosts de confianza desde el entorno (dominio propio en transicion +
+// legacy DuckDNS + locales de desarrollo). Ver lib/config/site.ts y
+// docs/DOMAIN_MIGRATION.md. Sin NEXT_PUBLIC_SITE_URL, el suelo sigue
+// siendo el host legacy: ningun cambio de comportamiento hasta migrar.
+const DEFAULT_ORIGIN = `https://${LEGACY_PUBLIC_HOST}`;
+const TRUSTED_HOSTS = new Set([
+    ...trustedSiteHosts(),
+    'localhost',
+    'localhost:3000',
+    '127.0.0.1',
+    '127.0.0.1:3000',
+]);
 
 export default async function CalendarSubscriptionPage() {
     const ti = await getT();
@@ -63,10 +71,10 @@ export default async function CalendarSubscriptionPage() {
         const proto = protoFirst === 'http' || protoFirst === 'https' ? protoFirst : 'https';
         if (!TRUSTED_HOSTS.has(host)) {
             origin = DEFAULT_ORIGIN;
-        } else if (host === PRODUCTION_HOST) {
+        } else if (!host.startsWith('localhost') && !host.startsWith('127.0.0.1')) {
             // El dominio propio va siempre en https (Caddy termina TLS): el
             // enlace con token nunca sale en claro aunque la cabecera mienta.
-            origin = `https://${PRODUCTION_HOST}`;
+            origin = `https://${host}`;
         } else {
             // Desarrollo local: se respeta el proto de la cabecera (http).
             origin = `${proto}://${host}`;

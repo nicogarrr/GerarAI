@@ -55,3 +55,38 @@ describe('siteUrl', () => {
         expect(siteUrl()).toBe('https://gerarai.duckdns.org');
     });
 });
+
+describe('trustedSiteHosts (migracion de dominio)', () => {
+    async function freshTrusted() {
+        vi.resetModules();
+        const mod = await import('@/lib/config/site');
+        return mod.trustedSiteHosts;
+    }
+
+    it('sin entorno solo confia en el legacy DuckDNS', async () => {
+        const trustedSiteHosts = await freshTrusted();
+        expect([...trustedSiteHosts({})]).toEqual(['gerarai.duckdns.org']);
+    });
+
+    it('incluye el host del dominio propio y el legacy en transicion', async () => {
+        const trustedSiteHosts = await freshTrusted();
+        const hosts = trustedSiteHosts({
+            NEXT_PUBLIC_SITE_URL: 'https://gerarai.es',
+            SITE_TRUSTED_HOSTS: 'www.gerarai.es, gerarai.duckdns.org',
+        });
+        expect(hosts.has('gerarai.es')).toBe(true);
+        expect(hosts.has('www.gerarai.es')).toBe(true);
+        expect(hosts.has('gerarai.duckdns.org')).toBe(true);
+        expect(hosts.has('evil.example')).toBe(false);
+    });
+
+    it('descarta entradas con esquema o ruta y URLs mal formadas', async () => {
+        const trustedSiteHosts = await freshTrusted();
+        const hosts = trustedSiteHosts({
+            NEXT_PUBLIC_SITE_URL: 'no-es-url',
+            SITE_TRUSTED_HOSTS: 'https://gerarai.es/x,gerarai.es',
+        });
+        expect(hosts.has('gerarai.es')).toBe(true);
+        expect([...hosts].some((h) => h.includes('/'))).toBe(false);
+    });
+});
