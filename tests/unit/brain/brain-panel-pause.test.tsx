@@ -45,6 +45,7 @@ const blockedStatus: AiAvailability = {
     can_start: false,
     reason: 'quota',
     retry_after_seconds: 28800,
+    resets_at: null,
 };
 
 async function openPanel() {
