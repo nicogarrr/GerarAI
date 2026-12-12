@@ -22,10 +22,12 @@ test('las tres tiras envuelven en móvil', () => {
     assert.ok(SECTION.includes('<OverflowScrollRegion'), 'SectionNav: el scroll lo da la region con pista');
     assert.ok(PROPICKS.includes('flex-wrap justify-start gap-1'), 'TabsList ProPicks sin wrap');
     assert.ok(!PROPICKS.includes('snap-x'), 'TabsList ProPicks sigue con snap scroll');
-    // Ficha (29-oct-2026, «Una fila, no tres menús»): UNA fila de seis
-    // pestañas que se desliza en horizontal en móvil (scroll nativo), sin
+    // Ficha (#8346, «pestañas en una fila»): UNA fila de seis pestañas que se
+    // desliza en horizontal en móvil (scroll nativo con fade de pista), sin
     // cortar palabras (whitespace-nowrap + shrink-0 en cada pestaña).
-    assert.ok(RESEARCH.includes('flex flex-wrap'), 'ficha: la fila de pestañas envuelve en móvil (auditoria 5)');
-    assert.ok(RESEARCH.includes('break-words'), 'ficha: las pestañas envuelven sin cortar la fila');
+    assert.ok(RESEARCH.includes('flex flex-nowrap'), 'ficha: una sola fila de pestañas');
+    assert.ok(RESEARCH.includes('overflow-x-auto'), 'ficha: la fila se desliza en móvil');
+    assert.ok(RESEARCH.includes('[mask-image:linear-gradient(to_right'), 'ficha: fade que avisa de más pestañas');
+    assert.ok(RESEARCH.includes('whitespace-nowrap') && RESEARCH.includes('shrink-0'), 'ficha: ninguna pestaña se corta');
     assert.ok(RESEARCH.includes('data-testid="company-navigation"'), 'ficha: una sola navegación');
 });
