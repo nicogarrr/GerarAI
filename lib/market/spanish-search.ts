@@ -28,7 +28,12 @@ function fuzzySpanishMatches(query: string): ListingRow[] {
     // distancia 1 hasta 7 y 2 desde 8, contra CADA palabra del nombre o
     // alias («santader» -> BANCO SANTANDER, «inditx» -> Inditex). Solo se
     // llama sin coincidencias literales: nunca desplaza una exacta.
-    const queryKeys = wordsOf(query).filter((w) => w.length >= 5 && /^[a-z]+$/.test(w));
+    // Las genericas no identifican ni en la consulta («banco santader» casa
+    // por santader); el resto debe casar TODAS: «nonexistent-corporation-xyz»
+    // devolvia las CORPORACION por una sola palabra parecida.
+    const queryKeys = wordsOf(query).filter(
+        (w) => w.length >= 5 && /^[a-z]+$/.test(w) && !GENERIC_WORDS.has(w),
+    );
     if (!queryKeys.length) return [];
     const scored: { row: ListingRow; distance: number; index: number }[] = [];
     listings.forEach((row, index) => {
@@ -36,17 +41,20 @@ function fuzzySpanishMatches(query: string): ListingRow[] {
             [row.name, ...row.aliases].flatMap(wordsOf)
                 .filter((w) => w.length >= 5 && /^[a-z]+$/.test(w) && !GENERIC_WORDS.has(w)),
         );
-        let best = Number.POSITIVE_INFINITY;
+        let worst = 0;
         for (const qKey of queryKeys) {
             const limit = qKey.length <= 7 ? 1 : 2;
+            let best = Number.POSITIVE_INFINITY;
             for (const key of keys) {
                 const distance = osaDistance(qKey, key, limit);
                 // osaDistance corta en limit+1: ese centinela no es una
                 // coincidencia, solo «demasiado lejos».
                 if (distance <= limit) best = Math.min(best, distance);
             }
+            if (best > limit) { worst = Number.POSITIVE_INFINITY; break; }
+            worst = Math.max(worst, best);
         }
-        if (best <= 2) scored.push({ row, distance: best, index });
+        if (worst <= 2) scored.push({ row, distance: worst, index });
     });
     return scored
         .sort((a, b) => a.distance - b.distance || a.index - b.index)
