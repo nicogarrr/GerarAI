@@ -15,7 +15,7 @@ export type BulkRunResult<T> = {
 
 export async function runBulk<T>(
     targets: readonly T[],
-    action: (target: T) => Promise<void>,
+    action: (target: T) => Promise<unknown>,
     options: {
         onProgress?: (done: number, total: number) => void;
         /** Errores que no son un fallo del elemento (p. ej. redirect de Next): se relanzan. */
