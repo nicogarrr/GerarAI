@@ -6202,6 +6202,14 @@ def generate_sotp_agents_job(run_id: int) -> None:
     run_job(run_id)
 
 
+@dramatiq.actor(max_retries=0, queue_name="thesis", time_limit=300_000)
+def generate_expert_team_job(run_id: int) -> None:
+    """Panel de expertos de la tesis (fundamental/valoración/riesgo/noticias/fiscal + juez)."""
+    from app.services.expert_team.job import run_job
+
+    run_job(run_id)
+
+
 # Se queda en default (29-oct, revision del piloto): no esta acreditado que
 # sea un job corto (hasta 50 quotes de proveedor + sync de acciones
 # corporativas por fila; time_limit 900 s) y en el worker-alerts de 2 hilos
