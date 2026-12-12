@@ -999,6 +999,16 @@ def answer_context_question(
     )
     if contrast is not None:
         return contrast
+    from app.services.brain_cnmv_ps_tool import answer_cnmv_ps_question, asks_cnmv_ps
+
+    # CNMV PS-ES: lector Cerebro tras GERARAI_CNMV_PS_CEREBRO_ENABLED (apagado).
+    cnmv_ps = (
+        answer_cnmv_ps_question(db, question, tenant, resolve_company())
+        if asks_cnmv_ps(question)
+        else None
+    )
+    if cnmv_ps is not None:
+        return cnmv_ps
     if _RISK_METRIC_RE.search(question):
         return portfolio_risk_answer(db, tenant)
     if _JOURNAL_RE.search(question):
