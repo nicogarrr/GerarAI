@@ -232,6 +232,104 @@ def upsert_approval_section(
     return section
 
 
+def _lean_seal_and_gate(
+    db: Session, thesis: ThesisVersion, out: dict | None
+) -> None:
+    """Sello Lean 4 (Fase 1) y puerta de publicación (Fase 2), tras flag.
+
+    Único punto de publicación: por ``apply_approval_decision`` pasan el
+    POST approve, el poller de Telegram y ``auto_publish_swept_thesis``,
+    así que el sello/puerta viven aquí y no en cada ruta.
+
+    - Ambos flags apagados (defecto): no se importa el núcleo ni se toca
+      nada; comportamiento idéntico al anterior.
+    - ``thesis_lean_seal_enabled``: genera el ``.lean`` desde la versión
+      persistida, lo compila y persiste el sello en
+      ``valuation_basis["lean_seal"]`` (JSON, sin migración). La
+      compilación es síncrona y acotada solo tras el flag: 0,7 s de CPU
+      medidos en el prototipo (INFORME tesis-lean §6, sin Mathlib); por
+      eso no va en el camino por defecto. Si no compila (o el núcleo no
+      está disponible), no hay sello, el motivo queda en el log y en
+      ``out["lean_seal"]`` y la publicación sigue.
+    - ``thesis_lean_gate_enabled``: ``publication_gate_decision`` decide;
+      si rechaza, ``ValueError`` con motivo claro (la ruta approve ya lo
+      mapea a 409; el poller lo cuenta como skipped; el barrido lo
+      registra y no publica). Con la puerta encendida, no poder verificar
+      (núcleo ausente, sin datos formalizables) también rechaza: una
+      puerta que se abre cuando no puede comprobar no es una puerta.
+    """
+    settings = get_settings()
+    seal_enabled = bool(getattr(settings, "thesis_lean_seal_enabled", False))
+    gate_enabled = bool(getattr(settings, "thesis_lean_gate_enabled", False))
+    if not seal_enabled and not gate_enabled:
+        return
+
+    from app.models import Company
+    from app.services.thesis_lean_seal import LEAN_SEAL_KEY
+
+    verification = None
+    seal = None
+    reason: str | None = None
+    gate_decision = None
+    try:
+        # Import perezoso: el núcleo llega en su propia PR y con los flags
+        # apagados este módulo no debe depender de él.
+        from app.services import thesis_lean
+
+        company = db.get(Company, thesis.company_id)
+        ticker = company.ticker if company is not None else ""
+        inp = thesis_lean.from_thesis_version(thesis, ticker)
+        if inp is None:
+            reason = "la tesis no tiene datos formalizables en Lean"
+        else:
+            source = thesis_lean.generate_lean_source(inp)
+            verification = thesis_lean.verify_lean_source(source)
+            seal = thesis_lean.seal_payload(inp, verification)
+            if not getattr(verification, "compiled", False):
+                reason = (
+                    getattr(verification, "error", None)
+                    or "el fichero Lean no compiló"
+                )
+        gate_decision = thesis_lean.publication_gate_decision(
+            verification, gate_enabled
+        )
+    except Exception as exc:  # noqa: BLE001 - sello best-effort; puerta fail-closed abajo
+        reason = f"verificación Lean no disponible: {type(exc).__name__}: {exc}"
+        verification = None
+        seal = None
+
+    if seal_enabled:
+        if seal:
+            basis = thesis.valuation_basis if isinstance(thesis.valuation_basis, dict) else {}
+            thesis.valuation_basis = {**basis, LEAN_SEAL_KEY: seal}
+            if out is not None:
+                out["lean_seal"] = {"status": "sealed", "seal": seal}
+        else:
+            # Sin sello: motivo visible en log y en out, publicación sigue
+            # (salvo que la puerta, abajo, la rechace).
+            logger.warning(
+                "sello Lean no generado para tesis id=%s v%s: %s",
+                thesis.id,
+                thesis.version,
+                reason,
+            )
+            if out is not None:
+                out["lean_seal"] = {"status": "not_sealed", "reason": reason}
+
+    if gate_enabled:
+        if gate_decision is None:
+            raise ValueError(
+                "Publicación rechazada por la puerta Lean: "
+                f"{reason or 'no se pudo verificar la tesis'}"
+            )
+        allowed, gate_reason = gate_decision
+        if not allowed:
+            raise ValueError(
+                "Publicación rechazada por la puerta Lean: "
+                f"{gate_reason or reason or 'la tesis no compiló en Lean 4'}"
+            )
+
+
 def apply_approval_decision(
     db: Session,
     thesis_id: int,
@@ -253,6 +351,10 @@ def apply_approval_decision(
     status_before = thesis.status
     if decision == DECISION_APPROVE:
         _assert_approvable(db, thesis)
+        # Sello Lean + puerta de publicación (tras flag, defecto apagado):
+        # antes de STATUS_PUBLISHED para que la puerta pueda rechazar sin
+        # dejar la tesis publicada y el sello viaje en la misma transacción.
+        _lean_seal_and_gate(db, thesis, out)
         thesis.status = STATUS_PUBLISHED
         upsert_approval_section(
             db, thesis, "approved", via=via, note="Tesis publicada."

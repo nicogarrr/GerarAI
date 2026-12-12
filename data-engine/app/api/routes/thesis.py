@@ -280,6 +280,85 @@ def thesis_epub(ticker: str, db: Session = Depends(get_db)) -> Response:
     )
 
 
+@router.get("/{ticker}/lean")
+def thesis_lean_file(ticker: str, db: Session = Depends(get_db)) -> Response:
+    """Descarga el fichero Lean 4 sellado de la última tesis del ticker.
+
+    Solo existe si la versión lleva sello persistido
+    (``valuation_basis["lean_seal"]``, Fase 1 tras flag): sin sello, 404
+    honesto, nunca un .lean generado al vuelo sin compilar. Si el sello no
+    guarda el fuente, se regenera desde la versión persistida y se exige
+    que su SHA-256 coincida con el sellado; si la tesis cambió tras el
+    sello, 409 en vez de servir un fichero distinto del verificado.
+    """
+    import hashlib
+
+    from app.services.thesis_lean_seal import (
+        lean_seal_of,
+        seal_lean_version,
+        seal_sha256,
+        seal_source,
+    )
+
+    company = resolve_company(db, ticker)
+    thesis = (
+        db.scalar(
+            select(ThesisVersion)
+            .where(ThesisVersion.company_id == company.id)
+            .order_by(desc(ThesisVersion.version))
+            .limit(1)
+        )
+        if company
+        else None
+    )
+    seal = lean_seal_of(thesis) if thesis is not None else None
+    if company is None or thesis is None or seal is None:
+        raise HTTPException(
+            status_code=404,
+            detail="No hay sello Lean 4 para la última tesis de este ticker",
+        )
+    if thesis_withheld_reason(db, thesis):
+        raise HTTPException(
+            status_code=404,
+            detail="No hay sello Lean 4 para la última tesis de este ticker",
+        )
+    source = seal_source(seal)
+    if source is None:
+        try:
+            from app.services import thesis_lean
+
+            inp = thesis_lean.from_thesis_version(thesis, company.ticker)
+            source = thesis_lean.generate_lean_source(inp) if inp is not None else None
+        except Exception as exc:
+            raise HTTPException(
+                status_code=409,
+                detail="El sello Lean existe pero el fichero no se puede regenerar",
+            ) from exc
+    if not source:
+        raise HTTPException(
+            status_code=409,
+            detail="El sello Lean existe pero el fichero no se puede regenerar",
+        )
+    digest = hashlib.sha256(source.encode("utf-8")).hexdigest()
+    if digest != seal_sha256(seal):
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "La tesis cambió tras el sello Lean: el fichero regenerado "
+                "no coincide con el SHA-256 sellado"
+            ),
+        )
+    filename = f"gerarai-tesis-{sanitize_pdf_filename(company.ticker)}-v{thesis.version}.lean"
+    headers = {
+        "Content-Disposition": f'attachment; filename="{filename}"',
+        "X-Lean-Sha256": digest,
+    }
+    lean_version = seal_lean_version(seal)
+    if lean_version:
+        headers["X-Lean-Version"] = lean_version
+    return Response(content=source, media_type="text/plain; charset=utf-8", headers=headers)
+
+
 @router.get("/{ticker}/pdf")
 def thesis_pdf(ticker: str, db: Session = Depends(get_db)) -> Response:
     """Descarga la última tesis como PDF con diseño profesional y branding GerarAI.
@@ -1127,6 +1206,9 @@ def approve_thesis(ticker: str, payload: ThesisApproveRequest, db: Session = Dep
         # Resultado real del indexado en la Biblioteca (RAG): indexed /
         # unchanged / removed / none / failed. Nunca inventado por la UI.
         "knowledge_sync": side_effects.get("knowledge_sync"),
+        # Sello Lean 4 (Fase 1, tras flag): sealed con el sello persistido o
+        # not_sealed con el motivo; None con el flag apagado.
+        "lean_seal": side_effects.get("lean_seal"),
         "provenance": provenance(
             "Base de datos de GerarAI",
             SourceKind.INTERNAL,
