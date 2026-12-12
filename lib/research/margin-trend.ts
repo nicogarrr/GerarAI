@@ -6,6 +6,8 @@
  * anterior consecutivo. Sin alguno de los dos no hay margen (nunca cero).
  */
 import { naFor } from '@/lib/format';
+import type { TranslationKey } from '@/lib/i18n/t';
+
 
 export type MarginKey = 'gross_margin' | 'operating_margin' | 'net_margin';
 
@@ -52,7 +54,7 @@ export const MARGIN_NUMERATOR: Record<MarginKey, string> = {
 
 export const MARGIN_KEYS: MarginKey[] = ['gross_margin', 'operating_margin', 'net_margin'];
 
-export function marginLabelKey(key: MarginKey): string {
+export function marginLabelKey(key: MarginKey): TranslationKey {
   switch (key) {
     case 'gross_margin':
       return 'research.marginTrend.gross';

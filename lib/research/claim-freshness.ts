@@ -7,6 +7,8 @@
  * la afirmacion es cierta, solo si toca revisarla. El claim_id interno no
  * se pinta en la UI (solo como clave React).
  */
+import type { TranslationKey } from '@/lib/i18n/t';
+
 export type ClaimFreshnessState = 'al_dia' | 'caducada' | 'nunca_revisada';
 
 export type ClaimFreshnessItem = {
@@ -29,7 +31,7 @@ export type ClaimFreshnessResponse = {
   note: string;
 };
 
-export function claimFreshnessStateKey(state: ClaimFreshnessState): string {
+export function claimFreshnessStateKey(state: ClaimFreshnessState): TranslationKey {
   switch (state) {
     case 'caducada':
       return 'research.claimFreshness.stateStale';

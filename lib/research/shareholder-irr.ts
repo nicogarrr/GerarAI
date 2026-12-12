@@ -11,6 +11,8 @@
  * cifras inventadas.
  */
 import { naFor } from '@/lib/format';
+import type { TranslationKey } from '@/lib/i18n/t';
+
 export type IrrScenario = 'bear' | 'base' | 'bull';
 
 export type ShareholderIrrResponse = {
@@ -32,7 +34,7 @@ export type ShareholderIrrResponse = {
 
 export const IRR_SCENARIOS: IrrScenario[] = ['bear', 'base', 'bull'];
 
-export function irrScenarioKey(scenario: IrrScenario): string {
+export function irrScenarioKey(scenario: IrrScenario): TranslationKey {
   switch (scenario) {
     case 'bear':
       return 'research.shareholderIrr.scenarioBear';
@@ -44,7 +46,7 @@ export function irrScenarioKey(scenario: IrrScenario): string {
   }
 }
 
-export function irrStatusKey(status: 'insufficient' | 'not_meaningful' | 'not_applicable'): string {
+export function irrStatusKey(status: 'insufficient' | 'not_meaningful' | 'not_applicable'): TranslationKey {
   switch (status) {
     case 'not_meaningful':
       return 'research.shareholderIrr.statusNotMeaningful';

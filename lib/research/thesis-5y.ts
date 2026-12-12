@@ -9,6 +9,8 @@
  * trabajo del sistema, no del usuario final.
  */
 import { naFor } from '@/lib/format';
+import type { TranslationKey } from '@/lib/i18n/t';
+
 export type ProjectionFact = {
   valor: number | null;
   ejercicio: number | null;
@@ -84,7 +86,7 @@ export type ThesisProjectionResponse = {
 
 export const PROJECTION_SCENARIOS: ('bear' | 'base' | 'bull')[] = ['bear', 'base', 'bull'];
 
-export function projectionScenarioKey(scenario: 'bear' | 'base' | 'bull'): string {
+export function projectionScenarioKey(scenario: 'bear' | 'base' | 'bull'): TranslationKey {
   switch (scenario) {
     case 'bear':
       return 'research.thesis5y.scenarioBear';

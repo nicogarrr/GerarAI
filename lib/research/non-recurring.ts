@@ -7,6 +7,8 @@
  * El fact_id interno no se pinta en la UI.
  */
 import { naFor } from '@/lib/format';
+import type { TranslationKey } from '@/lib/i18n/t';
+
 
 export type NonRecurringDirection = 'cargo' | 'plusvalia' | 'minusvalia' | 'signo_inesperado' | 'nulo';
 
@@ -35,7 +37,7 @@ export type NonRecurringResponse = {
   items: NonRecurringItem[];
 };
 
-export function nonRecurringMetricKey(metric: string): string {
+export function nonRecurringMetricKey(metric: string): TranslationKey {
   switch (metric) {
     case 'restructuring_charges':
       return 'research.nonRecurring.restructuring';
@@ -50,7 +52,7 @@ export function nonRecurringMetricKey(metric: string): string {
   }
 }
 
-export function nonRecurringDirectionKey(direction: NonRecurringDirection): string {
+export function nonRecurringDirectionKey(direction: NonRecurringDirection): TranslationKey {
   switch (direction) {
     case 'cargo':
       return 'research.nonRecurring.directionCharge';
