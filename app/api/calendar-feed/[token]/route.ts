@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import { LOCALE_COOKIE, parseLocale } from '@/lib/i18n/locale';
+import { createTranslator } from '@/lib/i18n/translate';
+
 const BACKEND_URL = process.env.FMP_BACKEND_URL;
 
 // Mismo formato exacto que emite el backend (calendar_feed_service):
@@ -17,6 +20,8 @@ export async function GET(
     request: NextRequest,
     { params }: { params: Promise<{ token: string }> },
 ) {
+    const localeCookie = request.headers.get('cookie')?.match(new RegExp(`(?:^|;\\s*)${LOCALE_COOKIE}=([^;]+)`))?.[1];
+    const t = createTranslator(parseLocale(localeCookie ? decodeURIComponent(localeCookie) : undefined));
     const { token } = await params;
     if (!TOKEN_RE.test(token)) {
         return new NextResponse('No encontrado', { status: 404 });
@@ -43,7 +48,7 @@ export async function GET(
             ...(forwarded ? { headers: { 'X-Forwarded-For': forwarded } } : {}),
         });
     } catch {
-        return NextResponse.json({ error: 'Backend no disponible' }, { status: 503 });
+        return NextResponse.json({ error: t('errors.relay.backendUnavailable') }, { status: 503 });
     }
     if (!upstream.ok) {
         // Solo el 404 del backend (token desconocido o revocado) se traduce a
@@ -51,7 +56,7 @@ export async function GET(
         // un 404 que haría parecer revocado un feed sano.
         return upstream.status === 404
             ? new NextResponse('No encontrado', { status: 404 })
-            : NextResponse.json({ error: 'Backend no disponible' }, { status: 502 });
+            : NextResponse.json({ error: t('errors.relay.backendUnavailable') }, { status: 502 });
     }
     // El plazo también cubre la lectura del cuerpo: si vence a mitad del
     // ICS, text() rechaza y debe salir el mismo 503 honesto, no un 500.
@@ -59,7 +64,7 @@ export async function GET(
     try {
         body = await upstream.text();
     } catch {
-        return NextResponse.json({ error: 'Backend no disponible' }, { status: 503 });
+        return NextResponse.json({ error: t('errors.relay.backendUnavailable') }, { status: 503 });
     }
     return new NextResponse(body, {
         status: 200,
