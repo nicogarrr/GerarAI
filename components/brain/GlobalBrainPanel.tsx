@@ -379,7 +379,13 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
         };
     }, []);
 
-    const availability = useAiAvailability(knowledge ? 'analysis' : 'chat', availabilityBlocks);
+    // La sintesis de Biblioteca usa la cadena de chat (knowledge_chat.ask_library:
+    // create_chat_llm_provider, task="chat"), no la de analisis: la disponibilidad
+    // que predice "fragmentos o sintesis" en el pie es la de chat (A15/A16).
+    // Con 'analysis' el pie prometia fragmentos cuando un respaldo de chat si
+    // podia sintetizar, y callaba cuando analysis estaba degradada pero la
+    // sintesis acababa en fragmentos.
+    const availability = useAiAvailability('chat', availabilityBlocks);
 
     // Modo conocimiento (Biblioteca): NO depende de la cuota de IA. El
     // backend degrada a fragmentos literales con citas cuando la síntesis
