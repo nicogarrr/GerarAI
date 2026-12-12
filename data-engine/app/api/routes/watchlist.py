@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import desc, func, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, selectinload
+from starlette.concurrency import run_in_threadpool
 
 from app.core.cache import (
     DCA_SCHEDULE_PREFIX,
@@ -1511,18 +1512,29 @@ async def dca_watch_card(symbol: str, db: Session = Depends(get_db)) -> dict:
     key = symbol.strip().upper()
     if not key or len(key) > 24:
         raise HTTPException(status_code=422, detail=ui_error(400, "ticker_invalid").detail)
+
     company = db.scalar(select(Company).where(Company.ticker == key))
     yahoo = key
     if company is not None:
         from app.services.propicks_price_service import yahoo_symbol
 
         yahoo = yahoo_symbol(company) or key
-    try:
-        fetched = svc.fetch_yahoo_history_cached(yahoo)
-    except Exception as exc:  # proveedor caido o ticker desconocido: se dice, no se inventa
-        raise HTTPException(status_code=502, detail=ui_error(502, "history_download_failed", key=key).detail) from exc
-    now = datetime.now(UTC)
-    bars, factor = svc.build_bars(svc.settled_rows(fetched.rows, now))
+
+    def _load_history():
+        # A17: descarga Yahoo del historico "max" en cache miss +
+        # build_bars, tramo sincrono de red/CPU. En el handler async
+        # bloqueaba el event loop del unico proceso uvicorn durante toda
+        # la descarga; la cache de 10 min solo lo evitaba en caliente.
+        # Sin acceso a BD en el hilo: la sesion no cambia de hilo.
+        try:
+            fetched = svc.fetch_yahoo_history_cached(yahoo)
+        except Exception as exc:  # proveedor caido o ticker desconocido: se dice, no se inventa
+            raise HTTPException(status_code=502, detail=ui_error(502, "history_download_failed", key=key).detail) from exc
+        now = datetime.now(UTC)
+        bars, factor = svc.build_bars(svc.settled_rows(fetched.rows, now))
+        return fetched, now, bars, factor
+
+    fetched, now, bars, factor = await run_in_threadpool(_load_history)
     if not bars:
         return {"symbol": key, "available": False, "reason": "Sin histórico de precios para este ticker", "timeframes": []}
     today = now.astimezone(ZoneInfo("America/New_York")).date()
