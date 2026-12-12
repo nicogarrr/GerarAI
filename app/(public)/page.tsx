@@ -6,6 +6,10 @@ import { redirect } from 'next/navigation';
 import PublicLanding, { generateMetadata as landingGenerateMetadata } from '@/components/landing/PublicLanding';
 import { getAuth } from '@/lib/better-auth/auth';
 import { landingTargetForSession } from '@/lib/public/landing-target';
+import { isPricingPageEnabled } from '@/lib/config/pricing';
+import { metadataBaseUrl } from '@/lib/config/site';
+import { buildLandingStructuredData, serializeStructuredData } from '@/lib/config/structured-data';
+import { getLocale, getT } from '@/lib/i18n/server';
 
 /**
  * Landing publica en `/`.
@@ -48,5 +52,18 @@ export default async function LandingPage() {
         const target = landingTargetForSession(Boolean(session?.user));
         if (target) redirect(target);
     }
-    return <PublicLanding />;
+    const [t, locale] = await Promise.all([getT(), getLocale()]);
+    const structuredData = serializeStructuredData(buildLandingStructuredData({
+        baseUrl: metadataBaseUrl(),
+        description: t('landing.hero.metaDescription'),
+        locale,
+        pricingEnabled: isPricingPageEnabled(),
+    }));
+    return (
+        <>
+            {/* nosemgrep: semgrep.gerarai-dangerously-set-inner-html -- JSON-LD: bloque de datos application/ld+json que no se ejecuta; el contenido sale de buildLandingStructuredData (constantes + descripcion i18n) serializado con `<` escapado, sin datos de usuario ni de terceros. */}
+            <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: structuredData }} />
+            <PublicLanding />
+        </>
+    );
 }
