@@ -7,5 +7,6 @@ test('header metrics fit two equal mobile columns without per-row left-padding m
  assert.ok(src.includes('sm:grid-cols-4'));
  assert.ok(src.includes('min-w-0 py-3 sm:px-3 sm:first:pl-0'));
  assert.ok(!src.includes('px-2 py-3 first:pl-0'));
- assert.ok(src.includes('mt-1 break-words text-sm font-medium'));
+ // Diseno 2026-12-12: la cifra OHLC sube a text-base (legible a 390px).
+ assert.ok(src.includes('mt-1 break-words text-base font-medium'));
 });
