@@ -130,12 +130,73 @@ class SlowRequestMiddleware:
 
     Registra metodo, ruta (sin query string), status, duracion y conexiones del
     pool sacadas al terminar. Nunca cuerpo, cabeceras ni parametros.
+
+    A21: ademas agrega TODAS las peticiones por plantilla de ruta
+    (``scope["route"].path``, p. ej. ``/api/propicks/gems``) y vuelca un
+    resumen periodico (n, media, maximo, lentas) al log. Hasta ahora solo
+    existia el aviso >=5 s: Joyas/deep-value/unified no se podian
+    cronometrar desde logs en ninguna ronda de auditoria (A18-A20,
+    «NO VERIFICADO» repetido) y una ruta a 4,9 s sostenida era invisible.
+    La plantilla nunca lleva tickers ni ids; sin ruta casada, ``unmatched``.
     """
 
-    def __init__(self, app, threshold_s: float = SLOW_REQUEST_SECONDS, pool_out=None) -> None:  # noqa: ANN001
+    def __init__(  # noqa: ANN001
+        self,
+        app,
+        threshold_s: float = SLOW_REQUEST_SECONDS,
+        pool_out=None,
+        summary_interval_s: float = 300.0,
+        summary_every: int = 500,
+    ) -> None:
         self.app = app
         self.threshold_s = threshold_s
         self._pool_out = pool_out
+        self.summary_interval_s = summary_interval_s
+        self.summary_every = summary_every
+        # clave "GET /plantilla" -> [n, suma_s, max_s, lentas]
+        self._stats: dict[str, list[float]] = {}
+        self._stats_lock = threading.Lock()
+        self._window_started = time.monotonic()
+        self._window_requests = 0
+
+    def _record(self, scope, elapsed: float) -> None:  # noqa: ANN001
+        """Agrega una peticion y vuelca el resumen si toca. Nunca rompe."""
+        try:
+            route = scope.get("route")
+            template = getattr(route, "path", None) or "unmatched"
+            key = f"{scope.get('method', '?')} {template}"
+            with self._stats_lock:
+                row = self._stats.setdefault(key, [0, 0.0, 0.0, 0])
+                row[0] += 1
+                row[1] += elapsed
+                row[2] = max(row[2], elapsed)
+                if elapsed >= self.threshold_s:
+                    row[3] += 1
+                self._window_requests += 1
+                now = time.monotonic()
+                due = (
+                    self.summary_every > 0 and self._window_requests >= self.summary_every
+                ) or (
+                    self.summary_interval_s > 0
+                    and now - self._window_started >= self.summary_interval_s
+                )
+                if not due:
+                    return
+                window_s = now - self._window_started
+                rows = sorted(
+                    self._stats.items(), key=lambda item: item[1][1], reverse=True
+                )[:15]
+                self._stats = {}
+                self._window_requests = 0
+                self._window_started = now
+            summary = " | ".join(
+                f"{name} n={int(n)} avg_ms={total / n * 1000:.0f} "
+                f"max_ms={peak * 1000:.0f} slow={int(slow)}"
+                for name, (n, total, peak, slow) in rows
+            )
+            logger.warning("latency summary window_s=%.0f %s", window_s, summary)
+        except Exception:  # noqa: BLE001 - observabilidad: jamas rompe la peticion
+            return
 
     def _checked_out(self) -> int | str:
         try:
@@ -163,6 +224,7 @@ class SlowRequestMiddleware:
             await self.app(scope, receive, _send)
         finally:
             elapsed = time.monotonic() - started
+            self._record(scope, elapsed)
             if elapsed >= self.threshold_s:
                 logger.warning(
                     "slow request: %s %s status=%s %.1fs pool_checkedout=%s query=%s",
