@@ -425,7 +425,16 @@
     "scenariosNote": "Los escenarios de abajo no son el valor justo canónico.",
     "viewCanonical": "Ver el valor justo canónico",
     "viewValuation": "Ver la valoración y sus escenarios",
-    "expectedValueNote": "Valor esperado: media de los escenarios Bear, Base y Bull ponderada por su probabilidad. No es el escenario Base, que es otra cifra."
+    "expectedValueNote": "Valor esperado: media de los escenarios Bear, Base y Bull ponderada por su probabilidad. No es el escenario Base, que es otra cifra.",
+    "range": "Escenarios bajista–alcista: {low} – {high}",
+    "marginVsPrice": "Margen frente al precio vivo ({price}): {pct}",
+    "ageToday": "de hoy",
+    "ageOneDay": "hace 1 día",
+    "ageDays": "hace {days} días",
+    "basisStrong": "Base sólida: publicable y vigente, sin inputs estimados ni avisos.",
+    "basisLimited": "Base limitada: lee el estado, la fecha y los avisos antes de usarla.",
+    "viewAssumptions": "Supuestos a un toque",
+    "noValueHint": "Sin cifra no hay conclusión: no se rellena con el objetivo de analistas ni con otro modelo."
   },
   "dividends": {
     "title": "Dividendos",

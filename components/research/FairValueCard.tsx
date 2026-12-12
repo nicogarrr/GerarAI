@@ -7,6 +7,7 @@ import { frameworkTerm } from '@/lib/research/framework-terms';
 import type { CanonicalFairValue } from '@/lib/research/fair-value';
 import { metricLabel } from '@/lib/research/metric-labels';
 import { fairValueLabelText } from '@/lib/portfolio/holding-signals';
+import { sameTargetUnit } from '@/lib/analyst-target-currency';
 import type { Locale } from '@/lib/i18n/locale';
 import { createTranslator } from '@/lib/i18n/translate';
 
@@ -22,17 +23,23 @@ export function FairValueCard({
   ticker,
   locale = 'es',
   compact = false,
+  livePrice = null,
+  liveCurrency = null,
 }: {
   /** null = la lectura falló; no se pinta una tarjeta vacía que parezca «sin dato». */
   reading: CanonicalFairValue | null;
   ticker: string;
   locale?: Locale;
   compact?: boolean;
+  /** Precio vivo para el margen de 1 segundo; solo se compara si divisa y
+   *  unidad coinciden con las de la cifra (GBp ≠ GBP, ADR ≠ ordinaria). */
+  livePrice?: number | null;
+  liveCurrency?: string | null;
 }) {
   const t = createTranslator(locale);
   if (!reading) return null;
 
-  const { formatMarketDate, formatNumber, formatPrice } = createFormatters(locale);
+  const { formatMarketDate, formatNumber, formatPercent, formatPrice } = createFormatters(locale);
   const hasValue = typeof reading.value === 'number' && Number.isFinite(reading.value) && reading.value > 0;
   const valueText = hasValue
     ? reading.currency && isValidCurrencyCode(reading.currency)
@@ -57,6 +64,41 @@ export function FairValueCard({
     .map((item) => frameworkTerm(item, locale) ?? metricLabel(item, locale));
   const estimated = (reading.estimated_inputs ?? []).filter(Boolean).map((item) => metricLabel(item, locale));
   const valuationHref = `/research/${encodeURIComponent(ticker)}?view=valoracion`;
+  const assumptionsHref = `${valuationHref}#supuestos`;
+  // Rango de escenarios de la misma fuente que la cifra (backend): sin
+  // ambos extremos positivos y ordenados no se pinta rango alguno.
+  const range = hasValue && reading.scenario_range
+    && Number.isFinite(reading.scenario_range.low) && Number.isFinite(reading.scenario_range.high)
+    && reading.scenario_range.low > 0 && reading.scenario_range.low < reading.scenario_range.high
+    ? reading.scenario_range
+    : null;
+  const money = (value: number) => reading.currency && isValidCurrencyCode(reading.currency)
+    ? formatPrice(value, reading.currency)
+    : formatNumber(value, { maximumFractionDigits: 2 });
+  // Margen con la MISMA definición que la tarjeta de decisión
+  // ((valor − precio) / valor), redondeado a entero: un decimal aquí
+  // fingiría una precisión que la estimación no tiene.
+  const margin = hasValue && livePrice !== null && Number.isFinite(livePrice) && livePrice > 0
+    && sameTargetUnit(reading.currency, liveCurrency)
+    ? (reading.value - livePrice) / reading.value
+    : null;
+  // Frescura en días junto a la fecha: «20 nov» no dice si es de ayer o de
+  // hace medio año sin hacer la cuenta.
+  const ageDays = reading.as_of
+    ? Math.floor((Date.now() - Date.parse(`${reading.as_of}T00:00:00Z`)) / 86_400_000)
+    : null;
+  const ageText = ageDays === null || !Number.isFinite(ageDays) || ageDays < 0
+    ? null
+    : ageDays === 0
+      ? t('research.fairValueCard.ageToday')
+      : ageDays === 1
+        ? t('research.fairValueCard.ageOneDay')
+        : t('research.fairValueCard.ageDays', { days: ageDays });
+  // «Confianza» sin inventar un %: se deriva de lo que la lectura declara
+  // (publicable, vigente, sin inputs estimados ni avisos) o se dice limitada.
+  const warningsCount = Array.isArray(reading.warnings) ? reading.warnings.length : 0;
+  const solidBasis = hasValue && reading.publishable && !reading.stale
+    && estimated.length === 0 && warningsCount === 0;
 
   return (
     <section
@@ -71,10 +113,24 @@ export function FairValueCard({
       </div>
 
       {hasValue ? (
-        <p className="mt-2.5 text-2xl font-bold tracking-tight tabular-nums text-gray-100">{valueText}</p>
+        <p className="mt-2.5 text-2xl font-bold tracking-tight tabular-nums text-gray-100">≈ {valueText}</p>
       ) : (
         <p className="mt-2.5 text-sm font-semibold text-amber-200">{t('research.fairValueCard.noValue')}</p>
       )}
+
+      {range ? (
+        <p className="mt-1 text-xs tabular-nums text-gray-400" data-testid="fair-value-range">
+          {t('research.fairValueCard.range', { low: money(range.low), high: money(range.high) })}
+        </p>
+      ) : null}
+      {margin !== null && livePrice !== null ? (
+        <p className="mt-1 text-sm font-semibold tabular-nums text-gray-200" data-testid="fair-value-margin">
+          {t('research.fairValueCard.marginVsPrice', {
+            price: money(livePrice),
+            pct: formatPercent(margin, { digits: 0, signDisplay: 'always' }),
+          })}
+        </p>
+      ) : null}
 
       {/* Procedencia honesta como en CanonicalFairValueInline (A14 N-2/A15):
           un valor justo es INFERIDO y su ausencia SIN_DATOS; esta tarjeta
@@ -89,12 +145,18 @@ export function FairValueCard({
       <p className="mt-0.5 text-xs text-gray-500">
         {reading.as_of
           ? t('research.fairValueCard.asOf', { date: formatMarketDate(reading.as_of) })
+            + (ageText ? ` · ${ageText}` : '')
           : t('research.fairValueCard.noDate')}
       </p>
 
       {estimated.length ? (
         <p className="mt-1 text-xs leading-5 text-amber-200/90">
           {t('research.fairValueCard.estimatedInputs', { list: estimated.join(', ') })}
+        </p>
+      ) : null}
+      {hasValue ? (
+        <p className="mt-1 text-xs leading-5 text-gray-500">
+          {solidBasis ? t('research.fairValueCard.basisStrong') : t('research.fairValueCard.basisLimited')}
         </p>
       ) : null}
       <FairValueWarnings label={t('research.fairValueCard.warnings')} warnings={reading.warnings} />
@@ -110,12 +172,21 @@ export function FairValueCard({
         </p>
       ) : null}
 
+      {!hasValue ? (
+        <p className="mt-1 text-xs leading-5 text-gray-500">{t('research.fairValueCard.noValueHint')}</p>
+      ) : null}
+
       <p className="mt-3 border-t border-gray-700/40 pt-2.5 text-xs leading-5 text-gray-500">
         {t('research.fairValueCard.precedence', { text: precedence })}
       </p>
-      <Link className="mt-1 inline-flex min-h-11 items-center text-xs font-medium text-teal-300 transition-colors hover:text-teal-200 sm:min-h-0" href={valuationHref}>
-        {t('research.fairValueCard.viewValuation')}
-      </Link>
+      <span className="mt-1 flex flex-wrap gap-x-4">
+        <Link className="inline-flex min-h-11 items-center text-xs font-medium text-teal-300 transition-colors hover:text-teal-200 sm:min-h-0" href={assumptionsHref}>
+          {t('research.fairValueCard.viewAssumptions')}
+        </Link>
+        <Link className="inline-flex min-h-11 items-center text-xs font-medium text-teal-300 transition-colors hover:text-teal-200 sm:min-h-0" href={valuationHref}>
+          {t('research.fairValueCard.viewValuation')}
+        </Link>
+      </span>
     </section>
   );
 }

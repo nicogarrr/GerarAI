@@ -17,6 +17,10 @@ export type FairValueSource = 'tesis' | 'motor' | 'motor_orientativo';
  */
 export type CanonicalFairValue = {
   value: number | null;
+  /** Rango bajista–alcista de la MISMA tesis/corrida que da la cifra, en la
+   *  misma base por acción cotizada; null si la fuente no trae ambos
+   *  extremos. Nunca se reconstruye en el cliente. */
+  scenario_range?: { low: number; high: number } | null;
   source: FairValueSource | null;
   label: string;
   publishable: boolean;
