@@ -26,6 +26,7 @@ import AnalystTargetLine from '@/components/common/AnalystTargetLine';
 import { DcaLevelChip, FairValueLine, useHoldingSignalsState } from '@/components/portfolio/HoldingSignals';
 import ImportIBKRButton from '@/components/portfolio/ImportIBKRButton';
 import ImportImageButton from '@/components/portfolio/ImportImageButton';
+import ImportBrokerButton from '@/components/portfolio/ImportBrokerButton';
 import { cn } from '@/lib/utils';
 import { lazyToast as toast } from '@/lib/lazy-toast';
 import { showErrorToast } from '@/lib/toast';
@@ -565,6 +566,7 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
         </div>
         <div className="flex flex-wrap items-center gap-2">
         <ImportIBKRButton userId={userId} />
+        <ImportBrokerButton />
         <ImportImageButton />
         <Button
           variant="outline"
@@ -594,7 +596,8 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
             <p className="text-gray-400">{ti('portfolio.holdings.empty')}</p>
             <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
               <ImportIBKRButton userId={userId} />
-        <ImportImageButton />
+              <ImportBrokerButton />
+              <ImportImageButton />
             </div>
           </div>
         ) : (
