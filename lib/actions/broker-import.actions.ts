@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { requestCache } from '@/lib/cache/requestCache';
 import {
+    BROKER_MAX_BYTES,
     chunkBrokerItems,
     sortBrokerItems,
     type BrokerCommitResult,
@@ -23,6 +24,12 @@ export async function previewBrokerImport(formData: FormData): Promise<BrokerPre
     const file = formData.get('file');
     if (!(file instanceof File) || file.size === 0) {
         throw new Error('Selecciona un extracto no vacío');
+    }
+    // Mismo límite que la UI (BROKER_MAX_BYTES): sin esto, un fichero entre
+    // 3,5 y 4 MB llegaba al backend y uno mayor moría en el bodySizeLimit
+    // de la action con un error que no dice el máximo.
+    if (file.size > BROKER_MAX_BYTES) {
+        throw new Error('El fichero supera los 3,5 MB. Exporta un periodo más corto o divídelo en varios ficheros.');
     }
     return researchRequest<BrokerPreview>('/api/portfolio/import/file', {
         method: 'POST',
@@ -43,13 +50,37 @@ export async function commitBrokerImport(
     if (items.length === 0) throw new Error('No hay operaciones para importar');
     let imported = 0;
     let duplicates = 0;
-    for (const chunk of chunkBrokerItems(sortBrokerItems(items))) {
-        const result = await researchRequest<BrokerCommitResult>('/api/portfolio/import/commit', {
-            method: 'POST',
-            body: jsonBody({ transactions: chunk, source_filename: sourceFilename }),
-        });
-        imported += result.imported_count;
-        duplicates += result.duplicates_skipped;
+    const chunks = chunkBrokerItems(sortBrokerItems(items));
+    for (let i = 0; i < chunks.length; i += 1) {
+        try {
+            const result = await researchRequest<BrokerCommitResult>('/api/portfolio/import/commit', {
+                method: 'POST',
+                body: jsonBody({ transactions: chunks[i], source_filename: sourceFilename }),
+            });
+            imported += result.imported_count;
+            duplicates += result.duplicates_skipped;
+        } catch (error) {
+            // Atomicidad honesta: cada lote es atómico en el backend, pero el
+            // extracto entero (>2.000 patas) no. Si un lote falla, los
+            // anteriores ya están dentro: se devuelve el parcial con cifras
+            // en vez de un error genérico que finge que no entró nada.
+            // Reintentar es seguro: lo ya registrado se omite como duplicado.
+            if (i === 0) throw error;
+            const failedLegs = chunks.slice(i).reduce((n, c) => n + c.length, 0);
+            for (const suffix of ['positions', 'summary', 'transactions', 'scores', 'tearsheet', 'dividends', 'quality']) {
+                requestCache.invalidate(`portfolio:${user.id}:${suffix}`);
+            }
+            revalidatePath('/portfolio');
+            revalidatePath('/inicio');
+            return {
+                success: false,
+                partial: true,
+                imported_count: imported,
+                duplicates_skipped: duplicates,
+                failed_legs: failedLegs,
+                message: error instanceof Error ? error.message : '',
+            };
+        }
     }
     for (const suffix of ['positions', 'summary', 'transactions', 'scores', 'tearsheet', 'dividends', 'quality']) {
         requestCache.invalidate(`portfolio:${user.id}:${suffix}`);
