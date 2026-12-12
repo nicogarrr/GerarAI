@@ -157,14 +157,14 @@ def test_scheduler_receives_retention_and_storage_configuration():
 
 
 def test_memory_limits_fit_the_24gb_vm_with_host_reserve():
-    """Techo 20992 MiB frente a host medido de 23972; margen 2980.
+    """Techo 23232 MiB frente a host medido de 23972; margen 740 + swap 4 GiB (A21: backend 4608M para RAG v2, compensado en externa/gdelt/kpis).
 
     La suma de limites no garantiza capacidad bajo carga simultanea.
     """
     compose = _load_compose()
     _assert_memory_budget(compose)
-    compose["services"]["backend"]["deploy"]["resources"]["limits"]["memory"] = "3G"
-    with pytest.raises(AssertionError, match="20992"):
+    compose["services"]["backend"]["deploy"]["resources"]["limits"]["memory"] = "8G"
+    with pytest.raises(AssertionError, match="23232"):
         _assert_memory_budget(compose)
 
 
@@ -355,7 +355,7 @@ def _assert_memory_budget(compose):
         memory = str(limits["memory"])
         value = float(memory.rstrip("MG"))
         total += int(value * 1024) if memory.endswith("G") else int(value)
-    assert total <= 20992, f"los limites suman {total} MiB (>20992 MiB)"
+    assert total <= 23232, f"los limites suman {total} MiB (>23232 MiB)"
 
 
 def test_universe_sweep_env_reaches_the_worker_that_runs_the_actor():

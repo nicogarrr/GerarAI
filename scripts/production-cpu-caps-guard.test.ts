@@ -16,7 +16,7 @@ function limits(service: string): string {
 }
 
 test('production backend and default worker preserve measured CPU caps and memory', () => {
-    assert.match(limits('backend'), /limits:\s*\n\s*cpus: "2\.00"\s*\n\s*memory: 1472M/);
+    assert.match(limits('backend'), /limits:\s*\n\s*cpus: "2\.00"\s*\n\s*memory: 4608M/);
     // Worker default: 4G desde 2026-10-31 (3G eran el suelo con 1 hilo; el
     // salto a 4 hilos I/O-bound se midio con CPU 0,17 % y 8.709 pendientes).
     assert.match(limits('worker'), /limits:\s*\n\s*cpus: "1\.00"\s*\n\s*memory: 4G/);
@@ -42,17 +42,22 @@ function assertGlobalMemoryBudget(compose: string): void {
     const memory = [...compose.matchAll(/^          memory: ([0-9]+)([MG])$/gm)];
     assert.ok(memory.length >= 20, 'all production service limits must be counted');
     const total = memory.reduce((sum, match) => sum + Number(match[1]) * (match[2] === 'G' ? 1024 : 1), 0);
-    // Techo conservador de 20992 MiB frente a los 23972 MiB del host
-    // medidos el 16-nov-2026: margen de 2980 MiB para el sistema.
-    // La suma configurada es 20992 MiB (exactamente el techo) con worker-thesis en 1536M, worker-knowledge en 4G y worker-sec en 768M.
+    // Techo de 23232 MiB frente a los 23972 MiB del host: margen de
+    // 740 MiB + swap de 4 GiB. Subido el 12-dic-2026 (A21) desde 20992:
+    // backend 1472M->4608M para que la busqueda RAG v2 del Cerebro quepa
+    // en el proceso del chat (guarda de 2,4 GiB libres de #8161), con
+    // compensacion medida en worker-externa/gdelt/kpis y host medido con
+    // 14-17 GiB disponibles. La suma configurada es 23232 MiB
+    // (exactamente el techo) con backend en 4608M, worker-thesis en
+    // 1536M, worker-knowledge en 4G y worker-sec en 768M.
     // Este guard evita crecimiento no presupuestado; no sustituye medir
     // el consumo simultaneo ni garantiza capacidad operativa.
-    assert.ok(total <= 20992, `stack memory ${total} MiB exceeds 20992 MiB`);
+    assert.ok(total <= 23232, `stack memory ${total} MiB exceeds 23232 MiB`);
 }
 
 test('global memory budget holds and rejects unbudgeted growth', () => {
     assertGlobalMemoryBudget(source);
-    const mutant = source.replace('memory: 1472M', 'memory: 3G');
+    const mutant = source.replace('memory: 4608M', 'memory: 8G');
     assert.notEqual(mutant, source, 'negative control must mutate backend limit');
-    assert.throws(() => assertGlobalMemoryBudget(mutant), /stack memory 22592 MiB exceeds 20992 MiB/);
+    assert.throws(() => assertGlobalMemoryBudget(mutant), /stack memory 26816 MiB exceeds 23232 MiB/);
 });
