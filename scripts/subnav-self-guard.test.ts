@@ -42,7 +42,7 @@ test('la pista del componente es parametrizable sin romper el texto de tablas', 
     }
 });
 
-test('/alerts no se repite en el subnav de Watchlist: la campana de la cabecera es la unica entrada (auditoria 8, hallazgo 11)', () => {
+test('/alerts no se repite en el subnav de Watchlist: menu principal y campana son sus entradas (auditoria 8; A17)', () => {
     assert.match(nav, /!item\.subnavHide/);
     assert.match(constants, /subnavHide\?: boolean;/);
     const catalog = constants.slice(constants.indexOf('export const ROUTE_CATALOG'));
@@ -51,7 +51,9 @@ test('/alerts no se repite en el subnav de Watchlist: la campana de la cabecera 
     // Sigue en el catalogo: migas, buscador y resaltado del hub no cambian.
     assert.match(alerts, /hub: '\/alerts'/);
     const primaryNav = constants.slice(constants.indexOf('export const NAV_SECTIONS'), constants.indexOf('export const ROUTE_CATALOG'));
-    assert.doesNotMatch(primaryNav, /href: '\/alerts'/);
-    // La unica entrada visible a Alertas sigue siendo la campana global.
+    // A17: Alertas entra en el menu principal (trabajo diario, hueco de
+    // Biblioteca); lo que sigue prohibido es repetirla en el subnav.
+    assert.match(primaryNav, /href: '\/alerts'/);
+    // La campana global se queda como acceso fijo en todas las paginas.
     assert.match(readFileSync('components/layout/HeaderAlertsLink.tsx', 'utf8'), /href="\/alerts" aria-current=\{current \? 'page' : undefined\}/);
 });

@@ -19,7 +19,8 @@ const source = (path: string) => readFileSync(path, 'utf8');
 void test('Biblioteca no está en el menú principal (sidebar ni cajón móvil)', () => {
   const menuHrefs = NAV_SECTIONS.flatMap((section) => section.items.map((item) => item.href));
   assert.ok(!menuHrefs.includes('/knowledge'), '/knowledge no debe estar en NAV_SECTIONS');
-  assert.equal(menuHrefs.length, 10, 'el menú principal queda en 10 destinos');
+  assert.equal(menuHrefs.length, 11, 'el menú principal queda en 11 destinos (Alertas ocupó el hueco, A17)');
+  assert.ok(menuHrefs.includes('/alerts'), '/alerts entra en el menú principal (A17)');
 });
 
 void test('la ruta /knowledge sigue existiendo y catalogada con su hub', () => {
