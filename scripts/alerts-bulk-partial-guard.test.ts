@@ -18,7 +18,7 @@ void test('el lote anuncia progreso y reintenta solo las fallidas', () => {
     assert.match(manager, /bulkDeleteRef\.current\(result\.failed\)/);
     assert.doesNotMatch(manager, /bulk(?:Snooze|Delete)Ref\.current\(targets\)/);
     // Recarga siempre tras el lote: las ya hechas no quedan visibles.
-    assert.equal(manager.match(/await loadAlerts\(true\);/g)?.length >= 2, true);
+    assert.equal((manager.match(/await loadAlerts\(true\);/g)?.length ?? 0) >= 2, true);
 });
 
 void test('parcial con conteos: aviso si algo se hizo, error si falló todo, con causa', () => {
