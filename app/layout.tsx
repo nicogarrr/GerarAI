@@ -5,6 +5,7 @@ import ServiceWorkerRegister from "@/components/pwa/ServiceWorkerRegister";
 import InstallPromptBanner from "@/components/pwa/InstallPromptBanner";
 import ClientErrorListeners from "@/components/errors/ClientErrorListeners";
 import { EARLY_OPEN_CAPTURE_JS } from "@/lib/early-open";
+import { APPLE_SPLASH_IMAGES } from "@/lib/pwa/apple-splash";
 import { LocaleProvider } from "@/lib/i18n/client";
 import { getLocale, getT } from "@/lib/i18n/server";
 import "./globals.css";
@@ -49,6 +50,9 @@ export async function generateMetadata(): Promise<Metadata> {
     capable: true,
     statusBarStyle: 'black-translucent',
     title: 'GerarAI',
+    // Splash al abrir desde la pantalla de inicio (iOS elige por media
+    // exacta; sin esto, fondo vacío). Lista y ficheros en lib/pwa/apple-splash.
+    startupImage: APPLE_SPLASH_IMAGES.map(({ url, media }) => ({ url, media })),
   },
   robots: {
     // La app es una herramienta privada: el shell autenticado no debe
