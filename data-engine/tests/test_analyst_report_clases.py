@@ -115,3 +115,30 @@ def test_portada_sin_desglose_muy_por_debajo_de_la_diluida_se_descarta(db):
     # 300 M frente a 548 M diluidas (55 %): puede ser una sola clase; manda el balance.
     market = build_company_report(db, _seed_cover(db, 300_000_000), today=date(2026, 11, 9))["market"]
     assert market["shares_outstanding"]["value"] == 561_067_055
+
+
+def test_cap_ajusta_acciones_de_portada_tras_split(db):
+    # A20: portada de agosto (389 M) y split 2:1 en octubre, precio ya
+    # post-split: la cap usa 778 M acciones; sin ajuste salía la mitad.
+    from app.models.entities import CorporateAction
+
+    company = _seed(db)
+    db.add(CorporateAction(company_id=company.id, action_type="split", ratio=Decimal("2"),
+                           effective_date=date(2026, 10, 1), description="2:1"))
+    db.commit()
+    market = build_company_report(db, company, today=date(2026, 11, 9))["market"]
+    assert market["shares_outstanding"]["value"] == pytest.approx(389_167_494 * 2)
+    assert market["market_cap"] == pytest.approx(32.33 * 389_167_494 * 2)
+    assert market["market_cap_as_of"] == "2026-11-06"
+
+
+def test_cap_nd_si_el_cierre_es_anterior_al_split(db):
+    # Cierre guardado anterior a un split ya efectivo: base desconocida,
+    # cap/EV N/D con motivo (como PER/valoración), nunca desplazada x factor.
+    market = build_market(price=Decimal("60"), price_date=date(2026, 9, 30),
+                          price_currency="USD", volumes=[],
+                          points={}, price_basis_unknown=True)
+    assert market["market_cap"] is None
+    assert market["market_cap_reason"] == "price_before_split"
+    assert market["enterprise_value"] is None
+    assert market["enterprise_value_reason"] == "price_before_split"
