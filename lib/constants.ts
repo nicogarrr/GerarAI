@@ -116,7 +116,10 @@ export const NAV_SECTIONS: NavSection[] = [{
     // Recomendaciones del cerebro: la vista
     // vive en /recomendaciones (página en main desde #7766) y cuelga del hub
     // Research; sin entrada aquí solo se llegaba por URL o por el buscador.
-    { href: '/recomendaciones', labelKey: 'nav.items.recomendaciones', icon: Lightbulb },
+    { href: '/recomendaciones', labelKey: 'nav.items.recomendaciones', icon: Sparkles },
+    // Iconos distintos (A14): Recomendaciones y ProPicks compartían
+    // Lightbulb uno junto al otro en el menú; dos rankings que compiten
+    // no deben parecer el mismo destino. ProPicks conserva Lightbulb.
     // ProPicks (A13, hallazgo grave nº 1): la selección IA del embudo no
     // tenía entrada visible en ningún menú ni en Descubrir; solo se llegaba
     // por URL directa, buscador o Ayuda. Entra en el menú junto a
@@ -216,7 +219,7 @@ export const ROUTE_CATALOG: NavSection[] = [
       // veredicto, puntuación, confianza como cobertura y
       // hueco principal por ticker. En el catálogo (migas, buscador y
       // subnav de Research) y en el menú lateral, con hub /research.
-      { href: '/recomendaciones', labelKey: 'nav.items.recomendaciones', icon: Lightbulb, hub: '/research', descriptionKey: 'nav.descriptions.recomendaciones' },
+      { href: '/recomendaciones', labelKey: 'nav.items.recomendaciones', icon: Sparkles, hub: '/research', descriptionKey: 'nav.descriptions.recomendaciones' },
     ],
   },
   {
