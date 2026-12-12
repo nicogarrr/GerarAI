@@ -1,0 +1,44 @@
+import type { Metadata } from 'next';
+
+import { DealsList } from '@/components/deals/DealsList';
+import { getPublicDeals } from '@/lib/actions/public-deals.actions';
+import { i18nPageMetadata } from '@/lib/i18n/metadata';
+import { getT } from '@/lib/i18n/server';
+
+export async function generateMetadata(): Promise<Metadata> {
+    return i18nPageMetadata('discover.deals.metaTitle', 'discover.deals.intro');
+}
+
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
+/**
+ * /deals: deals de fusión en efectivo (US) verificados en EDGAR, tras el flag
+ * PUBLIC_DEALS_ENABLED del backend (apagado por defecto: la API responde 404
+ * y aquí se declara que la sección no está activada, sin cifras).
+ */
+export default async function DealsPage() {
+    const t = await getT();
+    const result = await getPublicDeals().catch(() => ({ status: 'disabled' as const, deals: [] as [] }));
+    return (
+        <main className="mx-auto w-full max-w-3xl px-4 py-6">
+            <h1 className="text-2xl font-semibold text-gray-100">{t('discover.deals.title')}</h1>
+            <p className="mt-2 text-sm text-gray-400">{t('discover.deals.intro')}</p>
+            <div className="mt-6">
+                {result.status !== 'ok' ? (
+                    <p role="status" className="text-sm text-gray-300">{t('discover.deals.disabled')}</p>
+                ) : result.deals.length === 0 ? (
+                    <p role="status" className="text-sm text-gray-300">{t('discover.deals.empty')}</p>
+                ) : (
+                    <DealsList deals={result.deals} />
+                )}
+                {result.status === 'ok' && result.incomplete_hidden ? (
+                    <p className="mt-3 text-xs text-gray-500">{t('discover.deals.incompleteHidden')}</p>
+                ) : null}
+            </div>
+            <p className="mt-8 border-t border-gray-800 pt-4 text-xs text-gray-500">
+                {t('discover.deals.disclaimer')}
+            </p>
+        </main>
+    );
+}
