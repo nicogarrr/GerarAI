@@ -25,7 +25,7 @@ beforeEach(() => { vi.clearAllMocks(); });
 
 describe('ownership 13F', () => {
     it('CIK codificado en la ruta', async () => {
-        fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) } as Response);
+        fetchMock.mockResolvedValue({ ok: true, headers: new Headers(), json: async () => ({}) } as Response);
         await getManagerHoldings('0001067983');
         expect(String(fetchMock.mock.calls[0][0])).toBe('http://localhost:8000/api/ownership/managers/0001067983/holdings');
         await getManagerChanges('0001067983');
@@ -35,14 +35,14 @@ describe('ownership 13F', () => {
     });
 
     it('no-ok -> ExternalAPIError con el status; red caída -> envuelta', async () => {
-        fetchMock.mockResolvedValue({ ok: false, status: 404, json: async () => ({}) } as Response);
+        fetchMock.mockResolvedValue({ ok: false, status: 404, headers: new Headers(), json: async () => ({}) } as Response);
         await expect(getManagerHoldings('x')).rejects.toMatchObject({ code: 'RESEARCH_API_ERROR', statusCode: 404 });
         fetchMock.mockRejectedValue(new Error('ECONNREFUSED'));
         await expect(getManagerHoldings('x')).rejects.toMatchObject({ code: 'EXTERNAL_API_ERROR', message: expect.stringContaining('unavailable') });
     });
 
     it('sync -> encola con POST a sync-async (202), sin esperar la descarga SEC', async () => {
-        fetchMock.mockResolvedValue({ ok: true, json: async () => ({ status: 'queued', broker_message_id: 'm1' }) } as Response);
+        fetchMock.mockResolvedValue({ ok: true, headers: new Headers(), json: async () => ({ status: 'queued', broker_message_id: 'm1' }) } as Response);
         expect(await syncOwnershipManagers()).toEqual({ status: 'queued', broker_message_id: 'm1' });
         expect(String(fetchMock.mock.calls[0][0])).toBe('http://localhost:8000/api/ownership/managers/sync-async');
         expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: 'POST' });
