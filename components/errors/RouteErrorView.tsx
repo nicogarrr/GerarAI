@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { AlertTriangle, Home, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useT } from '@/lib/i18n/client';
+import type { TranslationKey } from '@/lib/i18n/t';
 import { reportClientError } from '@/lib/report-client-error';
 import { reloadPage } from '@/lib/reload-page';
 
@@ -32,7 +33,7 @@ export function RouteErrorView({
   error: Error & { digest?: string };
   reset: () => void;
   /** Salida contextual además de Inicio (p. ej. el Grafo cae a Biblioteca). */
-  fallback?: { href: string; labelKey: string };
+  fallback?: { href: string; labelKey: TranslationKey };
 }) {
   const t = useT();
   useEffect(() => {
