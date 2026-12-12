@@ -42,7 +42,8 @@
     "label": "Idioma de la app",
     "optionEs": "Español",
     "optionEn": "English",
-    "applying": "Aplicando…"
+    "applying": "Aplicando…",
+    "persistError": "La interfaz cambió, pero no se pudo guardar el idioma para avisos y tareas de fondo."
   },
   "ibkr": {
     "title": "Conectar IBKR",
