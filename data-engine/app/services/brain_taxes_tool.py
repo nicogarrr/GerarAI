@@ -130,6 +130,38 @@ def answer_taxes_question(db: Session, question: str) -> ChatResponse | None:
             f"Informe guardado (generado el {day}): dividendos brutos {dividends}, retenciones {withholding}, "
             f"ganancia realizada {gain}, base neta estimada {base}."
         )
+    # Detalle ya persistido en el resumen (renta 2026-12-12): el Cerebro lo
+    # declara tal cual, sin recalcular. Campos ausentes en informes viejos
+    # simplemente no se mencionan (nunca un 0 inventado).
+    detail: list[str] = []
+    if summary.get("total_blocked_loss_base") is not None:
+        blocked = _fmt_money(summary.get("total_blocked_loss_base"), currency, en)
+        detail.append(
+            f"loss blocked by the two-month rule {blocked}" if en
+            else f"pérdida bloqueada por la regla de los dos meses {blocked}"
+        )
+    wash = summary.get("wash_sale_window_open") or []
+    if wash:
+        detail.append(
+            "two-month window still open for " + ", ".join(str(t) for t in wash) if en
+            else "ventana de dos meses aún abierta en " + ", ".join(str(t) for t in wash)
+        )
+    unclassified = summary.get("unclassified_rows") or []
+    if unclassified:
+        detail.append(
+            f"{len(unclassified)} unclassified row(s) pending manual review" if en
+            else f"{len(unclassified)} fila(s) sin clasificar pendiente(s) de revisión manual"
+        )
+    for key, label_en, label_es in (
+        ("over_sell", "over-sold tickers", "valores con ventas de más"),
+        ("cost_unknown", "unknown-cost tickers", "valores con coste desconocido"),
+        ("missing_fx", "tickers missing FX", "valores sin tipo de cambio"),
+    ):
+        values = summary.get(key) or []
+        if values:
+            detail.append(f"{label_en if en else label_es}: " + ", ".join(str(t) for t in values))
+    if detail:
+        lines.append(("Detail: " if en else "Detalle: ") + "; ".join(detail) + ".")
     if summary.get("manual_review"):
         lines.append(
             "The report flags items that require manual review."
