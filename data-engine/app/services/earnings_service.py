@@ -295,6 +295,14 @@ class EarningsWorkflowService:
             }
             db.commit()
             db.refresh(run)
+            if not force_new_thesis:
+                # Cableado por evento (A22): resultados procesados →
+                # revisión de tesis en el acto, no en el barrido diario.
+                from app.services.thesis_review_enqueue import (
+                    enqueue_thesis_review,
+                )
+
+                enqueue_thesis_review(db, company.ticker)
             return run
         except Exception as exc:
             run.status = "failed"
