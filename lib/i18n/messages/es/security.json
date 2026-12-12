@@ -79,7 +79,9 @@
     "dataTitle": "Datos y cuenta",
     "dataDescription": "Exporta una copia o elimina la cuenta y todos sus datos.",
     "sessionsTitle": "Sesiones y dispositivos",
-    "sessionsDescription": "Dónde está abierta tu cuenta. Cierra las sesiones que no reconozcas; la actual se termina cerrando sesión."
+    "sessionsDescription": "Dónde está abierta tu cuenta. Cierra las sesiones que no reconozcas; la actual se termina cerrando sesión.",
+    "journalExportNote": "¿Buscas solo el diario de decisiones de un año o tus tesis para Obsidian?",
+    "journalExportLink": "Eso está en Exportación de diario y tesis"
   },
   "password": {
     "currentLabel": "Contraseña actual",

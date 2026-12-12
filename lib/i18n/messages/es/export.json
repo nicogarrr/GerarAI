@@ -5,7 +5,10 @@
   },
   "header": {
     "eyebrow": "Diario",
-    "title": "Exportación"
+    "title": "Exportación de diario y tesis",
+    "scope": "Aquí descargas solo tu diario de decisiones de un año y tus tesis para Obsidian. No es la copia completa de tus datos:",
+    "scopeLink": "la exportación completa está en Seguridad y tus datos",
+    "sensitivity": "Estos ficheros contienen tu cartera y tus decisiones: guárdalos como un extracto bancario y no los compartas sin revisar qué llevan dentro."
   },
   "journal": {
     "title": "Diario de decisiones",

@@ -5,7 +5,10 @@
   },
   "header": {
     "eyebrow": "Journal",
-    "title": "Export"
+    "title": "Journal and thesis export",
+    "scope": "Here you download only one year of your decision journal and your theses for Obsidian. This is not the full copy of your data:",
+    "scopeLink": "the full export is in Security and your data",
+    "sensitivity": "These files contain your portfolio and your decisions: keep them like a bank statement and do not share them without checking what is inside."
   },
   "journal": {
     "title": "Decision journal",
