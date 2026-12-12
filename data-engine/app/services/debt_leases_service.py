@@ -61,6 +61,11 @@ def build_debt_leases(db: Session, company: Company, today: date | None = None) 
         )
         .order_by(FinancialFact.id.desc())
     ).all()
+    # Por cierre/métrica manda la presentación (filed) más reciente, no la
+    # ingesta más reciente: reingerir el filing original tras una corrección
+    # (amendment) resucitaba la cifra vieja como OFICIAL (A22). Sin filed,
+    # desempata el id (ingesta), como antes.
+    rows = sorted(rows, key=lambda f: (f.filed or date.min, f.id or 0), reverse=True)
     by_close: dict[tuple[str, str, str], dict[str, dict[str, Any]]] = {}
     for fact in rows:
         url = _https_url(fact.source.source_url) if fact.source is not None else None
@@ -76,6 +81,11 @@ def build_debt_leases(db: Session, company: Company, today: date | None = None) 
             # un hecho Q1 con periodo :FY (o al reves) es ingesta incoherente.
             or not fact.period.endswith(f":{kind}")
             or not fact.value.is_finite()
+            # Partidas de balance no negativas: un signo invertido de ingesta
+            # no es una deuda/caja oficial, es un dato corrupto.
+            or fact.value < 0
+            # Presentado en el futuro: ingesta incoherente, no evidencia hoy.
+            or (fact.filed is not None and fact.filed > today)
         ):
             continue
         try:
