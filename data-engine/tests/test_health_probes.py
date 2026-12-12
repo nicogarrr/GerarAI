@@ -299,6 +299,9 @@ def test_health_ok_when_schema_clean(monkeypatch):
 
     assert result["status"] == "ok"
     assert result["schema"] == []
+    # A15: el techo por consulta efectivo (#8034) es observable desde fuera.
+    assert isinstance(result["statement_timeout_ms"], int)
+    assert result["statement_timeout_ms"] >= 0
 
 
 def test_public_health_never_serializes_migration_sql_or_labels(monkeypatch):
