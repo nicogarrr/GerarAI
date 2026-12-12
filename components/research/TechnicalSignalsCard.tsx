@@ -60,7 +60,7 @@ export default function TechnicalSignalsCard({ bars, today }: { bars: readonly T
                         <ul className="space-y-2" data-testid="technical-signals-list">
                             {shown.map((event) => (
                                 <li key={`${event.date}-${event.kind}`} className="flex min-w-0 items-start gap-2 border-b border-gray-800 pb-2">
-                                    <span className={`mt-0.5 shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold ${event.direction === 'alcista' ? 'bg-teal-400/10 text-teal-300' : 'bg-rose-400/10 text-rose-300'}`}>
+                                    <span className={`mt-0.5 shrink-0 rounded px-1.5 py-0.5 text-xs font-semibold ${event.direction === 'alcista' ? 'bg-teal-400/10 text-teal-300' : 'bg-rose-400/10 text-rose-300'}`}>
                                         {t(event.direction === 'alcista' ? 'research.chart.techBullish' : 'research.chart.techBearish')}
                                     </span>
                                     <span className="min-w-0 flex-1 leading-5 text-gray-300">{t(technicalEventKey(event))}</span>
