@@ -1243,6 +1243,9 @@ class CalculatedMetric(TenantOwnedMixin, Base, TimestampMixin):
             name="uq_calculated_metric_definition_period",
         ),
         Index("ix_calculated_metrics_company_metric", "company_id", "metric"),
+        # 0173 (A22): salto por metrica de la busqueda universal sin filtrar
+        # por status; el parcial de abajo no puede servir ese recorrido.
+        Index("ix_calc_metrics_tenant_metric", "tenant_id", "metric"),
         # metric-coverage (0119): distinct metric filtrado por status/value.
         Index(
             "ix_calc_metrics_tenant_metric_ok",
