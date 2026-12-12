@@ -746,16 +746,21 @@ async def health_ready():
     # producto. Redis, Qdrant y el almacenamiento de objetos se reportan sin
     # convertir una caída opcional en un 503 ni alargar la ruta.
     ready = checks.get("database") == "ok" and checks.get("llm") == "ok"
-    # Presión de pool: el estado ya no miente, pero no se tira 503 (ver
-    # docstring): el healthcheck Docker y los despliegues dependen de él.
-    pool_pressure = checks.get("pool", "ok") != "ok"
+    # Cualquier check en error degrada el estado agregado, no solo la
+    # presión de pool: en producción (A14, 12-dic-2026) /api/readiness
+    # decía "ready" con object_storage en error:URLError, y un monitor que
+    # solo lee `status` (el contrato que promete el proxy) no veía la
+    # caída. El código HTTP no cambia: 200 si BD y LLM responden (una
+    # dependencia opcional caída no marca el contenedor unhealthy), 503
+    # solo si falla una hard-required.
+    degraded = any(value != "ok" for value in checks.values())
 
     from fastapi.responses import JSONResponse
 
     return JSONResponse(
         status_code=200 if ready else 503,
         content={
-            "status": "ready" if ready and not pool_pressure else "degraded",
+            "status": "ready" if ready and not degraded else "degraded",
             "checks": checks,
         },
     )
