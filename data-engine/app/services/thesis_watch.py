@@ -193,7 +193,13 @@ def derive_watch_items(
     for catalyst in thesis.catalysts or []:
         if not isinstance(catalyst, dict):
             continue
-        title = str(catalyst.get("title") or catalyst.get("label") or "").strip()
+        # A24: el generador persiste catalizadores con claves distintas
+        # segun la via (title/label/description/name, due_date/date/when);
+        # leer solo title+due_date dejaba hitos declarados sin derivar.
+        title = str(
+            catalyst.get("title") or catalyst.get("label")
+            or catalyst.get("description") or catalyst.get("name") or ""
+        ).strip()
         if not title:
             continue
         kinds = kinds_in_text(title) or ["otro"]
@@ -204,8 +210,30 @@ def derive_watch_items(
                 "quote": title,
                 "claim_id": None,
                 "materiality": 6,
-                "window": str(catalyst.get("due_date") or catalyst.get("date") or "") or _window_in(title),
+                "window": str(
+                    catalyst.get("due_date") or catalyst.get("date")
+                    or catalyst.get("when") or ""
+                ) or _window_in(title),
             })
+    # A24: los criterios de invalidacion en texto libre tambien son
+    # supuestos publicados que vigilar; solo se derivaban las reglas
+    # estructuradas y una tesis sin reglas quedaba sin hito de metrica.
+    for criterion in thesis.invalidation_criteria or []:
+        text = (
+            str(criterion.get("description") or criterion.get("metric") or "")
+            if isinstance(criterion, dict) else str(criterion or "")
+        ).strip()
+        if not text:
+            continue
+        declared.append({
+            "kind": "metrica",
+            "label": text[:300],
+            "quote": text,
+            "claim_id": None,
+            "materiality": 7,
+            "window": _window_in(text),
+            "driver_key": None,
+        })
     for rule in thesis.invalidation_rules or []:
         if not isinstance(rule, dict):
             continue
