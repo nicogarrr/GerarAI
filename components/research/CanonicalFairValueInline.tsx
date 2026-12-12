@@ -43,7 +43,8 @@ export function CanonicalFairValueInline({
   currency = null,
   upsidePct = null,
   upsideContextLabel,
-  source = null,
+  // `source` sigue en el tipo (los llamantes lo pasan) pero ya no decide
+  // la procedencia: tesis y motor son INFERIDO en ambos casos.
   label = null,
   asOf = null,
   publishable = false,
@@ -63,8 +64,13 @@ export function CanonicalFairValueInline({
   const hasValue = typeof value === 'number' && Number.isFinite(value) && value > 0;
   const warningItems = fairValueWarnings(warnings);
 
+  // Un valor justo (tesis o motor, publicable u orientativo) es una
+  // estimación con base: INFERIDO, nunca OFICIAL. OFICIAL es fuente
+  // primaria verificada (URL + fecha); rotular el DCF como OFICIAL lo
+  // presentaba como hecho reportado (A14, datos-coherencia). El estado
+  // Publicable/Orientativo ya dice si la cifra se puede publicar.
   const resolvedProvenance: CanonicalProvenance =
-    provenance ?? (!hasValue ? 'SIN_DATOS' : publishable && source !== 'motor_orientativo' ? 'OFICIAL' : 'INFERIDO');
+    provenance ?? (!hasValue ? 'SIN_DATOS' : 'INFERIDO');
 
   const provenanceLabel =
     resolvedProvenance === 'OFICIAL'
