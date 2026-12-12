@@ -1626,6 +1626,18 @@ class NewsEvent(TenantOwnedMixin, Base, TimestampMixin):
         # 0140: dedup por url exacta (news_identity / news_service); sin indice era
         # Seq Scan sobre toda la tabla por cada consulta.
         Index("ix_news_events_url", "url"),
+        # 0175: dedup por URL normalizada busca lower(url) LIKE '%host/path%'
+        # (comodin inicial: el btree de arriba no sirve y el plan era escaneo
+        # paralelo de toda la tabla por tanda, carga 2026-12-12). Trigram GIN
+        # sobre la misma expresion que usa la consulta. Cuando dedup_key
+        # (0172) tenga backfill completo, la busqueda puede pasar a igualdad
+        # y este indice sobraria.
+        Index(
+            "ix_news_events_url_trgm",
+            func.lower(text("url")).label("lower_url"),
+            postgresql_using="gin",
+            postgresql_ops={"lower_url": "gin_trgm_ops"},
+        ),
         # 0146: feed por empresa en orden de fecha. La consulta filtra por
         # tenant + company y ordena por (date DESC, id DESC); sin este indice
         # leia miles de filas y ordenaba en memoria.
