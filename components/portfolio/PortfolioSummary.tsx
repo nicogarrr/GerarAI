@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { TrendingUp, TrendingDown, DollarSign, PiggyBank } from 'lucide-react';
 import { useT, useFormat } from '@/lib/i18n/client';
 import { portfolioGainDisplay } from '@/lib/portfolio-insight';
 import { isBlankPortfolio } from '@/lib/portfolio-blank';
@@ -28,7 +27,7 @@ export default function PortfolioSummary({ summary }: Props) {
   // Con caja y sin posiciones el total (la caja) sí es un dato.
   const nothingYet = isBlankPortfolio(summary);
   // Cada N/D por cartera vacía dice por qué (antes: cuatro N/D mudos junto a «Aún no tienes posiciones»).
-  const emptyNote = <p className="text-xs text-gray-500 mt-1">{ti('portfolio.summary.emptyNote')}</p>;
+  const emptyNote = <p className="text-sm text-gray-400 mt-1">{ti('portfolio.summary.emptyNote')}</p>;
   const isPositive = summary.totalGain >= 0;
   const excluded = summary.totalsExcluded ?? 0;
   // Ámbito declarado (discrepancia A23): el total suma todas las filas del
@@ -58,7 +57,7 @@ export default function PortfolioSummary({ summary }: Props) {
       : null;
   const noDataReasonBlock =
     noDataReason !== null ? (
-      <p className="mt-1 text-xs text-amber-300/90">
+      <p className="mt-1 text-sm text-amber-300">
         {noDataReason}{' '}
         <Link href="/settings" className="font-medium whitespace-nowrap text-amber-200 underline underline-offset-2">
           {ti('portfolio.summary.reviewInSettings')}
@@ -70,6 +69,9 @@ export default function PortfolioSummary({ summary }: Props) {
     maximumFractionDigits: 2,
   });
 
+  // Diseno 2026-12-12 (orden de Nicolas): cifra principal grande, sin texto
+  // pequeno decorativo ni marcas de agua; notas a 14px y en una sola linea
+  // cuando dicen lo mismo (fecha + ambito). Ninguna cifra ni aviso se quita.
   return (
     <div className="space-y-3">
       {costReview ? <p role="status" className="rounded-lg border border-amber-800/70 bg-amber-950/30 p-3 text-sm text-amber-200">{ti('portfolio.summary.costReviewNotice')}{' '}<Link href="/settings" className="font-medium whitespace-nowrap text-amber-200 underline underline-offset-2">{ti('portfolio.summary.reviewInSettings')}</Link></p> : null}
@@ -100,17 +102,12 @@ export default function PortfolioSummary({ summary }: Props) {
           etiqueta cabe en 2 columnas (>=156px). */}
       <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-3 sm:gap-4 sm:[grid-template-columns:repeat(auto-fit,minmax(12rem,1fr))]">
       <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4 sm:p-5 relative overflow-hidden group hover:border-teal-500/40 transition-colors">
-        {/* Marca de agua decorativa: en <sm queda sobre el valor y estorba la
-            lectura (revisión móvil 21-oct); solo adorna desde sm. */}
-        <div className="absolute top-0 right-0 hidden p-4 opacity-10 transition-opacity group-hover:opacity-20 sm:block">
-          <DollarSign className="h-12 w-12 text-teal-400" />
-        </div>
-        <p className="text-gray-500 text-xs uppercase tracking-wider font-medium mb-1">{ti('portfolio.summary.totalValue')}</p>
-        <p className="text-base min-[420px]:text-lg sm:text-2xl font-bold text-gray-100 tracking-tight tabular-nums break-words">
+        <p className="text-sm font-medium text-gray-400 mb-1">{ti('portfolio.summary.totalValue')}</p>
+        <p className="text-3xl sm:text-4xl font-bold text-gray-50 tracking-tight tabular-nums break-words">
           {nothingYet ? ti('common.na') : format(summary.totalValue)}
         </p>
         {nothingYet ? emptyNote : (
-          <p className="text-xs text-gray-500 mt-1">
+          <p className="text-sm text-gray-400 mt-1">
             {marginDebt > 0
               ? ti('portfolio.summary.netWorthWithDebt', {
                   equity: format(summary.equityValue),
@@ -120,32 +117,23 @@ export default function PortfolioSummary({ summary }: Props) {
               : ti('portfolio.summary.netWorth', { equity: format(summary.equityValue), cash: format(summary.cash) })}
           </p>
         )}
-        {!nothingYet && summary.valuedAt ? (
-          <p className="text-xs text-gray-500 mt-1" data-testid="portfolio-valued-at">
-            {ti('portfolio.summary.valuedAt', { time: f.formatUserDateTime(summary.valuedAt) })}
-          </p>
-        ) : null}
         {!nothingYet ? (
-          <p className="text-xs text-gray-500 mt-1" data-testid="portfolio-scope">
-            {summary.holdings.length === 1
+          <p className="text-sm text-gray-400 mt-1">
+            {summary.valuedAt ? <span data-testid="portfolio-valued-at">{ti('portfolio.summary.valuedAt', { time: f.formatUserDateTime(summary.valuedAt) })} · </span> : null}
+            <span data-testid="portfolio-scope">{summary.holdings.length === 1
               ? ti('portfolio.summary.scopeOne')
-              : ti('portfolio.summary.scopeMany', { n: summary.holdings.length })}
+              : ti('portfolio.summary.scopeMany', { n: summary.holdings.length })}</span>
           </p>
         ) : null}
       </div>
 
       <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4 sm:p-5 relative overflow-hidden group hover:border-blue-500/40 transition-colors">
-        {/* Marca de agua decorativa: en <sm queda sobre el valor y estorba la
-            lectura (revisión móvil 21-oct); solo adorna desde sm. */}
-        <div className="absolute top-0 right-0 hidden p-4 opacity-10 transition-opacity group-hover:opacity-20 sm:block">
-          <PiggyBank className="h-12 w-12 text-blue-400" />
-        </div>
-        <p className="text-gray-500 text-xs uppercase tracking-wider font-medium mb-1">{ti('portfolio.summary.costTitle')}</p>
-        <p className="text-base min-[420px]:text-lg sm:text-2xl font-bold text-gray-100 tracking-tight tabular-nums break-words">
+        <p className="text-sm font-medium text-gray-400 mb-1">{ti('portfolio.summary.costTitle')}</p>
+        <p className="text-xl sm:text-2xl font-bold text-gray-100 tracking-tight tabular-nums break-words">
           {noData ? ti('common.na') : format(summary.totalCost)}
         </p>
         {isEmpty ? emptyNote : noData ? noDataReasonBlock : (
-          <p className="text-xs text-gray-500 mt-1">
+          <p className="text-sm text-gray-400 mt-1">
             {ti('portfolio.summary.costNote', { value: format(summary.equityValue) })}
             {excluded > 0
               ? ti('portfolio.summary.costExcluded', { count: excluded === 1 ? ti('portfolio.summary.excludedPositionOne') : ti('portfolio.summary.excludedPositionMany', { n: excluded }) })
@@ -155,19 +143,8 @@ export default function PortfolioSummary({ summary }: Props) {
       </div>
 
       <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4 sm:p-5 relative overflow-hidden group hover:border-purple-500/40 transition-colors">
-        {/* Marca de agua decorativa: en <sm queda sobre el valor y estorba la
-            lectura (revisión móvil 21-oct); solo adorna desde sm. */}
-        <div className="absolute top-0 right-0 hidden p-4 opacity-10 transition-opacity group-hover:opacity-20 sm:block">
-          {!noData ? (
-            isPositive ? (
-              <TrendingUp className="h-12 w-12 text-good" />
-            ) : (
-              <TrendingDown className="h-12 w-12 text-bad" />
-            )
-          ) : null}
-        </div>
-        <p className="text-gray-500 text-xs uppercase tracking-wider font-medium mb-1">{ti('portfolio.summary.gainTitle')}</p>
-        <p className={`text-base min-[420px]:text-lg sm:text-2xl font-bold tracking-tight tabular-nums break-words ${noData ? 'text-gray-500' : isPositive ? 'text-good' : 'text-bad'}`}>
+        <p className="text-sm font-medium text-gray-400 mb-1">{ti('portfolio.summary.gainTitle')}</p>
+        <p className={`text-xl sm:text-2xl font-bold tracking-tight tabular-nums break-words ${noData ? 'text-gray-500' : isPositive ? 'text-good' : 'text-bad'}`}>
           {noData
             ? ti('common.na')
             : f.formatMoney(summary.totalGain, summary.baseCurrency, {
@@ -177,14 +154,14 @@ export default function PortfolioSummary({ summary }: Props) {
               })}
         </p>
         {isEmpty ? emptyNote : noData ? noDataReasonBlock : gainDisplay.partial ? (
-          <p className="text-xs text-gray-400 mt-1">{ti('home.portfolio.partial')}</p>
+          <p className="text-sm text-gray-400 mt-1">{ti('home.portfolio.partial')}</p>
         ) : null}
       </div>
 
       <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4 sm:p-5 relative overflow-hidden group hover:border-orange-500/40 transition-colors">
-        <p className="text-gray-500 text-xs uppercase tracking-wider font-medium mb-1">{ti('portfolio.summary.returnTitle')}</p>
+        <p className="text-sm font-medium text-gray-400 mb-1">{ti('portfolio.summary.returnTitle')}</p>
         <div className="flex items-baseline gap-2">
-          <p className={`text-base min-[420px]:text-lg sm:text-2xl font-bold tracking-tight tabular-nums break-words ${noData ? 'text-gray-500' : isPositive ? 'text-good' : 'text-bad'}`}>
+          <p className={`text-xl sm:text-2xl font-bold tracking-tight tabular-nums break-words ${noData ? 'text-gray-500' : isPositive ? 'text-good' : 'text-bad'}`}>
             {noData ? ti('common.na') : f.formatPercent(summary.totalGainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
           </p>
         </div>
