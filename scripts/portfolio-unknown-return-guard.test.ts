@@ -11,6 +11,7 @@ test('mobile and desktop do not format a made-up zero return without cost, quote
  assert.equal((source.match(/const gainKnown = holdingGainKnown\(holding\);/g) ?? []).length, 2);
  assert.equal((source.match(/gainKnown \? f\.formatPercent\(holding\.gainPercent/g) ?? []).length, 2);
  assert.equal((source.match(/!gainKnown \? 'text-gray-400'/g) ?? []).length, 4);
- assert.equal((source.match(/holding\.avgPrice > 0 \? format\(holding\.avgPrice, holding\.nativeCurrency\) : ti\('common\.na'\)/g) ?? []).length, 2);
+ // El precio medio vive en un unico helper compartido por movil y escritorio.
+ assert.equal((source.match(/if \(holding\.avgPrice > 0\) return <>\{format\(holding\.avgPrice, holding\.nativeCurrency\)\}<\/>;/g) ?? []).length, 1);
  assert.ok(!source.includes('FX missing'));
 });

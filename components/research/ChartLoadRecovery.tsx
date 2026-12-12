@@ -1,3 +1,5 @@
+'use client';
+
 import { useT } from '@/lib/i18n/client';
 import { reloadPage } from '@/lib/reload-page';
 

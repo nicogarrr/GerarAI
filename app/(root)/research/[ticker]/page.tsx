@@ -898,6 +898,14 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         { key: 'debt-leases', promise: withResearchTelemetry('debt-leases', () => getResearchDebtLeases(ticker)) },
       ], RESEARCH_RENDER_BUDGET_MS)
     : undefined;
+  // Fuentes concilia la deuda neta canonica: misma lectura con presupuesto
+  // que el resto (antes buildSourcesSection la esperaba sin techo y una
+  // respuesta lenta del backend colgaba la vista entera).
+  const sourcesDebtLeasesRead = activeView === 'documents'
+    ? settleResearchBatch([
+        { key: 'sources-debt-leases', promise: withResearchTelemetry('sources-debt-leases', () => getResearchDebtLeases(ticker)) },
+      ], RESEARCH_RENDER_BUDGET_MS)
+    : undefined;
   const dataDepthRead = activeView === 'documents'
     ? settleResearchBatch([
         { key: 'data-depth', promise: withResearchTelemetry('data-depth', () => getResearchDataDepth(ticker)) },
@@ -1164,7 +1172,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
       const periodEnd = epsMetric?.period_end ?? null;
       return {
         value,
-        note: periodEnd ? t('research.fichaPerCanonicalNote', { date: formatMarketDate(periodEnd) }) : null,
+        note: periodEnd ? t('research.fichaPerCanonicalNote', { date: formatMarketDate(periodEnd, undefined, undefined, locale) }) : null,
       };
     })().catch(() => ({ value: null, note: t('research.fichaPerUnavailable') }))
     : undefined;
@@ -2029,8 +2037,8 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-300">{t('research.fichaAddSource')}</summary>
           <div className="mt-4">
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-          <Panel title={t('research.fichaUploadPrimarySource')}><MutationForm aria-label={t('research.fichaUploadFormAria')} action={importResearchDocumentFile} className="grid grid-cols-1 gap-3" successMessage={t('research.fichaDocUploaded')}><input type="hidden" name="ticker" value={ticker} /><label className="grid gap-1 text-sm text-gray-300">{t('research.fichaDocTitlePh')}<Input className="min-h-11" name="title" placeholder={t('research.fichaDocTitlePh')} required /></label><FileUploadInput name="file" required /><Button type="submit">{t('research.fichaUpload')}</Button></MutationForm></Panel>
-          <Panel title={t('research.fichaImportFromUrl')}><MutationForm aria-label={t('research.fichaImportUrlFormAria')} action={importResearchDocumentUrl} className="grid grid-cols-1 gap-3" successMessage={t('research.fichaDocImported')}><input type="hidden" name="ticker" value={ticker} /><label className="grid gap-1 text-sm text-gray-300">{t('research.fichaDocTitlePh')}<Input className="min-h-11" name="title" placeholder={t('research.fichaDocTitlePh')} required /></label><label className="grid gap-1 text-sm text-gray-300">{t('research.fichaDocUrlLabel')}<Input className="min-h-11" name="url" type="url" placeholder="https://..." required /></label><label className="grid gap-1 text-sm text-gray-300">{t('research.fichaDocSourceTypeLabel')}<Input className="min-h-11" name="source_type" placeholder="sec_filing / investor_relations" defaultValue="url" /></label><Button type="submit">{t('research.fichaImport')}</Button></MutationForm></Panel>
+          <Panel title={t('research.fichaUploadPrimarySource')}><MutationForm aria-label={t('research.fichaUploadFormAria')} action={importResearchDocumentFile} className="grid grid-cols-1 gap-3" successMessage={t('research.fichaDocUploaded')}><input type="hidden" name="ticker" value={ticker} /><label className="grid grid-cols-1 gap-1 text-sm text-gray-300">{t('research.fichaDocTitlePh')}<Input className="min-h-11" name="title" placeholder={t('research.fichaDocTitlePh')} required /></label><FileUploadInput name="file" required /><Button type="submit">{t('research.fichaUpload')}</Button></MutationForm></Panel>
+          <Panel title={t('research.fichaImportFromUrl')}><MutationForm aria-label={t('research.fichaImportUrlFormAria')} action={importResearchDocumentUrl} className="grid grid-cols-1 gap-3" successMessage={t('research.fichaDocImported')}><input type="hidden" name="ticker" value={ticker} /><label className="grid grid-cols-1 gap-1 text-sm text-gray-300">{t('research.fichaDocTitlePh')}<Input className="min-h-11" name="title" placeholder={t('research.fichaDocTitlePh')} required /></label><label className="grid grid-cols-1 gap-1 text-sm text-gray-300">{t('research.fichaDocUrlLabel')}<Input className="min-h-11" name="url" type="url" placeholder="https://..." required /></label><label className="grid grid-cols-1 gap-1 text-sm text-gray-300">{t('research.fichaDocSourceTypeLabel')}<Input className="min-h-11" name="source_type" placeholder="sec_filing / investor_relations" defaultValue="url" /></label><Button type="submit">{t('research.fichaImport')}</Button></MutationForm></Panel>
         </div>
           </div>
         </details>
@@ -2143,7 +2151,8 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     // no cae por ello.
     let canonicalNetDebt: { value: number; unit: string; date: string | null } | null = null;
     try {
-      const debtLeases = await getResearchDebtLeases(ticker);
+      const [settled] = await (sourcesDebtLeasesRead ?? []);
+      const debtLeases = settled?.ok ? settled.value : null;
       if (debtLeases && debtLeases.status === 'OFICIAL' && typeof debtLeases.net_debt_ex_operating_leases === 'number' && Number.isFinite(debtLeases.net_debt_ex_operating_leases)) {
         canonicalNetDebt = { value: debtLeases.net_debt_ex_operating_leases, unit: debtLeases.unit, date: debtLeases.date ?? null };
       }
