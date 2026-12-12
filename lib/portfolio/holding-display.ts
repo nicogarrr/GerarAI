@@ -10,6 +10,9 @@ export type HoldingDisplayInput = {
     valueMissing: boolean;
     fxMissing: boolean;
     quoteMissing?: boolean;
+    /** `last_sell`: sin cotización, la G/P estimada desde una venta ejecutada
+     *  es la misma que pinta Cartera/ficha/informe (A22). */
+    pnlBasis?: 'last_sell' | null;
     /** Valoración en suspensión: el `value` que viaja es el último guardado,
      *  no una cotización vigente; nunca se muestra como valor (A21). */
     valuationHold?: { reason: string; effectiveDate: string | null } | null;
@@ -24,7 +27,8 @@ export function holdingDisplayMode(h: HoldingDisplayInput): HoldingDisplayMode {
     // suspensión y excluye la posición del total; Inicio mostraba el valor
     // guardado (rancio) con su peso sobre un total que ya la excluía (A21).
     if (h.valuationHold) return 'na';
-    if (h.cost > 0 && !h.fxMissing && !h.quoteMissing && !h.costReviewMessage) return 'gain';
+    const estimatedFromSale = h.quoteMissing === true && h.pnlBasis === 'last_sell';
+    if (h.cost > 0 && !h.fxMissing && (!h.quoteMissing || estimatedFromSale) && !h.costReviewMessage) return 'gain';
     if (!h.valueMissing && h.value > 0) return 'value';
     return 'na';
 }
