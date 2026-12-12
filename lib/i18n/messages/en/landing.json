@@ -48,6 +48,7 @@
   "tour": {
     "title": "Explore GerarAI before signing in",
     "product": "What you can do",
+    "journey": "The journey",
     "transparency": "How to read the data",
     "pricing": "View plans"
   },
@@ -97,6 +98,32 @@
       "methodology": "See what is inside",
       "note": "The access page shows whether sign-up is open or requires a request."
     }
+  },
+  "journey": {
+    "kicker": "The journey",
+    "title": "From a result to your decision, evidence first",
+    "subtitle": "GerarAI does not leave you another summary to read: it takes you from the new data to the decision on your position, step by step with the source open.",
+    "steps": {
+      "s1": {
+        "title": "1 · You publish your thesis",
+        "body": "Your assumption, its version and what would have to happen for it to change. Stored exactly as you approved it."
+      },
+      "s2": {
+        "title": "2 · Results arrive",
+        "body": "The exact quote from the company report, linked to its document and date. No paraphrase hiding the nuance."
+      },
+      "s3": {
+        "title": "3 · You see what changes",
+        "body": "Which assumption moves, what your position is worth and its weight in your portfolio. If the data is not enough to conclude, GerarAI says so."
+      },
+      "s4": {
+        "title": "4 · You decide",
+        "body": "Hold, adjust or close the position and the decision is stored with its evidence. The same evidence does not reopen the alert: only new evidence does."
+      }
+    },
+    "portfolioTitle": "And your portfolio reconciles",
+    "portfolioBody": "Import your broker statement and GerarAI reconciles positions and cash against it. Differences are shown, not hidden, and re-importing the same statement does not duplicate trades.",
+    "note": "Research, not financial advice: GerarAI does not promise returns. It gives you the evidence and the journey; the decision is yours."
   },
   "help": {
     "metaTitle": "Help center",

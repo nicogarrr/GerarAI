@@ -48,6 +48,7 @@
   "tour": {
     "title": "Explora GerarAI antes de entrar",
     "product": "Qué puedes hacer",
+    "journey": "El recorrido",
     "transparency": "Cómo leer los datos",
     "pricing": "Ver planes"
   },
@@ -97,6 +98,32 @@
       "methodology": "Ver qué hay dentro",
       "note": "La pantalla de acceso indica si el alta está abierta o requiere solicitud."
     }
+  },
+  "journey": {
+    "kicker": "El recorrido",
+    "title": "De un resultado a tu decisión, con la evidencia delante",
+    "subtitle": "GerarAI no te deja otro resumen que leer: te lleva del dato nuevo a la decisión sobre tu posición, paso a paso y con la fuente abierta.",
+    "steps": {
+      "s1": {
+        "title": "1 · Publicas tu tesis",
+        "body": "Tu supuesto, su versión y qué tendría que pasar para que cambie. Queda guardado tal cual lo aprobaste."
+      },
+      "s2": {
+        "title": "2 · Llega el resultado",
+        "body": "La frase exacta del informe de la empresa, enlazada a su documento y su fecha. Sin paráfrasis que escondan el matiz."
+      },
+      "s3": {
+        "title": "3 · Ves qué cambia",
+        "body": "Qué supuesto se mueve, cuánto vale tu posición y qué peso tiene en tu cartera. Si el dato no basta para concluir, GerarAI lo dice."
+      },
+      "s4": {
+        "title": "4 · Decides tú",
+        "body": "Mantienes, ajustas o cierras la posición y la decisión queda guardada con su evidencia. La misma evidencia no reabre el aviso: solo lo hace evidencia nueva."
+      }
+    },
+    "portfolioTitle": "Y tu cartera cuadra",
+    "portfolioBody": "Importa el extracto de tu bróker y GerarAI concilia posiciones y efectivo contra él. Las diferencias se muestran, no se esconden, y reimportar el mismo extracto no duplica operaciones.",
+    "note": "Investigación, no asesoramiento financiero: GerarAI no promete rentabilidad. Te da la evidencia y el recorrido; la decisión es tuya."
   },
   "help": {
     "metaTitle": "Centro de ayuda",
