@@ -7,6 +7,7 @@ import { isPasswordResetEmailConfigured } from "@/lib/auth/email";
 import TwoFactorSettings from "@/components/security/TwoFactorSettings";
 import ChangePassword from "@/components/security/ChangePassword";
 import PrivacySettings from "@/components/security/PrivacySettings";
+import SessionsSettings from "@/components/security/SessionsSettings";
 import InstallApp from "@/components/pwa/InstallApp";
 import { Panel } from "@/components/ui/panel";
 import { getT } from '@/lib/i18n/server';
@@ -73,6 +74,13 @@ export default async function SecurityPage() {
                         </p>
                     )}
                 </div>
+            </Panel>
+
+            <Panel
+                title={t('security.page.sessionsTitle')}
+                description={t('security.page.sessionsDescription')}
+            >
+                <SessionsSettings />
             </Panel>
 
             <Panel
