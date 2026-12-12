@@ -4,12 +4,29 @@
  * Ceilings are intentionally generous at introduction (they catch accidents,
  * not force optimization): any single chunk > 600 kB uncompressed or total
  * .next/static chunks > 12 MB fails the build. Tighten deliberately later.
+ *
+ * A18 (12-dic-2026): este paso de CI (`.github/workflows/ci.yml`, tras
+ * `npm run build`) también ejecuta los presupuestos gzip por ruta de
+ * check-route-gzip-budgets.mjs. Antes ese presupuesto solo corría dentro
+ * del bundle de guards, que CI ejecuta ANTES de compilar, así que la
+ * medición real se omitía siempre en CI (skipped sin .next/BUILD_ID) y
+ * nunca había protegido main. Aquí, con el build ya hecho, es fail-closed:
+ * ruta que falta o que pasa su presupuesto rompe el paso. En local:
+ * `npm run build && npm run check:bundle-budget` (o `check:route-gzip`
+ * para solo las rutas).
  */
 import { fileURLToPath } from 'node:url';
 import { join, resolve } from 'node:path';
-import { readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 
-const STATIC_DIR = resolve(fileURLToPath(new URL('../.next/static', import.meta.url)));
+import { check as checkRouteGzip, measure as measureRouteGzip } from './check-route-gzip-budgets.mjs';
+
+const NEXT_DIR = resolve(fileURLToPath(new URL('../.next', import.meta.url)));
+const STATIC_DIR = join(NEXT_DIR, 'static');
+if (!existsSync(join(NEXT_DIR, 'BUILD_ID'))) {
+  console.error('FAIL: bundle-budget: no hay build de producción (.next/BUILD_ID); este paso va tras `npm run build`');
+  process.exit(1);
+}
 const MAX_SINGLE_BYTES = 600 * 1024;
 const MAX_TOTAL_BYTES = 12 * 1024 * 1024;
 
@@ -49,5 +66,17 @@ if (offenders.length > 0) {
 if (total > MAX_TOTAL_BYTES) {
   failed = true;
   console.error(`FAIL: total ${(total / 1024 / 1024).toFixed(2)} MB over ${MAX_TOTAL_BYTES / 1024 / 1024} MB budget`);
+}
+// Presupuestos gzip por ruta (primera carga), con el build ya en disco.
+{
+  const { rows, failures } = checkRouteGzip(measureRouteGzip(NEXT_DIR));
+  for (const { route, kb, budgetKb, ok } of rows) {
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${kb.toFixed(1).padStart(7)} KB gzip / ${String(budgetKb).padStart(4)} KB  ${route}`);
+  }
+  if (failures.length > 0) {
+    failed = true;
+    console.error(`FAIL: route-gzip-budgets: ${failures.length} fallo(s):`);
+    for (const failure of failures) console.error(`  - ${failure}`);
+  }
 }
 process.exit(failed ? 1 : 0);
