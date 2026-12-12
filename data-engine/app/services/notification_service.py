@@ -72,7 +72,10 @@ class NotificationService:
         # sin TYPESAFE_API_KEY no hay `jev_urgency` y el texto sale sin línea Jev.
         jev_urgency = (alert.metadata_ or {}).get("jev_urgency") or {}
         news_alert = alert.alert_type in ("tracked_news", "news_material_update")
-        company = (db.get(Company, alert.company_id) if news_alert and alert.company_id is not None
+        # La compania se resuelve para TODA alerta con company_id, no solo
+        # noticias: sin ticker, el correo/Telegram de una alerta de tesis
+        # salia sin enlace directo a la tesis afectada.
+        company = (db.get(Company, alert.company_id) if alert.company_id is not None
                    and hasattr(db, "get") else None)
         event_id = (alert.metadata_ or {}).get("news_event_id")
         event = db.get(NewsEvent, event_id) if news_alert and event_id and hasattr(db, "get") else None
@@ -102,6 +105,17 @@ class NotificationService:
             "digest_coverage": (alert.metadata_ or {}).get("coverage"),
             "app_url": str(getattr(settings, "app_url", "") or ""),
             "jev_urgency": jev_urgency,
+            # Enlace directo al aviso: tesis afectada si la alerta es de
+            # tesis y hay ticker; si no, la bandeja de alertas. Sin APP_URL
+            # no se inventa dominio: queda None y el texto lo omite.
+            "deep_link": self._deep_link(
+                str(getattr(settings, "app_url", "") or ""),
+                alert.alert_type,
+                company.ticker if company else None,
+            ),
+            # Cita exacta SOLO si el emisor la guardo en metadata; nunca se
+            # fabrica ni se recorta de otro texto.
+            "exact_quote": self._exact_quote(alert.metadata_ or {}),
         }
         from app.services.outbound_alerts import event_type, subscription_for
 
@@ -133,6 +147,22 @@ class NotificationService:
                 deliveries[channel] = self._result(
                     row.status if row is not None else "pending",
                     error=row.last_error if row is not None else None,
+                )
+                continue
+            # Silencio nocturno: el canal externo espera al fin de la ventana
+            # (throttled con elegibilidad futura; el reconciliador del worker
+            # lo envia entonces). Nunca se pierde ni se marca entregado.
+            from app.services.quiet_hours import defer_seconds
+
+            wait = defer_seconds(settings, channel, alert.severity)
+            if wait is not None:
+                self._finish_delivery(
+                    db, alert, channel, "throttled",
+                    "Silencio nocturno: entrega diferida", retry_after=wait,
+                )
+                deliveries[channel] = self._result(
+                    "throttled", error="Silencio nocturno: entrega diferida",
+                    retry_after=wait,
                 )
                 continue
             try:
@@ -549,6 +579,45 @@ class NotificationService:
                 retry_after=self._extract_retry_after(exc),
             )
 
+    THESIS_ALERT_TYPES = frozenset({
+        "thesis_broken", "claim_contradicted", "thesis_invalidation",
+        "thesis_invalidation_filing",
+    })
+
+    @classmethod
+    def _deep_link(cls, app_url: str, alert_type: str, ticker: str | None) -> str | None:
+        """URL absoluta al aviso en la app, o None sin APP_URL/ticker valido.
+
+        Mismo destino que la tarjeta en la app (lib/alerts/card-destination):
+        la vista de tesis de la ficha para alertas de tesis; el resto, la
+        bandeja de alertas. Solo https/http sin credenciales embebidas.
+        """
+        import re
+        from urllib.parse import quote, urlsplit
+
+        base = (app_url or "").strip().rstrip("/")
+        if not base:
+            return None
+        try:
+            parsed = urlsplit(base)
+        except ValueError:
+            return None
+        if parsed.scheme not in ("http", "https") or not parsed.hostname \
+                or parsed.username or parsed.password:
+            return None
+        primary = re.split(r"[,\s]+", ticker.strip())[0] if ticker else ""
+        if alert_type in cls.THESIS_ALERT_TYPES and re.fullmatch(r"[A-Za-z0-9.\-]{1,20}", primary or ""):
+            return f"{base}/research/{quote(primary, safe='.-')}?view=thesis"
+        return f"{base}/alerts"
+
+    @staticmethod
+    def _exact_quote(metadata: dict) -> str | None:
+        for key in ("exact_quote", "quote", "citation_text", "evidence_quote"):
+            value = metadata.get(key)
+            if isinstance(value, str) and value.strip():
+                return value.strip()[:1000]
+        return None
+
     @staticmethod
     def _telegram_text(payload: dict) -> str:
         import re
@@ -586,7 +655,11 @@ class NotificationService:
             except ValueError:
                 safe = False
             ticker = payload.get("ticker")
-            if ticker and re.fullmatch(r"[A-Z0-9.\-]{1,20}", ticker):
+            deep_link = payload.get("deep_link")
+            if isinstance(deep_link, str) and deep_link:
+                text += (f"\nSee affected thesis: {deep_link}" if en
+                         else f"\nVer tesis afectada: {deep_link}")
+            elif ticker and re.fullmatch(r"[A-Z0-9.\-]{1,20}", ticker):
                 text += (f"\nSee affected thesis: {ticker} (in the app)" if en
                          else f"\nVer tesis afectada: {ticker} (en la app)")
             if safe:
@@ -621,6 +694,19 @@ class NotificationService:
             f"Ticker/company id: {payload['company_id']}\n"
             f"Alert id: {payload['alert_id']}"
         )
+        en = payload.get("language") == "en"
+        quote = payload.get("exact_quote")
+        if isinstance(quote, str) and quote.strip():
+            text += f"\n{'Exact quote' if en else 'Cita exacta'}: «{quote.strip()}»"
+        source_url = payload.get("source_url")
+        if isinstance(source_url, str) and source_url.startswith(("http://", "https://")):
+            text += f"\n{'Source' if en else 'Fuente'}: {source_url}"
+        deep_link = payload.get("deep_link")
+        if isinstance(deep_link, str) and deep_link:
+            label = "Open in GerarAI" if en else "Abrir en GerarAI"
+            if payload.get("type") in NotificationService.THESIS_ALERT_TYPES:
+                label = "See affected thesis" if en else "Ver tesis afectada"
+            text += f"\n{label}: {deep_link}"
         jev = payload.get("jev_urgency") or {}
         if jev.get("label"):
             try:
