@@ -91,10 +91,11 @@ export type NavItem = {
   subnavHideSelf?: boolean;
   /**
    * Oculta el destino en el subnav contextual aunque su hub coincida: la
-   * entrada YA existe en otro sitio global. /alerts vive en la campana de la
-   * cabecera (visible en todas las paginas); en el subnav de Watchlist
-   * repetia «Alertas» (auditoria 8, hallazgo 11). Sigue en el catalogo:
-   * migas, buscador y resaltado del hub no cambian.
+   * entrada YA existe en otro sitio global. /alerts vive en el menu
+   * principal y en la campana de la cabecera (visible en todas las
+   * paginas); en el subnav de Watchlist repetia «Alertas» (auditoria 8,
+   * hallazgo 11). Sigue en el catalogo: migas, buscador y resaltado del
+   * hub no cambian.
    */
   subnavHide?: boolean;
   children?: NavItem[];
@@ -106,47 +107,71 @@ export type NavSection = {
   items: NavItem[];
 };
 
-export const NAV_SECTIONS: NavSection[] = [{
-  items: [
-    { href: '/inicio', labelKey: 'nav.items.inicio', icon: Home },
-    { href: '/portfolio', labelKey: 'nav.portfolio', icon: Briefcase },
-    // Plan de inversión: vivía solo en el catálogo (migas/buscador) y no se
-    // llegaba desde el menú (A12-vivo, rutas huérfanas: /plan, /screener e
-    // /insider no tenían entrada en el menú principal). Sin entrada aquí un
-    // usuario real no lo encuentra salvo por URL directa.
-    { href: '/plan', labelKey: 'nav.items.plan', icon: Target },
-    { href: '/research', labelKey: 'nav.research', icon: FileSearch },
-    // Recomendaciones del cerebro: la vista
-    // vive en /recomendaciones (página en main desde #7766) y cuelga del hub
-    // Research; sin entrada aquí solo se llegaba por URL o por el buscador.
-    { href: '/recomendaciones', labelKey: 'nav.items.recomendaciones', icon: Sparkles },
-    // Iconos distintos también dentro de cada subnav (A15): en Descubrir
-    // LineChart se repetía en Screener/Mercados/Temas y CalendarDays en
-    // DCA/Calendario macro; Mercados=Globe, Temas=Layers, DCA=PiggyBank.
-    // Iconos distintos (A14): Recomendaciones y ProPicks compartían
-    // Lightbulb uno junto al otro en el menú; dos rankings que compiten
-    // no deben parecer el mismo destino. ProPicks conserva Lightbulb.
-    // ProPicks (A13, hallazgo grave nº 1): la selección IA del embudo no
-    // tenía entrada visible en ningún menú ni en Descubrir; solo se llegaba
-    // por URL directa, buscador o Ayuda. Entra en el menú junto a
-    // Recomendaciones (el otro ranking de picks) y sigue en el catálogo
-    // para migas, buscador y subnav de Descubrir.
-    { href: '/propicks', labelKey: 'nav.items.propicks', icon: Lightbulb },
-    { href: '/discover', labelKey: 'nav.items.discover', icon: Filter },
-    // Screener e Insider: igual que /plan, solo en el catálogo (A12-vivo).
-    // En el catálogo Screener cuelga de /screeners (hub Descubrir) e Insider
-    // de Señales (hub Descubrir); en el menú lateral entran como destinos
-    // propios, como /recomendaciones.
-    { href: '/screener', labelKey: 'nav.screener', icon: LineChart },
-    { href: '/insider', labelKey: 'nav.items.insider', icon: Users },
-    { href: '/watchlist', labelKey: 'nav.items.watchlist', icon: Star },
-    // Biblioteca (/knowledge) fuera del menú principal (decisión delegada
-    // de Nicolás, 2026-12-12): es un hub de moderación/conocimiento, no un
-    // destino diario. La ruta y la página no cambian: sigue en
-    // ROUTE_CATALOG (migas, buscador y subnav de su hub) y se llega desde
-    // el Cerebro, la búsqueda y el grafo. Deep-links intactos.
-  ],
-}];
+export const NAV_SECTIONS: NavSection[] = [
+  {
+    // A17 (reestructuración UX): el menú diario deja de ser una lista plana
+    // de 10 sin títulos. Tres grupos con las mismas claves de sección que ya
+    // usa ROUTE_CATALOG (Principal/Análisis/Señales): Sidebar y el cajón
+    // móvil ya pintaban títulos y separadores en modo colapsado, solo
+    // faltaba agrupar. El orden relativo de los destinos no cambia.
+    titleKey: 'nav.sections.principal',
+    items: [
+      { href: '/inicio', labelKey: 'nav.items.inicio', icon: Home },
+      { href: '/portfolio', labelKey: 'nav.portfolio', icon: Briefcase },
+      // Plan de inversión: vivía solo en el catálogo (migas/buscador) y no se
+      // llegaba desde el menú (A12-vivo, rutas huérfanas: /plan, /screener e
+      // /insider no tenían entrada en el menú principal). Sin entrada aquí un
+      // usuario real no lo encuentra salvo por URL directa.
+      { href: '/plan', labelKey: 'nav.items.plan', icon: Target },
+      // Alertas entra en el menú (A16 H1 / A17): con gestión en lote es una
+      // página de trabajo diario y solo vivía en la campana de la cabecera.
+      // Ocupa el hueco que dejó Biblioteca al salir; la campana se queda
+      // como acceso global. Sigue fuera del subnav contextual
+      // (subnavHide en el catálogo): ahí sí repetía.
+      { href: '/alerts', labelKey: 'nav.items.alertas', icon: Bell },
+    ],
+  },
+  {
+    titleKey: 'nav.sections.analisis',
+    items: [
+      { href: '/research', labelKey: 'nav.research', icon: FileSearch },
+      // Recomendaciones del cerebro: la vista
+      // vive en /recomendaciones (página en main desde #7766) y cuelga del hub
+      // Research; sin entrada aquí solo se llegaba por URL o por el buscador.
+      { href: '/recomendaciones', labelKey: 'nav.items.recomendaciones', icon: Sparkles },
+      // Iconos distintos también dentro de cada subnav (A15): en Descubrir
+      // LineChart se repetía en Screener/Mercados/Temas y CalendarDays en
+      // DCA/Calendario macro; Mercados=Globe, Temas=Layers, DCA=PiggyBank.
+      // Iconos distintos (A14): Recomendaciones y ProPicks compartían
+      // Lightbulb uno junto al otro en el menú; dos rankings que compiten
+      // no deben parecer el mismo destino. ProPicks conserva Lightbulb.
+      // ProPicks (A13, hallazgo grave nº 1): la selección IA del embudo no
+      // tenía entrada visible en ningún menú ni en Descubrir; solo se llegaba
+      // por URL directa, buscador o Ayuda. Entra en el menú junto a
+      // Recomendaciones (el otro ranking de picks) y sigue en el catálogo
+      // para migas, buscador y subnav de Descubrir.
+      { href: '/propicks', labelKey: 'nav.items.propicks', icon: Lightbulb },
+      // Screener e Insider: igual que /plan, solo en el catálogo (A12-vivo).
+      // En el catálogo Screener cuelga de /screeners (hub Descubrir) e Insider
+      // de Señales (hub Descubrir); en el menú lateral entran como destinos
+      // propios, como /recomendaciones.
+      { href: '/screener', labelKey: 'nav.screener', icon: LineChart },
+    ],
+  },
+  {
+    titleKey: 'nav.sections.senales',
+    items: [
+      { href: '/discover', labelKey: 'nav.items.discover', icon: Filter },
+      { href: '/insider', labelKey: 'nav.items.insider', icon: Users },
+      { href: '/watchlist', labelKey: 'nav.items.watchlist', icon: Star },
+      // Biblioteca (/knowledge) fuera del menú principal (decisión delegada
+      // de Nicolás, 2026-12-12): es un hub de moderación/conocimiento, no un
+      // destino diario. La ruta y la página no cambian: sigue en
+      // ROUTE_CATALOG (migas, buscador y subnav de su hub) y se llega desde
+      // el Cerebro, la búsqueda y el grafo. Deep-links intactos.
+    ],
+  },
+];
 
 // Convención /portfolio: la sección (NAV_SECTIONS) se llama «Cartera» y la
 // pestaña dentro de ella (ROUTE_CATALOG) «Resumen». Contextos distintos.
@@ -247,8 +272,9 @@ export const ROUTE_CATALOG: NavSection[] = [
         // Biblioteca: el subnav contextual alli es el de Conocimiento.
         children: [{ href: '/inversores/canales', labelKey: 'nav.items.canales', icon: Users, hub: '/knowledge' }],
       },
-      // La campana de la cabecera es el acceso fijo. El catálogo conserva
-      // las migas y el buscador, sin repetir Alertas en el menú ni en el subnav.
+      // La campana de la cabecera es el acceso fijo y Alertas
+      // tambien esta en el menu principal (A17). El catalogo conserva las
+      // migas y el buscador, sin repetir Alertas en el subnav contextual.
       { href: '/alerts', labelKey: 'nav.items.alertas', icon: Bell, hub: '/alerts', subnavHide: true },
       { href: '/propicks', labelKey: 'nav.items.propicks', icon: Lightbulb, hub: '/discover', descriptionKey: 'nav.descriptions.propicks' },
       // Auditoría de estrategias del laboratorio (page propia desde 2ef3152):
@@ -323,12 +349,15 @@ export function flattenNavItems(sections: NavSection[] = ROUTE_CATALOG): NavItem
  */
 export function isNavItemActive(pathname: string, href: string): boolean {
   const family = sectionForRoute(pathname);
-  if (NAV_SECTIONS[0].items.some((item) => item.href === href)) {
+  // Todos los grupos del menu (A17: Principal/Analisis/Senales), no solo el
+  // primero: un destino de Analisis o Senales tambien es destino exacto.
+  const menuItems = flattenNavItems(NAV_SECTIONS);
+  if (menuItems.some((item) => item.href === href)) {
     // La ruta exacta es un destino del menu lateral: solo ella se enciende,
     // no su hub (en /propicks se enciende «ProPicks», no «Descubrir»).
     // Las subrutas siguen encendiendo
     // el hub (familia), como antes.
-    if (NAV_SECTIONS[0].items.some((item) => item.href === pathname)) return pathname === href;
+    if (menuItems.some((item) => item.href === pathname)) return pathname === href;
     return family === href;
   }
   if (href === '/') return pathname === '/';
