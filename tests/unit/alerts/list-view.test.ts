@@ -41,6 +41,9 @@ describe('filterAlerts', () => {
         expect(ids('news')).toEqual(['b']);
         expect(ids('thesis_invalidation')).toEqual(['d']);
     });
+    it('«sin disparar nunca» es el complemento de disparadas', () => {
+        expect(ids('never_fired')).toEqual(['a', 'c', 'd']);
+    });
     it('la búsqueda por ticker es por subcadena sin distinguir mayúsculas y se combina con el filtro', () => {
         expect(ids('all', ' bkn ')).toEqual(['a', 'd']);
         expect(ids('thesis_invalidation', 'bkng')).toEqual(['d']);
