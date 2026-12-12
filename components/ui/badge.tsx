@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils"
 // `neutral` para etiquetas no semanticas; el default teal se reserva a
 // estados activos reales. span: es contenido inline, no un bloque.
 const badgeVariants = cva(
-  "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold tracking-wide",
+  "inline-flex items-center rounded-full border px-3 py-1 text-sm font-semibold",
   {
     variants: {
       variant: {

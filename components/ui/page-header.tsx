@@ -29,9 +29,9 @@ export function PageHeader({ kicker, title, description, back, actions, children
             <div className={cn('flex flex-col gap-4', actions && 'lg:flex-row lg:items-end lg:justify-between')}>
                 <div className="min-w-0">
                     {back ? <div className="mb-4">{back}</div> : null}
-                    {kicker ? <p className="text-xs font-semibold uppercase tracking-[0.12em] text-teal-400">{kicker}</p> : null}
-                    <h1 className="mt-1.5 text-3xl font-bold tracking-tight text-gray-100">{title}</h1>
-                    {description ? <p className="mt-2 max-w-3xl text-sm leading-relaxed text-gray-400">{description}</p> : null}
+                    {kicker ? <p className="text-sm font-semibold text-teal-300">{kicker}</p> : null}
+                    <h1 className="mt-2 text-3xl font-bold tracking-tight text-gray-100 sm:text-4xl">{title}</h1>
+                    {description ? <p className="mt-3 max-w-3xl text-base leading-relaxed text-gray-400">{description}</p> : null}
                     {children ? <div className="mt-4">{children}</div> : null}
                 </div>
                 {actions ? <div className="flex flex-wrap items-center gap-3">{actions}</div> : null}
