@@ -182,6 +182,7 @@
   },
   "page": {
     "title": "ProPicks AI",
+    "subtitle": "New ideas from across the market, ranked by score. This is not a buy recommendation: open the company page and check the reasoning before deciding.",
     "sharedSelection": "Shared selection from another workspace, read-only. The funnel is public; your portfolio and watchlist are not shared.",
     "metaDescription": "Current selection from the AI funnel over the liquid universe, with each card's data date and a separate walk-forward backtest.",
     "methodFunnel": "The v1 funnel scores each category when there is data to compute it (profitability, growth, cash and financial health are derived from stored filings) and publishes here the latest run's selection, with its data date on each card. In current picks without data, valuation and momentum use a neutral fallback (50) in the weighted score and are marked N/A on the cards: valuation needs CFROI and WACC per company and momentum needs price series, and that data doesn't yet cover the whole universe.",

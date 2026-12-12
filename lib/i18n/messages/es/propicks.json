@@ -182,6 +182,7 @@
   },
   "page": {
     "title": "ProPicks IA",
+    "subtitle": "Ideas nuevas de todo el mercado, ordenadas por puntuación. No es una recomendación de compra: abre la ficha y contrasta el porqué antes de decidir.",
     "sharedSelection": "Selección compartida de otro workspace, en solo lectura. El embudo es público; tu cartera y tu watchlist no se comparten.",
     "metaDescription": "Selección vigente del embudo IA sobre el universo líquido, con la fecha de datos de cada tarjeta y backtesting walk-forward aparte.",
     "methodFunnel": "El embudo v1 puntúa cada categoría cuando hay datos para computarla (rentabilidad, crecimiento, caja y salud financiera se derivan de los filings persistidos) y publica aquí la selección del último run con su fecha de datos en cada tarjeta. En los picks actuales sin datos, valoración y momentum usan un valor neutro (50) en la puntuación ponderada y se marcan N/D en las tarjetas: la valoración necesita CFROI y WACC por empresa y el momentum series de precios, y esos datos aún no cubren todo el universo.",
