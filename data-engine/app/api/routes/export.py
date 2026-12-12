@@ -17,6 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.routes.portfolio import _trade_price_fallbacks
+from app.core.csv_safe import csv_safe_cell as _csv_cell
 from app.core.database import get_db
 from app.core.local_date import local_today
 from app.models import (
@@ -42,20 +43,6 @@ router = APIRouter()
 def _num(value) -> float | None:
     """None se queda None (nunca 0): un nulo es 'sin dato', no cero."""
     return float(value) if value is not None else None
-
-
-def _csv_cell(value: object) -> object:
-    """Escape anti formula-injection: celdas de texto que empiezan por
-    ``= + - @ | %`` llevan prefijo ``'`` (convención Excel/Sheets)."""
-    if not isinstance(value, str):
-        return value
-    # Spreadsheet importers may ignore leading whitespace, and control
-    # characters/full-width operators can initiate formulas in some locales.
-    # Preserve the text verbatim after the existing apostrophe escape.
-    dangerous = {"=", "+", "-", "@", "|", "%", "＝", "＋", "－", "＠"}
-    if value[:1] in {"\t", "\r", "\n"} or value.lstrip()[:1] in dangerous:
-        return "'" + value
-    return value
 
 
 @router.get("/{year}")

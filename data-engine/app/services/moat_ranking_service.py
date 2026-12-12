@@ -19,6 +19,7 @@ import io
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.csv_safe import csv_safe_cell
 from app.core.tenancy import tenant_filters
 from app.models.entities import Company, MoatAssessment
 from app.services.moat_profile import MARKET_STRUCTURE_LABELS, market_structure
@@ -74,35 +75,32 @@ def _csv_rows(payload: dict) -> str:
         ]
     )
     for entry in payload["evaluated"]:
-        writer.writerow(
-            [
-                "evaluated",
-                entry["ticker"],
-                entry["name"],
-                entry["sector"],
-                entry["country"] or "",
-                entry["aggregate"],
-                entry["evaluated_categories"],
-                entry["assessed_categories"],
-                entry["market_structure"]["structure"],
-                "|".join(entry["score_versions"]),
-            ]
-        )
+        # Nombre/sector vienen de proveedores: escape anti formula-injection.
+        writer.writerow(csv_safe_cell(cell) for cell in [
+            "evaluated",
+            entry["ticker"],
+            entry["name"],
+            entry["sector"],
+            entry["country"] or "",
+            entry["aggregate"],
+            entry["evaluated_categories"],
+            entry["assessed_categories"],
+            entry["market_structure"]["structure"],
+            "|".join(entry["score_versions"]),
+        ])
     for entry in payload["not_evaluable"]:
-        writer.writerow(
-            [
-                "not_evaluable",
-                entry["ticker"],
-                entry["name"],
-                entry["sector"],
-                entry["country"] or "",
-                "",
-                0,
-                entry["assessed_categories"],
-                entry["market_structure"]["structure"],
-                "|".join(entry["score_versions"]),
-            ]
-        )
+        writer.writerow(csv_safe_cell(cell) for cell in [
+            "not_evaluable",
+            entry["ticker"],
+            entry["name"],
+            entry["sector"],
+            entry["country"] or "",
+            "",
+            0,
+            entry["assessed_categories"],
+            entry["market_structure"]["structure"],
+            "|".join(entry["score_versions"]),
+        ])
     return buffer.getvalue()
 
 
