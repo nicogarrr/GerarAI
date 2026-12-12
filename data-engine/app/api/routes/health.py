@@ -149,6 +149,13 @@ async def health() -> dict:
     return {
         "status": "degraded" if database != "ok" or schema_issues else "ok",
         "database": database,
+        # Techo por consulta activo en ESTE proceso (A15): el de #8034 vive
+        # solo en el compose (DB_STATEMENT_TIMEOUT_MS, defecto 60000 en el
+        # backend HTTP) y un override en el .env de produccion lo dejaria a
+        # 0 sin que nada lo delatara desde fuera. Publicar el valor efectivo
+        # permite verificar tras cada deploy que el techo A11 sigue puesto.
+        # Es un entero de configuracion, no un dato.
+        "statement_timeout_ms": int(getattr(get_settings(), "db_statement_timeout_ms", 0) or 0),
         "scheduler": scheduler,
         "version": version,
         "schema": [{"error": issue.get("error", "MigrationError")} for issue in schema_issues],

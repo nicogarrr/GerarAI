@@ -38,6 +38,22 @@ describe('/api/backend-status: version y motivo', () => {
         expect(res.headers.get('Cache-Control')).toBe('no-store');
     });
 
+    it('propaga el techo por consulta efectivo si es un entero plausible (A15)', async () => {
+        fetchMock.mockResolvedValueOnce(
+            upstream(200, { status: 'ok', database: 'ok', version: 'main-22db97ba', schema: [], statement_timeout_ms: 60000 }),
+        );
+        const res = await GET();
+        expect(await res.json()).toEqual({ status: 'ok', version: 'main-22db97ba', statement_timeout_ms: 60000 });
+    });
+
+    it('techo por consulta no entero o fuera de rango: no se propaga', async () => {
+        fetchMock.mockResolvedValueOnce(
+            upstream(200, { status: 'ok', database: 'ok', version: 'main-22db97ba', schema: [], statement_timeout_ms: '60000; DROP' }),
+        );
+        const res = await GET();
+        expect(await res.json()).toEqual({ status: 'ok', version: 'main-22db97ba' });
+    });
+
     it('backend ok sin version: {status: ok} sin campo version', async () => {
         fetchMock.mockResolvedValueOnce(upstream(200, { status: 'ok', database: 'ok', schema: [] }));
         const res = await GET();
