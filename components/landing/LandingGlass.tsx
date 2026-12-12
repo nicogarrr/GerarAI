@@ -82,7 +82,7 @@ export type LandingGlassButtonProps = {
 // Mismas clases base que GlassButton pinta antes de que el cristal dibuje
 // (y para siempre sin WebGL2): el fallback no es un hueco, es el diseno base.
 const BUTTON_BASE =
-    'inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap select-none outline-none focus-visible:ring-2 focus-visible:ring-[#3291FF] focus-visible:ring-offset-2 h-12 gap-2 px-6 text-[15px] [&_svg]:size-[18px] [&_svg]:shrink-0';
+    'inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap select-none outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 h-12 gap-2 px-6 text-[15px] [&_svg]:size-[18px] [&_svg]:shrink-0';
 const BUTTON_CLEAR =
     'border border-black/10 bg-white/60 text-neutral-900 shadow-sm backdrop-blur-md dark:border-white/15 dark:bg-white/10 dark:text-white';
 
