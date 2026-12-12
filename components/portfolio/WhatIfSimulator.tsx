@@ -126,7 +126,7 @@ export default function WhatIfSimulator({ holdings }: { holdings: WhatIfHolding[
                         <select
                             value={ticker}
                             onChange={(e) => { setTicker(e.target.value); setResultStale(true); }}
-                            className="w-full rounded-md border border-gray-600 bg-gray-800 px-3 py-2 text-gray-100"
+                            className="min-h-11 w-full rounded-md border border-gray-600 bg-gray-800 px-3 py-2 text-base text-gray-100 sm:text-sm"
                         >
                             {holdings.map((h) => (
                                 <option key={h.symbol} value={h.symbol}>
@@ -140,7 +140,7 @@ export default function WhatIfSimulator({ holdings }: { holdings: WhatIfHolding[
                         <select
                             value={action}
                             onChange={(e) => { setAction(e.target.value as 'sell' | 'contribute'); setResultStale(true); }}
-                            className="w-full rounded-md border border-gray-600 bg-gray-800 px-3 py-2 text-gray-100"
+                            className="min-h-11 w-full rounded-md border border-gray-600 bg-gray-800 px-3 py-2 text-base text-gray-100 sm:text-sm"
                         >
                             <option value="sell">{ti('portfolio.whatIf.sell')}</option>
                             <option value="contribute">{ti('portfolio.whatIf.contribute')}</option>

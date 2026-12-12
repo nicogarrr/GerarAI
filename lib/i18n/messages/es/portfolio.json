@@ -793,6 +793,7 @@
     "featureName": "Estrés histórico",
     "intelligenceLink": "Inteligencia de cartera",
     "title": "Estrés histórico",
+    "subtitle": "Qué le habría pasado a tu cartera actual en las crisis de 2008, 2020 y 2022: cuánto habría caído y cuánto habría tardado en recuperarse. Es un espejo del pasado, no una predicción.",
     "companyLabel": "Compañía",
     "analyze": "Analizar",
     "myPortfolio": "Mi cartera",
@@ -919,6 +920,7 @@
     "partialHistoryText": "historial parcial desde {date}",
     "excludedNote": "Con histórico parcial ({tickers}): su ventana medida cubre menos de la mitad de la del panel, así que se muestran por separado y no entran en los totales agregados.",
     "correlationsTitle": "Correlaciones de retornos",
+    "correlationLegend": "Cómo leerlo: 1,00 = se mueven a la vez; 0 = sin relación; −1,00 = se mueven al revés. Verde = a la vez, rojo = al revés; cuanto más intenso, más fuerte. Cerca de 1, diversifican poco entre sí.",
     "correlationsNote": "Correlación de Pearson entre retornos diarios en las sesiones en que ambas posiciones tienen precio. Con menos de {min} sesiones compartidas el coeficiente sería ruido con aspecto de medida: se muestra {na} y el número de sesiones al pasar el cursor.",
     "correlationsAria": "Correlaciones de retornos",
     "correlationsCaption": "Matriz de correlaciones de los retornos diarios de cada posición de la cartera",
@@ -1075,8 +1077,8 @@
   "riskTabs": {
     "aria": "Secciones de riesgo de cartera",
     "exposures": "Exposiciones y X-Ray",
-    "performance": "Rendimiento y correlaci?n",
-    "stress": "Estr?s hist?rico",
+    "performance": "Rendimiento y correlación",
+    "stress": "Estrés histórico",
     "whatIf": "Simulador What-If"
   }
 }
