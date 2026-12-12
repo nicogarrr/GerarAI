@@ -5,6 +5,7 @@ import { ExternalLink } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { safeAssistantSourceUrl, type AssistantResponse } from '@/lib/research/assistant-contract';
 import { useT } from '@/lib/i18n/client';
+import { BrainAnswerMarkdown } from './BrainAnswerMarkdown';
 
 const SECTION_KEYS = {
     facts: 'brain.guide.sections.facts', calculations: 'brain.guide.sections.calculations',
@@ -72,14 +73,14 @@ export function BrainGuideAnswer({ result }: { result: AssistantResponse }) {
                     <p className="mt-1">{t('brain.guide.insufficientBody')}</p>
                 </div>
             ) : null}
-            <p className="whitespace-pre-wrap break-words">{result.answer?.trim() ? result.answer : emptyAnswerCopy(t, result.status)}</p>
+            {result.answer?.trim() ? <div className="break-words text-sm leading-6 text-slate-200"><BrainAnswerMarkdown content={result.answer} /></div> : <p className="break-words">{emptyAnswerCopy(t, result.status)}</p>}
             {result.sections.length ? (
                 <div className="space-y-2">
                     {result.sections.map((section, index) => (
                         <details key={`${section.key}-${index}`} className="rounded-lg border border-slate-700/60 bg-slate-900/60" open={section.key === 'conclusion' && result.status === 'answered'}>
                             <summary className="min-h-11 cursor-pointer px-3 py-2 text-sm font-semibold text-slate-200 sm:min-h-10">{t(SECTION_KEYS[section.key] ?? 'brain.guide.sections.unclassified')}</summary>
                             <div className="border-t border-slate-800 px-3 py-2">
-                                <p className="whitespace-pre-wrap break-words text-sm leading-6 text-slate-300">{section.body?.trim() ? section.body : emptySectionCopy(t, result.status)}</p>
+                                {section.body?.trim() ? <div className="break-words text-sm leading-6 text-slate-300"><BrainAnswerMarkdown content={section.body} /></div> : <p className="break-words text-sm leading-6 text-slate-300">{emptySectionCopy(t, result.status)}</p>}
                                 {section.citation_ids.length ? (
                                     <ul aria-label={t('brain.guide.sectionSourcesAria')} className="mt-2 space-y-1 text-xs">
                                         {[...new Set(section.citation_ids)].map((citationId) => {
