@@ -10,7 +10,11 @@ vi.mock('@/lib/actions/research.actions', () => ({ inferThesisInputs }));
 vi.mock('@/lib/ai/ai-availability-fetch', () => ({ fetchAiAvailability }));
 vi.mock('@/lib/toast', () => ({ showErrorToast }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
-vi.mock('sonner', () => ({ toast }));
+// El componente usa lazyToast (import dinamico de sonner): mockear 'sonner'
+// dejaba ese import asincrono en el camino y, con la VM cargada, el toast
+// tardaba mas que el asyncUtilTimeout (5 s) -> falso rojo intermitente
+// (A17: dos corridas, dos tests distintos). Mock directo de la fachada.
+vi.mock('@/lib/lazy-toast', () => ({ lazyToast: toast }));
 
 import InferInputsButton from '@/components/research/InferInputsButton';
 
