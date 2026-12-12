@@ -587,6 +587,13 @@ class Settings(BaseSettings):
     telegram_chat_id: str | None = None
     telegram_api_base_url: str = "https://api.telegram.org"
     telegram_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
+    # Webhook propio del bot (POST /api/telegram/webhook): secreto que se
+    # registra en setWebhook como secret_token y Telegram devuelve en la
+    # cabecera X-Telegram-Bot-Api-Secret-Token. Sin secreto (>=32) el
+    # webhook responde 503: fail-closed, la app sigue igual. Alternativa
+    # polling: no activar webhook y usar el relay de Asistenta existente.
+    # Env: TELEGRAM_WEBHOOK_SECRET.
+    telegram_webhook_secret: str | None = Field(default=None, repr=False)
     # Aprobación de tesis por Telegram (human-in-the-loop mínimo viable).
     # Apagado por defecto: sin este flag no se envía nada ni se sondea nada.
     # Env: TELEGRAM_APPROVAL_ENABLED.
@@ -1117,6 +1124,7 @@ class Settings(BaseSettings):
         for field_name, value in (
             ("TELEGRAM_BOT_TOKEN", self.telegram_bot_token),
             ("TELEGRAM_LINK_SECRET", self.telegram_link_secret),
+            ("TELEGRAM_WEBHOOK_SECRET", self.telegram_webhook_secret),
             ("VAPID_PRIVATE_KEY", self.vapid_private_key),
             ("SMTP_PASSWORD", self.smtp_password),
         ):

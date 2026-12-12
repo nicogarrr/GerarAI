@@ -113,3 +113,41 @@ def confirm_link(db: Session, challenge_id: int, expected_chat_id: str) -> dict:
         db.rollback()
         raise HTTPException(409, "Chat vinculado a otra identidad") from exc
     return {"chat_id": expected_chat_id, "verified": True}
+
+
+def unlink(db: Session) -> dict:
+    """Desvincula el chat del propietario y apaga todas sus suscripciones.
+
+    Idempotente: desvincular sin vinculo devuelve linked=False sin error.
+    Los retos pendientes caducan para que un codigo viejo no re-vincule.
+    """
+    tenant, user = require_owner(db)
+    return _unlink_owner(db, tenant, user)
+
+
+def unlink_by_chat(db: Session, chat_id: str) -> bool:
+    """Desvincula desde el bot (/unlink en el chat privado vinculado)."""
+    binding = db.scalar(select(TelegramChatBinding).where(
+        TelegramChatBinding.chat_id == chat_id))
+    if binding is None:
+        return False
+    _unlink_owner(db, binding.tenant_id, binding.user_id)
+    return True
+
+
+def _unlink_owner(db: Session, tenant, user: str) -> dict:
+    binding = db.scalar(select(TelegramChatBinding).where(
+        TelegramChatBinding.tenant_id == tenant, TelegramChatBinding.user_id == user))
+    linked = binding is not None
+    if binding is not None:
+        db.delete(binding)
+    db.execute(update(AlertSubscription).where(
+        AlertSubscription.tenant_id == tenant,
+        AlertSubscription.user_id == user).values(enabled=False))
+    db.execute(update(TelegramLinkChallenge).where(
+        TelegramLinkChallenge.tenant_id == tenant,
+        TelegramLinkChallenge.user_id == user,
+        TelegramLinkChallenge.confirmed.is_(False),
+    ).values(expires_at=datetime.now(UTC)))
+    db.commit()
+    return {"linked": linked, "unlinked": True}

@@ -116,6 +116,18 @@ class NotificationService:
             # Cita exacta SOLO si el emisor la guardo en metadata; nunca se
             # fabrica ni se recorta de otro texto.
             "exact_quote": self._exact_quote(alert.metadata_ or {}),
+            # Recorrido de tesis viva: cita exacta, supuesto/version e
+            # importe/peso tal como los persistio el emisor. Sin dato, el
+            # texto lo dice; nunca se inventa una cifra en el canal.
+            "thesis": {
+                key: (alert.metadata_ or {}).get(key)
+                for key in (
+                    "thesis_change_id", "evidence_quote", "exact_quote",
+                    "assumption", "thesis_assumption", "thesis_version",
+                    "position_amount", "position_currency",
+                    "position_weight_pct", "source_url", "ticker",
+                )
+            },
         }
         from app.services.outbound_alerts import event_type, subscription_for
 
@@ -140,6 +152,11 @@ class NotificationService:
                 deliveries[channel] = self._result("skipped", error="Sin consentimiento para este tipo de alerta")
                 continue
             self._ensure_delivery_row(db, alert, channel)
+            if channel == "telegram":
+                deferred = self._telegram_deferral(db, alert, category, subscription)
+                if deferred is not None:
+                    deliveries[channel] = deferred
+                    continue
             if not self._claim_delivery(db, alert, channel):
                 # Otro worker la tiene ('sending') o ya esta entregada: nunca
                 # reenviar lo que no se ha reclamado.
@@ -265,6 +282,78 @@ class NotificationService:
             "redispatched": redispatched,
             "errors": errors,
         }
+
+    def _telegram_deferral(self, db, alert, category, subscription) -> dict | None:
+        """Silencio nocturno, techo horario y aviso ya cerrado.
+
+        Diferir = 'throttled' con elegibilidad futura (el reconciliador
+        reintenta con el mismo claim, sin duplicar). Cerrado con la misma
+        evidencia = 'skipped' terminal: un aviso de tesis decidido no
+        reaparece por Telegram aunque el emisor re-despache.
+        """
+        existing = self._get_delivery(db, alert, "telegram")
+        if existing is not None and existing.status in ("delivered", "skipped", "failed"):
+            return None  # el claim decide; nunca reescribir un terminal
+        if existing is not None and existing.status == "sending":
+            updated = existing.updated_at
+            if updated is not None and updated.tzinfo is None:
+                updated = updated.replace(tzinfo=UTC)
+            if updated is not None and updated >= datetime.now(UTC) - timedelta(
+                seconds=STALE_CLAIM_SECONDS
+            ):
+                return None  # otro worker lo esta enviando: no pisar su claim
+        metadata = alert.metadata_ or {}
+        closed = getattr(alert, "status", "open") in ("resolved", "acknowledged")
+        if category == "thesis_broken" and (
+            closed or metadata.get("decision_saved") or metadata.get("thesis_decision")
+        ):
+            self._finish_delivery(db, alert, "telegram", "skipped",
+                                  "Aviso de tesis ya cerrado con esta evidencia")
+            return self._result("skipped", error="Aviso de tesis ya cerrado con esta evidencia")
+        evidence_key = metadata.get("evidence_identity") or metadata.get("thesis_evidence_key")
+        if category == "thesis_broken" and evidence_key and self._evidence_already_sent(db, alert, evidence_key):
+            self._finish_delivery(db, alert, "telegram", "skipped",
+                                  "Misma evidencia ya avisada por Telegram")
+            return self._result("skipped", error="Misma evidencia ya avisada por Telegram")
+        from app.services import telegram_preferences
+
+        user_id = getattr(subscription, "user_id", None) or db.info.get("user_id")
+        pref = telegram_preferences.preference_for(db, alert.tenant_id, user_id)
+        now = datetime.now(UTC)
+        wait = telegram_preferences.quiet_seconds_remaining(pref, now)
+        reason = "Silencio nocturno"
+        if not wait:
+            max_per_hour = pref.max_per_hour if pref else telegram_preferences.DEFAULT_MAX_PER_HOUR
+            wait = telegram_preferences.rate_limit_seconds_remaining(
+                db, tenant_id=alert.tenant_id, max_per_hour=max_per_hour, now=now)
+            reason = "Techo horario de Telegram"
+        if wait:
+            self._finish_delivery(db, alert, "telegram", "throttled", reason,
+                                  retry_after=wait)
+            return self._result("throttled", error=reason, retry_after=wait)
+        return None
+
+    @staticmethod
+    def _evidence_already_sent(db, alert, evidence_key) -> bool:
+        """Otra alerta del tenant con la misma identidad de evidencia ya
+        entregada por Telegram: no se repite el aviso (orden 14:36)."""
+        rows = db.execute(
+            select(ResearchAlert)
+            .join(AlertDelivery, AlertDelivery.alert_id == ResearchAlert.id)
+            .where(
+                ResearchAlert.tenant_id == alert.tenant_id,
+                ResearchAlert.id != alert.id,
+                AlertDelivery.channel == "telegram",
+                AlertDelivery.status == "delivered",
+            )
+            .order_by(ResearchAlert.id.desc())
+            .limit(200)
+        ).scalars()
+        for other in rows:
+            meta = other.metadata_ or {}
+            if evidence_key in (meta.get("evidence_identity"), meta.get("thesis_evidence_key")):
+                return True
+        return False
 
     @staticmethod
     def _telegram_retry_after(body: dict) -> int:
@@ -680,6 +769,28 @@ class NotificationService:
             # Aviso agregado del screener: titulo con la empresa (o el conteo)
             # y tickers en el mensaje; sin ids tecnicos.
             return f"{payload.get('title') or ''}\n{payload.get('message') or ''}"[:4090]
+        if payload.get("type") in (
+            "thesis_broken", "claim_contradicted", "thesis_invalidation",
+            "thesis_invalidation_filing",
+        ):
+            return NotificationService._thesis_telegram_text(payload)
+        if payload.get("type") == "daily_digest":
+            items = payload.get("digest_items") or []
+            lines = [str(payload.get("title") or "Resumen diario")]
+            for item in items[:15]:
+                if isinstance(item, dict):
+                    label = item.get("title") or item.get("ticker") or item.get("label")
+                    if label:
+                        lines.append(f"· {label}")
+                elif item:
+                    lines.append(f"· {item}")
+            if not items:
+                lines.append(str(payload.get("message") or ""))
+            app_url = str(payload.get("app_url") or "").rstrip("/")
+            if app_url.startswith("https://"):
+                lines.append(f"Abrir GerarAI: {app_url}/inicio")
+            lines.append("Investigación, no asesoramiento financiero.")
+            return "\n".join(lines)[:4090]
         # Non-filing/non-news alerts retain their established delivery format.
         text = (
             f"[{payload['severity'].upper()}] {payload['title']}\n"
@@ -708,6 +819,60 @@ class NotificationService:
                 conf = 0.0
             text += f"\nJev urgency: {jev['label']} (conf {conf:.2f})"
         return text[:4090]
+
+    @staticmethod
+    def _thesis_telegram_text(payload: dict) -> str:
+        """Aviso de tesis con el recorrido completo en un enlace.
+
+        Cita exacta -> supuesto/version -> importe/peso -> decision en la
+        ficha (?view=changes#thesis-change-<id>, la misma ancla de Inicio).
+        Lo que el emisor no persistio se declara, no se inventa.
+        """
+        from urllib.parse import quote, urlsplit
+
+        thesis = payload.get("thesis") or {}
+        ticker = thesis.get("ticker") or payload.get("ticker")
+        company = payload.get("company_name") or ticker or "Tesis"
+        lines = [f"{company} · cambio de tesis", str(payload.get("title") or "")]
+        quote_text = thesis.get("evidence_quote") or thesis.get("exact_quote")
+        if quote_text:
+            lines.append(f"Cita exacta: «{str(quote_text)[:600]}»")
+        assumption = thesis.get("assumption") or thesis.get("thesis_assumption")
+        version = thesis.get("thesis_version")
+        if assumption or version:
+            suffix = f" (versión {version})" if version else ""
+            lines.append(f"Supuesto afectado: {assumption or 'sin detallar'}{suffix}")
+        amount, weight = thesis.get("position_amount"), thesis.get("position_weight_pct")
+        if amount is not None or weight is not None:
+            currency = thesis.get("position_currency") or ""
+            parts = []
+            if amount is not None:
+                parts.append(f"{amount} {currency}".strip())
+            if weight is not None:
+                parts.append(f"{weight} % de la cartera")
+            lines.append("Posición: " + " · ".join(parts))
+        else:
+            lines.append("Posición: importe/peso no consta en el aviso; míralo en Cartera.")
+        if payload.get("message"):
+            lines.append(str(payload["message"])[:800])
+        app_url = str(payload.get("app_url") or "").rstrip("/")
+        if app_url.startswith("https://") and ticker:
+            anchor = thesis.get("thesis_change_id")
+            link = f"{app_url}/research/{quote(str(ticker), safe='')}?view=changes"
+            if anchor:
+                link += f"#thesis-change-{anchor}"
+            lines.append(f"Revisar y decidir: {link}")
+        source = thesis.get("source_url") or payload.get("source_url")
+        try:
+            parsed = urlsplit(source) if isinstance(source, str) else None
+            safe = bool(parsed and parsed.scheme in ("http", "https") and parsed.hostname
+                        and not parsed.username and not parsed.password)
+        except ValueError:
+            safe = False
+        if safe:
+            lines.append(f"Fuente: {source}")
+        lines.append("Investigación, no asesoramiento financiero.")
+        return "\n".join(line for line in lines if line)[:4090]
 
     def _result(
         self,

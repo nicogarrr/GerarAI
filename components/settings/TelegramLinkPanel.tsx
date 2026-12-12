@@ -6,6 +6,9 @@ import {
     getTelegramLinkStatus,
     getTelegramSubscriptions,
     setTelegramSubscription,
+    getTelegramPreferences,
+    setTelegramPreferences,
+    unlinkTelegram,
     startTelegramLink,
     type TelegramLinkStart,
     type TelegramStatus,
@@ -67,6 +70,56 @@ export default function TelegramLinkPanel() {
     const [subscriptions, setSubscriptions] = useState<TelegramSubscription[] | null>(null);
     const [subsError, setSubsError] = useState<string | null>(null);
     const [togglingType, setTogglingType] = useState<string | null>(null);
+    const [quietStart, setQuietStart] = useState('');
+    const [quietEnd, setQuietEnd] = useState('');
+    const [maxPerHour, setMaxPerHour] = useState(20);
+    const [prefsMsg, setPrefsMsg] = useState<string | null>(null);
+    const [unlinking, setUnlinking] = useState(false);
+
+    useEffect(() => {
+        if (phase !== 'confirmed') return;
+        let cancelled = false;
+        getTelegramPreferences()
+            .then((prefs) => {
+                if (cancelled) return;
+                setQuietStart(prefs.quiet_start ?? '');
+                setQuietEnd(prefs.quiet_end ?? '');
+                setMaxPerHour(prefs.max_per_hour);
+            })
+            .catch(() => { if (!cancelled) setPrefsMsg(t('settings.telegram.quietError')); });
+        return () => { cancelled = true; };
+    }, [phase, t]);
+
+    async function savePreferences() {
+        setPrefsMsg(null);
+        try {
+            await setTelegramPreferences({
+                quiet_start: quietStart || null,
+                quiet_end: quietEnd || null,
+                timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Madrid',
+                max_per_hour: maxPerHour,
+            });
+            setPrefsMsg(t('settings.telegram.quietSaved'));
+        } catch {
+            setPrefsMsg(t('settings.telegram.quietError'));
+        }
+    }
+
+    async function unlink() {
+        setUnlinking(true);
+        setError(null);
+        try {
+            await unlinkTelegram();
+            setChatId(null);
+            setLink(null);
+            setSubscriptions((prev) => prev?.map((item) => ({ ...item, enabled: false, chat_id: null })) ?? prev);
+            setPhase('idle');
+        } catch {
+            setError(t('settings.telegram.unlinkError'));
+        } finally {
+            setUnlinking(false);
+        }
+    }
 
     useEffect(() => {
         let cancelled = false;
@@ -401,6 +454,31 @@ export default function TelegramLinkPanel() {
                                     );
                                 })}
                             </fieldset>
+                            <div className="space-y-2 border-t border-gray-700/60 pt-3">
+                                <h4 className="text-sm font-medium text-gray-200">{t('settings.telegram.quietTitle')}</h4>
+                                <div className="flex flex-wrap items-end gap-3">
+                                    <label className="text-xs text-gray-300">
+                                        {t('settings.telegram.quietStart')}
+                                        <input type="time" value={quietStart} onChange={(e) => setQuietStart(e.target.value)} className="mt-1 block min-h-11 rounded border border-gray-600 bg-transparent px-2 text-sm" />
+                                    </label>
+                                    <label className="text-xs text-gray-300">
+                                        {t('settings.telegram.quietEnd')}
+                                        <input type="time" value={quietEnd} onChange={(e) => setQuietEnd(e.target.value)} className="mt-1 block min-h-11 rounded border border-gray-600 bg-transparent px-2 text-sm" />
+                                    </label>
+                                    <label className="text-xs text-gray-300">
+                                        {t('settings.telegram.maxPerHour')}
+                                        <input type="number" min={1} max={200} value={maxPerHour} onChange={(e) => setMaxPerHour(Number(e.target.value))} className="mt-1 block min-h-11 w-24 rounded border border-gray-600 bg-transparent px-2 text-sm" />
+                                    </label>
+                                    <button type="button" onClick={() => void savePreferences()} className="min-h-11 rounded border border-teal-600 px-3 text-xs text-teal-300">
+                                        {t('settings.telegram.quietSave')}
+                                    </button>
+                                </div>
+                                {!quietStart && !quietEnd ? <p className="text-xs text-gray-400">{t('settings.telegram.quietOff')}</p> : null}
+                                {prefsMsg ? <p className="text-xs text-gray-300" role="status">{prefsMsg}</p> : null}
+                            </div>
+                            <button type="button" disabled={unlinking} onClick={() => void unlink()} className="min-h-11 rounded border border-red-800 px-3 text-xs text-red-300 disabled:opacity-50">
+                                {unlinking ? t('settings.telegram.unlinking') : t('settings.telegram.unlink')}
+                            </button>
                         </div>
                     ) : null}
                     {subsError ? (

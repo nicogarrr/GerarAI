@@ -145,7 +145,18 @@
     "subscriptionsLegend": "Tipos de aviso por Telegram",
     "subscriptionsLoadError": "No se pudieron cargar las preferencias de Telegram.",
     "subscriptionsSaveError": "No se pudo guardar la preferencia de Telegram.",
-    "reconnect": "Cambiar chat"
+    "reconnect": "Cambiar chat",
+    "unlink": "Desvincular Telegram",
+    "unlinking": "Desvinculando…",
+    "unlinkError": "No se pudo desvincular. Inténtalo de nuevo.",
+    "quietTitle": "Silencio nocturno",
+    "quietStart": "Desde",
+    "quietEnd": "Hasta",
+    "quietSave": "Guardar silencio",
+    "quietOff": "Sin silencio nocturno",
+    "quietSaved": "Preferencias guardadas.",
+    "quietError": "No se pudieron guardar las preferencias.",
+    "maxPerHour": "Máximo de avisos por hora"
   },
   "dca": {
     "title": "Avisos por niveles (DCA)",
