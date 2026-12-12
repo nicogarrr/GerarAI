@@ -28,10 +28,18 @@ export async function fetchMemoMarkdown(args: {
   }
   const path = `/api/thesis/${encodeURIComponent(tickerRaw.toUpperCase())}/memo.md`;
   const identity = await researchIdentityHeaders({ method: 'GET', path });
-  const upstream = await fetch(
-    `${BACKEND_URL}/api/thesis/${encodeURIComponent(tickerRaw.toUpperCase())}/memo.md?${query}`,
-    { headers: identity, cache: 'no-store' },
-  );
+  // Sin techo ni catch, un motor colgado dejaba la descarga esperando para
+  // siempre y un fallo de red salia como 500 generico de Next. 30 s: el
+  // memo se compone en el backend, pero no es un calculo largo.
+  let upstream: Response;
+  try {
+    upstream = await fetch(
+      `${BACKEND_URL}/api/thesis/${encodeURIComponent(tickerRaw.toUpperCase())}/memo.md?${query}`,
+      { headers: identity, cache: 'no-store', signal: AbortSignal.timeout(30_000) },
+    );
+  } catch {
+    return { ok: false, response: NextResponse.json({ error: unavailableError }, { status: 503 }) };
+  }
   if (!upstream.ok) {
     return {
       ok: false,
@@ -41,5 +49,9 @@ export async function fetchMemoMarkdown(args: {
       ),
     };
   }
-  return { ok: true, markdown: await upstream.text(), contentDisposition: upstream.headers.get('content-disposition') };
+  try {
+    return { ok: true, markdown: await upstream.text(), contentDisposition: upstream.headers.get('content-disposition') };
+  } catch {
+    return { ok: false, response: NextResponse.json({ error: unavailableError }, { status: 502 }) };
+  }
 }
