@@ -154,6 +154,11 @@ class Settings(BaseSettings):
     # discrepancias «en revisión» sin promediar. Ingesta nueva: apagado
     # por defecto; activar con EDGAR_YAHOO_CONTRAST_ENABLED=1.
     edgar_yahoo_contrast_enabled: bool = False
+    # Contraste cotizacion Yahoo en vivo vs cierre oficial guardado
+    # (market_prices source=yfinance, el que usa Cartera) en el Cerebro:
+    # la cifra en vivo puede diferir de Cartera y debe decirlo con fecha.
+    # Apagado por defecto; encender con BRAIN_OFFICIAL_CLOSE_CONTRAST_ENABLED=true.
+    brain_official_close_contrast_enabled: bool = False
     public_market_data_enabled: bool = False
     # Emisor sin CIK ni mapa revisado: ESEF en vivo por LEI y, si no hay,
     # estados completos de Yahoo etiquetados «una sola fuente, no oficial».
