@@ -291,3 +291,23 @@ def test_public_health_never_serializes_migration_sql_or_labels(monkeypatch):
     assert "private" not in json.dumps(result)
     # Diagnostics remain available to internal callers, unchanged.
     assert health_module.schema_migration_issues() == issues
+
+
+def test_ready_degrades_but_stays_200_when_optional_dependency_fails(monkeypatch):
+    """A14: en producción /api/readiness decía "ready" con
+    object_storage=error:URLError. El estado agregado debe degradar con
+    cualquier check en error (el proxy promete degraded si cae una
+    dependencia opcional), pero el código sigue en 200: solo BD y LLM
+    son hard-required y un 503 marcaría el contenedor unhealthy."""
+    monkeypatch.setattr(main_module, "_probe_database", lambda _s: "ok")
+    monkeypatch.setattr(main_module, "_probe_redis", lambda _s: "ok")
+    monkeypatch.setattr(main_module, "_probe_qdrant", lambda _s: "ok")
+    monkeypatch.setattr(main_module, "_probe_minio", lambda _s: "error:URLError")
+    monkeypatch.setattr(main_module, "_probe_pool", lambda _s: "ok")
+    monkeypatch.setattr(main_module, "_probe_llm", lambda _s: "ok")
+
+    code, status, checks = asyncio.run(_gather_ready_full(main_module))
+
+    assert code == 200
+    assert status == "degraded"
+    assert checks["object_storage"] == "error:URLError"
