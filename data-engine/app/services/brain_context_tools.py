@@ -971,6 +971,12 @@ def answer_context_question(
         company = resolve_company()
         if company is not None:
             return engine_valuation_answer(db, company)
+    from app.services.brain_moat_tool import answer_moat_question, asks_moat
+
+    # resolve_company recorre el catálogo: solo si la pregunta es de moat.
+    moat = answer_moat_question(db, question, tenant, resolve_company()) if asks_moat(question) else None
+    if moat is not None:
+        return moat
     if _RISK_METRIC_RE.search(question):
         return portfolio_risk_answer(db, tenant)
     if _JOURNAL_RE.search(question):

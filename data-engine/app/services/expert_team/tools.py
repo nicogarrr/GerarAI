@@ -402,9 +402,32 @@ def build_tools(db: Session, *, today: date | None = None) -> dict[str, ToolSpec
             },
         )
 
+    def moat_quality(ctx: RunContext) -> ToolOutput | None:
+        """Marco de calidad MOAT V2 guardado: score, checks evaluables/no y
+        source_fact_ids como cita. Sin dato evaluable devuelve el estado
+        not_evaluable/sin_datos declarado, nunca un score inventado."""
+        company = _company(db, ctx)
+        if company is None or type(ctx.tenant_id) is not int:
+            return None
+        from app.services.brain_moat_tool import moat_context
+
+        ctx_data = moat_context(db, ctx.tenant_id, company)
+        return ToolOutput(
+            source={
+                "table": "calculated_metrics",
+                "id": str(ctx_data.get("calculated_metric_id") or ""),
+                "metric": "quality_moat_score_v2",
+                "date": str(ctx_data.get("updated_at") or "")[:10],
+                "url": _app_path(company.ticker, "thesis"),
+            },
+            data=ctx_data,
+        )
+
     specs = [
         ("financial_facts", financial_facts, "Hechos financieros reportados (SEC/ESEF), 2 últimos ejercicios"),
         ("valuation_engine", valuation_engine, "Motor de valoración y última versión de tesis"),
+        ("moat_quality", moat_quality,
+         "Marco de calidad MOAT V2 guardado: score, checks evaluables y no evaluables con valor/umbral y source_fact_ids; not_evaluable/sin_datos = abstención, no hay score"),
         ("thesis_value_drivers", thesis_value_drivers,
          "Impulsores de valor vigentes del pipeline de la tesis (Recopilador), con cita, estado y tratamiento; has_quote=false no es evidencia probada"),
         ("risk_events", risk_events, "Eventos de riesgo registrados de la empresa"),
