@@ -8,7 +8,7 @@ test('F300: las tarjetas de alerta de /inicio enlazan al contexto de la alerta',
     // El enlace va a la investigación del ticker REAL del disparo (nunca una
     // ruta inventada): se pinta solo cuando item.ticker existe.
     assert.match(overview, /\{item\.ticker && \(/);
-    assert.match(overview, /href=\{alertThesisHref\(item\.ticker\)\}/);
+    assert.match(overview, /href=\{alertThesisHref\(item\.ticker, item\.id\)\}/);
     assert.match(overview, /home\.alerts\.reviewThesis/);
     const dict = JSON.parse(readFileSync('lib/i18n/messages/es/home.json', 'utf8'));
     assert.equal(dict.alerts.reviewThesis, 'Revisar tesis de {symbol}');
