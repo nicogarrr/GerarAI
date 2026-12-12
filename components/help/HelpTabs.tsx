@@ -50,13 +50,13 @@ export default function HelpTabs() {
   const searching = query.trim().length > 0;
   const noResults = searching && journeys.length === 0 && glossary.length === 0 && matchedFaqs.length === 0;
   return (
-    <main id="content" tabIndex={-1} className="mx-auto w-full max-w-4xl px-4 py-12">
-      <div className="text-center mb-12">
-        <h1 className="text-4xl font-bold text-gray-100 mb-4">{t('help.title')}</h1>
-        <p className="text-xl text-gray-200 mb-4">
+    <main id="content" tabIndex={-1} className="mx-auto w-full max-w-4xl px-4 py-10 sm:py-14">
+      <div className="mb-10 text-left sm:mb-12 sm:text-center">
+        <h1 className="mb-4 text-4xl font-bold text-gray-100 sm:text-5xl">{t('help.title')}</h1>
+        <p className="mb-4 text-lg leading-8 text-gray-200 sm:text-xl sm:leading-9">
           {t('help.subtitle')}
         </p>
-        <p className="mt-4 text-sm text-gray-400">
+        <p className="mt-4 text-base text-gray-400">
           {t('help.methodologyQuestion')}{' '}
           <Link href="/metodologia" className="inline-flex min-h-11 items-center text-teal-400 underline underline-offset-4 hover:text-teal-300">
             {t('help.methodologyLink')}
@@ -64,7 +64,7 @@ export default function HelpTabs() {
         </p>
         {/* El tour ya no sale solo al entrar; desde aquí se vuelve a ver
             cuando uno quiera (?tour=1). */}
-        <p className="mt-2 text-sm text-gray-400">
+        <p className="mt-2 text-base text-gray-400">
           <Link href="/inicio?tour=1" className="inline-flex min-h-11 items-center text-teal-400 underline underline-offset-4 hover:text-teal-300">
             {t('help.tourReplay')}
           </Link>
@@ -83,7 +83,7 @@ export default function HelpTabs() {
             literal JSX es frágil ante un reformateo y ya pegó «watchlisty»
             (auditoría 7, hallazgo 17) y «aresearch,cartera,riesgo» (vivo
             A11). Ningún hueco de este párrafo depende del formato. */}
-        <p className="mx-auto mt-6 max-w-2xl rounded-lg border border-gray-700/50 bg-gray-800/60 p-4 text-left text-sm text-gray-300">
+        <p className="mx-auto mt-6 max-w-2xl rounded-2xl border border-gray-700/50 bg-gray-800/60 p-5 text-left text-base leading-7 text-gray-200">
           {t('help.login.prefix')}{' '}<span className="text-gray-100">research</span>,{' '}
           <span className="text-gray-100">{t('help.login.portfolio')}</span>,{' '}<span className="text-gray-100">{t('help.login.risk')}</span>,{' '}
           <span className="text-gray-100">ProPicks</span>,{' '}<span className="text-gray-100">{t('help.login.alerts')}</span>,{' '}
@@ -96,37 +96,37 @@ export default function HelpTabs() {
       {/* Buscador + recorridos: la ayuda se busca por tarea o término y
           cada recorrido enlaza a la pantalla real (sin muro de texto). */}
       <section className="mb-12" aria-label={t('help.journeysTitle')}>
-        <label htmlFor="help-search" className="mb-2 block text-sm font-medium text-gray-200">{t('help.searchLabel')}</label>
+        <label htmlFor="help-search" className="mb-2 block text-base font-medium text-gray-100">{t('help.searchLabel')}</label>
         <input
           id="help-search"
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder={t('help.searchPlaceholder')}
-          className="min-h-11 w-full rounded-lg border border-gray-700 bg-gray-800 px-4 py-2 text-gray-100 placeholder:text-gray-500 focus:border-teal-500 focus:outline-none"
+          className="min-h-12 w-full rounded-xl border border-gray-700 bg-gray-800 px-4 py-3 text-base text-gray-100 placeholder:text-gray-500 focus:border-teal-500 focus:outline-none"
         />
         <h2 className="mt-8 text-2xl font-semibold text-gray-100">{t('help.journeysTitle')}</h2>
-        <p className="mt-1 text-sm text-gray-400">{t('help.journeysSubtitle')}</p>
+        <p className="mt-2 text-base leading-7 text-gray-400">{t('help.journeysSubtitle')}</p>
         {noResults ? (
           <div className="mt-6 rounded-lg border border-dashed border-gray-700 bg-gray-800/60 p-6 text-center">
             <p className="text-gray-300">{t('help.searchEmpty')}</p>
-            <button type="button" onClick={() => setQuery('')} className="mt-3 inline-flex min-h-11 items-center rounded-md border border-teal-800 px-3 py-2 text-sm text-teal-300 hover:border-teal-600">
+            <button type="button" onClick={() => setQuery('')} className="mt-3 inline-flex min-h-11 items-center rounded-md border border-teal-800 px-4 py-2 text-base text-teal-300 hover:border-teal-600">
               {t('help.searchClear')}
             </button>
           </div>
         ) : null}
         <div className="mt-6 grid gap-4 md:grid-cols-2">
           {journeys.map((journey) => (
-            <article key={journey.id} id={`recorrido-${journey.id}`} className="scroll-mt-24 rounded-lg border bg-gray-800 p-5">
-              <h3 className="font-semibold text-gray-100">{journey.title}</h3>
-              <p className="mt-1 text-sm text-gray-400">{journey.goal}</p>
+            <article key={journey.id} id={`recorrido-${journey.id}`} className="scroll-mt-24 rounded-2xl border border-gray-700/60 bg-surface-1 p-5 sm:p-6">
+              <h3 className="text-lg font-semibold text-gray-100">{journey.title}</h3>
+              <p className="mt-2 text-base leading-7 text-gray-300">{journey.goal}</p>
               <details className="mt-3" open={searching}>
-                <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm text-teal-300">{journey.title}</summary>
-                <ol className="mt-2 list-decimal space-y-2 pl-5 text-sm text-gray-300">
+                <summary className="inline-flex min-h-11 cursor-pointer items-center text-base font-medium text-teal-300">{journey.title}</summary>
+                <ol className="mt-3 list-decimal space-y-2.5 pl-6 text-base leading-7 text-gray-200">
                   {journey.steps.map((step) => <li key={step}>{step}</li>)}
                 </ol>
               </details>
-              <Link href={journey.href} className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-teal-400 underline underline-offset-4 hover:text-teal-300">
+              <Link href={journey.href} className="mt-2 inline-flex min-h-11 items-center text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200">
                 {journey.cta}
               </Link>
             </article>
@@ -135,9 +135,9 @@ export default function HelpTabs() {
         {searching && matchedFaqs.length > 0 ? (
           <div className="mt-8 space-y-4">
             {matchedFaqs.map((faq) => (
-              <div key={faq.question} className="rounded-lg border bg-gray-800 p-5">
+              <div key={faq.question} className="rounded-2xl border border-gray-700/60 bg-surface-1 p-5 sm:p-6">
                 <h3 className="font-semibold text-gray-100">{faq.question}</h3>
-                <p className="mt-1 text-sm text-gray-300">{faq.answer}</p>
+                <p className="mt-2 text-base leading-7 text-gray-200">{faq.answer}</p>
               </div>
             ))}
           </div>
@@ -148,8 +148,8 @@ export default function HelpTabs() {
             <dl className="mt-3 space-y-3">
               {glossary.map((entry) => (
                 <div key={entry.key}>
-                  <dt className="text-sm font-medium text-teal-300">{entry.term}</dt>
-                  <dd className="text-sm text-gray-300">{entry.short}</dd>
+                  <dt className="text-base font-semibold text-teal-300">{entry.term}</dt>
+                  <dd className="text-base leading-7 text-gray-200">{entry.short}</dd>
                 </div>
               ))}
             </dl>
@@ -188,26 +188,26 @@ export default function HelpTabs() {
         <TabsContent value="faq">
           {/* Help Philosophy */}
           <div className="grid md:grid-cols-3 gap-6 mb-12">
-            <div className="bg-gray-800 rounded-lg shadow-sm p-6 border hover:shadow-md transition-shadow">
+            <div className="rounded-2xl border border-gray-700/60 bg-surface-1 p-6">
               <h2 className="text-lg font-semibold text-blue-500 mb-2">{t('help.learnTitle')}</h2>
-              <p className="text-gray-200 text-sm">
+              <p className="text-base leading-7 text-gray-200">
                 {t('help.learnText')}
               </p>
             </div>
 
-            <div className="bg-gray-800 rounded-lg shadow-sm p-6 border hover:shadow-md transition-shadow">
+            <div className="rounded-2xl border border-gray-700/60 bg-surface-1 p-6">
               <h2 className="text-lg font-semibold text-green-500 mb-2">{t('help.supportTitle')}</h2>
-              <p className="text-gray-200 text-sm">
+              <p className="text-base leading-7 text-gray-200">
                 {t('help.supportText')}
               </p>
-              <Link href="/privacidad" className="mt-2 inline-flex min-h-11 items-center text-sm text-teal-400 underline underline-offset-4 hover:text-teal-300">
+              <Link href="/privacidad" className="mt-2 inline-flex min-h-11 items-center text-base text-teal-300 underline underline-offset-4 hover:text-teal-300">
                 {t('help.supportLink')}
               </Link>
             </div>
 
-            <div className="bg-gray-800 rounded-lg shadow-sm p-6 border hover:shadow-md transition-shadow">
+            <div className="rounded-2xl border border-gray-700/60 bg-surface-1 p-6">
               <h2 className="text-lg font-semibold text-purple-400 mb-2">{t('help.sourcedTitle')}</h2>
-              <p className="text-gray-200 text-sm">
+              <p className="text-base leading-7 text-gray-200">
                 {t('help.sourcedText')}
               </p>
             </div>
@@ -218,9 +218,9 @@ export default function HelpTabs() {
             <h2 className="text-3xl font-bold text-gray-100 mb-8 text-center">{t('help.faqTitle')}</h2>
             <div className="space-y-4">
               {faqs.map((faq) => (
-                <div key={faq.question} className="bg-gray-800 rounded-lg shadow-sm p-6 border">
+                <div key={faq.question} className="rounded-2xl border border-gray-700/60 bg-surface-1 p-6">
                   <h3 className="text-lg font-semibold text-gray-100 mb-2">{faq.question}</h3>
-                  <p className="text-gray-200">{faq.answer}</p>
+                  <p className="text-base leading-7 text-gray-200">{faq.answer}</p>
                 </div>
               ))}
             </div>
@@ -232,15 +232,15 @@ export default function HelpTabs() {
           <div className="space-y-8">
             <div className="mb-8">
               <h2 className="text-3xl font-bold text-gray-100 mb-4">{t('help.docsTitle')}</h2>
-              <p className="text-xl text-gray-200 mb-4">
+              <p className="mb-4 text-lg leading-8 text-gray-200 sm:text-xl sm:leading-9">
                 {t('help.docsSubtitle')}
               </p>
             </div>
 
             {/* Primeros pasos */}
-            <section className="bg-gray-800 rounded-lg shadow-sm p-6 border">
+            <section className="rounded-2xl border border-gray-700/60 bg-surface-1 p-6">
               <h2 className="text-2xl font-semibold text-gray-100 mb-4">{t('help.firstStepsTitle')}</h2>
-              <ol className="space-y-4 text-gray-200">
+              <ol className="space-y-4 text-base leading-7 text-gray-200">
                 <li><strong className="text-teal-400">{t('help.firstSteps.importTitle')}</strong>{' '}
                 {t('help.steps.in')}{' '}<Link href="/portfolio" className="inline-flex min-h-11 items-center text-teal-400 underline underline-offset-4 hover:text-teal-300 sm:min-h-0">{t('help.firstSteps.importLink')}</Link>{': '}{t('help.firstSteps.importText')}</li>
                 <li><strong className="text-teal-400">{t('help.steps.thesis')}</strong>{' '}
@@ -261,24 +261,24 @@ export default function HelpTabs() {
             </section>
 
             {/* Guía por módulo */}
-            <section className="bg-gray-800 rounded-lg shadow-sm p-6 border">
+            <section className="rounded-2xl border border-gray-700/60 bg-surface-1 p-6">
               <h2 className="text-2xl font-semibold text-gray-100 mb-4">{t('help.moduleGuideTitle')}</h2>
               <div className="grid md:grid-cols-2 gap-4">
                 {modules.map((module) => (
-                  <div className="bg-gray-900/40 p-4 rounded-lg" key={module.title}>
+                  <div className="rounded-xl bg-surface-2/60 p-5" key={module.title}>
                     <h3 className="font-semibold text-teal-400 mb-2">
                       <Link href={module.href} className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-teal-300 sm:min-h-0">
                         {module.title}
                       </Link>
                     </h3>
-                    <p className="text-gray-300 text-sm">{module.text}</p>
+                    <p className="text-base leading-7 text-gray-200">{module.text}</p>
                   </div>
                 ))}
               </div>
             </section>
 
             {/* Glosario y metodología */}
-            <section className="bg-gray-800 rounded-lg shadow-sm p-6 border">
+            <section className="rounded-2xl border border-gray-700/60 bg-surface-1 p-6">
               <h2 className="text-2xl font-semibold text-gray-100 mb-4">{t('help.glossaryTitle')}</h2>
               <p className="text-gray-200 mb-4">
                 {t('help.glossary.text')}{' '}
@@ -301,7 +301,7 @@ export default function HelpTabs() {
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
                 <Link
                     href="/privacidad"
-                    className="bg-gray-800 text-gray-200 px-6 py-3 rounded-lg hover:bg-gray-700 transition-colors text-center inline-block"
+                    className="inline-flex min-h-12 items-center justify-center rounded-xl bg-gray-800 px-6 py-3 text-base font-medium text-gray-100 transition-colors hover:bg-gray-700"
                 >
                     {t('help.contactPrivacyLink')}
                 </Link>
@@ -311,7 +311,7 @@ export default function HelpTabs() {
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
                 <a
                     href={`mailto:${SUPPORT_EMAIL_DISPLAY}`}
-                    className="bg-gray-800 text-gray-200 px-6 py-3 rounded-lg hover:bg-gray-700 transition-colors text-center inline-block"
+                    className="inline-flex min-h-12 items-center justify-center rounded-xl bg-gray-800 px-6 py-3 text-base font-medium text-gray-100 transition-colors hover:bg-gray-700"
                 >
                     {t('help.emailTo')} {SUPPORT_EMAIL_DISPLAY}
                 </a>
