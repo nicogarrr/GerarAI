@@ -228,6 +228,7 @@
     "colCoverage": "Cobertura",
     "colConfidence": "Confianza",
     "colLatest": "Últimos datos",
+    "oldestFrom": "desde {date}",
     "colMissing": "Faltantes",
     "pagingAria": "Paginación de resultados",
     "prev": "Anterior",
