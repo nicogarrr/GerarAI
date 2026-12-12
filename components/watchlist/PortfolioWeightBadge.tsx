@@ -43,7 +43,7 @@ export default async function PortfolioWeightBadge({ userId, symbol }: { userId:
     return (
         <Badge
             variant="outline"
-            className="ml-1 border-teal-800/60 font-normal text-teal-300/90"
+            className="ml-1 border-teal-800/60 px-2.5 py-1 text-sm font-normal text-teal-300/90"
             title={t('watchlist.page.overview.portfolioWeightTitle', { asOf })}
             data-testid="watchlist-portfolio-weight"
         >

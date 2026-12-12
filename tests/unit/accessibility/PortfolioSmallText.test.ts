@@ -39,7 +39,8 @@ describe('texto legible en /portfolio: nada de lectura por debajo de 12 px', () 
         // potencial, insignia, procedencia, fecha y avisos.
         expect(s).toContain("compact ? 'space-y-0.5 text-xs' : 'space-y-1 text-sm'");
         expect(s).toContain('text-xs leading-4');
-        expect(s).toContain('text-xs text-gray-400');
+        expect(s).toContain("emphasis ? 'px-2.5 py-1 text-sm leading-5'");
+        expect(s).toContain("emphasis ? 'text-sm leading-relaxed' : 'text-xs'");
     });
 
     it('CanonicalFairValueInline: bloque de 44 px medido a 375 px', () => {

@@ -646,6 +646,42 @@
     -webkit-print-color-adjust: exact;
   }
 
+  /* Seguimiento (/watchlist): imprimir o guardar como PDF desde el movil
+     salia como la captura de pantalla oscura, con el chrome de la app y
+     texto de 12 px. En papel: fondo blanco, tinta oscura, cuerpo >= 11 pt,
+     sin navegacion ni botones, tarjetas sin partir entre paginas. */
+  body:has(.watchlist-print) :is(header, nav, aside, .fixed):not(.watchlist-print *) {
+    display: none !important;
+  }
+  body:has(.watchlist-print) {
+    background: #ffffff !important;
+  }
+  body:has(.watchlist-print) main {
+    padding: 0 !important;
+  }
+  .watchlist-print,
+  .watchlist-print * {
+    background: transparent !important;
+    color: #111111 !important;
+    border-color: #cccccc !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+  .watchlist-print {
+    font-size: 11pt;
+    line-height: 1.45;
+  }
+  .watchlist-print :is(p, li, td, th, span, a, summary) {
+    font-size: max(11pt, 1em);
+  }
+  .watchlist-print article,
+  .watchlist-print tr {
+    break-inside: avoid;
+  }
+  .watchlist-print a {
+    text-decoration: none !important;
+  }
+
 }
 
 /* Micro-animación de la burbuja del Cerebro: respiración suave solo unos
