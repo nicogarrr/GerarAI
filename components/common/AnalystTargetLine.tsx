@@ -143,11 +143,11 @@ function AnalystTargetReading({
         return (
             <span role="status" className="block min-w-0 text-gray-400">
                 <span className="whitespace-nowrap">{NA}</span>
-                <span className="block wrap-anywhere text-xs leading-snug">{t(failed ? 'ui.analystTargets.loadError' : 'ui.analystTargets.timeout')}</span>
+                <span className="block wrap-anywhere text-sm leading-relaxed">{t(failed ? 'ui.analystTargets.loadError' : 'ui.analystTargets.timeout')}</span>
                 <button
                     type="button"
                     onClick={retry}
-                    className="mt-0.5 inline-flex min-h-11 min-w-11 max-w-full items-center rounded text-start text-xs font-medium text-teal-400 underline underline-offset-2 hover:text-teal-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-300"
+                    className="mt-0.5 inline-flex min-h-11 min-w-11 max-w-full items-center rounded text-start text-sm font-medium text-teal-400 underline underline-offset-2 hover:text-teal-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-300"
                 >
                     {t('ui.analystTargets.retry')}
                 </button>
@@ -191,7 +191,7 @@ function AnalystTargetReading({
     const title = `${t('ui.analystTargets.notOfficial')} · ${firmsNote}${fetchedNote}${mismatchNote}`;
     return (
         <span className="inline-flex min-w-0 max-w-full flex-wrap items-baseline gap-x-1 gap-y-0.5 xl:justify-end" title={title}>
-            <span className="font-mono whitespace-nowrap text-gray-200">
+            <span className="font-mono text-base font-semibold whitespace-nowrap text-gray-100">
                 {converted !== null && rowCurrency
                     ? formatPrice(converted, rowCurrency)
                     : data.currency
@@ -199,16 +199,16 @@ function AnalystTargetReading({
                       : formatNumber(data.mean)}
             </span>
             {currencyMismatch && data.currency ? (
-                <span className="min-w-0 max-w-full wrap-anywhere text-xs text-gray-500">
+                <span className="min-w-0 max-w-full wrap-anywhere text-sm text-gray-400">
                     {converted !== null ? t('ui.analystTargets.convertedFrom', { currency: data.currency }) : unconvertedTargetLabel(data.currency)}
                 </span>
             ) : null}
             {upside !== null ? (
-                <span className={`font-mono text-xs whitespace-nowrap ${upside >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                <span className={`font-mono text-base font-semibold whitespace-nowrap ${upside >= 0 ? 'text-green-400' : 'text-red-400'}`}>
                     {formatPercent(upside, { fromRatio: false, digits: 1, signDisplay: 'always' })}
                 </span>
             ) : null}
-            <span className="block w-full text-xs text-gray-500 xl:text-end" data-testid="analyst-target-fetched">
+            <span className="block w-full text-sm text-gray-400 xl:text-end" data-testid="analyst-target-fetched">
                 {t('ui.analystTargets.notOfficial')}{fetchedNote}
             </span>
         </span>
