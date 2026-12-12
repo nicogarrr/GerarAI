@@ -46,13 +46,18 @@ describe('precios previstos (Free / Núcleo / Pro)', () => {
     });
 
     it('sin prueba social inventada ni promesa de rentabilidad, con disclaimer', () => {
-        expect(es.precios.popular).toBe('Recomendado');
-        expect(en.precios.popular).toBe('Recommended');
+        expect(es.precios.popular).toBe('Recomendado para cartera real');
+        expect(en.precios.popular).toBe('Recommended for a real portfolio');
         const all = JSON.stringify(es.precios) + JSON.stringify(en.precios);
         expect(all).not.toMatch(/más elegido|most chosen|rentabilidad garantizada|guaranteed returns|bate al mercado|beat the market/i);
         expect(es.precios.disclaimer).toMatch(/investigación, no asesoramiento financiero/);
         expect(es.precios.disclaimer).toMatch(/no promete rentabilidad/);
         expect(en.precios.disclaimer).toMatch(/research tool, not financial advice/);
+        // IVA y «hoy no se cobra» junto a cada precio, no solo en la nota final.
+        expect(es.precios.priceNote).toBe('+ IVA · hoy no se cobra');
+        expect(en.precios.priceNote).toBe('+ VAT · nothing is charged today');
+        expect(es.precios.priceNoteFree).toMatch(/hoy no se cobra/);
+        expect(en.precios.priceNoteFree).toMatch(/nothing is charged today/);
         // El cobro sigue sin estar activo y la página lo dice.
         expect(es.precios.billingNote).toMatch(/El cobro no está activo/);
         expect(es.precios.lead).toMatch(/hoy no se cobra nada/);

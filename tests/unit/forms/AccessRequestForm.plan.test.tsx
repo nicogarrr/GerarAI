@@ -7,10 +7,10 @@ vi.mock('@/lib/actions/access-request.actions', () => ({ requestAccess }));
 import AccessRequestForm from '@/components/forms/AccessRequestForm';
 import { LocaleProvider } from '@/lib/i18n/client';
 
-function renderForm() {
+function renderForm(defaultPlan: 'free' | 'inversor' | 'pro' = 'inversor') {
     render(
         <LocaleProvider locale="es">
-            <AccessRequestForm showPlanSelect defaultPlan="inversor" />
+            <AccessRequestForm showPlanSelect defaultPlan={defaultPlan} />
         </LocaleProvider>,
     );
 }
@@ -36,8 +36,13 @@ describe('AccessRequestForm: plan de interés', () => {
 
         await waitFor(() => expect(requestAccess).toHaveBeenCalledOnce());
         expect(requestAccess.mock.calls[0][0].note).toBe(
-            'Plan de interés: Pro (12 €/mes previsto)\nQuiero probar la beta.',
+            'Plan de interés: Pro (19,99 €/mes o 199 €/año previsto)\nQuiero probar la beta.',
         );
+    });
+
+    it('nace con el plan del CTA que se pulsó, no siempre con Núcleo', () => {
+        renderForm('pro');
+        expect(screen.getByLabelText('Plan de interés')).toHaveValue('pro');
     });
 
     it('si la nota es muy larga recorta la nota, nunca el plan', async () => {
@@ -47,7 +52,7 @@ describe('AccessRequestForm: plan de interés', () => {
 
         await waitFor(() => expect(requestAccess).toHaveBeenCalledOnce());
         const note = requestAccess.mock.calls[0][0].note;
-        expect(note.startsWith('Plan de interés: Inversor (9 €/mes previsto)')).toBe(true);
+        expect(note.startsWith('Plan de interés: Núcleo (9,99 €/mes o 99 €/año previsto)')).toBe(true);
         expect(note.length).toBe(500);
     });
 });

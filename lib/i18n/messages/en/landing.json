@@ -121,8 +121,10 @@
     "h1": "Clear plans to invest with criteria",
     "lead": "GerarAI is in an invitation-only beta. These are the planned plans for when we open paid access; nothing is charged today.",
     "billingNote": "Prices in euros, VAT not included. No lock-in: the annual plan can be cancelled and never renews without notice. Billing is not active.",
-    "popular": "Recommended",
+    "popular": "Recommended for a real portfolio",
     "perMonth": "/month",
+    "priceNote": "+ VAT · nothing is charged today",
+    "priceNoteFree": "No cost · nothing is charged today",
     "disclaimer": "GerarAI is a research tool, not financial advice: it does not promise returns and investment decisions are yours.",
     "free": {
       "name": "Free",
