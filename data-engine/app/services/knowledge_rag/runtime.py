@@ -27,6 +27,83 @@ class KnowledgeRagDisabled(RuntimeError):
     pass
 
 
+class KnowledgeSearchUnavailable(RuntimeError):
+    """La busqueda v2 no puede correr en este proceso sin arriesgarlo (A19).
+
+    No es un fallo del indice: es capacidad local (memoria del cgroup). El
+    llamante degrada con nota honesta en vez de cargar e5-large + reranker
+    y morir por OOM llevandose el proceso entero (en el backend, la API).
+    """
+
+
+# Los modelos ya estan cargados en ESTE proceso: el margen del cgroup ya lo
+# consumen ellos y re-exigirlo bloquearia busquedas que ya caben.
+_models_warm = False
+
+
+def mark_models_warm() -> None:
+    global _models_warm
+    _models_warm = True
+
+
+def cgroup_headroom_bytes() -> int | None:
+    """Bytes libres hasta el limite de memoria del cgroup, o None.
+
+    None = sin limite conocido (fuera de contenedor, cgroup v1 ilegible o
+    limite "max"): sin dato no se bloquea nada.
+    """
+    for max_path, cur_path in (
+        ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory.current"),
+        (
+            "/sys/fs/cgroup/memory/memory.limit_in_bytes",
+            "/sys/fs/cgroup/memory/memory.usage_in_bytes",
+        ),
+    ):
+        try:
+            raw_max = Path(max_path).read_text().strip()
+            if raw_max == "max":
+                return None
+            limit = int(raw_max)
+            current = int(Path(cur_path).read_text().strip())
+        except (OSError, ValueError):
+            continue
+        # cgroup v1 sin limite reporta un entero astronomico.
+        if limit > 1 << 60:
+            return None
+        return max(0, limit - current)
+    return None
+
+
+def ensure_search_capacity(s: Settings) -> None:
+    """Exige margen de memoria antes de cargar los modelos v2 (A19).
+
+    Medido en prod (2026-12-12): una busqueda v2 con la config evaluada
+    (pool 32 + pasaje 1024) sube el anon del contenedor ~2,9 GiB. El
+    backend tiene cap de 2,5 GiB con ~0,77 GiB ocupados: la primera
+    pregunta de doctrina cargaria los modelos ahi y el OOM mataria la API
+    entera, no solo la busqueda. Sin margen se lanza
+    ``KnowledgeSearchUnavailable`` y el llamante degrada (legacy/lexico en
+    el chat, 503 honesto en /query) hasta que ops suba el limite del
+    contenedor o mueva la busqueda al worker-knowledge (4 GiB).
+    """
+    if _models_warm:
+        return
+    min_gb = float(getattr(s, "knowledge_rag_min_headroom_gb", 0.0) or 0.0)
+    if min_gb <= 0:
+        return
+    headroom = cgroup_headroom_bytes()
+    if headroom is None:
+        return
+    if headroom < min_gb * (1 << 30):
+        raise KnowledgeSearchUnavailable(
+            "knowledge_rag_v2 omitido: sin margen de memoria en este proceso "
+            f"({headroom / (1 << 30):.2f} GiB libres en el cgroup < {min_gb:.1f} GiB "
+            "exigidos para cargar e5-large + reranker sin OOM); responde el "
+            "camino legacy hasta subir el limite del contenedor o mover la "
+            "busqueda al worker"
+        )
+
+
 def require_enabled(settings: Settings | None = None) -> Settings:
     s = settings or get_settings()
     if not s.knowledge_rag_enabled:

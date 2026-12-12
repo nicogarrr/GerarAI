@@ -314,3 +314,84 @@ def test_vector_library_context_descarta_punto_que_no_coincide(monkeypatch):
     finally:
         session.close()
     assert rows == []
+
+
+def test_deadline_v2_degrada_sin_bloquear():
+    """A19: una busqueda v2 lenta no puede comerse el presupuesto del chat.
+
+    Medido en prod: ~60 s/caso a 2 CPU (minutos a 0,5) bloqueando el event
+    loop; el deadline de la pata degrada con nota y el legacy responde.
+    """
+    import time
+
+    from app.services.unified_retrieval import _KnowledgeDegraded, _run_v2_with_deadline
+
+    def lenta():
+        time.sleep(0.6)
+        return "tarde"
+
+    inicio = time.monotonic()
+    with pytest.raises(_KnowledgeDegraded, match="deadline"):
+        _run_v2_with_deadline(lenta, timeout_s=0.2)
+    assert time.monotonic() - inicio < 0.5
+    # El hilo sigue hasta terminar y libera el single-flight: se espera a
+    # que lo suelte para no contaminar el test siguiente.
+    from app.services import unified_retrieval
+
+    limite = time.monotonic() + 5
+    while unified_retrieval._V2_SEARCH_LOCK.locked() and time.monotonic() < limite:
+        time.sleep(0.05)
+    assert not unified_retrieval._V2_SEARCH_LOCK.locked()
+
+
+def test_single_flight_v2_no_apila_busquedas():
+    """A19: con una busqueda v2 en curso, la segunda degrada al instante."""
+    import threading
+    import time
+
+    from app.services.unified_retrieval import _KnowledgeDegraded, _run_v2_with_deadline
+
+    en_curso = threading.Event()
+    liberar = threading.Event()
+
+    def primera():
+        en_curso.set()
+        liberar.wait(timeout=5)
+        return "ok"
+
+    hilo = threading.Thread(
+        target=lambda: _run_v2_with_deadline(primera, timeout_s=5), daemon=True
+    )
+    hilo.start()
+    assert en_curso.wait(timeout=5)
+    inicio = time.monotonic()
+    with pytest.raises(_KnowledgeDegraded, match="single-flight"):
+        _run_v2_with_deadline(lambda: "nunca", timeout_s=5)
+    assert time.monotonic() - inicio < 1.0
+    liberar.set()
+    hilo.join(timeout=5)
+
+
+def test_guarda_memoria_v2_sin_margen_no_carga_modelos(monkeypatch):
+    """A19: sin margen en el cgroup no se cargan e5-large + reranker.
+
+    En prod el backend tiene cap 2,5 GiB y la busqueda medida sube el anon
+    ~2,9 GiB: cargarlos ahi es OOM de la API entera. Con margen o sin
+    limite conocido, la guarda deja pasar.
+    """
+    from app.core.config import Settings
+    from app.services.knowledge_rag import runtime
+
+    settings = Settings(_env_file=None, knowledge_rag_min_headroom_gb=2.4)
+    monkeypatch.setattr(runtime, "_models_warm", False)
+    monkeypatch.setattr(runtime, "cgroup_headroom_bytes", lambda: int(1.8 * (1 << 30)))
+    with pytest.raises(runtime.KnowledgeSearchUnavailable, match="sin margen de memoria"):
+        runtime.ensure_search_capacity(settings)
+    monkeypatch.setattr(runtime, "cgroup_headroom_bytes", lambda: int(3.9 * (1 << 30)))
+    runtime.ensure_search_capacity(settings)
+    monkeypatch.setattr(runtime, "cgroup_headroom_bytes", lambda: None)
+    runtime.ensure_search_capacity(settings)
+    # Modelos ya calientes: el margen ya lo consumen ellos, no se re-exige.
+    monkeypatch.setattr(runtime, "_models_warm", True)
+    monkeypatch.setattr(runtime, "cgroup_headroom_bytes", lambda: 0)
+    runtime.ensure_search_capacity(settings)

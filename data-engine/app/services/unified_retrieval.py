@@ -36,7 +36,10 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FuturesTimeoutError
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -284,6 +287,58 @@ def _public_aware_parent_resolver(
     return resolve
 
 
+class _KnowledgeDegraded(RuntimeError):
+    """La pata v2 no pudo correr en este proceso/presupuesto (A19).
+
+    Memoria del cgroup insuficiente, otra busqueda v2 en curso
+    (single-flight) o deadline vencido: degradacion operativa con nota,
+    distinta del kill-switch y de un fallo del indice. El llamante la
+    registra en ``degraded`` y responde con las demas patas.
+    """
+
+
+# Single-flight de la pata v2 (A19): e5-large + reranker en CPU saturan el
+# contenedor; dos busquedas simultaneas no van el doble de rapido, van a
+# OOM/latencia doble. La segunda degrada al instante con nota.
+_V2_SEARCH_LOCK = threading.Lock()
+
+
+def _run_v2_with_deadline(run: Callable[[], Any], *, timeout_s: float) -> Any:
+    """Ejecuta la busqueda v2 en un hilo con deadline y single-flight.
+
+    Sin esto (A19, medido en prod) la busqueda sincrona bloqueaba el event
+    loop del backend durante minutos a 0,5 CPU (~60 s/caso a 2 CPU con la
+    VM cargada): el deadline total del chat (45 s, ``bounded_chat``) no
+    puede interrumpir codigo sincrono y el cliente (55 s) abandonaba sin
+    respuesta. Al vencer, el hilo sigue hasta terminar (ONNX no se puede
+    matar) pero el single-flight impide apilar otra busqueda encima y el
+    chat degrada a legacy/lexico con nota honesta.
+    """
+    if not _V2_SEARCH_LOCK.acquire(blocking=False):
+        raise _KnowledgeDegraded(
+            "knowledge_rag_v2 omitido: ya hay una busqueda v2 en curso en "
+            "este proceso (single-flight); responde el camino legacy"
+        )
+    executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="knowledge-v2")
+
+    def _guarded():
+        try:
+            return run()
+        finally:
+            _V2_SEARCH_LOCK.release()
+
+    future = executor.submit(_guarded)
+    executor.shutdown(wait=False)
+    try:
+        return future.result(timeout=timeout_s)
+    except FuturesTimeoutError as exc:
+        raise _KnowledgeDegraded(
+            f"knowledge_rag_v2 omitido: la busqueda supero el deadline de "
+            f"{timeout_s:.0f} s de la pata v2 (sigue en segundo plano sin "
+            "apilar otra); responde el camino legacy"
+        ) from exc
+
+
 def _default_knowledge_search(
     question: str,
     tenant_id: int,
@@ -318,6 +373,15 @@ def _default_knowledge_search(
         ) from exc
     if not (info.points_count or 0):
         raise _KnowledgeSkipped("knowledge_rag_v2 vacia: sin corpus indexado")
+
+    # Guarda de memoria (A19) ANTES de tocar el embedder: sin margen en el
+    # cgroup, cargar e5-large + reranker en este proceso arriesga OOM del
+    # proceso entero (en prod el backend tiene cap 2,5 GiB y la busqueda
+    # medida sube el anon ~2,9 GiB). Degradacion honesta, no fallo del indice.
+    try:
+        runtime.ensure_search_capacity(settings)
+    except runtime.KnowledgeSearchUnavailable as exc:
+        raise _KnowledgeDegraded(str(exc)) from exc
 
     resolved_filters = _build_knowledge_filters(question, db=db, ticker=ticker, filters=filters)
     query_variants = _translate_query(question, settings)
@@ -358,13 +422,27 @@ def _default_knowledge_search(
             min_rerank_score=min_rerank_score,
         )
 
-    if db is not None and hasattr(db, "scalars"):
-        result = _run_with_session(db)
-    else:
+    def _run_own_session():
+        # Sesion PROPIA siempre (A19): la busqueda corre en un hilo con
+        # deadline y, si vence, el hilo sigue vivo un rato; compartir la
+        # sesion del llamante seria una carrera con las patas legacy/lexica
+        # que el llamante ejecuta despues sobre esa misma sesion.
         from app.core.database import SessionLocal
 
-        with SessionLocal() as session:
-            result = _run_with_session(session)
+        try:
+            with SessionLocal() as session:
+                return _run_with_session(session)
+        finally:
+            # Calientes aunque venza el deadline o falle la busqueda: el
+            # hilo ya cargo (o intento cargar) los modelos y el margen del
+            # cgroup ya lo consumen ellos; sin esto, tras un timeout la
+            # guarda bloquearia la pata v2 para siempre en este proceso.
+            runtime.mark_models_warm()
+
+    result = _run_v2_with_deadline(
+        _run_own_session,
+        timeout_s=float(getattr(settings, "knowledge_rag_search_timeout_s", 20.0) or 20.0),
+    )
 
     passages = [
         RetrievedPassage(
@@ -522,6 +600,10 @@ def retrieve_unified(
                 )
             merged.extend(found)
             dropped_unverified += dropped
+        except _KnowledgeDegraded as exc:
+            logger.warning("Unified retrieval: %s", exc)
+            notes.append(str(exc))
+            degraded.append("knowledge_rag_v2")
         except _KnowledgeDisabled as exc:
             notes.append(str(exc))
         except Exception as exc:  # noqa: BLE001 - una pata caida no tumba la consulta
