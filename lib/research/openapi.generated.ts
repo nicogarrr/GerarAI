@@ -9524,7 +9524,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "insufficient_data" | "no_sources" | "single_source" | "no_financial_facts" | "doctrine_not_company_data";
+            kind: "insufficient_data" | "no_sources" | "single_source" | "no_financial_facts" | "doctrine_not_company_data" | "retrieval_degraded";
         };
         /**
          * ChatTurn

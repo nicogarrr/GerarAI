@@ -1222,7 +1222,15 @@ class ChatSynthesisService:
                             "Puedes añadir su carta o documento a la biblioteca; también puedo explicar "
                             "el concepto sin atribuírselo ni presentarlo como una cita."),
                     sources=[], model="deterministic", prompt_version="author-source-missing-v1",
-                    confidence=0, llm_trace={"path": "author_source_missing", "provider_calls": 0},
+                    confidence=0,
+                    # La busqueda parcial puede ser el motivo de no hallar al
+                    # autor: declararla, no presentarla como ausencia segura.
+                    risks=self._derived_risks(
+                        [], insufficient=True,
+                        degraded=(baseline.llm_trace or {}).get("retrieval_degraded"),
+                    ) if (baseline.llm_trace or {}).get("retrieval_degraded") else [],
+                    llm_trace={"path": "author_source_missing", "provider_calls": 0,
+                               **self._retrieval_trace(baseline)},
                 )
         retrieval_ids = [
             f"{source.get('type')}:{source.get('id')}"
@@ -1381,9 +1389,14 @@ class ChatSynthesisService:
                 baseline.model = response.model
                 baseline.confidence = confidence
                 baseline.insufficient_data = insufficient
-                baseline.risks = self._derived_risks(baseline.sources, insufficient=insufficient)
+                baseline.risks = self._derived_risks(
+                    baseline.sources,
+                    insufficient=insufficient,
+                    degraded=(baseline.llm_trace or {}).get("retrieval_degraded"),
+                )
                 baseline.llm_trace = {
                     **trace.metadata,
+                    **self._retrieval_trace(baseline),
                     "model": response.model,
                     "provider": response.provider,
                     "input_tokens": response.usage.input_tokens,
@@ -1415,10 +1428,13 @@ class ChatSynthesisService:
                 baseline.confidence = self._baseline_confidence(baseline)
                 baseline.insufficient_data = baseline.confidence < 0.5
                 baseline.risks = self._derived_risks(
-                    baseline.sources, insufficient=baseline.insufficient_data
+                    baseline.sources,
+                    insufficient=baseline.insufficient_data,
+                    degraded=(baseline.llm_trace or {}).get("retrieval_degraded"),
                 )
                 baseline.llm_trace = {
                     **trace.metadata,
+                    **self._retrieval_trace(baseline),
                     "model": "deterministic",
                     "provider": getattr(self.provider, "name", "unknown"),
                     "input_tokens": 0,
@@ -1558,7 +1574,13 @@ class ChatSynthesisService:
                         "Puedes añadir su carta o documento a la biblioteca; también puedo explicar "
                         "el concepto sin atribuírselo ni presentarlo como una cita."),
                 sources=[], model="deterministic", prompt_version="author-source-missing-v1",
-                confidence=0, llm_trace={"path": "author_source_missing", "provider_calls": 0},
+                confidence=0,
+                risks=self._derived_risks(
+                    [], insufficient=True,
+                    degraded=(baseline.llm_trace or {}).get("retrieval_degraded"),
+                ) if (baseline.llm_trace or {}).get("retrieval_degraded") else [],
+                llm_trace={"path": "author_source_missing", "provider_calls": 0,
+                           **self._retrieval_trace(baseline)},
             )
         doctrine_sources = doctrine_sources[:3]
         portfolio_rows = list(portfolio_context or []) if mixed_portfolio else []
@@ -1740,7 +1762,11 @@ class ChatSynthesisService:
             # Riesgos derivados de la evidencia adjunta (A19), igual que en
             # la sintesis con empresa: doctrina sin hechos financieros es
             # un riesgo visible, no una nota al pie.
-            risks=self._derived_risks(used_sources, insufficient=not used_sources),
+            risks=self._derived_risks(
+                used_sources,
+                insufficient=not used_sources,
+                degraded=(baseline.llm_trace or {}).get("retrieval_degraded"),
+            ),
             proposed_actions=[],
             model=guarded.response.model,
             prompt_version=GENERAL_PROMPT_VERSION,
@@ -1749,11 +1775,36 @@ class ChatSynthesisService:
             # respuesta de doctrina con tres cartas citadas se veia igual
             # que una sin respaldo. Techo 0,65: doctrina general nunca
             # respalda como un hecho financiero verificado (techo 0,85).
+            # Fuentes DISTINTAS (autor+titulo): tres fragmentos de la misma
+            # carta no respaldan como tres cartas (A20). Con la busqueda
+            # degradada (p. ej. v2 omitida por memoria en prod) el techo
+            # baja a 0,45: lo que queda es legacy sin verificar por hash.
             confidence=(
-                round(min(0.65, 0.30 + 0.08 * len(used_sources)), 4) if used_sources else 0
+                round(
+                    min(
+                        0.45
+                        if (baseline.llm_trace or {}).get("retrieval_degraded")
+                        else 0.65,
+                        0.30
+                        + 0.08
+                        * len(
+                            {
+                                (
+                                    str(src.get("author") or ""),
+                                    str(src.get("title") or ""),
+                                )
+                                for src in used_sources
+                            }
+                        ),
+                    ),
+                    4,
+                )
+                if used_sources
+                else 0
             ),
             llm_trace={
                 "path": "general",
+                **self._retrieval_trace(baseline),
                 "provider": guarded.response.provider,
                 "fallback_trail": list(guarded.response.fallback_trail),
                 "cost": spent["cost"],
@@ -1806,13 +1857,17 @@ class ChatSynthesisService:
         trace = {
             "path": "general", "fallback": True, "reason": reason, "deterministic": True,
             "model_down": kind,
+            **ChatSynthesisService._retrieval_trace(baseline),
             **({"fallback_detail": detail} if detail else {}),
         }
+        degraded = (baseline.llm_trace or {}).get("retrieval_degraded")
         if data_sources and (baseline.answer or "").strip():
             return ChatResponse(
                 answer=f"{baseline.answer.strip()}\n\n{nd}",
                 sources=data_sources,
-                risks=ChatSynthesisService._derived_risks(data_sources, insufficient=True),
+                risks=ChatSynthesisService._derived_risks(
+                    data_sources, insufficient=True, degraded=degraded
+                ),
                 proposed_actions=baseline.proposed_actions,
                 proposed_action_targets=baseline.proposed_action_targets,
                 model="deterministic",
@@ -1849,6 +1904,10 @@ class ChatSynthesisService:
         return ChatResponse(
             answer=answer,
             sources=[],
+            risks=(
+                ChatSynthesisService._derived_risks([], insufficient=True, degraded=degraded)
+                if degraded else []
+            ),
             proposed_actions=baseline.proposed_actions,
             proposed_action_targets=baseline.proposed_action_targets,
             model="fallback",
@@ -1905,41 +1964,105 @@ class ChatSynthesisService:
         return [by_key[key] for key in SECTION_ORDER]
 
     @staticmethod
-    def _derived_risks(sources: list, *, insufficient: bool) -> list[ChatRisk]:
+    def _retrieval_trace(baseline: ChatResponse) -> dict:
+        """Diagnostico de busqueda parcial que debe sobrevivir a la sintesis.
+
+        El baseline lo adjunta en llm_trace (chat_service); cada camino que
+        reescribe llm_trace (sintesis, fallback, autor ausente) lo perdia y
+        la respuesta final parecia busqueda completa en la API aunque el
+        riesgo visible si viajara (ronda 11, auditoria de #8176).
+        """
+        trace = baseline.llm_trace or {}
+        out: dict = {}
+        if trace.get("retrieval_degraded"):
+            out["retrieval_degraded"] = list(trace["retrieval_degraded"])
+        if trace.get("retrieval_notes"):
+            out["retrieval_notes"] = list(trace["retrieval_notes"])
+        return out
+
+    @staticmethod
+    def _derived_risks(
+        sources: list, *, insufficient: bool, degraded: list | None = None
+    ) -> list[ChatRisk]:
         """Riesgos tipados derivados de la evidencia, no del modelo (A19).
 
         Mismo principio que la confianza derivada (#8145): lo que el modelo
         declara sobre si mismo no es evidencia. Cada riesgo sale de un
         hecho comprobable de la respuesta (suficiencia re-derivada, numero
-        y tipo de fuentes adjuntas).
+        y tipo de fuentes adjuntas, patas de recuperacion degradadas A20).
         """
+        from app.core.i18n import current_language
+
+        en = current_language() == "en"
         risks: list[ChatRisk] = []
+        if degraded:
+            risks.append(ChatRisk(
+                kind="retrieval_degraded",
+                detail=(
+                    "Partial search: part of the library index did not run "
+                    f"({', '.join(sorted(set(degraded)))}); the answer rests "
+                    "on the remaining sources only."
+                    if en
+                    else "Busqueda parcial: parte del indice de la biblioteca "
+                    f"no corrio ({', '.join(sorted(set(degraded)))}); la "
+                    "respuesta se apoya solo en las fuentes restantes."
+                ),
+            ))
         if insufficient:
             risks.append(ChatRisk(
                 kind="insufficient_data",
-                detail="Datos insuficientes: la evidencia disponible no permite una conclusión confirmada.",
+                detail=(
+                    "Insufficient data: the available evidence does not "
+                    "support a confirmed conclusion."
+                    if en
+                    else "Datos insuficientes: la evidencia disponible no "
+                    "permite una conclusion confirmada."
+                ),
             ))
         if not sources:
             risks.append(ChatRisk(
                 kind="no_sources",
-                detail="Sin fuentes adjuntas: esta respuesta no se puede verificar desde aquí.",
+                detail=(
+                    "No sources attached: this answer cannot be verified "
+                    "from here."
+                    if en
+                    else "Sin fuentes adjuntas: esta respuesta no se puede "
+                    "verificar desde aqui."
+                ),
             ))
             return risks
         if len(sources) == 1:
             risks.append(ChatRisk(
                 kind="single_source",
-                detail="Una sola fuente respalda esta respuesta; contrástala antes de usarla.",
+                detail=(
+                    "A single source backs this answer; cross-check it "
+                    "before using it."
+                    if en
+                    else "Una sola fuente respalda esta respuesta; "
+                    "contrastala antes de usarla."
+                ),
             ))
         types = {source.get("type") for source in sources if isinstance(source, dict)}
         if "financial_fact" not in types:
             risks.append(ChatRisk(
                 kind="no_financial_facts",
-                detail="Sin hechos financieros verificados entre las fuentes de esta respuesta.",
+                detail=(
+                    "No verified financial facts among this answer's sources."
+                    if en
+                    else "Sin hechos financieros verificados entre las "
+                    "fuentes de esta respuesta."
+                ),
             ))
         if "knowledge_chunk" in types:
             risks.append(ChatRisk(
                 kind="doctrine_not_company_data",
-                detail="Incluye doctrina de la biblioteca: principios generales, no datos actuales de una empresa.",
+                detail=(
+                    "Includes library doctrine: general principles, not "
+                    "current company data."
+                    if en
+                    else "Incluye doctrina de la biblioteca: principios "
+                    "generales, no datos actuales de una empresa."
+                ),
             ))
         return risks
 

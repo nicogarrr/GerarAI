@@ -130,3 +130,27 @@ def test_query_filter_adds_entity_type_condition():
     keys = {c.key: c.match.value for c in flt.must}
     assert keys == {"tenant_id": 2, "entity_type": "knowledge_chunk"}
     assert "entity_type" not in {c.key for c in RAGIndex()._query_filter(None, 2).must}
+
+
+def test_diagnostics_recibe_degradacion_de_la_frontera(db, monkeypatch):
+    """A20: notes/degraded de retrieve_unified ya no se tiran."""
+    from app.services import library_context
+    from app.services.unified_retrieval import UnifiedResult
+
+    session = db[0]
+    session.info["tenant_id"] = 1
+    monkeypatch.setattr(
+        "app.services.unified_retrieval.retrieve_unified",
+        lambda *a, **k: UnifiedResult(
+            passages=[],
+            notes=["knowledge_rag_v2 omitido: sin margen de memoria"],
+            degraded=["knowledge_rag_v2"],
+        ),
+    )
+    diagnostics: dict = {}
+    rows = library_context._vector_library_context(
+        session, "margen de seguridad", limit=3, tenant_id=1, diagnostics=diagnostics
+    )
+    assert rows == []
+    assert diagnostics["degraded"] == ["knowledge_rag_v2"]
+    assert "sin margen" in diagnostics["notes"][0]
