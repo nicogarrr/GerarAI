@@ -3695,6 +3695,17 @@
             "title": "Exchange",
             "type": "string"
           },
+          "isin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isin"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -41612,7 +41623,7 @@
     },
     "/api/companies/search": {
       "get": {
-        "description": "Busqueda de empresas en el master propio (ticker y nombre).\n\nPrimera fuente del buscador de la app: no consume la cuota del\nproveedor externo (60 req/min en plan free, compartida por toda la\napp) y devuelve los tickers CANONICOS del master. Orden: ticker\nexacto, prefijo de ticker, prefijo de nombre y resto de parciales.\nSin ninguna coincidencia literal hay un respaldo tolerante a erratas\n(caso real 2026-11-19: \u00abAntrophic\u00bb no devolv\u00eda nada y la app solo\nofrec\u00eda \u00abAbrir la ficha de ANTROPHIC\u00bb, una ficha vac\u00eda, el mismo d\u00eda\nde la IPO de Anthropic).",
+        "description": "Busqueda de empresas en el master propio (ticker, nombre e ISIN).\n\nPrimera fuente del buscador de la app: no consume la cuota del\nproveedor externo (60 req/min en plan free, compartida por toda la\napp) y devuelve los tickers CANONICOS del master. Orden: ticker o\nISIN exacto, prefijo de ticker/ISIN, prefijo de nombre, parcial\nliteral y parcial por palabras en cualquier orden (\u00absantander\nbanco\u00bb encuentra \u00abBANCO SANTANDER\u00bb: antes el LIKE de la frase entera\nno devolv\u00eda nada). El ISIN se busca tal como se copia de un extracto\n(con espacios o guiones, en min\u00fasculas) y por prefijo desde 8\ncaracteres con alg\u00fan d\u00edgito, para no confundirlo con un ticker.\nSin ninguna coincidencia literal hay un respaldo tolerante a erratas\n(caso real 2026-11-19: \u00abAntrophic\u00bb no devolv\u00eda nada y la app solo\nofrec\u00eda \u00abAbrir la ficha de ANTROPHIC\u00bb, una ficha vac\u00eda, el mismo d\u00eda\nde la IPO de Anthropic).",
         "operationId": "search_companies_api_companies_search_get",
         "parameters": [
           {
