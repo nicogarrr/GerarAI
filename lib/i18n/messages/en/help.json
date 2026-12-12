@@ -119,5 +119,87 @@
   "glossary": {
     "text": "Technical terms (DCF, WACC, reverse DCF, moat, margin of safety, look-ahead, owner earnings, TAM/SAM/SOM, ROIC, VaR, drawdown, Sharpe) carry a tooltip with their definition wherever they appear. The valuation engines with their assumptions, the data sources (Finnhub, Yahoo Finance, SEC EDGAR), the limits and the costs are documented in"
   },
-  "tourReplay": "Replay the first-time tour"
+  "tourReplay": "Replay the first-time tour",
+  "searchLabel": "Search help",
+  "searchPlaceholder": "Search a journey, a question or a term (e.g. payout, import, Modelo 720)…",
+  "searchEmpty": "No results for your search. Try another word or browse the journeys below.",
+  "searchClear": "Clear search",
+  "journeysTitle": "Guided journeys",
+  "journeysSubtitle": "Each journey ends on the real screen where it happens, in three steps.",
+  "glossaryListTitle": "Glossary",
+  "sourceLabel": "Source and date",
+  "journeys": {
+    "importar": {
+      "title": "Import your portfolio",
+      "goal": "Bring positions and trades from your broker and reconcile them with the statement.",
+      "step1": "In Portfolio, tap import and upload your broker statement (IBKR or another supported broker).",
+      "step2": "Review the pre-import reconciliation: positions, cash and visible differences before confirming anything.",
+      "step3": "Confirm only if it matches; if it does not, fix the statement instead of forcing the import. Re-importing the same statement must not duplicate trades.",
+      "cta": "Go to Portfolio"
+    },
+    "tesis": {
+      "title": "Create and publish a thesis",
+      "goal": "Turn an idea into a thesis with assumptions, scenarios and what would invalidate it.",
+      "step1": "Open the company page in Research and go to the Thesis tab.",
+      "step2": "Generate the thesis and review the hypothesis, probability-weighted scenarios, dated catalysts and invalidation conditions; adjust assumptions you disagree with.",
+      "step3": "Publish/save the version you stand behind and record your decision with its evidence: without a saved decision, later alerts have nothing to compare against.",
+      "cta": "Go to Research"
+    },
+    "aviso_tesis": {
+      "title": "Understand a thesis alert and decide",
+      "goal": "A result or news item touches a thesis assumption: what changed, how much it affects you, and what you decide.",
+      "step1": "Open the alert and read the exact source sentence that changed the assumption, not just the headline.",
+      "step2": "Check the position amount and portfolio weight: the same change matters differently at 1% than at 20%.",
+      "step3": "Save your decision (hold, trim, sell, watch…). The same evidence does not reopen the alert; only new evidence alerts again.",
+      "cta": "View alerts"
+    },
+    "fiscalidad": {
+      "title": "Spanish taxes",
+      "goal": "Prepare your portfolio tax information without turning it into advice.",
+      "step1": "In Taxes, check imported trades are complete: without trades there is no reliable calculation.",
+      "step2": "Review gains/losses, dividends and, if applicable, Modelo 720 with its thresholds.",
+      "step3": "Cross-check against your statement and, if in doubt, a tax adviser: GerarAI organises data, it does not file your return or give tax advice.",
+      "cta": "Go to Taxes"
+    },
+    "dca": {
+      "title": "DCA: periodic buying",
+      "goal": "Spread purchases over time with visible levels, no automatic buying.",
+      "step1": "In ProPicks, DCA opportunities tab, review which positions sit in a buying zone versus fair value.",
+      "step2": "Compare price, fair value and current weight before adding: DCA does not fix a broken thesis.",
+      "step3": "You decide amount and cadence; the app does not buy for you or guarantee averaging improves the outcome.",
+      "cta": "View DCA opportunities"
+    },
+    "alertas": {
+      "title": "Alerts without noise",
+      "goal": "Receive only material changes for your companies and theses, on your chosen channel.",
+      "step1": "In Alerts, review which companies you follow and each signal's materiality threshold.",
+      "step2": "Set the delivery channel and check a test alert arrives if the app offers one.",
+      "step3": "Every alert links to the company page and source: if you cannot open the evidence, do not act on the alert alone.",
+      "cta": "Go to Alerts"
+    },
+    "whatif": {
+      "title": "What-If: portfolio scenarios",
+      "goal": "See which positions explain currency, concentration or rate impacts.",
+      "step1": "In Portfolio → What-If, pick the scenario (currency, concentration or rates).",
+      "step2": "Read the per-position attribution: how much impact comes from each position and from cash.",
+      "step3": "What cannot be estimated is declared as such; a scenario is a snapshot with assumptions, not a prediction.",
+      "cta": "Open What-If"
+    },
+    "propicks": {
+      "title": "ProPicks without hype",
+      "goal": "Scores with auditable reasons and accountable performance, no non-comparable headlines.",
+      "step1": "Open ProPicks and read each score's reasons: every reason shows its metric and value.",
+      "step2": "Review rules, costs and period before the result; if a comparison is not comparable (e.g. currency), the app does not present it as a win.",
+      "step3": "Use it as a candidate list for your own thesis, not as a buy recommendation.",
+      "cta": "Go to ProPicks"
+    },
+    "cerebro": {
+      "title": "Ask the Brain",
+      "goal": "Answers sourced from the Library and your data, or a declared abstention.",
+      "step1": "Open the Brain and ask something concrete: a company, an assumption or a document.",
+      "step2": "Check the citations: every key claim should open at its source; without evidence, the Brain should say so instead of filling gaps.",
+      "step3": "If you see 'AI paused', that is provider quota, not an error in your data: come back when it reactivates.",
+      "cta": "Open the Brain"
+    }
+  }
 }

@@ -119,5 +119,87 @@
   "glossary": {
     "text": "Los términos técnicos (DCF, WACC, reverse DCF, moat, margen de seguridad, look-ahead, owner earnings, TAM/SAM/SOM, ROIC, VaR, drawdown, Sharpe) llevan un tooltip con su definición dondequiera que aparecen. Los motores de valoración con sus supuestos, las fuentes de datos (Finnhub, Yahoo Finance, SEC EDGAR), los límites y los costes están documentados en"
   },
-  "tourReplay": "Repetir el tour de primera vez"
+  "tourReplay": "Repetir el tour de primera vez",
+  "searchLabel": "Buscar en la ayuda",
+  "searchPlaceholder": "Busca un recorrido, una duda o un término (p. ej. payout, importar, Modelo 720)…",
+  "searchEmpty": "Sin resultados para tu búsqueda. Prueba con otra palabra o revisa los recorridos de abajo.",
+  "searchClear": "Limpiar búsqueda",
+  "journeysTitle": "Recorridos guiados",
+  "journeysSubtitle": "Cada recorrido termina en la pantalla real donde se hace, en tres pasos.",
+  "glossaryListTitle": "Glosario",
+  "sourceLabel": "Fuente y fecha",
+  "journeys": {
+    "importar": {
+      "title": "Importar tu cartera",
+      "goal": "Traer posiciones y operaciones desde tu bróker y que cuadren con el extracto.",
+      "step1": "En Cartera, pulsa importar y sube el extracto de tu bróker (IBKR u otro soportado).",
+      "step2": "Revisa la conciliación previa: posiciones, efectivo y diferencias visibles antes de confirmar nada.",
+      "step3": "Confirma solo si cuadra; si algo no cuadra, corrige el extracto en vez de forzar la importación. Reimportar el mismo extracto no debe duplicar operaciones.",
+      "cta": "Ir a Cartera"
+    },
+    "tesis": {
+      "title": "Crear y publicar una tesis",
+      "goal": "Pasar de una idea a una tesis con supuestos, escenarios y qué la invalidaría.",
+      "step1": "Abre la ficha de la compañía en Research y entra en la pestaña Tesis.",
+      "step2": "Genera la tesis y revisa hipótesis, escenarios con probabilidades, catalizadores con fecha y condiciones de invalidación; ajusta los supuestos que no compartas.",
+      "step3": "Publica/guardar la versión que defiendes y registra tu decisión con la evidencia: sin decisión guardada, el aviso posterior no tiene contra qué comparar.",
+      "cta": "Ir a Research"
+    },
+    "aviso_tesis": {
+      "title": "Entender un aviso de tesis y decidir",
+      "goal": "Un resultado o noticia toca un supuesto de tu tesis: qué cambió, cuánto te afecta y qué decides.",
+      "step1": "Abre el aviso y lee la frase exacta de la fuente que cambió el supuesto, no solo el titular.",
+      "step2": "Mira el importe y el peso de la posición en tu cartera: el mismo cambio importa distinto con un 1 % que con un 20 %.",
+      "step3": "Guarda tu decisión (mantener, reducir, vender, vigilar…). Con la misma evidencia el aviso no se reabre; solo evidencia nueva vuelve a avisar.",
+      "cta": "Ver alertas"
+    },
+    "fiscalidad": {
+      "title": "Fiscalidad española",
+      "goal": "Preparar la información fiscal de tu cartera sin convertirla en asesoramiento.",
+      "step1": "En Fiscalidad, revisa que las operaciones importadas estén completas: sin operaciones no hay cálculo fiable.",
+      "step2": "Consulta ganancias/pérdidas, dividendos y, si aplica, el Modelo 720 con sus umbrales.",
+      "step3": "Contrasta el resultado con tu extracto y, ante dudas, con un asesor fiscal: GerarAI ordena datos, no presenta tu declaración ni da asesoramiento fiscal.",
+      "cta": "Ir a Fiscalidad"
+    },
+    "dca": {
+      "title": "DCA: compras periódicas",
+      "goal": "Repartir compras en el tiempo con niveles visibles, sin compras automáticas.",
+      "step1": "En ProPicks, pestaña de oportunidades DCA, revisa qué posiciones están en zona de compra según su valor justo.",
+      "step2": "Compara precio, valor justo y peso actual antes de añadir: DCA no corrige una tesis rota.",
+      "step3": "Decide importe y cadencia tú; la app no compra por ti ni garantiza que promediar mejore el resultado.",
+      "cta": "Ver oportunidades DCA"
+    },
+    "alertas": {
+      "title": "Alertas que no hacen ruido",
+      "goal": "Recibir solo cambios materiales de tus compañías y tesis, por el canal que elijas.",
+      "step1": "En Alertas, revisa qué compañías sigues y el umbral de materialidad de cada señal.",
+      "step2": "Configura el canal de entrega y comprueba que llega un aviso de prueba si la app lo ofrece.",
+      "step3": "Cada alerta enlaza a la ficha y a la fuente: si no puedes abrir la evidencia, no actúes solo por el aviso.",
+      "cta": "Ir a Alertas"
+    },
+    "whatif": {
+      "title": "What-If: escenarios de cartera",
+      "goal": "Ver qué posiciones explican el impacto de divisa, concentración o tipos.",
+      "step1": "En Cartera → What-If, elige el escenario (divisa, concentración o tipos).",
+      "step2": "Lee la atribución por posición: qué parte del impacto viene de cada posición y de la caja.",
+      "step3": "Lo que no se puede estimar se declara como tal; un escenario es una foto con supuestos, no una predicción.",
+      "cta": "Abrir What-If"
+    },
+    "propicks": {
+      "title": "ProPicks sin humo",
+      "goal": "Scores con motivos auditables y rendimiento rendido a cuentas, sin titulares no comparables.",
+      "step1": "Abre ProPicks y lee los motivos de cada score: cada motivo muestra su métrica y su valor.",
+      "step2": "Revisa reglas, costes y periodo antes de mirar el resultado; si una comparación no es comparable (p. ej. divisa), la app no la presenta como victoria.",
+      "step3": "Úsalo como lista de candidatos para tu propia tesis, no como recomendación de compra.",
+      "cta": "Ir a ProPicks"
+    },
+    "cerebro": {
+      "title": "Preguntar al Cerebro",
+      "goal": "Respuestas con fuentes de la Biblioteca y tus datos, o abstención declarada.",
+      "step1": "Abre el Cerebro y pregunta algo concreto: una compañía, un supuesto o un documento.",
+      "step2": "Comprueba las citas: cada afirmación importante debe poder abrirse en su fuente; si no hay evidencia, el Cerebro debe decirlo en vez de rellenar.",
+      "step3": "Si ves «IA en pausa», es cuota del proveedor, no un error de tus datos: vuelve cuando se reactive.",
+      "cta": "Abrir el Cerebro"
+    }
+  }
 }
