@@ -16995,6 +16995,32 @@ export interface components {
             /** To Version Id */
             to_version_id?: number | null;
         };
+        /**
+         * ThesisChangeEvidenceOut
+         * @description Prueba exacta de un cambio de tesis: afirmacion, cita y fuente.
+         *
+         *     Sin esto la tarjeta de un claim_supported (sin aviso, porque confirmar
+         *     no interrumpe) no podia abrir la frase del informe que lo confirmo.
+         */
+        ThesisChangeEvidenceOut: {
+            /** Claim Id */
+            claim_id: number;
+            /** Claim Statement */
+            claim_statement: string;
+            /** Claim Status */
+            claim_status: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Evidence Type */
+            evidence_type: string;
+            /** Quote */
+            quote: string | null;
+            /** Source Url */
+            source_url: string | null;
+        };
         /** ThesisChangeOut */
         ThesisChangeOut: {
             /** Affected Claim Ids */
@@ -17010,6 +17036,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Evidence */
+            evidence?: components["schemas"]["ThesisChangeEvidenceOut"][];
             /** From Version Id */
             from_version_id: number | null;
             /** Id */

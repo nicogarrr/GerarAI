@@ -368,6 +368,15 @@ type ResearchThesisSection = {
   updated_at: string;
 };
 
+export type ResearchThesisChangeEvidence = {
+  claim_id: number;
+  claim_statement: string;
+  claim_status: string;
+  evidence_type: string;
+  quote: string | null;
+  source_url: string | null;
+  created_at: string;
+};
 export type ResearchThesisChange = {
   id: number;
   company_id: number | null;
@@ -382,6 +391,8 @@ export type ResearchThesisChange = {
   requires_review: boolean;
   created_at: string;
   updated_at: string;
+  /** Cita exacta + fuente por afirmacion afectada; [] si no hay prueba enlazable. */
+  evidence?: ResearchThesisChangeEvidence[];
 };
 export type ResearchChatResponse = {
   answer: string;

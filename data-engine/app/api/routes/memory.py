@@ -1,5 +1,5 @@
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -311,12 +311,85 @@ def _visible_thesis_changes(rows: list[ThesisChange], limit: int) -> list[Thesis
     return visible
 
 
+# Relacion afirmacion -> tipo de evidencia que la produjo (espejo de
+# claim_intelligence_service.apply_suggestion).
+_EVIDENCE_TYPE_BY_CHANGE = {
+    "claim_supported": "supports",
+    "claim_contradiction": "contradicts",
+    "claim_superseded": "supersedes",
+    "claim_stale": "context",
+    "claim_uncertain": "uncertain",
+    "earnings_update": None,  # cualquier relacion del resultado
+}
+
+
+def _change_evidence(db: Session, changes: list[ThesisChange]) -> dict[int, list[dict]]:
+    """Cita exacta y fuente de cada cambio, desde ClaimEvidence.
+
+    shortcut: ThesisChange no guarda el id de la evidencia que lo creo, asi
+    que se empareja por afirmacion afectada + tipo de relacion + cercania
+    temporal (la evidencia y el cambio nacen en la misma transaccion).
+    Fuera de una ventana de 1 h no se adjunta nada: mejor sin enlace que
+    enlazar la prueba de otro suceso. Revisar si se anade evidence_ids a
+    thesis_changes con migracion.
+    """
+    claim_ids = sorted({cid for c in changes for cid in (c.affected_claim_ids or [])})
+    if not claim_ids:
+        return {}
+    claims = {c.id: c for c in db.scalars(select(Claim).where(Claim.id.in_(claim_ids))).all()}
+    rows = db.scalars(
+        select(ClaimEvidence)
+        .where(ClaimEvidence.claim_id.in_(claim_ids))
+        .order_by(ClaimEvidence.created_at)
+    ).all()
+    by_claim: dict[int, list[ClaimEvidence]] = {}
+    for row in rows:
+        by_claim.setdefault(row.claim_id, []).append(row)
+    def _aware(value: datetime) -> datetime:
+        # SQLite devuelve naive; Postgres, aware. Sin zona se asume UTC,
+        # que es como se escriben (utcnow), nunca hora local.
+        return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
+    out: dict[int, list[dict]] = {}
+    for change in changes:
+        if change.change_type not in _EVIDENCE_TYPE_BY_CHANGE:
+            continue
+        wanted = _EVIDENCE_TYPE_BY_CHANGE[change.change_type]
+        picked: list[dict] = []
+        for claim_id in change.affected_claim_ids or []:
+            claim = claims.get(claim_id)
+            if claim is None:
+                continue
+            candidates = [
+                e for e in by_claim.get(claim_id, [])
+                if (wanted is None or e.evidence_type == wanted)
+                and e.created_at is not None and change.created_at is not None
+                and abs(_aware(e.created_at) - _aware(change.created_at)) <= timedelta(hours=1)
+            ]
+            if not candidates:
+                continue
+            # La mas cercana al cambio: es la que nacio con el.
+            evidence = min(candidates, key=lambda e: abs(_aware(e.created_at) - _aware(change.created_at)))
+            picked.append({
+                "claim_id": claim_id,
+                "claim_statement": claim.statement,
+                "claim_status": claim.status,
+                "evidence_type": evidence.evidence_type,
+                "quote": evidence.quote,
+                "source_url": evidence.source_url,
+                "created_at": evidence.created_at,
+            })
+        if picked:
+            out[change.id] = picked
+    return out
+
+
 @router.get("/thesis/{ticker}/changes", response_model=list[ThesisChangeOut])
 def list_thesis_changes(
     ticker: str,
     limit: int = Query(default=50, ge=1, le=200),
     db: Session = Depends(get_db),
-) -> list[ThesisChange]:
+) -> list[dict]:
     company = _company_by_ticker(db, ticker)
     # Sobremuestreo x4: el filtro de visibilidad descarta duplicados y tarjetas
     # sin relacion, y el limite debe aplicar a lo que la UI realmente muestra.
@@ -328,7 +401,22 @@ def list_thesis_changes(
             .limit(limit * 4)
         ).all()
     )
-    return _visible_thesis_changes(rows, limit)
+    visible = _visible_thesis_changes(rows, limit)
+    evidence = _change_evidence(db, visible)
+    return [
+        {
+            "id": c.id, "company_id": c.company_id,
+            "from_version_id": c.from_version_id, "to_version_id": c.to_version_id,
+            "change_type": c.change_type, "impact_direction": c.impact_direction,
+            "materiality_score": c.materiality_score, "summary": c.summary,
+            "affected_claim_ids": c.affected_claim_ids or [],
+            "affected_metrics": c.affected_metrics or [],
+            "requires_review": c.requires_review,
+            "created_at": c.created_at, "updated_at": c.updated_at,
+            "evidence": evidence.get(c.id, []),
+        }
+        for c in visible
+    ]
 
 
 @router.post("/thesis/changes", response_model=ThesisChangeOut)

@@ -57,6 +57,17 @@ describe('ChangesFeed', () => {
     expect(actOnTriggeredAlert).toHaveBeenCalledWith(9, 'acknowledge');
     expect((await screen.findByText('Decisión guardada.')).getAttribute('role')).toBe('status');
   });
+  it('tesis viva: claim_supported sin alerta muestra cita exacta y abre la fuente', () => {
+    const change = { ...mk(1), change_type: 'claim_supported', affected_claim_ids: [5], evidence: [{
+      claim_id: 5, claim_statement: 'Services revenue will grow double digits', claim_status: 'supported',
+      evidence_type: 'supports', quote: 'Services revenue grew 14% in the quarter.',
+      source_url: 'https://www.sec.gov/Archives/edgar/data/1/0001/pool.htm', created_at: '2026-10-02T00:00:00Z',
+    }] };
+    render(<ChangesFeed alerts={[]} changes={[change]} reviews={[]} ticker="POOL" />);
+    expect(screen.getByText(/Services revenue grew 14%/)).toBeTruthy();
+    expect(screen.getByText(/Afirmación afectada: Services revenue will grow/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Abrir la fuente exacta' }).getAttribute('href')).toContain('sec.gov');
+  });
   it('fallo a mitad: lo ya decidido no se reintenta', async () => {
     actOnTriggeredAlert.mockClear();
     actOnTriggeredAlert

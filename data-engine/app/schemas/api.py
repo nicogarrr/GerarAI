@@ -582,6 +582,22 @@ class ThesisChangeCreate(BaseModel):
     requires_review: bool = False
 
 
+class ThesisChangeEvidenceOut(BaseModel):
+    """Prueba exacta de un cambio de tesis: afirmacion, cita y fuente.
+
+    Sin esto la tarjeta de un claim_supported (sin aviso, porque confirmar
+    no interrumpe) no podia abrir la frase del informe que lo confirmo.
+    """
+
+    claim_id: int
+    claim_statement: str
+    claim_status: str
+    evidence_type: str
+    quote: str | None
+    source_url: str | None
+    created_at: datetime
+
+
 class ThesisChangeOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -598,6 +614,7 @@ class ThesisChangeOut(BaseModel):
     requires_review: bool
     created_at: datetime
     updated_at: datetime
+    evidence: list[ThesisChangeEvidenceOut] = Field(default_factory=list)
 
 
 class ResearchSessionCreate(BaseModel):
