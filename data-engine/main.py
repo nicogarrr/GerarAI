@@ -700,7 +700,9 @@ def _queues_status(raw, *, now: float | None = None) -> str:
         return "error:queue_watchdog_bad_result"
     if (now if now is not None else time.time()) - ts > _QUEUE_WATCHDOG_MAX_AGE_SECONDS:
         return "error:queue_watchdog_stale"
-    if isinstance(stuck, list) and stuck:
+    if not isinstance(stuck, list):
+        return "error:queue_watchdog_bad_result"
+    if stuck:
         return "error:queue_stuck"
     return "ok"
 
