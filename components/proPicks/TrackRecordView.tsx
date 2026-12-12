@@ -52,11 +52,11 @@ function PctWithSpy({ value, valueUsd, spy, currency }: {
         <div className="text-right tabular-nums">
             <span className={shown === null ? 'text-gray-500' : signedClass(shown)}>{pct(shown, formatPercent)}</span>
             {comparable !== null ? (
-                <span className="block text-xs text-gray-500">SPY {pct(spy, formatPercent)}</span>
+                <span className="block text-sm text-gray-400">SPY {pct(spy, formatPercent)}</span>
             ) : value !== null && spy !== null ? (
-                <span className="block text-xs text-gray-500">{t('propicks.trackRecord.spyNoFx')}</span>
+                <span className="block text-sm text-gray-400">{t('propicks.trackRecord.spyNoFx')}</span>
             ) : (
-                <span className="block text-xs text-gray-500">SPY {pct(spy, formatPercent)}</span>
+                <span className="block text-sm text-gray-400">SPY {pct(spy, formatPercent)}</span>
             )}
         </div>
     );
@@ -81,7 +81,7 @@ function PickRow({ pick, showHorizon }: { pick: TrackRecordPick; showHorizon: bo
             <td className="py-2 pr-3 text-left tabular-nums">
                 {pick.entry_month}
                 {pick.entry_price !== null && (
-                    <span className="block text-xs text-gray-500">
+                    <span className="block text-sm text-gray-400">
                         {money(pick.entry_price)} · {formatMarketDate(pick.entry_price_date)}
                     </span>
                 )}
@@ -90,20 +90,20 @@ function PickRow({ pick, showHorizon }: { pick: TrackRecordPick; showHorizon: bo
                 {salio ? (
                     <>
                         {pick.exit_month}
-                        <span className="block text-xs text-gray-500">
+                        <span className="block text-sm text-gray-400">
                             {pick.exit_price !== null ? `${money(pick.exit_price)} · ${formatMarketDate(pick.exit_price_date)}` : t('propicks.trackRecord.noExitPrice')}
                         </span>
                     </>
                 ) : pick.current_stale ? (
                     <span className="text-gray-500">
                         {t('propicks.trackRecord.noCurrent')}
-                        <span className="block text-xs">{t('propicks.trackRecord.lastDate', { date: formatMarketDate(pick.current_price_date) })}</span>
+                        <span className="block text-sm">{t('propicks.trackRecord.lastDate', { date: formatMarketDate(pick.current_price_date) })}</span>
                     </span>
                 ) : (
                     <>
                         {t('propicks.trackRecord.active')}
                         {pick.current_price !== null && (
-                            <span className="block text-xs text-gray-500">
+                            <span className="block text-sm text-gray-400">
                                 {money(pick.current_price)} · {formatMarketDate(pick.current_price_date)}
                             </span>
                         )}
@@ -121,7 +121,7 @@ function PickRow({ pick, showHorizon }: { pick: TrackRecordPick; showHorizon: bo
             <td className="py-2">
                 <PctWithSpy value={pick.pct_90d} valueUsd={pick.pct_90d_usd} spy={pick.spy_pct_90d} currency={pick.currency} />
                 {pick.horizon_date && pick.pct_90d === null && (
-                    <span className="block text-right text-xs text-gray-500">{t('propicks.trackRecord.pending', { date: formatMarketDate(pick.horizon_date) })}</span>
+                    <span className="block text-right text-sm text-gray-400">{t('propicks.trackRecord.pending', { date: formatMarketDate(pick.horizon_date) })}</span>
                 )}
             </td>
             )}
@@ -144,8 +144,8 @@ function ProofPanel({ data }: { data: TrackRecordResponse }) {
     const pctFmt = (v: number | null) => (v === null ? '—' : formatPercent(v, { digits: 1, signDisplay: 'always' }));
     const share = (v: number | null) => (v === null ? '—' : formatPercent(v, { digits: 0 }));
     return (
-        <div className="mt-4 rounded-lg border border-gray-700/60 bg-surface-2/40 p-3 text-xs leading-5 text-gray-400">
-            <p className="font-medium text-gray-200">{t('propicks.trackRecord.proofTitle')}</p>
+        <div className="mt-4 rounded-lg border border-gray-700/60 bg-surface-2/40 p-4 text-sm leading-6 text-gray-300">
+            <p className="text-base font-semibold text-gray-100">{t('propicks.trackRecord.proofTitle')}</p>
             <p className="mt-1">{t('propicks.trackRecord.proofScope')}</p>
             {!fxComparable ? (
                 <p className="mt-1">{t('propicks.trackRecord.proofNotComparable')}</p>
@@ -247,7 +247,7 @@ export default function TrackRecordView() {
                             <span className="text-sm font-normal text-gray-400">· {data.history_label}</span>
                         )}
                     </h4>
-                    <p className="mt-1 max-w-2xl text-xs leading-5 text-gray-500">
+                    <p className="mt-1 max-w-2xl text-sm leading-6 text-gray-400">
                         {t('propicks.trackRecord.intro')}
                     </p>
                 </div>
@@ -271,7 +271,7 @@ export default function TrackRecordView() {
             {data && !error && data.snapshots_count > 0 && <ProofPanel data={data} />}
 
             {allHorizonPending && horizonDate && (
-                <p className="mt-4 text-xs text-gray-500">
+                <p className="mt-4 text-sm text-gray-400">
                     {t('propicks.trackRecord.horizonAllPending', { date: formatMarketDate(horizonDate) })}
                 </p>
             )}
@@ -308,18 +308,18 @@ export default function TrackRecordView() {
                     </table>
                 </OverflowScrollRegion>
                     {data.spy.available && data.spy.latest_date && (
-                        <p className="mt-2 text-xs text-gray-500">
+                        <p className="mt-2 text-sm text-gray-400">
                             {t('propicks.trackRecord.spyThrough', { source: data.spy.source, date: formatMarketDate(data.spy.latest_date) })}
                         </p>
                     )}
                     {!data.spy.available && (
-                        <p className="mt-2 text-xs text-gray-500">{t('propicks.trackRecord.spyMissing')}</p>
+                        <p className="mt-2 text-sm text-gray-400">{t('propicks.trackRecord.spyMissing')}</p>
                     )}
                 </details>
             )}
 
             {data && !error && data.snapshots_count > 0 && data.avisos_pit && data.avisos_pit.length > 0 && (
-                <ul aria-label={t('propicks.trackRecord.measurementLimits')} className="mt-3 list-disc space-y-1 pl-5 text-xs leading-5 text-gray-500">
+                <ul aria-label={t('propicks.trackRecord.measurementLimits')} className="mt-3 list-disc space-y-1 pl-5 text-sm leading-6 text-gray-400">
                     {data.avisos_pit.map((aviso) => (
                         <li key={aviso}>{aviso}</li>
                     ))}
