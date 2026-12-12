@@ -432,7 +432,6 @@
     "exDividendNext": "Próximo ex-dividendo",
     "exDividendLast": "Último ex-dividendo",
     "frequencyLabel": "Frecuencia",
-    "perShare": "Por acción",
     "noVerifiedDps": "No hay dividendo anual por acción con divisa verificada.",
     "noMarketData": "Yahoo Finance no publica este dato para la empresa.",
     "noExDate": "Sin fecha ex-dividendo publicada.",
