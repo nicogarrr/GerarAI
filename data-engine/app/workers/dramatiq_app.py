@@ -1976,6 +1976,33 @@ def ingest_cnmv_ps_daily(tenant_id: int | None = None, user_id: str | None = Non
         db.close()
 
 
+@dramatiq.actor(max_retries=1, min_backoff=60_000, time_limit=600_000)
+@_coalesce_on_success("refresh_public_shorts_daily", 20 * 60 * 60, ("tenant_id",))
+def refresh_public_shorts_daily(tenant_id: int | None = None, user_id: str | None = None) -> dict[str, Any]:
+    """Cortos CNMV/FINRA/AMF de cartera+seguimiento (A24-4, tras flag apagado).
+
+    Sin GERARAI_SHORTS_REFRESH_JOB_ENABLED sale sin red: los cortos siguen
+    solo bajo demanda como hoy. Con el flag, refresh_shorts por empresa
+    (throttle 1 h) y alerta de aumento solo en valores seguidos.
+    """
+    import asyncio
+
+    from app.services.short_positions_service import refresh_shorts_for_tenant
+
+    try:
+        db = _session(tenant_id, user_id)
+    except Exception as exc:  # noqa: BLE001
+        return _handle_actor_error("refresh_public_shorts_daily", exc, tenant_id=tenant_id)
+    try:
+        result = asyncio.run(refresh_shorts_for_tenant(db))
+        return {"actor": "refresh_public_shorts_daily", **result}
+    except Exception as exc:
+        _rollback(db)
+        return _handle_actor_error("refresh_public_shorts_daily", exc)
+    finally:
+        db.close()
+
+
 @dramatiq.actor(max_retries=2, min_backoff=30_000, time_limit=300_000)
 @_coalesce_on_success("ingest_cnmv_oir", 25 * 60, ("tenant_id",))
 def ingest_cnmv_oir(tenant_id: int | None = None, user_id: str | None = None) -> dict[str, Any]:

@@ -21,6 +21,17 @@ from app.services.data_health_service import utc
 from app.services.number_format import format_number_es
 
 CONNECTOR = "public_shorts"
+# A24-4: job diario de cortos tras flag apagado. Sin el, los cortos solo se
+# refrescaban bajo demanda (ficha/Cerebro) y tesis/alertas no reaccionaban
+# a un aumento si nadie abria la ficha.
+SHORTS_JOB_FLAG_ENV = "GERARAI_SHORTS_REFRESH_JOB_ENABLED"
+
+
+def shorts_refresh_job_enabled(env: dict | None = None) -> bool:
+    import os
+
+    source = os.environ if env is None else env
+    return str(source.get(SHORTS_JOB_FLAG_ENV, "")).strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _state(db: Session, company: Company) -> ConnectorState | None:
@@ -249,3 +260,46 @@ def emit_shorts_increase(db: Session, company: Company, previous: dict, current:
             fingerprint_parts=["shorts_rising", str(company.id), *parts],
             metadata={"source_url": source_url, "observed_at": now.isoformat(), "kind": "DERIVADO"},
         )
+
+
+async def refresh_shorts_for_tenant(db: Session, *, limit: int = 50) -> dict:
+    """Refresca cortos de cartera+seguimiento del tenant (job A24-4).
+
+    Tras ``GERARAI_SHORTS_REFRESH_JOB_ENABLED`` apagado: sin red y sin
+    escritura. Reusa ``refresh_shorts`` (throttle 1 h por empresa y
+    ``emit_shorts_increase`` solo para valores seguidos), acotado a
+    ``limit`` empresas por corrida. Un fallo por empresa no tumba el resto.
+    """
+    if not shorts_refresh_job_enabled():
+        return {"status": "disabled", "flag": SHORTS_JOB_FLAG_ENV, "refreshed": 0}
+    from app.models import Position, WatchItem
+
+    tenant = db.info.get("tenant_id")
+    if tenant is None:
+        raise ValueError("Tenant context required")
+    company_ids = set(db.scalars(
+        select(Position.company_id).where(
+            Position.quantity > 0, *tenant_filters(db, Position)
+        )
+    ).all())
+    symbols = {
+        str(s).upper()
+        for s in db.scalars(select(WatchItem.symbol).where(*tenant_filters(db, WatchItem))).all()
+        if s
+    }
+    if symbols:
+        company_ids.update(db.scalars(
+            select(Company.id).where(func.upper(Company.ticker).in_(sorted(symbols)))
+        ).all())
+    companies = db.scalars(
+        select(Company).where(Company.id.in_(sorted(company_ids))).limit(limit)
+    ).all() if company_ids else []
+    refreshed = errors = 0
+    for company in companies:
+        try:
+            await refresh_shorts(db, company)
+            refreshed += 1
+        except Exception:  # noqa: BLE001 - una empresa no tumba la corrida
+            db.rollback()
+            errors += 1
+    return {"status": "ok", "candidates": len(companies), "refreshed": refreshed, "errors": errors}

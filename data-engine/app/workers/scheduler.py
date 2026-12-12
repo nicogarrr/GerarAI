@@ -41,6 +41,7 @@ from app.workers.dramatiq_app import (
     ingest_cnmv_nod_daily,
     ingest_cnmv_oir,
     ingest_cnmv_ps_daily,
+    refresh_public_shorts_daily,
     ingest_corporate_splits,
     ingest_house_ptr,
     ingest_news_strip_etfs_daily,
@@ -832,6 +833,17 @@ def build_scheduler(*, background: bool = False) -> BlockingScheduler | Backgrou
         job_id="cnmv_ps_daily",
         hour=21,
         minute=45,
+        jitter=300,
+    )
+    # Cortos publicos cartera+seguimiento (A24-4): diario tras cierre ES;
+    # el actor sale sin red si GERARAI_SHORTS_REFRESH_JOB_ENABLED apagado.
+    _register(
+        scheduler,
+        partial(enqueue_for_all_tenants, refresh_public_shorts_daily),
+        "cron",
+        job_id="public_shorts_daily",
+        hour=22,
+        minute=5,
         jitter=300,
     )
     # Hechos relevantes CNMV (OIR): cada 30 min; el actor sale sin red si
