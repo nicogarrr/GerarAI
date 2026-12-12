@@ -91,10 +91,6 @@
     "limits": "Limits of this data"
   },
   "sync": {
-    "done": "Sync completed.",
-    "unknownError": "unknown error",
-    "failed": "Could not sync {manager}: {reason}",
-    "theManager": "the manager",
     "error": "Could not complete the sync. Please try again.",
     "syncing": "Syncing…"
   },
