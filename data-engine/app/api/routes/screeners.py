@@ -24,6 +24,7 @@ from app.schemas.api import (
     ScreenerSavedScreenOut,
     not_blank,
 )
+from app.services.screener_alerts import notify_new_matches
 from app.services.screener_service import (
     DUPLICATE_SCREEN_NAME,
     CustomMetricService,
@@ -211,7 +212,14 @@ def run_saved_screen(screen_id: int, db: Session = Depends(get_db)) -> dict:
     screen = db.get(SavedScreen, screen_id)
     if screen is None or not screen.active:
         raise HTTPException(status_code=404, detail="Saved screen not found")
-    return ScreenerService().run_saved(db, screen)
+    result = ScreenerService().run_saved(db, screen)
+    # Mismo emisor unico que el refresh: sin esto, la corrida manual
+    # marcaba las entradas como nuevas y el aviso agregado nunca salia.
+    if result["new_match_company_ids"]:
+        notify_new_matches(
+            db, screen, result["new_match_company_ids"], as_of=local_today()
+        )
+    return result
 
 
 @router.get("/metric-coverage", response_model=ScreenerMetricCoverageOut)
