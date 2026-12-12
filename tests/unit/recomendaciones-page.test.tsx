@@ -72,3 +72,13 @@ describe('aviso de universo truncado al tope de 60', () => {
     expect(squash(screen.getByTestId('recommendations-truncated').textContent ?? '')).toContain('Showing 60 of 61 companies');
   });
 });
+
+describe('estado vacío (A14)', () => {
+  it('sin cartera ni watchlist enlaza a «Cartera» (no «Resumen») y a Watchlist', async () => {
+    render(await RecomendacionesPage());
+    expect(screen.getByRole('link', { name: 'Cartera' })).toHaveAttribute('href', '/portfolio');
+    expect(screen.queryByRole('link', { name: 'Resumen' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Watchlist' })).toHaveAttribute('href', '/watchlist');
+    expect(screen.getByRole('link', { name: 'ProPicks' })).toHaveAttribute('href', '/propicks');
+  });
+});
