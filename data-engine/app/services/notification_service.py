@@ -149,6 +149,22 @@ class NotificationService:
                     error=row.last_error if row is not None else None,
                 )
                 continue
+            # Silencio nocturno: el canal externo espera al fin de la ventana
+            # (throttled con elegibilidad futura; el reconciliador del worker
+            # lo envia entonces). Nunca se pierde ni se marca entregado.
+            from app.services.quiet_hours import defer_seconds
+
+            wait = defer_seconds(settings, channel, alert.severity)
+            if wait is not None:
+                self._finish_delivery(
+                    db, alert, channel, "throttled",
+                    "Silencio nocturno: entrega diferida", retry_after=wait,
+                )
+                deliveries[channel] = self._result(
+                    "throttled", error="Silencio nocturno: entrega diferida",
+                    retry_after=wait,
+                )
+                continue
             try:
                 if channel == "in_app":
                     result = self._result("delivered")
