@@ -87,3 +87,10 @@ def test_daily_change_old_snapshot_is_not_today(db):
     assert payload is not None
     assert payload["is_today"] is False
     assert payload["snapshot_date"] == old
+
+
+def test_daily_change_none_for_future_snapshot(db):
+    a = _portfolio(db)
+    _snap(db, a, TODAY, "1000")
+    _snap(db, a, TODAY + timedelta(days=1), "1100", "0.10")
+    assert _daily_change_payload(db) is None
