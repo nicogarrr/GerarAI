@@ -227,3 +227,22 @@ def test_window_callable_and_key_parts(monkeypatch):
     claims = {c[0]: c for c in client.set_calls}
     assert claims["coalesce:news:tracked"][2:] == (True, 25)
     assert claims["coalesce:news:all"][2:] == (True, 500)
+
+
+def test_self_chaining_actors_coalesce_per_cursor():
+    """A21: las cadenas auto-encoladas coalescen por cursor, como SEC (#8170).
+
+    recompute_fundamental_metrics no tenia coalescer: una copia duplicada de
+    un chunk se re-ejecutaba y bifurcaba la cadena. review_theses coalescia
+    sin start_after y liberaba el claim al devolver "partial" (truncado con
+    continuacion encolada): el duplicado del mismo tramo tambien bifurcaba.
+    La clave debe incluir el cursor para que la continuacion no se skippee
+    a si misma; ventana 20 h < cadencia diaria de ambos.
+    """
+    policies = dramatiq_app._COALESCE_POLICIES
+    recompute = policies["recompute_fundamental_metrics"]
+    assert recompute["key_parts"] == ("tenant_id", "ticker", "start_from")
+    assert recompute["window"] == 20 * 3600
+    review = policies["review_theses"]
+    assert review["key_parts"] == ("tenant_id", "ticker", "start_after")
+    assert review["window"] == 20 * 3600
