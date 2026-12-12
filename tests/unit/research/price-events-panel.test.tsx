@@ -137,3 +137,26 @@ describe('toggle de burbujas en el gráfico', () => {
         expect(screen.queryByRole('button', { name: 'research.chart.markersToggle' })).toBeNull();
     });
 });
+
+describe('puntos clicables: leyenda, chips de día y panel del día', () => {
+    const dayEvents: PriceEvent[] = [
+        { id: 'n1', date: '2026-12-10', kind: 'news', title: 'Titular del día', source: 'Reuters', source_url: 'https://example.com/n' },
+        { id: 'r1', date: '2026-12-10', kind: 'results', title: 'Resultados', source: 'SEC' },
+    ];
+    it('la leyenda explica letra, número y punto blanco', () => {
+        render(<PriceEventsPanel events={dayEvents} hiddenKinds={new Set()} onToggleKind={() => {}} onFocus={() => {}} hourly={false} t={t} formatMarketDate={(d) => String(d)} onSelectDay={() => {}} />);
+        expect(screen.getByTestId('chart-markers-legend')).toHaveTextContent('research.chart.markersLegend');
+    });
+    it('el chip del día abre el panel con materiales primero y cierre del día', () => {
+        const select = vi.fn();
+        const { rerender } = render(<PriceEventsPanel events={dayEvents} hiddenKinds={new Set()} onToggleKind={() => {}} onFocus={() => {}} hourly={false} t={t} formatMarketDate={(d) => String(d)} onSelectDay={select} />);
+        fireEvent.click(screen.getByTestId('chart-day-chips').querySelector('button')!);
+        expect(select).toHaveBeenCalledWith('2026-12-10');
+        rerender(<PriceEventsPanel events={dayEvents} hiddenKinds={new Set()} onToggleKind={() => {}} onFocus={() => {}} hourly={false} t={t} formatMarketDate={(d) => String(d)} onSelectDay={select} selectedDay="2026-12-10" dayPriceText="Cierre 23,91 US$ · -4,4 % en el día" />);
+        const panel = screen.getByTestId('chart-day-panel');
+        expect(panel).toHaveTextContent('Cierre 23,91 US$');
+        const items = panel.querySelectorAll('li');
+        expect(items[0]).toHaveTextContent('Resultados');
+        expect(items[1]).toHaveTextContent('Titular del día');
+    });
+});

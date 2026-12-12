@@ -16,7 +16,7 @@ import { normalizeChartPriceUnits } from '@/lib/market/chart-price-units';
 import { adx, cleanBars, dailyPivots, fibonacci, preferCandlesticks, rangeBars, sma, structure } from '@/lib/market/technical';
 import { fetchChartEvents } from '@/lib/research/chart-events-fetch';
 import type { ChartEvents } from '@/lib/actions/price-events.actions';
-import { barsSince, detectMovements, eventsInRange, markerSize, markersForBars, movementEvents, markersByDay, targetDistancePercent, volumeSpikeFlags, type PriceEventKind } from '@/lib/market/price-events';
+import { barDayChange, chartClickDay, barsSince, detectMovements, eventsInRange, markerSize, markersForBars, movementEvents, markersByDay, targetDistancePercent, volumeSpikeFlags, type PriceEventKind } from '@/lib/market/price-events';
 import { PriceEventsPanel } from '@/components/research/PriceEventsPanel';
 import TechnicalSignalsCard from '@/components/research/TechnicalSignalsCard';
 import ChartLoadRecovery from './ChartLoadRecovery';
@@ -127,6 +127,7 @@ export default function CompanyTechnicalChart({ snapshot }: { snapshot: CompanyM
     // la línea (PriceCanvas) en vez de encima tapándola.
     const [showMarkers, setShowMarkers] = useState(true);
     const [focusDate, setFocusDate] = useState<string | null>(null);
+    const [selectedDay, setSelectedDay] = useState<string | null>(null);
     const storedEvents = useMemo(() => eventsInRange((eventData?.events ?? []).map((event) => storedEventText(event, fmt.locale)), firstDay, lastDay), [eventData, firstDay, lastDay, fmt.locale]);
     // «¿Por qué se movió?»: los días de movimiento fuerte se listan con lo que pasó alrededor.
     const rangeEvents = useMemo(() => hourly ? storedEvents : eventsInRange([...storedEvents, ...movementEvents(detectMovements(visible), storedEvents, t, fmt.locale)], firstDay, lastDay), [storedEvents, visible, hourly, firstDay, lastDay, t, fmt.locale]);
@@ -152,6 +153,8 @@ export default function CompanyTechnicalChart({ snapshot }: { snapshot: CompanyM
     const shortTerm = !last || average == null ? t('research.chart.noData') : { above: t('research.chart.aboveSma50'), below: t('research.chart.belowSma50'), at: t('research.chart.atSma50') }[sideKey(last.close, average)];
     const slope = average == null || previousAverage == null ? null : average > previousAverage ? t('research.chart.sma50Rising') : average < previousAverage ? t('research.chart.sma50Falling') : t('research.chart.sma50Flat');
     const chartLevels = daily.currency === visibleCurrency ? levels : [];
+    const selectedDayPrice = selectedDay ? barDayChange(visible, selectedDay) : null;
+    const dayPriceText = selectedDayPrice ? `${t('research.chart.dayClose', { close: price(selectedDayPrice.close, visibleCurrency, fmt) })}${selectedDayPrice.changePct != null ? ` · ${t('research.chart.dayChange', { change: `${selectedDayPrice.changePct > 0 ? '+' : ''}${fmt.formatNumber(selectedDayPrice.changePct, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %` })}` : ''}` : null;
     return (
         <section className="min-w-0 overflow-hidden rounded-xl border border-gray-800 bg-surface-1" data-testid="company-technical-chart" aria-label={t('research.chart.sectionAria')}>
             <div className="grid min-w-0 xl:grid-cols-[minmax(0,1fr)_340px]">
@@ -166,7 +169,7 @@ export default function CompanyTechnicalChart({ snapshot }: { snapshot: CompanyM
                         </div>
                         {!candlesAvailable ? <span className="text-xs text-gray-500">{t('research.chart.candlesUnavailable')}</span> : null}
                     </div>
-                    {needsRemote && requestState === 'loading' ? <div className="grid h-[280px] place-items-center text-xs text-gray-500 sm:h-[360px]" role="status">{t('research.chart.loadingRange', { range: t(RANGE_KEYS[range]) })}</div> : needsRemote && requestState === 'error' ? <div className="grid h-[280px] place-items-center text-sm text-gray-500 sm:h-[360px]" role="alert">{t('research.chart.rangeError')}</div> : <PriceCanvas candleMode={chartType === 'candles' && candlesAvailable} bars={visible} levels={chartLevels} currency={visibleCurrency} hourly={hourly} spikes={spikes} markers={showMarkers ? markers : []} priceLines={priceLines} focusDate={focusDate} />}
+                    {needsRemote && requestState === 'loading' ? <div className="grid h-[280px] place-items-center text-xs text-gray-500 sm:h-[360px]" role="status">{t('research.chart.loadingRange', { range: t(RANGE_KEYS[range]) })}</div> : needsRemote && requestState === 'error' ? <div className="grid h-[280px] place-items-center text-sm text-gray-500 sm:h-[360px]" role="alert">{t('research.chart.rangeError')}</div> : <PriceCanvas candleMode={chartType === 'candles' && candlesAvailable} bars={visible} levels={chartLevels} currency={visibleCurrency} hourly={hourly} spikes={spikes} markers={showMarkers ? markers : []} priceLines={priceLines} focusDate={focusDate} onSelectDay={(date) => { if (hourly) return; setFocusDate(date); setSelectedDay(date); }} />}
                     {eventsNotice ? <p className="mb-3 text-xs text-gray-400" role="status" data-testid="chart-events-notice">{eventsNotice}</p> : null}
                     {holdingNotice ? <p className="mb-3 text-xs text-amber-300/90" role="status" data-testid="chart-holding-notice">{holdingNotice}</p> : null}
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
@@ -174,8 +177,8 @@ export default function CompanyTechnicalChart({ snapshot }: { snapshot: CompanyM
                             {/* basis-[21%] + flex-1 en móvil: 8 rangos x min-w-11 no caben a 390 px
                                 (380 > 358) y «Máx» quedaba huérfano en su línea; con base ~21% salen
                                 4 por fila en dos filas parejas. Desde sm vuelven a su tamaño natural. */}
-                            {CHART_RANGES.map((value) => <button type="button" key={value} disabled={range === value && requestState !== 'error'} aria-pressed={range === value} className={`min-h-11 min-w-11 flex-1 basis-[21%] rounded-md px-1 text-xs transition sm:basis-auto sm:flex-initial sm:px-3 ${range === value ? 'bg-teal-400/10 font-semibold text-teal-300' : 'text-gray-500 hover:bg-gray-800 hover:text-gray-200'}`} onClick={() => { if (range === value) setRetry((count) => count + 1); setRequestState(rangeNeedsRemote(value) ? 'loading' : 'ready'); setSinceBuy(false); setRange(value); }}>{t(RANGE_KEYS[value])}</button>)}
-                            {eventData?.firstBuyDate ? <button type="button" aria-pressed={sinceBuy} className={`min-h-11 rounded-md px-2 text-xs transition sm:px-3 ${sinceBuy ? 'bg-teal-400/10 font-semibold text-teal-300' : 'text-gray-500 hover:bg-gray-800 hover:text-gray-200'}`} onClick={() => { setSinceBuy(true); if (range !== 'Máx') { setRequestState('loading'); setRange('Máx'); } }}>{t('research.chart.sinceBuy')}</button> : null}
+                            {CHART_RANGES.map((value) => <button type="button" key={value} disabled={range === value && requestState !== 'error'} aria-pressed={range === value} className={`min-h-11 min-w-11 flex-1 basis-[21%] rounded-md px-1 text-xs transition sm:basis-auto sm:flex-initial sm:px-3 ${range === value ? 'bg-teal-400/10 font-semibold text-teal-300' : 'text-gray-500 hover:bg-gray-800 hover:text-gray-200'}`} onClick={() => { if (range === value) setRetry((count) => count + 1); setRequestState(rangeNeedsRemote(value) ? 'loading' : 'ready'); setSinceBuy(false); setSelectedDay(null); setRange(value); }}>{t(RANGE_KEYS[value])}</button>)}
+                            {eventData?.firstBuyDate ? <button type="button" aria-pressed={sinceBuy} className={`min-h-11 rounded-md px-2 text-xs transition sm:px-3 ${sinceBuy ? 'bg-teal-400/10 font-semibold text-teal-300' : 'text-gray-500 hover:bg-gray-800 hover:text-gray-200'}`} onClick={() => { setSinceBuy(true); setSelectedDay(null); if (range !== 'Máx') { setRequestState('loading'); setRange('Máx'); } }}>{t('research.chart.sinceBuy')}</button> : null}
                         </div>
                         <a href={TRADINGVIEW_URL} target="_blank" rel="noreferrer" className="inline-flex min-h-11 min-w-11 items-center text-xs text-gray-500 underline">TradingView</a>
                     </div>
@@ -190,6 +193,9 @@ export default function CompanyTechnicalChart({ snapshot }: { snapshot: CompanyM
                         hourly={hourly}
                         t={t}
                         formatMarketDate={formatMarketDate}
+                        selectedDay={selectedDay}
+                        onSelectDay={setSelectedDay}
+                        dayPriceText={dayPriceText}
                     />
                 </div>
                 <MobileCollapse inset title={t('research.chart.reading')}><aside className="min-w-0 border-t border-gray-800 p-4 xl:border-l xl:border-t-0" data-testid="technical-reading">
@@ -297,7 +303,7 @@ export function pickAxisLabels(prices: readonly number[], reference: number | nu
     return prices.map((_, index) => kept.has(index));
 }
 
-function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = false, spikes = [], markers = [], priceLines = [], focusDate = null }: {
+function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = false, spikes = [], markers = [], priceLines = [], focusDate = null, onSelectDay }: {
     bars: CompanyChartBar[];
     candleMode?: boolean;
     hourly?: boolean;
@@ -307,6 +313,7 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
     markers?: CanvasMarker[];
     priceLines?: CanvasPriceLine[];
     focusDate?: string | null;
+    onSelectDay?: (date: string) => void;
 }) {
     const t = useT();
     const fmt = useFormat();
@@ -323,6 +330,8 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
         dashedStyle: number;
     } | null>(null);
     const latest = useRef({ bars, levels, currency, fmt });
+    const selectDayRef = useRef(onSelectDay);
+    useEffect(() => { selectDayRef.current = onSelectDay; });
     // Sincroniza el ref tras cada render (react-hooks/refs prohibe escribirlo
     // durante el render). Declarado antes del resto de efectos: se ejecuta primero.
     useEffect(() => {
@@ -383,6 +392,13 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
                 const markerApi = createSeriesMarkers(line, []);
                 const candleMarkerApi = createSeriesMarkers(candles, []);
                 engine.current = { chart, line, candles, volume, markers: markerApi, candleMarkers: candleMarkerApi, levels: [], dashed: [], dashedStyle: LineStyle.Dashed };
+                // Tocar un punto (o su día) abre el panel «Qué pasó ese día»:
+                // lightweight-charts no da clic por marcador, da el tiempo del
+                // clic; el día se resuelve contra las velas visibles.
+                chart.subscribeClick((param) => {
+                    const day = chartClickDay(param.time);
+                    if (day) selectDayRef.current?.(day);
+                });
                 if (!disposed) setReady(true);
             } catch { if (!disposed && !expired) setError(true); }
             finally { clearTimeout(timer); }

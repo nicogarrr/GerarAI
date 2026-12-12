@@ -227,3 +227,58 @@ export function movementEvents(movements: Movement[], events: PriceEvent[], ti: 
         };
     });
 }
+
+/** Orden de materialidad para el panel del día: lo que puede mover la tesis primero. */
+export const DAY_KIND_PRIORITY: PriceEventKind[] = ['results', 'filing', 'insider', 'ex_dividend', 'movement', 'news'];
+
+/** Eventos de un día, materiales primero; dentro de cada tipo, orden estable por id. */
+export function dayEvents(events: PriceEvent[], date: string, hidden: ReadonlySet<PriceEventKind> = new Set()): PriceEvent[] {
+    return events
+        .filter((event) => event.date === date && !hidden.has(event.kind))
+        .sort((a, b) => DAY_KIND_PRIORITY.indexOf(a.kind) - DAY_KIND_PRIORITY.indexOf(b.kind) || a.id.localeCompare(b.id, undefined, { numeric: true }));
+}
+
+export interface DaySummary {
+    total: number;
+    /** Titulares que se enseñan sin desplegar (materiales primero). */
+    shown: PriceEvent[];
+    /** Cuántos quedan tras «ver más» (p. ej. 11 noticias más de un día con 14). */
+    rest: number;
+}
+
+/** Resumen del día sin ruido: como mucho `limit` titulares, el resto se cuenta. */
+export function summarizeDay(events: PriceEvent[], date: string, hidden: ReadonlySet<PriceEventKind> = new Set(), limit = 5): DaySummary {
+    const all = dayEvents(events, date, hidden);
+    return { total: all.length, shown: all.slice(0, limit), rest: Math.max(0, all.length - limit) };
+}
+
+/** Cierre del día y variación frente a la sesión anterior del tramo; null si no hay vela o previa. */
+export function barDayChange(bars: EventBar[], date: string): { close: number; changePct: number | null } | null {
+    const index = bars.findIndex((bar) => bar.date.slice(0, 10) === date);
+    if (index < 0 || !finite(bars[index].close)) return null;
+    const previous = index > 0 ? bars[index - 1].close : null;
+    return {
+        close: bars[index].close,
+        changePct: finite(previous) && previous > 0 ? round2((bars[index].close / previous - 1) * 100) : null,
+    };
+}
+
+/** Dia (YYYY-MM-DD) de un clic de lightweight-charts: la serie diaria usa
+ * string, la horaria timestamp UTC y la libreria puede devolver el objeto
+ * BusinessDay {year, month, day}; cualquier otra forma es null, nunca una
+ * fecha inventada ni un RangeError de Date invalida. */
+export function chartClickDay(time: unknown): string | null {
+    if (typeof time === 'string') return /^\d{4}-\d{2}-\d{2}/.test(time) ? time.slice(0, 10) : null;
+    if (typeof time === 'number' && Number.isFinite(time)) {
+        const date = new Date(time * 1000);
+        return Number.isNaN(date.getTime()) ? null : date.toISOString().slice(0, 10);
+    }
+    if (time && typeof time === 'object') {
+        const { year, month, day } = time as { year?: unknown; month?: unknown; day?: unknown };
+        if ([year, month, day].every((v) => typeof v === 'number' && Number.isInteger(v))) {
+            const pad = (v: number) => String(v).padStart(2, '0');
+            return `${year}-${pad(month as number)}-${pad(day as number)}`;
+        }
+    }
+    return null;
+}

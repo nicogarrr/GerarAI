@@ -31,12 +31,19 @@ describe('CompanyNavigation', () => {
     }
   });
 
-  it('permite envolver las tres pestañas sin un carril horizontal oculto', () => {
+  it('las tres pestañas salen en una fila sin salto en móvil (360-430 px)', () => {
     render(<CompanyNavigation ticker="ASTS" activeView="changes" />);
     const nav = screen.getByTestId('company-navigation');
-    expect(nav).toHaveClass('flex-wrap');
-    expect(nav).not.toHaveClass('overflow-x-auto');
-    for (const link of screen.getAllByRole('link')) expect(link).toHaveClass('min-h-[44px]');
+    expect(nav).toHaveClass('flex-nowrap');
+    expect(nav).not.toHaveClass('flex-wrap');
+    // Scroll de seguridad con indicador si un idioma no cupiera; nunca salto.
+    expect(nav).toHaveClass('overflow-x-auto');
+    for (const link of screen.getAllByRole('link')) {
+      expect(link).toHaveClass('min-h-[44px]');
+      expect(link).toHaveClass('whitespace-nowrap');
+      expect(link).toHaveClass('shrink-0');
+    }
+    expect(screen.getAllByRole('link')).toHaveLength(3);
   });
 
   it('en escritorio la barra se pega bajo la cabecera y el ticker solo sale al pegarse', () => {
@@ -60,12 +67,12 @@ describe('CompanyNavigation', () => {
 });
 
 describe('CompanyNavigation en móvil estrecho', () => {
-    it('las pestañas usan px-3 en móvil y px-3.5 desde sm', () => {
+    it('las pestañas usan px-2 en móvil (una fila a 360 px) y px-3.5 desde sm', () => {
         render(<CompanyNavigation ticker="AAPL" activeView="overview" />);
         const links = screen.getByTestId('company-navigation').querySelectorAll('a');
         expect(links).toHaveLength(3);
         for (const link of links) {
-            expect(link.className).toMatch(/(^| )px-3( |$)/);
+            expect(link.className).toMatch(/(^| )px-2( |$)/);
             expect(link.className).toContain('sm:px-3.5');
             expect(link.className).not.toMatch(/(^| )px-3\.5( |$)/);
         }
