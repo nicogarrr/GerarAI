@@ -158,7 +158,7 @@ export function AnalystReportView({ data, t, fmt, locale }: { data: ReportInputs
         <h2 className={H2} id="informe-mercado">{t('research.informe.marketData')}</h2>
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm" data-testid="informe-market">
           <Item label={priceLabel} value={money(price, priceCurrency)} />
-          <Item label={t('research.informe.marketCap')} value={big(market?.market_cap, market?.market_cap_currency)} note={marketCapNote(t, market)} />
+          <Item label={t('research.informe.marketCap')} value={big(market?.market_cap, market?.market_cap_currency)} note={marketCapNote(t, market, fmt)} />
           <Item label={t('research.informe.range52w')} value={r52 ? `${money(r52.low, keyStats?.currency)} – ${money(r52.high, keyStats?.currency)}` : na} />
           <Item label={t('research.informe.avgVolume')} value={count(market?.avg_volume)} note={market?.avg_volume ? t('research.informe.avgVolumeNote', { n: market.avg_volume_sessions }) : undefined} />
           <Item label={t('research.informe.shortVolume')} value={shortRatio == null ? na : fmt.formatPercent(shortRatio, { fromRatio: true, digits: 1 })} note={shortRatio == null ? shortVolumeReason(t, shorts, locale) : t('research.informe.shortVolumeNote')} testId="informe-short-volume"
@@ -225,6 +225,7 @@ function evReason(t: T, reason: string | null | undefined): string | undefined {
     case 'missing_cash_or_debt': return t('research.informe.evMissing');
     case 'cash_debt_different_dates': return t('research.informe.evDates');
     case 'currency_mismatch': return t('research.informe.evCurrency');
+    case 'price_before_split': return t('research.informe.evPriceBeforeSplit');
     default: return undefined;
   }
 }
@@ -391,8 +392,10 @@ function ConsensusTable({ t, fmt, big, rows, unit }: { t: T; fmt: Formatters; bi
   );
 }
 
-function marketCapNote(t: T, market: NonNullable<ReportInputs['report']>['market'] | undefined): string | undefined {
+function marketCapNote(t: T, market: NonNullable<ReportInputs['report']>['market'] | undefined, fmt: { formatMarketDate: (d: string) => string }): string | undefined {
   const notes: string[] = [];
+  if (market?.market_cap_reason === 'price_before_split') notes.push(t('research.informe.evPriceBeforeSplit'));
+  else if (market?.market_cap != null && market.market_cap_as_of) notes.push(t('research.informe.marketCapAsOf', { date: fmt.formatMarketDate(market.market_cap_as_of) }));
   if (market?.market_cap_basis === 'shares_diluted') notes.push(t('research.informe.marketCapDiluted'));
   if (market?.market_cap != null && market.market_cap_adr_ratio) notes.push(t('research.informe.marketCapAdr', { ratio: market.market_cap_adr_ratio }));
   return notes.length ? notes.join(' · ') : undefined;
