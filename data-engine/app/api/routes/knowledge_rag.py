@@ -266,10 +266,13 @@ async def query(payload: QueryRequest, db: Session = Depends(get_db)) -> dict:
 
     try:
         result = await run_in_threadpool(run)
-        runtime.mark_models_warm()
     except Exception as exc:
         _logger.exception("knowledge query failed")
         raise HTTPException(status_code=503, detail="Knowledge index unavailable") from exc
+    finally:
+        # Ver unified_retrieval: tras el primer intento los modelos ya
+        # consumen el margen; no re-exigirlo aunque la busqueda falle.
+        runtime.mark_models_warm()
     notes = [*translation_notes, *result.notes]
     if rerank_gate_note is not None:
         notes.append(rerank_gate_note)
