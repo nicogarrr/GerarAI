@@ -255,7 +255,7 @@ function CompanyCard({
 
     return (
         <li>
-            {/* A24-2: la tarjeta ya no es un solo <Link>: las explicaciones
+            {/* A24-2: la tarjeta ya no es un solo enlace: las explicaciones
                 a un toque (Explained, <button>) no pueden vivir dentro de
                 un enlace (interactivo dentro de interactivo). Enlaza la
                 cabecera ticker/nombre; meta y precio quedan fuera. */}

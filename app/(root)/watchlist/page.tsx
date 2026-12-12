@@ -823,7 +823,7 @@ export default async function WatchlistPage({
                                                         </Link>
                                                     </div>
                                                     {(stock.priceKind === 'close' && stock.priceAsOf) || (stock.name.trim() && stock.name.trim() !== stock.symbol) || stock.exchange ? (
-                                                    <p className="truncate text-sm text-gray-400">
+                                                    <p className="text-sm text-gray-400">
                                                         {stock.priceKind === 'close' && stock.priceAsOf ? `${formatMarketDate(stock.priceAsOf)} | ` : null}{stock.name.trim() && stock.name.trim() !== stock.symbol ? stock.symbol : null}{stock.exchange ? `${stock.name.trim() && stock.name.trim() !== stock.symbol ? ' · ' : ''}${stock.exchange}` : null}
                                                     </p>
                                                     ) : null}<TrackedAnalysisStatus analysis={stock.analysis} locale={locale} /><Suspense fallback={null}><DcaBadgeStream promise={dcaPromise} symbol={stock.symbol.trim().toUpperCase()} /></Suspense><Suspense fallback={null}><PortfolioWeightBadge userId={userId} symbol={stock.symbol} /></Suspense>{notFoundBadge(stock, 'mt-1 border-amber-800/60 px-2.5 py-1 text-sm text-amber-300/90', 'mt-1 border-gray-700 px-2.5 py-1 text-sm text-gray-300')}

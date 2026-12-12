@@ -8,9 +8,12 @@ test('F302: la barra de tabs de /help scrollea en horizontal en pantallas estrec
     // La barra usa el primitivo Radix (TabsList) en vez de <button> sueltos, asi
     // que ya no hay flex-wrap: el=list scrollea. Medida QA: 413.25px de tabs en
     // un viewport de 390px, sin wrap ni scroller, se salia de la pantalla.
-    assert.match(help, /<TabsList[\s\S]*?overflow-x-auto/, 'el TabsList scrollea en horizontal');
-    assert.match(help, /<TabsList[\s\S]*?w-max/, 'el TabsList no se encoge, scrollea');
-    assert.match(help, /<TabsList[\s\S]*?min-w-full/, 'ocupa todo el ancho disponible en movil');
+    // Patron unico 8397: el scroll con indicio vive en ui/tabs, no en cada
+    // consumidor; Ayuda solo aporta margenes/color.
+    const tabs = readFileSync('components/ui/tabs.tsx', 'utf8');
+    assert.match(tabs, /overflow-x-auto/, 'el TabsList compartido scrollea en horizontal');
+    assert.match(tabs, /scroll-affordance-x/, 'con indicio visible de mas pestanas');
+    assert.match(tabs, /flex-nowrap/, 'una sola fila, sin envolver');
 });
 
 test('F302: la barra de tabs de /help se alcanza con teclado', () => {
