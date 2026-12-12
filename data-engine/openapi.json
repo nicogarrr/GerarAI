@@ -11751,6 +11751,22 @@
       },
       "KeyStats": {
         "properties": {
+          "adr_ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adr Ratio"
+          },
+          "adr_ratio_unknown": {
+            "default": false,
+            "title": "Adr Ratio Unknown",
+            "type": "boolean"
+          },
           "avg_volume": {
             "anyOf": [
               {
