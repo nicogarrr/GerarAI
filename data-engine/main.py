@@ -537,7 +537,10 @@ _HEALTH_REQUIRED_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix
 # Un executor dedicado evita que ``asyncio.run``/el cierre de un test espere a
 # los hilos de sondas que vencieron su timeout. Las sondas conservan su propio
 # timeout de red y los hilos remanentes terminan solos al concluir.
-_HEALTH_PROBE_EXECUTOR = ThreadPoolExecutor(max_workers=4, thread_name_prefix="gerarai-health-probe")
+# 6 hilos para 5 sondas opcionales (redis, qdrant, object_storage, pool,
+# queues): ninguna puede quedarse en cola detras de sondas colgadas y perder
+# su deadline de 1 s sin haber corrido (la de pool es la senal A11).
+_HEALTH_PROBE_EXECUTOR = ThreadPoolExecutor(max_workers=6, thread_name_prefix="gerarai-health-probe")
 # La sonda LLM es barata (config + bridge local) pero hard-required: un pool
 # propio evita que sondas opcionales colgadas la dejen sin hilo y conviertan
 # un backend sano en 503.
@@ -666,6 +669,64 @@ def _probe_minio(settings) -> str:
         return "ok" if exc.code < 500 else f"error:status_{exc.code}"
 
 
+# El watchdog de colas corre en el scheduler cada 5 min y publica su ultimo
+# resultado en Redis con TTL de 15 min (queue_watchdog.tick_result). La sonda
+# solo LEE ese resultado: muestrear las 16 colas aqui convertiria readiness
+# en carga sobre Redis y duplicaria la logica de atasco.
+_QUEUE_WATCHDOG_MAX_AGE_SECONDS = 900.0
+
+
+def _queues_status(raw, *, now: float | None = None) -> str:
+    """Traduce el ultimo resultado del watchdog de colas a un check.
+
+    Sin resultado (scheduler/watchdog parado o Redis vaciado) o con el
+    resultado caducado no se afirma salud: es ``error:...`` y degrada el
+    status agregado sin tirar 503, como el resto de opcionales. Una cola
+    atascada segun el watchdog (cabeza vieja y profundidad que no decrece)
+    es ``error:queue_stuck``; no se revela que cola ni su profundidad.
+    """
+    import json
+    import time
+
+    if raw is None:
+        return "error:queue_watchdog_no_result"
+    if isinstance(raw, bytes):
+        raw = raw.decode("utf-8", "replace")
+    try:
+        result = json.loads(raw)
+        ts = float(result["ts"])
+        stuck = result["stuck"]
+    except (ValueError, KeyError, TypeError):
+        return "error:queue_watchdog_bad_result"
+    if (now if now is not None else time.time()) - ts > _QUEUE_WATCHDOG_MAX_AGE_SECONDS:
+        return "error:queue_watchdog_stale"
+    if isinstance(stuck, list) and stuck:
+        return "error:queue_stuck"
+    return "ok"
+
+
+def _probe_queues(settings) -> str:
+    """Colas Dramatiq visibles desde fuera (A15): ultimo tick del watchdog.
+
+    Hasta ahora un backlog atascado (p. ej. sec=716 en el deploy de A14)
+    solo se veia mirando Redis a mano o esperando la alerta in-app; ningun
+    endpoint lo exponia. Esto lo resume en readiness sin revelar colas,
+    profundidades ni edades.
+    """
+    import redis
+
+    from app.core.redis_retry import no_retry
+    from app.services.queue_watchdog import QUEUE_WATCHDOG_RESULT_KEY
+
+    client = redis.from_url(
+        settings.redis_url,
+        socket_connect_timeout=HEALTH_READY_TIMEOUT_SECONDS,
+        socket_timeout=HEALTH_READY_TIMEOUT_SECONDS,
+        retry=no_retry(),
+    )
+    return _queues_status(client.get(QUEUE_WATCHDOG_RESULT_KEY))
+
+
 def _probe_llm(settings) -> str:
     """Comprueba la configuracion LLM sin generar ni llamar a proveedores remotos.
 
@@ -745,6 +806,7 @@ async def health_ready():
                 ("qdrant", _probe_qdrant),
                 ("object_storage", _probe_minio),
                 ("pool", _probe_pool),
+                ("queues", _probe_queues),
             )
         ),
         _run_health_probe("llm", _probe_llm, settings, _HEALTH_LLM_EXECUTOR),
