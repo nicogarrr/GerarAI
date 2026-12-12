@@ -1031,12 +1031,17 @@ export interface paths {
         };
         /**
          * Search Companies
-         * @description Busqueda de empresas en el master propio (ticker y nombre).
+         * @description Busqueda de empresas en el master propio (ticker, nombre e ISIN).
          *
          *     Primera fuente del buscador de la app: no consume la cuota del
          *     proveedor externo (60 req/min en plan free, compartida por toda la
-         *     app) y devuelve los tickers CANONICOS del master. Orden: ticker
-         *     exacto, prefijo de ticker, prefijo de nombre y resto de parciales.
+         *     app) y devuelve los tickers CANONICOS del master. Orden: ticker o
+         *     ISIN exacto, prefijo de ticker/ISIN, prefijo de nombre, parcial
+         *     literal y parcial por palabras en cualquier orden («santander
+         *     banco» encuentra «BANCO SANTANDER»: antes el LIKE de la frase entera
+         *     no devolvía nada). El ISIN se busca tal como se copia de un extracto
+         *     (con espacios o guiones, en minúsculas) y por prefijo desde 8
+         *     caracteres con algún dígito, para no confundirlo con un ticker.
          *     Sin ninguna coincidencia literal hay un respaldo tolerante a erratas
          *     (caso real 2026-11-19: «Antrophic» no devolvía nada y la app solo
          *     ofrecía «Abrir la ficha de ANTROPHIC», una ficha vacía, el mismo día
@@ -6020,6 +6025,40 @@ export interface paths {
          *     ni identificadores de otros tenants.
          */
         get: operations["export_account_api_privacy_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/product-metrics/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Product Event */
+        post: operations["create_product_event_api_product_metrics_events_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/product-metrics/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Product Metrics Summary */
+        get: operations["product_metrics_summary_api_product_metrics_summary_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -15452,6 +15491,15 @@ export interface components {
             /** Universe Size */
             universe_size: number;
         };
+        /** ProductEventIn */
+        ProductEventIn: {
+            /** Event */
+            event: string;
+            /** Props */
+            props?: {
+                [key: string]: string;
+            };
+        };
         /**
          * ProposedActionTarget
          * @description Destino ejecutable de una acción propuesta por el chat.
@@ -18299,6 +18347,11 @@ export interface components {
             impact_base: number | null;
             /** Impact Pct Of Portfolio */
             impact_pct_of_portfolio: number | null;
+            /**
+             * Is Cash
+             * @default false
+             */
+            is_cash: boolean;
             /** Label */
             label: string;
             /** Reason */
@@ -18362,6 +18415,10 @@ export interface components {
         };
         /** WhatIfSnapshotOut */
         WhatIfSnapshotOut: {
+            /** Cash Sin Datos */
+            cash_sin_datos?: string[];
+            /** Cash Value Base */
+            cash_value_base?: number | null;
             concentration: components["schemas"]["PortfolioConcentrationOut"];
             dividend: components["schemas"]["WhatIfDividendOut"];
             exposures: components["schemas"]["PortfolioExposuresOut"];
@@ -18369,6 +18426,8 @@ export interface components {
             missing_fx: string[];
             /** Positions */
             positions: components["schemas"]["WhatIfPositionOut"][];
+            /** Positions Value Base */
+            positions_value_base?: number | null;
             /** Total Value Base */
             total_value_base: number | null;
             /** Valuation Sin Datos */
@@ -33593,6 +33652,98 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PrivacyErrorResponse"];
+                };
+            };
+        };
+    };
+    create_product_event_api_product_metrics_events_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductEventIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    product_metrics_summary_api_product_metrics_summary_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

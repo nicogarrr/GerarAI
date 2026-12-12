@@ -11,7 +11,11 @@ Contratos de honestidad:
   impacto ni se cuenta como cero; baja la cobertura declarada.
 - Tipos: no existe sensibilidad WACC/duración por posición en los datos
   guardados, así que ninguna posición es estimable. Se declara SIN_DATOS
-  con su motivo en vez de aplicar una duración inventada.
+  con su motivo en vez de aplicar una duración inventada. El efectivo sí
+  es estimable a impacto cero: su nominal no se revaloriza con los tipos.
+- El efectivo por divisa es una fila más de la atribución (antes quedaba
+  fuera y la cobertura podía decir «completa» ignorando caja en divisa
+  extranjera, justo la exposición que el choque de divisa debe explicar).
 - Investigación, no asesoramiento financiero: un choque es un supuesto
   del usuario, no una predicción.
 """
@@ -35,6 +39,10 @@ class ScenarioPosition:
     ticker: str
     currency: str
     value_base: Decimal | None
+    # Efectivo por divisa (CashBalance agregado): entra en el total y en el
+    # choque de divisa como una posicion mas, pero no es «la mayor posicion»
+    # en concentracion ni tiene sensibilidad a tipos que estimar.
+    is_cash: bool = False
 
 
 def _cents(value: Decimal) -> Decimal:
@@ -101,11 +109,17 @@ def build_scenario(
         # La mayor exposicion, tambien si es un corto (valor negativo): si
         # su precio cae, el corto gana. Se identifica la FILA, no el ticker:
         # el mismo ticker en dos carteras son dos posiciones y solo cae una.
-        subject_index = max(
-            (i for i, p in enumerate(positions) if p.value_base is not None),
-            key=lambda i: abs(positions[i].value_base or Decimal("0")),
-        )
-        subject = positions[subject_index].ticker
+        # El efectivo no es una posicion: no puede ser el sujeto de la caida.
+        candidates = [
+            i for i, p in enumerate(positions)
+            if p.value_base is not None and not p.is_cash
+        ]
+        if candidates:
+            subject_index = max(
+                candidates,
+                key=lambda i: abs(positions[i].value_base or Decimal("0")),
+            )
+            subject = positions[subject_index].ticker
 
     contributions: list[dict[str, Any]] = []
     estimable_value = Decimal("0")
@@ -117,6 +131,10 @@ def build_scenario(
         reason: str | None = None
         if value is None:
             reason = "sin_valor_en_divisa_base"
+        elif kind == "rates" and position.is_cash:
+            # El nominal del efectivo no se revaloriza con los tipos (cambia
+            # el interes que genera, no su valor): impacto cero por supuesto.
+            impact = Decimal("0.00")
         elif kind == "rates":
             reason = "sin_sensibilidad_a_tipos_por_posicion"
         elif kind == "currency":
@@ -151,6 +169,7 @@ def build_scenario(
                     float(value + impact) if value is not None and impact is not None else None
                 ),
                 "estimable": impact is not None,
+                "is_cash": position.is_cash,
                 "label": "INFERIDO" if impact is not None else "SIN_DATOS",
                 "reason": reason,
             }
@@ -222,7 +241,7 @@ def build_scenario(
         "limitations": [
             "Escenario desechable sobre la cartera real: no modifica posiciones ni ningún dato guardado.",
             "El impacto es el del supuesto elegido, no una predicción; investigación, no asesoramiento financiero.",
-            "Solo posiciones valoradas en divisa base entran en el total conocido; el efectivo fuera de posiciones no se incluye.",
+            "El total conocido suma posiciones valoradas y efectivo por divisa convertido con FX guardado; lo que no tiene valor en divisa base queda SIN_DATOS y fuera del total.",
             "Sin impuestos ni costes de broker.",
         ],
     }

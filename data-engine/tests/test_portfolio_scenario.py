@@ -157,3 +157,62 @@ def test_servicio_no_persiste_y_valida_contra_schema(db):
         PortfolioWhatIfService().simulate_scenario(
             db, kind="currency", currency="EUR", shock_pct=Decimal("-10"),
         )
+
+
+def test_efectivo_entra_en_divisa_y_total_pero_no_es_la_mayor_posicion():
+    positions = [
+        ScenarioPosition("AAA", "USD", Decimal("1000")),
+        ScenarioPosition("Efectivo USD", "USD", Decimal("9000"), is_cash=True),
+        ScenarioPosition("Efectivo EUR", "EUR", Decimal("500"), is_cash=True),
+    ]
+    out = build_scenario(
+        positions, kind="currency", base_currency="EUR",
+        currency="USD", shock_pct=Decimal("-10"),
+    )
+    by_ticker = {c["ticker"]: c for c in out["contributions"]}
+    # La caja USD se deprecia igual que la posicion USD; el cuadre suma.
+    assert by_ticker["Efectivo USD"]["impact_base"] == pytest.approx(-900.0)
+    assert by_ticker["Efectivo USD"]["is_cash"] is True
+    assert out["total_impact_base"] == pytest.approx(-1000.0)
+    assert out["base_total_known_base"] == pytest.approx(10500.0)
+    assert out["coverage"]["complete"] is True
+    # Concentracion: cae la mayor POSICION, no la caja aunque pese mas.
+    out = build_scenario(
+        positions, kind="concentration", base_currency="EUR", shock_pct=Decimal("-30"),
+    )
+    assert out["subject_ticker"] == "AAA"
+    assert out["total_impact_base"] == pytest.approx(-300.0)
+    # Tipos: el nominal de la caja no se revaloriza (cero estimable); la
+    # posicion sigue SIN_DATOS, no se inventa duracion.
+    out = build_scenario(
+        positions, kind="rates", base_currency="EUR", shock_pp=Decimal("1"),
+    )
+    by_ticker = {c["ticker"]: c for c in out["contributions"]}
+    assert by_ticker["Efectivo USD"]["impact_base"] == 0.0
+    assert by_ticker["AAA"]["impact_base"] is None
+    assert out["total_impact_base"] == pytest.approx(0.0)
+
+
+def test_servicio_incluye_caja_convertida_y_sin_fx_es_sin_datos(db):
+    from app.models.entities import CashBalance, FXRate
+
+    portfolio = Portfolio(name="Main", base_currency="EUR", is_default=True)
+    db.add(portfolio)
+    db.add_all([
+        CashBalance(currency="USD", balance=Decimal("1000"), as_of=date.today()),
+        CashBalance(currency="CHF", balance=Decimal("500"), as_of=date.today()),
+        FXRate(base_currency="EUR", quote_currency="USD",
+               rate=Decimal("0.9"), rate_date=date.today(), source="test"),
+    ])
+    db.commit()
+    out = PortfolioWhatIfService().simulate_scenario(
+        db, kind="currency", currency="USD", shock_pct=Decimal("-10"),
+    )
+    PortfolioWhatIfScenarioOut.model_validate(out)
+    by_ticker = {c["ticker"]: c for c in out["contributions"]}
+    assert by_ticker["Efectivo USD"]["value_base"] == pytest.approx(900.0)
+    assert by_ticker["Efectivo USD"]["impact_base"] == pytest.approx(-90.0)
+    # Sin FX guardado para CHF: SIN_DATOS, cobertura no completa.
+    assert by_ticker["Efectivo CHF"]["impact_base"] is None
+    assert by_ticker["Efectivo CHF"]["label"] == "SIN_DATOS"
+    assert out["coverage"]["complete"] is False

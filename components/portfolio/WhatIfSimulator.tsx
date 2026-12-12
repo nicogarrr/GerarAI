@@ -88,6 +88,12 @@ export default function WhatIfSimulator({ holdings }: { holdings: WhatIfHolding[
                   money: true,
               },
               {
+                  label: ti('portfolio.whatIf.cashValue'),
+                  current: result.current.cash_value_base ?? null,
+                  hypo: result.hypothetical.cash_value_base ?? null,
+                  money: true,
+              },
+              {
                   label: ti('portfolio.whatIf.top1'),
                   current: result.current.concentration.top_1,
                   hypo: result.hypothetical.concentration.top_1,

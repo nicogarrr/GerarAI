@@ -1702,6 +1702,9 @@ class WhatIfDividendOut(BaseModel):
 
 class WhatIfSnapshotOut(BaseModel):
     total_value_base: float | None
+    positions_value_base: float | None = None
+    cash_value_base: float | None = None
+    cash_sin_datos: list[str] = Field(default_factory=list)
     positions: list[WhatIfPositionOut]
     concentration: PortfolioConcentrationOut
     exposures: PortfolioExposuresOut
@@ -1738,6 +1741,7 @@ class WhatIfScenarioContributionOut(BaseModel):
     impact_pct_of_portfolio: float | None
     scenario_value_base: float | None
     estimable: bool
+    is_cash: bool = False
     label: str
     reason: str | None
 
