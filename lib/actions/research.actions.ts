@@ -286,6 +286,9 @@ export type ResearchThesis = {
     insufficient_signature?: { reason?: string | null; engine?: string | null; method?: string | null } | null;
   } | null;
   stale?: boolean;
+  /** Sello Lean opcional (solo si la prueba compiló) y supuestos rivales de expertos. */
+  lean_seal?: unknown;
+  rival_assumptions?: unknown;
   latest_data_at?: string | null;
   created_at: string;
 };

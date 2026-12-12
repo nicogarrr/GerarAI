@@ -1,8 +1,10 @@
 import Link from 'next/link';
 import ExpertTeamRunButton from '@/components/research/ExpertTeamRunButton';
+import { ExpertRivalAssumptions } from '@/components/research/LeanSealBadge';
 import type { ExpertThesis } from '@/lib/actions/expert-thesis.actions';
 import { isInternalSourcePath } from '@/lib/chat/citations';
 import type { TranslateFn } from '@/lib/i18n/translate';
+import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale';
 import type { TranslationKey } from '@/lib/i18n/t';
 
 const EXPERT_KEYS: Record<string, TranslationKey> = {
@@ -62,6 +64,7 @@ export function ExpertThesisPanel({
     formatDate,
     basePath,
     ticker,
+    locale = DEFAULT_LOCALE,
 }: {
     thesis: ExpertThesis | null;
     t: TranslateFn;
@@ -70,6 +73,7 @@ export function ExpertThesisPanel({
     basePath?: string;
     /** Con ticker, el panel se pinta también sin corridas: estado vacío honesto + botón. */
     ticker?: string;
+    locale?: Locale;
 }) {
     if (!thesis || !thesis.sections?.length) {
         if (!ticker) return null;
@@ -166,6 +170,12 @@ export function ExpertThesisPanel({
                     {t('brain.expertTeam.thesis.judgeTimeout')}
                 </p>
             ) : null}
+            <ExpertRivalAssumptions
+                payload={thesis}
+                locale={locale}
+                t={t}
+                expertName={(expert) => (EXPERT_KEYS[expert] ? t(EXPERT_KEYS[expert]) : expert)}
+            />
             {thesis.history?.length ? (
                 <div className="mt-6" data-testid="expert-thesis-history">
                     <h3 className="text-sm font-semibold text-gray-100">{t('brain.expertTeam.thesis.history')}</h3>

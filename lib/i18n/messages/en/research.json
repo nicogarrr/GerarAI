@@ -2409,6 +2409,18 @@
     "reasonNotPublishable": "the model is not publishable",
     "reasonUnverified": "the model could not be verified as publishable"
   },
+  "leanSeal": {
+    "title": "Arithmetic and logic verified, assumptions in plain sight",
+    "hash": "Lean proof · SHA-256",
+    "verifiedAt": "Verified on {date}",
+    "proofLink": "View the proof (.lean)",
+    "note": "The seal covers that scenarios, probabilities and invalidation add up; not that the assumptions will come true."
+  },
+  "rivalAssumptions": {
+    "title": "Experts' rival assumptions",
+    "note": "Alternative assumption sets, each with its own seal. They are not mixed into the published thesis.",
+    "unverified": "Unverified: this rival set did not compile or has not been checked yet."
+  },
   "assistantMetaTitle": "Research assistant",
   "assistantMetaDescription": "The research guide now lives in the Brain.",
   "sourcesMetaTitle": "Sources",
