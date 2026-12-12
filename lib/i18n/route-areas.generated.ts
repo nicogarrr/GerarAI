@@ -83,6 +83,7 @@ export const ROUTE_AREAS: Readonly<Record<string, readonly string[]>> = {
   "/security": [...BASE_AREAS, "security"],
   "/settings": [...BASE_AREAS],
   "/settings/conexiones": [...BASE_AREAS, "alerts"],
+  "/settings/dca": [...BASE_AREAS],
   "/settings/dca-alertas": [...BASE_AREAS],
   "/settings/fiscalidad": [...BASE_AREAS],
   "/settings/ia": [...BASE_AREAS],
