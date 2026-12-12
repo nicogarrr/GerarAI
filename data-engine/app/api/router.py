@@ -51,6 +51,7 @@ from app.api.routes import (
     product_metrics,
     propicks,
     propicks_radar,
+    public_deals,
     recommendations,
     research_assistant,
     reviews,
@@ -120,6 +121,8 @@ api_router.include_router(
     product_metrics.router, prefix="/product-metrics", tags=["product-metrics"]
 )
 api_router.include_router(propicks.router, prefix="/propicks", tags=["propicks"])
+# Public Deals tras flag PUBLIC_DEALS_ENABLED (apagado: la ruta responde 404).
+api_router.include_router(public_deals.router, prefix="/public-deals", tags=["public-deals"])
 api_router.include_router(recommendations.router, prefix="/recommendations", tags=["recommendations"])
 api_router.include_router(propicks_radar.router, prefix="/propicks", tags=["propicks"])
 api_router.include_router(plan.router, prefix="/plan", tags=["plan"])
