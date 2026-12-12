@@ -34,7 +34,7 @@ import {
     getKnowledgeGraph, syncKnowledgeGraph, getKnowledgeNeighborhood,
 } from '@/lib/actions/research-tools.actions';
 
-const okJson = (payload: unknown = {}) => ({ ok: true, status: 200, json: async () => payload } as Response);
+const okJson = (payload: unknown = {}) => ({ ok: true, status: 200, headers: new Headers(), json: async () => payload } as Response);
 const lastUrl = () => String(fetchMock.mock.calls.at(-1)?.[0]);
 const lastInit = () => fetchMock.mock.calls.at(-1)?.[1] as RequestInit;
 const lastBody = () => JSON.parse(String(lastInit().body));
@@ -52,12 +52,12 @@ beforeEach(() => {
 
 describe('requestJson: errores honestos', () => {
     it('error con JSON -> AppError con el detalle del backend, no "500 Internal"', async () => {
-        fetchMock.mockResolvedValue({ ok: false, status: 422, statusText: 'Unprocessable', json: async () => ({ detail: 'ticker desconocido' }) } as Response);
+        fetchMock.mockResolvedValue({ ok: false, status: 422, statusText: 'Unprocessable', headers: new Headers(), json: async () => ({ detail: 'ticker desconocido' }) } as Response);
         await expect(getManagementCredibility('AAPL')).rejects.toMatchObject({ code: 'RESEARCH_API_ERROR', statusCode: 422, message: 'ticker desconocido' });
     });
 
     it('error sin JSON conserva el estado HTTP', async () => {
-        fetchMock.mockResolvedValue({ ok: false, status: 503, statusText: 'Service Unavailable', json: async () => { throw new Error('html'); } } as unknown as Response);
+        fetchMock.mockResolvedValue({ ok: false, status: 503, statusText: 'Service Unavailable', headers: new Headers(), json: async () => { throw new Error('html'); } } as unknown as Response);
         await expect(getManagementCredibility('AAPL')).rejects.toMatchObject({ message: '503 Service Unavailable', statusCode: 503 });
     });
 
@@ -67,7 +67,7 @@ describe('requestJson: errores honestos', () => {
     });
 
     it('204 -> undefined sin romper', async () => {
-        fetchMock.mockResolvedValue({ ok: true, status: 204, json: async () => { throw new Error('empty'); } } as unknown as Response);
+        fetchMock.mockResolvedValue({ ok: true, status: 204, headers: new Headers(), json: async () => { throw new Error('empty'); } } as unknown as Response);
         await expect(installKnowledgeDefaults()).resolves.toBeUndefined();
         expect(revalidatePath).toHaveBeenCalledWith('/knowledge');
     });
@@ -105,9 +105,9 @@ describe('biblioteca de conocimiento', () => {
     });
 
     it('getKnowledgeDocument: 404 -> null; otro error propaga', async () => {
-        fetchMock.mockResolvedValue({ ok: false, status: 404, statusText: 'Not Found', json: async () => ({ detail: 'no existe' }) } as Response);
+        fetchMock.mockResolvedValue({ ok: false, status: 404, statusText: 'Not Found', headers: new Headers(), json: async () => ({ detail: 'no existe' }) } as Response);
         expect(await getKnowledgeDocument(9)).toBeNull();
-        fetchMock.mockResolvedValue({ ok: false, status: 500, statusText: 'ISE', json: async () => ({}) } as Response);
+        fetchMock.mockResolvedValue({ ok: false, status: 500, statusText: 'ISE', headers: new Headers(), json: async () => ({}) } as Response);
         await expect(getKnowledgeDocument(9)).rejects.toMatchObject({ statusCode: 500 });
     });
 
