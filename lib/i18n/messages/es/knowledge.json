@@ -127,6 +127,8 @@
   "correctAsNew": "Corregir como nueva versión",
   "revisionProposed": "Revisión propuesta",
   "principleReviseFormAria": "Corregir como nueva versión el principio: {principle}",
+  "principleLabel": "Principio corregido",
+  "categoryLabel": "Categoría",
   "conditionsPlaceholder": "Condiciones, separadas por comas",
   "exceptionsPlaceholder": "Excepciones, separadas por comas",
   "createRevision": "Crear revisión",

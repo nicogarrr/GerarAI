@@ -414,7 +414,6 @@
     "stepCapture": "Screenshot",
     "stepPositions": "Positions",
     "stepConfirm": "Confirm",
-    "chooseAria": "Choose screenshot",
     "chooseCta": "Choose screenshot",
     "chooseHint": "Include the positions and the quantity header.",
     "chooseFormats": "PNG, JPEG or WebP · up to 2 MB",

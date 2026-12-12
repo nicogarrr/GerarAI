@@ -70,6 +70,8 @@
   "fichaUploadPrimarySource": "Sube una fuente primaria",
   "fichaDocUploaded": "Documento subido",
   "fichaDocTitlePh": "Título del documento",
+  "fichaDocUrlLabel": "URL del documento",
+  "fichaDocSourceTypeLabel": "Tipo de fuente",
   "fichaUpload": "Subir",
   "fichaImportFromUrl": "Importar desde una URL",
   "fichaDocImported": "Documento importado",

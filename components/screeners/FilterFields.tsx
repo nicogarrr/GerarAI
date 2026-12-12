@@ -170,14 +170,14 @@ export function CriterionFields({ suffix = '', initialLeft = '', initialRight = 
         <MetricPicker id={`${id}-left`} name={`left${suffix}`} onChange={setLeft} options={options} placeholder={t('screener.chooseMetric')} required={required} value={left} />
       </div>
       <div role="radiogroup" aria-label={t('screener.comparisonAria')} className="grid grid-cols-6 gap-1 rounded-lg border border-gray-800 p-1">
-        {OPERATORS.map(({ value, symbol: sym, key: opKey }) => { const label = t(`screener.operators.${opKey}`); return <label className={cn('flex min-h-11 cursor-pointer items-center justify-center rounded-md text-base transition-colors', operator === value ? 'bg-teal-400/10 text-teal-300' : 'text-gray-400 hover:bg-gray-800')} key={value} title={label}>
+        {OPERATORS.map(({ value, symbol: sym, key: opKey }) => { const label = t(`screener.operators.${opKey}`); return <label className={cn('flex min-h-11 cursor-pointer items-center justify-center rounded-md text-base transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-teal-400', operator === value ? 'bg-teal-400/10 text-teal-300' : 'text-gray-400 hover:bg-gray-800')} key={value} title={label}>
           <input aria-label={label} checked={operator === value} className="sr-only" name={`operator${suffix}`} onChange={() => setOperator(value)} type="radio" value={value} />{sym}
         </label>; })}
       </div>
       <div className="min-w-0">
         <div className="mb-1.5 flex items-center justify-between gap-2"><label className="text-sm font-medium text-gray-200" htmlFor={`${id}-right`}>{rightMode === 'valor' ? t('screener.valueLabel') : t('screener.otherMetricLabel')}{required ? ' *' : ''}</label>
           <div role="radiogroup" aria-label={t('screener.comparisonTypeAria')} className="flex rounded-md border border-gray-800 p-0.5 text-xs">
-            {([['valor', t('screener.valueLabel')], ['metrica', t('screener.metricLabel')]] as const).map(([mode, text]) => <label className={cn('flex min-h-11 cursor-pointer items-center justify-center rounded px-2.5 py-1.5 sm:min-h-0', rightMode === mode ? 'bg-teal-400/10 text-teal-300' : 'text-gray-400')} key={mode}><input checked={rightMode === mode} className="sr-only" name={`right-mode${suffix}`} onChange={() => setRightMode(mode)} type="radio" value={mode} />{text}</label>)}
+            {([['valor', t('screener.valueLabel')], ['metrica', t('screener.metricLabel')]] as const).map(([mode, text]) => <label className={cn('flex min-h-11 cursor-pointer items-center justify-center rounded px-2.5 py-1.5 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-teal-400 sm:min-h-0', rightMode === mode ? 'bg-teal-400/10 text-teal-300' : 'text-gray-400')} key={mode}><input checked={rightMode === mode} className="sr-only" name={`right-mode${suffix}`} onChange={() => setRightMode(mode)} type="radio" value={mode} />{text}</label>)}
           </div>
         </div>
         {rightMode === 'valor' ? <div className="flex items-center gap-2">
@@ -208,7 +208,7 @@ export function DirectionToggle({ name, value, onChange }: { name: string; value
   const t = useT();
   return <div><span className={fieldLabel}>{t('screener.orderLabel')}</span>
     <div role="radiogroup" aria-label={t('screener.orderLabel')} className="grid grid-cols-2 gap-1 rounded-lg border border-gray-800 p-1">
-      {([['desc', t('screener.directionDesc')], ['asc', t('screener.directionAsc')]] as const).map(([v, text]) => <label className={cn('flex min-h-11 cursor-pointer items-center justify-center rounded-md px-2 text-center text-xs transition-colors sm:min-h-9', value === v ? 'bg-teal-400/10 text-teal-300' : 'text-gray-400 hover:bg-gray-800')} key={v}>
+      {([['desc', t('screener.directionDesc')], ['asc', t('screener.directionAsc')]] as const).map(([v, text]) => <label className={cn('flex min-h-11 cursor-pointer items-center justify-center rounded-md px-2 text-center text-xs transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-teal-400 sm:min-h-9', value === v ? 'bg-teal-400/10 text-teal-300' : 'text-gray-400 hover:bg-gray-800')} key={v}>
         <input checked={value === v} className="sr-only" name={name} onChange={() => onChange(v)} type="radio" value={v} />{text}
       </label>)}
     </div>
