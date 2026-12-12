@@ -314,7 +314,10 @@
   },
   "notice": {
     "title": "Orientativo, no es asesoramiento fiscal",
-    "body": "Los importes son un borrador de trabajo calculado solo a partir de los datos importados en GerarAI: no incluyen otros brókeres, cuentas, rentas ni pérdidas de ejercicios anteriores que no consten aquí. No son una declaración lista para presentar ni asesoramiento fiscal, y la responsabilidad de declarar la totalidad de tus rentas es tuya. Contrástalos con tus extractos y con el borrador de la AEAT y, si tienes dudas, con un asesor fiscal. GerarAI no presenta nada ante la AEAT ni actúa en tu nombre."
+    "body": "Los importes son un borrador de trabajo calculado solo a partir de los datos importados en GerarAI: no incluyen otros brókeres, cuentas, rentas ni pérdidas de ejercicios anteriores que no consten aquí. No son una declaración lista para presentar ni asesoramiento fiscal, y la responsabilidad de declarar la totalidad de tus rentas es tuya. Contrástalos con tus extractos y con el borrador de la AEAT y, si tienes dudas, con un asesor fiscal. GerarAI no presenta nada ante la AEAT ni actúa en tu nombre.",
+    "sources": "Fuentes oficiales:",
+    "manual": "Manual práctico Renta 2025 (AEAT)",
+    "modelo": "Modelo 100 (AEAT)"
   },
   "assistant": {
     "title": "Asistente de la renta",
@@ -443,5 +446,36 @@
   },
   "noReportNext": "Siguiente paso: comprueba que tus operaciones estén importadas en Cartera y pulsa «Regenerar». Sin operaciones completas, el informe no puede cuadrar.",
   "noReportAction": "Revisar operaciones en Cartera",
-  "helpJourney": "Recorrido: fiscalidad española"
+  "helpJourney": "Recorrido: fiscalidad española",
+  "pdf": {
+    "title": "Informe orientativo de la renta {year}",
+    "disclaimer": "Ayuda de cálculo orientativa a partir de tus datos importados: no es asesoramiento fiscal personalizado ni una declaración presentada. Contrasta cada cifra con los extractos de tu bróker y con el borrador de la AEAT; si dudas, acude a un asesor fiscal colegiado. GerarAI no presenta nada ante la AEAT.",
+    "summaryTitle": "Resumen del ejercicio",
+    "colConcept": "Concepto",
+    "dividendsGross": "Dividendos brutos",
+    "withholding": "Retenciones soportadas",
+    "realized": "Ganancias/pérdidas realizadas",
+    "blocked": "Pérdidas bloqueadas (regla de los 2 meses)",
+    "boxesTitle": "Casillas del Modelo 100",
+    "colBox": "Casilla",
+    "boxesBasis": "Mapeo verificado para la Renta 2025 (Orden HAC/277/2026). En Renta Web, una fila por valor con el desglose de ventas de abajo.",
+    "boxesUnavailable": "Casillas no disponibles para este ejercicio.",
+    "salesTitle": "Ventas (una fila por transmisión)",
+    "colTicker": "Valor",
+    "colDate": "Fecha",
+    "colDisposal": "Transmisión EUR",
+    "colAcquisition": "Adquisición EUR",
+    "colResult": "Resultado EUR",
+    "dividendsTitle": "Dividendos por valor",
+    "warningsTitle": "Lo que falta o no cuadra",
+    "warnFx": "Falta algún tipo de cambio: los totales afectados van en N/D.",
+    "warnManual": "Hay casos marcados para revisión manual.",
+    "warnStale": "El informe guardado no coincide con los datos actuales: regenéralo antes de usarlo.",
+    "noWarnings": "Sin avisos de incompletitud en los datos importados. Aun así, contrasta con tus extractos: GerarAI solo ve lo que importaste.",
+    "notCoveredTitle": "Qué no cubre este informe",
+    "notCovered": "Solo rentas de tu cartera importada (ventas, dividendos e intereses). No incluye rendimientos del trabajo, inmuebles, actividades económicas, deducciones personales o autonómicas ni pérdidas de ejercicios anteriores no registradas aquí.",
+    "sourcesTitle": "Fuentes oficiales AEAT",
+    "unavailable": "Informe fiscal no disponible para este ejercicio."
+  },
+  "pdfButton": "Descargar informe (PDF)"
 }
