@@ -413,6 +413,25 @@ def export_thesis_pdf_for_ticker(db: Session, ticker: str) -> tuple[bytes, str]:
     if not thesis:
         raise ValueError(f"No hay ninguna versión de tesis para {company.ticker}")
 
+    # Con el flag de expertos, un borrador más nuevo (p. ej. el veredicto
+    # del equipo) no sustituye en el PDF a la tesis publicada: se exporta
+    # la publicada y la sección de expertos se añade rotulada abajo.
+    if not shared_thesis and thesis.status != "published":
+        from app.core.config import get_settings
+
+        if get_settings().thesis_pdf_expert_section_enabled:
+            published = db.scalar(
+                select(ThesisVersion)
+                .where(
+                    ThesisVersion.company_id == company.id,
+                    ThesisVersion.status == "published",
+                )
+                .order_by(desc(ThesisVersion.version))
+                .limit(1)
+            )
+            if published is not None:
+                thesis = published
+
     sections_stmt = (
         select(ThesisSection)
         .where(ThesisSection.thesis_version_id == thesis.id)
@@ -451,6 +470,37 @@ def export_thesis_pdf_for_ticker(db: Session, ticker: str) -> tuple[bytes, str]:
     lean_seal = lean_seal_of(thesis) if not reason else None
     if lean_seal is not None:
         decision_summary.extend(lean_seal_lines(lean_seal))
+    # Cableado total equipo 2 (tras flag apagado): el veredicto del equipo
+    # de expertos se persiste como borrador de tesis aparte
+    # (expert_team.thesis_store, sección section_key="expert_team"), así
+    # que el PDF de la tesis publicada no lo incluía nunca y el de un
+    # borrador de expertos sustituía a la tesis. Con el flag, si la
+    # versión exportada no trae ya la sección, se añade la última del
+    # tenant para la empresa, rotulada como borrador no publicado. Nunca
+    # en tesis compartida de otro tenant ni con la valoración retenida.
+    if not reason and not shared_thesis:
+        from app.core.config import get_settings
+
+        if get_settings().thesis_pdf_expert_section_enabled and not any(
+            s.section_key == "expert_team" for s in sections
+        ):
+            expert_section = db.scalar(
+                select(ThesisSection)
+                .where(
+                    ThesisSection.company_id == company.id,
+                    ThesisSection.section_key == "expert_team",
+                    ThesisSection.thesis_version_id != thesis.id,
+                )
+                .order_by(desc(ThesisSection.id))
+                .limit(1)
+            )
+            if expert_section is not None and (expert_section.body or "").strip():
+                pdf_sections.append(
+                    PdfSection(
+                        title="Equipo de expertos (borrador, no publicado)",
+                        body=expert_section.body or "",
+                    )
+                )
     citations: list[str] = []
     tiers: set[str] = set()
     has_evidence = False

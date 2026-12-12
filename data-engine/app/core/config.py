@@ -715,6 +715,10 @@ class Settings(BaseSettings):
     sotp_agents_narrative_enabled: bool = True
     # Tesis v2 de nivel comité (TIR para el accionista + 15 secciones) tras la tesis; nunca la bloquea.
     thesis_v2_enabled: bool = True
+    # Cableado total equipo 2: el PDF de la tesis incluye la última sección
+    # del equipo de expertos (borrador aparte) rotulada como no publicada.
+    # Apagado por defecto; encender con THESIS_PDF_EXPERT_SECTION_ENABLED=true.
+    thesis_pdf_expert_section_enabled: bool = False
     # Equipo de expertos de la tesis (Recopilador, mezcla de analistas, escéptico) tras confirmar la tesis,
     # y su trabajo como entrada citada de la tesis v2. Independiente de EXPERT_TEAM_ENABLED (chat, workflow
     # y paso previo a la valoración): hasta tres llamadas LLM más por tesis, con tope de 180 s; si fallan o
