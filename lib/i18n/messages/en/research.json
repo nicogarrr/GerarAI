@@ -3205,5 +3205,24 @@
   },
   "optionsChainRich": {
     "disclaimer": "Delayed CBOE chain (≥15 min, may be from the previous session outside market hours): educational reference, not an executable price or a recommendation. IV and Greeks come from the source."
+  },
+  "thesisWatch": {
+    "heading": "Thesis milestones",
+    "sincePublished": "What changed since v{version} was published",
+    "noItems": "No milestones declared in v{version}.",
+    "noChanges": "No changes recorded since publication.",
+    "pending": "Change pending incorporation",
+    "assumption": "Published assumption",
+    "evidence": "Evidence",
+    "source": "Open source",
+    "keep": "Keep thesis",
+    "update": "Update (v{version} draft)",
+    "discard": "Discard",
+    "decided": "Decision saved: {decision}",
+    "error": "The decision could not be saved.",
+    "position": "Position",
+    "noPosition": "No position",
+    "expectedWindow": "Expected window",
+    "dependsOn": "Depends on {kind}"
   }
 }
