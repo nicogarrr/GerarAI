@@ -34,7 +34,24 @@ const AccountStatusNotice = ({ state, onBack }: Props) => {
                 {t(pending ? 'auth.pendingAccount.pendingBody' : 'auth.pendingAccount.rejectedBody')}
             </p>
             {pending && (
-                <p className="mt-3 text-sm text-gray-500">{t('auth.pendingAccount.pendingHint')}</p>
+                <>
+                    <p className="mt-3 text-sm text-gray-500">{t('auth.pendingAccount.pendingHint')}</p>
+                    <p className="mt-4 text-sm text-gray-400">{t('auth.pendingAccount.pendingLearn')}</p>
+                    <div className="mt-1 flex flex-wrap gap-x-5">
+                        <Link
+                            href="/metodologia"
+                            className="inline-flex min-h-11 items-center text-sm font-semibold text-teal-300 underline-offset-4 hover:text-teal-200 hover:underline"
+                        >
+                            {t('auth.pendingAccount.pendingMethodologyLink')}
+                        </Link>
+                        <Link
+                            href="/help"
+                            className="inline-flex min-h-11 items-center text-sm font-semibold text-teal-300 underline-offset-4 hover:text-teal-200 hover:underline"
+                        >
+                            {t('auth.pendingAccount.pendingHelpLink')}
+                        </Link>
+                    </div>
+                </>
             )}
             <Link
                 href="/sign-in"
