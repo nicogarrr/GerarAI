@@ -320,9 +320,12 @@ def parse_xtb_sheet(rows: list[list[object]]) -> TransactionImportPreviewRespons
 
 def preview_xtb_workbook(file_bytes: bytes) -> TransactionImportPreviewResponse | None:
     """Abre el xlsx y busca en todas las hojas la de operaciones de efectivo de XTB (None si no hay)."""
-    from app.services.document_ingestion_service import guard_ooxml_zip  # noqa: PLC0415
+    from app.services.document_ingestion_service import guard_ooxml_zip, guard_xlsx_dimensions  # noqa: PLC0415
 
     guard_ooxml_zip(file_bytes)
+    # Misma guarda anti hoja dispersa que la ingesta: este lector recorre
+    # TODAS las hojas enteras antes de decidir si es XTB.
+    guard_xlsx_dimensions(file_bytes)
     try:
         import openpyxl  # noqa: PLC0415
 
