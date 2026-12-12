@@ -26,6 +26,26 @@ const SORT_LABEL_KEYS = {
     profitability: 'propicks.content.sort.profitability',
 } as const satisfies Record<ProPicksFilters['sortBy'], string>;
 
+/** Presupuesto de la generación del embudo (A13): sin él, si la acción se
+    queda colgada el usuario se queda en «cargando» sin plazo ni error.
+    Joyas/Backtest ya usan este patrón (GemsView, ProPicksTabs). */
+const PROPICKS_GENERATE_TIMEOUT_MS = 60_000;
+
+/**
+ * Acota la espera de una acción de servidor: si la acción se queda colgada
+ * (cola de Next, transporte sin respuesta), la espera termina en error
+ * declarado en vez de dejar la vista en «cargando» para siempre. Devuelve
+ * null al agotar el presupuesto; la promesa perdedora sigue su curso sin
+ * tocar el estado. Mismo patrón que GemsView/ProPicksTabs.
+ */
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), ms);
+    });
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 // Date.parse normalizes some impossible dates, so verify the civil day first.
 function isValidRunDate(value: string | null): value is string {
     if (typeof value !== 'string') return false;
@@ -165,7 +185,14 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
         setError(null);
         setRefreshStatus(null);
         try {
-            const run = await generateFunnelRunNow();
+            const run = await withTimeout(generateFunnelRunNow(), PROPICKS_GENERATE_TIMEOUT_MS);
+            if (run === null) {
+                // La generación sigue su curso en el servidor (el run puede
+                // completarse y el reintento lo leerá); aquí solo se declara
+                // que no respondió en plazo, sin dejar «cargando» para siempre.
+                setError(t('propicks.content.generateTimeout'));
+                return;
+            }
             if ('error' in run) {
                 setError(t('propicks.content.generateError'));
                 return;

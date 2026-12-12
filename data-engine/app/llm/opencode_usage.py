@@ -16,7 +16,9 @@ nunca inventa cifras.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
+import time
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 
@@ -27,6 +29,86 @@ logger = logging.getLogger(__name__)
 #: Tope de espera derivada de un Retry-After: un proveedor pidiendo mas de
 #: 24 h equivale a "no vuelvas hoy"; se respeta como mucho 24 h.
 MAX_RETRY_AFTER_SECONDS = 24 * 3600.0
+
+#: Caché en proceso del ``weekly.resetsAt`` de Go (fecha REAL de renovación
+#: de la cuota semanal, que el breaker local no conoce: su tope es 24 h).
+#: La escribe ``GET /llm/usage`` (que ya consulta /usage) y la lee
+#: ``GET /llm/availability`` cuando el motivo es cuota/pago. Solo es una
+#: lectura de uso del proveedor (nunca gasta tokens ni genera); TTL corto
+#: para no servir una fecha vieja si la cuota se repuso por otro camino.
+GO_RESETS_CACHE_TTL_SECONDS = 900.0
+_go_resets_cache: dict[str, object] = {"resets_at": None, "at": 0.0}
+
+
+def _parse_resets_at(value: object) -> str | None:
+    """ISO-8601 de ``resetsAt`` validado; None si no es fecha futura legible."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+    if moment <= datetime.now(UTC):
+        return None
+    return value
+
+
+def remember_go_quota(raw: dict | None) -> str | None:
+    """Guarda el ``weekly.resetsAt`` de un payload ``/usage`` ya leído.
+
+    Lo llama ``GET /llm/usage`` tras su consulta real a Go. Devuelve la
+    fecha guardada (o None si el payload no trae una válida). Nunca lanza.
+    """
+    resets_at = None
+    try:
+        usage = raw.get("usage") if isinstance(raw, dict) else None
+        weekly = usage.get("weekly") if isinstance(usage, dict) else None
+        resets_at = _parse_resets_at(weekly.get("resetsAt")) if isinstance(weekly, dict) else None
+    except Exception:  # noqa: BLE001 - el panel de uso no puede romperse por esto
+        resets_at = None
+    if resets_at is not None:
+        _go_resets_cache["resets_at"] = resets_at
+        _go_resets_cache["at"] = time.monotonic()
+    return resets_at
+
+
+def cached_go_weekly_resets_at() -> str | None:
+    """``weekly.resetsAt`` recordado por ``/llm/usage``, si sigue vigente."""
+    resets_at = _go_resets_cache.get("resets_at")
+    at = _go_resets_cache.get("at")
+    if not isinstance(resets_at, str) or not isinstance(at, float):
+        return None
+    if time.monotonic() - at > GO_RESETS_CACHE_TTL_SECONDS:
+        return None
+    return _parse_resets_at(resets_at)
+
+
+def fetch_cached_go_weekly_resets_at(
+    base_url: str,
+    api_key: str,
+    *,
+    session: str | None = None,
+) -> str | None:
+    """``weekly.resetsAt`` de Go, con caché de 15 min y sin gastar tokens.
+
+    Solo se llama cuando la disponibilidad ya está en pausa por cuota/pago:
+    la primera lectura tras la pausa hace UNA consulta real a ``/usage``
+    (timeout 5 s); las siguientes reutilizan la caché. Ante cualquier fallo
+    devuelve None y el aviso cae al fallback («al menos N horas»). Síncrono
+    a propósito: el endpoint de disponibilidad es ``def`` y FastAPI lo corre
+    en threadpool, sin bucle de eventos en curso.
+    """
+    cached = cached_go_weekly_resets_at()
+    if cached is not None:
+        return cached
+    try:
+        raw = asyncio.run(fetch_go_usage(base_url, api_key, session=session))
+    except Exception as exc:  # noqa: BLE001 - sin fecha real, fallback honesto
+        logger.warning("opencode usage: no se pudo leer resetsAt (%s)", type(exc).__name__)
+        return None
+    return remember_go_quota(raw)
 
 
 def parse_retry_after(value: str | None) -> float | None:

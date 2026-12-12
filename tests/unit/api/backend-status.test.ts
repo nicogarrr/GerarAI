@@ -1,0 +1,81 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// La ruta lee FMP_BACKEND_URL al cargar el módulo (como en el runtime de Next):
+// hay que fijarlo ANTES de importarla.
+vi.hoisted(() => {
+    process.env.FMP_BACKEND_URL = 'http://backend:8000';
+});
+
+import { GET } from '@/app/api/backend-status/route';
+
+const fetchMock = vi.fn();
+vi.stubGlobal('fetch', fetchMock);
+
+beforeEach(() => {
+    fetchMock.mockReset();
+});
+
+const upstream = (status: number, body: unknown) =>
+    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+// A13 H2: /api/backend-status solo decía ok/down, sin versión ni motivo: desde
+// fuera no se podía confirmar qué despliegue estaba vivo ni distinguir caído
+// de degradado. Ahora propaga la version del /api/health del backend y el
+// motivo cuando el estado no es ok.
+describe('/api/backend-status: version y motivo', () => {
+    it('backend ok: {status: ok, version} y llama a /api/health del backend', async () => {
+        fetchMock.mockResolvedValueOnce(
+            upstream(200, { status: 'ok', database: 'ok', version: 'main-22db97ba', schema: [] }),
+        );
+        const res = await GET();
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ status: 'ok', version: 'main-22db97ba' });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(String(fetchMock.mock.calls[0][0])).toBe('http://backend:8000/api/health');
+        expect(res.headers.get('Cache-Control')).toBe('no-store');
+    });
+
+    it('backend ok sin version: {status: ok} sin campo version', async () => {
+        fetchMock.mockResolvedValueOnce(upstream(200, { status: 'ok', database: 'ok', schema: [] }));
+        const res = await GET();
+        expect(await res.json()).toEqual({ status: 'ok' });
+    });
+
+    it('backend degradado por BD: {status: degraded, version, reason: database}', async () => {
+        fetchMock.mockResolvedValueOnce(
+            upstream(200, { status: 'degraded', database: 'error:OperationalError', version: 'main-22db97ba', schema: [] }),
+        );
+        const res = await GET();
+        expect(await res.json()).toEqual({ status: 'degraded', version: 'main-22db97ba', reason: 'database' });
+    });
+
+    it('backend degradado por esquema: reason schema', async () => {
+        fetchMock.mockResolvedValueOnce(
+            upstream(200, { status: 'degraded', database: 'ok', version: 'main-22db97ba', schema: [{ error: 'MigrationError' }] }),
+        );
+        const res = await GET();
+        expect(await res.json()).toEqual({ status: 'degraded', version: 'main-22db97ba', reason: 'schema' });
+    });
+
+    it('backend degradado sin detalle: reason degraded', async () => {
+        fetchMock.mockResolvedValueOnce(
+            upstream(200, { status: 'degraded', database: 'ok', version: 'main-22db97ba', schema: [] }),
+        );
+        const res = await GET();
+        expect(await res.json()).toEqual({ status: 'degraded', version: 'main-22db97ba', reason: 'degraded' });
+    });
+
+    it('backend sin red: {status: down, reason: unreachable}', async () => {
+        fetchMock.mockRejectedValueOnce(new Error('ECONNREFUSED'));
+        const res = await GET();
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ status: 'down', reason: 'unreachable' });
+    });
+
+    it('backend con HTTP 500: {status: down, reason: unreachable}', async () => {
+        fetchMock.mockResolvedValueOnce(upstream(500, { detail: 'boom' }));
+        const res = await GET();
+        expect(await res.json()).toEqual({ status: 'down', reason: 'unreachable' });
+    });
+});
