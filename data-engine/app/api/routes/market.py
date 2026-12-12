@@ -86,10 +86,37 @@ def _fetch_index(client: httpx.Client, symbol: str) -> dict | None:
             return None
         timestamps = result.get("timestamp") or []
         last_idx = valid[-1][0]
-        observed_at = timestamps[last_idx] if last_idx < len(timestamps) else None
+        candle_at = timestamps[last_idx] if last_idx < len(timestamps) else None
+        meta = result.get("meta") or {}
+        # El timestamp de la vela diaria es el INICIO de la sesión (09:30 NY
+        # en índices, 00:00 en futuros, 19:00 NY = 00:00 UTC en BTC), no la
+        # hora de actualización: pintarlo como «Actualizado 09:30» era falso
+        # y mezclaba días (BTC del sábado bajo «Sesión del viernes»). La
+        # observación real es regularMarketTime; la sesión es el día de la
+        # vela en la zona del mercado, declarado aparte.
+        market_time = meta.get("regularMarketTime")
+        observed_at = (
+            int(market_time)
+            if isinstance(market_time, (int, float))
+            and not isinstance(market_time, bool)
+            and math.isfinite(market_time)
+            and market_time > 0
+            else candle_at
+        )
+        session_date = None
+        tz_name = meta.get("exchangeTimezoneName")
+        if isinstance(candle_at, (int, float)) and not isinstance(candle_at, bool) \
+                and isinstance(tz_name, str) and tz_name:
+            try:
+                from zoneinfo import ZoneInfo
+
+                session_date = datetime.fromtimestamp(candle_at, ZoneInfo(tz_name)).date().isoformat()
+            except (KeyError, ValueError, OverflowError, OSError):
+                session_date = None
         return {
             "symbol": symbol,
             "priceAsOf": observed_at,
+            "sessionDate": session_date,
             "price": round(float(last), 2),
             "change": round(float(change), 2),
             "changePercent": round(change_percent, 2),
