@@ -88,6 +88,13 @@ export default async function SecurityPage() {
                 description={t('security.page.dataDescription')}
             >
                 <PrivacySettings email={user.email ?? ''} />
+                <p className="mt-4 text-sm text-gray-400">
+                    {t('security.page.journalExportNote')}{' '}
+                    <Link className="inline-flex min-h-11 items-center text-teal-300 underline hover:text-teal-200" href="/export">
+                        {t('security.page.journalExportLink')}
+                    </Link>
+                    .
+                </p>
             </Panel>
 
             <InstallApp />

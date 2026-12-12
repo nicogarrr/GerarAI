@@ -79,7 +79,9 @@
     "dataTitle": "Data and account",
     "dataDescription": "Export a copy or delete the account and all its data.",
     "sessionsTitle": "Sessions and devices",
-    "sessionsDescription": "Where your account is signed in. Close any session you do not recognise; the current one ends by signing out."
+    "sessionsDescription": "Where your account is signed in. Close any session you do not recognise; the current one ends by signing out.",
+    "journalExportNote": "Looking only for one year of your decision journal or your theses for Obsidian?",
+    "journalExportLink": "That lives in Journal and thesis export"
   },
   "password": {
     "currentLabel": "Current password",
