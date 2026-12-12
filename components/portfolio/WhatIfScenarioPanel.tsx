@@ -1,0 +1,203 @@
+'use client';
+
+import { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Panel } from '@/components/ui/panel';
+import {
+    simulatePortfolioWhatIfScenario,
+    type PortfolioWhatIfScenario,
+} from '@/lib/actions/portfolio.actions';
+import { useFormat, useT } from '@/lib/i18n/client';
+import type { WhatIfHolding } from '@/components/portfolio/WhatIfSimulator';
+
+type ScenarioKind = 'currency' | 'concentration' | 'rates';
+
+/**
+ * Choques de riesgo con atribución por posición (divisa, concentración,
+ * tipos), junto al simulador de vender/aportar y sin persistir nada.
+ * Muestra qué posiciones explican el impacto, cuáles quedan sin datos y
+ * qué supuesto se usó; las contribuciones suman el total al céntimo.
+ */
+export default function WhatIfScenarioPanel({ holdings }: { holdings: WhatIfHolding[] }) {
+    const ti = useT();
+    const f = useFormat();
+    const currencies = [...new Set(holdings.map((h) => h.nativeCurrency.toUpperCase()))].sort();
+    const [kind, setKind] = useState<ScenarioKind>('currency');
+    const [currency, setCurrency] = useState(currencies.find((c) => c !== 'EUR') ?? currencies[0] ?? '');
+    const [shock, setShock] = useState('-10');
+    const [result, setResult] = useState<PortfolioWhatIfScenario | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [isRunning, setIsRunning] = useState(false);
+
+    if (holdings.length === 0) return null;
+
+    async function handleRun() {
+        setError(null);
+        setResult(null);
+        const value = Number(shock.replace(',', '.'));
+        if (!Number.isFinite(value) || value === 0 || (kind !== 'currency' && value > 0 && kind === 'concentration')) {
+            setError(ti('portfolio.whatIf.scenario.failed'));
+            return;
+        }
+        setIsRunning(true);
+        try {
+            const out = await simulatePortfolioWhatIfScenario({
+                kind,
+                shockPct: kind === 'rates' ? null : value,
+                currency: kind === 'currency' ? currency : null,
+                shockPp: kind === 'rates' ? value : null,
+            });
+            setResult(out);
+        } catch {
+            setError(ti('portfolio.whatIf.scenario.failed'));
+        } finally {
+            setIsRunning(false);
+        }
+    }
+
+    const money = (value: number | null | undefined) =>
+        value == null || !result ? ti('portfolio.whatIf.noData') : f.formatMoney(value, result.base_currency);
+    const pct = (value: number | null | undefined) =>
+        value == null ? '—' : f.formatPercent(value, { fromRatio: true });
+
+    return (
+        <Panel title={ti('portfolio.whatIf.scenario.title')}>
+            <p className="text-sm text-gray-300">{ti('portfolio.whatIf.scenario.subtitle')}</p>
+            <div className="mt-4 grid gap-4 sm:grid-cols-3">
+                <label className="block text-sm">
+                    <span className="mb-1 block font-medium">{ti('portfolio.whatIf.scenario.kind')}</span>
+                    <select
+                        value={kind}
+                        onChange={(e) => {
+                            const next = e.target.value as ScenarioKind;
+                            setKind(next);
+                            setShock(next === 'concentration' ? '-30' : next === 'rates' ? '1' : '-10');
+                        }}
+                        className="w-full rounded-md border border-gray-600 bg-gray-800 px-3 py-2 text-gray-100"
+                    >
+                        <option value="currency">{ti('portfolio.whatIf.scenario.kindCurrency')}</option>
+                        <option value="concentration">{ti('portfolio.whatIf.scenario.kindConcentration')}</option>
+                        <option value="rates">{ti('portfolio.whatIf.scenario.kindRates')}</option>
+                    </select>
+                </label>
+                {kind === 'currency' && (
+                    <label className="block text-sm">
+                        <span className="mb-1 block font-medium">{ti('portfolio.whatIf.scenario.currency')}</span>
+                        <select
+                            value={currency}
+                            onChange={(e) => setCurrency(e.target.value)}
+                            className="w-full rounded-md border border-gray-600 bg-gray-800 px-3 py-2 text-gray-100"
+                        >
+                            {currencies.map((c) => (
+                                <option key={c} value={c}>{c}</option>
+                            ))}
+                        </select>
+                    </label>
+                )}
+                <label className="block text-sm">
+                    <span className="mb-1 block font-medium">
+                        {kind === 'rates'
+                            ? ti('portfolio.whatIf.scenario.shockPp')
+                            : ti('portfolio.whatIf.scenario.shockPct')}
+                    </span>
+                    <Input
+                        type="text"
+                        inputMode="decimal"
+                        value={shock}
+                        onChange={(e) => setShock(e.target.value)}
+                    />
+                    <span className="mt-1 block text-xs text-gray-400">
+                        {kind === 'currency' && ti('portfolio.whatIf.scenario.hintCurrency')}
+                        {kind === 'concentration' && ti('portfolio.whatIf.scenario.hintConcentration')}
+                        {kind === 'rates' && ti('portfolio.whatIf.scenario.hintRates')}
+                    </span>
+                </label>
+            </div>
+            <div className="mt-4">
+                <Button onClick={handleRun} disabled={isRunning}>
+                    {isRunning ? ti('portfolio.whatIf.simulating') : ti('portfolio.whatIf.scenario.run')}
+                </Button>
+            </div>
+            {error && (
+                <p role="alert" className="mt-3 text-sm text-red-300">{error}</p>
+            )}
+
+            {result && (
+                <div className="mt-6 space-y-4">
+                    <dl className="grid gap-3 text-sm sm:grid-cols-3">
+                        <div>
+                            <dt className="text-gray-400">{ti('portfolio.whatIf.scenario.baseTotal')}</dt>
+                            <dd className="font-medium">{money(result.base_total_known_base)}</dd>
+                        </div>
+                        <div>
+                            <dt className="text-gray-400">{ti('portfolio.whatIf.scenario.totalImpact')}</dt>
+                            <dd className="font-medium">
+                                {result.total_impact_base == null
+                                    ? ti('portfolio.whatIf.noData')
+                                    : `${money(result.total_impact_base)} (${pct(result.total_impact_pct)})`}
+                            </dd>
+                        </div>
+                        <div>
+                            <dt className="text-gray-400">{ti('portfolio.whatIf.scenario.coverage')}</dt>
+                            <dd className="font-medium">
+                                {pct(result.coverage.pct_of_known_value)} ·{' '}
+                                {result.coverage.estimable_positions}/{result.coverage.total_positions}
+                            </dd>
+                        </div>
+                    </dl>
+                    <p className="text-xs text-gray-400">{ti('portfolio.whatIf.scenario.coverageNote')}</p>
+                    {result.subject_ticker && (
+                        <p className="text-sm text-gray-300">
+                            {ti('portfolio.whatIf.scenario.subject', { ticker: result.subject_ticker })}
+                        </p>
+                    )}
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-sm">
+                            <thead>
+                                <tr className="border-b border-gray-700 text-left">
+                                    <th className="py-2 pr-2 font-medium">{ti('portfolio.whatIf.ticker')}</th>
+                                    <th className="py-2 pr-2 font-medium">{ti('portfolio.whatIf.scenario.weight')}</th>
+                                    <th className="py-2 pr-2 font-medium">{ti('portfolio.whatIf.scenario.impact')}</th>
+                                    <th className="py-2 font-medium">{ti('portfolio.whatIf.scenario.impactPct')}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {result.contributions.map((c, i) => (
+                                    <tr key={`${c.ticker}-${c.currency}-${i}`} className="border-b border-gray-800">
+                                        <td className="py-2 pr-2">
+                                            {c.ticker} <span className="text-gray-500">{c.currency}</span>
+                                        </td>
+                                        <td className="py-2 pr-2">{pct(c.weight)}</td>
+                                        <td className="py-2 pr-2">
+                                            {c.estimable ? money(c.impact_base) : ti('portfolio.whatIf.noData')}
+                                        </td>
+                                        <td className="py-2">{c.estimable ? pct(c.impact_pct_of_portfolio) : '—'}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                    {result.coverage.sin_datos.length > 0 && (
+                        <p className="text-sm text-amber-300">
+                            {ti('portfolio.whatIf.scenario.sinDatos')} ({result.coverage.sin_datos.join(', ')})
+                        </p>
+                    )}
+                    {result.reconciliation.difference_base != null && (
+                        <p className="text-xs text-gray-400">
+                            {ti('portfolio.whatIf.scenario.reconciliation', {
+                                sum: money(result.reconciliation.sum_contributions_base),
+                                total: money(result.reconciliation.total_impact_base),
+                            })}
+                        </p>
+                    )}
+                    <ul className="list-disc space-y-1 pl-5 text-xs text-gray-400">
+                        {result.assumptions.map((a) => (
+                            <li key={a}>{a}</li>
+                        ))}
+                    </ul>
+                </div>
+            )}
+        </Panel>
+    );
+}

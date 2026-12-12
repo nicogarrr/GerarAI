@@ -60,6 +60,7 @@ from app.schemas.api import (
     PortfolioTransactionOut,
     PortfolioTransactionPageOut,
     PortfolioWhatIfOut,
+    PortfolioWhatIfScenarioOut,
     not_blank,
 )
 from app.schemas.pagination import PageInfo, PaginatedResponse
@@ -728,6 +729,42 @@ def portfolio_what_if(payload: WhatIfRequest, db: Session = Depends(get_db)) -> 
                 quantity=payload.quantity,
                 price=payload.price,
             ),
+        )
+    except WhatIfError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
+
+class WhatIfScenarioRequest(BaseModel):
+    """Choque de riesgo con atribucion por posicion, sin persistir nada.
+
+    ``currency``: la divisa extranjera se mueve ``shock_pct`` % frente a la
+    base. ``concentration``: la mayor posicion cae ``shock_pct`` %.
+    ``rates``: choque de ``shock_pp`` puntos; sin sensibilidad por posicion
+    guardada, todo sale SIN_DATOS declarado, nunca una cifra inventada.
+    """
+
+    kind: Literal["currency", "concentration", "rates"]
+    shock_pct: Decimal | None = Field(default=None, max_digits=10, decimal_places=4)
+    currency: str | None = Field(default=None, min_length=3, max_length=3)
+    shock_pp: Decimal | None = Field(default=None, max_digits=10, decimal_places=4)
+
+
+@router.post(
+    "/what-if/scenario",
+    response_model=PortfolioWhatIfScenarioOut,
+    response_model_exclude_unset=True,
+)
+def portfolio_what_if_scenario(payload: WhatIfScenarioRequest, db: Session = Depends(get_db)) -> dict:
+    """Escenario divisa/concentracion/tipos sobre la cartera real: que
+    posiciones explican el impacto, cuales no se pueden estimar y que
+    supuesto se uso. Compara con el caso base sin tocar la cartera."""
+    try:
+        return PortfolioWhatIfService().simulate_scenario(
+            db,
+            kind=payload.kind,
+            shock_pct=payload.shock_pct,
+            currency=payload.currency,
+            shock_pp=payload.shock_pp,
         )
     except WhatIfError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc

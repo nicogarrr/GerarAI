@@ -4,6 +4,7 @@ import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import BackendOffline from '@/components/system/BackendOffline';
 import WhatIfSimulator from '@/components/portfolio/WhatIfSimulator';
+import WhatIfScenarioPanel from '@/components/portfolio/WhatIfScenarioPanel';
 import { getPortfolioSummary } from '@/lib/actions/portfolio.actions';
 import { redirectToSignIn } from '@/lib/auth/sign-in-redirect';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
@@ -39,6 +40,12 @@ export default async function PortfolioWhatIfPage() {
     }
     throw error;
   }
+  const holdings = summary.holdings.map((h) => ({
+    symbol: h.symbol,
+    quantity: h.quantity,
+    currentPrice: h.currentPrice,
+    nativeCurrency: h.nativeCurrency,
+  }));
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex max-w-7xl flex-col gap-6">
             <PortfolioRiskTabs />
@@ -53,14 +60,8 @@ export default async function PortfolioWhatIfPage() {
           <h1 className="mt-1 text-3xl font-bold text-gray-100">{ti('portfolio.whatIf.title')}</h1>
         </div>
       </header>
-      <WhatIfSimulator
-        holdings={summary.holdings.map((h) => ({
-          symbol: h.symbol,
-          quantity: h.quantity,
-          currentPrice: h.currentPrice,
-          nativeCurrency: h.nativeCurrency,
-        }))}
-      />
+      <WhatIfSimulator holdings={holdings} />
+      <WhatIfScenarioPanel holdings={holdings} />
     </main>
   );
 }
