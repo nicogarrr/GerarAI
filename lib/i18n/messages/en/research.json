@@ -388,6 +388,7 @@
     "roicNote": "Projected base scenario · {period}",
     "betaLabel": "Beta",
     "betaNote": "Volatility vs the market, 5 years (unofficial)",
+    "readAt": "read {when}",
     "marketCapLabel": "Market cap",
     "peLabel": "P/E (TTM)",
     "perSourceNote": "Live price / TTM EPS · period end {date}",
