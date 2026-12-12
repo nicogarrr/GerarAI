@@ -92,6 +92,28 @@ function labels(t: T) {
             inmuebles: t('taxes.assistant.guide720.c_inmuebles'),
         } as Record<string, string>,
         queueNotEvaluated: t('taxes.assistant.queue.notEvaluated'),
+        calendarTitle: t('taxes.assistant.calendar.title'),
+        calendarDisclaimer: t('taxes.assistant.calendar.disclaimer'),
+        calendarMilestones: {
+            cierre_ejercicio: t('taxes.assistant.calendar.milestones.cierre_ejercicio'),
+            modelo_720: t('taxes.assistant.calendar.milestones.modelo_720'),
+            campana_renta: t('taxes.assistant.calendar.milestones.campana_renta'),
+        } as Record<string, string>,
+        calendarStatus: {
+            pasado: t('taxes.assistant.calendar.status.pasado'),
+            en_curso: t('taxes.assistant.calendar.status.en_curso'),
+            proximo: t('taxes.assistant.calendar.status.proximo'),
+            sin_fecha_oficial: t('taxes.assistant.calendar.status.sin_fecha_oficial'),
+        } as Record<string, string>,
+        calendarChecklist: {
+            revisar_cosecha: t('taxes.assistant.calendar.checklist.revisar_cosecha'),
+            no_recomprar_2_meses: t('taxes.assistant.calendar.checklist.no_recomprar_2_meses'),
+            arrastres_que_caducan: t('taxes.assistant.calendar.checklist.arrastres_que_caducan'),
+            guardar_extracto_cierre: t('taxes.assistant.calendar.checklist.guardar_extracto_cierre'),
+            revisar_modelo_720: t('taxes.assistant.calendar.checklist.revisar_modelo_720'),
+            contrastar_borrador_aeat: t('taxes.assistant.calendar.checklist.contrastar_borrador_aeat'),
+            domiciliacion_a_ingresar: t('taxes.assistant.calendar.checklist.domiciliacion_a_ingresar'),
+        } as Record<string, string>,
         steps: {
             datos: t('taxes.assistant.steps.datos'),
             informe_actualizado: t('taxes.assistant.steps.informe_actualizado'),
@@ -143,6 +165,9 @@ export default function TaxAssistant({ assistant, t }: { assistant: TaxAssistant
     const win = guide?.filing_window;
     const guideWindow = win && typeof win.from === 'string' && typeof win.to === 'string' ? { from: win.from, to: win.to } : null;
     const overall = isStatus(assistant.overall) ? assistant.overall : 'desconocido';
+    const calendar = assistant.calendar && Array.isArray(assistant.calendar.milestones)
+        ? assistant.calendar : null;
+    const calendarAlerts = new Set(Array.isArray(calendar?.alerts) ? calendar.alerts : []);
     return (
         <section data-testid="tax-assistant" className="rounded-lg border border-gray-800 bg-surface-1 p-4">
             {header}
@@ -197,6 +222,48 @@ export default function TaxAssistant({ assistant, t }: { assistant: TaxAssistant
                             ))}
                         </p>
                     ) : null}
+                </div>
+            ) : null}
+
+            {calendar ? (
+                <div data-testid="tax-calendar" className="mt-4 rounded-md border border-gray-800 px-3 py-2">
+                    <h3 className="text-sm font-semibold text-gray-100">{L.calendarTitle}</h3>
+                    <ul className="mt-2 flex flex-col gap-2">
+                        {calendar.milestones.map((m) => (
+                            <li key={m.id} data-milestone={m.id} data-status={m.status}
+                                className={`rounded-md border px-3 py-2 text-xs ${calendarAlerts.has(m.id) ? 'border-amber-500/50 text-amber-100' : 'border-gray-800 text-gray-300'}`}>
+                                <span className="font-semibold text-gray-100">{L.calendarMilestones[m.id] ?? m.id}</span>
+                                {' · '}{L.calendarStatus[m.status] ?? m.status}
+                                {m.starts_on && m.ends_on ? (
+                                    <span className="block text-gray-400">
+                                        {t('taxes.assistant.calendar.window', { from: m.starts_on, to: m.ends_on })}
+                                        {typeof m.days_to_end === 'number' && m.status === 'en_curso'
+                                            ? ` · ${t('taxes.assistant.calendar.daysToEnd', { days: m.days_to_end })}` : ''}
+                                        {typeof m.days_to_start === 'number' && m.status === 'proximo'
+                                            ? ` · ${t('taxes.assistant.calendar.daysToStart', { days: m.days_to_start })}` : ''}
+                                    </span>
+                                ) : (
+                                    <span className="block text-gray-400">{t('taxes.assistant.calendar.habitual')}</span>
+                                )}
+                                {m.sell_by ? (
+                                    <span className="block text-gray-400">{t('taxes.assistant.calendar.sellBy', { date: m.sell_by })}</span>
+                                ) : null}
+                                {m.domiciliacion_hasta && m.segundo_plazo ? (
+                                    <span className="block text-gray-400">
+                                        {t('taxes.assistant.calendar.domiciliacion', { date: m.domiciliacion_hasta, segundo: m.segundo_plazo })}
+                                    </span>
+                                ) : null}
+                            </li>
+                        ))}
+                    </ul>
+                    <ul className="mt-2 flex list-disc flex-col gap-1 pl-4 text-xs text-gray-400">
+                        {(Array.isArray(calendar.checklist) ? calendar.checklist : [])
+                            .filter((c) => c.code in L.calendarChecklist)
+                            .map((c) => (
+                                <li key={c.code} data-check={c.code} data-status={c.status}>{L.calendarChecklist[c.code]}</li>
+                            ))}
+                    </ul>
+                    <p className="mt-2 text-xs text-gray-500">{L.calendarDisclaimer}</p>
                 </div>
             ) : null}
             <h3 className="mt-4 text-sm font-semibold text-gray-100">{L.queueTitle}</h3>
