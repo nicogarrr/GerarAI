@@ -677,6 +677,82 @@ def normalize_scenario_display(
     return display, notes
 
 
+def negative_scenario_nd_enabled() -> bool:
+    from app.core.config import get_settings
+
+    return bool(getattr(get_settings(), "valuation_negative_scenario_nd_enabled", False))
+
+
+def normalize_negative_scenarios(
+    result: dict[str, Any], *, enabled: bool | None = None
+) -> dict[str, Any]:
+    """Convencion d2656966 en el punto comun de salida de los motores.
+
+    standard_dcf y la convergencia pre-revenue ya salen N/D, pero las rutas
+    ordinaria/especulativa de pre_revenue (ASTS), SOTP y multiplos relativos
+    publicaban bear/base/bull/esperado negativos como cifra y margen de
+    seguridad calculado sobre ellos. Tras flag apagado no se toca nada.
+    Encendido: escenario <= 0 -> N/D con nota (el bruto queda en la nota y
+    en ``trace.raw_scenario_values``), esperado <= 0 -> N/D, y un esperado
+    positivo sostenido solo por el alcista (base <= 0) -> N/D, mismo
+    criterio que standard_dcf. Sin esperado publicable no hay margen.
+    """
+    if enabled is None:
+        enabled = negative_scenario_nd_enabled()
+    if not enabled:
+        return result
+    raw = {
+        name: result.get(f"{name}_value")
+        for name in ("bear", "base", "bull", "expected")
+    }
+    if not any(isinstance(v, (int, float)) and v <= 0 for v in raw.values()):
+        return result
+    notes = dict(result.get("scenario_notes") or {})
+    for name in ("bear", "base", "bull"):
+        value = raw[name]
+        if isinstance(value, (int, float)) and value <= 0:
+            result[f"{name}_value"] = None
+            notes.setdefault(name, scenario_value_or_nd(name, float(value))[1])
+    expected = raw["expected"]
+    if isinstance(expected, (int, float)) and expected <= 0:
+        result["expected_value"] = None
+        notes.setdefault("expected", expected_value_or_nd(float(expected))[1])
+    elif (
+        isinstance(expected, (int, float))
+        and isinstance(raw["base"], (int, float))
+        and raw["base"] <= 0
+    ):
+        result["expected_value"] = None
+        notes.setdefault(
+            "expected",
+            "Valor esperado N/D: equity negativo en escenario base "
+            f"(valor por acción {num_es(float(raw['base']))}); el esperado solo "
+            "lo sostendría el escenario alcista, no se publica ni se calcula "
+            "margen de seguridad.",
+        )
+    if result.get("expected_value") is None:
+        result["margin_of_safety"] = None
+        result["publishable"] = False
+        if result.get("status") == "ok":
+            result["status"] = "partial"
+    listed = result.get("listed_share_values")
+    if isinstance(listed, dict):
+        result["listed_share_values"] = {
+            key: (value if isinstance(value, (int, float)) and value > 0 else None)
+            if key != "expected" or result.get("expected_value") is not None
+            else None
+            for key, value in listed.items()
+        }
+    result["scenario_notes"] = notes
+    trace = result.get("trace")
+    if isinstance(trace, dict):
+        trace["raw_scenario_values"] = raw
+        trace["scenario_notes"] = notes
+        trace["publishable"] = result.get("publishable")
+        trace["status"] = result.get("status")
+    return result
+
+
 def apply_publication_blockers(result: dict[str, Any]) -> dict[str, Any]:
     """A valuation with publication blockers is not a publishable valuation.
 
@@ -689,6 +765,7 @@ def apply_publication_blockers(result: dict[str, Any]) -> dict[str, Any]:
     than a refusal; what changes is the label, which is the part every consumer
     (thesis, red team, snapshot, persistence) treats as "this is final".
     """
+    result = normalize_negative_scenarios(result)
     blockers = [
         str(item).strip()
         for item in (result.get("publication_blockers") or [])
