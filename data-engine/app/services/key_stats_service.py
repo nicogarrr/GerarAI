@@ -318,18 +318,27 @@ class KeyStatsService:
                 upcoming=yahoo["ex_dividend"] >= today.isoformat(),
                 source=YAHOO_SOURCE,
             )
-        if yahoo and yahoo["beta"] is not None:
+        # Divisa Yahoo distinta de la del listado propio = Yahoo respondió
+        # por OTRO listado (p. ej. el ADR): sus cifras en divisa
+        # (capitalización, BPA, DPS) se rotularían con la divisa propia y
+        # sus conteos (volumen, acciones) y su beta son de ese otro
+        # listado. Todo eso queda en None (SIN_DATOS honesto), igual que ya
+        # se hacía con dividend_rate y el rango 52w (A15-3). Los ratios
+        # adimensionales del emisor (PER, yield, payout) no dependen de la
+        # divisa de cotización y se conservan, como ya fijaba el test del
+        # yield con divisa distinta.
+        if yahoo and same_currency and yahoo["beta"] is not None:
             stats.beta = Beta(value=yahoo["beta"], source=YAHOO_BETA_SOURCE)
         if yahoo:
-            stats.market_cap = yahoo.get("market_cap")
+            stats.market_cap = yahoo.get("market_cap") if same_currency else None
             stats.pe_ratio = yahoo.get("pe_ratio")
-            stats.eps_ttm = yahoo.get("eps_ttm")
+            stats.eps_ttm = yahoo.get("eps_ttm") if same_currency else None
             stats.dividend_yield = yahoo.get("dividend_yield")
             stats.dividend_rate = yahoo.get("dividend_rate") if same_currency else None
             stats.payout_ratio = yahoo.get("payout_ratio")
-            stats.volume = yahoo.get("volume")
-            stats.avg_volume = yahoo.get("avg_volume")
-            stats.shares_outstanding = yahoo.get("shares_outstanding")
+            stats.volume = yahoo.get("volume") if same_currency else None
+            stats.avg_volume = yahoo.get("avg_volume") if same_currency else None
+            stats.shares_outstanding = yahoo.get("shares_outstanding") if same_currency else None
         if stats.currency is None and yahoo:
             stats.currency = yahoo.get("currency")
         if yahoo is None:

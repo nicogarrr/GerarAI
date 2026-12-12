@@ -126,3 +126,25 @@ def test_stats_cannot_label_a_yahoo_dps_with_a_different_listing_currency(servic
     assert stats.currency == "USD"
     assert stats.dividend_rate is None
     assert stats.dividend_yield == 0.04
+
+
+def test_other_listing_currency_drops_currency_figures_and_counts(service, monkeypatch):
+    # A15-3: Yahoo en EUR para un listado USD = otro listado (ADR). La
+    # capitalización y el BPA se rotularían en USD siendo EUR, y volumen,
+    # acciones y beta serían del otro listado: todo None honesto. Los
+    # ratios adimensionales del emisor (PER, yield, payout) se conservan.
+    monkeypatch.setattr(svc, "_fetch_yahoo_info", lambda symbol: {
+        "currency": "EUR", "marketCap": 3.1e12, "trailingEps": 1.9,
+        "volume": 52_000_000, "averageVolume": 61_500_000,
+        "sharesOutstanding": 15_000_000_000, "beta": 1.25,
+        "trailingPE": 24.5, "trailingAnnualDividendYield": 0.04,
+        "payoutRatio": 0.15, "dividendRate": 1.2,
+    })
+    stats = asyncio.run(service.get(None, "example"))
+    assert stats.currency == "USD"
+    assert stats.market_cap is None and stats.eps_ttm is None
+    assert stats.volume is None and stats.avg_volume is None
+    assert stats.shares_outstanding is None and stats.beta is None
+    assert stats.dividend_rate is None
+    assert stats.pe_ratio == 24.5
+    assert stats.dividend_yield == 0.04 and stats.payout_ratio == 0.15
