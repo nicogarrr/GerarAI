@@ -48,8 +48,10 @@ function assertGlobalMemoryBudget(compose: string): void {
     // (23232 MiB) y la suma real era 25664 MiB > host de 23972 MiB sin que
     // ningun guard lo viera. Tras el rebalanceo medido de A22 (alerts y
     // scheduler por encima de su uso vivo; qdrant/externa/documents/kpis y
-    // frontend recortados a su uso) la suma de los tres compose es
-    // 24576 MiB: overcommit de 604 MiB (2,5 %) sobre el host, cubierto por
+    // frontend recortados a su uso) la suma de los tres compose era
+    // 24576 MiB; con Caddy 64M->256M (fluidez, #8243: TLS+zstd de todo el
+    // trafico con 0,10 CPU se encolaba) es 24768 MiB: overcommit de
+    // 796 MiB (3,3 %) sobre el host, cubierto por
     // la swap de 4 GiB y por que los limites son techos, no reservas (uso
     // simultaneo medido ~6 GiB). El techo es esa suma exacta: cualquier
     // aumento exige compensar o subirlo con medida.
@@ -66,12 +68,12 @@ function assertGlobalMemoryBudget(compose: string): void {
     const total = memory.reduce((sum, match) => sum + Number(match[1]) * (match[2] === 'G' ? 1024 : 1), 0)
         + Number(frontendMatch[1]) * (frontendMatch[2] === 'g' ? 1024 : 1)
         + ibkrMemory.reduce((sum, match) => sum + Number(match[1]) * (match[2] === 'G' ? 1024 : 1), 0);
-    assert.ok(total <= 24576, `stack memory ${total} MiB exceeds 24576 MiB`);
+    assert.ok(total <= 24768, `stack memory ${total} MiB exceeds 24768 MiB`);
 }
 
 test('global memory budget holds and rejects unbudgeted growth', () => {
     assertGlobalMemoryBudget(source);
     const mutant = source.replace('memory: 4608M', 'memory: 8G');
     assert.notEqual(mutant, source, 'negative control must mutate backend limit');
-    assert.throws(() => assertGlobalMemoryBudget(mutant), /stack memory 28160 MiB exceeds 24576 MiB/);
+    assert.throws(() => assertGlobalMemoryBudget(mutant), /stack memory 28352 MiB exceeds 24768 MiB/);
 });
