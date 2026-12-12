@@ -77,6 +77,18 @@ const APP_EXCEPTIONS: Record<string, string> = {};
  * directiva y el detector la siga justificando.
  */
 const JUSTIFIED_USE_CLIENT: Record<string, string> = {
+  // Altas A24 (2026-12-12): directivas de la ronda 13 sin listar; cada motivo
+  // es la senal real verificada en el fichero.
+  'app/(root)/inversores/conceptos/OptionsLab.tsx': 'useState/useMemo + handlers: laboratorio interactivo de opciones (strike/prima/spot manipulables).',
+  'components/brain/BrainAnswerMarkdown.tsx': 'useEffect/useMemo + useT: markdown de respuestas del Cerebro con carga diferida.',
+  'components/deals/DealsList.tsx': 'useState/useMemo + onClick: lista de deals filtrable en cliente.',
+  'components/portfolio/ImportBrokerButton.tsx': 'useState/useRef/useRouter + onChange: importacion de extracto de broker desde Cartera.',
+  'components/portfolio/ImportCapturePanel.tsx': 'useState/useEffect/useRef/useRouter + handlers: captura y conciliacion de importacion.',
+  'components/portfolio/WhatIfScenarioPanel.tsx': 'useState + onChange: escenarios What-If interactivos.',
+  'components/research/ExpertTeamRunButton.tsx': 'useState/useEffect/useTransition/useRouter + onClick: lanza el grupo de expertos y sondea su estado.',
+  'components/research/ThesisWatchPanel.tsx': 'useState/useEffect + onClick: hitos de tesis viva con decision del usuario.',
+  'components/security/SessionsSettings.tsx': 'useState/useEffect/useCallback + onClick: sesiones y dispositivos en Ajustes.',
+  'hooks/useReducedMotion.ts': 'window.matchMedia: hook de movimiento reducido del navegador.',
   // Altas 2026-12-12 (ronda enfocada guards): directivas justificadas que
   // entraron en las rondas A12-A15 sin listar; cada motivo es la senal real.
   'components/PrivateViewCacheScope.tsx': 'createContext + useState/useEffect/useRef: cache de vistas privadas por usuario en el cliente.',
