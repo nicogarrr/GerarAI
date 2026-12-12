@@ -203,3 +203,54 @@ def test_per_eps_no_se_expone_si_el_cierre_se_convirtio_por_fx(monkeypatch) -> N
     assert abs(payload["per"] - 12.5) < 1e-9, payload
     assert payload["per_eps"] is None, payload
     assert payload["per_kind"] == "fy", payload
+
+
+def _seed_adr(ticker: str, factor_tags: list[str], tenant_ext: str) -> None:
+    from datetime import date, timedelta
+    from decimal import Decimal
+
+    from sqlalchemy import select
+
+    from app.models import FinancialFact, MarketPrice
+
+    db = SessionLocal()
+    tenant_id = db.scalar(select(Tenant.id).where(Tenant.external_id == tenant_ext))
+    company = Company(ticker=ticker, name=ticker, exchange="NYSE", currency="USD",
+                      company_type="operating", valuation_model="unassigned",
+                      factor_tags=factor_tags)
+    db.add(company)
+    db.commit()
+    # Cierre por ADR 250; BPA FY por ordinaria 2,50.
+    db.add(MarketPrice(company_id=company.id, date=date.today() - timedelta(days=1), open=250, high=250,
+                       low=250, close=Decimal("250"), volume=1000, quote_currency="USD", source="test"))
+    y = date.today().year - 1
+    db.add(FinancialFact(company_id=company.id, metric="eps_diluted", value=Decimal("2.50"),
+                         unit="USD/share", period=f"{y}-12-31:FY", fiscal_year=y, fiscal_quarter="FY",
+                         source_type="SEC", is_reported=True, tenant_id=tenant_id))
+    db.commit()
+    db.close()
+
+
+def test_per_adr_divide_por_el_ratio_como_el_screener(monkeypatch) -> None:
+    # A19: 1 ADR = 5 ordinarias (TSM-like). PER = 250 / (2,50 x 5) = 20x,
+    # el mismo que screener/Cerebro; antes la watchlist enseñaba 100x.
+    # per_eps va por ADR (12,50) para el recomputo con precio vivo.
+    client, tenant, user = _client(monkeypatch)
+    _seed_adr("ADRX", ["adr:5"], tenant)
+
+    payload = signed_request(client, SECRET, tenant, user, "GET", "/api/watchlist/metrics/ADRX").json()
+
+    assert abs(payload["per"] - 20.0) < 1e-9, payload
+    assert payload["per_eps"] == 12.50 and payload["per_price"] == 250, payload
+    assert any("1 ADR = 5 ordinarias" in s for s in payload["sources"]), payload
+
+
+def test_per_adr_sin_ratio_es_nd_con_motivo(monkeypatch) -> None:
+    # Marcado ADR sin ratio: N/D con motivo, nunca el PER inflado (100x).
+    client, tenant, user = _client(monkeypatch)
+    _seed_adr("ADRY", ["adr"], tenant)
+
+    payload = signed_request(client, SECRET, tenant, user, "GET", "/api/watchlist/metrics/ADRY").json()
+
+    assert payload["per"] is None, payload
+    assert any(s.startswith("PER: N/D: ADR sin ratio") for s in payload["sources"]), payload
