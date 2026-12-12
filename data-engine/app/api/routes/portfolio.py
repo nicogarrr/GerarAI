@@ -575,6 +575,80 @@ def portfolio_pdf_export(portfolio_id: int, db: Session = Depends(get_db)) -> Re
     )
 
 
+def _daily_change_payload(db: Session) -> dict | None:
+    """Variación diaria agregada desde las fotos ya guardadas (A20).
+
+    Sin lectura nueva para el frontend: viaja dentro del resumen que Inicio
+    ya pide. Solo hay cifra si TODAS las carteras del tenant tienen foto de
+    la misma fecha y divisa, con `daily_return` y foto anterior comparable;
+    en cualquier otro caso None (la home no pinta la fila) en vez de un
+    parcial disfrazado de total. El importe nace de `daily_return` por el
+    total anterior, así que las aportaciones no cuentan como ganancia.
+    """
+    portfolio_ids = set(db.scalars(
+        select(Portfolio.id).where(*tenant_filters(db, Portfolio))
+    ).all())
+    if not portfolio_ids:
+        return None
+    latest_date = db.scalar(
+        select(func.max(PortfolioDailySnapshot.snapshot_date))
+        .where(*tenant_filters(db, PortfolioDailySnapshot))
+    )
+    # Una foto fechada en el futuro no es «la última foto guardada»: pintarla
+    # como variación ya ocurrida sería inventar. Sin cifra hasta que llegue.
+    if latest_date is None or latest_date > local_today():
+        return None
+    latest = db.scalars(
+        select(PortfolioDailySnapshot).where(
+            *tenant_filters(db, PortfolioDailySnapshot),
+            PortfolioDailySnapshot.snapshot_date == latest_date,
+        )
+    ).all()
+    if {snap.portfolio_id for snap in latest} != portfolio_ids:
+        return None
+    if len({snap.base_currency for snap in latest}) != 1:
+        return None
+    amount = Decimal("0")
+    previous_total = Decimal("0")
+    previous_dates: set[date] = set()
+    coverage_weighted = Decimal("0")
+    latest_total = Decimal("0")
+    flow = Decimal("0")
+    for snap in latest:
+        if snap.daily_return is None:
+            return None
+        previous = db.scalar(
+            select(PortfolioDailySnapshot)
+            .where(
+                *tenant_filters(db, PortfolioDailySnapshot),
+                PortfolioDailySnapshot.portfolio_id == snap.portfolio_id,
+                PortfolioDailySnapshot.snapshot_date < snap.snapshot_date,
+            )
+            .order_by(PortfolioDailySnapshot.snapshot_date.desc())
+            .limit(1)
+        )
+        if previous is None or not previous.total_value_base:
+            return None
+        amount += Decimal(snap.daily_return) * previous.total_value_base
+        previous_total += previous.total_value_base
+        previous_dates.add(previous.snapshot_date)
+        coverage_weighted += Decimal(snap.pricing_coverage or 0) * snap.total_value_base
+        latest_total += snap.total_value_base
+        flow += snap.net_external_flow_base or Decimal("0")
+    if previous_total <= 0 or len(previous_dates) != 1:
+        return None
+    return {
+        "snapshot_date": latest_date,
+        "previous_date": previous_dates.pop(),
+        "daily_return": float(amount / previous_total),
+        "amount_base": float(amount),
+        "base_currency": latest[0].base_currency,
+        "pricing_coverage": float(coverage_weighted / latest_total) if latest_total else 0.0,
+        "net_external_flow_base": float(flow),
+        "is_today": latest_date == local_today(),
+    }
+
+
 @router.get("/summary", response_model=PortfolioSummaryOut)
 def portfolio_summary(db: Session = Depends(get_db)) -> dict:
     # Cache Redis de 10 min por tenant (categoria portfolio_valuation): se
@@ -603,6 +677,9 @@ def portfolio_summary(db: Session = Depends(get_db)) -> dict:
         "valuation_hold": risk.get("valuation_hold", []),
         "provenance": risk.get("provenance"),
         "computed_at": risk.get("computed_at"),
+        # Fuera de la caché de valoración: la foto diaria es una consulta
+        # indexada y debe reflejar la foto de hoy en cuanto se captura.
+        "daily_change": _daily_change_payload(db),
     }
 
 

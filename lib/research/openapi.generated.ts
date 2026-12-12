@@ -13948,6 +13948,40 @@ export interface components {
             /** Spot Tail Positions */
             spot_tail_positions: string[];
         };
+        /**
+         * PortfolioDailyChangeOut
+         * @description Variación de la última foto diaria frente a la anterior (A20).
+         *
+         *     Solo se emite cuando TODAS las carteras del tenant tienen foto de la
+         *     misma fecha y divisa con `daily_return` comparable: un agregado parcial
+         *     se leería como «tu cartera» sin serlo. `daily_return` es fracción
+         *     (0,0123 = +1,23 %); `amount_base` ya excluye aportaciones/retiradas
+         *     porque nace de `daily_return`, no de restar totales.
+         */
+        PortfolioDailyChangeOut: {
+            /** Amount Base */
+            amount_base: number;
+            /** Base Currency */
+            base_currency: string;
+            /** Daily Return */
+            daily_return: number;
+            /** Is Today */
+            is_today: boolean;
+            /** Net External Flow Base */
+            net_external_flow_base: number;
+            /**
+             * Previous Date
+             * Format: date
+             */
+            previous_date: string;
+            /** Pricing Coverage */
+            pricing_coverage: number;
+            /**
+             * Snapshot Date
+             * Format: date
+             */
+            snapshot_date: string;
+        };
         /** PortfolioDataQualityOut */
         PortfolioDataQualityOut: {
             /** Cash Dates */
@@ -14741,6 +14775,7 @@ export interface components {
             };
             /** Computed At */
             computed_at?: string | null;
+            daily_change?: components["schemas"]["PortfolioDailyChangeOut"] | null;
             /** Data As Of */
             data_as_of: string | null;
             /** Equity Value */

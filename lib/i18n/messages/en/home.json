@@ -135,7 +135,13 @@
     "noAlertsTriggered": "No alerts triggered yet",
     "watchlistMover": "Watchlist · biggest move",
     "watchlistMoverText": "{symbol} {value} today",
-    "watchlistScope": "Among the {n} most recently added of {total}"
+    "watchlistScope": "Among the {n} most recently added of {total}",
+    "portfolio": "Your portfolio",
+    "portfolioText": "{value} ({amount})",
+    "portfolioVs": "Today's snapshot vs {date}; not a live quote",
+    "portfolioLastSnapshot": "Last saved snapshot: {date}, vs {previous}; no snapshot for today yet",
+    "portfolioCoverage": "Only {pct} of positions had a price",
+    "portfolioFlowExcluded": "Excluding deposits and withdrawals"
   },
   "portfolio": {
     "title": "Your portfolio today",

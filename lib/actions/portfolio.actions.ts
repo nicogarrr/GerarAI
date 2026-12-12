@@ -142,6 +142,18 @@ export type PortfolioSummary = {
     /** Instante (ISO, UTC) en que el backend calculó el total: dos totales distintos son dos valoraciones fechadas. */
     valuedAt?: string | null;
     quality?: PortfolioDataQuality | null;
+    /** Variación de la última foto diaria (A20); null si no es comparable. */
+    dailyChange?: {
+        snapshotDate: string;
+        previousDate: string;
+        /** Fracción: 0,0123 = +1,23 %. */
+        dailyReturn: number;
+        amountBase: number;
+        baseCurrency: string;
+        pricingCoverage: number;
+        netExternalFlowBase: number;
+        isToday: boolean;
+    } | null;
 };
 
 export type PortfolioFxRate = components['schemas']['PortfolioFxRateOut'];
@@ -427,6 +439,16 @@ export async function getPortfolioSummary(userId: string): Promise<PortfolioSumm
         valuationDatesDiffer: backendSummary.valuation_dates_differ,
         valuedAt: backendSummary.computed_at ?? null,
         quality,
+        dailyChange: backendSummary.daily_change ? {
+            snapshotDate: backendSummary.daily_change.snapshot_date,
+            previousDate: backendSummary.daily_change.previous_date,
+            dailyReturn: backendSummary.daily_change.daily_return,
+            amountBase: backendSummary.daily_change.amount_base,
+            baseCurrency: backendSummary.daily_change.base_currency,
+            pricingCoverage: backendSummary.daily_change.pricing_coverage,
+            netExternalFlowBase: backendSummary.daily_change.net_external_flow_base,
+            isToday: backendSummary.daily_change.is_today,
+        } : null,
     };
 }
 

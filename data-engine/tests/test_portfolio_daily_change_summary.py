@@ -1,0 +1,96 @@
+"""A20: variación diaria en el resumen solo si es comparable y completa."""
+from datetime import date, timedelta
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from app.api.routes.portfolio import _daily_change_payload
+from app.core.local_date import local_today
+from app.models.entities import Base, Portfolio, PortfolioDailySnapshot
+
+TODAY = local_today()
+YESTERDAY = TODAY - timedelta(days=1)
+
+
+@pytest.fixture
+def db():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        yield session
+    engine.dispose()
+
+
+def _portfolio(db, name="Principal"):
+    portfolio = Portfolio(name=name, base_currency="EUR")
+    db.add(portfolio)
+    db.flush()
+    return portfolio
+
+
+def _snap(db, portfolio, day, total, daily_return=None, coverage="1", flow="0"):
+    snap = PortfolioDailySnapshot(
+        portfolio_id=portfolio.id,
+        snapshot_date=day,
+        base_currency="EUR",
+        positions_value_base=Decimal(total),
+        cash_value_base=Decimal("0"),
+        total_value_base=Decimal(total),
+        net_external_flow_base=Decimal(flow),
+        daily_return=Decimal(daily_return) if daily_return is not None else None,
+        pricing_coverage=Decimal(coverage),
+    )
+    db.add(snap)
+    db.flush()
+    return snap
+
+
+def test_daily_change_weighted_across_portfolios(db):
+    a = _portfolio(db, "A")
+    b = _portfolio(db, "B")
+    _snap(db, a, YESTERDAY, "1000")
+    _snap(db, a, TODAY, "1100", "0.10", coverage="0.5", flow="50")
+    _snap(db, b, YESTERDAY, "3000")
+    _snap(db, b, TODAY, "2970", "-0.01")
+    payload = _daily_change_payload(db)
+    assert payload is not None
+    # (100 - 30) / 4000; la aportación de 50 no cuenta como ganancia.
+    assert payload["daily_return"] == pytest.approx(0.0175)
+    assert payload["amount_base"] == pytest.approx(70)
+    assert payload["net_external_flow_base"] == pytest.approx(50)
+    assert payload["is_today"] is True
+    assert payload["previous_date"] == YESTERDAY
+
+
+def test_daily_change_none_when_a_portfolio_lacks_snapshot(db):
+    a = _portfolio(db, "A")
+    _portfolio(db, "Sin foto")
+    _snap(db, a, YESTERDAY, "1000")
+    _snap(db, a, TODAY, "1100", "0.10")
+    assert _daily_change_payload(db) is None
+
+
+def test_daily_change_none_without_comparable_previous(db):
+    a = _portfolio(db)
+    _snap(db, a, TODAY, "1100", None)
+    assert _daily_change_payload(db) is None
+
+
+def test_daily_change_old_snapshot_is_not_today(db):
+    a = _portfolio(db)
+    old = TODAY - timedelta(days=3)
+    _snap(db, a, old - timedelta(days=1), "1000")
+    _snap(db, a, old, "1050", "0.05")
+    payload = _daily_change_payload(db)
+    assert payload is not None
+    assert payload["is_today"] is False
+    assert payload["snapshot_date"] == old
+
+
+def test_daily_change_none_for_future_snapshot(db):
+    a = _portfolio(db)
+    _snap(db, a, TODAY, "1000")
+    _snap(db, a, TODAY + timedelta(days=1), "1100", "0.10")
+    assert _daily_change_payload(db) is None

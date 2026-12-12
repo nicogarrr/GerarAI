@@ -135,7 +135,13 @@
     "noAlertsTriggered": "Ninguna alerta disparada todavía",
     "watchlistMover": "Watchlist · mayor movimiento",
     "watchlistMoverText": "{symbol} {value} hoy",
-    "watchlistScope": "Entre las {n} últimas añadidas de {total}"
+    "watchlistScope": "Entre las {n} últimas añadidas de {total}",
+    "portfolio": "Tu cartera",
+    "portfolioText": "{value} ({amount})",
+    "portfolioVs": "Foto de hoy frente al {date}; no es cotización en directo",
+    "portfolioLastSnapshot": "Última foto guardada: {date}, frente al {previous}; aún no hay foto de hoy",
+    "portfolioCoverage": "Solo el {pct} de las posiciones tenía precio",
+    "portfolioFlowExcluded": "Sin contar aportaciones ni retiradas"
   },
   "portfolio": {
     "title": "Tu cartera hoy",
