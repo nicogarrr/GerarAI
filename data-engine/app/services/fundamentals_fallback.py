@@ -315,4 +315,8 @@ def fill_bridge_gaps(
         "facts_imported": result.get("facts_imported", 0),
         "symbol": result.get("symbol"),
         "document_id": result.get("source_document_id"),
+        # Contraste EDGAR vs Yahoo (solo con su flag encendido): las
+        # discrepancias «en revisión» viajan en la traza de la tesis; la
+        # cifra que manda sigue siendo la oficial, sin promediar.
+        **({"contrast": result["contrast"]} if result.get("contrast") else {}),
     }
