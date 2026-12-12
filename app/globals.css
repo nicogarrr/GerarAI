@@ -678,4 +678,21 @@
     .animate-out {
         animation: none;
     }
+
+    /*
+     * El resto del movimiento no es animate-*: son transition-all/colors/
+     * transform repartidas por cientos de componentes (hover que escala,
+     * paneles que se deslizan, el tw-animate-css de dialogs y menus). Sin
+     * esta red, pedir movimiento reducido solo paraba los esqueletos.
+     * Duracion casi cero (no `none`) para que los eventos transitionend de
+     * Radix sigan disparando y los menus no queden a medias.
+     */
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
 }

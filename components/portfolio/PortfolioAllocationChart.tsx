@@ -6,6 +6,7 @@ import { useT, useFormat } from '@/lib/i18n/client';
 import { AllocationTooltip } from './AllocationTooltip';
 import { COLORS } from './allocation-colors';
 import { buildAllocationSlices, CASH_SLICE_SYMBOL, type AllocationSliceData } from '@/lib/portfolio-allocation';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 
 export type AllocationSlice = AllocationSliceData;
 export { buildAllocationSlices, CASH_SLICE_SYMBOL };
@@ -13,6 +14,7 @@ export { buildAllocationSlices, CASH_SLICE_SYMBOL };
 /** Donut de distribución: se carga solo en cliente (dynamic ssr:false desde el panel) */
 export default function PortfolioAllocationChart({ chartData, currency }: { chartData: AllocationSlice[]; currency?: string }) {
     const ti = useT();
+    const reducedMotion = useReducedMotion();
     const f = useFormat();
     return (
         <ResponsiveContainer
@@ -45,6 +47,7 @@ export default function PortfolioAllocationChart({ chartData, currency }: { char
                     nameKey="symbol"
                     animationBegin={0}
                     animationDuration={800}
+                    isAnimationActive={!reducedMotion}
                 >
                     {chartData.map((entry, index) => (
                         <Cell

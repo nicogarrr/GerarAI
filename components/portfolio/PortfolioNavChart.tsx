@@ -4,6 +4,7 @@ import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'rec
 
 import { useT, useFormat } from '@/lib/i18n/client';
 import { navYDomain } from '@/lib/portfolio/nav-domain';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 
 export type NavPoint = {
     date: string;
@@ -20,6 +21,7 @@ type Props = {
 /** Gráfico de área del NAV (carga diferida: recharts no va al bundle inicial). */
 export default function PortfolioNavChart({ data, positive, currency = 'USD' }: Props) {
     const ti = useT();
+    const reducedMotion = useReducedMotion();
     const f = useFormat();
     const color = positive ? '#14b8a6' : '#ef4444';
     const values = data.map((point) => point.value);
@@ -79,6 +81,7 @@ export default function PortfolioNavChart({ data, positive, currency = 'USD' }: 
                     strokeWidth={2}
                     fillOpacity={1}
                     fill="url(#colorValue)"
+                    isAnimationActive={!reducedMotion}
                 />
             </AreaChart>
         </ResponsiveContainer>
