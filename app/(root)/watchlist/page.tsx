@@ -848,7 +848,7 @@ export default async function WatchlistPage({
                                                 // una app de «datos, no recomendaciones». Color
                                                 // neutro, como en la vista de tarjetas.
                                                 <Badge variant="outline" className="border-gray-700 font-mono text-gray-300" title={stock.peSource ?? undefined}>
-                                                    {formatPeRatio(stock.peRatio)}{stock.peKind === 'fy' ? <span className="ml-1 font-sans text-xs text-gray-500">· FY</span> : null}
+                                                    {formatPeRatio(stock.peRatio)}{stock.peKind ? <span className="ml-1 font-sans text-xs text-gray-500">· {stock.peKind === 'fy' ? 'FY' : 'TTM'}</span> : null}
                                                 </Badge>
                                             ) : (
                                                 // Celda limpia (P2-12): N/D y el motivo en title/aria-label,
