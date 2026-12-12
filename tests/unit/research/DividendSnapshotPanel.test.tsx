@@ -28,7 +28,7 @@ import type { CompanyDividends } from '@/lib/research/dividends';
 import type { KeyStats } from '@/lib/research/key-stats';
 import type { ResearchTtm } from '@/lib/research/ttm-display';
 
-// BPA TTM canónico: payout = DPS 1,20 / 2,6667 = 45,0 % (el payout_ratio
+// BPA TTM canónico: payout = DPS 1,20 / 2,6667 = 45,0 % (el provider_payout_ratio
 // de Yahoo del fixture vale lo mismo a propósito: si el panel volviera a
 // pintar el de Yahoo, el caso sin TTM de abajo lo delataría).
 const ttm: ResearchTtm = {
@@ -40,8 +40,8 @@ const keyStats: KeyStats = {
   symbol: 'TEST',
   fetched_at: 0,
   currency: 'USD',
-  dividend_yield: 0.0234,
-  payout_ratio: 0.45,
+  provider_dividend_yield: 0.0234,
+  provider_payout_ratio: 0.45,
   dividend_rate: 1.2,
   ex_dividend: { date: '2026-12-10', upcoming: true, source: 'Yahoo Finance (no oficial)' },
 };
@@ -121,7 +121,7 @@ describe('DividendSnapshotPanel', () => {
     view.rerender(await DividendSnapshotPanel({ currency: 'USD', keyStats, dividends, livePrice: 100, liveCurrency: 'EUR' }));
     expect(within(yieldStat()).getByText('N/D')).toBeVisible();
     expect(within(yieldStat()).queryByText(/2,34\s*%/)).toBeNull();
-    view.rerender(await DividendSnapshotPanel({ currency: 'USD', keyStats: { ...keyStats, currency: null, dividend_yield: null }, dividends, livePrice: 100, liveCurrency: 'USD' }));
+    view.rerender(await DividendSnapshotPanel({ currency: 'USD', keyStats: { ...keyStats, currency: null, provider_dividend_yield: null }, dividends, livePrice: 100, liveCurrency: 'USD' }));
     expect(within(yieldStat()).getByText('N/D')).toBeVisible();
     expect(screen.queryByText('1,20 US$')).toBeNull();
   });
@@ -210,7 +210,7 @@ describe('DividendSnapshotPanel', () => {
     expect(within(table).queryByText('yahoo_finance')).toBeNull();
   });
 
-  it('payout canónico DPS/BPA TTM como en Vistazo; sin TTM es N/D, nunca el payout_ratio de Yahoo (A15)', async () => {
+  it('payout canónico DPS/BPA TTM como en Vistazo; sin TTM es N/D, nunca el provider_payout_ratio de Yahoo (A15)', async () => {
     const view = await show();
     const payoutStat = () => screen.getByText('Payout').parentElement!;
     expect(within(payoutStat()).getByText(/45,0\s*%/)).toBeVisible();
