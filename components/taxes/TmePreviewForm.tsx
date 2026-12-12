@@ -36,7 +36,7 @@ export default function TmePreviewForm({ year, onPreview, onReset }: {
             // Aviso siempre visible junto al campo; el toast solo cuando aporta una acción (Reintentar/Recargar) o es informativo.
             setError(getFriendlyErrorMessage(cause, { locale }));
             const kind = classifyError(cause);
-            if (kind === 'offline' || kind === 'stale' || kind === 'duplicate') showErrorToast(cause);
+            if (kind === 'offline' || kind === 'rate_limited' || kind === 'stale' || kind === 'duplicate') showErrorToast(cause);
         } finally {
             setBusy(false);
         }

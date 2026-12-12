@@ -52,7 +52,7 @@ export default function DcaAlertsForm({ initial }: { initial: DcaAlertSettings }
             // Aviso persistente siempre; el toast solo cuando aporta una acción (Reintentar/Recargar) o es informativo.
             setError(getFriendlyErrorMessage(cause, { locale }));
             const kind = classifyError(cause);
-            if (kind === 'offline' || kind === 'stale' || kind === 'duplicate') showErrorToast(cause, { onRetry: () => void doSaveRef.current() });
+            if (kind === 'offline' || kind === 'rate_limited' || kind === 'stale' || kind === 'duplicate') showErrorToast(cause, { onRetry: () => void doSaveRef.current() });
         } finally { setSaving(false); }
     };
     useEffect(() => {

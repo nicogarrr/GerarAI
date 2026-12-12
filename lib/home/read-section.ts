@@ -6,7 +6,7 @@ import { sectionErrorKey } from '@/lib/section-error';
 export const HOME_SECTION_TIMEOUT_MS = 8_000;
 const GENERIC = 'ui.sectionError.generic';
 const TIMEOUT = 'ui.sectionError.timeout';
-const ERROR_KEYS = [GENERIC, TIMEOUT, 'ui.sectionError.network', 'ui.sectionError.session', 'ui.sectionError.server'] as const;
+const ERROR_KEYS = [GENERIC, TIMEOUT, 'ui.sectionError.network', 'ui.sectionError.session', 'ui.sectionError.server', 'ui.sectionError.rateLimit'] as const;
 export type HomeSectionError = (typeof ERROR_KEYS)[number];
 const isSectionError = (value: unknown): value is HomeSectionError => ERROR_KEYS.some((key) => key === value);
 export function safeSectionError(error: unknown): HomeSectionError {

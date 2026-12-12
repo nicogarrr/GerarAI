@@ -64,7 +64,7 @@ export function MutationForm({
       // aviso informativo. Para el resto de causas el toast repetía el
       // mensaje inline sin añadir nada.
       const cause = classifyError(err);
-      if (cause === 'offline' || cause === 'stale' || cause === 'duplicate') {
+      if (cause === 'offline' || cause === 'rate_limited' || cause === 'stale' || cause === 'duplicate') {
         showErrorToast(err, {
           onRetry: async () => {
             const payload = lastFormData.current;
