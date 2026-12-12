@@ -1034,6 +1034,7 @@
     "valuationNoData": "No hypothetical valuation (no explicit price or no FX rate).",
     "dividendNoData": "No dividend history: not added, not zero.",
     "notPersisted": "Nothing you simulate here is saved: your portfolio does not change.",
+    "staleResult": "Result for the previous values: you changed the simulation, run it again to update it.",
     "limits": "Limits: a single change to a position you already hold; no beta or correlations; no taxes or broker fees.",
     "disclaimer": "Research, not financial advice: this is not a recommendation to buy or sell.",
     "scenario": {

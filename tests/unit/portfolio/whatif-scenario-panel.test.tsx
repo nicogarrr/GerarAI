@@ -85,6 +85,25 @@ describe('WhatIfScenarioPanel', () => {
         expect(screen.getByText(/La divisa USD se mueve/)).toBeTruthy();
     });
 
+    it('cambiar el choque tras probar marca el resultado caducado', async () => {
+        simulate.mockResolvedValue({
+            as_of: '2026-12-12', kind: 'currency', base_currency: 'EUR',
+            shock_pct: -10, shock_pp: null, currency: 'USD', subject_ticker: null,
+            not_persisted: true, base_total_known_base: 4000, estimable_value_base: 4000,
+            total_impact_base: -300, total_impact_pct: -0.075, scenario_total_estimable_base: 3700,
+            coverage: { estimable_value_base: 4000, known_value_base: 4000, pct_of_known_value: 1, estimable_positions: 2, total_positions: 2, sin_datos: [], complete: true },
+            reconciliation: { sum_contributions_base: -300, total_impact_base: -300, difference_base: 0 },
+            contributions: [], assumptions: [], limitations: [],
+        } as never);
+        render(<WhatIfScenarioPanel holdings={HOLDINGS} />);
+        fireEvent.click(screen.getByRole('button'));
+        await waitFor(() => expect(simulate).toHaveBeenCalled());
+        expect(await screen.findByText(/Cobertura estimable/)).toBeTruthy();
+        expect(screen.queryByText(/valores anteriores/)).toBeNull();
+        fireEvent.change(screen.getByRole('textbox'), { target: { value: '-20' } });
+        expect(screen.getByText(/valores anteriores/)).toBeTruthy();
+    });
+
     it('sin posiciones no renderiza el panel', () => {
         const { container } = render(<WhatIfScenarioPanel holdings={[]} />);
         expect(container.firstChild).toBeNull();

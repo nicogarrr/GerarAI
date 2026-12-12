@@ -1034,6 +1034,7 @@
     "valuationNoData": "Sin valoración hipotética (sin precio explícito o sin tipo de cambio).",
     "dividendNoData": "Sin historial de dividendos: no se suma, no es cero.",
     "notPersisted": "Nada de lo que simules aquí se guarda: tu cartera no cambia.",
+    "staleResult": "Resultado de los valores anteriores: has cambiado la simulación, vuelve a pulsar Simular para actualizarlo.",
     "limits": "Límites: una sola modificación sobre una posición que ya tienes; sin beta ni correlaciones; sin impuestos ni costes de broker.",
     "disclaimer": "Investigación, no asesoramiento financiero: esto no es una recomendación de compra o venta.",
     "scenario": {

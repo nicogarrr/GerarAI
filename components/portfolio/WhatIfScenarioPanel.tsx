@@ -27,6 +27,9 @@ export default function WhatIfScenarioPanel({ holdings }: { holdings: WhatIfHold
     const [currency, setCurrency] = useState(currencies.find((c) => c !== 'EUR') ?? currencies[0] ?? '');
     const [shock, setShock] = useState('-10');
     const [result, setResult] = useState<PortfolioWhatIfScenario | null>(null);
+    // Igual que el simulador de jugada: cambiar el choque marca el
+    // resultado caducado en vez de dejarlo pasar por el nuevo.
+    const [resultStale, setResultStale] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [isRunning, setIsRunning] = useState(false);
 
@@ -35,6 +38,7 @@ export default function WhatIfScenarioPanel({ holdings }: { holdings: WhatIfHold
     async function handleRun() {
         setError(null);
         setResult(null);
+        setResultStale(false);
         const value = Number(shock.replace(',', '.'));
         if (!Number.isFinite(value) || value === 0 || (kind !== 'currency' && value > 0 && kind === 'concentration')) {
             setError(ti('portfolio.whatIf.scenario.failed'));
@@ -73,6 +77,7 @@ export default function WhatIfScenarioPanel({ holdings }: { holdings: WhatIfHold
                             const next = e.target.value as ScenarioKind;
                             setKind(next);
                             setShock(next === 'concentration' ? '-30' : next === 'rates' ? '1' : '-10');
+                            setResultStale(true);
                         }}
                         className="w-full rounded-md border border-gray-600 bg-gray-800 px-3 py-2 text-gray-100"
                     >
@@ -86,7 +91,7 @@ export default function WhatIfScenarioPanel({ holdings }: { holdings: WhatIfHold
                         <span className="mb-1 block font-medium">{ti('portfolio.whatIf.scenario.currency')}</span>
                         <select
                             value={currency}
-                            onChange={(e) => setCurrency(e.target.value)}
+                            onChange={(e) => { setCurrency(e.target.value); setResultStale(true); }}
                             className="w-full rounded-md border border-gray-600 bg-gray-800 px-3 py-2 text-gray-100"
                         >
                             {currencies.map((c) => (
@@ -105,7 +110,7 @@ export default function WhatIfScenarioPanel({ holdings }: { holdings: WhatIfHold
                         type="text"
                         inputMode="decimal"
                         value={shock}
-                        onChange={(e) => setShock(e.target.value)}
+                        onChange={(e) => { setShock(e.target.value); setResultStale(true); }}
                     />
                     <span className="mt-1 block text-xs text-gray-400">
                         {kind === 'currency' && ti('portfolio.whatIf.scenario.hintCurrency')}
@@ -125,6 +130,11 @@ export default function WhatIfScenarioPanel({ holdings }: { holdings: WhatIfHold
 
             {result && (
                 <div className="mt-6 space-y-4">
+                    {resultStale && (
+                        <p role="status" className="rounded-lg border border-amber-800/70 bg-amber-950/30 p-3 text-sm text-amber-200">
+                            {ti('portfolio.whatIf.staleResult')}
+                        </p>
+                    )}
                     <dl className="grid gap-3 text-sm sm:grid-cols-3">
                         <div>
                             <dt className="text-gray-400">{ti('portfolio.whatIf.scenario.baseTotal')}</dt>
