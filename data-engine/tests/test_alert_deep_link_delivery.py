@@ -12,7 +12,7 @@ from app.services import web_push
 from app.services.email_delivery import generic_alert_content
 from app.services.notification_service import NotificationService
 
-LINK = "https://gerarai.example.test/research/AAPL?view=thesis"
+LINK = "https://gerarai.example.test/research/AAPL?view=fuentes#thesis-alert-42"
 SOURCE = "https://www.sec.gov/Archives/example.htm"
 QUOTE = "Revenue decreased 4% year over year."
 
@@ -36,7 +36,10 @@ def _payload(**overrides):
 
 def test_deep_link_tesis_y_bandeja():
     link = NotificationService._deep_link
-    assert link("https://gerarai.example.test/", "thesis_broken", "AAPL") == LINK
+    assert link("https://gerarai.example.test/", "thesis_broken", "AAPL", 42) == LINK
+    # Sin id de alerta: seccion de cambios, nunca la vista sin decision.
+    assert link("https://gerarai.example.test", "thesis_broken", "AAPL") == \
+        "https://gerarai.example.test/research/AAPL?view=fuentes#cambios"
     assert link("https://gerarai.example.test", "price_above", "AAPL") == \
         "https://gerarai.example.test/alerts"
     # Sin APP_URL o con credenciales embebidas no hay enlace inventado.
@@ -44,7 +47,7 @@ def test_deep_link_tesis_y_bandeja():
     assert link("https://user:pass@gerarai.example.test", "thesis_broken", "AAPL") is None
     # Ticker compuesto: la ficha usa la primera clase (como en la app).
     assert link("https://g.example.test", "thesis_broken", "LEN, LEN.B") == \
-        "https://g.example.test/research/LEN?view=thesis"
+        "https://g.example.test/research/LEN?view=fuentes#cambios"
     # Ticker invalido en alerta de tesis: bandeja, nunca URL rota.
     assert link("https://g.example.test", "thesis_broken", "../etc") == \
         "https://g.example.test/alerts"
@@ -85,7 +88,7 @@ def test_push_de_tesis_abre_la_tesis_y_el_resto_la_bandeja():
     thesis = SimpleNamespace(id=1, title="AAPL: tesis", message="Criterio cruzado",
                              alert_type="thesis_invalidation_filing")
     assert json.loads(web_push.build_payload(thesis, "AAPL"))["url"] == \
-        "/research/AAPL?view=thesis"
+        "/research/AAPL?view=fuentes#thesis-alert-1"
     price = SimpleNamespace(id=2, title="AAPL: precio", message="Sobre el umbral",
                             alert_type="price_above")
     assert json.loads(web_push.build_payload(price, "AAPL"))["url"] == "/alerts"
