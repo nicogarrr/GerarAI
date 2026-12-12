@@ -109,6 +109,20 @@ export function canonicalEpsTtmPeriodEnd(ttm: ResearchTtm | null | undefined): s
 }
 
 /**
+ * Procedencia del BPA TTM canónico (el mismo hecho que canonicalEpsTtm):
+ * OFICIAL o INFERIDO (SIN_DATOS ya queda excluido). Sin ella, un PER o un
+ * payout calculados con BPA inferido se pintaban igual que con BPA oficial
+ * (A15-6) y la fila «BPA (TTM)» no declaraba procedencia ni fecha, a
+ * diferencia del panel TTM. null si no hay BPA canónico.
+ */
+export function canonicalEpsTtmProvenance(
+  ttm: ResearchTtm | null | undefined,
+): 'OFICIAL' | 'INFERIDO' | null {
+  const provenance = canonicalEpsTtmMetric(ttm)?.provenance;
+  return provenance === 'OFICIAL' || provenance === 'INFERIDO' ? provenance : null;
+}
+
+/**
  * Objetivo de analistas canónico: la MEDIA del consenso, con la divisa y fecha devueltas por el proveedor. Es el único «objetivo» que se muestra como cifra
  * única en Vistazo, Valoración, Cartera y Watchlist; la mediana y el rango
  * bajo/alto solo aparecen como detalle dentro del panel de analistas.

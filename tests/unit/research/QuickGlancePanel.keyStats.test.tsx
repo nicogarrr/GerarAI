@@ -100,6 +100,8 @@ describe('QuickGlancePanel · datos clave (estilo Stock Analysis)', () => {
         expect(screen.getByText('Precio vivo / BPA TTM · cierre 30 sept 2026')).toBeVisible();
         expect(screen.queryByText('39,4x')).toBeNull();
         expect(screen.getByText('BPA (TTM)')).toBeVisible();
+        // El BPA lleva cierre y procedencia como en el panel TTM (A15-6).
+        expect(screen.getByText('Cierre 30 sept 2026 · OFICIAL')).toBeVisible();
         expect(screen.getByText('Rentabilidad por dividendo')).toBeVisible();
         expect(screen.getByText(/0,44\s*%/)).toBeVisible();
         // Payout canónico DPS/BPA TTM = 0,44/10 = 4,4 %; el payout_ratio
@@ -187,5 +189,17 @@ describe('QuickGlancePanel: filas opcionales sin relleno', () => {
         render(await QuickGlancePanel({ ...base, keyStats: only({ volume: 10_000, avg_volume }) }));
         expect(screen.getByText('Volumen (sesión)')).toBeVisible();
         expect(screen.queryByText(/Media/)).toBeNull();
+    });
+});
+
+describe('QuickGlancePanel · BPA inferido (A15-6)', () => {
+    it('marca el BPA INFERIDO en su fila y en la nota del PER', async () => {
+        const inferred: ResearchTtm = {
+            ...ttm,
+            metrics: [{ ...ttm.metrics[0], provenance: 'INFERIDO' }],
+        };
+        render(await QuickGlancePanel({ ...base, ttm: inferred, livePrice: 100, liveCurrency: 'USD', keyStats: stats() }));
+        expect(screen.getByText('Cierre 30 sept 2026 · INFERIDO')).toBeVisible();
+        expect(screen.getByText('Precio vivo / BPA TTM · cierre 30 sept 2026 · BPA INFERIDO')).toBeVisible();
     });
 });

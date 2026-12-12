@@ -13,7 +13,8 @@ import { chartPriceUnit } from '@/lib/market/chart-price-units';
 import { FairValueCard } from '@/components/research/FairValueCard';
 import { getCanonicalFairValue } from '@/lib/research/fair-value';
 import type { ResearchTtm } from '@/lib/research/ttm-display';
-import { canonical52WeekRange, canonicalAnalystTarget, canonicalEpsTtm, canonicalEpsTtmPeriodEnd, canonicalPayout, canonicalPer } from '@/lib/research/canonical-metrics';
+import { canonical52WeekRange, canonicalAnalystTarget, canonicalEpsTtm, canonicalEpsTtmPeriodEnd, canonicalEpsTtmProvenance, canonicalPayout, canonicalPer } from '@/lib/research/canonical-metrics';
+import { ttmProvenanceLabel } from '@/lib/research/ttm-display';
 import { dividendYieldReading } from '@/lib/research/canonical-dividend';
 
 const GRADE_KEYS = {
@@ -255,6 +256,8 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
   // BPA TTM positivo no hay PER: la fila no se pinta, nunca se rellena con
   // el PER de otra fecha.
   const eps = canonicalEpsTtm(ttm);
+  const epsPeriodEnd = canonicalEpsTtmPeriodEnd(ttm);
+  const epsProvenance = canonicalEpsTtmProvenance(ttm);
   const quote = livePrice !== null && liveCurrency ? { price: livePrice, currency: liveCurrency } : null;
   const canonicalPe = canonicalPer(quote, eps);
   if (canonicalPe !== null) {
@@ -262,21 +265,35 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
     // dónde salía, frente a «14,1x» en la misma ficha). La nota dice que es
     // precio vivo / BPA TTM y a qué fecha cierra el BPA; sin cierre no hay
     // PER canónico, así que la nota siempre está cuando la fila se pinta.
-    const epsPeriodEnd = canonicalEpsTtmPeriodEnd(ttm);
+    // Con BPA INFERIDO la nota lo marca (A15-6): el PER derivado no se
+    // rotula OFICIAL, pero tampoco se presenta como si el BPA lo fuera.
+    const perNote = epsPeriodEnd
+      ? t('research.glance.perSourceNote', { date: formatMarketDate(epsPeriodEnd) })
+        + (epsProvenance === 'INFERIDO' ? ` · ${t('research.glance.epsInferred')}` : '')
+      : undefined;
     rows.push(
       <Row
         key="per"
         label={t('research.glance.peLabel')}
-        note={epsPeriodEnd ? t('research.glance.perSourceNote', { date: formatMarketDate(epsPeriodEnd) }) : undefined}
+        note={perNote}
         value={`${formatNumber(canonicalPe, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}x`}
       />,
     );
   }
   if (eps) {
+    // La fila del BPA lleva el mismo cierre y la misma procedencia que el
+    // panel TTM (A15-6): antes era la única cifra de Vistazo sin fecha ni
+    // procedencia, y no se podía saber si era el BPA del PER.
     rows.push(
       <Row
         key="bpa"
         label={t('research.glance.epsLabel')}
+        note={epsPeriodEnd && epsProvenance
+          ? t('research.glance.epsNote', {
+            date: formatMarketDate(epsPeriodEnd),
+            provenance: ttmProvenanceLabel(epsProvenance, locale),
+          })
+          : undefined}
         value={formatPrice(eps.value, eps.currency)}
       />,
     );
