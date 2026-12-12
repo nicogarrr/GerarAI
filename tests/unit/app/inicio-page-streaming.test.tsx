@@ -7,10 +7,11 @@ import { describe, expect, it, vi } from 'vitest';
 // noticias del final, que van en su propio <Suspense>.
 const { tickerContext } = vi.hoisted(() => ({ tickerContext: vi.fn() }));
 vi.mock('@/lib/actions/ticker-context.actions', () => ({ getTickerContext: tickerContext }));
+vi.mock('next/server', () => ({ after: () => {} }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: async () => ({ id: 'u1' }) }));
 vi.mock('@/lib/auth/sign-in-redirect', () => ({ redirectToSignIn: () => { throw new Error('redirect'); } }));
 vi.mock('@/lib/i18n/server', () => ({ getT: async () => (key: string) => key }));
-vi.mock('@/components/PersonalizedOverview', () => ({ default: () => null }));
+vi.mock('@/components/PersonalizedOverview', () => ({ default: (props: unknown) => props }));
 vi.mock('@/components/market/HomeMarketStrip', () => ({ default: () => null }));
 vi.mock('@/components/calendar/EarningsDayStrip', () => ({ default: () => null }));
 const { followedEarnings } = vi.hoisted(() => ({ followedEarnings: vi.fn(async () => null) }));
@@ -46,11 +47,15 @@ describe('/inicio sin esperar a los tickers de la cartera', () => {
     const { default: Home } = await import('@/app/(root)/inicio/page');
     const { default: Strip } = await import('@/components/market/HomeMarketStrip');
     const page = (await Home()) as ReactElement<{ children?: ReactNode }>;
-    const mounted = Children.toArray(page.props.children).some((child) => {
-      if (!isValidElement(child) || child.type !== Suspense) return false;
-      const inner = (child.props as { children?: ReactNode }).children;
-      return isValidElement(inner) && inner.type === Strip;
-    });
+    // La tira va en el slot afterToday del resumen (tras «Qué ha cambiado»),
+    // en su propio Suspense.
+    const overview = Children.toArray(page.props.children).find(
+      (child) => isValidElement(child) && (child.props as { afterToday?: ReactNode }).afterToday !== undefined,
+    ) as ReactElement<{ afterToday?: ReactNode }> | undefined;
+    const slot = overview?.props.afterToday;
+    const mounted = isValidElement(slot) && slot.type === Suspense
+      && isValidElement((slot.props as { children?: ReactNode }).children)
+      && ((slot.props as { children: ReactElement }).children).type === Strip;
     expect(mounted).toBe(true);
   });
 
