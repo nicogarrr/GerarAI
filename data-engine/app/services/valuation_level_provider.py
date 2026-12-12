@@ -31,7 +31,15 @@ Garantias (nunca se inventa un nivel):
   cierre asentado no es el de hoy, el nivel puede cambiar con el proximo
   cierre y la lectura es ``provisional``; con cierre de hoy es
   ``confirmed``.
-* sin precio (o precio no positivo) no hay lectura.
+* sin precio (o precio no positivo) no hay lectura;
+* valor justo fuera de la banda de plausibilidad del motor
+  (``PLAUSIBILITY_BAND``, 0,2x-5x el precio, la misma de
+  ``app.valuation.normalized_fcf.plausibility_warning``) no da lectura:
+  la ficha lo muestra con aviso, pero un DCF a 26x el precio (PRM en
+  prod 2026-12-12: valor 322 frente a cierre 12, WACC 4,9 % y 87 % del
+  valor en el terminal) no es un «descuento excepcional» nivel 4 ni
+  debe disparar avisos de compra. A21: 90 de 661 valoraciones
+  publicables y 91 de 648 tesis publicadas caian fuera de banda;
 * ``model_version`` = ``ValuationLevelParams.version``; ``data_source``
   declara la fuente del valor (tesis/motor) y la del cierre.
 
@@ -55,6 +63,30 @@ RULE_SOURCE = "Valoración por margen de seguridad (valor justo)"
 LEVEL2_MARGIN = 0.20
 LEVEL3_MARGIN = 0.35
 LEVEL4_MARGIN = 0.50
+
+# Misma banda que normalized_fcf.PLAUSIBILITY_BAND (no se importa: ese
+# modulo arrastra el motor DCF entero y este proveedor es stdlib puro;
+# un test fija que ambas coinciden).
+PLAUSIBILITY_BAND = (0.2, 5.0)
+
+
+def fair_value_plausible(fair_value: float | None, price: float | None) -> bool:
+    """True si valor/precio cae en la banda 0,2x-5x (bordes incluidos).
+
+    Sin cifra comparable devuelve False: no plausible y sin dato se
+    tratan igual aqui (sin lectura), nunca como nivel inventado.
+    """
+    try:
+        value = float(fair_value)  # type: ignore[arg-type]
+        close = float(price)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return False
+    if not math.isfinite(value) or not math.isfinite(close):
+        return False
+    if value <= 0 or close <= 0:
+        return False
+    low, high = PLAUSIBILITY_BAND
+    return low <= value / close <= high
 
 
 @dataclass(frozen=True)
@@ -155,6 +187,8 @@ class ValuationLevelProvider:
             return None
         if snapshot.fair_value is None or snapshot.fair_value_stale:
             return None  # sin valor publicable, o desactualizado: sin lectura
+        if not fair_value_plausible(snapshot.fair_value, snapshot.price):
+            return None  # fuera de banda 0,2x-5x: aviso en ficha, no nivel
         margin = margin_of_safety(snapshot.fair_value, snapshot.price)
         if margin is None:
             return None

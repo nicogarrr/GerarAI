@@ -270,3 +270,26 @@ def test_decision_unit_projection_does_not_change_legacy_alert_input(db):
     # Documents existing risk: legacy alert code sees the old USD label and
     # remains unable to detect this FX mismatch, not a new decision contract.
     assert (snapshot.fair_value, snapshot.price, snapshot.currency) == (100, 70, 'USD')
+
+
+def test_implausible_fair_value_clears_previous_level_state(db):
+    # A21: un valor 26x el precio no es nivel 4, y el nivel guardado de
+    # la pasada anterior no puede seguir mostrandose como vigente.
+    _company(db, "PRM")
+    _watch(db, "PRM")
+    _run(db, {"PRM": _snap(fair_value=100.0, price=40.0)})
+    assert _state(db, "PRM").level == 4
+    summary = _run(db, {"PRM": _snap(fair_value=322.04, price=12.0, source="motor")})
+    assert summary["evaluated"] == 0 and summary["alerted"] == []
+    assert summary["skipped"] == [{"symbol": "PRM", "reason": "valor_no_plausible"}]
+    assert db.scalar(select(ValuationLevelState)) is None
+
+
+def test_stale_fair_value_clears_previous_level_state(db):
+    _company(db, "UBER")
+    _watch(db, "UBER")
+    _run(db, {"UBER": _snap()})
+    assert _state(db, "UBER").level == 3
+    summary = _run(db, {"UBER": _snap(stale=True)})
+    assert summary["skipped"] == [{"symbol": "UBER", "reason": "valor_desactualizado"}]
+    assert db.scalar(select(ValuationLevelState)) is None
