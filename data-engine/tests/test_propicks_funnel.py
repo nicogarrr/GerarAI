@@ -605,3 +605,24 @@ def test_latest_unrankable_quality_revision_blocks_stale_rankable_revision():
         _metric(db, company, "quality_moat_score_v2", "8", comparable=False)
         db.flush()
         assert (company.id, "quality_moat_score_v2") not in _latest_metrics(db)
+
+
+def test_execute_run_rechaza_un_segundo_embudo_concurrente():
+    """A16 (F-4 de A15): reintentar tras timeout no apila otro embudo."""
+    import pytest
+
+    from app.services.propicks_funnel_service import (
+        _LOCAL_RUN_LOCK,
+        ProPickRunBusy,
+    )
+
+    with _db() as db:
+        assert _LOCAL_RUN_LOCK.acquire(blocking=False)
+        try:
+            with pytest.raises(ProPickRunBusy):
+                execute_run(db, top_n=10)
+        finally:
+            _LOCAL_RUN_LOCK.release()
+        # Liberado el candado, el embudo vuelve a poder ejecutarse.
+        run = execute_run(db, top_n=10)
+        assert run.id is not None

@@ -25,11 +25,13 @@ from __future__ import annotations
 
 import math
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date, timedelta
+from threading import Lock
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.core.tenancy import tenant_filters
@@ -42,6 +44,58 @@ from app.models import (
     ProPickRun,
 )
 from app.valuation.irr_pit_backtest import LookAheadError
+
+
+class ProPickRunBusy(RuntimeError):
+    """Ya hay un embudo ProPicks en curso (UI, otra pestaña o el worker)."""
+
+
+# A16 flujos (F-4 de A15): el embudo recorre todo el universo (~43 s
+# medidos en A11) y no tenía candado: reintentar tras el timeout del
+# cliente apilaba un segundo embudo completo concurrente con el primero
+# — el amplificador A11 en la capa UI — y el run diario del worker podía
+# coincidir con el manual. Candado global (el universo es público, no por
+# tenant: N tenants no deben multiplicar el trabajo) con el mismo patrón
+# de lease advisory de IBKR; en sqlite (tests) un Lock local equivalente.
+_RUN_LOCK_NAMESPACE = 0x50524F50  # "PROP"
+_LOCAL_RUN_LOCK = Lock()
+
+
+@contextmanager
+def _run_lease(db: Session):
+    engine = db.get_bind()
+    if engine.dialect.name == "sqlite":
+        if not _LOCAL_RUN_LOCK.acquire(blocking=False):
+            raise ProPickRunBusy("Ya hay una selección ProPicks en curso.")
+        try:
+            yield
+        finally:
+            _LOCAL_RUN_LOCK.release()
+        return
+    if engine.dialect.name != "postgresql":
+        yield
+        return
+    with engine.connect() as lease:
+        acquired = lease.scalar(
+            text("SELECT pg_try_advisory_lock(:ns, 0)"), {"ns": _RUN_LOCK_NAMESPACE}
+        )
+        lease.commit()
+        if not acquired:
+            raise ProPickRunBusy("Ya hay una selección ProPicks en curso.")
+        try:
+            yield
+        finally:
+            try:
+                lease.execute(
+                    text("SELECT pg_advisory_unlock(:ns, 0)"),
+                    {"ns": _RUN_LOCK_NAMESPACE},
+                )
+                lease.commit()
+            except BaseException:
+                # Nunca devolver al pool una conexión con el lock de sesión.
+                lease.invalidate()
+                raise
+
 
 # --- Funnel constants (declared; tune only with an explicit decision) -------
 
@@ -852,6 +906,18 @@ def _todays_completed_run(db: Session, *, top_n: int) -> ProPickRun | None:
 
 
 def execute_run(
+    db: Session, *, top_n: int = 20, reuse_same_day: bool = False,
+) -> ProPickRun:
+    """Un solo embudo a la vez en todo el proceso/cluster: el segundo
+    llamante recibe ProPickRunBusy en vez de apilar otro recorrido
+    completo. La reutilización del run de hoy también va tras el lease:
+    si el embudo en curso es el que va a crear ese run, el actor diario
+    se difiere y al reintentar lo reutiliza sin re-ejecutar."""
+    with _run_lease(db):
+        return _execute_run_locked(db, top_n=top_n, reuse_same_day=reuse_same_day)
+
+
+def _execute_run_locked(
     db: Session, *, top_n: int = 20, reuse_same_day: bool = False,
 ) -> ProPickRun:
     """Run the funnel over the whole universe and persist run + candidates.
