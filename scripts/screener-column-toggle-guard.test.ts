@@ -19,8 +19,13 @@ test('B4: el screener envuelve su tabla con ColumnToggle y declara las 4 columna
 
 test('B4: cada th y td del screener lleva su data-col', () => {
     const page = readFileSync('app/(root)/screener/page.tsx', 'utf8');
+    // Las columnas ordenables pintan su th via sortHeader (data-col={dataCol}
+    // en el helper + la llamada con la clave); el resto, th literal.
+    assert.ok(page.includes('data-col={dataCol}'), 'el helper sortHeader etiqueta su th');
     for (const key of ['ticker', 'name', 'price', 'change', 'mktcap', 'follow']) {
-        assert.ok(page.includes(`<th data-col="${key}"`), `falta <th data-col="${key}">`);
+        const thLiteral = page.includes(`<th data-col="${key}"`);
+        const thViaHelper = new RegExp(`sortHeader\\('[^']+', '${key}'`).test(page);
+        assert.ok(thLiteral || thViaHelper, `falta <th data-col="${key}"> (literal o via sortHeader)`);
         assert.ok(page.includes(`<td data-col="${key}"`), `falta <td data-col="${key}">`);
     }
 });
