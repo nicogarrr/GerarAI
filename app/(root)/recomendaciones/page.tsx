@@ -63,7 +63,7 @@ export default async function RecomendacionesPage() {
           sigue; ProPicks busca ideas nuevas en todo el universo. */}
       <p className="mt-2 text-sm text-gray-400">
         {t('recommendations.page.propicksNote')}{' '}
-        <Link href="/propicks" className="font-medium text-sky-300 hover:underline">
+        <Link href="/propicks" className="inline-flex min-h-11 items-center font-medium text-sky-300 hover:underline">
           {t('nav.items.propicks')}
         </Link>
       </p>
@@ -87,11 +87,11 @@ export default async function RecomendacionesPage() {
           <p className="text-sm font-medium text-gray-50">{t('recommendations.page.empty')}</p>
           <p className="mt-1 text-sm text-gray-400">{t('recommendations.page.emptyHint')}</p>
           <p className="mt-2 text-sm">
-            <Link href="/portfolio" className="font-medium text-sky-300 hover:underline">
-              {t('nav.items.resumen')}
+            <Link href="/portfolio" className="inline-flex min-h-11 items-center font-medium text-sky-300 hover:underline">
+              {t('nav.portfolio')}
             </Link>
             {' · '}
-            <Link href="/watchlist" className="font-medium text-sky-300 hover:underline">
+            <Link href="/watchlist" className="inline-flex min-h-11 items-center font-medium text-sky-300 hover:underline">
               {t('nav.items.watchlist')}
             </Link>
           </p>
