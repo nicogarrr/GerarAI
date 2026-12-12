@@ -116,6 +116,15 @@ describe('QuickGlancePanel · datos clave (estilo Stock Analysis)', () => {
         expect(screen.getAllByText(/Yahoo Finance \(no oficial\) · leído/).length).toBeGreaterThanOrEqual(2);
     });
 
+    it('capitalización canónica del backend con fuente y fecha, no Yahoo (A18)', async () => {
+        render(await QuickGlancePanel({
+            ...base,
+            keyStats: stats({ market_cap: 123_000_000_000, market_cap_source: 'FMP_profile', market_cap_as_of: '2026-12-11' }),
+        }));
+        expect(screen.getByText('Capitalización')).toBeVisible();
+        expect(screen.getByText(/FMP_profile · 11 dic 2026/)).toBeVisible();
+    });
+
     it('el rango de Yahoo se rotula como tal, sin inventar fechas de extremos (A13 H-4)', async () => {
         render(await QuickGlancePanel({
             ...base,

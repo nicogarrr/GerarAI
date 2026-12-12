@@ -320,3 +320,61 @@ def refresh_derived_market_cap(
         "adr_ratio": ratio,
         "currency": str(getattr(company, "currency", "") or "USD"),
     }
+
+
+def canonical_market_cap(db: Session, company: Company) -> dict[str, Any] | None:
+    """LA capitalización canónica única (A18, datos-coherencia).
+
+    Una sola lectura para ficha (key-stats) y listas (watchlist): el hecho
+    ``market_cap`` de la base — proveedor reportado si existe, derivado
+    precio x acciones refrescado en lectura si no — con su fuente y su
+    fecha. Antes cada pantalla leía otro proveedor (ficha Yahoo ≤6 h,
+    watchlist Finnhub fresca en línea US, backend solo de respaldo) y la
+    misma empresa enseñaba tres capitalizaciones según dónde miraras.
+
+    Devuelve ``{value, source, as_of, derived, currency}`` o ``None`` sin
+    base (N/D honesto; el llamador decide su respaldo declarado).
+    """
+    from sqlalchemy import desc
+    from sqlalchemy.exc import SQLAlchemyError
+
+    def _cap_row() -> FinancialFact | None:
+        return db.execute(
+            select(FinancialFact)
+            .where(FinancialFact.company_id == company.id,
+                   FinancialFact.metric == "market_cap")
+            .order_by(desc(FinancialFact.is_reported), desc(FinancialFact.period))
+            .limit(1)
+        ).scalar_one_or_none()
+
+    cap_row = _cap_row()
+    if cap_row is None or (not cap_row.is_reported and cap_row.source_type == DERIVED_SOURCE):
+        # Un derivado es un respaldo calculado, no un dato: se REFRESCA en
+        # cada lectura (un derivado antiguo erróneo se serviría
+        # indefinidamente). Idempotente; nunca pisa un cap de proveedor.
+        refresh_derived_market_cap(db, company)
+        # get_db cierra la request con rollback: sin commit el derivado
+        # recalculado no se persistiría jamás. Si el commit falla, rollback
+        # y se sirve el estado anterior: degradación honesta.
+        try:
+            db.commit()
+        except SQLAlchemyError:
+            db.rollback()
+        cap_row = _cap_row()
+    if cap_row is None or cap_row.value is None or float(cap_row.value) <= 0:
+        return None
+    derived = not cap_row.is_reported
+    source = (
+        f"{cap_row.source_type}"
+        + (" (derivada: precio x acciones)" if derived else "")
+        + (" · acciones ajustadas por split" if derived and cap_row.is_adjusted else "")
+    )
+    period = str(cap_row.period or "")
+    as_of = period[:10] if len(period) >= 10 and period[4] == "-" and period[7] == "-" else None
+    return {
+        "value": float(cap_row.value),
+        "source": source,
+        "as_of": as_of,
+        "derived": derived,
+        "currency": cap_row.unit,
+    }

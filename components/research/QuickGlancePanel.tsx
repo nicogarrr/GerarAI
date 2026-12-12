@@ -245,14 +245,21 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
     : null;
   const yahooNote = [t('research.dividends.sourceYahoo'), keyStatsReadAt].filter(Boolean).join(' · ');
   if (keyStats?.market_cap != null) {
+    // Capitalización canónica única (A18): la misma lectura backend que
+    // las listas, con fuente y fecha del hecho; Yahoo solo de respaldo
+    // declarado (caché ≤6 h) cuando la base no tiene hecho.
+    const capSource = keyStats.market_cap_source ?? null;
+    const capNote = capSource && !capSource.startsWith('Yahoo')
+      ? t('research.glance.marketCapCanonicalNote', {
+          source: capSource,
+          date: keyStats.market_cap_as_of ? formatMarketDate(keyStats.market_cap_as_of) : '—',
+        })
+      : yahooNote;
     rows.push(
       <Row
         key="marketcap"
         label={t('research.glance.marketCapLabel')}
-        // Yahoo no oficial con caché de hasta 6 h (key_stats_service): sin
-        // fuente parecía cifra oficial y no cuadraba con precio x acciones
-        // de esta misma tabla (A15, datos-coherencia).
-        note={yahooNote}
+        note={capNote}
         value={formatMarketCap(keyStats.market_cap, statCurrency)}
       />,
     );

@@ -72,6 +72,11 @@ class KeyStats(BaseModel):
     ex_dividend: KeyDate | None = None
     beta: Beta | None = None
     market_cap: float | None = None
+    # Procedencia de la capitalización canónica única (A18): la misma
+    # lectura backend que las listas (hecho market_cap de la base); Yahoo
+    # solo de respaldo declarado cuando la base no tiene hecho.
+    market_cap_source: str | None = None
+    market_cap_as_of: str | None = None
     provider_pe_ratio: float | None = None
     # Ratios del PROVEEDOR (Yahoo, no oficial), prefijo provider_ (A18):
     # sin él un consumidor de la API (Cerebro) los leía como canónicos —
@@ -235,6 +240,17 @@ def _own_data(db: Session, ticker: str, today: date) -> dict[str, Any]:
 
         splits = [day for day, _ratio in split_events_by_company(db, [company.id]).get(company.id, [])]
         out["range"] = range_from_closes(rows, today, splits)
+        # Capitalización canónica única (A18): mismo hecho que sirve la
+        # watchlist; solo si su divisa es la principal del listado (un
+        # hecho en otra divisa se rotularía con la propia: se descarta y
+        # queda el respaldo Yahoo declarado, como el resto de key-stats).
+        from app.services.derived_market_cap_service import canonical_market_cap
+
+        cap = canonical_market_cap(db, company)
+        if cap is not None:
+            cap_currency, cap_divisor = normalize_currency(str(cap["currency"]) if cap["currency"] else None)
+            if cap_divisor == 1 and (out["currency"] is None or cap_currency == out["currency"]):
+                out["market_cap"] = cap
     symbol = (company.ticker if company is not None else ticker).strip().upper()
     nxt = db.scalars(
         select(EarningsDate)
@@ -340,8 +356,17 @@ class KeyStatsService:
         # yield con divisa distinta.
         if yahoo and same_currency and yahoo["beta"] is not None:
             stats.beta = Beta(value=yahoo["beta"], source=YAHOO_BETA_SOURCE)
+        own_cap = own.get("market_cap")
+        if own_cap is not None:
+            stats.market_cap = own_cap["value"]
+            stats.market_cap_source = own_cap["source"]
+            stats.market_cap_as_of = own_cap["as_of"]
+        elif yahoo and same_currency and yahoo.get("market_cap") is not None:
+            stats.market_cap = yahoo.get("market_cap")
+            stats.market_cap_source = YAHOO_SOURCE
         if yahoo:
-            stats.market_cap = yahoo.get("market_cap") if same_currency else None
+            # market_cap NO se pisa aqui: ya lo puso el bloque own_cap/elif
+            # canonico de arriba (union #8137 + #8146, ronda 9).
             stats.provider_pe_ratio = yahoo.get("provider_pe_ratio")
             stats.provider_pe_kind = yahoo.get("provider_pe_kind")
             stats.provider_eps_ttm = yahoo.get("provider_eps_ttm") if same_currency else None
