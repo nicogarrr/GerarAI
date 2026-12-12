@@ -22,6 +22,9 @@ describe('fetchExtendedQuotes', () => {
         fetchMock.mockResolvedValue(jsonResponse({ data: quotes, error: null }));
         expect(await fetchExtendedQuotes(['KO', 'PEP'])).toEqual(quotes);
         const url = fetchMock.mock.calls[0][0] as string;
+        // A15: plazo cliente acotado (sin signal, la promesa cacheada por
+        // requestCache nunca resolvía ni reintentaba si Next/proxy colgaba).
+        expect(fetchMock.mock.calls[0][1]).toEqual(expect.objectContaining({ cache: 'no-store', signal: expect.any(AbortSignal) }));
         expect(url.startsWith('/api/market/extended-quotes?')).toBe(true);
         expect(decodeURIComponent(url)).toContain('symbols=KO,PEP');
     });
