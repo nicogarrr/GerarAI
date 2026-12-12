@@ -132,8 +132,13 @@ const nextConfig: NextConfig = {
                         value: 'strict-origin-when-cross-origin'
                     },
                     {
+                        // Solo se apagan capacidades que la app no usa en
+                        // ningun sitio (verificado por barrido A17: sin
+                        // PaymentRequest/USB/Bluetooth/Serial/HID/MIDI ni
+                        // captura de pantalla). fullscreen NO se toca: los
+                        // videos de YouTube incrustados lo necesitan.
                         key: 'Permissions-Policy',
-                        value: 'camera=(), microphone=(), geolocation=()'
+                        value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), serial=(), hid=(), midi=(), display-capture=()'
                     },
                     {
                         // Aísla el contexto de navegación: una ventana abierta
