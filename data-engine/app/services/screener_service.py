@@ -750,7 +750,18 @@ class ScreenerService:
                 FinancialFact,
                 func.row_number()
                 .over(
-                    partition_by=(FinancialFact.company_id, FinancialFact.metric),
+                    # Orden de claves de particion = orden del indice 0171
+                    # (tenant_id, metric, company_id, fiscal_year DESC,
+                    # created_at DESC), igual que en propicks_gems_service:
+                    # las particiones son conjuntos (el orden de sus claves
+                    # no cambia las filas de cada una ni el ORDER BY
+                    # interno), pero con (company_id, metric) Postgres no
+                    # puede servir la ventana desde el indice y ordena el
+                    # slice entero de cada metrica (la clase de coste del
+                    # incidente A11). El desempate por id (no created_at)
+                    # deja como mucho un sort pequeno por grupo
+                    # (metrica, empresa, ejercicio).
+                    partition_by=(FinancialFact.metric, FinancialFact.company_id),
                     order_by=(
                         FinancialFact.fiscal_year.desc().nullslast(),
                         desc(FinancialFact.id),
