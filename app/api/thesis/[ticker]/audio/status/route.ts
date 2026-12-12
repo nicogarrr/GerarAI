@@ -21,7 +21,14 @@ async function getHandler(request: NextRequest, { params }: { params: Promise<{ 
   try {
     const rawVersion = request.nextUrl.searchParams.get('version');
     const query = rawVersion && /^\d{1,6}$/.test(rawVersion) ? `?version=${rawVersion}` : '';
-    const upstream = await fetch(`${BACKEND_URL}${path}${query}`, { headers: identity, cache: 'no-store' });
+    const upstream = await fetch(`${BACKEND_URL}${path}${query}`, {
+      headers: identity,
+      cache: 'no-store',
+      // A16 rendimiento: el cliente sondea cada 5 s mientras se genera;
+      // sin plazo, un sondeo colgado bloqueaba el bucle para siempre y
+      // el estado nunca llegaba a ready/error.
+      signal: AbortSignal.timeout(15_000),
+    });
     if (!upstream.ok) return NextResponse.json({ state: 'error' });
     const body = (await upstream.json()) as { state?: string; key?: string | null };
     const state = body.state && STATES.has(body.state) ? body.state : 'error';

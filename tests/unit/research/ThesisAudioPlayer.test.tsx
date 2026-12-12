@@ -20,7 +20,7 @@ describe('Thesis audio lifecycle with mocked HTTP', () => {
         const audio = view.container.querySelector('audio')!;
         expect(audio).toHaveAttribute('src', '/api/thesis/A%2FB/audio?version=2');
         expect(audio).toHaveAttribute('controls'); expect(audio).toHaveAttribute('preload', 'none');
-        expect(fetchMock.mock.calls[1]).toEqual(['/api/thesis/A%2FB/audio?version=2', { method: 'POST' }]);
+        expect(fetchMock.mock.calls[1]).toEqual(['/api/thesis/A%2FB/audio?version=2', { method: 'POST', signal: expect.any(AbortSignal) }]);
     });
     it('polls recovered pending state and stops when ready, then handles media failure', async () => {
         fetchMock.mockResolvedValueOnce(reply('pending')).mockResolvedValueOnce(reply('ready'));

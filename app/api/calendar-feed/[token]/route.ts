@@ -36,6 +36,10 @@ export async function GET(
     try {
         upstream = await fetch(`${BACKEND_URL}/api/calendar/feed/${token}`, {
             cache: 'no-store',
+            // A16 rendimiento: sin plazo, un backend colgado retenia la
+            // peticion del cliente de calendario sin limite (y su reintento
+            // apilaba otra). 15 s = presupuesto global de researchRequest.
+            signal: AbortSignal.timeout(15_000),
             ...(forwarded ? { headers: { 'X-Forwarded-For': forwarded } } : {}),
         });
     } catch {
@@ -49,7 +53,14 @@ export async function GET(
             ? new NextResponse('No encontrado', { status: 404 })
             : NextResponse.json({ error: 'Backend no disponible' }, { status: 502 });
     }
-    const body = await upstream.text();
+    // El plazo también cubre la lectura del cuerpo: si vence a mitad del
+    // ICS, text() rechaza y debe salir el mismo 503 honesto, no un 500.
+    let body: string;
+    try {
+        body = await upstream.text();
+    } catch {
+        return NextResponse.json({ error: 'Backend no disponible' }, { status: 503 });
+    }
     return new NextResponse(body, {
         status: 200,
         headers: {

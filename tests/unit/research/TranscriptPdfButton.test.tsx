@@ -33,7 +33,7 @@ describe('TranscriptPdfButton', () => {
     render(<TranscriptPdfButton ticker="A/B C" />);
     fireEvent.click(button());
     await waitFor(() => expect(clicked).toHaveLength(1));
-    expect(fetchMock).toHaveBeenCalledWith('/api/transcripts/A%2FB%20C/pdf', { cache: 'no-store' });
+    expect(fetchMock).toHaveBeenCalledWith('/api/transcripts/A%2FB%20C/pdf', { cache: 'no-store', signal: expect.any(AbortSignal) });
     expect(clicked[0].download).toBe('transcripcion-a_b_c.pdf');
     expect(clicked[0].href).toBe('blob:pdf');
     expect(revokeUrl).toHaveBeenCalledWith('blob:pdf');

@@ -23,7 +23,7 @@ export default function ThesisAudioPlayer({ ticker, version, sharedPublishedVers
 
     const refresh = useCallback(async (): Promise<AudioState> => {
         try {
-            const res = await fetch(`${base}/status${query}`, { cache: 'no-store' });
+            const res = await fetch(`${base}/status${query}`, { cache: 'no-store', signal: AbortSignal.timeout(15_000) });
             const body = (await res.json()) as { state?: AudioState; hasKey?: boolean };
             if (body.state === 'missing' && body.hasKey === false) return 'unpublished';
             return body.state && ['ready', 'pending', 'missing', 'error'].includes(body.state) ? body.state : 'error';
@@ -51,7 +51,7 @@ export default function ThesisAudioPlayer({ ticker, version, sharedPublishedVers
     async function generate() {
         setRequesting(true);
         try {
-            const res = await fetch(`${base}${query}`, { method: 'POST' });
+            const res = await fetch(`${base}${query}`, { method: 'POST', signal: AbortSignal.timeout(30_000) });
             setState(res.ok ? 'pending' : 'error');
             // El sondeo inicial acaba en missing/error. Reiniciarlo tras el POST
             // permite llegar a ready sin tener que recargar la página.

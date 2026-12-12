@@ -20,7 +20,12 @@ export default function TranscriptPdfButton({ ticker }: { ticker: string }) {
   async function download() {
     setStatus('loading');
     try {
-      const response = await fetch(`/api/transcripts/${encodeURIComponent(ticker)}/pdf`, { cache: 'no-store' });
+      const response = await fetch(`/api/transcripts/${encodeURIComponent(ticker)}/pdf`, {
+        cache: 'no-store',
+        // A16 rendimiento: sin plazo el boton quedaba en loading para
+        // siempre ante un Next/backend colgado (60 s: construir el PDF).
+        signal: AbortSignal.timeout(60_000),
+      });
       if (response.status === 404) {
         setStatus('none');
         return;

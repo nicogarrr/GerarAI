@@ -56,6 +56,16 @@ describe('proxy /api/moat/ranking', () => {
     await GET(new Request('http://localhost/api/moat/ranking') as never);
     const init = fetchMock.mock.calls[0][1] as RequestInit;
     expect(init.headers).toEqual({ 'x-research-identity': 'signed' });
+    // A16 rendimiento: el proxy lleva plazo, no espera sin limite.
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('plazo vencido a mitad del cuerpo: 502 honesto, no 500 sin tratar', async () => {
+    const cortada = new Response('{}', { status: 200 });
+    vi.spyOn(cortada, 'arrayBuffer').mockRejectedValueOnce(new DOMException('timed out', 'TimeoutError'));
+    fetchMock.mockResolvedValueOnce(cortada);
+    const res = await GET(new Request('http://localhost/api/moat/ranking') as never);
+    expect(res.status).toBe(502);
   });
 
   it.each([500, 401])('upstream %i se propaga como error, nunca pasa con cuerpo', async (status) => {

@@ -59,7 +59,20 @@ async function getHandler(request: NextRequest, ctx: Ctx) {
 async function postHandler(request: NextRequest, ctx: Ctx) {
   const r = await resolve(ctx, 'POST');
   if (r.error) return r.error;
-  const upstream = await fetch(`${BACKEND_URL}${r.path}${versionQuery(request)}`, { method: 'POST', headers: r.identity, cache: 'no-store' });
+  // A16 rendimiento: plazo en el POST que encola la sintesis (el GET del
+  // mp3 NO lleva plazo a proposito: es streaming con Range y un
+  // AbortSignal.timeout cortaria la reproduccion/pausa larga).
+  let upstream: Response;
+  try {
+    upstream = await fetch(`${BACKEND_URL}${r.path}${versionQuery(request)}`, {
+      method: 'POST',
+      headers: r.identity,
+      cache: 'no-store',
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch {
+    return NextResponse.json({ ok: false }, { status: 502 });
+  }
   return NextResponse.json({ ok: upstream.ok }, { status: upstream.ok ? 202 : upstream.status === 503 ? 503 : 502 });
 }
 

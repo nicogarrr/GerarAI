@@ -151,7 +151,13 @@ export default function ValuationSummaryGrid({ quotes }: { quotes: SummaryQuote[
     // Ruta GET propia: las server actions de un cliente van EN SERIE (medido
     // en prod 8-dic-2026) y esta lectura convive con extended-quotes y
     // analyst-targets; con fetch corre en paralelo a ellas.
-    fetch(`/api/valuation-summaries?symbols=${encodeURIComponent(key)}`, { cache: 'no-store' })
+    fetch(`/api/valuation-summaries?symbols=${encodeURIComponent(key)}`, {
+      cache: 'no-store',
+      // A16 rendimiento: el timer de UI declaraba fallo a los 30 s pero
+      // la peticion seguia viva; pulsar Reintentar apilaba otra encima
+      // de la colgada (amplificador A11 en pequeno). Abortar de verdad.
+      signal: AbortSignal.timeout(VALUATION_SUMMARY_TIMEOUT_MS),
+    })
       .then(response => (response.ok ? response.json() as Promise<{ data?: Record<string, ValuationSummary> | null; error?: string | null }> : Promise.reject(new Error('valuation summaries unavailable'))))
       .then(body => {
         // sectionResponse degrada a 200 {data:{}, error:clave} cuando el motor

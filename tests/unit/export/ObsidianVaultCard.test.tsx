@@ -25,7 +25,7 @@ describe('ObsidianVaultCard (vault por proxy same-origin)', () => {
         expect(mockFetch).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', { name: 'Descargar' }));
         await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalled());
-        expect(mockFetch).toHaveBeenCalledWith('/api/obsidian/vault.zip');
+        expect(mockFetch).toHaveBeenCalledWith('/api/obsidian/vault.zip', { signal: expect.any(AbortSignal) });
         // El enlace conserva el href directo como mejora progresiva sin JS.
         expect(screen.getByRole('link', { name: /Descargar para Obsidian/ })).toHaveAttribute('href', '/api/obsidian/vault.zip');
     });
