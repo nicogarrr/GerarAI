@@ -224,8 +224,8 @@ function UserBrain({ userId }: GlobalBrainProps) {
 
     const hint = knowledge ? t('brain.hintLibrary') : t('brain.hintBrain');
 
-    // Burbuja fija: en móvil queda POR ENCIMA de la BottomNav (min-h-14 +
-    // safe-area), nunca la tapa; en escritorio vuelve a la esquina habitual.
+    // Burbuja fija: solo escritorio (hidden + md:flex); en móvil el Cerebro
+    // vive en la cabecera (HeaderBrainButton) y la BottomNav no lo incrusta.
     // `viewportFit: "cover"` + barra de inicio de iOS: sin el inset la
     // burbuja queda bajo la barra en modo standalone.
     // La pista es decorativa (aria-hidden): el contenedor deja pasar el ratón
