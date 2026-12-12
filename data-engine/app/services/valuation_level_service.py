@@ -40,6 +40,7 @@ from app.services.valuation_level_provider import (
     DEFAULT_PARAMS,
     ValuationLevelParams,
     ValuationSnapshot,
+    fair_value_plausible,
     margin_of_safety,
 )
 
@@ -117,7 +118,16 @@ def _skip_reason(snapshot: ValuationSnapshot | None) -> str:
         return "valor_desactualizado"
     if snapshot.price is None:
         return "sin_precio"
+    if not fair_value_plausible(snapshot.fair_value, snapshot.price):
+        return "valor_no_plausible"
     return "sin_lectura"
+
+
+# Motivos que invalidan el nivel guardado: el estado viejo deja de ser
+# verdad (valor desactualizado o fuera de la banda de plausibilidad) y
+# mostrarlo seria un nivel con datos que ya no sostienen la lectura.
+# Los transitorios (sin_precio, sin_datos) conservan el estado.
+_STATE_INVALIDATING_REASONS = frozenset({"valor_desactualizado", "valor_no_plausible"})
 
 
 def _valuation_payload(
@@ -355,7 +365,14 @@ def evaluate_valuation_levels(
             if item is None or item.company is None:
                 continue  # ya registrado como sin_empresa
             snapshot = snapshots.get(symbol)
-            summary["skipped"].append({"symbol": symbol, "reason": _skip_reason(snapshot)})
+            reason = _skip_reason(snapshot)
+            summary["skipped"].append({"symbol": symbol, "reason": reason})
+            if reason in _STATE_INVALIDATING_REASONS and symbol in states:
+                # A21: sin lectura por valor desactualizado/no plausible,
+                # el nivel anterior se quedaba en BD y la watchlist lo
+                # seguia mostrando como vigente (PRM nivel 4 con valor
+                # 26x el precio). Sin lectura valida no hay estado.
+                db.delete(states.pop(symbol))
     # Los tickers que ya no se siguen dejan de mostrarse.
     for symbol, state in states.items():
         if symbol not in tracked:
