@@ -650,25 +650,44 @@ def _probe_qdrant(settings) -> str:
 
 
 def _probe_minio(settings) -> str:
-    """Almacenamiento de objetos (S3): cualquier respuesta HTTP <500 prueba
-    que el endpoint está vivo.
+    """Almacenamiento de objetos (S3): el bucket existe CON las claves dadas.
 
     El nombre de la función es histórico: MinIO está retirado de producción
-    (docs/MINIO_RETIREMENT.md) y el endpoint configurado es Garage; la sonda
-    no distingue el servidor, solo que el endpoint S3 responde. La clave del
-    check es ``object_storage`` por ese mismo motivo.
+    (docs/MINIO_RETIREMENT.md) y el endpoint configurado es Garage; la clave
+    del check es ``object_storage`` por ese mismo motivo.
+
+    Antes bastaba cualquier respuesta HTTP <500: un 403 por claves viejas
+    contaba como "ok" (la clase exacta del incidente Garage de A16/A17:
+    contenedores con claves que ya no valían y readiness en verde). Ahora se
+    hace un HEAD autenticado del bucket (``bucket_exists``, el mismo que usa
+    DocumentStore): claves rechazadas o bucket ausente degradan el check.
+    Solo se expone la clase del error, nunca su texto ni las claves.
     """
-    import urllib.error
-    import urllib.request
+    import urllib3
+    from minio import Minio
 
     endpoint = settings.minio_endpoint
-    if not endpoint.startswith("http"):
-        endpoint = f"http://{endpoint}"
+    secure = endpoint.startswith("https://")
+    endpoint = endpoint.replace("http://", "").replace("https://", "")
     try:
-        with urllib.request.urlopen(endpoint, timeout=HEALTH_READY_TIMEOUT_SECONDS) as resp:
-            return "ok" if resp.status < 500 else f"error:status_{resp.status}"
-    except urllib.error.HTTPError as exc:
-        return "ok" if exc.code < 500 else f"error:status_{exc.code}"
+        client = Minio(
+            endpoint,
+            access_key=getattr(settings, "minio_access_key", "") or None,
+            secret_key=getattr(settings, "minio_secret_key", "") or None,
+            secure=secure,
+            region=getattr(settings, "minio_region", "") or None,
+            http_client=urllib3.PoolManager(
+                timeout=urllib3.Timeout(
+                    connect=HEALTH_READY_TIMEOUT_SECONDS,
+                    read=HEALTH_READY_TIMEOUT_SECONDS,
+                ),
+                retries=False,
+            ),
+        )
+        bucket = getattr(settings, "minio_bucket", "") or "research"
+        return "ok" if client.bucket_exists(bucket) else "error:bucket_missing"
+    except Exception as exc:  # noqa: BLE001 — readiness reports the failure class
+        return f"error:{type(exc).__name__}"
 
 
 # El watchdog de colas corre en el scheduler cada 5 min y publica su ultimo
