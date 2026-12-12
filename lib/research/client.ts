@@ -80,6 +80,13 @@ export type ResearchRequestInit = RequestInit & {
 
 const SCREENER_RUN_PATH = /^\/api\/screeners\/(run|screens\/\d+\/run)$/;
 const PROPPICKS_RUN_PATH = /^\/api\/propicks\/runs$/;
+// A14: lecturas pesadas cuyo timeout NO se reintenta nunca, aunque el caller
+// no pase retryOnTimeout:false. El backend no cancela el intento abortado:
+// reintentar apila una segunda ejecucion completa encima de la primera justo
+// cuando el motor ya va lento (amplificador del incidente A11: deep-value
+// con presupuesto fast de 8 s + reintento de 8 s = dos cribados en paralelo
+// reteniendo pool; insider/signals = dos escaneos EDGAR de hasta 20 Form 4).
+const NO_TIMEOUT_RETRY_PATHS = [/^\/api\/propicks\/deep-value(\/|\?|$)/, /^\/api\/insider\/signals(\?|$)/];
 
 export function researchTimeoutFor(
   path: string,
@@ -274,6 +281,7 @@ export async function researchRequest<T>(
       error instanceof DOMException && error.name === 'TimeoutError'
       && (method === 'GET' || method === 'HEAD')
       && init.retryOnTimeout !== false
+      && !NO_TIMEOUT_RETRY_PATHS.some((pattern) => pattern.test(path))
       && !requestInit.signal?.aborted;
     const retryBudgetMs = Math.min(
       timeoutMs,
