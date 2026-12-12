@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { cachedPublicProbe, type PublicProbeResult } from '@/lib/system/public-probe-cache';
 
 /**
  * Readiness pública del motor (A13 H1): proxy de GET /health/ready del
@@ -62,7 +63,7 @@ function sanitizeReadiness(
   return { status: body.status, checks };
 }
 
-export async function GET() {
+async function probeBackend(): Promise<PublicProbeResult> {
   try {
     const res = await fetch(`${BACKEND_URL}/health/ready`, {
       cache: 'no-store',
@@ -70,20 +71,19 @@ export async function GET() {
     });
     const data: unknown = await res.json().catch(() => null);
     const sanitized = sanitizeReadiness(data);
-    if (sanitized) {
-      return NextResponse.json(sanitized, {
-        status: res.status,
-        headers: { 'Cache-Control': 'no-store' },
-      });
-    }
-    return NextResponse.json(
-      { status: 'unavailable', checks: {} },
-      { status: 502, headers: { 'Cache-Control': 'no-store' } },
-    );
+    if (sanitized) return { status: res.status, body: sanitized };
+    return { status: 502, body: { status: 'unavailable', checks: {} } };
   } catch {
-    return NextResponse.json(
-      { status: 'unavailable', checks: {} },
-      { status: 503, headers: { 'Cache-Control': 'no-store' } },
-    );
+    return { status: 503, body: { status: 'unavailable', checks: {} } };
   }
+}
+
+export async function GET() {
+  // Coalescing + caché de 5 s (A14): la sonda anónima no puede
+  // amplificarse contra el backend (ver lib/system/public-probe-cache).
+  const result = await cachedPublicProbe('readiness', probeBackend);
+  return NextResponse.json(result.body, {
+    status: result.status,
+    headers: { 'Cache-Control': 'no-store' },
+  });
 }
