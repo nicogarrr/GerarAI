@@ -1,0 +1,116 @@
+"""Foro de cada cotizada. Todas las rutas exigen sesión, también las lecturas."""
+from datetime import datetime
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.services import company_forum as forum
+from app.services.thesis_comments import CommentError
+
+
+def _private(response: Response) -> None:
+    response.headers["Cache-Control"] = "private, no-store"
+
+
+router = APIRouter(dependencies=[Depends(_private)])
+PostId = Annotated[int, Field(gt=0, le=2_147_483_647)]
+
+
+class ForumPostIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    body: str = Field(min_length=1, max_length=280)
+    reply_to: PostId | None = None
+
+
+class ForumReportIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: str = Field(max_length=20)
+
+
+class ForumModerateIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: Literal["restore", "remove"]
+
+
+class ForumPreview(BaseModel):
+    id: int
+    author: str
+    body: str
+
+
+class ForumPost(ForumPreview):
+    created_at: datetime
+    mine: bool
+    hidden: bool
+    can_report: bool
+    reported: bool
+    replies: int
+    is_reply: bool
+    reply_to: ForumPreview | None
+
+
+class ForumFeed(BaseModel):
+    ticker: str
+    parent: ForumPreview | None
+    posts: list[ForumPost]
+    next_before: int | None
+
+
+class ForumReportResult(BaseModel):
+    duplicate: bool
+    hidden: bool
+
+
+class ForumReviewItem(BaseModel):
+    id: int
+    body: str
+    ticker: str
+    company_id: int
+    hidden_reason: str | None
+    reports: dict[str, int]
+
+
+class ForumReview(BaseModel):
+    items: list[ForumReviewItem]
+    more: bool
+
+
+def _run(fn, db: Session, *args) -> dict:
+    try:
+        return fn(db, *args)
+    except CommentError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+
+@router.get("/review", response_model=ForumReview)
+def forum_review(db: Session = Depends(get_db)) -> dict:
+    return _run(forum.review, db)
+
+
+@router.post("/posts/{post_id}/moderate")
+def forum_moderate(post_id: PostId, payload: ForumModerateIn, db: Session = Depends(get_db)) -> dict:
+    return _run(forum.moderate, db, post_id, payload.action)
+
+
+@router.get("/{ticker}/posts", response_model=ForumFeed)
+def forum_feed(ticker: str, before: int | None = Query(None, gt=0, le=2_147_483_647),
+               reply_to: int | None = Query(None, gt=0, le=2_147_483_647), db: Session = Depends(get_db)) -> dict:
+    return _run(forum.feed, db, ticker, before, reply_to)
+
+
+@router.post("/{ticker}/posts", status_code=201, response_model=ForumPost)
+def forum_publish(ticker: str, payload: ForumPostIn, db: Session = Depends(get_db)) -> dict:
+    return _run(forum.publish, db, ticker, payload.body, payload.reply_to)
+
+
+@router.delete("/{ticker}/posts/{post_id}")
+def forum_delete(ticker: str, post_id: PostId, db: Session = Depends(get_db)) -> dict:
+    return _run(forum.remove_own, db, ticker, post_id)
+
+
+@router.post("/{ticker}/posts/{post_id}/report", response_model=ForumReportResult)
+def forum_report(ticker: str, post_id: PostId, payload: ForumReportIn, db: Session = Depends(get_db)) -> dict:
+    return _run(forum.report, db, ticker, post_id, payload.reason)

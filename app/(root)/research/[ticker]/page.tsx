@@ -64,6 +64,7 @@ import { canonicalRedirectTicker } from '@/lib/research/canonical-ticker';
 import { adrBasis, canonicalEpsTtm, canonicalPer } from '@/lib/research/canonical-metrics';
 import {
   ArrowLeft,
+  MessagesSquare,
   FileText,
   RefreshCcw,
   ShieldAlert,
@@ -2396,6 +2397,10 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             </div>
             <div className="-mr-2 flex shrink-0 items-center max-sm:order-3 max-sm:basis-full max-sm:justify-end">
               <FollowButtonSlot symbol={ticker} company={company.name} membership={membership} />
+              <Link href={`/research/${encodeURIComponent(ticker)}/foro`} prefetch={false}
+                className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm text-teal-300 hover:bg-surface-2 sm:text-xs">
+                <MessagesSquare aria-hidden className="size-4" />{t('nav.subroutes.foro')}
+              </Link>
               {/* Ancla del comando ALERT del buscador (`ASTS ALERT` -> #alerta). */}
               <div id="alerta" className="scroll-mt-6"><QuickAlertButton compact ticker={ticker} currency={company.currency} /></div>
               <CompanyActionsMenu ticker={ticker} changeCount={recentChangeCount} />

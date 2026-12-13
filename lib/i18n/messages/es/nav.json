@@ -63,6 +63,7 @@
     "recomendaciones": "Qué estudiar hoy: veredicto, puntuación y confianza de tu cartera y tu watchlist."
   },
   "subroutes": {
+    "foro": "Foro",
     "terminalFinanciero": "Terminal financiero",
     "driverAssumptions": "Supuestos de drivers",
     "decisionLessons": "Lecciones de decisiones",

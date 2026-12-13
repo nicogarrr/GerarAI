@@ -63,6 +63,7 @@
     "recomendaciones": "What to study today: verdict, score and confidence for your portfolio and watchlist."
   },
   "subroutes": {
+    "foro": "Forum",
     "terminalFinanciero": "Financial terminal",
     "driverAssumptions": "Driver assumptions",
     "decisionLessons": "Decision lessons",
