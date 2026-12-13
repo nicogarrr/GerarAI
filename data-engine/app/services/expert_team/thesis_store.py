@@ -58,11 +58,23 @@ def _reports(result: Mapping[str, Any]) -> list[dict[str, Any]]:
     return [r for r in result.get("reports") or [] if isinstance(r, dict)]
 
 
+def _has_citations(claim: Mapping[str, Any]) -> bool:
+    citations = claim.get("citations")
+    return isinstance(citations, list) and any(str(cid).strip() for cid in citations)
+
+
 def _valid_claims(report: Mapping[str, Any]) -> list[dict[str, Any]]:
+    # Fail-closed: el borrador promete «solo afirmaciones con cita
+    # verificada». Una afirmacion sin citas no entra aunque no traiga
+    # reason (antes bastaba la ausencia de reason: fail-open si una via
+    # nueva olvida marcarla).
     return [
         c
         for c in report.get("claims") or []
-        if isinstance(c, dict) and not c.get("reason") and str(c.get("text") or "").strip()
+        if isinstance(c, dict)
+        and not c.get("reason")
+        and _has_citations(c)
+        and str(c.get("text") or "").strip()
     ]
 
 
@@ -70,7 +82,9 @@ def _dropped_claims(report: Mapping[str, Any]) -> list[dict[str, Any]]:
     return [
         c
         for c in report.get("claims") or []
-        if isinstance(c, dict) and c.get("reason") and str(c.get("text") or "").strip()
+        if isinstance(c, dict)
+        and (c.get("reason") or not _has_citations(c))
+        and str(c.get("text") or "").strip()
     ]
 
 
@@ -255,7 +269,7 @@ def _trace_metadata(
                     for c in _valid_claims(r)
                 ],
                 "dropped": [
-                    {"text": str(c.get("text") or ""), "reason": str(c.get("reason") or "")}
+                    {"text": str(c.get("text") or ""), "reason": str(c.get("reason") or "uncited")}
                     for c in _dropped_claims(r)
                 ],
                 "error": r.get("error"),
