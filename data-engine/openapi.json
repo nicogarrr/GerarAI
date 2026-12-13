@@ -18338,6 +18338,7 @@
           "twr_method": {
             "enum": [
               "daily_portfolio_snapshots",
+              "ledger_reconstruction_full_accounting",
               "ledger_reconstruction_positions_only",
               "static_current_weight_estimate"
             ],
@@ -18872,6 +18873,11 @@
       },
       "PortfolioReconstructionOut": {
         "properties": {
+          "accounting": {
+            "additionalProperties": true,
+            "title": "Accounting",
+            "type": "object"
+          },
           "days_excluded": {
             "title": "Days Excluded",
             "type": "integer"
