@@ -19,14 +19,14 @@ describe('ProPicks strategy selector',()=>{
   expect(await screen.findByRole('option',{name:/Valor.*Sin datos/})).toBeVisible();
   expect(screen.getByRole('option',{name:/Futura/})).toBeVisible();
   fireEvent.click(screen.getByRole('option',{name:/Valor.*Sin datos/}));
-  await waitFor(()=>expect(mocks.push).toHaveBeenCalledWith('/propicks?strategy=value'));
-  expect(mocks.change).toHaveBeenCalledWith('value');expect(mocks.refresh).toHaveBeenCalledOnce();
+  await waitFor(()=>expect(mocks.change).toHaveBeenCalledExactlyOnceWith('value'));
+  expect(mocks.push).not.toHaveBeenCalled();expect(mocks.refresh).not.toHaveBeenCalled();
  });
  it.each([undefined,[]])('uses server choices when catalog is %s',async catalog=>{
   render(<StrategySelector strategies={server} currentStrategy="growth" catalog={catalog}/>);
   fireEvent.keyDown(screen.getByRole('combobox'),{key:'ArrowDown'});
   fireEvent.click(await screen.findByRole('option',{name:/Futura/}));
-  expect(mocks.push).toHaveBeenCalledWith('/propicks?strategy=future');expect(mocks.refresh).toHaveBeenCalledOnce();
+  expect(mocks.push).toHaveBeenCalledExactlyOnceWith('/propicks?tab=estrategia&strategy=future');expect(mocks.refresh).not.toHaveBeenCalled();
  });
  it('handles unknown current strategy without falsely naming a selected choice',()=>{
   render(<StrategySelector strategies={[]} currentStrategy="unknown"/>);
