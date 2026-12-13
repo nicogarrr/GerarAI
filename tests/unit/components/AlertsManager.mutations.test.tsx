@@ -10,6 +10,7 @@ const { showErrorToast } = vi.hoisted(() => ({ showErrorToast: vi.fn() }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(state.query) }));
 vi.mock('@/lib/actions/alerts.actions', () => api);
 vi.mock('@/lib/actions/telegram.actions', () => ({ getTelegramStatus: api.getTelegramStatus }));
+vi.mock('@/lib/alerts/delivery-channels-fetch', () => import('./alerts-price-channel'));
 vi.mock('@/lib/alerts/alerts-overview-fetch', () => ({
     fetchAlertsOverview: async () => {
         const alerts = await import('@/lib/actions/alerts.actions');
@@ -65,12 +66,22 @@ async function load() {
     render(<AlertsManager />);
     return (await loadedRows())[0];
 }
-async function create() {
-    state.query = 'symbol=AAPL&type=price_above&value=150';
+function renderForCreate() {
+    api.getTelegramStatus.mockResolvedValue({ configured: true });
     render(<AlertsManager />);
+}
+
+async function submitCreate() {
     const button = await screen.findByRole('button', { name: 'Crear alerta' });
+    await waitFor(() => expect(button).toBeEnabled());
     fireEvent.click(button);
     return button;
+}
+
+async function create() {
+    state.query = 'symbol=AAPL&type=price_above&value=150';
+    renderForCreate();
+    return submitCreate();
 }
 
 describe('alerts manager load and mutation contracts', () => {
@@ -243,12 +254,12 @@ describe('alerts manager load and mutation contracts', () => {
             delivery({ id: 3 }),
         ]);
         await load();
-        expect(screen.getByText('correo: entregada')).toBeVisible();
+        expect(screen.getByText('Correo: entregada')).toBeVisible();
         expect(screen.getByText('Telegram: fallida')).toHaveAttribute('title', 'canal Telegram: fallida · Motivo de entrega no disponible');
         expect(document.querySelector('[title*="synthetic failure"]')).toBeNull();
-        expect(screen.getByText('notificación: sin registro de entrega')).toBeVisible();
-        expect(screen.getByText('en la app: entrega sin confirmar')).toHaveAttribute('title',
-            'canal en la app: entrega sin confirmar · No se pudo confirmar el resultado del envío');
+        expect(screen.getByText('Notificación: sin registro de entrega')).toBeVisible();
+        expect(screen.getByText('En la app: entrega sin confirmar')).toHaveAttribute('title',
+            'canal En la app: entrega sin confirmar · No se pudo confirmar el resultado del envío');
         expect(screen.getAllByText('sin canales')).toHaveLength(2);
         expect(screen.getByRole('link', { name: 'Abrir fuente del evento' })).toHaveAttribute('href', 'https://source.example.invalid/document');
         expect(screen.getByRole('link', { name: 'Abrir fuente del evento' })).toHaveAttribute('rel', 'noopener noreferrer');
@@ -260,16 +271,14 @@ describe('alerts manager load and mutation contracts', () => {
 
     it('creates from the empty state and updates the chosen ticker and localized price', async () => {
         api.getUserAlertsResult.mockResolvedValue({ ok: true, alerts: [] });
-        render(<AlertsManager />);
+        renderForCreate();
         fireEvent.click(await screen.findByRole('button', { name: 'Crear la primera alerta' }));
         fireEvent.change(screen.getByLabelText('Símbolo'), { target: { value: 'aapl' } });
         expect(screen.getByLabelText('Símbolo')).toHaveValue('AAPL');
         fireEvent.click(screen.getByRole('button', { name: 'Seleccionar ticker sintético' }));
         expect(screen.getByLabelText('Símbolo')).toHaveValue('MSFT');
         fireEvent.change(screen.getByLabelText('Precio (divisa de la cotización)'), { target: { value: '152,50' } });
-        const submit = screen.getByRole('button', { name: 'Crear alerta' });
-        await waitFor(() => expect(submit).toBeEnabled());
-        fireEvent.click(submit);
+        await submitCreate();
         await waitFor(() => expect(api.createAlertResult).toHaveBeenCalledWith({ symbol: 'MSFT', type: 'price_above', condition: { operator: '>', value: 152.5 } }));
     });
 
@@ -280,29 +289,29 @@ describe('alerts manager load and mutation contracts', () => {
         ['earnings', 'Resultados', '<'],
     ])('syncs type selection %s with its request semantics', async (type, label, operator) => {
         state.query = 'symbol=AAPL&type=price_change&value=150';
-        render(<AlertsManager />);
+        renderForCreate();
         const selector = await screen.findByRole('combobox', { name: 'Tipo de alerta' });
         fireEvent.click(selector);
         fireEvent.click(await screen.findByRole('option', { name: label }));
-        fireEvent.click(screen.getByRole('button', { name: 'Crear alerta' }));
+        await submitCreate();
         await waitFor(() => expect(api.createAlertResult).toHaveBeenCalledWith(expect.objectContaining({ type, condition: { operator, value: type === 'news' || type === 'earnings' ? '150' : 150 } })));
     });
 
     it('preserves the percentage direction selected by the user', async () => {
         state.query = 'symbol=AAPL&type=price_above&value=5';
-        render(<AlertsManager />);
+        renderForCreate();
         fireEvent.click(await screen.findByRole('combobox', { name: 'Tipo de alerta' }));
         fireEvent.click(await screen.findByRole('option', { name: 'Cambio de precio %' }));
         fireEvent.click(screen.getByRole('combobox', { name: 'Operador' }));
         fireEvent.click(await screen.findByRole('option', { name: 'Menor que (<)' }));
-        fireEvent.click(screen.getByRole('button', { name: 'Crear alerta' }));
+        await submitCreate();
         await waitFor(() => expect(api.createAlertResult).toHaveBeenCalledWith(expect.objectContaining({ type: 'price_change', condition: { operator: '<', value: 5 } })));
     });
 
     it.each(['0', '-1', 'not-a-number'])('rejects invalid price %s without creating a rule', async (value) => {
         state.query = `symbol=AAPL&type=price_below&value=${value}`;
-        render(<AlertsManager />);
-        fireEvent.click(await screen.findByRole('button', { name: 'Crear alerta' }));
+        renderForCreate();
+        await submitCreate();
         await waitFor(() => expect(toast.error).toHaveBeenCalledWith(value === 'not-a-number' ? 'Introduce un valor numérico válido' : 'El precio debe ser mayor que 0'));
         expect(api.createAlertResult).not.toHaveBeenCalled();
     });

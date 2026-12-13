@@ -13,7 +13,8 @@ vi.mock('@/lib/actions/alerts.actions', () => ({
     getUserAlertsResult: vi.fn(async () => ({ ok: true, alerts: [] })),
     getRecentTriggeredAlerts: vi.fn(async () => []),
 }));
-vi.mock('@/lib/actions/telegram.actions', () => ({ getTelegramStatus: vi.fn(async () => null) }));
+vi.mock('@/lib/actions/telegram.actions', () => ({ getTelegramStatus: vi.fn(async () => ({ configured: true })) }));
+vi.mock('@/lib/alerts/delivery-channels-fetch', () => import('./alerts-price-channel'));
 vi.mock('@/lib/alerts/alerts-overview-fetch', () => ({
     fetchAlertsOverview: async () => {
         const alerts = await import('@/lib/actions/alerts.actions');
@@ -36,7 +37,9 @@ import AlertsManager from '@/components/alerts/AlertsManager';
 describe('alta de alerta con un símbolo que no existe', () => {
     it('muestra el mensaje del backend, sin «motor caído» ni alta', async () => {
         render(<AlertsManager />);
-        fireEvent.click(await screen.findByRole('button', { name: /^Crear/ }));
+        const crear = await screen.findByRole('button', { name: 'Crear alerta' });
+        await waitFor(() => expect(crear).toBeEnabled());
+        fireEvent.click(crear);
         await waitFor(() => expect(toastError).toHaveBeenCalled());
         expect(String(toastError.mock.calls[0][0])).toBe('Símbolo no reconocido: ZZZQX. Comprueba que exista en bolsa.');
         expect(toastSuccess).not.toHaveBeenCalled();
