@@ -84,12 +84,15 @@ def reference_industry(company: Company) -> str | None:
     otro instrumento. Se guarda en la instancia para no repetir la consulta
     en cada llamada del mismo cálculo.
     """
+    # vars() de un objeto con __slots__/mappingproxy no admite escritura:
+    # sin dict mutable no hay cache en la instancia, pero se lee igual.
     try:
-        instance_dict: dict[str, Any] = vars(company)
+        raw_vars = vars(company)
     except TypeError:
-        instance_dict = {}
-    if "_engine_reference_industry" in instance_dict:
-        return instance_dict["_engine_reference_industry"]
+        raw_vars = {}
+    instance_dict: dict[str, Any] | None = raw_vars if isinstance(raw_vars, dict) else None
+    if "_engine_reference_industry" in raw_vars:
+        return raw_vars["_engine_reference_industry"]
     industry: str | None = None
     try:
         db = object_session(company)
@@ -108,7 +111,8 @@ def reference_industry(company: Company) -> str | None:
             own_currency = (getattr(company, "currency", None) or "").upper()
             if not ref_currency or not own_currency or ref_currency == own_currency:
                 industry = row.industry
-        instance_dict["_engine_reference_industry"] = industry
+        if instance_dict is not None:
+            instance_dict["_engine_reference_industry"] = industry
     return industry
 
 
