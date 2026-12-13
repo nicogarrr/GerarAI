@@ -128,6 +128,9 @@ const PROPPICKS_RUN_PATH = /^\/api\/propicks\/runs$/;
 // con presupuesto fast de 8 s + reintento de 8 s = dos cribados en paralelo
 // reteniendo pool; insider/signals = dos escaneos EDGAR de hasta 20 Form 4).
 const NO_TIMEOUT_RETRY_PATHS = [
+  // Noticias: tras el presupuesto normal, mostrar el reintento manual con
+  // los filtros de la página en vez de duplicar el trabajo de la lista.
+  /^\/api\/news(\?|$)/,
   /^\/api\/propicks\/deep-value(\/|\?|$)/,
   /^\/api\/insider\/signals(\?|$)/,
   /^\/api\/propicks\/gems(\?|$)/,
