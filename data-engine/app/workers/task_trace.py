@@ -227,3 +227,25 @@ class TaskTraceMiddleware(Middleware):
             except OSError:
                 pass
         logger.info("snapshot_written n=%d file=%s", len(pending), name)
+
+
+class _UnstoredResultWarningFilter(logging.Filter):
+    """Descarta el aviso de Dramatiq por resultados no almacenados.
+
+    Los actores devuelven un dict de estado a propósito (lo consumen los
+    tests y las llamadas directas), pero no hay Results middleware: el
+    desenlace ya queda en task_end/ErrorEvents. Sin filtro, cada tarea
+    emite un WARNING («returned a value that is not None...»): 474 en
+    30 min solo en worker-alerts (producción 2026-12-13), tapando los
+    avisos reales. Solo se descarta ese mensaje exacto.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return "returned a value that is not None" not in record.getMessage()
+
+
+def silence_unstored_result_warnings() -> None:
+    """Instala el filtro en el logger que emite el aviso (idempotente)."""
+    worker_logger = logging.getLogger("dramatiq.worker.WorkerThread")
+    if not any(isinstance(f, _UnstoredResultWarningFilter) for f in worker_logger.filters):
+        worker_logger.addFilter(_UnstoredResultWarningFilter())
