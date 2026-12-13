@@ -162,6 +162,38 @@ describe('researchRequest', () => {
         await expect(p).resolves.toEqual({ ok: true });
         expect(fetchMock).toHaveBeenCalledTimes(2);
     });
+    it('al agotar el presupuesto de Noticias aborta la lectura sin pedir una segunda página ni fabricar un vacío', async () => {
+        vi.useFakeTimers();
+        const abort = new AbortController();
+        const timer = vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => {
+            setTimeout(() => abort.abort(new DOMException('t', 'TimeoutError')), ms);
+            return abort.signal;
+        });
+        fetchMock.mockImplementation((_url, { signal }: RequestInit) => new Promise((_resolve, reject) => {
+            if (signal?.aborted) reject(signal.reason);
+            else signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+        }));
+        try {
+            const result = researchRequest('/api/news?lane=empresa&ticker=MSFT&limit=11').catch(error => error);
+            await vi.advanceTimersByTimeAsync(RESEARCH_TIMEOUTS.GLOBAL_MS - 1);
+            expect(abort.signal.aborted).toBe(false);
+            expect(fetchMock).toHaveBeenCalledTimes(1);
+            await vi.advanceTimersByTimeAsync(1_001);
+            expect(abort.signal.aborted).toBe(true);
+            expect(await result).toMatchObject({ name: 'ExternalAPIError' });
+            expect(fetchMock).toHaveBeenCalledTimes(1);
+        } finally {
+            timer.mockRestore();
+        }
+    });
+    it('las rutas de detalle de una noticia conservan el reintento de lectura normal', async () => {
+        vi.useFakeTimers();
+        fetchMock.mockRejectedValueOnce(new DOMException('t', 'TimeoutError')).mockResolvedValueOnce(res(200, { ok: true }));
+        const result = researchRequest('/api/news/42/second-order');
+        await vi.advanceTimersByTimeAsync(1100);
+        await expect(result).resolves.toEqual({ ok: true });
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
     it('timeout en POST NO reintenta (no duplicar operaciones)', async () => {
         fetchMock.mockRejectedValue(new DOMException('t', 'TimeoutError'));
         await expect(researchRequest('/api/x', { method: 'POST', body: '{}' })).rejects.toMatchObject({ name: 'ExternalAPIError' });
