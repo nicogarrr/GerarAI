@@ -9,6 +9,8 @@ plataforma. La clave nunca aparece en el namespace.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+from email.utils import format_datetime
 from uuid import uuid4
 
 import httpx
@@ -141,3 +143,44 @@ def test_build_energy_flow_sin_tenant_usa_plataforma(monkeypatch) -> None:
     monkeypatch.setattr(energy_flows, "load_revenue", fake_load)
     energy_flows.build_energy_flow(FLOW_THEMES["utilities"])
     assert llamadas == [(None, "platform")]
+
+
+@pytest.mark.parametrize("date_header", [False, True])
+def test_retry_after_is_honored_without_crossing_key_namespace(monkeypatch, date_header):
+    clock = [100.0]
+    calls = []
+    now = datetime(2026, 12, 14, tzinfo=UTC)
+
+    class FixedDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now
+
+    def fake_get(url, params=None, timeout=None):
+        key = params["api_key"]
+        calls.append(key)
+        request = httpx.Request("GET", url, params=params)
+        if key == TENANT_KEY and calls.count(TENANT_KEY) == 1:
+            header = format_datetime(now + timedelta(seconds=3600), usegmt=True) if date_header else "3600"
+            return httpx.Response(429, headers={"Retry-After": header}, request=request)
+        return httpx.Response(200, json={"response": {"data": []}}, request=request)
+
+    monkeypatch.setattr(energy_flows.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(energy_flows, "datetime", FixedDatetime)
+    monkeypatch.setattr(energy_flows.httpx, "get", fake_get)
+    monkeypatch.setattr(energy_flows, "parse_retail_revenue", lambda rows: ("2024", [], 0.0))
+
+    def load_tenant():
+        return energy_flows.load_revenue(TENANT_KEY, namespace="t1:kabc")
+
+    with pytest.raises(RuntimeError, match="temporarily unavailable") as excinfo:
+        load_tenant()
+    assert TENANT_KEY not in str(excinfo.value)
+    assert energy_flows.load_revenue(PLATFORM_KEY) == ("2024", [], 0.0)
+    clock[0] += 3599
+    with pytest.raises(RuntimeError, match="temporarily unavailable"):
+        load_tenant()
+    assert calls == [TENANT_KEY, PLATFORM_KEY]
+    clock[0] += 1
+    assert load_tenant() == ("2024", [], 0.0)
+    assert calls == [TENANT_KEY, PLATFORM_KEY, TENANT_KEY]
