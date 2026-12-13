@@ -97,7 +97,7 @@ export function KnowledgeCachedView({ userId, fallback }: { userId: string | nul
   const principleEnd = snapshot.principleOffset + snapshot.principles.length;
 
   return (
-    <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-7xl flex-col gap-6 overflow-x-clip md:pr-20 xl:max-w-[1600px]">
+    <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-[1600px] flex-col gap-6 overflow-x-clip md:pr-20">
       <PageHeader
         kicker={t('knowledge.kicker')}
         title={t('knowledge.library')}

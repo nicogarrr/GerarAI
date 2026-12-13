@@ -51,7 +51,7 @@ export default async function CorporateActionsPage({ searchParams }: PageProps) 
         : undefined;
 
     return (
-        <main id="content" tabIndex={-1} className="mx-auto flex max-w-6xl flex-col gap-6">
+        <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-[1600px] flex-col gap-6">
             {ticker ? (
                 <HistoryBackLink
                     className="inline-flex min-h-11 items-center gap-2 text-sm text-gray-500 hover:text-gray-200"

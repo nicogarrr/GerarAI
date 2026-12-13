@@ -49,7 +49,7 @@ export default async function Home() {
     after(() => recordProductEvent('app_opened', { surface: 'inicio' }));
 
     return (
-        <main id="content" tabIndex={-1} className="flex w-full max-w-full min-w-0 flex-col gap-6 overflow-x-clip sm:gap-8">
+        <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-[1600px] min-w-0 flex-col gap-6 overflow-x-clip sm:gap-8">
             {/*
                 PersonalizedOverview no lleva <Suspense>: es un client component
                 que pinta sus propios esqueletos, así que el fallback de servidor

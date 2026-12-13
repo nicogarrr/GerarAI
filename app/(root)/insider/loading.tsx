@@ -19,7 +19,7 @@ export default async function Loading() {
       description={ti('ui.system.timedOutBody', { seconds: DEGRADED_TIMEOUT_SECONDS })}
       retryLabel={ti('common.actions.retry')}
       skeleton={
-    <LoadingShell label={ti('common.states.loading')} className="mx-auto flex w-full min-w-0 max-w-6xl flex-col gap-6 overflow-x-clip" contentClassName="flex flex-col gap-6">
+    <LoadingShell label={ti('common.states.loading')} className="mx-auto flex w-full min-w-0 max-w-[1600px] flex-col gap-6 overflow-x-clip" contentClassName="flex flex-col gap-6">
         <div className="border-b border-gray-800 pb-4">
           <Skeleton className="h-7 w-48 max-w-full" />
         </div>

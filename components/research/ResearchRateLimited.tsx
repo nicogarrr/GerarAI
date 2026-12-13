@@ -63,7 +63,7 @@ export default function ResearchRateLimited({ waitSeconds, inline = false }: { w
     );
     if (inline) return section;
     return (
-        <main id="content" tabIndex={-1} className="mx-auto w-full max-w-2xl px-4 py-12">
+        <main id="content" tabIndex={-1} className="mx-auto w-full max-w-2xl py-12">
             {section}
         </main>
     );

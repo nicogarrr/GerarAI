@@ -286,6 +286,17 @@
      * Ancho de contenido. Deliberadamente MAS estrecho que Tailwind (1280px):
      * dentro de una fila flex con el sidebar, `max-w-screen-2xl` descentraba el
      * contenido respecto al viewport. Ver `app/(root)/layout.tsx`.
+     *
+     * Contenedor de pagina (2026-12-13, contenido pegado a la izquierda en
+     * Noticias y mas pantallas): el margen horizontal de la app autenticada
+     * lo pone SOLO el layout (1/1.5/2rem + safe-area) y cada <main> declara
+     * `mx-auto w-full` con uno de dos anchos: datos `max-w-[1600px]` (este
+     * mismo, el de Cartera y la ficha) o lectura/formulario
+     * `max-w-2xl..5xl`. Nada de px-* en el <main> (duplicaba el margen en
+     * unas pantallas) ni max-w-6xl/7xl/full (el borde izquierdo saltaba al
+     * cambiar de pantalla). Lo fija el guard
+     * tests/unit/design-system/page-container-guard.test.ts. `.container`
+     * queda para el shell publico/header, que si lleva su propio px-*.
      */
     .container {
         @apply mx-auto w-full max-w-[1600px] px-4 md:px-6 lg:px-8;

@@ -916,7 +916,7 @@ export default async function ResearchPage({
     // mantiene; a partir de xl el tope es 1600 px, el mismo que
     // `.container` y que el esqueleto de la ficha de research.
     return (
-        <main id="content" tabIndex={-1} className="mx-auto flex max-w-7xl flex-col gap-6 xl:max-w-[1600px]">
+        <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-[1600px] flex-col gap-6">
             <PageHeader
                 actions={<><WorkProductButton /><Link prefetch={false} className="inline-flex min-h-[44px] items-center rounded-lg border border-gray-700 px-3 py-1.5 text-sm text-gray-200 transition hover:border-teal-700" href="/knowledge">{t('knowledge.library')}</Link></>}
                 kicker={t('research.kicker')}

@@ -31,7 +31,7 @@ export default async function ShortsPage({ params, searchParams }: { params: Pro
   const page = Math.min(pages, Math.max(1, Number.parseInt(query.page ?? '1', 10) || 1));
   const official = t('research.publicShorts.official');
   const derived = t('research.publicShorts.derived');
-  return <main id="content" tabIndex={-1} className="mx-auto flex max-w-4xl flex-col gap-6">
+  return <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-4xl flex-col gap-6">
     <PageHeader title={t('research.publicShorts.title', { ticker })} back={<Link className="inline-flex min-h-[44px] items-center text-teal-300 sm:min-h-0" href={`/research/${encodeURIComponent(ticker)}`}>{t('research.publicShorts.back')}</Link>}
       actions={<MutationForm action={refreshPublicShorts.bind(null, ticker)} successMessage={t('research.publicShorts.refreshDone')}><Button type="submit">{t('research.publicShorts.refresh')}</Button></MutationForm>} />
     <Panel title={data?.source ?? t('research.publicShorts.noData')}>

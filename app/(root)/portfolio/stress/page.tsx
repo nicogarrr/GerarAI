@@ -21,7 +21,7 @@ export default async function HistoricalStressPage({ searchParams }: { searchPar
     const { ticker: raw } = await searchParams;
     const ticker = raw?.trim().toUpperCase();
     if (ticker && !/^[A-Z0-9^][A-Z0-9.^=-]{0,19}$/.test(ticker)) {
-        return <main id="content" className="p-6"><p>{ti('portfolio.stressPage.invalidTicker')}</p><Link href="/portfolio/stress">{ti('portfolio.stressPage.back')}</Link></main>;
+        return <main id="content" className="mx-auto w-full max-w-[1600px] py-6"><p>{ti('portfolio.stressPage.invalidTicker')}</p><Link href="/portfolio/stress">{ti('portfolio.stressPage.back')}</Link></main>;
     }
     let report: HistoricalStressReport;
     try {
@@ -30,7 +30,7 @@ export default async function HistoricalStressPage({ searchParams }: { searchPar
         if (isBackendUnavailableError(error)) return <BackendOffline feature={ti('portfolio.stressPage.featureName')} retryHref={ticker ? `/portfolio/stress?ticker=${encodeURIComponent(ticker)}` : '/portfolio/stress'} />;
         throw error;
     }
-        return <main id="content" tabIndex={-1} className="mx-auto flex max-w-6xl flex-col gap-6">
+        return <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-[1600px] flex-col gap-6">
             <PortfolioRiskTabs />
             <header className="border-b border-gray-800 pb-5">
                 <Link className="inline-flex min-h-11 items-center text-sm text-teal-300" href="/portfolio/intelligence">{ti('portfolio.stressPage.intelligenceLink')}</Link>

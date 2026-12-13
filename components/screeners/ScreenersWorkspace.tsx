@@ -378,7 +378,7 @@ export async function ScreenersWorkspace({ searchParams }: { searchParams: Promi
   // llegan por streaming dentro de sus <Suspense> (antes el primer byte
   // útil esperaba a workspace + cobertura: LCP medido 15,5 s en prod).
   return (
-    <main id="content" tabIndex={-1} className="mx-auto flex max-w-7xl flex-col gap-6 pb-28">
+    <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-[1600px] flex-col gap-6 pb-28">
       {/* Ejecutar un filtro es explorar, no gestionar guardados: con un
           filtro en la URL la pestaña activa se queda en «Explorar»
           Sin filtro, la deduce la ruta. */}

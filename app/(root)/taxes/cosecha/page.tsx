@@ -62,7 +62,7 @@ export default async function TaxHarvestPage({ searchParams }: PageProps) {
     const harvest = error ? null : harvestRead.value;
 
     return (
-        <main id="content" tabIndex={-1} className="mx-auto flex max-w-6xl flex-col gap-6">
+        <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-[1600px] flex-col gap-6">
             <header className="flex flex-col gap-3 border-b border-gray-800 pb-5 lg:flex-row lg:items-end lg:justify-between">
                 <div>
                     <p className="text-sm font-semibold uppercase text-teal-300">{t('taxes.harvest.eyebrow')}</p>
