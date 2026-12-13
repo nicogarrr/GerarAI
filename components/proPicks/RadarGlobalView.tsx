@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { AlertTriangle, ExternalLink, Loader2, Radar } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { InfoTip } from '@/components/ui/info-tip';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import { getRadarCandidates, type RadarCandidate, type RadarResult } from '@/lib/actions/propicks-radar.actions';
 
@@ -102,9 +103,7 @@ export default function RadarGlobalView() {
                     {t('propicks.radar.search')}
                 </Button>
             </div>
-            <p className="text-xs text-gray-500">
-                {t('propicks.radar.liveNote')}
-            </p>
+            <span className="inline-flex"><InfoTip label={t('propicks.radar.search')}><p>{t('propicks.radar.liveNote')}</p></InfoTip></span>
             {error && (
                 <Card className="border-amber-800 bg-amber-950/40 p-4">
                     <p className="text-sm text-amber-200" role="alert">{error}</p>
