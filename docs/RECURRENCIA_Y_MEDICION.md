@@ -90,9 +90,15 @@ Ingesta: `POST /api/product-metrics/events` firmado.
 ## Lo que falta para que mida de verdad
 
 `account_created` al aprobar la cuenta (la aprueba un admin: emitirlo
-con el actor correcto exige un canal interno, no la sesión del admin),
-`onboarding_step_completed` desde la tarjeta de primeros pasos y
+con el actor correcto exige un canal interno, no la sesión del admin) y
 `digest_opened` por canal al abrir el deep link (los enlaces aún no
 llevan canal). Hasta entonces esas cifras dirán cero, y ese cero es
 honesto. El tiempo a activación se mide desde el primer evento mientras
 no exista `account_created`.
+
+El embudo de onboarding ya no depende de la tarjeta de primeros pasos:
+cada paso se deriva en el servidor, en el único punto de ingesta
+(`record_event`), de la acción real que lo completa — cartera
+reconciliada, primer valor seguido, brief visto, tesis publicada,
+primera alerta — una sola vez por actor y paso. Si el usuario completa
+el paso fuera de la tarjeta, cuenta igual; si no lo completa, cero.
