@@ -318,6 +318,7 @@
     "horizon": {
         "title": "Shortcuts for your horizon",
         "freeTitle": "Free official sources",
+    "freeNone": "No free sources wired for your horizon right now; nothing is filled in with data from another horizon.",
         "treasuryAvgRate": "Average rate on US Treasury debt",
         "treasuryDebt": "Total US public debt",
         "ecbEurUsd": "EUR/USD ECB reference",
