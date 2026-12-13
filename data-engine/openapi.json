@@ -26313,6 +26313,17 @@
             ],
             "title": "Derived"
           },
+          "fair_value_change_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fair Value Change Pct"
+          },
           "rating_changed": {
             "title": "Rating Changed",
             "type": "boolean"
@@ -26367,6 +26378,9 @@
             "title": "Updated At",
             "type": "string"
           },
+          "valuation": {
+            "$ref": "#/components/schemas/ThesisHistoryValuationOut"
+          },
           "version": {
             "title": "Version",
             "type": "integer"
@@ -26381,6 +26395,7 @@
           "data_confidence_score",
           "created_at",
           "updated_at",
+          "valuation",
           "diff"
         ],
         "title": "ThesisHistoryItemOut",
@@ -26426,6 +26441,124 @@
           "provenance"
         ],
         "title": "ThesisHistoryOut",
+        "type": "object"
+      },
+      "ThesisHistoryValuationOut": {
+        "description": "Valor razonable persistido en esa versión; withheld_reason lo marca archivado.",
+        "properties": {
+          "base_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Value"
+          },
+          "bear_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bear Value"
+          },
+          "bull_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bull Value"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "current_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Price"
+          },
+          "expected_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Value"
+          },
+          "margin_of_safety": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Of Safety"
+          },
+          "valuation_basis": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valuation Basis"
+          },
+          "withheld_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withheld Reason"
+          }
+        },
+        "required": [
+          "expected_value",
+          "bear_value",
+          "base_value",
+          "bull_value",
+          "current_price",
+          "margin_of_safety",
+          "currency",
+          "valuation_basis",
+          "withheld_reason"
+        ],
+        "title": "ThesisHistoryValuationOut",
         "type": "object"
       },
       "ThesisHumanInput": {
