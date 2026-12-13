@@ -68,6 +68,7 @@ QUEUE_WATCHDOG_RESULT_KEY = _RESULT_KEY
 # siguiente tick vuelva a muestrear; los tenants del mismo tick reutilizan.
 TICK_LOCK_SECONDS = 240
 _RESULT_TTL_SECONDS = 900
+QUEUE_WATCHDOG_RESULT_TTL_SECONDS = _RESULT_TTL_SECONDS
 
 
 def max_sample_gap_seconds() -> float:
@@ -163,6 +164,7 @@ class QueueSample:
     # True SOLO si hay evidencia de cola sin consumidor (hoy solo kpis publica
     # un lease de consumidor por cola). False = no medido o con consumidor.
     no_consumer: bool = False
+    delayed: int = 0  # DQ.msgs ya está incluido en depth
 
 
 def _live_workers(client: Any, *, namespace: str, now_ms: float) -> list[Any]:
@@ -256,8 +258,10 @@ def _ready_head_age(client: Any, base: str, queue: str, now_ms: float) -> float 
     seen = client.hgetall(key)
     max_gap_ms = max_sample_gap_seconds() * 1000
     pipe = client.pipeline()
+    # Poda O(n) sin reordenar la ventana ni cambiar las marcas de tiempo.
+    current = set(ids)
     for mid in seen:
-        if mid not in ids:
+        if mid not in current:
             pipe.hdel(key, mid)  # consumido o fuera de la ventana: se poda
     first_seen: list[float] = []
     for mid in ids:
@@ -306,12 +310,14 @@ def sample_queues(client: Any, *, namespace: str = "dramatiq", queues: tuple[str
     samples = []
     for queue in queues:
         base = f"{namespace}:{queue}"
-        depth = int(client.hlen(f"{base}.msgs")) + int(client.hlen(f"{base}.DQ.msgs"))
+        active = int(client.hlen(f"{base}.msgs"))
+        delayed = int(client.hlen(f"{base}.DQ.msgs"))
+        depth = active + delayed
         deadletter = int(client.zcard(f"{base}.XQ"))
         no_consumer = (queue == "kpis" and depth > 0
                        and _kpi_consumer_absent(client, namespace=namespace, now_ms=now_ms))
         ready_age = _ready_head_age(client, base, queue, now_ms)
-        samples.append(QueueSample(queue=queue, depth=depth, deadletter=deadletter,
+        samples.append(QueueSample(queue=queue, depth=depth, delayed=delayed, deadletter=deadletter,
                                    no_consumer=no_consumer,
                                    ready_age_seconds=ready_age,
                                    in_flight=_in_flight_count(
@@ -448,8 +454,25 @@ def sample_tick(client: Any, *, namespace: str, queues: tuple[str, ...], now: da
     for sample in samples:
         save_sample(client, sample.queue, ts=now.timestamp(), depth=sample.depth,
                     deadletter=sample.deadletter)
-    return {"ts": now.timestamp(), "queues": len(samples), "stuck": stuck,
-            "deadletter_growth": deadletter_growth}
+    result: dict[str, Any] = {"ts": now.timestamp(), "queues": len(samples),
+                              "stuck": stuck, "deadletter_growth": deadletter_growth}
+    try:
+        result["queue_metrics"] = _queue_metrics(samples)
+    except Exception:  # noqa: BLE001 - los diagnósticos nunca deben silenciar las alertas
+        logger.warning("queue_watchdog: informe privado omitido; se conserva el resultado del tick")
+    return result
+
+
+def _queue_metrics(samples: list[QueueSample]) -> dict[str, Any]:
+    """Solo contadores ya medidos, en el mismo SET y con el mismo TTL.
+
+    No publicar en readiness ni copiar IDs, detalles de trabajos o de tenants.
+    """
+    return {
+        s.queue: {"depth": s.depth, "delayed": s.delayed, "in_flight": s.in_flight,
+                  "deadletter": s.deadletter, "ready_age_seconds": s.ready_age_seconds}
+        for s in samples
+    }
 
 
 def tick_result(client: Any, *, namespace: str, queues: tuple[str, ...], now: datetime,
