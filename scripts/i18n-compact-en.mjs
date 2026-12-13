@@ -1,5 +1,6 @@
 /** Generate the English value table using Spanish's existing key structure. */
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
+import { resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 const root = new URL('../lib/i18n/messages/', import.meta.url);
 // messagesRoot opcional: check-i18n lo pasa con su ROOT (cwd) para que el
@@ -8,7 +9,7 @@ const root = new URL('../lib/i18n/messages/', import.meta.url);
 // guards de check-i18n comparaban contra el compacto de produccion.
 export function compactEnglish(messagesRoot) {
   const base = messagesRoot
-    ? new URL(messagesRoot.endsWith('/') ? messagesRoot : `${messagesRoot}/`, 'file:///')
+    ? pathToFileURL(resolve(messagesRoot) + sep)
     : root;
   const result = {};
   for (const file of readdirSync(new URL('es/', base)).filter(f => f.endsWith('.json')).sort()) {

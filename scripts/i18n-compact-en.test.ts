@@ -1,9 +1,17 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import { resolve, sep } from 'node:path';
 import { test } from 'node:test';
 import { compactEnglish } from './i18n-compact-en.mjs';
 // @ts-expect-error TS5097: node --experimental-strip-types needs the extension.
 import { I18N_AREAS, getMessages } from '../lib/i18n/messages/index.ts';
+
+test('compact English accepts a native directory with or without a trailing separator', () => {
+  const directory = resolve('lib', 'i18n', 'messages');
+  const expected = compactEnglish();
+  assert.equal(compactEnglish(directory), expected);
+  assert.equal(compactEnglish(directory + sep), expected);
+});
 
 test('compact English generation is deterministic', () => {
   // Generar dos veces (mismo proceso y mismo contenido de partida) debe dar
