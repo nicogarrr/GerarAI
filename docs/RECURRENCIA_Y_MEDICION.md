@@ -28,7 +28,7 @@ cerrar lo que cambió en **tu** tesis y **tu** cartera.
 | # | Palanca | Estado en código |
 |---|---|---|
 | 1 | Aviso de tesis con cita → decisión guardada | Piezas existen (ResearchReview, DecisionJournalEntry, revisión programada); falta cerrar el recorrido en Inicio con una sola decisión pendiente |
-| 2 | Resumen diario «qué ha cambiado hoy» | `daily_digest_alerts` + `DailyBrief` existen; falta la tarjeta única desde la última visita y el «sin cambios materiales» honesto |
+| 2 | Resumen diario «qué ha cambiado hoy» | `daily_digest_alerts` produce `digest_items` reales y ya los consumen correo, Telegram, la tarjeta de alertas/Inicio (mayores movimientos, sin datos y hueco de sesión nombrados, cero exacto como «sin variación») y el digest de Cartera → Movimientos; `DailyBrief` sigue sin productor/consumidor y falta la tarjeta única desde la última visita |
 | 3 | Resultados de su cartera | Digest con cierres y «sin datos» honesto ya existe |
 | 4 | Seguimiento sobre/infravalorado | Valor justo canónico en Inicio/ficha; falta ordenar el seguimiento por distancia al rango |
 | 5 | Catalizadores próximos | Calendario de resultados + `Catalyst`; falta fundirlo en la tarjeta diaria |
