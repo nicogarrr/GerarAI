@@ -1731,6 +1731,23 @@ class PortfolioIntelligenceService:
         all_dividends: dict[int, float] = defaultdict(float)
         ambiguous_dividends: set[int] = set()
         companies_with_dividend_rows: set[int] = set()
+        # Comisiones e impuestos del ledger, misma ventana y mismo denominador
+        # (coste nativo) que dividendos: sin ellos el arrastre de operar y la
+        # retencion en origen desaparecian de la descomposicion y el residuo
+        # (multiple) los absorbia en silencio. Componentes con signo negativo.
+        all_fees: dict[int, float] = defaultdict(float)
+        all_taxes: dict[int, float] = defaultdict(float)
+        ambiguous_fees: set[int] = set()
+        ambiguous_taxes: set[int] = set()
+        # Presencia de ledger (en cualquier fecha): sin ninguna fila buy/sell
+        # no se distingue "sin comisiones" de "sin registrar" (N/D, no 0,0 %);
+        # idem impuestos sin filas de dividendo/retencion. El importe solo
+        # suma dentro de la ventana del retorno de precio.
+        companies_with_trade_rows: set[int] = set()
+        companies_with_income_rows: set[int] = set()
+        position_currency = {
+            company.id: (position.currency or "").strip().upper() for position, company in rows
+        }
         # Dividendos en la MISMA ventana que el retorno de precio: sumar toda
         # la historia del ledger sobre el coste actual metia anos fuera del
         # panel en dividend_return y el residuo absorbia el exceso en silencio.
@@ -1739,26 +1756,61 @@ class PortfolioIntelligenceService:
             for cid, series in price_series.items()
         }
         if company_ids:
-            for dividend in db.scalars(
+            ledger_actions = (
+                ("dividend", "div", "cash_dividend", "withholding", "fee")
+                + tuple(BUY_ACTIONS)
+                + tuple(SELL_ACTIONS)
+            )
+            for entry in db.scalars(
                 select(Transaction).where(
                     Transaction.company_id.in_(company_ids),
-                    Transaction.action.in_(("dividend", "div", "cash_dividend")),
+                    Transaction.action.in_(ledger_actions),
                 )
             ).all():
-                if dividend.company_id is None:
+                if entry.company_id is None:
                     continue
-                window = dividend_windows.get(dividend.company_id)
-                if window is not None and not (window[0] <= dividend.trade_date <= window[1]):
+                action = (entry.action or "").lower()
+                if action in BUY_ACTIONS or action in SELL_ACTIONS or action == "fee":
+                    companies_with_trade_rows.add(entry.company_id)
+                if action in ("dividend", "div", "cash_dividend", "withholding"):
+                    companies_with_income_rows.add(entry.company_id)
+                window = dividend_windows.get(entry.company_id)
+                if window is not None and not (window[0] <= entry.trade_date <= window[1]):
                     continue
-                if not cash_quantity_is_canonical(dividend):
-                    # Fila historica no canonica: el importe derivado de
-                    # price es candidato (revision fiscal), no dato cierto.
-                    # El componente de dividendos de la compania queda
-                    # desconocido y la incompletitud se propaga al total.
-                    ambiguous_dividends.add(dividend.company_id)
-                    continue
-                all_dividends[dividend.company_id] += float(cash_amount(dividend))
-                companies_with_dividend_rows.add(dividend.company_id)
+                # Importes en otra divisa que la del coste nativo no se suman
+                # como si fueran la misma: el componente queda desconocido.
+                entry_currency = (entry.currency or "").strip().upper()
+                same_currency = (
+                    not entry_currency
+                    or not position_currency.get(entry.company_id)
+                    or entry_currency == position_currency[entry.company_id]
+                )
+                if action in ("dividend", "div", "cash_dividend"):
+                    if not cash_quantity_is_canonical(entry):
+                        # Fila historica no canonica: el importe derivado de
+                        # price es candidato (revision fiscal), no dato cierto.
+                        # El componente de dividendos de la compania queda
+                        # desconocido y la incompletitud se propaga al total.
+                        ambiguous_dividends.add(entry.company_id)
+                        continue
+                    all_dividends[entry.company_id] += float(cash_amount(entry))
+                    companies_with_dividend_rows.add(entry.company_id)
+                elif action in BUY_ACTIONS or action in SELL_ACTIONS:
+                    if not same_currency:
+                        ambiguous_fees.add(entry.company_id)
+                    else:
+                        all_fees[entry.company_id] += float(entry.fees or 0)
+                elif action == "fee":
+                    if not same_currency or not cash_quantity_is_canonical(entry):
+                        ambiguous_fees.add(entry.company_id)
+                    else:
+                        all_fees[entry.company_id] += abs(float(cash_amount(entry)))
+                elif action == "withholding":
+                    if not same_currency or not cash_quantity_is_canonical(entry):
+                        ambiguous_taxes.add(entry.company_id)
+                    else:
+                        # withholding_cost lleva signo: una devolucion resta.
+                        all_taxes[entry.company_id] += float(withholding_cost(entry))
         for position, company in rows:
             prices = price_series.get(company.id, [])
             # El ratio exige AMBOS extremos ajustados: con historica ajustada
@@ -1798,6 +1850,30 @@ class PortfolioIntelligenceService:
                 if dividends_known and position.cost_basis_native and position.cost_basis_native > 0
                 else None
             )
+            # Comisiones conocidas solo con ledger de operaciones registrado;
+            # impuestos, con ledger de ingresos (dividendo sin retencion
+            # registrada = 0 medido en ese ledger, no inventado sin ledger).
+            fees_known = (
+                company.id not in ambiguous_fees and company.id in companies_with_trade_rows
+            )
+            taxes_known = (
+                company.id not in ambiguous_taxes and company.id in companies_with_income_rows
+            )
+            cost_basis = (
+                float(position.cost_basis_native)
+                if position.cost_basis_native and position.cost_basis_native > 0
+                else None
+            )
+            fee_return = (
+                -all_fees.get(company.id, 0.0) / cost_basis
+                if fees_known and cost_basis is not None
+                else None
+            )
+            tax_return = (
+                -all_taxes.get(company.id, 0.0) / cost_basis
+                if taxes_known and cost_basis is not None
+                else None
+            )
             period_start = prices[0].date if prices else cutoff
             period_end = prices[-1].date if prices else cutoff
             fx_component = self._period_fx_return(fx_table, position, base_currency, period_start, period_end)
@@ -1806,14 +1882,19 @@ class PortfolioIntelligenceService:
             # recompras) daba una cifra con apariencia de cierre que absorbia
             # en silencio lo no medido. Misma politica null-propagante que el
             # resto del metodo.
+            # Identidad de cierre: total = fundamental + multiple + dividendos
+            # + comisiones + impuestos (negativos) + recompras - dilucion + fx.
             multiple = (
                 total_return
                 - fundamental_growth
                 - dividend_return
+                - fee_return
+                - tax_return
                 - buybacks
                 + dilution
                 - fx_component
                 if total_return is not None and fx_component is not None and dividend_return is not None
+                and fee_return is not None and tax_return is not None
                 and fundamental_growth is not None and buybacks is not None and dilution is not None
                 else None
             )
@@ -1821,6 +1902,8 @@ class PortfolioIntelligenceService:
                 "fundamental_growth": fundamental_growth,
                 "multiple": multiple,
                 "dividends": dividend_return,
+                "fees": fee_return,
+                "taxes": tax_return,
                 "buybacks": buybacks,
                 "dilution": -dilution if dilution is not None else None,
                 "fx": fx_component,
@@ -1836,6 +1919,8 @@ class PortfolioIntelligenceService:
                     "period_days": (period_end - period_start).days if prices else None,
                     "fx_known": fx_component is not None,
                     "dividends_known": dividends_known,
+                    "fees_known": fees_known,
+                    "taxes_known": taxes_known,
                     "components": components,
                 }
             )
