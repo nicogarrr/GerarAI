@@ -689,6 +689,9 @@
     "rebuildRetry": "Retry"
   },
   "navChart": {
+    "showTable": "Show table",
+    "showChart": "Show chart",
+    "truncated": "Continuous series from {date}. Earlier valuations are not shown.",
     "valueLabel": "Value",
     "summaryAria": "Portfolio value chart: from {firstDate} ({firstValue}) to {lastDate} ({lastValue}); minimum {minValue}, maximum {maxValue}."
   },

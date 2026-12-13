@@ -15,7 +15,7 @@ vi.mock('next/dynamic', () => ({
     default: (loader: () => Promise<{ default: LazyComponent }>, opts?: { ssr?: boolean }) => {
         if (opts?.ssr === false) {
             const NavChartStub = (props: { data: unknown[]; positive: boolean; currency: string }) =>
-                <div data-testid="nav-chart" data-points={props.data.length} data-positive={String(props.positive)} data-currency={props.currency} />;
+                <div data-testid="nav-chart" data-series={JSON.stringify(props.data)} data-points={props.data.length} data-positive={String(props.positive)} data-currency={props.currency} />;
             NavChartStub.displayName = "NavChartStub";
             return NavChartStub;
         }
@@ -262,6 +262,20 @@ describe('Cartera: jerarquía y periodos honestos', () => {
         expect(screen.queryByRole('group', { name: 'Periodo del gráfico de valor' })).not.toBeInTheDocument();
         expect(screen.queryByTestId('nav-chart')).not.toBeInTheDocument();
         expect(screen.getByText('G/P desde compra:')).toBeInTheDocument();
+    });
+    it('distingue el mismo día de dos años y declara el corte de una serie incompleta', async () => {
+        await renderTabs({ scores: { history: {
+            dates: ['2025-01-02', '2026-01-02'], nav: [100, 120],
+            start_date: '2025-01-02', truncated_before: true,
+        } } });
+        const chart = await screen.findByTestId('nav-chart');
+        const series = JSON.parse(chart.dataset.series!);
+        expect(series).toEqual([
+            { date: expect.stringMatching(/02.*ene.*2025/), value: 100 },
+            { date: expect.stringMatching(/02.*ene.*2026/), value: 120 },
+        ]);
+        expect(screen.getByText(/Serie continua desde/)).toHaveTextContent(/2025/);
+        expect(screen.queryByTestId('twr-rebuild-reset')).not.toBeInTheDocument();
     });
     it('una ventana sin dos puntos se desactiva, Todo sigue accesible y G/P no cambia de significado', async () => {
         await renderTabs({ scores: { history: { dates: ['2025-01-01', '2026-01-02'], nav: [100, 120] } } });

@@ -120,15 +120,13 @@ const NAV_PERIODS = ['1S', '1M', '3M', '6M', 'YTD', '1A', 'Todo'] as const;
 type NavPeriodData = Record<string, { date: string; value: number }[]>;
 
 function useNavPeriods(history: PortfolioPerformanceHistory | undefined): NavPeriodData {
-    const f = useFormat();
     return useMemo(() => Object.fromEntries(
         NAV_PERIODS.map(period => [
             period,
             windowNav(history?.dates ?? [], history?.nav ?? [], period)
-                .filter(point => Number.isFinite(point.value) && Number.isFinite(Date.parse(point.date)))
-                .map(point => ({ date: f.formatDate(point.date, { day: '2-digit', month: 'short' }), value: point.value })),
+                .filter(point => Number.isFinite(point.value) && Number.isFinite(Date.parse(point.date))),
         ]),
-    ), [history, f]);
+    ), [history]);
 }
 
 // Reserva exacta de la botonera de periodos: los 7 botones reales, inertes e
@@ -185,7 +183,14 @@ function NavChartBody({ promise, chartPeriod, totalGain, baseCurrency }: { promi
     const { value: scores } = use(promise);
     const periodData = useNavPeriods(scores.history);
     const effectivePeriod = periodData[chartPeriod].length >= 2 ? chartPeriod : 'Todo';
-    const chartData = periodData[effectivePeriod];
+    const points = periodData[effectivePeriod];
+    const spansYears = points[0]?.date.slice(0, 4) !== points.at(-1)?.date.slice(0, 4);
+    // Solo se formatea la ventana visible. Las fotos son días de calendario,
+    // no instantes; una etiqueta día/mes no identifica dos años distintos.
+    const chartData = points.map(({ date, value }) => ({
+        date: f.formatMarketDate(date, { day: '2-digit', month: 'short', year: spansYears ? 'numeric' : undefined }),
+        value,
+    }));
     return (<>
         <div className="h-[200px]">
             {chartData.length < 2 ? (
@@ -205,6 +210,11 @@ function NavChartBody({ promise, chartPeriod, totalGain, baseCurrency }: { promi
             </LazyMount>
             )}
         </div>
+        {chartData.length >= 2 && scores.history?.truncated_before && points[0].date === scores.history.start_date ? (
+            <p className="mt-2 text-xs text-amber-300">
+                {ti('portfolio.navChart.truncated', { date: f.formatMarketDate(points[0].date) })}
+            </p>
+        ) : null}
         {chartData.length >= 2 && scores.history?.rebuild_reset_date ? (
             <p className="mt-2 text-xs text-amber-300/90" data-testid="twr-rebuild-reset">
                 {ti('portfolio.tabs.rebuildReset', { date: f.formatDate(scores.history.rebuild_reset_date, { day: '2-digit', month: 'short', year: 'numeric' }) })}

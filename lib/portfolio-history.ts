@@ -53,6 +53,8 @@ export function verifiedPortfolioHistory(rows: readonly PortfolioSnapshotPoint[]
         start_date: valid[0].snapshot_date, end_date: valid.at(-1)?.snapshot_date as string,
         // null = la serie no empieza en un corte de reconstrucción.
         rebuild_reset_date: rebuildReset,
+        // Solo comunica el corte ya aplicado: no inferimos huecos por festivos o fines de semana.
+        truncated_before: rebuildReset === null && valid.length < sorted.length,
     };
 }
 

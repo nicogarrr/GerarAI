@@ -631,6 +631,8 @@ export type PortfolioPerformanceHistory = {
     end_date: string;
     /** Fecha de la base nueva tras una reconstrucción del TWR (la serie se reinicia ahí); null si no hay corte. */
     rebuild_reset_date?: string | null;
+    /** Se omitieron fotos anteriores a la primera valoración continua verificable. */
+    truncated_before?: boolean;
 };
 
 /**

@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 // Recharts no pinta los ticks de los ejes en jsdom (los grupos salen vacios:
 // no hay medicion de texto), asi que el contrato del componente con los ejes
 // se comprueba capturando las props que les pasa.
-const captured: { yDomain?: unknown; xTick?: { fill?: string; fontSize?: number } } = {};
+const captured: { yAxis?: { hide?: boolean; ticks?: number[]; tickFormatter?: (v: number) => string }; yDomain?: unknown; xTick?: { fill?: string; fontSize?: number } } = {};
 
 vi.mock('recharts', () => ({
     ResponsiveContainer: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
@@ -15,7 +15,8 @@ vi.mock('recharts', () => ({
         captured.xTick = props.tick;
         return null;
     },
-    YAxis: (props: { domain?: unknown }) => {
+    YAxis: (props: { domain?: unknown } & typeof captured.yAxis) => {
+        captured.yAxis = props;
         captured.yDomain = props.domain;
         return null;
     },
@@ -37,6 +38,16 @@ describe('PortfolioNavChart (ejes)', () => {
         // llenaba todo el alto y una variacion del 1 % parecia un desplome.
         expect(captured.yDomain).toEqual(navYDomain([100_000, 101_500, 99_800]));
         expect(captured.yDomain).not.toEqual(['dataMin - 50', 'dataMax + 50']);
+    });
+
+    it('marca solo extremos observados en la divisa base, sin inventar escala en una serie plana', () => {
+        render(<PortfolioNavChart data={data} positive currency="EUR" />);
+        expect(captured.yAxis?.hide).not.toBe(true);
+        expect(captured.yAxis?.ticks).toEqual([99_800, 101_500]);
+        expect(captured.yAxis?.tickFormatter?.(99_800)).toMatch(/99\.800,00\s*€/);
+        render(<PortfolioNavChart data={data.map(p => ({ ...p, value: 100 }))} positive currency="USD" />);
+        expect(captured.yAxis?.ticks).toEqual([100]);
+        expect(captured.yAxis?.tickFormatter?.(100)).toContain('$');
     });
 
     it('las etiquetas del eje X son legibles: tinta secundaria y al menos 11px', () => {
