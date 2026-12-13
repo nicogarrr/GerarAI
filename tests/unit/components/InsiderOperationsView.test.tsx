@@ -8,6 +8,7 @@ vi.mock('next/navigation', () => ({
     useRouter: () => ({ refresh, push: vi.fn(), replace: vi.fn() }),
 }));
 
+import { LocaleProvider } from '@/lib/i18n/client';
 import InsiderOperationsView from '@/components/insider/InsiderOperationsView';
 import type {
     InsiderOperationsCompany,
@@ -65,6 +66,22 @@ describe('InsiderOperationsView', () => {
         render(<InsiderOperationsView result={null} days={365} />);
         fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
         expect(refresh).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        { locale: 'es', label: 'Más información: Cobertura de las operaciones', period: 'Últimos 365 días', scope: 'Concesiones y ejercicios no suman.' },
+        { locale: 'en', label: 'More information: Operations coverage', period: 'Last 365 days', scope: 'Grants and exercises do not count.' },
+    ] as const)('la ayuda identifica la cobertura y explica el periodo sin repetir el título (%s)', async ({ locale, label, period, scope }) => {
+        render(<LocaleProvider locale={locale}><InsiderOperationsView result={ok([company()])} days={365} /></LocaleProvider>);
+        const trigger = screen.getByRole('button', { name: label });
+        expect(screen.queryByRole('dialog')).toBeNull();
+        trigger.focus();
+        fireEvent.click(trigger);
+        const info = await screen.findByRole('dialog', { name: label });
+        expect(info).toHaveTextContent(period);
+        expect(info).toHaveTextContent(scope);
+        expect(trigger).toHaveAttribute('aria-controls', info.id);
+        expect(trigger).toHaveFocus();
     });
 
     it('sin empresas explica el vacío con los días', () => {
