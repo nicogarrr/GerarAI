@@ -147,3 +147,42 @@ source_hit 1,000.
   (917 k chunks SEC + 213 k IR en la histórica, según métricas 2026-12-03)
   tarda horas en CPU. Medir el tiempo por tenant en el primer reindexado
   antes de comprometer una ventana.
+
+## Readiness de modelos fastembed (r33) y precarga de la cache
+
+`/health/ready` incluye el check opcional `embeddings`: exige en disco
+(cache configurada `FASTEMBED_CACHE_PATH` o la horneada `/opt/hf/fastembed`)
+o ya cargados en el proceso los modelos de los carriles encendidos (denso
+legacy si el backend es fastembed, sparse si el híbrido está activo,
+denso+sparse de conocimiento/noticias si esos flags están a 1 y los
+rerankers configurados). Sin pesos —o con el fallo de carga ya cacheado
+por el warmup— el estado agregado es `degraded` con HTTP 200 (la app sirve
+sin RAG; un 503 marcaría el contenedor unhealthy). Códigos:
+`error:embedding_model_missing`, `error:embedding_model_load_failed`,
+`error:fastembed_not_installed`. MiniLM y `Qdrant/bm25` van horneados en
+la imagen; e5-large y el reranker int8 no: viven en el volumen
+`/data/fastembed-cache` de backend/worker-knowledge y con
+`HF_HUB_OFFLINE=1` no se descargan solos.
+
+Precarga (ops, en la VM, una vez por modelo ausente; descarga ~2,24 GB
+e5-large + ~570 MB reranker, sin secretos: modelos públicos):
+
+```bash
+# En el servicio que usa el modelo (backend para búsqueda, worker-knowledge
+# para ingesta; comparten el volumen /data, basta uno):
+docker compose -f docker-compose.prod.yml exec \
+  -e HF_HUB_OFFLINE=0 backend python -c "
+from fastembed import TextEmbedding, SparseTextEmbedding
+from fastembed.rerank.cross_encoder import TextCrossEncoder
+TextEmbedding('intfloat/multilingual-e5-large')
+SparseTextEmbedding('Qdrant/bm25')
+TextCrossEncoder('BAAI/bge-reranker-v2-m3-int8')
+"
+# Reiniciar backend (y worker-knowledge si ingiere): el fallo de carga
+# queda cacheado por proceso y solo el reinicio lo limpia.
+docker compose -f docker-compose.prod.yml restart backend
+curl -s localhost:8000/health/ready   # checks.embeddings == "ok"
+```
+
+Solo precargar los modelos de los carriles que se vayan a encender; con
+los flags apagados el check no exige e5-large ni reranker.
