@@ -74,6 +74,7 @@ from app.services.portfolio_whatif_service import (
     WhatIfError,
     WhatIfModification,
 )
+from app.services.position_value import position_base_value
 from app.services.public_contracts_service import PUBLIC_CONTRACT_SOURCES
 from app.services.read_tool_registry import (
     COMPOSITIONAL_ALLOWED,
@@ -90,6 +91,7 @@ from app.services.tax_irpf_filing import calculate_savings_tax
 from app.services.thesis_invalidation_rules import normalize_rules
 from app.services.unified_retrieval import retrieve_unified
 from app.services.work_product_service import WorkProductService
+from app.valuation.currency import normalize_currency
 
 logger = logging.getLogger(__name__)
 
@@ -304,12 +306,18 @@ def build_compositional_registry(
             held_quantity=held,
             sale_date=today,
         )
-        sale_ccy = (pos.currency or company.currency or "EUR").upper()
+        # Sin upper(): «GBp» son peniques y el precio de venta viene en la
+        # unidad de cotizacion; fundirlo con «GBP» aplicaba el tipo de la
+        # libra a peniques (venta x100, IRPF absurdo). El FX ya devuelve el
+        # tipo por unidad tal cual (por penique), y cost_eur_dgt espera la
+        # divisa en su unidad original con ese mismo tipo.
+        sale_ccy = (pos.currency or company.currency or "EUR").strip()
+        sale_major, sale_divisor = normalize_currency(sale_ccy)
         sale_value_eur: Decimal | None = None
         if args.sale_price is not None:
-            if sale_ccy == "EUR":
-                sale_value_eur = Decimal(str(args.sale_price)) * qty
-            else:
+            if sale_major == "EUR":
+                sale_value_eur = Decimal(str(args.sale_price)) * qty / sale_divisor
+            elif sale_major is not None:
                 fx_table = PortfolioFXService().fx_table(
                     db, currencies={sale_ccy}, base_currency="EUR", as_of_max=today
                 )
@@ -318,8 +326,13 @@ def build_compositional_registry(
                 )
                 if rate is not None:
                     sale_value_eur = Decimal(str(args.sale_price)) * qty * rate
-        elif pos.market_value_base is not None and (pos.base_currency or "EUR").upper() == "EUR":
-            sale_value_eur = Decimal(str(pos.market_value_base)) * (qty / held)
+        else:
+            # Valor canonico en euros (la de Cartera): eur->EUR exacto,
+            # suspendida desconocida y un ledger en otra divisa no se
+            # rotula como euros.
+            canonical_eur = position_base_value(pos, "EUR")
+            if canonical_eur is not None:
+                sale_value_eur = canonical_eur * (qty / held)
 
         cost_eur: Decimal | None = None
         method = "fifo"
@@ -330,8 +343,9 @@ def build_compositional_registry(
                 else None
             )
             cost_eur = fifo.cost_eur_dgt(sale_ccy, sale_rate) if sale_rate is not None else fifo.cost_eur
-        if cost_eur is None and pos.cost_basis_base is not None and (pos.base_currency or "EUR").upper() == "EUR":
-            cost_eur = Decimal(str(pos.cost_basis_base)) * (qty / held)
+        base_major, base_divisor = normalize_currency(pos.base_currency or "EUR")
+        if cost_eur is None and pos.cost_basis_base is not None and base_major == "EUR":
+            cost_eur = Decimal(str(pos.cost_basis_base)) / base_divisor * (qty / held)
             method = "coste_medio"
 
         if sale_value_eur is None or cost_eur is None:
