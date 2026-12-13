@@ -49,13 +49,18 @@ const priceFormatter = (unit: LiveQuote['unit'], decimals: number, locale: Local
         maximumFractionDigits: decimals,
     });
 
-const timeFormatter = (locale: Locale) => new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'es-ES', {
-    timeZone: 'Europe/Madrid',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
+// Mismo formato de 24 h y día/mes/año en es-ES y en-GB. No crear un
+// formateador por instrumento en cada latido del reloj.
+const timeFormatter = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
 });
+const dayFormatter = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/Madrid', day: '2-digit', month: '2-digit', year: 'numeric',
+});
+
+function validTime(ms: number): boolean {
+    return ms > 0 && Number.isFinite(new Date(ms).getTime());
+}
 
 function formatPrice(quote: LiveQuote, locale: Locale): string {
     return priceFormatter(quote.unit, quote.decimals, locale).format(quote.price) + quoteUnitSuffix(quote.unit);
@@ -88,7 +93,10 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
                     <div className="text-gray-100">{t(LIVE_QUOTE_INSTRUMENT_KEYS[spec.nameKey])}</div>
                     <div className="text-xs text-gray-500">{spec.symbol}</div>
                 </td>
-                <td className="py-2.5 px-2 text-right tabular-nums text-gray-500 whitespace-nowrap" colSpan={2}>{na}</td>
+                <td className="py-2.5 px-2 text-right tabular-nums text-gray-500 whitespace-nowrap" colSpan={2}>
+                    <span aria-hidden="true">{na}</span>
+                    <span className="sr-only">{t('markets.live.noQuote')}</span>
+                </td>
             </tr>
         );
     }
@@ -97,7 +105,13 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
     // los refrescos fallan y se conserva el último dato bueno, el rótulo sigue
     // creciendo en vez de quedar congelado. nowMs es null hasta montar para no
     // romper la hidratación (el HTML del servidor usa fetchedAt).
-    const age = quoteAgeSeconds(Math.max(fetchedAt, nowMs ?? 0), quote.timestamp);
+    const reference = Math.max(fetchedAt, nowMs ?? 0);
+    // Una hora posterior a la descarga no demuestra frescura. No sustituir
+    // un timestamp ausente o inválido por la hora del panel o del navegador.
+    const ms = (quote.timestamp ?? 0) * 1000;
+    const timed = validTime(ms) && ms <= (fetchedAt || reference);
+    const age = timed ? quoteAgeSeconds(reference, quote.timestamp) : null;
+    const day = timed ? dayFormatter.format(ms) : null;
     const session = sessionLabel(quote.session, t);
     return (
         <tr className="border-b border-gray-800/60 transition-colors hover:bg-surface-2/30">
@@ -105,7 +119,10 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
                 <div className="text-gray-100">{t(LIVE_QUOTE_INSTRUMENT_KEYS[quote.nameKey])}</div>
                 <div className="text-xs text-gray-500">{identityLine(quote, locale)}</div>
                 <div className="text-xs tabular-nums text-gray-500">
-                    {quote.timestamp ? timeFormatter(locale).format(new Date(quote.timestamp * 1000)) : t('markets.live.noTime')}
+                    {day && day !== dayFormatter.format(reference) ? (
+                        <span className="block text-amber-300">{t('markets.live.earlierDate', { date: day })}</span>
+                    ) : null}
+                    {timed ? <time dateTime={new Date(ms).toISOString()}>{timeFormatter.format(ms)}</time> : t('markets.live.noTime')}
                     {/* La frase de edad es una unidad inseparable: si la linea
                         no cabe (390 + autosizing), salta entera a la 2ª linea
                         en vez de dejar "min" huerfano. No se recorta dato. */}
@@ -135,7 +152,6 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
 
 export function LiveMarketsPanel({ initial }: { initial: LiveMarketsResult | null }) {
     const t = useT();
-    const locale = useLocale();
     const [data, setData] = useState<LiveMarketsResult | null>(() => hasLiveQuotes(initial) ? initial : null);
     const [refreshing, setRefreshing] = useState(false);
     const [failed, setFailed] = useState(() => !hasLiveQuotes(initial));
@@ -181,13 +197,17 @@ export function LiveMarketsPanel({ initial }: { initial: LiveMarketsResult | nul
         };
     }, [refresh]);
 
+    const fetchedAt = data && validTime(data.fetchedAt) ? data.fetchedAt : 0;
+    const fetchedDay = fetchedAt ? dayFormatter.format(fetchedAt) : null;
+    const earlier = fetchedDay && nowMs && fetchedDay !== dayFormatter.format(nowMs);
     return (
         <div className="mt-4">
             <div className="flex items-center justify-between gap-2 text-xs text-gray-500">
                 <span role="status" aria-live="polite">
-                    {data
-                        ? t('markets.live.updatedAt', { time: timeFormatter(locale).format(new Date(data.fetchedAt)) })
-                        : t('markets.live.providerUnavailable')}
+                    {!data ? t('markets.live.providerUnavailable') : fetchedAt
+                        ? t('markets.live.updatedAt', { time: timeFormatter.format(fetchedAt) })
+                        : t('markets.live.noTime')}
+                    {earlier ? ` · ${fetchedDay}` : ''}
                     {failed && data ? t('markets.live.lastFailed') : ''}
                 </span>
                 <Button className="min-w-11" variant="ghost" size="sm" onClick={refresh} disabled={refreshing} aria-label={t('markets.live.refresh')}>
@@ -195,19 +215,20 @@ export function LiveMarketsPanel({ initial }: { initial: LiveMarketsResult | nul
                 </Button>
             </div>
             <Tabs defaultValue="indice" className="mt-3">
-                {/* h-auto: con flex-wrap la lista crece a 2 filas en móvil; con la
-                    altura fija base (h-9) la 2ª fila se montaba sobre el texto
-                    siguiente y esas tabs no respondían al toque (21-oct-2026). */}
-                <TabsList className="h-auto flex-wrap gap-y-1">
+                <TabsList aria-label={t('markets.metaTitle')}>
                     {TABS.map((tab) => (
                         <TabsTrigger className="min-h-11" key={tab.key} value={tab.key}>{t(tab.label)}</TabsTrigger>
                     ))}
                 </TabsList>
                 {TABS.map((tab) => {
-                    const group = data?.groups.find((g) => g.key === tab.key) ?? null;
+                    const group = data?.groups.find((g) => g.key === tab.key);
+                    const rows = group ? resolveGroupRows(tab.key, group.quotes) : [];
                     return (
                         <TabsContent key={tab.key} value={tab.key}>
                             <span className="mb-1 inline-flex"><InfoTip label={t(tab.label)}><p>{t(tab.note)}</p></InfoTip></span>
+                            {data && !rows.some(({ quote }) => quote !== null) ? (
+                                <p role="status" className="py-2 text-sm text-gray-400">{t('markets.live.groupEmpty')}</p>
+                            ) : null}
                             {group ? (
                                 <table className="w-full text-sm">
                                     {/* Caption y cabeceras solo para lectores de pantalla: la tabla
@@ -223,16 +244,12 @@ export function LiveMarketsPanel({ initial }: { initial: LiveMarketsResult | nul
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {resolveGroupRows(tab.key, group.quotes).map(({ spec, quote }) => (
-                                            <QuoteRow key={spec.symbol} spec={spec} quote={quote} fetchedAt={data?.fetchedAt ?? 0} nowMs={nowMs} />
+                                        {rows.map(({ spec, quote }) => (
+                                            <QuoteRow key={spec.symbol} spec={spec} quote={quote} fetchedAt={fetchedAt} nowMs={nowMs} />
                                         ))}
                                     </tbody>
                                 </table>
-                            ) : (
-                                <p className="py-6 text-center text-sm text-gray-500">
-                                    {t(data ? 'markets.live.groupEmpty' : 'markets.live.providerUnavailable')}
-                                </p>
-                            )}
+                            ) : null}
                         </TabsContent>
                     );
                 })}
