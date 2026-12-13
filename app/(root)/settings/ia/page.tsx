@@ -58,6 +58,7 @@ export default async function SettingsAiPage() {
       ) : null}
       <Panel
         title={t('settings.llm.title')}
+        descriptionMode="inline"
         description={llm?.source === 'tenant' ? t('settings.llm.descriptionTenant') : t('settings.llm.descriptionPlatform')}
       >
         {/* El formulario técnico (URL editable, modelo en texto libre,

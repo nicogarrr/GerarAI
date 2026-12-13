@@ -77,6 +77,7 @@ export default async function IposPage() {
             <PageHeader
                 kicker={ti('calendar.ipos.kicker')}
                 title={ti('calendar.ipos.headerTitle')}
+                descriptionMode="inline"
                 description={ti('calendar.ipos.headerDescription', { months: ipoMonthsLabel(calendar.months, f.locale) })}
                 actions={<div className="flex items-center gap-2 rounded-lg border border-gray-800 bg-surface-1 px-3 py-2 text-sm text-gray-300">
                     <CalendarDays aria-hidden="true" className="h-4 w-4 text-teal-300" />

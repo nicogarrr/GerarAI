@@ -185,6 +185,7 @@ export default function PortfolioForecast({ forecast, ti = esT, f = esF }: { for
       </div>
       <Panel
         title={ti('portfolio.forecast.perPositionTitle')}
+        descriptionMode="inline"
         description={ti('portfolio.forecast.perPositionDesc', {
           weight: portfolio.covered_weight !== null ? pct(portfolio.covered_weight, 1, ti, f) : ti('portfolio.forecast.coverageNa'),
           covered: portfolio.covered_count,

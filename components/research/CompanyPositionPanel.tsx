@@ -60,7 +60,7 @@ export function CompanyPositionPanel({ context, locale = DEFAULT_LOCALE }: { con
         && holding.currentPrice !== null && holding.currentPrice > 0
         ? t('research.positionPanel.boughtVsToday', { avg: nativePrice(holding.avgPrice), current: nativePrice(holding.currentPrice) })
         : null;
-    return <Panel density="compact" description={asOf ? t('research.positionPanel.asOf', { date: asOf }) : t('research.positionPanel.noDate')} title={t('research.positionPanel.title')}>
+    return <Panel density="compact" descriptionMode="inline" description={asOf ? t('research.positionPanel.asOf', { date: asOf }) : t('research.positionPanel.noDate')} title={t('research.positionPanel.title')}>
         {/* Cifra principal: cuánto vale hoy y cuánto pesa en la cartera. */}
         <dl className="flex flex-wrap items-end gap-x-6 gap-y-2">
             <div className="min-w-0">

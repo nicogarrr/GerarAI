@@ -6,6 +6,7 @@ import { ChevronDown } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
+import { InfoTip } from '@/components/ui/info-tip';
 
 const subscribeHydration = () => () => undefined;
 
@@ -24,6 +25,13 @@ export interface PanelProps extends Omit<React.HTMLAttributes<HTMLElement>, 'tit
     /** Icono junto al titulo: componente lucide o elemento ya pintado. */
     icon?: LucideIcon | React.ReactNode;
     description?: React.ReactNode;
+    /**
+     * La descripción es explicación/metodología: va tras la viñeta (i)
+     * junto al título y no ocupa la vista principal (orden 2026-12-13).
+     * `inline` solo para estado vivo que decide (fecha de corte,
+     * cobertura, salvedad de veracidad), nunca para explicar.
+     */
+    descriptionMode?: 'info' | 'inline';
     /** Acciones alineadas a la derecha de la cabecera. */
     actions?: React.ReactNode;
     /**
@@ -81,6 +89,7 @@ export function Panel({
     title,
     icon,
     description,
+    descriptionMode = 'info',
     actions,
     collapsible = false,
     defaultOpen = false,
@@ -119,8 +128,11 @@ export function Panel({
             <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
                 {renderIcon(icon)}
                 <div className="min-w-0">
-                    {title ? React.createElement(titleAs, { className: 'text-lg font-semibold tracking-tight text-gray-100' }, title) : null}
-                    {description ? <p className="mt-1.5 text-base leading-relaxed text-gray-400">{description}</p> : null}
+                    <div className="flex items-center gap-1">
+                        {title ? React.createElement(titleAs, { className: 'text-lg font-semibold tracking-tight text-gray-100' }, title) : null}
+                        {description && descriptionMode === 'info' ? <InfoTip label={title}>{description}</InfoTip> : null}
+                    </div>
+                    {description && descriptionMode === 'inline' ? <p className="mt-1.5 text-base leading-relaxed text-gray-400">{description}</p> : null}
                 </div>
                 {actions ? (
                     <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">{actions}</div>

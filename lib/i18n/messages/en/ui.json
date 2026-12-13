@@ -34,6 +34,7 @@
     "stocksPlaceholder": "Search stocks..."
   },
   "methodologyDisclosure": "Methodology and limits",
+  "infoTip": "More information",
   "nameAvatar": {
     "photo": "Photo of {name}"
   },

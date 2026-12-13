@@ -94,6 +94,7 @@ export default async function CalendarPage({
             <PageHeader
                 kicker={ti('calendar.catalysts.kicker')}
                 title={ti('calendar.catalysts.headerTitle')}
+                descriptionMode="inline"
                 description={(
                     // La descripción va dentro del <p> de PageHeader: su skeleton
                     // tiene que ser un <span> (contenido de frase). Un <div> ahí
