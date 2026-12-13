@@ -271,3 +271,43 @@ def test_persisted_query_failure_does_not_start_live(monkeypatch):
     result = insider_service.get_signals_for_ticker("ACME", db=object(), tenant_id=1, live_scan=False)
     assert result["status"] == "degraded"
     assert result["source"] == "persisted"
+
+
+def _buy(insider, date, shares, price, accession, *, derivative=False, code="P", disposed="A"):
+    return {
+        "ticker": "ASTS", "insider": insider, "insider_cik": insider, "role": "director",
+        "type": code, "acquired_disposed": disposed, "shares": shares, "price": price,
+        "value": shares * price, "date": date, "is_derivative": derivative,
+        "accession_number": accession, "form": "4", "source_url": "https://sec.gov/x",
+    }
+
+
+def test_big_buy_aggregates_tranches_of_one_filing_cisneros_asts():
+    # SEC Form 4 0001104659-26-131559 (2026-11-20): 21,250 @ 23.54 direct +
+    # 21,250 @ 23.54 by entity + 1,064 @ 23.45 by spouse = $1,025,400.80.
+    # No line alone clears $1M; the purchase does.
+    txs = [
+        _buy("Cisneros Adriana", "2026-11-20", 21250, 23.54, "0001104659-26-131559"),
+        _buy("Cisneros Adriana", "2026-11-20", 21250, 23.54, "0001104659-26-131559"),
+        _buy("Cisneros Adriana", "2026-11-20", 1064, 23.45, "0001104659-26-131559"),
+        _buy("Seller", "2026-12-07", 100, 20.0, "recent", code="S", disposed="D"),
+    ]
+    signals = insider_service.detect_signals(txs)
+    assert len(signals) == 1
+    assert signals[0]["signal"] == "big_buy"
+    assert signals[0]["value"] == 1025400.8
+    assert signals[0]["shares"] == 43564
+    assert signals[0]["tranches"] == 3
+
+
+def test_signals_are_recent_and_derivative_debt_never_signals():
+    txs = [
+        _buy("Old Buyer", "2021-04-08", 1_000_000, 10.0, "old"),
+        # Vodafone/ASTS convertible note: principal in both fields.
+        _buy("Vodafone Ventures Ltd", "2024-01-16", 25_000_000, 25_000_000,
+             "0001062993-24-001034", derivative=True),
+        _buy("Cisneros Adriana", "2026-11-20", 43564, 23.54, "new"),
+        _buy("Seller", "2026-12-07", 100, 20.0, "recent", code="S", disposed="D"),
+    ]
+    signals = insider_service.detect_signals(txs)
+    assert [(s["signal"], s["insider"]) for s in signals] == [("big_buy", "Cisneros Adriana")]
