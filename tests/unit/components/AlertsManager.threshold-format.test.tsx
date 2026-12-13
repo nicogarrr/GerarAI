@@ -38,7 +38,7 @@ import AlertsManager from '@/components/alerts/AlertsManager';
 describe('etiquetas de alerta en es-ES', () => {
     it('el % de cambio de precio usa coma decimal (no el valor en crudo)', async () => {
         render(<AlertsManager />);
-        expect(await screen.findByText(/12,5%/)).toBeInTheDocument();
+        expect(await screen.findByText('MSFT: Variación superior al 12,5 %')).toBeInTheDocument();
         expect(document.body.textContent).not.toContain('12.5%');
     });
 

@@ -327,8 +327,8 @@ describe('alerts manager load and mutation contracts', () => {
         render(<AlertsManager />);
         // Las 4 reglas con ticker son del mismo valor: la lista las agrupa y hay que abrir el grupo.
         fireEvent.click(await screen.findByRole('button', { name: 'Ver las 4 alertas de AAPL' }));
-        expect(await screen.findByText('AAPL: Cambio de precio % mayor a 5%')).toBeVisible();
-        expect(screen.getByText('AAPL: Cambio de precio % menor a 5%')).toBeVisible();
+        expect(await screen.findByText('AAPL: Variación superior al 5 %')).toBeVisible();
+        expect(screen.getByText('AAPL: Variación inferior al 5 %')).toBeVisible();
         expect(screen.getByText('AAPL: Nueva noticia')).toBeVisible();
         expect(screen.getByText('AAPL: Resultados')).toBeVisible();
         expect(screen.queryByRole('button', { name: /Ejecutar revisión de expectativas/ })).toBeNull();

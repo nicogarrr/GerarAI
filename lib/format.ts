@@ -133,7 +133,11 @@ export function formatNumber(
 
 /** Compact label for a stored numeric alert threshold, not for user input.
  * `≈` means the label is rounded; the evaluator uses the original number. */
-export function formatAlertThreshold(value: unknown, locale: Locale = DEFAULT_LOCALE): string | null {
+export function formatAlertThreshold(
+  value: unknown,
+  locale: Locale = DEFAULT_LOCALE,
+  useGrouping?: Intl.NumberFormatOptions['useGrouping'],
+): string | null {
   const raw = typeof value === 'string' ? value.trim() : typeof value === 'number' ? String(value) : '';
   const parsed = /^([+-]?)(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?$/i.exec(raw);
   if (!parsed || !(parsed[2] || parsed[3])) return null;
@@ -158,7 +162,7 @@ export function formatAlertThreshold(value: unknown, locale: Locale = DEFAULT_LO
   const roundUp = discarded.length > 0 && discarded[0] >= '5';
   const rounded = (BigInt(digits.slice(0, cut).padEnd(cut, '0')) + BigInt(Number(roundUp)))
     .toString().padStart(places + 1, '0');
-  const grouped = new Intl.NumberFormat(intlLocale(locale)).format(BigInt(rounded.slice(0, -places)));
+  const grouped = new Intl.NumberFormat(intlLocale(locale), { useGrouping }).format(BigInt(rounded.slice(0, -places)));
   const decimals = rounded.slice(-places).replace(/0+$/, '');
   return `${discarded ? '≈' : ''}${negative}${grouped}${decimals ? decimalMark + decimals : ''}`;
 }

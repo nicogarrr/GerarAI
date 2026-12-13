@@ -36,6 +36,8 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+// @ts-expect-error TS5097: la extensión explícita la exige node --experimental-strip-types.
+import { formatAlertThreshold } from '../lib/format.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SOURCE_DIRS = ['app', 'components', 'lib'] as const;
@@ -272,11 +274,20 @@ describe('alertas: el umbral no es un importe en dólares', () => {
 
     it('el umbral se pinta sin símbolo y con la nota que declara el hueco', () => {
         assert.ok(!/\$\$\{/.test(src), 'nada de «$» pegado al valor');
-        assert.match(src, /const threshold = f\.formatNumber\(value,/, 'el umbral se formatea con formatNumber, no con un $ pegado');
         // A25: se explica al decidir el umbral (alta y edición), no bajo cada lista.
         assert.match(src, /alerts\.form\.thresholdNote/, 'el formulario explica la unidad');
         assert.doesNotMatch(src, /alerts\.list\.thresholdNote/, 'no duplicar la nota en la lista');
         const messages = (locale: string) => JSON.parse(readFileSync(join(root, 'lib/i18n/messages', locale, 'alerts.json'), 'utf8'));
+        // Comprobar el resultado, no el nombre de la variable en el componente.
+        // AlertsManager.threshold-format monta la lista y los formularios en ambos idiomas.
+        for (const locale of ['es', 'en'] as const) {
+            const { labels } = messages(locale);
+            assert.match(labels.price, /\{threshold\}/);
+            assert.match(labels.priceChange, /\{threshold\}\s*%/);
+            assert.doesNotMatch(labels.price + labels.priceChange, /\p{Sc}|USD|EUR|GBP/u);
+            assert.equal(formatAlertThreshold('0.0011', locale), locale === 'es' ? '0,0011' : '0.0011');
+            assert.equal(formatAlertThreshold('3.19591436', locale), locale === 'es' ? '≈3,1959' : '≈3.1959');
+        }
         assert.match(messages('es').form.thresholdNote, /sin divisa/);
         assert.match(messages('en').form.thresholdNote, /without a currency/);
     });
