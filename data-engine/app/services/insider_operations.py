@@ -154,8 +154,26 @@ def insider_operations(db: Session, days: int = 365) -> dict[str, Any]:
     # columnas; el filtro exacto sigue siendo el de Python de abajo, asi el
     # resultado es identico y los descartes se siguen declarando igual.
     matched_raw = _matched_raw_tickers(db, followed)
+    # Proyeccion de columnas (fiabilidad r18): en produccion la consulta
+    # tardaba ~0,08 s de SQL pero ~0,92 s en total hidratando las entidades
+    # completas de transaccion+filing de todo el historico seguido. Solo se
+    # leen las columnas que el agregado usa (grep de atributos de abajo).
     rows = db.execute(
-        select(InsiderTransaction, InsiderFiling)
+        select(
+            InsiderTransaction.issuer_ticker.label("tx_ticker"),
+            InsiderTransaction.code,
+            InsiderTransaction.is_derivative,
+            InsiderTransaction.tx_date,
+            InsiderTransaction.insider,
+            InsiderTransaction.role,
+            InsiderTransaction.officer_title,
+            InsiderTransaction.shares,
+            InsiderTransaction.value,
+            InsiderFiling.issuer_ticker.label("filing_ticker"),
+            InsiderFiling.filing_date,
+            InsiderFiling.accession_number,
+            InsiderFiling.is_amendment,
+        )
         .join(InsiderFiling, InsiderTransaction.filing_id == InsiderFiling.id)
         .where(InsiderTransaction.form.in_(("4", "4/A", "5", "5/A")))
         .where(
@@ -166,11 +184,11 @@ def insider_operations(db: Session, days: int = 365) -> dict[str, Any]:
         )
     ).all()
 
-    by_ticker: dict[str, list[tuple[InsiderTransaction, InsiderFiling]]] = {}
-    for tx, filing in rows:
-        ticker = primary_ticker(tx.issuer_ticker or filing.issuer_ticker)
+    by_ticker: dict[str, list[Any]] = {}
+    for row in rows:
+        ticker = primary_ticker(row.tx_ticker or row.filing_ticker)
         if ticker and ticker.upper() in followed:
-            by_ticker.setdefault(ticker.upper(), []).append((tx, filing))
+            by_ticker.setdefault(ticker.upper(), []).append(row)
 
     companies: list[dict[str, Any]] = []
     without_data: list[str] = []
@@ -185,7 +203,7 @@ def insider_operations(db: Session, days: int = 365) -> dict[str, Any]:
         dates: list[str] = []
         accessions: set[str] = set()
         amended = 0
-        for tx, filing in entries:
+        for tx in entries:
             side_key = SIDE_BY_CODE.get((tx.code or "").strip().upper())
             if side_key is None:
                 excluded_codes += 1
@@ -194,10 +212,10 @@ def insider_operations(db: Session, days: int = 365) -> dict[str, Any]:
                 excluded_derivative += 1
                 continue
             # Publication and transaction date are independent eligibility gates.
-            if (filing.filing_date or "") > today.isoformat():
+            if (tx.filing_date or "") > today.isoformat():
                 excluded_future_rows += 1
                 continue
-            effective = tx.tx_date or filing.filing_date or ""
+            effective = tx.tx_date or tx.filing_date or ""
             if not effective:
                 rows_without_date += 1
             else:
@@ -207,8 +225,8 @@ def insider_operations(db: Session, days: int = 365) -> dict[str, Any]:
                 if effective < cutoff:
                     continue
                 dates.append(effective)
-            accessions.add(filing.accession_number)
-            if filing.is_amendment:
+            accessions.add(tx.accession_number)
+            if tx.is_amendment:
                 amended += 1
             name = (tx.insider or "").strip() or "(sin nombre)"
             bucket = insiders.setdefault(
