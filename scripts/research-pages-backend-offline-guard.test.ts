@@ -1,5 +1,5 @@
 /**
- * Guarda: /research/news y /research/sources degradan a BackendOffline solo
+ * Guarda: /research/news degrada a BackendOffline solo
  * cuando el backend esta caido (red o 5xx) y propagan el resto de errores.
  * Antes, un fallo breve de la API llegaba al error boundary generico.
  * Ejecucion: node --experimental-strip-types --test scripts/research-pages-backend-offline-guard.test.ts
@@ -13,10 +13,9 @@ import { dirname, join } from 'node:path';
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (rel: string) => readFileSync(join(here, '..', rel), 'utf8');
 // En /research/news la degradación vive en NewsFeedSection.tsx (extraído de
-// page.tsx en #4895); en /research/sources sigue en la propia página.
+// page.tsx en #4895). /research/sources ya no es página: redirige a la ficha.
 const pages = [
     { page: 'app/(root)/research/news/page.tsx', impl: 'app/(root)/research/news/NewsFeedSection.tsx' },
-    { page: 'app/(root)/research/sources/page.tsx', impl: 'app/(root)/research/sources/page.tsx' },
 ];
 
 for (const { page, impl } of pages) {
@@ -30,11 +29,9 @@ for (const { page, impl } of pages) {
         // La captura no puede tragarse el resto: debe haber rethrow tras el if.
         assert.match(catchBlock, /throw error;/);
         assert.ok(catchBlock.indexOf('throw error;') > catchBlock.indexOf('<BackendOffline'));
-        // retryHref conserva la ruta y no deja un '?' vacio. Sources usa el
-        // helper compartido para conservar tambien alcance/tipo/busqueda.
+        // retryHref conserva la ruta y no deja un '?' vacio.
         assert.ok(
-            /retryQuery \? `\/research\/(news|sources)\?\$\{retryQuery\}` : '\/research\/(news|sources)'/.test(src)
-            || /const retryHref = sourcesHref\(ticker, requestedPageNumber, filters\)/.test(src),
+            /retryQuery \? `\/research\/news\?\$\{retryQuery\}` : '\/research\/news'/.test(src),
             'retryHref conserva la ruta sin query vacia',
         );
     });

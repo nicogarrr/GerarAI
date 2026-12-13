@@ -113,7 +113,6 @@ const TABLE_ROUTES = [
   { path: "/screener?vista=subidas", heading: "Explorar acciones" },
   { path: "/screener", heading: "Explorar acciones" },
   { path: "/research/news", heading: "Eventos de noticias" },
-  { path: "/research/sources", heading: "Fuentes" },
   // Desde la fila de seis pestañas (29-oct-2026) estas URLs redirigen a su
   // sección dentro de la ficha (Finanzas#terminal, Valoración#supuestos).
   { path: "/research/AAPL/financial-terminal", heading: "AAPL" },

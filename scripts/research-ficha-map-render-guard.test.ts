@@ -45,9 +45,7 @@ describe('ficha: cada vista renderiza las secciones de su pestaña (mapa ↔ ren
     });
 
     it('los CTA específicos de auditoría y cambios aterrizan en su sección', () => {
-        const sources = readFileSync('app/(root)/research/sources/page.tsx', 'utf8');
         assert.match(PAGE, /#tesis-actual`\}>\{t\('research\.fichaGenerateThesisForAudit'\)/);
-        assert.match(sources, /#tesis-actual` : '\/research'\}>\s*\{t\('research\.sourcesPage\.generateThesis'\)/);
         assert.match(PAGE, /\?view=fuentes#cambios`\}\s*>\s*\{t\('research\.fichaViewAllChanges'\)/);
         assert.match(PAGE, /\?view=fuentes#documentos`\}>\{t\('research\.fichaImportSourcesFirst'\)/);
     });

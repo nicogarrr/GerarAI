@@ -6,7 +6,6 @@ import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { revalidatePath } from 'next/cache';
 import type { ImpliedSensitivity, ImpliedValueSplit } from '@/lib/research/implied-growth';
 import { AppError, ExternalAPIError, ValidationError, getSafeErrorMessage } from '@/lib/types/errors';
-import { sourcesPageInfo } from '@/lib/research/sources-inventory';
 import { researchRequest } from '@/lib/research/client';
 import { paginateAll } from '@/lib/paginate-all';
 import type { components } from '@/lib/research/openapi.generated';
@@ -1272,58 +1271,6 @@ export async function askResearchCompanyChat(
   );
 }
 
-export type ResearchSourcesScope = 'followed' | 'all';
-
-export type ResearchSourcesOptions = {
-  ticker?: string;
-  page?: number;
-  /** `followed` (default del backend) = cartera + watchlist del tenant. */
-  scope?: ResearchSourcesScope;
-  /** Valor exacto del catalogo de tipos (`sec`, `manual_upload`, ...). */
-  sourceType?: string;
-  /** Busqueda ILIKE en el titulo; el backend la acota a 120 caracteres. */
-  q?: string;
-};
-
-export async function getResearchSources(options: ResearchSourcesOptions = {}) {
-  // La lista de documentos pagina (50): el total real viene de /count para
-  // no presentar el tamano de pagina como si fuera el inventario (F131).
-  // Si /count no responde (backend antiguo), el total es DESCONOCIDO (null):
-  // mostrar 0 con la tabla poblada seria falso (F154).
-  // Los filtros (ticker, alcance, tipo, busqueda) se pasan a AMBOS endpoints:
-  // el total y la pagina deben hablar del mismo subconjunto. La pagina se
-  // acota con el total: una fuera de rango cae en la ultima, nunca en vacia.
-  const filters = new URLSearchParams();
-  const ticker = options.ticker?.trim().toUpperCase();
-  if (ticker) filters.set('ticker', ticker);
-  if (options.scope) filters.set('scope', options.scope);
-  const sourceType = options.sourceType?.trim();
-  if (sourceType) filters.set('source_type', sourceType);
-  const q = options.q?.trim().slice(0, 120);
-  if (q) filters.set('q', q);
-  const countQuery = filters.size ? `?${filters.toString()}` : '';
-  const documentsCount = await getJson<{ total: number } | null>(`/api/sources/documents/count${countQuery}`, null);
-  const documentsTotal = documentsCount?.total ?? null;
-  const requested = options.page && options.page > 0 ? Math.floor(options.page) : 1;
-  // Sin total no hay forma honesta de acotar: se pide la pagina tal cual.
-  const pageInfo = documentsTotal === null ? null : sourcesPageInfo(documentsTotal, requested);
-  const effectivePage = pageInfo?.page ?? requested;
-  const params = new URLSearchParams(filters);
-  if (effectivePage > 1) params.set('page', String(effectivePage));
-  const documentsQuery = params.size ? `?${params.toString()}` : '';
-  const [documents, audits] = await Promise.all([
-    getJson<ResearchSourceDocument[]>(`/api/sources/documents${documentsQuery}`, []),
-    getJson<ResearchSourceAudit[]>('/api/sources/audits', []),
-  ]);
-
-  return {
-    documents,
-    audits,
-    documentsTotal,
-    pageInfo,
-  };
-}
-
 export async function importResearchSource(formData: FormData) {
   const ticker = String(formData.get('ticker') ?? '').trim().toUpperCase();
   const title = String(formData.get('title') ?? '').trim();
@@ -1353,6 +1300,7 @@ export async function importResearchSource(formData: FormData) {
     await postForm('/api/sources/documents/ingest-file', null, payload);
   }
 
+  revalidatePath(`/research/${ticker}`);
 }
 
 export async function importResearchDocumentFile(formData: FormData) {

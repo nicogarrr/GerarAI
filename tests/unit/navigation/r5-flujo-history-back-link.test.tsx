@@ -135,7 +135,6 @@ describe('los enlaces «volver» del flujo usan HistoryBackLink', () => {
         'app/(root)/corporate-actions/page.tsx',
         'app/(root)/research/[ticker]/tesis/page.tsx',
         'app/(root)/screeners/[screenId]/page.tsx',
-        'app/(root)/research/sources/page.tsx',
     ])('%s', (file) => {
         const src = read(file);
         expect(src).toMatch(/<HistoryBackLink\b/);
