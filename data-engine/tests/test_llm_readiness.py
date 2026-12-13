@@ -77,6 +77,7 @@ def _patch_checks(monkeypatch, settings) -> None:
     monkeypatch.setattr(main, "_probe_redis", lambda _settings: "ok")
     monkeypatch.setattr(main, "_probe_qdrant", lambda _settings: "ok")
     monkeypatch.setattr(main, "_probe_minio", lambda _settings: "ok")
+    monkeypatch.setattr(main, "_probe_embeddings", lambda _settings: "ok")
 
 
 def _ready() -> tuple[int, dict]:
