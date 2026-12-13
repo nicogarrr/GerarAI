@@ -395,6 +395,7 @@ def _runway_inputs(val: Mapping[str, Any]) -> dict[str, Any]:
     cites = val.get("citations") or {}
     cash, debt = cites.get("cash_and_equivalents") or {}, cites.get("total_debt") or {}
     has_cash = rw.get("cash") is not None and dated(cash)
+    rw["cash_dated"] = has_cash
     rw["same_balance"] = has_cash and rw.get("debt") is not None and dated(debt) and same_close(cites, "total_debt")
     if not rw["same_balance"]:
         rw["ev_to_cash"] = rw["ev_to_revenue"] = None
@@ -483,8 +484,13 @@ def kill_switches(val: Mapping[str, Any], hist_rows: Sequence[Mapping[str, Any]]
         add("dilucion_anual", "Dilución anual (TCAC de acciones diluidas, 3 años)", "> +10 % al año", pct(dil, signed=True),
             None if dil is None else dil > 0.10, "revisar", "cada ampliación reparte el valor futuro entre más acciones")
         ev_cash = rw.get("ev_to_cash")
+        cash = rw.get("cash")
+        # Con la caja acreditada en cero o negativa, EV/caja es indefinido
+        # (runway deja ev_to_cash=None): no falta evidencia, no aplica.
+        applies = not (rw.get("cash_dated") and cash is not None and cash <= 0)
         add("ev_caja", "Valor de empresa / caja", "≤ 1,0x (el mercado no paga nada por el negocio)", times(ev_cash),
-            None if ev_cash is None else ev_cash <= 1.0, "ampliar", "a ese precio se compra la caja y el resto sale gratis")
+            None if ev_cash is None else ev_cash <= 1.0, "ampliar", "a ese precio se compra la caja y el resto sale gratis",
+            applies=applies)
     if thr is None:  # sin escenarios (valoración no proyectable): solo los umbrales que no dependen de ellos
         comparable = (sp.get("ebitda") or 0) > 0 and sp.get("net_debt") is not None and rw.get("same_balance", True)
         lev = sp["net_debt"] / sp["ebitda"] if comparable else None
@@ -518,10 +524,15 @@ def kill_switches(val: Mapping[str, Any], hist_rows: Sequence[Mapping[str, Any]]
         add("conversion", labels["conversion"], f"< {pct(bear['cash_conversion'])}",
             pct(c_now), None if c_now is None else c_now < bear["cash_conversion"], "revisar capex y circulante",
             "menos caja para dividendo, recompras y deuda")
-    lev = (sp["net_debt"] / sp["ebitda"]) if (sp.get("ebitda") and sp.get("basis") == "ev_ebitda") else None
+    # Como sin escenarios: deuda y caja del mismo cierre acreditado
+    # (same_balance) o el cociente mezcla balances y no se evalúa; la fila
+    # queda como «No evaluable», no desaparece.
+    comparable_lev = (sp.get("basis") == "ev_ebitda" and (sp.get("ebitda") or 0) > 0
+                      and sp.get("net_debt") is not None and rw.get("same_balance", True))
+    lev = sp["net_debt"] / sp["ebitda"] if comparable_lev else None
     lim = leverage_limit(prev)
-    if lev is not None:
-        add("apalancamiento", lev_metric, f"> {times(lim)}", times(lev), lev > lim,
+    if sp.get("basis") == "ev_ebitda" and sp.get("ebitda") is not None:
+        add("apalancamiento", lev_metric, f"> {times(lim)}", times(lev), None if lev is None else lev > lim,
             "reducir", "el balance deja de ser una palanca y pasa a ser un riesgo")
     add("dilucion", "Variación anual de acciones diluidas", "> +2 % en un ejercicio", pct(growth_sh, signed=True),
         None if growth_sh is None else growth_sh > 0.02, "revisar", "la remuneración en acciones se come la recompra")
