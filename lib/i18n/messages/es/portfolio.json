@@ -689,6 +689,9 @@
     "rebuildRetry": "Reintentar"
   },
   "navChart": {
+    "showTable": "Ver tabla",
+    "showChart": "Ver gráfico",
+    "truncated": "Serie continua desde el {date}. No se muestran las valoraciones anteriores al corte.",
     "valueLabel": "Valor",
     "summaryAria": "Gráfico del valor de la cartera: de {firstDate} ({firstValue}) a {lastDate} ({lastValue}); mínimo {minValue}, máximo {maxValue}."
   },

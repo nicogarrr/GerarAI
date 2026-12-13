@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import PortfolioNavChart from '@/components/portfolio/PortfolioNavChart';
 
@@ -48,6 +48,26 @@ describe('PortfolioNavChart', () => {
         expect(screen.getByRole('columnheader', { name: 'Valor' })).toBeTruthy();
         expect(screen.getByRole('rowheader', { name: '2026-10-02' })).toBeTruthy();
         expect(table.querySelectorAll('tbody tr')).toHaveLength(3);
+    });
+    it('la misma tabla se puede consultar sin hover y volver al gráfico sin cambiar la serie', () => {
+        render(<PortfolioNavChart data={data} positive currency="EUR" />);
+        const button = screen.getByRole('button', { name: 'Ver tabla' });
+        const table = screen.getByRole('table');
+        expect(button).toHaveAttribute('aria-controls', table.id);
+        expect(button).toHaveAttribute('aria-expanded', 'false');
+        button.focus();
+        fireEvent.click(button);
+        expect(screen.getByRole('button', { name: 'Ver gráfico' })).toHaveFocus();
+        expect(button).toHaveAttribute('aria-expanded', 'true');
+        expect(screen.getByRole('region')).toHaveAttribute('tabindex', '0');
+        expect(screen.getByRole('table')).toBe(table);
+        expect(table).not.toHaveClass('sr-only');
+        expect(table.querySelectorAll('tbody tr')).toHaveLength(3);
+        expect(table).toHaveTextContent(/101\.500,00\s*€/);
+        fireEvent.click(button);
+        expect(button).toHaveFocus();
+        expect(table).toHaveClass('sr-only');
+        expect(screen.getByRole('img')).toHaveAccessibleName(/2026-10-01/);
     });
     it('a11y: el SVG de Recharts no es un stop de Tab sin nombre', async () => {
         const { container } = render(<PortfolioNavChart data={data} positive currency="EUR" />);

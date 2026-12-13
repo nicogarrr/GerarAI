@@ -116,6 +116,15 @@ describe('portfolio-history: solo una serie continua, completa y con retornos cu
         // Otra moneda: todo corta.
         expect(verifiedPortfolioHistory(rows.slice(0, 2), 'USD')).toBeUndefined();
     });
+    it('identifica un corte previo sin puentearlo, no confunde el fin de semana con un hueco', () => {
+        const suffix = [snap('2026-01-09', 100, 0, 0), snap('2026-01-12', 101, 0.01, 0.01)];
+        const continuous = verifiedPortfolioHistory(suffix, 'EUR');
+        expect(continuous?.truncated_before).toBe(false);
+        const partial = verifiedPortfolioHistory([
+            snap('2026-01-07', 102, 0, 0), snap('2026-01-08', 40, 0, 0, { pricing_coverage: 0.5 }), ...suffix,
+        ], 'EUR');
+        expect(partial).toEqual({ ...continuous, truncated_before: true });
+    });
     it('un retorno que no cuadra con los valores corta la serie (no se puentea)', () => {
         const rows = [
             snap('2026-01-05', 100, 0, 0),
@@ -141,6 +150,7 @@ describe('portfolio-history: solo una serie continua, completa y con retornos cu
         const h = verifiedPortfolioHistory(rows, 'EUR');
         expect(h?.dates).toEqual(['2026-01-06', '2026-01-07']);
         expect(h?.rebuild_reset_date).toBe('2026-01-06');
+        expect(h?.truncated_before).toBe(false);
     });
     it('metricas historicas: solo valen si cuadran con la serie verificada', () => {
         const rows = [snap('2026-01-05', 100, 0, 0), snap('2026-01-06', 101, 0.01, 0.01)];
