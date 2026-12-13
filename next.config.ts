@@ -101,30 +101,9 @@ const nextConfig: NextConfig = {
     // del middleware (el navegador exige cumplir ambas). 'unsafe-inline' en
     // style-src lo necesitan los estilos inline de React/Tailwind.
 
-    // Headers for better caching and security
-    async redirects() {
-        return [
-            { source: '/research/settings', destination: '/settings', permanent: true },
-            { source: '/movers', destination: '/screener?vista=subidas', permanent: true },
-            // /stocks/[symbol] ya redirige a /research/[symbol]; el índice /stocks daba 404.
-            // La lista principal de acciones es «Explorar acciones» (/screener).
-            { source: '/stocks', destination: '/screener', permanent: true },
-            { source: '/methodology', destination: '/metodologia', permanent: true },
-            // Carteras se fusiona en Inversores (decisión de Nico, 2026-10-20): la ruta vieja redirige.
-            { source: '/inversores/carteras', destination: '/inversores', permanent: true },
-            // /inversores/mas-compradas y /inversores/solape pasan a ser vistas
-            // de Movimientos 13F (/ownership). Decision de Nico (WhatsApp 2026-10-20 00:59):
-            // fusionar las pestañas del hub Inversores/Senales de 10 a 4.
-            { source: '/inversores/mas-compradas', destination: '/ownership?vista=mas-compradas', permanent: true },
-            { source: '/inversores/solape', destination: '/ownership?vista=solape', permanent: true },
-            // Canales y Vídeos retirados (Nico, 2026-12-13): canales era una
-            // lista estática sin uso y vídeos salía vacío en 34 de 37
-            // inversores. Los enlaces viejos (con ?inversor= incluido, la
-            // query se descarta) aterrizan en destinos vivos, no en 404.
-            { source: '/inversores/canales', destination: '/inversores/aprender', permanent: true },
-            { source: '/inversores/videos', destination: '/inversores', permanent: true },
-        ];
-    },
+    // Las redirecciones de rutas históricas viven en el middleware
+    // (lib/routing/legacy-redirects.ts): `redirects()` aquí respondía antes
+    // del middleware y sin cabeceras de seguridad (sin HSTS ni CSP).
     async headers() {
         return [
             {

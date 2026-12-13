@@ -5,6 +5,7 @@ import { requiresSession } from '@/lib/auth/session-gate';
 import { buildContentSecurityPolicy } from '@/lib/security/csp';
 import { MW_START_HEADER } from '@/lib/home/ssr-timing';
 import { legacyResearchRedirect } from '@/lib/research/research-views';
+import { legacyRedirect } from '@/lib/routing/legacy-redirects';
 
 /**
  * Dos responsabilidades por petición, en este orden:
@@ -57,6 +58,17 @@ export function middleware(request: NextRequest) {
     // carcasa de loading.tsx ya enviada y React la degradaba a redirección de
     // cliente («Switched to client rendering»): sin JS la ficha se quedaba en
     // «Cargando…» para siempre (E2E de hidratación, 30-oct-2026).
+    // Rutas históricas: 308 aquí y no en `redirects()` de next.config.ts,
+    // que Next responde antes del middleware y sin cabeceras de seguridad
+    // (sin HSTS ni CSP, medido en producción 2026-12-13). Ver
+    // lib/routing/legacy-redirects.ts.
+    const legacyTarget = legacyRedirect(request.nextUrl.pathname);
+    if (legacyTarget) {
+        const redirect = NextResponse.redirect(new URL(legacyTarget, request.url), 308);
+        redirect.headers.set('Content-Security-Policy', csp);
+        return redirect;
+    }
+
     const researchTarget = legacyResearchRedirect(request.nextUrl.pathname, request.nextUrl.search);
     if (researchTarget) {
         const redirect = NextResponse.redirect(new URL(researchTarget, request.url), 307);
