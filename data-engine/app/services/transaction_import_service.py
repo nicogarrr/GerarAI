@@ -120,8 +120,9 @@ class ImportReconciliation(BaseModel):
     (el ledger no admite deposit/withdrawal), asi que
     ``cash_is_statement_balance`` es siempre False y la nota lo declara en
     vez de fingir un cuadre al centimo contra el extracto. Cuando el
-    extracto trae saldo (DEGIRO Estado de cuenta, MyInvestor Movimientos)
-    va aparte en ``statement_cash`` como ancla fechada, sin aplicarse.
+    extracto trae saldo (DEGIRO Estado de cuenta, MyInvestor Movimientos,
+    banca espanola ING/Self Bank y Norma 43 de Renta 4) va aparte en
+    ``statement_cash`` como ancla fechada, sin aplicarse.
     """
 
     positions: list[ImportPositionDelta] = []
