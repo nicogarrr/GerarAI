@@ -289,21 +289,26 @@ class PortfolioWhatIfService:
                             id=position.id,
                             currency=position.currency,
                             quantity=Decimal(str(position.quantity)),
-                            market_value_base=(
-                                Decimal(str(position.market_value_base))
-                                if position.market_value_base is not None
-                                else None
-                            ),
+                            # Valor canonico en la base pedida (no el
+                            # market_value_base crudo, que puede estar en
+                            # otra divisa o faltar con conversion exacta
+                            # GBp->GBP disponible).
+                            market_value_base=position_base_value(position, base_currency),
+                            base_currency=base_currency,
+                            market_value=None,
+                            market_value_native=None,
+                            valuation_hold_reason=None,
                         ),
                         company,
                     )
                     continue
                 merged, _company = aggregated[key]
                 merged.quantity += Decimal(str(position.quantity))
-                if merged.market_value_base is None or position.market_value_base is None:
+                row_value = position_base_value(position, base_currency)
+                if merged.market_value_base is None or row_value is None:
                     merged.market_value_base = None
                 else:
-                    merged.market_value_base += Decimal(str(position.market_value_base))
+                    merged.market_value_base += row_value
             rows = list(aggregated.values())
         by_ticker: dict[str, tuple[Any, Company]] = {
             company.ticker.upper(): (position, company) for position, company in rows
@@ -440,12 +445,17 @@ class PortfolioWhatIfService:
             )
 
         current_quantities = {company.ticker.upper(): Decimal(str(position.quantity)) for position, company in rows}
-        current_values = {
-            company.ticker.upper(): (
-                float(position.market_value_base) if position.market_value_base is not None else None
+        # Caso base con la regla canonica de cifra unica, como el
+        # escenario (build_scenario) y Cartera: el market_value_base crudo
+        # sumaba importes en otra divisa como si fueran la base, contaba
+        # posiciones en suspension a su ultimo valor y dejaba fuera la
+        # conversion exacta GBp->GBP sin valor del ledger.
+        current_values = {}
+        for position, company in rows:
+            canonical = position_base_value(position, base_currency)
+            current_values[company.ticker.upper()] = (
+                float(canonical) if canonical is not None else None
             )
-            for position, company in rows
-        }
         current = build_snapshot(
             current_quantities, current_values, rows,
             cash_value=cash_now, cash_sin_datos=cash_sin_datos,
