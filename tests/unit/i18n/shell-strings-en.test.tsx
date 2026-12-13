@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({ locale: 'en' }));
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: mocks.locale }) }) }));
 vi.mock('next/navigation', () => ({
     useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
-    // #7307: MarketsHubTabs marca la pestaña activa con usePathname.
+    // usePathname: lo leen componentes de la cáscara al renderizar Mercados.
     usePathname: () => '/mercados',
 }));
 vi.mock('@/lib/actions/live-quotes.actions', () => ({ getLiveMarkets: async () => null }));
