@@ -1,11 +1,11 @@
-// La página es un server component traducido con getT(): lib/i18n/server lee
-// la cookie de locale vía next/headers; sin cookie el locale es «es».
-const cookieStore = vi.hoisted(() => ({ value: undefined as string | undefined }));
+// La cookie de la app prevalece sobre la preferencia del navegador.
+const request = vi.hoisted(() => ({ cookie: undefined as string | undefined, language: 'es-ES' }));
 vi.mock('next/headers', () => ({
     cookies: async () => ({
         get: (key: string) =>
-            key === 'gerarai_locale' && cookieStore.value ? { value: cookieStore.value } : undefined,
+            key === 'gerarai_locale' && request.cookie ? { value: request.cookie } : undefined,
     }),
+    headers: async () => new Headers({ 'accept-language': request.language }),
 }));
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -86,15 +86,20 @@ describe('página de IPOs', () => {
         expect(screen.getByText(/Copia guardada de diciembre con más de una hora/)).toBeInTheDocument();
     });
 
-    it('en inglés el aviso y el subtítulo traducen los meses del backend', async () => {
-        cookieStore.value = 'en';
+    it.each([
+        { via: 'cookie sobre cabecera española', cookie: 'en', language: 'es-ES' },
+        { via: 'cabecera sin cookie', cookie: undefined, language: 'en-GB,en;q=0.8,es;q=0.4' },
+    ])('en inglés por $via, el aviso y el subtítulo traducen los meses del backend', async ({ cookie, language }) => {
+        request.cookie = cookie;
+        request.language = language;
         try {
             getIpoCalendar.mockResolvedValue({ ...calendarOk, stale_months: ['diciembre'] });
             render(await IposPage());
             expect(screen.getByText(/Saved copy of December over an hour old/)).toBeInTheDocument();
             expect(screen.getByText(/Current and next month \(November, December\)/)).toBeInTheDocument();
         } finally {
-            cookieStore.value = undefined;
+            request.cookie = undefined;
+            request.language = 'es-ES';
         }
     });
 

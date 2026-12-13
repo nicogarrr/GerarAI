@@ -1,7 +1,10 @@
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
+vi.mock('next/headers', () => ({
+  cookies: async () => ({ get: () => undefined }),
+  headers: async () => new Headers(),
+}));
 const getDividendCalendar = vi.fn();
 vi.mock('@/lib/actions/catalysts.actions', () => ({
   getDividendCalendar: (...args: unknown[]) => getDividendCalendar(...args),

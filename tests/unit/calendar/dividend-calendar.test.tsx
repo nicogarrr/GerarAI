@@ -3,7 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 let pathname = '/calendar/dividendos';
 vi.mock('next/navigation', () => ({ usePathname: () => pathname }));
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
+vi.mock('next/headers', () => ({
+  cookies: async () => ({ get: () => undefined }),
+  headers: async () => new Headers(),
+}));
 vi.mock('@/components/calendar/CompanyLogo', () => ({
   CompanyLogo: ({ ticker }: { ticker: string }) => <span data-testid="logo">{ticker}</span>,
 }));
@@ -45,10 +48,18 @@ beforeEach(() => {
 });
 
 describe('CalendarTabs: Dividendos', () => {
-  it('sin pestaña propia (#7302): /calendar/dividendos enciende Catalizadores', () => {
-    render(<CalendarTabs />);
-    expect(screen.queryByRole('link', { name: 'Dividendos' })).toBeNull();
-    expect(screen.getByRole('link', { name: 'Catalizadores' })).toHaveAttribute('aria-current', 'page');
+  it('activa solo Dividendos en su ruta y solo Catalizadores al volver a /calendar', () => {
+    const { rerender } = render(<CalendarTabs />);
+    const nav = within(screen.getByRole('navigation', { name: 'Calendarios' }));
+    const active = nav.getByRole('link', { current: 'page' });
+    expect(active).toHaveAccessibleName('Dividendos');
+    expect(active).toHaveAttribute('href', '/calendar/dividendos');
+    expect(nav.getByRole('link', { name: 'Catalizadores' })).not.toHaveAttribute('aria-current');
+
+    pathname = '/calendar';
+    rerender(<CalendarTabs />);
+    expect(nav.getByRole('link', { current: 'page' })).toHaveAccessibleName('Catalizadores');
+    expect(nav.getByRole('link', { name: 'Dividendos' })).not.toHaveAttribute('aria-current');
   });
 });
 
