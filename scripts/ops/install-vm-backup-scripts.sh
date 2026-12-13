@@ -37,6 +37,12 @@ PAIRS=(
   "scripts/ops/pg-daily-backup.sh:$PG_DEST"
   "scripts/ops/check-backup-freshness.sh:$LIB_DIR/check-backup-freshness.sh"
   "scripts/ops/qdrant-snapshot.sh:$LIB_DIR/qdrant-snapshot.sh"
+  # Fiabilidad/disco: sin esto, check-disk/heartbeat/prune existian en el
+  # repo pero ningun timer del host podia ejecutar la version del repo.
+  "scripts/ops/check-disk-space.sh:$LIB_DIR/check-disk-space.sh"
+  "scripts/ops/check-scheduler-heartbeat.sh:$LIB_DIR/check-scheduler-heartbeat.sh"
+  "scripts/ops/prune-old-deploy-images.sh:$LIB_DIR/prune-old-deploy-images.sh"
+  "scripts/ops/prune-old-deploy-containers.sh:$LIB_DIR/prune-old-deploy-containers.sh"
 )
 
 sha() { sha256sum "$1" 2>/dev/null | awk '{print $1}'; }
