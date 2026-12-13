@@ -572,8 +572,23 @@ class DecisionJournalCreate(BaseModel):
     what_must_be_true: list[Annotated[str, Field(max_length=1000)]] = Field(
         default_factory=list, max_length=30
     )
+    # Riesgos asumidos y condiciones que invalidarían la decisión: se
+    # congelan al decidir para poder contrastar el resultado después.
+    risks: list[Annotated[str, Field(max_length=1000)]] = Field(
+        default_factory=list, max_length=30
+    )
+    invalidation_conditions: list[Annotated[str, Field(max_length=1000)]] = Field(
+        default_factory=list, max_length=30
+    )
     # Operacion real (compra/venta de IBKR o manual) que ejecuto la decision.
     transaction_id: int | None = Field(default=None, ge=1)
+
+
+class DecisionJournalOutcome(BaseModel):
+    """Resultado al revisar una decisión contra su hipótesis registrada."""
+
+    verdict: Literal["confirmed", "refuted", "mixed", "inconclusive"]
+    note: Annotated[str, not_blank(5)] = Field(min_length=5, max_length=5000)
 
 
 class DecisionJournalTradeLink(BaseModel):
@@ -1781,6 +1796,8 @@ def create_decision_journal_entry(
             rationale=payload.rationale,
             what_must_be_true=[item.strip() for item in payload.what_must_be_true if item.strip()],
             transaction_id=payload.transaction_id,
+            risks=payload.risks,
+            invalidation_conditions=payload.invalidation_conditions,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -1795,6 +1812,30 @@ def create_decision_journal_entry(
         "avoid": "evitar",
     }[payload.decision]
     emit_product_event(db, "decision_saved", {"kind": kind})
+    return journal_entry_payload(db, entry)
+
+
+@router.put("/{ticker}/decision-journal/{entry_id}/outcome")
+def record_decision_journal_outcome(
+    ticker: str,
+    entry_id: int,
+    payload: DecisionJournalOutcome,
+    db: Session = Depends(get_db),
+) -> dict:
+    """Cierra/revisa una decisión con su resultado; el historial se conserva."""
+    company = resolve_company(db, ticker)
+    if not company:
+        raise HTTPException(status_code=404, detail="Company not found")
+    from app.services.journal_trade_link import journal_entry_payload
+
+    try:
+        entry = DecisionJournalService().record_outcome(
+            db, company, entry_id, verdict=payload.verdict, note=payload.note
+        )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return journal_entry_payload(db, entry)
 
 
