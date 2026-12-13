@@ -137,7 +137,7 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
     const short = macro.sources.filter((s) => s.status === 'partial');
 
     return (
-        <main id="content" tabIndex={-1} className="mx-auto flex max-w-6xl flex-col gap-10">
+        <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-[1600px] flex-col gap-10">
             <header className="border-b border-gray-800 pb-5">
                 <p className="text-sm font-semibold uppercase text-teal-300">{ti('calendar.macro.kicker')}</p>
                 <h1 className="mt-1 text-3xl font-bold text-gray-100">{ti('calendar.macro.headerTitle')}</h1>
