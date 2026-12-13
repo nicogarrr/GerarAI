@@ -312,5 +312,26 @@
         "paperAvgPnl": "Average PnL",
         "paperWinRate": "Win rate",
         "paperNoData": "N/D"
+    },
+    "horizon": {
+        "title": "Shortcuts for your horizon",
+        "freeTitle": "Free official sources",
+        "treasuryAvgRate": "Average rate on US Treasury debt",
+        "treasuryDebt": "Total US public debt",
+        "ecbEurUsd": "EUR/USD ECB reference",
+        "modules": {
+            "mercados": "Markets",
+            "alerts": "Alerts",
+            "paper": "Demo account",
+            "risk": "Risk",
+            "watchlist": "Watchlist",
+            "screener": "Explore",
+            "research": "Research",
+            "portfolio": "Portfolio",
+            "propicks": "ProPicks",
+            "plan": "Plan",
+            "dca": "DCA",
+            "taxes": "Taxes"
+        }
     }
 }
