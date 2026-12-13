@@ -122,7 +122,7 @@ export default function HelpTabs() {
               <h3 className="text-lg font-semibold text-gray-100">{journey.title}</h3>
               <p className="mt-2 text-base leading-7 text-gray-300">{journey.goal}</p>
               <details className="mt-3" open={searching}>
-                <summary className="inline-flex min-h-11 cursor-pointer items-center text-base font-medium text-teal-300">{journey.title}</summary>
+                <summary aria-label={`${t('help.journeysStepsToggle')}: ${journey.title}`} className="inline-flex min-h-11 cursor-pointer items-center text-base font-medium text-teal-300">{t('help.journeysStepsToggle')}</summary>
                 <ol className="mt-3 list-decimal space-y-2.5 pl-6 text-base leading-7 text-gray-200">
                   {journey.steps.map((step) => <li key={step}>{step}</li>)}
                 </ol>
