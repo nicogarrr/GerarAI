@@ -312,6 +312,53 @@ def evidence_identity(
     return f"quote:{digest}"
 
 
+#: Tokens que aparecen en casi cualquier supuesto: no prueban relevancia.
+_GENERIC_TOKENS = frozenset({
+    "esta", "este", "esto", "para", "sobre", "entre", "desde", "hasta",
+    "cuando", "donde", "forma", "tesis", "empresa", "actual", "actuales",
+    "that", "with", "from", "this", "will", "have", "been",
+})
+
+
+def _content_tokens(text: str) -> set[str]:
+    return {
+        token
+        for token in re.findall(r"[a-z0-9]{4,}", _norm(text))
+        if token not in _GENERIC_TOKENS
+    }
+
+
+def watch_match_score(
+    kind: str,
+    label: str,
+    driver_key: str | None,
+    sentence: str,
+    sentence_kinds: set[str],
+) -> int | None:
+    """Puntuacion de relevancia frase↔hito, o None si no hay evidencia del hito.
+
+    Los kinds con terminos (produccion, lanzamiento…) casan por kind, como
+    hasta ahora. ``metrica`` (criterios/reglas de invalidacion) y ``otro``
+    (catalizadores sin kind) no tienen terminos en KIND_TERMS: antes el
+    primero no podia casar NUNCA (hito muerto, justo el de invalidacion) y
+    el segundo casaba con cualquier frase con relacion, incluso con cero
+    solape (aviso por evidencia ajena). Ahora ambos exigen solape lexico
+    real con lo declarado (etiqueta o metrica): 2 tokens, o 1 si el
+    supuesto apenas declara tokens.
+    """
+    label_tokens = _content_tokens(label) | _content_tokens(
+        (driver_key or "").replace("_", " ")
+    )
+    overlap = len(label_tokens & _content_tokens(sentence))
+    if kind in sentence_kinds:
+        return overlap * 2 + 3
+    if kind in ("metrica", "otro"):
+        needed = 1 if len(label_tokens) <= 2 else 2
+        if overlap >= needed:
+            return overlap * 2
+    return None
+
+
 def _sentences(text: str) -> list[str]:
     parts = re.split(r"(?<=[.!?])\s+|\n+", text or "")
     return [part.strip() for part in parts if len(part.strip()) >= 25]
@@ -365,23 +412,21 @@ def evaluate_watch_evidence(
     if not items or not (text or "").strip():
         return []
 
-    # Mejor frase por item: comparte kind con el hito y trae relacion.
+    # Mejor frase por item: relevancia segun watch_match_score y relacion.
+    # Sin gate de kinds en la frase: una frase de metrica/otro puede no
+    # traer ningun termino de kind y aun asi ser la evidencia del hito.
     best: tuple[int, ThesisWatchItem, str, str] | None = None
     for sentence in _sentences(text):
-        sentence_kinds = set(kinds_in_text(sentence))
-        if not sentence_kinds:
-            continue
         relation = _relation(sentence)
         if relation == "actualiza":
             continue  # sin senal operativa no se abre revision
+        sentence_kinds = set(kinds_in_text(sentence))
         for item in items:
-            if item.kind not in sentence_kinds and item.kind != "otro":
-                continue
-            overlap = len(
-                set(re.findall(r"[a-z0-9]{4,}", _norm(item.label)))
-                & set(re.findall(r"[a-z0-9]{4,}", _norm(sentence)))
+            score = watch_match_score(
+                item.kind, item.label, item.driver_key, sentence, sentence_kinds
             )
-            score = overlap * 2 + (3 if item.kind in sentence_kinds else 0)
+            if score is None:
+                continue
             if best is None or score > best[0]:
                 best = (score, item, sentence, relation)
     if best is None:
