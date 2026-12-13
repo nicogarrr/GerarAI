@@ -21,7 +21,12 @@ export default function TriggeredAlertEvidence({ item, t, locale }: {
             ? <ExternalNewsHeadline headline={publicHeadline} className="mt-1 text-sm text-gray-300" />
             : <p className="mt-1 text-sm text-gray-300">{copy.summary}</p>}
         <div className="mt-1 flex flex-wrap items-center gap-x-4">
-            {eventSource ? (
+            {item.alert_type === 'daily_digest' ? (
+                <Link className="inline-flex min-h-11 items-center text-xs font-semibold text-teal-300 underline underline-offset-2 hover:text-teal-200"
+                    href="/portfolio?tab=movimientos#portfolio-market-moves">
+                    {t('alerts.card.dailyDigestViewPortfolio')}
+                </Link>
+            ) : eventSource ? (
                 <a className="inline-flex min-h-11 items-center text-xs font-semibold text-teal-300 underline underline-offset-2 hover:text-teal-200"
                     href={eventSource} rel="noopener noreferrer" target="_blank">
                     {t('alerts.triggered.openEventSource')}
