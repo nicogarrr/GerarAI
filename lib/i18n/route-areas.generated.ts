@@ -5,7 +5,7 @@
 export const CORE_AREAS = ["common","errors","nav","search","shell","ui"] as const;
 
 /** Áreas que piden TODAS las rutas (factorizadas: iban repetidas en cada una). */
-const BASE_AREAS = ["auth","brain","investors","labels","propicks","researchShared","signals"] as const;
+const BASE_AREAS = ["auth","brain","labels","researchShared","signals"] as const;
 
 /** Áreas extra de la página de «no encontrado» (rutas que no casan con ninguna). */
 export const NOT_FOUND_AREAS: readonly string[] = [...BASE_AREAS];
@@ -34,20 +34,20 @@ export const ROUTE_AREAS: Readonly<Record<string, readonly string[]>> = {
   "/help": [...BASE_AREAS, "glossary", "help", "landing"],
   "/inicio": [...BASE_AREAS, "alerts", "calendar", "portfolio"],
   "/insider": [...BASE_AREAS, "data", "insider", "research"],
-  "/inversores": [...BASE_AREAS, "ownership"],
-  "/inversores/[slug]": [...BASE_AREAS, "ownership"],
-  "/inversores/aprender": [...BASE_AREAS],
-  "/inversores/cartas": [...BASE_AREAS],
-  "/inversores/cartas/[id]": [...BASE_AREAS],
-  "/inversores/conceptos": [...BASE_AREAS],
-  "/inversores/conceptos/[slug]": [...BASE_AREAS],
-  "/knowledge": [...BASE_AREAS, "knowledge"],
-  "/knowledge-graph": [...BASE_AREAS, "knowledgeGraph"],
+  "/inversores": [...BASE_AREAS, "investors", "ownership"],
+  "/inversores/[slug]": [...BASE_AREAS, "investors", "ownership"],
+  "/inversores/aprender": [...BASE_AREAS, "investors"],
+  "/inversores/cartas": [...BASE_AREAS, "investors"],
+  "/inversores/cartas/[id]": [...BASE_AREAS, "investors"],
+  "/inversores/conceptos": [...BASE_AREAS, "investors"],
+  "/inversores/conceptos/[slug]": [...BASE_AREAS, "investors"],
+  "/knowledge": [...BASE_AREAS, "investors", "knowledge"],
+  "/knowledge-graph": [...BASE_AREAS, "investors", "knowledgeGraph"],
   "/macro-calendar": [...BASE_AREAS, "calendar"],
   "/mercados": [...BASE_AREAS, "markets"],
   "/metodologia": [...BASE_AREAS, "glossary", "landing"],
   "/moderacion": [...BASE_AREAS],
-  "/ownership": [...BASE_AREAS, "ownership"],
+  "/ownership": [...BASE_AREAS, "investors", "ownership"],
   "/paper-trading": [...BASE_AREAS, "paperTrading"],
   "/plan": [...BASE_AREAS, "data", "plan"],
   "/politicos": [...BASE_AREAS],
@@ -58,11 +58,11 @@ export const ROUTE_AREAS: Readonly<Record<string, readonly string[]>> = {
   "/portfolio/what-if": [...BASE_AREAS, "portfolio"],
   "/precios": [...BASE_AREAS, "landing"],
   "/privacidad": [...BASE_AREAS, "landing"],
-  "/propicks": [...BASE_AREAS, "watchlist"],
+  "/propicks": [...BASE_AREAS, "propicks", "watchlist"],
   "/propicks/estrategias": [...BASE_AREAS],
   "/recomendaciones": [...BASE_AREAS, "recommendations"],
   "/research": [...BASE_AREAS, "research", "workProducts"],
-  "/research/[ticker]": [...BASE_AREAS, "alerts", "calendar", "glossary", "insider", "markets", "ownership", "portfolio", "research", "screener", "shorts", "watchlist"],
+  "/research/[ticker]": [...BASE_AREAS, "alerts", "calendar", "glossary", "insider", "markets", "ownership", "portfolio", "propicks", "research", "screener", "shorts", "watchlist"],
   "/research/[ticker]/decision-lessons": [...BASE_AREAS],
   "/research/[ticker]/driver-assumptions": [...BASE_AREAS],
   "/research/[ticker]/filings": [...BASE_AREAS, "research"],
