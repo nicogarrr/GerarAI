@@ -6,9 +6,10 @@ import { useT } from '@/lib/i18n/client';
 import ChartLoadRecovery from './ChartLoadRecovery';
 import { CHART_LOAD_LIMIT_MS, loadTechnicalChart } from './technical-chart-chunks';
 
-type ChartState = { kind: 'loading' | 'failed' } | { kind: 'ready'; Chart: ComponentType<{ snapshot: CompanyMarketSnapshot }> };
+type ChartProps = { snapshot: CompanyMarketSnapshot; defaultRange?: '1D' | '5D' | '1M' | '1A'; defaultChartType?: 'line' | 'candles' };
+type ChartState = { kind: 'loading' | 'failed' } | { kind: 'ready'; Chart: ComponentType<ChartProps> };
 
-export function CompanyTechnicalWorkspace({ snapshot }: { snapshot: CompanyMarketSnapshot }) {
+export function CompanyTechnicalWorkspace(props: ChartProps) {
     const t = useT();
     const [state, setState] = useState<ChartState>({ kind: 'loading' });
     useEffect(() => {
@@ -23,7 +24,7 @@ export function CompanyTechnicalWorkspace({ snapshot }: { snapshot: CompanyMarke
         );
         return () => { live = false; clearTimeout(timer); };
     }, []);
-    if (state.kind === 'ready') return <state.Chart snapshot={snapshot} />;
+    if (state.kind === 'ready') return <state.Chart {...props} />;
     const frame = 'h-[400px] rounded-xl border border-gray-800 bg-surface-1';
     if (state.kind === 'failed') return <div className={frame}><ChartLoadRecovery /></div>;
     return <div className={`${frame} animate-pulse`} role="status" aria-label={t('research.chart.loadingAria')} />;
