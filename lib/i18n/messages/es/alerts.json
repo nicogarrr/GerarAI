@@ -211,7 +211,16 @@
     "newsNoHeadline": "Noticia sobre {company}; el aviso no trae titular verificable.",
     "ruleMatched": "Se cumplió la regla «{title}» para {company}.",
     "fallback": "Alerta de {company}: {title}.",
-    "fallbackNoDetail": "sin detalle disponible"
+    "fallbackNoDetail": "sin detalle disponible",
+    "dailyDigestMovers": "{movers} — {moved} de {total} valores con variación",
+    "dailyDigestNoChange": "Sin variación al cierre en {covered} de {total} valores",
+    "dailyDigestNoData": "Sin datos de cierre para {total} valores (sin datos, no 0)",
+    "dailyDigestNoPositions": "No había posiciones abiertas que resumir.",
+    "dailyDigestNoDataList": "sin datos: {tickers}",
+    "dailyDigestGapList": "hueco de sesión: {tickers}",
+    "dailyDigestMore": "y {n} más",
+    "dailyDigestPartial": "cobertura parcial",
+    "dailyDigestViewPortfolio": "Ver cartera"
   },
   "quick": {
     "button": "Alerta de precio",
