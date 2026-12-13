@@ -5,6 +5,7 @@ import {
 import { AppError, ExternalAPIError } from '@/lib/types/errors';
 import { researchErrorDetail, researchErrorFields } from '@/lib/research/error-detail';
 import { researchRetryAfterSeconds } from '@/lib/research/rate-limit';
+import { RECOMMENDATIONS_TIMEOUT_MS } from '@/lib/research/recommendations';
 
 // Only pending network reads are coalesced, never settled response data.
 const pendingReads = new Map<string, Promise<Response>>();
@@ -96,13 +97,10 @@ export const RESEARCH_TIMEOUTS = {
   // deep-value/insider, y sin reintento (NO_TIMEOUT_RETRY_PATHS).
   RADAR_OPPORTUNITIES_MS: 30_000,
   DCA_BACKTEST_MS: 30_000,
-  // Lote de recomendaciones (cartera + watchlist, hasta 60 tickers): con el
-  // presupuesto global de 15 s el cliente abortaba y reintentaba, apilando
-  // una segunda ejecución completa sobre la primera que el backend no
-  // cancela (logs 2026-12-13: 47,9 s + 31,6 s solapadas para 57 tickers).
-  // 30 s y sin reintento, como el resto de lecturas pesadas; el backend
-  // además comparte las lecturas del lote y busca el RAG en batch.
-  RECOMMENDATIONS_MS: 30_000,
+  // Recomendaciones por lotes (hasta 60 tickers en secuencia): ver
+  // RECOMMENDATIONS_TIMEOUT_MS en lib/research/recommendations.ts, que es
+  // también el plazo del esqueleto de /recomendaciones.
+  RECOMMENDATIONS_MS: RECOMMENDATIONS_TIMEOUT_MS,
 } as const;
 
 export type ResearchRequestInit = RequestInit & {
@@ -140,7 +138,9 @@ const NO_TIMEOUT_RETRY_PATHS = [
   /^\/api\/propicks\/radar\/opportunities(\?|$)/,
   /^\/api\/watchlist\/dca-signals\/[^/]+\/backtest(\?|$)/,
   /^\/api\/propicks\/unified(\?|$)/,
-  /^\/api\/recommendations(\?|\/|$)/,
+  // Recomendaciones: lote pesado con presupuesto propio de 30 s; reintentar
+  // apila un segundo lote completo sobre el primero (amplificador A11).
+  /^\/api\/recommendations(\/|\?|$)/,
 ];
 const DIVIDENDS_SYNC_PATH = /^\/api\/portfolio\/dividends\/sync$/;
 
@@ -176,15 +176,16 @@ export function researchTimeoutFor(
   if (method.toUpperCase() === 'GET' && /^\/api\/propicks\/deep-value(\/|\?|$)/.test(path)) {
     return RESEARCH_TIMEOUTS.DEEP_VALUE_MS;
   }
+  // Recomendaciones por lotes: presupuesto propio aunque el caller pida fast.
+  if (method.toUpperCase() === 'GET' && /^\/api\/recommendations(\/|\?|$)/.test(path)) {
+    return RESEARCH_TIMEOUTS.RECOMMENDATIONS_MS;
+  }
   // A20: radar de oportunidades y backtest DCA, mismo criterio.
   if (method.toUpperCase() === 'GET' && /^\/api\/propicks\/radar\/opportunities(\?|$)/.test(path)) {
     return RESEARCH_TIMEOUTS.RADAR_OPPORTUNITIES_MS;
   }
   if (method.toUpperCase() === 'GET' && /^\/api\/watchlist\/dca-signals\/[^/]+\/backtest(\?|$)/.test(path)) {
     return RESEARCH_TIMEOUTS.DCA_BACKTEST_MS;
-  }
-  if (method.toUpperCase() === 'GET' && /^\/api\/recommendations(\?|\/|$)/.test(path)) {
-    return RESEARCH_TIMEOUTS.RECOMMENDATIONS_MS;
   }
   const fastHomeOrPortfolioPath =
     path.startsWith('/api/portfolio/') ||
