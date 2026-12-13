@@ -356,8 +356,16 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
             if (!dialog.open) onCloseRef.current();
         };
         dialog.addEventListener('close', onNativeClose);
-        if (!dialog.open) dialog.showModal();
-        inputRef.current?.focus();
+        // En el paso Cerebro el tour debe seguir siendo interactivo. Un
+        // diálogo modal vuelve inertes sus botones aunque estén visibles.
+        const next = document.querySelector<HTMLButtonElement>('[data-brain-tour-next]');
+        if (next) {
+            if (!dialog.open) dialog.show();
+            next.focus({ preventScroll: true });
+        } else {
+            if (!dialog.open) dialog.showModal();
+            inputRef.current?.focus();
+        }
         return () => {
             dialog.removeEventListener('close', onNativeClose);
             if (dialog.open) dialog.close();

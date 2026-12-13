@@ -161,10 +161,13 @@ function UserBrain({ userId }: GlobalBrainProps) {
             const detail = normalizeBrainOpen((event as CustomEvent<OpenBrainDetail>).detail);
             if (detail !== undefined) { clearBrainOpen(); openWithDetail(detail); }
         };
+        const endPreview = () => { setIsOpen(false); setOpenDetail(null); };
+        window.addEventListener('gerarai:end-brain-preview', endPreview);
         window.addEventListener('gerarai:open-brain', openFromNavigation);
         markBrainReady(true);
         return () => {
             markBrainReady(false);
+            window.removeEventListener('gerarai:end-brain-preview', endPreview);
             window.removeEventListener('gerarai:open-brain', openFromNavigation);
         };
     }, [openWithDetail]);
