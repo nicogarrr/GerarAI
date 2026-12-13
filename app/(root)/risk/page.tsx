@@ -39,7 +39,7 @@ export default async function RiskPage() {
                     <h1 className="mt-1 flex items-center gap-1 text-3xl font-bold text-gray-100">{t('risk.header.title')}<InfoTip label={t('risk.header.title')}>
                         <p>{t('risk.header.subtitle')}</p>
                         <p>{t('risk.methodology.noRiskMeasures')}</p>
-                        <p>{t('risk.methodology.detailPre')}<Link className="text-teal-300 underline hover:text-teal-200" href="/portfolio/intelligence">{t('risk.methodology.linkIntelligence')}</Link>{t('risk.methodology.detailPost')}</p>
+                        <p>{t('risk.methodology.detailPre')}<Link className="inline-flex min-h-11 items-center text-teal-300 underline hover:text-teal-200" href="/portfolio/intelligence">{t('risk.methodology.linkIntelligence')}</Link>{t('risk.methodology.detailPost')}</p>
                     </InfoTip></h1>
                     {/*
                         El triángulo portfolio / intelligence / risk tenía tres

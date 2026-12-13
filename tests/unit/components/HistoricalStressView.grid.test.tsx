@@ -4,7 +4,7 @@
  * la ventana (scrollW 805 > 768). La rejilla debe ser 2 columnas en md y
  * reservar las 3 columnas para xl, donde la tarjeta ya cabe.
  */
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import HistoricalStressView from '@/components/historical-stress/HistoricalStressView';
@@ -93,4 +93,28 @@ describe('HistoricalStressView: atribución por posición', () => {
         expect(screen.getByText(/AAA/)).toBeTruthy();
         expect(screen.getByText(/Las contribuciones suman/)).toBeTruthy();
     });
+});
+
+it('no oculta una compañía al actualizar un informe que estaba en otra página', () => {
+    const companies = Array.from({ length: 6 }, (_, index) => ({ ...report.companies[0], ticker: `TEST${index}` }));
+    const { rerender } = render(<HistoricalStressView report={{ ...report, companies }} />);
+    expect(screen.getByRole('button', { name: 'Anterior' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+    expect(screen.getByRole('region', { name: 'TEST5' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Siguiente' })).toBeDisabled();
+
+    rerender(<HistoricalStressView report={{ ...report, mode: 'company', companies: [companies[1]] }} />);
+    expect(screen.getByRole('region', { name: 'TEST1' })).toBeVisible();
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+});
+
+it('un fallo del proveedor no se presenta como un retorno cero', () => {
+    render(<HistoricalStressView report={{
+        ...report, mode: 'company', companies: [{
+            ...report.companies[0], weight: null, fetched_at: null,
+            windows: [{ year: 2008, status: 'SIN_DATOS', reason: 'provider_error' }],
+        }],
+    }} />);
+    expect(screen.getByText(/El proveedor no respondió/)).toBeVisible();
+    expect(screen.queryByText('Retorno del año')).not.toBeInTheDocument();
 });
