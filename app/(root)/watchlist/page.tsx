@@ -642,7 +642,7 @@ export default async function WatchlistPage({
 
     return (
         <WatchlistMembership key={watchlistItems.map((item) => item.symbol).sort().join('|')}>
-        <main id="content" tabIndex={-1} className="watchlist-print mx-auto flex w-full max-w-full min-w-0 flex-col space-y-6 overflow-x-clip">
+        <main id="content" tabIndex={-1} className="watchlist-print mx-auto flex w-full max-w-[1600px] min-w-0 flex-col space-y-6 overflow-x-clip">
             {/* @container: la altura de la reserva se decide por ancho
                 disponible (el sidebar resta 240/64px desde md), no por ventana. */}
             <div className="@container flex min-w-0 flex-wrap items-center justify-between gap-3">
