@@ -63,6 +63,8 @@ from sqlalchemy.orm import Session
 from app.core.local_date import local_today
 from app.models import Company, Position
 from app.services.investment_plan_service import InvestmentPlanService
+from app.services.position_value import position_base_value
+from app.valuation.currency import normalize_currency
 
 DCA_TABLE = "dca_signal_states"
 # Peso = nivel² (ver docstring); los recortes no reciben aportacion.
@@ -267,22 +269,33 @@ def _plan_market_values(db: Session, companies: dict[str, Company]) -> dict[str,
     tickers_by_id = {company.id: ticker for ticker, company in companies.items()}
     if not tickers_by_id:
         return None
-    statement = select(Position.company_id, Position.market_value_base, Position.base_currency).where(
+    statement = select(Position).where(
         Position.company_id.in_(list(tickers_by_id)), Position.quantity > 0
     )
     tenant_id = db.info.get("tenant_id")
     if tenant_id is not None:
         # Segunda capa sobre el filtro de tenant de la sesion: solo posiciones del usuario.
         statement = statement.where(Position.tenant_id == tenant_id)
-    rows = db.execute(statement).all()
+    rows = db.scalars(statement).all()
     values: dict[str, Decimal] = {}
     base_currencies: set[str] = set()
-    for company_id, value, base_currency in rows:
-        if value is None or Decimal(value) <= 0:
+    for position in rows:
+        # Cifra unica: valor en la divisa principal de su base con el
+        # helper canonico. Antes ``upper()`` fundia una base en peniques
+        # (GBp) con una en libras (GBP) sumando peniques como libras
+        # (x100 en el peso que dispara el tope), y una posicion GBp con
+        # base GBP sin valor del ledger (conversion exacta /100) dejaba
+        # el tope sin aplicar. Valor 0 con cantidad > 0 sigue siendo
+        # «sin precio»: no hay tope fiable.
+        major, _divisor = normalize_currency(position.base_currency)
+        if major is None:
             return None
-        base_currencies.add(str(base_currency or "").upper())
-        ticker = tickers_by_id[company_id]
-        values[ticker] = values.get(ticker, Decimal(0)) + Decimal(value)
+        value = position_base_value(position, major)
+        if value is None or value <= 0:
+            return None
+        base_currencies.add(major)
+        ticker = tickers_by_id[position.company_id]
+        values[ticker] = values.get(ticker, Decimal(0)) + value
     if len(base_currencies) != 1 or sum(values.values(), Decimal(0)) <= 0:
         return None
     return values
