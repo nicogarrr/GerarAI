@@ -68,7 +68,7 @@ def summarize(latest: dict[str, nport.FundReport], cusip: str) -> dict[str, Any]
     total_value = sum(known_values, Decimal(0)) if len(known_values) == len(values) else None
     key = lambda r: (r.series_id, r.accession)  # noqa: E731
     top = sorted(holders, key=lambda r: (-r.shares[cusip], key(r)))[:TOP_N]
-    by_weight = sorted((r for r in holders if r.weight.get(cusip) is not None), key=lambda r: (-r.weight[cusip], key(r)))[:TOP_N]
+    by_weight = sorted((r for r in holders if r.weight.get(cusip) is not None), key=lambda r: (-(r.weight.get(cusip) or Decimal(0)), key(r)))[:TOP_N]
     return {"funds": len(holders), "shares": total_shares, "value": total_value, "top": top, "by_weight": by_weight}
 
 
@@ -141,6 +141,7 @@ def fund_holders(db: Session, ticker: str) -> dict[str, Any] | None:
             out_status["reason"] = snap.reason
         return out_status
     doc = snap.doc
+    assert doc is not None  # status None implica snapshot con documento
     totals: dict[str, float] = {}
     seen_totals: set[str] = set()
     observations: dict[str, list[PublicFinancialFact]] = {}
@@ -238,7 +239,7 @@ def fund_holders(db: Session, ticker: str) -> dict[str, Any] | None:
             "Datos N-PORT incompletos: los importes o pesos con componentes ausentes no se presentan como totales completos."
         )
     return {**base, "status": "ok", "dataset": doc.listing_key.split(":")[1],
-            "source": {"dataset_url": doc.source_url, "page": nport.DATASETS_PAGE, "fetched_at": doc.fetched_at.isoformat()},
+            "source": {"dataset_url": doc.source_url, "page": nport.DATASETS_PAGE, "fetched_at": doc.fetched_at.isoformat() if doc.fetched_at else None},
             "totals": {"funds": int(totals["funds"]), "shares": totals.get("shares"), "value_usd": totals.get("value")},
             "top_funds": top, "by_weight": by_weight}
 
