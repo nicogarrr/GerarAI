@@ -181,3 +181,24 @@ def test_english_labels(db, synthesis_calls, flag_on, monkeypatch):
 def test_without_ticker_the_team_is_not_used(db, synthesis_calls, flag_on):
     assert team_chat.wants_team(COMPLEX, None) is False
 
+
+
+def test_team_burns_budget_returns_baseline_not_doomed_synthesis(
+    db, synthesis_calls, flag_on, monkeypatch
+):
+    """r18: equipo que quema su presupuesto y falla -> baseline rotulado.
+
+    Antes se lanzaba la sintesis con <8 s: al vencer el plazo total su
+    cancelacion perdia el baseline y el usuario recibia el «tardo
+    demasiado» vacio en vez de la respuesta determinista ya construida.
+    """
+    async def no_answer(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(team_chat, "answer_with_team", no_answer)
+    remaining = iter([40.0, 3.0])
+    monkeypatch.setattr(chat_module, "remaining_or_none", lambda: next(remaining))
+    response = _ask(db, COMPLEX, _FakeProvider())
+    assert synthesis_calls == []
+    assert response.answer != "síntesis de siempre"
+    assert response.llm_trace["fallback_reason"] == "expert_team_budget_exhausted"
