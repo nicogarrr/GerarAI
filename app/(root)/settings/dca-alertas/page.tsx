@@ -33,7 +33,7 @@ export default async function SettingsDcaAlertsPage() {
     <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-col gap-5">
       <h1 className="text-3xl font-bold tracking-tight text-gray-100">{t('settings.pages.dcaAlerts.title')}</h1>
       <SettingsNav />
-      <Panel title={t('settings.dca.title')}>
+      <Panel aria-label={t('settings.dca.title')}>
         {dca ? <DcaAlertsForm initial={dca} /> : <SectionRetry />}
       </Panel>
     </main>

@@ -1,17 +1,18 @@
 'use client';
 
+import { useId, useRef, useState } from 'react';
+import { ChevronDown, List } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useT } from '@/lib/i18n/client';
 
-/**
- * Navegación entre las páginas reales de Ajustes. Antes eran anclas de una
- * página infinita; cada enlace es ahora una página con su propio estado.
- * Zona táctil 44×44 (contrato de tests/unit/accessibility/InlineLinkHitArea).
- */
+/** Una única lista de enlaces, también si la barra lateral estrecha el panel. */
 export default function SettingsNav() {
   const t = useT();
   const pathname = usePathname();
+  const listId = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [expanded, setExpanded] = useState(false);
   const links = [
     { href: '/settings/perfil', label: t('settings.pages.profile.title') },
     { href: '/settings/conexiones', label: t('settings.pages.connections.title') },
@@ -19,25 +20,52 @@ export default function SettingsNav() {
     { href: '/settings/ia', label: t('settings.pages.ai.title') },
     { href: '/settings/fiscalidad', label: t('settings.pages.tax.title') },
   ];
+
   return (
-    <nav aria-label={t('settings.navAria')} className="flex flex-wrap gap-2 text-base">
-      {links.map(({ href, label }) => {
-        const active = pathname === href;
-        return (
-          <Link
-            key={href}
-            href={href}
-            aria-current={active ? 'page' : undefined}
-            className={`flex min-h-11 min-w-11 items-center justify-center rounded-xl border px-4 transition-colors focus-visible:outline-2 focus-visible:outline-teal-400 ${
-              active
-                ? 'border-teal-500/60 bg-surface-2 text-teal-300'
-                : 'border-gray-700/70 bg-surface-1/80 text-gray-300 hover:border-teal-500/50 hover:bg-surface-2 hover:text-teal-300'
-            }`}
-          >
-            {label}
-          </Link>
-        );
-      })}
+    <nav
+      aria-label={t('settings.navAria')}
+      className="@container"
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !expanded) return;
+        event.preventDefault();
+        setExpanded(false);
+        trigger.current?.focus();
+      }}
+    >
+      <button
+        ref={trigger}
+        type="button"
+        aria-controls={listId}
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
+        className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-gray-700 bg-surface-1 px-3 text-sm font-medium text-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-300 @2xl:hidden [@media(scripting:none)]:hidden"
+      >
+        <List aria-hidden="true" className="size-4 shrink-0 text-teal-300" />
+        {t('settings.navAria')}
+        <ChevronDown aria-hidden="true" className={`ml-auto size-4 shrink-0 ${expanded ? 'rotate-180' : ''}`} />
+      </button>
+      <div
+        id={listId}
+        className={`${expanded ? 'flex' : 'hidden'} mt-2 flex-col gap-1 rounded-xl border border-gray-700/70 bg-surface-1 p-0.5 @2xl:mt-0 @2xl:flex @2xl:flex-row @2xl:flex-wrap [@media(scripting:none)]:flex`}
+      >
+        {links.map(({ href, label }) => {
+          const active = pathname === href;
+          return (
+            <Link
+              key={href}
+              href={href}
+              aria-current={active ? 'page' : undefined}
+              className={`flex min-h-11 min-w-11 items-center rounded-lg px-3 text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-300 @2xl:grow @2xl:justify-center @2xl:px-2 ${
+                active
+                  ? 'bg-teal-400/10 font-semibold text-teal-300 underline decoration-2 underline-offset-4'
+                  : 'text-gray-300 hover:bg-surface-2 hover:text-teal-300'
+              }`}
+            >
+              {label}
+            </Link>
+          );
+        })}
+      </div>
     </nav>
   );
 }
