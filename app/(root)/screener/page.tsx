@@ -130,7 +130,7 @@ async function MoversVista({ vista }: { vista: Exclude<Vista, 'empresas'> }) {
   const rows = vista === 'subidas' ? movers.gainers : vista === 'bajadas' ? movers.losers : movers.most_active;
   const caption = vista === 'subidas' ? t('screener.captionSubidas') : vista === 'bajadas' ? t('screener.captionBajadas') : t('screener.captionActivas');
   return (
-    <main id="content" tabIndex={-1} className="mx-auto w-full max-w-full min-w-0 space-y-6 overflow-x-clip">
+    <main id="content" tabIndex={-1} className="mx-auto w-full max-w-[1600px] min-w-0 space-y-6 overflow-x-clip">
       {/* La barra única del screener también aquí: sin ella, desde Subidas /
           Bajadas / Activas no había forma de llegar a «Mis filtros» ni a
           «Ranking de fosos» (las vistas solo pintaban VistaTabs). Activa en
@@ -192,7 +192,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
   const vista = vistaDe(params?.vista);
   if (vista === 'regimen') {
     return (
-      <main id="content" tabIndex={-1} className="mx-auto w-full max-w-full min-w-0 space-y-6 overflow-x-clip">
+      <main id="content" tabIndex={-1} className="mx-auto w-full max-w-[1600px] min-w-0 space-y-6 overflow-x-clip">
         {/* Igual que en las vistas de movimientos: sin la barra única no
             había forma de llegar a «Mis filtros» ni a «Ranking de fosos». */}
         <ScreenerTabs active="explorar" />
@@ -290,7 +290,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
       : fmt.formatNumber(i.price, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   return (
-    <main id="content" tabIndex={-1} className="mx-auto w-full max-w-full min-w-0 space-y-6 overflow-x-clip">
+    <main id="content" tabIndex={-1} className="mx-auto w-full max-w-[1600px] min-w-0 space-y-6 overflow-x-clip">
       <ScreenerTabs active="explorar" />
       <div className="flex min-w-0 items-baseline gap-3">
         <h1 className="text-xl font-semibold break-words text-gray-100 sm:text-2xl">{t('nav.screener')}</h1>
