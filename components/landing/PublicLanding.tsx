@@ -4,7 +4,6 @@ import { ArrowRight, BellRing, Briefcase, Compass, FileSearch, Library, Target }
 
 import LandingMockup from '@/components/landing/LandingMockup';
 import { LandingGlassBadge, LandingGlassButton, LandingGlassCard } from '@/components/landing/LandingGlass';
-import { isPricingPageEnabled } from '@/lib/config/pricing';
 import { isPublicSignUpOpen } from '@/lib/config/product';
 import { getLocale, getT } from '@/lib/i18n/server';
 
@@ -46,7 +45,6 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function PublicLanding() {
     const t = await getT();
     const signUpOpen = isPublicSignUpOpen();
-    const showPricing = isPricingPageEnabled();
     const features = [
         { icon: FileSearch, title: t('landing.product.features.research.title'), body: t('landing.product.features.research.body') },
         { icon: Briefcase, title: t('landing.product.features.portfolio.title'), body: t('landing.product.features.portfolio.body') },
@@ -84,27 +82,14 @@ export default async function PublicLanding() {
                     <LandingGlassButton asChild className="bg-primary text-primary-foreground hover:bg-primary/90" icon={<ArrowRight aria-hidden="true" />} material="tinted" size="lg">
                         <Link href="/sign-up">{ctaLabel}</Link>
                     </LandingGlassButton>
-                    <LandingGlassButton asChild material="clear" size="lg">
-                        <Link href="/metodologia">{t('landing.hero.ctaMethodology')}</Link>
-                    </LandingGlassButton>
+                    <Link className="inline-flex min-h-11 items-center justify-center px-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href="/metodologia">{t('landing.hero.ctaMethodology')}</Link>
                 </div>
+                <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-gray-400">{t('landing.hero.accessNote')}</p>
                 {/* En el primer pantallazo, no solo en el pie: qué NO es esto
                     (bróker/asesoramiento) antes de pedir la cuenta. */}
                 <p className="mx-auto mt-5 max-w-2xl rounded-xl border border-gray-700/60 bg-surface-1 px-5 py-4 text-base font-medium leading-7 text-gray-200">
                     {t('landing.hero.notBroker')}
                 </p>
-
-                <nav aria-labelledby="landing-tour-title" className="mx-auto mb-6 mt-10 max-w-3xl rounded-2xl border border-gray-800 bg-surface-1 px-4 py-4 sm:px-6">
-                    <h2 id="landing-tour-title" className="text-base font-semibold text-gray-100">{t('landing.tour.title')}</h2>
-                    <ul className={`mt-1 grid gap-x-4 ${showPricing ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
-                        <li><a className="inline-flex min-h-11 items-center text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#landing-product">{t('landing.tour.product')}</a></li>
-                        <li><a className="inline-flex min-h-11 items-center text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#landing-journey">{t('landing.tour.journey')}</a></li>
-                        <li><a className="inline-flex min-h-11 items-center text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#landing-transparency">{t('landing.tour.transparency')}</a></li>
-                        {showPricing && (
-                            <li><Link className="inline-flex min-h-11 items-center text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href="/precios" prefetch={false}>{t('landing.tour.pricing')}</Link></li>
-                        )}
-                    </ul>
-                </nav>
 
                 <LandingMockup />
 
@@ -142,9 +127,10 @@ export default async function PublicLanding() {
                     </h2>
                     <p className="mt-4 max-w-2xl text-base leading-7 text-gray-400">{t('landing.journey.subtitle')}</p>
                     <ol className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                        {journeySteps.map(({ title, body }) => (
+                        {journeySteps.map(({ title, body }, index) => (
                             <li key={title}>
                                 <LandingGlassCard className="h-full rounded-2xl border-gray-800 bg-black/20 p-6" material="tinted">
+                                    <div aria-hidden="true" className="mb-4 h-1 overflow-hidden rounded-full bg-gray-800"><div className="h-full rounded-full bg-teal-400" style={{ width: `${(index + 1) * 25}%` }} /></div>
                                     <h3 className="text-base font-semibold text-gray-100">{title}</h3>
                                     <p className="mt-2 text-base leading-7 text-gray-400">{body}</p>
                                 </LandingGlassCard>
@@ -189,9 +175,7 @@ export default async function PublicLanding() {
                         <LandingGlassButton asChild className="bg-primary text-primary-foreground hover:bg-primary/90" icon={<ArrowRight aria-hidden="true" />} material="tinted" size="lg">
                             <Link href="/sign-up">{ctaLabel}</Link>
                         </LandingGlassButton>
-                        <LandingGlassButton asChild material="clear" size="lg">
-                            <Link href="/metodologia">{t('landing.product.access.methodology')}</Link>
-                        </LandingGlassButton>
+                        <Link className="inline-flex min-h-11 items-center justify-center px-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href="/metodologia">{t('landing.product.access.methodology')}</Link>
                     </div>
                     <p className="mx-auto mt-5 max-w-2xl text-sm leading-6 text-gray-400">{t('landing.product.access.note')}</p>
                 </div>
