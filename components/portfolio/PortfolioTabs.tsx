@@ -72,9 +72,10 @@ const SavingsProjection = dynamic(() => import('@/components/portfolio/SavingsPr
 const PortfolioForecast = dynamic(() => import('@/components/portfolio/PortfolioForecast'), { loading: TabFallback });
 const PortfolioDividends = dynamic(() => import('@/components/portfolio/PortfolioDividends'), { loading: TabFallback });
 const PortfolioMoves = dynamic(() => import('@/components/portfolio/PortfolioMoves'), { loading: TabFallback });
+const PortfolioWealth = dynamic(() => import('@/components/portfolio/PortfolioWealth'), { loading: TabFallback });
 
-import { Wallet, LayoutDashboard, Briefcase, TrendingUp, TrendingDown, History, Brain, Coins, LineChart } from 'lucide-react';
-import type { PortfolioForecast as PortfolioForecastType, PortfolioMovesDigest, PortfolioPerformanceHistory, PortfolioSummary as PortfolioSummaryType, PortfolioTearsheet as PortfolioTearsheetType, PortfolioDividendProjection } from '@/lib/actions/portfolio.actions';
+import { Wallet, LayoutDashboard, Briefcase, TrendingUp, TrendingDown, History, Brain, Coins, LineChart, Landmark } from 'lucide-react';
+import type { PortfolioForecast as PortfolioForecastType, PortfolioMovesDigest, PortfolioPerformanceHistory, PortfolioSummary as PortfolioSummaryType, PortfolioTearsheet as PortfolioTearsheetType, PortfolioDividendProjection, PortfolioWealth as PortfolioWealthType } from '@/lib/actions/portfolio.actions';
 import type { PortfolioTransaction } from '@/lib/actions/portfolio.actions';
 import type { TransactionFilters } from '@/lib/portfolio/transaction-filters';
 
@@ -98,6 +99,7 @@ type Props = {
     forecast: PortfolioStream<PortfolioForecastType | null>;
     dividends: PortfolioStream<PortfolioDividendProjection | null>;
     moves: PortfolioStream<PortfolioMovesDigest | null>;
+    wealth?: PortfolioStream<PortfolioWealthType | null>;
     userId: string;
     partialMessage?: Promise<string | null>;
 };
@@ -227,7 +229,7 @@ function NavChartBody({ promise, chartPeriod, totalGain, baseCurrency }: { promi
 // 'resumen' y el parámetro se ignoraba tras la hidratación: un enlace a
 // /portfolio?tab=movimientos aterrizaba siempre en resumen. Un valor
 // desconocido cae a resumen sin romper la página.
-const VALID_TABS = ['resumen', 'historial', 'prevision', 'dividendos', 'posiciones', 'movimientos', 'estrategia'] as const;
+const VALID_TABS = ['resumen', 'historial', 'prevision', 'dividendos', 'posiciones', 'movimientos', 'estrategia', 'patrimonio'] as const;
 type PortfolioTab = (typeof VALID_TABS)[number];
 
 const TAB_TITLE_KEYS = {
@@ -238,6 +240,7 @@ const TAB_TITLE_KEYS = {
     dividendos: 'portfolio.tabs.tabDividends',
     prevision: 'portfolio.tabs.tabForecast',
     estrategia: 'portfolio.tabs.tabFactors',
+    patrimonio: 'portfolio.tabs.tabWealth',
 } as const;
 
 // Alias legibles: la pestaña visible se llama "Factores" pero el valor
@@ -249,7 +252,7 @@ function normalizeTab(value: string | null): PortfolioTab {
     return (VALID_TABS as readonly string[]).includes(value ?? '') ? (value as PortfolioTab) : 'resumen';
 }
 
-export default function PortfolioTabs({ summary, transactions, scores, tearsheet, forecast, dividends, moves, userId, partialMessage }: Props) {
+export default function PortfolioTabs({ summary, transactions, scores, tearsheet, forecast, dividends, moves, wealth = Promise.resolve({ value: null, error: null }), userId, partialMessage }: Props) {
     const ti = useT();
     const f = useFormat();
     const searchParams = useSearchParams();
@@ -396,6 +399,13 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                     >
                         <Brain aria-hidden="true" className="h-4 w-4" />
                         {ti('portfolio.tabs.tabFactors')}
+                    </TabsTrigger>
+                    <TabsTrigger
+                        value="patrimonio"
+                        className="flex items-center gap-2 whitespace-nowrap px-4 py-2.5 text-sm sm:py-2"
+                    >
+                        <Landmark aria-hidden="true" className="h-4 w-4" />
+                        {ti('portfolio.tabs.tabWealth')}
                     </TabsTrigger>
                 </TabsList>
                 </div>
@@ -561,6 +571,18 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                 <TabsContent value="estrategia" className="mt-0">
                     <Suspense fallback={<TimedTabFallback skeleton={<TabFallback />} />}>
                         <Stream promise={scores} render={(result) => <PortfolioScores scores={result.value} />} />
+                    </Suspense>
+                </TabsContent>
+
+                <TabsContent value="patrimonio" className="mt-0">
+                    <Suspense fallback={<TimedTabFallback skeleton={<TabFallback />} />}>
+                        <Stream promise={wealth} render={(result) => result.value ? (
+                            <PortfolioWealth initial={result.value} />
+                        ) : (
+                            <p className="rounded-lg border border-amber-900/70 bg-amber-950/20 p-3 text-sm text-amber-200" role="status">
+                                {ti('portfolio.wealth.loadError')}
+                            </p>
+                        )} />
                     </Suspense>
                 </TabsContent>
 
