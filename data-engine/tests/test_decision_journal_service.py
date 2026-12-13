@@ -83,7 +83,13 @@ def test_entry_without_context_records_explicit_nones(db):
     assert entry.thesis_version_id is None
     assert entry.model_version_id is None
     assert entry.price is None
-    assert entry.metadata_ == {"thesis_version": None, "model_version": None}
+    assert entry.metadata_["thesis_version"] is None
+    assert entry.metadata_["model_version"] is None
+    # Memoria verificable vacía y explícita, sin resultado inventado.
+    assert entry.metadata_["decision_memory"] == {
+        "version": 1, "hypothesis": [], "risks": [],
+        "invalidation_conditions": [], "outcome": None, "outcome_history": [],
+    }
 
 
 def test_list_orders_newest_first(db):

@@ -25,6 +25,7 @@ import { describeFairValue, describeTrade, type JournalTrade } from '@/lib/resea
 import {
   createResearchDecision,
   linkResearchDecisionTrade,
+  recordResearchDecisionOutcome,
   reviewResearchExpectations,
   type ResearchDecisionJournalEntry,
   type ResearchExpectationReview,
@@ -532,6 +533,8 @@ export function DecisionAndRealityPanel({
               </select>
               <Textarea aria-label={ti('research.journal.rationale')} className="border-gray-700 bg-transparent text-gray-100" name="rationale" placeholder={ti('research.journal.rationalePh')} required />
               <Textarea aria-label={ti('research.journal.mustBeTrue')} className="border-gray-700 bg-transparent text-gray-100" name="what_must_be_true" placeholder={ti('research.journal.mustBeTruePh')} />
+              <Textarea aria-label={ti('research.journal.risks')} className="border-gray-700 bg-transparent text-gray-100" name="risks" placeholder={ti('research.journal.risksPh')} />
+              <Textarea aria-label={ti('research.journal.invalidations')} className="border-gray-700 bg-transparent text-gray-100" name="invalidation_conditions" placeholder={ti('research.journal.invalidationsPh')} />
               {trades.length > 0 ? (
                 <select aria-label={ti('research.journal.trade')} className={selectClass} defaultValue="" name="transaction_id">
                   <option value="">{ti('research.journal.noTrade')}</option>
@@ -573,6 +576,40 @@ export function DecisionAndRealityPanel({
                 {entry.status === 'reviewed' ? ` · ${ti('research.journal.statusReviewed')}` : entry.status === 'open' ? ` · ${ti('research.journal.statusOpen')}` : entry.status ? ` · ${entry.status}` : ''}
                 {entry.price != null && Number.isFinite(entry.price) ? ` · ${ti('research.journal.priceAtDecision', { price: fmt.formatNumber(entry.price, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}` : ''}
               </p>
+              {entry.risks?.length ? (
+                <p className="mt-1 text-xs leading-5 text-gray-400"><span className="text-gray-300">{ti('research.journal.risksLabel')}</span> {entry.risks.join(' · ')}</p>
+              ) : null}
+              {entry.invalidation_conditions?.length ? (
+                <p className="mt-1 text-xs leading-5 text-gray-400"><span className="text-gray-300">{ti('research.journal.invalidationsLabel')}</span> {entry.invalidation_conditions.join(' · ')}</p>
+              ) : null}
+              {entry.outcome ? (
+                <p className="mt-1 text-xs leading-5 text-teal-200">
+                  <span>{ti('research.journal.outcomeLabel')}</span>{' '}
+                  {ti({
+                    confirmed: 'research.journal.outcomeConfirmed',
+                    refuted: 'research.journal.outcomeRefuted',
+                    mixed: 'research.journal.outcomeMixed',
+                    inconclusive: 'research.journal.outcomeInconclusive',
+                  }[entry.outcome.verdict])}
+                  {' — '}{entry.outcome.note}
+                  {entry.outcome.return_since_decision_pct !== null && entry.outcome.return_since_decision_pct !== undefined
+                    ? ` (${entry.outcome.return_since_decision_pct.toLocaleString(locale === 'es' ? 'es-ES' : 'en-US', { signDisplay: 'exceptZero' })} %)` : ''}
+                </p>
+              ) : (
+                <details className="mt-2">
+                  <summary className="inline-flex min-h-11 cursor-pointer items-center text-xs text-teal-300 sm:min-h-0">{ti('research.journal.outcomeSubmit')}</summary>
+                  <MutationForm aria-label={ti('research.journal.outcomeFormAria', { date: entry.decision_date })} action={recordResearchDecisionOutcome.bind(null, ticker, entry.id)} className="mt-2 grid grid-cols-1 gap-2" resetOnSuccess successMessage={ti('research.journal.outcomeRecorded')}>
+                    <select aria-label={ti('research.journal.outcomeVerdict')} className={selectClass} defaultValue="mixed" name="verdict">
+                      <option value="confirmed">{ti('research.journal.outcomeConfirmed')}</option>
+                      <option value="refuted">{ti('research.journal.outcomeRefuted')}</option>
+                      <option value="mixed">{ti('research.journal.outcomeMixed')}</option>
+                      <option value="inconclusive">{ti('research.journal.outcomeInconclusive')}</option>
+                    </select>
+                    <Textarea aria-label={ti('research.journal.outcomeNote')} className="border-gray-700 bg-transparent text-gray-100" name="note" placeholder={ti('research.journal.outcomeNotePh')} required />
+                    <Button size="sm" type="submit" variant="outline">{ti('research.journal.outcomeSubmit')}</Button>
+                  </MutationForm>
+                </details>
+              )}
               {entry.transaction ? (
                 <div className="mt-2 rounded border border-teal-900/50 bg-teal-950/10 p-2 text-xs leading-5 text-gray-300">
                   <p><span className="text-teal-300">{ti('research.journal.tradeLabel')}</span> {trade(entry.transaction)}</p>
