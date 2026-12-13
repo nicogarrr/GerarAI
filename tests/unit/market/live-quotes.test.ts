@@ -2,9 +2,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-    formatQuoteAge, formatQuoteChange, formatQuoteChangePercent, localizeInstrumentType, parseYahooQuote,
-    postReferenceCloseFromBars, quoteAgeSeconds, referenceCloseFromBars, yahooChartRequest,
-    type LiveQuoteSpec,
+    formatQuoteAge, formatQuoteChange, formatQuoteChangePercent, isLiveGroupFresh, localizeInstrumentType,
+    mergeLiveGroupsCache, parseYahooQuote, postReferenceCloseFromBars, quoteAgeSeconds, referenceCloseFromBars,
+    seedLiveGroupsCache, yahooChartRequest,
+    type LiveMarketsResult, type LiveQuote, type LiveQuoteSpec,
 } from '@/lib/market/live-quotes';
 
 const SPEC: LiveQuoteSpec = { symbol: '^GSPC', nameKey: 'gspc', kind: 'indice', unit: 'index', decimals: 2 };
@@ -137,5 +138,45 @@ describe('formato y antigüedad', () => {
         // finde y el cambio quedaba N/D hasta el lunes (medido 15-nov-2026).
         expect(r.url).toBe('https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC?range=5d&interval=1d');
         expect((r.init.headers as Record<string, string>)['User-Agent']).toContain('Mozilla/5.0');
+    });
+});
+
+describe('caché selectiva por pestaña', () => {
+    const q = (symbol: string): LiveQuote => ({
+        symbol, nameKey: 'gspc', kind: 'indice', unit: 'index', decimals: 2,
+        price: 100, change: 1, changePercent: 0.5, timestamp: 1_800_000_000,
+        currency: 'USD', session: 'regular', exchangeName: null, instrumentType: null,
+    });
+    const foto = (fetchedAt: number, key: 'indice' | 'accion', quotes: (LiveQuote | null)[]): LiveMarketsResult => ({
+        fetchedAt, groups: [{ key, quotes }],
+    });
+
+    it('siembra solo los grupos de la foto inicial y nada si es caída total', () => {
+        expect(Object.keys(seedLiveGroupsCache(foto(1000, 'indice', [q('^GSPC')])))).toEqual(['indice']);
+        expect(seedLiveGroupsCache(null)).toEqual({});
+        expect(seedLiveGroupsCache(foto(1000, 'indice', [null]))).toEqual({});
+    });
+
+    it('fusiona solo el grupo que trae la respuesta y conserva el resto con su hora', () => {
+        const prev = seedLiveGroupsCache(foto(1000, 'indice', [q('^GSPC')]));
+        const next = mergeLiveGroupsCache(prev, foto(2000, 'accion', [q('BBVA.MC')]));
+        expect(next.indice?.fetchedAt).toBe(1000);
+        expect(next.accion?.fetchedAt).toBe(2000);
+        expect(next.futuro).toBeUndefined();
+    });
+
+    it('una respuesta sin cotizaciones no pisa la foto buena', () => {
+        const prev = seedLiveGroupsCache(foto(1000, 'indice', [q('^GSPC')]));
+        expect(mergeLiveGroupsCache(prev, foto(2000, 'indice', [null]))).toBe(prev);
+        expect(mergeLiveGroupsCache(prev, null)).toBe(prev);
+    });
+
+    it('frescura: dentro de la ventana no se pide; fuera, sin entrada u hora inválida sí', () => {
+        const entry = { fetchedAt: 100_000, quotes: [q('^GSPC')] };
+        expect(isLiveGroupFresh(entry, 100_000 + 59_999, 60_000)).toBe(true);
+        expect(isLiveGroupFresh(entry, 100_000 + 60_000, 60_000)).toBe(false);
+        expect(isLiveGroupFresh(undefined, 100_000, 60_000)).toBe(false);
+        expect(isLiveGroupFresh({ fetchedAt: Number.NaN, quotes: [] }, 100_000, 60_000)).toBe(false);
+        expect(isLiveGroupFresh({ fetchedAt: 200_000, quotes: [] }, 100_000, 60_000)).toBe(false);
     });
 });
