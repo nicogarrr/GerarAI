@@ -442,7 +442,7 @@
     "sharesLabel": "Acciones en circulación",
     "sourceOwnCloses": "Con los cierres diarios guardados",
     "meanValue": "Media {price}",
-    "meanUpside": "Recorrido a la media: {pct}",
+    "meanUpside": "Recorrido a la media: {pct} vs {price}",
     "analystsFirmsDate": "{count} firmas en el detalle · {date}"
   },
   "fairValueCard": {
