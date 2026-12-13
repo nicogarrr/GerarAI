@@ -4,6 +4,7 @@
  */
 
 import {
+  Activity,
   Bell,
   BookOpen,
   Briefcase,
@@ -11,6 +12,8 @@ import {
   Brain,
   Building2,
   CircleHelp,
+  Clock,
+  Compass,
   Download,
   FileSearch,
   Flag,
@@ -21,6 +24,7 @@ import {
   Globe,
   GraduationCap,
   History,
+  Hourglass,
   Home,
   Layers,
   Lightbulb,
@@ -117,7 +121,7 @@ export const NAV_SECTIONS: NavSection[] = [
           { href: '/taxes', labelKey: 'nav.items.impuestos', icon: Receipt },
           { href: '/calendar', labelKey: 'nav.items.calendario', icon: CalendarDays },
           { href: '/corporate-actions', labelKey: 'nav.items.accionesCorp', icon: Building2 },
-          { href: '/portfolio/stress', labelKey: 'nav.items.estresHistorico', icon: LineChart },
+          { href: '/portfolio/stress', labelKey: 'nav.items.estresHistorico', icon: Activity },
           { href: '/portfolio/what-if', labelKey: 'nav.items.whatIf', icon: FlaskConical },
           { href: '/paper-trading', labelKey: 'nav.items.cuentaDemo', icon: Wallet },
         ],
@@ -188,11 +192,11 @@ export const NAV_SECTIONS: NavSection[] = [
           { href: '/inversores', labelKey: 'nav.items.inversores', icon: UsersRound },
           { href: '/ownership', labelKey: 'nav.items.ownership', icon: Landmark },
           { href: '/inversores/aprender', labelKey: 'investors.nav.learn', icon: GraduationCap },
-          { href: '/propicks/estrategias', labelKey: 'nav.items.estrategias', icon: FlaskConical },
+          { href: '/propicks/estrategias', labelKey: 'nav.items.estrategias', icon: Compass },
           { href: '/dca', labelKey: 'propicks.tabs.dca', icon: PiggyBank },
           { href: '/temas', labelKey: 'nav.items.temas', icon: Layers },
-          { href: '/cuellos', labelKey: 'nav.items.cuellos', icon: Gauge },
-          { href: '/macro-calendar', labelKey: 'nav.items.calendarioMacro', icon: CalendarDays },
+          { href: '/cuellos', labelKey: 'nav.items.cuellos', icon: Hourglass },
+          { href: '/macro-calendar', labelKey: 'nav.items.calendarioMacro', icon: Clock },
           { href: '/cripto', labelKey: 'nav.items.cripto', icon: Bitcoin },
         ],
       },
@@ -221,12 +225,12 @@ export const ROUTE_CATALOG: NavSection[] = [
     titleKey: 'nav.sections.cartera',
     items: [
       { href: '/portfolio', labelKey: 'nav.items.resumen', icon: Briefcase, hub: '/portfolio' },
-      { href: '/portfolio/intelligence', labelKey: 'nav.items.inteligencia', icon: Sparkles, hub: '/portfolio' },
+      { href: '/portfolio/intelligence', labelKey: 'nav.items.inteligencia', icon: Brain, hub: '/portfolio' },
       { href: '/risk', labelKey: 'nav.items.exposiciones', icon: Gauge, hub: '/portfolio' },
       { href: '/taxes', labelKey: 'nav.items.impuestos', icon: Receipt, hub: '/portfolio' },
       { href: '/corporate-actions', labelKey: 'nav.items.accionesCorp', icon: Building2, hub: '/portfolio' },
       { href: '/calendar', labelKey: 'nav.items.calendario', icon: CalendarDays, hub: '/portfolio' },
-      { href: '/portfolio/stress', labelKey: 'nav.items.estresHistorico', icon: LineChart, hub: '/portfolio' },
+      { href: '/portfolio/stress', labelKey: 'nav.items.estresHistorico', icon: Activity, hub: '/portfolio' },
       // What-if catalogada como sus hermanas de riesgo para buscador y migas.
       { href: '/portfolio/what-if', labelKey: 'nav.items.whatIf', icon: FlaskConical, hub: '/portfolio' },
       // Cuenta demo manual: existía solo desde el menú de usuario y un enlace
@@ -279,7 +283,7 @@ export const ROUTE_CATALOG: NavSection[] = [
       // Resultado real de las tesis publicadas a 6 y 12 meses (acierto, error
       // mediano y muestra): la prueba de si Research acierta, por eso cuelga
       // de ese hub.
-      { href: '/track-record', labelKey: 'nav.items.trackRecord', icon: Target, hub: '/research' },
+      { href: '/track-record', labelKey: 'nav.items.trackRecord', icon: History, hub: '/research' },
       // Ranking de recomendaciones del cerebro (UX-4/UX-5):
       // veredicto, puntuación, confianza como cobertura y
       // hueco principal por ticker. En el catálogo (migas y buscador)
@@ -313,7 +317,7 @@ export const ROUTE_CATALOG: NavSection[] = [
       { href: '/propicks', labelKey: 'nav.items.propicks', icon: Lightbulb, hub: '/discover', descriptionKey: 'nav.descriptions.propicks' },
       // Auditoría de estrategias del laboratorio (page propia desde 2ef3152):
       // registrada para migas y buscador, como /portfolio/what-if.
-      { href: '/propicks/estrategias', labelKey: 'nav.items.estrategias', icon: FlaskConical, hub: '/discover' },
+      { href: '/propicks/estrategias', labelKey: 'nav.items.estrategias', icon: Compass, hub: '/discover' },
       // Oportunidades DCA (auditoría 7): la DCA no tenía entrada visible en
       // ningún sitio — /dca daba 404 y buscar «DCA» en la paleta solo
       // devolvía acciones. La vista vive dentro de /propicks (subvista
@@ -324,8 +328,8 @@ export const ROUTE_CATALOG: NavSection[] = [
       // clave i18n nueva (con en.compact.json).
       { href: '/dca', labelKey: 'propicks.tabs.dca', icon: PiggyBank, hub: '/discover' },
       { href: '/temas', labelKey: 'nav.items.temas', icon: Layers, hub: '/discover', descriptionKey: 'nav.descriptions.temas' },
-      { href: '/cuellos', labelKey: 'nav.items.cuellos', icon: Gauge, hub: '/discover', descriptionKey: 'nav.descriptions.cuellos' },
-      { href: '/macro-calendar', labelKey: 'nav.items.calendarioMacro', icon: CalendarDays, hub: '/discover', descriptionKey: 'nav.descriptions.calendarioMacro' },
+      { href: '/cuellos', labelKey: 'nav.items.cuellos', icon: Hourglass, hub: '/discover', descriptionKey: 'nav.descriptions.cuellos' },
+      { href: '/macro-calendar', labelKey: 'nav.items.calendarioMacro', icon: Clock, hub: '/discover', descriptionKey: 'nav.descriptions.calendarioMacro' },
       { href: '/cripto', labelKey: 'nav.items.cripto', icon: Bitcoin, hub: '/discover', descriptionKey: 'nav.descriptions.cripto' },
     ],
   },
