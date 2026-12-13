@@ -47,7 +47,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
             ? t('discover.deals.financingNo')
             : `${t(CONDITION_KEYS[condition.kind])} (${t(CONDITION_STATUS_KEYS[condition.status])})`;
     return (
-        <main className="mx-auto w-full max-w-3xl py-6">
+        <main className="mx-auto w-full max-w-3xl">
             <Link href="/deals" className="text-sm text-gray-300 underline focus-visible:outline-2">
                 {t('discover.deals.back')}
             </Link>
