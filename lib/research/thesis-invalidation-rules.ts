@@ -144,3 +144,40 @@ export function coerceInvalidationRules(raw: unknown): ThesisInvalidationRule[] 
   }
   return rules;
 }
+
+export type InvalidationRuleView = { label: string; description: string | null };
+
+/**
+ * Vista de lectura de TODAS las reglas guardadas, en el idioma de la interfaz.
+ * La estructurada se describe localizada («margen de seguridad ≤ -10,00 %»,
+ * nunca la clave cruda «margen_seguridad_pct»); su descripción del usuario va
+ * aparte y solo si aporta algo distinto de la etiqueta. Lo legado en texto
+ * (string o solo descripción) se conserva tal cual: ninguna regla desaparece
+ * de la memoria por no encajar en el formato medible.
+ */
+export function invalidationRuleViews(raw: unknown, locale: 'es' | 'en' = 'es'): InvalidationRuleView[] {
+  if (!Array.isArray(raw)) return [];
+  const views: InvalidationRuleView[] = [];
+  for (const item of raw) {
+    if (typeof item === 'string') {
+      if (item.trim()) views.push({ label: item.trim(), description: null });
+      continue;
+    }
+    if (!item || typeof item !== 'object') continue;
+    const record = item as Record<string, unknown>;
+    const rawDescription = record.description ?? record.descripcion ?? record.detail;
+    const description = typeof rawDescription === 'string' && rawDescription.trim() ? rawDescription.trim() : null;
+    const [rule] = coerceInvalidationRules([item]);
+    if (rule) {
+      const label = describeInvalidationRule(rule, locale);
+      views.push({ label, description: description && description !== label ? description : null });
+    } else if (description) {
+      views.push({ label: description, description: null });
+    } else {
+      const parts = [record.metric ?? record.metric_key, record.operator ?? record.condition, record.threshold ?? record.value]
+        .filter((part) => part !== null && part !== undefined && String(part).trim() !== '');
+      if (parts.length) views.push({ label: parts.map(String).join(' '), description: null });
+    }
+  }
+  return views;
+}
