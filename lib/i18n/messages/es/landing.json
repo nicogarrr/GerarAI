@@ -405,12 +405,12 @@
     },
     "s2": {
       "title": "2. Qué datos tratamos",
-      "p1": "Datos de cuenta (email, nombre, país y preferencias de inversión que decidas facilitar), datos de cartera y operaciones, tesis, claims y evidencia, watchlist, reglas y alertas, documentos que subas y su metadata, notas y memoria de investigación, y mensajes que envíes al asistente. También registramos telemetría técnica del chat (ruta, modelo, latencia y, temporalmente, la pregunta) para operar y mejorar el servicio.",
+      "p1": "Datos de cuenta (email, nombre, país y preferencias de inversión que decidas facilitar), datos de cartera y operaciones, tesis, afirmaciones y evidencia, lista de seguimiento, reglas y alertas, documentos que subas y sus metadatos, notas y memoria de investigación, y mensajes que envíes al asistente. También registramos datos técnicos del chat (qué pantalla, qué modelo, cuánto tardó y, temporalmente, la pregunta) para operar y mejorar el servicio.",
       "p2": "No pedimos datos de salud, ideología, religión ni datos biométricos. No vendemos datos personales. El tratamiento que hagan los proveedores de IA depende de sus condiciones y de la configuración elegida."
     },
     "s3": {
       "title": "3. Finalidades y base jurídica",
-      "i1": "Prestar el servicio que solicitas (cuenta, cartera, tesis, watchlist, alertas, documentos y asistente): ejecución del contrato.",
+      "i1": "Prestar el servicio que solicitas (cuenta, cartera, tesis, lista de seguimiento, alertas, documentos y asistente): ejecución del contrato.",
       "i2": "Proteger la cuenta, prevenir abusos y operar y mejorar el servicio (incluida la telemetría técnica del chat): interés legítimo.",
       "i3": "Cumplir obligaciones legales: obligación legal."
     },
@@ -435,25 +435,25 @@
     },
     "s5": {
       "title": "5. Conservación",
-      "docs1": "Documentos financieros: por defecto 2.555 días (7 años), configurable con",
-      "docs2": ". La purga requiere activar la tarea de conservación y desactivar el modo de prueba sin borrado. Por defecto está apagada y en modo de prueba sin borrado; esos plazos no garantizan un borrado automático. Cuando se ejecuta la purga, se borran el original, los fragmentos y los vectores, y se conserva una referencia tombstone sin contenido para que las decisiones históricas sigan siendo auditables.",
-      "telemetry1": "Preguntas crudas de telemetría del chat: por defecto 90 días, configurable con",
+      "docs1": "Documentos financieros: por defecto 2.555 días (7 años)",
+      "docs2": ". El borrado automático no está garantizado: solo ocurre si el operador activa la limpieza programada. Cuando se ejecuta, se borran el original y sus fragmentos indexados, y queda solo una referencia sin contenido para que las decisiones históricas sigan siendo auditables.",
+      "telemetry1": "Preguntas del chat registradas para operar el servicio: por defecto 90 días",
       "telemetry2": ".",
-      "access1": "Solicitudes de acceso: por defecto 365 días, configurable con",
-      "access2": "; el borrado automático por TTL en MongoDB solo se activa si el operador lo habilita expresamente.",
-      "backups": "Copias de seguridad: el script local permite configurar cuántas conservar (8 por defecto); no es una garantía de ejecución. Además, cuando está configurada, una copia en Cloudflare R2 cuya caducidad fija la regla de expiración del bucket.",
+      "access1": "Solicitudes de acceso: por defecto 365 días",
+      "access2": "; el borrado automático solo se activa si el operador lo habilita expresamente.",
+      "backups": "Copias de seguridad: se conservan 8 por defecto en el servidor; no es una garantía de ejecución. Además, cuando está configurada, una copia externa en Cloudflare R2 con su propia caducidad.",
       "billing": "Datos de facturación (cuando el cobro se active): las facturas y justificantes de pago se conservarán durante el plazo que exija la normativa fiscal y mercantil aplicable, aunque borres la cuenta; el resto de tus datos se borra según lo descrito arriba."
     },
     "s6": {
       "title": "6. Tus derechos",
       "p1Pre": "Puedes solicitar acceso, rectificación, supresión, limitación, portabilidad y oposición. Desde",
-      "p1Post": "puedes descargar una copia en JSON de tus datos estructurados y metadatos (perfil, cartera, tesis, claims y evidencia, watchlist, alertas, conocimiento, planes y ajustes) y borrar tu cuenta y todos sus datos. La exportación no incluye los archivos originales de los documentos que hayas subido: de cada documento solo viajan sus metadatos y el recuento de fragmentos. El borrado elimina PostgreSQL, documentos originales, vectores y sesiones; es irreversible.",
+      "p1Post": "puedes descargar una copia en JSON de tus datos estructurados y metadatos (perfil, cartera, tesis, afirmaciones y evidencia, lista de seguimiento, alertas, conocimiento, planes y ajustes) y borrar tu cuenta y todos sus datos. La exportación no incluye los archivos originales de los documentos que hayas subido: de cada documento solo viajan sus metadatos y el recuento de fragmentos. El borrado elimina tus datos estructurados, los documentos originales, su índice de búsqueda y las sesiones; es irreversible.",
       "p2Pre": "También puedes reclamar ante la Agencia Española de Protección de Datos (AEPD,",
       "p2Post": ")."
     },
     "s7": {
       "title": "7. Seguridad y código fuente",
-      "p1": "Aplicamos aislamiento por cuenta, autenticación firmada entre frontend y data engine, y restricciones de acceso a datos. Ningún sistema es infalible: si detectas un problema de seguridad, usa el canal de contacto indicado arriba.",
+      "p1": "Aplicamos aislamiento por cuenta, autenticación firmada entre la web y el motor de datos, y restricciones de acceso a datos. Ningún sistema es infalible: si detectas un problema de seguridad, usa el canal de contacto indicado arriba.",
       "p2Pre": "El código de GerarAI se publica bajo la licencia AGPL-3.0. Puedes consultarlo en",
       "p2Post": ". El código fuente correspondiente a la versión desplegada debe estar disponible para los usuarios del servicio."
     },
@@ -481,7 +481,7 @@
     },
     "s2": {
       "title": "2. Qué es GerarAI",
-      "p1": "GerarAI es una herramienta educativa de investigación y organización de inversiones. Permite guardar una cartera, construir tesis, enlazar evidencia, seguir una watchlist, configurar alertas y consultar un asistente. No es un bróker, no ejecuta órdenes y no custodia dinero ni valores.",
+      "p1": "GerarAI es una herramienta educativa de investigación y organización de inversiones. Permite guardar una cartera, construir tesis, enlazar evidencia, seguir una lista de seguimiento, configurar alertas y consultar un asistente. No es un bróker, no ejecuta órdenes y no custodia dinero ni valores.",
       "p2": "GerarAI no ofrece asesoramiento financiero, fiscal o jurídico personalizado. Las decisiones de inversión y sus consecuencias son exclusivamente tuyas. Los datos pueden ser incompletos o llegar con retraso; las marcas de procedencia (oficial, estimado, Sin datos) no convierten una estimación en un hecho."
     },
     "s3": {
