@@ -1,6 +1,9 @@
 // La página es un server component traducido con getT(): lib/i18n/server lee
-// la cookie de locale vía next/headers; sin cookie el locale es «es».
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
+// la cookie de locale vía next/headers; sin cookie se usa el idioma solicitado.
+vi.mock('next/headers', () => ({
+    cookies: async () => ({ get: () => undefined }),
+    headers: async () => new Headers({ 'accept-language': 'es-ES' }),
+}));
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
