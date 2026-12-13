@@ -368,18 +368,24 @@ const INDUSTRIA_CODES: Record<string, string> = {
 };
 export const INDUSTRIAS: Record<string, string> = byCode(INDUSTRIA_CODES, esLabels.industries);
 
-/** Etiqueta ES de un sector; si el backend manda uno desconocido, se muestra tal cual. */
+/** Código desconocido: se humaniza (guiones bajos -> espacios), nunca sale
+ *  en snake_case crudo (criterio 2026-12-13, mismo patrón que etiquetaValor,
+ *  etiquetaFactor y graphEdgeTypeLabel). No inventa significado: solo quita
+ *  la forma de identificador interno. */
+const humanizarCodigo = (value: string): string => humanizarCodigo(value);
+
+/** Etiqueta ES de un sector; si el backend manda uno desconocido, se humaniza. */
 export function etiquetaSector(value: string, locale: 'es' | 'en' = 'es'): string {
   // En inglés el backend ya manda el nombre original (GICS en inglés).
-  if (locale === 'en') return value;
-  return SECTORES[value] ?? value;
+  if (locale === 'en') return humanizarCodigo(value);
+  return SECTORES[value] ?? humanizarCodigo(value);
 }
 
 /** Etiqueta ES del tier de fuente (F175): el token interno
- *  («tier_1_regulatory») no se muestra tal cual; desconocido -> tal cual. */
+ *  («tier_1_regulatory») no se muestra tal cual; desconocido -> humanizado. */
 // Las ocho claves del catálogo backend (source_hierarchy_service.SOURCE_TIERS).
 // Si el backend añade una clave nueva, aquí debe llegar su etiqueta; hasta
-// entonces se muestra el código crudo (visible y honesto, nunca inventado).
+// entonces se humaniza (guiones bajos -> espacios, nunca inventado).
 const TIER_CODES: Record<string, string> = {
   "tier_1_regulatory": 'tier_1_regulatory',
   "tier_2_company": 'tier_2_company',
@@ -395,7 +401,7 @@ const TIERS_FUENTE: Record<string, string> = byCode(TIER_CODES, esLabels.sourceT
 const TIERS_FUENTE_EN: Record<string, string> = byCode(TIER_CODES, enLabels.sourceTiers);
 
 /** Etiqueta ES de la direccion de impacto de una noticia (positive/negative/
- *  neutral/mixed). Codigo futuro desconocido: se muestra crudo (honesto),
+ *  neutral/mixed). Codigo futuro desconocido: se humaniza,
  *  nunca inventado. */
 const DIRECCION_CODES: Record<string, string> = {
   "positive": 'positive',
@@ -407,11 +413,11 @@ const DIRECCIONES_IMPACTO: Record<string, string> = byCode(DIRECCION_CODES, esLa
 const DIRECCIONES_IMPACTO_EN: Record<string, string> = byCode(DIRECCION_CODES, enLabels.impactDirections);
 
 export function etiquetaDireccionImpacto(value: string, locale: 'es' | 'en' = 'es'): string {
-  return (locale === 'en' ? DIRECCIONES_IMPACTO_EN : DIRECCIONES_IMPACTO)[value] ?? value;
+  return (locale === 'en' ? DIRECCIONES_IMPACTO_EN : DIRECCIONES_IMPACTO)[value] ?? humanizarCodigo(value);
 }
 
 export function etiquetaTierFuente(value: string, locale: 'es' | 'en' = 'es'): string {
-  return (locale === 'en' ? TIERS_FUENTE_EN : TIERS_FUENTE)[value] ?? value;
+  return (locale === 'en' ? TIERS_FUENTE_EN : TIERS_FUENTE)[value] ?? humanizarCodigo(value);
 }
 
 /**
@@ -452,7 +458,7 @@ const TIPOS_EVENTO: Record<string, string> = byCode(EVENTO_CODES, esLabels.event
 const TIPOS_EVENTO_EN: Record<string, string> = byCode(EVENTO_CODES, enLabels.eventTypes);
 
 export function etiquetaTipoEvento(value: string, locale: 'es' | 'en' = 'es'): string {
-  return (locale === 'en' ? TIPOS_EVENTO_EN : TIPOS_EVENTO)[value] ?? value;
+  return (locale === 'en' ? TIPOS_EVENTO_EN : TIPOS_EVENTO)[value] ?? humanizarCodigo(value);
 }
 
 /** Etiqueta ES de los componentes de atribucion heuristica de
@@ -473,7 +479,7 @@ const COMPONENTES_ATRIBUCION: Record<string, string> = byCode(ATRIBUCION_CODES, 
 const COMPONENTES_ATRIBUCION_EN: Record<string, string> = byCode(ATRIBUCION_CODES, enLabels.attributionComponents);
 
 export function etiquetaComponenteAtribucion(value: string, locale: 'es' | 'en' = 'es'): string {
-  return (locale === 'en' ? COMPONENTES_ATRIBUCION_EN : COMPONENTES_ATRIBUCION)[value] ?? value;
+  return (locale === 'en' ? COMPONENTES_ATRIBUCION_EN : COMPONENTES_ATRIBUCION)[value] ?? humanizarCodigo(value);
 }
 
 /** Etiqueta ES del tipo de instrumento del buscador (F174): Finnhub devuelve
@@ -502,13 +508,13 @@ const TIPOS_INSTRUMENTO: Record<string, string> = byCode(INSTRUMENTO_CODES, esLa
 
 export function etiquetaTipoInstrumento(value: string, locale: 'es' | 'en' = 'es'): string {
   // En inglés el tipo ya llega en inglés desde el proveedor.
-  if (locale === 'en') return value;
-  return TIPOS_INSTRUMENTO[value] ?? value;
+  if (locale === 'en') return humanizarCodigo(value);
+  return TIPOS_INSTRUMENTO[value] ?? humanizarCodigo(value);
 }
 
 /** Etiqueta ES de los temas macro GDELT (espejo de las claves de
  *  MACRO_GDELT_QUERIES en data-engine/app/services/macro_news.py; si se
- *  anade un tema hay que mapearlo aqui — el fallback muestra la clave). */
+ *  anade un tema hay que mapearlo aqui — el fallback humaniza la clave). */
 const TEMA_CODES: Record<string, string> = {
   "gold_central_banks": 'gold_central_banks',
   "interest_rates": 'interest_rates',
@@ -527,7 +533,7 @@ const TEMAS_MACRO: Record<string, string> = byCode(TEMA_CODES, esLabels.macroThe
 const TEMAS_MACRO_EN: Record<string, string> = byCode(TEMA_CODES, enLabels.macroThemes);
 
 export function etiquetaTemaMacro(value: string, locale: 'es' | 'en' = 'es'): string {
-  return (locale === 'en' ? TEMAS_MACRO_EN : TEMAS_MACRO)[value] ?? value;
+  return (locale === 'en' ? TEMAS_MACRO_EN : TEMAS_MACRO)[value] ?? humanizarCodigo(value);
 }
 
 /** F106: el master guarda la cadena 'Unknown' en sector/industry cuando no
@@ -555,7 +561,7 @@ export function sectorIndustryLine(sector: unknown, industry: unknown, locale: '
 }
 
 /** Etiqueta ES de la severidad de una alerta de riesgo (high/medium/low).
- *  Valor desconocido: se muestra tal cual, nunca inventado. */
+ *  Valor desconocido: se humaniza, nunca inventado. */
 const SEVERIDAD_CODES: Record<string, string> = {
   "critical": 'critical',
   "high": 'high',
@@ -567,7 +573,7 @@ const SEVERIDADES: Record<string, string> = byCode(SEVERIDAD_CODES, esLabels.sev
 const SEVERIDADES_EN: Record<string, string> = byCode(SEVERIDAD_CODES, enLabels.severities);
 
 export function etiquetaSeveridad(value: string, locale: 'es' | 'en' = 'es'): string {
-  return (locale === 'en' ? SEVERIDADES_EN : SEVERIDADES)[value.toLowerCase()] ?? value;
+  return (locale === 'en' ? SEVERIDADES_EN : SEVERIDADES)[value.toLowerCase()] ?? humanizarCodigo(value);
 }
 
 /** Etiquetas ES de los factores/temas de cartera (factor_tags del backend).
@@ -647,7 +653,7 @@ const TIPOS_EMPRESA_EN: Record<string, string> = byCode(TIPO_EMPRESA_CODES, enLa
  * QA 23: el tipo compuesto «space_telecom_pre_fcf» se pintaba crudo
  * («space telecom pre fcf»). Se descompone en tokens de factores
  * conocidos (primero las claves de dos tokens: pre_fcf, small_cap...);
- * un token desconocido devuelve el tipo tal cual, nunca una etiqueta
+ * un token desconocido humaniza el tipo, nunca una etiqueta
  * inventada. */
 export function companyTypeLabel(value: string, locale: 'es' | 'en' = 'es'): string {
   const tipos = locale === 'en' ? TIPOS_EMPRESA_EN : TIPOS_EMPRESA;
@@ -666,7 +672,7 @@ export function companyTypeLabel(value: string, locale: 'es' | 'en' = 'es'): str
       labels.push(factores[tokens[i]]);
       i += 1;
     } else {
-      return value;
+      return humanizarCodigo(value);
     }
   }
   return labels.join(' · ');
@@ -740,6 +746,6 @@ const VALORES_BACKEND_EN: Record<string, string> = byCode(VALOR_CODES, enLabels.
 /** Etiqueta ES de un código del backend: primero tiers de fuente y el mapa
  *  central; si no está, el código con espacios en vez de guiones bajos. */
 export function etiquetaValor(value: string, locale: 'es' | 'en' = 'es'): string {
-  if (locale === 'en') return TIERS_FUENTE_EN[value] ?? VALORES_BACKEND_EN[value] ?? value.replaceAll('_', ' ');
-  return TIERS_FUENTE[value] ?? VALORES_BACKEND[value] ?? value.replaceAll('_', ' ');
+  if (locale === 'en') return TIERS_FUENTE_EN[value] ?? VALORES_BACKEND_EN[value] ?? humanizarCodigo(value);
+  return TIERS_FUENTE[value] ?? VALORES_BACKEND[value] ?? humanizarCodigo(value);
 }
