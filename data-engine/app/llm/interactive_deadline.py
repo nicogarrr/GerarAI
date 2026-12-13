@@ -32,6 +32,20 @@ def remaining_seconds(default: float | None = None) -> float:
     return remaining
 
 
+def remaining_or_none() -> float | None:
+    """Segundos que quedan del plazo del chat, o None fuera de un chat.
+
+    Version sin excepcion de ``remaining_seconds`` para presupuestos
+    parciales (pata RAG v2, equipo de expertos): quien reparte el plazo
+    necesita el numero aunque sea <=0 para degradar con nota, no una
+    excepcion que pierda el baseline determinista ya construido.
+    """
+    deadline = _deadline.get()
+    if deadline is None:
+        return None
+    return min(get_settings().chat_total_timeout_seconds, deadline - time.monotonic())
+
+
 def bounded_chat(fn):
     @wraps(fn)
     async def wrapped(*args, **kwargs):

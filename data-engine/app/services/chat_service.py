@@ -17,7 +17,7 @@ from app.core.local_date import local_today
 from app.llm.base import LLMProvider
 from app.llm.chat_provider import create_chat_llm_provider
 from app.llm.errors import ProviderTransportError
-from app.llm.interactive_deadline import bounded_chat, remaining_seconds
+from app.llm.interactive_deadline import bounded_chat, remaining_or_none, remaining_seconds
 from app.models import (
     CashBalance,
     Claim,
@@ -3188,12 +3188,33 @@ class ChatService:
             from app.services.expert_team import chat as expert_chat
 
             if expert_chat.wants_team(question or "", ticker):
+                # Sin remaining_seconds() a pelo (r18): si el plazo vencio
+                # entre la comprobacion de arriba y aqui, la excepcion
+                # perdia el baseline ya construido y el usuario recibia el
+                # «tardo demasiado» vacio. Y si el equipo quema su
+                # presupuesto y falla, no se lanza una sintesis condenada
+                # con <8 s: su cancelacion al vencer el plazo total tambien
+                # perderia el baseline (CancelledError no lo caza el
+                # except de la sintesis). Baseline rotulado y a tiempo.
+                chat_remaining = remaining_or_none()
                 team_answer = await expert_chat.answer_with_team(
-                    db, question or "", ticker, self.provider, deadline_s=remaining_seconds() - 5.0
+                    db,
+                    question or "",
+                    ticker,
+                    self.provider,
+                    deadline_s=(remaining_seconds() if chat_remaining is None else chat_remaining) - 5.0,
                 )
                 if team_answer is not None:
                     team_answer.context = context_echo
                     return team_answer
+                chat_remaining = remaining_or_none()
+                if chat_remaining is not None and chat_remaining < 8.0:
+                    baseline.llm_trace = {
+                        "fallback": True,
+                        "fallback_reason": "expert_team_budget_exhausted",
+                    }
+                    baseline.context = context_echo
+                    return baseline
         # Fast-path Jev (4): si la pregunta es una consulta factual simple
         # (baseline_ok, conf >= 0.8), el contexto determinista ya responde y
         # se ahorra la llamada LLM de sintesis. Sin key o ante fallo,

@@ -524,3 +524,20 @@ def test_search_capacity_status_dice_la_verdad(monkeypatch):
     assert status["search_timeout_s"] == 20.0
     monkeypatch.setattr(runtime, "cgroup_headroom_bytes", lambda: int(3.9 * (1 << 30)))
     assert runtime.search_capacity_status(settings)["search_available_in_this_process"] is True
+
+
+def test_presupuesto_pata_v2_respeta_plazo_total_del_chat():
+    """r18: la pata v2 (20 s fijos) no miraba el plazo total (45 s).
+
+    Con 35 s ya comidos por herramientas, sumaba 20 sincrono y el cliente
+    (55 s) abandonaba; ahora recibe restante-reserva de sintesis, y sin
+    presupuesto degrada a legacy. Fuera del chat manda el configurado.
+    """
+    from app.services.unified_retrieval import SYNTHESIS_RESERVE_S, _v2_leg_budget_s
+
+    assert _v2_leg_budget_s(20.0, None) == 20.0
+    assert _v2_leg_budget_s(20.0, 45.0) == 20.0
+    assert _v2_leg_budget_s(20.0, 25.0) == 25.0 - SYNTHESIS_RESERVE_S
+    assert _v2_leg_budget_s(20.0, SYNTHESIS_RESERVE_S) == 0.0
+    assert _v2_leg_budget_s(20.0, 3.0) == 0.0
+    assert _v2_leg_budget_s(20.0, -5.0) == 0.0
