@@ -7,7 +7,10 @@ const mocks = vi.hoisted(() => ({
     place: vi.fn(), convert: vi.fn(), chain: vi.fn(),
     panel: vi.fn(), revalidate: vi.fn(),
 }));
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
+vi.mock('next/headers', () => ({
+    cookies: async () => ({ get: () => undefined }),
+    headers: async () => new Headers({ 'accept-language': 'es-ES' }),
+}));
 vi.mock('next/cache', () => ({ revalidatePath: mocks.revalidate }));
 vi.mock('@/lib/actions/manual-demo.actions', () => ({
     getManualDemoAccount: mocks.account, getManualDemoValuation: mocks.valuation,
