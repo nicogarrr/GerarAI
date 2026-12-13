@@ -43,6 +43,7 @@ import { LIBRARY_PAGE_SIZE } from '@/lib/knowledge/library-search';
 import { ThesisSyncFailures } from '@/components/knowledge/ThesisSyncFailures';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { formatDate, formatNumber, formatPercent } from '@/lib/format';
+import { etiquetaValor } from '@/lib/labels';
 import { getLocale, getT } from '@/lib/i18n/server';
 import type { TranslateFn } from '@/lib/i18n/translate';
 import type { TranslationKey } from '@/lib/i18n/t';
@@ -717,7 +718,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
         <div className="grid gap-4 xl:grid-cols-2">
           {visiblePrinciples.map((principle) => (
             <article className="min-w-0 rounded-lg border border-gray-700/60 bg-surface-2/50 p-4 break-words" key={principle.id}>
-              <div className="flex flex-wrap items-center gap-2"><Badge variant="outline" className={statusTone(principle.status)}>{label(principle.status, t)}</Badge><Badge variant="outline">{principle.category}</Badge><span className="text-xs text-gray-500">{t('knowledge.versionConfidence', { version: formatNumber(Number(principle.version), { maximumFractionDigits: 0 }, undefined, locale), confidence: formatPercent(Number(principle.confidence), { digits: 0 }, undefined, locale) })}</span></div>
+              <div className="flex flex-wrap items-center gap-2"><Badge variant="outline" className={statusTone(principle.status)}>{label(principle.status, t)}</Badge><Badge variant="outline">{etiquetaValor(principle.category, locale)}</Badge><span className="text-xs text-gray-500">{t('knowledge.versionConfidence', { version: formatNumber(Number(principle.version), { maximumFractionDigits: 0 }, undefined, locale), confidence: formatPercent(Number(principle.confidence), { digits: 0 }, undefined, locale) })}</span></div>
               <h3 className="mt-3 font-semibold leading-6 text-gray-100">{principle.principle}</h3>
               <blockquote className="mt-3 border-l-2 border-teal-900 pl-3 text-sm italic leading-6 text-gray-400">{principle.exact_fragment}</blockquote>
               <div className="mt-3 text-xs text-gray-500">{documentNames.get(principle.knowledge_document_id) ?? t('knowledge.documentRef', { id: principle.knowledge_document_id })} · {t('knowledge.pageLabel', { page: principle.page_number === null || principle.page_number === undefined ? t('common.na') : formatNumber(principle.page_number, { maximumFractionDigits: 0 }, undefined, locale) })}</div>
