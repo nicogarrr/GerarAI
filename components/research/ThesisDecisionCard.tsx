@@ -171,17 +171,17 @@ export function ThesisDecisionCard({
           en móvil. Apiladas medían ~200px y empujaban el precio fuera del
           primer viewport; en fila la tarjeta entera cabe junto al precio. */}
       <dl className={`mt-3 grid gap-2.5 text-sm sm:[grid-template-columns:repeat(auto-fit,minmax(8rem,1fr))] ${compact ? 'grid-cols-3 gap-2' : ''}`}>
-        <div className={`rounded-lg border border-gray-700/50 bg-surface-2/50 ${compact ? 'px-2.5 py-2' : 'px-3 py-2.5'}`}>
-          <dt className="text-xs font-medium uppercase tracking-wider text-gray-500">{canonical ? t('research.thesisDecision.canonicalExpected') : t('research.thesisDecision.expected')}</dt>
-          <dd className={`mt-1 font-semibold tracking-tight tabular-nums text-gray-100 ${compact ? 'text-[15px] leading-tight sm:text-base' : 'text-base'}`}>{expected}</dd>
+        <div className={`rounded-lg border border-gray-700/50 bg-surface-2/50 ${compact ? 'min-w-0 px-2.5 py-2' : 'px-3 py-2.5'}`}>
+          <dt className={`font-medium uppercase text-gray-500 ${compact ? 'text-[11px] leading-tight tracking-normal' : 'text-xs tracking-wider'}`}>{canonical ? t('research.thesisDecision.canonicalExpected') : t('research.thesisDecision.expected')}</dt>
+          <dd className={`mt-1 font-semibold tracking-tight tabular-nums text-gray-100 ${compact ? 'text-[15px] leading-tight [overflow-wrap:anywhere] sm:text-base' : 'text-base'}`}>{expected}</dd>
         </div>
-        <div className={`rounded-lg border border-gray-700/50 bg-surface-2/50 ${compact ? 'px-2.5 py-2' : 'px-3 py-2.5'}`}>
-          <dt className="text-xs font-medium uppercase tracking-wider text-gray-500">{priceLabel}</dt>
-          <dd className={`mt-1 font-semibold tracking-tight tabular-nums text-gray-100 ${compact ? 'text-[15px] leading-tight sm:text-base' : 'text-base'}`}>{price}</dd>
+        <div className={`rounded-lg border border-gray-700/50 bg-surface-2/50 ${compact ? 'min-w-0 px-2.5 py-2' : 'px-3 py-2.5'}`}>
+          <dt className={`font-medium uppercase text-gray-500 ${compact ? 'text-[11px] leading-tight tracking-normal' : 'text-xs tracking-wider'}`}>{priceLabel}</dt>
+          <dd className={`mt-1 font-semibold tracking-tight tabular-nums text-gray-100 ${compact ? 'text-[15px] leading-tight [overflow-wrap:anywhere] sm:text-base' : 'text-base'}`}>{price}</dd>
         </div>
-        <div className={`rounded-lg border border-gray-700/50 bg-surface-2/50 ${compact ? 'px-2.5 py-2' : 'px-3 py-2.5'}`}>
-          <dt className="text-xs font-medium uppercase tracking-wider text-gray-500">{marginLabel}</dt>
-          <dd className={`mt-1 font-semibold tracking-tight tabular-nums text-gray-100 ${compact ? 'text-[15px] leading-tight sm:text-base' : 'text-base'}`}>{margin}</dd>
+        <div className={`rounded-lg border border-gray-700/50 bg-surface-2/50 ${compact ? 'min-w-0 px-2.5 py-2' : 'px-3 py-2.5'}`}>
+          <dt className={`font-medium uppercase text-gray-500 ${compact ? 'text-[11px] leading-tight tracking-normal' : 'text-xs tracking-wider'}`}>{marginLabel}</dt>
+          <dd className={`mt-1 font-semibold tracking-tight tabular-nums text-gray-100 ${compact ? 'text-[15px] leading-tight [overflow-wrap:anywhere] sm:text-base' : 'text-base'}`}>{margin}</dd>
         </div>
       </dl>
       {canonicalNote ? (
