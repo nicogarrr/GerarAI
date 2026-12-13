@@ -159,7 +159,11 @@ async def run_expert(
     report = ExpertReport(
         expert=spec.name, status="no_data", prompt_version=prompt.version, tool_errors=tool_errors
     )
-    if not evidence:
+    # En el chat, «no hay MOAT guardado» por sí solo no justifica una consulta al modelo.
+    if not evidence or (ctx.mode == "chat" and all(
+        item["tool"] == "moat_quality" and isinstance(item["data"], dict)
+        and item["data"].get("status") == "sin_datos" for item in evidence
+    )):
         return report
     lang = "en" if prompt.lang == "en" else "es"
     system = f"{prompt.text}\n\n{OUTPUT_CONTRACT[lang]}"
@@ -184,11 +188,17 @@ async def run_expert(
         return report
     stance = str(parsed.get("stance") or "neutral").lower()
     report.stance = stance if stance in _STANCES else "neutral"  # type: ignore[assignment]
-    report.summary = _checked_summary(str(parsed.get("summary") or "").strip(), evidence, ledger, spec, validator)
     for claim in _parse_claims(parsed.get("claims")):
         claim.reason = validator(claim, ledger, spec)
         # Motivo con prefijo «mark:» = se conserva marcada como «sin fuente».
         kept = not claim.reason or claim.reason.startswith("mark:")
         (report.claims if kept else report.dropped).append(claim)
+    # Solo las fuentes de las afirmaciones aceptadas se exponen al lector del chat.
+    # No atribuir el resumen de 2024 a una única cita de 2025, aunque el valor coincida.
+    if ctx.mode == "chat":
+        visible = {cid for claim in report.claims if not claim.reason for cid in claim.citations}
+        evidence = [ev for ev in evidence if ev["id"] in visible]
+    if evidence:
+        report.summary = _checked_summary(str(parsed.get("summary") or "").strip(), evidence, ledger, spec, validator)
     report.status = "ok"
     return report
