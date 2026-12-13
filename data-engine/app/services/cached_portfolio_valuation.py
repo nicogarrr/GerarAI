@@ -26,6 +26,7 @@ from app.core.cache import (
 )
 from app.models import Position
 from app.services.portfolio_scope import scope_declaration
+from app.valuation.currency import normalize_currency
 
 logger = logging.getLogger(__name__)
 
@@ -35,13 +36,27 @@ def _position_value_base(
 ) -> Decimal | None:
     """Valor de la posicion en divisa base; ``None`` si no se conoce el tipo.
 
-    Misma divisa que la base: el nativo (tipo 1). Otra divisa: solo el
-    ``market_value_base`` que dejo el ledger (``None`` cuando falta el tipo
-    de cambio); nunca se improvisa una conversion con el valor nativo.
+    Misma regla de cifra unica que Inicio/Cartera (``position_base_value``),
+    sobre el nativo recalculado cantidad x precio: la subunidad de
+    cotizacion se convierte exacta (``GBp``/100 = GBP; un ``upper()`` la
+    leia como libras, x100), ``eur`` es la base EUR, el
+    ``market_value_base`` del ledger solo vale si esta en la divisa pedida
+    (nunca se rotula un importe en otra divisa como la base) y una
+    valoracion suspendida es desconocida, no su ultimo precio.
     """
-    if (position.currency or "").upper() == base_currency:
-        return value_native
-    return position.market_value_base
+    if getattr(position, "valuation_hold_reason", None):
+        return None
+    base_major, base_divisor = normalize_currency(base_currency)
+    if base_major is None:
+        return None
+    pos_major, pos_divisor = normalize_currency(position.currency)
+    if pos_major == base_major:
+        return value_native * base_divisor / pos_divisor
+    if position.market_value_base is not None:
+        stored_major, stored_divisor = normalize_currency(position.base_currency)
+        if stored_major == base_major:
+            return Decimal(position.market_value_base) * base_divisor / stored_divisor
+    return None
 
 
 
@@ -70,7 +85,7 @@ class CachedPortfolioValuationService:
 
         fx_service = PortfolioFXService()
         portfolio = fx_service.ensure_portfolio(db)
-        base_currency = (portfolio.base_currency or "").upper()
+        base_currency = portfolio.base_currency or ""
 
         positions = list(
             db.scalars(
@@ -142,7 +157,7 @@ class CachedPortfolioValuationService:
             ).all()
         )
         
-        base_currency = (portfolio.base_currency or "").upper()
+        base_currency = portfolio.base_currency or ""
         total_value = Decimal("0")
         missing_base_value: list[str] = []
         for position in positions:
