@@ -268,9 +268,6 @@ export const ROUTE_CATALOG: NavSection[] = [
         icon: UsersRound,
         hub: '/discover',
         descriptionKey: 'nav.descriptions.inversores',
-        // Canales vive bajo /inversores (su HubNav) pero pertenece al hub de
-        // Biblioteca: el subnav contextual alli es el de Conocimiento.
-        children: [{ href: '/inversores/canales', labelKey: 'nav.items.canales', icon: Users, hub: '/knowledge' }],
       },
       // La campana de la cabecera es el acceso fijo y Alertas
       // tambien esta en el menu principal (A17). El catalogo conserva las
@@ -377,7 +374,7 @@ export function isNavItemExact(pathname: string, href: string): boolean {
 /**
  * Hub de una ruta, derivado del ROUTE_CATALOG (una sola fuente): el hub es el
  * del href mas largo del catalogo que prefija la ruta. Asi /research/MSFT cae
- * en Research y /inversores/canales en Biblioteca sin listas paralelas que
+ * en Research y /inversores/ackman en Descubrir sin listas paralelas que
  * sincronizar a mano. Ruta fuera del catalogo (/security, landing) -> null.
  */
 export function sectionForRoute(pathname: string): string | null {
