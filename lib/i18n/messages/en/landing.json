@@ -435,12 +435,12 @@
     },
     "s5": {
       "title": "5. Retention",
-      "docs1": "Financial documents: 2,555 days (7 years) by default, configurable with",
-      "docs2": ". Purging requires enabling the retention task and disabling the no-delete dry-run mode. By default it is off and in no-delete dry-run mode; those periods do not guarantee automatic deletion. When the purge runs, the original, the chunks and the vectors are deleted, and a content-free tombstone reference is kept so historical decisions remain auditable.",
-      "telemetry1": "Raw chat telemetry questions: 90 days by default, configurable with",
+      "docs1": "Financial documents: 2,555 days (7 years) by default",
+      "docs2": ". Automatic deletion is not guaranteed: it only happens if the operator enables the scheduled cleanup. When it runs, the original and its indexed chunks are deleted, and only a content-free reference remains so historical decisions stay auditable.",
+      "telemetry1": "Chat questions recorded to operate the service: 90 days by default",
       "telemetry2": ".",
-      "access1": "Access requests: 365 days by default, configurable with",
-      "access2": "; automatic TTL deletion in MongoDB is only enabled if the operator turns it on expressly.",
+      "access1": "Access requests: 365 days by default",
+      "access2": "; automatic deletion is only enabled if the operator turns it on expressly.",
       "backups": "Backups: the local script lets you configure how many to keep (8 by default); it is not a guarantee of execution. In addition, when configured, a copy in Cloudflare R2 whose expiry is set by the bucket's expiration rule.",
       "billing": "Billing data (once billing is enabled): invoices and payment records will be kept for the period required by applicable tax and commercial law, even if you delete your account; the rest of your data is deleted as described above."
     },
