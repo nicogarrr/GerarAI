@@ -79,7 +79,7 @@ import { e2eExtendedQuoteFixture } from '@/lib/e2e-extended-quote-fixture';
 import { MoatTerm } from '@/components/GlossaryTerm';
 import { MutationForm } from '@/components/forms/MutationForm';
 import { ResearchClaimForm } from '@/components/research/ResearchClaimForm';
-import { ClaimEvidenceList, safeHttpUrl } from '@/components/research/ClaimEvidenceList';
+import { ClaimEvidenceList, reviewVersionGroup, safeHttpUrl, VersionProofHeading, VersionProofLinks } from '@/components/research/ClaimEvidenceList';
 // El input de subida (procesa imágenes en canvas) solo aparece en la vista de
 // documentos: carga diferido (ver FileUploadInputLazy) para que su JS no
 // viaje en la ficha inicial.
@@ -1516,6 +1516,9 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     const t = await getT();
     const fmt = await getFormat();
     const data = await viewData('thesis');
+    const claimGroups = groupClaimsByVersion(data.claims, data.history, t).map(group =>
+      reviewVersionGroup(group, company.id, data.historyDetail.history, t),
+    ).filter(group => group.claims.length > 0);
     const thesisQuote = thesisLiveQuote(await marketPromise.catch(() => null));
     return (
       <div className="min-w-0 max-w-full space-y-6 [overflow-wrap:anywhere]">
@@ -1612,7 +1615,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         </div>
         <ThesisScenariosPanel adrRatio={data.thesis?.valuation_basis?.adr_ratio} currency={company.currency} data={data.scenarios} locale={locale} />
         <details className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5" data-testid="thesis-version-history">
-          <summary className="flex min-h-[44px] cursor-pointer flex-wrap items-center justify-between gap-2 text-base font-semibold tracking-tight text-gray-100 sm:min-h-0">
+          <summary id="thesis-history" className="flex min-h-[44px] scroll-mt-24 cursor-pointer flex-wrap items-center justify-between gap-2 text-base font-semibold tracking-tight text-gray-100 sm:min-h-0">
             <span>{t('research.fichaVersionHistory')}</span>
             <span className="flex flex-wrap items-center gap-2 text-xs font-normal text-gray-400">
               <Badge variant="outline">{t('research.fichaVersionsCount', { count: data.historyDetail.history.length })}</Badge>
@@ -1669,6 +1672,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
                           <span>{t('research.fichaRedTeamScore', { score: entry.red_team_score })}</span>
                           <span>{t('research.fichaDataConfidence', { score: entry.data_confidence_score })}</span>
                         </div>
+                        <VersionProofLinks versions={group} groups={claimGroups} ticker={ticker} t={t} />
                       </div>
                     ),
                   };
@@ -1685,9 +1689,9 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         <Panel title={t('research.fichaClaimsEvidence')}>
           <ResearchClaimForm action={createResearchClaim.bind(null, ticker)} locale={locale} />
           <div className="space-y-3">
-            {data.claims.length ? groupClaimsByVersion(data.claims, data.history, t).map((group) => (
+            {claimGroups.length ? claimGroups.map((group) => (
               <details key={group.key} open={group.claims.some((claim) => claim.thesis_version_id === data.thesis?.id)} className="rounded-lg border border-gray-800 p-3">
-                <summary className="cursor-pointer text-sm font-semibold text-gray-300">{t('research.fichaGroupClaims', { label: group.label, count: group.claims.length })}</summary>
+                <VersionProofHeading group={group} ticker={ticker} t={t} />
                 <PagedList
                   className="mt-3"
                   items={group.claims.map((claim) => ({
