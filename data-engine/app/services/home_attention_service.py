@@ -53,7 +53,7 @@ def pending_thesis_changes(db: Session, limit: int = 100, *, per_company: bool =
         .order_by(ThesisChange.created_at.desc(), ThesisChange.id.desc())
         .limit(_COLLAPSE_SCAN_LIMIT if per_company else max(1, min(limit, 100)))
     ).all()
-    counts: dict[int, int] = {}
+    counts: dict[int | None, int] = {}
     if per_company:
         rows, counts = _one_per_company(rows, max(1, min(limit, 100)))
     events = _news_events_by_change(db, [change.id for change, _ in rows])
@@ -127,8 +127,8 @@ def _one_per_company(rows, limit: int):
     Devuelve (filas ordenadas por severidad y recencia, nº de cambios abiertos por
     empresa). Con 605 cambios de una sola empresa la bandeja dejaba de avisar de
     nada; ahora esa empresa es un elemento con contador."""
-    best: dict[int, tuple] = {}
-    counts: dict[int, int] = {}
+    best: dict[int | None, tuple] = {}
+    counts: dict[int | None, int] = {}
     for row in rows:  # llegan ordenadas de mas reciente a mas antigua
         change = row[0]
         counts[change.company_id] = counts.get(change.company_id, 0) + 1
