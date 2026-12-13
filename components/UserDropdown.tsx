@@ -29,7 +29,7 @@ const UserDropdown = ({ user }: { user: User }) => {
             aria-haspopup="menu"
             aria-expanded={false}
             data-state="closed"
-            className="flex h-9 max-sm:min-h-11 items-center gap-2 rounded-lg border border-transparent bg-transparent px-2 text-gray-300 shadow-none hover:border-gray-700/70 hover:bg-surface-2/80"
+            className="flex h-9 max-sm:min-h-11 max-sm:w-11 max-sm:has-[>svg]:px-0 items-center gap-2 rounded-lg border border-transparent bg-transparent px-2 text-gray-300 shadow-none hover:border-gray-700/70 hover:bg-surface-2/80"
             onPointerEnter={() => { void preloadMenu(); }}
             onFocus={() => { void preloadMenu(); }}
             onClick={() => setArmed(true)}
