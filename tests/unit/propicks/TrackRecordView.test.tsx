@@ -12,12 +12,33 @@ describe('ProPicks track record display',()=>{
   let resolve!:(v:unknown)=>void;mocks.load.mockReturnValue(new Promise(r=>resolve=r));render(<TrackRecordView/>);
   await waitFor(()=>expect(mocks.load).toHaveBeenCalledOnce());expect(screen.getByRole('button',{name:'Actualizar'})).toBeDisabled();
   await act(async()=>resolve(data([],{snapshots_count:0})));
-  expect(await screen.findByText('Aún no hay histórico')).toBeVisible();expect(screen.queryByRole('table')).not.toBeInTheDocument();expect(screen.getByRole('button')).toBeEnabled();
+  expect(await screen.findByText('Aún no hay histórico')).toBeVisible();expect(screen.queryByRole('table')).not.toBeInTheDocument();expect(screen.getByRole('button',{name:'Actualizar'})).toBeEnabled();
  });
  it('shows action error and recovers on explicit refresh',async()=>{
   mocks.load.mockResolvedValueOnce({error:'No se pudo cargar el histórico de selecciones.'}).mockResolvedValueOnce(data([],{snapshots_count:0}));render(<TrackRecordView/>);
   expect((await screen.findByText('No se pudo cargar el histórico de selecciones.')).getAttribute('role')).toBe('alert');fireEvent.click(screen.getByRole('button',{name:'Actualizar'}));
   expect(await screen.findByText('Aún no hay histórico')).toBeVisible();expect(screen.queryByText('No se pudo cargar el histórico de selecciones.')).not.toBeInTheDocument();
+ });
+ it('A22: al desplegar el histórico, la región enfocable identifica la tabla y avisa si faltan columnas',async()=>{
+  mocks.load.mockResolvedValueOnce(data([pick()]));
+  render(<TrackRecordView/>);
+  const toggle=await screen.findByText(/Ver tabla completa/);
+  expect(toggle.closest('details')).not.toHaveAttribute('open');
+  fireEvent.click(toggle);
+  const region=screen.getByRole('region',{name:/Track record de selecciones ProPicks/});
+  expect(region).toBeVisible();
+  expect(region).toHaveAttribute('tabindex','0');
+  expect(region).toHaveClass('scroll-affordance-x','overflow-x-auto');
+  const table=within(region).getByRole('table',{name:/Track record de selecciones ProPicks/});
+  expect(table).toHaveAccessibleName(region.getAttribute('aria-label') ?? '');
+  region.focus();
+  expect(region).toHaveFocus();
+  Object.defineProperties(region,{scrollWidth:{value:640},clientWidth:{value:320}});
+  fireEvent.scroll(region);
+  expect(region).toHaveAccessibleDescription(/Desliza para ver más columnas/);
+  region.scrollLeft=320;
+  fireEvent.scroll(region);
+  expect(region).not.toHaveAttribute('aria-describedby');
  });
  it('shows active, exited and stale records with same-window SPY and missing values',async()=>{
   mocks.load.mockResolvedValue(data([
@@ -25,9 +46,9 @@ describe('ProPicks track record display',()=>{
    pick({ticker:'EXIT',status:'salio',exit_month:'2026-05',exit_price:80,exit_price_date:'2026-05-02',exit_pct:-0.2,exit_pct_usd:-0.2,spy_pct_exit:0,pct_90d:0.03}),
    pick({ticker:'STALE',current_stale:true,current_price_date:'2026-02-03',pct_since_entry:null,spy_pct_since_entry:null,entry_price:null}),
   ]));render(<TrackRecordView/>);
-  const table=await screen.findByRole('table');expect(table).toHaveAccessibleName(/Track record de selecciones ProPicks/);const region=screen.getByRole('region',{name:/Track record de selecciones ProPicks/});expect(region.getAttribute('tabindex')).toBe('0');expect(region.className).toContain('scroll-affordance-x');
   // La tabla vive colapsada por defecto (#7971): abrirla antes de afirmar visibilidad.
   fireEvent.click(await screen.findByText(/Ver tabla completa/));
+  const table=screen.getByRole('table',{name:/Track record de selecciones ProPicks/});
   const row=within(table).getByRole('row',{name:/^TEST/});expect(row).toHaveTextContent('activo');expect(row).toHaveTextContent('+10,0 %');expect(row).toHaveTextContent('SPY +2,0 %');expect(row).toHaveTextContent('pendiente');
   expect(within(table).getByRole('row',{name:/^EXIT/})).toHaveTextContent('-20,0 %');expect(within(table).getByRole('row',{name:/^STALE/})).toHaveTextContent('sin dato actual');
   expect(screen.getByText(/SPY \(local-fixture\)/)).toBeVisible();expect(screen.getByText(/Histórico corto/)).toBeVisible();
@@ -89,7 +110,10 @@ describe('ProPicks track record display',()=>{
   render(<TrackRecordView/>);
   expect(await screen.findByText(/Muestra corta: 1 de 12 cohortes/)).toBeVisible();
   expect(screen.getByText(/Mediana a 90 días en USD \(n=4, 0 sin resultado, 1 sin FX fechado y 0 con precio de entrada/)).toBeVisible();
-  expect(screen.getByText(/Comparación en USD: cada retorno se convierte con el FX fechado/)).toBeVisible();
   expect(screen.getByText(/30 bps ida y vuelta en USD, 80 bps fuera de USD/)).toBeVisible();
+  const help=/Más información: Pruebas visibles/;
+  fireEvent.click(screen.getByRole('button',{name:help}));
+  const dialog=await screen.findByRole('dialog',{name:help});
+  expect(within(dialog).getByText(/Comparación en USD: cada retorno se convierte con el FX fechado/)).toBeVisible();
  });
 });
