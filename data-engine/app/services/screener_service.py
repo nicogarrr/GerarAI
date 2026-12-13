@@ -9,7 +9,7 @@ import operator
 import re
 import threading
 import time
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal, DecimalException
@@ -20,7 +20,7 @@ from sqlalchemy import desc, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
-_METRIC_COVERAGE_CACHE: dict[int, tuple[float, list[str]]] = {}
+_METRIC_COVERAGE_CACHE: dict[int | None, tuple[float, list[str]]] = {}
 _METRIC_COVERAGE_LOCK = threading.Lock()
 _METRIC_COVERAGE_TTL_SECONDS = 600.0
 from app.core.tenancy import tenant_filters
@@ -36,6 +36,18 @@ from app.services.metric_plausibility import is_extraordinary
 from app.services.screener_context_metrics import context_metrics_with_data, context_observations
 
 logger = logging.getLogger(__name__)
+
+# Orden de ventana "ultima fila por (empresa, metrica)": ejercicio mas
+# reciente (NULLS LAST) y desempate por id descendente. tuple[Any, ...]
+# porque el stub de over() no acepta la tupla de UnaryExpression.
+_CALCULATED_WINDOW_ORDER: tuple[Any, ...] = (
+    CalculatedMetric.fiscal_year.desc().nullslast(),
+    desc(CalculatedMetric.id),
+)
+_FACT_WINDOW_ORDER: tuple[Any, ...] = (
+    FinancialFact.fiscal_year.desc().nullslast(),
+    desc(FinancialFact.id),
+)
 
 DUPLICATE_SCREEN_NAME = "Ya existe un filtro con ese nombre"
 SCREEN_NAME_MAX = 240
@@ -542,10 +554,7 @@ class ScreenerService:
                 func.row_number()
                 .over(
                     partition_by=(CalculatedMetric.company_id, CalculatedMetric.metric),
-                    order_by=(
-                        CalculatedMetric.fiscal_year.desc().nullslast(),
-                        desc(CalculatedMetric.id),
-                    ),
+                    order_by=_CALCULATED_WINDOW_ORDER,
                 )
                 .label("rn"),
             )
@@ -728,7 +737,9 @@ class ScreenerService:
                 if name in observations and name not in fx_missing
             }
             confidence_values = [observations[name].confidence for name in available]
-            dates = [observations[name].as_of for name in available if observations[name].as_of]
+            dates: list[date | datetime] = [
+                as_of for name in available if (as_of := observations[name].as_of) is not None
+            ]
             # `entry`, not `row`: an annotated `row` here re-types the whole
             # function-scope name that the ORM batch loops above already bound
             # to CalculatedMetric / FinancialFact.
@@ -828,10 +839,7 @@ class ScreenerService:
                     # deja como mucho un sort pequeno por grupo
                     # (metrica, empresa, ejercicio).
                     partition_by=(FinancialFact.metric, FinancialFact.company_id),
-                    order_by=(
-                        FinancialFact.fiscal_year.desc().nullslast(),
-                        desc(FinancialFact.id),
-                    ),
+                    order_by=_FACT_WINDOW_ORDER,
                 )
                 .label("rn"),
             )
@@ -994,8 +1002,8 @@ class ScreenerService:
 
     def _observations_from_rows(
         self,
-        calculated: list[CalculatedMetric],
-        facts: list[FinancialFact],
+        calculated: Sequence[CalculatedMetric],
+        facts: Sequence[FinancialFact],
     ) -> dict[str, Observation]:
         result: dict[str, Observation] = {}
         for metric in calculated:
