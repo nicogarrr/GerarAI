@@ -10,6 +10,7 @@ import { backendMessageForRequest } from '@/lib/research/backend-error-locale';
 import { chartPriceUnit } from '@/lib/market/chart-price-units';
 import type { ExtendedQuote } from '@/lib/market/extended-quote';
 import type { components } from '@/lib/research/openapi.generated';
+import { parseDailyDigest, type DailyDigestData } from '@/lib/alerts/daily-digest';
 
 export type AlertType = 'price_above' | 'price_below' | 'price_change' | 'news' | 'earnings';
 
@@ -328,6 +329,8 @@ export interface TriggeredAlertDelivery {
     /** Titular de la noticia de origen; null si no consta. */
     eventHeadline?: string | null;
     publicSourceHeadline?: string | null;
+    /** Resumen diario con datos reales (solo alert_type=daily_digest); null en filas antiguas sin digest_items. */
+    digest?: DailyDigestData | null;
     createdAt: string;
 }
 
@@ -339,7 +342,13 @@ type ResearchAlertRow = {
     status: string;
     alert_type: string;
     channels: string[];
-    metadata: { deliveries?: TriggeredAlertDelivery['deliveries'] };
+    metadata: {
+        deliveries?: TriggeredAlertDelivery['deliveries'];
+        digest_items?: unknown;
+        as_of?: unknown;
+        digest_date?: unknown;
+        coverage?: unknown;
+    } | null;
     ticker: string | null;
     last_triggered_at: string | null;
     source_url: string | null;
@@ -373,6 +382,7 @@ function toTriggeredAlert(row: ResearchAlertRow): TriggeredAlertDelivery {
         eventForm: row.event_form ?? null,
         eventHeadline: row.event_headline ?? null,
         publicSourceHeadline: row.public_source_headline ?? null,
+        digest: row.alert_type === 'daily_digest' ? parseDailyDigest(row.metadata) : null,
         createdAt: row.created_at,
     };
 }
