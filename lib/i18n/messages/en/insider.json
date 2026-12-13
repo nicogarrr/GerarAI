@@ -7,8 +7,7 @@
   "detail": "Detail",
   "savedSignalsUnavailable": "No saved transactions are available for this issuer. A live scan was not run.",
   "savedSignalsReadFailed": "The saved signals could not be loaded. A live scan was not run.",
-  "savedSignalsSample": "Signals are based on a sample of saved transactions. Full coverage is not verified; no live scan was run.",
-  "noSavedSignals": "No buy signals detected in the available sample.",
+  "noSavedSignals": "No recent buy signals detected.",
   "noSignals": "no insider buy signals in recent filings",
   "meta": {
     "title": "Insider signals",
@@ -49,6 +48,9 @@
   "multiReporter": "joint filing",
   "viewSecFiling": "View SEC filing",
   "shares": "{n} sh.",
+  "principal": "{value} principal",
+  "conversion": "converts at {price}",
+  "underlying": "{n} underlying sh.",
   "derivative": "derivative",
   "plan10b51": "10b5-1 plan",
   "filings": {
