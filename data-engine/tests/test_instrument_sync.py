@@ -31,9 +31,11 @@ def test_fixture_seed_counts_and_idempotence(db):
     assert len(valid) == 5
     assert skipped_invalid == 1
     first = upsert_rows(db, valid, commit=True)
-    assert first == {"inserted": 5, "updated": 0, "skipped": 0}
+    assert first == {"inserted": 5, "updated": 0, "skipped": 0,
+                     "skipped_stale": 0, "discrepancies": []}
     second = upsert_rows(db, valid, commit=True)
-    assert second == {"inserted": 0, "updated": 0, "skipped": 0}
+    assert second == {"inserted": 0, "updated": 0, "skipped": 0,
+                      "skipped_stale": 0, "discrepancies": []}
 
 
 def test_fixture_unknown_fields_are_null_not_invented(db):
