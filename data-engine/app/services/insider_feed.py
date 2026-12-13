@@ -101,7 +101,11 @@ def _tx_dict_from_row(row: Any, line: int) -> dict[str, Any]:
         "type": row["code"],
         "acquired_disposed": row["acquired_disposed"],
         "shares": row["shares"],
-        **monetary_fields(tx_form or row["filing_form"], row["accession_number"], row["price"], row["value"]),
+        **monetary_fields(
+            tx_form or row["filing_form"], row["accession_number"], row["price"], row["value"],
+            shares=row["shares"], is_derivative=bool(row["is_derivative"]),
+            security_title=(data_quality or {}).get("security_title") if isinstance(data_quality, dict) else None,
+        ),
         # Divisa declarada por transaccion. SEC Form 4: siempre USD (se
         # declara y liquida en USD). PDMR UK: la que traiga la fuente; si
         # falta (93/307 en el feed real), None -> UI: "divisa no informada".
