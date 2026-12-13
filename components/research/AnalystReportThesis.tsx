@@ -10,6 +10,7 @@ import type { TranslateFn } from '@/lib/i18n/translate';
 export function AnalystReportThesis({ thesis, t }: { thesis: ThesisV2 | null; t: TranslateFn }) {
   if (!thesis) return null;
   const h = thesis.headline;
+  const pendingFigure = '[' + t('research.condState.toVerify') + ']';
   const facts: Array<[string, string | null]> = [
     [t('research.informe.tesis.price'), h.price],
     [t('research.informe.tesis.irr5'), h.tir5],
@@ -39,7 +40,9 @@ export function AnalystReportThesis({ thesis, t }: { thesis: ThesisV2 | null; t:
         <section className="mt-5" key={section.key} aria-labelledby={`tesis-${section.key}`}>
           <h3 id={`tesis-${section.key}`} className="mb-2 border-b border-gray-800 pb-1 text-base font-semibold text-teal-300 print:break-after-avoid">{section.title}</h3>
           {thesisParagraphs(section.text).map((p, i) => (
-            <p className="mb-3 text-[15px] leading-relaxed text-gray-200 print:text-justify print:text-[11pt]" key={i}>{p}</p>
+            <p className="mb-3 text-[15px] leading-relaxed text-gray-200 print:text-justify print:text-[11pt]" key={i}>
+              {p.replaceAll('[cifra no verificada]', pendingFigure)}
+            </p>
           ))}
           {section.tables.filter(hasRows).map((table) => <ThesisTable key={table.title} table={table} />)}
         </section>

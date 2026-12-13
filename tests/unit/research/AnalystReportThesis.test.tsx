@@ -22,6 +22,19 @@ const thesis: ThesisV2 = {
 };
 
 describe('AnalystReportThesis', () => {
+  it.each([
+    ['es', 'Pendiente de contrastar'],
+    ['en', 'Pending verification'],
+  ] as const)('localiza solo el indicativo de cifra retirada (%s)', (locale, label) => {
+    const ts: typeof t = (key, vars) => translateMessage(locale, key, vars);
+    const text = '90 %, [cifra no verificada]. 60,00 €.';
+    const sections = [{ ...thesis.sections[0], text }];
+    render(<AnalystReportThesis thesis={{ ...thesis, status: 'stripped', sections }} t={ts} />);
+    expect(screen.getByText('90 %, [' + label + ']. 60,00 €.')).toBeTruthy();
+    expect(screen.getByText(thesis.warnings[0])).toBeTruthy();
+    expect(sections[0].text).toBe(text);
+  });
+
   it('pinta cabecera, secciones con párrafos, tablas del código, avisos y fuentes', () => {
     render(<AnalystReportThesis thesis={thesis} t={t} />);
     const root = screen.getByTestId('informe-tesis-v2');
