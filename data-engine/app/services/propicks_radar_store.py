@@ -73,15 +73,20 @@ def latest_public_signals(
 
     ``company_ids`` restringe la lectura a esas empresas (la vista unificada
     solo necesita las ~200 de su run, no 1000 x 2 payloads)."""
-    scope = [] if company_ids is None else [ProPicksRadarSnapshot.company_id.in_(list(company_ids))]
-    ids = db.scalars(
-        select(ProPicksRadarSnapshot.company_id)
-        .where(ProPicksRadarSnapshot.scan_date <= as_of,
-               ProPicksRadarSnapshot.formula_version == FORMULA_VERSION, *scope)
-        .group_by(ProPicksRadarSnapshot.company_id)
-        .order_by(ProPicksRadarSnapshot.company_id)
-        .limit(min(company_limit, 1000))
-    ).all()
+    if company_ids is not None:
+        # El llamador ya acota el universo: el GROUP BY de descubrimiento
+        # sobre todo el historico de snapshots era una consulta entera
+        # para redescubrir los ids que ya nos dieron (fiabilidad r18).
+        ids = list(dict.fromkeys(company_ids))[: min(company_limit, 1000)]
+    else:
+        ids = db.scalars(
+            select(ProPicksRadarSnapshot.company_id)
+            .where(ProPicksRadarSnapshot.scan_date <= as_of,
+                   ProPicksRadarSnapshot.formula_version == FORMULA_VERSION)
+            .group_by(ProPicksRadarSnapshot.company_id)
+            .order_by(ProPicksRadarSnapshot.company_id)
+            .limit(min(company_limit, 1000))
+        ).all()
     ranked = select(
         ProPicksRadarSnapshot.id,
         func.row_number().over(
@@ -91,11 +96,16 @@ def latest_public_signals(
     ).where(ProPicksRadarSnapshot.company_id.in_(ids),
             ProPicksRadarSnapshot.scan_date <= as_of,
             ProPicksRadarSnapshot.formula_version == FORMULA_VERSION).subquery()
-    snapshots = db.scalars(select(ProPicksRadarSnapshot).join(
+    # Solo las tres columnas que se devuelven; no hidratar la entidad.
+    snapshots = db.execute(select(
+        ProPicksRadarSnapshot.company_id,
+        ProPicksRadarSnapshot.scan_date,
+        ProPicksRadarSnapshot.payload,
+    ).join(
         ranked, ranked.c.id == ProPicksRadarSnapshot.id,
     ).where(ranked.c.rank <= 2).order_by(
         ProPicksRadarSnapshot.company_id, ProPicksRadarSnapshot.scan_date.desc())).all()
-    grouped: dict[int, list[ProPicksRadarSnapshot]] = {}
+    grouped: dict[int, list] = {}
     for snapshot in snapshots:
         grouped.setdefault(snapshot.company_id, []).append(snapshot)
     result = []
