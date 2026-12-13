@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import IntentLink from "@/components/layout/IntentLink";
 import { getLocale, getT } from "@/lib/i18n/server";
 import { i18nPageTitle } from "@/lib/i18n/metadata";
 import { conceptsFor } from "./concepts-i18n";
@@ -27,7 +27,7 @@ export default async function ConceptsPage({
       <ul className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
         {paged.items.map((concept) => (
           <li key={concept.slug}>
-            <Link
+            <IntentLink
               className="flex h-full flex-col gap-3 rounded-2xl border border-gray-800 bg-surface-1 p-6 hover:border-gray-600"
               href={`/inversores/conceptos/${concept.slug}`}
             >
@@ -38,7 +38,7 @@ export default async function ConceptsPage({
               <span className="text-xs text-gray-500">
                 {concept.source.title}
               </span>
-            </Link>
+            </IntentLink>
           </li>
         ))}
       </ul>
