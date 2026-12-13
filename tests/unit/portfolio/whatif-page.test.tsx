@@ -37,6 +37,7 @@ beforeEach(() => {
 describe('What-If page (English)', () => {
     it('passes the account currency, validates percentage points and never auto-runs', async () => {
         await show();
+        expect(screen.getByRole('heading', { level: 2, name: 'Try a move' })).toBeVisible();
         expect(mocks.scenario).not.toHaveBeenCalled();
         expect(mocks.trade).not.toHaveBeenCalled();
         expect(screen.getByRole('combobox', { name: 'Currency that moves' })).toHaveValue('EUR');
@@ -49,10 +50,32 @@ describe('What-If page (English)', () => {
         expect(mocks.scenario).not.toHaveBeenCalled();
     });
 
+    it('keeps trade and scenario errors separate on the same page', async () => {
+        await show();
+        const qty = screen.getByRole('textbox', { name: 'Quantity' });
+        const shock = screen.getByRole('textbox', { name: 'Shock (%)' });
+        fireEvent.change(qty, { target: { value: '0' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Simulate' }));
+        expect(qty).toHaveFocus();
+        fireEvent.change(shock, { target: { value: '0' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Try scenario' }));
+        expect(shock).toHaveFocus();
+        expect(shock).toHaveAccessibleDescription(/nonzero change/);
+        expect(qty).toHaveAccessibleDescription(/positive quantity/);
+        fireEvent.change(screen.getByRole('combobox', { name: 'Scenario' }), { target: { value: 'rates' } });
+        expect(shock).not.toHaveAttribute('aria-invalid');
+        expect(shock).toHaveAccessibleName('Shock (percentage points)');
+        expect(shock).toHaveAccessibleDescription(/rate sensitivity/);
+        expect(qty).toHaveAccessibleDescription(/positive quantity/);
+        expect(mocks.trade).not.toHaveBeenCalled();
+        expect(mocks.scenario).not.toHaveBeenCalled();
+    });
+
     it('distinguishes an empty portfolio from an unavailable service', async () => {
         mocks.summary.mockResolvedValueOnce({ holdings: [], baseCurrency: 'USD' });
         await show();
         expect(screen.getByText('You have no positions to simulate yet.')).toBeVisible();
+        expect(screen.getAllByRole('heading', { name: /What if/ })).toHaveLength(1);
         expect(screen.queryByRole('button', { name: 'Try scenario' })).not.toBeInTheDocument();
     });
 
