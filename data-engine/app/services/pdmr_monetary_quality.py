@@ -1,11 +1,20 @@
-"""Quarantine UK PDMR monetary fields pending checking the FCA document.
+"""Read-time monetary policy for persisted insider transactions.
 
-Provider price and total can be wrong together, so price * volume is not a
-verification. No amount is inferred or repaired here. Existing persisted
-rows can use the same read-time policy without updating the database.
+UK PDMR: provider price and total can be wrong together, so price * volume
+is not a verification; amounts stay quarantined pending the FCA document.
+
+SEC Form 4 derivative debt (e.g. a convertible note): Table II reports the
+principal in ``transactionShares`` and the aggregate price paid in
+``transactionPricePerShare``. Multiplying them invents an absurd amount
+(Vodafone/ASTS 2024-01-16: 25,000,000 x 25,000,000). The aggregate price IS
+the amount; there is no per-share price. A sanity guard quarantines any
+remaining implausible price/value instead of publishing it. Existing
+persisted rows get the same policy without rewriting stored evidence.
 """
 from __future__ import annotations
 
+import math
+import re
 from typing import Any
 
 # Checked against the original FCA notices on 2026-11-14. In these five
@@ -28,19 +37,82 @@ def pdmr_monetary_quality(filing_id: str) -> dict[str, Any]:
     }
 
 
-def monetary_fields(form: str | None, filing_id: str, price: Any, value: Any) -> dict[str, Any]:
+#: A per-share price above this is a units error, not a trade (the priciest
+#: listed share, BRK.A, trades below it). A single insider amount above the
+#: value cap is likewise not publishable as fact.
+MAX_PLAUSIBLE_PRICE = 2_000_000.0
+MAX_PLAUSIBLE_VALUE = 1_000_000_000_000.0
+_DEBT_TITLE = re.compile(r"\b(note|notes|bond|bonds|debenture|debentures)\b", re.IGNORECASE)
+
+
+def _finite(value: Any) -> float | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def monetary_fields(
+    form: str | None,
+    filing_id: str,
+    price: Any,
+    value: Any,
+    *,
+    shares: Any = None,
+    is_derivative: bool = False,
+    security_title: str | None = None,
+) -> dict[str, Any]:
     """No UK monetary values are verified by this module.
 
-    Non-PDMR inputs are left unchanged, including known zero amounts.
+    Non-PDMR inputs pass through, including known zero amounts, except the
+    derivative-debt aggregate-price correction and the sanity guard above.
     """
-    if form != 'PDMR':
-        return {'price': price, 'value': value}
-    return {'price': None, 'value': None, **pdmr_monetary_quality(filing_id)}
+    if form == 'PDMR':
+        return {'price': None, 'value': None, **pdmr_monetary_quality(filing_id)}
+    amount = _finite(shares)
+    unit_price = _finite(price)
+    total = _finite(value)
+    # Derivative debt: amount field = principal, price field = aggregate
+    # price paid. Identified by the debt title, or by the stored product
+    # being absurd with amount == price (rows persisted before titles).
+    if (
+        is_derivative
+        and amount is not None
+        and unit_price is not None
+        and amount == unit_price
+        and amount >= 100_000
+        and (
+            (security_title and _DEBT_TITLE.search(security_title))
+            or (total is not None and total > MAX_PLAUSIBLE_VALUE)
+        )
+    ):
+        return {'price': None, 'value': unit_price, 'aggregate_principal': True}
+    if (unit_price is not None and unit_price > MAX_PLAUSIBLE_PRICE) or (
+        total is not None and total > MAX_PLAUSIBLE_VALUE
+    ):
+        return {'price': None, 'value': None, 'monetary_sanity': 'quarantined'}
+    return {'price': price, 'value': value}
 
 
 def transaction_money(tx: Any, form: str | None = None) -> dict[str, Any]:
     """Read-time policy also covers old stored rows without rewriting evidence."""
-    return monetary_fields(form or tx.form, tx.accession_number, tx.price, tx.value)
+    quality = getattr(tx, 'data_quality', None)
+    title = quality.get('security_title') if isinstance(quality, dict) else None
+    fields = monetary_fields(
+        form or tx.form,
+        tx.accession_number,
+        tx.price,
+        tx.value,
+        shares=getattr(tx, 'shares', None),
+        is_derivative=bool(getattr(tx, 'is_derivative', False)),
+        security_title=title if isinstance(title, str) else None,
+    )
+    if isinstance(quality, dict) and quality.get('aggregate_principal'):
+        fields.setdefault('aggregate_principal', True)
+    return fields
 
 
 def transaction_value(tx: Any, form: str | None = None) -> float | None:
