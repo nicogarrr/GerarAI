@@ -138,6 +138,30 @@ async function StocksStream({ promise, render }: { promise: Promise<WatchlistSto
     return <>{render(stocks)}</>;
 }
 
+// Una única lectura de FX por página. Ni los nombres ni el orden de las
+// filas dependen de la conversión del objetivo de analistas.
+async function AnalystTargetStream({ promise, stock }: {
+    promise: ReturnType<typeof getPortfolioFxContext>;
+    stock: WatchlistStock;
+}) {
+    const { fxRates, baseCurrency } = await promise;
+    return <AnalystTargetLine symbol={stock.symbol} quoteSymbol={stock.quoteSymbol} currency={stock.currency} referencePrice={stock.price} fxRates={fxRates} baseCurrency={baseCurrency} />;
+}
+
+async function ThesisCoverageStream({ promise, t }: {
+    promise: ReturnType<typeof getWatchlistThesisCoverage>;
+    t: Awaited<ReturnType<typeof getT>>;
+}) {
+    const { coverage } = await promise;
+    // Pausar un valor lo excluye del denominador activo, no del total.
+    if (!coverage || coverage.evaluated <= 0) return null;
+    return <>
+        {t('watchlist.page.thesisCoverage', { covered: coverage.covered, evaluated: coverage.evaluated, pct: coverage.coverage_pct })}
+        {t('watchlist.page.thesisCoverageTotal', { total: coverage.followed })}
+        {coverage.generating > 0 ? t('watchlist.page.thesisCoverageGenerating', { count: coverage.generating }) : null}
+    </>;
+}
+
 type MonitorData = Awaited<ReturnType<typeof getWatchlistMonitor>>;
 async function MonitorStockStream({ promise, render }: { promise: Promise<MonitorData>; render: (data: MonitorData) => ReactNode }) {
     return <>{render(await promise)}</>;
@@ -168,9 +192,11 @@ export default async function WatchlistPage({
     // Idioma elegido en Ajustes: textos y formatos (fechas, números) por locale.
     const [t, locale] = await ssr.measure('i18n', () => Promise.all([getT(), getLocale()]));
     const { formatMarketCap, formatMarketDate, formatNumber, formatPercent, formatPrice, na: NA } = await ssr.measure('format', () => getFormat());
-    // A9: tipos de la cartera para convertir el objetivo de analistas de un ADR
-    // (USD) a la divisa de la fila, como ya hace Cartera.
-    const [{ items: watchlistItems, unavailable }, query, { fxRates, baseCurrency }, { coverage: thesisCoverage }] = await Promise.all([ssr.measure('state', () => getWatchlistState()), searchParams, ssr.measure('fx', () => getPortfolioFxContext(userId)), ssr.measure('coverage', () => getWatchlistThesisCoverage())]);
+    // La lista y la URL bastan para pedir el master, las cotizaciones y el
+    // monitor. No encadenarlos a las dos lecturas auxiliares de la página.
+    const fxPromise = ssr.measure('fx', () => getPortfolioFxContext(userId));
+    const coveragePromise = ssr.measure('coverage', () => getWatchlistThesisCoverage());
+    const [{ items: watchlistItems, unavailable }, query] = await Promise.all([ssr.measure('state', () => getWatchlistState()), searchParams]);
     const requestedPage = /^\d+$/.test(query.page ?? '') ? Number(query.page) : 1;
     const totalPages = Math.max(1, Math.ceil(watchlistItems.length / PAGE_SIZE));
     const page = Math.min(totalPages, Math.max(1, Number.isSafeInteger(requestedPage) ? requestedPage : 1));
@@ -712,14 +738,14 @@ export default async function WatchlistPage({
                 </Card>
             ) : (
                 <>
-                    {thesisCoverage && thesisCoverage.evaluated > 0 ? (
-                        <p className="mb-2 text-sm leading-relaxed text-gray-400">
-                            {/* Pausar un valor lo excluye del denominador activo; el total de la lista se muestra aparte. */}
-                            {t('watchlist.page.thesisCoverage', { covered: thesisCoverage.covered, evaluated: thesisCoverage.evaluated, pct: thesisCoverage.coverage_pct })}
-                            {t('watchlist.page.thesisCoverageTotal', { total: thesisCoverage.followed })}
-                            {thesisCoverage.generating > 0 ? t('watchlist.page.thesisCoverageGenerating', { count: thesisCoverage.generating }) : null}
+                    {/* La cobertura y su reserva comparten altura para no empujar la tabla al llegar. */}
+                    <div className="@container mb-2">
+                        <p className="min-h-[3lh] text-sm leading-relaxed text-gray-400 @min-[480px]:min-h-[2lh] @min-[920px]:min-h-[1lh]">
+                            <Suspense fallback={<span aria-busy="true">{t('common.states.loading')}</span>}>
+                                <ThesisCoverageStream promise={coveragePromise} t={t} />
+                            </Suspense>
                         </p>
-                    ) : null}
+                    </div>
                     <nav aria-label={t('watchlist.page.pagesNav')} className="flex flex-nowrap items-center justify-between gap-2 text-sm text-gray-400 print:hidden">
                         <WatchlistCount symbols={watchlistItems.map((item) => item.symbol)} page={page} totalPages={totalPages} />
                         {/* Ordenar también sin cabeceras de tabla (móvil/tablet con tarjetas): menú de enlaces, sin JS. */}
@@ -979,7 +1005,9 @@ export default async function WatchlistPage({
                                         </TableCell>
                                         <TableCell className="block min-w-0 text-base xl:table-cell xl:text-right">
                                             <span className="block text-sm text-gray-400 xl:hidden" title={t('watchlist.page.analystTitle')}>{t('watchlist.page.analystTarget')}</span>
-                                            <AnalystTargetLine symbol={stock.symbol} quoteSymbol={stock.quoteSymbol} currency={stock.currency} referencePrice={stock.price} fxRates={fxRates} baseCurrency={baseCurrency} />
+                                            <Suspense fallback={<span className="text-gray-500" role="status" aria-label={t('ui.analystTargets.loading', { symbol: stock.symbol })}>…</span>}>
+                                                <AnalystTargetStream promise={fxPromise} stock={stock} />
+                                            </Suspense>
                                         </TableCell>
                                         {monitorEl(data => {
                                             const monitored = stock.monitorSkipped ? stock : {...stock, monitor: data.items[stock.symbol.trim().toUpperCase()] ?? null};
