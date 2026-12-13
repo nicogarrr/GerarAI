@@ -12,8 +12,8 @@
 [![Next.js 16](https://img.shields.io/badge/Next.js-16-black?logo=next.js)](package.json)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](data-engine/pyproject.toml)
 
-> **Estado:** v0.7.0 en producción en [gerarai.duckdns.org](https://gerarai.duckdns.org) (acceso por solicitud). Interfaz en español (es-ES) con inglés (en) a la par en claves de traducción; código y APIs en inglés.
-> Última actualización de este documento: 12 de diciembre de 2026.
+> **Estado:** v0.7.0 en producción en [gerarai.duckdns.org](https://gerarai.duckdns.org) (acceso por solicitud), auditoría interna **A29: 0,854** sobre lo desplegado y verificado (producción `main-c971f7f2`, readiness 7/7). Interfaz en español (es-ES) con inglés (en) a la par en claves de traducción; código y APIs en inglés.
+> Última actualización de este documento: 13 de diciembre de 2026.
 > **No es asesoramiento financiero.** Ver [aviso legal](#aviso-legal).
 > English summary: [README.en.md](README.en.md).
 
@@ -53,6 +53,27 @@ Tres principios gobiernan el código:
 - **Una sola cifra.** Inicio y Cartera leen la misma cartera con el mismo ámbito rotulado; la ficha y la valoración usan el mismo dato para la misma métrica. Si dos pantallas discrepan, es un bug, no una interpretación.
 
 El razonamiento completo de producto está en [docs/PRODUCT_VISION.md](docs/PRODUCT_VISION.md).
+
+## Estado actual (13 de diciembre de 2026)
+
+La nota es una auditoría interna con rúbrica fija (datos 25 %, Cerebro 20 %, UX 15 %, motor 15 %, rendimiento 10 %, fiabilidad 10 %, código 5 %) y solo puntúa lo **desplegado y verificado**: fusionar una PR no sube la nota hasta que está en producción y medida.
+
+| Área | A29 |
+| --- | ---: |
+| Datos | 0,875 |
+| Cerebro | 0,80 |
+| UX | 0,915 |
+| Motor | 0,83 |
+| Rendimiento | 0,855 |
+| Fiabilidad | 0,845 |
+| Código | 0,86 |
+| **Total** | **0,854** |
+
+**Desplegado y verificado en producción** (`main-c971f7f2`): menú único sin navegación superior duplicada; textos explicativos tras la viñeta (i) en todas las pestañas en vez de ruido permanente; duplicados eliminados con guards de regresión; Insider en una sola vista (señales y filings unificados, compras recientes de Cisneros en ASTS de 2026 incluidas y valor de Vodafone corregido); Recomendaciones sin error ni texto interno visible y más rápida (lote 4,12 s → 1,70 s); Vídeos, Canales y la pestaña Fuentes retiradas con redirección (las fuentes viven en la ficha de cada acción); margen y contenedor consistentes en toda la app; aviso del Cerebro una sola vez y en lenguaje claro.
+
+**Fusionado en `main` (`c9c9267d`) y aún sin desplegar**, declarado como tal y sin puntuar: deadline del Cerebro, mejoras UX/i18n/iconos, rendimiento de Insider/ProPicks/seguimiento, retención de imágenes, cifra única de cartera en todas las pantallas y duplicado de Estrés fuera. El despliegue espera un check humano de Tailscale para acceder a la VM y verificar disco y backups; producción sigue sana mientras tanto.
+
+**Techo honesto:** el Cerebro está sin cuota del proveedor LLM hasta el **lunes 14 de diciembre a las 01:00 CET** (respaldo limitado declarado, sin fingir respuestas) y falta verificación con sesión en navegador real de varias pantallas. Sin eso no hay 1,0 que valga, y no se infla.
 
 ## Funcionalidades
 
@@ -330,7 +351,8 @@ CI además comprueba paridad de dependencias, una sola cabeza de Alembic con ida
 
 ## Estado y límites declarados
 
-- **Cerebro sujeto a cuota**: sin cuota del proveedor LLM, el panel lo declara, ofrece respaldo limitado y no finge respuestas. La primera corrida real del grupo de expertos depende de esa cuota.
+- **Cerebro sujeto a cuota**: sin cuota del proveedor LLM hasta el lunes 14 de diciembre de 2026 a las 01:00 CET; el panel lo declara una sola vez, ofrece respaldo limitado y no finge respuestas. La ejecución en vivo del grupo de expertos —cableado y encendido en producción— depende de esa cuota.
+- **Lote fusionado sin desplegar**: `main` va por delante de producción (ver «Estado actual»); esas mejoras no se dan por vivas ni puntúan hasta desplegarlas y verificarlas. Disco, backups y contenedores de la VM quedan por re-verificar tras el check de Tailscale.
 - **Flags apagados por defecto**: Public Deals, sello Lean, visión en importación por captura, alertas fuera de la app y varias fuentes nuevas nacen apagados; activarlos exige decisión del operador y, donde aplica, licencia de datos.
 - **Licencias de datos**: Yahoo es no oficial y de uso personal; mostrar cotización o cadena de opciones en vivo a terceros exige licencia de display verificada. Sin ella se enseñan términos oficiales y primas citadas, no precios ejecutables.
 - **Fiscalidad**: borrador sobre lo importado; no sustituye a tu gestor ni a la AEAT.
@@ -339,7 +361,8 @@ CI además comprueba paridad de dependencias, una sola cabeza de Alembic con ida
 
 ## Roadmap
 
-- Cerebro en vivo con cuota: pregunta real, veredicto de expertos persistido y evaluación de recuperación en producción.
+- Desplegar el lote fusionado en `main` tras el check de Tailscale, verificar disco/backups/readiness y re-auditar (A30) solo con lo desplegado.
+- Cerebro en vivo al volver la cuota (lunes 14, 01:00 CET): pregunta real, veredicto de expertos persistido, datos/UX/móvil con sesión y evaluación de recuperación en producción.
 - Tesis estándar narrativo para todas las empresas, con descubrimiento automático de geografía, filiales, joint ventures, acuerdos y últimas noticias.
 - Una sola cifra en todas las superficies y guards de regresión en verde.
 - Alertas fuera de la app activadas (Telegram, email, push) y dominio propio.
