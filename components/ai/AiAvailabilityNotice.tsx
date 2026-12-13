@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { fetchAiAvailability } from '@/lib/ai/ai-availability-fetch';
 import type { AiAvailability, AiFeature } from '@/lib/actions/ai-availability.actions';
 import { useLocale, useT } from '@/lib/i18n/client';
@@ -132,7 +132,53 @@ export function aiResetsAtCopy(t: TranslateFn, locale: string, resetsAt: string 
     return t('brain.aiAvailability.resetsAt', { date });
 }
 
-export function AiAvailabilityNotice({ availability }: { availability: ReturnType<typeof useAiAvailability> }) {
+/**
+ * Un solo aviso idéntico por pantalla (duplicados 13-dic-2026): la ficha de
+ * tesis monta este cartel en generar tesis, debate e inferir insumos, y con
+ * la cuota en pausa salía tres veces palabra por palabra. Cada instancia se
+ * registra con la identidad de su texto (estado + motivo + renovación); se
+ * pinta solo la ganadora: mayor `dedupePriority` (el panel del Cerebro, que
+ * flota sobre la página) y, a igualdad, la primera montada. Al desmontar la
+ * ganadora, la siguiente vuelve a pintarse. Estados o motivos distintos no
+ * se tapan entre sí.
+ */
+type NoticeSlot = { id: symbol; priority: number; seq: number };
+const noticeSlots = new Map<string, NoticeSlot[]>();
+const noticeListeners = new Set<() => void>();
+let noticeSeq = 0;
+function notifyNoticeSlots() { for (const listener of noticeListeners) listener(); }
+function subscribeNoticeSlots(listener: () => void) {
+    noticeListeners.add(listener);
+    return () => { noticeListeners.delete(listener); };
+}
+function useNoticeSlot(identity: string, priority: number): boolean {
+    const idRef = useRef<symbol | null>(null);
+    if (idRef.current === null) idRef.current = Symbol('ai-availability-notice');
+    const id = idRef.current;
+    useEffect(() => {
+        const slot: NoticeSlot = { id, priority, seq: noticeSeq++ };
+        const slots = noticeSlots.get(identity) ?? [];
+        slots.push(slot);
+        noticeSlots.set(identity, slots);
+        notifyNoticeSlots();
+        return () => {
+            const current = noticeSlots.get(identity) ?? [];
+            const next = current.filter((entry) => entry.id !== id);
+            if (next.length > 0) noticeSlots.set(identity, next);
+            else noticeSlots.delete(identity);
+            notifyNoticeSlots();
+        };
+    }, [identity, priority, id]);
+    return useSyncExternalStore(subscribeNoticeSlots, () => {
+        const slots = noticeSlots.get(identity);
+        if (!slots || slots.length === 0) return true;
+        const winner = slots.reduce((best, entry) =>
+            entry.priority > best.priority || (entry.priority === best.priority && entry.seq < best.seq) ? entry : best);
+        return winner.id === id;
+    }, () => true);
+}
+
+export function AiAvailabilityNotice({ availability, dedupePriority = 0 }: { availability: ReturnType<typeof useAiAvailability>; dedupePriority?: number }) {
     const t = useT();
     const locale = useLocale();
     const { status, checking, failed, refresh, completedCheck } = availability;
@@ -143,6 +189,7 @@ export function AiAvailabilityNotice({ availability }: { availability: ReturnTyp
     } as const;
     const key = checking ? 'checking' : status?.state ?? 'unknown';
     const reasonKey = !checking && status ? aiAvailabilityReasonKey(status) : null;
+    const noticeVisible = useNoticeSlot(`${key}|${reasonKey ?? ''}|${status?.resets_at ?? ''}|${failed ? 'failed' : ''}`, dedupePriority);
     // Constancia de la última comprobación: si el resultado no cambia, la
     // hora es la única diferencia visible tras pulsar «Volver a comprobar».
     // La región de la hora permanece montada y solo cambia al completar una
@@ -150,6 +197,7 @@ export function AiAvailabilityNotice({ availability }: { availability: ReturnTyp
     const checkedAtText = completedCheck != null
         ? new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date(completedCheck.at))
         : null;
+    if (!noticeVisible) return null;
     return <div className="w-full rounded-md border border-amber-800/50 bg-amber-950/20 px-3 py-2.5 text-sm leading-6 text-amber-100">
         <div role="status" aria-live="polite" data-testid="ai-availability-state">
             <p>{t(labels[key])}{reasonKey ? ` ${t(reasonKey)}` : null}</p>
