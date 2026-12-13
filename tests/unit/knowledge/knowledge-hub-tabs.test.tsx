@@ -14,4 +14,9 @@ describe('KnowledgeHubTabs', () => {
         expect(grafo).toHaveAttribute('href', '/knowledge-graph');
         expect(screen.getByRole('link', { name: 'Biblioteca' })).toHaveAttribute('href', '/knowledge');
     });
+
+    it('Fuentes esta integrada en el hub de Biblioteca', () => {
+        render(<KnowledgeHubTabs />);
+        expect(screen.getByRole('link', { name: 'Fuentes' })).toHaveAttribute('href', '/research/sources');
+    });
 });
