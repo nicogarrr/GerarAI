@@ -5,7 +5,8 @@
  * mide solo afirmaciones materiales citadas (-5 por baja confianza); el
  * bloqueo puede venir de conflictos de datos o de la traza de valoración,
  * que la puntuación NO mide. El texto debe decirlo, y el estado llamarse
- * igual en las dos páginas («bloqueada», no «fallida»).
+ * igual en la ficha («bloqueada», no «fallida»; /research/sources ya
+ * redirige a la ficha, sin página propia).
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -14,7 +15,6 @@ import test from 'node:test';
 // @ts-expect-error TS5097: la extensión explícita la exige node --experimental-strip-types.
 import { auditFixLabel, auditScoreText, auditStatusLabel } from '../lib/audit-status-copy.ts';
 
-const sourcesPage = readFileSync('app/(root)/research/sources/page.tsx', 'utf8');
 const tickerPage = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
 const backend = readFileSync('data-engine/app/services/source_auditor.py', 'utf8');
 
@@ -29,16 +29,14 @@ test('superada: sin coletilla (nada que matizar)', () => {
     assert.equal(text, 'puntuación de respaldo de afirmaciones 92/100 (penaliza baja confianza y una conciliación SEC/FMP ausente)');
 });
 
-test('el estado se llama «bloqueada» en ambas páginas (nunca «fallida»)', () => {
+test('el estado se llama «bloqueada» en la ficha (nunca «fallida»)', () => {
     assert.equal(auditStatusLabel(false), 'bloqueada');
     assert.equal(auditStatusLabel(true), 'superada');
     assert.ok(!/'fallida'/.test(tickerPage), 'la ficha de empresa aún dice «fallida»');
-    assert.match(sourcesPage, /auditStatusLabel\(audit\.passed(, locale)?\)/);
     assert.match(tickerPage, /auditStatusLabel\(audit\.passed(, locale)?\)/);
 });
 
-test('ambas páginas componen la puntuación con auditScoreText', () => {
-    assert.match(sourcesPage, /auditScoreText\(audit\.passed, audit\.source_coverage_score/);
+test('la ficha compone la puntuación con auditScoreText', () => {
     assert.match(tickerPage, /auditScoreText\(audit\.passed, audit\.source_coverage_score/);
 });
 
