@@ -342,6 +342,90 @@ describe('ProPicksTabs', () => {
         expect(await screen.findByText(/rebalanceo:value:Value:ready:VAL:$/)).toBeInTheDocument();
     });
 
+    it.each([
+        { locale: 'es', changed: '2026-11-01', warning: 'fechas distintas' },
+        { locale: 'en', changed: '2026-10-25', warning: 'different dates' },
+    ] as const)('no reintenta ni entrega al rebalanceo una estrategia de otro corte ($locale)', async ({ locale, changed, warning }) => {
+        // El límite del doble permite detectar una regresión sin dejar un
+        // ciclo infinito de promesas resueltas dentro de la propia prueba.
+        generateProPicksForStrategy.mockImplementation(async () => {
+            if (generateProPicksForStrategy.mock.calls.length > 3) throw new Error('test: retry loop');
+            return [pick('OTRO', changed)];
+        });
+        render(
+            <LocaleProvider locale={locale}>
+                <ProPicksTabs strategies={strategies} initialPicks={[]} generatedAt="2026-10-27" initialTab="estrategia" />
+            </LocaleProvider>,
+        );
+        await screen.findByText(/rebalanceo:.*:(?:error|ready):/);
+        expect(generateProPicksForStrategy).toHaveBeenCalledTimes(1);
+        expect(screen.getByText(/rebalanceo:.*:error:/)).toHaveTextContent(warning);
+        expect(screen.queryByText(/OTRO/)).toBeNull();
+        expect(runWalkForwardBacktest).not.toHaveBeenCalled();
+    });
+
+    it('sin corte inicial adopta el primero coherente una sola vez y reutiliza su caché', async () => {
+        generateProPicksForStrategy.mockImplementation(async () => {
+            if (generateProPicksForStrategy.mock.calls.length > 3) throw new Error('test: retry loop');
+            return [pick('PRIMERO')];
+        });
+        render(<ProPicksTabs strategies={strategies} initialPicks={[]} initialTab="estrategia" />);
+        await screen.findByText(/ready:PRIMERO/);
+        openTab('Selección IA');
+        openTab('Estrategia y rebalanceo');
+        expect(await screen.findByText(/ready:PRIMERO/)).toBeInTheDocument();
+        expect(generateProPicksForStrategy).toHaveBeenCalledTimes(1);
+        expect(runWalkForwardBacktest).not.toHaveBeenCalled();
+    });
+
+    it('rechaza una mezcla de cortes y permite recuperar mediante un run explícito', async () => {
+        generateProPicksForStrategy.mockResolvedValueOnce([pick('UNO'), pick('DOS', '2026-11-01')]);
+        render(<ProPicksTabs strategies={strategies} initialPicks={[]} generatedAt="2026-10-27" initialTab="estrategia" />);
+        expect(await screen.findByText(/rebalanceo:.*:(?:error|ready):/)).toHaveTextContent(/:error:.*fechas distintas/);
+        expect(screen.queryByText(/ready:UNO/)).toBeNull();
+        expect(generateProPicksForStrategy).toHaveBeenCalledTimes(1);
+        openTab('Selección IA');
+        fireEvent.click(screen.getByText('nuevo-run'));
+        generateProPicksForStrategy.mockResolvedValueOnce([pick('NUEVO', '2026-11-01')]);
+        openTab('Estrategia y rebalanceo');
+        expect(await screen.findByText(/ready:NUEVO:$/)).toBeInTheDocument();
+        expect(generateProPicksForStrategy).toHaveBeenCalledTimes(2);
+        expect(runWalkForwardBacktest).not.toHaveBeenCalled();
+    });
+
+    it('un fallo en otra estrategia no borra el dato coherente ni genera una selección nueva', async () => {
+        generateProPicksForStrategy
+            .mockResolvedValueOnce([pick('ADA')])
+            .mockResolvedValueOnce([pick('VAL')])
+            .mockResolvedValueOnce([pick('OTRO', '2026-11-01')]);
+        render(<ProPicksTabs strategies={strategies} initialPicks={[]} generatedAt="2026-10-27" initialTab="estrategia" />);
+        await screen.findByText(/ready:ADA/);
+        fireEvent.click(screen.getByText('elegir-value'));
+        await screen.findByText(/ready:VAL/);
+        fireEvent.click(screen.getByText('elegir-momentum'));
+        await screen.findByText(/:error:.*fechas distintas/);
+        fireEvent.click(screen.getByText('elegir-value'));
+        expect(await screen.findByText(/ready:VAL:$/)).toBeInTheDocument();
+        expect(generateProPicksForStrategy.mock.calls).toEqual([['adaptive'], ['value'], ['momentum']]);
+        expect(generateEnhancedProPicksWithRun).not.toHaveBeenCalled();
+        expect(runWalkForwardBacktest).not.toHaveBeenCalled();
+    });
+
+    it('un reintento explícito tras una respuesta de otra fecha recupera el mismo corte', async () => {
+        generateProPicksForStrategy
+            .mockResolvedValueOnce([pick('OTRO', '2026-10-25')])
+            .mockResolvedValueOnce([pick('BIEN')]);
+        render(<ProPicksTabs strategies={strategies} initialPicks={[]} generatedAt="2026-10-27" initialTab="estrategia" />);
+        await screen.findByText(/:error:.*fechas distintas/);
+        openTab('Selección IA');
+        expect(screen.getByTestId('picks')).toHaveTextContent('run:2026-10-27');
+        openTab('Estrategia y rebalanceo');
+        expect(await screen.findByText(/ready:BIEN:$/)).toBeInTheDocument();
+        expect(generateProPicksForStrategy).toHaveBeenCalledTimes(2);
+        expect(generateEnhancedProPicksWithRun).not.toHaveBeenCalled();
+        expect(runWalkForwardBacktest).not.toHaveBeenCalled();
+    });
+
     it('un run nuevo desde Selección IA invalida los picks cacheados y se recargan al volver a Estrategia', async () => {
         generateProPicksForStrategy.mockResolvedValueOnce([pick('VIEJO', '2026-10-27')]);
         render(<ProPicksTabs strategies={strategies} initialPicks={[]} generatedAt="2026-10-27" />);

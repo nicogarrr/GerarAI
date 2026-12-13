@@ -156,6 +156,7 @@
   },
   "tabs": {
     "loadingView": "Cargando vista…",
+    "strategyRunChanged": "La selección y la estrategia usan fechas distintas. Recarga la página para sincronizarlas antes de rebalancear.",
     "strategyPicksError": "No se pudieron cargar los picks de esta estrategia.",
     "ariaLabel": "Secciones de Pro Picks",
     "picks": "Selección IA",

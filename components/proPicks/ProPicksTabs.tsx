@@ -174,7 +174,7 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
     };
 
     const cachedStrategyPicks = picksByStrategy[currentStrategy];
-    const strategyPicks = cachedStrategyPicks?.picks;
+    const strategyPicks = cachedStrategyPicks?.asOf === latestRunAsOf ? cachedStrategyPicks.picks : undefined;
     useEffect(() => {
         // No enriquecer otra pestaña hasta que el usuario la abra.
         if (activeTab !== 'estrategia') return;
@@ -183,12 +183,23 @@ export default function ProPicksTabs({ strategies, initialPicks, generatedAt, pa
         let cancelled = false;
         generateProPicksForStrategy(currentStrategy)
             .then((picks) => {
-                if (!cancelled) {
-                    setPicksByStrategy((prev) => ({
-                        ...prev,
-                        [currentStrategy]: { picks, asOf: picks[0]?.asOf ?? latestRunAsOf },
-                    }));
+                if (cancelled) return;
+                // Otra ejecución puede haberse publicado desde que se abrió
+                // Selección IA. No entregar ni guardar una mezcla de cortes:
+                // escribir una caché que el efecto rechaza lo relanzaría en bucle.
+                const asOf = latestRunAsOf ?? picks[0]?.asOf ?? null;
+                if (picks.some((pick) => !pick.asOf || pick.asOf !== asOf)) {
+                    setStrategyPicksError(createTranslator(locale)('propicks.tabs.strategyRunChanged'));
+                    return;
                 }
+                // Si la página no tenía corte, el primero coherente reemplaza
+                // las entradas vacías sin fecha, no la selección global.
+                if (asOf !== latestRunAsOf) setLatestRunAsOf(asOf);
+                setStrategyPicksError(null);
+                setPicksByStrategy((prev) => ({
+                    ...(asOf === latestRunAsOf ? prev : {}),
+                    [currentStrategy]: { picks, asOf },
+                }));
             })
             .catch(() => {
                 if (!cancelled) setStrategyPicksError(createTranslator(locale)('propicks.tabs.strategyPicksError'));

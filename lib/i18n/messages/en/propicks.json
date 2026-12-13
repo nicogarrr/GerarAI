@@ -156,6 +156,7 @@
   },
   "tabs": {
     "loadingView": "Loading view…",
+    "strategyRunChanged": "The selection and strategy use different dates. Reload the page to sync them before rebalancing.",
     "strategyPicksError": "Couldn't load this strategy's picks.",
     "ariaLabel": "Pro Picks sections",
     "picks": "AI selection",
