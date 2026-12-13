@@ -1515,6 +1515,10 @@ class PortfolioReconstructionOut(BaseModel):
     twr: float | None
     quantity_check: list[dict[str, Any]]
     price_check: dict[str, Any]
+    # Contabilidad de la reconstruccion: modo (full/positions_only),
+    # bloqueos si no es completa, flujos externos y totales de dividendos,
+    # intereses, comisiones y retenciones en divisa base.
+    accounting: dict[str, Any] = Field(default_factory=dict)
 
 
 class PortfolioPerformanceOut(BaseModel):
@@ -1524,6 +1528,7 @@ class PortfolioPerformanceOut(BaseModel):
     trace: dict[str, Any]
     twr_method: Literal[
         "daily_portfolio_snapshots",
+        "ledger_reconstruction_full_accounting",
         "ledger_reconstruction_positions_only",
         "static_current_weight_estimate",
     ]
@@ -1626,33 +1631,9 @@ class PortfolioLedgerContributionOut(BaseModel):
     base_currency: str | None = None
 
 
-class PortfolioBenchmarkComponentOut(BaseModel):
-    """Un componente de la referencia elegida, con su peso y divisa."""
-
-    symbol: str
-    label: str
-    #: Peso objetivo como fracción (0-1); los de la mezcla suman 1.
-    weight: float
-    currency: str
-    asset_class: str
-    region: str
-    #: False en índices de precios (EuroStoxx 50, IBEX 35): sin dividendos.
-    total_return: bool
-
-
 class PortfolioBenchmarkOut(BaseModel):
     symbol: str
     status: Literal["calculated", "missing_benchmark", "insufficient_overlap"]
-    #: Referencia elegida (preset o "custom"); aditivo, con default para
-    #: respuestas antiguas. La comparativa ya no es SPY a fuego.
-    benchmark_id: str = "sp500"
-    label: str = ""
-    kind: Literal["single", "blend", "custom"] = "single"
-    components: list[PortfolioBenchmarkComponentOut] = Field(default_factory=list)
-    #: Componentes sin serie cuando status=missing_benchmark; nunca se
-    #: renormaliza la mezcla sin ellos.
-    missing_components: list[str] = Field(default_factory=list)
-    methodology: str = ""
     benchmark_twr: float | None
     benchmark_annualized: float | None
     portfolio_annualized: float | None
