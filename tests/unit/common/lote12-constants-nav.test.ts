@@ -54,11 +54,12 @@ describe('lote 12: constants.ts, funciones de navegacion', () => {
         expect(hijos).toEqual(expect.arrayContaining([
             '/portfolio/intelligence', '/risk', '/taxes', '/calendar', '/corporate-actions',
             '/portfolio/stress', '/portfolio/what-if', '/paper-trading',
-            '/research/news', '/research/sources', '/track-record',
+            '/research/news', '/track-record',
             '/mercados', '/inversores', '/ownership', '/inversores/aprender',
             '/propicks/estrategias', '/dca', '/temas', '/cuellos', '/macro-calendar', '/cripto',
         ]));
         expect(hijos).not.toContain('/knowledge');
+        expect(hijos).not.toContain('/research/sources');
         // Destino exacto de Analisis/Senales: solo el se enciende, no su hub.
         expect(isNavItemActive('/propicks', '/propicks')).toBe(true);
         expect(isNavItemActive('/propicks', '/discover')).toBe(false);

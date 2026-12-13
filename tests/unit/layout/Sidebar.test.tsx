@@ -28,7 +28,7 @@ describe('Sidebar (navegación de escritorio)', () => {
             '/inicio', '/portfolio', '/portfolio/intelligence', '/risk', '/taxes', '/calendar',
             '/corporate-actions', '/portfolio/stress', '/portfolio/what-if', '/paper-trading',
             '/plan', '/alerts',
-            '/research', '/research/news', '/research/sources', '/track-record',
+            '/research', '/research/news', '/track-record',
             '/recomendaciones', '/propicks', '/screener',
             '/discover', '/mercados', '/inversores', '/ownership', '/inversores/aprender',
             '/propicks/estrategias', '/dca', '/temas', '/cuellos', '/macro-calendar', '/cripto',
