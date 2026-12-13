@@ -65,7 +65,16 @@ export function PaperTradingContent({ data, locale = DEFAULT_LOCALE, onClose, cl
     // El error de la acción es una frase fija en castellano: se pinta la del idioma elegido.
     if (data.error) return <p role="alert" className="text-red-300">{t('propicks.paper.loadError')}</p>;
     return <section className="min-w-0 space-y-4" aria-label={t('propicks.paper.sectionLabel')}>
-        <h2 className="flex items-center gap-1 text-xl font-semibold text-gray-100">{t('propicks.paper.heading')}<InfoTip label={t('propicks.paper.heading')}><p>{t('propicks.paper.intro')} <Link href="/paper-trading" className="text-teal-300 hover:underline">{t('propicks.paper.demoLink')}</Link>.</p></InfoTip></h2>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <h2 className="flex min-w-0 items-center gap-1 text-xl font-semibold text-gray-100">
+                {t('propicks.paper.heading')}
+                <InfoTip label={t('propicks.paper.heading')}><p>{t('propicks.paper.intro')}</p></InfoTip>
+            </h2>
+            <Link href="/paper-trading" prefetch={false}
+                className="inline-flex min-h-11 items-center rounded-sm text-sm text-teal-300 underline underline-offset-4 hover:text-teal-200 focus-visible:outline-2 focus-visible:outline-teal-300">
+                {t('propicks.paper.demoLink')}
+            </Link>
+        </div>
         {closeError ? (
             <p role="alert" className="text-sm text-red-300">{closeError}</p>
         ) : null}
