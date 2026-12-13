@@ -66,6 +66,11 @@ export interface InsiderFilingTransaction {
     rule_10b5_1?: boolean | null;
     shares?: number | null;
     price?: number | null;
+    /** Deuda derivada (nota convertible): shares es el principal y value el importe agregado pagado, sin precio por acción. */
+    aggregate_principal?: boolean;
+    conversion_price?: number | null;
+    underlying_shares?: number | null;
+    underlying_title?: string | null;
     monetary_verification?: 'unverified' | 'inconsistent';
     /** Divisa declarada de la operacion (USD en SEC, GBP en PDMR UK). */
     currency?: string | null;
@@ -143,6 +148,11 @@ export interface InsiderFeedTransaction {
     side?: 'compra' | 'venta' | null;
     shares?: number | null;
     price?: number | null;
+    /** Deuda derivada (nota convertible): shares es el principal y value el importe agregado pagado, sin precio por acción. */
+    aggregate_principal?: boolean;
+    conversion_price?: number | null;
+    underlying_shares?: number | null;
+    underlying_title?: string | null;
     monetary_verification?: 'unverified' | 'inconsistent';
     /** Divisa declarada (USD en SEC, GBP en PDMR UK); nunca se asume. */
     currency?: string | null;
