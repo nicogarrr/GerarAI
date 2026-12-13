@@ -71,5 +71,13 @@ async function fetchAll(): Promise<LiveMarketsResult> {
  */
 export async function getLiveMarkets(): Promise<LiveMarketsResult> {
     await requireAuthenticatedUser();
-    return cachedFetch('live-markets:v2', fetchAll, CACHE_TTL_SECONDS);
+    // Precálculo + stale-while-revalidate: el poll del panel (60 s) ya no
+    // paga la ronda completa a Yahoo tras caducar la caché; se sirve la
+    // última foto buena al instante (su fetchedAt declara la antigüedad en
+    // la UI) mientras se recalcula en segundo plano. Si Yahoo cae, la foto
+    // anterior se conserva hasta 10 min en vez de dejar el panel vacío.
+    return cachedFetch('live-markets:v2', fetchAll, CACHE_TTL_SECONDS, {
+        staleSeconds: 600,
+        refreshAheadRatio: 0.8,
+    });
 }
