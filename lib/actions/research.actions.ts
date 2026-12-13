@@ -1353,7 +1353,6 @@ export async function importResearchSource(formData: FormData) {
     await postForm('/api/sources/documents/ingest-file', null, payload);
   }
 
-  revalidatePath('/research/sources');
 }
 
 export async function importResearchDocumentFile(formData: FormData) {
@@ -1366,7 +1365,6 @@ export async function importResearchDocumentFile(formData: FormData) {
   if (!(file instanceof File) || file.size === 0) throw new ValidationError('Selecciona un archivo no vacío', 'file');
 
   const result = await postForm<{ document_id: number; ticker: string; status: string } | null>('/api/sources/documents/ingest-file', null, formData);
-  revalidatePath('/research/sources');
   revalidatePath(`/research/${ticker}`);
   if (!result) throw new ExternalAPIError('No se pudo confirmar el documento importado', 'research-api');
   return { message: `${result.status === 'duplicate' ? 'Documento ya existente' : 'Documento importado'}: ${result.ticker} · #${result.document_id}.` };
@@ -1388,7 +1386,6 @@ export async function importResearchDocumentUrl(formData: FormData) {
     url,
     source_type: sourceType,
   });
-  revalidatePath('/research/sources');
   revalidatePath(`/research/${ticker}`);
 }
 
