@@ -8,7 +8,11 @@ Contratos de honestidad:
 - Las contribuciones se redondean a céntimos y el impacto total ES la suma
   de las contribuciones redondeadas: el cuadre es exacto, no aproximado.
 - Una posición sin valor en divisa base es SIN_DATOS: no se le inventa
-  impacto ni se cuenta como cero; baja la cobertura declarada.
+  impacto ni se cuenta como cero; baja la cobertura declarada. Y el
+  impacto TOTAL solo existe con cobertura completa: con SIN_DATOS el
+  titular es None (la UI pinta SIN_DATOS), porque sumar solo lo estimable
+  contaría lo desconocido como cero justo en la cifra que se lee primero.
+  El subtotal estimable queda en reconciliation.sum_contributions_base.
 - Tipos: no existe sensibilidad WACC/duración por posición en los datos
   guardados, así que ninguna posición es estimable. Se declara SIN_DATOS
   con su motivo en vez de aplicar una duración inventada. El efectivo sí
@@ -180,8 +184,12 @@ def build_scenario(
     )
 
     estimable = [c for c in contributions if c["estimable"]]
-    total_impact = total_impact_decimal if has_estimable else None
     sin_datos = sorted({c["ticker"] for c in contributions if not c["estimable"]})
+    complete = not sin_datos and bool(positions)
+    estimable_impact = total_impact_decimal if has_estimable else None
+    # Total solo si nada queda fuera: un parcial rotulado «total» es la
+    # cifra falsa que la cobertura de al lado no desmiente al leerla.
+    total_impact = estimable_impact if complete else None
 
     if kind == "currency":
         assumptions = [
@@ -190,7 +198,8 @@ def build_scenario(
         ]
     elif kind == "concentration":
         assumptions = [
-            f"Solo cae la mayor posición ({subject or 'sin posiciones valoradas'}) un {shock_pct} %; el resto no se mueve.",
+            f"Solo cae la mayor posición valorada ({subject or 'sin posiciones valoradas'}) un {shock_pct} %; el resto no se mueve."
+            + (" Hay posiciones sin valor en divisa base: podrían ser mayores, así que el sujeto no está probado." if sin_datos else ""),
             "Mide cuánto del riesgo es una sola posición: no es una caída de mercado ni incluye correlación con el resto.",
         ]
     else:
@@ -216,7 +225,7 @@ def build_scenario(
             else None
         ),
         "scenario_total_estimable_base": (
-            float(estimable_value + total_impact) if total_impact is not None else None
+            float(estimable_value + estimable_impact) if estimable_impact is not None else None
         ),
         "coverage": {
             "estimable_value_base": float(estimable_value),
@@ -227,11 +236,11 @@ def build_scenario(
             "estimable_positions": len(estimable),
             "total_positions": len(positions),
             "sin_datos": sin_datos,
-            "complete": not sin_datos and bool(positions),
+            "complete": complete,
         },
         "reconciliation": {
             "sum_contributions_base": (
-                float(total_impact) if total_impact is not None else None
+                float(estimable_impact) if estimable_impact is not None else None
             ),
             "total_impact_base": float(total_impact) if total_impact is not None else None,
             "difference_base": 0.0 if total_impact is not None else None,
