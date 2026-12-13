@@ -1355,26 +1355,26 @@ def list_company_splits(ticker: str, db: Session = Depends(get_db)) -> CompanySp
         )
         .order_by(CorporateAction.effective_date)
     ).all()
-    return {
-        "ticker": company.ticker,
-        "as_of": datetime.now(UTC).isoformat(),
-        "count": len(rows),
-        "events": [
-            {
-                "id": row.id,
-                "action_type": row.action_type,
-                "effective_date": row.effective_date.isoformat()
+    return CompanySplitsOut(
+        ticker=company.ticker,
+        as_of=datetime.now(UTC).isoformat(),
+        count=len(rows),
+        events=[
+            CompanySplitEventOut(
+                id=row.id,
+                action_type=row.action_type,
+                effective_date=row.effective_date.isoformat()
                 if row.effective_date
                 else None,
-                "ratio": float(row.ratio) if row.ratio is not None else None,
-                "description": row.description or "",
-                "applied": row.applied,
-                "source": row.source,
-            }
+                ratio=float(row.ratio) if row.ratio is not None else None,
+                description=row.description or "",
+                applied=row.applied,
+                source=row.source,
+            )
             for row in rows
         ],
-        "source": "corporate_actions",
-    }
+        source="corporate_actions",
+    )
 
 
 @router.post("/{ticker}/splits/refresh", response_model=CompanySplitsRefreshOut)
