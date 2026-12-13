@@ -209,3 +209,68 @@ def test_london_trade_in_pence_accrues_gbx_dividends(db):
     assert accrual.wrong_currency == 0
     assert accrual.count == 1
     assert accrual.total == Decimal("9.0")  # 4,5 p x 2 acciones, en peniques
+
+
+def test_split_invalidates_old_mark_and_blocks_delayed_quotes_across_refreshes(db, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.api.routes.paper_trading import router
+    from app.core.database import get_db
+
+    # Fija ambas caras de medianoche UTC sin depender de la hora de la prueba.
+    now = NOW + timedelta(hours=14)
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now
+
+    monkeypatch.setattr("app.services.paper_trading_service.datetime", Clock)
+    co = company(db)
+    row = trade()
+    db.add(row)
+    apply_quote(row, quote(100), NOW, costs=COSTS)
+    apply_quote(row, quote(100, NOW + timedelta(hours=1)), NOW + timedelta(hours=1), costs=COSTS)
+    split(db, co, now.date(), "4")
+    db.commit()
+
+    refresh_trades(db, fetch_quote=lambda ticker: {})
+    assert row.quantity == Decimal(8)
+    assert row.entry_price == Decimal(25)
+    assert row.mark_at is None and row.mark_price is None
+    assert trade_out(row, now)["unrealized_pnl"] is None
+
+    app = FastAPI()
+    app.include_router(router, prefix="/paper-trading")
+    app.dependency_overrides[get_db] = lambda: db
+    delayed = quote(100, NOW + timedelta(hours=2))
+    monkeypatch.setattr("app.api.routes.market.market_quote", lambda ticker: delayed)
+    with TestClient(app) as client:
+        response = client.post(f"/paper-trading/proposals/{row.id}/close")
+        assert response.status_code == 409, response.text
+        proposal = client.get("/paper-trading/proposals").json()[0]
+        assert proposal["status"] == "open"
+        assert proposal["quote_status"] == "sin_datos"
+        assert proposal["realized_pnl"] is None
+
+    refresh_trades(db, fetch_quote=lambda ticker: quote(25, now))
+    assert row.status == "open"
+    assert row.split_adjustments == 1
+    assert trade_out(row, now)["unrealized_pnl"] == Decimal(0)
+
+
+def test_announced_future_split_cannot_adjust_or_close_today(db):
+    co = company(db)
+    row = trade()
+    db.add(row)
+    now = datetime.now(UTC)
+    entry = now - timedelta(days=2)
+    row.created_at = entry - timedelta(days=1)
+    apply_quote(row, quote(100, entry), entry, costs=COSTS)
+    split(db, co, now.date() + timedelta(days=1), "4")
+    refresh_trades(db, fetch_quote=lambda ticker: quote(100, now))
+    assert row.quantity == Decimal(2)
+    assert row.entry_price == Decimal(100)
+    assert row.split_adjustments is None
+    assert row.status == "open"
