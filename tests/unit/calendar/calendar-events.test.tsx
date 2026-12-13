@@ -1,6 +1,9 @@
 // Server component traducido con getT(): lib/i18n/server lee la cookie de
-// locale vía next/headers; sin cookie el locale es «es».
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
+// locale vía next/headers; sin cookie se usa el idioma solicitado.
+vi.mock('next/headers', () => ({
+    cookies: async () => ({ get: () => undefined }),
+    headers: async () => new Headers({ 'accept-language': 'es-ES' }),
+}));
 // El aviso 429 (ResearchRateLimited) reintenta con router.refresh().
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 import { render, screen } from '@testing-library/react';
