@@ -186,3 +186,13 @@ curl -s localhost:8000/health/ready   # checks.embeddings == "ok"
 
 Solo precargar los modelos de los carriles que se vayan a encender; con
 los flags apagados el check no exige e5-large ni reranker.
+
+Ojo con el nombre en disco del reranker: fastembed descarga
+`BAAI/bge-reranker-v2-m3-int8` desde el repo canónico
+`onnx-community/bge-reranker-v2-m3-ONNX`, así que en la cache aparece como
+`models--onnx-community--bge-reranker-v2-m3-ONNX` (con `-ONNX`, no
+`-int8`). La sonda de readiness reconoce ese directorio canónico; no hace
+falta ningún alias `models--BAAI--bge-reranker-v2-m3-int8` (el creado en
+producción el 2026-12-13 como workaround puede retirarse tras desplegar
+la sonda corregida). Lo mismo aplica a MiniLM, horneado como
+`models--Qdrant--all-MiniLM-L6-v2-onnx`.

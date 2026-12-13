@@ -447,6 +447,66 @@ def test_embedding_models_status_missing_present_and_incomplete(tmp_path, monkey
     assert hr.embedding_models_status([]) == "ok"
 
 
+def test_embedding_models_status_reranker_canonical_onnx_dir(tmp_path, monkeypatch):
+    """r33 deploy: fastembed descarga BAAI/bge-reranker-v2-m3-int8 como
+    onnx-community/bge-reranker-v2-m3-ONNX; la sonda buscaba "-int8" y daba
+    degraded falso con los pesos (545 MB) presentes y cargando offline."""
+    from app.services import hybrid_retrieval as hr
+
+    hr.clear_model_cache()
+    configured = tmp_path / "runtime-cache"
+    configured.mkdir()
+    monkeypatch.setenv("FASTEMBED_CACHE_PATH", str(configured))
+    monkeypatch.setattr(hr, "BAKED_FASTEMBED_CACHE_DIR", str(tmp_path / "baked"))
+    required = [("rerank", "BAAI/bge-reranker-v2-m3-int8")]
+
+    # Solo el directorio canonico, sin pesos: no basta.
+    _fake_model_cache(
+        configured, "onnx-community/bge-reranker-v2-m3-ONNX", payload=None
+    )
+    assert hr.embedding_models_status(required) == "error:embedding_model_missing"
+    # Un .onnx vacio (descarga interrumpida) tampoco cuenta.
+    snapshot = (
+        configured
+        / "models--onnx-community--bge-reranker-v2-m3-ONNX"
+        / "snapshots"
+        / "abc"
+    )
+    (snapshot / "model_int8.onnx").write_bytes(b"")
+    assert hr.embedding_models_status(required) == "error:embedding_model_missing"
+    # Pesos reales bajo el nombre canonico: ok, sin alias.
+    (snapshot / "model_int8.onnx").write_bytes(b"weights")
+    assert hr.embedding_models_status(required) == "ok"
+
+
+def test_embedding_models_status_reranker_alias_and_wrong_variant(
+    tmp_path, monkeypatch
+):
+    """El alias de cache creado en produccion sigue valiendo, y el modelo
+    sin cuantizar no se acepta como sustituto del int8."""
+    from app.services import hybrid_retrieval as hr
+
+    hr.clear_model_cache()
+    configured = tmp_path / "runtime-cache"
+    configured.mkdir()
+    monkeypatch.setenv("FASTEMBED_CACHE_PATH", str(configured))
+    monkeypatch.setattr(hr, "BAKED_FASTEMBED_CACHE_DIR", str(tmp_path / "baked"))
+    required = [("rerank", "BAAI/bge-reranker-v2-m3-int8")]
+
+    # Precision completa presente, int8 ausente: missing, no ready falso.
+    _fake_model_cache(configured, "BAAI/bge-reranker-v2-m3")
+    assert hr.embedding_models_status(required) == "error:embedding_model_missing"
+
+    # Alias models--BAAI--...-int8 -> pesos fuera de la cache: ok.
+    target = tmp_path / "elsewhere" / "snapshots" / "abc"
+    target.mkdir(parents=True)
+    (target / "model_int8.onnx").write_bytes(b"weights")
+    (configured / "models--BAAI--bge-reranker-v2-m3-int8").symlink_to(
+        tmp_path / "elsewhere", target_is_directory=True
+    )
+    assert hr.embedding_models_status(required) == "ok"
+
+
 def test_embedding_models_status_cached_load_failure_degrades(tmp_path, monkeypatch):
     """r33: el warmup fallo y el fallo quedo cacheado: degraded aunque el
     disco se arregle despues; cargado en proceso es ok sin tocar disco."""

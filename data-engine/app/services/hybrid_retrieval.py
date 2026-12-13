@@ -89,34 +89,78 @@ _MODEL_LOCK = threading.Lock()
 BAKED_FASTEMBED_CACHE_DIR = "/opt/hf/fastembed"
 
 
-def _model_dir_in(cache_dir: str, model: str) -> str | None:
-    """Directorio del modelo dentro de una cache fastembed/HF, si esta ahi.
+# Sufijos de cuantizacion que fastembed no conserva en el repo canonico:
+# pedir ``BAAI/bge-reranker-v2-m3-int8`` descarga
+# ``onnx-community/bge-reranker-v2-m3-ONNX`` (el int8 va dentro, como
+# fichero), asi que el directorio en cache lleva ``-ONNX`` donde el nombre
+# pedido lleva ``-int8``.
+_QUANTIZATION_SUFFIXES = ("-int8", "-fp16", "-quantized")
 
-    fastembed/HF guardan cada modelo como ``models--<org>--<nombre>`` dentro
-    de la cache.
 
-    Ojo (A22, medido en produccion main-753d707d): el repo canonico de
-    fastembed no siempre coincide con el nombre pedido. Pedir
-    ``sentence-transformers/all-MiniLM-L6-v2`` hornea
-    ``models--Qdrant--all-MiniLM-L6-v2-onnx``, asi que la ruta exacta nunca
-    existia, el reintento nunca ocurria y cada arranque caia al fallback
-    torch con ERROR en el log. Si la ruta exacta no esta, se acepta
-    cualquier ``models--*--<nombre>*`` de la cache.
+def _model_name_variants(model: str) -> set[str]:
+    """Nombres de repo (sin org, en minusculas) legitimos para un modelo.
+
+    El repo canonico de fastembed no siempre coincide con el nombre pedido
+    (A22): MiniLM se hornea como ``Qdrant/all-MiniLM-L6-v2-onnx`` y el
+    reranker int8 se descarga como
+    ``onnx-community/bge-reranker-v2-m3-ONNX``. Variantes aceptadas: el
+    nombre tal cual, con sufijo ``-onnx``, y con el sufijo de cuantizacion
+    sustituido por ``-onnx``. NO se acepta el nombre sin cuantizacion a
+    secas (``bge-reranker-v2-m3``): ese directorio seria otro modelo
+    (precision completa) y darlo por bueno seria un ready falso.
     """
+    basename = model.rsplit("/", 1)[-1].lower()
+    variants = {basename, basename + "-onnx"}
+    for suffix in _QUANTIZATION_SUFFIXES:
+        if basename.endswith(suffix):
+            variants.add(basename[: -len(suffix)] + "-onnx")
+    if basename.endswith("-onnx"):
+        variants.add(basename[: -len("-onnx")])
+    return variants
+
+
+def _model_dirs_in(cache_dir: str, model: str) -> list[str]:
+    """Directorios del modelo dentro de una cache fastembed/HF.
+
+    fastembed/HF guardan cada modelo como ``models--<org>--<nombre>``
+    dentro de la cache; la org canonica puede diferir de la pedida (A22,
+    medido en produccion main-753d707d: pedir
+    ``sentence-transformers/all-MiniLM-L6-v2`` hornea
+    ``models--Qdrant--all-MiniLM-L6-v2-onnx``), asi que se casa por nombre
+    (ver ``_model_name_variants``) ignorando la org. La ruta exacta va
+    primero; el resto, en orden alfabetico. Puede haber mas de uno (p. ej.
+    un alias ``models--BAAI--bge-reranker-v2-m3-int8`` junto al canonico
+    ``models--onnx-community--bge-reranker-v2-m3-ONNX``): quien comprueba
+    pesos debe mirar todos, no solo el primero.
+    """
+    dirs: list[str] = []
     candidate = os.path.join(cache_dir, "models--" + model.replace("/", "--"))
     if os.path.isdir(candidate):
-        return candidate
-    basename = model.rsplit("/", 1)[-1].lower()
+        dirs.append(candidate)
+    variants = _model_name_variants(model)
     try:
         entries = os.listdir(cache_dir)
     except OSError:
-        return None
+        return dirs
     for entry in sorted(entries):
-        if entry.lower().startswith("models--") and basename in entry.lower():
-            path = os.path.join(cache_dir, entry)
-            if os.path.isdir(path):
-                return path
-    return None
+        lowered = entry.lower()
+        if not lowered.startswith("models--"):
+            continue
+        # models--<org>--<nombre>: el nombre puede contener "--" si el
+        # repo original llevaba "/" extra; se reune todo tras la org.
+        parts = lowered[len("models--"):].split("--")
+        if len(parts) < 2 or "--".join(parts[1:]) not in variants:
+            continue
+        path = os.path.join(cache_dir, entry)
+        if os.path.isdir(path) and path not in dirs:
+            dirs.append(path)
+    return dirs
+
+
+def _model_dir_in(cache_dir: str, model: str) -> str | None:
+    """Primer directorio del modelo en la cache, si esta ahi."""
+    dirs = _model_dirs_in(cache_dir, model)
+    return dirs[0] if dirs else None
 
 
 def _baked_model_dir(model: str) -> str | None:
@@ -267,8 +311,13 @@ def embedding_models_status(required) -> str:
             return "error:embedding_model_load_failed"
         present = False
         for cache_dir in cache_dirs:
-            model_dir = _model_dir_in(cache_dir, model)
-            if model_dir is not None and _model_payload_present(model_dir, kind):
+            # Todos los directorios que casan (exacto, canonico, alias):
+            # uno vacio o de una descarga interrumpida no debe tapar al
+            # que si tiene pesos.
+            if any(
+                _model_payload_present(model_dir, kind)
+                for model_dir in _model_dirs_in(cache_dir, model)
+            ):
                 present = True
                 break
         if not present:
